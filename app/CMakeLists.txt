@@ -29,6 +29,7 @@ if(EDI_APP_ASSISTANT)
     set(EDI_APP_ASSISTANT_QML
         qml/Components/AssistantPanel.qml
         qml/Components/AssistantWorking.qml
+        qml/Components/AssistantWorkingClock.qml
         qml/Components/AssistantMessage.qml
         qml/Components/AssistantSteps.qml
         qml/Components/AssistantComposer.qml
@@ -106,7 +107,7 @@ configure_file(src/app_build_info.hpp.in ${CMAKE_CURRENT_BINARY_DIR}/app_build_i
 # Singletons are marked before the module is declared: qt_add_qml_module reads the property then.
 set_source_files_properties(qml/Globals/AppState.qml qml/Globals/DialogFolders.qml qml/Globals/FactorText.qml qml/Globals/FieldTitles.qml qml/Globals/FitOutcomes.qml qml/Globals/IrrepLabels.qml qml/Globals/NumberText.qml qml/Globals/ParameterNames.qml
                             qml/Globals/Preferences.qml qml/Globals/RecentProjects.qml qml/Globals/SideBarGroups.qml qml/Globals/TypedInput.qml
-                            qml/Style/AppColors.qml qml/Style/AppSizes.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
+                            qml/Style/AppColors.qml qml/Style/AppSizes.qml qml/Components/AssistantWorkingClock.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
 # Keep the browser scripts as QML resources imported explicitly by path.
 set_source_files_properties(qml/Components/HomeSeasons.js qml/Components/DecemberIntro.js
                             PROPERTIES QT_QML_SKIP_QMLDIR_ENTRY TRUE)
@@ -134,8 +135,10 @@ qt_add_qml_module(edi_app_module
         ${EDI_APP_VOICE_SOURCES}
         src/example_list_model.hpp src/example_list_model.cpp
         src/engine_setup.hpp src/engine_setup.cpp
+        src/neutral_formats.hpp
         src/demo_driver.hpp src/demo_driver.cpp src/demo_documentation.cpp src/demo_replay.cpp
         src/run_log.hpp src/run_log.cpp
+        src/graphics_adapter.hpp src/graphics_adapter.cpp
         src/stall_probe.hpp src/stall_probe.cpp
         src/ui_probe.hpp src/ui_probe.cpp
         src/series_view_observer.hpp src/series_view_observer.cpp
@@ -198,6 +201,7 @@ qt_add_qml_module(edi_app_module
         src/online_sources.hpp src/online_sources.cpp
         src/collection_origin.hpp
         src/data_file_types.hpp
+        src/file_families_list.hpp src/file_families_list.cpp
         src/file_places.hpp src/file_places.cpp
         src/scan_files.hpp
         src/online_search.hpp src/online_search.cpp
@@ -220,6 +224,7 @@ qt_add_qml_module(edi_app_module
         qml/Components/SurveyBar.qml
         qml/Components/BarButton.qml
         qml/Components/AppPreferencesDialog.qml
+        qml/Components/LoadFileMenu.qml
         qml/Components/LoadMenuHeader.qml
         qml/Components/LoadMenuItem.qml
         qml/Components/TableFileSelector.qml
@@ -461,6 +466,9 @@ target_compile_definitions(edi_app_module PUBLIC EDI_UI_INSTRUMENTATION=$<IF:$<B
 target_link_libraries(edi_app_module
     PUBLIC Qt6::Quick Qt6::QuickControls2 Qt6::Graphs Qt6::Quick3D Qt6::Concurrent Qt6::Network edi::core
     PRIVATE ${EDI_GUI_BASE_TARGETS} Qt6::CorePrivate Qt6::QuickPrivate Qt6::QmlModelsPrivate)
+if(WIN32)
+    target_link_libraries(edi_app_module PRIVATE dxgi d3d11)  # the run log's adapter line
+endif()
 find_package(Qt6QmlPrivate REQUIRED)
 target_link_libraries(edi_app_module PRIVATE Qt6::QmlPrivate)
 # A replaced project's popup is closed for good through Qt's own popup state (app/src/popup_retirement.cpp).
@@ -725,7 +733,8 @@ set_target_properties(edi_app_ui_compare PROPERTIES WIN32_EXECUTABLE FALSE MACOS
 file(GLOB EDI_APP_TEST_SUPPORT CONFIGURE_DEPENDS ${PROJECT_SOURCE_DIR}/tests/unit/app/test_*.cpp)
 # The implementation's own support for its visible cases in tests/fixtures/app_cases (`edi_app_tests -input tests/fixtures/app_cases`).
 list(APPEND EDI_APP_TEST_SUPPORT ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_drop_events.cpp
-            ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_files.cpp ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_web_server.cpp)
+            ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_files.cpp ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_project.cpp
+            ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_web_server.cpp ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_web_uploads.cpp)
 # The runner prints the commit it was built from (`<sha>-dirty` when tracked files differed), so the latency
 # bank attributes the frame times it prints to a revision; regenerated on every build, as lib's.
 set(EDI_APP_BUILD_COMMIT_CPP "${CMAKE_BINARY_DIR}/edi_app_build_commit.cpp")

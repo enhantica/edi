@@ -89,11 +89,21 @@ def test_app_field_labels_and_table_headings_start_with_a_capital(tmp_path):
     ], 'The census discovers inline captions and nested table headings while ignoring row content'
     assert all(
         check_caption(text)
-        for text in ['2θ', 'd spacing', 'TOF', 's.u. (μB)', '\N{GREEK SMALL LETTER ALPHA}', '|M|']
-    ), 'Scientific symbol spellings are accepted as written'
-    assert all(not check_caption(text) for text in ['details', 'sample form', 'new column']), (
-        'Lowercase prose is refused even when it starts with a symbol letter'
-    )
+        for text in [
+            '2θ',
+            'd spacing',
+            'TOF',
+            's.u. (μB)',
+            '\N{GREEK SMALL LETTER ALPHA}',
+            '|M|',
+            'λ₁',
+            'λ₂',
+        ]
+    ), 'Scientific symbol spellings, including indexed wavelengths, are accepted as written'
+    assert all(
+        not check_caption(text)
+        for text in ['details', 'sample form', 'new column', 'λ₂radiation', 'λ₃']
+    ), 'Complete wavelength symbols pass and lowercase prose still fails'
     census = [
         (path.relative_to(QML), line, text, column)
         for path in sorted(QML.rglob('*.qml'))

@@ -23,6 +23,7 @@
 
 #include "crysta/broadening_bases.hpp"
 #include "crysta/magnetic.hpp"
+#include "edi/ascii_text.hpp"
 #include "edi/magnetic_cell.hpp"
 #include "edi/categories.hpp"
 #include "edi/edit.hpp"
@@ -71,10 +72,7 @@ using fullprof_text::uniform_grid;
 using fullprof_text::words;
 
 std::string lower(std::string text) {
-    for (char& c : text) {
-        c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
-    }
-    return text;
+    return ascii_lower(std::move(text));
 }
 
 std::string heading(const std::string& comment) {
@@ -1285,6 +1283,7 @@ void cw_profile(const PCR& pcr, const Pattern& pattern, BraggPdExperiment& exp,
                           (source_peak.asym_fcj_1->value.get() != 0. || source_peak.asym_fcj_2->value.get() != 0.);
     const bool fcj_from_pcr = shape.values.size() >= 8 && shape.codes.size() >= 8 && (nonzero(6) || nonzero(7));
     if (file_fcj && fcj_from_pcr) {
+        // NOLINTNEXTLINE(bugprone-unchecked-optional-access): file_fcj needs the resolution file's bank
         pcr.fail("FullProf FCJ asymmetry in both the pcr and the resolution file " + pattern.resolution->name);
     }
     const bool fcj = fcj_from_pcr || file_fcj;
@@ -1399,8 +1398,8 @@ void tof_profile(const PCR& pcr, const Pattern& pattern, BraggPdExperiment& exp,
     std::string profile;
     switch (pattern.profile) {
         case 7: profile = "tof_pseudo_voigt"; break;
-        case 9: profile = "tof_jorgensen_von_dreele"; break;
         // Npr 10 is the same profile with the thermal/epithermal crossover law (FullProf TOF manual, Panels 9-10).
+        case 9:
         case 10: profile = "tof_jorgensen_von_dreele"; break;
         case 13: profile = "tof_ikeda_carpenter"; break;
         default: pcr.fail("Unsupported FullProf TOF profile Npr=" + std::to_string(pattern.profile));
@@ -1477,9 +1476,9 @@ void tof_profile(const PCR& pcr, const Pattern& pattern, BraggPdExperiment& exp,
 std::string element(std::string type) {
     auto first = std::find_if(type.begin(), type.end(), [](unsigned char c) { return std::isalpha(c); });
     if (first != type.end()) {
-        *first++ = static_cast<char>(std::toupper(static_cast<unsigned char>(*first)));
+        *first++ = ascii_upper(*first);
         for (; first != type.end() && std::isalpha(static_cast<unsigned char>(*first)); ++first) {
-            *first = static_cast<char>(std::tolower(static_cast<unsigned char>(*first)));
+            *first = ascii_lower(*first);
         }
     }
     const auto charge = type.find_first_of("+-");
@@ -2046,8 +2045,8 @@ struct MagneticType {
     std::optional<crysta::MagneticRadialCoefficients> radial;
 };
 
-MagneticType magnetic_type(const PCR& pcr, std::string label, std::size_t source) {
-    const char family = label.empty() ? '\0' : static_cast<char>(std::toupper(static_cast<unsigned char>(label.front())));
+MagneticType magnetic_type(const PCR& pcr, const std::string& label, std::size_t source) {
+    const char family = label.empty() ? '\0' : ascii_upper(label.front());
     const auto radial = family == 'J' ? fullprof_magnetic_radial(label) : std::nullopt;
     if (family != 'M' && !radial) {
         pcr.fail("Unsupported FullProf magnetic form factor " + label, source);
@@ -2970,7 +2969,7 @@ Words split_numbers(const Words& fields) {
         std::string_view rest = fields[i];
         while (i >= 2 && !detail::fullprof_number(rest)) {
             auto cut = rest.find('-', 1);
-            while (cut != rest.npos && std::tolower(static_cast<unsigned char>(rest[cut - 1])) == 'e') {
+            while (cut != rest.npos && ascii_lower(rest[cut - 1]) == 'e') {
                 cut = rest.find('-', cut + 1);
             }
             if (cut == rest.npos || !detail::fullprof_number(rest.substr(0, cut))) {
@@ -3283,8 +3282,8 @@ void structure_block(const PCR& pcr, Project& project, std::vector<Pattern>& pat
         MagneticType type;
         std::optional<NativeMagneticType> native;
         CodedRow observation;
-        bool spherical;
-        std::size_t line;
+        bool spherical = false;
+        std::size_t line = 0;
     };
     std::vector<PendingMoment> moments;
     std::map<std::string, std::set<std::string>> external_ions;
@@ -4431,7 +4430,7 @@ std::optional<SpaceGroupSettingName> fullprof_default_space_group(const std::str
     if (normalized.empty()) {
         return std::nullopt;
     }
-    normalized.front() = static_cast<char>(std::toupper(static_cast<unsigned char>(normalized.front())));
+    normalized.front() = ascii_upper(normalized.front());
     for (const auto& [old_name, current_name] :
          {std::pair{"F d 3 m", "F d -3 m"}, std::pair{"F m 3 m", "F m -3 m"},
           std::pair{"P m 3 m", "P m -3 m"}}) {

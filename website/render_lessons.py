@@ -10,6 +10,7 @@ note, and the published site refuses one. Pages and downloads are build outputs 
 
 from __future__ import annotations
 
+import html
 import json
 import os
 import re
@@ -20,9 +21,8 @@ from pathlib import Path
 
 # The case notebooks' own page writer and its report views, so a lesson reads as a case does.
 from edi_highlight import looks_like_cif
-from render_experiments import replace
-from render_notebook_pages import NOT_RUN, SKIPPED, page
-from render_notebook_pages import _docs_ref as docs_ref  # noqa: PLC2701 - same site, same rules
+from render_experiments import badge, filter_bar, replace, tag_registry
+from render_notebook_pages import NOT_RUN, SKIPPED, colab_url, page
 from render_notebook_pages import _Views as Views  # noqa: PLC2701 - same site, same rules
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -35,8 +35,8 @@ from app_builtin_tutorials import BUILT_INS  # noqa: E402 - same roster as the A
 FOLDERS = {'app': 'application', 'python': 'python', 'cli': 'cli'}
 HEREDOC = re.compile(r"^cat (>>|>) (\S+) <<'?(\w+)'?$")
 PYTHON_CLI = re.compile(r'^([ \t]*)python -m edi(?=[ \t]|$)')
-# The Tutorials pages that list the lessons, by site folder, with the interface each links to
-# (None: the user guide's page, which links every interface's page of a lesson).
+# The Tutorials pages with the lesson table, by site folder, with the interface whose lessons each
+# lists (None: the user guide's page, which lists every lesson).
 LISTS = {'user-guide': None, 'application': 'app', 'python': 'python', 'cli': 'cli'}
 INTRO = (
     'The lessons in order, section by section. Each builds on the ones before it; the app runs '
@@ -173,7 +173,14 @@ def _published_wheel(source: Path, notebook: dict) -> None:
         raise SystemExit(f'{source}: no matching released-wheel result')
 
 
-def _python_page(record: dict, records: dict, notebooks: Path, *, require_outputs: bool) -> str:
+def _python_page(
+    record: dict,
+    records: dict,
+    notebooks: Path,
+    *,
+    require_outputs: bool,
+    base_url: str | None = None,
+) -> str:
     source = notebooks / f'lesson-{record["id"]}.ipynb'
     title = lp.lesson_title(record)
     if not source.is_file():
@@ -200,8 +207,7 @@ def _python_page(record: dict, records: dict, notebooks: Path, *, require_output
             DOCS / 'assets/tutorials/views' / case['id'],
             f'../../../assets/tutorials/views/{case["id"]}/',
         ),
-        docs_ref(),
-        offer_colab_upload=True,
+        colab=colab_url(f'assets/tutorials/lessons/{source.name}', base_url),
     )
     if not run:
         heading = f'# {title}\n'
@@ -252,12 +258,18 @@ def _write_app_tours(target: Path) -> list[tuple[str, str, str]]:
 
 
 def _lesson_text(
-    record: dict, records: dict, interface: str, notebooks: Path, **options: bool
+    record: dict, records: dict, interface: str, notebooks: Path, **options: bool | str | None
 ) -> str:
     if interface == 'python' and options['skip']:
         return f'# {lp.lesson_title(record)}\n\n{SKIPPED}'
     if interface == 'python':
-        return _python_page(record, records, notebooks, require_outputs=options['require_outputs'])
+        return _python_page(
+            record,
+            records,
+            notebooks,
+            require_outputs=options['require_outputs'],
+            base_url=options['base_url'],
+        )
     text = _relinked(lp.page(record, interface, records))
     return _heredocs_as_files(text) if interface == 'cli' else text
 
@@ -281,7 +293,11 @@ def check_lesson_steps(built: Path, *, skip_notebooks: bool = False) -> None:
 
 
 def render_lessons(
-    notebooks: Path, *, require_outputs: bool = False, skip: bool = False
+    notebooks: Path,
+    *,
+    require_outputs: bool = False,
+    skip: bool = False,
+    base_url: str | None = None,
 ) -> dict[str, list[tuple[str, str, str]]]:
     """Write every lesson's pages; per site folder, its (section, title, page), index first."""
     sections, records = lp.load()
@@ -308,6 +324,7 @@ def render_lessons(
                     notebooks,
                     require_outputs=require_outputs,
                     skip=skip,
+                    base_url=base_url,
                 )
                 (target / f'{lesson}.md').write_text(text, encoding='utf-8')
                 page_path = f'{folder}/tutorials/lessons/{lesson}.md'
@@ -316,32 +333,79 @@ def render_lessons(
     return written
 
 
-def _listed(record: dict, interface: str | None) -> str:
-    """One lesson in a Tutorials page's list: its title, linked, and its level."""
+def _lesson_row(record: dict, topic: str, interface: str | None) -> str:
+    """One lesson: its title, its level, each interface's page and its section."""
+    pages = {
+        name: (
+            f'lessons/{record["id"]}.md'
+            if name == interface
+            else f'../../{FOLDERS[name]}/tutorials/lessons/{record["id"]}.md'
+        )
+        for name in lp.INTERFACES
+        if name in record['interfaces']
+    }
+    title = lp.lesson_title(record)
+    own = pages[interface or next(iter(pages))]
     level = record['level']
-    if interface:
-        return f'- [{lp.lesson_title(record)}](lessons/{record["id"]}.md): {level}'
-    links = ' · '.join(
-        f'[{lp.INTERFACES[name]}](../../{FOLDERS[name]}/tutorials/lessons/{record["id"]}.md)'
-        for name in record['interfaces']
+    values = {'level': [level], 'interface': list(pages), 'topic': [topic]}
+    words = [title, record['summary'], level, topic, *(lp.INTERFACES[name] for name in pages)]
+    attributes = ''.join(
+        f' data-{key}="{html.escape(json.dumps(value), quote=True)}"'
+        for key, value in values.items()
     )
-    return f'- {lp.lesson_title(record)} ({level}): {links}'
+    opens = ' '.join(badge('interface', name, link=page) for name, page in pages.items())
+    labels = [badge(*tag, prefix='../../') for tag in (('level', level), ('topic', topic))]
+    return (
+        f'<tr data-example-row data-search="{html.escape(" ".join(words).lower(), quote=True)}"'
+        f'{attributes}><td><a href="{own}">{html.escape(title)}</a></td><td>{labels[0]}</td>'
+        f'<td>{opens}</td><td>{labels[1]}</td></tr>'
+    )
+
+
+def _lesson_table(sections: list[dict], records: dict, interface: str | None) -> str:
+    """The lessons of `interface` (None: every lesson) in one table, under its filters."""
+    topics = {
+        section['title']: [
+            record
+            for record in (records[str(i)] for i in section['lessons'])
+            if interface is None or interface in record['interfaces']
+        ]
+        for section in sections
+    }
+    listed = [record for lessons in topics.values() for record in lessons]
+    tags = tag_registry()['tags']
+    unknown = (set(topics) - set(tags['topic'])) | (
+        {record['level'] for record in listed} - set(tags['level'])
+    )
+    if unknown:
+        raise SystemExit(f'app/examples/tags.json has no lesson tag for {sorted(unknown)}')
+    selects = [
+        ('level', 'Level', [(level, level) for level in tags['level']]),
+        ('interface', 'Interface', list(lp.INTERFACES.items())),
+        ('topic', 'Topic', [(topic, topic) for topic, lessons in topics.items() if lessons]),
+    ]
+    return '\n'.join([
+        '<div data-example-catalogue data-example-noun="lessons">',
+        *filter_bar(selects, 'example', 'Search lessons', 'Search lessons'),
+        '</div><p data-example-count aria-live="polite"></p>',
+        '<table><thead><tr><th>Lesson</th><th>Level</th><th>Open in</th><th>Topic</th></tr>',
+        '</thead><tbody>',
+        *(
+            _lesson_row(record, topic, interface)
+            for topic, lessons in topics.items()
+            for record in lessons
+        ),
+        '</tbody></table>',
+        '</div>',
+    ])
 
 
 def write_lesson_lists() -> None:
-    """List the App tours and the supported lessons on the Tutorials pages."""
+    """Write the lesson table and the App tours into the Tutorials pages."""
     sections, records = lp.load()
     for folder, interface in LISTS.items():
-        lines = []
-        if interface == 'app':
-            lines += _tour_list('lessons/tours/')
-        if interface is None:
-            lines += _tour_list('../../application/tutorials/lessons/tours/')
-        for section in sections:
-            lessons = [records[str(i)] for i in section['lessons']]
-            lessons = [r for r in lessons if interface is None or interface in r['interfaces']]
-            if lessons:
-                lines += [f'## {section["id"]}. {section["title"]}', '']
-                lines += [_listed(record, interface) for record in lessons]
-                lines.append('')
+        lines = ['## Lessons', '', _lesson_table(sections, records, interface)]
+        if interface in {'app', None}:
+            prefix = '' if interface else '../../application/tutorials/'
+            lines += ['', *_tour_list(f'{prefix}lessons/tours/')]
         replace(DOCS / folder / 'tutorials/index.md', 'lesson-list', '\n'.join(lines).rstrip())

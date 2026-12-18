@@ -3,6 +3,7 @@
 
 #include "assistant_view_model.hpp"
 
+#include <memory>
 #include <algorithm>
 #include <array>
 
@@ -102,6 +103,17 @@ constexpr int kIdlePollMs = 5;
 constexpr int kUnsettledCaptureMs = 150;
 // A timed change whose frame has not been swapped within this counts as none.
 constexpr int kFrameWaitMs = 5000;
+// A selected tab whose content is still being read (a scan's map reads its datasets in the background) is waited for
+// this long before its incomplete view is recorded, so the step ends on the completed content.
+constexpr int kContentWaitMs = 60000;
+// A next or previous press that has not led to the next step by then fails the run instead of waiting for its timeout.
+constexpr int kNavigationStallMs = 60000;
+
+// The experiment selector's arrows, and the dataset selector's, which step a scan's runs (edi ADR-0134).
+bool is_selector_arrow(const QString& action) {
+    return action.startsWith(QLatin1String("mainArea.blocks.")) || action.startsWith(QLatin1String("mainArea.datasets.")) ||
+           action == QLatin1String("mainArea.series.bank.up") || action == QLatin1String("mainArea.series.bank.down");
+}
 
 // The layout contract's numbers (ADR-0103), stated in the 14 px app font; a run in another font logs them unjudged.
 constexpr double kContractFontPx = 14.0;
@@ -179,6 +191,11 @@ QString copy_cli_project(const QString& id, const QDir& into) {
 
 DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QString& only, QObject* parent)
     : QObject(parent), window_(window), output_dir_(output_dir), only_(only) {
+    navigation_stall_.setSingleShot(true);
+    connect(&navigation_stall_, &QTimer::timeout, this, [this] {
+        if (current_ < steps_.size())
+            fail(QStringLiteral("step %1: the press did not complete within %2 s").arg(steps_[current_].image).arg(kNavigationStallMs / 1000));
+    });
     // A new atom is random (edi::new_atom_site): the demo draws it from one seed, so its images repeat.
     AtomSiteListModel::fixRandomSeed(17);
     const QString experiment = QStringLiteral("appBar.tab.experiment");
@@ -200,7 +217,7 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
         // shows; Project is open already.
         {"02-project-no-project", {"home.start"}},
         {"03-project-examples", {"group.examples"}},
-        {"04-project-loaded", {"examples.open.pd-neut-cwl_cosio-d20"}},
+        {"04-project-loaded", open_example("pd-neut-cwl_cosio-d20").mid(2)},
         {"05-model-models", {"appBar.tab.structure", "expand:group.structures"}},
         {"06-model-space-group", {"group.space_group"}},
         {"07-model-cell", {"group.cell"}},
@@ -220,8 +237,9 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
                                                             + QStringList{experiment, basic, "group.peak_profile", "peak_profile.function"}});
     steps_.push_back({"18-experiment-tch", {"choose:Thompson-Cox-Hastings pseudo-Voigt (TCH) + Finger-Cox-Jephcoat asymmetry (FCJ)"}});
     steps_.push_back({"19-experiment-extras", {extras}});
+    // The profile chosen above is not saved: opening another example asks about it.
     steps_.push_back({"20-experiment-tof", open_example("pd-neut-tof_si-sepd")
-                                               + QStringList{experiment, basic, "group.peak_profile"}});
+                                               + QStringList{"unsavedChanges.discard", experiment, basic, "group.peak_profile"}});
     steps_.push_back({"21-structure-extras", {"appBar.tab.structure", extras, "group.scattering_length"}});
     steps_.push_back({"22-analysis-fitting-mode", {"appBar.tab.analysis", extras, "group.fitting_mode"}});
     steps_.push_back({"23-experiment-text", {experiment, text}});
@@ -232,7 +250,7 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
     steps_.push_back({"26-experiment-loaded",
                       open_example("pd-neut-cwl_cosio-d20")
                           + QStringList{experiment, basic,
-                                        "load-experiments:pd-neut-cwl_lbco-hrpt/project/experiments/hrpt.edi",
+                                        "load-experiments:pd-neut-cwl_lbco-hrpt/project/experiments/hrpt.edi|lbco 9()=cosio 9()",
                                         // The offscreen software renderer draws the new experiment's
                                         // background rows unclipped until the page is drawn anew;
                                         // leaving and returning redraws it.
@@ -265,7 +283,9 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
     steps_.push_back({"t2-12-measured-data", {experiment, info, "group.data"}});
     // Measured data, open, fills the tab: it is folded again (a click on its title) to reach Reflections.
     steps_.push_back({"t2-13-reflections", {info, "group.data", "group.refln"}});
-    steps_.push_back({"t2-14-joint-fit", {analysis, extras, "group.joint_fit"}});
+    // The weights show in a joint fit only.
+    steps_.push_back({"t2-14-joint-fit", open_example("pd-neut-xray-cwl_pbso4-d1a-lab")
+                                             + QStringList{analysis, extras, "group.joint_fit"}});
     steps_.push_back({"t2-15-scan-extraction", open_cli_project("pd-neut-cwl_cosio-d20_scan-324f")
                                                    + QStringList{analysis, extras, "group.sequential_fit_extract"}});
     steps_.push_back({"t2-16-fit-start", {info, "group.fit_parameter"}});
@@ -1166,8 +1186,9 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
                                                      QStringLiteral("show:tutorials.list:%1").arg(tutorial)}});
         steps_.push_back({"tags-02-tutorials-narrow", {"key:Escape", "resize:1000x760", "home.tutorials",
                                                        QStringLiteral("show:tutorials.list:%1").arg(tutorial)}});
-        steps_.push_back({"tags-03-examples", QStringList{"key:Escape", "resize:1480x900", "appBar.tab.project", "sideBar.tab.basic",
-                                                          "group.examples", QStringLiteral("show:examples.list:%1").arg(row)}});
+        steps_.push_back({"tags-03-examples", QStringList{"key:Escape", "resize:1480x900", "home.start", "expand:group.examples",
+                                                          QStringLiteral("show:examples.list:%1").arg(row)}});
+        steps_.push_back({"tags-04-examples-le-bail", {"examples.filter.calculation", "choose:Le Bail (1)"}});
     }
     // The documentation's concept figures, from the Co2SiO4 magnetic case, in both themes, each saved by Save image
     // (the owner, 2026-11-10). Run only when asked (`--demo-only concepts-`).
@@ -1484,14 +1505,14 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
         steps_.push_back({"examplecheck-2-experiment", {"appBar.tab.experiment", basic}});
         steps_.push_back({"examplecheck-3-stacked", {"mainArea.tab.stacked"}});
     }
-    // The Le Bail or the Pawley example, from a fresh start, in its mode and away from the optimum, so Fit lowers χ²
+    // The Le Bail or the Pawley test project, from a fresh start, in its mode, away from the optimum, so Fit lowers χ²
     // (`--demo-only modecheck-le-bail-` or `modecheck-pawley-`).
     if (only.startsWith(QLatin1String("modecheck-"))) {
         const QString id = only.contains(QLatin1String("pawley")) ? QStringLiteral("pd-xray-cwl_pbso4-lab_pawley")
                                                                    : QStringLiteral("pd-neut-cwl_lbco-hrpt_le-bail");
         const QString step = QStringLiteral("modecheck-") + id.section(QLatin1Char('_'), -1) + QStringLiteral("-%1");
         steps_.push_back({step.arg("1-structure"), QStringList{"resize:1480x800", "home.start", "expand:group.examples"} +
-                                                       open_example(id) + QStringList{"appBar.tab.structure", basic}});
+                                                       open_cli_project(id) + QStringList{"appBar.tab.structure", basic}});
         steps_.push_back({step.arg("2-before-fit"), {analysis, basic}});
         steps_.push_back({step.arg("3-fitted"), {"statusBar.fit.button", "wait-fit"}});
     }
@@ -2431,7 +2452,7 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
                 // Ten presses on a 100 ms schedule (run_step), each without a capture or a wait.
                 for (int i = 0; i < 10; ++i) {
                     steps_.push_back({QStringLiteral("e58-pattern-%1-%2-%3-%4").arg(++n, 2, 10, QLatin1Char('0')).arg(page, direction).arg(i),
-                                      {next ? "mainArea.blocks.down" : "mainArea.blocks.up"}});
+                                      {next ? "mainArea.datasets.down" : "mainArea.datasets.up"}});
                     steps_.back().capture = false;
                     steps_.back().page = page;
                     named(QStringLiteral("%1-%2-%3").arg(page, direction).arg(i), next ? 1 : -1);
@@ -2463,7 +2484,8 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
         // instances become visible and which inputs and completed jobs they actually use.
         const QJsonObject pages = QJsonDocument::fromJson(qgetenv("EDI_UI_TAB_INVENTORY")).object();
         const auto visit = [&](const QString& name, const QString& button) {
-            steps_.push_back({QStringLiteral("e58-series-show-") + name, {button, "wait-settled"}});
+            // Then every hidden view the tab holds, one at a time: a collapsed group or a scrolled list hides some.
+            steps_.push_back({QStringLiteral("e58-series-show-") + name, {button, "wait-settled", "series-reveal-pending"}});
             steps_.back().capture = false;
             steps_.back().skip_unavailable = true;
         };
@@ -3509,6 +3531,10 @@ void DemoDriver::run_step() {
         std::fflush(stdout);
     }
     const Step& step = steps_[current_];
+    if (step.navigation != 0)
+        navigation_stall_.start(kNavigationStallMs);
+    else
+        navigation_stall_.stop();
     const bool continuing = current_ > 0 && steps_[current_ - 1].navigation != 0;
     if (step.navigation != 0 && !continuing) {
         if (!navigation_wait_.isValid()) {
@@ -3704,11 +3730,11 @@ std::optional<DemoDriver::ContentSelection> DemoDriver::trace_content_selection(
                              sample.binding.value("generation") == sample.source.value("generation");
         if (!available || !current || !settled_tab_render(observation) ||
             !same_tab_payload(observation, accepted)) {
-            if (ui_trace_ms() - pending.issued_ms < kFrameWaitMs) return false;
+            if (ui_trace_ms() - pending.issued_ms < kContentWaitMs) return false;
             // Leave the actual observation in the trace and allow the replay to diagnose this incomplete view.
             EDI_UI_TRACE("content-not-settled", {{"request", pending.request}, {"area", area}, {"kind", visit->kind},
-                                                 {"observation", observation}, {"source", sample.source},
-                                                 {"binding", sample.binding}});
+                                                 {"observation", observation}, {"accepted", accepted},
+                                                 {"source", sample.source}, {"binding", sample.binding}});
         }
         if (!sample.source.isEmpty()) selection.sources.insert(area, sample.source);
         if (!sample.binding.isEmpty()) selection.bindings.insert(sample.role, sample.binding);
@@ -3872,7 +3898,7 @@ void DemoDriver::trace_issue(const QString& action) {
         // The button on screen now, the one the press reaches: Structure's and Analysis' tab bars both have a
         // mainArea.tab.structure, and a later lookup by name found the hidden page's, which never became checked.
         pending.button = find(action, true);
-    } else if (action.startsWith(QLatin1String("mainArea.blocks."))) {
+    } else if (is_selector_arrow(action)) {
         pending.before = now.value(QStringLiteral("selection")).toInt();
         if (step.navigation != 0) {
             pending.direction = step.navigation > 0 ? QStringLiteral("next") : QStringLiteral("previous");
@@ -5632,6 +5658,45 @@ void DemoDriver::next_action() {
             });
             return;
         }
+        if (action == QLatin1String("series-reveal-pending")) {
+#if EDI_UI_INSTRUMENTATION
+            if (ui_trace_on()) {
+                QList<QPointer<QQuickItem>> items;
+                for (QQuickItem* item : series_view_observer_.pendingShownViews()) {
+                    // A collapsed group hides what it holds: the group is what the tab draws.
+                    QQuickItem* drawn = item;
+                    for (QQuickItem* group = item->parentItem(); group; group = group->parentItem()) {
+                        if (group->property("collapsed").toBool()) {
+                            drawn = group;
+                            break;
+                        }
+                    }
+                    if (drawn_on_tab(drawn)) items.append(item);
+                }
+                auto reveal = std::make_shared<std::function<void(qsizetype)>>();
+                *reveal = [this, items, weak = std::weak_ptr(reveal)](qsizetype i) {
+                    if (i >= items.size()) {
+                        next_action();
+                        return;
+                    }
+                    auto self = weak.lock();
+                    QQuickItem* item = items[i];
+                    if (!item) return (*self)(i + 1);
+                    for (QQuickItem* group = item->parentItem(); group; group = group->parentItem()) {
+                        if (group->property("collapsed").toBool()) group->setProperty("collapsed", false);
+                    }
+                    settle_then([this, self, item = items[i], i] {
+                        if (item) scroll_into_view(item);
+                        settle_then([self, i] { (*self)(i + 1); });
+                    });
+                };
+                (*reveal)(0);
+                return;
+            }
+#endif
+            next_action();
+            return;
+        }
         if (action == QLatin1String("series-evolution-replace")) {
 #if EDI_UI_INSTRUMENTATION
             if (auto* project = open_project(window_); ui_trace_on() && project) {
@@ -5745,7 +5810,7 @@ void DemoDriver::next_action() {
         const bool tab_button = (action.startsWith(QLatin1String("mainArea.")) && action.contains(QLatin1String(".tab."))) ||
                                 action.startsWith(QLatin1String("sideBar.tab."));
         const bool issues = !step.trace.isEmpty() && (action.startsWith(QLatin1String("appBar.tab.")) ||
-                                                      action.startsWith(QLatin1String("mainArea.blocks.")) ||
+                                                      is_selector_arrow(action) ||
                                                       action == QLatin1String("statusBar.fit.button") || tab_button ||
                                                       action.startsWith(QLatin1String("unfold:")));
         if (issues) trace_issue(action);
@@ -5824,7 +5889,7 @@ void DemoDriver::next_action() {
     };
 #if EDI_UI_INSTRUMENTATION
     if (unsettled && ui_trace_on() && trace_scenario_ == QLatin1String("e58-tabs")) {
-        trace_wait_tab(request_id_, (kFrameWaitMs + 1000) / 16, [this, save] {
+        trace_wait_tab(request_id_, (kContentWaitMs + 1000) / 16, [this, save] {
             previous_frame_ = grab();
             save();
         });
@@ -6308,9 +6373,15 @@ void DemoDriver::tutorial_next_then(const std::function<void()>& next, int step,
     }
     if (target_checked_ != card && !introduction) {
         if (panel->property("targetMissing").toBool()) {
-            if (waited_ms > 8000) {
-                fail(QStringLiteral("tutorial %1 step %2 (%3): its control %4 is not on screen")
-                         .arg(id).arg(now + 1 - first).arg(shown.title, shown.target));
+            // As long as a step shot waits: a heavy example's page can take over 8 s to build with software rendering.
+            // While the project's pages are still being built the status bar shows their progress in place of the
+            // fit area, so a large project gets longer; the lesson replay's own time limit still bounds it.
+            const QQuickItem* opening = find(QStringLiteral("statusBar.opening"), false);
+            const bool building = opening != nullptr && opening->isVisible();
+            if (waited_ms > (building ? 180000 : 30000)) {
+                fail(QStringLiteral("tutorial %1 step %2 (%3): its control %4 is not on screen%5")
+                         .arg(id).arg(now + 1 - first).arg(shown.title, shown.target)
+                         .arg(building ? QStringLiteral(" (the project's pages are still being built)") : QString()));
                 return;
             }
             QTimer::singleShot(kPollMs, this, [this, next, step, waited_ms, clicked_ms] { tutorial_next_then(next, step, waited_ms + kPollMs, clicked_ms); });
@@ -6569,15 +6640,9 @@ bool DemoDriver::perform(const QString& action) {
     // Scrolls the view a control is in until the control shows (a sidebar column longer than the window).
     if (action.startsWith(QLatin1String("reveal:"))) {
         QQuickItem* item = find(action.mid(7), false);
-        for (QQuickItem* view = item != nullptr ? item->parentItem() : nullptr; view != nullptr; view = view->parentItem()) {
-            // The first view that scrolls vertically (a swipe view's list scrolls sideways).
-            auto* content = view->inherits("QQuickFlickable") ? view->property("contentItem").value<QQuickItem*>() : nullptr;
-            if (content != nullptr && view->property("contentHeight").toDouble() > view->height()) {
-                const double top = item->mapToItem(content, QPointF(0, 0)).y();
-                const double most = std::max(0.0, view->property("contentHeight").toDouble() - view->height());
-                view->setProperty("contentY", std::clamp(top - view->height() / 2, 0.0, most));
-                return true;
-            }
+        if (item != nullptr) {
+            scroll_into_view(item);
+            return true;
         }
         if (item == nullptr) {
             fail(QStringLiteral("step %1: cannot reveal '%2'").arg(steps_[current_].image, action.mid(7)));
@@ -8084,6 +8149,20 @@ QQuickItem* DemoDriver::locate(const QString& object_name, bool must_be_usable) 
     return matches.isEmpty() ? nullptr : matches.first();  // the caller names why it is unusable
 }
 
+// Scrolls the first view around the item that scrolls vertically (a swipe view's list scrolls sideways) to centre it;
+// with nothing around it that scrolls, it shows as it is.
+void DemoDriver::scroll_into_view(QQuickItem* item) {
+    for (QQuickItem* view = item->parentItem(); view != nullptr; view = view->parentItem()) {
+        auto* content = view->inherits("QQuickFlickable") ? view->property("contentItem").value<QQuickItem*>() : nullptr;
+        if (content != nullptr && view->property("contentHeight").toDouble() > view->height()) {
+            const double top = item->mapToItem(content, QPointF(0, 0)).y();
+            const double most = std::max(0.0, view->property("contentHeight").toDouble() - view->height());
+            view->setProperty("contentY", std::clamp(top - view->height() / 2, 0.0, most));
+            return;
+        }
+    }
+}
+
 bool DemoDriver::drawn_on_tab(QQuickItem* item) const {
     // A tab not shown draws nothing (opacity 0, WorkflowPage, MainView) but stays visible for what reads it.
     if (!item->isVisible()) return false;
@@ -8250,15 +8329,20 @@ void DemoDriver::settle_then(const std::function<void()>& next) {
             session != nullptr && session->project() != nullptr && session->project()->calculating();
         // An example fetched from an online collection opens once its download lands (ADR-0068).
         const bool opening = session != nullptr && session->openingExample();
-        // A page still being made after a project opened keeps its tab disabled, which no frame shows.
+        // A page still being made after a project opened keeps its tab disabled, which no frame shows. The Project page
+        // is made in the background with no project open too, and its tab stays enabled.
         bool preparing = false;
         // The app bar's tabs live as long as the window: found once, not by a walk of every item at each poll.
-        static const QString kTabs[] = {QStringLiteral("appBar.tab.structure"), QStringLiteral("appBar.tab.experiment"),
-                                        QStringLiteral("appBar.tab.analysis"), QStringLiteral("appBar.tab.report")};
+        static const QString kTabs[] = {QStringLiteral("appBar.tab.project"), QStringLiteral("appBar.tab.structure"),
+                                        QStringLiteral("appBar.tab.experiment"), QStringLiteral("appBar.tab.analysis"),
+                                        QStringLiteral("appBar.tab.report")};
         for (const QString& tab : kTabs) {
             QPointer<QQuickItem>& item = app_bar_tabs_[tab];
             if (!item) item = find(tab, false);
-            preparing = preparing || (item && item->property("preparing").toBool());
+            const auto* page = item ? item->property("page").value<QQuickItem*>() : nullptr;
+            constexpr int kLoading = 2;  // Loader.Loading
+            preparing = preparing || (item && item->property("preparing").toBool()) ||
+                        (page != nullptr && page->property("status").toInt() == kLoading);
         }
         const QImage frame = grab();
 #if EDI_UI_INSTRUMENTATION

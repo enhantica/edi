@@ -78,7 +78,7 @@ REVIEW_FOLDERS = {
     'joint-runs': JOINT_FILES,
     'joint-header-only': {**JOINT_FILES, 'run02.bank2.xye': HEADER_ONLY},
     'partial-structures': {
-        '01-good.cif': cubic_lbco(3.880001),
+        '01-good.cif': cubic_lbco(3.88),
         '02-truncated.cif': b'data_truncated\n_cell_length_a\n',
     },
 }
@@ -288,7 +288,8 @@ def test_partly_refused_web_structure_folder_keeps_address(online_project, retry
     )
     payloads['/partial-structures/02-truncated.cif'] = second
     if retry == 'different-cell':
-        payloads['/partial-structures/01-good.cif'] = cubic_lbco(3.880002)
+        # Both CIF cells must stay distinct after import into the written model.
+        payloads['/partial-structures/01-good.cif'] = cubic_lbco(3.8802)
     first_attempt = len(requests)
     qt.check('repaired_structure_folder', retry)
     assert {f'/partial-structures/{file}' for file in REVIEW_FOLDERS['partial-structures']} <= {

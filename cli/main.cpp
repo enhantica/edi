@@ -7,6 +7,7 @@
 #include <filesystem>
 #include <iostream>
 #include <limits>
+#include <memory>
 #include <optional>
 #include <random>
 #include <stdexcept>
@@ -198,11 +199,13 @@ void fit(const std::string& source, const std::string& output, bool dry,
     if (!output.empty()) {
         target = std::filesystem::absolute(output).lexically_normal();
         if (!target.has_filename()) target = target.parent_path();
-        // A stopped save of that folder leaves its path empty with the earlier project beside it: that project comes
-        // back first, so it is never taken for a free path (ADR-0137).
-        edi::recover_project_writes(target.string());
         if (std::filesystem::exists(std::filesystem::symlink_status(target))) {
             throw std::invalid_argument("--output must name a new project directory");
+        }
+        // A stopped save leaves its path empty with the earlier project beside it: not a free name (ADR-0137).
+        if (edi::stopped_save_beside(target.string())) {
+            throw std::invalid_argument("--output " + output + ": a save was stopped there; open that project to get "
+                                        "it back, or give a new folder");
         }
         // Never inside the input project, nor around it: the run would write into the tree it reads.
         auto input = std::filesystem::absolute(source).lexically_normal();
@@ -233,6 +236,11 @@ void fit(const std::string& source, const std::string& output, bool dry,
     // included: it becomes the output, or stays where it is, and is never removed after its first save.
     const auto publish = [&] {
         try {
+            // Held from the last look to the rename, so no save of a project there can start in between.
+            const std::shared_ptr<void> held = edi::lock_project(target.string());
+            if (edi::stopped_save_beside(target.string())) {
+                throw std::runtime_error("a save was stopped there, its project kept beside that name");
+            }
             edi::detail::rename_directory_no_replace(stage.string(), target.string());
         } catch (const std::exception& error) {
             std::error_code ignored;
@@ -482,12 +490,12 @@ int main(int argc, char** argv) {
                 throw std::invalid_argument(std::string("the project has no structure '") + argv[4] + "'");
             }
             const auto number = [](std::string_view text, std::string_view what) {
-                double value = 0.0;
-                const auto [end, error] = std::from_chars(text.data(), text.data() + text.size(), value);
-                if (error != std::errc{} || end != text.data() + text.size()) {
+                // Floating-point std::from_chars needs macOS 26, so this uses the loader's own number rule.
+                try {
+                    return edi::parse_edi_double(std::string(text), std::string(what));
+                } catch (const std::exception&) {
                     throw std::invalid_argument(std::string(what) + " is not a number");
                 }
-                return value;
             };
             if (action == "list") {
                 std::cout << "pair\tmin\tmax\tbonded\trule\n";

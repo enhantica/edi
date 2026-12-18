@@ -277,34 +277,6 @@ EaComponents.ApplicationWindow {
             objectName: "assistant.toggle"
             readonly property bool assistantSelected: ApplicationInfo.assistantAvailable && window.assistantPanelShown
             fontIcon: assistantSelected ? "ed:sidebar-right" : "ed:assistant"
-            contentItem: Item {
-                implicitWidth: Math.max(assistantRobot.implicitWidth, assistantColumns.implicitWidth)
-                implicitHeight: Math.max(assistantRobot.implicitHeight, assistantColumns.implicitHeight)
-                EaElements.Label {
-                    id: assistantRobot
-                    anchors.centerIn: parent
-                    visible: !assistantToggle.assistantSelected
-                    text: resolvedIcon.text
-                    readonly property var resolvedIcon: EaStyle.Fonts.icon("ed:assistant")
-                    font.family: resolvedIcon.family
-                    font.styleName: resolvedIcon.style
-                    font.pixelSize: EaStyle.Sizes.mediumIconPixelSize
-                    color: assistantToggle.foregroundColor()
-                    Accessible.ignored: true
-                }
-                EaElements.Label {
-                    id: assistantColumns
-                    anchors.centerIn: parent
-                    visible: assistantToggle.assistantSelected
-                    text: resolvedIcon.text
-                    readonly property var resolvedIcon: EaStyle.Fonts.icon("ed:sidebar-right")
-                    font.family: resolvedIcon.family
-                    font.styleName: resolvedIcon.style
-                    font.pixelSize: EaStyle.Sizes.mediumIconPixelSize
-                    color: assistantToggle.foregroundColor()
-                    Accessible.ignored: true
-                }
-            }
             // Without the assistant built in (the web, ADR-0023 §6) the button stays, and opens the note instead.
             enabled: !ApplicationInfo.assistantBuilt || !ApplicationInfo.assistantAvailable || window.assistantWorkflowPage !== null
             ToolTip.text: !ApplicationInfo.assistantBuilt ? qsTr("AI assistant: available in the desktop app") : !ApplicationInfo.assistantAvailable ? ApplicationInfo.assistantUnavailableReason : window.assistantWorkflowPage === null ? qsTr("Assistant is available on project workflow pages") : assistantToggle.assistantSelected ? qsTr("Show project sidebar") : qsTr("Open assistant")
@@ -919,6 +891,10 @@ EaComponents.ApplicationWindow {
         }
         function onImportProjectRequested(importer) {
             AppState.afterChanges(() => {
+                if (WebFiles.available) {
+                    Session.expectImport(WebFiles.openFiles(importer.webAccept, importer.webSeveral), importer.program);
+                    return;
+                }
                 importDialog.importer = importer;
                 Qt.callLater(() => importDialog.open());
             });
@@ -1258,6 +1234,8 @@ EaComponents.ApplicationWindow {
         }
         title: saveAsChoice.copy ? qsTr("Save a copy of the project as a folder") : qsTr("Save the project as a folder")
         fileMode: FileDialog.SaveFile
+        // An existing name is refused by edi (ADR-0052).
+        options: FileDialog.DontConfirmOverwrite
         acceptLabel: qsTr("Save")
         onAccepted: {
             if (!ApplicationInfo.takeProjectSavePicker())
@@ -1283,10 +1261,12 @@ EaComponents.ApplicationWindow {
             let place = window.assistantSaveIntent === "" ? DialogFolders.retarget("saveProject", target) : target;
             if (saveAsChoice.h5)
                 place = place.toString().replace(/\.zip$/, ".h5");
+            selectedNameFilter.index = 0;  // the format asked for, not the one last looked through
             ApplicationInfo.openProjectSavePicker(place);
         }
         title: saveAsChoice.copy ? qsTr("Save a copy of the project as one file") : qsTr("Save the project as one file")
         fileMode: FileDialog.SaveFile
+        options: FileDialog.DontConfirmOverwrite
         defaultSuffix: saveAsChoice.h5 ? "h5" : "zip"
         nameFilters: saveAsChoice.h5 ? [qsTr("NeXus projects (*.h5)"), qsTr("Zip archives (*.zip)")] : [qsTr("Zip archives (*.zip)"), qsTr("NeXus projects (*.h5)")]
         acceptLabel: qsTr("Save")
@@ -1313,6 +1293,9 @@ EaComponents.ApplicationWindow {
         target: WebFiles
         function onFailed(request, message) {
             ApplicationInfo.windowFailure(0, message);
+        }
+        function onFilesOpened(request, files) {
+            Session.importUploaded(request, files);
         }
     }
     // The web app's saves (edi ADR-0052 §9): where the project went, and what a failed write says.
@@ -1480,10 +1463,12 @@ EaComponents.ApplicationWindow {
             wrapMode: Text.Wrap
             text: !saveData.linked ? qsTr("This save writes %1 (%2 files).").arg(Qt.locale("C").formattedDataSize(saveData.bytes)).arg(saveData.files) : saveData.large ? qsTr("This save writes %1 (%2 files). Keep the data linked instead?").arg(Qt.locale("C").formattedDataSize(saveData.bytes)).arg(saveData.files) : qsTr("This save writes %1 (%2 files) with the linked data. Copy the data into the project?").arg(Qt.locale("C").formattedDataSize(saveData.bytes)).arg(saveData.files)
         }
+        // One role keeps the buttons in the order written, the save last; an accept role would also take the focus.
         footer: EaElements.DialogButtonBox {
             EaElements.Button {
                 objectName: "save.dataChoice.linked"
                 visible: saveData.linked
+                fontIcon: "ed:link-or-open-a-url"
                 text: qsTr("Keep linked")
                 DialogButtonBox.buttonRole: DialogButtonBox.ActionRole
                 onClicked: {
@@ -1492,18 +1477,21 @@ EaComponents.ApplicationWindow {
                 }
             }
             EaElements.Button {
+                objectName: "save.dataChoice.cancel"
+                fontIcon: "ed:close"
+                text: qsTr("Cancel")
+                DialogButtonBox.buttonRole: DialogButtonBox.ActionRole
+                onClicked: saveData.reject()
+            }
+            EaElements.Button {
                 objectName: "save.dataChoice.copy"
+                fontIcon: !saveData.linked ? "ed:save" : "ed:data-on-save"
                 text: !saveData.linked ? qsTr("Save") : saveData.large ? qsTr("Copy anyway") : qsTr("Copy")
                 DialogButtonBox.buttonRole: DialogButtonBox.ActionRole
                 onClicked: {
                     saveData.close();
                     Session.answerSaveData(saveData.request, "copy");
                 }
-            }
-            EaElements.Button {
-                objectName: "save.dataChoice.cancel"
-                text: qsTr("Cancel")
-                DialogButtonBox.buttonRole: DialogButtonBox.RejectRole
             }
         }
     }

@@ -27,6 +27,8 @@ EaComponents.ListView {
     readonly property bool mirrorsRows: sourceModel !== null && typeof sourceModel === "object" && typeof sourceModel.rowCount === "function"
     readonly property ListModelMirror rowsMirror: ListModelMirror {
         source: table.mirrorsRows ? table.sourceModel : null
+        // A table not shown (its page, tab or group hidden) takes its rows' changes once, when it is shown again.
+        held: !table.visible
     }
     model: mirrorsRows && rowsMirror ? rowsMirror : (sourceModel ?? null)
     multiSelection: false
@@ -249,23 +251,42 @@ EaComponents.ListView {
                 item.anchors.horizontalCenter = undefined;
                 item.anchors.left = headerItem.left;
                 if (scrollsInSidebar)
-                    pinIndex(item.children[0] ?? null, () => headerItem.color);
+                    pinColumns(item, () => headerItem.color);
             }
     }
     // A sidebar table that scrolls sideways rather than cut a title (Measured data, where every linked structure adds a
     // column): its row numbers stay at the left edge, over their row's own background, while it scrolls (the owner,
     // 2026-11-30, item (i)).
     property bool scrollsInSidebar: false
-    function pinIndex(cell, colour): void {
-        if (cell === null)
-            return;
-        cell.z = 1;
-        const shift = pinShift.createObject(cell);
-        shift.x = Qt.binding(() => table.contentX - table.originX);
-        cell.transform = [shift];
-        pinBackground.createObject(cell, {
-            "color": Qt.binding(colour)
-        });
+    // How many columns stay so, the row number first: a reflections table keeps its Miller indices beside it.
+    property int pinnedColumns: 1
+    function pinColumns(cells, colour): void {
+        for (const [column, cell] of Array.from(cells.children).slice(0, pinnedColumns).entries()) {
+            cell.z = 1;
+            const shift = pinShift.createObject(cell);
+            shift.x = Qt.binding(() => table.contentX - table.originX);
+            cell.transform = [shift];
+            pinBackground.createObject(cell, {
+                "gap": Qt.binding(() => column === 0 ? table.rowPadding : cells.spacing),
+                "color": Qt.binding(colour)
+            });
+        }
+        // A column even partly under them is not shown and takes no input, and keeps its place: the rest of its title or
+        // number would read as another one. New cells (a structure's column) as well.
+        const last = cells.children[pinnedColumns - 1];
+        const followed = new Set();
+        const follow = () => {
+            for (const cell of Array.from(cells.children).slice(pinnedColumns)) {
+                if (followed.has(cell))
+                    continue;
+                followed.add(cell);
+                const clear = () => cell.x + 0.01 >= last.x + last.width + table.contentX - table.originX;
+                cell.opacity = Qt.binding(() => clear() ? 1 : 0);
+                cell.enabled = Qt.binding(clear);
+            }
+        };
+        follow();
+        cells.childrenChanged.connect(follow);
     }
     Component {
         id: pinShift
@@ -274,7 +295,10 @@ EaComponents.ListView {
     Component {
         id: pinBackground
         Rectangle {
+            // The space before its cell, which the columns scrolling under it would show through.
+            property real gap: 0
             anchors.fill: parent
+            anchors.leftMargin: -gap
             z: -1
         }
     }
@@ -293,7 +317,12 @@ EaComponents.ListView {
     // The row-number column fits the widest number in the bold the current row's number takes, measured again when
     // the font changes (a web font arriving after the first layout).
     // From the row count alone: a measuring pass advances modelRevision while rows that read this are made.
-    readonly property real numberColumnWidth: Math.ceil(boldMetrics.advanceWidth(String(Math.max(1, count)))) + AppSizes.tableCellMargin * 2
+    readonly property real numberColumnWidth: numberColumnWidthFor(count)
+    // The row-number column's width for a number of rows: a list that sizes itself from its whole catalogue rather
+    // than the rows it shows asks for that count.
+    function numberColumnWidthFor(rows: int): real {
+        return Math.ceil(boldMetrics.advanceWidth(String(Math.max(1, rows)))) + AppSizes.tableCellMargin * 2;
+    }
     property int modelRevision: 0
     // The one column rule (ADR-0029; the owner, 2026-10-24 and 2026-10-27). The row-number column and every flex
     // column (-1) fit their header and their widest cell, each with the same margin, so every two neighbours sit as
@@ -399,7 +428,7 @@ EaComponents.ListView {
     function openCopyMenu(row, point): void {
         const cell = rowCells(row).find(c => {
             const at = c.mapFromItem(row, point.x, point.y);
-            return at.x >= 0 && at.x < c.width;
+            return c.opacity > 0 && at.x >= 0 && at.x < c.width;
         });
         const menu = copyMenuComponent.createObject(row, {
             value: cell ? cellText(cell) : "",

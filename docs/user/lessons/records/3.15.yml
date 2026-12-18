@@ -4,7 +4,7 @@ title: Instrument from a standard
 summary: Calibrate the instrument on a standard and export it as an instrument file
 level: Advanced
 purpose:
-- refinement
+- fitting
 tags:
   fittingMode:
   - single
@@ -66,8 +66,8 @@ steps:
     target: examples.search
     check: examples-search:pd-xray-cwl_ceo2-round-robin
   - title: Open the standard
-    text: Click the **CeO₂ [Fm-3m] · Laboratory X-ray** row described as **Size-strain round robin · the standard**. It
-      opens the structure **annealed** and the experiment **standard** with its measured data.
+    text: Click the **CeO₂ [Fm-3m] · Standard, instrument broadening, laboratory X-ray** row. It opens
+      the structure **annealed** and the experiment **standard** with its measured data.
     page: project
     target: examples.open.pd-xray-cwl_ceo2-round-robin
     check: example:pd-xray-cwl_ceo2-round-robin

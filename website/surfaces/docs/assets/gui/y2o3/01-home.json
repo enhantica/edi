@@ -9,7 +9,7 @@
     ],
     "id": "01-home",
     "image": "01-home.webp",
-    "image_sha256": "140e991f749d05a385ed22f70b527698fdf6088db0827fca2c617041a7a5c780",
+    "image_sha256": "aaa91c69a0c7968af3ca21194869f3d67a796ba6dd4d7cab5944eea9b71cefb2",
     "items": {
         "ApplicationWindow": {
             "bounds": [
@@ -316,7 +316,7 @@
             "bounds": [
                 730.921875,
                 581,
-                148.515625,
+                155.515625,
                 19
             ],
             "enabled": true,
@@ -325,41 +325,41 @@
             "visible_bounds": [
                 730.921875,
                 581,
-                148.515625,
+                155.515625,
                 19
             ]
         },
         "home.changes": {
             "bounds": [
-                578,
+                571,
                 548,
-                87.59375,
+                94.59375,
                 19
             ],
             "enabled": true,
             "icon": "ed:whats-new",
             "label": "What's new",
             "visible_bounds": [
-                578,
+                571,
                 548,
-                87.59375,
+                94.59375,
                 19
             ]
         },
         "home.cite": {
             "bounds": [
-                578,
+                571,
                 581,
-                86.984375,
+                93.984375,
                 19
             ],
             "enabled": true,
             "icon": "ed:how-to-cite",
             "label": "How to cite",
             "visible_bounds": [
-                578,
+                571,
                 581,
-                86.984375,
+                93.984375,
                 19
             ]
         },
@@ -367,7 +367,7 @@
             "bounds": [
                 730.921875,
                 482,
-                170.765625,
+                177.765625,
                 118
             ],
             "enabled": true,
@@ -375,24 +375,24 @@
             "visible_bounds": [
                 730.921875,
                 482,
-                170.765625,
+                177.765625,
                 118
             ]
         },
         "home.documentation": {
             "bounds": [
-                578,
+                571,
                 515,
-                110.921875,
+                117.921875,
                 19
             ],
             "enabled": true,
             "icon": "ed:external-link",
             "label": "Documentation",
             "visible_bounds": [
-                578,
+                571,
                 515,
-                110.921875,
+                117.921875,
                 19
             ]
         },
@@ -400,7 +400,7 @@
             "bounds": [
                 730.921875,
                 482,
-                130.140625,
+                137.140625,
                 19
             ],
             "enabled": true,
@@ -409,23 +409,23 @@
             "visible_bounds": [
                 730.921875,
                 482,
-                130.140625,
+                137.140625,
                 19
             ]
         },
         "home.learn": {
             "bounds": [
-                578,
+                571,
                 482,
-                110.921875,
+                117.921875,
                 118
             ],
             "enabled": true,
             "label": "",
             "visible_bounds": [
-                578,
+                571,
                 482,
-                110.921875,
+                117.921875,
                 118
             ]
         },
@@ -433,7 +433,7 @@
             "bounds": [
                 730.921875,
                 515,
-                170.765625,
+                177.765625,
                 19
             ],
             "enabled": true,
@@ -442,24 +442,24 @@
             "visible_bounds": [
                 730.921875,
                 515,
-                170.765625,
+                177.765625,
                 19
             ]
         },
         "home.start": {
             "bounds": [
-                578,
+                588,
                 408,
-                324.5,
+                303,
                 39
             ],
             "enabled": true,
             "icon": "ed:start",
             "label": "Start",
             "visible_bounds": [
-                578,
+                588,
                 408,
-                324.5,
+                303,
                 39
             ]
         },
@@ -467,7 +467,7 @@
             "bounds": [
                 730.921875,
                 548,
-                139.921875,
+                146.921875,
                 19
             ],
             "enabled": true,
@@ -476,24 +476,24 @@
             "visible_bounds": [
                 730.921875,
                 548,
-                139.921875,
+                146.921875,
                 19
             ]
         },
         "home.tutorials": {
             "bounds": [
-                578,
+                571,
                 482,
-                70.3125,
+                77.3125,
                 19
             ],
             "enabled": true,
             "icon": "ed:tutorials",
             "label": "Tutorials",
             "visible_bounds": [
-                578,
+                571,
                 482,
-                70.3125,
+                77.3125,
                 19
             ]
         },
@@ -566,17 +566,17 @@
         },
         "workflow.home.sidebarHost": {
             "bounds": [
-                789,
+                832,
                 77,
-                691,
+                648,
                 681
             ],
             "enabled": true,
             "label": "",
             "visible_bounds": [
-                789,
+                832,
                 77,
-                691,
+                648,
                 681
             ]
         }
@@ -591,8 +591,8 @@
     ],
     "qt_version": "6.11.2",
     "schema": 1,
-    "script_sha256": "3367d5332274e71fc82068d9fc6e5338ca9a2c24cc69de4a9d9a5a707209ddf5",
-    "source_revision": "c2b13fc36e1438fe25d483f62ba6a3e32ad2525a",
+    "script_sha256": "6765efd5c10b64de40cebe1b21905b72738763da3caab215d4bdf3ca44901d5f",
+    "source_revision": "95be39afc245b27f2151547071b2fa87118b4a79",
     "state": {
         "experiments": 0,
         "fit_outcome": "",

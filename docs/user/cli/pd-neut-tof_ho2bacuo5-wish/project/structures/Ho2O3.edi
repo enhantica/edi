@@ -4,7 +4,7 @@ _space_group.name_h_m "I a -3"
 _space_group.coord_system_code 1
 _space_group.it_number 206
 
-_cell.length_a 10.5767()
+_cell.length_a 10.545()
 _cell.length_b 10.5767
 _cell.length_c 10.5767
 _cell.angle_alpha 90

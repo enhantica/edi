@@ -78,11 +78,9 @@ def test_vehicle_changes_only_the_declared_conditions_before_any_fit(tmp_path):
     project = tmp_path / 'project'
     current = domains.vehicle(project)
     archived = dict(domains.domain()['oracle']['parameters'])
-    moved = archived.pop('param.broad_lorentz_y.value')
-    assert current['parameters'] == {
-        **archived,
-        'param.microstructure.size_lorentz.value': moved,
-    }, 'The live vehicle compares the same archived fit values at the current report names'
+    assert current['parameters'] == archived, (
+        'The live vehicle retains every archived fit value, including instrument Y'
+    )
     domains.verify_vehicle(project, original)
     analysis = project / domains.ANALYSIS
     assert analysis.read_bytes() == original[domains.ANALYSIS] + domains.solver_suffix(

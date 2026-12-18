@@ -139,7 +139,6 @@ projects:
     # The LBCO HRPT project as a Le Bail fit, its atoms kept for the switch back to Rietveld, against FullProf's Le Bail
     # fit.
     executing: true
-    app-only: "a Le Bail fit to open in the app, without its tutorials yet"
   - id: pd-neut-cwl_hs-hrpt
     title: "ZnCu₃(OD)₆Cl₂ on HRPT"
     short-name: "HS"
@@ -172,6 +171,7 @@ projects:
     follows-diffraction-lib: refine-cosio-d20
     executing: true
     user-facing: true
+    interfaces: [cli]
   - id: pd-neut-cwl_ho2banio5-d1b
     title: "Ho₂BaNiO₅ on D1B"
     short-name: "Ho₂BaNiO₅"
@@ -245,6 +245,7 @@ projects:
     follows-diffraction-lib: refine-ncaf-wish
     executing: true
     user-facing: true
+    interfaces: [cli]
   - id: pd-neut-tof_ferrite-austenite-beer
     title: "Ferrite and austenite on BEER"
     short-name: "α-Fe+γ-Fe"
@@ -261,9 +262,12 @@ projects:
     # PbSO4 laboratory X-ray as a Pawley fit of a structure without atoms: its cell against FullProf's Rietveld fit of
     # the same pattern, its R_wp against FullProf's Le Bail fit.
     executing: true
+  - id: pd-xray-cwl_sucrose-11bm
+    # Sucrose on 11-BM as a Pawley fit of a structure without atoms, against FullProf's Le Bail fit of the same pattern.
+    executing: true
     app-only: "a Pawley fit to open in the app, without its tutorials yet"
   - id: pd-xray-cwl_ceo2-round-robin
-    title: "CeO₂ round robin standard on a laboratory diffractometer"
+    title: "CeO₂ standard, instrument broadening, on a laboratory diffractometer"
     short-name: "CeO₂ round robin standard"
     # Lesson 3.15's first part: the annealed standard alone, its cell fixed at the certified value, the instrument
     # fitted and exported as an instrument file.
@@ -271,7 +275,7 @@ projects:
     executing: true
     user-facing: true
   - id: pd-xray-cwl_ceo2-round-robin_sample
-    title: "CeO₂ round robin sample with the Le Mans instrument file"
+    title: "CeO₂ nanocrystalline, size and strain, on a laboratory diffractometer"
     short-name: "CeO₂ round robin sample"
     # Lesson 3.15's second part: the broadened sample with the instrument file loaded and fixed, only its size
     # terms, scale, zero, cell and background free.

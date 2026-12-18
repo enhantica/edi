@@ -28,6 +28,7 @@ from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
 import yaml
+from check_changelog import problems as changelog_problems
 from checks.gui_capture import validate_bundle
 from checks.gui_topics import validate_topics
 from contributors import load as load_contributors
@@ -1317,6 +1318,15 @@ def _with_latest_release(page: str, releases: list[list[dict]]) -> str:
     return page.replace('<!-- latest-release -->', latest_release(releases), 1)
 
 
+def _check_changelog(output: Path, releases: list[list[dict]] | None) -> None:
+    """What's new lists every release once, newest version first, each change on its own line."""
+    if releases is None:
+        return  # the placeholder page of a build without the release list
+    html = (output / 'changelog/index.html').read_text(encoding='utf-8')
+    if found := changelog_problems(html, releases):
+        raise SystemExit("What's new: " + '; '.join(found))
+
+
 def _local_releases() -> list[list[dict]] | None:
     """Fetch the release list for a local build as pages.yml does, cached for an hour.
 
@@ -1412,6 +1422,7 @@ def main() -> None:  # noqa: PLR0915 - the build, step by step
     if args.concept == 'all' and output.exists():
         shutil.rmtree(output)
     changelog = ROOT / 'surfaces/docs/changelog.md'
+    releases = None
     desktop = ROOT / 'surfaces/docs/application/desktop.md'
     cli = ROOT / 'surfaces/docs/cli/standalone.md'
     home = ROOT / 'surfaces/docs/index.md'
@@ -1444,6 +1455,7 @@ def main() -> None:  # noqa: PLR0915 - the build, step by step
                     ROOT.parent / 'build/lessons',
                     require_outputs=args.require_outputs,
                     skip=args.no_notebooks,
+                    base_url=args.base_url,
                 )
             )
         if args.github_releases:
@@ -1458,6 +1470,7 @@ def main() -> None:  # noqa: PLR0915 - the build, step by step
         for path, original in originals.items():
             path.write_text(original, encoding='utf-8')
     if 'surfaces' in names:
+        _check_changelog(output, releases)
         _publish_package_index(output, releases if args.github_releases else [])
         shutil.rmtree(output / 'assets/tutorials/notebooks', ignore_errors=True)
         publish_tutorials(

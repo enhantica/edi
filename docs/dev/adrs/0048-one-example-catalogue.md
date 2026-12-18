@@ -83,7 +83,13 @@ lesson records name, and a lesson start that names a case and its edits.
 
 A lesson may also start from a prepared archive that readers extract themselves. The lesson record
 names its case and the folder to open. The Python source and notebook must each open that folder
-once. This case has no bundled example entry. The W-type hexaferrite uses this route.
+once. This case has no bundled example entry. No lesson uses this route now: the W-type hexaferrite, which did, is a
+[verification page](../verification/index.md) since 2026-12-16.
+
+A case may have no Python tutorial. Its registry row then leaves Python out of `interfaces:` (`interfaces: [cli]`), and
+the check asks for no tutorial, notebook or exclusion entry. CeB₆ (`pd-neut-cwl_ceb6-d20`) and Ho₂BaCuO₅
+(`pd-neut-tof_ho2bacuo5-wish`) are such cases since 2026-12-16: they stay examples in the app and on the command line,
+and a verification page compares each with FullProf's result.
 
 
 ## Consequences
@@ -104,11 +110,5 @@ once. This case has no bundled example entry. The W-type hexaferrite uses this r
 | A second file listing the catalogue | Rejected: two lists drift; one row flag keeps one list. |
 | Removing the old projects | Rejected: they are regression cases with their own pinned results and keep catching changes. |
 
-The tutorial table renderer also accepts an explicit case subset. Assistant rows
-inherit the LBCO case tags only when that case belongs to the supplied selection;
-rendering a different subset must not require an unrelated LBCO row. Full catalogue
-rendering retains both assistant rows when their declared pages exist.
-
-A declared interface subset also prefixes its generated table title with the
-interface names and “only”. Missing interfaces retain their dash cells and have
-no link; the shared case title remains unchanged in the case record itself.
+The docs' Tutorials pages list lessons, not cases. Their table keeps this catalogue's filters and frame
+([ADR-0119](0119-lesson-records.md)).

@@ -5,23 +5,23 @@
  "model": "gpt-6.2-sol",
  "effort": "medium",
  "show_actions": false,
- "edi_revision": "341e763b8a38d16765887de64bd07bd071c4d701",
- "crysta_revision": "529a7f3c82dffac07bfd57a11b08dc0cadff924f",
- "sdk_source_kind": "local_without_manifest",
+ "edi_revision": "9c80a9ea9e426475f36e6287df4f4fa9efd54ec4",
+ "crysta_revision": "9a7dca458405601cb9a92d4e3da6b8527e2cfc61",
+ "sdk_source_kind": "manifest",
  "runtime_pin": "codex 0.172.0",
  "runtime": {
   "sha256": "655bd2929df7731b065db1b9c2e6ecbf9acff22fac882f4239fab303757ac8c7",
   "version": "codex-app-server 0.172.0"
  },
- "instruction_digest": "53d3483d23639bf936ade263213fecd0f943ac4b7a0d610c190bdc22c5febd28",
- "instructions_sha256": "3ee367661ecefc325c2aeba8ad769bb78972bf453f4bf6201fe3fbd651921ca3",
- "fixture_digest": "474db9864ac7c61b3f74a28ab3fdeb3508f50ada5f04d478f5450e2bc2b783b4",
+ "instruction_digest": "4f78132313fb6a83a086bc1ab94456045a8c3e2a56dc76e7f716da33e5592a63",
+ "instructions_sha256": "ad1270c9a86721663a35587018d462586e9317008c5b04734bf276efea2c0e2f",
+ "fixture_digest": "ef50f09a8e8a4732f70316714e0b73d5f61cd2321c38aa4bcbfb5a66e64ae7c4",
  "submitted_prompt": "Fit this project.",
  "assistant_terminal": {
   "status": "completed",
   "native_settlement": "settled",
   "message_status": "completed",
-  "text": "Edi completed the HRPT fit with status `done` and stopped at a plateau. **Project saved.**\n\nThe pre-save fit used 3,098 observations and 15 free parameters: **reduced \u03c7\u00b2 = 1.297**, **Rwp = 7.23%**, **Rp = 5.64%**, and **Rexp = 6.35%**. After saving, the weighted residual RMS remained 1.136 to three decimals. The calculated peak near 22.76\u00b0 2\u03b8 was still stronger than observed.\n\n| Stage | What Edi kept | Reduced \u03c7\u00b2 after stage |\n|---|---|---:|\n| Scale and alignment | Phase scale, cubic cell edge, and 2\u03b8 offset | 3.874 |\n| Background | All five anchor intensities | 2.948 |\n| Peak profile | Gaussian U, V, W and Lorentzian Y | 2.857 |\n| Atomic displacement | Shared La/Ba Biso and independent Co and O Biso | 1.297 |\n\nLorentzian X was fixed at zero by the existing fit flags and was not tested. No asymmetry or coordinate parameters were eligible. The wavelength stayed fixed at 1.494 \u00c5.\n\n| Parameter | Saved value \u00b1 standard uncertainty |\n|---|---:|\n| `lbco.cell.length_a` | 3.890791 \u00b1 0.000039 \u00c5 |\n| `lbco.atom_site.La.adp_iso` and `lbco.atom_site.Ba.adp_iso` (tied) | 0.515 \u00b1 0.028 \u00c5\u00b2 |\n| `lbco.atom_site.Co.adp_iso` | 0.211 \u00b1 0.056 \u00c5\u00b2 |\n| `lbco.atom_site.O.adp_iso` | 1.392 \u00b1 0.017 \u00c5\u00b2 |\n| `hrpt.instrument.calib_twotheta_offset` | 0.6204 \u00b1 0.0011\u00b0 |\n| `hrpt.linked_structure.lbco.scale` | 9.132 \u00b1 0.054 |\n| `hrpt.peak.broad_gauss_u` | 0.0826 \u00b1 0.0032 deg\u00b2 |\n| `hrpt.peak.broad_gauss_v` | \u22120.1176 \u00b1 0.0067 deg\u00b2 |\n| `hrpt.peak.broad_gauss_w` | 0.1213 \u00b1 0.0033 deg\u00b2 |\n| `hrpt.peak.broad_lorentz_y` | 0.0839 \u00b1 0.0022\u00b0 |\n| `hrpt.background.1.intensity` | 169.6 \u00b1 1.4 |\n| `hrpt.background.2.intensity` | 165.0 \u00b1 1.0 |\n| `hrpt.background.3.intensity` | 166.99 \u00b1 0.74 |\n| `hrpt.background.4.intensity` | 175.89 \u00b1 0.65 |\n| `hrpt.background.5.intensity` | 171.24 \u00b1 0.92 |"
+  "text": "Edi\u2019s standard fit converged on 3,098 observations with 15 free parameters. The fit returned **reduced \u03c7\u00b2 = 1.297** and **Rwp = 7.23%**. Project saved.\n\n| Key fitted quantity | Saved value \u00b1 standard uncertainty |\n|---|---:|\n| Cubic lattice parameter \\(a\\) | 3.890791 \u00b1 0.000039 \u00c5 |\n| \\(2\\theta\\) zero offset | 0.6204 \u00b1 0.0011\u00b0 |\n| Phase scale | 9.132 \u00b1 0.054 |\n| Shared La/Ba \\(B_\\mathrm{iso}\\) | 0.515 \u00b1 0.028 \u00c5\u00b2 |\n| Co \\(B_\\mathrm{iso}\\) | 0.211 \u00b1 0.056 \u00c5\u00b2 |\n| O \\(B_\\mathrm{iso}\\) | 1.392 \u00b1 0.017 \u00c5\u00b2 |\n\nAll five background intensities and the profile terms Gaussian U, V, W and Lorentzian Y were fitted and kept. Lorentzian X was fixed at zero in the project and was not tried. The wavelength and occupancies stayed fixed, and symmetry fixed the atomic positions."
  },
  "sequence_version": 1,
  "tool_calls": [
@@ -98,6 +98,7 @@
         "use_model": "auto",
         "width": null
        },
+       "fixed_anchors_omitted": 0,
        "origin": null,
        "terms": [],
        "type": "line-segment",
@@ -106,7 +107,7 @@
       },
       "beam_mode": "constant wavelength",
       "calculation_only": false,
-      "cutoff_fwhm": 30,
+      "cutoff_widths": 30,
       "data_status": "present",
       "dataset_weight": 1,
       "excluded_regions": [
@@ -131,14 +132,15 @@
        "sigma_count": 3098,
        "weighting": "measured_standard_uncertainty"
       },
-      "peak_profile": "cwl-tch-pseudo-voigt",
+      "peak_profile": "cwl_tch_pseudo_voigt",
       "peak_profile_options": [
-       "cwl-gaussian",
-       "cwl-lorentzian",
-       "cwl-pseudo-voigt",
-       "cwl-pseudo-voigt-berar-baldinozzi",
-       "cwl-tch-pseudo-voigt",
-       "cwl-tch-pseudo-voigt-fcj"
+       "cwl_gaussian",
+       "cwl_lorentzian",
+       "cwl_pseudo_voigt",
+       "cwl_pseudo_voigt_berar_baldinozzi",
+       "cwl_pseudo_voigt_fcj",
+       "cwl_tch_pseudo_voigt",
+       "cwl_tch_pseudo_voigt_fcj"
       ],
       "phases": [
        {
@@ -201,7 +203,7 @@
        "stale": false
       }
      ],
-     "creation_timestamp_utc": "20261202-200653",
+     "creation_timestamp_utc": "20261215-214807",
      "fit_result_current": false,
      "fit_undo_available": false,
      "fitting": false,
@@ -253,14 +255,21 @@
        "category_id": "space_group_symop",
        "member_id": "lbco",
        "page": "structure",
-       "tier": "Extras"
+       "tier": "Info"
       },
       {
        "admitted": true,
        "category_id": "expanded_atom_site",
        "member_id": "lbco",
        "page": "structure",
-       "tier": "Extras"
+       "tier": "Info"
+      },
+      {
+       "admitted": true,
+       "category_id": "geom_bond",
+       "member_id": "lbco",
+       "page": "structure",
+       "tier": "Info"
       },
       {
        "admitted": true,
@@ -292,7 +301,7 @@
       },
       {
        "admitted": true,
-       "category_id": "peak",
+       "category_id": "peak_profile",
        "member_id": "hrpt",
        "page": "experiment",
        "tier": "Basic"
@@ -306,7 +315,7 @@
       },
       {
        "admitted": true,
-       "category_id": "peak",
+       "category_id": "peak_profile",
        "member_id": "hrpt",
        "page": "experiment",
        "tier": "Extras"
@@ -337,14 +346,14 @@
        "category_id": "data",
        "member_id": "hrpt",
        "page": "experiment",
-       "tier": "Extras"
+       "tier": "Info"
       },
       {
        "admitted": true,
        "category_id": "refln",
        "member_id": "hrpt",
        "page": "experiment",
-       "tier": "Extras"
+       "tier": "Info"
       }
      ],
      "project_modified": false,
@@ -748,44 +757,16 @@
      {
       "dependence": "independent",
       "file_su": null,
-      "file_value": "0.08",
+      "file_value": "0",
       "fit_reason": "",
       "fittable": true,
-      "free": true,
-      "path": "experiment.peak.broad_gauss_u",
+      "free": false,
+      "path": "experiment.instrument.calib_sample_displacement",
       "refinable": true,
       "uncertainty": null,
-      "unique_name": "hrpt.peak.broad_gauss_u",
-      "unit": "degrees_squared",
-      "value": 0.08
-     },
-     {
-      "dependence": "independent",
-      "file_su": null,
-      "file_value": "-0.1",
-      "fit_reason": "",
-      "fittable": true,
-      "free": true,
-      "path": "experiment.peak.broad_gauss_v",
-      "refinable": true,
-      "uncertainty": null,
-      "unique_name": "hrpt.peak.broad_gauss_v",
-      "unit": "degrees_squared",
-      "value": -0.1
-     },
-     {
-      "dependence": "independent",
-      "file_su": null,
-      "file_value": "0.1",
-      "fit_reason": "",
-      "fittable": true,
-      "free": true,
-      "path": "experiment.peak.broad_gauss_w",
-      "refinable": true,
-      "uncertainty": null,
-      "unique_name": "hrpt.peak.broad_gauss_w",
-      "unit": "degrees_squared",
-      "value": 0.1
+      "unique_name": "hrpt.instrument.calib_sample_displacement",
+      "unit": "degrees",
+      "value": 0
      },
      {
       "dependence": "independent",
@@ -794,10 +775,10 @@
       "fit_reason": "",
       "fittable": true,
       "free": false,
-      "path": "experiment.peak.broad_lorentz_x",
+      "path": "experiment.instrument.calib_sample_transparency",
       "refinable": true,
-      "uncertainty": 0,
-      "unique_name": "hrpt.peak.broad_lorentz_x",
+      "uncertainty": null,
+      "unique_name": "hrpt.instrument.calib_sample_transparency",
       "unit": "degrees",
       "value": 0
      },
@@ -808,12 +789,82 @@
       "fit_reason": "",
       "fittable": true,
       "free": true,
-      "path": "experiment.peak.broad_lorentz_y",
+      "path": "experiment.instrument_profile.broad_gauss_u",
       "refinable": true,
       "uncertainty": null,
-      "unique_name": "hrpt.peak.broad_lorentz_y",
+      "unique_name": "hrpt.instrument_profile.broad_gauss_u",
+      "unit": "degrees_squared",
+      "value": 0.08
+     },
+     {
+      "dependence": "independent",
+      "file_su": null,
+      "file_value": "-0.1",
+      "fit_reason": "",
+      "fittable": true,
+      "free": true,
+      "path": "experiment.instrument_profile.broad_gauss_v",
+      "refinable": true,
+      "uncertainty": null,
+      "unique_name": "hrpt.instrument_profile.broad_gauss_v",
+      "unit": "degrees_squared",
+      "value": -0.1
+     },
+     {
+      "dependence": "independent",
+      "file_su": null,
+      "file_value": "0.1",
+      "fit_reason": "",
+      "fittable": true,
+      "free": true,
+      "path": "experiment.instrument_profile.broad_gauss_w",
+      "refinable": true,
+      "uncertainty": null,
+      "unique_name": "hrpt.instrument_profile.broad_gauss_w",
+      "unit": "degrees_squared",
+      "value": 0.1
+     },
+     {
+      "dependence": "independent",
+      "file_su": null,
+      "file_value": "0",
+      "fit_reason": "",
+      "fittable": true,
+      "free": false,
+      "path": "experiment.instrument_profile.broad_lorentz_x",
+      "refinable": true,
+      "uncertainty": 0,
+      "unique_name": "hrpt.instrument_profile.broad_lorentz_x",
+      "unit": "degrees",
+      "value": 0
+     },
+     {
+      "dependence": "independent",
+      "file_su": null,
+      "file_value": "0.08",
+      "fit_reason": "",
+      "fittable": true,
+      "free": true,
+      "path": "experiment.instrument_profile.broad_lorentz_y",
+      "refinable": true,
+      "uncertainty": null,
+      "unique_name": "hrpt.instrument_profile.broad_lorentz_y",
       "unit": "degrees",
       "value": 0.08
+     },
+     {
+      "dependence": "independent",
+      "file_su": null,
+      "file_value": "0",
+      "fit_reason": "this fit's data cannot determine it",
+      "fittable": false,
+      "free": false,
+      "path": "experiment.instrument_profile.broad_lorentz_z",
+      "refinable": true,
+      "uncertainty": 0,
+      "unique_name": "hrpt.instrument_profile.broad_lorentz_z",
+      "unit": "degrees",
+      "value": 0
      },
      {
       "dependence": "independent",
@@ -902,7 +953,7 @@
     ],
     "project": {
      "fitting_mode": "single",
-     "id": "59a67de3-a38d-48ab-b782-ce318d1108d4",
+     "id": "8b875580-5e17-4988-a4a6-45cd71fab8a1",
      "revision": "0"
     },
     "relations": {
@@ -933,19 +984,19 @@
     "skills": [
      {
       "id": "fullprof-intake",
-      "sha256": "4e553b2d88ec435279d2df4b050907cb1a17f030761afa40c3569e3a6412018d"
+      "sha256": "81f408c7b14c3d3fab4879d5b1321cc40f786df4b66d4a64cb1297071fd9cb8d"
      },
      {
       "id": "gsas-intake",
-      "sha256": "85f6a98a74e2b0eed97af15e3a21fc1c3abafb75463406e2dc8a1767c3cd556c"
+      "sha256": "8185988dcf5356bc796a405bafe8dc6424d56d54339554e2bc4824c89977da9d"
      },
      {
       "id": "project-assistance",
-      "sha256": "3d5201dc87335ddc059aa96c54550f52340dcb2b1f158de18da48cbdff167846"
+      "sha256": "84eecb68e60e86f0755f1e156a6617b858802f7dd8ed8a9480546e035c33e561"
      },
      {
       "id": "refinement-strategy",
-      "sha256": "6bb39cb5700bf6b2c15bdbdcd8b397d1eb269c599f9a0c7a1bcf610bab1eb4e9"
+      "sha256": "0d6b9b90dc83062ed4488e0b871ca824f9dbcf841d84ba8a222924544df5ee1c"
      }
     ],
     "structures": [
@@ -995,13 +1046,41 @@
     "converged": true,
     "iterations": 1,
     "presentation_complete": true,
-    "reduced_chi_square": 1.2968485495397146,
+    "reduced_chi_square": 1.296848549754486,
     "report": {
      "banks": [],
      "degrees_of_freedom": 3083,
      "family": "powder_cw",
+     "held": [],
+     "moments": [],
      "n_free": 15,
      "n_points": 3098,
+     "one_fit": {
+      "accepted": [],
+      "chi_square": 1.296848590517912,
+      "chi_square_sequence": 1.296848549754486,
+      "reason": "not_lower",
+      "status": "rejected",
+      "stopping_rule": "chi_square_change",
+      "tried": [
+       "experiment.background[1].intensity",
+       "experiment.background[2].intensity",
+       "experiment.background[3].intensity",
+       "experiment.background[4].intensity",
+       "experiment.background[5].intensity",
+       "experiment.instrument.calib_twotheta_offset",
+       "experiment.instrument_profile.broad_gauss_u",
+       "experiment.instrument_profile.broad_gauss_v",
+       "experiment.instrument_profile.broad_gauss_w",
+       "experiment.instrument_profile.broad_lorentz_y",
+       "experiment.linked_structures[lbco].scale",
+       "structure.atom_sites[Co].adp_iso",
+       "structure.atom_sites[La].adp_iso",
+       "structure.atom_sites[O].adp_iso",
+       "structure.cell.length_a"
+      ],
+      "weighted_sum_of_squares": 3998.184204566722
+     },
      "parameters": [
       {
        "label": "cell_length_a",
@@ -1010,9 +1089,9 @@
        "scope": "lbco",
        "stage": "scale",
        "start": 3.88,
-       "su": 3.812517101150316e-05,
+       "su": 3.812509870428506e-05,
        "unit": "angstroms",
-       "value": 3.8907905532455604
+       "value": 3.890790542106884
       },
       {
        "label": "La.adp_iso",
@@ -1021,9 +1100,9 @@
        "scope": "lbco",
        "stage": "adp",
        "start": 0.5,
-       "su": 0.027803089995721026,
+       "su": 0.027803082302983523,
        "unit": "angstrom_squared",
-       "value": 0.5150599815395658
+       "value": 0.5150603803091454
       },
       {
        "label": "Co.adp_iso",
@@ -1032,9 +1111,9 @@
        "scope": "lbco",
        "stage": "adp",
        "start": 0.5,
-       "su": 0.05576749017206981,
+       "su": 0.055767442943931184,
        "unit": "angstrom_squared",
-       "value": 0.21121502616380536
+       "value": 0.21121294899276774
       },
       {
        "label": "O.adp_iso",
@@ -1043,9 +1122,9 @@
        "scope": "lbco",
        "stage": "adp",
        "start": 0.5,
-       "su": 0.01602546008217867,
+       "su": 0.01602545598295272,
        "unit": "angstrom_squared",
-       "value": 1.3915863831302675
+       "value": 1.3915868114252945
       },
       {
        "label": "calib_twotheta_offset",
@@ -1054,53 +1133,53 @@
        "scope": "hrpt",
        "stage": "scale",
        "start": 0.3,
-       "su": 0.001037829767540758,
+       "su": 0.0010378295924523284,
        "unit": "degrees",
-       "value": 0.62041473796901
+       "value": 0.6204146329158228
       },
       {
        "label": "broad_gauss_u",
-       "name": "hrpt.peak.broad_gauss_u",
-       "path": "experiment.peak.broad_gauss_u",
+       "name": "hrpt.instrument_profile.broad_gauss_u",
+       "path": "experiment.instrument_profile.broad_gauss_u",
        "scope": "hrpt",
        "stage": "profile",
        "start": 0.08,
-       "su": 0.003113565014768965,
+       "su": 0.0031135528243958796,
        "unit": "degrees_squared",
-       "value": 0.08260892102042174
+       "value": 0.08260804012185163
       },
       {
        "label": "broad_gauss_v",
-       "name": "hrpt.peak.broad_gauss_v",
-       "path": "experiment.peak.broad_gauss_v",
+       "name": "hrpt.instrument_profile.broad_gauss_v",
+       "path": "experiment.instrument_profile.broad_gauss_v",
        "scope": "hrpt",
        "stage": "profile",
        "start": -0.1,
-       "su": 0.006669324044982476,
+       "su": 0.006669315404878303,
        "unit": "degrees_squared",
-       "value": -0.11758257942922556
+       "value": -0.11758146512907738
       },
       {
        "label": "broad_gauss_w",
-       "name": "hrpt.peak.broad_gauss_w",
-       "path": "experiment.peak.broad_gauss_w",
+       "name": "hrpt.instrument_profile.broad_gauss_w",
+       "path": "experiment.instrument_profile.broad_gauss_w",
        "scope": "hrpt",
        "stage": "profile",
        "start": 0.1,
-       "su": 0.0032623573219320544,
+       "su": 0.0032623584082681033,
        "unit": "degrees_squared",
-       "value": 0.12131825602869314
+       "value": 0.12131839920101187
       },
       {
        "label": "broad_lorentz_y",
-       "name": "hrpt.peak.broad_lorentz_y",
-       "path": "experiment.peak.broad_lorentz_y",
+       "name": "hrpt.instrument_profile.broad_lorentz_y",
+       "path": "experiment.instrument_profile.broad_lorentz_y",
        "scope": "hrpt",
        "stage": "profile",
        "start": 0.08,
-       "su": 0.0021492057263255942,
+       "su": 0.0021492076528847933,
        "unit": "degrees",
-       "value": 0.08387137490533716
+       "value": 0.08387119425832154
       },
       {
        "label": "intensity",
@@ -1109,9 +1188,9 @@
        "scope": "hrpt",
        "stage": "background",
        "start": 160,
-       "su": 1.3714925321596054,
+       "su": 1.3714925327479024,
        "unit": "arbitrary",
-       "value": 169.59327238013546
+       "value": 169.59327092932668
       },
       {
        "label": "intensity",
@@ -1120,9 +1199,9 @@
        "scope": "hrpt",
        "stage": "background",
        "start": 160,
-       "su": 0.9994848958492818,
+       "su": 0.9994848988694451,
        "unit": "arbitrary",
-       "value": 165.03177103333135
+       "value": 165.03177379054483
       },
       {
        "label": "intensity",
@@ -1131,9 +1210,9 @@
        "scope": "hrpt",
        "stage": "background",
        "start": 160,
-       "su": 0.7396867714846606,
+       "su": 0.7396867639425316,
        "unit": "arbitrary",
-       "value": 166.99368285728184
+       "value": 166.99367585065755
       },
       {
        "label": "intensity",
@@ -1142,9 +1221,9 @@
        "scope": "hrpt",
        "stage": "background",
        "start": 160,
-       "su": 0.6475772523197796,
+       "su": 0.6475772818854747,
        "unit": "arbitrary",
-       "value": 175.89101269664104
+       "value": 175.89103209871442
       },
       {
        "label": "intensity",
@@ -1153,9 +1232,9 @@
        "scope": "hrpt",
        "stage": "background",
        "start": 160,
-       "su": 0.9105885515091996,
+       "su": 0.9105884974227437,
        "unit": "arbitrary",
-       "value": 171.23678369009673
+       "value": 171.23681213142086
       },
       {
        "label": "scale",
@@ -1164,14 +1243,14 @@
        "scope": "hrpt",
        "stage": "scale",
        "start": 9,
-       "su": 0.05393083533380762,
+       "su": 0.05393083042749355,
        "unit": "",
-       "value": 9.131910787837421
+       "value": 9.131909692723475
       }
      ],
      "project_restored": false,
      "reason": "plateau",
-     "reduced_chi_square": 1.2968485495397146,
+     "reduced_chi_square": 1.296848549754486,
      "relations": [
       {
        "enabled": true,
@@ -1181,8 +1260,8 @@
      ],
      "relations_added": [],
      "rexp": 0.06348064178963095,
-     "rp": 0.056395360097780865,
-     "rwp": 0.07229128410222779,
+     "rp": 0.056395291743498936,
+     "rwp": 0.0722912841082139,
      "schema": "edi.fit-sequence-report/1",
      "scope": [
       "hrpt"
@@ -1195,14 +1274,14 @@
         "experiment.linked_structures[lbco].scale"
        ],
        "cell_anchors": [],
-       "chi_square_after": 3.873688383111572,
+       "chi_square_after": 3.8736883832415967,
        "chi_square_before": 71.19751486865871,
        "chi_square_trial": null,
        "first_stopping_rule": "",
        "name": "scale",
        "pair": {
         "first": "experiment.instrument.calib_twotheta_offset",
-        "r": 0.8287833205418889,
+        "r": 0.8287833220992149,
         "second": "structure.cell.length_a"
        },
        "reason": "",
@@ -1223,67 +1302,67 @@
          "regions": [
           {
            "points": 387,
-           "weighted_mean": 0.4975447142020781,
-           "weighted_rms": 1.1421065234828187,
+           "weighted_mean": 0.49754471442846554,
+           "weighted_rms": 1.1421065234301668,
            "x_from": 10,
            "x_to": 29.3
           },
           {
            "points": 387,
-           "weighted_mean": 1.4222042357808087,
-           "weighted_rms": 2.313711020837062,
+           "weighted_mean": 1.422204232226549,
+           "weighted_rms": 2.3137106030706804,
            "x_from": 29.35,
            "x_to": 48.65
           },
           {
            "points": 387,
-           "weighted_mean": 0.7502353490578688,
-           "weighted_rms": 1.6040332956767875,
+           "weighted_mean": 0.7502353651753169,
+           "weighted_rms": 1.6040328473229917,
            "x_from": 48.7,
            "x_to": 68
           },
           {
            "points": 388,
-           "weighted_mean": 1.1788886755511292,
-           "weighted_rms": 1.7426085720719202,
+           "weighted_mean": 1.178888654829001,
+           "weighted_rms": 1.7426090536863246,
            "x_from": 68.05,
            "x_to": 87.4
           },
           {
            "points": 387,
-           "weighted_mean": 0.7780601805231959,
-           "weighted_rms": 1.5565056435443099,
+           "weighted_mean": 0.7780601843768626,
+           "weighted_rms": 1.5565056692647223,
            "x_from": 87.45,
            "x_to": 106.75
           },
           {
            "points": 387,
-           "weighted_mean": 0.86025976310117,
-           "weighted_rms": 2.3909515871902802,
+           "weighted_mean": 0.860259778206234,
+           "weighted_rms": 2.390951568307643,
            "x_from": 106.8,
            "x_to": 126.1
           },
           {
            "points": 387,
-           "weighted_mean": 1.0759058016366887,
-           "weighted_rms": 2.2188823580748065,
+           "weighted_mean": 1.075905850605404,
+           "weighted_rms": 2.218882657799175,
            "x_from": 126.15,
            "x_to": 145.45
           },
           {
            "points": 388,
-           "weighted_mean": 1.284678895046228,
-           "weighted_rms": 2.3721380596001955,
+           "weighted_mean": 1.2846789762434088,
+           "weighted_rms": 2.372138137375774,
            "x_from": 145.5,
            "x_to": 164.85
           }
          ],
-         "weighted_rms": 1.9672156039237167,
+         "weighted_rms": 1.967215603956733,
          "worst_peaks": [
           {
-           "centroid_shift": 1.89927464815068,
+           "centroid_shift": 1.8992749567882186,
            "combined": true,
-           "intensity_ratio": 1.1925932448782108,
+           "intensity_ratio": 1.1925932559241113,
            "phase_ids": [
             "lbco",
             "lbco",
@@ -1301,28 +1380,28 @@
             "lbco"
            ],
            "positions": [
-            148.0811647775454,
-            148.0811647775454,
-            100.96339970495546,
-            105.29097486996304,
-            105.29097486996304,
-            123.86010620820934,
-            109.70607909757739,
-            109.70607909757739,
-            114.24248314599951,
-            118.94216334208421,
-            129.07272664359107,
-            140.9117814230419,
-            157.07485819211408,
-            157.07485819211408
+            148.08116449457808,
+            148.08116449457808,
+            100.96339972585592,
+            105.29097487770258,
+            105.29097487770258,
+            123.86010614016786,
+            109.706079090492,
+            109.706079090492,
+            114.24248312191135,
+            118.94216329806353,
+            129.0727265455347,
+            140.9117812297164,
+            157.07485772203106,
+            157.07485772203106
            ],
-           "weighted_square_sum": 6592.8650621354345,
-           "width_ratio": 1.0938818934456986
+           "weighted_square_sum": 6592.865708049491,
+           "width_ratio": 1.093881908603797
           },
           {
-           "centroid_shift": 0.015843987020929262,
+           "centroid_shift": 0.01584391926424189,
            "combined": true,
-           "intensity_ratio": 1.1488363515656135,
+           "intensity_ratio": 1.1488363485963191,
            "phase_ids": [
             "lbco",
             "lbco",
@@ -1330,21 +1409,21 @@
             "lbco"
            ],
            "positions": [
-            88.2349725668051,
-            75.38507681331906,
-            79.72228287454577,
-            83.99702947466973
+            88.23497262042123,
+            75.38507689355647,
+            79.72228294635764,
+            83.99702953764543
            ],
-           "weighted_square_sum": 1042.488543270117,
-           "width_ratio": 1.1761730618492225
+           "weighted_square_sum": 1042.4891938043563,
+           "width_ratio": 1.1761730650929751
           },
           {
-           "centroid_shift": 0.001691503676802597,
-           "intensity_ratio": 1.1684842307178633,
+           "centroid_shift": 0.001691391394672337,
+           "intensity_ratio": 1.1684842420707646,
            "phase_id": "lbco",
-           "position": 39.46661930070337,
-           "weighted_square_sum": 707.6045911951218,
-           "width_ratio": 1.0594360783448105
+           "position": 39.46661943707283,
+           "weighted_square_sum": 707.6039300584515,
+           "width_ratio": 1.059436093920343
           }
          ],
          "x_max": 164.85,
@@ -1371,14 +1450,14 @@
         "experiment.background[5].intensity"
        ],
        "cell_anchors": [],
-       "chi_square_after": 2.948294802487273,
-       "chi_square_before": 3.873688383111572,
+       "chi_square_after": 2.9482948040700494,
+       "chi_square_before": 3.8736883832415967,
        "chi_square_trial": null,
        "first_stopping_rule": "",
        "name": "background",
        "pair": {
         "first": "experiment.instrument.calib_twotheta_offset",
-        "r": 0.8288156212979803,
+        "r": 0.8288156019966526,
         "second": "structure.cell.length_a"
        },
        "reason": "",
@@ -1389,8 +1468,8 @@
          "axis_unit": "deg",
          "background": {
           "quiet_points": 2007,
-          "weighted_mean": 0.03728929357209372,
-          "weighted_rms": 1.1032922770896068
+          "weighted_mean": 0.037289521480447486,
+          "weighted_rms": 1.1032923161189463
          },
          "coverage": "stage_fit",
          "current": true,
@@ -1399,67 +1478,67 @@
          "regions": [
           {
            "points": 387,
-           "weighted_mean": -0.139088755175322,
-           "weighted_rms": 1.0625056749905888,
+           "weighted_mean": -0.13908868937176314,
+           "weighted_rms": 1.062505633515862,
            "x_from": 10,
            "x_to": 29.3
           },
           {
            "points": 387,
-           "weighted_mean": 0.7990602479131544,
-           "weighted_rms": 2.223733519350491,
+           "weighted_mean": 0.799060399741643,
+           "weighted_rms": 2.2237371215584454,
            "x_from": 29.35,
            "x_to": 48.65
           },
           {
            "points": 387,
-           "weighted_mean": -0.1416712120213678,
-           "weighted_rms": 1.5953232571664233,
+           "weighted_mean": -0.14167139418002075,
+           "weighted_rms": 1.59532644031487,
            "x_from": 48.7,
            "x_to": 68
           },
           {
            "points": 388,
-           "weighted_mean": 0.3124010593630524,
-           "weighted_rms": 1.2665383594882291,
+           "weighted_mean": 0.3124011281879623,
+           "weighted_rms": 1.2665353397458052,
            "x_from": 68.05,
            "x_to": 87.4
           },
           {
            "points": 387,
-           "weighted_mean": -0.2536730492854169,
-           "weighted_rms": 1.4131850033035467,
+           "weighted_mean": -0.25367316085441954,
+           "weighted_rms": 1.413185343213246,
            "x_from": 87.45,
            "x_to": 106.75
           },
           {
            "points": 387,
-           "weighted_mean": -0.07576258040697877,
-           "weighted_rms": 2.0044524581999754,
+           "weighted_mean": -0.07576276891270561,
+           "weighted_rms": 2.0044541580660997,
            "x_from": 106.8,
            "x_to": 126.1
           },
           {
            "points": 387,
-           "weighted_mean": 0.03505435356745995,
-           "weighted_rms": 1.6966800742356298,
+           "weighted_mean": 0.03505438776643628,
+           "weighted_rms": 1.6966732844293009,
            "x_from": 126.15,
            "x_to": 145.45
           },
           {
            "points": 388,
-           "weighted_mean": 0.09571543843900854,
-           "weighted_rms": 2.0996148864542574,
+           "weighted_mean": 0.09571571836347363,
+           "weighted_rms": 2.099614140064263,
            "x_from": 145.5,
            "x_to": 164.85
           }
          ],
-         "weighted_rms": 1.7148415051808115,
+         "weighted_rms": 1.7148415056411135,
          "worst_peaks": [
           {
-           "centroid_shift": 1.0238211192277333,
+           "centroid_shift": 1.0238180864052993,
            "combined": true,
-           "intensity_ratio": 1.003474694456612,
+           "intensity_ratio": 1.003474656681003,
            "phase_ids": [
             "lbco",
             "lbco",
@@ -1477,36 +1556,36 @@
             "lbco"
            ],
            "positions": [
-            148.07979840907421,
-            148.07979840907421,
-            100.96317234113252,
-            105.29069817296713,
-            105.29069817296713,
-            123.85954545064908,
-            109.70574682997626,
-            109.70574682997626,
-            114.24208714434592,
-            118.94169262450664,
-            129.072053378252,
-            140.91075105540494,
-            157.07279050031696,
-            157.07279050031696
+            148.0798030841311,
+            148.0798030841311,
+            100.96317271717822,
+            105.29069873521908,
+            105.29069873521908,
+            123.85954708507057,
+            109.7057476019771,
+            109.7057476019771,
+            114.24208815690766,
+            118.941693919079,
+            129.07205543732354,
+            140.9107544623071,
+            157.07279782221937,
+            157.07279782221937
            ],
-           "weighted_square_sum": 4661.431100024881,
-           "width_ratio": 1.0542163700643368
+           "weighted_square_sum": 4661.423952250103,
+           "width_ratio": 1.0542162224585636
           },
           {
-           "centroid_shift": 0.0015972411366504957,
-           "intensity_ratio": 1.1913809427210242,
+           "centroid_shift": 0.0015982765832944779,
+           "intensity_ratio": 1.1913808377036588,
            "phase_id": "lbco",
-           "position": 39.46682477049919,
-           "weighted_square_sum": 807.4623816784256,
-           "width_ratio": 1.0573621409362082
+           "position": 39.46682351282034,
+           "weighted_square_sum": 807.4679905584527,
+           "width_ratio": 1.0573619963039074
           },
           {
-           "centroid_shift": -0.0031372880796567415,
+           "centroid_shift": -0.0031369928166498084,
            "combined": true,
-           "intensity_ratio": 1.0645267862482868,
+           "intensity_ratio": 1.0645268062911966,
            "phase_ids": [
             "lbco",
             "lbco",
@@ -1514,13 +1593,13 @@
             "lbco"
            ],
            "positions": [
-            88.23486783677276,
-            75.38507187258114,
-            79.72224635073643,
-            83.99695982878389
+            88.23486774994046,
+            75.3850714090957,
+            79.72224600646089,
+            83.99695960952714
            ],
-           "weighted_square_sum": 558.8355205175576,
-           "width_ratio": 1.0796500205823432
+           "weighted_square_sum": 558.8325708248249,
+           "width_ratio": 1.0796499765817373
           }
          ],
          "x_max": 164.85,
@@ -1542,21 +1621,21 @@
       },
       {
        "accepted": [
-        "experiment.peak.broad_gauss_u",
-        "experiment.peak.broad_gauss_v",
-        "experiment.peak.broad_gauss_w",
-        "experiment.peak.broad_lorentz_y"
+        "experiment.instrument_profile.broad_gauss_u",
+        "experiment.instrument_profile.broad_gauss_v",
+        "experiment.instrument_profile.broad_gauss_w",
+        "experiment.instrument_profile.broad_lorentz_y"
        ],
        "cell_anchors": [],
-       "chi_square_after": 2.8568036570925863,
-       "chi_square_before": 2.948294802487273,
+       "chi_square_after": 2.856804030944446,
+       "chi_square_before": 2.9482948040700494,
        "chi_square_trial": null,
        "first_stopping_rule": "",
        "name": "profile",
        "pair": {
-        "first": "experiment.peak.broad_gauss_u",
-        "r": -0.920673819930431,
-        "second": "experiment.peak.broad_gauss_v"
+        "first": "experiment.instrument_profile.broad_gauss_u",
+        "r": -0.920688494394964,
+        "second": "experiment.instrument_profile.broad_gauss_v"
        },
        "reason": "",
        "residual_windows": [
@@ -1566,8 +1645,8 @@
          "axis_unit": "deg",
          "background": {
           "quiet_points": 1948,
-          "weighted_mean": 0.0829081908589101,
-          "weighted_rms": 1.0901738147653117
+          "weighted_mean": 0.08281288430309608,
+          "weighted_rms": 1.0901631607108595
          },
          "coverage": "stage_fit",
          "current": true,
@@ -1576,67 +1655,67 @@
          "regions": [
           {
            "points": 387,
-           "weighted_mean": -0.12647285820967538,
-           "weighted_rms": 1.0530238500077826,
+           "weighted_mean": -0.12647725837705517,
+           "weighted_rms": 1.0530266340618883,
            "x_from": 10,
            "x_to": 29.3
           },
           {
            "points": 387,
-           "weighted_mean": 0.7213078057077583,
-           "weighted_rms": 2.085394947955182,
+           "weighted_mean": 0.7213130759782352,
+           "weighted_rms": 2.0852340936140425,
            "x_from": 29.35,
            "x_to": 48.65
           },
           {
            "points": 387,
-           "weighted_mean": -0.1263156949673589,
-           "weighted_rms": 1.561805654774965,
+           "weighted_mean": -0.12632832403246746,
+           "weighted_rms": 1.5618404408269773,
            "x_from": 48.7,
            "x_to": 68
           },
           {
            "points": 388,
-           "weighted_mean": 0.28110854639508837,
-           "weighted_rms": 1.215896905748946,
+           "weighted_mean": 0.2811427540744475,
+           "weighted_rms": 1.2159403075432882,
            "x_from": 68.05,
            "x_to": 87.4
           },
           {
            "points": 387,
-           "weighted_mean": -0.19909755967938517,
-           "weighted_rms": 1.392055500496599,
+           "weighted_mean": -0.19919014202486957,
+           "weighted_rms": 1.3920857275214913,
            "x_from": 87.45,
            "x_to": 106.75
           },
           {
            "points": 387,
-           "weighted_mean": -0.12696178928935747,
-           "weighted_rms": 2.004204816152417,
+           "weighted_mean": -0.12689153178396229,
+           "weighted_rms": 2.004289341108535,
            "x_from": 106.8,
            "x_to": 126.1
           },
           {
            "points": 387,
-           "weighted_mean": 0.019648213867788915,
-           "weighted_rms": 1.7313017274270133,
+           "weighted_mean": 0.01963880324232145,
+           "weighted_rms": 1.7313305193724375,
            "x_from": 126.15,
            "x_to": 145.45
           },
           {
            "points": 388,
-           "weighted_mean": 0.11789691725139351,
-           "weighted_rms": 2.1066294933905345,
+           "weighted_mean": 0.11786329104974541,
+           "weighted_rms": 2.106613119229365,
            "x_from": 145.5,
            "x_to": 164.85
           }
          ],
-         "weighted_rms": 1.6869315110898015,
+         "weighted_rms": 1.6869316214688366,
          "worst_peaks": [
           {
-           "centroid_shift": 0.9825288542612611,
+           "centroid_shift": 0.982652711697412,
            "combined": true,
-           "intensity_ratio": 0.9964563688894692,
+           "intensity_ratio": 0.9964587398853444,
            "phase_ids": [
             "lbco",
             "lbco",
@@ -1654,36 +1733,36 @@
             "lbco"
            ],
            "positions": [
-            148.07887917406995,
-            148.07887917406995,
-            100.9627035919554,
-            105.29020991134256,
-            105.29020991134256,
-            123.85894483728237,
-            109.7052365889057,
-            109.7052365889057,
-            114.24155169507658,
-            118.94112762358513,
-            129.0714082663266,
-            140.90996470672496,
-            157.0715939153816,
-            157.0715939153816
+            148.0788837458044,
+            148.0788837458044,
+            100.96270847830816,
+            105.29021478406771,
+            105.29021478406771,
+            123.85894963154065,
+            109.7052414462803,
+            109.7052414462803,
+            114.24155653484564,
+            118.94113244271524,
+            129.07141302950703,
+            140.90996937126602,
+            157.07159829342132,
+            157.07159829342132
            ],
-           "weighted_square_sum": 4701.016474697627,
-           "width_ratio": 1.051441075271177
+           "weighted_square_sum": 4701.192265581377,
+           "width_ratio": 1.0514510842510603
           },
           {
-           "centroid_shift": 0.002091009846395764,
-           "intensity_ratio": 1.1883073623228606,
+           "centroid_shift": 0.0020863169506455392,
+           "intensity_ratio": 1.188318128380169,
            "phase_id": "lbco",
-           "position": 39.466527218780335,
-           "weighted_square_sum": 702.2384491418429,
-           "width_ratio": 1.0209514144326348
+           "position": 39.46653222469861,
+           "weighted_square_sum": 702.084881518759,
+           "width_ratio": 1.0208451989664664
           },
           {
-           "centroid_shift": -0.01400863633905658,
+           "centroid_shift": -0.014016465084296215,
            "combined": true,
-           "intensity_ratio": 1.0574366100233692,
+           "intensity_ratio": 1.0574467073393994,
            "phase_ids": [
             "lbco",
             "lbco",
@@ -1691,13 +1770,13 @@
             "lbco"
            ],
            "positions": [
-            88.23444759236232,
-            75.38469109751732,
-            79.7218530837062,
-            83.99655346108156
+            88.23445251259108,
+            75.38469604531178,
+            79.72185802277616,
+            83.99655839100194
            ],
-           "weighted_square_sum": 520.3002811829002,
-           "width_ratio": 1.0920166345545368
+           "weighted_square_sum": 520.3414985481861,
+           "width_ratio": 1.0920127785202869
           }
          ],
          "x_max": 164.85,
@@ -1709,10 +1788,10 @@
        "status": "accepted",
        "stopping_rule": "chi_square_change",
        "tried": [
-        "experiment.peak.broad_gauss_u",
-        "experiment.peak.broad_gauss_v",
-        "experiment.peak.broad_gauss_w",
-        "experiment.peak.broad_lorentz_y"
+        "experiment.instrument_profile.broad_gauss_u",
+        "experiment.instrument_profile.broad_gauss_v",
+        "experiment.instrument_profile.broad_gauss_w",
+        "experiment.instrument_profile.broad_lorentz_y"
        ],
        "undone": false
       },
@@ -1720,7 +1799,7 @@
        "accepted": [],
        "cell_anchors": [],
        "chi_square_after": null,
-       "chi_square_before": 2.8568036570925863,
+       "chi_square_before": 2.856804030944446,
        "chi_square_trial": null,
        "first_stopping_rule": "",
        "name": "asymmetry",
@@ -1741,15 +1820,15 @@
         "structure.atom_sites[O].adp_iso"
        ],
        "cell_anchors": [],
-       "chi_square_after": 1.2968485687188995,
-       "chi_square_before": 2.8568036570925863,
+       "chi_square_after": 1.2968485686583704,
+       "chi_square_before": 2.856804030944446,
        "chi_square_trial": null,
        "first_stopping_rule": "",
        "name": "adp",
        "pair": {
-        "first": "experiment.peak.broad_gauss_u",
-        "r": -0.9143333887066878,
-        "second": "experiment.peak.broad_gauss_v"
+        "first": "experiment.instrument_profile.broad_gauss_u",
+        "r": -0.914333397790532,
+        "second": "experiment.instrument_profile.broad_gauss_v"
        },
        "reason": "",
        "residual_windows": [
@@ -1759,8 +1838,8 @@
          "axis_unit": "deg",
          "background": {
           "quiet_points": 1991,
-          "weighted_mean": 0.15508685250264165,
-          "weighted_rms": 1.0982882213387781
+          "weighted_mean": 0.15508676682796413,
+          "weighted_rms": 1.0982882103224476
          },
          "coverage": "stage_fit",
          "current": true,
@@ -1769,67 +1848,67 @@
          "regions": [
           {
            "points": 387,
-           "weighted_mean": -0.08889839372806584,
-           "weighted_rms": 1.031822487297873,
+           "weighted_mean": -0.088898402724547,
+           "weighted_rms": 1.031822491956326,
            "x_from": 10,
            "x_to": 29.3
           },
           {
            "points": 387,
-           "weighted_mean": 0.29885775184202,
-           "weighted_rms": 1.2058196392674394,
+           "weighted_mean": 0.2988577773926441,
+           "weighted_rms": 1.2058194631882548,
            "x_from": 29.35,
            "x_to": 48.65
           },
           {
            "points": 387,
-           "weighted_mean": -0.13595397233112477,
-           "weighted_rms": 1.1651041001495563,
+           "weighted_mean": -0.13595399784173437,
+           "weighted_rms": 1.16510413193129,
            "x_from": 48.7,
            "x_to": 68
           },
           {
            "points": 388,
-           "weighted_mean": 0.3120208463374426,
-           "weighted_rms": 1.1485403661484177,
+           "weighted_mean": 0.3120208789018645,
+           "weighted_rms": 1.1485404169422018,
            "x_from": 68.05,
            "x_to": 87.4
           },
           {
            "points": 387,
-           "weighted_mean": -0.4033072838718392,
-           "weighted_rms": 1.1337564867165162,
+           "weighted_mean": -0.40330735815305047,
+           "weighted_rms": 1.1337565338090463,
            "x_from": 87.45,
            "x_to": 106.75
           },
           {
            "points": 387,
-           "weighted_mean": 0.187329791424423,
-           "weighted_rms": 1.173819005025094,
+           "weighted_mean": 0.18732984778137857,
+           "weighted_rms": 1.1738190469679648,
            "x_from": 106.8,
            "x_to": 126.1
           },
           {
            "points": 387,
-           "weighted_mean": 0.38652309088652687,
-           "weighted_rms": 1.1220559066030042,
+           "weighted_mean": 0.3865230806921579,
+           "weighted_rms": 1.12205591322155,
            "x_from": 126.15,
            "x_to": 145.45
           },
           {
            "points": 388,
-           "weighted_mean": -0.2014245286169644,
-           "weighted_rms": 1.0987091366141677,
+           "weighted_mean": -0.20142454713009345,
+           "weighted_rms": 1.098709138159493,
            "x_from": 145.5,
            "x_to": 164.85
           }
          ],
-         "weighted_rms": 1.1360323252227704,
+         "weighted_rms": 1.1360323251962587,
          "worst_peaks": [
           {
-           "centroid_shift": 0.3229663999064485,
+           "centroid_shift": 0.3229663684168145,
            "combined": true,
-           "intensity_ratio": 1.0621875961372151,
+           "intensity_ratio": 1.0621876034887292,
            "phase_ids": [
             "lbco",
             "lbco",
@@ -1860,44 +1939,44 @@
             "lbco"
            ],
            "positions": [
-            148.08330330428333,
-            148.08330330428333,
-            123.8610346094433,
-            105.29147661106758,
-            105.29147661106758,
-            88.23521601810639,
-            32.12958076541104,
-            39.4663968465116,
-            45.78173172987312,
-            51.46756354535195,
-            56.725623021293835,
-            70.95636478411792,
-            70.95636478411792,
-            66.40136966903302,
-            75.38517038509798,
-            79.72242388274269,
-            83.99722023089126,
-            92.46016507028806,
-            100.9638273486043,
-            109.70666430501076,
-            109.70666430501076,
-            114.24316408168093,
-            118.94295650151489,
-            129.073824035786,
-            140.913415214866,
-            157.07805036637797,
-            157.07805036637797
+            148.08330330566073,
+            148.08330330566073,
+            123.86103461223072,
+            105.29147661435216,
+            105.29147661435216,
+            88.23521602169197,
+            32.12958076960257,
+            39.466396850640045,
+            45.78173173394495,
+            51.46756354937055,
+            56.72562302526094,
+            70.95636478793136,
+            70.95636478793136,
+            66.40136967289827,
+            75.38517038885819,
+            79.72242388644761,
+            83.99722023453822,
+            92.46016507380794,
+            100.96382735197524,
+            109.7066643081981,
+            109.7066643081981,
+            114.24316408475674,
+            118.94295650445996,
+            129.0738240383765,
+            140.9134152168315,
+            157.07805036652738,
+            157.07805036652738
            ],
-           "weighted_square_sum": 3580.805311922847,
-           "width_ratio": 1.0004206770095891
+           "weighted_square_sum": 3580.8053078853923,
+           "width_ratio": 1.0004206779740272
           },
           {
-           "centroid_shift": 0.0188323955882872,
-           "intensity_ratio": 0.7563462327351878,
+           "centroid_shift": 0.018832391199097742,
+           "intensity_ratio": 0.7563462261505883,
            "phase_id": "lbco",
-           "position": 22.758508521222847,
-           "weighted_square_sum": 27.258545052846507,
-           "width_ratio": 1.0392090190280472
+           "position": 22.758508525491767,
+           "weighted_square_sum": 27.25854473609701,
+           "width_ratio": 1.0392089504579478
           }
          ],
          "x_max": 164.85,
@@ -1919,7 +1998,7 @@
        "accepted": [],
        "cell_anchors": [],
        "chi_square_after": null,
-       "chi_square_before": 1.2968485687188995,
+       "chi_square_before": 1.2968485686583704,
        "chi_square_trial": null,
        "first_stopping_rule": "",
        "name": "coordinates",
@@ -1939,15 +2018,15 @@
       {
        "accepted": [],
        "cell_anchors": [],
-       "chi_square_after": 1.2968485495397146,
-       "chi_square_before": 1.2968485687188995,
+       "chi_square_after": 1.296848549754486,
+       "chi_square_before": 1.2968485686583704,
        "chi_square_trial": null,
        "first_stopping_rule": "",
        "name": "plateau",
        "pair": {
-        "first": "experiment.peak.broad_gauss_u",
-        "r": -0.9143355333941113,
-        "second": "experiment.peak.broad_gauss_v"
+        "first": "experiment.instrument_profile.broad_gauss_u",
+        "r": -0.9143354720806423,
+        "second": "experiment.instrument_profile.broad_gauss_v"
        },
        "reason": "",
        "residual_windows": [
@@ -1957,8 +2036,8 @@
          "axis_unit": "deg",
          "background": {
           "quiet_points": 1991,
-          "weighted_mean": 0.1550645979214816,
-          "weighted_rms": 1.0982853414176676
+          "weighted_mean": 0.15506388445288852,
+          "weighted_rms": 1.0982852014744995
          },
          "coverage": "stage_fit",
          "current": true,
@@ -1967,67 +2046,67 @@
          "regions": [
           {
            "points": 387,
-           "weighted_mean": -0.08890177231955329,
-           "weighted_rms": 1.0318243475207491,
+           "weighted_mean": -0.08890181906995276,
+           "weighted_rms": 1.0318243731233439,
            "x_from": 10,
            "x_to": 29.3
           },
           {
            "points": 387,
-           "weighted_mean": 0.2988676366898981,
-           "weighted_rms": 1.2057780343399374,
+           "weighted_mean": 0.2988677111869744,
+           "weighted_rms": 1.2057763601821507,
            "x_from": 29.35,
            "x_to": 48.65
           },
           {
            "points": 387,
-           "weighted_mean": -0.1359647545207521,
-           "weighted_rms": 1.1651067544260885,
+           "weighted_mean": -0.13596472334253254,
+           "weighted_rms": 1.1651079092445438,
            "x_from": 48.7,
            "x_to": 68
           },
           {
            "points": 388,
-           "weighted_mean": 0.3120270974494341,
-           "weighted_rms": 1.1485395870907091,
+           "weighted_mean": 0.31202712142840455,
+           "weighted_rms": 1.1485413912975702,
            "x_from": 68.05,
            "x_to": 87.4
           },
           {
            "points": 387,
-           "weighted_mean": -0.4033171313468626,
-           "weighted_rms": 1.1337587548810169,
+           "weighted_mean": -0.40331813475255696,
+           "weighted_rms": 1.1337595171751842,
            "x_from": 87.45,
            "x_to": 106.75
           },
           {
            "points": 387,
-           "weighted_mean": 0.1873355034909047,
-           "weighted_rms": 1.1738119668170386,
+           "weighted_mean": 0.1873365781097258,
+           "weighted_rms": 1.1738139629051267,
            "x_from": 106.8,
            "x_to": 126.1
           },
           {
            "points": 387,
-           "weighted_mean": 0.3865109963408304,
-           "weighted_rms": 1.1220836780559735,
+           "weighted_mean": 0.38651176457328157,
+           "weighted_rms": 1.1220811762326204,
            "x_from": 126.15,
            "x_to": 145.45
           },
           {
            "points": 388,
-           "weighted_mean": -0.20141271473810024,
-           "weighted_rms": 1.098727750654979,
+           "weighted_mean": -0.20141420206600952,
+           "weighted_rms": 1.0987260893952322,
            "x_from": 145.5,
            "x_to": 164.85
           }
          ],
-         "weighted_rms": 1.1360323168223394,
+         "weighted_rms": 1.1360323169164086,
          "worst_peaks": [
           {
-           "centroid_shift": 0.3230392812597671,
+           "centroid_shift": 0.32303325209159084,
            "combined": true,
-           "intensity_ratio": 1.0621893362821693,
+           "intensity_ratio": 1.0621894125800362,
            "phase_ids": [
             "lbco",
             "lbco",
@@ -2058,44 +2137,44 @@
             "lbco"
            ],
            "positions": [
-            148.08329221772365,
-            148.08329221772365,
-            123.86103002606036,
-            105.29147432043585,
-            105.29147432043585,
-            88.23521511543431,
-            32.12958265726444,
-            39.46639844743316,
-            45.781733069719245,
-            51.46756463973054,
-            56.72562387815786,
-            70.95636493234842,
-            70.95636493234842,
-            66.40137005619746,
-            75.38517028782202,
-            79.72242353056158,
-            83.997219611383,
-            92.46016386458396,
-            100.96382545614766,
-            109.70666156585757,
-            109.70666156585757,
-            114.24316082811296,
-            118.94295264488773,
-            129.073818544281,
-            140.91340684080282,
-            157.0780336169886,
-            157.0780336169886
+            148.08329323682486,
+            148.08329323682486,
+            123.86103052824892,
+            105.29147464038233,
+            105.29147464038233,
+            88.23521532505714,
+            32.12958264476104,
+            39.466398458054826,
+            45.7817331010928,
+            51.4675646906154,
+            56.72562394792184,
+            70.95636505843899,
+            70.95636505843899,
+            66.4013701632961,
+            75.38517043342698,
+            79.72242369642797,
+            83.99721979849822,
+            92.46016409829365,
+            100.9638257444447,
+            109.70666192145532,
+            109.70666192145532,
+            114.24316122459959,
+            118.94295308930924,
+            129.07381911865275,
+            140.91340764429813,
+            157.0780350862064,
+            157.0780350862064
            ],
-           "weighted_square_sum": 3580.80372279033,
-           "width_ratio": 1.0004220606193879
+           "weighted_square_sum": 3580.8037021673736,
+           "width_ratio": 1.0004219831931493
           },
           {
-           "centroid_shift": 0.018830415031761305,
-           "intensity_ratio": 0.756342528484947,
+           "centroid_shift": 0.01883044036155823,
+           "intensity_ratio": 0.7563424524315305,
            "phase_id": "lbco",
-           "position": 22.758510770015068,
-           "weighted_square_sum": 27.25857224267301,
-           "width_ratio": 1.0391964160091247
+           "position": 22.758510729139942,
+           "weighted_square_sum": 27.258572461138083,
+           "width_ratio": 1.0391958816266382
           }
          ],
          "x_max": 164.85,
@@ -2110,9 +2189,9 @@
        "undone": false
       }
      ],
-     "weighted_sum_of_squares": 3998.18407823094
+     "weighted_sum_of_squares": 3998.18407889308
     },
-    "report_table": "Fit: completed (plateau)\nDatasets hrpt\nReduced chi-square: 1.297  N 3098  P 15  N \u2212 P 3083\nWeighted sum of squares 3998.184078\nRp 5.64 %  Rwp 7.23 %  Rexp 6.35 %\n\nRelations\nbiso_Ba | biso_Ba = biso_La\n\nParameter | Start | Value | Unit | Stage\nlbco.cell.length_a | 3.88 | 3.89079(4) | angstroms | scale\nlbco.atom_site.La.adp_iso | 0.5 | 0.52(3) | angstrom_squared | adp\nlbco.atom_site.Co.adp_iso | 0.5 | 0.21(6) | angstrom_squared | adp\nlbco.atom_site.O.adp_iso | 0.5 | 1.392(17) | angstrom_squared | adp\nhrpt.instrument.calib_twotheta_offset | 0.3 | 0.6204(11) | degrees | scale\nhrpt.peak.broad_gauss_u | 0.08 | 0.083(4) | degrees_squared | profile\nhrpt.peak.broad_gauss_v | -0.1 | -0.118(7) | degrees_squared | profile\nhrpt.peak.broad_gauss_w | 0.1 | 0.121(4) | degrees_squared | profile\nhrpt.peak.broad_lorentz_y | 0.08 | 0.084(3) | degrees | profile\nhrpt.background.1.intensity | 160 | 169.6(14) | arbitrary | background\nhrpt.background.2.intensity | 160 | 165.0(10) | arbitrary | background\nhrpt.background.3.intensity | 160 | 167.0(8) | arbitrary | background\nhrpt.background.4.intensity | 160 | 175.9(7) | arbitrary | background\nhrpt.background.5.intensity | 160 | 171.2(10) | arbitrary | background\nhrpt.linked_structure.lbco.scale | 9 | 9.13(6) |  | scale\n\nStage | Status | Chi-square before \u2192 after | Note\nscale | accepted | 71.197515 \u2192 3.873688 |  chi_square_change\n  Tried structure.cell.length_a, experiment.instrument.calib_twotheta_offset, experiment.linked_structures[lbco].scale\n  Accepted structure.cell.length_a, experiment.instrument.calib_twotheta_offset, experiment.linked_structures[lbco].scale\n  Strongest pair experiment.instrument.calib_twotheta_offset / structure.cell.length_a (0.828783)\n  hrpt residual RMS 1.967216  quiet RMS 1.476540\n    peak shift 1.899275  width 1.093882  intensity 1.192593\n    peak shift 0.015844  width 1.176173  intensity 1.148836\n    peak shift 0.001692  width 1.059436  intensity 1.168484\nbackground | accepted | 3.873688 \u2192 2.948295 |  chi_square_change\n  Tried experiment.background[1].intensity, experiment.background[2].intensity, experiment.background[3].intensity, experiment.background[4].intensity, experiment.background[5].intensity\n  Accepted experiment.background[1].intensity, experiment.background[2].intensity, experiment.background[3].intensity, experiment.background[4].intensity, experiment.background[5].intensity\n  Strongest pair experiment.instrument.calib_twotheta_offset / structure.cell.length_a (0.828816)\n  hrpt residual RMS 1.714842  quiet RMS 1.103292\n    peak shift 1.023821  width 1.054216  intensity 1.003475\n    peak shift 0.001597  width 1.057362  intensity 1.191381\n    peak shift -0.003137  width 1.079650  intensity 1.064527\nprofile | accepted | 2.948295 \u2192 2.856804 |  chi_square_change\n  Tried experiment.peak.broad_gauss_u, experiment.peak.broad_gauss_v, experiment.peak.broad_gauss_w, experiment.peak.broad_lorentz_y\n  Accepted experiment.peak.broad_gauss_u, experiment.peak.broad_gauss_v, experiment.peak.broad_gauss_w, experiment.peak.broad_lorentz_y\n  Strongest pair experiment.peak.broad_gauss_u / experiment.peak.broad_gauss_v (-0.920674)\n  hrpt residual RMS 1.686932  quiet RMS 1.090174\n    peak shift 0.982529  width 1.051441  intensity 0.996456\n    peak shift 0.002091  width 1.020951  intensity 1.188307\n    peak shift -0.014009  width 1.092017  intensity 1.057437\nasymmetry | skipped | 2.856804 \u2192 \u2014 | no_eligible_parameter\nadp | accepted | 2.856804 \u2192 1.296849 |  chi_square_change\n  Tried structure.atom_sites[La].adp_iso, structure.atom_sites[Co].adp_iso, structure.atom_sites[O].adp_iso\n  Accepted structure.atom_sites[La].adp_iso, structure.atom_sites[Co].adp_iso, structure.atom_sites[O].adp_iso\n  Strongest pair experiment.peak.broad_gauss_u / experiment.peak.broad_gauss_v (-0.914333)\n  hrpt residual RMS 1.136032  quiet RMS 1.098288\n    peak shift 0.322966  width 1.000421  intensity 1.062188\n    peak shift 0.018832  width 1.039209  intensity 0.756346\ncoordinates | skipped | 1.296849 \u2192 \u2014 | no_eligible_parameter\nplateau | accepted | 1.296849 \u2192 1.296849 |  chi_square_change\n  Strongest pair experiment.peak.broad_gauss_u / experiment.peak.broad_gauss_v (-0.914336)\n  hrpt residual RMS 1.136032  quiet RMS 1.098285\n    peak shift 0.323039  width 1.000422  intensity 1.062189\n    peak shift 0.018830  width 1.039196  intensity 0.756343\n",
+    "report_table": "Fit: completed (plateau)\nDatasets hrpt\nReduced chi-square: 1.297  N 3098  P 15  N \u2212 P 3083\nWeighted sum of squares 3998.184079\nRp 5.64 %  Rwp 7.23 %  Rexp 6.35 %\n\nRelations\nbiso_Ba | biso_Ba = biso_La\n\nParameter | Start | Value | Unit | Stage\nlbco.cell.length_a | 3.88 | 3.89079(4) | angstroms | scale\nlbco.atom_site.La.adp_iso | 0.5 | 0.52(3) | angstrom_squared | adp\nlbco.atom_site.Co.adp_iso | 0.5 | 0.21(6) | angstrom_squared | adp\nlbco.atom_site.O.adp_iso | 0.5 | 1.392(17) | angstrom_squared | adp\nhrpt.instrument.calib_twotheta_offset | 0.3 | 0.6204(11) | degrees | scale\nhrpt.instrument_profile.broad_gauss_u | 0.08 | 0.083(4) | degrees_squared | profile\nhrpt.instrument_profile.broad_gauss_v | -0.1 | -0.118(7) | degrees_squared | profile\nhrpt.instrument_profile.broad_gauss_w | 0.1 | 0.121(4) | degrees_squared | profile\nhrpt.instrument_profile.broad_lorentz_y | 0.08 | 0.084(3) | degrees | profile\nhrpt.background.1.intensity | 160 | 169.6(14) | arbitrary | background\nhrpt.background.2.intensity | 160 | 165.0(10) | arbitrary | background\nhrpt.background.3.intensity | 160 | 167.0(8) | arbitrary | background\nhrpt.background.4.intensity | 160 | 175.9(7) | arbitrary | background\nhrpt.background.5.intensity | 160 | 171.2(10) | arbitrary | background\nhrpt.linked_structure.lbco.scale | 9 | 9.13(6) |  | scale\n\nStage | Status | Chi-square before \u2192 after | Note\nscale | accepted | 71.197515 \u2192 3.873688 |  chi_square_change\n  Tried structure.cell.length_a, experiment.instrument.calib_twotheta_offset, experiment.linked_structures[lbco].scale\n  Accepted structure.cell.length_a, experiment.instrument.calib_twotheta_offset, experiment.linked_structures[lbco].scale\n  Strongest pair experiment.instrument.calib_twotheta_offset / structure.cell.length_a (0.828783)\n  hrpt residual RMS 1.967216  quiet RMS 1.476540\n    peak shift 1.899275  width 1.093882  intensity 1.192593\n    peak shift 0.015844  width 1.176173  intensity 1.148836\n    peak shift 0.001691  width 1.059436  intensity 1.168484\nbackground | accepted | 3.873688 \u2192 2.948295 |  chi_square_change\n  Tried experiment.background[1].intensity, experiment.background[2].intensity, experiment.background[3].intensity, experiment.background[4].intensity, experiment.background[5].intensity\n  Accepted experiment.background[1].intensity, experiment.background[2].intensity, experiment.background[3].intensity, experiment.background[4].intensity, experiment.background[5].intensity\n  Strongest pair experiment.instrument.calib_twotheta_offset / structure.cell.length_a (0.828816)\n  hrpt residual RMS 1.714842  quiet RMS 1.103292\n    peak shift 1.023818  width 1.054216  intensity 1.003475\n    peak shift 0.001598  width 1.057362  intensity 1.191381\n    peak shift -0.003137  width 1.079650  intensity 1.064527\nprofile | accepted | 2.948295 \u2192 2.856804 |  chi_square_change\n  Tried experiment.instrument_profile.broad_gauss_u, experiment.instrument_profile.broad_gauss_v, experiment.instrument_profile.broad_gauss_w, experiment.instrument_profile.broad_lorentz_y\n  Accepted experiment.instrument_profile.broad_gauss_u, experiment.instrument_profile.broad_gauss_v, experiment.instrument_profile.broad_gauss_w, experiment.instrument_profile.broad_lorentz_y\n  Strongest pair experiment.instrument_profile.broad_gauss_u / experiment.instrument_profile.broad_gauss_v (-0.920688)\n  hrpt residual RMS 1.686932  quiet RMS 1.090163\n    peak shift 0.982653  width 1.051451  intensity 0.996459\n    peak shift 0.002086  width 1.020845  intensity 1.188318\n    peak shift -0.014016  width 1.092013  intensity 1.057447\nasymmetry | skipped | 2.856804 \u2192 \u2014 | no_eligible_parameter\nadp | accepted | 2.856804 \u2192 1.296849 |  chi_square_change\n  Tried structure.atom_sites[La].adp_iso, structure.atom_sites[Co].adp_iso, structure.atom_sites[O].adp_iso\n  Accepted structure.atom_sites[La].adp_iso, structure.atom_sites[Co].adp_iso, structure.atom_sites[O].adp_iso\n  Strongest pair experiment.instrument_profile.broad_gauss_u / experiment.instrument_profile.broad_gauss_v (-0.914333)\n  hrpt residual RMS 1.136032  quiet RMS 1.098288\n    peak shift 0.322966  width 1.000421  intensity 1.062188\n    peak shift 0.018832  width 1.039209  intensity 0.756346\ncoordinates | skipped | 1.296849 \u2192 \u2014 | no_eligible_parameter\nplateau | accepted | 1.296849 \u2192 1.296849 |  chi_square_change\n  Strongest pair experiment.instrument_profile.broad_gauss_u / experiment.instrument_profile.broad_gauss_v (-0.914335)\n  hrpt residual RMS 1.136032  quiet RMS 1.098285\n    peak shift 0.323033  width 1.000422  intensity 1.062189\n    peak shift 0.018830  width 1.039196  intensity 0.756342\n",
     "schema": "edi.assistant.outgoing/1",
     "status": "done"
    }
@@ -2124,7 +2203,7 @@
     "active": true,
     "committed": true,
     "message": "Project saved.",
-    "path": "/tmp/EasyDiffraction-IIxwHc/pd-neut-cwl_lbco-hrpt/project",
+    "path": "/tmp/EasyDiffraction-fmFFCX/pd-neut-cwl_lbco-hrpt/project",
     "presentation_complete": true,
     "reopened": false,
     "saved": true,
@@ -2532,15 +2611,43 @@
      },
      {
       "dependence": "independent",
+      "file_su": null,
+      "file_value": "0",
+      "fit_reason": "",
+      "fittable": true,
+      "free": false,
+      "path": "experiment.instrument.calib_sample_displacement",
+      "refinable": true,
+      "uncertainty": null,
+      "unique_name": "hrpt.instrument.calib_sample_displacement",
+      "unit": "degrees",
+      "value": 0
+     },
+     {
+      "dependence": "independent",
+      "file_su": null,
+      "file_value": "0",
+      "fit_reason": "",
+      "fittable": true,
+      "free": false,
+      "path": "experiment.instrument.calib_sample_transparency",
+      "refinable": true,
+      "uncertainty": null,
+      "unique_name": "hrpt.instrument.calib_sample_transparency",
+      "unit": "degrees",
+      "value": 0
+     },
+     {
+      "dependence": "independent",
       "file_su": "0.0032",
       "file_value": "0.0826",
       "fit_reason": "",
       "fittable": true,
       "free": true,
-      "path": "experiment.peak.broad_gauss_u",
+      "path": "experiment.instrument_profile.broad_gauss_u",
       "refinable": true,
       "uncertainty": 0.0032,
-      "unique_name": "hrpt.peak.broad_gauss_u",
+      "unique_name": "hrpt.instrument_profile.broad_gauss_u",
       "unit": "degrees_squared",
       "value": 0.0826
      },
@@ -2551,10 +2658,10 @@
       "fit_reason": "",
       "fittable": true,
       "free": true,
-      "path": "experiment.peak.broad_gauss_v",
+      "path": "experiment.instrument_profile.broad_gauss_v",
       "refinable": true,
       "uncertainty": 0.0067,
-      "unique_name": "hrpt.peak.broad_gauss_v",
+      "unique_name": "hrpt.instrument_profile.broad_gauss_v",
       "unit": "degrees_squared",
       "value": -0.1176
      },
@@ -2565,10 +2672,10 @@
       "fit_reason": "",
       "fittable": true,
       "free": true,
-      "path": "experiment.peak.broad_gauss_w",
+      "path": "experiment.instrument_profile.broad_gauss_w",
       "refinable": true,
       "uncertainty": 0.0033,
-      "unique_name": "hrpt.peak.broad_gauss_w",
+      "unique_name": "hrpt.instrument_profile.broad_gauss_w",
       "unit": "degrees_squared",
       "value": 0.1213
      },
@@ -2579,10 +2686,10 @@
       "fit_reason": "",
       "fittable": true,
       "free": false,
-      "path": "experiment.peak.broad_lorentz_x",
+      "path": "experiment.instrument_profile.broad_lorentz_x",
       "refinable": true,
       "uncertainty": 0,
-      "unique_name": "hrpt.peak.broad_lorentz_x",
+      "unique_name": "hrpt.instrument_profile.broad_lorentz_x",
       "unit": "degrees",
       "value": 0
      },
@@ -2593,12 +2700,26 @@
       "fit_reason": "",
       "fittable": true,
       "free": true,
-      "path": "experiment.peak.broad_lorentz_y",
+      "path": "experiment.instrument_profile.broad_lorentz_y",
       "refinable": true,
       "uncertainty": 0.0022,
-      "unique_name": "hrpt.peak.broad_lorentz_y",
+      "unique_name": "hrpt.instrument_profile.broad_lorentz_y",
       "unit": "degrees",
       "value": 0.0839
+     },
+     {
+      "dependence": "independent",
+      "file_su": null,
+      "file_value": "0",
+      "fit_reason": "this fit's data cannot determine it",
+      "fittable": false,
+      "free": false,
+      "path": "experiment.instrument_profile.broad_lorentz_z",
+      "refinable": true,
+      "uncertainty": 0,
+      "unique_name": "hrpt.instrument_profile.broad_lorentz_z",
+      "unit": "degrees",
+      "value": 0
      },
      {
       "dependence": "independent",
@@ -2866,7 +2987,7 @@
        "stale": false
       }
      ],
-     "creation_timestamp_utc": "20261202-200706",
+     "creation_timestamp_utc": "20261215-214817",
      "fit_result_current": true,
      "fit_undo_available": false,
      "fitting": false,
@@ -2918,14 +3039,21 @@
        "category_id": "space_group_symop",
        "member_id": "lbco",
        "page": "structure",
-       "tier": "Extras"
+       "tier": "Info"
       },
       {
        "admitted": true,
        "category_id": "expanded_atom_site",
        "member_id": "lbco",
        "page": "structure",
-       "tier": "Extras"
+       "tier": "Info"
+      },
+      {
+       "admitted": true,
+       "category_id": "geom_bond",
+       "member_id": "lbco",
+       "page": "structure",
+       "tier": "Info"
       },
       {
        "admitted": true,
@@ -2957,7 +3085,7 @@
       },
       {
        "admitted": true,
-       "category_id": "peak",
+       "category_id": "peak_profile",
        "member_id": "hrpt",
        "page": "experiment",
        "tier": "Basic"
@@ -2971,7 +3099,7 @@
       },
       {
        "admitted": true,
-       "category_id": "peak",
+       "category_id": "peak_profile",
        "member_id": "hrpt",
        "page": "experiment",
        "tier": "Extras"
@@ -3002,14 +3130,14 @@
        "category_id": "data",
        "member_id": "hrpt",
        "page": "experiment",
-       "tier": "Extras"
+       "tier": "Info"
       },
       {
        "admitted": true,
        "category_id": "refln",
        "member_id": "hrpt",
        "page": "experiment",
-       "tier": "Extras"
+       "tier": "Info"
       }
      ],
      "project_modified": false,
@@ -3093,6 +3221,7 @@
         "use_model": "auto",
         "width": null
        },
+       "fixed_anchors_omitted": 0,
        "origin": null,
        "terms": [],
        "type": "line-segment",
@@ -3101,7 +3230,7 @@
       },
       "beam_mode": "constant wavelength",
       "calculation_only": false,
-      "cutoff_fwhm": 30,
+      "cutoff_widths": 30,
       "data_status": "present",
       "dataset_weight": 1,
       "excluded_regions": [
@@ -3126,14 +3255,15 @@
        "sigma_count": 3098,
        "weighting": "measured_standard_uncertainty"
       },
-      "peak_profile": "cwl-tch-pseudo-voigt",
+      "peak_profile": "cwl_tch_pseudo_voigt",
       "peak_profile_options": [
-       "cwl-gaussian",
-       "cwl-lorentzian",
-       "cwl-pseudo-voigt",
-       "cwl-pseudo-voigt-berar-baldinozzi",
-       "cwl-tch-pseudo-voigt",
-       "cwl-tch-pseudo-voigt-fcj"
+       "cwl_gaussian",
+       "cwl_lorentzian",
+       "cwl_pseudo_voigt",
+       "cwl_pseudo_voigt_berar_baldinozzi",
+       "cwl_pseudo_voigt_fcj",
+       "cwl_tch_pseudo_voigt",
+       "cwl_tch_pseudo_voigt_fcj"
       ],
       "phases": [
        {
@@ -3196,7 +3326,7 @@
        "stale": false
       }
      ],
-     "creation_timestamp_utc": "20261202-200709",
+     "creation_timestamp_utc": "20261215-214820",
      "fit_result_current": true,
      "fit_undo_available": false,
      "fitting": false,
@@ -3248,14 +3378,21 @@
        "category_id": "space_group_symop",
        "member_id": "lbco",
        "page": "structure",
-       "tier": "Extras"
+       "tier": "Info"
       },
       {
        "admitted": true,
        "category_id": "expanded_atom_site",
        "member_id": "lbco",
        "page": "structure",
-       "tier": "Extras"
+       "tier": "Info"
+      },
+      {
+       "admitted": true,
+       "category_id": "geom_bond",
+       "member_id": "lbco",
+       "page": "structure",
+       "tier": "Info"
       },
       {
        "admitted": true,
@@ -3287,7 +3424,7 @@
       },
       {
        "admitted": true,
-       "category_id": "peak",
+       "category_id": "peak_profile",
        "member_id": "hrpt",
        "page": "experiment",
        "tier": "Basic"
@@ -3301,7 +3438,7 @@
       },
       {
        "admitted": true,
-       "category_id": "peak",
+       "category_id": "peak_profile",
        "member_id": "hrpt",
        "page": "experiment",
        "tier": "Extras"
@@ -3332,14 +3469,14 @@
        "category_id": "data",
        "member_id": "hrpt",
        "page": "experiment",
-       "tier": "Extras"
+       "tier": "Info"
       },
       {
        "admitted": true,
        "category_id": "refln",
        "member_id": "hrpt",
        "page": "experiment",
-       "tier": "Extras"
+       "tier": "Info"
       }
      ],
      "project_modified": false,
@@ -3742,15 +3879,43 @@
      },
      {
       "dependence": "independent",
+      "file_su": null,
+      "file_value": "0",
+      "fit_reason": "",
+      "fittable": true,
+      "free": false,
+      "path": "experiment.instrument.calib_sample_displacement",
+      "refinable": true,
+      "uncertainty": null,
+      "unique_name": "hrpt.instrument.calib_sample_displacement",
+      "unit": "degrees",
+      "value": 0
+     },
+     {
+      "dependence": "independent",
+      "file_su": null,
+      "file_value": "0",
+      "fit_reason": "",
+      "fittable": true,
+      "free": false,
+      "path": "experiment.instrument.calib_sample_transparency",
+      "refinable": true,
+      "uncertainty": null,
+      "unique_name": "hrpt.instrument.calib_sample_transparency",
+      "unit": "degrees",
+      "value": 0
+     },
+     {
+      "dependence": "independent",
       "file_su": "0.0032",
       "file_value": "0.0826",
       "fit_reason": "",
       "fittable": true,
       "free": true,
-      "path": "experiment.peak.broad_gauss_u",
+      "path": "experiment.instrument_profile.broad_gauss_u",
       "refinable": true,
       "uncertainty": 0.0032,
-      "unique_name": "hrpt.peak.broad_gauss_u",
+      "unique_name": "hrpt.instrument_profile.broad_gauss_u",
       "unit": "degrees_squared",
       "value": 0.0826
      },
@@ -3761,10 +3926,10 @@
       "fit_reason": "",
       "fittable": true,
       "free": true,
-      "path": "experiment.peak.broad_gauss_v",
+      "path": "experiment.instrument_profile.broad_gauss_v",
       "refinable": true,
       "uncertainty": 0.0067,
-      "unique_name": "hrpt.peak.broad_gauss_v",
+      "unique_name": "hrpt.instrument_profile.broad_gauss_v",
       "unit": "degrees_squared",
       "value": -0.1176
      },
@@ -3775,10 +3940,10 @@
       "fit_reason": "",
       "fittable": true,
       "free": true,
-      "path": "experiment.peak.broad_gauss_w",
+      "path": "experiment.instrument_profile.broad_gauss_w",
       "refinable": true,
       "uncertainty": 0.0033,
-      "unique_name": "hrpt.peak.broad_gauss_w",
+      "unique_name": "hrpt.instrument_profile.broad_gauss_w",
       "unit": "degrees_squared",
       "value": 0.1213
      },
@@ -3789,10 +3954,10 @@
       "fit_reason": "",
       "fittable": true,
       "free": false,
-      "path": "experiment.peak.broad_lorentz_x",
+      "path": "experiment.instrument_profile.broad_lorentz_x",
       "refinable": true,
       "uncertainty": 0,
-      "unique_name": "hrpt.peak.broad_lorentz_x",
+      "unique_name": "hrpt.instrument_profile.broad_lorentz_x",
       "unit": "degrees",
       "value": 0
      },
@@ -3803,12 +3968,26 @@
       "fit_reason": "",
       "fittable": true,
       "free": true,
-      "path": "experiment.peak.broad_lorentz_y",
+      "path": "experiment.instrument_profile.broad_lorentz_y",
       "refinable": true,
       "uncertainty": 0.0022,
-      "unique_name": "hrpt.peak.broad_lorentz_y",
+      "unique_name": "hrpt.instrument_profile.broad_lorentz_y",
       "unit": "degrees",
       "value": 0.0839
+     },
+     {
+      "dependence": "independent",
+      "file_su": null,
+      "file_value": "0",
+      "fit_reason": "this fit's data cannot determine it",
+      "fittable": false,
+      "free": false,
+      "path": "experiment.instrument_profile.broad_lorentz_z",
+      "refinable": true,
+      "uncertainty": 0,
+      "unique_name": "hrpt.instrument_profile.broad_lorentz_z",
+      "unit": "degrees",
+      "value": 0
      },
      {
       "dependence": "independent",
@@ -3897,7 +4076,7 @@
     ],
     "project": {
      "fitting_mode": "single",
-     "id": "59a67de3-a38d-48ab-b782-ce318d1108d4",
+     "id": "8b875580-5e17-4988-a4a6-45cd71fab8a1",
      "revision": "2"
     },
     "relations": {
@@ -3928,19 +4107,19 @@
     "skills": [
      {
       "id": "fullprof-intake",
-      "sha256": "4e553b2d88ec435279d2df4b050907cb1a17f030761afa40c3569e3a6412018d"
+      "sha256": "81f408c7b14c3d3fab4879d5b1321cc40f786df4b66d4a64cb1297071fd9cb8d"
      },
      {
       "id": "gsas-intake",
-      "sha256": "85f6a98a74e2b0eed97af15e3a21fc1c3abafb75463406e2dc8a1767c3cd556c"
+      "sha256": "8185988dcf5356bc796a405bafe8dc6424d56d54339554e2bc4824c89977da9d"
      },
      {
       "id": "project-assistance",
-      "sha256": "3d5201dc87335ddc059aa96c54550f52340dcb2b1f158de18da48cbdff167846"
+      "sha256": "84eecb68e60e86f0755f1e156a6617b858802f7dd8ed8a9480546e035c33e561"
      },
      {
       "id": "refinement-strategy",
-      "sha256": "6bb39cb5700bf6b2c15bdbdcd8b397d1eb269c599f9a0c7a1bcf610bab1eb4e9"
+      "sha256": "0d6b9b90dc83062ed4488e0b871ca824f9dbcf841d84ba8a222924544df5ee1c"
      }
     ],
     "structures": [
@@ -3981,1456 +4160,42 @@
      }
     ]
    }
-  },
-  {
-   "tool": "diagnostics",
-   "arguments": {},
-   "reply": {
-    "diagnostics": [
-     {
-      "code": "edi.assistant.diagnostics_unavailable",
-      "message": "A general engine diagnostic/action catalog is not available",
-      "path": "",
-      "severity": "info"
-     }
-    ],
-    "misfit": [
-     {
-      "available": true,
-      "axis_kind": "data.two_theta",
-      "axis_unit": "deg",
-      "background": {
-       "quiet_points": 1991,
-       "weighted_mean": 0.15547479193890248,
-       "weighted_rms": 1.0982994486333297
-      },
-      "coverage": "calculation",
-      "current": true,
-      "dataset_id": "hrpt",
-      "points": 3098,
-      "regions": [
-       {
-        "points": 387,
-        "weighted_mean": -0.0879606160854,
-        "weighted_rms": 1.0315117541623204,
-        "x_from": 10,
-        "x_to": 29.3
-       },
-       {
-        "points": 387,
-        "weighted_mean": 0.30021095410202187,
-        "weighted_rms": 1.2062826510368003,
-        "x_from": 29.35,
-        "x_to": 48.65
-       },
-       {
-        "points": 387,
-        "weighted_mean": -0.1356867998011928,
-        "weighted_rms": 1.1651160574072976,
-        "x_from": 48.7,
-        "x_to": 68
-       },
-       {
-        "points": 388,
-        "weighted_mean": 0.3123869972624381,
-        "weighted_rms": 1.1483041594725392,
-        "x_from": 68.05,
-        "x_to": 87.4
-       },
-       {
-        "points": 387,
-        "weighted_mean": -0.40320908714290177,
-        "weighted_rms": 1.1336974303560694,
-        "x_from": 87.45,
-        "x_to": 106.75
-       },
-       {
-        "points": 387,
-        "weighted_mean": 0.18770838536017662,
-        "weighted_rms": 1.1736233267582952,
-        "x_from": 106.8,
-        "x_to": 126.1
-       },
-       {
-        "points": 387,
-        "weighted_mean": 0.386640783530636,
-        "weighted_rms": 1.122150053026394,
-        "x_from": 126.15,
-        "x_to": 145.45
-       },
-       {
-        "points": 388,
-        "weighted_mean": -0.202045388222437,
-        "weighted_rms": 1.0989094627316995,
-        "x_from": 145.5,
-        "x_to": 164.85
-       }
-      ],
-      "weighted_rms": 1.1360333713637905,
-      "worst_peaks": [
-       {
-        "centroid_shift": 0.32139700989149844,
-        "combined": true,
-        "intensity_ratio": 1.0622802523140709,
-        "phase_ids": [
-         "lbco",
-         "lbco",
-         "lbco",
-         "lbco",
-         "lbco",
-         "lbco",
-         "lbco",
-         "lbco",
-         "lbco",
-         "lbco",
-         "lbco",
-         "lbco",
-         "lbco",
-         "lbco",
-         "lbco",
-         "lbco",
-         "lbco",
-         "lbco",
-         "lbco",
-         "lbco",
-         "lbco",
-         "lbco",
-         "lbco",
-         "lbco",
-         "lbco",
-         "lbco",
-         "lbco"
-        ],
-        "positions": [
-         148.08323239176,
-         148.08323239176,
-         123.86099093260714,
-         105.29144253641613,
-         105.29144253641613,
-         88.23518775631742,
-         32.12956420727286,
-         39.46637906993229,
-         45.78171285989315,
-         51.46754364733832,
-         56.72560212855403,
-         70.95634092357574,
-         70.95634092357574,
-         66.40134680916145,
-         75.3851454963592,
-         79.72239792644484,
-         83.99719315501041,
-         92.46013553938174,
-         100.96379494153508,
-         109.70662835192327,
-         109.70662835192327,
-         114.24312597419208,
-         118.94291586837672,
-         129.07377655567922,
-         140.91335566243296,
-         157.07795573763147,
-         157.07795573763147
-        ],
-        "weighted_square_sum": 3581.06786472064,
-        "width_ratio": 1.0004027606501777
-       },
-       {
-        "centroid_shift": 0.018849536016052326,
-        "intensity_ratio": 0.7569369192617605,
-        "phase_id": "lbco",
-        "position": 22.75849345796727,
-        "weighted_square_sum": 27.22771404076853,
-        "width_ratio": 1.0392603170772554
-       }
-      ],
-      "x_max": 164.85,
-      "x_min": 10
-     }
-    ],
-    "native_state": {
-     "calculating": false,
-     "calculations": [
-      {
-       "calculated_available": true,
-       "calculated_points": 3098,
-       "calculation_error": "",
-       "calculation_error_complete": true,
-       "calculation_error_present": false,
-       "dataset_id": "hrpt",
-       "pattern_available": true,
-       "stale": false
-      }
-     ],
-     "creation_timestamp_utc": "20261202-200709",
-     "fit_result_current": true,
-     "fit_undo_available": false,
-     "fitting": false,
-     "interface_groups": [
-      {
-       "admitted": true,
-       "category_id": "space_group",
-       "member_id": "lbco",
-       "page": "structure",
-       "tier": "Basic"
-      },
-      {
-       "admitted": true,
-       "category_id": "cell",
-       "member_id": "lbco",
-       "page": "structure",
-       "tier": "Basic"
-      },
-      {
-       "admitted": true,
-       "category_id": "atom_site",
-       "member_id": "lbco",
-       "page": "structure",
-       "tier": "Basic"
-      },
-      {
-       "admitted": true,
-       "category_id": "atom_site_aniso",
-       "member_id": "lbco",
-       "page": "structure",
-       "tier": "Basic"
-      },
-      {
-       "admitted": true,
-       "category_id": "scattering_length",
-       "member_id": "lbco",
-       "page": "structure",
-       "tier": "Extras"
-      },
-      {
-       "admitted": true,
-       "category_id": "geom",
-       "member_id": "lbco",
-       "page": "structure",
-       "tier": "Extras"
-      },
-      {
-       "admitted": true,
-       "category_id": "space_group_symop",
-       "member_id": "lbco",
-       "page": "structure",
-       "tier": "Extras"
-      },
-      {
-       "admitted": true,
-       "category_id": "expanded_atom_site",
-       "member_id": "lbco",
-       "page": "structure",
-       "tier": "Extras"
-      },
-      {
-       "admitted": true,
-       "category_id": "instrument",
-       "member_id": "hrpt",
-       "page": "experiment",
-       "tier": "Basic"
-      },
-      {
-       "admitted": true,
-       "category_id": "excluded_region",
-       "member_id": "hrpt",
-       "page": "experiment",
-       "tier": "Basic"
-      },
-      {
-       "admitted": true,
-       "category_id": "background",
-       "member_id": "hrpt",
-       "page": "experiment",
-       "tier": "Basic"
-      },
-      {
-       "admitted": true,
-       "category_id": "linked_structure",
-       "member_id": "hrpt",
-       "page": "experiment",
-       "tier": "Basic"
-      },
-      {
-       "admitted": true,
-       "category_id": "peak",
-       "member_id": "hrpt",
-       "page": "experiment",
-       "tier": "Basic"
-      },
-      {
-       "admitted": true,
-       "category_id": "background_estimate",
-       "member_id": "hrpt",
-       "page": "experiment",
-       "tier": "Extras"
-      },
-      {
-       "admitted": true,
-       "category_id": "peak",
-       "member_id": "hrpt",
-       "page": "experiment",
-       "tier": "Extras"
-      },
-      {
-       "admitted": true,
-       "category_id": "absorption",
-       "member_id": "hrpt",
-       "page": "experiment",
-       "tier": "Extras"
-      },
-      {
-       "admitted": true,
-       "category_id": "preferred_orientation",
-       "member_id": "hrpt",
-       "page": "experiment",
-       "tier": "Extras"
-      },
-      {
-       "admitted": true,
-       "category_id": "scattering_source",
-       "member_id": "hrpt",
-       "page": "experiment",
-       "tier": "Extras"
-      },
-      {
-       "admitted": true,
-       "category_id": "data",
-       "member_id": "hrpt",
-       "page": "experiment",
-       "tier": "Extras"
-      },
-      {
-       "admitted": true,
-       "category_id": "refln",
-       "member_id": "hrpt",
-       "page": "experiment",
-       "tier": "Extras"
-      }
-     ],
-     "project_modified": false,
-     "selected_experiment_id": "hrpt",
-     "selected_structure_id": "lbco",
-     "show_actions": false
-    },
-    "schema": "edi.assistant.outgoing/1"
-   }
-  },
-  {
-   "tool": "list_parameters",
-   "arguments": {},
-   "reply": {
-    "parameters": [
-     {
-      "dependence": "independent",
-      "file_su": "0.000039",
-      "file_value": "3.890791",
-      "fit_reason": "",
-      "fittable": true,
-      "free": true,
-      "path": "structure.cell.length_a",
-      "refinable": true,
-      "uncertainty": 3.9e-05,
-      "unique_name": "lbco.cell.length_a",
-      "unit": "angstroms",
-      "value": 3.890791
-     },
-     {
-      "dependence": "symmetry_tied",
-      "file_su": null,
-      "file_value": "3.89079",
-      "fit_reason": "set by symmetry",
-      "fittable": false,
-      "free": false,
-      "path": "structure.cell.length_b",
-      "refinable": false,
-      "uncertainty": 3.9e-05,
-      "unique_name": "lbco.cell.length_b",
-      "unit": "angstroms",
-      "value": 3.890791
-     },
-     {
-      "dependence": "symmetry_tied",
-      "file_su": null,
-      "file_value": "3.89079",
-      "fit_reason": "set by symmetry",
-      "fittable": false,
-      "free": false,
-      "path": "structure.cell.length_c",
-      "refinable": false,
-      "uncertainty": 3.9e-05,
-      "unique_name": "lbco.cell.length_c",
-      "unit": "angstroms",
-      "value": 3.890791
-     },
-     {
-      "dependence": "symmetry_fixed",
-      "file_su": null,
-      "file_value": "90",
-      "fit_reason": "set by symmetry",
-      "fittable": false,
-      "free": false,
-      "path": "structure.cell.angle_alpha",
-      "refinable": false,
-      "uncertainty": 0,
-      "unique_name": "lbco.cell.angle_alpha",
-      "unit": "degrees",
-      "value": 90
-     },
-     {
-      "dependence": "symmetry_fixed",
-      "file_su": null,
-      "file_value": "90",
-      "fit_reason": "set by symmetry",
-      "fittable": false,
-      "free": false,
-      "path": "structure.cell.angle_beta",
-      "refinable": false,
-      "uncertainty": 0,
-      "unique_name": "lbco.cell.angle_beta",
-      "unit": "degrees",
-      "value": 90
-     },
-     {
-      "dependence": "symmetry_fixed",
-      "file_su": null,
-      "file_value": "90",
-      "fit_reason": "set by symmetry",
-      "fittable": false,
-      "free": false,
-      "path": "structure.cell.angle_gamma",
-      "refinable": false,
-      "uncertainty": 0,
-      "unique_name": "lbco.cell.angle_gamma",
-      "unit": "degrees",
-      "value": 90
-     },
-     {
-      "dependence": "symmetry_fixed",
-      "file_su": null,
-      "file_value": "0",
-      "fit_reason": "set by symmetry",
-      "fittable": false,
-      "free": false,
-      "path": "structure.atom_sites[La].fract_x",
-      "refinable": false,
-      "uncertainty": 0,
-      "unique_name": "lbco.atom_site.La.fract_x",
-      "unit": "dimensionless",
-      "value": 0
-     },
-     {
-      "dependence": "symmetry_fixed",
-      "file_su": null,
-      "file_value": "0",
-      "fit_reason": "set by symmetry",
-      "fittable": false,
-      "free": false,
-      "path": "structure.atom_sites[La].fract_y",
-      "refinable": false,
-      "uncertainty": 0,
-      "unique_name": "lbco.atom_site.La.fract_y",
-      "unit": "dimensionless",
-      "value": 0
-     },
-     {
-      "dependence": "symmetry_fixed",
-      "file_su": null,
-      "file_value": "0",
-      "fit_reason": "set by symmetry",
-      "fittable": false,
-      "free": false,
-      "path": "structure.atom_sites[La].fract_z",
-      "refinable": false,
-      "uncertainty": 0,
-      "unique_name": "lbco.atom_site.La.fract_z",
-      "unit": "dimensionless",
-      "value": 0
-     },
-     {
-      "dependence": "independent",
-      "file_su": null,
-      "file_value": "0.5",
-      "fit_reason": "",
-      "fittable": true,
-      "free": false,
-      "path": "structure.atom_sites[La].occupancy",
-      "refinable": true,
-      "uncertainty": 0,
-      "unique_name": "lbco.atom_site.La.occupancy",
-      "unit": "dimensionless",
-      "value": 0.5
-     },
-     {
-      "dependence": "independent",
-      "file_su": "0.028",
-      "file_value": "0.515",
-      "fit_reason": "",
-      "fittable": true,
-      "free": true,
-      "path": "structure.atom_sites[La].adp_iso",
-      "refinable": true,
-      "uncertainty": 0.028,
-      "unique_name": "lbco.atom_site.La.adp_iso",
-      "unit": "angstrom_squared",
-      "value": 0.515
-     },
-     {
-      "dependence": "symmetry_fixed",
-      "file_su": null,
-      "file_value": "0",
-      "fit_reason": "set by symmetry",
-      "fittable": false,
-      "free": false,
-      "path": "structure.atom_sites[Ba].fract_x",
-      "refinable": false,
-      "uncertainty": 0,
-      "unique_name": "lbco.atom_site.Ba.fract_x",
-      "unit": "dimensionless",
-      "value": 0
-     },
-     {
-      "dependence": "symmetry_fixed",
-      "file_su": null,
-      "file_value": "0",
-      "fit_reason": "set by symmetry",
-      "fittable": false,
-      "free": false,
-      "path": "structure.atom_sites[Ba].fract_y",
-      "refinable": false,
-      "uncertainty": 0,
-      "unique_name": "lbco.atom_site.Ba.fract_y",
-      "unit": "dimensionless",
-      "value": 0
-     },
-     {
-      "dependence": "symmetry_fixed",
-      "file_su": null,
-      "file_value": "0",
-      "fit_reason": "set by symmetry",
-      "fittable": false,
-      "free": false,
-      "path": "structure.atom_sites[Ba].fract_z",
-      "refinable": false,
-      "uncertainty": 0,
-      "unique_name": "lbco.atom_site.Ba.fract_z",
-      "unit": "dimensionless",
-      "value": 0
-     },
-     {
-      "dependence": "independent",
-      "file_su": null,
-      "file_value": "0.5",
-      "fit_reason": "",
-      "fittable": true,
-      "free": false,
-      "path": "structure.atom_sites[Ba].occupancy",
-      "refinable": true,
-      "uncertainty": 0,
-      "unique_name": "lbco.atom_site.Ba.occupancy",
-      "unit": "dimensionless",
-      "value": 0.5
-     },
-     {
-      "dependence": "constrained",
-      "file_su": "0.028",
-      "file_value": "0.515",
-      "fit_reason": "set by a constraint",
-      "fittable": false,
-      "free": false,
-      "path": "structure.atom_sites[Ba].adp_iso",
-      "refinable": false,
-      "uncertainty": 0.028,
-      "unique_name": "lbco.atom_site.Ba.adp_iso",
-      "unit": "angstrom_squared",
-      "value": 0.515
-     },
-     {
-      "dependence": "symmetry_fixed",
-      "file_su": null,
-      "file_value": "0.5",
-      "fit_reason": "set by symmetry",
-      "fittable": false,
-      "free": false,
-      "path": "structure.atom_sites[Co].fract_x",
-      "refinable": false,
-      "uncertainty": 0,
-      "unique_name": "lbco.atom_site.Co.fract_x",
-      "unit": "dimensionless",
-      "value": 0.5
-     },
-     {
-      "dependence": "symmetry_fixed",
-      "file_su": null,
-      "file_value": "0.5",
-      "fit_reason": "set by symmetry",
-      "fittable": false,
-      "free": false,
-      "path": "structure.atom_sites[Co].fract_y",
-      "refinable": false,
-      "uncertainty": 0,
-      "unique_name": "lbco.atom_site.Co.fract_y",
-      "unit": "dimensionless",
-      "value": 0.5
-     },
-     {
-      "dependence": "symmetry_fixed",
-      "file_su": null,
-      "file_value": "0.5",
-      "fit_reason": "set by symmetry",
-      "fittable": false,
-      "free": false,
-      "path": "structure.atom_sites[Co].fract_z",
-      "refinable": false,
-      "uncertainty": 0,
-      "unique_name": "lbco.atom_site.Co.fract_z",
-      "unit": "dimensionless",
-      "value": 0.5
-     },
-     {
-      "dependence": "independent",
-      "file_su": null,
-      "file_value": "1",
-      "fit_reason": "",
-      "fittable": true,
-      "free": false,
-      "path": "structure.atom_sites[Co].occupancy",
-      "refinable": true,
-      "uncertainty": 0,
-      "unique_name": "lbco.atom_site.Co.occupancy",
-      "unit": "dimensionless",
-      "value": 1
-     },
-     {
-      "dependence": "independent",
-      "file_su": "0.056",
-      "file_value": "0.211",
-      "fit_reason": "",
-      "fittable": true,
-      "free": true,
-      "path": "structure.atom_sites[Co].adp_iso",
-      "refinable": true,
-      "uncertainty": 0.056,
-      "unique_name": "lbco.atom_site.Co.adp_iso",
-      "unit": "angstrom_squared",
-      "value": 0.211
-     },
-     {
-      "dependence": "symmetry_fixed",
-      "file_su": null,
-      "file_value": "0",
-      "fit_reason": "set by symmetry",
-      "fittable": false,
-      "free": false,
-      "path": "structure.atom_sites[O].fract_x",
-      "refinable": false,
-      "uncertainty": 0,
-      "unique_name": "lbco.atom_site.O.fract_x",
-      "unit": "dimensionless",
-      "value": 0
-     },
-     {
-      "dependence": "symmetry_fixed",
-      "file_su": null,
-      "file_value": "0.5",
-      "fit_reason": "set by symmetry",
-      "fittable": false,
-      "free": false,
-      "path": "structure.atom_sites[O].fract_y",
-      "refinable": false,
-      "uncertainty": 0,
-      "unique_name": "lbco.atom_site.O.fract_y",
-      "unit": "dimensionless",
-      "value": 0.5
-     },
-     {
-      "dependence": "symmetry_fixed",
-      "file_su": null,
-      "file_value": "0.5",
-      "fit_reason": "set by symmetry",
-      "fittable": false,
-      "free": false,
-      "path": "structure.atom_sites[O].fract_z",
-      "refinable": false,
-      "uncertainty": 0,
-      "unique_name": "lbco.atom_site.O.fract_z",
-      "unit": "dimensionless",
-      "value": 0.5
-     },
-     {
-      "dependence": "independent",
-      "file_su": null,
-      "file_value": "1",
-      "fit_reason": "",
-      "fittable": true,
-      "free": false,
-      "path": "structure.atom_sites[O].occupancy",
-      "refinable": true,
-      "uncertainty": 0,
-      "unique_name": "lbco.atom_site.O.occupancy",
-      "unit": "dimensionless",
-      "value": 1
-     },
-     {
-      "dependence": "independent",
-      "file_su": "0.017",
-      "file_value": "1.392",
-      "fit_reason": "",
-      "fittable": true,
-      "free": true,
-      "path": "structure.atom_sites[O].adp_iso",
-      "refinable": true,
-      "uncertainty": 0.017,
-      "unique_name": "lbco.atom_site.O.adp_iso",
-      "unit": "angstrom_squared",
-      "value": 1.392
-     },
-     {
-      "dependence": "independent",
-      "file_su": null,
-      "file_value": "1.494",
-      "fit_reason": "",
-      "fittable": true,
-      "free": false,
-      "path": "experiment.instrument.setup_wavelength",
-      "refinable": true,
-      "uncertainty": 0,
-      "unique_name": "hrpt.instrument.setup_wavelength",
-      "unit": "angstroms",
-      "value": 1.494
-     },
-     {
-      "dependence": "independent",
-      "file_su": "0.0011",
-      "file_value": "0.6204",
-      "fit_reason": "",
-      "fittable": true,
-      "free": true,
-      "path": "experiment.instrument.calib_twotheta_offset",
-      "refinable": true,
-      "uncertainty": 0.0011,
-      "unique_name": "hrpt.instrument.calib_twotheta_offset",
-      "unit": "degrees",
-      "value": 0.6204
-     },
-     {
-      "dependence": "independent",
-      "file_su": "0.0032",
-      "file_value": "0.0826",
-      "fit_reason": "",
-      "fittable": true,
-      "free": true,
-      "path": "experiment.peak.broad_gauss_u",
-      "refinable": true,
-      "uncertainty": 0.0032,
-      "unique_name": "hrpt.peak.broad_gauss_u",
-      "unit": "degrees_squared",
-      "value": 0.0826
-     },
-     {
-      "dependence": "independent",
-      "file_su": "0.0067",
-      "file_value": "-0.1176",
-      "fit_reason": "",
-      "fittable": true,
-      "free": true,
-      "path": "experiment.peak.broad_gauss_v",
-      "refinable": true,
-      "uncertainty": 0.0067,
-      "unique_name": "hrpt.peak.broad_gauss_v",
-      "unit": "degrees_squared",
-      "value": -0.1176
-     },
-     {
-      "dependence": "independent",
-      "file_su": "0.0033",
-      "file_value": "0.1213",
-      "fit_reason": "",
-      "fittable": true,
-      "free": true,
-      "path": "experiment.peak.broad_gauss_w",
-      "refinable": true,
-      "uncertainty": 0.0033,
-      "unique_name": "hrpt.peak.broad_gauss_w",
-      "unit": "degrees_squared",
-      "value": 0.1213
-     },
-     {
-      "dependence": "independent",
-      "file_su": null,
-      "file_value": "0",
-      "fit_reason": "",
-      "fittable": true,
-      "free": false,
-      "path": "experiment.peak.broad_lorentz_x",
-      "refinable": true,
-      "uncertainty": 0,
-      "unique_name": "hrpt.peak.broad_lorentz_x",
-      "unit": "degrees",
-      "value": 0
-     },
-     {
-      "dependence": "independent",
-      "file_su": "0.0022",
-      "file_value": "0.0839",
-      "fit_reason": "",
-      "fittable": true,
-      "free": true,
-      "path": "experiment.peak.broad_lorentz_y",
-      "refinable": true,
-      "uncertainty": 0.0022,
-      "unique_name": "hrpt.peak.broad_lorentz_y",
-      "unit": "degrees",
-      "value": 0.0839
-     },
-     {
-      "dependence": "independent",
-      "file_su": "1.4",
-      "file_value": "169.6",
-      "fit_reason": "",
-      "fittable": true,
-      "free": true,
-      "path": "experiment.background[1].intensity",
-      "refinable": true,
-      "uncertainty": 1.4,
-      "unique_name": "hrpt.background.1.intensity",
-      "unit": "arbitrary",
-      "value": 169.6
-     },
-     {
-      "dependence": "independent",
-      "file_su": "1.0",
-      "file_value": "165.0",
-      "fit_reason": "",
-      "fittable": true,
-      "free": true,
-      "path": "experiment.background[2].intensity",
-      "refinable": true,
-      "uncertainty": 1,
-      "unique_name": "hrpt.background.2.intensity",
-      "unit": "arbitrary",
-      "value": 165
-     },
-     {
-      "dependence": "independent",
-      "file_su": "0.74",
-      "file_value": "166.99",
-      "fit_reason": "",
-      "fittable": true,
-      "free": true,
-      "path": "experiment.background[3].intensity",
-      "refinable": true,
-      "uncertainty": 0.74,
-      "unique_name": "hrpt.background.3.intensity",
-      "unit": "arbitrary",
-      "value": 166.99
-     },
-     {
-      "dependence": "independent",
-      "file_su": "0.65",
-      "file_value": "175.89",
-      "fit_reason": "",
-      "fittable": true,
-      "free": true,
-      "path": "experiment.background[4].intensity",
-      "refinable": true,
-      "uncertainty": 0.65,
-      "unique_name": "hrpt.background.4.intensity",
-      "unit": "arbitrary",
-      "value": 175.89
-     },
-     {
-      "dependence": "independent",
-      "file_su": "0.92",
-      "file_value": "171.24",
-      "fit_reason": "",
-      "fittable": true,
-      "free": true,
-      "path": "experiment.background[5].intensity",
-      "refinable": true,
-      "uncertainty": 0.92,
-      "unique_name": "hrpt.background.5.intensity",
-      "unit": "arbitrary",
-      "value": 171.24
-     },
-     {
-      "dependence": "independent",
-      "file_su": "0.054",
-      "file_value": "9.132",
-      "fit_reason": "",
-      "fittable": true,
-      "free": true,
-      "path": "experiment.linked_structures[lbco].scale",
-      "refinable": true,
-      "uncertainty": 0.054,
-      "unique_name": "hrpt.linked_structure.lbco.scale",
-      "unit": "dimensionless",
-      "value": 9.132
-     }
-    ],
-    "schema": "edi.assistant.outgoing/1"
-   }
-  },
-  {
-   "tool": "list_parameters",
-   "arguments": {},
-   "reply": {
-    "parameters": [
-     {
-      "dependence": "independent",
-      "file_su": "0.000039",
-      "file_value": "3.890791",
-      "fit_reason": "",
-      "fittable": true,
-      "free": true,
-      "path": "structure.cell.length_a",
-      "refinable": true,
-      "uncertainty": 3.9e-05,
-      "unique_name": "lbco.cell.length_a",
-      "unit": "angstroms",
-      "value": 3.890791
-     },
-     {
-      "dependence": "symmetry_tied",
-      "file_su": null,
-      "file_value": "3.89079",
-      "fit_reason": "set by symmetry",
-      "fittable": false,
-      "free": false,
-      "path": "structure.cell.length_b",
-      "refinable": false,
-      "uncertainty": 3.9e-05,
-      "unique_name": "lbco.cell.length_b",
-      "unit": "angstroms",
-      "value": 3.890791
-     },
-     {
-      "dependence": "symmetry_tied",
-      "file_su": null,
-      "file_value": "3.89079",
-      "fit_reason": "set by symmetry",
-      "fittable": false,
-      "free": false,
-      "path": "structure.cell.length_c",
-      "refinable": false,
-      "uncertainty": 3.9e-05,
-      "unique_name": "lbco.cell.length_c",
-      "unit": "angstroms",
-      "value": 3.890791
-     },
-     {
-      "dependence": "symmetry_fixed",
-      "file_su": null,
-      "file_value": "90",
-      "fit_reason": "set by symmetry",
-      "fittable": false,
-      "free": false,
-      "path": "structure.cell.angle_alpha",
-      "refinable": false,
-      "uncertainty": 0,
-      "unique_name": "lbco.cell.angle_alpha",
-      "unit": "degrees",
-      "value": 90
-     },
-     {
-      "dependence": "symmetry_fixed",
-      "file_su": null,
-      "file_value": "90",
-      "fit_reason": "set by symmetry",
-      "fittable": false,
-      "free": false,
-      "path": "structure.cell.angle_beta",
-      "refinable": false,
-      "uncertainty": 0,
-      "unique_name": "lbco.cell.angle_beta",
-      "unit": "degrees",
-      "value": 90
-     },
-     {
-      "dependence": "symmetry_fixed",
-      "file_su": null,
-      "file_value": "90",
-      "fit_reason": "set by symmetry",
-      "fittable": false,
-      "free": false,
-      "path": "structure.cell.angle_gamma",
-      "refinable": false,
-      "uncertainty": 0,
-      "unique_name": "lbco.cell.angle_gamma",
-      "unit": "degrees",
-      "value": 90
-     },
-     {
-      "dependence": "symmetry_fixed",
-      "file_su": null,
-      "file_value": "0",
-      "fit_reason": "set by symmetry",
-      "fittable": false,
-      "free": false,
-      "path": "structure.atom_sites[La].fract_x",
-      "refinable": false,
-      "uncertainty": 0,
-      "unique_name": "lbco.atom_site.La.fract_x",
-      "unit": "dimensionless",
-      "value": 0
-     },
-     {
-      "dependence": "symmetry_fixed",
-      "file_su": null,
-      "file_value": "0",
-      "fit_reason": "set by symmetry",
-      "fittable": false,
-      "free": false,
-      "path": "structure.atom_sites[La].fract_y",
-      "refinable": false,
-      "uncertainty": 0,
-      "unique_name": "lbco.atom_site.La.fract_y",
-      "unit": "dimensionless",
-      "value": 0
-     },
-     {
-      "dependence": "symmetry_fixed",
-      "file_su": null,
-      "file_value": "0",
-      "fit_reason": "set by symmetry",
-      "fittable": false,
-      "free": false,
-      "path": "structure.atom_sites[La].fract_z",
-      "refinable": false,
-      "uncertainty": 0,
-      "unique_name": "lbco.atom_site.La.fract_z",
-      "unit": "dimensionless",
-      "value": 0
-     },
-     {
-      "dependence": "independent",
-      "file_su": null,
-      "file_value": "0.5",
-      "fit_reason": "",
-      "fittable": true,
-      "free": false,
-      "path": "structure.atom_sites[La].occupancy",
-      "refinable": true,
-      "uncertainty": 0,
-      "unique_name": "lbco.atom_site.La.occupancy",
-      "unit": "dimensionless",
-      "value": 0.5
-     },
-     {
-      "dependence": "independent",
-      "file_su": "0.028",
-      "file_value": "0.515",
-      "fit_reason": "",
-      "fittable": true,
-      "free": true,
-      "path": "structure.atom_sites[La].adp_iso",
-      "refinable": true,
-      "uncertainty": 0.028,
-      "unique_name": "lbco.atom_site.La.adp_iso",
-      "unit": "angstrom_squared",
-      "value": 0.515
-     },
-     {
-      "dependence": "symmetry_fixed",
-      "file_su": null,
-      "file_value": "0",
-      "fit_reason": "set by symmetry",
-      "fittable": false,
-      "free": false,
-      "path": "structure.atom_sites[Ba].fract_x",
-      "refinable": false,
-      "uncertainty": 0,
-      "unique_name": "lbco.atom_site.Ba.fract_x",
-      "unit": "dimensionless",
-      "value": 0
-     },
-     {
-      "dependence": "symmetry_fixed",
-      "file_su": null,
-      "file_value": "0",
-      "fit_reason": "set by symmetry",
-      "fittable": false,
-      "free": false,
-      "path": "structure.atom_sites[Ba].fract_y",
-      "refinable": false,
-      "uncertainty": 0,
-      "unique_name": "lbco.atom_site.Ba.fract_y",
-      "unit": "dimensionless",
-      "value": 0
-     },
-     {
-      "dependence": "symmetry_fixed",
-      "file_su": null,
-      "file_value": "0",
-      "fit_reason": "set by symmetry",
-      "fittable": false,
-      "free": false,
-      "path": "structure.atom_sites[Ba].fract_z",
-      "refinable": false,
-      "uncertainty": 0,
-      "unique_name": "lbco.atom_site.Ba.fract_z",
-      "unit": "dimensionless",
-      "value": 0
-     },
-     {
-      "dependence": "independent",
-      "file_su": null,
-      "file_value": "0.5",
-      "fit_reason": "",
-      "fittable": true,
-      "free": false,
-      "path": "structure.atom_sites[Ba].occupancy",
-      "refinable": true,
-      "uncertainty": 0,
-      "unique_name": "lbco.atom_site.Ba.occupancy",
-      "unit": "dimensionless",
-      "value": 0.5
-     },
-     {
-      "dependence": "constrained",
-      "file_su": "0.028",
-      "file_value": "0.515",
-      "fit_reason": "set by a constraint",
-      "fittable": false,
-      "free": false,
-      "path": "structure.atom_sites[Ba].adp_iso",
-      "refinable": false,
-      "uncertainty": 0.028,
-      "unique_name": "lbco.atom_site.Ba.adp_iso",
-      "unit": "angstrom_squared",
-      "value": 0.515
-     },
-     {
-      "dependence": "symmetry_fixed",
-      "file_su": null,
-      "file_value": "0.5",
-      "fit_reason": "set by symmetry",
-      "fittable": false,
-      "free": false,
-      "path": "structure.atom_sites[Co].fract_x",
-      "refinable": false,
-      "uncertainty": 0,
-      "unique_name": "lbco.atom_site.Co.fract_x",
-      "unit": "dimensionless",
-      "value": 0.5
-     },
-     {
-      "dependence": "symmetry_fixed",
-      "file_su": null,
-      "file_value": "0.5",
-      "fit_reason": "set by symmetry",
-      "fittable": false,
-      "free": false,
-      "path": "structure.atom_sites[Co].fract_y",
-      "refinable": false,
-      "uncertainty": 0,
-      "unique_name": "lbco.atom_site.Co.fract_y",
-      "unit": "dimensionless",
-      "value": 0.5
-     },
-     {
-      "dependence": "symmetry_fixed",
-      "file_su": null,
-      "file_value": "0.5",
-      "fit_reason": "set by symmetry",
-      "fittable": false,
-      "free": false,
-      "path": "structure.atom_sites[Co].fract_z",
-      "refinable": false,
-      "uncertainty": 0,
-      "unique_name": "lbco.atom_site.Co.fract_z",
-      "unit": "dimensionless",
-      "value": 0.5
-     },
-     {
-      "dependence": "independent",
-      "file_su": null,
-      "file_value": "1",
-      "fit_reason": "",
-      "fittable": true,
-      "free": false,
-      "path": "structure.atom_sites[Co].occupancy",
-      "refinable": true,
-      "uncertainty": 0,
-      "unique_name": "lbco.atom_site.Co.occupancy",
-      "unit": "dimensionless",
-      "value": 1
-     },
-     {
-      "dependence": "independent",
-      "file_su": "0.056",
-      "file_value": "0.211",
-      "fit_reason": "",
-      "fittable": true,
-      "free": true,
-      "path": "structure.atom_sites[Co].adp_iso",
-      "refinable": true,
-      "uncertainty": 0.056,
-      "unique_name": "lbco.atom_site.Co.adp_iso",
-      "unit": "angstrom_squared",
-      "value": 0.211
-     },
-     {
-      "dependence": "symmetry_fixed",
-      "file_su": null,
-      "file_value": "0",
-      "fit_reason": "set by symmetry",
-      "fittable": false,
-      "free": false,
-      "path": "structure.atom_sites[O].fract_x",
-      "refinable": false,
-      "uncertainty": 0,
-      "unique_name": "lbco.atom_site.O.fract_x",
-      "unit": "dimensionless",
-      "value": 0
-     },
-     {
-      "dependence": "symmetry_fixed",
-      "file_su": null,
-      "file_value": "0.5",
-      "fit_reason": "set by symmetry",
-      "fittable": false,
-      "free": false,
-      "path": "structure.atom_sites[O].fract_y",
-      "refinable": false,
-      "uncertainty": 0,
-      "unique_name": "lbco.atom_site.O.fract_y",
-      "unit": "dimensionless",
-      "value": 0.5
-     },
-     {
-      "dependence": "symmetry_fixed",
-      "file_su": null,
-      "file_value": "0.5",
-      "fit_reason": "set by symmetry",
-      "fittable": false,
-      "free": false,
-      "path": "structure.atom_sites[O].fract_z",
-      "refinable": false,
-      "uncertainty": 0,
-      "unique_name": "lbco.atom_site.O.fract_z",
-      "unit": "dimensionless",
-      "value": 0.5
-     },
-     {
-      "dependence": "independent",
-      "file_su": null,
-      "file_value": "1",
-      "fit_reason": "",
-      "fittable": true,
-      "free": false,
-      "path": "structure.atom_sites[O].occupancy",
-      "refinable": true,
-      "uncertainty": 0,
-      "unique_name": "lbco.atom_site.O.occupancy",
-      "unit": "dimensionless",
-      "value": 1
-     },
-     {
-      "dependence": "independent",
-      "file_su": "0.017",
-      "file_value": "1.392",
-      "fit_reason": "",
-      "fittable": true,
-      "free": true,
-      "path": "structure.atom_sites[O].adp_iso",
-      "refinable": true,
-      "uncertainty": 0.017,
-      "unique_name": "lbco.atom_site.O.adp_iso",
-      "unit": "angstrom_squared",
-      "value": 1.392
-     },
-     {
-      "dependence": "independent",
-      "file_su": null,
-      "file_value": "1.494",
-      "fit_reason": "",
-      "fittable": true,
-      "free": false,
-      "path": "experiment.instrument.setup_wavelength",
-      "refinable": true,
-      "uncertainty": 0,
-      "unique_name": "hrpt.instrument.setup_wavelength",
-      "unit": "angstroms",
-      "value": 1.494
-     },
-     {
-      "dependence": "independent",
-      "file_su": "0.0011",
-      "file_value": "0.6204",
-      "fit_reason": "",
-      "fittable": true,
-      "free": true,
-      "path": "experiment.instrument.calib_twotheta_offset",
-      "refinable": true,
-      "uncertainty": 0.0011,
-      "unique_name": "hrpt.instrument.calib_twotheta_offset",
-      "unit": "degrees",
-      "value": 0.6204
-     },
-     {
-      "dependence": "independent",
-      "file_su": "0.0032",
-      "file_value": "0.0826",
-      "fit_reason": "",
-      "fittable": true,
-      "free": true,
-      "path": "experiment.peak.broad_gauss_u",
-      "refinable": true,
-      "uncertainty": 0.0032,
-      "unique_name": "hrpt.peak.broad_gauss_u",
-      "unit": "degrees_squared",
-      "value": 0.0826
-     },
-     {
-      "dependence": "independent",
-      "file_su": "0.0067",
-      "file_value": "-0.1176",
-      "fit_reason": "",
-      "fittable": true,
-      "free": true,
-      "path": "experiment.peak.broad_gauss_v",
-      "refinable": true,
-      "uncertainty": 0.0067,
-      "unique_name": "hrpt.peak.broad_gauss_v",
-      "unit": "degrees_squared",
-      "value": -0.1176
-     },
-     {
-      "dependence": "independent",
-      "file_su": "0.0033",
-      "file_value": "0.1213",
-      "fit_reason": "",
-      "fittable": true,
-      "free": true,
-      "path": "experiment.peak.broad_gauss_w",
-      "refinable": true,
-      "uncertainty": 0.0033,
-      "unique_name": "hrpt.peak.broad_gauss_w",
-      "unit": "degrees_squared",
-      "value": 0.1213
-     },
-     {
-      "dependence": "independent",
-      "file_su": null,
-      "file_value": "0",
-      "fit_reason": "",
-      "fittable": true,
-      "free": false,
-      "path": "experiment.peak.broad_lorentz_x",
-      "refinable": true,
-      "uncertainty": 0,
-      "unique_name": "hrpt.peak.broad_lorentz_x",
-      "unit": "degrees",
-      "value": 0
-     },
-     {
-      "dependence": "independent",
-      "file_su": "0.0022",
-      "file_value": "0.0839",
-      "fit_reason": "",
-      "fittable": true,
-      "free": true,
-      "path": "experiment.peak.broad_lorentz_y",
-      "refinable": true,
-      "uncertainty": 0.0022,
-      "unique_name": "hrpt.peak.broad_lorentz_y",
-      "unit": "degrees",
-      "value": 0.0839
-     },
-     {
-      "dependence": "independent",
-      "file_su": "1.4",
-      "file_value": "169.6",
-      "fit_reason": "",
-      "fittable": true,
-      "free": true,
-      "path": "experiment.background[1].intensity",
-      "refinable": true,
-      "uncertainty": 1.4,
-      "unique_name": "hrpt.background.1.intensity",
-      "unit": "arbitrary",
-      "value": 169.6
-     },
-     {
-      "dependence": "independent",
-      "file_su": "1.0",
-      "file_value": "165.0",
-      "fit_reason": "",
-      "fittable": true,
-      "free": true,
-      "path": "experiment.background[2].intensity",
-      "refinable": true,
-      "uncertainty": 1,
-      "unique_name": "hrpt.background.2.intensity",
-      "unit": "arbitrary",
-      "value": 165
-     },
-     {
-      "dependence": "independent",
-      "file_su": "0.74",
-      "file_value": "166.99",
-      "fit_reason": "",
-      "fittable": true,
-      "free": true,
-      "path": "experiment.background[3].intensity",
-      "refinable": true,
-      "uncertainty": 0.74,
-      "unique_name": "hrpt.background.3.intensity",
-      "unit": "arbitrary",
-      "value": 166.99
-     },
-     {
-      "dependence": "independent",
-      "file_su": "0.65",
-      "file_value": "175.89",
-      "fit_reason": "",
-      "fittable": true,
-      "free": true,
-      "path": "experiment.background[4].intensity",
-      "refinable": true,
-      "uncertainty": 0.65,
-      "unique_name": "hrpt.background.4.intensity",
-      "unit": "arbitrary",
-      "value": 175.89
-     },
-     {
-      "dependence": "independent",
-      "file_su": "0.92",
-      "file_value": "171.24",
-      "fit_reason": "",
-      "fittable": true,
-      "free": true,
-      "path": "experiment.background[5].intensity",
-      "refinable": true,
-      "uncertainty": 0.92,
-      "unique_name": "hrpt.background.5.intensity",
-      "unit": "arbitrary",
-      "value": 171.24
-     },
-     {
-      "dependence": "independent",
-      "file_su": "0.054",
-      "file_value": "9.132",
-      "fit_reason": "",
-      "fittable": true,
-      "free": true,
-      "path": "experiment.linked_structures[lbco].scale",
-      "refinable": true,
-      "uncertainty": 0.054,
-      "unique_name": "hrpt.linked_structure.lbco.scale",
-      "unit": "dimensionless",
-      "value": 9.132
-     }
-    ],
-    "schema": "edi.assistant.outgoing/1"
-   }
   }
  ],
  "report": {
   "banks": [],
   "degrees_of_freedom": 3083,
   "family": "powder_cw",
+  "held": [],
+  "moments": [],
   "n_free": 15,
   "n_points": 3098,
+  "one_fit": {
+   "accepted": [],
+   "chi_square": 1.296848590517912,
+   "chi_square_sequence": 1.296848549754486,
+   "reason": "not_lower",
+   "status": "rejected",
+   "stopping_rule": "chi_square_change",
+   "tried": [
+    "experiment.background[1].intensity",
+    "experiment.background[2].intensity",
+    "experiment.background[3].intensity",
+    "experiment.background[4].intensity",
+    "experiment.background[5].intensity",
+    "experiment.instrument.calib_twotheta_offset",
+    "experiment.instrument_profile.broad_gauss_u",
+    "experiment.instrument_profile.broad_gauss_v",
+    "experiment.instrument_profile.broad_gauss_w",
+    "experiment.instrument_profile.broad_lorentz_y",
+    "experiment.linked_structures[lbco].scale",
+    "structure.atom_sites[Co].adp_iso",
+    "structure.atom_sites[La].adp_iso",
+    "structure.atom_sites[O].adp_iso",
+    "structure.cell.length_a"
+   ],
+   "weighted_sum_of_squares": 3998.184204566722
+  },
   "parameters": [
    {
     "label": "cell_length_a",
@@ -5439,9 +4204,9 @@
     "scope": "lbco",
     "stage": "scale",
     "start": 3.88,
-    "su": 3.812517101150316e-05,
+    "su": 3.812509870428506e-05,
     "unit": "angstroms",
-    "value": 3.8907905532455604
+    "value": 3.890790542106884
    },
    {
     "label": "La.adp_iso",
@@ -5450,9 +4215,9 @@
     "scope": "lbco",
     "stage": "adp",
     "start": 0.5,
-    "su": 0.027803089995721026,
+    "su": 0.027803082302983523,
     "unit": "angstrom_squared",
-    "value": 0.5150599815395658
+    "value": 0.5150603803091454
    },
    {
     "label": "Co.adp_iso",
@@ -5461,9 +4226,9 @@
     "scope": "lbco",
     "stage": "adp",
     "start": 0.5,
-    "su": 0.05576749017206981,
+    "su": 0.055767442943931184,
     "unit": "angstrom_squared",
-    "value": 0.21121502616380536
+    "value": 0.21121294899276774
    },
    {
     "label": "O.adp_iso",
@@ -5472,9 +4237,9 @@
     "scope": "lbco",
     "stage": "adp",
     "start": 0.5,
-    "su": 0.01602546008217867,
+    "su": 0.01602545598295272,
     "unit": "angstrom_squared",
-    "value": 1.3915863831302675
+    "value": 1.3915868114252945
    },
    {
     "label": "calib_twotheta_offset",
@@ -5483,53 +4248,53 @@
     "scope": "hrpt",
     "stage": "scale",
     "start": 0.3,
-    "su": 0.001037829767540758,
+    "su": 0.0010378295924523284,
     "unit": "degrees",
-    "value": 0.62041473796901
+    "value": 0.6204146329158228
    },
    {
     "label": "broad_gauss_u",
-    "name": "hrpt.peak.broad_gauss_u",
-    "path": "experiment.peak.broad_gauss_u",
+    "name": "hrpt.instrument_profile.broad_gauss_u",
+    "path": "experiment.instrument_profile.broad_gauss_u",
     "scope": "hrpt",
     "stage": "profile",
     "start": 0.08,
-    "su": 0.003113565014768965,
+    "su": 0.0031135528243958796,
     "unit": "degrees_squared",
-    "value": 0.08260892102042174
+    "value": 0.08260804012185163
    },
    {
     "label": "broad_gauss_v",
-    "name": "hrpt.peak.broad_gauss_v",
-    "path": "experiment.peak.broad_gauss_v",
+    "name": "hrpt.instrument_profile.broad_gauss_v",
+    "path": "experiment.instrument_profile.broad_gauss_v",
     "scope": "hrpt",
     "stage": "profile",
     "start": -0.1,
-    "su": 0.006669324044982476,
+    "su": 0.006669315404878303,
     "unit": "degrees_squared",
-    "value": -0.11758257942922556
+    "value": -0.11758146512907738
    },
    {
     "label": "broad_gauss_w",
-    "name": "hrpt.peak.broad_gauss_w",
-    "path": "experiment.peak.broad_gauss_w",
+    "name": "hrpt.instrument_profile.broad_gauss_w",
+    "path": "experiment.instrument_profile.broad_gauss_w",
     "scope": "hrpt",
     "stage": "profile",
     "start": 0.1,
-    "su": 0.0032623573219320544,
+    "su": 0.0032623584082681033,
     "unit": "degrees_squared",
-    "value": 0.12131825602869314
+    "value": 0.12131839920101187
    },
    {
     "label": "broad_lorentz_y",
-    "name": "hrpt.peak.broad_lorentz_y",
-    "path": "experiment.peak.broad_lorentz_y",
+    "name": "hrpt.instrument_profile.broad_lorentz_y",
+    "path": "experiment.instrument_profile.broad_lorentz_y",
     "scope": "hrpt",
     "stage": "profile",
     "start": 0.08,
-    "su": 0.0021492057263255942,
+    "su": 0.0021492076528847933,
     "unit": "degrees",
-    "value": 0.08387137490533716
+    "value": 0.08387119425832154
    },
    {
     "label": "intensity",
@@ -5538,9 +4303,9 @@
     "scope": "hrpt",
     "stage": "background",
     "start": 160,
-    "su": 1.3714925321596054,
+    "su": 1.3714925327479024,
     "unit": "arbitrary",
-    "value": 169.59327238013546
+    "value": 169.59327092932668
    },
    {
     "label": "intensity",
@@ -5549,9 +4314,9 @@
     "scope": "hrpt",
     "stage": "background",
     "start": 160,
-    "su": 0.9994848958492818,
+    "su": 0.9994848988694451,
     "unit": "arbitrary",
-    "value": 165.03177103333135
+    "value": 165.03177379054483
    },
    {
     "label": "intensity",
@@ -5560,9 +4325,9 @@
     "scope": "hrpt",
     "stage": "background",
     "start": 160,
-    "su": 0.7396867714846606,
+    "su": 0.7396867639425316,
     "unit": "arbitrary",
-    "value": 166.99368285728184
+    "value": 166.99367585065755
    },
    {
     "label": "intensity",
@@ -5571,9 +4336,9 @@
     "scope": "hrpt",
     "stage": "background",
     "start": 160,
-    "su": 0.6475772523197796,
+    "su": 0.6475772818854747,
     "unit": "arbitrary",
-    "value": 175.89101269664104
+    "value": 175.89103209871442
    },
    {
     "label": "intensity",
@@ -5582,9 +4347,9 @@
     "scope": "hrpt",
     "stage": "background",
     "start": 160,
-    "su": 0.9105885515091996,
+    "su": 0.9105884974227437,
     "unit": "arbitrary",
-    "value": 171.23678369009673
+    "value": 171.23681213142086
    },
    {
     "label": "scale",
@@ -5593,14 +4358,14 @@
     "scope": "hrpt",
     "stage": "scale",
     "start": 9,
-    "su": 0.05393083533380762,
+    "su": 0.05393083042749355,
     "unit": "",
-    "value": 9.131910787837421
+    "value": 9.131909692723475
    }
   ],
   "project_restored": false,
   "reason": "plateau",
-  "reduced_chi_square": 1.2968485495397146,
+  "reduced_chi_square": 1.296848549754486,
   "relations": [
    {
     "enabled": true,
@@ -5610,8 +4375,8 @@
   ],
   "relations_added": [],
   "rexp": 0.06348064178963095,
-  "rp": 0.056395360097780865,
-  "rwp": 0.07229128410222779,
+  "rp": 0.056395291743498936,
+  "rwp": 0.0722912841082139,
   "schema": "edi.fit-sequence-report/1",
   "scope": [
    "hrpt"
@@ -5624,14 +4389,14 @@
      "experiment.linked_structures[lbco].scale"
     ],
     "cell_anchors": [],
-    "chi_square_after": 3.873688383111572,
+    "chi_square_after": 3.8736883832415967,
     "chi_square_before": 71.19751486865871,
     "chi_square_trial": null,
     "first_stopping_rule": "",
     "name": "scale",
     "pair": {
      "first": "experiment.instrument.calib_twotheta_offset",
-     "r": 0.8287833205418889,
+     "r": 0.8287833220992149,
      "second": "structure.cell.length_a"
     },
     "reason": "",
@@ -5652,67 +4417,67 @@
       "regions": [
        {
         "points": 387,
-        "weighted_mean": 0.4975447142020781,
-        "weighted_rms": 1.1421065234828187,
+        "weighted_mean": 0.49754471442846554,
+        "weighted_rms": 1.1421065234301668,
         "x_from": 10,
         "x_to": 29.3
        },
        {
         "points": 387,
-        "weighted_mean": 1.4222042357808087,
-        "weighted_rms": 2.313711020837062,
+        "weighted_mean": 1.422204232226549,
+        "weighted_rms": 2.3137106030706804,
         "x_from": 29.35,
         "x_to": 48.65
        },
        {
         "points": 387,
-        "weighted_mean": 0.7502353490578688,
-        "weighted_rms": 1.6040332956767875,
+        "weighted_mean": 0.7502353651753169,
+        "weighted_rms": 1.6040328473229917,
         "x_from": 48.7,
         "x_to": 68
        },
        {
         "points": 388,
-        "weighted_mean": 1.1788886755511292,
-        "weighted_rms": 1.7426085720719202,
+        "weighted_mean": 1.178888654829001,
+        "weighted_rms": 1.7426090536863246,
         "x_from": 68.05,
         "x_to": 87.4
        },
        {
         "points": 387,
-        "weighted_mean": 0.7780601805231959,
-        "weighted_rms": 1.5565056435443099,
+        "weighted_mean": 0.7780601843768626,
+        "weighted_rms": 1.5565056692647223,
         "x_from": 87.45,
         "x_to": 106.75
        },
        {
         "points": 387,
-        "weighted_mean": 0.86025976310117,
-        "weighted_rms": 2.3909515871902802,
+        "weighted_mean": 0.860259778206234,
+        "weighted_rms": 2.390951568307643,
         "x_from": 106.8,
         "x_to": 126.1
        },
        {
         "points": 387,
-        "weighted_mean": 1.0759058016366887,
-        "weighted_rms": 2.2188823580748065,
+        "weighted_mean": 1.075905850605404,
+        "weighted_rms": 2.218882657799175,
         "x_from": 126.15,
         "x_to": 145.45
        },
        {
         "points": 388,
-        "weighted_mean": 1.284678895046228,
-        "weighted_rms": 2.3721380596001955,
+        "weighted_mean": 1.2846789762434088,
+        "weighted_rms": 2.372138137375774,
         "x_from": 145.5,
         "x_to": 164.85
        }
       ],
-      "weighted_rms": 1.9672156039237167,
+      "weighted_rms": 1.967215603956733,
       "worst_peaks": [
        {
-        "centroid_shift": 1.89927464815068,
+        "centroid_shift": 1.8992749567882186,
         "combined": true,
-        "intensity_ratio": 1.1925932448782108,
+        "intensity_ratio": 1.1925932559241113,
         "phase_ids": [
          "lbco",
          "lbco",
@@ -5730,28 +4495,28 @@
          "lbco"
         ],
         "positions": [
-         148.0811647775454,
-         148.0811647775454,
-         100.96339970495546,
-         105.29097486996304,
-         105.29097486996304,
-         123.86010620820934,
-         109.70607909757739,
-         109.70607909757739,
-         114.24248314599951,
-         118.94216334208421,
-         129.07272664359107,
-         140.9117814230419,
-         157.07485819211408,
-         157.07485819211408
+         148.08116449457808,
+         148.08116449457808,
+         100.96339972585592,
+         105.29097487770258,
+         105.29097487770258,
+         123.86010614016786,
+         109.706079090492,
+         109.706079090492,
+         114.24248312191135,
+         118.94216329806353,
+         129.0727265455347,
+         140.9117812297164,
+         157.07485772203106,
+         157.07485772203106
         ],
-        "weighted_square_sum": 6592.8650621354345,
-        "width_ratio": 1.0938818934456986
+        "weighted_square_sum": 6592.865708049491,
+        "width_ratio": 1.093881908603797
        },
        {
-        "centroid_shift": 0.015843987020929262,
+        "centroid_shift": 0.01584391926424189,
         "combined": true,
-        "intensity_ratio": 1.1488363515656135,
+        "intensity_ratio": 1.1488363485963191,
         "phase_ids": [
          "lbco",
          "lbco",
@@ -5759,21 +4524,21 @@
          "lbco"
         ],
         "positions": [
-         88.2349725668051,
-         75.38507681331906,
-         79.72228287454577,
-         83.99702947466973
+         88.23497262042123,
+         75.38507689355647,
+         79.72228294635764,
+         83.99702953764543
         ],
-        "weighted_square_sum": 1042.488543270117,
-        "width_ratio": 1.1761730618492225
+        "weighted_square_sum": 1042.4891938043563,
+        "width_ratio": 1.1761730650929751
        },
        {
-        "centroid_shift": 0.001691503676802597,
-        "intensity_ratio": 1.1684842307178633,
+        "centroid_shift": 0.001691391394672337,
+        "intensity_ratio": 1.1684842420707646,
         "phase_id": "lbco",
-        "position": 39.46661930070337,
-        "weighted_square_sum": 707.6045911951218,
-        "width_ratio": 1.0594360783448105
+        "position": 39.46661943707283,
+        "weighted_square_sum": 707.6039300584515,
+        "width_ratio": 1.059436093920343
        }
       ],
       "x_max": 164.85,
@@ -5800,14 +4565,14 @@
      "experiment.background[5].intensity"
     ],
     "cell_anchors": [],
-    "chi_square_after": 2.948294802487273,
-    "chi_square_before": 3.873688383111572,
+    "chi_square_after": 2.9482948040700494,
+    "chi_square_before": 3.8736883832415967,
     "chi_square_trial": null,
     "first_stopping_rule": "",
     "name": "background",
     "pair": {
      "first": "experiment.instrument.calib_twotheta_offset",
-     "r": 0.8288156212979803,
+     "r": 0.8288156019966526,
      "second": "structure.cell.length_a"
     },
     "reason": "",
@@ -5818,8 +4583,8 @@
       "axis_unit": "deg",
       "background": {
        "quiet_points": 2007,
-       "weighted_mean": 0.03728929357209372,
-       "weighted_rms": 1.1032922770896068
+       "weighted_mean": 0.037289521480447486,
+       "weighted_rms": 1.1032923161189463
       },
       "coverage": "stage_fit",
       "current": true,
@@ -5828,67 +4593,67 @@
       "regions": [
        {
         "points": 387,
-        "weighted_mean": -0.139088755175322,
-        "weighted_rms": 1.0625056749905888,
+        "weighted_mean": -0.13908868937176314,
+        "weighted_rms": 1.062505633515862,
         "x_from": 10,
         "x_to": 29.3
        },
        {
         "points": 387,
-        "weighted_mean": 0.7990602479131544,
-        "weighted_rms": 2.223733519350491,
+        "weighted_mean": 0.799060399741643,
+        "weighted_rms": 2.2237371215584454,
         "x_from": 29.35,
         "x_to": 48.65
        },
        {
         "points": 387,
-        "weighted_mean": -0.1416712120213678,
-        "weighted_rms": 1.5953232571664233,
+        "weighted_mean": -0.14167139418002075,
+        "weighted_rms": 1.59532644031487,
         "x_from": 48.7,
         "x_to": 68
        },
        {
         "points": 388,
-        "weighted_mean": 0.3124010593630524,
-        "weighted_rms": 1.2665383594882291,
+        "weighted_mean": 0.3124011281879623,
+        "weighted_rms": 1.2665353397458052,
         "x_from": 68.05,
         "x_to": 87.4
        },
        {
         "points": 387,
-        "weighted_mean": -0.2536730492854169,
-        "weighted_rms": 1.4131850033035467,
+        "weighted_mean": -0.25367316085441954,
+        "weighted_rms": 1.413185343213246,
         "x_from": 87.45,
         "x_to": 106.75
        },
        {
         "points": 387,
-        "weighted_mean": -0.07576258040697877,
-        "weighted_rms": 2.0044524581999754,
+        "weighted_mean": -0.07576276891270561,
+        "weighted_rms": 2.0044541580660997,
         "x_from": 106.8,
         "x_to": 126.1
        },
        {
         "points": 387,
-        "weighted_mean": 0.03505435356745995,
-        "weighted_rms": 1.6966800742356298,
+        "weighted_mean": 0.03505438776643628,
+        "weighted_rms": 1.6966732844293009,
         "x_from": 126.15,
         "x_to": 145.45
        },
        {
         "points": 388,
-        "weighted_mean": 0.09571543843900854,
-        "weighted_rms": 2.0996148864542574,
+        "weighted_mean": 0.09571571836347363,
+        "weighted_rms": 2.099614140064263,
         "x_from": 145.5,
         "x_to": 164.85
        }
       ],
-      "weighted_rms": 1.7148415051808115,
+      "weighted_rms": 1.7148415056411135,
       "worst_peaks": [
        {
-        "centroid_shift": 1.0238211192277333,
+        "centroid_shift": 1.0238180864052993,
         "combined": true,
-        "intensity_ratio": 1.003474694456612,
+        "intensity_ratio": 1.003474656681003,
         "phase_ids": [
          "lbco",
          "lbco",
@@ -5906,36 +4671,36 @@
          "lbco"
         ],
         "positions": [
-         148.07979840907421,
-         148.07979840907421,
-         100.96317234113252,
-         105.29069817296713,
-         105.29069817296713,
-         123.85954545064908,
-         109.70574682997626,
-         109.70574682997626,
-         114.24208714434592,
-         118.94169262450664,
-         129.072053378252,
-         140.91075105540494,
-         157.07279050031696,
-         157.07279050031696
+         148.0798030841311,
+         148.0798030841311,
+         100.96317271717822,
+         105.29069873521908,
+         105.29069873521908,
+         123.85954708507057,
+         109.7057476019771,
+         109.7057476019771,
+         114.24208815690766,
+         118.941693919079,
+         129.07205543732354,
+         140.9107544623071,
+         157.07279782221937,
+         157.07279782221937
         ],
-        "weighted_square_sum": 4661.431100024881,
-        "width_ratio": 1.0542163700643368
+        "weighted_square_sum": 4661.423952250103,
+        "width_ratio": 1.0542162224585636
        },
        {
-        "centroid_shift": 0.0015972411366504957,
-        "intensity_ratio": 1.1913809427210242,
+        "centroid_shift": 0.0015982765832944779,
+        "intensity_ratio": 1.1913808377036588,
         "phase_id": "lbco",
-        "position": 39.46682477049919,
-        "weighted_square_sum": 807.4623816784256,
-        "width_ratio": 1.0573621409362082
+        "position": 39.46682351282034,
+        "weighted_square_sum": 807.4679905584527,
+        "width_ratio": 1.0573619963039074
        },
        {
-        "centroid_shift": -0.0031372880796567415,
+        "centroid_shift": -0.0031369928166498084,
         "combined": true,
-        "intensity_ratio": 1.0645267862482868,
+        "intensity_ratio": 1.0645268062911966,
         "phase_ids": [
          "lbco",
          "lbco",
@@ -5943,13 +4708,13 @@
          "lbco"
         ],
         "positions": [
-         88.23486783677276,
-         75.38507187258114,
-         79.72224635073643,
-         83.99695982878389
+         88.23486774994046,
+         75.3850714090957,
+         79.72224600646089,
+         83.99695960952714
         ],
-        "weighted_square_sum": 558.8355205175576,
-        "width_ratio": 1.0796500205823432
+        "weighted_square_sum": 558.8325708248249,
+        "width_ratio": 1.0796499765817373
        }
       ],
       "x_max": 164.85,
@@ -5971,21 +4736,21 @@
    },
    {
     "accepted": [
-     "experiment.peak.broad_gauss_u",
-     "experiment.peak.broad_gauss_v",
-     "experiment.peak.broad_gauss_w",
-     "experiment.peak.broad_lorentz_y"
+     "experiment.instrument_profile.broad_gauss_u",
+     "experiment.instrument_profile.broad_gauss_v",
+     "experiment.instrument_profile.broad_gauss_w",
+     "experiment.instrument_profile.broad_lorentz_y"
     ],
     "cell_anchors": [],
-    "chi_square_after": 2.8568036570925863,
-    "chi_square_before": 2.948294802487273,
+    "chi_square_after": 2.856804030944446,
+    "chi_square_before": 2.9482948040700494,
     "chi_square_trial": null,
     "first_stopping_rule": "",
     "name": "profile",
     "pair": {
-     "first": "experiment.peak.broad_gauss_u",
-     "r": -0.920673819930431,
-     "second": "experiment.peak.broad_gauss_v"
+     "first": "experiment.instrument_profile.broad_gauss_u",
+     "r": -0.920688494394964,
+     "second": "experiment.instrument_profile.broad_gauss_v"
     },
     "reason": "",
     "residual_windows": [
@@ -5995,8 +4760,8 @@
       "axis_unit": "deg",
       "background": {
        "quiet_points": 1948,
-       "weighted_mean": 0.0829081908589101,
-       "weighted_rms": 1.0901738147653117
+       "weighted_mean": 0.08281288430309608,
+       "weighted_rms": 1.0901631607108595
       },
       "coverage": "stage_fit",
       "current": true,
@@ -6005,67 +4770,67 @@
       "regions": [
        {
         "points": 387,
-        "weighted_mean": -0.12647285820967538,
-        "weighted_rms": 1.0530238500077826,
+        "weighted_mean": -0.12647725837705517,
+        "weighted_rms": 1.0530266340618883,
         "x_from": 10,
         "x_to": 29.3
        },
        {
         "points": 387,
-        "weighted_mean": 0.7213078057077583,
-        "weighted_rms": 2.085394947955182,
+        "weighted_mean": 0.7213130759782352,
+        "weighted_rms": 2.0852340936140425,
         "x_from": 29.35,
         "x_to": 48.65
        },
        {
         "points": 387,
-        "weighted_mean": -0.1263156949673589,
-        "weighted_rms": 1.561805654774965,
+        "weighted_mean": -0.12632832403246746,
+        "weighted_rms": 1.5618404408269773,
         "x_from": 48.7,
         "x_to": 68
        },
        {
         "points": 388,
-        "weighted_mean": 0.28110854639508837,
-        "weighted_rms": 1.215896905748946,
+        "weighted_mean": 0.2811427540744475,
+        "weighted_rms": 1.2159403075432882,
         "x_from": 68.05,
         "x_to": 87.4
        },
        {
         "points": 387,
-        "weighted_mean": -0.19909755967938517,
-        "weighted_rms": 1.392055500496599,
+        "weighted_mean": -0.19919014202486957,
+        "weighted_rms": 1.3920857275214913,
         "x_from": 87.45,
         "x_to": 106.75
        },
        {
         "points": 387,
-        "weighted_mean": -0.12696178928935747,
-        "weighted_rms": 2.004204816152417,
+        "weighted_mean": -0.12689153178396229,
+        "weighted_rms": 2.004289341108535,
         "x_from": 106.8,
         "x_to": 126.1
        },
        {
         "points": 387,
-        "weighted_mean": 0.019648213867788915,
-        "weighted_rms": 1.7313017274270133,
+        "weighted_mean": 0.01963880324232145,
+        "weighted_rms": 1.7313305193724375,
         "x_from": 126.15,
         "x_to": 145.45
        },
        {
         "points": 388,
-        "weighted_mean": 0.11789691725139351,
-        "weighted_rms": 2.1066294933905345,
+        "weighted_mean": 0.11786329104974541,
+        "weighted_rms": 2.106613119229365,
         "x_from": 145.5,
         "x_to": 164.85
        }
       ],
-      "weighted_rms": 1.6869315110898015,
+      "weighted_rms": 1.6869316214688366,
       "worst_peaks": [
        {
-        "centroid_shift": 0.9825288542612611,
+        "centroid_shift": 0.982652711697412,
         "combined": true,
-        "intensity_ratio": 0.9964563688894692,
+        "intensity_ratio": 0.9964587398853444,
         "phase_ids": [
          "lbco",
          "lbco",
@@ -6083,36 +4848,36 @@
          "lbco"
         ],
         "positions": [
-         148.07887917406995,
-         148.07887917406995,
-         100.9627035919554,
-         105.29020991134256,
-         105.29020991134256,
-         123.85894483728237,
-         109.7052365889057,
-         109.7052365889057,
-         114.24155169507658,
-         118.94112762358513,
-         129.0714082663266,
-         140.90996470672496,
-         157.0715939153816,
-         157.0715939153816
+         148.0788837458044,
+         148.0788837458044,
+         100.96270847830816,
+         105.29021478406771,
+         105.29021478406771,
+         123.85894963154065,
+         109.7052414462803,
+         109.7052414462803,
+         114.24155653484564,
+         118.94113244271524,
+         129.07141302950703,
+         140.90996937126602,
+         157.07159829342132,
+         157.07159829342132
         ],
-        "weighted_square_sum": 4701.016474697627,
-        "width_ratio": 1.051441075271177
+        "weighted_square_sum": 4701.192265581377,
+        "width_ratio": 1.0514510842510603
        },
        {
-        "centroid_shift": 0.002091009846395764,
-        "intensity_ratio": 1.1883073623228606,
+        "centroid_shift": 0.0020863169506455392,
+        "intensity_ratio": 1.188318128380169,
         "phase_id": "lbco",
-        "position": 39.466527218780335,
-        "weighted_square_sum": 702.2384491418429,
-        "width_ratio": 1.0209514144326348
+        "position": 39.46653222469861,
+        "weighted_square_sum": 702.084881518759,
+        "width_ratio": 1.0208451989664664
        },
        {
-        "centroid_shift": -0.01400863633905658,
+        "centroid_shift": -0.014016465084296215,
         "combined": true,
-        "intensity_ratio": 1.0574366100233692,
+        "intensity_ratio": 1.0574467073393994,
         "phase_ids": [
          "lbco",
          "lbco",
@@ -6120,13 +4885,13 @@
          "lbco"
         ],
         "positions": [
-         88.23444759236232,
-         75.38469109751732,
-         79.7218530837062,
-         83.99655346108156
+         88.23445251259108,
+         75.38469604531178,
+         79.72185802277616,
+         83.99655839100194
         ],
-        "weighted_square_sum": 520.3002811829002,
-        "width_ratio": 1.0920166345545368
+        "weighted_square_sum": 520.3414985481861,
+        "width_ratio": 1.0920127785202869
        }
       ],
       "x_max": 164.85,
@@ -6138,10 +4903,10 @@
     "status": "accepted",
     "stopping_rule": "chi_square_change",
     "tried": [
-     "experiment.peak.broad_gauss_u",
-     "experiment.peak.broad_gauss_v",
-     "experiment.peak.broad_gauss_w",
-     "experiment.peak.broad_lorentz_y"
+     "experiment.instrument_profile.broad_gauss_u",
+     "experiment.instrument_profile.broad_gauss_v",
+     "experiment.instrument_profile.broad_gauss_w",
+     "experiment.instrument_profile.broad_lorentz_y"
     ],
     "undone": false
    },
@@ -6149,7 +4914,7 @@
     "accepted": [],
     "cell_anchors": [],
     "chi_square_after": null,
-    "chi_square_before": 2.8568036570925863,
+    "chi_square_before": 2.856804030944446,
     "chi_square_trial": null,
     "first_stopping_rule": "",
     "name": "asymmetry",
@@ -6170,15 +4935,15 @@
      "structure.atom_sites[O].adp_iso"
     ],
     "cell_anchors": [],
-    "chi_square_after": 1.2968485687188995,
-    "chi_square_before": 2.8568036570925863,
+    "chi_square_after": 1.2968485686583704,
+    "chi_square_before": 2.856804030944446,
     "chi_square_trial": null,
     "first_stopping_rule": "",
     "name": "adp",
     "pair": {
-     "first": "experiment.peak.broad_gauss_u",
-     "r": -0.9143333887066878,
-     "second": "experiment.peak.broad_gauss_v"
+     "first": "experiment.instrument_profile.broad_gauss_u",
+     "r": -0.914333397790532,
+     "second": "experiment.instrument_profile.broad_gauss_v"
     },
     "reason": "",
     "residual_windows": [
@@ -6188,8 +4953,8 @@
       "axis_unit": "deg",
       "background": {
        "quiet_points": 1991,
-       "weighted_mean": 0.15508685250264165,
-       "weighted_rms": 1.0982882213387781
+       "weighted_mean": 0.15508676682796413,
+       "weighted_rms": 1.0982882103224476
       },
       "coverage": "stage_fit",
       "current": true,
@@ -6198,67 +4963,67 @@
       "regions": [
        {
         "points": 387,
-        "weighted_mean": -0.08889839372806584,
-        "weighted_rms": 1.031822487297873,
+        "weighted_mean": -0.088898402724547,
+        "weighted_rms": 1.031822491956326,
         "x_from": 10,
         "x_to": 29.3
        },
        {
         "points": 387,
-        "weighted_mean": 0.29885775184202,
-        "weighted_rms": 1.2058196392674394,
+        "weighted_mean": 0.2988577773926441,
+        "weighted_rms": 1.2058194631882548,
         "x_from": 29.35,
         "x_to": 48.65
        },
        {
         "points": 387,
-        "weighted_mean": -0.13595397233112477,
-        "weighted_rms": 1.1651041001495563,
+        "weighted_mean": -0.13595399784173437,
+        "weighted_rms": 1.16510413193129,
         "x_from": 48.7,
         "x_to": 68
        },
        {
         "points": 388,
-        "weighted_mean": 0.3120208463374426,
-        "weighted_rms": 1.1485403661484177,
+        "weighted_mean": 0.3120208789018645,
+        "weighted_rms": 1.1485404169422018,
         "x_from": 68.05,
         "x_to": 87.4
        },
        {
         "points": 387,
-        "weighted_mean": -0.4033072838718392,
-        "weighted_rms": 1.1337564867165162,
+        "weighted_mean": -0.40330735815305047,
+        "weighted_rms": 1.1337565338090463,
         "x_from": 87.45,
         "x_to": 106.75
        },
        {
         "points": 387,
-        "weighted_mean": 0.187329791424423,
-        "weighted_rms": 1.173819005025094,
+        "weighted_mean": 0.18732984778137857,
+        "weighted_rms": 1.1738190469679648,
         "x_from": 106.8,
         "x_to": 126.1
        },
        {
         "points": 387,
-        "weighted_mean": 0.38652309088652687,
-        "weighted_rms": 1.1220559066030042,
+        "weighted_mean": 0.3865230806921579,
+        "weighted_rms": 1.12205591322155,
         "x_from": 126.15,
         "x_to": 145.45
        },
        {
         "points": 388,
-        "weighted_mean": -0.2014245286169644,
-        "weighted_rms": 1.0987091366141677,
+        "weighted_mean": -0.20142454713009345,
+        "weighted_rms": 1.098709138159493,
         "x_from": 145.5,
         "x_to": 164.85
        }
       ],
-      "weighted_rms": 1.1360323252227704,
+      "weighted_rms": 1.1360323251962587,
       "worst_peaks": [
        {
-        "centroid_shift": 0.3229663999064485,
+        "centroid_shift": 0.3229663684168145,
         "combined": true,
-        "intensity_ratio": 1.0621875961372151,
+        "intensity_ratio": 1.0621876034887292,
         "phase_ids": [
          "lbco",
          "lbco",
@@ -6289,44 +5054,44 @@
          "lbco"
         ],
         "positions": [
-         148.08330330428333,
-         148.08330330428333,
-         123.8610346094433,
-         105.29147661106758,
-         105.29147661106758,
-         88.23521601810639,
-         32.12958076541104,
-         39.4663968465116,
-         45.78173172987312,
-         51.46756354535195,
-         56.725623021293835,
-         70.95636478411792,
-         70.95636478411792,
-         66.40136966903302,
-         75.38517038509798,
-         79.72242388274269,
-         83.99722023089126,
-         92.46016507028806,
-         100.9638273486043,
-         109.70666430501076,
-         109.70666430501076,
-         114.24316408168093,
-         118.94295650151489,
-         129.073824035786,
-         140.913415214866,
-         157.07805036637797,
-         157.07805036637797
+         148.08330330566073,
+         148.08330330566073,
+         123.86103461223072,
+         105.29147661435216,
+         105.29147661435216,
+         88.23521602169197,
+         32.12958076960257,
+         39.466396850640045,
+         45.78173173394495,
+         51.46756354937055,
+         56.72562302526094,
+         70.95636478793136,
+         70.95636478793136,
+         66.40136967289827,
+         75.38517038885819,
+         79.72242388644761,
+         83.99722023453822,
+         92.46016507380794,
+         100.96382735197524,
+         109.7066643081981,
+         109.7066643081981,
+         114.24316408475674,
+         118.94295650445996,
+         129.0738240383765,
+         140.9134152168315,
+         157.07805036652738,
+         157.07805036652738
         ],
-        "weighted_square_sum": 3580.805311922847,
-        "width_ratio": 1.0004206770095891
+        "weighted_square_sum": 3580.8053078853923,
+        "width_ratio": 1.0004206779740272
        },
        {
-        "centroid_shift": 0.0188323955882872,
-        "intensity_ratio": 0.7563462327351878,
+        "centroid_shift": 0.018832391199097742,
+        "intensity_ratio": 0.7563462261505883,
         "phase_id": "lbco",
-        "position": 22.758508521222847,
-        "weighted_square_sum": 27.258545052846507,
-        "width_ratio": 1.0392090190280472
+        "position": 22.758508525491767,
+        "weighted_square_sum": 27.25854473609701,
+        "width_ratio": 1.0392089504579478
        }
       ],
       "x_max": 164.85,
@@ -6348,7 +5113,7 @@
     "accepted": [],
     "cell_anchors": [],
     "chi_square_after": null,
-    "chi_square_before": 1.2968485687188995,
+    "chi_square_before": 1.2968485686583704,
     "chi_square_trial": null,
     "first_stopping_rule": "",
     "name": "coordinates",
@@ -6368,15 +5133,15 @@
    {
     "accepted": [],
     "cell_anchors": [],
-    "chi_square_after": 1.2968485495397146,
-    "chi_square_before": 1.2968485687188995,
+    "chi_square_after": 1.296848549754486,
+    "chi_square_before": 1.2968485686583704,
     "chi_square_trial": null,
     "first_stopping_rule": "",
     "name": "plateau",
     "pair": {
-     "first": "experiment.peak.broad_gauss_u",
-     "r": -0.9143355333941113,
-     "second": "experiment.peak.broad_gauss_v"
+     "first": "experiment.instrument_profile.broad_gauss_u",
+     "r": -0.9143354720806423,
+     "second": "experiment.instrument_profile.broad_gauss_v"
     },
     "reason": "",
     "residual_windows": [
@@ -6386,8 +5151,8 @@
       "axis_unit": "deg",
       "background": {
        "quiet_points": 1991,
-       "weighted_mean": 0.1550645979214816,
-       "weighted_rms": 1.0982853414176676
+       "weighted_mean": 0.15506388445288852,
+       "weighted_rms": 1.0982852014744995
       },
       "coverage": "stage_fit",
       "current": true,
@@ -6396,67 +5161,67 @@
       "regions": [
        {
         "points": 387,
-        "weighted_mean": -0.08890177231955329,
-        "weighted_rms": 1.0318243475207491,
+        "weighted_mean": -0.08890181906995276,
+        "weighted_rms": 1.0318243731233439,
         "x_from": 10,
         "x_to": 29.3
        },
        {
         "points": 387,
-        "weighted_mean": 0.2988676366898981,
-        "weighted_rms": 1.2057780343399374,
+        "weighted_mean": 0.2988677111869744,
+        "weighted_rms": 1.2057763601821507,
         "x_from": 29.35,
         "x_to": 48.65
        },
        {
         "points": 387,
-        "weighted_mean": -0.1359647545207521,
-        "weighted_rms": 1.1651067544260885,
+        "weighted_mean": -0.13596472334253254,
+        "weighted_rms": 1.1651079092445438,
         "x_from": 48.7,
         "x_to": 68
        },
        {
         "points": 388,
-        "weighted_mean": 0.3120270974494341,
-        "weighted_rms": 1.1485395870907091,
+        "weighted_mean": 0.31202712142840455,
+        "weighted_rms": 1.1485413912975702,
         "x_from": 68.05,
         "x_to": 87.4
        },
        {
         "points": 387,
-        "weighted_mean": -0.4033171313468626,
-        "weighted_rms": 1.1337587548810169,
+        "weighted_mean": -0.40331813475255696,
+        "weighted_rms": 1.1337595171751842,
         "x_from": 87.45,
         "x_to": 106.75
        },
        {
         "points": 387,
-        "weighted_mean": 0.1873355034909047,
-        "weighted_rms": 1.1738119668170386,
+        "weighted_mean": 0.1873365781097258,
+        "weighted_rms": 1.1738139629051267,
         "x_from": 106.8,
         "x_to": 126.1
        },
        {
         "points": 387,
-        "weighted_mean": 0.3865109963408304,
-        "weighted_rms": 1.1220836780559735,
+        "weighted_mean": 0.38651176457328157,
+        "weighted_rms": 1.1220811762326204,
         "x_from": 126.15,
         "x_to": 145.45
        },
        {
         "points": 388,
-        "weighted_mean": -0.20141271473810024,
-        "weighted_rms": 1.098727750654979,
+        "weighted_mean": -0.20141420206600952,
+        "weighted_rms": 1.0987260893952322,
         "x_from": 145.5,
         "x_to": 164.85
        }
       ],
-      "weighted_rms": 1.1360323168223394,
+      "weighted_rms": 1.1360323169164086,
       "worst_peaks": [
        {
-        "centroid_shift": 0.3230392812597671,
+        "centroid_shift": 0.32303325209159084,
         "combined": true,
-        "intensity_ratio": 1.0621893362821693,
+        "intensity_ratio": 1.0621894125800362,
         "phase_ids": [
          "lbco",
          "lbco",
@@ -6487,44 +5252,44 @@
          "lbco"
         ],
         "positions": [
-         148.08329221772365,
-         148.08329221772365,
-         123.86103002606036,
-         105.29147432043585,
-         105.29147432043585,
-         88.23521511543431,
-         32.12958265726444,
-         39.46639844743316,
-         45.781733069719245,
-         51.46756463973054,
-         56.72562387815786,
-         70.95636493234842,
-         70.95636493234842,
-         66.40137005619746,
-         75.38517028782202,
-         79.72242353056158,
-         83.997219611383,
-         92.46016386458396,
-         100.96382545614766,
-         109.70666156585757,
-         109.70666156585757,
-         114.24316082811296,
-         118.94295264488773,
-         129.073818544281,
-         140.91340684080282,
-         157.0780336169886,
-         157.0780336169886
+         148.08329323682486,
+         148.08329323682486,
+         123.86103052824892,
+         105.29147464038233,
+         105.29147464038233,
+         88.23521532505714,
+         32.12958264476104,
+         39.466398458054826,
+         45.7817331010928,
+         51.4675646906154,
+         56.72562394792184,
+         70.95636505843899,
+         70.95636505843899,
+         66.4013701632961,
+         75.38517043342698,
+         79.72242369642797,
+         83.99721979849822,
+         92.46016409829365,
+         100.9638257444447,
+         109.70666192145532,
+         109.70666192145532,
+         114.24316122459959,
+         118.94295308930924,
+         129.07381911865275,
+         140.91340764429813,
+         157.0780350862064,
+         157.0780350862064
         ],
-        "weighted_square_sum": 3580.80372279033,
-        "width_ratio": 1.0004220606193879
+        "weighted_square_sum": 3580.8037021673736,
+        "width_ratio": 1.0004219831931493
        },
        {
-        "centroid_shift": 0.018830415031761305,
-        "intensity_ratio": 0.756342528484947,
+        "centroid_shift": 0.01883044036155823,
+        "intensity_ratio": 0.7563424524315305,
         "phase_id": "lbco",
-        "position": 22.758510770015068,
-        "weighted_square_sum": 27.25857224267301,
-        "width_ratio": 1.0391964160091247
+        "position": 22.758510729139942,
+        "weighted_square_sum": 27.258572461138083,
+        "width_ratio": 1.0391958816266382
        }
       ],
       "x_max": 164.85,
@@ -6539,6 +5304,6 @@
     "undone": false
    }
   ],
-  "weighted_sum_of_squares": 3998.18407823094
+  "weighted_sum_of_squares": 3998.18407889308
  }
 }

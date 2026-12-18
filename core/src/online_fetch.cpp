@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
+#include "edi/ascii_text.hpp"
 #include "edi/online_fetch.hpp"
 
 #include <algorithm>
@@ -32,9 +33,7 @@ namespace {
 namespace fs = std::filesystem;
 
 std::string lowercase(std::string text) {
-    for (char& c : text)
-        if (c >= 'A' && c <= 'Z') c = static_cast<char>(c - 'A' + 'a');
-    return text;
+    return ascii_lower(std::move(text));
 }
 
 std::string read_file(const fs::path& path) { return edi::detail::whole_file(path).value_or(std::string()); }

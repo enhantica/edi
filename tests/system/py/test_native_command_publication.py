@@ -553,7 +553,7 @@ def test_engine_nested_fit_report_uses_the_project_lock(tmp_path, command_fault)
     reports = source / 'reports'
     reports.mkdir(exist_ok=True)
     output = reports / 'fitted.json'
-    args = [engine_cli(), source, 'fit', '--dry', '--out', output, '--verbosity', 'compact']
+    args = [engine_cli(), 'fit', source, '--dry', '--out', output, '--verbosity', 'compact']
     with park_before_move(args, output, command_fault) as (writer, release):
         assert_project_lock_held(source)
         release.close()
@@ -916,8 +916,6 @@ def test_fresh_archive_retries_after_its_parent_disappears(tmp_path, command_fau
     [
         ('save', 'zip'),
         ('save', 'h5'),
-        ('save-as', 'zip'),
-        ('save-as', 'h5'),
         ('fit', 'h5'),
         ('magnetic', 'h5'),
     ],
@@ -945,10 +943,8 @@ def test_archive_writers_keep_the_competing_draft_on_refusal(
     elif operation == 'fit':
         command = [sys.executable, '-m', 'edi', 'fit', archive, '--report', 'machine']
     else:
-        argument = archive if operation == 'save' else source
-        method = 'project.save()' if operation == 'save' else 'project.save_as(sys.argv[2])'
-        script = f'import edi, sys; project = edi.Project.load(sys.argv[1]); {method}'
-        command = [sys.executable, '-c', script, argument, archive]
+        script = 'import edi, sys; edi.Project.load(sys.argv[1]).save()'
+        command = [sys.executable, '-c', script, archive]
     result = invoke(
         command,
         **command_fault,
@@ -964,6 +960,47 @@ def test_archive_writers_keep_the_competing_draft_on_refusal(
     )
     assert rival.is_file() and rival.read_bytes() == rival_bytes, (
         'An archive writer must preserve the draft already owned by another run'
+    )
+
+
+@pytest.mark.parametrize('suffix', ['zip', 'h5'])
+def test_archive_save_as_preserves_a_rival_that_arrives_after_preflight(
+    tmp_path, command_fault, suffix
+):
+    source = _powder(tmp_path / 'source', background='7')
+    rival_source = _powder(tmp_path / 'rival-source', background='23')
+    archive = tmp_path / f'shared.{suffix}'
+    rival = tmp_path / f'rival.{suffix}'
+    edi.Project.load(rival_source).save_as(rival)
+    rival_bytes = rival.read_bytes()
+    pending = archive.with_name(archive.name + '.edi-staged')
+    pending_bytes = b'Another session is still writing its draft\n'
+    pending.write_bytes(pending_bytes)
+    receipt = tmp_path / 'moves'
+    command = 'import edi, sys; edi.Project.load(sys.argv[1]).save_as(sys.argv[2])'
+
+    assert not archive.exists(), 'Save As starts with an unused destination name'
+    result = invoke(
+        [sys.executable, '-c', command, source, archive],
+        **command_fault,
+        EDI_COMMAND_PUBLICATION_CONTENDER_LOCK=str(project_lock_file(archive)),
+        EDI_COMMAND_PUBLICATION_EDIT_AT_LOCK='1',
+        EDI_COMMAND_PUBLICATION_EDIT_INPUT=str(archive),
+        EDI_COMMAND_PUBLICATION_INPUT_REVISION=str(rival),
+        EDI_COMMAND_PUBLICATION_RECEIPT=str(receipt),
+    )
+
+    assert receipt.is_file() and receipt.read_text() == 'input replaced at publication lock\n', (
+        'The rival archive must arrive at the publication lock after the initial name check'
+    )
+    assert result.returncode != 0 and 'choose a new name' in result.stderr, (
+        'Save As must refuse the name that the rival occupied'
+    )
+    assert archive.read_bytes() == rival_bytes, (
+        'A refused Save As must retain the competing archive byte for byte'
+    )
+    assert pending.read_bytes() == pending_bytes, (
+        'A refused Save As must preserve the earlier draft'
     )
 
 
@@ -1054,27 +1091,26 @@ def test_direct_archive_export_settles_interrupted_results(tmp_path, suffix):
 
 
 @pytest.mark.parametrize('suffix', ['zip', 'h5'])
-def test_overlapping_archive_save_and_save_as_use_private_drafts(tmp_path, command_fault, suffix):
+def test_overlapping_archive_saves_use_private_drafts(tmp_path, command_fault, suffix):
     source = _powder(tmp_path / 'first', background='7')
-    other = _powder(tmp_path / 'second', background='23')
     archive = tmp_path / f'shared.{suffix}'
     edi.Project.load(source).save_as(archive)
     save = (
         'import edi, sys; project = edi.Project.load(sys.argv[1]); '
-        "project.experiments['east'].background_terms[0].coef.value = 11; project.save()"
+        "project.experiments['east'].background_terms[0].coef.value = float(sys.argv[2]); "
+        'project.save()'
     )
-    save_as = 'import edi, sys; edi.Project.load(sys.argv[1]).save_as(sys.argv[2])'
     receipts = [tmp_path / f'moves-{index}' for index in range(2)]
     overlap_at_move(
-        [sys.executable, '-c', save, archive],
-        [sys.executable, '-c', save_as, other, archive],
+        [sys.executable, '-c', save, archive, '11'],
+        [sys.executable, '-c', save, archive, '23'],
         archive,
         command_fault,
         receipts,
     )
     first_drafts, second_drafts = [draft_paths(receipt, {archive}) for receipt in receipts]
     assert first_drafts.isdisjoint(second_drafts), (
-        'Save and Save As must publish complete files from separate private drafts'
+        'Both ordinary Saves must publish complete files from separate private drafts'
     )
     project = edi.Project.load(archive)
     assert project.experiments['east'].background_terms[0].coef.value in {11, 23}, (

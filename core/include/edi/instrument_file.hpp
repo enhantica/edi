@@ -24,14 +24,14 @@ namespace edi {
 // stated by the file and stays the experiment's own: an offset or setup item (`own`), or a term the file leaves
 // unknown, which stays but leaves the fit (`own_fixed`). `stated` is the record's list: the items the file states,
 // except the offsets.
-struct InstrumentProfile {
+struct InstrumentProfile {  // NOLINT(bugprone-exception-escape): an experiment's move may throw, by the model's rule.
     enum class Keep { own, own_fixed };
     BraggPdExperiment part;
     std::map<std::string, Keep> kept;
     std::vector<std::pair<std::string, double>> stated;
 };
 
-struct InstrumentBank {
+struct InstrumentBank {  // NOLINT(bugprone-exception-escape): an experiment's move may throw, by the model's rule.
     std::string name;  // the bank's name in the file ("1", "lab6"); empty for a one-bank file
     BraggPdExperiment experiment;
     // The `.edi` tags the file gave a value, under any spelling the reader accepts; absent only when every instrument item
@@ -83,6 +83,15 @@ void apply_instrument_file(ExperimentBase& experiment, const InstrumentFile& fil
 // A powder Bragg experiment takes an instrument file at any time; it replaces the instrument the experiment holds,
 // from a file or a fit, and keeps its measured data.
 bool can_load_instrument_file(const ExperimentBase& experiment);
+
+// The peak width model in effect (edi ADR-0143): "separate" when a phase has a microstructure row, else the
+// experiment's own, or, with none, "separate" for an experiment with an instrument file and "combined" otherwise.
+std::string width_model(const ExperimentBase& experiment);
+// Sets the width model. Going from separate to combined adds each phase's isotropic size and strain to the instrument
+// widths, which gives the same widths at every reflection, and removes the microstructure rows. A model that cannot
+// be added exactly (an anisotropic one, phases that differ, a resolution table, a profile without the needed widths,
+// a term a relation uses) is refused with the reason (std::invalid_argument), and nothing changes.
+void set_width_model(ExperimentBase& experiment, const std::string& model);
 void load_initial_instrument(ExperimentBase& experiment, const InstrumentFile& file, const std::string& bank = {});
 // One experiment and the file's bank to load into it.
 struct InstrumentBankLoad {

@@ -82,7 +82,7 @@
         },
         {
           "title": "Read μR",
-          "text": "**μR** is fixed at 0.0221. It is the absorption coefficient times the radius of the sample.",
+          "text": "**Absorption μR** is fixed at 0.0221. It is the absorption coefficient times the radius of the sample.",
           "page": "experiment",
           "target": "absorption.mu_r",
           "tab": "extras"
@@ -157,7 +157,7 @@
         },
         {
           "title": "Turn off the correction",
-          "text": "Choose **None** as the **Type** under **Absorption**. The **μR** field disappears.",
+          "text": "Choose **None** as the **Type** under **Absorption**. The **Absorption μR** field disappears.",
           "page": "experiment",
           "target": "absorption.type",
           "tab": "extras",
@@ -207,7 +207,7 @@
         },
         {
           "title": "Compare the phase scales",
-          "text": "Both **Scale** values fall by about 3.7 %. For YAlO3 the scale goes from about 27.92 to 26.88. For Al2O3 it goes from 0.187 to 0.180.",
+          "text": "Both **Scale** values fall by nearly 4 %. For YAlO3 the scale goes from about 27.92 to 26.88. For Al2O3 it goes from 0.187 to 0.179.",
           "page": "experiment",
           "target": "linkedStructure.list",
           "tab": "basic"

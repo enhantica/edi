@@ -167,17 +167,6 @@ EaComponents.ListViewTextInput {
             }
         }
     }
-    // A cut name shows whole in its tooltip.
-    Loader {
-        anchors.fill: parent
-        active: cell.cut && cell.refusal === "" && cell.hovered
-        sourceComponent: Component {
-            EaElements.ToolTip {
-                text: cell.shown
-                requested: cell.hovered
-            }
-        }
-    }
     readonly property alias fullMetrics: metrics
     FontMetrics {
         id: metrics
@@ -187,9 +176,9 @@ EaComponents.ListViewTextInput {
         onFontChanged: cell.refit()
     }
     // The base owns the ordinary popup (edi ADR-0076 point 6): the number as the file writes it, or in full, while the
-    // cell shows it shorter or it overflows.
+    // cell shows it shorter or it overflows; a cut name whole.
     fullText: !numeric || (uid !== "" && !displayed) ? written : NumberText.plainFull(value)
-    shortened: shown !== written || (scaled && font.pixelSize < EaStyle.Sizes.fontPixelSize) || overflows
+    shortened: shown !== written || (scaled && font.pixelSize < EaStyle.Sizes.fontPixelSize) || cut || overflows
     onValueChanged: ApplicationInfo.editorValueChanged(ApplicationInfo.TextCellEditor)
     // Qt emits editingFinished and then accepted for the SAME Return. Commit
     // only here: accepted keeps the base's visual feedback, and cannot acquire

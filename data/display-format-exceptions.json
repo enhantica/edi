@@ -68,7 +68,7 @@
   {
    "file": "core/src/report.cpp",
    "match": "out << std::fixed << std::setprecision(precision) << value;",
-   "reason": "the CLI fit table's time and change columns, which have no dictionary item, and a parameter path the dictionary has no item for; Rwp and the reduced chi-square take their items' formats"
+   "reason": "the CLI fit table's time and change columns, which have no dictionary item, a parameter path the dictionary has no item for, and a table value given with more decimals than its s.u., cut to the s.u.'s last one; Rwp and the reduced chi-square take their items' formats"
   },
   {
    "file": "core/src/selectors.cpp",
@@ -266,6 +266,11 @@
    "reason": "the single-crystal normalised residual (measured minus calculated)/s.u., which has no dictionary item; the same two decimals as the report table"
   },
   {
+   "file": "app/src/app_info.cpp",
+   "match": "QString::number(static_cast<double>(bytes) / 1000.0, 'f', 1)",
+   "reason": "a data file's size in KB, not a value of an item"
+  },
+  {
    "file": "app/src/pattern_chart_controller.cpp",
    "match": "QString text = QString::number(value, 'f', format.decimals);",
    "reason": "native axis tick labels at the precision that distinguishes adjacent ticks, not a value of an item"
@@ -311,9 +316,9 @@
    "reason": "the agreement factors in the plain-text fit summary beside a FullProf project; a file writer"
   },
   {
-   "file": "core/src/fullprof_import.cpp",
+   "file": "core/src/project_import.cpp",
    "match": "text << std::setprecision(std::numeric_limits<double>::max_digits10) << value;",
-   "reason": "a number read from a FullProf file turned into project text at full precision, so nothing is lost; not a displayed value"
+   "reason": "a number read from an imported project turned into project text at full precision, so nothing is lost; not a displayed value"
   },
   {
    "file": "app/qml/Pages/Analysis/ParametersGroup.qml",
@@ -349,6 +354,11 @@
    "file": "app/src/project_view_model.cpp",
    "match": "QString::number(static_cast<double>(bytes) / 1e6, 'f', bytes < 10'000'000 ? 1 : 0)",
    "reason": "the size of the data files being read, in MB, while the Experiments group waits for them (ADR-0110), not a value of an item"
+  },
+  {
+   "file": "app/src/online_search.cpp",
+   "match": "QString::number(static_cast<double>(bytes) / 1e6, 'f', 1)",
+   "reason": "the size of a file being downloaded and its total, in MB, in the online search progress, not a value of an item"
   },
   {
    "file": "app/src/web_files.cpp",
@@ -526,6 +536,11 @@
    "file": "core/src/scan_views.cpp",
    "literal": "Auto",
    "reason": "the Map's direction choice, a view setting outside the dictionary"
+  },
+  {
+   "file": "core/src/scan_views.cpp",
+   "literal": "Separate",
+   "reason": "the stacked chart's spacing choice, a view setting outside the dictionary, not the peak widths option"
   },
   {
    "file": "data/report/report.js",
@@ -713,6 +728,26 @@
    "reason": "the ADP type token a site declares, not the expanded-site U iso column name"
   },
   {
+   "file": "core/src/gsas_exp_project.cpp",
+   "literal": "Uiso",
+   "reason": "the ADP type token a site declares, not the expanded-site U iso column name"
+  },
+  {
+   "file": "core/src/gsas_exp_project.cpp",
+   "literal": "S/L",
+   "reason": "GSAS's name for a profile coefficient in an EXP file, matched while reading, not a displayed label"
+  },
+  {
+   "file": "core/src/gsas_exp_project.cpp",
+   "literal": "Pawley",
+   "reason": "GSAS's name for an EXP phase type that a read error gives, not the refinement method label"
+  },
+  {
+   "file": "core/src/jana_project.cpp",
+   "literal": "Uiso",
+   "reason": "the ADP type token a site declares, not the expanded-site U iso column name"
+  },
+  {
    "file": "core/src/gpx_project.cpp",
    "literal": "Range",
    "reason": "a key of a GSAS-II project's histogram record, not a displayed label"
@@ -761,16 +796,6 @@
    "file": "app/qml/Components/SideBarWidthButton.qml",
    "literal": "Full",
    "reason": "the name of a sidebar width mode, a choice of the window and not an item's option"
-  },
-  {
-   "file": "app/qml/Pages/Structure/AtomSiteMomentGroup.qml",
-   "literal": "θ",
-   "reason": "the symbol of the polar angle over its column"
-  },
-  {
-   "file": "app/qml/Pages/Structure/AtomSiteMomentGroup.qml",
-   "literal": "φ",
-   "reason": "the symbol of the azimuthal angle over its column"
   },
   {
    "file": "app/src/demo_driver.cpp",

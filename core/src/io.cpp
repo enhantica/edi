@@ -7,7 +7,9 @@
 // entity-path rule are crysta's, reached through the adapter — one decision for both products rather
 // than a parity to prove.
 
+#include "edi/ascii_text.hpp"
 #include "edi/io.hpp"
+#include "edi/structure_scene.hpp"
 #include "edi/calculation.hpp"
 #include "edi/data_load.hpp"
 #include "edi/instrument_file.hpp"
@@ -148,6 +150,7 @@ struct Block {
     std::vector<std::pair<std::string, std::string>> items;  // ordered `_tag value`
     std::vector<Loop> loops;
     std::set<std::string> bare_markers;  // the items given as a bare `?` or `.`
+    bool from_cif = false;  // converted from a CIF being imported, not read from saved edi text
 
     const std::string* find(const std::string& tag) const {
         for (const auto& item : items) {
@@ -299,7 +302,7 @@ namespace {
 // Whether a bare word is one of CIF's reserved words (any case), which is never a value.
 bool reserved_word(std::string_view word) {
     std::string lowered;
-    for (char c : word) lowered += static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+    for (char c : word) lowered += ascii_lower(c);
     return lowered.starts_with("data_") || lowered.starts_with("save_") || lowered == "loop_" || lowered == "global_" ||
            lowered == "stop_";
 }
@@ -434,7 +437,7 @@ Token list_token(const std::string& text, std::size_t& index, bool cif2, const s
 }
 }  // namespace
 
-std::size_t utf8_bom_size(const std::string& text) noexcept {
+std::size_t utf8_bom_size(std::string_view text) noexcept {
     constexpr char bom[] = {'\xEF', '\xBB', '\xBF'};
     return text.starts_with(std::string_view(bom, sizeof bom)) ? sizeof bom : 0;
 }
@@ -584,7 +587,7 @@ using cif_lexer::tokenize;
 bool starts_with_word(const std::string& text, std::string_view word) {
     if (text.size() < word.size()) return false;
     for (std::size_t i = 0; i < word.size(); ++i) {
-        if (std::tolower(static_cast<unsigned char>(text[i])) != word[i]) return false;
+        if (ascii_lower(text[i]) != word[i]) return false;
     }
     return true;
 }
@@ -619,9 +622,7 @@ bool is_tag(const Token& token) {
 
 bool keeps_structure_declaration(const std::string& tag) {
     std::string prefix = tag.substr(0, 5);
-    std::ranges::transform(prefix, prefix.begin(), [](unsigned char ch) {
-        return static_cast<char>(std::tolower(ch));
-    });
+    prefix = ascii_lower(std::move(prefix));
     return prefix == "_iso_" || tag == detail::kModeReferenceKey;
 }
 
@@ -653,7 +654,7 @@ Block parse_block(const std::string& text, const std::string& where, bool requir
                         tag + " is not a name in experiment schema " + std::to_string(version));
         }
         std::string key = name;
-        std::ranges::transform(key, key.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+        key = ascii_lower(std::move(key));
         const auto [first, added] = given.emplace(std::move(key), std::pair{tag, value});
         const bool other_value = !value.has_value() || first->second.second != value;
         if (!added && first->first != "_edi.schema_version" && (first->second.first != tag || (every_name && other_value))) {
@@ -1025,6 +1026,8 @@ constexpr std::array kSiteTargetUncertainties{
 
 const std::set<std::string>& known_covered_tags() {
     static const std::set<std::string> tags{
+        // ADR-0143: combined or separate widths
+        "_peak_profile.width_model",
         // ADR-0129: the instrument resolution's laws, table and file record
         "_instrument_profile.broad_gauss_law", "_instrument_profile.broad_lorentz_law", "_instrument_profile.kind", "_instrument.calib_d_to_tof_law",
         "_instrument_profile_table.id", "_instrument_profile_table.two_theta", "_instrument_profile_table.d_spacing", "_instrument_profile_table.broad_gauss_fwhm",
@@ -1188,9 +1191,37 @@ void refuse_empty_form_factor_values(const Loop& loop, const std::string& where)
     }
 }
 
+// An imported CIF's type symbols in element case: a CIF in capitals (`CO`, `SI`) names Co and Si, which every
+// scattering table spells that way. Built once from the atom sites, the map renames every row keyed by type symbol
+// alike: the sites, the magnetic radial coefficients and the form-factor overrides. Saved edi text keeps its spelling,
+// which its fit starts and aliases name. A symbol the block declares its own scattering length for, or whose element
+// spelling the block also uses, keeps its spelling too.
+using TypeCase = std::map<std::string, std::string>;
+TypeCase type_case_of(const Block& block, const std::string& where) {
+    TypeCase renamed;
+    const Loop* sites = block.loop_with("_atom_site.id");
+    if (!block.from_cif || sites == nullptr || sites->column("_atom_site.type_symbol") < 0) return renamed;
+    std::set<std::string> declared;
+    if (const Loop* lengths = block.loop_with("_scattering_length.type_symbol")) {
+        for (const auto& row : lengths->rows) declared.insert(loop_cell(*lengths, row, "_scattering_length.type_symbol", where));
+    }
+    std::set<std::string> used;
+    for (const auto& row : sites->rows) used.insert(loop_cell(*sites, row, "_atom_site.type_symbol", where));
+    for (const std::string& symbol : used) {
+        if (const std::string fixed = element_case(symbol);
+            fixed != symbol && !declared.contains(symbol) && !used.contains(fixed))
+            renamed.emplace(symbol, fixed);
+    }
+    return renamed;
+}
+std::string in_case(const TypeCase& type_case, const std::string& symbol) {
+    const auto found = type_case.find(symbol);
+    return found == type_case.end() ? symbol : found->second;
+}
+
 // The magnetic description of a structure block, each category as written; crysta checks it
 // when the structure reaches it (edi ADR-0078).
-void read_magnetic(const Block& block, Structure& structure, const std::string& where) {
+void read_magnetic(const Block& block, Structure& structure, const std::string& where, const TypeCase& type_case) {
     // A bare `?` or `.` gives no text; a quoted one is the literal character, which the writer keeps quoted. Text
     // no single-line spelling can carry could not be saved as read, so it refuses, naming its item.
     const auto representable = [&where](const std::string& value, const std::string& tag) {
@@ -1350,7 +1381,8 @@ void read_magnetic(const Block& block, Structure& structure, const std::string& 
                     {static_cast<std::size_t>(&row - loop->rows.data()), static_cast<std::size_t>(column)});
                 if (quoted != loop->quoted_empty.end()) coefficients.source = std::string(2, quoted->second);
             }
-            magnetic.radial_coefficients.emplace_back(key(*loop, row, "_atom_type_scat.symbol"), std::move(coefficients));
+            magnetic.radial_coefficients.emplace_back(in_case(type_case, key(*loop, row, "_atom_type_scat.symbol")),
+                                                      std::move(coefficients));
         }
     }
     // The dictionary's scalar spelling of the transform to the BNS standard: kept as the loop's BNS row, which is how
@@ -1385,7 +1417,7 @@ void read_magnetic(const Block& block, Structure& structure, const std::string& 
         for (const auto& row : loop->rows) {
             const auto cell = [&](const char* tag) { return given(*loop, row, tag); };
             MagneticFormFactor form_factor;
-            form_factor.id = key(*loop, row, kFormFactorType);
+            form_factor.id = in_case(type_case, key(*loop, row, kFormFactorType));
             form_factor.ion = cell("_magnetic_form_factor.ion");
             const std::vector<Parameter*> coefficients = form_factor.parameters();
             for (std::size_t n = 0; n < 3; ++n) {
@@ -1533,8 +1565,7 @@ void refuse_superspace(const Block& block, const std::string& where) {
     static constexpr std::array<std::string_view, 4> kParts{"wave_vector", "modulation_dimension", "ssg", "fourier"};
     const auto check = [&where](const std::string& tag) {
         std::string lowered = tag;
-        std::transform(lowered.begin(), lowered.end(), lowered.begin(),
-                       [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+        lowered = ascii_lower(std::move(lowered));
         if (lowered.starts_with("_iso_")) {
             return;
         }
@@ -1759,6 +1790,7 @@ Structure structure_from_block(const Block& block, const std::string& where,
 
     // A Le Bail or Pawley structure needs no atoms (edi ADR-0114); a Rietveld one does.
     const Loop* loop = block.loop_with("_atom_site.id");
+    const TypeCase type_case = type_case_of(block, where);
     if (loop == nullptr && !extracts_intensities(structure)) {
         fail_schema(where, "missing-atom-site-loop", "missing _atom_site loop");
     }
@@ -1773,7 +1805,7 @@ Structure structure_from_block(const Block& block, const std::string& where,
         const auto& row = site_rows[row_index];
         AtomSite site;
         site.id = loop_cell(*loop, row, "_atom_site.id", where);
-        site.type_symbol = loop_cell(*loop, row, "_atom_site.type_symbol", where);
+        site.type_symbol = in_case(type_case, loop_cell(*loop, row, "_atom_site.type_symbol", where));
         if (wyckoff >= 0) {
             site.wyckoff_letter = row[static_cast<std::size_t>(wyckoff)];
         }
@@ -1870,7 +1902,7 @@ Structure structure_from_block(const Block& block, const std::string& where,
                         "isotropic type '" + site->adp_type.value() + "'");
         }
     }
-    read_magnetic(block, structure, where);
+    read_magnetic(block, structure, where, type_case);
     // A Magnetic structure is written without `_space_group` (edi ADR-0078): its family table setting is found again
     // from its operators, else its symmetry comes from them alone. Older files also declare `_space_group`: when a
     // BNS number is given, resolve the family the same way, before applying any displacement or coordinate ties.
@@ -2029,7 +2061,8 @@ const std::array<const char*, 3> kLorentzTags{{spec::peak_broad_lorentz_gamma_0.
 const std::array<const char*, 4> kLegacyIsotropicTags{
     {"_microstructure.size_gauss", "_microstructure.strain_gauss", "_microstructure.size_lorentz", "_microstructure.strain_lorentz"}};
 
-// The TCH X and Y reading `block` moved into the phases: set in the file, and 0 and fixed after reading.
+// The TCH X and Y reading `block` moved into the phases: set in the file, and 0 and fixed after reading. Only a
+// file that states separate widths moves them (edi ADR-0143).
 std::vector<std::pair<std::string, std::string>> moved_tch_terms(const Block& block, const ExperimentBase& experiment,
                                                                  const std::string& where) {
     std::vector<std::pair<std::string, std::string>> out;
@@ -2039,6 +2072,7 @@ std::vector<std::pair<std::string, std::string>> moved_tch_terms(const Block& bl
         {terms[1].first, &experiment.peak.broad_lorentz_y, terms[1].second},
     }};
     if (experiment.effective_beam_mode() != BeamModeEnum::CONSTANT_WAVELENGTH ||
+        !detail::moves_legacy_tch_widths(experiment.peak.width_model) ||
         experiment.sample_broadening.empty() ||
         !detail::has_legacy_experiment_widths(block.require("_edi.schema_version", where)) ||
         block.loop_with(detail::microstructure_structure_id_tag()) != nullptr) {
@@ -2781,9 +2815,7 @@ void read_data_source(const Block& block, ExperimentBase& experiment, const std:
     // A SHA-256 is hexadecimal in any case on file and kept, and so written again, in lowercase.
     const auto digest = [&](const char* tag) {
         std::string value = text(tag);
-        std::transform(value.begin(), value.end(), value.begin(),
-                       [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
-        return value;
+        return ascii_lower(std::move(value));
     };
     experiment.data_digest = digest("_data_source.digest");
     experiment.data_url = text("_data_source.url");
@@ -3408,6 +3440,7 @@ BraggPdExperiment parse_experiment_block(const Block& block, const std::string& 
     read_background_estimate(block, experiment, where);
     validate_experiment_selectors(block, resolved.peak_type, resolved.mode, where);
     experiment.peak.cutoff_fwhm = to_double(block.require("_peak_profile.cutoff_widths", where), where);
+    read_token(block, "peak_profile.width_model", "_peak_profile.width_model", experiment.peak.width_model, where);
 
     // The size and strain terms an older TOF file declares for the whole experiment, moved to
     // each linked phase below.
@@ -3873,8 +3906,12 @@ BraggPdExperiment parse_experiment_block(const Block& block, const std::string& 
                     });
                 if (!shaped) {
                     fail_domain(where, "sample-broadening-structure",
-                                shape_prefix + "structure_id '" + item->structure_id.value() +
-                                    "' has no " + sb + "size_model shape");
+                                std::string(shape_prefix)
+                                    .append("structure_id '")
+                                    .append(item->structure_id.value())
+                                    .append("' has no ")
+                                    .append(sb)
+                                    .append("size_model shape"));
                 }
                 token(*loop, row, shape_prefix, item->shape, "shape");
                 token(*loop, row, shape_prefix, item->shape_axis, "shape_axis");
@@ -3950,10 +3987,12 @@ BraggPdExperiment parse_experiment_block(const Block& block, const std::string& 
         };
         read_coefficients(experiment.size_coefficients, detail::size_coefficient_loop());
         read_coefficients(experiment.strain_coefficients, detail::strain_coefficient_loop());
-        // An older file (below schema 5, with no _microstructure loop) had its TCH X and Y fitted to the sample, so
-        // they become the phases' isotropic Lorentzian terms. A schema-5 file's X and Y are instrument terms and
-        // stay, whether or not a phase has a model. An instrument file's are the instrument's, whatever its schema.
+        // An older file (below schema 5, with no _microstructure loop) had its TCH X and Y fitted to the sample. They
+        // stay its combined widths (edi ADR-0143), and move to the phases' isotropic Lorentzian terms only when the
+        // file says its widths are separate (crysta's rule, which its reader shares). A schema-5 file's X and Y are instrument terms and stay, whether or not a
+        // phase has a model. An instrument file's are the instrument's, whatever its schema.
         if (detail::DeferInstrumentCheck::current() == nullptr &&
+            detail::moves_legacy_tch_widths(experiment.peak.width_model) &&
             detail::has_legacy_experiment_widths(block.require("_edi.schema_version", where)) &&
             block.loop_with(sb + "structure_id") == nullptr) {
             move_tch_lorentz(experiment, nullptr, [](const std::string&) {}, true);
@@ -3962,6 +4001,12 @@ BraggPdExperiment parse_experiment_block(const Block& block, const std::string& 
             settle_isotropic_models(experiment);
         } catch (const std::invalid_argument& error) {
             fail_domain(where, "sample-broadening-isotropic", error.what());
+        }
+        if (experiment.peak.width_model == "combined" &&
+            std::ranges::any_of(experiment.sample_broadening, [](const auto& row) { return row_written(*row); })) {
+            fail_domain(where, "width-model-combined",
+                        "_peak_profile.width_model is combined, but a phase has a _microstructure row; combined widths "
+                        "have no microstructure");
         }
     }
 
@@ -4321,8 +4366,13 @@ static void refuse_ikeda_carpenter_rate_times(const BraggPdExperiment& experimen
         if (!link->enabled.get() || link->fixed_peak_profile.get().empty()) continue;
         const auto fixed = detail::parse_fixed_peak_profile(link->fixed_peak_profile.get());
         if (const std::string domain = check(fixed, link->structure_id.value()); !domain.empty())
-            throw IoError(where + ": experiment '" + experiment.name + "': phase '" +
-                          link->structure_id.value() + "': " + domain);
+            throw IoError(std::string(where)
+                              .append(": experiment '")
+                              .append(experiment.name)
+                              .append("': phase '")
+                              .append(link->structure_id.value())
+                              .append("': ")
+                              .append(domain));
     }
 }
 
@@ -4385,7 +4435,7 @@ template <typename ParameterPtr>
 struct ParameterSlot {
     std::string id;
     std::string unique_name;
-    ParameterPtr parameter;
+    ParameterPtr parameter{};
     const ExperimentBase* experiment = nullptr;  // the one that owns it; null for a structure's
 };
 
@@ -4916,9 +4966,7 @@ static void refuse_adp_spellings(const Block& written, const std::string& where)
         return -1;
     };
     const auto lower = [](std::string text) {
-        std::transform(text.begin(), text.end(), text.begin(),
-                       [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
-        return text;
+        return ascii_lower(std::move(text));
     };
     // Each site's type as the site reader reads it: Biso when the file declares none or gives `.`, a
     // type it does not read left to its own refusal. Site ids are exact.
@@ -5007,7 +5055,7 @@ static std::vector<std::size_t> data_block_starts(const std::string& text) {
             while (first < end && (text[first] == ' ' || text[first] == '\t')) ++first;
             if (end - first >= 5 && std::equal(text.begin() + static_cast<std::ptrdiff_t>(first),
                                                text.begin() + static_cast<std::ptrdiff_t>(first) + 5, "data_",
-                                               [](char a, char b) { return std::tolower(static_cast<unsigned char>(a)) == b; })) {
+                                               [](char a, char b) { return ascii_lower(a) == b; })) {
                 starts.push_back(at);
             }
         }
@@ -5098,7 +5146,9 @@ static Block edi_text_block(const std::string& text, const std::string& where, b
             throw IoError(error.what());
         }
         report_notes(notes, on_warning);
-        return parse_block(written, where, true, true);
+        Block block = parse_block(written, where, true, true);
+        block.from_cif = true;
+        return block;
     }
     if (std::any_of(tags.begin(), tags.end(), [](const std::string& tag) { return !detail::name_variants(tag).empty(); })) {
         refuse_adp_spellings(parse_block(text, where, true, false), where);
@@ -5942,9 +5992,7 @@ namespace {
 // The first `<name>_copy`, `<name>_copy2`, … that `held` (lower case) does not contain.
 std::string copy_name(const std::string& name, const std::set<std::string>& held) {
     const auto lower = [](std::string text) {
-        std::transform(text.begin(), text.end(), text.begin(),
-                       [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
-        return text;
+        return ascii_lower(std::move(text));
     };
     for (int n = 1;; ++n) {
         std::string candidate = name + '_' + "copy" + (n == 1 ? std::string() : std::to_string(n));
@@ -5957,8 +6005,7 @@ std::string copy_name(const std::string& name, const std::set<std::string>& held
 std::set<std::string> lower_names(const std::vector<std::string>& names) {
     std::set<std::string> out;
     for (std::string name : names) {
-        std::transform(name.begin(), name.end(), name.begin(),
-                       [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+        name = ascii_lower(std::move(name));
         out.insert(std::move(name));
     }
     return out;
@@ -6105,6 +6152,7 @@ static void link_savable_names(BraggPdExperiment& experiment);
 static void rename_for_saving(Project& project, const WarningSink& on_warning);
 struct PreparedTextEdit {
     const Project& live;
+    // cppcheck-suppress uninitMemberVarNoCtor ; a reference, bound wherever the edit is built
     const std::string& relative;
     const Structure* edited;
 };
@@ -6274,7 +6322,18 @@ static Project load_project_folder(const std::string& directory, const WarningSi
             // (declaring both already refused inside the parser). A linked data file is read here; a missing one leaves
             // the experiment without data and the project still opens.
             if (!experiment.data_path.empty()) {
-                const std::string linked = linked_data_file(directory, experiment.data_path);
+                std::string linked = linked_data_file(directory, experiment.data_path);
+                // An outside file an archive recorded is read as its checked copy, and only while it is the recorded
+                // one (ADR-0069).
+                if (!experiment.data_digest.empty() && experiment.collection_id.empty() && experiment.data_url.empty() &&
+                    experiment.data_member.empty()) {
+                    try {
+                        linked = checked_linked_file(linked, experiment.data_digest);
+                    } catch (const std::exception& refusal) {
+                        warn("experiment '" + experiment.name + "': its data was not read: " + refusal.what());
+                        linked.clear();
+                    }
+                }
                 std::string refusal;
                 if (std::filesystem::is_regular_file(linked)) refusal = linked_data_refusal(experiment, linked);
                 if (!refusal.empty()) {
@@ -7027,7 +7086,7 @@ static Project load_project_folder(const std::string& directory, const WarningSi
         const auto tag_is = [](const ProjectRecordItem& item, const std::string& tag) {
             return item.tag.size() == tag.size() &&
                    std::equal(tag.begin(), tag.end(), item.tag.begin(), [](char a, char b) {
-                       return std::tolower(static_cast<unsigned char>(a)) == std::tolower(static_cast<unsigned char>(b));
+                       return ascii_lower(a) == ascii_lower(b);
                    });
         };
         static const char* const kMetadataFields[7] = {
@@ -7250,7 +7309,10 @@ static Project load_project_folder(const std::string& directory, const WarningSi
     // A linked scan's declaration, then a declared template dataset checked by the scan's source (ADR-0130).
     check_linked_scan_declaration(project);
     if (!project.sequential_fit.template_file.empty()) {
-        check_scan_template_file(project, project.sequential_fit.template_file);
+        // The app's open, a save's check of what it wrote and an edit of a project open without its folder take a
+        // folder that is not there; every other reader refuses it.
+        const bool open_without = prepared != nullptr && !missing_scan_folder(prepared->live).empty();
+        check_scan_template_file(project, project.sequential_fit.template_file, !whole || open_without);
     }
     // Each value outside its admissible range — a fit may leave one there — is loaded and named in one
     // warning; the app marks it red. Its source is the file of the datablock that holds it.
@@ -7852,6 +7914,7 @@ void copy_fit_share(ExperimentBase& to, const ExperimentBase& from) noexcept {
     to.fit_prof_cr_factor = from.fit_prof_cr_factor;
     to.fit_prof_cwr_factor = from.fit_prof_cwr_factor;
     to.fit_chi_square = from.fit_chi_square;
+    to.admission = from.admission;  // the reflections that fit admitted
     for (const auto& link : to.linked_structures) {
         link->fit_bragg_r_factor.reset();
         link->fit_f_r_factor.reset();
@@ -7868,6 +7931,7 @@ void copy_fit_share(ExperimentBase& to, const ExperimentBase& from) noexcept {
 
 void clear_fit_share(ExperimentBase& experiment) {
     experiment.fit_n_data_points.reset();
+    experiment.admission.reset();
     for (std::optional<double>* field :
          {&experiment.fit_prof_r_factor, &experiment.fit_prof_wr_factor, &experiment.fit_prof_wr_expected,
           &experiment.fit_prof_cr_factor, &experiment.fit_prof_cwr_factor, &experiment.fit_chi_square}) {
@@ -8186,6 +8250,18 @@ bool adopt_values(Project& project, const Project& saved) {
                  result.prof_cwr_factor, result.reduced_chi_square, result.objective_value, result.n_data_points,
                  result.degrees_of_freedom) = pooled_kept;
         changed = true;
+    }
+    // A checksum the saved copy recorded for a linked file (an archive's, ADR-0069) is taken too: the project's text
+    // holds one only for a collection's file, so the next archive write keeps the file first written.
+    for (const auto& experiment : project.experiments) {
+        if (!experiment->data_digest.empty() || !experiment->collection_id.empty() || experiment->data_path.empty())
+            continue;
+        for (const auto& other : saved.experiments) {
+            if (other->name == experiment->name && !other->data_digest.empty()) {
+                experiment->data_digest = std::string(other->data_digest);
+                break;
+            }
+        }
     }
     return changed;
 }
@@ -8721,8 +8797,7 @@ std::vector<std::string> given_item_names(const std::string& text, bool every_na
     for (const Token& token : tokenize(text, "text")) {
         if (is_tag(token)) {
             std::string name = detail::current_edi_name(token.text, every_name);
-            std::ranges::transform(name, name.begin(),
-                                   [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+            name = ascii_lower(std::move(name));
             names.push_back(std::move(name));
         }
     }

@@ -28,14 +28,10 @@ QJsonObject snapshotSave(const QString& source, const QStringList& spec) {
         file.write("\n# external content state A\n");
     }
     const auto hashesA = dataHashes(input.data);
-    const QString destination =
-        input.temp.filePath(route.contains("zip") ? "snapshot.zip" : "snapshot");
-    if (route.startsWith("existing-")) {
-        if (route.contains("zip"))
-            edi::write_project_archive(input.input.toStdString(), destination.toStdString());
-        else
-            need(QDir().mkpath(destination), "The snapshot route reaches an existing destination");
-    }
+    const auto choice = policyDestination(
+        route, input.temp.filePath(route.contains("zip") ? "snapshot.zip" : "snapshot"),
+        input.input);
+    const auto& destination = choice.path;
     const auto inputBefore = image(input.input, true);
     const auto destinationBefore = image(destination, true);
     PolicyQuestions questions(session);
@@ -125,6 +121,7 @@ QJsonObject snapshotSave(const QString& source, const QStringList& spec) {
         image(input.input, true) != inputBefore || image(destination, true) != destinationBefore;
     for (const auto& job : jobs)
         if (job.action == "write" && !job.recovery) published = true;
+    choice.verifyOccupied();
     return {{"published", published},
             {"snapshots", savePolicySnapshots},
             {"written", written},

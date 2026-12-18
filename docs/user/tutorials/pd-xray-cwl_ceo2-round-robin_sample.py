@@ -87,6 +87,7 @@ print(sample.instrument_file)
 # 0.03°², fixed until the next stage: the standard's widths alone are narrower than these lines.
 
 # %%
+sample.microstructure.create(structure_id='broadened')
 size = sample.microstructure['broadened']
 size.size_model = 'isotropic'
 size.size_lorentz = 0.1

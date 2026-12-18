@@ -47,7 +47,7 @@
         },
         {
           "title": "Read the cubic-axis supercell",
-          "text": "**a**, **b** and **c** are 8.35 Å, double the parent cubic cell along each axis. This file uses a cubic-axis supercell for the magnetic model. The conventional setting of C_c 2/c is monoclinic.",
+          "text": "**Length a**, **Length b** and **Length c** are 8.35 Å, double the parent cubic cell along each axis. This file uses a cubic-axis supercell for the magnetic model. The conventional setting of C_c 2/c is monoclinic.",
           "page": "structure",
           "target": "cell.length_a",
           "tab": "basic"
@@ -90,7 +90,7 @@
         },
         {
           "title": "Read the tied moment",
-          "text": "The **Symmetry** column of the Ni moment reads **My,My,Mz**: Mx always equals My, so only My and Mz are independent. The moment starts at (0.5, 0.5, −1.0) μB, along (1, 1, −2).",
+          "text": "The **Symmetry** column of the Ni moment reads **Mx,Mx,Mz**: Mx and My are always equal. The fit varies My, and Mx follows it. The moment starts at (0.5, 0.5, −1.0) μB, along (1, 1, −2).",
           "page": "structure",
           "target": "atomSiteMoments.list",
           "tab": "basic"
@@ -156,7 +156,7 @@
         },
         {
           "title": "Read the fitted moment",
-          "text": "**My** of Ni is about 0.72 μB with an s.u. of about 0.12 μB, and **Mz** about −1.60 μB with an s.u. of about 0.06 μB. Mx is not fitted: it follows My.",
+          "text": "**My** of Ni is about 0.73 μB with an s.u. of about 0.12 μB, and **Mz** about −1.59 μB with an s.u. of about 0.06 μB. Mx is not fitted: it follows My.",
           "page": "analysis",
           "target": "parameters.value@structure.atom_site_moment.Ni.crystalaxis_y",
           "tab": "basic"
@@ -170,7 +170,7 @@
         },
         {
           "title": "Compare with the true moment",
-          "text": "The fitted moment is about (0.72, 0.72, −1.60) μB, 1.90 μB in size. The pattern was calculated with (0.78, 0.78, −1.56) μB: the differences, 0.06 and 0.04 μB, are each within the s.u. you just read.",
+          "text": "The fitted moment is about (0.73, 0.73, −1.59) μB, 1.90 μB in size. The pattern was calculated with (0.78, 0.78, −1.56) μB: the differences, 0.05 and 0.03 μB, are each within the s.u. you just read.",
           "page": "structure",
           "target": "atomSiteMoments.list",
           "tab": "basic"
@@ -244,7 +244,7 @@
         },
         {
           "title": "Check the cell again",
-          "text": "**a**, **b** and **c** are still 8.35 Å, the doubled cell.",
+          "text": "**Length a**, **Length b** and **Length c** are still 8.35 Å, the doubled cell.",
           "page": "structure",
           "target": "cell.length_a",
           "tab": "basic"

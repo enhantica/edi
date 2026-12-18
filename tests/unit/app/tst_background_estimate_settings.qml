@@ -107,6 +107,7 @@ TestCase {
         tryVerify(() => !Ui.moving(appWindow.contentItem), 2000,
                   "The selected estimate settings pane must finish moving before reading controls");
         verify(waitForPolish(appWindow, 2000), "The selected estimate settings pane must finish layout");
+        appWindow.update();
         verify(waitForRendering(appWindow.contentItem), "The selected estimate settings pane must render");
         tryVerify(() => Ui.groupNames(Ui.page(appWindow)).some(name => name.indexOf("background") >= 0),
                   2000, "The selected Main or Tools pane must expose its background category header");
@@ -198,7 +199,7 @@ TestCase {
     function test_saved_auto_project_matches_reference(data) {
         openCase(data.tag);
         awaitAutomatic(data.tag);
-        const before = points();
+        const calculatedPoints = points();
         const destination = Probe.scratchProjectUrl();
         verify(Session.saveAs(destination), "The automatic app calculation must save its settings and points");
         const settings = savedSettings(destination);
@@ -208,23 +209,27 @@ TestCase {
             "; null means blank or absent, kept derived rather than replaced by a number"));
         Session.closeProject();
         verify(Session.openProject(destination), "An automatic estimate project must reload in the app");
-        awaitAutomatic(data.tag);
-        compare(JSON.stringify(points()), JSON.stringify(before), "An unchanged saved auto estimate must reload exactly");
-        console.log("BACKGROUND_SETTINGS_RECEIPT " + JSON.stringify({case: data.tag, points: points(), settings: settings}));
+        tryVerify(() => !Session.project.calculating && !Session.project.currentExperiment.pattern.stale,
+                  2000, "The reloaded automatic estimate publishes its calculated pattern");
+        const savedPoints = calculatedPoints.map(point => point.map(value => Number(value.toPrecision(6))));
+        const reloadedPoints = points();
+        compare(reloadedPoints, savedPoints, "An unchanged automatic estimate must reload exactly at the project's six-significant-digit save precision");
+        console.log("BACKGROUND_SETTINGS_RECEIPT " + JSON.stringify({
+            case: data.tag, calculated_points: calculatedPoints, saved_points: reloadedPoints, settings: settings
+        }));
     }
     function test_main_choice_and_extra_overrides_are_real_saved_controls() {
         openCase("auto-overrides");
         pane("basic");
-        const modes = selectors(["manual", "auto"]);
-        compare(modes.length, 1, "Main must expose one visible background-estimate mode selector with " +
-                "options/model tokens manual and auto (the existing background_estimate.mode selector qualifies); " +
-                "observed=" + selectorIdentity());
+        compare(selectors(["manual", "auto"]).length, 0, "Main leaves the estimation mode choice to Tools");
         compare(estimateButtons().length, 0, "Auto mode must disable the Main Estimate action");
         compare(selectors(["auto", "arpls", "snip", "fabc"]).length, 0,
                 "The advanced estimate method belongs in Experiment Tools");
-        choose(modes[0], "manual");
         pane("tools");
-        compare(selectors(["manual", "auto"]).length, 0, "The manual/auto choice must remain on Main");
+        const modes = selectors(["manual", "auto"]);
+        compare(modes.length, 1, "Tools must expose one estimation mode selector; observed=" + selectorIdentity());
+        compare(String(modes[0].objectName), "background_estimate.mode", "Tools exposes the stable Manual/Auto selector");
+        choose(modes[0], "manual");
         compare(estimateButtons().length, 0, "The Estimate action must remain on Main");
         const methods = selectors(["auto", "arpls", "snip", "fabc"]);
         compare(methods.length, 1, "Tools must expose one method selector with options/model tokens " +
@@ -303,7 +308,7 @@ TestCase {
             const notes = objects(sidebarPane, "text").filter(item => item.visible &&
                 String(item.objectName) === "background_estimate.model_reason" && String(item.text).trim());
             compare(notes.length, 0, "Background must have no visible reason label background_estimate.model_reason; Auto reasons belong in Messages");
-            compare(String(control.resolved), "ignore", "Before a calculation the Auto combo must retain its resolved ignore hint");
+            compare(String(control.resolved), "", "Before a calculation the Auto combo must have no resolved hint");
         }
         tryVerify(() => !Session.project.calculating && !Session.project.currentExperiment.pattern.stale,
                   2000, "The policy workflow must use the real app calculation");
@@ -377,23 +382,16 @@ TestCase {
         verify(SettingsProof.write(input, "experiments/bank.edi", source.replace("_background_estimate.mode manual", "_background_estimate.mode auto")),
                "The keyboard control must start with an Auto table before any included-data estimate");
         verify(Session.openProject(input), "The keyboard actor must load the bounded Auto-row control");
-        // The real Main BackgroundGroup is hosted directly, keeping this saved
-        // keyboard workflow bounded. Separate cases retain Main and Tools placement
-        // and the independent saved-auto estimator equality checks.
-        enablementGroup = manualGroup.createObject(appWindow.contentItem);
-        verify(enablementGroup !== null, "The Manual keyboard actor must use the production Main BackgroundGroup");
-        enablementGroup.experiment = Session.project.currentExperiment;
-        sidebarPane = enablementGroup;
-        verify(waitForPolish(enablementGroup), "The actual Manual background editors must finish layout");
-        // Before: a point edit implicitly selected Manual. After: select Manual first.
+        pane("tools");
         const modes = selectors(["manual", "auto"]);
-        compare(modes.length, 1, "The point edit requires the real estimation mode selector on Main");
+        compare(modes.length, 1, "The point edit requires the real estimation mode selector in Tools");
         compare(String(modes[0].label).trim().toLowerCase(), "estimation mode",
                 "Every background type must label the manual/auto box estimation mode");
         choose(modes[0], "manual");
         tryVerify(() => !Session.project.calculating, 1000,
                   "The real Manual calculation must settle before committing its point edit");
-        const cell = Ui.find(enablementGroup, "background.intensity.0", true);
+        pane("basic");
+        const cell = Ui.find(sidebarPane, "background.intensity.0", true);
         verify(cell !== null, "The loaded Auto-row control must expose its real height editor on Main");
         const popup = Ui.parameterPopup(test, cell);
         const editor = Ui.parameterValue(test, cell, popup);
@@ -411,9 +409,6 @@ TestCase {
         console.log("BACKGROUND_SETTINGS_MANUAL true");
     }
 
-    // Before: fields were discovered by their older wording and line-segment alone
-    // exposed Estimate. After: identities survive two-word labels; all types share
-    // one grid, with only their own count, and auto shows its resolved method.
     function namedField(identity) {
         const controls = objects(sidebarPane, "label").filter(control =>
             Ui.inPane(control) && String(control.objectName) === identity);
@@ -445,14 +440,14 @@ TestCase {
         sidebarPane = enablementGroup;
         verify(waitForPolish(enablementGroup), "The production Extra grid must settle before checking its rows");
         const own = kind === "line-segment" ? "n_points" : "max_terms";
-        const ids = ["use_model", own, "method", "width", "smoothness", "tolerance"];
+        const ids = ["use_model", own, "mode", "method", "width", "smoothness", "tolerance"];
         const fields = ids.map(id => namedField("background_estimate." + id));
         const other = own === "n_points" ? "max_terms" : "n_points";
         compare(objects(sidebarPane, "label").filter(control => Ui.inPane(control) &&
                 String(control.objectName) === "background_estimate." + other).length, 0,
                 "Extra must show only the current background type's own count field");
         const labels = ["calculated peaks", kind === "line-segment" ? "anchor points" : "max terms",
-                        "baseline method", "peak width", "curve smoothness", "noise tolerance"];
+                        "estimation mode", "baseline method", "peak width", "curve smoothness", "noise tolerance"];
         fields.forEach((field, index) => {
             const label = String(field.label).toLowerCase().replace(/ \(points\)/, "").trim();
             compare(label, labels[index], "Stable background field identity must carry its approved two-word label: " + ids[index]);
@@ -462,13 +457,16 @@ TestCase {
             verify(Math.abs(positions[2 * row].y - positions[2 * row + 1].y) <= 1,
                    "The approved Background grid pairs must share a row");
             verify(positions[2 * row].x < positions[2 * row + 1].x,
-                   "The approved Background grid must put calculated peaks, method and smoothness on the left");
+                   "The approved Background grid must place calculated peaks, mode and width in its left column");
             if (row > 0) verify(positions[2 * row].y > positions[2 * row - 2].y,
-                                "The Background grid must order calculated peaks, method and smoothness from top to bottom");
+                                "The Background grid must order calculated peaks, mode and width from top to bottom");
         }
-        verify(Math.abs(fields[0].width - fields[2].width) <= 1,
-               "Both Background selectors must have the same grid width");
-        const method = fields[2], peaks = fields[0];
+        verify(positions[6].y > positions[4].y && Math.abs(positions[6].x - positions[4].x) <= 1,
+               "Noise tolerance occupies the left column below peak width");
+        verify(Math.abs(fields[0].width - fields[2].width) <= 1 && Math.abs(fields[0].width - fields[3].width) <= 1,
+               "All three Background selectors must have the same grid width");
+        compare(optionTokens(fields[2]).join("|"), "manual|auto", "Tools offers Manual and Auto in the estimation-mode selector");
+        const method = fields[3], peaks = fields[0];
         // Dictionary option labels retain scientific acronym spelling.
         const optionLabels = {auto: "Auto", snip: "SNIP", arpls: "arPLS", fabc: "FABC",
                               subtract: "Subtract", ignore: "Ignore"};
@@ -491,7 +489,7 @@ TestCase {
         verify(Session.saveAs(destination), "All background types must save their shared and own estimate controls");
         if (kind !== "line-segment") {
             type(valueField([], "background_estimate.max_terms"), "2");
-            verify(Session.saveAs(destination), "The real max_terms editor must save for either series type");
+            verify(Session.save(), "Ordinary Save writes the edited max_terms in the project already open");
             compare(savedSettings(destination).max_terms, 2, "The actual app count override must remain two on save");
             Session.closeProject();
             verify(Session.openProject(destination), "The saved max_terms override must reload through the actual app");
@@ -499,6 +497,10 @@ TestCase {
                     "The reloaded view model must retain the actual max_terms editor choice");
         }
         console.log("BACKGROUND_SERIES_LAYOUT " + JSON.stringify({type: kind, countField: own, method: "auto", resolved: "arpls"}));
+    }
+    function estimatedTerms() {
+        return Probe.rows(Session.project.currentExperiment.backgroundTerms).map(row =>
+            [row.id, row.order, row.coef.value, row.coef.uncertainty, row.coef.hasUncertainty, row.coef.free, row.coef.shared]);
     }
     function seriesAction(kind) {
         const input = SettingsProof.copyProject(Probe.repoUrl("tests/fixtures/background_estimate/projects/series-" + kind));
@@ -518,14 +520,16 @@ TestCase {
         verify(Session.saveAs(destination), "Estimated capped series must save through the actual app");
         compare(savedSettings(destination).max_terms, 2, "The app action must preserve the saved term cap");
         const coefficients = savedTerms(destination);
-        const estimated = JSON.stringify(Probe.rows(Session.project.currentExperiment.backgroundTerms));
+        const estimated = estimatedTerms();
+        compare(coefficients, estimated.map(row => [row[1], row[2]]), "The saved series records each estimated order and coefficient exactly");
         Session.project.undo();
         compare(JSON.stringify(Probe.rows(Session.project.currentExperiment.backgroundTerms)), original,
                 "One undo must restore the complete prior series after Estimate");
         Session.closeProject();
         verify(Session.openProject(destination), "The estimated series must reload through the actual app");
-        compare(JSON.stringify(Probe.rows(Session.project.currentExperiment.backgroundTerms)), estimated,
-                "The saved estimated coefficients must reload exactly");
+        compare(estimatedTerms(), estimated, "Estimated term IDs, orders, values, uncertainties and flags must reload exactly");
+        compare(Probe.rows(Session.project.currentExperiment.backgroundTerms).map(row => row.coef.shareReason),
+                ["", ""], "Reloaded terms in a single experiment expose no joint-sharing tooltip");
         console.log("BACKGROUND_SERIES_ACTION " + JSON.stringify({type: kind, terms: coefficients}));
     }
     function test_series_action_polynomial() { seriesAction("polynomial"); }

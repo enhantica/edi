@@ -13,6 +13,7 @@ TestCase {
     property var appWindow
     property var expected
     property bool savedSetup
+    property bool savedNotMeasured
     property var directory
     Component {
         id: application
@@ -21,8 +22,10 @@ TestCase {
     function init() {
         Session.closeProject();
         savedSetup = Preferences.analysisShowFixedSettings;
+        savedNotMeasured = Preferences.analysisShowNotMeasured;
         Preferences.analysisShowFixedSettings = false;
-        expected = JSON.parse(Probe.readFile("tests/fixtures/analysis_filters/expected.json"));
+        Preferences.analysisShowNotMeasured = true;
+        expected = JSON.parse(SettingsProof.text(Qt.resolvedUrl("../../fixtures/analysis_filters"), "expected.json"));
         directory = SettingsProof.copyProject(Probe.repoUrl("tests/fixtures/analysis_filters/project"));
         verify(Session.openProject(directory), "The bulk membership oracle loads the authored two-structure two-experiment project");
         appWindow = application.createObject(null);
@@ -35,11 +38,14 @@ TestCase {
         Ui.click(test, Probe, appWindow, "sideBar.tab.basic");
         const observed = parameters();
         compare(observed.map(key).sort(), expected.map(key).sort(), "The authored project independently accounts for the complete mutable parameter inventory");
-        verify(observed.every(parameter => parameter.fittable === !expected.find(row => key(row) === key(parameter)).blocked), "The P1 fixture admits every independent fit parameter and blocks each saved setup value");
+        const mismatched = observed.filter(parameter => parameter.fittable === expected.find(row => key(row) === key(parameter)).blocked);
+        compare(mismatched.map(parameter => [key(parameter), parameter.fitReason]), [],
+                "The P1 fixture admits every independent fit parameter and blocks each documented setup value");
     }
     function cleanup() {
         Session.closeProject();
         Preferences.analysisShowFixedSettings = savedSetup;
+        Preferences.analysisShowNotMeasured = savedNotMeasured;
         appWindow.destroy();
         appWindow = null;
         Probe.releaseScratchProjects();
@@ -104,23 +110,26 @@ TestCase {
         const point = Ui.clickPoint(header);
         verify(point !== null, "The bulk header remains an exposed pointer target");
         mouseClick(header, point.x, point.y);
-        let menu = null;
-        tryVerify(() => {
-            menu = Probe.objectsWithProperty(header, "shown").find(item => item.visible && item.contentItem !== undefined);
-            return menu !== undefined;
-        }, 1000, "The actual header interaction opens its own production bulk menu");
+        const menu = header.menu;
+        verify(menu !== null, "The Free header owns its production bulk menu");
+        tryCompare(menu, "opened", true, 1000, "The actual Free header pointer input opens its own bulk menu");
         verify(waitForPolish(menu.contentItem), "The actual bulk menu finishes binding and layout before inspecting its state");
         appWindow.update();
         verify(waitForRendering(appWindow.contentItem), "The opened bulk menu reaches a settled rendered frame before its captions are checked");
         return menu;
     }
     function radio(menu, state) {
-        const item = Ui.find(menu.contentItem, "parameters.freeHeader." + state, true);
-        verify(item !== null, "The bulk popup exposes the independently requested state action");
+        const name = "parameters.freeHeader." + state;
+        let item = null;
+        tryVerify(() => {
+            item = Ui.find(menu.contentItem, name, true);
+            return item !== null && Ui.clickPoint(item) !== null;
+        }, 1000, "The opened bulk popup exposes the requested state action: " + name);
         return item;
     }
-    function targets(state) {
-        return expected.filter(row => !row.blocked && (!state.block || row.block === state.block) && (!state.peak || row.category === "peak") && (!state.query || row.name.startsWith("broad_gauss"))).map(key).sort();
+    function visibleRows(state) {
+        return expected.filter(row => !row.descriptor && (!state.block || row.block === state.block) &&
+            (!state.peak || row.category === "instrument_profile") && (!state.query || row.name.startsWith("broad_gauss")));
     }
     function test_membership_data() {
         const cases = [];
@@ -139,12 +148,12 @@ TestCase {
         verify(project.setParametersFree(original.filter(item => item.fittable), !data.makeFree), "The authored target state supplies a genuine opposite-state bulk transition");
         if (data.transition === "east-west" || data.transition === "west-east") {
             const first = data.transition === "east-west" ? "east" : "west";
-            verify(project.setParametersFree(original.filter(item => item.blockName === first && item.category === "peak"), data.makeFree), "Equal-size banks start in opposite free states before a datablock-only switch");
+            verify(project.setParametersFree(original.filter(item => item.blockName === first && item.category === "instrument_profile"), data.makeFree), "Equal-size banks start in opposite free states before a datablock-only switch");
         }
         if (data.transition === "replace-same-free-count") {
             verify(project.setParametersFree(original.filter(item => item.blockName === "west"), false), "The replaced bank starts fixed so its removal does not change the project's free count");
         }
-        choose("parameters.category", data.transition === "replace-same-free-count" ? "All categories" : "Peak profile");
+        choose("parameters.category", data.transition === "replace-same-free-count" ? "All categories" : "Instrument profile");
         const state = {
             block: "",
             peak: data.transition !== "replace-same-free-count",
@@ -168,10 +177,13 @@ TestCase {
             tryCompare(name, "activeFocus", true, 2000, "The reset witness focuses the actual name editor before sending text");
             verify(SettingsProof.type(name, "broad_gauss"), "The reset witness enters the fourth filter through the actual name editor");
             state.query = "broad_gauss";
+            tryCompare(control("parameters.list").sourceModel, "nameFilter", state.query, 1000,
+                       "The typed query must reach the debounced parameter filter before clearing it");
         }
         const beforePrime = snapshot();
         const primed = popup();
         primed.close();
+        tryCompare(primed, "visible", false, 1000, "The primed bulk menu finishes closing before layout and membership change");
         compare(same(snapshot(), beforePrime), true, "Priming and closing the old menu preserves every parameter before the filter transition");
         const originalCategory = control("parameters.list").sourceModel.categoryFilter;
         if (data.transition === "all-east" || data.transition === "west-east") {
@@ -203,6 +215,8 @@ TestCase {
             compare(project.parameters.freeCount, freeCount, "Removing a fixed bank leaves the project's free count unchanged");
             verify(project.loadExperiments([Qt.resolvedUrl(directory + "/north.edi")]), "The public loader installs the independently authored replacement bank");
             compare(project.parameters.freeCount, freeCount, "Replacing bank membership leaves the project's total free count unchanged");
+            tryVerify(() => !project.calculating && !Ui.moving(appWindow.contentItem), 3000,
+                      "The new bank's calculation and visible Analysis layout settle before reopening the bulk menu");
             expected = expected.map(row => row.block === "west" ? Object.assign({}, row, {
                     block: "north",
                     free: false
@@ -213,12 +227,13 @@ TestCase {
             compare(control("parameters.list").sourceModel.categoryFilter, originalCategory, "The membership transition leaves the category unchanged instead of refreshing through another filter");
         if (data.transition !== "replace-same-free-count")
             compare(same(snapshot(), beforePrime), true, "Changing only user filters preserves every free flag and value before applying the bulk action");
-        const wanted = targets(state);
+        const visible = visibleRows(state);
+        const wanted = visible.filter(row => !row.blocked).map(key).sort();
         const shown = Probe.rows(control("parameters.list").sourceModel).map(row => key(row.parameter)).sort();
-        compare(shown, wanted, "The user's selections independently predict every visible parameter identity");
+        compare(shown, visible.map(key).sort(), "The user's selections independently predict every visible identity, including ineligible rows");
         verify(wanted.length > 0, "The independent current selection supplies a nonempty bulk target set");
         if (data.transition === "east-west" || data.transition === "west-east")
-            compare(wanted.length, expected.filter(row => !row.blocked && row.block === (state.block === "east" ? "west" : "east") && row.category === "peak").length, "The bank-switch control replaces identities while retaining exactly the same target count");
+            compare(wanted.length, expected.filter(row => !row.blocked && row.block === (state.block === "east" ? "west" : "east") && row.category === "instrument_profile").length, "The bank-switch control replaces identities while retaining exactly the same target count");
         const before = snapshot();
         const after = JSON.parse(JSON.stringify(before));
         wanted.forEach(id => after[id].free = data.makeFree);
@@ -234,7 +249,9 @@ TestCase {
         if (freeAction.checked !== (fixed === 0) || fixedAction.checked !== (free === 0) || mixed.checked !== isMixed || mixed.enabled !== isMixed || mixed.checkable)
             failures.push("menu selected state describes stale filter members");
         const action = data.makeFree ? freeAction : fixedAction;
-        mouseClick(action, action.width / 2, action.height / 2);
+        const hit = Ui.clickPoint(action);
+        verify(hit !== null, "The current bulk action has an exposed pointer target");
+        mouseClick(action, hit.x, hit.y);
         verify(waitForPolish(appWindow.contentItem), "The actual bulk menu action finishes its ordinary publication");
         if (!same(snapshot(), after))
             failures.push("bulk action changes the wrong flags or hidden values");

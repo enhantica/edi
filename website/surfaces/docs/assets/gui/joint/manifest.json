@@ -565,7 +565,7 @@
             "scene": "joint-correlations"
         }
     ],
-    "binary_sha256": "35a8baeebb1e6a7e3b79a627732c0c87deb714e6a5fcba8b37634c5749bedeca",
+    "binary_sha256": "e8dc12bc8bf066ccdee7e1651c8fa6df6b55072019e1a8fd8dde7626744b2c0a",
     "dependencies": [
         {
             "file": "inputs/analysis/analysis.edi",
@@ -573,7 +573,7 @@
         },
         {
             "file": "inputs/experiments/lab.edi",
-            "sha256": "03612d4eb40d09e8e223e85f2f1f139aa558bca595a93efac4daf6bf08b8525e"
+            "sha256": "3c54d537ff597800922909ffc9047044c313ccc79580858e410a522abdc0bb4e"
         }
     ],
     "error": "",
@@ -641,7 +641,7 @@
     "inputs": {
         "experiment": {
             "file": "inputs/experiments/d1a.edi",
-            "sha256": "c406a2d1db09164700276a9d4f788ae4f313e0b3c8b49a2efdd5b9d99070a87e"
+            "sha256": "791a96a6e3ba1264dc2c5db42b902055fc7648975695b0d8f9c312cde308d251"
         },
         "structure": {
             "file": "inputs/structures/pbso4.edi",
@@ -1025,7 +1025,7 @@
     ],
     "schema": 1,
     "script_sha256": "421fa758d05d55b5026a9b4a6bc0faf95a341ed0a3b03e0d879da9be240759c6",
-    "source_revision": "3a5d8dcb69ca1f0a7952f7ccd42d3bfbfbf7ba6a",
+    "source_revision": "95be39afc245b27f2151547071b2fa87118b4a79",
     "status": "complete",
     "workflow": "reference"
 }

@@ -13,6 +13,8 @@ TestCase {
     property var appWindow
     property var group
     property var roleWriters
+    property bool usingMain
+    Component { id: mainApplication; Main {} }
     Component { id: application; ApplicationWindow { width: 900; height: 900; visible: true } }
     Component { id: parameters; ParametersGroup { width: 720; y: 20; tableViewportHeight: 500 } }
     Component {
@@ -29,23 +31,40 @@ TestCase {
     }
     function init() {
         Session.closeProject();
-        appWindow = application.createObject(null);
-        verify(appWindow !== null && waitForRendering(appWindow.contentItem),
-               "Analysis ownership must host the actual production ParametersGroup in a rendered window");
+        usingMain = false;
+        appWindow = null;
     }
     function cleanup() {
         if (roleWriters) roleWriters.destroy();roleWriters = null;
-        if (group) group.destroy();group = null;
-        Session.closeProject();appWindow.destroy();Probe.releaseScratchProjects();
+        if (group && !usingMain) group.destroy();
+        group = null;
+        Session.closeProject();
+        if (appWindow) appWindow.destroy();
+        Probe.releaseScratchProjects();
     }
-    function setup(kind, automatic) {
+    function setup(kind, automatic, useMain = false) {
+        usingMain = useMain;
+        appWindow = (usingMain ? mainApplication : application).createObject(null);
+        verify(appWindow !== null, "Analysis ownership must host its production controls in a real window");
+        if (usingMain) {
+            appWindow.width = 1300;
+            appWindow.height = 900;
+        }
+        verify(waitForRendering(appWindow.contentItem), "The Analysis ownership window must render before input");
         verify(Session.openProject(Probe.repoUrl("tests/fixtures/background_estimate/projects/readonly-" + kind)),
                "Analysis ownership must load real free and fixed background rows for " + kind);
         const exp = Session.project.currentExperiment;
         exp.backgroundEstimateMode = automatic ? "auto" : "manual";
         compare(exp.backgroundEstimateMode, automatic ? "auto" : "manual",
                 "The ownership stimulus must reach the actual mode setter before editing");
-        group = parameters.createObject(appWindow.contentItem, {project: Session.project});
+        if (usingMain) {
+            Ui.click(test, Probe, appWindow, "appBar.tab.analysis");
+            Ui.click(test, Probe, appWindow, "sideBar.tab.basic");
+            Ui.expandGroup(test, Probe, appWindow, "group.parameters");
+            group = Ui.find(Ui.page(appWindow), "group.parameters", true);
+        } else {
+            group = parameters.createObject(appWindow.contentItem, {project: Session.project});
+        }
         verify(group !== null && waitForPolish(group), "The real Analysis Main table must finish layout");
         const table = Ui.find(group, "parameters.list", true);
         verify(table !== null && table.sourceModel !== null, "Analysis must expose its production parameter filter");
@@ -55,7 +74,7 @@ TestCase {
         return {exp: exp, table: table, filtered: Probe.rows(table.sourceModel)};
     }
     function exercise(kind, route, fixed, automatic) {
-        const context = setup(kind, automatic);
+        const context = setup(kind, automatic, route === "slider");
         const rowIndex = context.filtered.findIndex(row => row.parameter.free !== fixed);
         verify(rowIndex >= 0, "The actual filtered Background table must contain the requested free/fixed control");
         const item = context.filtered[rowIndex].parameter;
@@ -85,11 +104,15 @@ TestCase {
             const slider = Ui.find(group, "parameters.slider", true);
             verify(slider !== null, "The selected Analysis row must expose its real parameters.slider input");
             Ui.scrollIntoView(slider);
-            const hit = Ui.clickPoint(slider);
-            verify(hit !== null, "The actual Analysis slider must expose a visible pointer target");
-            mousePress(slider, slider.width * .5, hit.y);
-            mouseMove(slider, slider.width * .8, hit.y);
-            mouseRelease(slider, slider.width * .8, hit.y);
+            verify(waitForPolish(appWindow.contentItem), "The selected slider finishes layout before moving its handle");
+            const hit = Ui.clickPoint(slider.handle);
+            verify(hit !== null, "The current slider handle must expose a visible pointer target");
+            const thumb = slider.handle.mapToItem(slider, hit.x, hit.y);
+            const end = slider.width * (thumb.x < slider.width / 2 ? .8 : .2);
+            mousePress(slider, thumb.x, thumb.y);
+            compare(slider.pressed, !automatic, "Only a Manual background slider must accept its handle press");
+            mouseMove(slider, end, thumb.y);
+            mouseRelease(slider, end, thumb.y);
             if (automatic) verify(!slider.enabled,
                 "Analysis must disable its value slider for Auto-owned points and coefficients, including fixed rows");
         } else if (route === "model") {
@@ -119,8 +142,8 @@ TestCase {
             if (route === "cell") verify(cell.locked,
                 "Analysis value cells must lock Auto values while retaining the free/fixed context menu");
         } else {
-            verify(Math.abs(item.value - before) > 1e-8,
-                   "The same actual Analysis input must change a Manual background value, proving a live edit path: " + route);
+            tryVerify(() => Math.abs(item.value - before) > 1e-8, 1000,
+                      "The Manual background value must publish after the actual Analysis input: " + route);
             if (route !== "slider") compare(item.value, target, "Manual Analysis edits must retain the requested numeric value");
         }
         console.log("BACKGROUND_ANALYSIS_OWNERSHIP " + kind + " " + route + " mode=" + (automatic ? "auto" : "manual") + " checked=true");

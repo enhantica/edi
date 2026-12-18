@@ -29,6 +29,7 @@ from tests.fixtures.example_catalogue.current_selection import (
     CERIA_ROUND_ROBIN_SAMPLE,
     NIO_TYPE_IV,
     WISH_MODE_FIT,
+    current_app_ids,
     current_cases,
     public_case_ids,
 )
@@ -249,7 +250,7 @@ def ascii_dataset(file, *, samples=True):
     return dataset
 
 
-def series_inputs(project, analysis):
+def series_inputs(project, analysis, *, experiment_names=()):  # noqa: PLR0912 - validate each input boundary
     """Independent grouped file identities from the authored per-bank declarations."""
     if not (project / 'analysis/analysis.edi').is_file():
         return None
@@ -259,7 +260,9 @@ def series_inputs(project, analysis):
     rows = declared.get('sequential_fit_experiment', [])
     if not rows:
         return None
-    banks = [row['experiment_id'] for row in declared.get('joint_fit', [])]
+    banks = [row['experiment_id'] for row in declared.get('joint_fit', [])] or list(
+        experiment_names
+    )
     patterns = {row['experiment_id']: row['file_pattern'] for row in rows}
     if (
         not banks
@@ -272,7 +275,12 @@ def series_inputs(project, analysis):
     if not isinstance(relative, str) or not relative or Path(relative).is_absolute():
         raise ValueError('A joint series has a project-relative data directory')
     directory = project / relative
-    if not directory.resolve().is_relative_to(project.resolve()):
+    if experiment_names and not directory.is_dir():
+        # Published linked scans keep their collection files alongside the project.
+        directory = project.parent / 'scan'
+    if not directory.resolve().is_relative_to(
+        (project.parent if experiment_names else project).resolve()
+    ):
         raise ValueError('The declared series data directory stays inside its project')
     points = None
     files = {}
@@ -293,12 +301,20 @@ def series_inputs(project, analysis):
             if not key:
                 raise ValueError('An authored joint-series point key is nonempty')
             keys.append(key)
-            files[file.relative_to(project).as_posix()] = hashlib.sha256(
+            base = directory.parent if experiment_names else project
+            files[file.relative_to(base).as_posix()] = hashlib.sha256(
                 file.read_bytes()
             ).hexdigest()
-        if not keys or len(keys) != len(set(keys)) or (points is not None and points != keys):
+        if not keys or len(keys) != len(set(keys)):
             raise ValueError('Every series point contains every declared bank exactly once')
-        points = keys
+        if points is None:
+            points = keys
+        elif experiment_names:
+            points = sorted(set(points) & set(keys))
+        elif points != keys:
+            raise ValueError('Every series point contains every declared bank exactly once')
+    if not points:
+        raise ValueError('The series needs at least one complete measured point')
     if analysis.get('_sequential_fit.reverse') == 'true':
         points.reverse()
     return {
@@ -372,7 +388,10 @@ def profile_fixtures():
 
 
 def report_cell(file):
-    values = structure_scalars(file)
+    return rounded_report_cell(structure_scalars(file))
+
+
+def rounded_report_cell(values):
     fields = ('length_a', 'length_b', 'length_c', 'angle_alpha', 'angle_beta', 'angle_gamma')
     shown = [
         IUCR.rounded_pair(values['_cell.' + key]['value'], values['_cell.' + key]['uncertainty'])[
@@ -380,7 +399,7 @@ def report_cell(file):
         ]
         for key in fields
     ]
-    group = values['_space_group.name_h_m']
+    group = values.get('_space_group.name_h_m', '')
     if group in {'P m -3 m', 'F m -3 m', 'F d -3 m', 'I m -3 m', 'I a -3', 'I 21 3'}:
         shown[1:3] = [shown[0], shown[0]]
     elif group.startswith(('R ', 'P 6')):
@@ -391,7 +410,7 @@ def report_cell(file):
 def app_only_ids(registry):
     identities = [row['id'] for row in registry if row.get('app-only')]
     if identities != list(APP_ONLY_IDS):
-        message = 'Only the declared Le Bail, Pawley and WISH cases are app-only'
+        message = 'Only sucrose and the measured WISH series are app-only'
         raise ValueError(message)
     return identities
 
@@ -685,7 +704,7 @@ def generate(  # noqa: PLR0912, PLR0914, PLR0915 - one input capture retains old
     update_app_membership(data, registry, catalogue_ids, app_only)
     if catalogue:
         metadata = json.loads((ROOT / 'app/examples/metadata.json').read_text())
-        if list(metadata['examples']) != data['app_ids']:
+        if list(metadata['examples']) != current_app_ids():
             raise ValueError(
                 'Regenerate app metadata for the declared catalogue and app-only list'
             )
@@ -715,6 +734,109 @@ def capture_app_membership():
     update_app_membership(data, registry, data['catalogue_ids'], app_only_ids(registry))
     output.write_text(
         header + 'var frozen = ' + json.dumps(data, indent=2, ensure_ascii=False) + ';\n'
+    )
+
+
+def app_structure(file):
+    block = gemmi.cif.read_file(str(file))[0]
+    fields = {
+        item.pair[0]: numeric(gemmi.cif.as_string(item.pair[1])) for item in block if item.pair
+    }
+    atoms = block.find_values('_atom_site.id') or block.find_values('_atom_site.label')
+    structure = {
+        'name': block.name,
+        'atoms': len(atoms),
+        'cellA': fields['_cell.length_a']['value'],
+        'displayCell': rounded_report_cell(fields),
+    }
+    bns = block.find_value('_space_group_magn.number_BNS')
+    if bns:
+        structure['magneticGroup'] = gemmi.cif.as_string(bns)
+    else:
+        symbol = gemmi.cif.as_string(block.find_value('_space_group.name_h_m'))
+        structure['spaceGroupNumber'] = gemmi.SpaceGroup(symbol).number
+    return structure
+
+
+def app_experiments(project, path):
+    for file in sorted((project / 'experiments').glob('*.edi')):
+        blocks = gemmi.cif.read_file(str(file))
+        for block in blocks:
+            profile = block.find_value('_peak_profile.function') or block.find_value('_peak.type')
+            mode = 'tof' if profile.startswith('tof') else 'cwl'
+            axis = '_data.time_of_flight' if mode == 'tof' else '_data.two_theta'
+            values = list(map(float, block.find_values(axis)))
+            if len(values) > 1:
+                step = (values[-1] - values[0]) / (len(values) - 1)
+                endpoints = [values[0], values[-1], step, len(values)]
+            else:
+                endpoints = measured_range(file) if len(blocks) == 1 else []
+            record = {
+                'project': path.as_posix(),
+                'experiment': block.name,
+                'peakType': profile,
+                'mode': mode,
+                'range': endpoints,
+            }
+            names = list(block.find_values('_linked_structure.structure_id'))
+            flags = list(block.find_values('_linked_structure.enabled'))
+            record['links'] = (
+                dict(zip(names, flags, strict=True)) if flags else dict.fromkeys(names, 'true')
+            )
+            if mode == 'cwl' and (offset := block.find_value('_instrument.calib_twotheta_offset')):
+                offset = numeric(offset)['value']
+                excluded = sum(not 0 < angle - offset < 180 for angle in values)
+                if excluded:
+                    record['angleCorrection'] = {'offset': offset, 'excluded': excluded}
+            yield record
+
+
+def app_population_project(identity):
+    path = Path('docs/user/cli') / identity / 'project'
+    project = ROOT / path
+    observations = list(app_experiments(project, path))
+    links = {link for record in observations for link in record.pop('links').items()}
+    disabled = {name for name, flag in links if flag == 'false'} - {
+        name for name, flag in links if flag != 'false'
+    }
+    experiments = [row['experiment'] for row in observations]
+    analysis = scalars(project / 'analysis/analysis.edi')
+    metadata = scalars(project / 'project.edi')
+    series = series_inputs(project, analysis, experiment_names=experiments)
+    if series:
+        del series['files']
+    return {
+        'id': identity,
+        'path': path.as_posix(),
+        'metadata': {key: metadata[key] for key in ('_metadata.name', '_metadata.title')},
+        'structures': [
+            app_structure(file) for file in sorted((project / 'structures').glob('*.edi'))
+        ],
+        'experiments': experiments,
+        'series': series,
+        'hiddenStructures': sorted(disabled),
+    }, observations
+
+
+def capture_app_population():
+    """Keep the original project corpus and supplement it from the newer native inputs."""
+    oracle = Path(__file__).with_name('oracle.js')
+    frozen = json.loads(oracle.read_text().split('var frozen = ', 1)[1].removesuffix(';\n'))
+    retained = {project['id'] for project in frozen['projects']}
+    ids = current_app_ids()
+    projects, corpus = [], []
+    for identity in (case for case in ids if case not in retained):
+        project, observations = app_population_project(identity)
+        projects.append(project)
+        corpus.extend(observations)
+    output = Path(__file__).with_name('app_selection.js')
+    payload = json.dumps(
+        {'ids': ids, 'projects': projects, 'corpus': corpus}, indent=2, ensure_ascii=False
+    )
+    output.write_text(
+        '// Generated by generate.py --app-population from the independent roster and inputs.\n'
+        '.pragma library\nvar live = ' + payload + ';\n',
+        encoding='utf-8',
     )
 
 
@@ -820,6 +942,7 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--catalogue', action='store_true')
     parser.add_argument('--app-membership-only', action='store_true')
+    parser.add_argument('--app-population', action='store_true')
     parser.add_argument('--current-catalogue', action='store_true')
     parser.add_argument('--loader-warning-only', metavar='PROJECT_ID')
     parser.add_argument('--add-project', metavar='PROJECT_ID', nargs='+')
@@ -833,7 +956,9 @@ if __name__ == '__main__':
         > 1
     ):
         parser.error('warning adaptation and project addition are separate operations')
-    if args.app_membership_only:
+    if args.app_population:
+        capture_app_population()
+    elif args.app_membership_only:
         capture_app_membership()
     else:
         generate(

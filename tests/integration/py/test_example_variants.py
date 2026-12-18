@@ -1,0 +1,147 @@
+# SPDX-License-Identifier: BSD-3-Clause
+"""Example calculation chips and unchanged committed fit results."""
+
+import json
+import re
+
+import pytest
+
+from tests.fixtures.example_catalogue.current_selection import (
+    CERIA_ROUND_ROBIN,
+    CERIA_ROUND_ROBIN_SAMPLE,
+    LE_BAIL_APP,
+    PAWLEY_APP,
+    SUCROSE_PAWLEY,
+)
+from tests.fixtures.example_catalogue.fit_methods import LABELS, catalogue_rows, example_methods
+from tests.fixtures.example_catalogue.fit_regression import (
+    PINS,
+    REGISTRY,
+    ROOT,
+    project_digest,
+    result_digest,
+)
+from tools.dev.example_metadata import generate
+
+CLI = ROOT / REGISTRY.parent
+APP = ROOT / 'app/examples'
+REGRESSION_PINS = json.loads(PINS.read_text(encoding='utf-8'))['projects']
+DATA_LOOP = re.compile(r'^loop_\s*\n(?:_data\.\S+[^\S\n]*\n)+((?:[^_#\n][^\n]*\n)+)', re.MULTILINE)
+
+
+def measured_points(case, bank):
+    source = CLI / case / 'project/experiments' / f'{bank}.edi'
+    match = DATA_LOOP.search(source.read_text(encoding='utf-8'))
+    assert match, f'The committed experiment for {case} contains its measured points'
+    return tuple(tuple(line.split()) for line in match[1].splitlines())
+
+
+def test_calculation_chip_definitions_reuse_the_structure_tone():
+    vocabulary = json.loads((APP / 'tags.json').read_text(encoding='utf-8'))['tags']
+    definitions = vocabulary.get('calculation', {})
+    assert {method: entry['label'] for method, entry in definitions.items()} == LABELS, (
+        'The app tag registry defines exactly the three user-facing calculation labels'
+    )
+    tone = vocabulary['structure']['crystal']['tone']
+    assert all(entry['tone'] == tone for entry in definitions.values()), (
+        'All three calculation chips use the same tone as structure chips'
+    )
+
+
+@pytest.mark.parametrize('surface', ['generator', 'bundled'])
+def test_example_calculation_metadata_matches_native_structure_records(surface):
+    methods = example_methods()
+    assert set(methods.values()) == LABELS.keys(), (
+        'The current example files exercise each of the three calculation methods'
+    )
+    metadata = (
+        generate()
+        if surface == 'generator'
+        else json.loads((APP / 'metadata.json').read_text(encoding='utf-8'))
+    )
+    assert metadata['examples'].keys() == methods.keys(), (
+        'The app catalogue includes every registered example as its own entry'
+    )
+    actual = {case: metadata['examples'][case]['values'].get('calculation') for case in methods}
+    assert actual == {case: [method] for case, method in methods.items()}, (
+        'Each example has exactly one calculation chip derived from its native structures'
+    )
+
+
+def test_only_the_approved_le_bail_and_pawley_examples_have_those_chips():
+    methods = example_methods()
+    assert {case for case, method in methods.items() if method == 'le bail'} == {
+        CERIA_ROUND_ROBIN
+    }, 'The CeO₂ standard alone is the listed Le Bail example'
+    assert {case for case, method in methods.items() if method == 'pawley'} == {SUCROSE_PAWLEY}, (
+        'Sucrose on 11-BM alone is the listed Pawley example'
+    )
+    metadata = json.loads((APP / 'metadata.json').read_text(encoding='utf-8'))['examples']
+    assert metadata[SUCROSE_PAWLEY]['values'].get('calculation') == ['pawley'], (
+        'The bundled sucrose entry carries exactly one Pawley chip'
+    )
+    registry = {row['id']: row for row in catalogue_rows()}
+    for case in (LE_BAIL_APP, PAWLEY_APP):
+        assert case not in methods and registry[case]['executing'], (
+            f'{case} stays an executing test project outside the example list'
+        )
+
+
+def test_examples_have_no_variant_relation_or_same_data_line():
+    entries = json.loads((APP / 'metadata.json').read_text(encoding='utf-8'))['examples']
+    assert all(
+        {'variant-of', 'variant', 'variantOf', 'variantIds', 'variantLabels'}.isdisjoint(row)
+        for row in [*catalogue_rows(), *entries.values()]
+    ), 'Example registry and bundled metadata contain independent entries without a variant link'
+    presentation = [
+        CLI / 'index.md',
+        ROOT / 'app/qml/Pages/Project/ExamplesGroup.qml',
+        ROOT / 'app/qml/Components/ExampleCell.qml',
+        ROOT / 'app/src/example_list_model.cpp',
+        ROOT / 'website/surfaces/docs/application/project/examples.md',
+    ]
+    assert all(
+        re.search(r'\bsame\s+data\s*:', file.read_text(encoding='utf-8'), re.IGNORECASE) is None
+        for file in presentation
+    ), 'The app and docs catalogue contain no Same data line'
+
+
+@pytest.mark.parametrize(
+    ('case', 'terms'),
+    [
+        (CERIA_ROUND_ROBIN, ('standard', 'instrument', 'broadening|profile|resolution')),
+        (CERIA_ROUND_ROBIN_SAMPLE, ('size|broadening', 'sample|nano')),
+    ],
+)
+def test_round_robin_titles_describe_the_measurement(case, terms):
+    assert measured_points(CERIA_ROUND_ROBIN, 'standard') != measured_points(
+        CERIA_ROUND_ROBIN_SAMPLE, 'sample'
+    ), 'The annealed standard and the broadened sample contain different measured points'
+    row = next(row for row in catalogue_rows() if row['id'] == case)
+    title = row['title'].casefold()
+    assert all(re.search(term, title) for term in terms), (
+        f'The title of {case} names the specimen and the purpose of its measurement'
+    )
+
+
+@pytest.mark.parametrize('case', REGRESSION_PINS)
+def test_saved_fit_regression_pins_remain_unchanged(case):
+    pin = REGRESSION_PINS[case]
+    folder = CLI / case
+    assert project_digest(folder) == pin['project'], (
+        f'{case} must retain the saved model and data that determine its fit'
+    )
+    assert result_digest(folder / 'expected.json') == pin['expected'], (
+        f'{case} must retain its committed result values, bounds and fit conditions'
+    )
+
+
+def test_catalogue_fits_remain_in_their_existing_ci_cadence():
+    registry = {row['id']: row for row in catalogue_rows()}
+    for case, pin in REGRESSION_PINS.items():
+        assert registry[case]['executing'] == pin['executing'], (
+            f'{case} must retain its registered fit execution'
+        )
+        assert registry[case].get('offline', False) == pin['offline'], (
+            f'{case} must retain its registered offline policy'
+        )

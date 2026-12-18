@@ -153,7 +153,7 @@ GsasMeasuredSession {
         project.askDataLoadOptions = true;
         verify(Session.saveAs(gsasInput.project), "The joint series has its own project directory for native copies");
         const groups = gsasInput.groups;
-        const files = groups.flatMap(group => group.points);
+        const files = [].concat(...Array.from(groups, group => group.points));
         MeasuredLoad.run(this, app, project, () => {
             chooseFiles(project, files.map(file => file.url), true);
             const panel = optionsPanel();
@@ -183,8 +183,10 @@ GsasMeasuredSession {
                 }, 8000, "The selected copied point exposes the observations of its own group");
                 const group = expected.get(x);
                 observations(reopened, group.points[point].rows);
-                compare(reopened.currentExperiment.instrument.parameterNamed("calib_d_to_tof_linear").value,
-                        group.difc, "Each copied group keeps its own entered DIFC at every point");
+                // A saved fixed value keeps six significant digits, so 4230.125 reopens as 4230.13.
+                const difc = reopened.currentExperiment.instrument.parameterNamed("calib_d_to_tof_linear").value;
+                compare(Number(difc.toPrecision(6)), Number(group.difc.toPrecision(6)),
+                        "Each copied group keeps its own entered DIFC at every point");
                 expected.delete(x);
             }
             compare(expected.size, 0, "Both groups are verified at the selected point");

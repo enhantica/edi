@@ -9,8 +9,9 @@ when:
 - the registry read as YAML and the registry read the way the app's CMake reads it (the
   ``^  - id:`` and ``^    user-facing: true`` lines) disagree on the ids, the cases or the order;
 - a case lacks its ``project/project.edi`` named after the case, its ``index.md``, its
-  ``PROVENANCE.md`` with a ``## Sources`` section, its tutorial ``docs/user/tutorials/<id>.py``,
-  its notebook, or its one entry in ``docs/user/tutorials/execution-exclusions.yml``;
+  ``PROVENANCE.md`` with a ``## Sources`` section, or, when its ``interfaces`` include Python, its
+  tutorial ``docs/user/tutorials/<id>.py``, its notebook, or its one entry in
+  ``docs/user/tutorials/execution-exclusions.yml``;
 - a tutorial or its notebook fetches anything but its own case's collection entries (each
   ``edi.download_data('<id>')`` names the case or an entry ``<case>-…``, as a literal), fetches
   nothing, or loads a project other than its case's: a load is one top-level statement of one
@@ -18,11 +19,13 @@ when:
   ``project_path = edi.download_data('<case>', ...)`` (ADR-0075). Any other mention of
   ``Project.load`` fails. A notebook's cells are read as one program, without its install magics;
 - a file under a case's ``data/`` is not named in its Sources with its sha256;
-- a tutorial, notebook or exclusion entry names neither a catalogue case nor a prepared lesson
-  case, or a fixture has an
+- a tutorial, notebook or exclusion entry names neither a catalogue case with a Python tutorial
+  nor a prepared lesson case, or a fixture has an
   ``index.md`` page (a fixture's page is its ``README.md``);
 - the ``app-only`` rows, app examples without their catalogue form yet, are not exactly the
   declared list below with its reason, or a row is both a case and app-only;
+- the docs' examples page (``docs/user/cli/index.md``) lists an app example without the one fit
+  method its project uses;
 - a case's record lacks a field or an artefact (``case_records.py``, edi ADR-0080).
 
 Every problem is reported. With none, it prints each case's title, tutorial and data files.
@@ -55,11 +58,10 @@ CMAKE_CASE = re.compile(r'^    user-facing: *true$|^    app-only: ')
 # App examples that have no catalogue form yet (ADR-0048). The list only shrinks: each leaves it
 # when it becomes a catalogue case, and no other project may be app-only.
 APP_ONLY: dict[str, str] = {
-    'pd-neut-cwl_lbco-hrpt_le-bail': 'a Le Bail fit to open in the app, without its tutorials yet',
     'pd-neut-tof_y2cugamn4o12-wish_scan-32p': (
         'a measured series of joint fits on detector banks, without its tutorials yet'
     ),
-    'pd-xray-cwl_pbso4-lab_pawley': 'a Pawley fit to open in the app, without its tutorials yet',
+    'pd-xray-cwl_sucrose-11bm': 'a Pawley fit to open in the app, without its tutorials yet',
 }
 SOURCES = re.compile(r'^## Sources\s*$(?P<body>.*?)(?=^## |\Z)', re.MULTILINE | re.DOTALL)
 # Files in the tutorials folder that are not tutorials.
@@ -374,6 +376,26 @@ def prepared_cases(root: Path, registered: set[str], problems: list[str]) -> dic
     return prepared_cases
 
 
+def fit_method_problems(root: Path) -> list[str]:
+    """App examples the docs' examples page lists without their project's one fit method."""
+    page = read(root / CLI_DIR / 'index.md').splitlines()
+    examples = json.loads(read(root / 'app/examples/metadata.json'))['examples']
+    labels = json.loads(read(root / 'app/examples/tags.json'))['tags']['calculation']
+    problems = []
+    for example, entry in examples.items():
+        methods = entry['values']['calculation']
+        shown = [
+            cell.strip()
+            for line in page
+            if line.startswith('|') and f'/{example}/' in line.replace('(', '/')
+            for cell in line.split('|')
+            if cell.strip() in {known['label'] for known in labels.values()}
+        ]
+        if len(methods) != 1 or shown != [labels[methods[0]]['label']]:
+            problems.append(f'{example}: {CLI_DIR}/index.md gives {shown}, its project {methods}')
+    return problems
+
+
 def exclusion_entries(root: Path, problems: list[str]) -> list[str]:
     try:
         declaration = yaml.safe_load(read(root / EXCLUSIONS)) or {}
@@ -404,12 +426,20 @@ def survey(root: Path) -> tuple[list[str], list[tuple[str, str | None, str | Non
     problems.extend(
         f'{REGISTRY}: {both} is both a case and app-only' for both in cases if both in app_only
     )
+    python_cases = {
+        str(row['id'])
+        for row in (case_records.cases(root) if cases else [])
+        if 'python' in case_records.interfaces(row)
+    }
     excluded = exclusion_entries(root, problems)
     facts = []
     for case in cases:
         folder = root / CLI_DIR / case
         title = check_project(folder, case, problems)
         data_files = check_provenance(folder, case, problems)
+        if case not in python_cases:
+            facts.append((case, title, None, data_files))
+            continue
         tutorial = check_tutorial(root, case, problems)
         if (count := excluded.count(f'{case}.ipynb')) != 1:
             problems.append(f'{case}: {EXCLUSIONS} lists its notebook {count} times')
@@ -419,7 +449,7 @@ def survey(root: Path) -> tuple[list[str], list[tuple[str, str | None, str | Non
         check_tutorial(root, case, problems, prepared=folder)
         if (count := excluded.count(f'{case}.ipynb')) != 1:
             problems.append(f'{case}: {EXCLUSIONS} lists its notebook {count} times')
-    known = set(cases) | prepared.keys()
+    known = python_cases | prepared.keys()
     problems.extend(
         f'{path.relative_to(root)} has no catalogue case or prepared lesson'
         for path in sorted((root / TUTORIALS_DIR).iterdir())
@@ -434,10 +464,12 @@ def survey(root: Path) -> tuple[list[str], list[tuple[str, str | None, str | Non
     problems.extend(
         f'{fixture}: a test fixture has an index.md page'
         for fixture in ids
-        if fixture not in known and (root / CLI_DIR / fixture / 'index.md').exists()
+        if fixture not in cases and (root / CLI_DIR / fixture / 'index.md').exists()
     )
     if cases:
         problems.extend(case_records.problems(root))
+    if cases and (root / CLI_DIR / 'index.md').is_file():
+        problems.extend(fit_method_problems(root))
     return problems, facts
 
 

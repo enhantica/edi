@@ -216,8 +216,55 @@ TestCase {
             }
             control.popup.close();
             control.refusal = "";
+            if (control.objectName === "peak_profile.width_model")
+                checkPeakWidthChoices(control);
         }
         verify(failures.length === 0, "Every real SelectorField caller preserves refusal priority and one popup owner, including custom help and reason wrappers: " + failures.join("; "));
+    }
+    function choosePopupToken(control, token) {
+        tryCompare(control.popup, "opened", true, 2000, "The pointer opens the real selector list: " + control.objectName);
+        const index = control.options.indexOf(token), list = control.popup.contentItem;
+        verify(index >= 0, "The real options model contains the requested token: " + token);
+        list.positionViewAtIndex(index, ListView.Contain);
+        list.forceLayout();
+        tryVerify(() => list.itemAtIndex(index) !== null, 2000, "The selected token has a real popup delegate");
+        const entry = list.itemAtIndex(index);
+        mouseClick(entry, entry.width / 2, entry.height / 2);
+    }
+    function checkPeakWidthChoices(control) {
+        const experiment = group.experiment;
+        compare(Probe.rows(control.options).map(row => row.token).sort(), ["combined", "separate"],
+                "ADR-0143 offers only the combined and separate peak width models");
+        compare(experiment.widthModel, "combined", "The powder fixture initially combines its peak widths");
+        control.popup.enter = null;
+        control.popup.exit = null;
+        function select(token) {
+            verify(SettingsProof.stepAnimationClock(2000), "The peak width model and its layout settle before the next selection");
+            verify(waitForPolish(group), "The Peak widths selector finishes layout before input");
+            const at = control.mapToItem(app.contentItem, 0, 0);
+            group.x += 400 - at.x;
+            group.y += 180 - at.y;
+            app.update();
+            verify(waitForRendering(app.contentItem), "Peak widths renders at the current pointer position");
+            const point = Ui.clickPoint(control);
+            verify(point !== null && control.enabled, "The Peak widths selector receives input through its exposed item");
+            mouseClick(control, point.x, control.height - 8);
+            choosePopupToken(control, token);
+            tryCompare(control.popup, "visible", false, 2000, "The chosen peak width model closes its list");
+        }
+        for (const token of ["separate", "combined", "separate"]) {
+            select(token);
+            compare(experiment.widthModel, token, "The clicked peak width option changes the real experiment model");
+            compare(control.token, token, "The selector reads back the experiment's peak width model");
+        }
+        const phase = experiment.microstructureTable.text(0, "structureId");
+        verify(phase !== "", "The powder fixture has a phase on which to set anisotropic strain");
+        compare(experiment.selectMicrostructure(phase, "strain_model", "stephens"), "",
+                "The Separate fixture has a real Stephens strain model before choosing Combined");
+        select("combined");
+        compare(experiment.widthModel, "separate", "Combined refuses to discard the anisotropic strain model");
+        compare(control.token, "separate", "The selector still shows Separate after the refusal");
+        verify(/stephens/i.test(experiment.lastError), "The refusal names the retained Stephens model");
     }
     function test_declared_choice_writeback_data() {
         const data = [];
@@ -255,13 +302,7 @@ TestCase {
         } else {
             mouseClick(control, control.width / 2, control.height - 8);
         }
-        tryCompare(control.popup, "opened", true, 2000, "ADR-0017/0070: pointer input opens the actual declared selector list: " + data.name);
-        const index = control.options.indexOf(data.token), list = control.popup.contentItem;
-        list.positionViewAtIndex(index, ListView.Contain);
-        list.forceLayout();
-        tryVerify(() => list.itemAtIndex(index) !== null, 2000, "ADR-0017/0070: the selected declared token has a real popup delegate");
-        const entry = list.itemAtIndex(index);
-        mouseClick(entry, entry.width / 2, entry.height / 2);
+        choosePopupToken(control, data.token);
         tryCompare(owner, data.choice.property, data.token, 2000, "ADR-0017/0070: the selected token reaches its real model owner: " + data.name);
         tryCompare(control, "token", data.token, 2000, "ADR-0017/0070: the caller reads back its selected model token");
         tryCompare(control.popup, "visible", false, 2000, "ADR-0076: a selected token closes its actual list");

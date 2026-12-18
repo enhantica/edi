@@ -106,7 +106,7 @@ std::map<std::string, std::string> phase_redirects(const Project& project);
 /// moves the phase's row to the new structure, its models back to none (the new class may not allow them). Removing
 /// drops the phase's rows. A listed group named after a copy that goes is renamed after the next phase's copy, and an
 /// alias reading it reads that copy; an alias reading any other parameter that goes refuses the change, naming it.
-void append_phase(Project& project, ExperimentBase& experiment, LinkedStructure link);
+void append_phase(Project& project, ExperimentBase& experiment, const LinkedStructure& link);
 void retarget_phase(Project& project, ExperimentBase& experiment, LinkedStructure& link, const std::string& id);
 void remove_phase(Project& project, ExperimentBase& experiment, std::size_t index);
 /// A change that removes `going` (a size or strain model's coefficients, say), admitted as a phase's removal is: an

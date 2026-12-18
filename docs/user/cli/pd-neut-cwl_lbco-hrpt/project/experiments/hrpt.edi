@@ -16,7 +16,7 @@ _instrument_profile.broad_gauss_u 0.08()
 _instrument_profile.broad_gauss_v -0.1()
 _instrument_profile.broad_gauss_w 0.1()
 _instrument_profile.broad_lorentz_x 0
-_instrument_profile.broad_lorentz_y 0
+_instrument_profile.broad_lorentz_y 0.08()
 _peak_profile.cutoff_widths 30
 
 _instrument.setup_wavelength 1.494
@@ -33,14 +33,6 @@ loop_
 _linked_structure.structure_id
 _linked_structure.scale
 lbco 9()
-
-loop_
-_microstructure.structure_id
-_microstructure.size_model
-_microstructure.strain_model
-_microstructure.size_gauss
-_microstructure.size_lorentz
-lbco isotropic none 0 0.08()
 
 _background.type line-segment
 

@@ -51,8 +51,13 @@ def main():
     view = source / 'app/src'
     view.mkdir(parents=True, exist_ok=True)
     shutil.copytree(Path(__file__).parent, fixture, dirs_exist_ok=True)
+    shutil.copy2(Path(__file__).parent.parent / 'native_core.cmake', fixture.parent)
     inputs = {}
-    for name in ['correlation_view_model.cpp', 'correlation_view_model.hpp']:
+    for name in [
+        'correlation_view_model.cpp',
+        'correlation_view_model.hpp',
+        'neutral_formats.hpp',
+    ]:
         original = args.root / 'app/src' / name
         shutil.copy2(original, view / name)
         inputs[str(original)] = hashlib.sha256(original.read_bytes()).hexdigest()

@@ -47,6 +47,10 @@
 
 #include "edi/parameter_spec.hpp"
 
+namespace crysta {
+struct SingleCrystalReduction;
+}  // namespace crysta
+
 namespace edi {
 
 struct SavedScanNames;
@@ -482,7 +486,7 @@ class Written {
     auto operator->() const noexcept
         requires arrow_reaches_value<T>
     {
-        return std::addressof(*state_.v());
+        return std::addressof(*state_.v());  // NOLINT(bugprone-unchecked-optional-access): unchecked as std::optional's own operator->
     }
     // The value, or an optional's contained value, read-only.
     decltype(auto) operator*() const {
@@ -1509,6 +1513,7 @@ class ProjectAnchor {
     ProjectAnchor(const ProjectAnchor& other) { open(); link_->saved_scan_names = other.link_->saved_scan_names; }
     // NOLINTNEXTLINE(performance-noexcept-move-constructor): a move opens a fresh record, which allocates
     ProjectAnchor(ProjectAnchor&& other) { open(); link_->saved_scan_names = std::move(other.link_->saved_scan_names); }
+    // cppcheck-suppress operatorEqVarError ; an assignment keeps this object's own record
     // NOLINTNEXTLINE(bugprone-unhandled-self-assignment,cert-oop54-cpp) — keeps its own record
     ProjectAnchor& operator=(const ProjectAnchor& other) noexcept {
         link_->saved_scan_names = other.link_->saved_scan_names;
@@ -4093,6 +4098,9 @@ struct PeakBase {
     std::string gauss_law = "tan_theta";
     std::string lorentz_law = "tan_theta";
     std::string resolution_kind = "law";
+    // `_peak_profile.width_model`: "combined", "separate", or empty for what the experiment implies
+    // (width_model in instrument_file.hpp gives the one in effect; edi ADR-0143).
+    std::string width_model;
     // The Ikeda-Carpenter storage constant kappa, engaged only on `tof_ikeda_carpenter`, which
     // carries it where the back-to-back types carry decay_beta_1.
     OptionalParameter storage_kappa;
@@ -4137,7 +4145,7 @@ struct PreparedPeakRestore {
     }
     void commit() noexcept {
         static_assert(std::is_nothrow_move_assignable_v<Parameter>);
-        target->type.swap(image.type);target->cutoff_fwhm=image.cutoff_fwhm;
+        target->type.swap(image.type);target->cutoff_fwhm=image.cutoff_fwhm;target->width_model.swap(image.width_model);
         for(auto member:PeakBase::fixed_parameter_members)target->*member=std::move(image.*member);
         for(auto member:PeakBase::optional_parameter_members) {
             auto& current=target->*member;auto& incoming=image.*member;
@@ -5060,9 +5068,9 @@ struct ExperimentBase : std::enable_shared_from_this<ExperimentBase> {
     std::optional<std::string> reflns_merge;
     std::optional<std::string> reflns_absences;
     ItemVec<ExcludedReflection> excluded_reflections;
-    // The cell this single crystal's last fit admitted its reflections with: that fit's results and a Save in this
-    // session count the same reflections after the cell has moved. Not saved.
-    std::optional<std::array<double, 6>> admission_cell;
+    // The reflections this single crystal's last recorded fit admitted, as its solver read them: that fit's records
+    // (its results, a Save in this session) count them after the cell, exclusions or cutoff change. Not saved.
+    std::shared_ptr<const crysta::SingleCrystalReduction> admission;
     // ADR-0129: the instrument resolution table, used when `peak.resolution_kind` is `table`.
     ItemVec<PeakTableRow> peak_table;
     // ADR-0129: the instrument file the resolution came from, empty without one, and exactly the items it supplied.
@@ -6522,9 +6530,9 @@ class Project : public detail::ProjectAnchor {
     // Whether a fit has anything to vary: a free parameter, or a Pawley structure whose rows the fit will create
     // (the app's Fit button and the independent fit ask this, not free_parameters alone).
     bool anything_to_fit();
-    // A disabled linked structure appears nowhere but the Structures and Linked structures tables: a structure
-    // some link names while no enabled link does, and the parameters views leave out, its own and each disabled
-    // link's scale and texture. One rule for every view; files keep them all.
+    // A structure no enabled link reads appears nowhere but the Structures and Linked structures tables, once the
+    // project has an experiment: the parameters views leave out its parameters and each disabled link's scale and
+    // texture, as the fit does. One rule for every view; files keep them all.
     bool structure_hidden(const std::string& name) const;
     std::vector<const Parameter*> hidden_parameters();
 
@@ -6960,8 +6968,9 @@ struct PeakProfileCategory {
     static constexpr auto columns = std::tuple{&PeakBase::type,
         &PeakBase::cutoff_fwhm,
         &PeakBase::mixing_eta_0,
-        &PeakBase::mixing_eta_1};
-    static constexpr std::array items{"function", "cutoff_widths", "mixing_eta_0", "mixing_eta_1"};
+        &PeakBase::mixing_eta_1,
+        &PeakBase::width_model};
+    static constexpr std::array items{"function", "cutoff_widths", "mixing_eta_0", "mixing_eta_1", "width_model"};
 };
 static_assert(detail::one_entry_per_column(PeakProfileCategory::columns, PeakProfileCategory::items));
 
@@ -8015,19 +8024,19 @@ inline std::vector<Parameter*> Project::parameters() {
     return out;
 }
 inline bool Project::structure_hidden(const std::string& name) const {
-    bool named = false;
+    // With no experiment every structure is shown; with one, only what an enabled link reads, as the fit counts it.
+    if (experiments.empty()) return false;
+    const bool lone = structures.size() == 1 && structures.front()->name.value() == name;
     for (const std::shared_ptr<BraggPdExperiment>& experiment : experiments) {
         for (const std::shared_ptr<LinkedStructure>& link : experiment->linked_structures) {
             const std::string& linked = link->structure_id.value();
-            // A lone link with no name reads as the lone structure, as crysta resolves it.
-            const bool names = linked == name || (linked.empty() && structures.size() == 1 &&
-                                                  structures.front()->name.value() == name);
-            if (!names) continue;
-            if (link->enabled.get()) return false;
-            named = true;
+            // A lone link reads as the lone structure, as crysta resolves it.
+            const bool names =
+                linked == name || (lone && (linked.empty() || experiment->linked_structures.size() == 1));
+            if (names && link->enabled.get()) return false;
         }
     }
-    return named;
+    return true;
 }
 inline std::vector<const Parameter*> Project::hidden_parameters() {
     std::vector<const Parameter*> hidden;

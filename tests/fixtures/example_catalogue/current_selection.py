@@ -17,13 +17,16 @@ WISH_SERIES = 'pd-neut-tof_y2cugamn4o12-wish_scan-32p'
 SYNTHETIC_WISH_SERIES = 'pd-neut-tof_ncaf-wish-5bank_synthetic-100p'
 LE_BAIL_APP = 'pd-neut-cwl_lbco-hrpt_le-bail'
 PAWLEY_APP = 'pd-xray-cwl_pbso4-lab_pawley'
-APP_ONLY_IDS = (LE_BAIL_APP, PAWLEY_APP, WISH_SERIES)
+SUCROSE_PAWLEY = 'pd-xray-cwl_sucrose-11bm'
+HISTORICAL_APP_ONLY_IDS = (LE_BAIL_APP, PAWLEY_APP, WISH_SERIES)
+APP_ONLY_IDS = (SUCROSE_PAWLEY, WISH_SERIES)
 CERIA_ROUND_ROBIN = 'pd-xray-cwl_ceo2-round-robin'
 CERIA_ROUND_ROBIN_SAMPLE = 'pd-xray-cwl_ceo2-round-robin_sample'
 CEB6 = 'pd-neut-cwl_ceb6-d20'
 HO_NI = 'pd-neut-cwl_ho2banio5-d1b'
-HEXAFERRITE = 'pd-neut-tof-xray-cwl_srco2fe16o27-superhrpd'
 NEW_PROJECTS = (CEB6, HO_NI)
+# Examples whose fit is compared with FullProf on a verification page, with no tutorial.
+WITHOUT_TUTORIAL = (CEB6, WISH_MODE_FIT)
 
 
 def current_cases():
@@ -53,3 +56,14 @@ def public_case_ids():
     ceria_start = result.index('pd-xray-cwl_pbso4-lab') + 1
     result[ceria_start:ceria_start] = [CERIA_ROUND_ROBIN, CERIA_ROUND_ROBIN_SAMPLE]
     return result
+
+
+def tutorial_case_ids():
+    return [case for case in public_case_ids() if case not in WITHOUT_TUTORIAL]
+
+
+def current_app_ids():
+    cases = public_case_ids()
+    cases.insert(cases.index('pd-xray-cwl_pbso4-lab') + 1, SUCROSE_PAWLEY)
+    cases.insert(cases.index('pd-neut-cwl_cosio-d20_scan-213f') + 1, WISH_SERIES)
+    return cases

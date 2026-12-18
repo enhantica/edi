@@ -26,6 +26,11 @@ if [ "${1:-all}" != style ]; then
         status=1
         failed+=(row-buttons)
     fi
+    # Measured data and instrument files load through one menu, its file types from the core.
+    if ! python3 tools/checks/load_menus.py; then
+        status=1
+        failed+=(load-menus)
+    fi
     # Text takes its colour from the text roles of EaStyle.Colors (ADR-0140).
     if ! python3 tools/checks/text_colours.py --self-test || ! python3 tools/checks/text_colours.py; then
         status=1
@@ -65,6 +70,14 @@ if [ "${1:-all}" != style ]; then
         echo "lint: use secrets.CRYSTA_READ_KEY, not ENHANTICA_APP_KEY" >&2
         status=1
         failed+=(app-key-name)
+    fi
+    # Pi is edi::kPi from core/include/edi/constants.hpp: M_PI is missing on Windows, and acos(-1) hides
+    # what it means. The hidden test tiers are left to their own lane.
+    if git grep -nE '\bM_PI\b|acos\(-1' -- '*.c' '*.cc' '*.cpp' '*.h' '*.hpp' '*.mm' ':!third_party' \
+        ':!tests/unit' ':!tests/integration' ':!tests/system'; then
+        echo "lint: spell pi as edi::kPi (edi/constants.hpp), not M_PI or acos(-1)" >&2
+        status=1
+        failed+=(pi-constant)
     fi
 fi
 # edi's icon copies against motif's build at the pinned commit (ADR-0127). A fork's pull request cannot read

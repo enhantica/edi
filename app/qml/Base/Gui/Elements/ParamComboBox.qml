@@ -1,50 +1,39 @@
 // SPDX-License-Identifier: BSD-3-Clause
 // Pinned gui-components copy; its title takes the title text role (ADR-0140), and its menu items show while the box is
-// enabled (the base asked for a readOnly the box does not have).
+// enabled (the base asked for a readOnly the box does not have), and its value and error are shown as ParamTextField's.
 import QtQuick
+import edi.app
 import QtQuick.Templates as T
 import QtQuick.Controls
 import QtQuick.Controls.impl
 
+import EasyApplication.Gui.Logic as EaLogic
 import EasyApplication.Gui.Style as EaStyle
 import EasyApplication.Gui.Animations as EaAnimations
 import EasyApplication.Gui.Elements as EaElements
 
-
 EaElements.ComboBox {
     id: control
 
-    property var parameter: {'value': 0.0,
-                             'permittedValues': [],
-                             'error': 0.0,
-                             'enabled': true,
-                             'fittable': false,
-                             'fit': false,
-                             'category': '',
-                             'name': 'default',
-                             'prettyName': '',
-                             'shortPrettyName': '',
-                             'units': '',
-                             'url': '',
-                             'cifDict': ''}
+    property var parameter: {
+        'value': 0.0,
+        'permittedValues': [],
+        'error': 0.0,
+        'enabled': true,
+        'fittable': false,
+        'fit': false,
+        'category': '',
+        'name': 'default',
+        'prettyName': '',
+        'shortPrettyName': '',
+        'units': '',
+        'url': '',
+        'cifDict': ''
+    }
 
-    property var value: {
-        if (typeof parameter.value === 'undefined') {
-            return 0
-        } else if (typeof parameter.value === 'number') {
-            return parseFloat(parameter.value.toFixed(4))
-        } else {
-            return parameter.value
-        }
-    }
+    property var value: ApplicationInfo.parameterFieldValue(false)
     property var permittedValues: parameter.permittedValues ?? []
-    property var error: {
-        if (typeof parameter.error === 'undefined') {
-            return 0
-        } else {
-            return parseFloat(parameter.error.toFixed(4))
-        }
-    }
+    property var error: ApplicationInfo.parameterFieldValue(true)
 
     property bool fittable: parameter.fittable ?? false
     property bool fit: parameter.fit ?? false
@@ -63,9 +52,7 @@ EaElements.ComboBox {
     topInset: control.shortPrettyName === '' ? 0 : EaStyle.Sizes.fontPixelSize * 1.5
     topPadding: topInset + padding
 
-    width: (EaStyle.Sizes.sideBarContentWidth -
-            (parent.children.length - 1) * EaStyle.Sizes.fontPixelSize * 0.5) /
-           parent.children.length
+    width: (EaStyle.Sizes.sideBarContentWidth - (parent.children.length - 1) * EaStyle.Sizes.fontPixelSize * 0.5) / parent.children.length
 
     model: permittedValues
 
@@ -90,14 +77,14 @@ EaElements.ComboBox {
     MouseArea {
         anchors.fill: parent
         acceptedButtons: Qt.RightButton
-        onClicked: (mouse) => {
+        onClicked: mouse => {
             if (mouse.button === Qt.RightButton) {
-                contextMenu.popup()
+                contextMenu.popup();
             }
         }
-        onPressAndHold: (mouse) => {
+        onPressAndHold: mouse => {
             if (mouse.source === Qt.MouseEventNotSynthesized) {
-                contextMenu.popup()
+                contextMenu.popup();
             }
         }
         // Menu

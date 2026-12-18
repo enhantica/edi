@@ -142,12 +142,7 @@ def vehicle(destination):
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_bytes(data + solver_suffix(data) if name == ANALYSIS else data)
     verify_vehicle(destination, actual)
-    oracle = selected['oracle']
-    parameters = dict(oracle['parameters'])
-    parameters['param.microstructure.size_lorentz.value'] = parameters.pop(
-        'param.broad_lorentz_y.value'
-    )
-    return {**oracle, 'parameters': parameters}
+    return selected['oracle']
 
 
 def verify_vehicle(destination, original):

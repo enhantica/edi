@@ -89,6 +89,11 @@
           "proof": null,
           "overloads": 1
         },
+        "parameterTitle": {
+          "domain": "read-only query",
+          "proof": null,
+          "overloads": 1
+        },
         "units": {
           "domain": "read-only query",
           "proof": null,
@@ -334,6 +339,16 @@
           "proof": "tests/system/py/test_held_edit_loss_guards.py",
           "overloads": 1
         },
+        "expectImport": {
+          "domain": "browser-open",
+          "proof": "tests/fixtures/app_cases/tst_web_uploads.qml",
+          "overloads": 1
+        },
+        "importUploaded": {
+          "domain": "browser-open",
+          "proof": "tests/fixtures/app_cases/tst_web_uploads.qml",
+          "overloads": 1
+        },
         "clearError": {
           "domain": "error-state",
           "proof": "tests/system/py/test_request_owner_boundaries.py",
@@ -416,6 +431,16 @@
           "overloads": 1
         },
         "filesBytes": {
+          "domain": "read-only query",
+          "proof": null,
+          "overloads": 1
+        },
+        "filesMustCopy": {
+          "domain": "read-only query",
+          "proof": null,
+          "overloads": 1
+        },
+        "copiesByDefault": {
           "domain": "read-only query",
           "proof": null,
           "overloads": 1
@@ -1157,6 +1182,11 @@
         "start": {
           "domain": "fit-operation",
           "proof": "tests/system/py/test_fetch_operation_ownership.py",
+          "overloads": 1
+        },
+        "startAuto": {
+          "domain": "fit-operation",
+          "proof": "tests/system/py/test_assistant_fit_sequence.py",
           "overloads": 1
         },
         "cancel": {

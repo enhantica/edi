@@ -182,6 +182,9 @@ struct ReflectionAdmission {
     double absent_mean_i_over_sigma = 0.0;
 };
 std::optional<ReflectionAdmission> reflection_admission(const Project& project, std::size_t experiment);
+// The admission the experiment's recorded fit used: the population held with its fit share in this session, else the
+// same as reflection_admission. The report and the Fit page show a fit's counts and used reflections by it.
+std::optional<ReflectionAdmission> fitted_reflection_admission(const Project& project, std::size_t experiment);
 // The class an h k l of single crystal `experiment` belongs to under its merge mode, as the admission groups and
 // excludes by: the indices themselves without merging, one key for all equivalents with a merged mode. Throws when
 // the experiment is not in the project or its structure is missing.

@@ -50,7 +50,8 @@ constexpr int kChiWidth = 12;
 // Human-facing numbers are formatted for reading, not for comparison — the machine record is the
 // comparison channel. Still classic-locale, so the two views cannot disagree about a decimal point.
 // Rwp and χ² are the dictionary's (metric below); this is for the time and change columns, which have
-// no dictionary item.
+// no dictionary item, and for a table value cut to its s.u.'s decimals. The sign stays when it rounds
+// to zero ("-0.000").
 std::string fixed(double value, int precision, int width = 0) {
     std::ostringstream out;
     out.imbue(std::locale::classic());
@@ -315,6 +316,14 @@ std::string shown_decimal(const std::string& text, int place) {
     return shorter_form(mantissa, power);
 }
 
+// The digits after the point of a plain decimal text, or nothing for a whole number or another form.
+std::optional<int> decimals_of(const std::string& text) {
+    const std::size_t start = !text.empty() && (text[0] == '-' || text[0] == '+') ? 1 : 0;
+    const std::size_t dot = text.find('.');
+    if (dot == std::string::npos || text.find_first_not_of("0123456789.", start) != std::string::npos) return std::nullopt;
+    return static_cast<int>(text.size() - dot - 1);
+}
+
 }  // namespace
 
 std::string plain_form(const std::string& mantissa, int power) { return shifted(mantissa, -power); }
@@ -378,7 +387,13 @@ std::pair<std::string, std::string> table_value_su(double value, const std::stri
     const std::string number = expanded(value_text), su = expanded(su_text);
     if (display) {
         const int place = ruled_su_place(su, su_rule);
-        return {shown_decimal(number, place), shown_decimal(su, place)};
+        // A value is shown to its s.u.'s last decimal: one smaller than its s.u. is written with every digit, which
+        // the display rounds as it rounds any other value.
+        const std::optional<int> su_decimals = decimals_of(su), value_decimals = decimals_of(number);
+        const std::string value_shown = su_decimals && value_decimals && *value_decimals > *su_decimals
+                                            ? fixed(value, *su_decimals)
+                                            : number;
+        return {shown_decimal(value_shown, place), shown_decimal(su, place)};
     }
     if (in_decimal_range(value)) return {number, su};
     const int power = power_of(value);

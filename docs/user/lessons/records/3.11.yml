@@ -4,7 +4,7 @@ title: Le Bail and Pawley fitting
 summary: Extract intensities with Le Bail and Pawley fits
 level: Advanced
 purpose:
-- refinement
+- fitting
 tags:
   fittingMode:
   - single
@@ -52,15 +52,10 @@ steps:
   - app
   - python
   - cli
-  python: "if not hasattr(edi.Structure, \"calc_method\"):\n    raise RuntimeError('Use an EasyDiffraction build with Le Bail\
-    \ and Pawley extraction. See the setup instructions above.')\n\npath = edi.download_data('pd-neut-cwl_lbco-hrpt', destination='data')\n\
+  python: "path = edi.download_data('pd-neut-cwl_lbco-hrpt', destination='data')\n\
     project = edi.Project.load(path)\nstructure = project.structures['lbco']\nexperiment = project.experiments['hrpt']\nstructure.calc_method\
     \ = 'le_bail'"
-  cli: 'python -c ''import easydiffraction as edi; assert hasattr(edi.Structure, "calc_method")'' || { echo ''Use a source
-    build with Le Bail and Pawley extraction (see the setup above).'' >&2; exit 1; }
-
-
-    # Run the commands in bash, in a new empty folder, with the python that has edi installed (lesson 1.1).
+  cli: '# Run the commands in bash, in a new empty folder, with the python that has edi installed (lesson 1.1).
 
     python -m edi download-data pd-neut-cwl_lbco-hrpt -d downloads
 
@@ -99,9 +94,7 @@ steps:
     target: structures.calculation.0
     check: token:structures.calculation.0=le_bail
     tab: basic
-  explain: 'Use a source build for Python and the command line. In a checkout of the [EasyDiffraction source](https://github.com/enhantica/edi)
-    that includes Le Bail and Pawley extraction, run `pixi run core-build`. Start JupyterLab with `pixi run jupyter lab` from
-    that checkout and use its Python kernel. For the CLI, enter `pixi shell` there and run the commands in a new working directory.
+  explain: 'For Python and the command line, [install EasyDiffraction](https://easydiffraction.org/python/setup/) as usual.
     The example is a Rietveld fit: its peak intensities come from the atoms. With the calculation method `le_bail`, the fit
     takes each peak intensity from the measured pattern instead.'
 - id: step-02

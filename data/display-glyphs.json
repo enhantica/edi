@@ -191,8 +191,6 @@
     "app/tutorials/lessons/5.4.json",
     "app/tutorials/lessons/5.5.json",
     "app/tutorials/lessons/5.6.json",
-    "app/tutorials/lessons/5.7.json",
-    "app/tutorials/lessons/5.8.json",
     "app/tutorials/lessons/6.1.json",
     "app/tutorials/lessons/6.2.json",
     "app/tutorials/lessons/6.3.json",
@@ -208,9 +206,11 @@
     "core/src/fit_sequence.cpp",
     "core/src/fullprof_import.cpp",
     "core/src/fullprof_irf.cpp",
+    "core/src/jana_project.cpp",
     "core/src/report_html.cpp",
     "core/src/report_model.cpp",
-    "core/src/safe_names.cpp"
+    "core/src/safe_names.cpp",
+    "core/src/topas_project.cpp"
    ],
    "drawn_by": "Edi Sans",
    "weight": 400
@@ -231,10 +231,12 @@
     "core/src/fit_sequence.cpp",
     "core/src/fullprof_import.cpp",
     "core/src/fullprof_irf.cpp",
+    "core/src/jana_project.cpp",
     "core/src/report.cpp",
     "core/src/report_html.cpp",
     "core/src/report_model.cpp",
     "core/src/safe_names.cpp",
+    "core/src/topas_project.cpp",
     "crysta:src/bindings/bind_model.cpp",
     "crysta:src/core/cif_import.cpp",
     "crysta:src/core/magnetic.cpp",
@@ -289,6 +291,7 @@
     "app/tutorials/lessons/3.9.json",
     "core/src/adapter.cpp",
     "core/src/assistant.cpp",
+    "core/src/data_load.cpp",
     "core/src/fullprof_irf.cpp"
    ],
    "drawn_by": "Edi Sans",
@@ -303,6 +306,7 @@
     "app/src/experiment_view_model.cpp",
     "core/src/adapter.cpp",
     "core/src/assistant.cpp",
+    "core/src/data_load.cpp",
     "core/src/fullprof_irf.cpp"
    ],
    "drawn_by": "Edi Sans ExtraLight",
@@ -393,8 +397,6 @@
     "app/tutorials/lessons/5.4.json",
     "app/tutorials/lessons/5.5.json",
     "app/tutorials/lessons/5.6.json",
-    "app/tutorials/lessons/5.7.json",
-    "app/tutorials/lessons/5.8.json",
     "app/tutorials/lessons/5.9.json",
     "app/tutorials/lessons/6.1.json",
     "app/tutorials/lessons/6.2.json",
@@ -445,6 +447,8 @@
     "app/src/app_info.cpp",
     "app/src/demo_driver.cpp",
     "app/src/experiment_view_model.cpp",
+    "app/tutorials/lessons/3.8.json",
+    "app/tutorials/lessons/3.9.json",
     "app/tutorials/lessons/4.1.json",
     "app/tutorials/lessons/4.2.json",
     "app/tutorials/lessons/5.6.json",
@@ -476,8 +480,7 @@
    "font": "Edi Sans",
    "sites": [
     "app/examples/metadata.json",
-    "app/src/structure_view_model.cpp",
-    "app/tutorials/lessons/5.8.json"
+    "app/src/structure_view_model.cpp"
    ],
    "drawn_by": "Edi Sans",
    "weight": 400
@@ -499,7 +502,6 @@
    "sites": [
     "app/examples/metadata.json",
     "app/src/structure_view_model.cpp",
-    "app/tutorials/lessons/5.8.json",
     "app/tutorials/lessons/5.9.json"
    ],
    "drawn_by": "Edi Sans",
@@ -571,6 +573,7 @@
     "app/tutorials/lessons/7.3.json",
     "core/include/edi/parameter_spec.hpp",
     "core/src/adapter.cpp",
+    "core/src/data_load.cpp",
     "core/src/io.cpp",
     "core/src/nexus_read.cpp",
     "core/src/presentation.cpp"
@@ -588,6 +591,7 @@
     "app/src/experiment_view_model.cpp",
     "core/include/edi/parameter_spec.hpp",
     "core/src/adapter.cpp",
+    "core/src/data_load.cpp",
     "core/src/io.cpp",
     "core/src/nexus_read.cpp",
     "core/src/presentation.cpp",
@@ -612,7 +616,6 @@
     "app/src/structure_view_controller.cpp",
     "app/tutorials/lessons/2.4.json",
     "app/tutorials/lessons/3.12.json",
-    "app/tutorials/lessons/5.8.json",
     "app/tutorials/lessons/6.5.json",
     "core/src/bruker_data.cpp",
     "core/src/report_html.cpp"
@@ -721,8 +724,7 @@
     "app/src/irrep_label.hpp",
     "app/src/project_view_model.cpp",
     "app/tutorials/lessons/5.2.json",
-    "app/tutorials/lessons/5.3.json",
-    "app/tutorials/lessons/5.7.json"
+    "app/tutorials/lessons/5.3.json"
    ],
    "drawn_by": "Edi Sans",
    "weight": 400
@@ -835,12 +837,12 @@
    "sites": [
     "crysta:data/dictionary/parameters.yaml",
     "app/data/labels.tsv",
-    "app/qml/Pages/Structure/CellGroup.qml",
     "app/tutorials/lessons/3.10.json",
     "app/tutorials/lessons/3.14.json",
     "app/tutorials/manifest.json",
     "core/src/fullprof_irf.cpp",
-    "core/src/gsas_instrument.cpp"
+    "core/src/gsas_instrument.cpp",
+    "core/src/rigaku_data.cpp"
    ],
    "drawn_by": "Edi Sans",
    "weight": 400
@@ -852,7 +854,8 @@
    "sites": [
     "crysta:data/dictionary/parameters.yaml",
     "core/src/fullprof_irf.cpp",
-    "core/src/gsas_instrument.cpp"
+    "core/src/gsas_instrument.cpp",
+    "core/src/rigaku_data.cpp"
    ],
    "drawn_by": "Edi Sans ExtraLight",
    "weight": 200
@@ -864,11 +867,11 @@
    "sites": [
     "crysta:data/dictionary/parameters.yaml",
     "app/data/labels.tsv",
-    "app/qml/Pages/Structure/CellGroup.qml",
     "app/src/parameter_item.cpp",
     "app/tutorials/lessons/2.4.json",
     "app/tutorials/lessons/3.14.json",
-    "core/src/fullprof_irf.cpp"
+    "core/src/fullprof_irf.cpp",
+    "core/src/rigaku_data.cpp"
    ],
    "drawn_by": "Edi Sans",
    "weight": 400
@@ -880,7 +883,8 @@
    "sites": [
     "crysta:data/dictionary/parameters.yaml",
     "app/src/parameter_item.cpp",
-    "core/src/fullprof_irf.cpp"
+    "core/src/fullprof_irf.cpp",
+    "core/src/rigaku_data.cpp"
    ],
    "drawn_by": "Edi Sans ExtraLight",
    "weight": 200
@@ -892,7 +896,6 @@
    "sites": [
     "crysta:data/dictionary/parameters.yaml",
     "app/data/labels.tsv",
-    "app/qml/Pages/Structure/CellGroup.qml",
     "core/src/fullprof_irf.cpp"
    ],
    "drawn_by": "Edi Sans",
@@ -935,6 +938,7 @@
    "code": "U+03B7",
    "font": "Edi Sans",
    "sites": [
+    "app/tutorials/lessons/3.6.json",
     "core/src/maud_instrument.cpp"
    ],
    "drawn_by": "Edi Sans",
@@ -961,7 +965,6 @@
     "app/qml/Components/ScanViewChart.qml",
     "app/qml/Pages/Experiment/BanksGroup.qml",
     "app/qml/Pages/Experiment/InstrumentBanksDialog.qml",
-    "app/qml/Pages/Structure/AtomSiteMomentGroup.qml",
     "app/src/demo_driver.cpp",
     "app/src/session.cpp",
     "app/tutorials/lessons/1.2.json",
@@ -987,8 +990,15 @@
     "core/src/fullprof_import.cpp",
     "core/src/fullprof_irf.cpp",
     "core/src/gsas_instrument.cpp",
+    "core/src/instrument_data.cpp",
+    "core/src/instrument_file.cpp",
+    "core/src/jana_project.cpp",
     "core/src/maud_instrument.cpp",
-    "core/src/nexus_read.cpp"
+    "core/src/maud_project.cpp",
+    "core/src/nexus_read.cpp",
+    "core/src/panalytical_data.cpp",
+    "core/src/rigaku_data.cpp",
+    "core/src/topas_project.cpp"
    ],
    "drawn_by": "Edi Sans",
    "weight": 400
@@ -1006,8 +1016,15 @@
     "core/src/fullprof_import.cpp",
     "core/src/fullprof_irf.cpp",
     "core/src/gsas_instrument.cpp",
+    "core/src/instrument_data.cpp",
+    "core/src/instrument_file.cpp",
+    "core/src/jana_project.cpp",
     "core/src/maud_instrument.cpp",
+    "core/src/maud_project.cpp",
     "core/src/nexus_read.cpp",
+    "core/src/panalytical_data.cpp",
+    "core/src/rigaku_data.cpp",
+    "core/src/topas_project.cpp",
     "crysta:src/bindings/bind_model.cpp"
    ],
    "drawn_by": "Edi Sans ExtraLight",
@@ -1045,6 +1062,7 @@
     "app/qml/Components/PatternChart.qml",
     "app/qml/Components/ScanViewChart.qml",
     "app/src/demo_driver.cpp",
+    "app/tutorials/lessons/3.10.json",
     "app/tutorials/lessons/3.14.json",
     "app/tutorials/lessons/4.1.json",
     "app/tutorials/lessons/4.2.json",
@@ -1080,8 +1098,6 @@
     "app/tutorials/lessons/5.4.json",
     "app/tutorials/lessons/5.5.json",
     "app/tutorials/lessons/5.6.json",
-    "app/tutorials/lessons/5.7.json",
-    "app/tutorials/lessons/5.8.json",
     "app/tutorials/lessons/5.9.json",
     "app/tutorials/lessons/6.1.json",
     "app/tutorials/lessons/6.3.json",
@@ -1155,7 +1171,8 @@
     "crysta:data/dictionary/parameters.yaml",
     "app/data/labels.tsv",
     "app/src/project_view_model.cpp",
-    "core/src/fullprof_irf.cpp"
+    "core/src/fullprof_irf.cpp",
+    "core/src/jana_project.cpp"
    ],
    "drawn_by": "Edi Sans",
    "weight": 400
@@ -1167,7 +1184,8 @@
    "sites": [
     "crysta:data/dictionary/parameters.yaml",
     "app/src/project_view_model.cpp",
-    "core/src/fullprof_irf.cpp"
+    "core/src/fullprof_irf.cpp",
+    "core/src/jana_project.cpp"
    ],
    "drawn_by": "Edi Sans ExtraLight",
    "weight": 200
@@ -1200,8 +1218,8 @@
    "sites": [
     "crysta:data/dictionary/parameters.yaml",
     "app/data/labels.tsv",
-    "app/qml/Pages/Structure/AtomSiteMomentGroup.qml",
-    "app/src/demo_driver.cpp"
+    "app/src/demo_driver.cpp",
+    "core/src/rigaku_data.cpp"
    ],
    "drawn_by": "Edi Sans",
    "weight": 400
@@ -1212,7 +1230,8 @@
    "font": "Edi Sans ExtraLight",
    "sites": [
     "crysta:data/dictionary/parameters.yaml",
-    "app/src/demo_driver.cpp"
+    "app/src/demo_driver.cpp",
+    "core/src/rigaku_data.cpp"
    ],
    "drawn_by": "Edi Sans ExtraLight",
    "weight": 200
@@ -1263,8 +1282,6 @@
     "app/tutorials/lessons/5.4.json",
     "app/tutorials/lessons/5.5.json",
     "app/tutorials/lessons/5.6.json",
-    "app/tutorials/lessons/5.7.json",
-    "app/tutorials/lessons/5.8.json",
     "app/tutorials/lessons/6.1.json",
     "app/tutorials/lessons/6.2.json",
     "app/tutorials/lessons/6.3.json",
@@ -1278,7 +1295,8 @@
     "app/tutorials/tour.json",
     "core/src/display.cpp",
     "core/src/maud_instrument.cpp",
-    "core/src/report_model.cpp"
+    "core/src/report_model.cpp",
+    "core/src/rigaku_data.cpp"
    ],
    "drawn_by": "Edi Sans",
    "weight": 400
@@ -1294,7 +1312,8 @@
     "app/src/project_view_model.cpp",
     "core/src/display.cpp",
     "core/src/maud_instrument.cpp",
-    "core/src/report_model.cpp"
+    "core/src/report_model.cpp",
+    "core/src/rigaku_data.cpp"
    ],
    "drawn_by": "Edi Sans ExtraLight",
    "weight": 200
@@ -1304,7 +1323,8 @@
    "code": "U+03C9",
    "font": "Edi Sans",
    "sites": [
-    "core/src/maud_instrument.cpp"
+    "core/src/maud_instrument.cpp",
+    "core/src/rigaku_data.cpp"
    ],
    "drawn_by": "Edi Sans",
    "weight": 400
@@ -1314,7 +1334,8 @@
    "code": "U+03C9",
    "font": "Edi Sans ExtraLight",
    "sites": [
-    "core/src/maud_instrument.cpp"
+    "core/src/maud_instrument.cpp",
+    "core/src/rigaku_data.cpp"
    ],
    "drawn_by": "Edi Sans ExtraLight",
    "weight": 200
@@ -1546,6 +1567,7 @@
     "app/qml/Components/BlockSelector.qml",
     "app/qml/Components/ChartLegend.qml",
     "app/qml/Components/KVectorPopup.qml",
+    "app/qml/Components/LoadFileMenu.qml",
     "app/qml/Components/OnlineLoadDialog.qml",
     "app/qml/Components/StatusBar.qml",
     "app/qml/Components/StatusBarFitButton.qml",
@@ -1582,7 +1604,6 @@
     "app/tutorials/lessons/3.5.json",
     "app/tutorials/lessons/3.9.json",
     "app/tutorials/lessons/4.1.json",
-    "app/tutorials/lessons/5.10.json",
     "app/tutorials/lessons/5.2.json",
     "app/tutorials/lessons/5.3.json",
     "app/tutorials/lessons/5.4.json",
@@ -1680,8 +1701,6 @@
     "app/tutorials/lessons/3.7.json",
     "app/tutorials/lessons/3.8.json",
     "app/tutorials/lessons/3.9.json",
-    "app/tutorials/lessons/5.10.json",
-    "app/tutorials/lessons/5.8.json",
     "app/tutorials/lessons/5.9.json",
     "app/tutorials/lessons/6.7.json",
     "app/tutorials/lessons/6.8.json",
@@ -1910,10 +1929,11 @@
     "app/src/experiment_view_model.cpp",
     "app/src/irrep_label.hpp",
     "app/tutorials/lessons/2.4.json",
+    "app/tutorials/lessons/3.8.json",
+    "app/tutorials/lessons/3.9.json",
     "app/tutorials/lessons/4.1.json",
     "app/tutorials/lessons/4.2.json",
     "app/tutorials/lessons/5.6.json",
-    "app/tutorials/lessons/5.7.json",
     "core/src/report_html.cpp"
    ],
    "drawn_by": "Edi Sans",
@@ -1954,6 +1974,7 @@
     "app/tutorials/lessons/3.12.json",
     "app/tutorials/lessons/3.13.json",
     "app/tutorials/lessons/3.14.json",
+    "app/tutorials/lessons/3.16.json",
     "app/tutorials/lessons/3.2.json",
     "app/tutorials/lessons/3.3.json",
     "app/tutorials/lessons/3.6.json",
@@ -1996,7 +2017,6 @@
     "app/tutorials/lessons/3.16.json",
     "app/tutorials/lessons/3.6.json",
     "app/tutorials/lessons/4.3.json",
-    "app/tutorials/lessons/5.7.json",
     "app/tutorials/lessons/6.3.json",
     "app/tutorials/lessons/6.4.json",
     "app/tutorials/lessons/6.5.json",
@@ -2039,16 +2059,16 @@
     "app/tutorials/lessons/3.9.json",
     "app/tutorials/lessons/4.1.json",
     "app/tutorials/lessons/4.2.json",
+    "app/tutorials/lessons/4.3.json",
     "app/tutorials/lessons/5.1.json",
     "app/tutorials/lessons/5.2.json",
     "app/tutorials/lessons/5.3.json",
     "app/tutorials/lessons/5.4.json",
     "app/tutorials/lessons/5.6.json",
-    "app/tutorials/lessons/5.7.json",
-    "app/tutorials/lessons/5.8.json",
     "app/tutorials/lessons/5.9.json",
     "app/tutorials/lessons/6.1.json",
     "app/tutorials/lessons/6.3.json",
+    "app/tutorials/lessons/6.4.json",
     "app/tutorials/lessons/6.6.json",
     "app/tutorials/lessons/6.7.json",
     "app/tutorials/manifest.json"
@@ -2092,9 +2112,10 @@
     "app/tutorials/lessons/3.3.json",
     "app/tutorials/lessons/3.6.json",
     "app/tutorials/lessons/3.7.json",
-    "app/tutorials/lessons/5.7.json",
+    "app/tutorials/lessons/4.3.json",
     "app/tutorials/lessons/6.1.json",
     "app/tutorials/lessons/6.3.json",
+    "app/tutorials/lessons/6.4.json",
     "app/tutorials/lessons/6.5.json",
     "app/tutorials/lessons/7.1.json",
     "app/tutorials/lessons/7.2.json",
@@ -2123,9 +2144,11 @@
     "crysta:data/dictionary/parameters.yaml",
     "app/data/labels.tsv",
     "app/examples/metadata.json",
+    "app/src/experiment_view_model.cpp",
     "app/tutorials/lessons/2.3.json",
     "app/tutorials/lessons/3.10.json",
     "app/tutorials/lessons/3.11.json",
+    "app/tutorials/lessons/3.16.json",
     "app/tutorials/lessons/5.1.json",
     "app/tutorials/lessons/5.2.json",
     "app/tutorials/lessons/5.3.json",
@@ -2145,7 +2168,8 @@
    "code": "U+2084",
    "font": "Edi Sans ExtraLight",
    "sites": [
-    "crysta:data/dictionary/parameters.yaml"
+    "crysta:data/dictionary/parameters.yaml",
+    "app/src/experiment_view_model.cpp"
    ],
    "drawn_by": "Edi Sans ExtraLight",
    "weight": 200
@@ -2156,6 +2180,7 @@
    "font": "Edi Sans",
    "sites": [
     "app/examples/metadata.json",
+    "app/src/experiment_view_model.cpp",
     "app/tutorials/lessons/1.1.json",
     "app/tutorials/lessons/1.2.json",
     "app/tutorials/lessons/1.3.json",
@@ -2166,8 +2191,7 @@
     "app/tutorials/lessons/3.13.json",
     "app/tutorials/lessons/3.2.json",
     "app/tutorials/lessons/3.3.json",
-    "app/tutorials/lessons/5.7.json",
-    "app/tutorials/lessons/5.8.json",
+    "app/tutorials/lessons/5.6.json",
     "app/tutorials/lessons/5.9.json",
     "app/tutorials/lessons/7.1.json",
     "app/tutorials/lessons/7.2.json",
@@ -2179,6 +2203,16 @@
    "weight": 400
   },
   {
+   "char": "₅",
+   "code": "U+2085",
+   "font": "Edi Sans ExtraLight",
+   "sites": [
+    "app/src/experiment_view_model.cpp"
+   ],
+   "drawn_by": "Edi Sans ExtraLight",
+   "weight": 200
+  },
+  {
    "char": "₆",
    "code": "U+2086",
    "font": "Edi Sans",
@@ -2186,11 +2220,9 @@
     "crysta:data/dictionary/parameters.yaml",
     "app/data/labels.tsv",
     "app/examples/metadata.json",
+    "app/src/experiment_view_model.cpp",
     "app/tutorials/lessons/3.6.json",
-    "app/tutorials/lessons/3.7.json",
-    "app/tutorials/lessons/5.7.json",
-    "app/tutorials/lessons/5.8.json",
-    "app/tutorials/manifest.json"
+    "app/tutorials/lessons/3.7.json"
    ],
    "drawn_by": "Edi Sans",
    "weight": 400
@@ -2200,7 +2232,8 @@
    "code": "U+2086",
    "font": "Edi Sans ExtraLight",
    "sites": [
-    "crysta:data/dictionary/parameters.yaml"
+    "crysta:data/dictionary/parameters.yaml",
+    "app/src/experiment_view_model.cpp"
    ],
    "drawn_by": "Edi Sans ExtraLight",
    "weight": 200
@@ -2211,6 +2244,7 @@
    "font": "Edi Sans",
    "sites": [
     "app/examples/metadata.json",
+    "app/src/experiment_view_model.cpp",
     "app/tutorials/lessons/4.1.json",
     "app/tutorials/lessons/4.2.json"
    ],
@@ -2218,12 +2252,61 @@
    "weight": 400
   },
   {
+   "char": "₇",
+   "code": "U+2087",
+   "font": "Edi Sans ExtraLight",
+   "sites": [
+    "app/src/experiment_view_model.cpp"
+   ],
+   "drawn_by": "Edi Sans ExtraLight",
+   "weight": 200
+  },
+  {
+   "char": "₈",
+   "code": "U+2088",
+   "font": "Edi Sans",
+   "sites": [
+    "app/src/experiment_view_model.cpp"
+   ],
+   "drawn_by": "Edi Sans",
+   "weight": 400
+  },
+  {
+   "char": "₈",
+   "code": "U+2088",
+   "font": "Edi Sans ExtraLight",
+   "sites": [
+    "app/src/experiment_view_model.cpp"
+   ],
+   "drawn_by": "Edi Sans ExtraLight",
+   "weight": 200
+  },
+  {
+   "char": "₉",
+   "code": "U+2089",
+   "font": "Edi Sans",
+   "sites": [
+    "app/src/experiment_view_model.cpp"
+   ],
+   "drawn_by": "Edi Sans",
+   "weight": 400
+  },
+  {
+   "char": "₉",
+   "code": "U+2089",
+   "font": "Edi Sans ExtraLight",
+   "sites": [
+    "app/src/experiment_view_model.cpp"
+   ],
+   "drawn_by": "Edi Sans ExtraLight",
+   "weight": 200
+  },
+  {
    "char": "ₑ",
    "code": "U+2091",
    "font": "Edi Sans",
    "sites": [
-    "app/data/labels.tsv",
-    "app/tutorials/lessons/3.16.json"
+    "app/data/labels.tsv"
    ],
    "drawn_by": "Edi Sans",
    "weight": 400
@@ -2233,10 +2316,7 @@
    "code": "U+209B",
    "font": "Edi Sans",
    "sites": [
-    "app/data/labels.tsv",
-    "app/tutorials/lessons/3.16.json",
-    "app/tutorials/lessons/3.17.json",
-    "app/tutorials/lessons/3.3.json"
+    "app/data/labels.tsv"
    ],
    "drawn_by": "Edi Sans",
    "weight": 400
@@ -2501,7 +2581,6 @@
     "app/tutorials/lessons/3.8.json",
     "app/tutorials/lessons/5.4.json",
     "app/tutorials/lessons/5.5.json",
-    "app/tutorials/lessons/5.8.json",
     "app/tutorials/lessons/5.9.json",
     "app/tutorials/lessons/6.1.json",
     "app/tutorials/tour-texts.json",
@@ -2754,5 +2833,3206 @@
    "weight": 900
   }
  ],
- "icon_metrics": []
+ "icon_metrics": [],
+ "icons": [
+  {
+   "token": "ed:absorption",
+   "code": "U+E264",
+   "faces": [
+    "ed-solid.ttf",
+    "ed-light.ttf",
+    "ed-tech.ttf"
+   ],
+   "missing_in": [],
+   "sites": [
+    "app/qml/Globals/ParameterNames.qml"
+   ]
+  },
+  {
+   "token": "ed:absorption-parameter",
+   "code": "U+E2DE",
+   "faces": [
+    "ed-solid.ttf",
+    "ed-light.ttf",
+    "ed-tech.ttf"
+   ],
+   "missing_in": [],
+   "sites": [
+    "app/qml/Globals/ParameterNames.qml"
+   ]
+  },
+  {
+   "token": "ed:account",
+   "code": "U+E2D5",
+   "faces": [
+    "ed-solid.ttf",
+    "ed-light.ttf",
+    "ed-tech.ttf"
+   ],
+   "missing_in": [],
+   "sites": [
+    "app/qml/Components/AssistantConnectionDialog.qml",
+    "app/qml/Components/AssistantPanel.qml"
+   ]
+  },
+  {
+   "token": "ed:add-an-item",
+   "code": "U+E2D3",
+   "faces": [
+    "ed-solid.ttf",
+    "ed-light.ttf",
+    "ed-tech.ttf"
+   ],
+   "missing_in": [],
+   "sites": [
+    "app/qml/Components/AppPreferencesDialog.qml",
+    "app/qml/Components/AssistantConnectionDialog.qml",
+    "app/qml/Components/AssistantPanel.qml",
+    "app/qml/Pages/Analysis/AliasesGroup.qml",
+    "app/qml/Pages/Analysis/ConstraintsGroup.qml",
+    "app/qml/Pages/Analysis/SequentialExtractGroup.qml",
+    "app/qml/Pages/Experiment/BackgroundGroup.qml",
+    "app/qml/Pages/Experiment/ExcludedRegionsGroup.qml",
+    "app/qml/Pages/Experiment/ExperimentsGroup.qml",
+    "app/qml/Pages/Experiment/LinkedStructureGroup.qml",
+    "app/qml/Pages/Experiment/PreferredOrientationGroup.qml",
+    "app/qml/Pages/Project/GetStartedGroup.qml",
+    "app/qml/Pages/Structure/AtomSitesGroup.qml",
+    "app/qml/Pages/Structure/MagneticPopup.qml",
+    "app/qml/Pages/Structure/PropagationVectorsGroup.qml",
+    "app/qml/Pages/Structure/ScatteringLengthsGroup.qml",
+    "app/qml/Pages/Structure/StructuresGroup.qml"
+   ]
+  },
+  {
+   "token": "ed:advanced",
+   "code": "U+E21F",
+   "faces": [
+    "ed-solid.ttf",
+    "ed-light.ttf",
+    "ed-tech.ttf"
+   ],
+   "missing_in": [],
+   "sites": [
+    "app/qml/Components/AppPreferencesDialog.qml"
+   ]
+  },
+  {
+   "token": "ed:aliases",
+   "code": "U+E270",
+   "faces": [
+    "ed-solid.ttf",
+    "ed-light.ttf",
+    "ed-tech.ttf"
+   ],
+   "missing_in": [],
+   "sites": [
+    "app/qml/Components/CorrelationChart.qml",
+    "app/qml/Components/StructureToolbar.qml",
+    "app/qml/Globals/ParameterNames.qml",
+    "app/qml/Pages/Experiment/BackgroundGroup.qml"
+   ]
+  },
+  {
+   "token": "ed:aligned-orientations",
+   "code": "U+E2C7",
+   "faces": [
+    "ed-solid.ttf",
+    "ed-light.ttf",
+    "ed-tech.ttf"
+   ],
+   "missing_in": [],
+   "sites": [
+    "app/qml/Globals/ParameterNames.qml"
+   ]
+  },
+  {
+   "token": "ed:angle",
+   "code": "U+E2AE",
+   "faces": [
+    "ed-solid.ttf",
+    "ed-light.ttf",
+    "ed-tech.ttf"
+   ],
+   "missing_in": [],
+   "sites": [
+    "app/src/app_info.cpp"
+   ]
+  },
+  {
+   "token": "ed:appearance",
+   "code": "U+E21B",
+   "faces": [
+    "ed-solid.ttf",
+    "ed-light.ttf",
+    "ed-tech.ttf"
+   ],
+   "missing_in": [],
+   "sites": [
+    "app/qml/Components/AppPreferencesDialog.qml",
+    "app/qml/Globals/ParameterNames.qml",
+    "app/qml/Pages/Structure/AppearanceGroup.qml"
+   ]
+  },
+  {
+   "token": "ed:assistant",
+   "code": "U+E204",
+   "faces": [
+    "ed-solid.ttf",
+    "ed-light.ttf",
+    "ed-tech.ttf"
+   ],
+   "missing_in": [],
+   "sites": [
+    "app/examples/tags.json",
+    "app/qml/Components/AppPreferencesDialog.qml",
+    "app/qml/Main.qml"
+   ]
+  },
+  {
+   "token": "ed:assistant-activity-hidden",
+   "code": "U+E22F",
+   "faces": [
+    "ed-solid.ttf",
+    "ed-light.ttf",
+    "ed-tech.ttf"
+   ],
+   "missing_in": [],
+   "sites": [
+    "app/qml/Components/FeedbackDialog.qml",
+    "app/qml/Components/StatusBar.qml",
+    "app/qml/Components/WarningsDialog.qml",
+    "app/qml/Pages/Experiment/MeasuredRangeGroup.qml"
+   ]
+  },
+  {
+   "token": "ed:assistant-activity-shown",
+   "code": "U+E230",
+   "faces": [
+    "ed-solid.ttf",
+    "ed-light.ttf",
+    "ed-tech.ttf"
+   ],
+   "missing_in": [],
+   "sites": [
+    "app/qml/Components/FeedbackDialog.qml",
+    "app/qml/Components/StatusBar.qml"
+   ]
+  },
+  {
+   "token": "ed:asylim",
+   "code": "U+E2B9",
+   "faces": [
+    "ed-solid.ttf",
+    "ed-light.ttf",
+    "ed-tech.ttf"
+   ],
+   "missing_in": [],
+   "sites": [
+    "app/src/app_info.cpp"
+   ]
+  },
+  {
+   "token": "ed:asymmetric-peak",
+   "code": "U+E2B8",
+   "faces": [
+    "ed-solid.ttf",
+    "ed-light.ttf",
+    "ed-tech.ttf"
+   ],
+   "missing_in": [],
+   "sites": [
+    "app/src/app_info.cpp"
+   ]
+  },
+  {
+   "token": "ed:atom-sites",
+   "code": "U+E253",
+   "faces": [
+    "ed-solid.ttf",
+    "ed-light.ttf",
+    "ed-tech.ttf"
+   ],
+   "missing_in": [],
+   "sites": [
+    "app/qml/Globals/ParameterNames.qml",
+    "app/src/app_info.cpp"
+   ]
+  },
+  {
+   "token": "ed:atomic-displacement",
+   "code": "U+E254",
+   "faces": [
+    "ed-solid.ttf",
+    "ed-light.ttf",
+    "ed-tech.ttf"
+   ],
+   "missing_in": [],
+   "sites": [
+    "app/qml/Globals/ParameterNames.qml",
+    "app/src/app_info.cpp"
+   ]
+  },
+  {
+   "token": "ed:atoms-in-the-cell",
+   "code": "U+E25B",
+   "faces": [
+    "ed-solid.ttf",
+    "ed-light.ttf",
+    "ed-tech.ttf"
+   ],
+   "missing_in": [],
+   "sites": [
+    "app/qml/Globals/ParameterNames.qml"
+   ]
+  },
+  {
+   "token": "ed:attach-files",
+   "code": "U+E2A9",
+   "faces": [
+    "ed-solid.ttf",
+    "ed-light.ttf",
+    "ed-tech.ttf"
+   ],
+   "missing_in": [],
+   "sites": [
+    "app/qml/Components/FeedbackDialog.qml"
+   ]
+  },
+  {
+   "token": "ed:back",
+   "code": "U+E2AA",
+   "faces": [
+    "ed-solid.ttf",
+    "ed-light.ttf",
+    "ed-tech.ttf"
+   ],
+   "missing_in": [],
+   "sites": [
+    "app/qml/Components/TutorialControls.qml"
+   ]
+  },
+  {
+   "token": "ed:background",
+   "code": "U+E263",
+   "faces": [
+    "ed-solid.ttf",
+    "ed-light.ttf",
+    "ed-tech.ttf"
+   ],
+   "missing_in": [],
+   "sites": [
+    "app/qml/Components/ChartToolbar.qml",
+    "app/qml/Components/ScanViewChart.qml",
+    "app/qml/Globals/ParameterNames.qml"
+   ]
+  },
+  {
+   "token": "ed:background-intensity",
+   "code": "U+E2DD",
+   "faces": [
+    "ed-solid.ttf",
+    "ed-light.ttf",
+    "ed-tech.ttf"
+   ],
+   "missing_in": [],
+   "sites": [
+    "app/qml/Globals/ParameterNames.qml"
+   ]
+  },
+  {
+   "token": "ed:background-subtracted",
+   "code": "U+E291",
+   "faces": [
+    "ed-solid.ttf",
+    "ed-light.ttf",
+    "ed-tech.ttf"
+   ],
+   "missing_in": [],
+   "sites": [
+    "app/qml/Components/ChartToolbar.qml",
+    "app/qml/Components/ScanViewChart.qml"
+   ]
+  },
+  {
+   "token": "ed:bank-angle",
+   "code": "U+E2B4",
+   "faces": [
+    "ed-solid.ttf",
+    "ed-light.ttf",
+    "ed-tech.ttf"
+   ],
+   "missing_in": [],
+   "sites": [
+    "app/qml/Globals/ParameterNames.qml",
+    "app/src/app_info.cpp"
+   ]
+  },
+  {
+   "token": "ed:bonds",
+   "code": "U+E25C",
+   "faces": [
+    "ed-solid.ttf",
+    "ed-light.ttf",
+    "ed-tech.ttf"
+   ],
+   "missing_in": [],
+   "sites": [
+    "app/qml/Components/StructureToolbar.qml",
+    "app/qml/Globals/ParameterNames.qml"
+   ]
+  },
+  {
+   "token": "ed:calculate",
+   "code": "U+E20D",
+   "faces": [
+    "ed-solid.ttf",
+    "ed-light.ttf",
+    "ed-tech.ttf"
+   ],
+   "missing_in": [],
+   "sites": [
+    "app/qml/Components/AppPreferencesDialog.qml",
+    "app/qml/Components/StatusBar.qml",
+    "app/qml/Globals/ParameterNames.qml",
+    "app/qml/Main.qml"
+   ]
+  },
+  {
+   "token": "ed:cell",
+   "code": "U+E252",
+   "faces": [
+    "ed-solid.ttf",
+    "ed-light.ttf",
+    "ed-tech.ttf"
+   ],
+   "missing_in": [],
+   "sites": [
+    "app/qml/Components/StructureToolbar.qml",
+    "app/qml/Globals/ParameterNames.qml"
+   ]
+  },
+  {
+   "token": "ed:charts",
+   "code": "U+E221",
+   "faces": [
+    "ed-solid.ttf",
+    "ed-light.ttf",
+    "ed-tech.ttf"
+   ],
+   "missing_in": [],
+   "sites": [
+    "app/qml/Components/AppPreferencesDialog.qml"
+   ]
+  },
+  {
+   "token": "ed:close",
+   "code": "U+E235",
+   "faces": [
+    "ed-solid.ttf",
+    "ed-light.ttf",
+    "ed-tech.ttf"
+   ],
+   "missing_in": [],
+   "sites": [
+    "app/qml/Base/Gui/Elements/DialogButtonBox.qml",
+    "app/qml/Components/AssistantComposer.qml",
+    "app/qml/Components/AssistantPanel.qml",
+    "app/qml/Components/FeedbackDialog.qml",
+    "app/qml/Components/KVectorPopup.qml",
+    "app/qml/Components/LikesBar.qml",
+    "app/qml/Components/MagneticAddedDialog.qml",
+    "app/qml/Components/OnlineLoadDialog.qml",
+    "app/qml/Components/StatusBar.qml",
+    "app/qml/Components/SurveyBar.qml",
+    "app/qml/Components/TutorialControls.qml",
+    "app/qml/Components/WebAddressDialog.qml",
+    "app/qml/Main.qml",
+    "app/qml/Pages/Structure/MagneticPopup.qml"
+   ]
+  },
+  {
+   "token": "ed:coefficient-matrix",
+   "code": "U+E2C2",
+   "faces": [
+    "ed-solid.ttf",
+    "ed-light.ttf",
+    "ed-tech.ttf"
+   ],
+   "missing_in": [],
+   "sites": [
+    "app/qml/Globals/ParameterNames.qml"
+   ]
+  },
+  {
+   "token": "ed:coefficient-x12",
+   "code": "U+E2CB",
+   "faces": [
+    "ed-solid.ttf",
+    "ed-light.ttf",
+    "ed-tech.ttf"
+   ],
+   "missing_in": [],
+   "sites": [
+    "app/qml/Globals/ParameterNames.qml"
+   ]
+  },
+  {
+   "token": "ed:coefficient-x13",
+   "code": "U+E2CC",
+   "faces": [
+    "ed-solid.ttf",
+    "ed-light.ttf",
+    "ed-tech.ttf"
+   ],
+   "missing_in": [],
+   "sites": [
+    "app/qml/Globals/ParameterNames.qml"
+   ]
+  },
+  {
+   "token": "ed:coefficient-x22",
+   "code": "U+E2C9",
+   "faces": [
+    "ed-solid.ttf",
+    "ed-light.ttf",
+    "ed-tech.ttf"
+   ],
+   "missing_in": [],
+   "sites": [
+    "app/qml/Globals/ParameterNames.qml"
+   ]
+  },
+  {
+   "token": "ed:coefficient-x23",
+   "code": "U+E2CD",
+   "faces": [
+    "ed-solid.ttf",
+    "ed-light.ttf",
+    "ed-tech.ttf"
+   ],
+   "missing_in": [],
+   "sites": [
+    "app/qml/Globals/ParameterNames.qml"
+   ]
+  },
+  {
+   "token": "ed:coefficient-x33",
+   "code": "U+E2CA",
+   "faces": [
+    "ed-solid.ttf",
+    "ed-light.ttf",
+    "ed-tech.ttf"
+   ],
+   "missing_in": [],
+   "sites": [
+    "app/qml/Globals/ParameterNames.qml"
+   ]
+  },
+  {
+   "token": "ed:confirm",
+   "code": "U+E2DA",
+   "faces": [
+    "ed-solid.ttf",
+    "ed-light.ttf",
+    "ed-tech.ttf"
+   ],
+   "missing_in": [],
+   "sites": [
+    "app/qml/Base/Gui/Elements/DialogButtonBox.qml",
+    "app/qml/Components/WebAddressDialog.qml",
+    "app/src/app_info.cpp"
+   ]
+  },
+  {
+   "token": "ed:connect-assistant",
+   "code": "U+E2D4",
+   "faces": [
+    "ed-solid.ttf",
+    "ed-light.ttf",
+    "ed-tech.ttf"
+   ],
+   "missing_in": [],
+   "sites": [
+    "app/qml/Components/AssistantPanel.qml",
+    "app/src/app_info.cpp"
+   ]
+  },
+  {
+   "token": "ed:constraints",
+   "code": "U+E271",
+   "faces": [
+    "ed-solid.ttf",
+    "ed-light.ttf",
+    "ed-tech.ttf"
+   ],
+   "missing_in": [],
+   "sites": [
+    "app/qml/Globals/ParameterNames.qml"
+   ]
+  },
+  {
+   "token": "ed:continue",
+   "code": "U+E2AB",
+   "faces": [
+    "ed-solid.ttf",
+    "ed-light.ttf",
+    "ed-tech.ttf"
+   ],
+   "missing_in": [],
+   "sites": [
+    "app/qml/Components/TutorialControls.qml",
+    "app/qml/Components/WorkflowPage.qml"
+   ]
+  },
+  {
+   "token": "ed:coordinate-axes-hidden",
+   "code": "U+E29C",
+   "faces": [
+    "ed-solid.ttf",
+    "ed-light.ttf",
+    "ed-tech.ttf"
+   ],
+   "missing_in": [],
+   "sites": [
+    "app/qml/Components/StructureToolbar.qml"
+   ]
+  },
+  {
+   "token": "ed:coordinate-axes-shown",
+   "code": "U+E29B",
+   "faces": [
+    "ed-solid.ttf",
+    "ed-light.ttf",
+    "ed-tech.ttf"
+   ],
+   "missing_in": [],
+   "sites": [
+    "app/qml/Components/StructureToolbar.qml"
+   ]
+  },
+  {
+   "token": "ed:copy-to-clipboard",
+   "code": "U+E282",
+   "faces": [
+    "ed-solid.ttf",
+    "ed-light.ttf",
+    "ed-tech.ttf"
+   ],
+   "missing_in": [],
+   "sites": [
+    "app/qml/Components/AppPreferencesDialog.qml",
+    "app/qml/Components/AssistantMessage.qml",
+    "app/qml/Components/AssistantPanel.qml",
+    "app/qml/Components/DiagnosticsDialog.qml",
+    "app/qml/Components/FeedbackDialog.qml",
+    "app/qml/Pages/Home/CitationDialog.qml"
+   ]
+  },
+  {
+   "token": "ed:correlations-full",
+   "code": "U+E2A3",
+   "faces": [
+    "ed-solid.ttf",
+    "ed-light.ttf",
+    "ed-tech.ttf"
+   ],
+   "missing_in": [],
+   "sites": [
+    "app/qml/Components/CorrelationChart.qml"
+   ]
+  },
+  {
+   "token": "ed:correlations-lower",
+   "code": "U+E211",
+   "faces": [
+    "ed-solid.ttf",
+    "ed-light.ttf",
+    "ed-tech.ttf"
+   ],
+   "missing_in": [],
+   "sites": [
+    "app/qml/Components/CorrelationChart.qml",
+    "app/qml/Components/MainView.qml"
+   ]
+  },
+  {
+   "token": "ed:crystal-radius",
+   "code": "U+E2BF",
+   "faces": [
+    "ed-solid.ttf",
+    "ed-light.ttf",
+    "ed-tech.ttf"
+   ],
+   "missing_in": [],
+   "sites": [
+    "app/qml/Globals/ParameterNames.qml"
+   ]
+  },
+  {
+   "token": "ed:crystal-size",
+   "code": "U+E2BC",
+   "faces": [
+    "ed-solid.ttf",
+    "ed-light.ttf",
+    "ed-tech.ttf"
+   ],
+   "missing_in": [],
+   "sites": [
+    "app/src/app_info.cpp"
+   ]
+  },
+  {
+   "token": "ed:curve-highlight-off",
+   "code": "U+E293",
+   "faces": [
+    "ed-solid.ttf",
+    "ed-light.ttf",
+    "ed-tech.ttf"
+   ],
+   "missing_in": [],
+   "sites": [
+    "app/qml/Components/ChartToolbar.qml",
+    "app/qml/Components/ScanViewChart.qml"
+   ]
+  },
+  {
+   "token": "ed:curve-highlight-on",
+   "code": "U+E292",
+   "faces": [
+    "ed-solid.ttf",
+    "ed-light.ttf",
+    "ed-tech.ttf"
+   ],
+   "missing_in": [],
+   "sites": [
+    "app/qml/Components/ChartToolbar.qml",
+    "app/qml/Components/ScanViewChart.qml"
+   ]
+  },
+  {
+   "token": "ed:data-on-save",
+   "code": "U+E250",
+   "faces": [
+    "ed-solid.ttf",
+    "ed-light.ttf",
+    "ed-tech.ttf"
+   ],
+   "missing_in": [],
+   "sites": [
+    "app/qml/Main.qml",
+    "app/qml/Pages/Project/SaveDataGroup.qml"
+   ]
+  },
+  {
+   "token": "ed:data-source",
+   "code": "U+E269",
+   "faces": [
+    "ed-solid.ttf",
+    "ed-light.ttf",
+    "ed-tech.ttf"
+   ],
+   "missing_in": [],
+   "sites": [
+    "app/qml/Components/LoadFileMenu.qml",
+    "app/qml/Globals/ParameterNames.qml",
+    "app/qml/Pages/Project/GetStartedGroup.qml"
+   ]
+  },
+  {
+   "token": "ed:disable-an-item",
+   "code": "U+E27B",
+   "faces": [
+    "ed-solid.ttf",
+    "ed-light.ttf",
+    "ed-tech.ttf"
+   ],
+   "missing_in": [],
+   "sites": [
+    "app/qml/Components/EnableToggle.qml"
+   ]
+  },
+  {
+   "token": "ed:discard",
+   "code": "U+E2DB",
+   "faces": [
+    "ed-solid.ttf",
+    "ed-light.ttf",
+    "ed-tech.ttf"
+   ],
+   "missing_in": [],
+   "sites": [
+    "app/qml/Base/Gui/Elements/DialogButtonBox.qml"
+   ]
+  },
+  {
+   "token": "ed:disclosure",
+   "code": "U+E2D1",
+   "faces": [
+    "ed-solid.ttf",
+    "ed-light.ttf",
+    "ed-tech.ttf"
+   ],
+   "missing_in": [],
+   "sites": [
+    "app/qml/Base/Gui/Elements/GroupBox.qml"
+   ]
+  },
+  {
+   "token": "ed:disconnect-assistant",
+   "code": "U+E2AD",
+   "faces": [
+    "ed-solid.ttf",
+    "ed-light.ttf",
+    "ed-tech.ttf"
+   ],
+   "missing_in": [],
+   "sites": [
+    "app/qml/Components/AssistantPanel.qml"
+   ]
+  },
+  {
+   "token": "ed:domain-radius",
+   "code": "U+E2C0",
+   "faces": [
+    "ed-solid.ttf",
+    "ed-light.ttf",
+    "ed-tech.ttf"
+   ],
+   "missing_in": [],
+   "sites": [
+    "app/qml/Globals/ParameterNames.qml"
+   ]
+  },
+  {
+   "token": "ed:download",
+   "code": "U+E278",
+   "faces": [
+    "ed-solid.ttf",
+    "ed-light.ttf",
+    "ed-tech.ttf"
+   ],
+   "missing_in": [],
+   "sites": [
+    "app/qml/Components/FitProgressBar.qml",
+    "app/qml/Components/TutorialPanel.qml",
+    "app/qml/Components/WhatsNewDialog.qml",
+    "app/qml/Pages/Report/ExportGroup.qml"
+   ]
+  },
+  {
+   "token": "ed:duplicate-an-item",
+   "code": "U+E279",
+   "faces": [
+    "ed-solid.ttf",
+    "ed-light.ttf",
+    "ed-tech.ttf"
+   ],
+   "missing_in": [],
+   "sites": [
+    "app/qml/Components/LoadFileMenu.qml",
+    "app/qml/Pages/Analysis/AliasesGroup.qml",
+    "app/qml/Pages/Analysis/ConstraintsGroup.qml",
+    "app/qml/Pages/Analysis/SequentialExtractGroup.qml",
+    "app/qml/Pages/Experiment/ExperimentsGroup.qml",
+    "app/qml/Pages/Structure/AtomSitesGroup.qml",
+    "app/qml/Pages/Structure/StructuresGroup.qml"
+   ]
+  },
+  {
+   "token": "ed:enable-an-item",
+   "code": "U+E27A",
+   "faces": [
+    "ed-solid.ttf",
+    "ed-light.ttf",
+    "ed-tech.ttf"
+   ],
+   "missing_in": [],
+   "sites": [
+    "app/qml/Components/EnableToggle.qml"
+   ]
+  },
+  {
+   "token": "ed:enjoying-easydiffraction",
+   "code": "U+E24A",
+   "faces": [
+    "ed-solid.ttf",
+    "ed-light.ttf",
+    "ed-tech.ttf"
+   ],
+   "missing_in": [],
+   "sites": [
+    "app/qml/Pages/Home/HomePage.qml"
+   ]
+  },
+  {
+   "token": "ed:eraser",
+   "code": "U+E203",
+   "faces": [
+    "ed-solid.ttf",
+    "ed-light.ttf",
+    "ed-tech.ttf"
+   ],
+   "missing_in": [],
+   "sites": [
+    "app/qml/Components/AppPreferencesDialog.qml",
+    "app/qml/Components/ExampleFilters.qml",
+    "app/qml/Components/OnlineLoadDialog.qml",
+    "app/qml/Components/SingleCrystalTable.qml",
+    "app/qml/Components/StatusBar.qml",
+    "app/qml/Globals/ParameterNames.qml",
+    "app/qml/Main.qml",
+    "app/qml/Pages/Analysis/ParametersGroup.qml",
+    "app/qml/Pages/Structure/MagneticPopup.qml"
+   ]
+  },
+  {
+   "token": "ed:error-bars-hidden",
+   "code": "U+E2A5",
+   "faces": [
+    "ed-solid.ttf",
+    "ed-light.ttf",
+    "ed-tech.ttf"
+   ],
+   "missing_in": [],
+   "sites": [
+    "app/qml/Components/EvolutionChart.qml"
+   ]
+  },
+  {
+   "token": "ed:estimate-automatically",
+   "code": "U+E268",
+   "faces": [
+    "ed-solid.ttf",
+    "ed-light.ttf",
+    "ed-tech.ttf"
+   ],
+   "missing_in": [],
+   "sites": [
+    "app/qml/Components/StatusBar.qml",
+    "app/qml/Components/StatusBarFitButton.qml",
+    "app/qml/Pages/Experiment/BackgroundGroup.qml",
+    "app/qml/Pages/Experiment/ExcludedRegionsGroup.qml",
+    "app/qml/Pages/Experiment/LinkedStructureGroup.qml",
+    "app/qml/Pages/Experiment/PeakExtrasGroup.qml"
+   ]
+  },
+  {
+   "token": "ed:evolution",
+   "code": "U+E214",
+   "faces": [
+    "ed-solid.ttf",
+    "ed-light.ttf",
+    "ed-tech.ttf"
+   ],
+   "missing_in": [],
+   "sites": [
+    "app/qml/Components/FitResultsDialog.qml",
+    "app/qml/Components/MainView.qml",
+    "app/src/app_info.cpp"
+   ]
+  },
+  {
+   "token": "ed:evolution-range-includes-error-bars",
+   "code": "U+E2AC",
+   "faces": [
+    "ed-solid.ttf",
+    "ed-light.ttf",
+    "ed-tech.ttf"
+   ],
+   "missing_in": [],
+   "sites": [
+    "app/qml/Components/EvolutionChart.qml"
+   ]
+  },
+  {
+   "token": "ed:examples",
+   "code": "U+E24D",
+   "faces": [
+    "ed-solid.ttf",
+    "ed-light.ttf",
+    "ed-tech.ttf"
+   ],
+   "missing_in": [],
+   "sites": [
+    "app/qml/Pages/Project/ExamplesGroup.qml"
+   ]
+  },
+  {
+   "token": "ed:expand-or-zoom",
+   "code": "U+E295",
+   "faces": [
+    "ed-solid.ttf",
+    "ed-light.ttf",
+    "ed-tech.ttf"
+   ],
+   "missing_in": [],
+   "sites": [
+    "app/qml/Components/ChartToolbar.qml"
+   ]
+  },
+  {
+   "token": "ed:experiment",
+   "code": "U+E20C",
+   "faces": [
+    "ed-solid.ttf",
+    "ed-light.ttf",
+    "ed-tech.ttf"
+   ],
+   "missing_in": [],
+   "sites": [
+    "app/qml/Components/BlockSelector.qml",
+    "app/qml/Components/FitResultsDialog.qml",
+    "app/qml/Components/ScanViewChart.qml",
+    "app/qml/Components/StatusBar.qml",
+    "app/qml/Main.qml",
+    "app/qml/Pages/Analysis/JointFitGroup.qml",
+    "app/qml/Pages/Experiment/BanksGroup.qml",
+    "app/qml/Pages/Experiment/DatasetsGroup.qml",
+    "app/qml/Pages/Experiment/ExperimentsGroup.qml",
+    "app/src/app_info.cpp",
+    "app/src/parameter_table_model.cpp"
+   ]
+  },
+  {
+   "token": "ed:experiment-set-members",
+   "code": "U+E277",
+   "faces": [
+    "ed-solid.ttf",
+    "ed-light.ttf",
+    "ed-tech.ttf"
+   ],
+   "missing_in": [],
+   "sites": [
+    "app/qml/Globals/ParameterNames.qml"
+   ]
+  },
+  {
+   "token": "ed:experiment-sets",
+   "code": "U+E276",
+   "faces": [
+    "ed-solid.ttf",
+    "ed-light.ttf",
+    "ed-tech.ttf"
+   ],
+   "missing_in": [],
+   "sites": [
+    "app/qml/Globals/ParameterNames.qml"
+   ]
+  },
+  {
+   "token": "ed:experiment-type",
+   "code": "U+E25F",
+   "faces": [
+    "ed-solid.ttf",
+    "ed-light.ttf",
+    "ed-tech.ttf"
+   ],
+   "missing_in": [],
+   "sites": [
+    "app/qml/Globals/ParameterNames.qml"
+   ]
+  },
+  {
+   "token": "ed:external-link",
+   "code": "U+E247",
+   "faces": [
+    "ed-solid.ttf",
+    "ed-light.ttf",
+    "ed-tech.ttf"
+   ],
+   "missing_in": [],
+   "sites": [
+    "app/qml/Base/Gui/Components/ListViewParameter.qml",
+    "app/qml/Components/AssistantDownloadLink.qml",
+    "app/qml/Components/AssistantPanel.qml",
+    "app/qml/Components/SurveyBar.qml",
+    "app/qml/Components/WhatsNewDialog.qml",
+    "app/qml/Pages/Home/CitationDialog.qml",
+    "app/qml/Pages/Home/HomePage.qml"
+   ]
+  },
+  {
+   "token": "ed:extinction",
+   "code": "U+E265",
+   "faces": [
+    "ed-solid.ttf",
+    "ed-light.ttf",
+    "ed-tech.ttf"
+   ],
+   "missing_in": [],
+   "sites": [
+    "app/qml/Globals/ParameterNames.qml"
+   ]
+  },
+  {
+   "token": "ed:extra",
+   "code": "U+E216",
+   "faces": [
+    "ed-solid.ttf",
+    "ed-light.ttf",
+    "ed-tech.ttf"
+   ],
+   "missing_in": [],
+   "sites": [
+    "app/qml/Components/WorkflowPage.qml"
+   ]
+  },
+  {
+   "token": "ed:extracted-intensities",
+   "code": "U+E26C",
+   "faces": [
+    "ed-solid.ttf",
+    "ed-light.ttf",
+    "ed-tech.ttf"
+   ],
+   "missing_in": [],
+   "sites": [
+    "app/qml/Globals/ParameterNames.qml"
+   ]
+  },
+  {
+   "token": "ed:feedback",
+   "code": "U+E223",
+   "faces": [
+    "ed-solid.ttf",
+    "ed-light.ttf",
+    "ed-tech.ttf"
+   ],
+   "missing_in": [],
+   "sites": [
+    "app/qml/Components/AppPreferencesDialog.qml",
+    "app/qml/Pages/Home/HomePage.qml"
+   ]
+  },
+  {
+   "token": "ed:files-fitted",
+   "code": "U+E233",
+   "faces": [
+    "ed-solid.ttf",
+    "ed-light.ttf",
+    "ed-tech.ttf"
+   ],
+   "missing_in": [],
+   "sites": [
+    "app/qml/Components/StatusBar.qml"
+   ]
+  },
+  {
+   "token": "ed:files-whose-fit-converged",
+   "code": "U+E234",
+   "faces": [
+    "ed-solid.ttf",
+    "ed-light.ttf",
+    "ed-tech.ttf"
+   ],
+   "missing_in": [],
+   "sites": [
+    "app/qml/Components/AssistantMessage.qml",
+    "app/qml/Components/AssistantPanel.qml",
+    "app/qml/Components/CrashDialog.qml",
+    "app/qml/Components/SideBarWidthButton.qml",
+    "app/qml/Components/StatusBar.qml",
+    "app/qml/Components/TextTab.qml",
+    "app/qml/Components/TutorialControls.qml"
+   ]
+  },
+  {
+   "token": "ed:fit",
+   "code": "U+E23C",
+   "faces": [
+    "ed-solid.ttf",
+    "ed-light.ttf",
+    "ed-tech.ttf"
+   ],
+   "missing_in": [],
+   "sites": [
+    "app/qml/Components/StatusBarFitButton.qml"
+   ]
+  },
+  {
+   "token": "ed:fit-agreement-2",
+   "code": "U+E239",
+   "faces": [
+    "ed-solid.ttf",
+    "ed-light.ttf",
+    "ed-tech.ttf"
+   ],
+   "missing_in": [],
+   "sites": [
+    "app/qml/Components/StatusBar.qml"
+   ]
+  },
+  {
+   "token": "ed:fit-converged",
+   "code": "U+E23D",
+   "faces": [
+    "ed-solid.ttf",
+    "ed-light.ttf",
+    "ed-tech.ttf"
+   ],
+   "missing_in": [],
+   "sites": [
+    "app/qml/Components/KVectorPopup.qml",
+    "app/qml/Globals/ParameterNames.qml",
+    "app/src/app_info.cpp"
+   ]
+  },
+  {
+   "token": "ed:fit-failed-or-was-refused",
+   "code": "U+E241",
+   "faces": [
+    "ed-solid.ttf",
+    "ed-light.ttf",
+    "ed-tech.ttf"
+   ],
+   "missing_in": [],
+   "sites": [
+    "app/qml/Components/AppPreferencesDialog.qml",
+    "app/qml/Components/KVectorPopup.qml",
+    "app/qml/Components/WarningsDialog.qml",
+    "app/src/app_info.cpp"
+   ]
+  },
+  {
+   "token": "ed:fit-independent",
+   "code": "U+E2DF",
+   "faces": [
+    "ed-solid.ttf",
+    "ed-light.ttf",
+    "ed-tech.ttf"
+   ],
+   "missing_in": [],
+   "sites": [
+    "app/examples/tags.json"
+   ]
+  },
+  {
+   "token": "ed:fit-iterations",
+   "code": "U+E236",
+   "faces": [
+    "ed-solid.ttf",
+    "ed-light.ttf",
+    "ed-tech.ttf"
+   ],
+   "missing_in": [],
+   "sites": [
+    "app/qml/Components/StatusBar.qml"
+   ]
+  },
+  {
+   "token": "ed:fit-joint",
+   "code": "U+E2E0",
+   "faces": [
+    "ed-solid.ttf",
+    "ed-light.ttf",
+    "ed-tech.ttf"
+   ],
+   "missing_in": [],
+   "sites": [
+    "app/examples/tags.json"
+   ]
+  },
+  {
+   "token": "ed:fit-reached-a-limit-or-did-not-converge",
+   "code": "U+E23E",
+   "faces": [
+    "ed-solid.ttf",
+    "ed-light.ttf",
+    "ed-tech.ttf"
+   ],
+   "missing_in": [],
+   "sites": [
+    "app/src/app_info.cpp"
+   ]
+  },
+  {
+   "token": "ed:fit-sequential",
+   "code": "U+E2E1",
+   "faces": [
+    "ed-solid.ttf",
+    "ed-light.ttf",
+    "ed-tech.ttf"
+   ],
+   "missing_in": [],
+   "sites": [
+    "app/examples/tags.json"
+   ]
+  },
+  {
+   "token": "ed:fit-single",
+   "code": "U+E2E2",
+   "faces": [
+    "ed-solid.ttf",
+    "ed-light.ttf",
+    "ed-tech.ttf"
+   ],
+   "missing_in": [],
+   "sites": [
+    "app/examples/tags.json"
+   ]
+  },
+  {
+   "token": "ed:fit-skipped-or-superseded",
+   "code": "U+E240",
+   "faces": [
+    "ed-solid.ttf",
+    "ed-light.ttf",
+    "ed-tech.ttf"
+   ],
+   "missing_in": [],
+   "sites": [
+    "app/qml/Components/AppPreferencesDialog.qml",
+    "app/qml/Components/SingleCrystalTable.qml",
+    "app/qml/Components/WarningsDialog.qml",
+    "app/qml/Pages/Analysis/AliasesGroup.qml",
+    "app/qml/Pages/Analysis/ConstraintsGroup.qml",
+    "app/qml/Pages/Analysis/SequentialExtractGroup.qml",
+    "app/qml/Pages/Experiment/BackgroundGroup.qml",
+    "app/qml/Pages/Experiment/DatasetsGroup.qml",
+    "app/qml/Pages/Experiment/ExcludedRegionsGroup.qml",
+    "app/qml/Pages/Experiment/ExperimentsGroup.qml",
+    "app/qml/Pages/Experiment/KSearchGroup.qml",
+    "app/qml/Pages/Experiment/LinkedStructureGroup.qml",
+    "app/qml/Pages/Experiment/PreferredOrientationGroup.qml",
+    "app/qml/Pages/Project/RecentProjectsGroup.qml",
+    "app/qml/Pages/Structure/AtomSitesGroup.qml",
+    "app/qml/Pages/Structure/MagneticPopup.qml",
+    "app/qml/Pages/Structure/PropagationVectorsGroup.qml",
+    "app/qml/Pages/Structure/ScatteringLengthsGroup.qml",
+    "app/qml/Pages/Structure/StructuresGroup.qml",
+    "app/src/app_info.cpp"
+   ]
+  },
+  {
+   "token": "ed:fit-start-values",
+   "code": "U+E275",
+   "faces": [
+    "ed-solid.ttf",
+    "ed-light.ttf",
+    "ed-tech.ttf"
+   ],
+   "missing_in": [],
+   "sites": [
+    "app/qml/Globals/ParameterNames.qml",
+    "app/qml/Pages/Experiment/KSearchGroup.qml"
+   ]
+  },
+  {
+   "token": "ed:fit-stopped",
+   "code": "U+E23F",
+   "faces": [
+    "ed-solid.ttf",
+    "ed-light.ttf",
+    "ed-tech.ttf"
+   ],
+   "missing_in": [],
+   "sites": [
+    "app/src/app_info.cpp"
+   ]
+  },
+  {
+   "token": "ed:fit-time",
+   "code": "U+E237",
+   "faces": [
+    "ed-solid.ttf",
+    "ed-light.ttf",
+    "ed-tech.ttf"
+   ],
+   "missing_in": [],
+   "sites": [
+    "app/qml/Components/StatusBar.qml"
+   ]
+  },
+  {
+   "token": "ed:fitted-reflections",
+   "code": "U+E26E",
+   "faces": [
+    "ed-solid.ttf",
+    "ed-light.ttf",
+    "ed-tech.ttf"
+   ],
+   "missing_in": [],
+   "sites": [
+    "app/qml/Globals/ParameterNames.qml"
+   ]
+  },
+  {
+   "token": "ed:fitting-mode",
+   "code": "U+E26F",
+   "faces": [
+    "ed-solid.ttf",
+    "ed-light.ttf",
+    "ed-tech.ttf"
+   ],
+   "missing_in": [],
+   "sites": [
+    "app/qml/Globals/ParameterNames.qml"
+   ]
+  },
+  {
+   "token": "ed:follow-active-dataset-off",
+   "code": "U+E23A",
+   "faces": [
+    "ed-solid.ttf",
+    "ed-light.ttf",
+    "ed-tech.ttf"
+   ],
+   "missing_in": [],
+   "sites": [
+    "app/qml/Components/StatusBar.qml"
+   ]
+  },
+  {
+   "token": "ed:follow-active-dataset-on",
+   "code": "U+E23B",
+   "faces": [
+    "ed-solid.ttf",
+    "ed-light.ttf",
+    "ed-tech.ttf"
+   ],
+   "missing_in": [],
+   "sites": [
+    "app/qml/Components/StatusBar.qml"
+   ]
+  },
+  {
+   "token": "ed:full-range",
+   "code": "U+E290",
+   "faces": [
+    "ed-solid.ttf",
+    "ed-light.ttf",
+    "ed-tech.ttf"
+   ],
+   "missing_in": [],
+   "sites": [
+    "app/qml/Components/ChartToolbar.qml",
+    "app/qml/Components/EvolutionChart.qml",
+    "app/qml/Components/ScanViewChart.qml"
+   ]
+  },
+  {
+   "token": "ed:general",
+   "code": "U+E220",
+   "faces": [
+    "ed-solid.ttf",
+    "ed-light.ttf",
+    "ed-tech.ttf"
+   ],
+   "missing_in": [],
+   "sites": [
+    "app/qml/Components/AppPreferencesDialog.qml"
+   ]
+  },
+  {
+   "token": "ed:graphics",
+   "code": "U+E226",
+   "faces": [
+    "ed-solid.ttf",
+    "ed-light.ttf",
+    "ed-tech.ttf"
+   ],
+   "missing_in": [],
+   "sites": [
+    "app/qml/Components/AppPreferencesDialog.qml"
+   ]
+  },
+  {
+   "token": "ed:home",
+   "code": "U+E209",
+   "faces": [
+    "ed-solid.ttf",
+    "ed-light.ttf",
+    "ed-tech.ttf"
+   ],
+   "missing_in": [],
+   "sites": [
+    "app/qml/Components/ChartToolbar.qml",
+    "app/qml/Components/ScanViewChart.qml",
+    "app/qml/Components/StructureToolbar.qml",
+    "app/qml/Main.qml"
+   ]
+  },
+  {
+   "token": "ed:horizontal-resize",
+   "code": "U+E21A",
+   "faces": [
+    "ed-solid.ttf",
+    "ed-light.ttf",
+    "ed-tech.ttf"
+   ],
+   "missing_in": [],
+   "sites": [
+    "app/qml/Components/SideBarWidthButton.qml",
+    "app/qml/Globals/ParameterNames.qml",
+    "app/src/app_info.cpp"
+   ]
+  },
+  {
+   "token": "ed:hover-details-hidden",
+   "code": "U+E28E",
+   "faces": [
+    "ed-solid.ttf",
+    "ed-light.ttf",
+    "ed-tech.ttf"
+   ],
+   "missing_in": [],
+   "sites": [
+    "app/qml/Components/ChartToolbar.qml",
+    "app/qml/Components/ScanViewChart.qml"
+   ]
+  },
+  {
+   "token": "ed:hover-details-shown",
+   "code": "U+E28D",
+   "faces": [
+    "ed-solid.ttf",
+    "ed-light.ttf",
+    "ed-tech.ttf"
+   ],
+   "missing_in": [],
+   "sites": [
+    "app/qml/Components/ChartToolbar.qml",
+    "app/qml/Components/ScanViewChart.qml"
+   ]
+  },
+  {
+   "token": "ed:how-to-cite",
+   "code": "U+E249",
+   "faces": [
+    "ed-solid.ttf",
+    "ed-light.ttf",
+    "ed-tech.ttf"
+   ],
+   "missing_in": [],
+   "sites": [
+    "app/qml/Pages/Home/HomePage.qml"
+   ]
+  },
+  {
+   "token": "ed:included-range",
+   "code": "U+E2D2",
+   "faces": [
+    "ed-solid.ttf",
+    "ed-light.ttf",
+    "ed-tech.ttf"
+   ],
+   "missing_in": [],
+   "sites": [
+    "app/qml/Components/ChartToolbar.qml",
+    "app/qml/Components/ScanViewChart.qml"
+   ]
+  },
+  {
+   "token": "ed:info",
+   "code": "U+E217",
+   "faces": [
+    "ed-solid.ttf",
+    "ed-light.ttf",
+    "ed-tech.ttf"
+   ],
+   "missing_in": [],
+   "sites": [
+    "app/qml/Components/AppPreferencesDialog.qml",
+    "app/qml/Components/InfoDialog.qml",
+    "app/qml/Components/WarningsDialog.qml",
+    "app/qml/Components/WorkflowPage.qml",
+    "app/qml/Pages/Home/HomePage.qml"
+   ]
+  },
+  {
+   "token": "ed:instrument",
+   "code": "U+E261",
+   "faces": [
+    "ed-solid.ttf",
+    "ed-light.ttf",
+    "ed-tech.ttf"
+   ],
+   "missing_in": [],
+   "sites": [
+    "app/qml/Globals/ParameterNames.qml"
+   ]
+  },
+  {
+   "token": "ed:intensity-ratio-2-1",
+   "code": "U+E2B3",
+   "faces": [
+    "ed-solid.ttf",
+    "ed-light.ttf",
+    "ed-tech.ttf"
+   ],
+   "missing_in": [],
+   "sites": [
+    "app/src/app_info.cpp"
+   ]
+  },
+  {
+   "token": "ed:interface",
+   "code": "U+E21C",
+   "faces": [
+    "ed-solid.ttf",
+    "ed-light.ttf",
+    "ed-tech.ttf"
+   ],
+   "missing_in": [],
+   "sites": [
+    "app/qml/Components/AppPreferencesDialog.qml"
+   ]
+  },
+  {
+   "token": "ed:joint-fit-weights",
+   "code": "U+E272",
+   "faces": [
+    "ed-solid.ttf",
+    "ed-light.ttf",
+    "ed-tech.ttf"
+   ],
+   "missing_in": [],
+   "sites": [
+    "app/qml/Globals/ParameterNames.qml"
+   ]
+  },
+  {
+   "token": "ed:k-vector-search",
+   "code": "U+E26D",
+   "faces": [
+    "ed-solid.ttf",
+    "ed-light.ttf",
+    "ed-tech.ttf"
+   ],
+   "missing_in": [],
+   "sites": [
+    "app/qml/Pages/Experiment/KSearchGroup.qml"
+   ]
+  },
+  {
+   "token": "ed:lattice-strain",
+   "code": "U+E2BD",
+   "faces": [
+    "ed-solid.ttf",
+    "ed-light.ttf",
+    "ed-tech.ttf"
+   ],
+   "missing_in": [],
+   "sites": [
+    "app/src/app_info.cpp"
+   ]
+  },
+  {
+   "token": "ed:legend-hidden",
+   "code": "U+E28C",
+   "faces": [
+    "ed-solid.ttf",
+    "ed-light.ttf",
+    "ed-tech.ttf"
+   ],
+   "missing_in": [],
+   "sites": [
+    "app/qml/Components/ChartToolbar.qml",
+    "app/qml/Components/ScanViewChart.qml"
+   ]
+  },
+  {
+   "token": "ed:legend-shown",
+   "code": "U+E28B",
+   "faces": [
+    "ed-solid.ttf",
+    "ed-light.ttf",
+    "ed-tech.ttf"
+   ],
+   "missing_in": [],
+   "sites": [
+    "app/qml/Components/ChartToolbar.qml",
+    "app/qml/Components/ScanViewChart.qml"
+   ]
+  },
+  {
+   "token": "ed:link-or-open-a-url",
+   "code": "U+E284",
+   "faces": [
+    "ed-solid.ttf",
+    "ed-light.ttf",
+    "ed-tech.ttf"
+   ],
+   "missing_in": [],
+   "sites": [
+    "app/qml/Globals/ParameterNames.qml",
+    "app/qml/Main.qml",
+    "app/qml/Pages/Project/GetStartedGroup.qml"
+   ]
+  },
+  {
+   "token": "ed:magnetic",
+   "code": "U+E2E3",
+   "faces": [
+    "ed-solid.ttf",
+    "ed-light.ttf",
+    "ed-tech.ttf"
+   ],
+   "missing_in": [],
+   "sites": [
+    "app/examples/tags.json"
+   ]
+  },
+  {
+   "token": "ed:magnetic-centring-vectors",
+   "code": "U+E25A",
+   "faces": [
+    "ed-solid.ttf",
+    "ed-light.ttf",
+    "ed-tech.ttf"
+   ],
+   "missing_in": [],
+   "sites": [
+    "app/qml/Globals/ParameterNames.qml"
+   ]
+  },
+  {
+   "token": "ed:magnetic-form-factors",
+   "code": "U+E257",
+   "faces": [
+    "ed-solid.ttf",
+    "ed-light.ttf",
+    "ed-tech.ttf"
+   ],
+   "missing_in": [],
+   "sites": [
+    "app/qml/Components/KVectorPopup.qml",
+    "app/qml/Globals/ParameterNames.qml",
+    "app/qml/Pages/Structure/MagneticAnalysisGroup.qml",
+    "core/src/presentation.cpp"
+   ]
+  },
+  {
+   "token": "ed:magnetic-graph",
+   "code": "U+E286",
+   "faces": [
+    "ed-solid.ttf",
+    "ed-light.ttf",
+    "ed-tech.ttf"
+   ],
+   "missing_in": [],
+   "sites": [
+    "app/qml/Pages/Structure/MagneticPopup.qml"
+   ]
+  },
+  {
+   "token": "ed:magnetic-group-symbols",
+   "code": "U+E258",
+   "faces": [
+    "ed-solid.ttf",
+    "ed-light.ttf",
+    "ed-tech.ttf"
+   ],
+   "missing_in": [],
+   "sites": [
+    "app/src/category_list_model.cpp"
+   ]
+  },
+  {
+   "token": "ed:magnetic-list",
+   "code": "U+E287",
+   "faces": [
+    "ed-solid.ttf",
+    "ed-light.ttf",
+    "ed-tech.ttf"
+   ],
+   "missing_in": [],
+   "sites": [
+    "app/qml/Components/WhatsNewDialog.qml",
+    "app/qml/Pages/Structure/MagneticPopup.qml"
+   ]
+  },
+  {
+   "token": "ed:magnetic-moments",
+   "code": "U+E256",
+   "faces": [
+    "ed-solid.ttf",
+    "ed-light.ttf",
+    "ed-tech.ttf"
+   ],
+   "missing_in": [],
+   "sites": [
+    "app/qml/Components/StructureToolbar.qml",
+    "app/qml/Globals/ParameterNames.qml"
+   ]
+  },
+  {
+   "token": "ed:magnetic-moments-hidden",
+   "code": "U+E29A",
+   "faces": [
+    "ed-solid.ttf",
+    "ed-light.ttf",
+    "ed-tech.ttf"
+   ],
+   "missing_in": [],
+   "sites": [
+    "app/qml/Components/StructureToolbar.qml"
+   ]
+  },
+  {
+   "token": "ed:main",
+   "code": "U+E215",
+   "faces": [
+    "ed-solid.ttf",
+    "ed-light.ttf",
+    "ed-tech.ttf"
+   ],
+   "missing_in": [],
+   "sites": [
+    "app/qml/Components/WorkflowPage.qml"
+   ]
+  },
+  {
+   "token": "ed:manage-an-archive",
+   "code": "U+E283",
+   "faces": [
+    "ed-solid.ttf",
+    "ed-light.ttf",
+    "ed-tech.ttf"
+   ],
+   "missing_in": [],
+   "sites": [
+    "app/qml/Components/AssistantPanel.qml",
+    "app/qml/Pages/Project/GetStartedGroup.qml"
+   ]
+  },
+  {
+   "token": "ed:map",
+   "code": "U+E213",
+   "faces": [
+    "ed-solid.ttf",
+    "ed-light.ttf",
+    "ed-tech.ttf"
+   ],
+   "missing_in": [],
+   "sites": [
+    "app/qml/Components/MainView.qml",
+    "app/qml/Components/ScanViewChart.qml"
+   ]
+  },
+  {
+   "token": "ed:map-unsmoothed",
+   "code": "U+E2A4",
+   "faces": [
+    "ed-solid.ttf",
+    "ed-light.ttf",
+    "ed-tech.ttf"
+   ],
+   "missing_in": [],
+   "sites": [
+    "app/qml/Components/ScanViewChart.qml"
+   ]
+  },
+  {
+   "token": "ed:mark-peaks-off",
+   "code": "U+E27F",
+   "faces": [
+    "ed-solid.ttf",
+    "ed-light.ttf",
+    "ed-tech.ttf"
+   ],
+   "missing_in": [],
+   "sites": [
+    "app/qml/Pages/Experiment/KSearchGroup.qml"
+   ]
+  },
+  {
+   "token": "ed:meas-vs-calc",
+   "code": "U+E210",
+   "faces": [
+    "ed-solid.ttf",
+    "ed-light.ttf",
+    "ed-tech.ttf"
+   ],
+   "missing_in": [],
+   "sites": [
+    "app/qml/Components/MainView.qml"
+   ]
+  },
+  {
+   "token": "ed:measured-data",
+   "code": "U+E260",
+   "faces": [
+    "ed-solid.ttf",
+    "ed-light.ttf",
+    "ed-tech.ttf"
+   ],
+   "missing_in": [],
+   "sites": [
+    "app/qml/Globals/ParameterNames.qml",
+    "app/qml/Pages/Analysis/JointFitGroup.qml",
+    "app/qml/Pages/Experiment/BanksGroup.qml",
+    "app/qml/Pages/Experiment/DatasetsGroup.qml",
+    "app/src/app_info.cpp"
+   ]
+  },
+  {
+   "token": "ed:messages",
+   "code": "U+E22C",
+   "faces": [
+    "ed-solid.ttf",
+    "ed-light.ttf",
+    "ed-tech.ttf"
+   ],
+   "missing_in": [],
+   "sites": [
+    "app/qml/Components/StatusBar.qml",
+    "app/qml/Components/WarningsDialog.qml",
+    "app/qml/Main.qml",
+    "app/qml/Pages/Analysis/ParametersGroup.qml",
+    "app/qml/Pages/Project/RecentProjectsGroup.qml"
+   ]
+  },
+  {
+   "token": "ed:minimizer",
+   "code": "U+E22D",
+   "faces": [
+    "ed-solid.ttf",
+    "ed-light.ttf",
+    "ed-tech.ttf"
+   ],
+   "missing_in": [],
+   "sites": [
+    "app/examples/tags.json",
+    "app/qml/Components/FitProgressBar.qml",
+    "app/qml/Components/StatusBar.qml",
+    "app/qml/Globals/ParameterNames.qml"
+   ]
+  },
+  {
+   "token": "ed:mixed-peak",
+   "code": "U+E2B7",
+   "faces": [
+    "ed-solid.ttf",
+    "ed-light.ttf",
+    "ed-tech.ttf"
+   ],
+   "missing_in": [],
+   "sites": [
+    "app/src/app_info.cpp"
+   ]
+  },
+  {
+   "token": "ed:moments-in-the-cell",
+   "code": "U+E25E",
+   "faces": [
+    "ed-solid.ttf",
+    "ed-light.ttf",
+    "ed-tech.ttf"
+   ],
+   "missing_in": [],
+   "sites": [
+    "app/qml/Globals/ParameterNames.qml"
+   ]
+  },
+  {
+   "token": "ed:more-actions",
+   "code": "U+E27D",
+   "faces": [
+    "ed-solid.ttf",
+    "ed-light.ttf",
+    "ed-tech.ttf"
+   ],
+   "missing_in": [],
+   "sites": [
+    "app/qml/Components/ToolbarLines.qml"
+   ]
+  },
+  {
+   "token": "ed:mosaic-spread",
+   "code": "U+E2C1",
+   "faces": [
+    "ed-solid.ttf",
+    "ed-light.ttf",
+    "ed-tech.ttf"
+   ],
+   "missing_in": [],
+   "sites": [
+    "app/qml/Globals/ParameterNames.qml"
+   ]
+  },
+  {
+   "token": "ed:new-projects",
+   "code": "U+E224",
+   "faces": [
+    "ed-solid.ttf",
+    "ed-light.ttf",
+    "ed-tech.ttf"
+   ],
+   "missing_in": [],
+   "sites": [
+    "app/qml/Components/AppPreferencesDialog.qml"
+   ]
+  },
+  {
+   "token": "ed:next-experiment",
+   "code": "U+E28A",
+   "faces": [
+    "ed-solid.ttf",
+    "ed-light.ttf",
+    "ed-tech.ttf"
+   ],
+   "missing_in": [],
+   "sites": [
+    "app/qml/Components/BlockSelector.qml"
+   ]
+  },
+  {
+   "token": "ed:next-message",
+   "code": "U+E2D9",
+   "faces": [
+    "ed-solid.ttf",
+    "ed-light.ttf",
+    "ed-tech.ttf"
+   ],
+   "missing_in": [],
+   "sites": [
+    "app/qml/Components/AssistantComposer.qml"
+   ]
+  },
+  {
+   "token": "ed:observed-reflections",
+   "code": "U+E26B",
+   "faces": [
+    "ed-solid.ttf",
+    "ed-light.ttf",
+    "ed-tech.ttf"
+   ],
+   "missing_in": [],
+   "sites": [
+    "app/qml/Components/CorrelationChart.qml",
+    "app/qml/Globals/ParameterNames.qml",
+    "app/qml/Pages/Analysis/ShownParametersGroup.qml"
+   ]
+  },
+  {
+   "token": "ed:occupancy",
+   "code": "U+E2B0",
+   "faces": [
+    "ed-solid.ttf",
+    "ed-light.ttf",
+    "ed-tech.ttf"
+   ],
+   "missing_in": [],
+   "sites": [
+    "app/src/app_info.cpp"
+   ]
+  },
+  {
+   "token": "ed:online-sources",
+   "code": "U+E225",
+   "faces": [
+    "ed-solid.ttf",
+    "ed-light.ttf",
+    "ed-tech.ttf"
+   ],
+   "missing_in": [],
+   "sites": [
+    "app/qml/Components/AppPreferencesDialog.qml",
+    "app/qml/Components/LoadFileMenu.qml",
+    "app/qml/Pages/Experiment/ExperimentsGroup.qml",
+    "app/qml/Pages/Structure/StructuresGroup.qml"
+   ]
+  },
+  {
+   "token": "ed:open-folder",
+   "code": "U+E27C",
+   "faces": [
+    "ed-solid.ttf",
+    "ed-light.ttf",
+    "ed-tech.ttf"
+   ],
+   "missing_in": [],
+   "sites": [
+    "app/qml/Base/Gui/Components/ProjectDescriptionDialog.qml",
+    "app/qml/Components/AppPreferencesDialog.qml",
+    "app/qml/Components/LoadFileMenu.qml",
+    "app/qml/Pages/Analysis/SequentialFitGroup.qml",
+    "app/qml/Pages/Project/GetStartedGroup.qml"
+   ]
+  },
+  {
+   "token": "ed:open-licence-information",
+   "code": "U+E281",
+   "faces": [
+    "ed-solid.ttf",
+    "ed-light.ttf",
+    "ed-tech.ttf"
+   ],
+   "missing_in": [],
+   "sites": [
+    "app/qml/Pages/Home/AboutDialog.qml"
+   ]
+  },
+  {
+   "token": "ed:origin",
+   "code": "U+E2C4",
+   "faces": [
+    "ed-solid.ttf",
+    "ed-light.ttf",
+    "ed-tech.ttf"
+   ],
+   "missing_in": [],
+   "sites": [
+    "app/qml/Globals/ParameterNames.qml"
+   ]
+  },
+  {
+   "token": "ed:outdated-fit-result",
+   "code": "U+E232",
+   "faces": [
+    "ed-solid.ttf",
+    "ed-light.ttf",
+    "ed-tech.ttf"
+   ],
+   "missing_in": [],
+   "sites": [
+    "app/qml/Components/AssistantPanel.qml",
+    "app/qml/Components/FitResultsDialog.qml",
+    "app/qml/Components/StatusBar.qml"
+   ]
+  },
+  {
+   "token": "ed:pan-chart",
+   "code": "U+E294",
+   "faces": [
+    "ed-solid.ttf",
+    "ed-light.ttf",
+    "ed-tech.ttf"
+   ],
+   "missing_in": [],
+   "sites": [
+    "app/qml/Components/ChartToolbar.qml"
+   ]
+  },
+  {
+   "token": "ed:parameters-in-this-fit",
+   "code": "U+E22E",
+   "faces": [
+    "ed-solid.ttf",
+    "ed-light.ttf",
+    "ed-tech.ttf"
+   ],
+   "missing_in": [],
+   "sites": [
+    "app/qml/Components/CorrelationChart.qml",
+    "app/qml/Components/StatusBar.qml",
+    "app/qml/Globals/ParameterNames.qml",
+    "app/qml/Pages/Report/ContentsGroup.qml"
+   ]
+  },
+  {
+   "token": "ed:pattern",
+   "code": "U+E20F",
+   "faces": [
+    "ed-solid.ttf",
+    "ed-light.ttf",
+    "ed-tech.ttf"
+   ],
+   "missing_in": [],
+   "sites": [
+    "app/examples/tags.json",
+    "app/qml/Components/MainView.qml",
+    "app/qml/Globals/ParameterNames.qml",
+    "app/qml/Pages/Analysis/PatternUpdatesGroup.qml"
+   ]
+  },
+  {
+   "token": "ed:peak-cutoff",
+   "code": "U+E2BE",
+   "faces": [
+    "ed-solid.ttf",
+    "ed-light.ttf",
+    "ed-tech.ttf"
+   ],
+   "missing_in": [],
+   "sites": [
+    "app/src/app_info.cpp"
+   ]
+  },
+  {
+   "token": "ed:peak-decay",
+   "code": "U+E2BB",
+   "faces": [
+    "ed-solid.ttf",
+    "ed-light.ttf",
+    "ed-tech.ttf"
+   ],
+   "missing_in": [],
+   "sites": [
+    "app/src/app_info.cpp"
+   ]
+  },
+  {
+   "token": "ed:peak-profile",
+   "code": "U+E262",
+   "faces": [
+    "ed-solid.ttf",
+    "ed-light.ttf",
+    "ed-tech.ttf"
+   ],
+   "missing_in": [],
+   "sites": [
+    "app/qml/Globals/ParameterNames.qml"
+   ]
+  },
+  {
+   "token": "ed:peak-rise",
+   "code": "U+E2BA",
+   "faces": [
+    "ed-solid.ttf",
+    "ed-light.ttf",
+    "ed-tech.ttf"
+   ],
+   "missing_in": [],
+   "sites": [
+    "app/src/app_info.cpp"
+   ]
+  },
+  {
+   "token": "ed:peak-width",
+   "code": "U+E2DC",
+   "faces": [
+    "ed-solid.ttf",
+    "ed-light.ttf",
+    "ed-tech.ttf"
+   ],
+   "missing_in": [],
+   "sites": [
+    "app/src/app_info.cpp"
+   ]
+  },
+  {
+   "token": "ed:performance",
+   "code": "U+E21D",
+   "faces": [
+    "ed-solid.ttf",
+    "ed-light.ttf",
+    "ed-tech.ttf"
+   ],
+   "missing_in": [],
+   "sites": [
+    "app/qml/Components/AppPreferencesDialog.qml",
+    "app/qml/Components/AssistantPanel.qml",
+    "app/qml/Components/PerformanceGroup.qml"
+   ]
+  },
+  {
+   "token": "ed:perspective-projection",
+   "code": "U+E29E",
+   "faces": [
+    "ed-solid.ttf",
+    "ed-light.ttf",
+    "ed-tech.ttf"
+   ],
+   "missing_in": [],
+   "sites": [
+    "app/qml/Components/StructureToolbar.qml"
+   ]
+  },
+  {
+   "token": "ed:pin-pinned",
+   "code": "U+E24C",
+   "faces": [
+    "ed-solid.ttf",
+    "ed-light.ttf",
+    "ed-tech.ttf"
+   ],
+   "missing_in": [],
+   "sites": [
+    "app/qml/Components/SideBarGroup.qml"
+   ]
+  },
+  {
+   "token": "ed:pin-unpinned",
+   "code": "U+E24B",
+   "faces": [
+    "ed-solid.ttf",
+    "ed-light.ttf",
+    "ed-tech.ttf"
+   ],
+   "missing_in": [],
+   "sites": [
+    "app/qml/Components/SideBarGroup.qml"
+   ]
+  },
+  {
+   "token": "ed:polarization-coefficient",
+   "code": "U+E2B2",
+   "faces": [
+    "ed-solid.ttf",
+    "ed-light.ttf",
+    "ed-tech.ttf"
+   ],
+   "missing_in": [],
+   "sites": [
+    "app/src/app_info.cpp"
+   ]
+  },
+  {
+   "token": "ed:polyhedra",
+   "code": "U+E25D",
+   "faces": [
+    "ed-solid.ttf",
+    "ed-light.ttf",
+    "ed-tech.ttf"
+   ],
+   "missing_in": [],
+   "sites": [
+    "app/qml/Components/StructureToolbar.qml",
+    "app/qml/Pages/Structure/PolyhedraGroup.qml"
+   ]
+  },
+  {
+   "token": "ed:polyhedra-hidden",
+   "code": "U+E298",
+   "faces": [
+    "ed-solid.ttf",
+    "ed-light.ttf",
+    "ed-tech.ttf"
+   ],
+   "missing_in": [],
+   "sites": [
+    "app/qml/Components/StructureToolbar.qml"
+   ]
+  },
+  {
+   "token": "ed:position",
+   "code": "U+E2C3",
+   "faces": [
+    "ed-solid.ttf",
+    "ed-light.ttf",
+    "ed-tech.ttf"
+   ],
+   "missing_in": [],
+   "sites": [
+    "app/qml/Globals/ParameterNames.qml"
+   ]
+  },
+  {
+   "token": "ed:preferences",
+   "code": "U+E208",
+   "faces": [
+    "ed-solid.ttf",
+    "ed-light.ttf",
+    "ed-tech.ttf"
+   ],
+   "missing_in": [],
+   "sites": [
+    "app/qml/Components/MissingComponentDialog.qml",
+    "app/qml/Components/PerformanceGroup.qml",
+    "app/qml/Components/WorkflowPage.qml",
+    "app/qml/Main.qml"
+   ]
+  },
+  {
+   "token": "ed:preferred-orientations",
+   "code": "U+E266",
+   "faces": [
+    "ed-solid.ttf",
+    "ed-light.ttf",
+    "ed-tech.ttf"
+   ],
+   "missing_in": [],
+   "sites": [
+    "app/qml/Globals/ParameterNames.qml"
+   ]
+  },
+  {
+   "token": "ed:previous-experiment",
+   "code": "U+E289",
+   "faces": [
+    "ed-solid.ttf",
+    "ed-light.ttf",
+    "ed-tech.ttf"
+   ],
+   "missing_in": [],
+   "sites": [
+    "app/qml/Components/BlockSelector.qml"
+   ]
+  },
+  {
+   "token": "ed:previous-message",
+   "code": "U+E2D8",
+   "faces": [
+    "ed-solid.ttf",
+    "ed-light.ttf",
+    "ed-tech.ttf"
+   ],
+   "missing_in": [],
+   "sites": [
+    "app/qml/Components/AssistantComposer.qml"
+   ]
+  },
+  {
+   "token": "ed:project",
+   "code": "U+E20A",
+   "faces": [
+    "ed-solid.ttf",
+    "ed-light.ttf",
+    "ed-tech.ttf"
+   ],
+   "missing_in": [],
+   "sites": [
+    "app/qml/Components/AppPreferencesDialog.qml",
+    "app/qml/Components/StatusBar.qml",
+    "app/qml/Globals/ParameterNames.qml",
+    "app/qml/Main.qml",
+    "app/qml/Pages/Project/GetStartedGroup.qml",
+    "app/qml/Pages/Project/ProjectPage.qml",
+    "app/src/app_info.cpp"
+   ]
+  },
+  {
+   "token": "ed:propagation-vectors",
+   "code": "U+E259",
+   "faces": [
+    "ed-solid.ttf",
+    "ed-light.ttf",
+    "ed-tech.ttf"
+   ],
+   "missing_in": [],
+   "sites": [
+    "app/qml/Globals/ParameterNames.qml"
+   ]
+  },
+  {
+   "token": "ed:question",
+   "code": "U+E2D0",
+   "faces": [
+    "ed-solid.ttf",
+    "ed-light.ttf",
+    "ed-tech.ttf"
+   ],
+   "missing_in": [],
+   "sites": [
+    "app/qml/Base/Gui/Elements/DialogButtonBox.qml",
+    "app/qml/Components/LikesBar.qml"
+   ]
+  },
+  {
+   "token": "ed:random-orientations",
+   "code": "U+E2C8",
+   "faces": [
+    "ed-solid.ttf",
+    "ed-light.ttf",
+    "ed-tech.ttf"
+   ],
+   "missing_in": [],
+   "sites": [
+    "app/qml/Globals/ParameterNames.qml"
+   ]
+  },
+  {
+   "token": "ed:recent-projects",
+   "code": "U+E24E",
+   "faces": [
+    "ed-solid.ttf",
+    "ed-light.ttf",
+    "ed-tech.ttf"
+   ],
+   "missing_in": [],
+   "sites": [
+    "app/qml/Pages/Project/RecentProjectsGroup.qml"
+   ]
+  },
+  {
+   "token": "ed:redo",
+   "code": "U+E202",
+   "faces": [
+    "ed-solid.ttf",
+    "ed-light.ttf",
+    "ed-tech.ttf"
+   ],
+   "missing_in": [],
+   "sites": [
+    "app/qml/Components/AssistantPanel.qml",
+    "app/qml/Main.qml"
+   ]
+  },
+  {
+   "token": "ed:report",
+   "code": "U+E20E",
+   "faces": [
+    "ed-solid.ttf",
+    "ed-light.ttf",
+    "ed-tech.ttf"
+   ],
+   "missing_in": [],
+   "sites": [
+    "app/qml/Globals/ParameterNames.qml",
+    "app/qml/Main.qml",
+    "app/qml/Pages/Report/ReportPage.qml"
+   ]
+  },
+  {
+   "token": "ed:retry",
+   "code": "U+E2A7",
+   "faces": [
+    "ed-solid.ttf",
+    "ed-light.ttf",
+    "ed-tech.ttf"
+   ],
+   "missing_in": [],
+   "sites": [
+    "app/qml/Components/OnlineLoadDialog.qml"
+   ]
+  },
+  {
+   "token": "ed:save",
+   "code": "U+E200",
+   "faces": [
+    "ed-solid.ttf",
+    "ed-light.ttf",
+    "ed-tech.ttf"
+   ],
+   "missing_in": [],
+   "sites": [
+    "app/qml/Main.qml",
+    "app/qml/Pages/Experiment/ExperimentsGroup.qml"
+   ]
+  },
+  {
+   "token": "ed:save-an-image",
+   "code": "U+E2A6",
+   "faces": [
+    "ed-solid.ttf",
+    "ed-light.ttf",
+    "ed-tech.ttf"
+   ],
+   "missing_in": [],
+   "sites": [
+    "app/qml/Components/SaveImageButton.qml"
+   ]
+  },
+  {
+   "token": "ed:save-project-as",
+   "code": "U+E285",
+   "faces": [
+    "ed-solid.ttf",
+    "ed-light.ttf",
+    "ed-tech.ttf"
+   ],
+   "missing_in": [],
+   "sites": [
+    "app/qml/Pages/Project/GetStartedGroup.qml"
+   ]
+  },
+  {
+   "token": "ed:scattering-lengths",
+   "code": "U+E255",
+   "faces": [
+    "ed-solid.ttf",
+    "ed-light.ttf",
+    "ed-tech.ttf"
+   ],
+   "missing_in": [],
+   "sites": [
+    "app/qml/Globals/ParameterNames.qml",
+    "app/src/app_info.cpp"
+   ]
+  },
+  {
+   "token": "ed:scattering-source",
+   "code": "U+E267",
+   "faces": [
+    "ed-solid.ttf",
+    "ed-light.ttf",
+    "ed-tech.ttf"
+   ],
+   "missing_in": [],
+   "sites": [
+    "app/qml/Globals/ParameterNames.qml"
+   ]
+  },
+  {
+   "token": "ed:search",
+   "code": "U+E280",
+   "faces": [
+    "ed-solid.ttf",
+    "ed-light.ttf",
+    "ed-tech.ttf"
+   ],
+   "missing_in": [],
+   "sites": [
+    "app/qml/Components/OnlineLoadDialog.qml",
+    "app/qml/Pages/Experiment/KSearchGroup.qml"
+   ]
+  },
+  {
+   "token": "ed:select-all",
+   "code": "U+E288",
+   "faces": [
+    "ed-solid.ttf",
+    "ed-light.ttf",
+    "ed-tech.ttf"
+   ],
+   "missing_in": [],
+   "sites": [
+    "app/qml/Pages/Structure/MagneticPopup.qml"
+   ]
+  },
+  {
+   "token": "ed:send",
+   "code": "U+E2A8",
+   "faces": [
+    "ed-solid.ttf",
+    "ed-light.ttf",
+    "ed-tech.ttf"
+   ],
+   "missing_in": [],
+   "sites": [
+    "app/qml/Components/CrashDialog.qml",
+    "app/qml/Components/ErrorDialog.qml",
+    "app/qml/Components/FeedbackDialog.qml"
+   ]
+  },
+  {
+   "token": "ed:sequential-fit",
+   "code": "U+E273",
+   "faces": [
+    "ed-solid.ttf",
+    "ed-light.ttf",
+    "ed-tech.ttf"
+   ],
+   "missing_in": [],
+   "sites": [
+    "app/qml/Globals/ParameterNames.qml"
+   ]
+  },
+  {
+   "token": "ed:settings-file",
+   "code": "U+E22B",
+   "faces": [
+    "ed-solid.ttf",
+    "ed-light.ttf",
+    "ed-tech.ttf"
+   ],
+   "missing_in": [],
+   "sites": [
+    "app/qml/Components/AppPreferencesDialog.qml",
+    "app/qml/Pages/Experiment/ExperimentsGroup.qml",
+    "app/qml/Pages/Structure/StructuresGroup.qml"
+   ]
+  },
+  {
+   "token": "ed:sidebar-right",
+   "code": "U+E205",
+   "faces": [
+    "ed-solid.ttf",
+    "ed-light.ttf",
+    "ed-tech.ttf"
+   ],
+   "missing_in": [],
+   "sites": [
+    "app/qml/Components/AppPreferencesDialog.qml",
+    "app/qml/Main.qml"
+   ]
+  },
+  {
+   "token": "ed:sign-in",
+   "code": "U+E2D6",
+   "faces": [
+    "ed-solid.ttf",
+    "ed-light.ttf",
+    "ed-tech.ttf"
+   ],
+   "missing_in": [],
+   "sites": [
+    "app/qml/Components/AssistantPanel.qml"
+   ]
+  },
+  {
+   "token": "ed:sign-out",
+   "code": "U+E2D7",
+   "faces": [
+    "ed-solid.ttf",
+    "ed-light.ttf",
+    "ed-tech.ttf"
+   ],
+   "missing_in": [],
+   "sites": [
+    "app/qml/Components/AssistantAccountList.qml",
+    "app/qml/Components/AssistantPanel.qml"
+   ]
+  },
+  {
+   "token": "ed:site-position",
+   "code": "U+E2AF",
+   "faces": [
+    "ed-solid.ttf",
+    "ed-light.ttf",
+    "ed-tech.ttf"
+   ],
+   "missing_in": [],
+   "sites": [
+    "app/src/app_info.cpp"
+   ]
+  },
+  {
+   "token": "ed:skill-sources",
+   "code": "U+E227",
+   "faces": [
+    "ed-solid.ttf",
+    "ed-light.ttf",
+    "ed-tech.ttf"
+   ],
+   "missing_in": [],
+   "sites": [
+    "app/qml/Components/AppPreferencesDialog.qml"
+   ]
+  },
+  {
+   "token": "ed:space-group",
+   "code": "U+E251",
+   "faces": [
+    "ed-solid.ttf",
+    "ed-light.ttf",
+    "ed-tech.ttf"
+   ],
+   "missing_in": [],
+   "sites": [
+    "app/qml/Globals/ParameterNames.qml"
+   ]
+  },
+  {
+   "token": "ed:stacked",
+   "code": "U+E212",
+   "faces": [
+    "ed-solid.ttf",
+    "ed-light.ttf",
+    "ed-tech.ttf"
+   ],
+   "missing_in": [],
+   "sites": [
+    "app/qml/Components/MainView.qml"
+   ]
+  },
+  {
+   "token": "ed:start",
+   "code": "U+E245",
+   "faces": [
+    "ed-solid.ttf",
+    "ed-light.ttf",
+    "ed-tech.ttf"
+   ],
+   "missing_in": [],
+   "sites": [
+    "app/qml/Pages/Home/HomePage.qml"
+   ]
+  },
+  {
+   "token": "ed:stop-assistant-work",
+   "code": "U+E231",
+   "faces": [
+    "ed-solid.ttf",
+    "ed-light.ttf",
+    "ed-tech.ttf"
+   ],
+   "missing_in": [],
+   "sites": [
+    "app/qml/Components/AssistantComposer.qml",
+    "app/qml/Components/AssistantPanel.qml",
+    "app/qml/Components/StatusBar.qml",
+    "app/qml/Components/StatusBarFitButton.qml"
+   ]
+  },
+  {
+   "token": "ed:structure",
+   "code": "U+E20B",
+   "faces": [
+    "ed-solid.ttf",
+    "ed-light.ttf",
+    "ed-tech.ttf"
+   ],
+   "missing_in": [],
+   "sites": [
+    "app/examples/tags.json",
+    "app/qml/Components/AppPreferencesDialog.qml",
+    "app/qml/Components/ChartToolbar.qml",
+    "app/qml/Components/MagneticAddedDialog.qml",
+    "app/qml/Components/MainView.qml",
+    "app/qml/Components/StatusBar.qml",
+    "app/qml/Globals/ParameterNames.qml",
+    "app/qml/Main.qml",
+    "app/qml/Pages/Structure/MagneticPopup.qml",
+    "app/qml/Pages/Structure/StructuresGroup.qml",
+    "app/src/app_info.cpp",
+    "app/src/parameter_table_model.cpp",
+    "core/src/presentation.cpp"
+   ]
+  },
+  {
+   "token": "ed:structure-bonds-hidden",
+   "code": "U+E297",
+   "faces": [
+    "ed-solid.ttf",
+    "ed-light.ttf",
+    "ed-tech.ttf"
+   ],
+   "missing_in": [],
+   "sites": [
+    "app/qml/Components/StructureToolbar.qml"
+   ]
+  },
+  {
+   "token": "ed:structure-contributions",
+   "code": "U+E26A",
+   "faces": [
+    "ed-solid.ttf",
+    "ed-light.ttf",
+    "ed-tech.ttf"
+   ],
+   "missing_in": [],
+   "sites": [
+    "app/qml/Globals/ParameterNames.qml"
+   ]
+  },
+  {
+   "token": "ed:structure-curves-hidden",
+   "code": "U+E28F",
+   "faces": [
+    "ed-solid.ttf",
+    "ed-light.ttf",
+    "ed-tech.ttf"
+   ],
+   "missing_in": [],
+   "sites": [
+    "app/qml/Components/ChartToolbar.qml"
+   ]
+  },
+  {
+   "token": "ed:structure-labels-hidden",
+   "code": "U+E296",
+   "faces": [
+    "ed-solid.ttf",
+    "ed-light.ttf",
+    "ed-tech.ttf"
+   ],
+   "missing_in": [],
+   "sites": [
+    "app/qml/Components/CorrelationChart.qml",
+    "app/qml/Components/StructureToolbar.qml"
+   ]
+  },
+  {
+   "token": "ed:support-and-history",
+   "code": "U+E229",
+   "faces": [
+    "ed-solid.ttf",
+    "ed-light.ttf",
+    "ed-tech.ttf"
+   ],
+   "missing_in": [],
+   "sites": [
+    "app/qml/Components/AppPreferencesDialog.qml"
+   ]
+  },
+  {
+   "token": "ed:text",
+   "code": "U+E218",
+   "faces": [
+    "ed-solid.ttf",
+    "ed-light.ttf",
+    "ed-tech.ttf"
+   ],
+   "missing_in": [],
+   "sites": [
+    "app/qml/Components/AppPreferencesDialog.qml",
+    "app/qml/Components/WorkflowPage.qml"
+   ]
+  },
+  {
+   "token": "ed:thin-reflection-lines",
+   "code": "U+E29F",
+   "faces": [
+    "ed-solid.ttf",
+    "ed-light.ttf",
+    "ed-tech.ttf"
+   ],
+   "missing_in": [],
+   "sites": [
+    "app/qml/Components/PatternChart.qml"
+   ]
+  },
+  {
+   "token": "ed:thumbs-down",
+   "code": "U+E2CF",
+   "faces": [
+    "ed-solid.ttf",
+    "ed-light.ttf",
+    "ed-tech.ttf"
+   ],
+   "missing_in": [],
+   "sites": [
+    "app/qml/Components/LikesBar.qml"
+   ]
+  },
+  {
+   "token": "ed:thumbs-up",
+   "code": "U+E2CE",
+   "faces": [
+    "ed-solid.ttf",
+    "ed-light.ttf",
+    "ed-tech.ttf"
+   ],
+   "missing_in": [],
+   "sites": [
+    "app/qml/Components/LikesBar.qml"
+   ]
+  },
+  {
+   "token": "ed:time-remaining",
+   "code": "U+E238",
+   "faces": [
+    "ed-solid.ttf",
+    "ed-light.ttf",
+    "ed-tech.ttf"
+   ],
+   "missing_in": [],
+   "sites": [
+    "app/qml/Components/AssistantMessage.qml",
+    "app/qml/Components/StatusBar.qml"
+   ]
+  },
+  {
+   "token": "ed:tof-linear",
+   "code": "U+E2B5",
+   "faces": [
+    "ed-solid.ttf",
+    "ed-light.ttf",
+    "ed-tech.ttf"
+   ],
+   "missing_in": [],
+   "sites": [
+    "app/src/app_info.cpp"
+   ]
+  },
+  {
+   "token": "ed:tools",
+   "code": "U+E219",
+   "faces": [
+    "ed-solid.ttf",
+    "ed-light.ttf",
+    "ed-tech.ttf"
+   ],
+   "missing_in": [],
+   "sites": [
+    "app/qml/Components/WorkflowPage.qml"
+   ]
+  },
+  {
+   "token": "ed:tooltips",
+   "code": "U+E222",
+   "faces": [
+    "ed-solid.ttf",
+    "ed-light.ttf",
+    "ed-tech.ttf"
+   ],
+   "missing_in": [],
+   "sites": [
+    "app/qml/Components/AppPreferencesDialog.qml"
+   ]
+  },
+  {
+   "token": "ed:tooltips-off",
+   "code": "U+E207",
+   "faces": [
+    "ed-solid.ttf",
+    "ed-light.ttf",
+    "ed-tech.ttf"
+   ],
+   "missing_in": [],
+   "sites": [
+    "app/qml/Main.qml"
+   ]
+  },
+  {
+   "token": "ed:tooltips-on",
+   "code": "U+E206",
+   "faces": [
+    "ed-solid.ttf",
+    "ed-light.ttf",
+    "ed-tech.ttf"
+   ],
+   "missing_in": [],
+   "sites": [
+    "app/qml/Main.qml"
+   ]
+  },
+  {
+   "token": "ed:troubleshooting",
+   "code": "U+E22A",
+   "faces": [
+    "ed-solid.ttf",
+    "ed-light.ttf",
+    "ed-tech.ttf"
+   ],
+   "missing_in": [],
+   "sites": [
+    "app/qml/Components/AppPreferencesDialog.qml"
+   ]
+  },
+  {
+   "token": "ed:tutorials",
+   "code": "U+E246",
+   "faces": [
+    "ed-solid.ttf",
+    "ed-light.ttf",
+    "ed-tech.ttf"
+   ],
+   "missing_in": [],
+   "sites": [
+    "app/qml/Pages/Home/HomePage.qml"
+   ]
+  },
+  {
+   "token": "ed:uncertainty",
+   "code": "U+E24F",
+   "faces": [
+    "ed-solid.ttf",
+    "ed-light.ttf",
+    "ed-tech.ttf"
+   ],
+   "missing_in": [],
+   "sites": [
+    "app/qml/Components/EvolutionChart.qml",
+    "app/qml/Globals/ParameterNames.qml",
+    "app/qml/Pages/Project/StandardUncertaintiesGroup.qml"
+   ]
+  },
+  {
+   "token": "ed:undo",
+   "code": "U+E201",
+   "faces": [
+    "ed-solid.ttf",
+    "ed-light.ttf",
+    "ed-tech.ttf"
+   ],
+   "missing_in": [],
+   "sites": [
+    "app/qml/Base/Gui/Elements/DialogButtonBox.qml",
+    "app/qml/Components/AppPreferencesDialog.qml",
+    "app/qml/Main.qml",
+    "app/qml/Pages/Structure/BondRulesGroup.qml"
+   ]
+  },
+  {
+   "token": "ed:updates",
+   "code": "U+E21E",
+   "faces": [
+    "ed-solid.ttf",
+    "ed-light.ttf",
+    "ed-tech.ttf"
+   ],
+   "missing_in": [],
+   "sites": [
+    "app/qml/Components/AppPreferencesDialog.qml",
+    "app/qml/Components/OnlineLoadDialog.qml"
+   ]
+  },
+  {
+   "token": "ed:upload",
+   "code": "U+E27E",
+   "faces": [
+    "ed-solid.ttf",
+    "ed-light.ttf",
+    "ed-tech.ttf"
+   ],
+   "missing_in": [],
+   "sites": [
+    "app/qml/Pages/Experiment/DatasetsGroup.qml",
+    "app/qml/Pages/Experiment/ExperimentTypeDialog.qml",
+    "app/qml/Pages/Experiment/ExperimentsGroup.qml",
+    "app/qml/Pages/Project/GetStartedGroup.qml",
+    "app/qml/Pages/Structure/StructuresGroup.qml"
+   ]
+  },
+  {
+   "token": "ed:voice-input",
+   "code": "U+E228",
+   "faces": [
+    "ed-solid.ttf",
+    "ed-light.ttf",
+    "ed-tech.ttf"
+   ],
+   "missing_in": [],
+   "sites": [
+    "app/qml/Components/AppPreferencesDialog.qml",
+    "app/qml/Components/AssistantComposer.qml",
+    "app/qml/Components/AssistantWorking.qml"
+   ]
+  },
+  {
+   "token": "ed:wavelength-1",
+   "code": "U+E2B1",
+   "faces": [
+    "ed-solid.ttf",
+    "ed-light.ttf",
+    "ed-tech.ttf"
+   ],
+   "missing_in": [],
+   "sites": [
+    "app/src/app_info.cpp"
+   ]
+  },
+  {
+   "token": "ed:whats-new",
+   "code": "U+E248",
+   "faces": [
+    "ed-solid.ttf",
+    "ed-light.ttf",
+    "ed-tech.ttf"
+   ],
+   "missing_in": [],
+   "sites": [
+    "app/qml/Pages/Home/HomePage.qml"
+   ]
+  },
+  {
+   "token": "ed:wide-reflection-bars",
+   "code": "U+E2A0",
+   "faces": [
+    "ed-solid.ttf",
+    "ed-light.ttf",
+    "ed-tech.ttf"
+   ],
+   "missing_in": [],
+   "sites": [
+    "app/qml/Components/PatternChart.qml"
+   ]
+  },
+  {
+   "token": "ed:x-max",
+   "code": "U+E2C6",
+   "faces": [
+    "ed-solid.ttf",
+    "ed-light.ttf",
+    "ed-tech.ttf"
+   ],
+   "missing_in": [],
+   "sites": [
+    "app/qml/Globals/ParameterNames.qml"
+   ]
+  },
+  {
+   "token": "ed:x-min",
+   "code": "U+E2C5",
+   "faces": [
+    "ed-solid.ttf",
+    "ed-light.ttf",
+    "ed-tech.ttf"
+   ],
+   "missing_in": [],
+   "sites": [
+    "app/qml/Globals/ParameterNames.qml"
+   ]
+  },
+  {
+   "token": "fa-solid:adjust",
+   "code": "U+F042",
+   "faces": [
+    "Font Awesome 5 Free-Solid-900.otf"
+   ],
+   "missing_in": [],
+   "sites": [
+    "app/qml/Globals/FitOutcomes.qml"
+   ]
+  },
+  {
+   "token": "fa-solid:arrow-up",
+   "code": "U+F062",
+   "faces": [
+    "Font Awesome 5 Free-Solid-900.otf"
+   ],
+   "missing_in": [],
+   "sites": [
+    "app/qml/Components/AssistantComposer.qml"
+   ]
+  },
+  {
+   "token": "fa-solid:bug",
+   "code": "U+F188",
+   "faces": [
+    "Font Awesome 5 Free-Solid-900.otf"
+   ],
+   "missing_in": [],
+   "sites": [
+    "app/qml/Components/WhatsNewDialog.qml"
+   ]
+  },
+  {
+   "token": "fa-solid:caret-down",
+   "code": "U+F0D7",
+   "faces": [
+    "Font Awesome 5 Free-Solid-900.otf"
+   ],
+   "missing_in": [],
+   "sites": [
+    "app/qml/Components/LoadCellButton.qml",
+    "app/qml/Components/TableFileSelector.qml",
+    "app/qml/Components/TypeTagsCell.qml",
+    "app/qml/Pages/Experiment/DatasetsGroup.qml",
+    "app/qml/Pages/Experiment/ExperimentsGroup.qml",
+    "app/qml/Pages/Project/GetStartedGroup.qml",
+    "app/qml/Pages/Structure/StructuresGroup.qml"
+   ]
+  },
+  {
+   "token": "fa-solid:circle",
+   "code": "U+F111",
+   "faces": [
+    "Font Awesome 5 Free-Solid-900.otf"
+   ],
+   "missing_in": [],
+   "sites": [
+    "app/qml/Base/Gui/Elements/GroupBox.qml"
+   ]
+  },
+  {
+   "token": "fa-solid:eye",
+   "code": "U+F06E",
+   "faces": [
+    "Font Awesome 5 Free-Solid-900.otf"
+   ],
+   "missing_in": [],
+   "sites": [
+    "app/qml/Components/AssistantComposer.qml"
+   ]
+  },
+  {
+   "token": "fa-solid:plus",
+   "code": "U+F067",
+   "faces": [
+    "Font Awesome 5 Free-Solid-900.otf"
+   ],
+   "missing_in": [],
+   "sites": [
+    "app/qml/Components/AssistantComposer.qml"
+   ]
+  },
+  {
+   "token": "fa-solid:plus-circle",
+   "code": "U+F055",
+   "faces": [
+    "Font Awesome 5 Free-Solid-900.otf"
+   ],
+   "missing_in": [],
+   "sites": [
+    "app/qml/Components/WhatsNewDialog.qml"
+   ]
+  },
+  {
+   "token": "fa-solid:sync",
+   "code": "U+F021",
+   "faces": [
+    "Font Awesome 5 Free-Solid-900.otf"
+   ],
+   "missing_in": [],
+   "sites": [
+    "app/qml/Components/WhatsNewDialog.qml"
+   ]
+  }
+ ]
 }

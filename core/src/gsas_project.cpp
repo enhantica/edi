@@ -14,6 +14,7 @@
 #include "crysta/cell_symmetry.hpp"
 #include "crysta/magnetic.hpp"
 #include "crysta/symmetry.hpp"
+#include "edi/ascii_text.hpp"
 #include "edi/io.hpp"
 #include "edi/project_import.hpp"
 #include "edi/selectors.hpp"
@@ -41,9 +42,7 @@ constexpr std::size_t max_gsas_bytes = std::size_t{16} * 1024U * 1024U;
 
 std::string lowercase_filename(const std::string& path) {
     auto filename = fs::path(path).filename().string();
-    std::transform(filename.begin(), filename.end(), filename.begin(),
-                   [](unsigned char ch) { return static_cast<char>(std::tolower(ch)); });
-    return filename;
+    return ascii_lower(std::move(filename));
 }
 
 std::string bounded_file(const std::string& path) {
@@ -661,6 +660,7 @@ void phase_broadening(BraggPdExperiment& experiment, const Structure& structure,
             }
             // The fit varies what GSAS-II's did: each GSAS-II term and each native coefficient as a quartic form.
             std::vector<std::vector<double>> source;
+            source.reserve(names.size());
             for (const auto& entry : names) source.push_back(detail::monomial_vector(4, entry.second));
             std::vector<std::vector<double>> native;
             for (std::size_t i = 0; i < form.labels.size(); ++i) {

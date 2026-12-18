@@ -20,6 +20,7 @@
 #include <utility>
 #include <vector>
 
+#include "edi/constants.hpp"
 #include "edi/io.hpp"
 #include "identity_bridge.hpp"
 #include "instrument_text.hpp"
@@ -53,7 +54,7 @@ constexpr std::string_view instrument_object_name = "diffraction instrument";
 
 struct MaudObject {
     std::string name;
-    std::size_t first, end, first_instrument;
+    std::size_t first = 0, end = 0, first_instrument = 0;
     std::optional<std::size_t> device;
     bool instrument = false;
     std::optional<std::size_t> parent;  // the enclosing object, in the same block
@@ -311,7 +312,7 @@ std::vector<MaudBlock> read_maud_blocks(const Source& file) {
                         instrument.error = "the object '" + owner.name +
                                            "' already holds an instrument; this is a second _diffrn_measurement_device";
                         instrument.error_line = i;
-                        auto& first = out[*owner.device];
+                        auto& first = out[*owner.device];  // NOLINT(bugprone-unchecked-optional-access): found by its device
                         if (first.error.empty()) {
                             first.error = instrument.error;
                             first.error_line = i;
@@ -394,7 +395,7 @@ struct MaudAsymmetry {
     double a(double x) const {
         double out = 0.;
         for (std::size_t i = 0; i < value.size(); ++i) out += value[i] * std::pow(x, double(i));
-        if (tan_dep) out *= std::tan(x * std::acos(-1.0) / 360.);
+        if (tan_dep) out *= std::tan(x * kPi / 360.);
         if (reciprocal && out != 0.) out = 1. / out;
         if ((out < 1. || std::isnan(out)) && out != 0.) out = 1.;
         return out;
@@ -406,7 +407,7 @@ struct MaudAsymmetry {
     }
     // `f` on the increasing grid `x`; `increasing` is the measured data's own direction.
     Row apply(const Row& x, const Row& f, bool increasing) const {
-        const std::ptrdiff_t direction = (increasing ? 1 : -1) * (truncation > 0. ? 1 : -1);
+        const std::ptrdiff_t direction = static_cast<std::ptrdiff_t>(increasing ? 1 : -1) * (truncation > 0. ? 1 : -1);
         const double cut = std::abs(truncation);
         const auto n = std::ssize(x);
         Row out = f;
@@ -449,9 +450,9 @@ constexpr double kMaxConversionWork = 2e8;
 FcjConversion convert_to_fcj(const MaudAsymmetry& asymmetry, const std::function<std::pair<double, double>(double)>& width,
                              double low, double high, double step, bool increasing) {
     struct Peak {
-        double centre, h, eta;
+        double centre = 0., h = 0., eta = 0.;
         Row x, tailed;
-        double norm;
+        double norm = 0.;
     };
     if (!(std::isfinite(low) && std::isfinite(high) && low > 0. && high > low && high < 180.)) {
         throw std::invalid_argument("MAUD's asymmetry cannot be converted over 2θ " + number(low) + "–" + number(high) + "°");
@@ -657,8 +658,8 @@ Span data_span(const Source& file, const MaudBlock& block, const Instrument& ins
         // The stream framed into its declarations first: an item and its one value, or a loop column and its rows.
         // A bound is a data set's scalar, so one written as a loop column, of any number of rows, is no range.
         struct Declared {
-            const CifToken* name;
-            std::size_t line;
+            const CifToken* name = nullptr;
+            std::size_t line = 0;
             bool column = false;
             std::vector<const CifToken*> values;
         };
@@ -1037,7 +1038,7 @@ Bank maud_bank(const Source& file, const MaudBlock& block, const Instrument& ins
     if (asymmetry.on()) {
         const Span span = data_span(file, block, instrument);
         const auto width = [&](double two_theta) {
-            const double t = tan_law ? std::tan(two_theta * std::acos(-1.0) / 360.) : two_theta;
+            const double t = tan_law ? std::tan(two_theta * kPi / 360.) : two_theta;
             // MAUD keeps the mixing within [0, 1] at every angle.
             return std::pair{std::sqrt(term(0) + term(1) * t + term(2) * t * t),
                              std::clamp(eta_0 + eta_1 * two_theta, 0., 1.)};

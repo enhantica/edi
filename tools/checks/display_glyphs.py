@@ -729,6 +729,55 @@ def icon_metrics() -> list[dict]:
     return rows
 
 
+# The one icon size that is not a shared tier: the Fit button draws the Auto fit wand a little
+# larger (the owner, 2026-12-14). It holds only as this whole binding on that file's root object.
+WAND_SIZE = (
+    'app/qml/Components/StatusBarFitButton.qml',
+    'showsWand ? Math.round(EaStyle.Sizes.fontPixelSize * 1.1) : EaStyle.Sizes.smallIconPixelSize',
+)
+
+
+def qml_root(owners: dict[int, int]) -> int:
+    """The brace of the file's root object."""
+    return min(
+        (start for start, owner in owners.items() if owner == -1 and start != -1), default=-1
+    )
+
+
+def root_icon_size(text: str) -> str | None:
+    """The initializer of the root object's own iconPixelSize declaration, if it has one."""
+    owners, ends = qml_scopes(text)
+    root = qml_root(owners)
+    declaration = re.compile(r'\s*(?:readonly\s+)?property\s+int\s+iconPixelSize\b')
+    for name, offset, expression in qml_bindings(text):
+        if (
+            name == 'iconPixelSize'
+            and declaration.match(text, offset)
+            and qml_owner(offset, ends) == root
+        ):
+            return expression.strip()
+    return None
+
+
+def icon_size_property_findings(path: Path, text: str, shared_size: re.Pattern[str]) -> list[str]:
+    """Every iconPixelSize binding, inline or over several lines, must be a shared size."""
+    relative = path.relative_to(ROOT).as_posix()
+    owners, ends = qml_scopes(text)
+    root = qml_root(owners)
+    findings = []
+    for name, offset, expression in qml_bindings(text):
+        if name != 'iconPixelSize':
+            continue
+        value = expression.strip()
+        if shared_size.fullmatch(value):
+            continue
+        if (relative, value) == WAND_SIZE and qml_owner(offset, ends) == root:
+            continue
+        line = text.count('\n', 0, offset) + 1
+        findings.append(f'{relative}:{line}: use a shared icon pixel size')
+    return findings
+
+
 def icon_size_findings() -> list[str]:
     """Keep icon labels on the three shared sizes, including font overrides."""
     labels = re.compile(r'\b(?:Text|Label|IconLabel)\s*\{')
@@ -792,22 +841,171 @@ def icon_size_findings() -> list[str]:
                 and line_size[1] == 'EaStyle.Sizes.mediumIconPixelSize'
             ):
                 continue
+            # Its root's iconPixelSize, a shared size by default, which every binding below keeps
+            # to a shared size.
+            if (
+                path.relative_to(ROOT).as_posix() == 'app/qml/Components/FitStatusItem.qml'
+                and size
+                and size[1] == 'control.iconPixelSize'
+                and (default := root_icon_size(text)) is not None
+                and shared_size.fullmatch(default)
+            ):
+                continue
             line = text.count('\n', 0, match.start()) + 1
             findings.append(f'{path.relative_to(ROOT)}:{line}: use a shared icon pixel size')
+        findings += icon_size_property_findings(path, text, shared_size)
     return findings
 
 
-def write(found: dict[str, dict], fonts: dict[str, dict]) -> int:
+ICON_GLYPHS = ROOT / 'app/qml/Base/Gui/Style/IconGlyphs.js'
+# The faces Fonts.icon() draws from (app/qml/Base/Gui/Style/Fonts.qml), by icon style. The base
+# ships no Font Awesome Regular face, so that loader never becomes ready and fa-regular names draw
+# in Solid.
+ICON_FACES = {
+    'ed-solid': EDI_FONTS / 'Icons/ed-solid.ttf',
+    'ed-light': EDI_FONTS / 'Icons/ed-light.ttf',
+    'ed-tech': EDI_FONTS / 'Icons/ed-tech.ttf',
+    'fa-solid': BASE_FONTS / 'FontAwesome/Font Awesome 5 Free-Solid-900.otf',
+}
+ED_STYLES = ('ed-solid', 'ed-light', 'ed-tech')
+ICON_TOKEN = re.compile(
+    r'["\'](ed|ed-solid|ed-light|ed-tech|fa-solid|fa-regular):([a-z0-9-]+)["\']'
+)
+# BarButton draws "ed:" + iconName.
+BAR_ICON_NAME = re.compile(r'^\s*iconName:\s*"([a-z0-9-]+)"', re.MULTILINE)
+ICON_SOURCES = [
+    ('app/qml', ('.qml', '.js')),
+    ('app/src', tuple(CPP_SUFFIXES)),
+    ('core/src', tuple(CPP_SUFFIXES)),
+    ('app/examples', ('.json',)),
+]
+RESOLVED_ICON = re.compile(r'readonly property var (\w+): EaStyle\.Fonts\.icon\(')
+
+
+def icon_maps() -> dict[str, dict]:
+    """The name tables of IconGlyphs.js that Fonts.icon() reads."""
+    text = ICON_GLYPHS.read_text(encoding='utf-8')
+    maps = {}
+    for name in ('edi', 'faSolid', 'faRegular', 'faFromEdi'):
+        match = re.search(rf'^var {name} = (\{{.*?^\}});', text, re.MULTILINE | re.DOTALL)
+        if match is None:
+            raise ValueError(f'{ICON_GLYPHS.relative_to(ROOT)}: no {name} table')
+        maps[name] = json.loads(match[1])
+    return maps
+
+
+def icon_faces(gui_components: Path | None) -> dict[str, set[int]]:
+    faces = {}
+    for style, bundled in ICON_FACES.items():
+        path = bundled
+        if gui_components is not None and bundled.is_relative_to(BASE_FONTS):
+            path = gui_components / GUI_COMPONENTS / bundled.relative_to(BASE_FONTS)
+        faces[style] = cmap_codepoints(path)
+    return faces
+
+
+def icon_tokens() -> dict[str, list[str]]:
+    """Every icon token the app names, with the files naming it."""
+    tokens: dict[str, set[str]] = {}
+    for folder, suffixes in ICON_SOURCES:
+        for path in sorted((ROOT / folder).rglob('*')):
+            if path.suffix not in suffixes or path == ICON_GLYPHS or not path.is_file():
+                continue
+            text = path.read_text(encoding='utf-8')
+            site = str(path.relative_to(ROOT))
+            found = {f'{m[1]}:{m[2]}' for m in ICON_TOKEN.finditer(text)}
+            if path.suffix == '.qml':
+                found |= {f'ed:{name}' for name in BAR_ICON_NAME.findall(text)}
+            for token in found:
+                tokens.setdefault(token, set()).add(site)
+    return {token: sorted(sites) for token, sites in sorted(tokens.items())}
+
+
+def resolve_icon(token: str, maps: dict[str, dict]) -> list[tuple[str, int | None]]:
+    """The faces and code point Fonts.icon() draws a token with.
+
+    An ed token is drawn in each of the three styles a user can choose, else in Font Awesome.
+    """
+    prefix, name = token.split(':', 1)
+    if prefix.startswith('ed'):
+        code = maps['edi'].get(name)
+        if code is not None:
+            return [(style, code) for style in (ED_STYLES if prefix == 'ed' else (prefix,))]
+        name = maps['faFromEdi'].get(name, '')
+    return [('fa-solid', maps['faSolid'].get(name))]
+
+
+def icon_rows(gui_components: Path | None) -> list[dict]:
+    maps = icon_maps()
+    faces = icon_faces(gui_components)
+    rows = []
+    for token, sites in icon_tokens().items():
+        drawn = resolve_icon(token, maps)
+        code = drawn[0][1]
+        rows.append({
+            'token': token,
+            'code': None if code is None else f'U+{code:04X}',
+            'faces': [ICON_FACES[style].name for style, _ in drawn],
+            'missing_in': [
+                ICON_FACES[style].name for style, c in drawn if c is None or c not in faces[style]
+            ],
+            'sites': sites,
+        })
+    return rows
+
+
+def icon_family_findings() -> list[str]:
+    """Find icons drawn without their resolved family and style.
+
+    An item drawing a resolved icon takes that icon's family and style, so no text font reaches the
+    platform's fallback for it.
+    """
+    findings = []
+    for path in sorted((ROOT / 'app/qml').rglob('*.qml')):
+        text = path.read_text(encoding='utf-8')
+        for match in RESOLVED_ICON.finditer(text):
+            name = match[1]
+            start = text.rindex('{', 0, match.start())
+            body = block(text, start)
+            line = text.count('\n', 0, match.start()) + 1
+            if not re.search(rf'\b{name}\.text\b', body):
+                continue
+            # Set on the drawing item, or passed with the style to the font it is drawn in.
+            site = f'{path.relative_to(ROOT)}:{line}'
+            findings.extend(
+                f'{site}: the icon is drawn without {name}.{part}'
+                for part in ('family', 'style')
+                if not re.search(rf'\b{name}\.{part}\b', body)
+            )
+    return findings
+
+
+def print_icon_findings(rows: list[dict]) -> int:
+    findings = [
+        f'{row["token"]} has no glyph in {", ".join(row["missing_in"])} at {row["sites"][0]}'
+        for row in rows
+        if row['missing_in']
+    ]
+    findings.extend(icon_family_findings())
+    for finding in findings:
+        print(f'display_glyphs: {finding}', file=sys.stderr)
+    return len(findings)
+
+
+def write(found: dict[str, dict], fonts: dict[str, dict], icons: list[dict]) -> int:
     rows = [
         {**found[key], **resolved(found[key], fonts)}
         for key in sorted(found, key=lambda k: (ord(found[k]['char']), found[k]['font']))
     ]
     metrics = icon_metrics()
-    if print_font_findings(rows, metrics, fonts):
+    if print_font_findings(rows, metrics, fonts) + print_icon_findings(icons):
         return 1
-    census = {'characters': rows, 'icon_metrics': metrics}
+    census = {'characters': rows, 'icon_metrics': metrics, 'icons': icons}
     CENSUS.write_text(json.dumps(census, indent=1, ensure_ascii=False) + '\n', encoding='utf-8')
-    print(f'display_glyphs: wrote {len(rows)} character/font pairs, {len(metrics)} icon metrics')
+    print(
+        f'display_glyphs: wrote {len(rows)} character/font pairs, {len(metrics)} icon metrics, '
+        f'{len(icons)} icon tokens'
+    )
     return 0
 
 
@@ -836,7 +1034,7 @@ def print_font_findings(rows: list[dict], metrics: list[dict], fonts: dict[str, 
     return len(findings)
 
 
-def check(found: dict[str, dict], fonts: dict[str, dict]) -> int:
+def check(found: dict[str, dict], fonts: dict[str, dict], icons: list[dict]) -> int:
     """Check real glyph coverage and compare the current sources with the census."""
     census = json.loads(CENSUS.read_text(encoding='utf-8'))
     by_key = {f'{row["code"]} {row["font"]}': row for row in census['characters']}
@@ -845,6 +1043,9 @@ def check(found: dict[str, dict], fonts: dict[str, dict]) -> int:
     font_findings = print_font_findings(list(found.values()), metrics, fonts)
     if metrics != census['icon_metrics']:
         findings.append('the icon metrics changed (run --write)')
+    font_findings += print_icon_findings(icons)
+    if icons != census.get('icons'):
+        findings.append('the icon tokens changed (run --write)')
     for key, entry in found.items():
         name = f'{entry["code"]} {entry["char"]!r}'
         row = by_key.get(key)
@@ -863,7 +1064,10 @@ def check(found: dict[str, dict], fonts: dict[str, dict]) -> int:
     for finding in findings:
         print(f'display_glyphs: {finding}', file=sys.stderr)
     total = len(findings) + font_findings
-    print(f'display_glyphs: {len(found)} character/font pairs, {total} findings')
+    print(
+        f'display_glyphs: {len(found)} character/font pairs, {len(icons)} icon tokens, '
+        f'{total} findings'
+    )
     return int(bool(total))
 
 
@@ -878,8 +1082,10 @@ def main() -> int:
         help='the pinned gui-components source used by the app build',
     )
     args = parser.parse_args()
+    gui_components = args.gui_components_src or configured_gui_components()
     try:
-        fonts = coverage(args.gui_components_src or configured_gui_components())
+        fonts = coverage(gui_components)
+        icons = icon_rows(gui_components)
     except (OSError, ValueError, struct.error) as error:
         print(f'display_glyphs: cannot check bundled fonts: {error}', file=sys.stderr)
         return 1
@@ -889,8 +1095,8 @@ def main() -> int:
         print(f'display_glyphs: {error}', file=sys.stderr)
         return 1
     if args.check:
-        return check(found, fonts)
-    return write(found, fonts)
+        return check(found, fonts, icons)
+    return write(found, fonts, icons)
 
 
 if __name__ == '__main__':

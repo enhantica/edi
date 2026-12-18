@@ -11,6 +11,7 @@ import numpy as np
 import pytest
 
 from tests.conftest import corpus_case_dir
+from tests.fixtures.verification_pages import PROJECT_PAGES
 
 ROOT = Path(__file__).resolve().parents[3]
 FIXTURE = ROOT / 'tests/fixtures/c15_t2_polarization'
@@ -239,7 +240,7 @@ def test_c33_owned_page_is_the_measured_filename_difference():
     before = set(baseline['before_pages'])
     # The independently gated two-bank verification page is now retained prior art.
     before.add('pd-neut-tof_ferrite-austenite_beer_joint')
-    after = {p.stem for p in (ROOT / 'docs/dev/verification').glob('*.py')}
+    after = {p.stem for p in (ROOT / 'docs/dev/verification').glob('*.py')} - PROJECT_PAGES
     # The separately gated X-ray page inventory owns these additions.
     after.difference_update({
         'pd-xray-cwl_LiF_doublet',

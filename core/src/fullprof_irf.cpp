@@ -812,6 +812,7 @@ InstrumentFile read_irf(const std::string& path, int res) {
         }
         if (starts.empty() || starts.front() != 0) starts.insert(starts.begin(), 0);
         std::vector<std::pair<std::size_t, std::size_t>> parts;
+        parts.reserve(starts.size());
         for (std::size_t k = 0; k < starts.size(); ++k) {
             parts.emplace_back(starts[k], k + 1 < starts.size() ? starts[k + 1] : records.size());
         }
@@ -827,8 +828,8 @@ InstrumentFile read_irf(const std::string& path, int res) {
         };
         for (const auto& [from, to] : parts) {
             const int own = stated ? res : (crossover(from, to) ? 6 : 5);
-            banks.push_back(compose_bank(parts.size(), [&, from = from, to = to, own] {
-                return tof_bank(file, records, from, to, own);
+            banks.push_back(compose_bank(parts.size(), [&, first = from, last = to, own] {
+                return tof_bank(file, records, first, last, own);
             }));
         }
     }

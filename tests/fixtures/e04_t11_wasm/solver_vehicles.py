@@ -55,12 +55,6 @@ NCAF_BANK_DOCUMENTS = {
 }
 
 
-def report_label(fixture, label):
-    if fixture.get('project') == _LBCO and label == 'broad_lorentz_y':
-        return 'microstructure.size_lorentz'
-    return label
-
-
 def reference_binding(fixture):
     """Select a closed existing reference owner, never a caller-supplied reference digest."""
     binding = CURRENT_REFERENCES.get(fixture.get('project'))
@@ -155,7 +149,7 @@ def current(fixture, old, raw, report, selected, expected):
     record = fields(report)
     wanted = {}
     for column, path in selected.items():
-        label = report_label(fixture, old['labels'][column])
+        label = old['labels'][column]
         for name, public in (('value', 'values'), ('uncertainty', 'uncertainty')):
             wanted[f'param.{label}.{name}'] = raw[public][path]
     if {key for key in record if key.startswith('param.')} != wanted.keys():
@@ -213,9 +207,8 @@ def qualify_historical_report(fixture, old, report):
         diagonal = old['covariance'][column * n + column]
         if diagonal < 0:
             raise ValueError('Historical WASM covariance diagonal must be nonnegative')
-        name = report_label(fixture, label)
-        parameters[f'param.{name}.value'] = old['values'][column]
-        parameters[f'param.{name}.uncertainty'] = math.sqrt(diagonal)
+        parameters[f'param.{label}.value'] = old['values'][column]
+        parameters[f'param.{label}.uncertainty'] = math.sqrt(diagonal)
     if {key for key in record if key.startswith('param.')} != parameters.keys():
         raise ValueError('Historical WASM report lost an original value or SU column')
     parameters['reduced_chi_square'] = fixture['native_start_and_finish'][

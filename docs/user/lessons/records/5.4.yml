@@ -4,7 +4,7 @@ title: Compare candidates
 summary: Fit two candidate groups and choose one by the fit
 level: Advanced
 purpose:
-- refinement
+- fitting
 tags:
   fittingMode:
   - single
@@ -280,8 +280,8 @@ steps:
     target: statusBar.fit.button
     check: fit-done
   - title: Read the fit results
-    expectChi2: 62.91
-    text: The fit results open. Find **Success** in **Overall status** and the reduced χ², about 62.91 (about 116.32 before
+    expectChi2: 62.85
+    text: The fit results open. Find **Success** in **Overall status** and the reduced χ², about 62.85 (about 116.30 before
       this fit).
     page: analysis
     target: fit.results.list
@@ -296,7 +296,7 @@ steps:
     "", m); printf "%s %s %s %s %s %.2f\n", $1, $2, $3, $4, $5, m; next} on {exit}'' cosio_candidate_b/structures/cosio.edi
 
     '
-  explain: The fit starts from the values candidate A fitted, at reduced χ² 116.32, and ends at 62.91. Candidate B gives Co1
+  explain: The fit starts from the values candidate A fitted, at reduced χ² 116.30, and ends at 62.85. Candidate B gives Co1
     (−0.18, 0.43, −1.48) μB, 1.54 μB in size, and Co2 My −0.67(34) μB.
 - id: step-06
   action: Save candidate B.
@@ -461,24 +461,24 @@ steps:
     target: appBar.tab.analysis
     check: page:analysis
   - title: Choose the candidate
-    text: Candidate A gives reduced χ² 6.69 rather than 62.91 and leaves smaller residuals at the magnetic peaks. Keep candidate
+    text: Candidate A gives reduced χ² 6.69 rather than 62.85 and leaves smaller residuals at the magnetic peaks. Keep candidate
       A in `cosio_candidate_a`. Next is lesson 5.5, Type IV.
     page: analysis
     target: statusBar.fit.values
   cli: 'grep -H _fit_result.reduced_chi_square cosio_candidate_a/analysis/analysis.edi cosio_candidate_b/analysis/analysis.edi
 
     '
-  explain: Candidate A gives reduced χ² 6.69 versus 62.91 for candidate B. The largest absolute residual from 10 to 40° is
+  explain: Candidate A gives reduced χ² 6.69 versus 62.85 for candidate B. The largest absolute residual from 10 to 40° is
     175 counts for A and 1502 for B. These results favor candidate A for the starts used here. It is the known D20 model of
     lesson 5.1.
 results:
 - 'Candidate A, 62.441: reduced χ² 6.69, residual from 10 to 40° between −140 and +175 counts, Co1 3.07 μB and Co2 2.540(39)
   μB.'
-- 'Candidate B, 62.448: reduced χ² 62.91, residual between −151 and +1502 counts, Co1 1.54 μB and Co2 −0.67(34) μB.'
+- 'Candidate B, 62.448: reduced χ² 62.85, residual between −151 and +1502 counts, Co1 1.54 μB and Co2 −0.67(34) μB.'
 - Both fits have 31 free parameters. Candidate A starts from the example, at reduced χ² 36.23; candidate B starts from the
-  values A fitted, at 116.32. The choice is candidate A, the model of lesson 5.1.
+  values A fitted, at 116.30. The choice is candidate A, the model of lesson 5.1.
 - On the command line the candidates are the folders `cosio_candidate_a` and `cosio_candidate_b`, with `_fit_result.reduced_chi_square`
-  about 6.69 and 62.91 in their `analysis/analysis.edi`.
+  about 6.69 and 62.85 in their `analysis/analysis.edi`.
 - Whole numbers, such as numbers of parameters, points and rows, match exactly. Fitted values and fit statistics match within
   1 in the last digit shown.
 data:

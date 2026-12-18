@@ -18,6 +18,7 @@
 #include <string_view>
 #include <vector>
 
+#include "edi/ascii_text.hpp"
 #include "edi/instrument_file.hpp"
 #include "edi/io.hpp"
 #include "cif_lexer.hpp"
@@ -30,8 +31,7 @@ namespace edi::instrument_text {
 using Row = std::vector<double>;
 
 inline std::string lower(std::string text) {
-    std::transform(text.begin(), text.end(), text.begin(), [](unsigned char c) { return char(std::tolower(c)); });
-    return text;
+    return ascii_lower(std::move(text));
 }
 
 // The whitespace-separated words of a line, up to a `!` or `#` comment.
@@ -169,7 +169,7 @@ inline std::optional<Written> scan_number(std::string_view raw, Grammar grammar,
     std::string power;
     bool down = false;
     if (!integer && at < text.size()) {
-        const char letter = static_cast<char>(std::tolower(static_cast<unsigned char>(text[at])));
+        const char letter = ascii_lower(text[at]);
         const bool marker = letter == 'e' || (grammar == Grammar::fortran && letter == 'd');
         if (marker) {
             ++at;
@@ -245,7 +245,7 @@ inline std::optional<Decoded> decode_field(std::string token, bool quoted, Gramm
             for (std::size_t i = open + 1; i < close; ++i) {
                 if (!std::isdigit(static_cast<unsigned char>(token[i]))) return std::nullopt;
             }
-            token = token.substr(0, open);
+            token.erase(open);
         }
     }
     const auto read = scan_number(token, grammar);
@@ -423,7 +423,8 @@ inline InstrumentFile instrument_file(const std::string& path, const std::string
         const std::string block = "_edi.schema_version " +
                                   std::to_string(detail::current_experiment_schema_version()) + "\n\ndata_bank" + std::to_string(k + 1) + "\n" + banks[k].text;
         // In a file of several banks one that does not read is refused when chosen; the others stand.
-        const std::string where = path + (name.empty() ? "" : " bank " + name);
+        std::string where = path;
+        if (!name.empty()) where.append(" bank ").append(name);
         try {
             InstrumentBank bank{name, instrument_bank_experiment(block, where), banks[k].supplied, banks[k].range,
                                 banks[k].note, {}, {}};

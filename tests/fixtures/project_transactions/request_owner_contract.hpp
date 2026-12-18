@@ -6,7 +6,7 @@ struct OwnerBoundary {
 };
 OwnerBoundary* ownerBoundary = nullptr;
 void ownerCoreAttempt() {
-    if (QThread::currentThread() != QCoreApplication::instance()->thread()) return;
+    if (!probeMainThread) return;
     if (ownerBoundary && ownerBoundary->entered && !ownerBoundary->retiring)
         ++ownerBoundary->writes;
 }

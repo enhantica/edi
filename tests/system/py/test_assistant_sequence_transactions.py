@@ -197,6 +197,23 @@ def barium_displacement(project):
     return next(site for site in project.structures[0].atom_sites if site.id == 'Ba').adp_iso
 
 
+def check_physical_hand_back(report, name, drivers, stage_failure, closing_failure):
+    (stage,) = [row for row in report['stages'] if row['name'] == name]
+    assert (
+        report['status'] == stage['status'] == 'handed_back'
+        and report['reason'] == stage['reason'] == stage_failure
+        and stage['tried'] == drivers
+        and stage['accepted'] == []
+    ), 'The stage must identify the nonphysical dependent and publish no trial driver'
+    closing = report['one_fit']
+    assert (
+        closing['status'] == 'rejected'
+        and closing['reason'] == closing_failure
+        and closing['tried'] == drivers
+        and closing['accepted'] == []
+    ), 'The closing fit must independently refuse the same dependent before publication'
+
+
 def test_changed_relation_dependent_can_block_a_profile_trial(tmp_path):
     project = dependent_displacement_project(tmp_path / 'sequence')
     before = barium_displacement(project).value
@@ -208,13 +225,14 @@ def test_changed_relation_dependent_can_block_a_profile_trial(tmp_path):
     report = project.fit_sequence(
         givens={'subset': [X]}, on_iteration=lambda record: visits.append(record.iteration)
     )
-    assert visits, 'The physically invalid candidate must reach the native fitter'
+    assert visits and visits == list(range(1, len(visits) + 1)), (
+        'The staged fit must try the driver once before the quiet closing comparison'
+    )
     assert report['status'] == 'handed_back' and report['project_restored'], (
         'A relation-driven physical refusal must preserve the state before any accepted stage'
     )
-    assert report['reason'].startswith('check_failed:adp_iso'), (
-        'A changed dependent Biso below zero must trigger the same check as a free Biso'
-    )
+    failure = 'check_failed:adp_iso:structure.atom_sites[Ba].adp_iso'
+    check_physical_hand_back(report, 'profile', [X], f'reduced_set_failed:{failure}', failure)
     assert barium_displacement(project).value == before and peak_state(project) == original, (
         'No accepted copy may contain the physically invalid dependent or its trial driver'
     )
@@ -257,7 +275,11 @@ def test_changed_off_diagonal_checks_the_whole_dependent_tensor(tmp_path):
         encoding='utf-8',
     )
     analysis = destination / 'analysis/analysis.edi'
-    original_analysis = analysis.read_text(encoding='utf-8')
+    # A relative decrease cannot exceed the starting nonnegative objective.
+    original_analysis = (
+        analysis.read_text(encoding='utf-8')
+        + '\n_minimizer.stop_rules chi_square_change\n_minimizer.chi_square_tolerance 1\n'
+    )
     relations = (
         '\nloop_\n_alias.id\n_alias.parameter_unique_name\n'
         'scale llb_5c2.linked_structure.pr2nio4.scale\n'
@@ -294,11 +316,19 @@ def test_changed_off_diagonal_checks_the_whole_dependent_tensor(tmp_path):
     report = project.fit_sequence(
         givens=givens, on_iteration=lambda record: visits.append(record.iteration)
     )
-    assert visits == [1] and report['status'] == 'handed_back', (
-        'The strong relation must reach a real scale fit and refuse the candidate before adoption'
+    assert visits == [1], (
+        'The declared chi-square rule must stop the scale stage after one visible iteration'
     )
-    assert report['reason'] == 'check_failed:adp_tensor:structure.atom_site_aniso[O1]', (
-        'Positive diagonal entries alone must not pass the dependent tensor check'
+    assert (
+        next(row for row in report['stages'] if row['name'] == 'scale')['stopping_rule']
+        == 'chi_square_change'
+    ), 'The scale stage must stop on the declared rule before validation'
+    check_physical_hand_back(
+        report,
+        'scale',
+        givens['subset'],
+        'check_failed:adp_tensor:structure.atom_site_aniso[O1]',
+        'check_failed:adp_tensor:structure.atom_site_aniso[O1]',
     )
     assert report['project_restored'] and state(terms) == before, (
         'A refused tensor must restore all displacement values and flags and the driver'

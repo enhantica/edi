@@ -32,6 +32,21 @@ TWO_PHASE_AGREEMENT_COLUMNS = [
 TWO_PHASE_SUFFIX = [*CONDITION_COLUMNS, *DERIVED_COLUMNS, *TWO_PHASE_AGREEMENT_COLUMNS]
 
 
+def current_cosio_header(names):
+    """Spell the four archived D20 instrument pairs without changing their order."""
+    legacy = 'd20.peak.'
+    fields = ('broad_gauss_u', 'broad_gauss_v', 'broad_gauss_w', 'broad_lorentz_y')
+    columns = {
+        legacy + field + suffix: 'd20.instrument_profile.' + field + suffix
+        for field in fields
+        for suffix in ('', '.uncertainty')
+    }
+    assert all(names.count(name) == 1 for name in columns), (
+        'The frozen D20 scan names each of the four instrument value and uncertainty pairs once'
+    )
+    return [columns.get(name, name) for name in names]
+
+
 def legacy_scan(project):
     """Split a fresh combined CSV into the historical results and provenance files."""
     path = project / 'analysis/results.csv'

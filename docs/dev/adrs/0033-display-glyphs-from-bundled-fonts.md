@@ -13,6 +13,11 @@ extends the glyph check to tutorial prose and authored report scripts.
 
 **Amended 2026-12-07:** Edi Sans and Edi Mono carry the fallback glyphs in the bundled text faces
 (ADR-0015 §10). The Wyckoff list uses Edi Sans.
+**Amended 2026-12-14:** the census also covers icons. Every icon name the sources spell (`ed:…`, `fa-solid:…`,
+a bar button's `iconName`) is resolved as `Fonts.icon()` resolves it, and its code point must be in each face that
+can draw it: all three ED Icons faces for an `ed:` name, since the icon style is a preference, else Font Awesome 5
+Solid. An item drawing a resolved icon must also take that icon's family and style, so no icon reaches the
+platform's font fallback. Icon names built at run time are not seen by the check.
 
 ## Context
 

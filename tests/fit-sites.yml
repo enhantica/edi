@@ -22,6 +22,9 @@ sites:
   - file: tests/system/py/test_crystallite_shape_freedom.py
     generated_projects: shape_freedom/generate.py
     why: The CLI exercises the independently derived shape freedom matrix on generated cells.
+  - file: tests/system/app/test_gsas_measured_refusal.py
+    generated_projects: gsas_measured/refusal_projects.py
+    why: A fit of a project that refers to a GSAS file in place must refuse before it reads the file.
   - file: tests/system/py/test_cylinder_size_fit.py
     generated_projects: sample_broadening/cylinder_series/generate.py
     why: The cylinder series fits full independent size-distribution profiles generated on demand.
@@ -36,12 +39,15 @@ sites:
     catalogue: true
   - file: tests/system/py/test_powder_calculation_cli.py
     catalogue: true
-    executing_projects: [pd-neut-cwl_lbco-hrpt_le-bail, pd-xray-cwl_pbso4-lab_pawley]
+    executing_projects:
+      - pd-neut-cwl_lbco-hrpt_le-bail
+      - pd-xray-cwl_pbso4-lab_pawley
+      - pd-xray-cwl_sucrose-11bm
     analysis_variants:
       pd-xray-cwl_pbso4-lab_pawley: powder_calculation/pawley-analysis.edi
-    why: The native CLI fits both published patterns, using the declared shorter analysis for Pawley.
-    assertion_feed: The persisted structure method and uniquely keyed intensities, with Pawley uncertainties.
-    audit: The Le Bail and Pawley examples run through the ordinary fit command.
+    why: The native CLI fits the retained powder witnesses and the canonical sucrose project.
+    assertion_feed: Saved intensities for the retained projects and FullProf cell and residual values for sucrose.
+    audit: Only the retained lead sulfate check uses a shorter analysis.
   - file: tests/system/py/test_cosio_heidi_case.py
     catalogue: true
     why: Unit 9 fits a disposable byte-identical canonical three-temperature example.
@@ -471,7 +477,7 @@ sites:
   - file: tests/system/py/test_assistant_sequence_magnetic.py
     tutorial_stages: true
     why: The CoSiO 2 K project and its j0 variant keep the same unmodified measured data.
-    assertion_feed: The published objective pin and the independent FullProf j0 moment table.
+    assertion_feed: The declared free background, measured data, and FullProf j0 residual and moments.
   - file: tests/system/py/test_assistant_sequence_asymmetry_off.py
     tutorial_stages: true
     why: The named asymmetry-off variant fixes the coefficients on a copy of the measured project.
@@ -486,8 +492,8 @@ sites:
     assertion_feed: Engine iterations, covariance and live-state observations.
   - file: tests/system/py/test_assistant_sequence_joint_report.py
     case: constraint-covariance
-    why: The published polynomial observations are copied to two banks with different backgrounds.
-    assertion_feed: Residual sums pooled with known weights and divided by N minus P.
+    why: The published polynomial observations supply two banks with unequal point counts.
+    assertion_feed: Analytic tied-background residuals and point-normalized weights by ratio.
   - file: tests/system/py/test_assistant_sequence_recordings.py
     catalogue: true
     executing_projects:

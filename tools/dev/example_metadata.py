@@ -3,9 +3,9 @@
 """Generate/check the Examples presentation index from committed project records.
 
 The project record gives the title and description; the experiment axes, the description
-(dimensionality, polarisation, instrument and facility, ADR-0054) and the fitting mode
-come from their ordinary native categories, and the purpose from whether any experiment has
-measured data.
+(dimensionality, polarisation, instrument and facility, ADR-0054), the fit method and the
+fitting mode come from their ordinary native categories, and the purpose from whether any
+experiment has measured data.
 """
 
 import argparse
@@ -59,6 +59,20 @@ def structure_values(structures: list[Path]) -> list[str]:
         for p in structures
     )
     return ['crystal', 'magnetic'] if magnetic else ['crystal']
+
+
+def fit_methods(structures: list[Path]) -> list[str]:
+    """How the project's structures get their intensities, as the tag registry names it.
+
+    A structure file without the setting is a Rietveld one, the default.
+    """
+    methods = set()
+    for path in structures:
+        found = re.search(
+            r'^_structure\.calc_method +(\S+)', path.read_text('utf-8'), re.MULTILINE
+        )
+        methods.add(found[1].replace('_', ' ') if found else 'rietveld')
+    return sorted(methods)
 
 
 def example_ids() -> list[str]:
@@ -117,6 +131,7 @@ def describe(example_id: str) -> dict[str, object]:
     })
     structures = sorted((project / 'structures').glob('*.edi'))
     values['structure'] = structure_values(structures)
+    values['calculation'] = fit_methods(structures)
     sources = [record, analysis, *experiments, *structures]
     return {
         'samples': sample.split(' / '),

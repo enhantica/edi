@@ -247,7 +247,7 @@ std::string spelling(const std::string& name) {
 // A data name's identity: its current `.edi` name (an alias and its item are one name), compared without case as CIF
 // compares names and codes (canonical caseless matching, CIF 2.0 §3.4 and Table 1).
 std::string name_key(const std::string& tag) {
-    const std::string folded = unicode_text::caseless(detail::current_edi_name(lower(tag), true));
+    std::string folded = unicode_text::caseless(detail::current_edi_name(lower(tag), true));
     constexpr std::pair<std::string_view, std::string_view> aliases[] = {
         {"_audit_dataset_id", "_audit_dataset.id"},
         {"_pd_diffractogram_id", "_pd_diffractogram.id"},
@@ -584,8 +584,14 @@ bool resolves_diffractogram(const CifDocument& doc, const CifBlock& block, const
         if (!selected && collect_names(doc, candidate, names)) continue;
         for (const std::string& scope : scopes) {
             if (!matched.insert(scope).second) {
-                throw IoError(where + ": diffractogram id " + owner + " is given twice in the lookup scope " +
-                              scope + " (data block " + candidate.code + ", _pd_diffractogram.id)");
+                throw IoError(std::string(where)
+                                  .append(": diffractogram id ")
+                                  .append(owner)
+                                  .append(" is given twice in the lookup scope ")
+                                  .append(scope)
+                                  .append(" (data block ")
+                                  .append(candidate.code)
+                                  .append(", _pd_diffractogram.id)"));
             }
         }
     }
@@ -704,7 +710,8 @@ TypedBlock typed_block(const CifDocument& doc, const CifBlock& block, const std:
                 }
                 for (const std::string& owner : owners) {
                     if (!resolves_diffractogram(doc, block, membership.ids, local_key, code_count, owner, where)) {
-                        fail(name + " " + owner + " links to a diffractogram the file does not declare (_pd_diffractogram.id)");
+                        fail(std::string(name).append(" ").append(owner).append(
+                            " links to a diffractogram the file does not declare (_pd_diffractogram.id)"));
                     }
                 }
             }
@@ -801,7 +808,7 @@ std::string bank_text(const CifDocument& doc, const std::string& source, const C
         for (const CifToken& value : loop->values) keep(value);
     }
     std::string mapped;
-    for (const auto& [tag, value] : typed.mapped) mapped += " " + tag + " " + value;
+    for (const auto& [tag, value] : typed.mapped) mapped.append(" ").append(tag).append(" ").append(value);
     out.insert(block.head.end, mapped);
     if (!schema) out.insert(block.head.offset, "_edi.schema_version " + std::to_string(schema_version) + " ");
     return out;
@@ -854,7 +861,7 @@ InstrumentFile read_cif(const std::string& path) {
         if (code_count[unicode_text::caseless(name)] > 1) {
             InstrumentBank refused;
             refused.name = name;
-            refused.refusal = path + ": the data block code " + name + " is given twice (codes ignore case)";
+            refused.refusal = std::string(path).append(": the data block code ").append(name).append(" is given twice (codes ignore case)");
             file.banks.push_back(std::move(refused));
             continue;
         }
@@ -878,7 +885,7 @@ InstrumentFile read_cif(const std::string& path) {
             }
             continue;
         }
-        const std::string where = path + " (block " + name + ")";
+        const std::string where = std::string(path).append(" (block ").append(name).append(")");
         InstrumentBank bank;
         bank.name = name;
         try {
@@ -937,8 +944,10 @@ InstrumentFile read_cif(const std::string& path) {
             if (!missing.empty()) {
                 std::string list;
                 for (const std::string& item : missing) list += (list.empty() ? "" : ", ") + item;
-                bank.refusal = where + " is an incomplete instrument: a CIF instrument block states the whole resolution, "
-                               "and this one is missing " + list;
+                bank.refusal = std::string(where)
+                                   .append(" is an incomplete instrument: a CIF instrument block states the whole resolution, "
+                                           "and this one is missing ")
+                                   .append(list);
             } else {
                 try {
                     refuse_ikeda_carpenter_domain(bank.experiment, where);
@@ -989,7 +998,7 @@ BraggPdExperiment instrument_bank_experiment(std::string text, const std::string
             } else if (!deferred.missing_columns.empty()) {
                 std::string list;
                 for (const std::string& tag : deferred.missing_columns) list += (list.empty() ? "" : ", ") + tag;
-                throw IoError(where + ": the resolution table has no " + list + " column");
+                throw IoError(std::string(where).append(": the resolution table has no ").append(list).append(" column"));
             }
             return experiment;
         } catch (const DomainValidationError& error) {
@@ -1026,7 +1035,7 @@ BraggPdExperiment instrument_bank_experiment(std::string text, const std::string
                 const std::string value = tag == "_peak_profile.cutoff_widths"              ? number(PeakBase{}.cutoff_fwhm)
                                           : tag == "_instrument.setup_wavelength" ? std::string("1.")
                                                                                   : std::string("0");
-                missing += tag + " " + value + "\n";
+                missing.append(tag).append(" ").append(value).append("\n");
                 inserted.insert(tag);
             }
             text.insert(*line_end, "\n" + missing);
@@ -1238,7 +1247,9 @@ void swap_in(ExperimentBase& experiment, const InstrumentProfile& profile) {
     const auto slot = [&](OptionalParameter& mine, const OptionalParameter& theirs) {
         if (is_correction(mine) || is_correction(theirs)) return;
         const std::string tag = slot_tag(theirs, mine);
-        if (tag.empty() || !is_instrument_item(*(theirs ? theirs->spec : mine->spec))) return;
+        // The spec the tag came from (slot_tag).
+        const ParameterSpec* spec = theirs && theirs->spec != nullptr ? theirs->spec : mine ? mine->spec : nullptr;
+        if (tag.empty() || spec == nullptr || !is_instrument_item(*spec)) return;
         // Where both hold the slot, the item step below takes the value, by its role.
         if (mine && (theirs || profile.kept.contains(tag))) return;
         mine = theirs;
@@ -1450,6 +1461,8 @@ void apply_instrument_file(ExperimentBase& experiment, const InstrumentFile& fil
     experiment.instrument_file_bank = chosen->name;
     experiment.instrument_file_note = chosen->note;
     experiment.instrument_file_items.assign(std::move(items));
+    // A file's widths are the instrument's alone, so the sample's are kept apart (edi ADR-0143).
+    experiment.peak.width_model = "separate";
 }
 
 bool can_load_instrument_file(const ExperimentBase& experiment) {
@@ -1493,7 +1506,191 @@ std::vector<std::string> relation_and_sharing_problems(Project& project) {
     return problems;
 }
 
+// The project an experiment belongs to, or null for one on its own.
+Project* host_of(const ExperimentBase& experiment) {
+    const auto* membership = experiment.peak.row.record();
+    return membership && membership->owner ? membership->owner->host() : nullptr;
+}
+
+// The isotropic terms each linked phase gives the experiment (0 for a phase without a row), checked to be one set:
+// combined widths hold the size and strain of the whole experiment, never of one phase.
+std::array<const Parameter*, 4> foldable_terms(const ExperimentBase& experiment) {
+    for (const auto& row : experiment.sample_broadening) {
+        if (!row_written(*row)) continue;
+        for (const auto& [kind, model] : {std::pair{"size", row->size_model.value()}, {"strain", row->strain_model.value()}}) {
+            if (model != "none" && model != "isotropic") {
+                throw std::invalid_argument("phase '" + row->structure_id.value() + "' has the " + model + " " + kind +
+                                            " model; combined widths hold only an isotropic size and strain");
+            }
+        }
+    }
+    static const Parameter zero{0.0};
+    std::array<const Parameter*, 4> terms{&zero, &zero, &zero, &zero};
+    std::string first;
+    bool seen = false;
+    for (const auto& link : experiment.linked_structures) {
+        std::array<const Parameter*, 4> own{&zero, &zero, &zero, &zero};
+        for (const auto& row : experiment.sample_broadening) {
+            if (datablock_key(row->structure_id.value(), "structure") !=
+                datablock_key(link->structure_id.value(), "structure")) {
+                continue;
+            }
+            for (std::size_t i = 0; i < kIsotropicTerms.size(); ++i) own[i] = &((*row).*kIsotropicTerms[i]);
+        }
+        if (!seen) {
+            terms = own;
+            first = link->structure_id.value();
+            seen = true;
+            continue;
+        }
+        for (std::size_t i = 0; i < own.size(); ++i) {
+            if (own[i]->value.get() != terms[i]->value.get() || own[i]->free.get() != terms[i]->free.get()) {
+                throw std::invalid_argument("phases '" + first + "' and '" + link->structure_id.value() +
+                                            "' have different size or strain; combined widths are one set for the "
+                                            "experiment");
+            }
+        }
+    }
+    return terms;
+}
+
+// Adds `term` to the width `target` (`factor` times its value); the width is refined if the term was.
+void fold_into(Parameter& target, const Parameter& term, double factor = 1.0) {
+    if (!in_use(term)) return;
+    target.value = target.value.get() + factor * term.value.get();
+    target.uncertainty = std::optional<double>(0.0);
+    target.placeholder = false;
+    target.epoch = detail::Epoch();
+    if (term.free.get()) target.free = true;
+}
+
+// Separate to combined on `experiment` (see set_width_model): every check first, `check` on each width that
+// changes included, then the change unless `apply` is false.
+void fold_sample_widths(ExperimentBase& experiment, const std::function<void(const Parameter&)>& check = {},
+                        bool apply = true) {
+    const std::array<const Parameter*, 4> t = foldable_terms(experiment);
+    const Parameter &size_g = *t[0], &strain_g = *t[1], &size_l = *t[2], &strain_l = *t[3];
+    const bool gauss = in_use(size_g) || in_use(strain_g);
+    const bool lorentz = in_use(size_l) || in_use(strain_l);
+    PeakBase& peak = experiment.peak;
+    if ((gauss || lorentz) && peak.resolution_kind == "table") {
+        throw std::invalid_argument("a resolution table has no width terms to add the size and strain to");
+    }
+    const std::string profile = effective_peak_type(experiment);
+    if (experiment.effective_beam_mode() == BeamModeEnum::TIME_OF_FLIGHT) {
+        if (lorentz && profile == "tof_jorgensen") {
+            throw std::invalid_argument("the Jorgensen profile has no Lorentzian widths to add the Lorentzian size and "
+                                        "strain to");
+        }
+    } else {
+        const CwlProfileSlots slots = cwl_profile_slots(profile);
+        if ((gauss || lorentz) && slots.mixing_eta) {
+            throw std::invalid_argument("a pseudo-Voigt with its own mixing combines its widths with the size and "
+                                        "strain in a way one set of widths cannot give");
+        }
+        if (lorentz && (!slots.lorentz_xy || !peak.broad_lorentz_x || !peak.broad_lorentz_y)) {
+            throw std::invalid_argument("this profile has no Lorentzian widths X and Y to add the Lorentzian size and "
+                                        "strain to");
+        }
+        if ((gauss && peak.gauss_law != "tan_theta") || (lorentz && peak.lorentz_law != "tan_theta")) {
+            throw std::invalid_argument("the 2θ width law has no terms in tan θ and 1/cos θ to add the size and "
+                                        "strain to");
+        }
+        if (gauss && (!peak.broad_gauss_u || !peak.broad_gauss_w)) {
+            throw std::invalid_argument("this profile has no Gaussian widths U and W to add the size and strain to");
+        }
+    }
+    const std::array<Parameter, 4> terms{size_g, strain_g, size_l, strain_l};
+    // Each width with the term it gains.
+    std::vector<std::pair<Parameter*, const Parameter*>> steps;
+    if (experiment.effective_beam_mode() == BeamModeEnum::TIME_OF_FLIGHT) {
+        // sigma^2 gains size_g d^4 + strain_g d^2, the Lorentzian FWHM size_l d^2 + strain_l d.
+        steps = {{&peak.broad_gauss_sigma_2, &terms[0]},
+                 {&peak.broad_gauss_sigma_1, &terms[1]},
+                 {&peak.broad_lorentz_gamma_2, &terms[2]},
+                 {&peak.broad_lorentz_gamma_1, &terms[3]}};
+    } else {
+        // H_G^2 gains size_g / cos^2 + strain_g tan^2 = (size_g + strain_g) tan^2 + size_g, and H_L gains
+        // size_l / cos + strain_l tan.
+        if (gauss) {
+            steps.insert(steps.end(), {{&*peak.broad_gauss_u, &terms[0]},
+                                       {&*peak.broad_gauss_u, &terms[1]},
+                                       {&*peak.broad_gauss_w, &terms[0]}});
+        }
+        if (lorentz) steps.insert(steps.end(), {{&*peak.broad_lorentz_y, &terms[2]}, {&*peak.broad_lorentz_x, &terms[3]}});
+    }
+    if (check) {
+        for (const auto& [target, term] : steps) {
+            if (in_use(*term)) check(*target);
+        }
+    }
+    if (!apply) return;
+    for (const auto& [target, term] : steps) fold_into(*target, *term);
+    experiment.sample_broadening.assign({});
+    experiment.microstructure_shape.assign({});
+    experiment.size_coefficients.assign({});
+    experiment.strain_coefficients.assign({});
+}
+
 }  // namespace
+
+std::string width_model(const ExperimentBase& experiment) {
+    const bool row =
+        std::ranges::any_of(experiment.sample_broadening, [](const auto& phase) { return row_written(*phase); });
+    return std::string(
+        crysta::microstructure::width_model(row, experiment.peak.width_model, !experiment.instrument_file_name.empty()));
+}
+
+void set_width_model(ExperimentBase& experiment, const std::string& model) {
+    if (model != "combined" && model != "separate") {
+        throw std::invalid_argument("width model '" + model + "' is not combined or separate");
+    }
+    if (model == "combined" && width_model(experiment) == "separate") {
+        // In a project the change is first made on a copy: a size or strain term a constraint or a Shared group
+        // uses would leave the project unable to calculate or fit.
+        if (Project* project = host_of(experiment); project != nullptr) {
+            // A relation sets the value of a width it names, or carries it to others: the size and strain added to
+            // it would be lost, or would change another experiment.
+            const ActiveView view(*project);
+            const auto unrelated = [&](const Parameter& width) {
+                for (const auto& alias : project->aliases) {
+                    if (view.resolve(alias->parameter_unique_name.value()) != &width) continue;
+                    throw std::invalid_argument(
+                        "the width " + (width.spec != nullptr ? width.spec->name : std::string("parameter")) +
+                        " is named by the alias '" + alias->id.value() +
+                        "' of a constraint or a Shared group, which would not keep the size and strain added to it");
+                }
+                if (parametric_shared(*project, width)) {
+                    throw std::invalid_argument(
+                        "the width " + (width.spec != nullptr ? width.spec->name : std::string("parameter")) +
+                        " is in a Shared group, which would not keep the size and strain added to it");
+                }
+                if (width.dependence != Dependence::Independent) {
+                    throw std::invalid_argument(
+                        "the width " + (width.spec != nullptr ? width.spec->name : std::string("parameter")) +
+                        " is set by a relation, so the size and strain added to it would not be kept");
+                }
+            };
+            fold_sample_widths(experiment, unrelated, false);
+            Project candidate = *project;
+            for (const auto& row : candidate.experiments) {
+                if (row->name.value() == experiment.name.value()) fold_sample_widths(*row);
+            }
+            const std::vector<std::string> added =
+                added_problems(relation_and_sharing_problems(*project), relation_and_sharing_problems(candidate));
+            if (!added.empty()) {
+                std::string message = "the size and strain cannot be added to the widths";
+                for (const std::string& problem : added) message += "; " + problem;
+                throw std::invalid_argument(message);
+            }
+        } else {
+            BraggPdExperiment copy(experiment);
+            fold_sample_widths(copy);
+        }
+        fold_sample_widths(experiment);
+    }
+    experiment.peak.width_model = model;
+}
 
 void load_instrument_banks(const std::vector<InstrumentBankLoad>& loads, const InstrumentFile& file) {
     for (const InstrumentBankLoad& load : loads) {
@@ -1504,10 +1701,6 @@ void load_instrument_banks(const std::vector<InstrumentBankLoad>& loads, const I
     }
     // In a project the file is first loaded into a copy: a term it removes that a constraint or a Shared
     // group still uses would leave the project unable to calculate or fit, so the load is refused and nothing changes.
-    const auto host_of = [](const ExperimentBase& experiment) -> Project* {
-        const auto* membership = experiment.peak.row.record();
-        return membership && membership->owner ? membership->owner->host() : nullptr;
-    };
     Project* project = loads.empty() ? nullptr : host_of(*loads.front().experiment);
     if (project == nullptr) {
         for (const InstrumentBankLoad& load : loads) {
@@ -1582,8 +1775,9 @@ std::optional<std::size_t> closest_detector_bank(std::optional<double> bank,
     if (!bank) return closest;
     double best = std::numeric_limits<double>::infinity();
     for (std::size_t k = 0; k < sources.size(); ++k) {
-        if (!sources[k]) continue;
-        const double distance = std::abs(*sources[k] - *bank);
+        const std::optional<double>& source = sources[k];
+        if (!source) continue;
+        const double distance = std::abs(*source - *bank);
         if (distance < best) {
             best = distance;
             closest = k;

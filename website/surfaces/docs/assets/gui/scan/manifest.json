@@ -585,7 +585,7 @@
             "scene": "scan-correlations"
         }
     ],
-    "binary_sha256": "07bf7aec42fe50291d77993e97cbf3b1d617d09c6686493a1b4df8dc85ad0dc4",
+    "binary_sha256": "e8dc12bc8bf066ccdee7e1651c8fa6df6b55072019e1a8fd8dde7626744b2c0a",
     "dependencies": [
         {
             "file": "inputs/analysis/analysis.edi",
@@ -1505,7 +1505,7 @@
     "inputs": {
         "experiment": {
             "file": "inputs/experiments/d20.edi",
-            "sha256": "f647dd3cc5b10ab31a05ed5660f635c9df6090c44986cc8c0857db992fe4076f"
+            "sha256": "04a33be9c1b5710310b21fbfb97d9ea7a9369506e8991600815fc108270815c4"
         },
         "structure": {
             "file": "inputs/structures/cosio.edi",
@@ -1907,7 +1907,7 @@
     ],
     "schema": 1,
     "script_sha256": "aafcab47cdbae3d354c535ccd24a07dc035693feaeac8140bf3854dd1017fb84",
-    "source_revision": "76ef9eb5d52a086675a04feae02425d8ef48d97b",
+    "source_revision": "95be39afc245b27f2151547071b2fa87118b4a79",
     "status": "complete",
     "workflow": "reference"
 }

@@ -34,7 +34,6 @@
 #include <optional>
 #include <unordered_map>
 #include <set>
-#include <stop_token>
 #include <string>
 #include <utility>
 #include <variant>
@@ -67,6 +66,7 @@
 #include "row_table_model.hpp"
 #include "structure_view_model.hpp"
 #include "structure_view_options.hpp"
+#include "web_files.hpp"
 
 class QNetworkAccessManager;
 
@@ -955,6 +955,10 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     Q_INVOKABLE void noteDownloaded(const QUrl& file, const edi_app::CollectionOrigin& origin);
     /// The files' total size in bytes, for the Copy data into the project default (20 files, 50 MB).
     Q_INVOKABLE qint64 filesBytes(const QList<QUrl>& files) const;
+    /// Whether some of `files` can only be copied, as they were picked in the browser: copy or link is not asked.
+    Q_INVOKABLE bool filesMustCopy(const QList<QUrl>& files) const;
+    /// What Copy data into the project starts as for `files`: ticked up to 20 files and 50 MB (ADR-0069).
+    Q_INVOKABLE bool copiesByDefault(const QList<QUrl>& files) const;
     // Asked while `refused` is announced: the file the load making that refusal failed on, for the error popup to
     // attach when the user sends the problem (edi ADR-0062), or empty (a refusal after the file was read, such as a
     // name clash, or one no load makes). `message` is not read.
@@ -991,7 +995,9 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     /// The inputs a save reads from disk as found now, to tell whether they changed: the linked files and, for a save
     /// writing the whole project, every file it carries over; each by its physical place, size and SHA-256. A scan's
     /// files are not read: the one HDF5 file of a series counts by its place, size and modification time.
-    QString linkedInputsKey(bool wholeTree = false) const;
+    // `frames`, when given, takes as the save starts each carried scan frame's SHA-256, and each frame's state (size and
+    // times from one stat) of a scan folder outside the project, by its place.
+    QString linkedInputsKey(bool wholeTree = false, QJsonObject* frames = nullptr) const;
     /// Why the bytes a save copied are not the ones its receipt (`linkedInputsKey`) planned, else empty: each carried
     /// file under `stagedFolder` (the regenerated ones excepted) against the hash recorded for it.
     // `copiedTree`: the stage is a plain copy of the project's folder (no writer ran), so nothing in it is exempt.
@@ -1000,6 +1006,9 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     /// Why a series' HDF5 file is not the one the receipt planned (moved, resized or changed since), else empty; with
     /// `copiedOnly`, only a file inside the project, which every save copies.
     QString seriesFileChanged(const QString& receipt, bool copiedOnly) const;
+    /// Gives each scan frame of `frames` (linkedInputsKey) in the stage `stage` a copy of its own, which must have the
+    /// SHA-256 the frame had as the save started; else why not (the frame changed, or could not be copied).
+    QString freezeCarriedFrames(const QJsonObject& frames, const QString& stage) const;
     void setIncludeDataOnSave(const QString& mode);
     /// What a save of the project writes (edi ADR-0069): `linked` (a scan or an experiment reads files outside the
     /// project), their `linkedFiles` and `linkedBytes`, the save's `files` and `bytes` (its generated texts, every file
@@ -1021,7 +1030,7 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     /// place. The open project is not touched. Empty, or the refusal (then nothing copied stays and `written` still
     /// links its data). `linked` is the scan folder copied, `changed` whether anything was included.
     QString includeDataInto(edi::Project& written, const QString& directory, QString* linked = nullptr,
-                            bool* changed = nullptr, const QString* receipt = nullptr) const;
+                            bool* changed = nullptr, const QJsonObject* frames = nullptr) const;
     /// After a save that included the data: the open project reads what `written` declares.
     void pointAtIncluded(const edi::Project& written);
     /// And one Undo links it again as `linkedState` did (`linkedScan` the scan folder, if it was copied).
@@ -1041,6 +1050,9 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     /// The selected experiment's linked data file when it was not found, else empty: the Experiment
     /// page marks it "data not found" and offers Locate file….
     QString missingDataFile() const;
+    /// Why `experiment` has no measured data to calculate over, as its chart says it. Empty when it holds data, and when
+    /// its data is downloaded later, which is no fault.
+    QString missingDataReason(const edi::ExperimentBase& experiment) const;
     /// Reads a missing linked measurement from `file` and updates its name and location (one undoable change).
     Q_INVOKABLE bool locateDataFile(edi_app::ExperimentViewModel* experiment, const QUrl& file);
     /// The selected experiment's collection entry when its data is not here yet, else empty: the Experiment page says
@@ -1356,12 +1368,29 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     std::optional<edi::MagneticCandidateGraph> magnetic_graph_;
     int magnetic_graph_structure_ = -1;
     unsigned magnetic_search_ = 0;
+    struct MagneticGraphJob;
+    std::shared_ptr<MagneticGraphJob> magnetic_graph_job_;  // the last group or irrep search
+    void leaveMagneticGraph();  // before a new search, which the one before must not hold back
+    // Emscripten's libc++ has no std::stop_source. A job's worker holds the job, so its token can point at the flag.
+    class StopSource {
+       public:
+        struct Token {
+            const std::atomic<bool>* requested;
+            bool stop_requested() const noexcept { return requested->load(); }
+        };
+        void request_stop() noexcept { requested_.store(true); }
+        bool stop_requested() const noexcept { return requested_.load(); }
+        Token get_token() const noexcept { return {&requested_}; }
+
+       private:
+        std::atomic<bool> requested_{false};
+    };
     struct MagneticAddJob {
         int request = 0;
         std::size_t total = 0;
         std::atomic<std::size_t> completed{0};
         std::atomic<bool> validating{false};
-        std::stop_source stop;
+        StopSource stop;
     };
     int magnetic_add_request_ = 0;
     std::shared_ptr<MagneticAddJob> magnetic_add_job_;
@@ -1394,7 +1423,7 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     unsigned k_search_ = 0;
     struct KSearchJob {
         qint64 snapshot = 0;
-        std::stop_source stop;
+        StopSource stop;
         std::mutex mutex;
         edi::MagneticKProgress progress;
     };
@@ -1803,8 +1832,9 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     // reference, and they are rebuilt only when the edit publishes (the owner's crash of 2026-11-19).
     void keepUntilModelGone(const edi::ExperimentBase* experiment, const std::shared_ptr<const edi::ExperimentBase>& held);
 
-    // Declares the scan's data folder, one undoable change; the refusal (also `lastError`), or empty.
-    QString declareDataFolder(const QString& folder);
+    // Declares the scan's data folder, one undoable change; the refusal (also `lastError`), or empty. `located`: the
+    // same scan at its new place, so one without the declared template file is refused.
+    QString declareDataFolder(const QString& folder, bool located = false);
     bool restoreScanRun(const ScanRun& run, bool restoring = false);
     // The results read again from disk (after a run, an undo or a load), with every view of them.
     void reloadScanResults();
@@ -1927,6 +1957,7 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     std::optional<edi::Project> scan_template_;
     std::function<void(edi::Project&)> template_change_;  // what the edit being applied changes in the template itself
     bool applying_view_ = false;
+    bool locating_missing_ = false;  // Locate repairing a series that went missing: a failed dataset read waits on it
     bool applying_setting_ = false;
     // The newest dataset view asked for, and the last request shown or refused.
     std::uint64_t view_request_ = 0, view_applied_ = 0;
@@ -2050,10 +2081,12 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     // Reads dataset `index` into `view`: its file, or a series point's file of each experiment (beam modes in
     // project order). Throws as edi::read_scan_dataset does.
     // `serving` is the project's series file and its registration (seriesServing), which the read keeps to.
+    // `recorded` is the outside series file and its recorded SHA-256 (edi::recorded_series_link), checked first.
     static void readDataset(DatasetView& view, const edi::ScanDatasets& datasets, int index,
                             const std::vector<edi::BeamModeEnum>& modes,
                             const edi::InstrumentPreset& known,
-                            const std::pair<std::string, std::uint64_t>& serving);
+                            const std::pair<std::string, std::uint64_t>& serving,
+                            const std::pair<std::string, std::string>& recorded);
     std::pair<std::string, std::uint64_t> seriesServing() const;
     std::vector<edi::BeamModeEnum> beamModes() const;
     edi::InstrumentPreset templateCalibration() const;
@@ -2158,6 +2191,7 @@ class ProjectViewModel : public QObject, public ProjectEditor {
         quint64 revision = 0;
         std::string path;  // the project's save location the plan was built against
         GsasNotes gsas;
+        bool linked = false;  // the user chose to link the files: the next save keeps them so (publishPlan)
         std::function<bool(const LoadPlan&, const LoadNotes&)> publish;
     };
     struct PreparedScan {  // a copied scan's folder, made by the first phase and filled by the job
@@ -2186,8 +2220,15 @@ class ProjectViewModel : public QObject, public ProjectEditor {
         std::vector<DataReadOrder> reads;
         std::optional<PreparedScan> scan;
         std::function<bool()> second;
-        // Load datasets asked copy or link already (an HDF5 series): the popup does not ask it again.
-        bool storage_chosen = false;
+        // A folder whose storage is not chosen yet: the same load with its files copied, for a popup answered with Copy,
+        // and whether the popup offers that (ADR-0069's preset over every file).
+        std::function<bool()> copied;
+        bool copy_preset = false;
+        // Copy or link, when it was chosen already: the popup does not ask it again.
+        std::optional<bool> stored_copy;
+        bool links = false;  // the route links the files itself
+        // The files are a new scan's: each is checked before the popup asks anything.
+        bool new_scan = false;
         // A downloaded series linked to where it came from: the job hashes the file and keeps it in the data cache.
         std::optional<CollectionOrigin> link;
     };
@@ -2224,11 +2265,20 @@ class ProjectViewModel : public QObject, public ProjectEditor {
         HeldCopy& operator=(const HeldCopy&) = delete;
         ~HeldCopy() { copy.transfer(); }  // a calculation that did not refuse leaves it to the project
     };
+    // The popup's answer as given, before it is matched with the patterns read.
+    struct LoadAnswer {
+        QList<DataLoadAnswer> essentials;
+        bool excluded_regions = true;
+        bool background = true;
+        bool scale = true;
+        bool copy = true;
+    };
     struct PendingLoad {
         int id = 0;
         QString text;
         QString preparing_text;
         ScanCopy copy;
+        WebUploads uploads;  // the browser's copies of the files, while this load may read them
         std::function<bool()> second;
         std::shared_ptr<std::atomic<bool>> cancelled;
         QMetaObject::Connection watch;  // the target experiment's removal
@@ -2246,8 +2296,11 @@ class ProjectViewModel : public QObject, public ProjectEditor {
         // size of the bytes received.
         CollectionOrigin origin;
         qint64 origin_bytes = -1;
-        bool storage_chosen = false;  // DataLoadOrder::storage_chosen
-        std::optional<bool> stored_copy;  // copy or link, chosen before the read (loadFirstPattern)
+        std::function<bool()> copied;        // DataLoadOrder::copied
+        bool copy_preset = false;            // DataLoadOrder::copy_preset
+        std::optional<LoadAnswer> answered;  // the popup was answered before this read: it is not asked again
+        std::optional<bool> stored_copy;     // DataLoadOrder::stored_copy, or stored_copy_
+        bool links = false;                  // DataLoadOrder::links
     };
     // The popup's choices, parsed, for the options job.
     struct LoadChoices {
@@ -2274,21 +2327,27 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     // The banks a series' files go to by detector angle; none unless every experiment is one, of two or more.
     std::vector<edi::SeriesBank> seriesBanks() const;
     bool startDataLoad(DataLoadOrder order);
+    // Starts the answered load again as a copy, under its own number and with its answer.
+    void restartCopied(const PendingLoad& pending, const LoadAnswer& answer);
+    static LoadChoices choicesFrom(const PendingLoad& pending, const LoadAnswer& answer);
+    std::optional<std::pair<int, LoadAnswer>> restarted_;  // restartCopied's, until startDataLoad takes it
     void finishDataLoad(int id, std::map<std::string, ReadOutcome> outcomes, const QString& copy_error);
     // After the reads (edi ADR-0126): the popup when the previews ask for it, else straight on.
     void askOrProceed(PendingLoad pending, std::map<std::string, ReadOutcome> outcomes);
     // The route's first phase on the reads (which stages its plan), then the options job on the plan.
     void proceedDataLoad(PendingLoad pending, std::map<std::string, ReadOutcome> outcomes,
                          std::optional<LoadChoices> choices);
-    // The options applied to the plan's detached project in a background job, then publishLoadPlan.
+    // Publishes a load's plan, every route's, so that the next save keeps what the user chose to link.
+    bool publishPlan(const LoadPlan& plan, const LoadNotes& notes);
     void keepLinkedOnSave();
+    // The options applied to the plan's detached project in a background job, then publishLoadPlan.
     void prepareLoadPlan(PendingLoad pending, LoadPlan plan, std::optional<LoadChoices> choices);
     // The one live edit, on the GUI thread, once the plan is prepared: refused when the project moved meanwhile.
     void publishLoadPlan(int id, const LoadNotes& notes, const QString& error);
     // A route's first phase hands its plan here: staged for the job when the route started in the background, else
     // (the assistant's admitted input, a non-local file) prepared and published in this call.
     bool stageLoadPlan(LoadPlan plan);
-    bool completePlanNow(LoadPlan plan);
+    bool completePlanNow(const LoadPlan& plan);
     // The copied scan folder a dropped or refused load leaves behind.
     static void removeScanCopy(const std::optional<PreparedScan>& scan) noexcept;
     // The popup's question for the load as previewed (edi ADR-0126); empty when nothing is asked and the Settings
@@ -2312,9 +2371,11 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     bool loadDataIntoNewExperimentNow(const QUrl& file, const QString& sampleForm, const QString& beamMode,
                                       const QString& radiationProbe);
     // `joining`: the files are added to `experiment` as datasets of it (ADR-0134), decided when the request arrived;
-    // `firstPattern` takes a series file's first pattern as one dataset instead of the series.
+    // `firstPattern` takes a series file's first pattern as one dataset instead of the series; `stored` is the
+    // user's answer to copy or link, if given already.
     bool startDatasets(ExperimentViewModel* experiment, const QList<QUrl>& files, bool asScan, bool copy,
-                       const QList<CollectionOrigin>& origins, bool joining, bool firstPattern);
+                       const QList<CollectionOrigin>& origins, bool joining, bool firstPattern,
+                       std::optional<bool> stored);
     bool loadDatasetsNow(ExperimentViewModel* experiment, const QList<QUrl>& files, bool asScan, bool copy,
                          const QList<CollectionOrigin>& origins, bool joining, bool firstPattern = false);
     // The layout of the series `path` holds, from the read being published or, outside one, the file; none when it

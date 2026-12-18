@@ -343,6 +343,25 @@ void adopt_save_location(Project& project, const std::string& directory);
 
 /// The file a linked experiment reads (`_data_source.path`) in a project at `project_root`.
 std::string linked_data_file(const std::string& project_root, const std::string& data_path);
+/// The same for `project`: from its folder, or from where it was unpacked while it has none.
+std::string linked_data_file(const Project& project, const std::string& data_path);
+/// Records the SHA-256 of each linked file outside the project's folder that has none recorded yet, a series' HDF5
+/// file too, so every later archive write of the project keeps the file it was first written with (ADR-0069).
+void record_linked_file_digests(Project& project);
+/// The one read of an outside linked file whose SHA-256 an archive recorded (ADR-0069): a read-only copy of the bytes
+/// that were checked, so a file changed or replaced afterwards never reaches a reader, and a fit reads one version
+/// throughout. The file's size, modification time and change time are kept from the check and compared on each call;
+/// when any of them moved, the file is hashed again. Throws IoError ("Data not found") when it is not there or not
+/// the recorded file.
+std::string checked_linked_file(const std::string& file, const std::string& digest);
+/// Refuses an HDF5 series whose file outside the project is not the one its recorded SHA-256 names.
+void require_recorded_series_file(const Project& project);
+/// The file an HDF5 series reads its points from when that file is an outside link with a recorded SHA-256: the
+/// checked copy (checked_linked_file). Empty for any other series. Throws IoError when the file is not the recorded one.
+std::string recorded_series_view(const Project& project);
+/// The outside file and recorded SHA-256 recorded_series_view checks, for a reader that holds neither the project nor
+/// its listing's path (a dataset read off the GUI thread). Empty for any other series.
+std::pair<std::string, std::string> recorded_series_link(const Project& project);
 
 /// Whether the experiment holds its measured data now: a powder its pattern, a single crystal reflection rows (its
 /// list is there even when empty). A linked experiment that does not is waiting for its file.
@@ -514,6 +533,9 @@ void finish_project_aside(const std::shared_ptr<void>& aside);
 /// ADR-0137: settles, under the project's lock, a write set a stopped writer left part way in `root`; throws, keeping
 /// its record, when it cannot.
 void recover_project_writes(const std::string& root);
+/// Whether a save of the project folder `path` was stopped while it swapped folders, its earlier project kept beside
+/// that name. Only looks: recover_project_writes, which an open runs, puts the project back.
+bool stopped_save_beside(const std::string& path);
 /// Settles everything a stopped writer left part way in the project at `root`, as a load does before it reads: the
 /// write set (recover_project_writes), then an interrupted results publication. A reader that looks at the files before
 /// it loads calls this first, so it looks at what the load reads. Throws when either cannot be settled.

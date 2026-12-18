@@ -149,7 +149,7 @@
       "tags": [
         "tutorial:Lesson",
         "structure:crystal",
-        "purpose:refinement",
+        "purpose:fitting",
         "fittingMode:single"
       ]
     },
@@ -168,7 +168,7 @@
       "tags": [
         "tutorial:Lesson",
         "structure:crystal",
-        "purpose:refinement",
+        "purpose:fitting",
         "fittingMode:single"
       ]
     },
@@ -191,7 +191,7 @@
         "probe:neutron",
         "probe:x-ray",
         "beamMode:constant wavelength",
-        "purpose:refinement",
+        "purpose:fitting",
         "fittingMode:single"
       ]
     },
@@ -212,7 +212,7 @@
         "sampleForm:powder",
         "probe:neutron",
         "beamMode:constant wavelength",
-        "purpose:refinement",
+        "purpose:fitting",
         "fittingMode:single"
       ]
     },
@@ -231,7 +231,7 @@
       "tags": [
         "tutorial:Lesson",
         "sampleForm:powder",
-        "purpose:refinement",
+        "purpose:fitting",
         "fittingMode:single"
       ]
     },
@@ -252,7 +252,7 @@
         "sampleForm:powder",
         "probe:neutron",
         "beamMode:constant wavelength",
-        "purpose:refinement",
+        "purpose:fitting",
         "fittingMode:single"
       ]
     },
@@ -273,7 +273,7 @@
         "sampleForm:powder",
         "probe:neutron",
         "beamMode:constant wavelength",
-        "purpose:refinement",
+        "purpose:fitting",
         "fittingMode:single"
       ]
     },
@@ -294,7 +294,7 @@
         "sampleForm:powder",
         "probe:neutron",
         "beamMode:constant wavelength",
-        "purpose:refinement",
+        "purpose:fitting",
         "fittingMode:single"
       ]
     },
@@ -315,7 +315,7 @@
         "sampleForm:powder",
         "probe:neutron",
         "beamMode:constant wavelength",
-        "purpose:refinement",
+        "purpose:fitting",
         "fittingMode:single"
       ]
     },
@@ -337,7 +337,7 @@
         "probe:neutron",
         "beamMode:constant wavelength",
         "beamMode:time-of-flight",
-        "purpose:refinement",
+        "purpose:fitting",
         "fittingMode:single"
       ]
     },
@@ -358,7 +358,7 @@
         "sampleForm:powder",
         "probe:neutron",
         "beamMode:time-of-flight",
-        "purpose:refinement",
+        "purpose:fitting",
         "fittingMode:single"
       ]
     },
@@ -379,7 +379,7 @@
         "sampleForm:powder",
         "probe:neutron",
         "beamMode:time-of-flight",
-        "purpose:refinement",
+        "purpose:fitting",
         "fittingMode:single"
       ]
     },
@@ -400,7 +400,7 @@
         "sampleForm:powder",
         "probe:xray",
         "beamMode:constant wavelength",
-        "purpose:refinement",
+        "purpose:fitting",
         "fittingMode:single"
       ]
     },
@@ -422,7 +422,7 @@
         "probe:neutron",
         "probe:xray",
         "beamMode:constant wavelength",
-        "purpose:refinement",
+        "purpose:fitting",
         "fittingMode:single"
       ]
     },
@@ -443,7 +443,7 @@
         "sampleForm:powder",
         "probe:neutron",
         "beamMode:constant wavelength",
-        "purpose:refinement",
+        "purpose:fitting",
         "fittingMode:single"
       ]
     },
@@ -464,7 +464,7 @@
         "sampleForm:powder",
         "probe:neutron",
         "beamMode:constant wavelength",
-        "purpose:refinement",
+        "purpose:fitting",
         "fittingMode:single"
       ]
     },
@@ -485,7 +485,7 @@
         "sampleForm:powder",
         "probe:neutron",
         "beamMode:time-of-flight",
-        "purpose:refinement",
+        "purpose:fitting",
         "fittingMode:single"
       ]
     },
@@ -506,7 +506,7 @@
         "sampleForm:powder",
         "probe:xray",
         "beamMode:constant wavelength",
-        "purpose:refinement",
+        "purpose:fitting",
         "fittingMode:single"
       ]
     },
@@ -527,7 +527,7 @@
         "sampleForm:powder",
         "probe:neutron",
         "beamMode:constant wavelength",
-        "purpose:refinement",
+        "purpose:fitting",
         "fittingMode:single"
       ]
     },
@@ -548,7 +548,7 @@
         "sampleForm:powder",
         "probe:xray",
         "beamMode:constant wavelength",
-        "purpose:refinement",
+        "purpose:fitting",
         "fittingMode:single"
       ]
     },
@@ -569,7 +569,7 @@
         "sampleForm:single crystal",
         "probe:neutron",
         "beamMode:constant wavelength",
-        "purpose:refinement",
+        "purpose:fitting",
         "fittingMode:single"
       ]
     },
@@ -591,7 +591,7 @@
         "sampleForm:single crystal",
         "probe:neutron",
         "beamMode:constant wavelength",
-        "purpose:refinement",
+        "purpose:fitting",
         "fittingMode:single"
       ]
     },
@@ -612,7 +612,7 @@
         "sampleForm:single crystal",
         "probe:neutron",
         "beamMode:time-of-flight",
-        "purpose:refinement",
+        "purpose:fitting",
         "fittingMode:single"
       ]
     },
@@ -634,7 +634,7 @@
         "sampleForm:powder",
         "probe:neutron",
         "beamMode:constant wavelength",
-        "purpose:refinement",
+        "purpose:fitting",
         "fittingMode:single"
       ]
     },
@@ -656,7 +656,7 @@
         "sampleForm:powder",
         "probe:neutron",
         "beamMode:constant wavelength",
-        "purpose:refinement",
+        "purpose:fitting",
         "fittingMode:single"
       ]
     },
@@ -678,7 +678,7 @@
         "sampleForm:powder",
         "probe:neutron",
         "beamMode:constant wavelength",
-        "purpose:refinement",
+        "purpose:fitting",
         "fittingMode:single"
       ]
     },
@@ -700,7 +700,7 @@
         "sampleForm:powder",
         "probe:neutron",
         "beamMode:constant wavelength",
-        "purpose:refinement",
+        "purpose:fitting",
         "fittingMode:single"
       ]
     },
@@ -722,7 +722,7 @@
         "sampleForm:powder",
         "probe:neutron",
         "beamMode:constant wavelength",
-        "purpose:refinement",
+        "purpose:fitting",
         "fittingMode:single"
       ]
     },
@@ -744,52 +744,8 @@
         "sampleForm:single crystal",
         "probe:neutron",
         "beamMode:constant wavelength",
-        "purpose:refinement",
+        "purpose:fitting",
         "fittingMode:independent"
-      ]
-    },
-    {
-      "id": "lesson-5.7",
-      "title": "5.7. Fit by symmetry modes",
-      "description": "Fit mode amplitudes instead of coordinates and moments, on four banks at once",
-      "project": "temporary",
-      "start": "aside",
-      "completion": [
-        "keep",
-        "discard"
-      ],
-      "stop": "restore-user-project",
-      "tour": "lessons/5.7.json",
-      "tags": [
-        "tutorial:Lesson",
-        "structure:magnetic",
-        "sampleForm:powder",
-        "probe:neutron",
-        "beamMode:time-of-flight",
-        "purpose:refinement",
-        "fittingMode:joint"
-      ]
-    },
-    {
-      "id": "lesson-5.8",
-      "title": "5.8. Fit CeB₆ with two propagation vectors",
-      "description": "Refine a magnetic supercell against a neutron difference pattern",
-      "project": "temporary",
-      "start": "aside",
-      "completion": [
-        "keep",
-        "discard"
-      ],
-      "stop": "restore-user-project",
-      "tour": "lessons/5.8.json",
-      "tags": [
-        "tutorial:Lesson",
-        "structure:magnetic",
-        "sampleForm:powder",
-        "probe:neutron",
-        "beamMode:constant wavelength",
-        "purpose:refinement",
-        "fittingMode:single"
       ]
     },
     {
@@ -810,32 +766,8 @@
         "sampleForm:powder",
         "probe:neutron",
         "beamMode:constant wavelength",
-        "purpose:refinement",
+        "purpose:fitting",
         "fittingMode:single"
-      ]
-    },
-    {
-      "id": "lesson-5.10",
-      "title": "5.10. Refine four patterns for a W-type hexaferrite",
-      "description": "Refine shared neutron-bank moments and separate neutron and X-ray cells",
-      "project": "temporary",
-      "start": "aside",
-      "completion": [
-        "keep",
-        "discard"
-      ],
-      "stop": "restore-user-project",
-      "tour": "lessons/5.10.json",
-      "tags": [
-        "tutorial:Lesson",
-        "structure:magnetic",
-        "sampleForm:powder",
-        "probe:neutron",
-        "probe:xray",
-        "beamMode:constant wavelength",
-        "beamMode:time-of-flight",
-        "purpose:refinement",
-        "fittingMode:joint"
       ]
     },
     {
@@ -855,7 +787,7 @@
         "sampleForm:powder",
         "probe:neutron",
         "beamMode:constant wavelength",
-        "purpose:refinement",
+        "purpose:fitting",
         "fittingMode:single"
       ]
     },
@@ -877,7 +809,7 @@
         "probe:neutron",
         "probe:xray",
         "beamMode:constant wavelength",
-        "purpose:refinement",
+        "purpose:fitting",
         "fittingMode:joint"
       ]
     },
@@ -898,7 +830,7 @@
         "sampleForm:powder",
         "probe:neutron",
         "beamMode:time-of-flight",
-        "purpose:refinement",
+        "purpose:fitting",
         "fittingMode:joint"
       ]
     },
@@ -919,7 +851,7 @@
         "sampleForm:single crystal",
         "probe:neutron",
         "beamMode:time-of-flight",
-        "purpose:refinement",
+        "purpose:fitting",
         "fittingMode:joint"
       ]
     },
@@ -940,7 +872,7 @@
         "sampleForm:powder",
         "probe:xray",
         "beamMode:constant wavelength",
-        "purpose:refinement",
+        "purpose:fitting",
         "fittingMode:sequential"
       ]
     },
@@ -961,7 +893,7 @@
         "sampleForm:powder",
         "probe:neutron",
         "beamMode:time-of-flight",
-        "purpose:refinement",
+        "purpose:fitting",
         "fittingMode:sequential",
         "fittingMode:joint"
       ]
@@ -984,7 +916,7 @@
         "sampleForm:powder",
         "probe:neutron",
         "beamMode:constant wavelength",
-        "purpose:refinement",
+        "purpose:fitting",
         "fittingMode:sequential"
       ]
     },
@@ -1005,7 +937,7 @@
         "sampleForm:powder",
         "probe:xray",
         "beamMode:constant wavelength",
-        "purpose:refinement",
+        "purpose:fitting",
         "fittingMode:sequential"
       ]
     },
@@ -1044,7 +976,7 @@
         "sampleForm:powder",
         "probe:neutron",
         "beamMode:constant wavelength",
-        "purpose:refinement",
+        "purpose:fitting",
         "fittingMode:single",
         "interface:assistant"
       ],
@@ -1067,7 +999,7 @@
         "sampleForm:powder",
         "probe:neutron",
         "beamMode:constant wavelength",
-        "purpose:refinement",
+        "purpose:fitting",
         "fittingMode:single",
         "interface:assistant"
       ]

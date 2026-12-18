@@ -238,12 +238,21 @@ private:
     void showProgress(int generation, const QString& name, qint64 received, qint64 total);
     /// File `index` (from 1) of the `count` one download takes starts: named at once, before any byte has come.
     void startFile(int generation, const QString& name, int index, int count);
-    void fetchChecked(const QStringList& bases, const QString& path, long long bytes, const QString& digest, const QString& name, const Bytes& done);
+    // The file as the index records it now, when it was read again for it; none when the first record held.
+    using Relisted = std::optional<edi::online::File>;
+    // `entry`: the entry whose file it is, which a newly read index must still list it under; empty for any.
+    void fetchChecked(const QStringList& bases, const QString& entry, const QString& path, long long bytes, const QString& digest, const QString& name,
+                      const std::function<void(const QByteArray& bytes, const QString& error, bool unreachable, const Relisted& now)>& done);
+    // Where a downloaded file came from, as the index that its bytes were checked against records it.
+    static void relist(CollectionOrigin& origin, const Relisted& now);
+    // Files of several downloads that one index lists as they were accepted: whole entries with every digest. Else the
+    // load is refused, the collection having changed between two of them.
+    void checkOneListing(const QStringList& bases, const QList<QUrl>& files, const QList<CollectionOrigin>& origins, const std::function<void()>& done);
     // A measured file into its own folder under `folder`, for both Load and Load N: on the desktop a web address's file
     // is streamed to disk and checked there; otherwise read within its size, checked and written. `done` gets the
     // written path, or why not and whether that was an outage.
-    using Written = std::function<void(const QString& written, const QString& error, bool unreachable)>;
-    void fetchToFile(const QStringList& bases, const QString& path, long long bytes, const QString& digest,
+    using Written = std::function<void(const QString& written, const QString& error, bool unreachable, const Relisted& now)>;
+    void fetchToFile(const QStringList& bases, const QString& entry, const QString& path, long long bytes, const QString& digest,
                      const QString& name, const std::shared_ptr<QTemporaryDir>& folder, const Written& done);
     void finish(std::vector<edi::online::Entry> entries);
     /// Leaves every request under way: each is stopped where it is, its connection closed and its answer never read.

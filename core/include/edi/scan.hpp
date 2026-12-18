@@ -76,6 +76,8 @@ void check_scan_files(const Project& project, const std::function<bool()>& stop 
 /// only a header is named here, before the project takes any. A fit does not ask it, so a saved scan keeps fitting the
 /// files before such a one.
 void check_new_scan_files(const Project& project, const std::function<bool()>& stop = {});
+/// The same check of `paths`, the files a scan is about to take.
+void check_new_scan_files(const std::vector<std::string>& paths, const std::function<bool()>& stop = {});
 /// The datasets of `project`'s scan as `demand`'s file list names them, before the project reads from it.
 ScanDatasets demand_datasets(const Project& project, const ScanDemand& demand);
 
@@ -348,6 +350,11 @@ struct SeriesPointCheck {
     std::vector<std::string> files;
     bool recorded = false;
     bool succeeded = false;
+    /// The point's results.csv row as the caller's index accepted it (its offset and scan_row_digest; -1: not
+    /// checked). Its bank rows are read only while that row is still there, under the same publication lock, so a
+    /// set published again since (a fit elsewhere) is refused rather than mixed with the accepted one.
+    std::int64_t offset = -1;
+    std::uint64_t digest = 0;
 };
 SeriesPointCheck series_point_check(const SeriesBankRule& rule, const ScanDatasets& datasets,
                                     const ScanResultIndex& index, std::size_t place);
@@ -404,12 +411,16 @@ SeriesRowPattern series_row_pattern(const Project& project, const ScanDatasets& 
 
 /// A series of joint fits' per-experiment parameters (ADR-0089): the value columns of `analysis/results_experiments.csv`,
 /// by their names without the datablock. Every free experiment parameter first, as the series will write them, so the
-/// list is full before any point is fitted; then those the file records that are no longer free. Empty for a scan of
-/// one experiment.
-std::vector<std::string> evolution_experiment_parameters(const Project& project);
+/// list is full before any point is fitted; then those recorded that are no longer free, read point by point as
+/// evolution_experiment_point reads them from the caller's checked index (an open session's), so a column is listed
+/// exactly when its curve has a point. Empty for a scan of one experiment.
+std::vector<std::string> evolution_experiment_parameters(const Project& project, const ScanResultIndex& index,
+                                                         const ScanDatasets& datasets);
 /// The same columns for each experiment of the series, in project order: those its rows write a value in (planned) or
 /// hold one in (recorded), so each has a curve there. Each list starts with the point's chi-square.
-std::vector<std::vector<std::string>> evolution_experiment_parameter_lists(const Project& project);
+std::vector<std::vector<std::string>> evolution_experiment_parameter_lists(const Project& project,
+                                                                           const ScanResultIndex& index,
+                                                                           const ScanDatasets& datasets);
 
 /// Visits each point of a per-experiment parameter of a series of joint fits, read from
 /// `analysis/results_experiments.csv`: the experiment's place in project order and the point, its x as
@@ -428,10 +439,14 @@ void evolution_experiment_point(const Project& project, const ScanPlaces& places
 
 /// The template dataset (`_sequential_fit.template_file`), checked by the scan's source (ADR-0130). A folder scan, or
 /// a linked scan whose files are prepared: `file` must be one of the scan's files as its listing names them
-/// (crysta::check_sequential_template_file). A linked scan not yet prepared: `file` must be a plain name its pattern
-/// selects, with no network or cache read. An HDF5 series (`_data_source.member`): a point key of decimal digits.
-/// Throws, naming the file, for anything else; reads no file.
-void check_scan_template_file(const Project& project, const std::string& file);
+/// (crysta::check_sequential_template_file). A linked scan not yet prepared, and with `folder_may_be_missing` a folder
+/// that is not there (ADR-0069, as the app opens one): `file` must be a plain name its pattern selects, with no network or cache read. An HDF5 series
+/// (`_data_source.member`): a point key of decimal digits. Throws, naming the file, for anything else; reads no file.
+void check_scan_template_file(const Project& project, const std::string& file, bool folder_may_be_missing = false);
+
+/// The folder of the project's scan, or the file of its HDF5 series, when it is not there, else empty; empty too for
+/// data from a collection or the web, downloaded when needed.
+std::string missing_scan_folder(const Project& project);
 
 /// The experiment whose `_data_source` links a scan of several files (`file_count` above 1), or null for a scan read
 /// from a folder (ADR-0130).

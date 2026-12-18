@@ -121,9 +121,9 @@ JSON suits structured data in programming, but for crystallographic data it is m
 
 ## Projects from other programs {#other-programs}
 
-In the desktop app, on the Project page, **Project > Load project** lists **Import cryspy...**, **Import FullProf...**,
+On the Project page, **Project > Load project** lists **Import cryspy...**, **Import FullProf...**,
 **Import GSAS-II...**, **Import GSAS...**, **Import MAUD...** and **Import TOPAS...** under *Import from another
-program*. The web app cannot import these files: import and save the project in the desktop app or in Python, then open the saved EasyDiffraction project in the web app. The import creates a new, unsaved
+program*. In the web app, choose a FullProf `.pcr` file together with the data files it names: the browser gives the app only the files you choose. Import GSAS, MAUD and TOPAS projects in the desktop app or in Python, then open the saved EasyDiffraction project in the web app. The import creates a new, unsaved
 project named after the file. Its description says where it came from. Save it with **Save project
 as**. The original files are not changed. If the open project has unsaved changes, you are asked
 to save them first. When the source uses something EasyDiffraction does not have, the import stops
@@ -316,8 +316,8 @@ Any other layout is refused, and so is a truncated bank or a file that does not 
 A NeXus file gives the pattern of its entry's default `NXdata` group: the signal, the x axis its `axes` attribute names, and the errors when there are any. The axis may be 2θ in degrees, time of flight in µs, or Q in Å⁻¹, which becomes 2θ through the wavelength the file gives. The file's wavelength, and for time-of-flight data each bank's d-to-TOF calibration and 2θ, preset the experiment's values, which stay editable. MAX IV DanMAX azimuthal integration files are read too.
 
 - A time-of-flight file of several banks loads as one experiment per bank in the app, or with `ExperimentFactory.banks_from_data_path` in Python, named after `bank<k>` or the NXdata group.
-- A signal with two dimensions is a series, one pattern per row. When you choose such a file with **From file…**, the app asks whether to load all its patterns for a sequential fit, which needs a project with one experiment and turns it into a scan, or the first pattern only. Choose the file on its own; together with other files it is refused. Several files of one pattern each load as separate experiments, not as a scan. After loading all patterns, choose Sequential fitting to fit every row. Python's `ExperimentFactory.from_data_path` gives the first pattern only. A project whose scan already declares the file reads only the rows it shows or fits, and `Project.load` followed by `project.analysis.fit()` fits it from Python when its fitting mode is sequential or independent. A first load from a web address reads the whole file; a project that already links it can read a larger file in checked blocks where the host allows it.
-- The desktop app opens NeXus files from your computer. The web app's file chooser lists text formats only, so load NeXus data there from the collection or a web address, or open a project that holds it.
+- A signal with two dimensions is a series, one pattern per row. When you choose such a file with **NeXus / HDF5…**, the app asks whether to load all its patterns for a sequential fit, which needs a project with one experiment and turns it into a scan, or the first pattern only. Choose the file on its own; together with other files it is refused. Several files of one pattern each load as separate experiments, not as a scan. After loading all patterns, choose Sequential fitting to fit every row. Python's `ExperimentFactory.from_data_path` gives the first pattern only. A project whose scan already declares the file reads only the rows it shows or fits, and `Project.load` followed by `project.analysis.fit()` fits it from Python when its fitting mode is sequential or independent. A first load from a web address reads the whole file; a project that already links it can read a larger file in checked blocks where the host allows it.
+- The app opens NeXus files from your computer with **NeXus / HDF5…**. The web app reads a chosen file whole, up to 50 MB; load a larger one there from the collection or a web address, or open a project that holds it.
 - `python -m edi` and the standalone `edi fit` fit a project prepared this way.
 
 The documentation's guide *A project from scratch in the app* gives the full reading rules.

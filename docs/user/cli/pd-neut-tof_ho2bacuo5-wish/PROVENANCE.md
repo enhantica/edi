@@ -56,9 +56,9 @@ amplitudes at zero (A7, A10, A11, A12); the project keeps them fixed.
 ## Expected values
 
 `python -m edi fit project --dry --report machine --verbosity full` (edi `b33c0787`, crysta `72fc164a`) fits the four
-patterns jointly with FullProf's 248 free parameters. It ends `done` after 1 iteration, on 13 426 of the 16 319
-points (the others are in FullProf's excluded regions), with reduced χ² 5.732 and Rwp 3.16 %. It takes about one
-minute.
+patterns jointly with FullProf's 248 free parameters. From the shifted starting values in `index.md` it ends `done`
+after 7 iterations, on 13 426 of the 16 319 points (the others are in FullProf's excluded regions), with reduced χ²
+22.93 and Rwp 3.16 %. It takes about one minute.
 
 `expected.json` uses FullProf's amplitudes as references, each within FullProf's own standard uncertainty, and
 FullProf's count of free parameters. Every amplitude lands within 0.07 of that uncertainty. The iterations, the

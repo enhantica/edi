@@ -72,6 +72,7 @@
 #include <QDesktopServices>
 #include <QMap>
 #include <QSet>
+#include "edi/file_families.hpp"
 #include "edi/io.hpp"
 #include "edi/selectors.hpp"
 #include "edi/symmetry.hpp"
@@ -2040,6 +2041,13 @@ struct AssistantViewModel::State {
     QString genuine_objective_row;
     QPointer<ProjectViewModel> genuine_objective_project;
     quint64 genuine_objective_generation=0,genuine_objective_account=0;
+    // The conversation (thread) the user reset the project in: its next message says so, and it began with a project
+    // and went on through the Reset. Any other thread (archived, retired, started fresh) has neither.
+    QString reset_notice_thread, reset_carried_thread;
+    // The files that thread was given and kept through the Reset (dropped again if it is archived), and those that
+    // changed on disk since they were sent, so Reset dropped them and the notice asks for them again.
+    QSet<QString> reset_restored_inputs;QString reset_files_thread;
+    QStringList reset_dropped_files, reset_pending_dropped;
     // An actual correlated input ACK, never message wording, establishes that
     // this backend thread already owns its genuine UI instruction history.
     bool generic_thread_has_input = false;
@@ -3263,7 +3271,7 @@ struct AssistantViewModel::State {
             fail_session_operation(session_operation,id,QObject::tr("This conversation was archived. Its project and history are kept."));
             if(!current())return false;
         }
-        if(generic_thread!=id)return true;
+        if(generic_thread!=id){release_reset_files();return current();}
         // Actual subtree notifications may retire the current child before the
         // clicked parent's ACK. Preserve that original Archive correlation only.
         for(auto it=session_requests.begin();it!=session_requests.end();++it)
@@ -3287,6 +3295,8 @@ struct AssistantViewModel::State {
         generic_durable=false;generic_resuming=false;generic_busy=false;generic_connecting=false;
         invalidate_policy();backend_scope.reset();bootstrap_scope.reset();generic_native["connection_id"]=QString();
         generic_items.clear();generic_item_rows.clear();generic_final_items.clear();generic_summary_parts.clear();
+        release_reset_files();
+        if(!current())return false;
         generic_retiring=wasRetiring;transport->settleOperation();
         return current();
     }
@@ -4417,6 +4427,14 @@ struct AssistantViewModel::State {
         const QVariant names=combo->property("searchNames");
         return names.isValid() ? names.toStringList() : canonical_options(combo);
     }
+    // The measured-data menu's lines (LoadFileMenu), and the one that offers a file: its family's, or the first when no
+    // family lists its type.
+    static constexpr QLatin1StringView data_lines{"experiments.load.data."};
+    static QString data_line(const std::string& name, bool crystal) {
+        const auto& families=edi::measured_file_families(crystal?edi::SampleFormEnum::SINGLE_CRYSTAL:edi::SampleFormEnum::POWDER);
+        const auto* family=edi::file_family_of(families,name);
+        return data_lines+QString::fromStdString((family?*family:families.front()).key);
+    }
     static QString input_reader_hint(const QString& name) {
         const auto suffix=QFileInfo(name).suffix().toLower();
         if(suffix=="cif" || suffix=="mcif" || suffix=="edi")return "structure";
@@ -5173,6 +5191,7 @@ struct AssistantViewModel::State {
     }
     void widget_end(const std::shared_ptr<NativeWidget>& run) noexcept {
         if (native_widget != run || !run) return;
+        if (run->tool == "run_fit" && run->project) run->project->fit()->setAssistantFitAllowed(false);
         const auto receiver = run->receiver;
         widget_end_page_wait(run);
         parameter_popup_close(run);
@@ -7102,6 +7121,8 @@ struct AssistantViewModel::State {
                 : QObject::tr("This exact native parameter/control is not exposed by the current page, selection or filters")); return;
         }
         if(run->tool=="run_fit") {
+            // The user's Fit waits while the assistant works; this visible run presses it itself.
+            run->project->fit()->setAssistantFitAllowed(true);
             if(!widget_input || widget_input->manualDraftPresent() || !widget_fit_enabled(*target) ||
                 !widget_input->usableTarget(*target) || !run->project->fit()->available()) {
                 control_failure(run,ControlCause::Unavailable);widget_refuse(run,QObject::tr("The current status-bar Fit owner is unavailable, busy or has a manual draft."));return;
@@ -9486,7 +9507,8 @@ struct AssistantViewModel::State {
         QPointer<ProjectViewModel> original_project;
         bool had_original_project=false,ordinary_waiting=false,prior_saved=false,prior_save_attempted=false,prior_save_uncertain=false;
         QSet<QString> consumed_inputs;
-        QPointer<QObject> ordinary_guard;  // the question about the open project, which only the user answers
+        QPointer<QObject> ordinary_guard;  // the question about the open project, which the assistant answers with Save
+        QString prior_name;                // the open project the create saves and closes
         bool ordinary_discard=false;       // the user chose Discard for the project as it was at this revision
         quint64 ordinary_discard_revision=0;
         QString ordinary_name, ordinary_title, ordinary_description, ordinary_intent, ordinary_location, ordinary_failure, ordinary_failure_target;
@@ -9983,15 +10005,11 @@ struct AssistantViewModel::State {
             stage = "REFRESH_DISCLOSURE";
             const auto refreshed_scope = current_disclosure(&context);
             if(!current())return;
-            // A fit can publish another dataset. Its result can settle, but later reads need approval for those inputs.
-            if (call.fit_data_projection && call.receipt->disclosure->inputs != refreshed_scope->inputs &&
-                same_disclosure(call.receipt->disclosure, refreshed_scope, false)) {
-                call.receipt->stale = true;
-                consented_context.clear();
-                return;
-            }
+            // A scan or linked-data fit reads the project's own measurements. Like an applied import (ADR-0057), it
+            // advances only the raw-data disclosure, so the save and reads after it stay current.
+            const bool fit_transition = call.fit_data_projection && same_disclosure(call.receipt->disclosure, refreshed_scope, false);
             const bool individual_transition = individual_disclosure_transition(call,refreshed_scope);
-            if (call.record->tool != "create_cwl_project" && call.record->tool != "create_project" && !individual_transition && !same_disclosure(call.receipt->disclosure, refreshed_scope))
+            if (call.record->tool != "create_cwl_project" && call.record->tool != "create_project" && !individual_transition && !fit_transition && !same_disclosure(call.receipt->disclosure, refreshed_scope))
                 throw std::runtime_error("The native result changed its original input disclosure");
             stage = "REFRESH_ENCODING";
             auto encoded = QJsonDocument(context).toJson(QJsonDocument::Compact);
@@ -11086,12 +11104,29 @@ struct AssistantViewModel::State {
         return false;
     }
     // Scans use the app's scan worker and template, including Continue and Refit.
+    // Why the fit cannot run, as the assistant is told it. A project without measured data has nothing to fit, but
+    // edi calculates its pattern: the reply says so and how to read it, so the assistant offers that instead.
+    Object fit_unavailable(const QString& fallback) const {
+        auto* fit = project->fit();
+        if (!fit->measured())
+            return {{"status", "unavailable"}, {"reason", "no_measured_data"}, {"message", QStringLiteral(
+                "This project has no measured data, so there is nothing to fit. Edi calculates its pattern from the "
+                "model as it stands: offer to show that instead. The Analysis page draws it, and inspect_data reads "
+                "it (the calculated column).")}};
+        const QString reason = fit->unavailableReason();
+        return {{"status", "unavailable"}, {"message", reason.isEmpty() ? fallback : reason + QStringLiteral(".")}};
+    }
     void native_start_fit_normal(std::optional<edi::FitSequenceOptions> sequence = std::nullopt) {
         const auto& fit_project = *project->assistantProject();
         const bool scan = edi::fits_a_scan(fit_project);
-        if ((!project->fit()->available() && !project->needsCollectionData()) ||
+        // A staged fit frees its own stages, so a new project with nothing free can start one.
+        const bool staged = sequence && !scan && project->fit()->stagedReady();
+        if ((!project->fit()->available() && !staged && !project->needsCollectionData()) ||
             (scan && edi::fit_kind(fit_project) != "sequential")) {
-            native_finish(false, {{"status", "unavailable"}, {"message", "This action requires an available single, joint or sequential fit."}}); return;
+            // The fit's own reason (no measured data, nothing free, a scan to prepare), so the cause is not the mode.
+            const QString fallback = QStringLiteral("This action requires an available single, joint or sequential fit.");
+            native_finish(false, scan ? Object{{"status", "unavailable"}, {"message", fallback}} : fit_unavailable(fallback));
+            return;
         }
         if (scan && sequence) {
             if (!sequence->experiments.empty() || !sequence->fixed.empty() || !sequence->subset.empty() ||
@@ -11150,7 +11185,7 @@ struct AssistantViewModel::State {
                 {"message",reason==outgoing::ResultCode::RetentionBlocked?native_capacity_error:QStringLiteral("No current settled native request is available.")}}); return;
         }
         if (native_action_mode_pending()) {
-            reply(false, {{"status", "refused"}, {"code", "pending_operation"}, {"message", "No current settled native request is available."}}); return;
+            reply(false, {{"status", "refused"}, {"code", "pending_operation"}, {"message", "Another assistant call is still running. Send this call again after that call's result arrives; send calls one at a time."}}); return;
         }
         reconcile_action_mode(); // Latest user preference, before this call owns routing/allocation.
         const auto name = generic_id(params.value("tool"));
@@ -11348,7 +11383,8 @@ struct AssistantViewModel::State {
         if (show_actions) {
             edit.reset(); // Actual visible controls own their corresponding native edits.
             if (name == "run_fit" && !project->fit()->available()) {
-                native_finish(false, {{"status", "unavailable"}, {"message", "Only an available single/joint fit has a visible native route"}}); return;
+                native_finish(false, fit_unavailable(QStringLiteral("Only an available single/joint fit has a visible native route")));
+                return;
             }
             if (!native_call) return;
             const auto callCopy = *native_call;
@@ -12335,6 +12371,8 @@ struct AssistantViewModel::State {
             if(current) {
                 outcome["name"]=project->name();outcome["title"]=project->title();outcome["description"]=project->description();
             }
+            if(complete && creation->prior_saved)
+                outcome["message"]=QObject::tr("The open project %1 was saved in its own folder and closed; the new project was created.").arg(creation->prior_name);
             const auto factsError=creation->ordinary_facts.error;
             if(!factsError.isEmpty())outcome["message"]=bounded_error(factsError);
             else if(!creation->ordinary_failure.isEmpty())outcome["message"]=bounded_error(creation->ordinary_failure);
@@ -12410,6 +12448,13 @@ struct AssistantViewModel::State {
                 native_call->record!=creation->record || native_call->receipt!=creation->receipt)return;
             creation->prior_saved=saved->committed;creation->prior_save_attempted=saved->call.may_have_written;
             creation->prior_save_uncertain=!saved->committed && saved->call.may_have_written;
+            // A failed Save is not the user keeping the project: the model is told why, so it can ask about it.
+            if(!saved->committed && creation->ordinary_failure.isEmpty()) {
+                const auto reason=saved->failure_size?QString::fromUtf8(saved->failure.data(),static_cast<qsizetype>(saved->failure_size)):
+                    QObject::tr("the save did not complete");
+                creation->ordinary_failure=QObject::tr("The open project %1 could not be saved, so it stays open and no project "
+                                                       "was created: %2").arg(creation->prior_name,reason);
+            }
             if(saved->committed && saved->active && !creation->cancelled && project==creation->original_project &&
                 result_session() && result_session()->assistantOwner(creation->epoch,creation->original_project) && native_call)native_refresh(*native_call);
         };
@@ -12429,6 +12474,7 @@ struct AssistantViewModel::State {
         const QPointer<AssistantViewModel> receiver(&owner);
         auto creation=std::make_shared<NativeCreation>();creation->ordinary_project=true;
         creation->original_project=project;creation->had_original_project=bool(project);
+        if(project)creation->prior_name=project->name();
         creation->epoch=session->assistantEpoch();creation->ordinary_name=args.value("name").toString();
         creation->ordinary_title_supplied=args.contains("title");creation->ordinary_title=args.value("title").toString();creation->ordinary_description=args.value("description").toString();creation->ordinary_intent=QUuid::createUuid().toString(QUuid::WithoutBraces);
         creation->selected=native_selected_bytes(*native_receipt);
@@ -13579,7 +13625,8 @@ struct AssistantViewModel::State {
             else if(name=="load_data") {
                 // Measured data load from the experiment's own Data file cell, not from Load ▾ (which loads experiments).
                 add({Kind::Navigate,QString("experiments.loadData.%1").arg(individual_member_index(run))});
-                add({Kind::Navigate,"experiments.load.dataFile"});
+                add({Kind::Navigate,data_line(run->measurement_source->relative_name,
+                    run->operation_view && run->operation_view->sampleFormToken()==QLatin1StringView("single crystal"))});
             }
             else if(name=="create_experiment") {
                 // Create experiment opens its dialog; the experiment is made by the dialog's Create.
@@ -13949,8 +13996,8 @@ struct AssistantViewModel::State {
         if (!originalCurrent || !run->ordinary || !run->project || !widget_input ||
             (!run->structure_source && !run->measurement_source))
             throw std::runtime_error("The admitted original file load is unavailable");
-        const bool measured=run->inputs.at(run->step).target=="experiments.load.dataFile";
-        const auto target_name=measured?QStringLiteral("experiments.load.dataFile"):QStringLiteral("structures.load.file");
+        const bool measured=run->inputs.at(run->step).target.startsWith(data_lines);
+        const auto target_name=measured?run->inputs.at(run->step).target:QStringLiteral("structures.load.file");
         const QPointer<QQuickItem> load(create_widget_named(run,target_name));
         if(!receiver || receiver->state_.get()!=this)return;
         if (measured && !run->individual_tool.isEmpty() && (!individual_member_current(run) || run->project->currentExperiment()!=run->operation_view))
@@ -14449,7 +14496,7 @@ struct AssistantViewModel::State {
         if (step.target.startsWith("$value.") || step.target.startsWith("$background.") || step.target=="$background_names") { create_widget_child(run, step); return; }
         if((structure_app_action(run->individual_tool) || run->individual_tool=="edit_experiment") && step.kind==AssistantWidgetInput::Kind::FileLoadCue) {structure_cue(run,step);return;}
         if (step.target.startsWith("appBar.tab.")) run->page = step.target.mid(11);
-        if (step.target == "structures.load.file" || step.target == "experiments.load.dataFile") { create_widget_load_structure(run); return; }
+        if (step.target == "structures.load.file" || step.target.startsWith(data_lines)) { create_widget_load_structure(run); return; }
         if (const auto* route=side_step(step) || step.target.startsWith("appBar.tab.")?nullptr:step.route; route && *route->group) {
             const QPointer<QQuickItem> group(sidebar_group(*route));
             if((!group || !sidebar_group_ready(group)) && create_widget_missing_target(run,step))return;
@@ -14704,6 +14751,7 @@ struct AssistantViewModel::State {
             add(Kind::Value,QStringLiteral("$value.")+QString::fromStdString(found->path),number(member->value.get()),-1,std::nullopt,{},
                 category_route(QString::fromStdString(found->category)));
         };
+        std::string data_name;  // of the chosen data file, which says the menu line to take
         const auto emit_plan=[&] {
             if(!project) {
                 add(Kind::Navigate,"project.create");
@@ -14747,7 +14795,7 @@ struct AssistantViewModel::State {
             add(Kind::Navigate,"experiments.type.0");
             add(Kind::Choose,"experiments.typeDialog.type.beamMode");add(Kind::Choose,"experiments.typeDialog.type.radiationProbe");
             add(Kind::Navigate,"experiments.typeDialog.ok");
-            add(Kind::Navigate,"experiments.loadData.0");add(Kind::Navigate,"experiments.load.dataFile");add(Kind::Text,"experiments.name.0",QString::fromStdString(experiment.name.value()));
+            add(Kind::Navigate,"experiments.loadData.0");add(Kind::Navigate,data_line(data_name,false));add(Kind::Text,"experiments.name.0",QString::fromStdString(experiment.name.value()));
             for(const auto tier:{CategoryListModel::Basic,CategoryListModel::Extras})for(const auto* category:experiment_order) {
                 if(category_presentation(QString::fromStdString(category->id)).tier!=tier)continue;
                 if(category->id=="background") {
@@ -14770,6 +14818,8 @@ struct AssistantViewModel::State {
             plan_visit(run->inputs,control_route(u"parameters."));
         };
         run->setup_sites.resize(structure.atom_sites.size(),nullptr);
+        for(const auto& file:creation->selected)
+            if(QString::fromStdString(file.id)==generic_id(args.value("data_file_id")))data_name=file.relative_name;
         emit_plan();
         if(!native_call)throw std::runtime_error("The original native request is no longer current");
         run->call=*native_call;run->fallback_outcome=run->call.record->outcome;run->fallback_response=run->call.record->response;run->fallback_row=run->call.record->terminal;run->fallback_ready=true;
@@ -15111,7 +15161,7 @@ struct AssistantViewModel::State {
             }
             if(ownsTerminal && work_failure.stage==WorkFailureStage::Building)work_failure.explanation=error;
             generic_rpc_rows.clear(); generic_rpc_turns.clear();
-            generic_turn.clear(); generic_thread.clear(); generic_thread_has_input=false; invalidate_policy();
+            generic_turn.clear(); generic_thread.clear(); generic_thread_has_input=false; invalidate_policy(); release_reset_files();
             generic_native["status"] = "disconnected"; native = generic_native;
             generic_retiring = false; generic_revoke_pending = false; generic_stop_requested = false;
             fail_session_operation(browserOperation,browserTarget,bounded_error(original_explanation));
@@ -15271,7 +15321,7 @@ struct AssistantViewModel::State {
             if(!current())return false;
             work_cancel_failure();work_reports.retireScope();work_scope_bound=work_reports.available() && !work_reports.scope().isEmpty();
             work_registration={};work_terminal.clear();work_first_cause.clear();work_automatic_terminal=false;
-            generic_thread.clear(); generic_thread_has_input=false; invalidate_policy(); generic_turn.clear(); generic_login.clear(); generic_login_info = {}; generic_terminal_turn.clear();
+            generic_thread.clear(); generic_thread_has_input=false; invalidate_policy(); release_reset_files(); generic_turn.clear(); generic_login.clear(); generic_login_info = {}; generic_terminal_turn.clear();
             generic_items.clear(); generic_item_rows.clear(); generic_final_items.clear(); generic_rpc_rows.clear(); generic_rpc_turns.clear();
             (void)generic_detach_question();
             generic_item_bytes = 0; generic_progress_bytes = 2; generic_plan_progress = {}; generic_summary_parts.clear(); generic_workspace.clear(); generic_skill_paths.clear(); staged_skill_inventory.reset(); generic_skill_declarations={};
@@ -15361,7 +15411,7 @@ struct AssistantViewModel::State {
         if (!receiver || generation != binding || usage_epoch != account || native_serial != input || project != target) return;
         retire_result(); consented_context.clear();
         generic_turn.clear(); generic_terminal_turn.clear();
-        if (!reuse) {resume_checkpoint.reset();generic_resuming=false;generic_thread.clear();generic_thread_has_input=false;invalidate_policy();backend_scope.reset();bootstrap_scope.reset();}
+        if (!reuse) {resume_checkpoint.reset();generic_resuming=false;generic_thread.clear();generic_thread_has_input=false;reset_notice_thread.clear();reset_carried_thread.clear();reset_dropped_files.clear();release_reset_files();invalidate_policy();backend_scope.reset();bootstrap_scope.reset();}
         generic_items.clear(); generic_item_rows.clear(); generic_final_items.clear();
         generic_item_bytes = 0; generic_progress_bytes = 2;
         generic_plan_progress = {}; generic_summary_parts.clear();
@@ -16595,6 +16645,7 @@ struct AssistantViewModel::State {
             const auto policy=verified_runtime_policy(result.value("ediPolicy"),actual_thread,QJsonValue(QJsonValue::Null));
             if(!publication.input_current())return;
             generic_thread = actual_thread;generic_thread_has_input=resumed && resume_checkpoint && resume_checkpoint->had_input;
+            release_reset_files();
             if(owned_session(thread))session_metadata[actual_thread]=thread;
             generic_durable=true;generic_resuming=false;
             generic_native["resume_status"]=resumed?QStringLiteral("resumed"):QStringLiteral("started");
@@ -17916,6 +17967,19 @@ struct AssistantViewModel::State {
             if(row.value("kind")=="user" && row.value("status")=="completed" && row.value("text").isString())
                 userInput.append(Object{{"type","text"},{"text",prefix+row.value("text").toString()}});
         }
+        if(!reset_notice_thread.isEmpty() && reset_notice_thread==generic_thread) {
+            // What Reset leaves: no project, and the files this conversation was given, still attached. Whether the
+            // user saved the project first is not known here, so it is not said.
+            const bool attached=!file_context().value("files").toArray().isEmpty();
+            QString notice=QStringLiteral("The user reset the project since the last message, so no project is open now.");
+            if(!reset_dropped_files.isEmpty())notice+=QStringLiteral(" These files changed or moved on disk after they were "
+                "attached, so they are no longer attached; ask the user to attach them again if the work needs them: ")+
+                reset_dropped_files.join(QStringLiteral(", "))+QStringLiteral(".");
+            notice+=attached?QStringLiteral(" The files attached earlier in this conversation are still attached (selected_files). "
+                "Go on with the user's work: if it needs a project, build one from those files with the usual actions; do not "
+                "ask the user to reopen it."):QStringLiteral(" Go on with the user's work from the current state in the data below.");
+            userInput.append(Object{{"type","text"},{"text",notice}});
+        }
         userInput.append(Object{{"type","text"},{"text",text}}); // Current real instructions are last; approved context remains data.
         userInput.append(Object{{"type","text"},{"text",contextData}});
         (void)generic_measured_size(userInput);
@@ -18044,6 +18108,7 @@ struct AssistantViewModel::State {
                 if (!entries_current() || !admissible()) { release(); return false; }
                 nativeReceipt->input_issued=true; // This original input's write permission is spent, including uncertainty.
                 generic_writing_input = true; generic_busy = true;
+                reset_notice_thread.clear();reset_dropped_files.clear();  // written with this input
                 return true;
             } catch (...) {
                 release(); return false;
@@ -18138,6 +18203,36 @@ struct AssistantViewModel::State {
             file_generation(descriptor) == scope.selection_generation;
     }
     QSet<QString> restored_consumed_inputs;
+    // Takes files out of the selected collection with their local copies (Remove, and the files Reset kept when their
+    // conversation is archived).
+    edi::assistant::Reply drop_selected_inputs(const std::vector<std::string>& ids) {
+        edi::assistant::Reply done;done.ok=true;
+        if(ids.empty())return done;
+        const auto current=file_context();
+        auto result=controller->update_selected_files(current.value("collection_id").toString().toStdString(),file_generation(current),{},ids);
+        if(!result.ok)return result;
+#ifndef __EMSCRIPTEN__
+        if(generic_mode)for(const auto& raw:ids) {
+            const auto id=QString::fromStdString(raw);
+            generic_input_hashes.remove(id);generic_input_physical.remove(id);generic_input_origins.remove(id);
+            restored_consumed_inputs.remove(id);reset_restored_inputs.remove(id);
+            if(const auto path=generic_input_paths.take(id);!path.isEmpty())QFile::remove(path);
+        }
+#endif
+        selected_reply=std::move(result.value);selected_rows_dirty=true;consented_context.clear();
+        return done;
+    }
+    // The files Reset kept belong only to the conversation it kept, and stay selected only while that conversation is
+    // the active one: once another is (Add or Remove retiring it, a new conversation, a project change, New session,
+    // Archive), they are dropped before any approval or handoff reads the selection. A refused drop is retried.
+    void release_reset_files() {
+        if(reset_files_thread.isEmpty() || generic_thread==reset_files_thread)return;
+        std::vector<std::string> removed;  // those the user has not removed already
+        for(const auto& file:file_context().value("files").toArray())
+            if(const auto input=file.toObject().value("id").toString();reset_restored_inputs.contains(input))removed.push_back(input.toStdString());
+        try {if(!drop_selected_inputs(removed).ok)return;}catch(...){return;}
+        reset_files_thread.clear();reset_restored_inputs.clear();
+    }
     bool file_was_sent(const QString& id) const {
         if(restored_consumed_inputs.contains(id))return true;
         for (const auto& value : history) {
@@ -19660,24 +19755,35 @@ struct AssistantViewModel::State {
         }
     }
     QPointer<ProjectViewModel> ordinary_empty_setup_target;
+    // Reset project resets the project only: an idle conversation about the open project goes on (the owner,
+    // 2026-12-14). Open, New project and New session still start over.
+    bool reset_keeps_conversation() {
+        return project && generic_mode && generic_authenticated && !generic_retiring && !generic_revoke_pending && !generic_clear_pending &&
+            !generic_context_pending && !generic_busy && !native_call && !native_creation && !native_save && !generic_thread.isEmpty() &&
+            generic_thread_has_input && disclosure_approved();
+    }
     bool bind(ProjectViewModel* next, bool managedResult = false, bool preserveNativeSettlement = false, bool ordinaryEmptyCreate = false
 #ifndef __EMSCRIPTEN__
-        , SessionInputs* resetInputs = nullptr
+        , SessionInputs* resetInputs = nullptr, bool projectReset = false
 #endif
     ) {
         const QPointer<AssistantViewModel> receiver(&owner);
         const QPointer<ProjectViewModel> target(next);
         const bool has_target = next != nullptr;
 #ifndef __EMSCRIPTEN__
+        release_reset_files();  // before the handoff reads the selection
         const auto oldBinding=generation;
         const auto oldViewed=viewed_session && viewed_session_current(*viewed_session)?viewed_session:std::optional<ViewedSession>{};
         const bool preserveSetup=ordinaryEmptyCreate && !project && target && edi::empty_for_population(*target->assistantProject()) &&
             generic_mode && generic_authenticated && !generic_retiring && !generic_revoke_pending && !generic_clear_pending &&
             !generic_context_pending && !generic_busy && !native_call && !native_creation && !native_save &&
-            !generic_thread.isEmpty() && generic_thread_has_input && disclosure_approved();
+            !generic_thread.isEmpty() && generic_thread_has_input && reset_carried_thread!=generic_thread && disclosure_approved();
+        const bool keepThread=projectReset && !target && reset_keeps_conversation();  // its next message tells the model
+        auto resetDropped=std::exchange(reset_pending_dropped,{});
 #else
-        const bool preserveSetup=false;Q_UNUSED(ordinaryEmptyCreate);
+        const bool preserveSetup=false,keepThread=false;Q_UNUSED(ordinaryEmptyCreate);
 #endif
+        const bool keepConversation=preserveSetup || keepThread;
         if (generation == UINT64_MAX) throw std::length_error("Assistant owner identity is exhausted");
         std::unique_ptr<edi::assistant::Controller> setupController;
         std::shared_ptr<bool> setupActive;
@@ -19718,16 +19824,18 @@ struct AssistantViewModel::State {
                 if(!receiver || receiver->state_.get()!=this)return false;
             }
         }
-        retire_session_history();
+        if(!keepThread)retire_session_history();
+        // A project created after a Reset is a new context: only a conversation that began with no project goes on.
+        if(!keepConversation){reset_notice_thread.clear();reset_carried_thread.clear();reset_restored_inputs.clear();reset_files_thread.clear();reset_dropped_files.clear();}
 
-        if(!preserveSetup && target!=project && session_restore_target.isEmpty()) {
+        if(!keepConversation && target!=project && session_restore_target.isEmpty()) {
             remember_session_draft();
             // Only the constructor's initial binding may precede startup selection.
             // A later unrelated ordinary Open/Create/Reset is a new user context.
             if(oldBinding!=0 && startup_restore_pending())retire_startup_restore();
             if(!startup_restore_pending() && !startup_reopen_kept)forget_last_session();
         }
-        if(!preserveSetup){resume_checkpoint.reset();generic_resuming=false;viewed_session.reset();}
+        if(!keepConversation){resume_checkpoint.reset();generic_resuming=false;viewed_session.reset();}
 #endif
         const auto reportBinding=generation;
         work_end("retired","project_binding_retired");
@@ -19763,7 +19871,7 @@ struct AssistantViewModel::State {
         // including after acknowledgement. Rebinding cannot erase that proof.
 #endif
         if (!current()) return false;
-        if(!preserveSetup)emit owner.conversationRetired(); // Unrelated replacement still retires the conversation scope.
+        if(!keepConversation)emit owner.conversationRetired(); // Unrelated replacement still retires the conversation scope.
         if (!current()) return false;
         emit owner.workReportReceiptChanged();
         if (!current()) return false;
@@ -19773,13 +19881,13 @@ struct AssistantViewModel::State {
                 if (!result_idle()) throw std::runtime_error("The current agent operation is not settled for result adoption");
                 retire_result();
                 if (!current()) return false;
-                generic_thread.clear(); generic_thread_has_input=false; invalidate_policy(); generic_turn.clear(); generic_terminal_turn.clear();
+                generic_thread.clear(); generic_thread_has_input=false; invalidate_policy(); release_reset_files(); generic_turn.clear(); generic_terminal_turn.clear();
                 generic_items.clear(); generic_item_rows.clear(); generic_final_items.clear();
                 if (!generic_retire_question() || !current()) return false;
                 retire_prepared_workspace();
                 generic_item_bytes = 0; generic_progress_bytes = 2; generic_plan_progress = {}; generic_summary_parts.clear();
                 // Keep only the actual managed process/account/catalog. No old thread/call/context authority survives.
-            } else if(!preserveSetup) {
+            } else if(!keepConversation) {
                 if(resetInputs) {
                     auto originalRetirement=file_projection();
                     (void)generic_context_changed(false,&originalRetirement);
@@ -19813,7 +19921,7 @@ struct AssistantViewModel::State {
         if (!current()) return false;
         retentions.clear(); failure_slot.reset(); queued_request.clear();
         skill_catalog_binding.clear(); selected_skill.clear();
-        if (!managedResult && !preserveSetup) {
+        if (!managedResult && !keepConversation) {
 #ifndef __EMSCRIPTEN__
             native_skill_catalog.reset();
 #endif
@@ -19848,6 +19956,7 @@ struct AssistantViewModel::State {
             *resetInputs->active=true;generic_input_paths.swap(resetInputs->stage->paths);generic_input_hashes.swap(resetInputs->stage->hashes);
             generic_input_physical.swap(resetInputs->stage->physical);generic_input_origins.swap(resetInputs->stage->origins);generic_input_cache.swap(resetInputs->cache);
             resetInputs->stage->fresh.clear();selected_reply.swap(resetInputs->reply);selected_rows_dirty=true;
+            restored_consumed_inputs.unite(resetInputs->consumed);reset_restored_inputs=resetInputs->consumed;
         }
 #endif
         connect_project(target,binding,
@@ -19892,6 +20001,27 @@ struct AssistantViewModel::State {
                 genuine_objective_generation=binding;genuine_objective_project=target;
             }
         }
+        if(keepThread) {
+            // With no project the conversation shares less than the user approved, so it asks for nothing new. If
+            // that cannot be read, the next message asks for approval and starts over, as before.
+            bool kept=false;
+            try {
+                const auto context=outgoing_context();
+                if(!current())return false;
+                if(!context.contains("error")) {
+                    auto scope=current_disclosure(&context);
+                    if(!current())return false;
+                    approved_scope=scope;backend_scope=scope;bootstrap_scope=std::move(scope);
+                    consented_context=QJsonDocument(context).toJson(QJsonDocument::Compact);
+                    reset_notice_thread=generic_thread;reset_carried_thread=generic_thread;reset_files_thread=generic_thread;reset_dropped_files=std::move(resetDropped);kept=true;
+                    if(oldViewed && oldViewed->thread==generic_thread && oldViewed->account==usage_epoch) {
+                        viewed_session=*oldViewed;viewed_session->project=nullptr;viewed_session->has_project=false;
+                        viewed_session->model=nullptr;viewed_session->controller=controller.get();viewed_session->generation=binding;
+                    }
+                }
+            }catch(...) {if(!current())return false;}
+            if(!kept){resume_checkpoint.reset();generic_resuming=false;viewed_session.reset();}
+        }
 #endif
         sync();
         if (!current()) return false;
@@ -19917,7 +20047,25 @@ std::shared_ptr<AssistantViewModel::ProjectResetInputs> AssistantViewModel::prep
         if(original->generic_mode && original->controller) {
             if(original->generation==UINT64_MAX || original->file_epoch==UINT64_MAX)throw std::runtime_error("The original draft attachment identity is exhausted");
             auto files=original->selected_snapshot(original->file_context(),original->generic_input_hashes);
-            std::erase_if(files,[&](const auto& file){return original->file_owned_by_issued_input(QString::fromStdString(file.id));});
+            // A conversation that goes on keeps the files it was given, so the work can go on from them; otherwise
+            // only the files not yet sent stay for the next conversation.
+            // A file changed or moved on disk since it was attached cannot be used for file actions: Reset drops it
+            // and the notice asks for it again.
+            const bool keeping=original->reset_keeps_conversation();
+            QSet<QString> consumed;QStringList dropped;
+            std::erase_if(files,[&](const auto& file){
+                const auto id=QString::fromStdString(file.id);
+                const bool sent=original->file_owned_by_issued_input(id);
+                if(sent && !keeping)return true;
+                const auto origin=original->generic_input_origins.value(id);
+                if(origin && origin->attachment==id && origin->current()){if(sent)consumed.insert(id);return false;}
+                dropped.append(QString::fromStdString(file.relative_name));
+                return true;
+            });
+            // With no conversation going on to tell, the user is told.
+            if(!keeping && !dropped.isEmpty())original->error=tr("%1 changed or moved on disk, so it is no longer attached. "
+                "Attach it again if you need it.").arg(dropped.join(QStringLiteral(", ")));
+            original->reset_pending_dropped=std::move(dropped);
             if(files.empty())return result->proof.input_current() && result->window==original->action_window?result:nullptr;
             auto input=std::make_unique<State::SessionInputs>();input->generation=original->generation+1;input->active=std::make_shared<bool>(false);
             input->controller=original->make_controller(nullptr,input->generation,input->active);
@@ -19926,7 +20074,7 @@ std::shared_ptr<AssistantViewModel::ProjectResetInputs> AssistantViewModel::prep
             input->cache=std::make_unique<QTemporaryDir>(root+"/reset-XXXXXX");
             if(!input->cache->isValid())throw std::runtime_error("The pending attachment cache could not be prepared; the project was kept");
             input->stage=original->generic_stage_files(files,original->generic_input_physical,{},input->cache->path());
-            input->reply=State::restore_selected_collection(*input->controller,std::move(files),{});
+            input->reply=State::restore_selected_collection(*input->controller,std::move(files),consumed);input->consumed=std::move(consumed);
             input->stage->origins=original->rebind_input_origins(object(input->reply));
             const auto ids=input->stage->origins.keys();
             for(auto it=input->stage->paths.begin();it!=input->stage->paths.end();)if(!ids.contains(it.key()))it=input->stage->paths.erase(it);else ++it;
@@ -21243,7 +21391,7 @@ bool AssistantViewModel::attachProject(ProjectViewModel* project, bool managedRe
     try {
 #ifndef __EMSCRIPTEN__
         if (managedResult && state_->generic_mode && state_->generic_authenticated) (void)state_->bind(target, true);
-        else (void)state_->bind(target,false,false,ordinaryEmptyCreate,resetInputs?resetInputs->inputs.get():nullptr);
+        else (void)state_->bind(target,false,false,ordinaryEmptyCreate,resetInputs?resetInputs->inputs.get():nullptr,bool(resetInputs));
 #else
         (void)managedResult;(void)ordinaryEmptyCreate;
         (void)state_->bind(target);
@@ -21657,7 +21805,7 @@ void AssistantViewModel::nativeProjectCreateReady(const QString& intent,bool rea
     if(!creation || creation->ordinary_intent!=intent || !creation->ordinary_waiting)return;
     creation->ordinary_waiting=false;
     if(!ready || !original->normal_project_create_current(creation)) {
-        if(!ready && creation->ordinary_guard && original->normal_project_create_current(creation))
+        if(!ready && creation->ordinary_guard && creation->ordinary_failure.isEmpty() && original->normal_project_create_current(creation))
             creation->ordinary_failure=tr("The user kept the open project, so no project was created.");
         original->native_finish_normal_project(creation,false);
         return;
@@ -21674,13 +21822,29 @@ void AssistantViewModel::nativeProjectCreateReady(const QString& intent,bool rea
     Q_UNUSED(intent);Q_UNUSED(ready);
 #endif
 }
-// The window asked the user about the open project. The assistant never answers it.
+// The window asks about the open project. The assistant only creates a project after the user chose a new one, so
+// that choice is the answer: it presses Save (the project is saved in place and closed), or, for a project that has
+// never been saved and so has no folder of its own, Cancel with the reason (the owner, 2026-12-14).
 void AssistantViewModel::nativeProjectCreateAsked(const QString& intent,QObject* form) {
 #ifndef __EMSCRIPTEN__
     const auto creation=state_->native_creation;
     if(!creation || creation->ordinary_intent!=intent || !creation->ordinary_waiting || !form ||
         form->objectName()!=QStringLiteral("unsavedChanges") || !state_->normal_project_create_current(creation))return;
     creation->ordinary_guard=form;
+    const QPointer<AssistantViewModel> receiver(this);auto* original=state_.get();const QPointer<QObject> guard(form);
+    QTimer::singleShot(0,this,[receiver,original,creation,guard] {
+        // cppcheck-suppress mismatchingContainers ; state_ holds one state, compared by address as elsewhere here
+        if(!receiver || receiver->state_.get()!=original || original->native_creation!=creation || !guard ||
+            creation->ordinary_guard!=guard || !creation->ordinary_waiting)return;
+        const auto* session=original->result_session();
+        if(!guard->property("saved").toBool() && (!session || session->untitled() || session->needsSaveAs())) {
+            creation->ordinary_failure=tr("The open project has not been saved to a folder yet, so it stays open and no "
+                                          "project was created. Save it first, then create the new project.");
+            QMetaObject::invokeMethod(guard,"reject");
+            return;
+        }
+        QMetaObject::invokeMethod(guard,"accept");
+    });
 #else
     Q_UNUSED(intent);Q_UNUSED(form);
 #endif
@@ -22083,6 +22247,9 @@ void AssistantViewModel::signIn() {
     // mutation stays fenced until authoritative inspection reconciles actual state.
 #endif
     if (canCancel()) { state_->error = tr("Stop the active operation before connecting."); state_->notify(); return; }
+#ifndef __EMSCRIPTEN__
+    state_->release_reset_files();  // before the approval reads the selection
+#endif
     auto context = object(state_->controller->context());
     if (!publication.input_current()) return;
 #ifndef __EMSCRIPTEN__
@@ -22846,25 +23013,10 @@ bool AssistantViewModel::removeSelectedFile(const QString& id) {
 #endif
             (state_->project && state_->project->fit()->running())) { refused = true; throw std::runtime_error("Finish the active operation before changing files"); }
         if (!state_->flush_selected_rows(projection)) { if (projection.current()) state_->notify(); return false; }
-        const auto current = state_->file_context();
-#ifndef __EMSCRIPTEN__
-        auto generic_paths = state_->generic_input_paths;
-        auto generic_physical = state_->generic_input_physical;
-        auto generic_hashes = state_->generic_input_hashes; generic_hashes.remove(id);
-        const auto generic_removed = generic_paths.take(id);generic_physical.remove(id);
-#endif
-        auto result = state_->controller->update_selected_files(current.value("collection_id").toString().toStdString(), State::file_generation(current), {}, {id.toStdString()});
+        auto result = state_->drop_selected_inputs({id.toStdString()});
         admitted = result.ok;
         if (admitted) {
-#ifndef __EMSCRIPTEN__
-            if (state_->generic_mode) {
-                state_->generic_input_paths.swap(generic_paths); state_->generic_input_hashes.swap(generic_hashes);state_->generic_input_physical.swap(generic_physical);
-                state_->generic_input_origins.remove(id);
-                if (!generic_removed.isEmpty()) QFile::remove(generic_removed);
-            }
-#endif
-            state_->selected_reply = std::move(result.value); state_->selected_rows_dirty = true;
-            state_->consented_context.clear(); state_->error.clear();
+            state_->error.clear();
 #ifndef __EMSCRIPTEN__
             if (state_->generic_mode) {
                 state_->remember_current_session();

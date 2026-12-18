@@ -26,7 +26,12 @@ from tests.fixtures.excluded_display.historical_bytes import (
 )
 from tests.fixtures.fitting_modes.historical_bytes import historical_analysis
 from tests.fixtures.loop_parameter_ids.historical_fit_ids import historical_fit_ids
-from tests.fixtures.metadata_transition import latp_scan, retired_source_fields, schema_six_inputs
+from tests.fixtures.metadata_transition import (
+    example_starts,
+    latp_scan,
+    retired_source_fields,
+    schema_six_inputs,
+)
 from tests.fixtures.metadata_transition.task_inputs import saved_analysis
 from tests.fixtures.project_categories.historical_bytes import native_edi_bytes
 from tests.fixtures.project_save.carried_results import CASES as CARRIED_CASES
@@ -728,6 +733,12 @@ def test_byte_witness_observes_value_order_inventory_and_measured_files(tmp_path
 
 
 def require_current_input(case, source):
+    retake = example_starts.receipt()['projects'].get(case)
+    if retake is not None:
+        assert example_starts.project_hashes(source) == retake['after'], (
+            'The current fixed-point witness retains the complete committed retake input bytes'
+        )
+        return
     if case in INPUT_TRANSITIONS['cases']:
         row = INPUT_TRANSITIONS['cases'][case]
         assert INPUT_TRANSITIONS['claim'].startswith('REGRESSION PIN:'), (
@@ -797,7 +808,12 @@ def test_extended_lif_input_cannot_escape_its_complete_byte_witness(tmp_path, mo
 def test_c13_t6_new_projects_have_a_second_save_fixed_point(tmp_path, case):
     inputs = REFERENCE.inputs()
     assert case in inputs, ' every new declared project needs its serialization witness'
-    before = REFERENCE.hashes(inputs[case])
+    hashes = (
+        example_starts.project_hashes
+        if case in example_starts.receipt()['projects']
+        else REFERENCE.hashes
+    )
+    before = hashes(inputs[case])
     if case in NEW_FIXED_POINTS:
         require_current_input(case, inputs[case])
     first = tmp_path / 'first'
@@ -807,7 +823,7 @@ def test_c13_t6_new_projects_have_a_second_save_fixed_point(tmp_path, case):
     assert once == twice, (
         ' canonical serialization must reach a byte-exact fixed point on the second save'
     )
-    assert REFERENCE.hashes(inputs[case]) == before, (
+    assert hashes(inputs[case]) == before, (
         ' saving the new projects must preserve every source model and measured-data byte'
     )
 

@@ -26,7 +26,6 @@ COMMON_FREE_PATHS = {
 }
 SHAPE_B_FREE_PATHS = {
     *COMMON_FREE_PATHS,
-    'experiment.microstructure[lbco].size_lorentz',
     'experiment.preferred_orientation[lbco].march_r',
     *(f'structure.atom_sites[{label}].adp_iso' for label in ('La', 'Ba', 'Co', 'O')),
     *(
@@ -35,6 +34,7 @@ SHAPE_B_FREE_PATHS = {
             'broad_gauss_u',
             'broad_gauss_v',
             'broad_gauss_w',
+            'broad_lorentz_y',
         )
     ),
 }
@@ -86,8 +86,8 @@ def _free_paths(project: Any) -> set[str]:
         'experiment.instrument_profile.broad_gauss_w': (
             project.experiment.instrument_profile.broad_gauss_w
         ),
-        f'experiment.microstructure[{phase}].size_lorentz': (
-            project.experiment.microstructure[phase].size_lorentz
+        'experiment.instrument_profile.broad_lorentz_y': (
+            project.experiment.instrument_profile.broad_lorentz_y
         ),
         f'experiment.preferred_orientation[{phase}].march_r': (
             project.experiment.preferred_orientation[phase].march_r
@@ -141,13 +141,12 @@ def test_c11_t19_project_loads_complete_with_ruled_free_profile_shape() -> None:
     ), 'the CW project must retain its exact peak selector'
     assert float(project.experiment.instrument.setup_wavelength.value) == 1.494
     instrument_y = project.experiment.instrument_profile.broad_lorentz_y
-    sample_y = project.experiment.microstructure['lbco'].size_lorentz
-    assert (instrument_y.value, instrument_y.free, sample_y.value, sample_y.free) == (
-        0.0,
-        False,
-        0.001,
-        True,
-    ), 'The archived Y term remains free at its exact value on the linked LBCO phase'
+    assert (instrument_y.value, instrument_y.free) == (0.001, True), (
+        'The archived Y term remains free at its exact value on the instrument'
+    )
+    assert len(project.experiment.microstructure) == 0, (
+        'An unmarked legacy TCH bank does not create a phase width row'
+    )
     assert _free_paths(project) == SHAPE_B_FREE_PATHS
 
 

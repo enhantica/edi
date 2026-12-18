@@ -121,8 +121,10 @@ class FitResultListModel : public RowTableModel {
     explicit FitResultListModel(QObject* parent);
     FitAgreementModel* agreement() const { return agreement_; }
     // The rows of the result the project records (`_fit_result`): after a fit and after a project that holds
-    // one is opened alike.
-    void setRecord(const edi::Project& project);
+    // one is opened alike. A staged fit that handed back passes its own outcome key and words for the Overall status
+    // row: the result recorded is the last stage it kept, which may have ended well.
+    void setRecord(const edi::Project& project, const QString& sequence_outcome = QString(),
+                   const QString& sequence_status = QString());
     // A scan's summary instead (edi ADR-0017 §19): its outcome, the files fitted, the ok and fail counts and the χ²
     // range, from `analysis/results.csv`.
     void setScan(const ScanSummary& summary);
@@ -173,6 +175,12 @@ class FitViewModel : public QObject {
     // The project's fitting mode is one Start fitting runs (single, joint); otherwise `unavailableReason`.
     Q_PROPERTY(bool available READ available NOTIFY availableChanged)
     Q_PROPERTY(QString unavailableReason READ unavailableReason NOTIFY unavailableReasonChanged)
+    // Measured data and nothing free: Fit opens a popup saying so instead of fitting (the owner, 2026-12-14).
+    Q_PROPERTY(bool nothingSelected READ nothingSelected NOTIFY nothingSelectedChanged)
+    // While the assistant works a turn the user's Fit waits; the assistant's own visible Fit click is admitted.
+    Q_PROPERTY(bool userFitLocked READ userFitLocked NOTIFY userFitLockedChanged)
+    // The popup also offers the standard fit sequence, when the sequence can fit the project's fitting mode.
+    Q_PROPERTY(bool autoFitOffered READ autoFitOffered NOTIFY autoFitOfferedChanged)
     // The model holds a fit's start state (`_fit_parameter`): the app bar's Undo restores it.
     Q_PROPERTY(bool canUndo READ canUndo NOTIFY canUndoChanged)
     // The status bar's fit area: empty before the first fit and after an undo. `elapsed` is the running
@@ -278,6 +286,17 @@ class FitViewModel : public QObject {
     void followRendered(std::uint64_t token, const std::string& file, bool drawn);
     bool measured() const { return measured_; }
     bool available() const { return available_; }
+    // Whether the assistant's staged fit can start: what a fit needs except a free parameter, which its stages free.
+    bool stagedReady() const { return staged_ready_; }
+    bool nothingSelected() const { return nothing_selected_; }
+    bool userFitLocked() const noexcept { return assistant_busy_ && !assistant_fit_allowed_; }
+    // The assistant's visible run_fit is about to press Fit itself.
+    void setAssistantFitAllowed(bool allowed) noexcept {
+        const bool was = userFitLocked();
+        assistant_fit_allowed_ = allowed;
+        if (was != userFitLocked()) try { emit userFitLockedChanged(); } catch (...) {}
+    }
+    bool autoFitOffered() const { return auto_fit_offered_; }
     QString unavailableReason() const { return unavailable_reason_; }
     bool canUndo() const { return can_undo_; }
     QString iterations() const { return iterations_; }
@@ -309,6 +328,8 @@ class FitViewModel : public QObject {
     void setOutOfDate(bool out_of_date);
 
     Q_INVOKABLE void start();
+    // The standard fit sequence for the project (edi ADR-0124), with the usual fit progress: it frees its own stages.
+    Q_INVOKABLE void startAuto();
     /// A fit asked for while its collection data downloads: Stop ends the wait, and an edit meanwhile makes it start
     /// nothing (it asks to be started again).
     Q_PROPERTY(bool waitingForData READ waitingForData NOTIFY waitingForDataChanged)
@@ -358,7 +379,10 @@ class FitViewModel : public QObject {
     // Whether the assistant is working a turn: the lock holds a candidate only then. Between turns the user may act,
     // and a manual edit ends the trial for good (dropCandidate), a Save makes the saved state the baseline (saved).
     void setAssistantBusy(bool busy) noexcept {
+        const bool was = userFitLocked();
         assistant_busy_ = busy;
+        if (!busy) assistant_fit_allowed_ = false;
+        if (was != userFitLocked()) try { emit userFitLockedChanged(); } catch (...) {}
         // A turn that ended without changing the project leaves no trial: what it wrote stays as written.
         if (!busy && !candidate_) trial_files_.clear();
     }
@@ -386,6 +410,9 @@ class FitViewModel : public QObject {
     void measuredChanged();
     void availableChanged();
     void unavailableReasonChanged();
+    void nothingSelectedChanged();
+    void userFitLockedChanged();
+    void autoFitOfferedChanged();
     void canUndoChanged();
     void iterationsChanged();
     void elapsedChanged();
@@ -435,6 +462,7 @@ class FitViewModel : public QObject {
     void startWithData(std::uint64_t attempt, std::optional<edi::FitSequenceOptions> sequence = std::nullopt);
     void startPrepared(std::uint64_t attempt, std::optional<edi::FitSequenceOptions> sequence);
     void startImpl(std::uint64_t attempt, std::optional<edi::FitSequenceOptions> sequence);
+    void refuse(const QString& why);
     void finishDataWait(edi::FitStatus status, const QString& reason);
     friend class ProjectViewModel;
     // Fixed correlation only: never a history of attempts or a scientific snapshot.
@@ -461,6 +489,7 @@ class FitViewModel : public QObject {
     int finishing_ = 0;
     bool record_writing_ = false;  // a fit's results files are being written after it was shown
     bool assistant_busy_ = false;
+    bool assistant_fit_allowed_ = false;
     quint64 candidate_owner_ = 0, stop_owner_ = 0;
     // The project's Undo depth when the accepted fit was taken: a whole-project restore drops the trial's own Undo
     // entries above it, so a later ordinary Undo cannot bring back a fragment of the trial.
@@ -600,6 +629,7 @@ class FitViewModel : public QObject {
     void clearTimeLeft();
     TimeLeft time_left_;
     bool running_ = false, available_ = false, can_undo_ = false, following_ = true, measured_ = false;
+    bool staged_ready_ = false, nothing_selected_ = false, auto_fit_offered_ = false;
     bool can_reset_ = false;
     bool scan_mode_ = false;
     bool scanning_ = false, continuable_ = false, out_of_date_ = false, scan_last_ = true;

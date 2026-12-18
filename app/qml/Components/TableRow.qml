@@ -68,7 +68,7 @@ EaComponents.ListViewDelegate {
             for (const scope of row.children)
                 for (const item of scope.children)
                     if (item instanceof Row)
-                        table.pinIndex(item.children[0] ?? null, () => row.color);
+                        table.pinColumns(item, () => row.color);
     }
     // The base centres a row's cells; a table whose columns leave spare width then showed an empty margin before its
     // first column (the owner, 2026-11-21): the cells start at the left, as the header's do (DataTable).

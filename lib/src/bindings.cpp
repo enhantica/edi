@@ -5,7 +5,6 @@
 
 #include <nanobind/nanobind.h>
 #include <algorithm>
-#include <cctype>
 #include <charconv>
 #include <iostream>
 #include <nanobind/ndarray.h>
@@ -26,6 +25,7 @@
 #include <atomic>
 #include <cmath>
 #include <filesystem>
+#include <functional>
 #include <string>
 #include <string_view>
 #include <system_error>
@@ -38,6 +38,7 @@
 #include <variant>
 #include <vector>
 
+#include "edi/ascii_text.hpp"
 #include "edi/instrument_file.hpp"
 #include "edi/sharing.hpp"
 #include "scan_progress.hpp"
@@ -59,6 +60,9 @@
 #include "edi/model.hpp"
 #include "edi/parameter_spec.hpp"
 #include "edi/parameter_walk.hpp"
+#if !defined(_WIN32)
+#include <sys/stat.h>
+#endif
 #include "edi/project_archive.hpp"
 #include "edi/project_import.hpp"
 #include "edi/report.hpp"
@@ -1203,7 +1207,7 @@ static nb::object peak_factory_create(const std::string& tag, nb::object experim
     }
     experiment = (*g_bragg_experiment_cls)();
     auto& model = nb::cast<edi::ExperimentBase&>(experiment);
-    model.experiment_type.beam_mode = *mode;
+    model.experiment_type.beam_mode = mode;
     edi::select_peak_profile(model, tag);
     if (*mode == edi::BeamModeEnum::CONSTANT_WAVELENGTH) {
         model.peak.broad_gauss_u = edi::Parameter(0.0);
@@ -1235,10 +1239,83 @@ static void save_project_advancing_last_modified(edi::Project& self,
     // the files hold their final bytes, so a refusal anywhere in it leaves the project as it was.
     edi::Project candidate = self;
     candidate.metadata.update_last_modified();
-    edi::save_project(candidate, directory);
-    edi::adopt_saved_project(candidate, directory);
+    {
+        // The save waits for the project's lock: another Python thread may hold it while it needs the interpreter.
+        const nb::gil_scoped_release unlocked;
+        edi::save_project(candidate, directory);
+        edi::adopt_saved_project(candidate, directory);
+    }
     self.metadata.last_modified = candidate.metadata.last_modified;
     edi::adopt_settled_project(self, candidate);
+}
+
+// Python's save_as and export write only to a name nothing holds, as the app's Save project as does (ADR-0137): an
+// existing entry, an empty folder or the project's own earlier place included, or a stopped save beside the name.
+static void refuse_taken_name(const std::filesystem::path& target) {
+    std::error_code error;
+    if (std::filesystem::exists(std::filesystem::symlink_status(target, error)))
+        throw edi::IoError("'" + utf8_text(target) +
+                           "' already exists: use save() for the open project, or choose a new name");
+    if (edi::stopped_save_beside(core_path(target)))
+        throw edi::IoError("a save was stopped at '" + utf8_text(target) +
+                           "'; open that project to get it back, or choose a new name");
+}
+
+static std::filesystem::path new_name_target(const std::filesystem::path& given) {
+    std::filesystem::path target = std::filesystem::absolute(given).lexically_normal();
+    if (target.filename().empty()) target = target.parent_path();
+    return target;
+}
+
+// Runs `publish` under the lock of the name it fills, after looking again that nothing holds it.
+static void publish_to_new_name(const std::filesystem::path& target, const std::function<void()>& publish) {
+    const std::shared_ptr<void> held = edi::lock_project(core_path(target));
+    refuse_taken_name(target);
+    try {
+        publish();
+    } catch (const edi::detail::NameTakenError&) {
+        refuse_taken_name(target);
+        throw;
+    }
+}
+
+// save_as to a folder: the save is written in a private folder beside the name, so its links read the same from
+// there, and renamed to the name, which must be free.
+static void save_to_new_folder(edi::Project& self, const std::filesystem::path& directory) {
+    namespace fs = std::filesystem;
+    const fs::path target = new_name_target(directory);
+    refuse_taken_name(target);
+    edi::Project candidate = self;
+    candidate.metadata.update_last_modified();
+    std::string stage;
+    {
+        const nb::gil_scoped_release unlocked;
+        try {
+            stage = edi::detail::fresh_archive_directory_at("save", core_path(target.parent_path()));
+            edi::save_project(candidate, stage);
+            edi::adopt_saved_project(candidate, stage);
+            // The folder gets the usual permissions, not the private stage's.
+            std::error_code error;
+            fs::perms wanted = fs::perms::all;
+#if !defined(_WIN32)
+            const mode_t mask = ::umask(0);
+            ::umask(mask);
+            wanted = static_cast<fs::perms>(0777 & ~mask);
+#endif
+            fs::permissions(stage, wanted, fs::perm_options::replace, error);
+            publish_to_new_name(target, [&] { edi::detail::rename_directory_no_replace(stage, core_path(target)); });
+        } catch (...) {
+            if (!stage.empty()) edi::remove_archive_directory(stage);
+            throw;
+        }
+        edi::remove_archive_directory(stage);  // forgets the stage, which is the project's folder now
+    }
+    const std::string where = core_path(target);
+    self.metadata.last_modified = candidate.metadata.last_modified;
+    edi::adopt_settled_project(self, candidate);
+    self.path = where;
+    self.metadata.path = where;
+    self.archive.clear();
 }
 
 // A save to one file (.zip or .h5). A private copy of the project is written to `stage` with last_modified advanced,
@@ -1255,13 +1332,18 @@ static void save_archive_then_adopt(edi::Project& self, const std::string& stage
         settled.emplace(self);
         edi::Project& candidate = *settled;
         candidate.metadata.update_last_modified();
+        // The save waits for the project's lock: another Python thread may hold it while it needs the interpreter.
+        const nb::gil_scoped_release unlocked;
+        // The project keeps the checksum of each outside file the archive links, so later saves keep that file.
+        edi::record_linked_file_digests(candidate);
         edi::save_project(candidate, stage);
         edi::adopt_saved_project(candidate, stage);
         modified = candidate.metadata.last_modified;
         if (fresh) {
-            edi::detail::write_project_archive_fresh(stage, archive);
+            publish_to_new_name(new_name_target(archive),
+                                [&] { edi::detail::write_project_archive_fresh(stage, archive, candidate); });
         } else {
-            edi::write_project_archive(stage, archive);
+            edi::write_project_archive(stage, archive, candidate);
         }
     } catch (...) {
         edi::remove_archive_directory(stage);
@@ -1281,6 +1363,12 @@ static void save_archive_then_adopt(edi::Project& self, const std::string& stage
 static void resave_archive(edi::Project& self) {
     const std::string stage = edi::fresh_archive_directory("save");
     try {
+        // The copy is one state of the folder: taken under its lock, after a stopped write or results publication
+        // is settled (ADR-0137).
+        const nb::gil_scoped_release unlocked;
+        const std::shared_ptr<void> held = edi::lock_project(self.path);
+        edi::recover_project_writes(self.path);
+        edi::recover_scan_publication(self.path);
         std::filesystem::copy(std::filesystem::path(self.path), std::filesystem::path(stage),
                               std::filesystem::copy_options::recursive | std::filesystem::copy_options::overwrite_existing);
     } catch (...) {
@@ -2965,12 +3053,36 @@ NB_MODULE(_edi, m) {
     m.def("_entity_path", &edi::entity_path, "directory"_a, "kind"_a, "name"_a);
     m.def("_experiment_file", &edi::experiment_file, "project"_a, "block"_a);
     m.def(
+        "_stopped_save_beside",
+        [](const std::filesystem::path& path) { return edi::stopped_save_beside(path.string()); }, "path"_a);
+    m.def(
         "_recover_project_writes",
         [](const std::filesystem::path& root) {
             const nb::gil_scoped_release unlocked;  // no callback: the lock wait holds no other thread
             edi::recover_project_writes(root.string());
         },
         "root"_a);
+    // A project's lock held by Python across several reads (ADR-0137), after any write or publication a stopped writer
+    // left part way is settled. The thread holding it may take it again, as the loader and the writers do inside.
+    struct HeldProjectLock {
+        std::shared_ptr<void> held;
+    };
+    nb::class_<HeldProjectLock>(m, "_ProjectLock")
+        .def(
+            "__init__",
+            [](HeldProjectLock* self, const std::filesystem::path& root, bool settle) {
+                std::shared_ptr<void> held;
+                {
+                    const nb::gil_scoped_release unlocked;  // the lock may wait for another writer
+                    held = edi::lock_project(core_path(root));
+                    // A new name is only held: a stopped save beside it stays for its own project's next open.
+                    if (settle) edi::settle_project(core_path(root));
+                }
+                new (self) HeldProjectLock{std::move(held)};
+            },
+            "root"_a, "settle"_a = true)
+        .def("__enter__", [](HeldProjectLock& self) -> HeldProjectLock& { return self; }, nb::rv_policy::reference)
+        .def("__exit__", [](HeldProjectLock& self, const nb::args&) { self.held.reset(); });
     m.def(
         "_settle_project",
         [](const std::filesystem::path& root) {
@@ -3730,7 +3842,8 @@ NB_MODULE(_edi, m) {
         const auto member = edi::sample_broadening_field(item);
         sample_broadening.def_prop_rw(
             name, [member](const edi::SampleBroadening& self) { return (self.*member).value(); },
-            [item, check_token, select_in_project](edi::SampleBroadening& self, std::string value) {
+            // A copy, not the const name: the closure then moves a string, which cannot throw.
+            [item = item, check_token, select_in_project](edi::SampleBroadening& self, const std::string& value) {
                 check_token(item, value);
                 if (!select_in_project(self, false, item, value)) edi::set_sample_broadening_token(self, item, value);
             });
@@ -3801,7 +3914,7 @@ NB_MODULE(_edi, m) {
         const auto member = edi::microstructure_shape_field(item);
         microstructure_shape.def_prop_rw(
             name, [member](const edi::MicrostructureShape& self) { return (self.*member).value(); },
-            [item, check_token, select_in_project](edi::MicrostructureShape& self, std::string value) {
+            [item = item, check_token, select_in_project](edi::MicrostructureShape& self, const std::string& value) {
                 check_token(item, value);
                 if (!select_in_project(self, true, item, value)) {
                     edi::set_microstructure_shape_token(self, item, value);
@@ -3844,7 +3957,7 @@ NB_MODULE(_edi, m) {
         };
         sample_broadening.def_prop_rw(
             name, [row_of, name](const edi::SampleBroadening& self) { return nb::getattr(row_of(self), name); },
-            [row_of, name](const edi::SampleBroadening& self, nb::object value) {
+            [row_of, name](const edi::SampleBroadening& self, const nb::object& value) {
                 nb::setattr(row_of(self), name, value);
             });
     }
@@ -4597,7 +4710,15 @@ NB_MODULE(_edi, m) {
             nb::for_setter(nb::arg("value").none()))
         .def_prop_rw(
             "cutoff_widths", [](edi::views::PeakProfileNode& self) { return self.experiment->peak.cutoff_fwhm; },
-            [](edi::views::PeakProfileNode& self, double value) { self.experiment->peak.cutoff_fwhm = value; });
+            [](edi::views::PeakProfileNode& self, double value) { self.experiment->peak.cutoff_fwhm = value; })
+        .def_prop_rw(
+            "width_model", [](edi::views::PeakProfileNode& self) { return edi::width_model(*self.experiment); },
+            [](edi::views::PeakProfileNode& self, const std::string& value) {
+                edi::set_width_model(*self.experiment, value);
+            },
+            "'combined' (one set of widths for the instrument and the sample) or 'separate' (the instrument "
+            "resolution plus each phase's microstructure). Setting 'combined' adds an isotropic size and strain to "
+            "the widths, and refuses a microstructure it cannot add exactly.");
 
     const auto def_mixing = [&](const char* name, edi::OptionalParameter edi::PeakBase::* member,
                                 const edi::ParameterSpec& spec) {
@@ -6914,13 +7035,21 @@ NB_MODULE(_edi, m) {
                 const std::string where = core_path(directory);
                 // crysta's coded warnings reach Python as warnings led by the code; the loader's
                 // own notes keep their stderr line.
-                edi::Project project = edi::load_project(where, [](const std::string& message) {
-                    if (message.rfind("crysta.", 0) == 0) {
-                        warn_text(message);
-                        return;
-                    }
-                    std::cerr << "Warning: " << message << "\n";
-                });
+                std::optional<edi::Project> loaded;
+                {
+                    // The load waits for the project's lock: another Python thread may hold it while it needs the
+                    // interpreter.
+                    const nb::gil_scoped_release unlocked;
+                    loaded.emplace(edi::load_project(where, [](const std::string& message) {
+                        if (message.rfind("crysta.", 0) == 0) {
+                            const nb::gil_scoped_acquire locked;
+                            warn_text(message);
+                            return;
+                        }
+                        std::cerr << "Warning: " << message << "\n";
+                    }));
+                }
+                edi::Project project = std::move(*loaded);
                 // A project opened from a .zip works in the folder it was unpacked into, and save() rewrites the
                 // archive from it (edi ADR-0052): the archive is its location.
                 if (edi::is_project_archive(where)) {
@@ -7000,7 +7129,7 @@ NB_MODULE(_edi, m) {
             },
             "data_dir"_a, "offline"_a = nb::none(), "x_axis"_a = nb::none(), "correlation_threshold"_a = nb::none(),
             "excluded"_a = nb::none(), "colour_scheme"_a = nb::none(), "correlation_experiment"_a = nb::none())
-        .def("_report_cif_text", [](edi::Project& self) { return edi::cif_report_text(self); })
+        .def("_report_cif_text", [](edi::Project& self) { return edi::cif_report_file(edi::cif_report_text(self)); })
         .def(
             "_report_save",
             [](edi::Project& self, const std::filesystem::path& data_dir, std::optional<bool> offline,
@@ -7039,32 +7168,28 @@ NB_MODULE(_edi, m) {
                 // edi NARRATES its saves (the display facade is edi's, R6); the write itself
                 // is delegated to crysta's silent writer (:save_project validates and hands
                 // over).
-                const std::string where = core_path(directory);
                 nb::module_::import_("builtins").attr("print")(
                     "Saving project to '" + utf8_text(directory) + "'");
-                // review-32 F2: upstream advances on save;: BEFORE the write, rolled back
-                // on failure, so the record holds the advanced value.
                 // A path ending in .h5 or .zip saves the project as that one file (ADR-0052, ADR-0130). It then
                 // works from a temporary folder, as a project loaded from that file does, and save() rewrites it.
                 std::string suffix = directory.extension().string();
-                std::transform(suffix.begin(), suffix.end(), suffix.begin(),
-                               [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+                suffix = edi::ascii_lower(std::move(suffix));
                 if (suffix == ".h5" || suffix == ".zip") {
+                    refuse_taken_name(new_name_target(directory));
                     save_archive_then_adopt(self, edi::fresh_archive_directory("save"),
-                                            core_path(std::filesystem::absolute(directory)));
+                                            core_path(new_name_target(directory)), true);
                     return;
                 }
-                save_project_advancing_last_modified(self, where);
-                self.path = where;
-                self.metadata.path = where;
-                self.archive.clear();
+                save_to_new_folder(self, directory);
             },
             "directory"_a,
             "Write the project out as a .edi project directory and remember it (inverse of "
             "load). The project then holds the values its files hold, as a reopen reads them. A project "
             "opened from a .zip is in that folder from now on, and its archive is left as it was. A path "
             "ending in .h5 or .zip writes the project as that one file, a NeXus file or a zip archive, "
-            "and later saves rewrite it, as for a project loaded from such a file.")
+            "and later saves rewrite it, as for a project loaded from such a file. Only a name nothing holds is "
+            "written: an existing folder or file, an empty folder and the project's own earlier place included, is "
+            "refused and left as it is; use save() for the open project.")
         .def(
             "_save_as_new_archive",
             [](edi::Project& self, const std::filesystem::path& archive) {
@@ -7153,17 +7278,23 @@ NB_MODULE(_edi, m) {
             [](edi::Project& self, const std::filesystem::path& archive) {
                 // edi ADR-0052: the project's folder as one .zip, the same archive every surface writes. A project
                 // opened from an archive exports the folder it was unpacked into; one with no folder yet is written
-                // to a temporary folder first.
+                // to a temporary folder first. Both lock waits, for the name and for the folder the archive is read
+                // from, may wait for another Python thread, so they run without the interpreter.
+                const nb::gil_scoped_release unlocked;
                 std::string folder = !self.path.empty() ? self.path : self.scan_data_root;
                 if (folder.empty()) {
                     folder = edi::fresh_archive_directory("export");
                     edi::save_project(self, folder);
                 }
-                edi::write_project_archive(folder, core_path(archive));
+                const std::filesystem::path target = new_name_target(archive);
+                refuse_taken_name(target);
+                // The open project's checksums of its outside files too: its folder's text keeps none (ADR-0069).
+                publish_to_new_name(target, [&] { edi::detail::write_project_archive_fresh(folder, core_path(target), self); });
             },
             "archive"_a,
             "Write the project's folder, as last saved and with its reports, as one .zip archive at `archive` "
-            "(build and cache files left out). Project.load opens it again, as the app's Open does.")
+            "(build and cache files left out), a name nothing holds. Project.load opens it again, as the app's Open "
+            "does.")
         .def(
             "_save_silent",
             [](edi::Project& self) {

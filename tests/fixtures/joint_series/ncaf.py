@@ -1,7 +1,6 @@
 """Copied NCAF observations, seeded from the committed FullProf optimum."""
 
 import json
-import re
 import shutil
 from pathlib import Path
 
@@ -23,12 +22,13 @@ def prepare(destination, *, points, descent, small=False):
     shutil.copytree(CASE / 'project', destination)
     (destination / 'scan').mkdir()
     banks = BANKS[:2] if small else BANKS
+    experiment_file = destination / 'experiments/wish.edi'
+    experiment = gemmi.cif.read_file(str(experiment_file))
     if small:
-        reduced_template(destination, banks)
+        experiment = reduced_template(destination, experiment, banks)
+        experiment_file.write_text(experiment.as_string())
     for bank in banks:
-        text = (destination / f'experiments/{bank}.edi').read_text()
-        block = gemmi.cif.read_string(text).sole_block()
-        table = block.find([
+        table = experiment[bank].find([
             '_data.time_of_flight',
             '_data.intensity_meas',
             '_data.intensity_meas_su',
@@ -113,9 +113,8 @@ def linear_scales(project, prepared_profiles=None):
     }
 
 
-def sparse_observations(file):
+def sparse_observations(block):
     # The PR witness keeps real WISH bins; the slow entry retains every bin.
-    block = gemmi.cif.read_string(file.read_text()).sole_block()
     loop = block.find_loop('_data.time_of_flight').get_loop()
     width = loop.width()
     rows = range(0, loop.length(), 8)
@@ -123,7 +122,6 @@ def sparse_observations(file):
     loop.set_all_values([
         [values[row * width + column] for row in rows] for column in range(width)
     ])
-    file.write_text(block.as_string())
 
 
 def linear_profiles(project):
@@ -148,17 +146,17 @@ def linear_profiles(project):
     return baselines, profiles
 
 
-def reduced_template(destination, banks):
-    for file in (destination / 'experiments').glob('*.edi'):
-        if file.stem not in banks:
-            file.unlink()
-        else:
-            file.write_text(clear_free_flags(file.read_text()))
+def reduced_template(destination, experiment, banks):
+    reduced = gemmi.cif.Document()
+    for source in experiment:
+        if source.name not in banks:
+            continue
+        fixed = gemmi.cif.read_string(clear_free_flags(source.as_string()))
+        block = reduced.add_copied_block(fixed.sole_block())
+        for link in block.find('_linked_structure.', ['structure_id', 'scale']):
+            if link[0] == 'ncaf':
+                link[1] += '()'
+        sparse_observations(block)
     for file in (destination / 'structures').glob('*.edi'):
         file.write_text(clear_free_flags(file.read_text()))
-    for file in (destination / 'experiments').glob('*.edi'):
-        file.write_text(file.read_text().replace('ncaf  ', 'ncaf '))
-    for file in (destination / 'experiments').glob('*.edi'):
-        file.write_text(re.sub(r'(?m)^(ncaf\s+[-+0-9.eE]+)$', r'\1()', file.read_text()))
-    for bank in banks:
-        sparse_observations(destination / f'experiments/{bank}.edi')
+    return reduced

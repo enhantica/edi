@@ -12,6 +12,7 @@ from tests.fixtures import wish_banks
 from tests.fixtures.c06_t8 import seed_updates
 from tests.fixtures.metadata_transition import (
     d20_background,
+    example_starts,
     fast_descent_pins,
     microstructure_inputs,
     pin_sources,
@@ -65,6 +66,7 @@ def previous_example_description(data):
 
 
 def previous_bytes(name, data):
+    data = example_starts.previous_bytes(name, data)
     data = fast_descent_pins.previous_bytes(name, data)
     data = previous_example_description(data)
     data = schema_six_inputs.previous_profile_bytes(name, data)

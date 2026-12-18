@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
+#include "edi/ascii_text.hpp"
 #include "transport.hpp"
 
 #include <algorithm>
@@ -26,7 +27,7 @@ bool is_web(const std::string& url) { return url.rfind("http://", 0) == 0 || url
 using Sink = std::function<bool(const char* data, std::size_t size)>;
 
 // An error page is kept only this far: its status decides the answer.
-constexpr std::size_t kErrorBytes = 64 * 1024;
+constexpr std::size_t kErrorBytes = std::size_t{64} * 1024;
 
 // How much of a body is kept in memory, by status: an error page's start, a range answer's asked bytes and one more
 // (a host that ignores the range costs one block), or a whole body's caller limit.
@@ -233,8 +234,7 @@ std::size_t header(char* data, std::size_t size, std::size_t count, void* target
     auto* range = static_cast<std::string*>(target);
     std::string line(data, size * count);
     if (line.rfind("HTTP/", 0) == 0) range->clear();
-    std::string name = line.substr(0, line.find(':'));
-    for (char& ch : name) ch = static_cast<char>(ch >= 'A' && ch <= 'Z' ? ch - 'A' + 'a' : ch);
+    const std::string name = edi::ascii_lower(line.substr(0, line.find(':')));
     if (name == "content-range" && line.size() > name.size() + 1) {
         std::string value = line.substr(name.size() + 1);
         while (!value.empty() && (value.front() == ' ' || value.front() == '\t')) value.erase(0, 1);

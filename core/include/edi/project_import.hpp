@@ -20,6 +20,7 @@ struct ProjectImporter {
     std::string program;                // as users see it: "FullProf"
     std::vector<std::string> suffixes;  // lower case, with the dot: ".pcr", ".gsas.json"
     std::function<Project(const std::string& path, const WarningSink& on_warning)> convert;
+    bool reads_neighbours = false;  // its file names others beside it, which the browser must be given too
 };
 
 // The importers in the order the Load project menu lists them.
@@ -28,6 +29,9 @@ std::vector<ProjectImporter> project_importers();
 void register_project_importer(ProjectImporter importer);
 // The importer whose suffix ends the file name, compared without case.
 std::optional<ProjectImporter> project_importer_for(const std::string& path);
+// The one of `paths` that `program`'s importer reads, the others being the files beside it. Throws IoError when none or
+// more than one is.
+std::string imported_project_among(const std::string& program, const std::vector<std::string>& paths);
 // A file (not a folder) that one of the importers reads.
 bool is_imported_project_path(const std::string& path);
 // Converts the file with its importer and applies the shared steps. Throws IoError when no importer reads it.

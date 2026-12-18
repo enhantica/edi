@@ -17,13 +17,12 @@ EaElements.Label {
     textFormat: Text.PlainText
     color: EaStyle.Colors.themeAccent
     Accessible.name: text
-    property int variant: ApplicationInfo.workingInitialVariant()
-    property double workingSince: 0
-    property int elapsedSeconds: 0
-    property double rotationStartedAt: 0
-    property double variantSwitchDeadline: 0
-    readonly property bool animating: working && EaStyle.Times.translationChange > 0
-    readonly property real iconExtent: EaStyle.Sizes.smallIconPixelSize
+    // The shared clock picks the glyph and turns it, so every copy shows the same frame.
+    readonly property int variant: AssistantWorkingClock.variant
+    readonly property int elapsedSeconds: AssistantWorkingClock.elapsedSeconds
+    // As tall as the composer's microphone glyph (the owner, 2026-12-14), measured from the glyph itself.
+    readonly property var micIcon: EaStyle.Fonts.icon("ed:voice-input")
+    readonly property real iconExtent: Math.round(micInk.tightBoundingRect.height)
     readonly property real rotationExtent: iconExtent
     leftPadding: rotationExtent + AppSizes.unit * 0.5
     // Use the rendered Label baseline, including its actual padding/alignment.
@@ -31,6 +30,13 @@ EaElements.Label {
     readonly property real naturalTextInkCenter: textMetrics.ascent + textInk.tightBoundingRect.y + textInk.tightBoundingRect.height / 2
     topPadding: Math.max(0, rotationExtent / 2 - naturalTextInkCenter)
     bottomPadding: Math.max(0, rotationExtent / 2 - (contentHeight - naturalTextInkCenter))
+    TextMetrics {
+        id: micInk
+        font.family: workStatus.micIcon.family
+        font.styleName: workStatus.micIcon.style
+        font.pixelSize: EaStyle.Sizes.mediumIconPixelSize
+        text: workStatus.micIcon.text
+    }
     FontMetrics {
         id: textMetrics
         font: workStatus.font
@@ -42,29 +48,11 @@ EaElements.Label {
         renderType: workStatus.renderType
         text: "H"
     }
-    onWorkingChanged: ApplicationInfo.workingStateChanged(0)
-    onAnimatingChanged: ApplicationInfo.workingStateChanged(1)
-    Component.onCompleted: ApplicationInfo.workingStateChanged(2)
-    function scheduleVariantChange() {
-        ApplicationInfo.workingScheduleVariant();
-    }
-    function changeVariant() {
-        ApplicationInfo.workingChangeVariant();
-    }
-    Timer {
-        interval: 1000
-        repeat: true
-        running: workStatus.working
-        onTriggered: ApplicationInfo.workingElapsed()
-    }
-    Timer {
-        id: variantCadence
-        onTriggered: ApplicationInfo.workingCadence(false)
-    }
-    Timer {
-        id: peakSwitch
-        onTriggered: ApplicationInfo.workingCadence(true)
-    }
+    onWorkingChanged: AssistantWorkingClock.workers += working ? 1 : -1
+    Component.onCompleted: if (working)
+        AssistantWorkingClock.workers += 1
+    Component.onDestruction: if (working)
+        AssistantWorkingClock.workers -= 1
     Item {
         width: workStatus.rotationExtent
         height: width
@@ -75,8 +63,13 @@ EaElements.Label {
             width: workStatus.iconExtent
             height: width
             anchors.centerIn: parent
+            rotation: AssistantWorkingClock.glyphRotation
             ControlsImpl.IconImage {
-                anchors.fill: parent
+                // The ring's ink spans 14.5 of its 16-unit box; the dots fill theirs.
+                readonly property real inkShare: workStatus.variant === 1 ? 1 : 14.5 / 16
+                anchors.centerIn: parent
+                width: workStatus.iconExtent / inkShare
+                height: width
                 visible: workStatus.variant !== 2
                 source: workStatus.variant === 1 ? "../../resources/logo/AssistantWorking.svg" : "../../resources/logo/AssistantSpinner.svg"
                 sourceSize: Qt.size(width, height)
@@ -94,36 +87,23 @@ EaElements.Label {
                 visible: workStatus.variant === 2
                 width: robotMetrics.tightBoundingRect.width
                 height: robotMetrics.tightBoundingRect.height
-                // The ink rectangle's diagonal bounds every rotated extent,
-                // so the whole cycle stays inside the same borderless circle.
-                scale: width > 0 || height > 0 ? workStatus.iconExtent / Math.sqrt(width * width + height * height) : 1
+                scale: height > 0 ? workStatus.iconExtent / height : 1
                 EaElements.Label {
                     id: robotGlyph
                     x: -robotMetrics.tightBoundingRect.x
                     y: -robotMetrics.tightBoundingRect.y - baselineOffset
                     text: "robot"
                     font.family: EaStyle.Fonts.iconsFamily
-                    font.pixelSize: EaStyle.Sizes.smallIconPixelSize
+                    font.pixelSize: EaStyle.Sizes.mediumIconPixelSize
                     color: EaStyle.Colors.themeAccent
                     Accessible.ignored: true
                 }
             }
         }
     }
-
-    RotationAnimator {
-        id: rotationAnimator
+    // Whether this copy's glyph turns with the shared clock.
+    QtObject {
         objectName: "assistant.working.rotation"
-        target: workGlyph
-        onStarted: ApplicationInfo.workingAnimation(true)
-        running: workStatus.animating
-        onStopped: ApplicationInfo.workingAnimation(false)
-        loops: Animation.Infinite
-        from: 0
-        to: workStatus.variant === 0 ? 360 : 360 * 6
-        duration: workStatus.variant === 0 ? 1600 : 2000
-        easing.type: workStatus.variant === 0 ? Easing.Linear : Easing.OutInElastic
-        easing.amplitude: 1
-        easing.period: 0.3
+        readonly property bool running: workStatus.working && AssistantWorkingClock.animating
     }
 }

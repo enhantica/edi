@@ -133,6 +133,9 @@ Python, command line and importers.
     The numerical references are crysta's. Two example projects, runnable with `edi fit`:
     `pd-neut-cwl_lbco-hrpt_le-bail` (Le Bail on LBCO HRPT, the owner's workflow from a structure with atoms) and
     `pd-xray-cwl_pbso4-lab_pawley` (Pawley on the PbSO4 lab X-ray pattern).
+    Since 2026-12-16 the app's Le Bail example is the CeO₂ standard (`pd-xray-cwl_ceo2-round-robin`), which has its
+    own data, and its Pawley example is sucrose (`pd-xray-cwl_sucrose-11bm`) (owner). The LBCO and PbSO4 projects left
+    the list and stay test projects with their pinned results.
 
 ## Consequences
 

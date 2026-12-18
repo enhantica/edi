@@ -4858,19 +4858,21 @@ void ApplicationInfo::acceptDatasetFolder(QObject* picker, QObject* currentProje
         if (project) project->loadDatasetFolder(qobject_cast<edi_app::ExperimentViewModel*>(target.data()), folder);
     }
 }
-void ApplicationInfo::chooseExperimentData(const QJSValue& experiment) const {
+void ApplicationInfo::chooseExperimentData(const QJSValue& experiment, const QJSValue& families) const {
     const auto f = panelUsageEngine(this);
     if (panelUsageTruth(assistantContextField(f, "WebFiles", "available"))) {
         projectWrite(f, "group", "webRequest", QJSValue(0));
         projectWrite(f, "group", "webRequestProject", assistantContextField(f, "group", "project"));
         projectWrite(f, "group", "webDataExperiment", experiment);
         const auto group = panelUsageContextRead(f, "group");
+        projectWrite(f, "group", "dataFamilies", families);
         const auto filter = assistantContextField(f, "group", "dataFilter");
         // Several files at once, as from the desktop chooser (the owner, 2026-11-04).
         const auto request = projectInvoke(f, "WebFiles", "openFiles", {filter, QJSValue(true)});
         assistantMemberWrite(f, group, "webRequest", request);
     } else {
         if (panelUsageTruth(assistantContextField(f, "dataDialog", "visible"))) return;
+        projectWrite(f, "group", "dataFamilies", families);
         const auto dialog = panelUsageContextRead(f, "dataDialog");
         const auto project = assistantContextField(f, "group", "project");
         assistantMemberWrite(f, dialog, "intent", pickerRecord(f, project, experiment, true));
@@ -8516,8 +8518,8 @@ bool ApplicationInfo::sidebarEdgeCached(QObject* group, bool last) const {
             const bool own = QQuickItemPrivate::get(candidate)->explicitVisible;
             column.watches.append(QObject::connect(candidate, &QQuickItem::visibleChanged, this,
                                                    [this, parent, candidate, own] {
-                                                       if (QQuickItemPrivate::get(candidate)->explicitVisible != own)
-                                                           sidebarColumnChanged(parent);
+                                                       const bool shown = QQuickItemPrivate::get(candidate)->explicitVisible;
+                                                       if (shown != own) sidebarColumnChanged(parent);
                                                    }));
             if (!own) continue;
             const int listed = meta->indexOfProperty("listed");
@@ -9802,7 +9804,7 @@ QJSValue ApplicationInfo::fitOutcomePresentation(FitOutcomeOperation operation, 
     const auto is = [&](const char* text) { return key.strictlyEquals(QJSValue(QString::fromLatin1(text))); };
     if (operation == FitIcon) {
         if (is("success")) return QJSValue(QStringLiteral("ed:fit-converged"));
-        if (is("maxIterations") || is("noStep") || is("bestState") || is("notConverged")) return QJSValue(QStringLiteral("ed:fit-reached-a-limit-or-did-not-converge"));
+        if (is("maxIterations") || is("noStep") || is("bestState") || is("notConverged") || is("handedBack")) return QJSValue(QStringLiteral("ed:fit-reached-a-limit-or-did-not-converge"));
         if (is("stopped")) return QJSValue(QStringLiteral("ed:fit-stopped"));
         if (is("superseded") || is("skipped")) return QJSValue(QStringLiteral("ed:fit-skipped-or-superseded"));
         if (is("failed") || is("refused")) return QJSValue(QStringLiteral("ed:fit-failed-or-was-refused"));
@@ -9810,7 +9812,7 @@ QJSValue ApplicationInfo::fitOutcomePresentation(FitOutcomeOperation operation, 
     }
     if (operation == FitColor) {
         if (is("success")) return chartStyle(f, "green");
-        if (is("maxIterations") || is("noStep") || is("bestState") || is("notConverged")) return chartStyle(f, "orange");
+        if (is("maxIterations") || is("noStep") || is("bestState") || is("notConverged") || is("handedBack")) return chartStyle(f, "orange");
         if (is("failed") || is("refused")) return chartStyle(f, "red");
         return !neutral.isUndefined() ? neutral : chartStyle(f, "themeForegroundMinor");
     }
@@ -9821,6 +9823,7 @@ QJSValue ApplicationInfo::fitOutcomePresentation(FitOutcomeOperation operation, 
         {"noStep", QT_TRANSLATE_NOOP("FitOutcomes", "No step"), QT_TRANSLATE_NOOP("FitOutcomes", "No further improving step was found; the result is kept")},
         {"bestState", QT_TRANSLATE_NOOP("FitOutcomes", "Best state kept"), QT_TRANSLATE_NOOP("FitOutcomes", "Further Le Bail cycles only made the fit worse; the best state it reached is kept")},
         {"notConverged", QT_TRANSLATE_NOOP("FitOutcomes", "Not converged"), QT_TRANSLATE_NOOP("FitOutcomes", "The fit did not converge; why was not recorded with the result, which is kept")},
+        {"handedBack", QT_TRANSLATE_NOOP("FitOutcomes", "Handed back"), QT_TRANSLATE_NOOP("FitOutcomes", "The standard fit stopped at a stage it could not finish; the stages before it are kept")},
         {"stopped", QT_TRANSLATE_NOOP("FitOutcomes", "Stopped"), QT_TRANSLATE_NOOP("FitOutcomes", "Stop fitting was pressed; the result is kept")},
         {"superseded", QT_TRANSLATE_NOOP("FitOutcomes", "Superseded"), QT_TRANSLATE_NOOP("FitOutcomes", "An input changed during the fit; nothing was written")},
         {"skipped", QT_TRANSLATE_NOOP("FitOutcomes", "Skipped"), QT_TRANSLATE_NOOP("FitOutcomes", "The file has no intensity above zero, so it was not fitted")},
@@ -10928,7 +10931,9 @@ void ApplicationInfo::scanReportShown() const {
         }
     }
     if (panelUsageTruth(panelUsageContextRead(f, "presenting")) && panelUsageContextRead(f, "presentedTo").isNull()) {
-        const auto project = panelUsageContextRead(f, "project"); panelUsageMemberCall(f, project, "setScanViewShown", {panelUsageContextRead(f, "chart"), QJSValue(true)});
+        // A closed project is null here before `presenting` follows it.
+        const auto project = panelUsageContextRead(f, "project"); if (project.isNull()) return;
+        panelUsageMemberCall(f, project, "setScanViewShown", {panelUsageContextRead(f, "chart"), QJSValue(true)});
         panelUsageContextWrite(f, "presentedTo", panelUsageContextRead(f, "project"));
     }
 }

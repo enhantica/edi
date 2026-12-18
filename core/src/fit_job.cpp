@@ -288,7 +288,10 @@ struct FitJob::State {
         const auto& sequence = *outcome.sequence;
         if (sequence.project_restored || !outcome.fitted) {
             report.status = sequence.status == "cancelled" ? FitStatus::CANCELLED : FitStatus::ERROR;
-            report.refusal = sequence.reason.empty() ? sequence.status : sequence.reason;
+            // An unexpected error is not the user's to read: the dialog says what happened, the report keeps it.
+            report.refusal = sequence.reason.starts_with("internal_error:")
+                                 ? "the standard fit could not finish; the project is unchanged"
+                                 : sequence.reason.empty() ? sequence.status : sequence.reason;
         } else if (!unchanged_since(self->live, outcome.stamps) || inputs_of(self->live) != outcome.inputs) {
             report.status = FitStatus::SUPERSEDED;
         } else {
@@ -608,7 +611,7 @@ bool FitJob::start(const Project* scan_template) {
                     if (!left.contains(start)) outcome->used_starts.push_back(start);
                 }
             }
-            const auto deliver = [self, outcome] { State::finish(self, *outcome); };
+            auto deliver = [self, outcome] { State::finish(self, *outcome); };
             if (!record_later.pending()) return deliver;
             // The fit is shown first; its record (crysta's results files) is written after, still on this worker, so
             // the next job waits for it and two records never cross.
@@ -654,6 +657,14 @@ bool FitJob::start_sequence(FitSequenceOptions options, std::function<void(const
                 // NOLINTNEXTLINE(bugprone-exception-escape): only libc++'s container growth past max_size() raises length_error here
                 emit([self, record] {
                     if (self->open && self->hooks.iterated) self->hooks.iterated(record);
+                });
+            };
+            // The sequence reports its start once, over the whole scope, so the status bar's before and current are
+            // the whole sequence's.
+            callbacks.on_start = [&self, &emit](const FitPreamble& preamble) {
+                // NOLINTNEXTLINE(bugprone-exception-escape): only libc++'s container growth past max_size() raises length_error here
+                emit([self, preamble] {
+                    if (self->open && self->hooks.started) self->hooks.started(preamble);
                 });
             };
             callbacks.should_cancel = [&self, &token] { return token.cancelled() || (self->checkpoint && self->checkpoint()); };

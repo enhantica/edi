@@ -244,6 +244,7 @@ ExperimentViewModel::ExperimentViewModel(const SavedFile& saved, edi::Project& p
       dimensionality_options_(new OptionListModel(this)),
       polarisation_options_(new OptionListModel(this)),
       peak_type_options_(new OptionListModel(this)),
+      width_model_options_(new OptionListModel(this)),
       broadening_phase_options_(new OptionListModel(this)),
       size_model_options_(new OptionListModel(this)),
       strain_model_options_(new OptionListModel(this)),
@@ -339,6 +340,7 @@ ExperimentViewModel::ExperimentViewModel(const SavedFile& saved, edi::Project& p
         }
     }
     peak_type_options_->setItemOptions("peak_profile.function", edi::supported_peak_profiles(mode), edi::default_peak_profile(mode));
+    width_model_options_->setItemOptions("peak_profile.width_model", option_tokens("peak_profile.width_model"));
     absorption_type_options_->setItemOptions("absorption.type", edi::supported_absorption_families(mode));
     extinction_type_options_->setOptions(edi::extinction_type_tokens(), "none", edi::extinction_type_choice_labels());
     mosaic_distribution_options_->setOptions(edi::mosaic_distribution_tokens(), "gaussian",
@@ -384,7 +386,8 @@ ExperimentViewModel::ExperimentViewModel(const SavedFile& saved, edi::Project& p
         std::vector<edi::CategoryField> fields;
         if (row == nullptr) return fields;
         const auto* begin = static_cast<const char*>(row);
-        for (const edi::CategoryField& field : category(id.c_str()).fields) {
+        const edi::Category described = category(id.c_str());
+        for (const edi::CategoryField& field : described.fields) {
             const auto* at = reinterpret_cast<const char*>(field.parameter);
             if (at >= begin && at < begin + size && (kept(field.name) || field.parameter->free.get())) {
                 fields.push_back(field);
@@ -624,7 +627,8 @@ std::vector<edi::CategoryField> ExperimentViewModel::line_fields(const std::stri
     const auto own = [&](const std::string& id, const void* start, std::size_t bytes, const auto& kept) {
         const auto* from = static_cast<const char*>(start);
         const bool whole_row = start != static_cast<const void*>(row);
-        for (const edi::CategoryField& field : category(id.c_str()).fields) {
+        const edi::Category described = category(id.c_str());
+        for (const edi::CategoryField& field : described.fields) {
             const auto* at = reinterpret_cast<const char*>(field.parameter);
             if (at >= from && at < from + bytes && (whole_row || of_kind(field.name)) &&
                 (kept(field.name) || field.parameter->free.get())) {
@@ -1081,6 +1085,13 @@ void ExperimentViewModel::setPeakType(const QString& token) {
     if (self) setLastError(refusal);
 }
 
+void ExperimentViewModel::setWidthModel(const QString& token) {
+    if (token == width_model_) return;
+    const QPointer<ExperimentViewModel> self(this);
+    const QString refusal = editor_.apply(edi::Edit::width_model(experiment_, token.toStdString()), true);
+    if (self) setLastError(refusal);
+}
+
 void ExperimentViewModel::setAbsorptionType(const QString& token) {
     if (token.toStdString() == (experiment_.absorption.type?std::string_view(*experiment_.absorption.type):std::string_view("none"))) {
         return;
@@ -1322,6 +1333,7 @@ void ExperimentViewModel::sync() {
     update(absorption_type_, QString::fromStdString(experiment_.absorption.type.value_or("none")),
            &ExperimentViewModel::absorptionTypeChanged);
     update(instrument_file_, QString::fromStdString(experiment_.instrument_file_name), &ExperimentViewModel::instrumentFileChanged);
+    update(width_model_, QString::fromStdString(edi::width_model(experiment_)), &ExperimentViewModel::widthModelChanged);
     update(resolution_table_, experiment_.peak.resolution_kind == "table", &ExperimentViewModel::resolutionTableChanged);
     update(can_load_instrument_, edi::can_load_instrument_file(experiment_), &ExperimentViewModel::canLoadInstrumentChanged);
     // One predicate for the cell and the load it offers: an experiment holding an instrument resolution takes a file.
@@ -1476,14 +1488,15 @@ void ExperimentViewModel::showPattern(edi::PatternSource source, std::optional<e
     }
     pattern_source_ = std::move(source);
     pattern_source_.experiment_place = colourPlace();
-    if (d_source) {
+    const bool has_d_source = d_source.has_value();
+    if (has_d_source) {
         d_source_ = std::move(d_source);
         d_source_->experiment_place = colourPlace();
         ++d_revision_;
     }
 #if EDI_UI_INSTRUMENTATION
     trace_pattern_work_ = work;
-    trace_d_pattern_work_ = d_source ? work : QJsonObject{};
+    trace_d_pattern_work_ = has_d_source ? work : QJsonObject{};
 #endif
     ++pattern_generation_;
     emit patternSourceChanged();
@@ -1641,17 +1654,6 @@ QString suffix_globs(const edi::InstrumentFormat& format) {
     return globs.join(QLatin1Char(' '));
 }
 }  // namespace
-
-QStringList ExperimentViewModel::instrumentFileFilters() {
-    QStringList filters;
-    QStringList every;
-    for (const edi::InstrumentFormat& format : edi::instrument_formats()) {
-        filters.append(QString::fromStdString(format.program) + QStringLiteral(" (") + suffix_globs(format) + QLatin1Char(')'));
-        every.append(suffix_globs(format));
-    }
-    filters.prepend(tr("Instrument files (%1)").arg(every.join(QLatin1Char(' '))));
-    return filters;
-}
 
 QStringList ExperimentViewModel::instrumentExportFilters() {
     QStringList filters;

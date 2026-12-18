@@ -134,13 +134,15 @@ Node {
         visible: cylindersTable.count > 0
         instancing: cylindersTable
         geometry: CylinderGeometry {
+            // Fixed settings, never bound: on some Windows Direct3D 11 drivers a cylinder mesh whose detail
+            // follows the atom count was refused ("Failed to create input layout"), while this one drew.
             // Built on the spot in the browser: the single-thread build has no thread to build it on, and an
             // asynchronous mesh there never arrives. The desktop keeps the default.
             asynchronous: Qt.platform.os !== "wasm"
             radius: 1
             length: 1
             rings: 1
-            segments: scene.controller.cylinderSegments
+            segments: 16
         }
         materials: [solid]
     }
@@ -190,6 +192,8 @@ Node {
         visible: shaftsTable.count > 0
         instancing: shaftsTable
         geometry: CylinderGeometry {
+            // Fixed settings, never bound: on some Windows Direct3D 11 drivers a cylinder mesh whose detail
+            // follows the atom count was refused ("Failed to create input layout"), while this one drew.
             // Built on the spot in the browser: the single-thread build has no thread to build it on, and an
             // asynchronous mesh there never arrives. The desktop keeps the default.
             asynchronous: Qt.platform.os !== "wasm"

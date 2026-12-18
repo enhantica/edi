@@ -1,33 +1,29 @@
 # The experiment types each row of the Features page applies to (owner record 2026-11-09). Each row is keyed by
-# its link text; a text several rows share takes `occurrences`, one value per row in page order. A value is `all` (one "All types" tag) or a list
+# its link text, or its plain text when it has no link; a text several rows share takes `occurrences`, one value per row in page order. A value is `all` (one "All types" tag) or a list
 # of short tokens: pd and sc (sample form), neut and xray (probe), cwl and tof (beam mode). A dimension a row does
 # not name applies to every value of it. `code` names the experiment setting the code accepts only for some types:
 # the site build refuses a tag for a type that refuses the setting, as feature_applicability.json records it
 # (written from the built module by tools/docs/feature_applicability.py and checked against it in CI).
 rows:
-  # Crystal structures
-  From a CIF file: all
+  # Defining structures and experiments: crystal structures, magnetic structures, experiments, measured data
+  From a CIF or Edi file: {occurrences: [all, all]}
   From the Crystallography Open Database: all
-  From a web address: all
-  From EasyDiffraction’s collection: {occurrences: [all, [neut]]}
+  From EasyDiffraction’s collection: {occurrences: [all, [neut], all, all]}
+  From a web address: {occurrences: [all, all, all]}
   Created by hand: {occurrences: [all, [neut], all]}
   From a saved project: {occurrences: [all, [neut], all]}
-  # Magnetic structures (loading)
-  From a magnetic CIF file: [neut]
-  From an `.edi` file: [neut]
-  # Experiments
-  A full experiment from a file: all
-  A full experiment from the web: all
-  Measured data from a file: all
-  GSAS data files: [pd]
-  Measured data from the web: all
-  Measured data from a NeXus file: [pd]
-  Linked measured data, not copied: all
-  Several datasets as experiments: all
-  Several datasets as a scan: [pd]
-  Measured data from instrument formats: [pd]
-  A NeXus series as a scan: [pd]
-  Several datasets in one experiment: all
+  From a magnetic CIF or Edi file: [neut]
+  From a text file: all
+  From a GSAS file: [pd]
+  From a NeXus file: [pd]
+  Linked, not copied: all
+  From laboratory instrument formats: [pd]
+  # Several datasets
+  As separate experiments: all
+  As a scan: [pd]
+  As a scan from one NeXus series: [pd]
+  In one experiment: all
+  Joint fit with shared atoms and a separate cell per experiment: all
   # Structure model
   Space group and setting: all
   Unit-cell lengths and angles: all
@@ -49,17 +45,18 @@ rows:
   Magnetic symmetry analysis for a propagation vector: [neut]
   Propagation vector search from unexplained peaks: [neut, pd]
   Incommensurate magnetic structures: [neut]
-  'Multi-k magnetic structures: coupled modes and amplitude fitting': [neut]
+  Multi-k magnetic structures: [neut]
   Magnetic domains: [neut]
   Classical polarised neutron diffraction (flipping ratios): [sc, neut]
   Multiple phases and phase scales: [pd]
   Derived mass fractions: [pd]
-  One structure in experiments with their own cells: all
   # Experiment model
-  Neutron powder: {occurrences: [[pd, neut, cwl], [pd, neut, tof]]}
-  X-ray powder: [pd, xray, cwl]
+  Constant-wavelength neutron powder: [pd, neut, cwl]
+  Constant-wavelength X-ray powder: [pd, xray, cwl]
+  Time-of-flight neutron powder: [pd, neut, tof]
   Neutron single crystal: [sc, neut]
-  2D Rietveld fitting: [pd]
+  X-ray single crystal: [sc, xray]
+  2D powder data fitted without reducing it to one pattern: [pd]
   Gaussian and Lorentzian: {types: [pd, cwl], code: {peak_profile.function: cwl_gaussian}}
   Pseudo-Voigt · direct width and mixing: {types: [pd, cwl], code: {peak_profile.function: cwl_pseudo_voigt}}
   Thompson–Cox–Hastings pseudo-Voigt: {types: [pd, cwl], code: {peak_profile.function: cwl_tch_pseudo_voigt}}
@@ -132,18 +129,14 @@ rows:
   Open and save a complete project: all
   Import/export a project archive: all
   Save a project as one NeXus file: all
-  Import TOPAS projects: [pd]
   Import FullProf projects: [pd, sc]
   Import GSAS-II projects: [pd]
   Import cryspy projects: [pd, neut, cwl]
-  Import GSAS projects: [pd]
-  Import MAUD projects: [pd]
-  Import Jana2020 projects: [pd]
+  Import MAUD, TOPAS, GSAS .EXP and Jana2020 projects: [pd]
   Export cryspy projects: [pd, neut, cwl]
   Export FullProf projects: [pd, sc]
   Export GSAS-II, MAUD, Jana2020 and TOPAS projects: [pd]
-  Undo of edits and of the last fit: all
-  Undo and redo of every edit: all
+  Undo and redo: all
   Atoms and symmetry copies: all
   Atom labels: all
   Bonds: all

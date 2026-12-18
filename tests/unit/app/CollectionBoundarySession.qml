@@ -175,7 +175,7 @@ OnlineLoadSession {
                   "The downloaded example is adopted before its working copy is inspected");
         verify(OnlineHttpFixture.writableWorkingFiles(Session), "The downloaded project's metadata is owner-readable and writable");
         Session.project.description = "downloaded working-copy save witness";
-        const target = SettingsProof.emptyDirectory();
+        const target = SettingsProof.childUrl(SettingsProof.emptyDirectory(), "downloaded-project");
         verify(Session.saveAs(target), "Save As uses the ordinary writer for the downloaded working project");
         verify(SettingsProof.fileObservation(target, "project.edi").text.includes("downloaded working-copy save witness"),
                "The chosen writable target contains the user's edited project");

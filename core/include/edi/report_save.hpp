@@ -34,6 +34,10 @@ ReportSaveResult save_report(Project& project, const ReportOverrides& overrides,
 /// The app's HTML and PDF go through it. Throws std::runtime_error when the file cannot be written.
 void write_report_file(const std::string& project_path, const std::string& name, const std::string& bytes);
 
+/// The CIF report's file: `text` (cif_report_text) with a comment naming edi's version after its opening comments. The
+/// row's digest is of `text` alone, so an update of edi leaves a saved report current.
+std::string cif_report_file(const std::string& text);
+
 /// The options a saved report's row records its digest with and is judged by (ADR-0036 §7): `options` with the default
 /// colour scheme, Jmol element colours and the first experiment's correlations. A report is then out of date only when
 /// the project changed, whatever schemes or experiment the surface that saved it chose.

@@ -95,6 +95,11 @@ TestCase {
         const oldDelay = immediate ? 0 : 3000;
         const newDelay = immediate ? 0 : 2371;
         control = make(data);
+        if (data.kind === "NumberLabel") {
+            tryVerify(() => control.shortened && control.displayedPixelSize < control.basePixelSize,
+                      1000, "ADR-0076: the narrow numeric cell shrinks its font while keeping every digit");
+            compare(control.text, control.number, "ADR-0076: reducing the font preserves the displayed numeric token");
+        }
         activate(data, control);
         let tips = SettingsProof.tooltipObjects(control).filter(item => TooltipClock.isTooltip(item) && item.text !== "");
         verify(tips.length > 0, "ADR-0076: existing eager or lazy production tooltip objects are materialized before Preferences changes: "+data.tag);
@@ -126,6 +131,8 @@ TestCase {
         verify(tips.every(tip => tip.delay === newDelay), "ADR-0076: a transient owner rematerializes its popup using the live changed delay");
         if (immediate) {
             tryVerify(() => tips.filter(tip => tip.visible).length === 1, 1000, "ADR-0102: data still opens immediately after a help-delay edit");
+            if (data.kind === "NumberLabel")
+                compare(tips.find(tip => tip.visible).text, control.full, "ADR-0076: the numeric data tooltip gives the full number");
             compare(TooltipClock.armAll(tips), 0, "ADR-0102: the visible data tooltip owns no help timer");
             return;
         }

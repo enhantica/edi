@@ -25,7 +25,33 @@
           45,
           "      \"value\": 0.6948959347,\n"
         ]
-      ]
+      ],
+      "fcj_aperture": {
+        "before_sha256": "78552299abca57558ec87301cb6615ac2fd5964c63f8eb92f12cf5b5e7704dbe",
+        "after_sha256": "e1af0e3e272a6e181df7924132e75f0fcd02c3fb65f9cce7df49534342097a46",
+        "spans": [
+          [
+            22,
+            27,
+            ""
+          ],
+          [
+            37,
+            38,
+            "      \"value\": 6.685449079,\n"
+          ],
+          [
+            43,
+            44,
+            "      \"value\": 15.0,\n"
+          ],
+          [
+            49,
+            50,
+            "      \"value\": 0.692994559,\n"
+          ]
+        ]
+      }
     },
     "docs/user/cli/pd-neut-cwl_cosio-d20_scan/expected.json": {
       "before_sha256": "de6a1af3d7897d2de1e7e6246feec753be7f825a0ff29548978a10e8f1c7cbd3",
@@ -94,7 +120,18 @@
           123,
           "      \"value\": 1.0,\n"
         ]
-      ]
+      ],
+      "combined_width": {
+        "before_sha256": "ef976f13060fd4e30420bfbe527b1d8ed94f9cc309d634aa52b222aa8877c6b9",
+        "after_sha256": "f4eff203795b98d1dc26d95c205169b3d0ff57e9c5c6f451a51475a6c04ef8d3",
+        "spans": [
+          [
+            67,
+            68,
+            "    \"param.microstructure.size_lorentz.value\": {\n"
+          ]
+        ]
+      }
     },
     "docs/user/cli/pd-neut-cwl_lamn-3t2/expected.json": {
       "before_sha256": "f8ac791ed5a1a0a54b961241227c697e4d64d44517280ac6747cec413a0e1ab8",

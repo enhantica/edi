@@ -149,6 +149,7 @@ SHARED_STARTUP = {
     'tst_tooltip_delay.qml',
     'tst_likes_feedback.qml',
     'tst_magnetic_isotropy.qml',
+    'tst_magnetic_k_set.qml',
     'tst_magnetic_operator_workflow.qml',
     'tst_magnetic_structure_type.qml',
     'tst_post_release_stability.qml',
@@ -197,20 +198,35 @@ ACTOR_STARTUP = {
         'selector',
         '9566623258498babfaba460edc1edb8ffca1df1b78cea6a6c52b0d431a9f24f4',
     ),
+    'tst_magnetic_k_set.qml': (
+        'direct',
+        'selector',
+        'bcd2207c6d6d83fc36e90d72bb3b076e481e3df20ca8e6b3fbca33f170e10ba8',
+    ),
+    'tst_magnetic_mode_support.qml': (
+        'direct',
+        'selector',
+        '618cd20343359378ef87e4752f129e061750fb0e366a2c163fdc3c239a4dfdca',
+    ),
     'tst_magnetic_operator_workflow.qml': (
         'direct',
         'selector',
-        'e587e68e831ae976eab308a71b41392cfae553c4d50081661b45d730ac71ec2f',
+        'b3b713a5361bbe52131a0959fd880fff8f85569e95d64a65f1a1f232ee658925',
+    ),
+    'tst_magnetic_parent_output.qml': (
+        'direct',
+        'selector',
+        'f2a654a7e8e62e71eb05563c925382275381fd79ae4b4b85161fe3b303ffa330',
     ),
     'tst_magnetic_structure_type.qml': (
         'direct',
         'selector',
-        '7c4d85a587e0bc757dad3b441f4bcc174b0eeedbcbb22c0414f5726ba767a3ae',
+        '7de4edaf4bbca298f9965012c5f5993df18729c158cc89cf1754b0505ff1648d',
     ),
     'tst_parametric_sharing.qml': (
         'default',
         'gateTurnSelector',
-        '32c6383b7ab54b40ccf733314438c31578c577b36c613ed2689bb44cf9f0b2ee',
+        '4fc0b33b4df0d01d5c8e78e0a06d62e289a1b5176c9ec35547e92259ccece366',
     ),
     'tst_post_release_stability.qml': (
         'direct',

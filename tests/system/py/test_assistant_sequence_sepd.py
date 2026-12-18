@@ -27,6 +27,9 @@ def staged_sepd_fit(tmp_path_factory):
     report = project.fit_sequence(
         givens={'subset': [archived_path(project, name) for name in names]}
     )
+    assert report['status'] == 'completed', (
+        f'The mapped SEPD subset must reach a completed fit: {report["reason"]}'
+    )
     return report, names, catalogue_reference_objective(CASE, len(names))
 
 

@@ -47,7 +47,7 @@ resolution tables, the instrument file record, corrections and the TOF crossover
    and the instrument file record to crysta as they are, and the sample terms separately; it never adds one to
    another. A pure CW profile carries only its own Gaussian or Lorentzian sample pair.
 6. **App.** The experiment sidebar shows two groups, "Peak profile · Instrument" (the profile selector and the
-   resolution terms; the group an instrument file fills, with its name) and "Peak profile ·
+   resolution terms; the group an instrument file fills, its locked selector naming the file) and "Peak profile ·
    Sample" (ADR-0128's per-phase size and strain models). The instrument group is a six-column grid with one row
    per component family: CW U V W X Y Z (X, Y and Z are instrument terms, filled from a file and fitted on a
    standard), the asymmetry, the free mixing; TOF σ, γ, then α β, then the crossover terms. A table kind shows its
@@ -55,10 +55,11 @@ resolution tables, the instrument file record, corrections and the TOF crossover
    its instrument X, Y and Z are then 0. Both groups lay out as the other sidebar groups do (ADR-0017): the same
    selector rows, field grid, captions and states, and no extra notes.
    The Experiments table's **Instrument file** cell and its menu follow one state table for every row. The cell
-   shows the loaded file's name, or Load ▾, as the Datasets cell of an experiment without data does. The menu has the same two
-   items in every row, under the heading Instrument file.
+   shows the loaded file's name, or Load ▾, as the Datasets cell of an experiment without data does. The menu has the same
+   items in every row, under the heading Instrument file: a load line for each program edi reads (ADR-0017 §4) and
+   Save instrument file as….
 
-   | Row's instrument | Cell | Load instrument file… | Save instrument file as… |
+   | Row's instrument | Cell | Load lines | Save instrument file as… |
    | --- | --- | --- | --- |
    | loaded from a file | the file's name ▾ | enabled | enabled |
    | any other powder instrument: a new experiment's, or fitted or edited in the project | Load ▾ | enabled | enabled |
@@ -68,14 +69,14 @@ resolution tables, the instrument file record, corrections and the TOF crossover
    The banks of an experiment or a series, and files of several banks, follow
    [ADR-0135](0135-instrument-files-per-bank.md).
 
-   "Load instrument file…" is enabled whenever the core allows a file (`can_load_instrument_file`: a powder Bragg
+   The load lines are enabled whenever the core allows a file (`can_load_instrument_file`: a powder Bragg
    experiment). A file loaded over an instrument replaces it, whether it came from another file or a fit, and keeps
    the measured data, for example to start a new calibration from last month's file. A load that would
    remove a term an enabled constraint or a Shared group still uses, or give an experiment a resolution that does not
    use a term of a Shared group in effect (a table for the law's widths), is refused, naming them, and changes nothing:
    the file is first loaded into a copy of the project, checked by crysta's relation check and the Shared check. "Save instrument file as…" is
    enabled whenever the row holds an instrument resolution.
-7. **Instrument sources.** Use "Load instrument file…" to set up a new experiment, before or after loading its
+7. **Instrument sources.** Use a load line to set up a new experiment, before or after loading its
    observations, or to replace an experiment's instrument.
    The supported sources are other programs' files and a CIF with an instrument block, of which edi takes only the instrument part
    (its beam mode and probe must match; the peak type, laws, `role: instrument` items, table and calibration law),

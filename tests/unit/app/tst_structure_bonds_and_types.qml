@@ -29,10 +29,12 @@ Item {
             }
         }
         function cleanup() {
-            if (page)
+            // A case that retired its own page already waited for that frame; with no page left nothing asks for another.
+            if (page) {
                 page.destroy();
-            view = page = null;
-            verify(waitForRendering(surface), "Retired Structure feature views complete their actual frame before the project closes");
+                view = page = null;
+                verify(waitForRendering(surface), "Retired Structure feature views complete their actual frame before the project closes");
+            }
             Session.closeProject();
         }
         function click(item) {
@@ -89,8 +91,14 @@ Item {
             keyClick(Qt.Key_Return);
             tryCompare(Session.project, "calculating", false, 10000, "The real bond-setting edit completes its geometry update");
         }
+        // Bond settings sit on the Extras tab, the bond table on the Info tab.
+        function settings() {
+            click(findChild(page, "sideBar.tab.extras"));
+            return expand("geom");
+        }
         function checkBonds(expected) {
-            const group = expand("geom");
+            click(findChild(page, "sideBar.tab.info"));
+            const group = expand("geom_bond");
             let list;
             tryVerify(() => {
                 list = findChild(group, "geom.bonds");
@@ -114,16 +122,14 @@ Item {
         }
         function test_bond_cutoffs_change_displayed_cubic_distances_and_persist() {
             open("neutron");
-            click(findChild(page, "sideBar.tab.extras"));
-            const settings = expand("geom");
-            edit(settings, "min_bond_distance_cutoff", reference.min_distance);
-            edit(settings, "bond_distance_inc", reference.distance_increment);
+            edit(settings(), "min_bond_distance_cutoff", reference.min_distance);
+            edit(settings(), "bond_distance_inc", reference.distance_increment);
             checkBonds(reference.bonds);
-            edit(expand("geom"), "bond_distance_inc", .01);
+            edit(settings(), "bond_distance_inc", .01);
             checkBonds([]);
-            edit(expand("geom"), "bond_distance_inc", reference.distance_increment);
+            edit(settings(), "bond_distance_inc", reference.distance_increment);
             checkBonds(reference.bonds);
-            edit(expand("geom"), "min_bond_distance_cutoff", 2.1);
+            edit(settings(), "min_bond_distance_cutoff", 2.1);
             const expected = reference.bonds.filter(row => row.distance >= 2.1);
             checkBonds(expected);
             verify(Session.save(), "The actual session saves the edited bond-distance settings");
@@ -141,7 +147,6 @@ Item {
             click(findChild(page, "mainArea.tab.structure"));
             view = findChild(page, "structure.view");
             tryVerify(() => view && view.current, 10000, "The reopened page prepares its real saved bond geometry");
-            click(findChild(page, "sideBar.tab.extras"));
             checkBonds(expected);
         }
         function test_active_probe_types_and_element_colour_regression_pin_data() {

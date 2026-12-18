@@ -221,3 +221,8 @@ MIGRATIONS[
 ] = [
     'tests/system/py/test_public_content_workflows.py::test_current_public_workflows_keep_the_content_observer'
 ]
+
+SAVE_AS = 'tests/integration/py/test_e02_t2_io_parity_integration.py::'
+MIGRATIONS[
+    SAVE_AS + 'test_e02_t2_save_as_replaces_the_complete_destination_without_stale_files'
+] = [SAVE_AS + 'test_e02_t2_save_as_preserves_an_occupied_project_and_writes_a_complete_copy']

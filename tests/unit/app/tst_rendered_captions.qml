@@ -162,6 +162,17 @@ TestCase {
         click("sideBar.tab." + data.tab);
         const rows = census(null, data.part || 0, data.parts || 1);
         if (["measured", "cwl", "tof", "single"].includes(data.tag)) {
+            const experiments = Ui.find(Ui.page(app), "group.experiments", true);
+            verify(experiments !== null, "Experiment Main exposes its Experiments group after the caption census");
+            if (experiments.collapsed) {
+                Ui.scrollIntoView(Ui.target(experiments));
+                settle();
+                click("group.experiments");
+            }
+            tryVerify(() => {
+                settle();
+                return !experiments.collapsed && !experiments.folding;
+            }, 2000, "The reopened Experiments group exposes its Type controls");
             const type = Ui.openExperimentType(test, Probe, app, experimentIndices[data.experiment], () => settle());
             app.update();
             verify(waitForRendering(app.contentItem), "The Type popup fields are painted before the caption census");

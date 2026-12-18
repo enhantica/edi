@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import argparse
+import gzip
 import hashlib
 import math
 import shutil
@@ -29,12 +30,31 @@ SEED = (
 )
 
 
-def build(archive: Path, destination: Path) -> None:
+def read_profiles(archive: Path) -> gemmi.cif.Document:
+    """Open the published pattern file after checking its archive."""
     if hashlib.sha256(archive.read_bytes()).hexdigest() != ARCHIVE_SHA256:
         msg = f'{archive} does not match the published in5078sup2.zip'
         raise ValueError(msg)
     with ZipFile(archive) as source:
-        data = gemmi.cif.read_string(source.read('CIFs/pdCIF_SrCo2Fe16O27.cif').decode('utf-8'))
+        return gemmi.cif.read_string(source.read('CIFs/pdCIF_SrCo2Fe16O27.cif').decode('utf-8'))
+
+
+def write_topas(archive: Path, destination: Path) -> None:
+    """Write TOPAS's calculated intensities, one compressed text column per pattern."""
+    data = read_profiles(archive)
+    destination.mkdir(parents=True, exist_ok=True)
+    for bank, (block, _axis, _field, points) in BANKS.items():
+        column = data[block].find_loop('_pd_calc_intensity_total')
+        if len(column) != points:
+            msg = f'{block} has {len(column)} calculated points, expected {points}'
+            raise ValueError(msg)
+        # No time stamp in the header, so the same input gives the same bytes.
+        text = '\n'.join(column) + '\n'
+        (destination / f'{bank}.txt.gz').write_bytes(gzip.compress(text.encode(), mtime=0))
+
+
+def build(archive: Path, destination: Path) -> None:
+    data = read_profiles(archive)
     shutil.copytree(SEED, destination)
     for bank, (block, axis, field, points) in BANKS.items():
         rows = data[block].find('_pd_', [f'meas_{axis}', 'meas_intensity_total', 'proc_ls_weight'])
@@ -55,8 +75,13 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('archive', type=Path, help='published in5078sup2.zip')
     parser.add_argument('destination', type=Path, help='new Edi project directory')
+    parser.add_argument(
+        '--topas',
+        action='store_true',
+        help="write TOPAS's calculated intensities to the destination instead",
+    )
     args = parser.parse_args()
-    build(args.archive, args.destination)
+    (write_topas if args.topas else build)(args.archive, args.destination)
 
 
 if __name__ == '__main__':

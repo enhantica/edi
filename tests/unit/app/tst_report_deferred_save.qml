@@ -97,7 +97,7 @@ Item {
             report.setIncluded("evolution", data.figures);
             const preview = findChild(page, "report.preview");
             verify(preview !== null && waitForPolish(preview), "The actual preview applies included and excluded figure options");
-            Ui.selectSidebarTab(test, page, "tools");
+            Ui.selectSidebarTab(test, page, "basic");
             Ui.expandGroup(test, Probe, window, "group.reportExport");
             const group = Ui.control(Probe, window, "group.reportExport");
             verify(group !== null, "The navigation witness reaches the production Export group");

@@ -101,15 +101,23 @@ def test_unavailable_source_list_prevents_the_runner_shell_executing_a_step(tmp_
     )
 
 
-@pytest.mark.parametrize(
-    'mutation', ['publisher', 'combined-cache', 'implicit-pixi-cache', 'shell-override']
-)
-def test_policy_refuses_a_source_job_with_an_unchecked_output_path(tmp_path, mutation):
+SDK_WORKFLOW = Path('.github/workflows/crysta-sdk.yml')
+
+
+def run_source_policy(root):
+    command = fixture_shell(root / 'bin', 'exec "$BASH" tools/ci/lint.sh policy')
+    return subprocess.run(
+        command, cwd=root, capture_output=True, text=True, timeout=10, check=False
+    )
+
+
+@pytest.fixture(scope='module')
+def clean_source_policy(tmp_path_factory):
+    tmp_path = tmp_path_factory.mktemp('source-policy')
     # Preserve the complete SDK workflow and its local action definitions in the fixture.
-    workflow = Path('.github/workflows/crysta-sdk.yml')
-    workflow_path = tmp_path / workflow
+    workflow_path = tmp_path / SDK_WORKFLOW
     workflow_path.parent.mkdir(parents=True)
-    shutil.copyfile(ROOT / workflow, workflow_path)
+    shutil.copyfile(ROOT / SDK_WORKFLOW, workflow_path)
     shutil.copytree(ROOT / '.github/actions', tmp_path / '.github/actions')
     scripts = tmp_path / 'tools/ci'
     scripts.mkdir(parents=True)
@@ -117,8 +125,12 @@ def test_policy_refuses_a_source_job_with_an_unchecked_output_path(tmp_path, mut
         shutil.copyfile(ROOT / 'tools/ci' / name, scripts / name)
     checks = tmp_path / 'tools/checks'
     checks.mkdir()
-    for name in ('display_glyphs.py', 'row_buttons.py'):
+    for name in ('display_glyphs.py', 'load_menus.py', 'row_buttons.py', 'text_colours.py'):
         shutil.copyfile(ROOT / 'tools/checks' / name, checks / name)
+    core = tmp_path / 'core/src'
+    core.mkdir(parents=True)
+    for name in ('file_families.cpp', 'instrument_file.cpp'):
+        shutil.copyfile(ROOT / 'core/src' / name, core / name)
     qml = tmp_path / 'app/qml'
     qml.mkdir(parents=True)
     (qml / 'FixtureTable.qml').write_text(
@@ -140,17 +152,21 @@ def test_policy_refuses_a_source_job_with_an_unchecked_output_path(tmp_path, mut
         shim = sandbox_bin / name
         shim.write_text(f'#!/bin/sh\n{program}\n', encoding='utf-8', newline='\n')
         shim.chmod(0o755)
-    command = fixture_shell(sandbox_bin, 'exec "$BASH" tools/ci/lint.sh policy')
-
-    def run_policy():
-        return subprocess.run(
-            command, cwd=tmp_path, capture_output=True, text=True, timeout=10, check=False
-        )
-
-    clean = run_policy()
+    clean = run_source_policy(tmp_path)
     assert clean.returncode == 0, (
         'The unmodified workflows pass the source-storage policy: ' + clean.stdout + clean.stderr
     )
+    return tmp_path
+
+
+@pytest.mark.parametrize(
+    'mutation', ['publisher', 'combined-cache', 'implicit-pixi-cache', 'shell-override']
+)
+def test_policy_refuses_a_source_job_with_an_unchecked_output_path(
+    tmp_path, mutation, clean_source_policy
+):
+    shutil.copytree(clean_source_policy, tmp_path, dirs_exist_ok=True)
+    workflow_path = tmp_path / SDK_WORKFLOW
     content = yaml.safe_load(workflow_path.read_text(encoding='utf-8'))
     steps = content['jobs']['build']['steps']
     replacements = {
@@ -171,7 +187,7 @@ def test_policy_refuses_a_source_job_with_an_unchecked_output_path(tmp_path, mut
     }
     steps.append({'name': f'Planted {mutation}', **replacements[mutation]})
     workflow_path.write_text(yaml.safe_dump(content, sort_keys=False), encoding='utf-8')
-    changed = run_policy()
+    changed = run_source_policy(tmp_path)
     assert changed.returncode == 1 and (
         f"source-publishers: crysta-sdk.yml/build: 'Planted {mutation}'" in changed.stderr
     ), f'The source-storage policy must report the planted {mutation}: {changed.stderr}'

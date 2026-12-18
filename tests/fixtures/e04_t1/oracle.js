@@ -8639,20 +8639,20 @@ var frozen = {
         {
           "name": "pbso4",
           "atoms": 0,
-          "cellA": 8.486,
+          "cellA": 8.48071,
           "displayCell": [
-            8.486,
-            5.402,
-            6.965,
+            8.48071,
+            5.39895,
+            6.96051,
             90.0,
             90.0,
             90.0
           ],
           "spaceGroup": "P n m a",
           "cell": [
-            8.486,
-            5.402,
-            6.965,
+            8.48071,
+            5.398951,
+            6.960507,
             90.0,
             90.0,
             90.0
@@ -8667,8 +8667,8 @@ var frozen = {
       "loaderWarning": "",
       "files": {
         "project.edi": "ddff60eb75c0edb21bdf324911e61a0ca249440d1839b7cc9bea9795da2db2a6",
-        "structures/pbso4.edi": "d1338ab4c7c7cd787055bbe9237e1a5130e0e34f782895bab07531d6727073ea",
-        "experiments/lab.edi": "96e368e945a2a52da2d34c0c8ef8500acb560d4f207b9278a404318ad7c011de",
+        "structures/pbso4.edi": "bd29ca824c22f03890b201879ae15d7e5d6578d78f89a9ad7bc35021d0df4d9b",
+        "experiments/lab.edi": "4d6c261702abb08e0cdf1cd64eb9bdb84ba4e221259701ba7c1c8b06c32a8982",
         "analysis/analysis.edi": "1e59c0da22d1a5246a031013c7dc61ac906ee4aa6c1cc4c72b321be27c9480d3"
       }
     },
@@ -9767,7 +9767,7 @@ var frozen = {
       },
       "analysis": {
         "_minimizer.max_iterations": {
-          "value": 5.0,
+          "value": 10.0,
           "free": false,
           "uncertainty": 0.0
         },
@@ -9804,18 +9804,18 @@ var frozen = {
         {
           "name": "Ho2O3",
           "atoms": 3,
-          "cellA": 10.5767,
+          "cellA": 10.545,
           "displayCell": [
-            10.5767,
-            10.5767,
-            10.5767,
+            10.545,
+            10.545,
+            10.545,
             90.0,
             90.0,
             90.0
           ],
           "spaceGroup": "I a -3",
           "cell": [
-            10.5767,
+            10.545,
             10.5767,
             10.5767,
             90.0,
@@ -9836,12 +9836,12 @@ var frozen = {
       "files": {
         "project.edi": "ecc5e9772c25fa0fe878b1237a783e143465f5c6100df4a5a70e4abbaf8e78ef",
         "structures/Ho2BaCuO5.edi": "3f99490d74a513dfe461729e72d22c4a10dd27a0013d4634e3b215aced859d9c",
-        "structures/Ho2O3.edi": "5d732395acfaa13509fe90607be4314c5754a5525035288555416ee16380c7d6",
-        "experiments/wish_2_9.edi": "5222ab75cad9e7d721f6c696d3ad9939c5030d4369ec90694efe1655ac7b5836",
-        "experiments/wish_3_8.edi": "4e46f658807902cc92f6066dff3314514fafc9726eb407f4bdc31498f3fe7e70",
-        "experiments/wish_4_7.edi": "8099d10997a4da7da305f2ade7bb54eda9c7a8e8d962bc22ede64cede5cd4f45",
-        "experiments/wish_5_6.edi": "e3d28bd7dedc5d6d99291aad36e0ec053705a46bf54f1a2053dd79eeaa6a494c",
-        "analysis/analysis.edi": "5d2c1e889caecdc19b729a950b41412d66f1f5853ba36c5d84aa004e78c5cb53"
+        "structures/Ho2O3.edi": "74735a204681079c7788be9ba98479227ee322089683dea20e9e4418193a47aa",
+        "experiments/wish_2_9.edi": "026c8f2ffec34559a572698d6b52fc06f7047841cd1ce3da346a6f30d619233d",
+        "experiments/wish_3_8.edi": "06f5116fc4552f51a6b30cc9a14723ef6b3cf22c8a171adc885c7d5af3340c86",
+        "experiments/wish_4_7.edi": "74ed16593a1e2db73371378f767756d2528bff514c8378571ae47230b63d5e2e",
+        "experiments/wish_5_6.edi": "9c4ca83a8a6ab3114d51efa8b7f96ac7b7559a29abd0cec7106cacdc12eae66c",
+        "analysis/analysis.edi": "5929d1f4e5ea8292d4a2b10af2cc19def97d63a1118c76da5cf9f93c4c4a6011"
       }
     },
     {
@@ -287252,7 +287252,7 @@ var frozen = {
     {
       "project": "docs/user/cli/pd-xray-cwl_pbso4-lab_pawley/project",
       "experiment": "lab",
-      "sha256": "96e368e945a2a52da2d34c0c8ef8500acb560d4f207b9278a404318ad7c011de",
+      "sha256": "4d6c261702abb08e0cdf1cd64eb9bdb84ba4e221259701ba7c1c8b06c32a8982",
       "peakType": "cwl-pseudo-voigt-berar-baldinozzi",
       "mode": "cwl",
       "peakFields": [
@@ -287301,24 +287301,24 @@ var frozen = {
         "_scattering_source.xray_dispersion": "sasaki1989",
         "_peak.type": "cwl-pseudo-voigt-berar-baldinozzi",
         "_peak.broad_gauss_u": {
-          "value": 0.02,
+          "value": 0.01703,
           "free": true,
-          "uncertainty": null
+          "uncertainty": 0.0009600000000000001
         },
         "_peak.broad_gauss_v": {
-          "value": -0.02,
+          "value": -0.0091,
           "free": true,
-          "uncertainty": null
+          "uncertainty": 0.0011
         },
         "_peak.broad_gauss_w": {
-          "value": 0.008,
+          "value": 0.01239,
           "free": true,
-          "uncertainty": null
+          "uncertainty": 0.00028000000000000003
         },
         "_peak.mixing_eta_0": {
-          "value": 0.5,
+          "value": 0.7073,
           "free": true,
-          "uncertainty": null
+          "uncertainty": 0.0055000000000000005
         },
         "_peak.mixing_eta_1": {
           "value": 0.0,
@@ -287326,14 +287326,14 @@ var frozen = {
           "uncertainty": 0.0
         },
         "_peak.asym_beba_a0": {
-          "value": 0.0,
+          "value": -0.1924,
           "free": true,
-          "uncertainty": null
+          "uncertainty": 0.006
         },
         "_peak.asym_beba_b0": {
-          "value": 0.0,
+          "value": -0.03259,
           "free": true,
-          "uncertainty": null
+          "uncertainty": 0.0007700000000000001
         },
         "_peak.asym_beba_a1": {
           "value": 0.0,
@@ -287381,9 +287381,9 @@ var frozen = {
           "uncertainty": 0.0
         },
         "_instrument.calib_twotheta_offset": {
-          "value": 0.0,
+          "value": -0.03449,
           "free": true,
-          "uncertainty": null
+          "uncertainty": 0.0009100000000000001
         },
         "_background.type": "chebyshev",
         "_background.x_min": {
@@ -287560,7 +287560,7 @@ var frozen = {
     {
       "project": "docs/user/cli/pd-neut-tof_ho2bacuo5-wish/project",
       "experiment": "wish_2_9",
-      "sha256": "5222ab75cad9e7d721f6c696d3ad9939c5030d4369ec90694efe1655ac7b5836",
+      "sha256": "026c8f2ffec34559a572698d6b52fc06f7047841cd1ce3da346a6f30d619233d",
       "peakType": "tof-jorgensen-von-dreele",
       "mode": "tof",
       "peakFields": [
@@ -287660,7 +287660,7 @@ var frozen = {
           "uncertainty": 0.0
         },
         "_peak.broad_gauss_sigma_2": {
-          "value": 37.3248,
+          "value": 52.2547,
           "free": true,
           "uncertainty": null
         },
@@ -287725,7 +287725,7 @@ var frozen = {
     {
       "project": "docs/user/cli/pd-neut-tof_ho2bacuo5-wish/project",
       "experiment": "wish_3_8",
-      "sha256": "4e46f658807902cc92f6066dff3314514fafc9726eb407f4bdc31498f3fe7e70",
+      "sha256": "06f5116fc4552f51a6b30cc9a14723ef6b3cf22c8a171adc885c7d5af3340c86",
       "peakType": "tof-jorgensen-von-dreele",
       "mode": "tof",
       "peakFields": [
@@ -287825,7 +287825,7 @@ var frozen = {
           "uncertainty": 0.0
         },
         "_peak.broad_gauss_sigma_2": {
-          "value": 44.3423,
+          "value": 62.0792,
           "free": true,
           "uncertainty": null
         },
@@ -287890,7 +287890,7 @@ var frozen = {
     {
       "project": "docs/user/cli/pd-neut-tof_ho2bacuo5-wish/project",
       "experiment": "wish_4_7",
-      "sha256": "8099d10997a4da7da305f2ade7bb54eda9c7a8e8d962bc22ede64cede5cd4f45",
+      "sha256": "74ed16593a1e2db73371378f767756d2528bff514c8378571ae47230b63d5e2e",
       "peakType": "tof-jorgensen-von-dreele",
       "mode": "tof",
       "peakFields": [
@@ -287990,7 +287990,7 @@ var frozen = {
           "uncertainty": 0.0
         },
         "_peak.broad_gauss_sigma_2": {
-          "value": 43.0611,
+          "value": 60.2855,
           "free": true,
           "uncertainty": null
         },
@@ -288055,7 +288055,7 @@ var frozen = {
     {
       "project": "docs/user/cli/pd-neut-tof_ho2bacuo5-wish/project",
       "experiment": "wish_5_6",
-      "sha256": "e3d28bd7dedc5d6d99291aad36e0ec053705a46bf54f1a2053dd79eeaa6a494c",
+      "sha256": "9c4ca83a8a6ab3114d51efa8b7f96ac7b7559a29abd0cec7106cacdc12eae66c",
       "peakType": "tof-jorgensen-von-dreele",
       "mode": "tof",
       "peakFields": [
@@ -288150,12 +288150,12 @@ var frozen = {
           "uncertainty": 0.0
         },
         "_peak.broad_gauss_sigma_1": {
-          "value": 28.2819,
+          "value": 39.5947,
           "free": true,
           "uncertainty": null
         },
         "_peak.broad_gauss_sigma_2": {
-          "value": 23.2844,
+          "value": 32.5982,
           "free": true,
           "uncertainty": null
         },

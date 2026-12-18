@@ -246,6 +246,15 @@
       }
     },
     "purpose": {
+      "fitting": {
+        "label": "fitting",
+        "meaning": "Fitting measured data",
+        "tone": "workflow",
+        "anchor": "fitting",
+        "icon": "ed:minimizer",
+        "glyph": "",
+        "default": true
+      },
       "refinement": {
         "label": "fitting",
         "meaning": "Fitting measured data",
@@ -306,6 +315,136 @@
         "tone": "neutral",
         "anchor": "ai-assistant",
         "icon": "ed:assistant",
+        "glyph": "",
+        "default": true
+      },
+      "app": {
+        "label": "App",
+        "meaning": "Runs in the app",
+        "tone": "neutral",
+        "anchor": "app-interface",
+        "icon": "",
+        "glyph": "",
+        "default": true
+      },
+      "python": {
+        "label": "Python",
+        "meaning": "Runs in Python",
+        "tone": "neutral",
+        "anchor": "python-interface",
+        "icon": "",
+        "glyph": "",
+        "default": true
+      },
+      "cli": {
+        "label": "Command line",
+        "meaning": "Runs on the command line",
+        "tone": "neutral",
+        "anchor": "command-line-interface",
+        "icon": "",
+        "glyph": "",
+        "default": true
+      }
+    },
+    "level": {
+      "Beginner": {
+        "label": "Beginner",
+        "meaning": "A first lesson, no experience needed",
+        "tone": "neutral",
+        "anchor": "beginner",
+        "icon": "",
+        "glyph": "",
+        "default": true
+      },
+      "Intermediate": {
+        "label": "Intermediate",
+        "meaning": "Builds on the beginner lessons",
+        "tone": "neutral",
+        "anchor": "intermediate",
+        "icon": "",
+        "glyph": ""
+      },
+      "Advanced": {
+        "label": "Advanced",
+        "meaning": "Builds on the intermediate lessons",
+        "tone": "neutral",
+        "anchor": "advanced",
+        "icon": "",
+        "glyph": ""
+      }
+    },
+    "topic": {
+      "Getting started": {
+        "label": "Getting started",
+        "meaning": "Open, save and calculate a first project",
+        "tone": "neutral",
+        "anchor": "topic-getting-started",
+        "icon": "",
+        "glyph": "",
+        "default": true
+      },
+      "Structures": {
+        "label": "Structures",
+        "meaning": "Build and load crystal structures",
+        "tone": "structure",
+        "anchor": "topic-structures",
+        "icon": "",
+        "glyph": "",
+        "default": true
+      },
+      "Powder diffraction": {
+        "label": "Powder diffraction",
+        "meaning": "Fit powder patterns",
+        "tone": "type",
+        "anchor": "topic-powder-diffraction",
+        "icon": "",
+        "glyph": "",
+        "default": true
+      },
+      "Single-crystal diffraction": {
+        "label": "Single-crystal diffraction",
+        "meaning": "Fit single-crystal reflections",
+        "tone": "type",
+        "anchor": "topic-single-crystal-diffraction",
+        "icon": "",
+        "glyph": "",
+        "default": true
+      },
+      "Magnetic structures": {
+        "label": "Magnetic structures",
+        "meaning": "Find and fit magnetic structures",
+        "tone": "structure",
+        "anchor": "topic-magnetic-structures",
+        "icon": "",
+        "glyph": "",
+        "default": true
+      },
+      "Several phases and datasets": {
+        "label": "Several phases and datasets",
+        "meaning": "Fit several phases, banks or measurements",
+        "tone": "workflow",
+        "anchor": "topic-several-phases-and-datasets",
+        "icon": "",
+        "glyph": "",
+        "default": true
+      },
+      "AI assistant": {
+        "label": "AI assistant",
+        "meaning": "Fit with an AI assistant",
+        "tone": "neutral",
+        "anchor": "topic-ai-assistant",
+        "icon": "",
+        "glyph": "",
+        "default": true
+      }
+    },
+    "all": {
+      "types": {
+        "label": "All types",
+        "meaning": "Applies to every experiment type",
+        "tone": "type",
+        "anchor": "all-experiment-types",
+        "icon": "",
         "glyph": "",
         "default": true
       }

@@ -50,8 +50,16 @@ std::string& chosen_root() {
 }
 
 std::string environment(const char* name) {
+#if defined(_WIN32)
+    char* value = nullptr;
+    std::size_t length = 0;
+    if (_dupenv_s(&value, &length, name) != 0 || value == nullptr) return {};
+    const std::unique_ptr<char, decltype(&std::free)> held(value, &std::free);
+    return std::string(value);
+#else
     const char* value = std::getenv(name);
     return value == nullptr ? std::string() : std::string(value);
+#endif
 }
 
 // The folder QStandardPaths::CacheLocation names for organisation and application "EasyDiffraction".
@@ -305,9 +313,18 @@ struct ViewOwner {
         remove_view(folder);
         drop_lock(probe);
     }
-    ~ViewOwner() { let_go(); }
+    // At exit nothing can report a failure, so whatever is left stays for the next sweep.
+    ~ViewOwner() {
+        try {
+            let_go();
+        } catch (...) {
+        }
+    }
 };
 ViewOwner& view_owner() {
+    // let_go() reads the cache root, so its statics are made first and so outlive the owner.
+    root_mutex();
+    chosen_root();
     static ViewOwner owner;
     return owner;
 }
@@ -1035,31 +1052,41 @@ VerifiedView verified_view(const DataLink& link, const std::string& folder) {
     const std::optional<std::string> text = edi::detail::whole_file(fs::path(folder + ".files"));
     if (!text) throw std::invalid_argument(folder + " has no checked file list");
     if (sha256_hex(*text) != wanted) throw std::invalid_argument("the file list of " + folder + " is damaged");
-    return make_view(wanted, {}, [&](const fs::path&, const fs::path& part) {
+    std::vector<std::pair<std::string, std::string>> members;
+    std::istringstream lines(*text);
+    for (std::string line; std::getline(lines, line);) {
+        const std::size_t tab = line.find('\t');
+        const std::string name = tab == std::string::npos ? std::string() : line.substr(0, tab);
+        if (!admitted_name(name)) throw std::invalid_argument(std::string("the file list of ").append(folder).append(" names '").append(name).append("'"));
+        members.emplace_back(name, line.substr(tab + 1));
+    }
+    if (static_cast<long long>(members.size()) != link.file_count)
+        throw std::invalid_argument("the file list of " + folder + " names " + std::to_string(members.size()) +
+                                    " files, not the " + std::to_string(link.file_count) + " the link records");
+    const auto copy = [&folder](const std::string& name, const std::string& sha256, const fs::path& to) {
+        if (!checked_copy(fs::path(folder) / name, to, sha256))
+            throw std::invalid_argument(name + " in the downloaded copy of the linked folder does not match its "
+                                        "checked file list: download the project's linked data again");
+    };
+    VerifiedView view = make_view(wanted, {}, [&](const fs::path&, const fs::path& part) {
         make_cache_folder(part);
-        std::istringstream lines(*text);
-        long long count = 0;
-        for (std::string line; std::getline(lines, line); ++count) {
-            const std::size_t tab = line.find('\t');
-            const std::string name = tab == std::string::npos ? std::string() : line.substr(0, tab);
-            if (!admitted_name(name)) throw std::invalid_argument("the file list of " + folder + " names '" + name + "'");
-            if (!checked_copy(fs::path(folder) / name, part / name, line.substr(tab + 1)))
-                throw std::invalid_argument(name + " in the downloaded copy of the linked folder does not match its "
-                                            "checked file list: download the project's linked data again");
-        }
-        if (count != link.file_count)
-            throw std::invalid_argument("the file list of " + folder + " names " + std::to_string(count) +
-                                        " files, not the " + std::to_string(link.file_count) + " the link records");
+        for (const auto& [name, sha256] : members) copy(name, sha256, part / name);
     });
+    // Reads on demand fill the same folder a file at a time (demand_view), so it may hold only some of them yet.
+    for (const auto& [name, sha256] : members)
+        make_view(wanted, name, [&](const fs::path&, const fs::path& part) { copy(name, sha256, part); });
+    return view;
 }
 
-VerifiedView verified_file_view(const std::string& digest, const std::string& path) {
+VerifiedView verified_file_view(const std::string& digest, const std::string& path, NameRule names) {
     const std::string wanted = lower(digest);
     if (!is_digest(wanted)) throw std::invalid_argument("not a SHA-256 digest: " + shown_name(digest));
     // The file keeps its own name: a reader names points by it (a DanMAX key), so two links to the same bytes under
     // different names each read their own.
     const std::string name = fs::path(path).filename().string();
-    if (!admitted_name(name)) throw std::invalid_argument("'" + name + "' is not a file name the cache keeps");
+    if (!admitted_name(name, false, names))
+        throw std::invalid_argument("'" + name + "' is not a file name the cache keeps");
+    // NOLINTNEXTLINE(clang-analyzer-cplusplus.NewDeleteLeaks): MSVC's shared_ptr owns the lease's control block
     return make_view(wanted, name, [&](const fs::path&, const fs::path& part) {
         if (!checked_copy(path, part, wanted))
             throw std::invalid_argument(path + " does not match the SHA-256 checksum the project saved");
@@ -1177,12 +1204,14 @@ void check_member_list(const DataLink& link, std::vector<ListedFile>& members) {
 }
 
 namespace {
-// The demand view's folder name: the list's digest, marked apart from the whole verified view of the same digest.
-std::string demand_key(const DataLink& link) { return lower(link.digest) + ".demand"; }
+// The same folder as the whole view of the list (verified_view): a fit's results name its files by that path, so a
+// fit read on demand and the next one, read once every file is here, name the same files.
+std::string demand_key(const DataLink& link) { return lower(link.digest); }
 }  // namespace
 
 VerifiedView demand_view(const DataLink& link) {
     if (!is_digest(link.digest)) throw std::invalid_argument("not a SHA-256 digest: " + shown_name(link.digest));
+    // NOLINTNEXTLINE(clang-analyzer-cplusplus.NewDeleteLeaks): MSVC's shared_ptr owns the lease's control block
     return make_view(demand_key(link), {}, [](const fs::path&, const fs::path& part) { make_cache_folder(part); });
 }
 

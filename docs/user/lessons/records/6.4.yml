@@ -4,7 +4,7 @@ title: Shared parameters
 summary: Share parameters across banks and compare them with ties by hand
 level: Advanced
 purpose:
-- refinement
+- fitting
 tags:
   fittingMode:
   - joint
@@ -43,9 +43,6 @@ steps:
 - id: step-01
   action: Open the SENJU example.
   python: |-
-    if not hasattr(edi.Parameter, "shared"):
-        raise RuntimeError('Use an EasyDiffraction build with the public Parameter.shared property. See the setup instructions above.')
-
     path = edi.download_data('sc-neut-tof_taurine-senju', destination='data')
     project = edi.Project.load(path)
     print(project.experiments.names)
@@ -98,14 +95,12 @@ steps:
     check: examples-search:sc-neut-tof_taurine-senju
   - title: Open the SENJU example
     text: 'Click **Taurine [P2₁/c] · SENJU @ J-PARC** to open it: one taurine crystal measured on six SENJU banks. Extinction
-      weakens the strongest reflections, and its coefficients **x11**, **x22** and **x33** are shared here: one value of each
+      weakens the strongest reflections, and its coefficients **x₁₁**, **x₂₂** and **x₃₃** are shared here: one value of each
       for all six banks.'
     page: project
     target: examples.open.sc-neut-tof_taurine-senju
     check: example:sc-neut-tof_taurine-senju
-  explain: Use a source build for the Python notebook. In a checkout of the [EasyDiffraction source](https://github.com/enhantica/edi)
-    that includes the public Parameter.shared property, run `pixi run core-build`. Start JupyterLab with `pixi run jupyter
-    lab` from that checkout and use its Python kernel.
+  explain: For Python and the command line, [install EasyDiffraction](https://easydiffraction.org/python/setup/) as usual.
 - id: step-02
   action: Select a shared extinction coefficient.
   python: |-
@@ -138,8 +133,8 @@ steps:
     target: parameters.category
     check: pick:parameters.category=Extinction
     tab: basic
-  - title: Find x11
-    text: '**x11** is one of the extinction coefficients. Every bank has one, so it can be shared.'
+  - title: Find x₁₁
+    text: '**x₁₁** is one of the extinction coefficients. Every bank has one, so it can be shared.'
     page: analysis
     target: parameters.name@experiments.senju_1.extinction.coefficient_11
     tab: basic
@@ -187,19 +182,19 @@ steps:
   - cli
   callouts:
   - title: Read the Shared column
-    text: '**Shared** ties one parameter across banks: when it is ticked, banks 2 to 6 use bank 1''s value. **x11**, **x22**
-      and **x33** are ticked in this example.'
+    text: '**Shared** ties one parameter across banks: when it is ticked, banks 2 to 6 use bank 1''s value. **x₁₁**, **x₂₂**
+      and **x₃₃** are ticked in this example.'
     page: analysis
     tab: basic
     target: parameters.shared@experiments.senju_1.extinction.coefficient_11
-  - title: Clear the share of x11
-    text: Clear the **Shared** box of **x11**. Each bank now has its own **x11** again.
+  - title: Clear the share of x₁₁
+    text: Clear the **Shared** box of **x₁₁**. Each bank now has its own **x₁₁** again.
     page: analysis
     tab: basic
     target: parameters.shared@experiments.senju_1.extinction.coefficient_11
     check: unshare:experiments.senju_1.extinction.coefficient_11
-  - title: Share x11 again
-    text: 'Tick the **Shared** box of **x11** again: banks 2 to 6 use bank 1''s **x11** once more.'
+  - title: Share x₁₁ again
+    text: 'Tick the **Shared** box of **x₁₁** again: banks 2 to 6 use bank 1''s **x₁₁** once more.'
     page: analysis
     tab: basic
     target: parameters.shared@experiments.senju_1.extinction.coefficient_11
@@ -243,9 +238,8 @@ steps:
     tab: extras
 - id: step-06
   action: Run the joint fit.
-  explain: 'The fit uses 947 of the 1540 reflections above the 3σ threshold, and its reduced χ² is about 30.27. Read it from
-    the fit summary: the `_fit_result` rows saved in `analysis.edi` count all 1540 reflections and show a reduced χ² of about
-    14704.8. The CLI keeps the fit-time statistics in `shared-fit.txt`.'
+  explain: 'The fit uses 947 of the 1540 reflections above the 3σ threshold, and its reduced χ² is about 30.27. The
+    `_fit_result` rows saved in `analysis.edi` hold the same values. The CLI also keeps the fit summary in `shared-fit.txt`.'
   python: 'result = project.analysis.fit()
 
     # The results view is HTML that loads a library from the internet. Open the notebook
@@ -305,8 +299,8 @@ steps:
   - python
   - cli
   callouts:
-  - title: Read x11 of bank 1
-    text: 'The fitted **x11** of **senju_1** is about 0.058 (no unit: an extinction coefficient).'
+  - title: Read x₁₁ of bank 1
+    text: 'The fitted **x₁₁** of **senju_1** is about 0.058 (no unit: an extinction coefficient).'
     page: analysis
     tab: basic
     target: parameters.value@experiments.senju_1.extinction.coefficient_11
@@ -317,8 +311,8 @@ steps:
     target: parameters.datablock
     check: pick:parameters.datablock=senju_2
   - title: Find the shared rows of bank 2
-    text: '**senju_2** lists only **x12**, **x13** and **x23**. Its **x11**, **x22** and **x33** are not listed, because they
-      are shared: its **x11** is bank 1''s, about 0.058.'
+    text: '**senju_2** lists only **x₁₂**, **x₁₃** and **x₂₃**. Its **x₁₁**, **x₂₂** and **x₃₃** are not listed, because they
+      are shared: its **x₁₁** is bank 1''s, about 0.058.'
     page: analysis
     tab: basic
     target: parameters.name@experiments.senju_2.extinction.coefficient_12
@@ -414,7 +408,7 @@ steps:
   - title: Compare with the hand-written ties
     text: 'The same ties written by hand need one alias for each bank''s coefficient and one constraint for each of banks
       2 to 6, such as `x11_2 = x11_1`. That copy is not in **Examples**: step 8 of this lesson''s Python and command-line
-      pages builds it and fits it. It gives the same result as sharing: **x11** 0.0584(36) and reduced χ² 30.27. Sharing reaches
+      pages builds it and fits it. It gives the same result as sharing: **x₁₁** 0.0584(36) and reduced χ² 30.27. Sharing reaches
       it with these lists empty. To check a shared scale across the banks, follow step 9 in [Python](https://easydiffraction.org/python/tutorials/lessons/6.4/#step-09)
       or [Command line](https://easydiffraction.org/cli/tutorials/lessons/6.4/#step-09). Continue with lesson 6.5, **Sequential fits**.'
     page: analysis
@@ -523,7 +517,7 @@ results:
 - All three extinction coefficients match between the shared and manual fits in all six banks within 0.0001.
 - The scale comparison gives reduced χ² about 44.46348 in both copies and a common scale of about 3.126.
 - On the CLI, compare the fit-time statistics in `shared-fit.txt` and `manual-fit.txt`.
-- Read the reduced χ² from the fit summary. The saved `_fit_result` rows count all 1540 reflections and show about 14704.8.
+- The `_fit_result` rows saved in `analysis.edi` hold the values of the fit summary, reduced χ² 30.27 over 947 reflections.
 data:
 - Catalogue project `sc-neut-tof_taurine-senju` → `projects/sc-neut-tof_taurine-senju.zip`. [Published collection index](https://raw.githubusercontent.com/enhantica/edi-data/main/index.json).
 next: '6.5'

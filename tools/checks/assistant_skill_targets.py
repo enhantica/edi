@@ -4,16 +4,23 @@
 from __future__ import annotations
 
 import re
+import sys
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from load_menus import line_names
 
 TARGET = re.compile(r'\bui:([A-Za-z0-9_.-]+)')
 OBJECT = re.compile(r"^\s*objectName\s*:\s*[\"']([^\"']+)[\"']\s*;?\s*(?://.*)?$", re.MULTILINE)
 OLD_ROUTE = re.compile(r'experiments\.(?:loadData|file)\.')
 
 
-def check_targets(skills: Path, qml: Path) -> list[str]:
-    """Return missing declared controls and retired file-cell routes."""
-    controls = set()
+def check_targets(skills: Path, qml: Path, built: frozenset[str] = frozenset()) -> list[str]:
+    """Return missing declared controls and retired file-cell routes.
+
+    `built` names the controls whose names the app puts together.
+    """
+    controls = set(built)
     sources = list(qml.rglob('*.qml'))
     if not sources:
         return [f'No QML source files in {qml}']
@@ -37,7 +44,8 @@ def check_targets(skills: Path, qml: Path) -> list[str]:
 
 def main() -> int:
     root = Path(__file__).resolve().parents[2]
-    errors = check_targets(root / 'data/assistant/skills', root / 'app/qml')
+    built = frozenset(line_names(root))
+    errors = check_targets(root / 'data/assistant/skills', root / 'app/qml', built)
     for error in errors:
         print(error)
     if not errors:

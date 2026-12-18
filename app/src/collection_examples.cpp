@@ -295,7 +295,7 @@ void CollectionExamples::addressesFrom(const QString& id, const QString& member,
         else done({}, failed);
         return;
     }
-    const QString base = bases.at(at);
+    const QString& base = bases.at(at);
     const QUrl index(QString::fromStdString(edi::online::location_url(base.toStdString(), "index.json")));
     const QPointer<CollectionExamples> receiver(this);
     fetch_url(this, network_, index, edi::online::kMetadataBytes,
@@ -571,7 +571,7 @@ void CollectionExamples::fetchPaired(const QString& id, const QStringList& bases
     const QPointer<CollectionExamples> receiver(this);
     fetch_url(this, network_, url(base, QStringLiteral("index.json")), edi::online::kMetadataBytes,
               // NOLINTNEXTLINE(clang-analyzer-cplusplus.NewDeleteLeaks): the std::function owns the lambda; the analyzer does not follow libc++'s release of it
-              [receiver, id, bases, at, retried, done = std::move(done), progress = std::move(progress), base, url, omitted, here, failed, wanted](const QByteArray& bytes, const QString& error, bool unreachable) {
+              [receiver, id, bases, at, retried, done = std::move(done), progress = std::move(progress), base, url, omitted, here, failed, wanted = std::move(wanted)](const QByteArray& bytes, const QString& error, bool unreachable) {
         if (!receiver) return;
         if (!error.isEmpty()) {
             if (unreachable && at + 1 < bases.size()) receiver->fetchPaired(id, bases, at + 1, retried, done, progress, omitted, wanted);

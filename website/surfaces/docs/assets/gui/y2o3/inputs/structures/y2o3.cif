@@ -1,5 +1,6 @@
 data_y2o3
 _pd_block.id y2o3
+_edi_crystal_identity.preserve yes
 _space_group.name_H-M_alt "I a -3"
 _space_group.IT_coordinate_system_code 1
 _space_group.IT_number 206

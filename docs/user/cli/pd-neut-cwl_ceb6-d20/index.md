@@ -20,15 +20,13 @@ Fourier waves.
 
 The app lists it as **CeB₆ [P_abam] · D20 @ ILL**.
 
-## Three ways to run it
+## Two ways to run it
 
 - **Command line:** `python -m edi fit docs/user/cli/pd-neut-cwl_ceb6-d20/project --dry` (fits without writing
   back; drop `--dry` to save the result into the project).
 - **App:** open it from the Examples on the Home page. The structure view draws each cerium moment as an arrow.
-- **Python:** the tutorial [pd-neut-cwl_ceb6-d20](../../tutorials/pd-neut-cwl_ceb6-d20.ipynb) builds the
-  same model from the collection and fits it.
 
-All three read the same files, in `docs/user/cli/pd-neut-cwl_ceb6-d20/project`.
+Both read the same files, in `docs/user/cli/pd-neut-cwl_ceb6-d20/project`.
 
 ## The start
 

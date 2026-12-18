@@ -22,6 +22,7 @@ TOKENS = re.compile(
     r'|"(?:\\[\s\S]|[^"\\])*"|\'(?:\\[\s\S]|[^\'\\])*\'|`(?:\\[\s\S]|[^`\\])*`'
 )
 ESCAPES = re.compile(r'\\(?:u([\da-fA-F]{4})|U([\da-fA-F]{8})|x([\da-fA-F]+)|(.))')
+NOTE_HEADINGS = {'"\u2795 Added"', '"\U0001f504 Changed"', '"\U0001f41e Fixed"'}
 
 
 def cpp_literal_bytes(value):
@@ -116,10 +117,13 @@ def displayed_characters():
             # the app's separate rich text, which remains in this census.
             if path == ROOT / 'core/src/report.cpp':
                 continue
+            site = path.relative_to(ROOT).as_posix()
             text = path.read_text()
             for at, value in literals(text, cpp=path.suffix in {'.cpp', '.hpp'}):
+                if site == 'app/src/desktop_updates.cpp' and value in NOTE_HEADINGS:
+                    continue  # The dialog draws its own section icons.
                 found.extend(
-                    (path.relative_to(ROOT).as_posix(), text.count('\n', 0, at) + 1, char)
+                    (site, text.count('\n', 0, at) + 1, char)
                     for char in set(value)
                     if ord(char) >= 128
                 )

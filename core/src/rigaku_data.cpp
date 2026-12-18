@@ -9,6 +9,7 @@
 #include <string>
 #include <vector>
 
+#include "cif_lexer.hpp"
 #include "instrument_data_detail.hpp"
 
 namespace edi::detail {
@@ -78,7 +79,7 @@ InstrumentScan rigaku_scan(const Conditions& scan, const std::vector<Row>& rows,
     std::optional<double> time;
     const bool per_minute = scan.speed_unit == "deg/min" || (scan.speed_unit.empty() && scan.mode == "CONTINUOUS");
     if (scan.speed && *scan.speed > 0.0 && per_minute && scan.step && *scan.step > 0.0) time = *scan.step * 60.0 / *scan.speed;
-    if (scan.speed && *scan.speed > 0.0 && scan.speed_unit == "sec") time = *scan.speed;
+    if (scan.speed && *scan.speed > 0.0 && scan.speed_unit == "sec") time = scan.speed;
     const bool cps = scan.unit_y == "cps";
     if (!cps && scan.unit_y != "counts") throw IoError(where + " gives its intensities in '" + scan.unit_y + "', not in counts or cps");
     if (cps && !time) throw IoError(where + " gives its intensities in cps without a scan speed and step to give their counting time");
@@ -136,7 +137,7 @@ std::string unquoted(std::string_view value) {
     return std::string(value);
 }
 
-std::string_view without_bom(std::string_view text) { return text.substr(0, 3) == "\xEF\xBB\xBF" ? text.substr(3) : text; }
+std::string_view without_bom(std::string_view text) { return text.substr(cif_lexer::utf8_bom_size(text)); }
 
 }  // namespace
 
@@ -241,7 +242,7 @@ InstrumentData read_rasx(const std::string& bytes, const std::string& file_name)
         const std::string conditions_name = folder + "MesurementConditions" + std::to_string(k) + ".xml";
         const std::string scan_where = where + " " + folder.substr(0, folder.size() - 1);
         for (const std::string& member : {profile, conditions_name})
-            if (!archive.has(member)) throw IoError(where + " lacks " + member + ": the archive is incomplete");
+            if (!archive.has(member)) throw IoError(std::string(where).append(" lacks ").append(member).append(": the archive is incomplete"));
         const pugi::xml_document document = parsed_xml(archive.member(conditions_name, where), scan_where + " conditions");
         const auto value = [&](const char* element) {
             const pugi::xml_node node = document.find_node([element](const pugi::xml_node& n) { return std::strcmp(n.name(), element) == 0; });

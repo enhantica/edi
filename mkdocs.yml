@@ -180,6 +180,7 @@ nav:
           - "ADR-0140 Text roles": dev/adrs/0140-text-roles.md
           - "ADR-0141 Bruker measured data files": dev/adrs/0141-bruker-measured-data-files.md
           - "ADR-0142 Projects from GSAS, MAUD, TOPAS and Jana2020": dev/adrs/0142-projects-from-gsas-maud-topas-jana.md
+          - "ADR-0143 Peak width model: combined or separate": dev/adrs/0143-peak-width-model.md
           - dev/adrs/template.md
       - Design:
           - dev/design/api-types.md
@@ -208,8 +209,11 @@ nav:
           - dev/verification/pd-neut-cwl_Y2O3_isotropic-adp.ipynb
           - dev/verification/pd-neut-cwl_Y2O3_beta-adp.ipynb
           - dev/verification/pd-neut-cwl_cosio-d20_biso-tied.ipynb
+          - dev/verification/pd-neut-cwl_CeB6_two-k.ipynb
+          - dev/verification/pd-neut-tof-xray-cwl_SrCo2Fe16O27_topas.ipynb
           - dev/verification/pd-neut-tof_Fe_pseudo-voigt.ipynb
           - dev/verification/pd-neut-tof_ferrite-austenite_beer_joint.ipynb
+          - dev/verification/pd-neut-tof_Ho2BaCuO5_symmetry-modes.ipynb
           - dev/verification/pd-neut-tof_NCAF_jorgensen-von-dreele.ipynb
           - dev/verification/pd-neut-tof_Si_jorgensen-von-dreele-size-strain.ipynb
           - dev/verification/pd-neut-tof_Si_jorgensen-von-dreele.ipynb
@@ -286,9 +290,7 @@ nav:
           - "Rietveld fit: Co₂SiO₄, D20": user/tutorials/pd-neut-cwl_cosio-d20.ipynb
           - "Co₂SiO₄, D20, 2.3 K": user/tutorials/pd-neut-cwl_cosio-d20_2k.ipynb
           - "NiO, D20, simulated": user/tutorials/pd-neut-cwl_nio-d20_synthetic.ipynb
-          - "CeB₆, D20": user/tutorials/pd-neut-cwl_ceb6-d20.ipynb
           - "Ho₂BaNiO₅, D1B": user/tutorials/pd-neut-cwl_ho2banio5-d1b.ipynb
-          - "W-type hexaferrite, SuperHRPD and PETRA III": user/tutorials/pd-neut-tof-xray-cwl_srco2fe16o27-superhrpd.ipynb
           - "LaMnO₃, 3T2": user/tutorials/pd-neut-cwl_lamn-3t2.ipynb
           - "Rietveld fit: LiNiO₂, ECHIDNA": user/tutorials/pd-neut-cwl_lmo-echidna.ipynb
           - "Rietveld fit: Y₂O₃, SPODI": user/tutorials/pd-neut-cwl_y2o3-spodi.ipynb
@@ -298,7 +300,6 @@ nav:
           - "Calibration fit: CeO₂, PEARL": user/tutorials/pd-neut-tof_ceo2-pearl.ipynb
           - "LBCO and Si, McStas": user/tutorials/pd-neut-tof_lbco-si-mcstas.ipynb
           - "Joint fit: Na₂Ca₃Al₂F₁₄, WISH": user/tutorials/pd-neut-tof_ncaf-wish.ipynb
-          - "Symmetry-mode fit: Ho₂BaCuO₅, WISH": user/tutorials/pd-neut-tof_ho2bacuo5-wish.ipynb
           - "Ferrite and austenite, BEER": user/tutorials/pd-neut-tof_ferrite-austenite-beer.ipynb
           - "PbSO₄, laboratory X-ray": user/tutorials/pd-xray-cwl_pbso4-lab.ipynb
           - "CeO₂ round robin, laboratory X-ray": user/tutorials/pd-xray-cwl_ceo2-round-robin.ipynb
@@ -337,6 +338,7 @@ exclude_docs: |
 hooks:
   - tools/docs/features_projection_hook.py
   - tools/docs/notebook_frames_hook.py
+  - tools/docs/example_chips_hook.py
 
 plugins:
   - search
@@ -372,6 +374,7 @@ validation:
 
 extra_javascript:
   - assets/javascripts/audience.js
+  - assets/javascripts/example-filter.js
 
 extra_css:
   - assets/stylesheets/audience.css

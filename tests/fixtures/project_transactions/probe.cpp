@@ -18,8 +18,10 @@
 #include <QQmlComponent>
 #include <QQmlExpression>
 #include <QRegularExpression>
+#include <QScopeGuard>
 #include <QTemporaryDir>
 #include <QThread>
+#include <QThreadPool>
 #include <QTimer>
 #include <QtQml>
 #include <QtTest/QSignalSpy>
@@ -29,6 +31,9 @@
 #include <condition_variable>
 #include <cstdint>
 #include <filesystem>
+#include <fcntl.h>
+#include <sys/stat.h>
+#include <unistd.h>
 #include <iostream>
 #include <mutex>
 #include <new>
@@ -58,6 +63,7 @@
 #include "edi/scan.hpp"
 #include "experiment_view_model.hpp"
 #include "load_wait.hpp"
+#include "neutral_formats.hpp"
 #include "fit_view_model.hpp"
 #include "parameter_item.hpp"
 #include "pattern_model.hpp"
@@ -71,9 +77,12 @@ bool browser = false;
 using Image = QMap<QString, QByteArray>;
 QMap<QString, Image> durable;
 bool aliasPlaces = false;
-bool faultArmed = false, publicationCompleted = false;
-QStringList postPublicationCalls;
-QString lateFault;
+// Display workers also serialize projects to scratch files. A Save witness
+// follows its own request instead of those unrelated writes.
+thread_local bool probeMainThread = false;
+thread_local bool faultArmed = false, publicationCompleted = false;
+thread_local QStringList postPublicationCalls;
+thread_local QString lateFault;
 void sealBeforeCore();
 void sealBrowserDownload(const QByteArray&);
 void sealBeforeArchiveBytes();
@@ -84,12 +93,17 @@ void sealAfterCore(const QString&);
 void sealBeforeCopy(const QString&, const QString&);
 void sealAfterCopy(const QString&);
 void sealBeforeRename(const QString&, const QString&);
+thread_local QString lateSaveDestination;
+thread_local QByteArray lateSaveBytes;
+thread_local bool lateSaveArrived = false;
+thread_local QString lateSaveArrival;
+thread_local int lateSaveDirectoryFd = -1;
 bool sealBrowserPayload(const QString&, const QString&, bool, Image&, QString&);
 void sealArchiveWrite(const QString&, const QString&);
 void ownerCoreAttempt();
-int nativeWrites = 0;
+thread_local int nativeWrites = 0;
 std::atomic<int> nativeSaveAttempts = 0;
-Image firstPublished;
+thread_local Image firstPublished;
 std::mutex readMutex;
 std::condition_variable readRelease;
 bool holdRead = false, readEntered = false, readReleased = false;
@@ -1861,8 +1875,11 @@ edi::Project transaction_real_load_project_sourced_mode(const std::string&, edi:
     TRANSACTION_SYMBOL(transaction_real_load_project_sourced_mode);
 extern "C" void transaction_real_save_project(const edi::Project&, const std::string&);
 extern "C" void transaction_real_save_project_as(edi::Project&, const std::string&);
+extern "C" void transaction_real_save_project_as_migrated(edi::Project&, const std::string&,
+                                                          std::vector<std::string>&);
 extern "C" bool transaction_real_adopt_saved_values(edi::Project&, const std::string&);
-extern "C" bool transaction_real_adopt_saved_project(edi::Project&, const std::string&);
+extern "C" bool transaction_real_adopt_saved_project(edi::Project&, const std::string&,
+                                                     std::vector<std::string>*);
 extern "C" bool transaction_real_save_report_settings(const edi::Project&, const std::string&);
 namespace edi {
 Project load_project(const std::string& path, const WarningSink& warnings) {
@@ -1892,17 +1909,24 @@ void save_project_as(Project& p, const std::string& path) {
     transaction_real_save_project_as(p, path);
     sealAfterCore(QString::fromStdString(path));
 }
+void save_project_as(Project& p, const std::string& path, std::vector<std::string>& migrated) {
+    fallibleBoundary("save_project_as");
+    ownerCoreAttempt();
+    sealBeforeCore();
+    transaction_real_save_project_as_migrated(p, path, migrated);
+    sealAfterCore(QString::fromStdString(path));
+}
 bool adopt_saved_values(Project& p, const std::string& path) {
     fallibleBoundary("adopt_saved_values");
     return transaction_real_adopt_saved_values(p, path);
 }
-bool adopt_saved_project(Project& p, const std::string& path) {
+bool adopt_saved_project(Project& p, const std::string& path, std::vector<std::string>* rewritten) {
     fallibleBoundary("adopt_saved_project");
     if (lateFault == "readback") {
         const auto hidden = path + ".held-readback";
         std::filesystem::rename(path, hidden);
         try {
-            const bool answer = transaction_real_adopt_saved_project(p, path);
+            const bool answer = transaction_real_adopt_saved_project(p, path, rewritten);
             std::filesystem::rename(hidden, path);
             return answer;
         } catch (...) {
@@ -1910,7 +1934,7 @@ bool adopt_saved_project(Project& p, const std::string& path) {
             throw;
         }
     }
-    return transaction_real_adopt_saved_project(p, path);
+    return transaction_real_adopt_saved_project(p, path, rewritten);
 }
 bool save_report_settings(const Project& p, const std::string& path) {
     fallibleBoundary("save_report_settings");
@@ -1919,12 +1943,13 @@ bool save_report_settings(const Project& p, const std::string& path) {
 }
 }  // namespace edi
 edi::PdDataBase transaction_real_read_scan_dataset(const std::string&, const std::string&,
-                                                 edi::BeamModeEnum)
+                                                 edi::BeamModeEnum, const edi::InstrumentPreset&)
     TRANSACTION_SYMBOL(transaction_real_read_scan_dataset);
 #undef TRANSACTION_SYMBOL
 namespace edi {
-PdDataBase read_scan_dataset(const std::string& dir, const std::string& file, BeamModeEnum mode) {
-    if (QThread::currentThread() != QCoreApplication::instance()->thread()) {
+PdDataBase read_scan_dataset(const std::string& dir, const std::string& file, BeamModeEnum mode,
+                             const InstrumentPreset& known) {
+    if (!probeMainThread) {
         std::unique_lock lock(readMutex);
         if (holdRead) {
             holdRead = false;
@@ -1933,20 +1958,30 @@ PdDataBase read_scan_dataset(const std::string& dir, const std::string& file, Be
                 throw std::runtime_error("The controlled dataset read was not released");
         }
     }
-    return transaction_real_read_scan_dataset(dir, file, mode);
+    return transaction_real_read_scan_dataset(dir, file, mode, known);
 }
 }  // namespace edi
-extern "C" void transaction_native_write(const crysta::Project& p, const std::string& path) {
+namespace {
+template <class Write>
+void observedNativeWrite(const std::string& path, Write write) {
     ++nativeSaveAttempts;
     if (!lateFault.isEmpty()) {
         ++nativeWrites;
         if (lateFault == "second-write" && nativeWrites == 2)
             throw std::runtime_error("Independent second delegated write refusal");
     }
-    crysta::save_project(p, path);
+    write();
     captureSavePolicy(QString::fromStdString(path));
     if (!lateFault.isEmpty() && nativeWrites == 1)
         firstPublished = image(QString::fromStdString(path));
+}
+}  // namespace
+extern "C" void transaction_native_write(const crysta::Project& p, const std::string& path) {
+    observedNativeWrite(path, [&] { crysta::save_project(p, path); });
+}
+extern "C" void transaction_native_write_migrated(const crysta::Project& p, const std::string& path,
+                                                  std::vector<std::string>& migrated) {
+    observedNativeWrite(path, [&] { crysta::save_project(p, path, migrated); });
 }
 bool boundary_available() { return browser; }
 void boundary_open(WebStorage*, const QString&, const QString& root,
@@ -2018,6 +2053,7 @@ bool boundary_download(const QByteArray& bytes, const QString&) {
 // clang-format on
 
 int main(int argc, char** argv) {
+    probeMainThread = true;
     qputenv("QT_QPA_PLATFORM", "offscreen");
     if (!qEnvironmentVariableIsSet("EDI_ONLINE_SOURCES")) {
         const auto absent =
@@ -2025,6 +2061,9 @@ int main(int argc, char** argv) {
         qputenv("EDI_ONLINE_SOURCES", "cod=" + absent + ";easydiffraction=" + absent);
     }
     QGuiApplication app(argc, argv);
+    edi_app::use_neutral_formats();
+    // A block-text worker can still call the write observers after its Session closes.
+    const auto drainWorkers = qScopeGuard([] { QThreadPool::globalInstance()->waitForDone(); });
     edi_app::use_fresh_settings();
     try {
         need(argc == 3, "Requires the independent project folder and the named observation group");
@@ -2048,6 +2087,8 @@ int main(int argc, char** argv) {
             rows.append(snapshotSave(source, group.split('/')));
         else if (group.startsWith("sealed-publication/"))
             rows.append(sealedPublication(source, group.split('/')));
+        else if (group == "sealed-series-copy")
+            rows.append(sealedSeriesCopy(source));
         else if (group.startsWith("sealed-linked/")) {
             auto spec = group.split('/');
             spec.append("scan");
@@ -2079,6 +2120,8 @@ int main(int argc, char** argv) {
         else if (group.startsWith("save-conflict/") || group.startsWith("save-alias-") ||
                  group.startsWith("save-replaced-"))
             rows.append(saveConflict(source, group.split('/')));
+        else if (group.startsWith("late-save-name/"))
+            rows.append(lateSaveName(source, group.split('/')));
         else if (group.startsWith("late-folder/"))
             rows.append(lateFolder(source, group.split('/')));
         else if (group.startsWith("dataset-save/"))

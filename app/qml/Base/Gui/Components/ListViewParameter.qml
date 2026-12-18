@@ -360,7 +360,10 @@ EaElements.TextInput {
                                 // cursor, which would hide the value's start (a minus sign), and a number is never
                                 // cropped (owner records 2026-11-23).
                                 readonly property EaElements.TextField editor: item as EaElements.TextField
-                                width: Math.max(Math.ceil(7 * EaStyle.Sizes.fontPixelSize * 1.5), editor === null ? 0 : Math.ceil(editor.contentWidth + editor.leftPadding + editor.rightPadding + editor.cursorRectangle.width + 1))
+                                // The cursor's width (CursorDelegate), fixed: its rectangle moves with the field's width, so
+                                // reading it here made the width depend on itself.
+                                readonly property int cursorWidth: 2
+                                width: Math.max(Math.ceil(7 * EaStyle.Sizes.fontPixelSize * 1.5), editor === null ? 0 : Math.ceil(editor.contentWidth + editor.leftPadding + editor.rightPadding + cursorWidth + 1))
                                 sourceComponent: control.editorComponent
                             }
                         }

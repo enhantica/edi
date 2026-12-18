@@ -28,7 +28,7 @@ TestCase {
         Preferences.analysisShowBySymmetry = true;
         Preferences.analysisShowByConstraint = true;
         Preferences.analysisShowFixedSettings = true;
-        expected = JSON.parse(Probe.readFile("tests/fixtures/analysis_filters/expected.json"));
+        expected = JSON.parse(SettingsProof.text(Qt.resolvedUrl("../../fixtures/analysis_filters"), "expected.json"));
         appWindow = application.createObject(null);
         verify(appWindow !== null, "Analysis acceptance must host the production application");
         appWindow.width = 1300;
@@ -127,6 +127,8 @@ TestCase {
             verify(SettingsProof.key(field, Qt.Key_Backspace), "Clearing the name must send a real editing key");
             compare(field.text, "", "The real name editor must become empty after clearing");
         }
+        tryCompare(control("parameters.list").sourceModel, "nameFilter", query, 1000,
+                   "The debounced name filter must apply the actual typed query before assertions");
     }
     function identity(row) {
         return [row.kind, row.block, row.category, row.label, row.name].join("/");
@@ -174,21 +176,39 @@ TestCase {
             add("Atomic coordinates", atoms.filter(r => r.name.startsWith("fract_")));
             add("Atomic occupancies", atoms.filter(r => r.name === "occupancy"));
             add("Atomic displacement", atoms.filter(r => r.name === "adp_iso"));
-            const peak = source.filter(r => r.category === "peak");
-            add("Peak profile", peak);
-            // Only a proper subset gets a second category choice.
-            if (peak.some(r => !r.name.startsWith("broad_")))
-                add("Peak broadening", peak.filter(r => r.name.startsWith("broad_")));
+            add("Peak profile", source.filter(r => r.category === "peak_profile"));
+            const profile = source.filter(r => r.category === "instrument_profile");
+            add("Instrument profile", profile);
+            const broadening = profile.filter(r => r.name.startsWith("broad_"));
+            const asymmetry = profile.filter(r => /^(rise_alpha_|decay_beta_|asym_)/.test(r.name));
+            if (broadening.length < profile.length)
+                add("Peak broadening", broadening);
+            if (asymmetry.length < profile.length)
+                add("Peak asymmetry", asymmetry);
             add("Instrument", source.filter(r => r.category === "instrument"));
             add("Linked structures", source.filter(r => r.category === "linked_structure"));
             add("Background", source.filter(r => r.category === "background"));
         });
         return result;
     }
-    function checkCounts(block, category, variability, wanted, selectedRows) {
-        options(variability).forEach((entry, choice) => compare(count(entry), selectedRows.filter(r => choice === 0 || (choice === 3 ? r.blocked : (choice === 1 ? r.free : !r.free && !r.blocked))).length, "Every parameter count must remain scoped to its upper selections"));
-        options(category).forEach(entry => compare(count(entry), wanted.find(group => group.title === caption(entry)).rows.length, "Downstream filters must not change category membership counts"));
-        options(block).forEach(entry => compare(count(entry), expected.filter(r => caption(entry) === "All datablocks" || r.block === caption(entry)).length, "Downstream filters must not change datablock parameter counts"));
+    function matchesVariability(row, choice) {
+        return choice === 0 || (choice === 1 ? row.free : choice === 2 ? !row.free && !row.blocked : !row.free && row.blocked);
+    }
+    function matchesCombinationName(row, query) {
+        return !query || (query === "COEF" ? row.name === "coef" : row.block === query || row.label === query);
+    }
+    function checkCounts(block, category, variability, wanted, selectedRows, choice, query) {
+        const named = row => matchesCombinationName(row, query);
+        const listed = row => named(row) && matchesVariability(row, choice);
+        options(variability).forEach((entry, index) => compare(
+            count(entry), selectedRows.filter(row => named(row) && matchesVariability(row, index)).length,
+            "Variability counts match the datablock, category and name search for each offered state"));
+        options(category).forEach(entry => compare(
+            count(entry), wanted.find(group => group.title === caption(entry)).rows.filter(listed).length,
+            "Category counts match the name and variability filters for each category in the selected datablock"));
+        options(block).forEach(entry => compare(
+            count(entry), expected.filter(row => listed(row) && (caption(entry) === "All datablocks" || row.block === caption(entry))).length,
+            "Datablock counts match the name and variability filters independently of the selected category"));
     }
     function test_file_oracle() {
         open("tests/fixtures/analysis_filters/project");
@@ -212,8 +232,8 @@ TestCase {
         open("tests/fixtures/analysis_filters/project");
         appWindow.update();
         verify(waitForRendering(appWindow.contentItem), "The filter look witness must wait for a completed frame");
+        const api = appWindow.contentItem.GraphicsInfo.api;
         const capture = PatternProof.capture(appWindow, "analysis-filter-layout");
-        verify(capture.openGL && capture.saved, "The filter layout must retain an actual OpenGL capture");
         const block = control("parameters.datablock"), category = control("parameters.category");
         const variability = control("parameters.variability"), name = control("parameters.nameFilter");
         const clear = control("parameters.clearFilters");
@@ -227,7 +247,7 @@ TestCase {
         compare(clear.width, clear.height, "Clear all filters must be a square button");
         verify(name.width > 3 * clear.width && pos(name).x < pos(clear).x, "Filter by name must occupy most of the second line, before the eraser");
         compare(name.placeholderText, "Filter by name", "The name field must carry the stated prompt");
-        compare(clear.fontIcon, "eraser", "The reset button must use the eraser icon");
+        compare(clear.fontIcon, "ed:eraser", "The reset button must use the eraser icon");
         compare(clear.ToolTip.text, "Clear all filters", "The reset button must explain that it clears every filter");
         compare(options(block).map(caption), ["All datablocks", "amber", "violet", "east", "west"], "Datablocks must list every structure then every experiment");
         const palette = [];
@@ -245,6 +265,10 @@ TestCase {
             block.popup.close();
         }
         verify(palette[0] !== palette[1] && palette[2] !== palette[3], "Distinct datablocks of each kind must retain their distinct palette colours");
+        verify(capture.saved && capture.width > 0 && capture.height > 0,
+               "The filter layout must retain a fresh nonempty capture on every renderer");
+        compare(capture.openGL, api === GraphicsInfo.OpenGL,
+                "The filter layout capture must come from OpenGL when the window uses OpenGL");
     }
     function test_combinations_data() {
         return ["All datablocks", "amber", "violet", "east", "west"].map(block => ({
@@ -265,21 +289,22 @@ TestCase {
             compare(count(value), entry.rows.length, "Every category menu entry must count parameters in the selected datablocks");
         });
         wanted.forEach(g => {
+            choose(variability, 0);
             select(category, g.title, g.heading);
             compare(count(category.currentText), g.rows.length, "Every category count must be its independent parameter membership");
             const choices = options(variability);
             compare(choices.map(caption), ["All parameters", "Free parameters", "Fixed parameters", "Not fittable"], "The parameter filter must retain all, free and fixed choices");
             choices.forEach((value, index) => {
-                const rows = g.rows.filter(r => index === 0 || (index === 3 ? r.blocked : (index === 1 ? r.free : !r.free && !r.blocked)));
+                const rows = g.rows.filter(r => matchesVariability(r, index));
                 compare(count(value), rows.length, "Parameter menu counts must respect both upstream selectors");
                 choose(variability, index);
-                checkCounts(block, category, variability, wanted, g.rows);
+                checkCounts(block, category, variability, wanted, g.rows, index, "");
                 sameRows(rows, "Every datablock/category/variability combination must show exactly its independent parameter identities");
                 ["COEF", "amber", "east", "absent_parameter"].forEach(query => {
                     typeName(query);
-                    const matching = rows.filter(r => query === "COEF" ? r.name === "coef" : r.block === query || r.label === query);
+                    const matching = rows.filter(row => matchesCombinationName(row, query));
                     sameRows(matching, "Case-insensitive name search must return every matching row and only that upstream subset");
-                    checkCounts(block, category, variability, wanted, g.rows);
+                    checkCounts(block, category, variability, wanted, g.rows, index, query);
                     typeName("");
                     sameRows(rows, "Clearing the name must restore exactly the upstream-selected subset");
                 });
@@ -309,13 +334,16 @@ TestCase {
     function scopedRows(state) {
         let rows = expected.filter(row => !state.block || row.block === state.block);
         if (state.category === "Peak asymmetry")
-            rows = rows.filter(row => row.category === "peak" && /^(rise_alpha_|decay_beta_|asym_)/.test(row.name));
+            rows = rows.filter(row => row.category === "instrument_profile" && /^(rise_alpha_|decay_beta_|asym_)/.test(row.name));
         else if (state.category)
-            rows = rows.filter(row => row.category === (state.category === "Peak profile" ? "peak" : "background"));
+            rows = rows.filter(row => row.category === (state.category === "Instrument profile" ? "instrument_profile" : "background"));
         return rows;
     }
+    function matchesRebuildName(row, query) {
+        return !query || identity(row).toLowerCase().includes(query.toLowerCase());
+    }
     function wantedRows(state) {
-        return scopedRows(state).filter(row => (state.variability === 0 || (state.variability === 1 ? row.free : !row.free && !row.blocked)) && (!state.query || identity(row).toLowerCase().includes(state.query.toLowerCase())));
+        return scopedRows(state).filter(row => matchesVariability(row, state.variability) && matchesRebuildName(row, state.query));
     }
     function closedPicker(picker, text, icons) {
         compare(picker.displayText, text, "The closed selector's display text names its applied selection with its independent count");
@@ -349,26 +377,29 @@ TestCase {
             sameRows(rows, "After every rebuilding action the shown rows equal the independently counted selected subset");
             compare(actualRows().filter(row => row.free).map(identity).sort(), rows.filter(row => row.free).map(identity).sort(), "The applied subset retains each independently tracked free flag after editing and restoration");
             compare(source.datablockFilter, state.block ? "experiment:" + state.block : "", "The applied datablock changes only on an explicit choice or invalidation");
-            compare(source.categoryFilter, state.category === "Peak asymmetry" ? "@peakAsymmetry" : state.category === "Peak profile" ? "peak" : state.category === "Background" ? "background" : "", "The applied category survives rebuilds independently of a combo-box index reset");
+            compare(source.categoryFilter, state.category === "Peak asymmetry" ? "@peakAsymmetry" : state.category === "Instrument profile" ? "instrument_profile" : state.category === "Background" ? "background" : "", "The applied category survives rebuilds independently of a combo-box index reset");
             compare(Number(source.variability), state.variability, "Free and fixed edits never replace the user's variability selection");
             compare(source.nameFilter, state.query, "Rebuilding another filter preserves the independently entered name query");
             return;
         }
-        const upper = scopedRows(state);
-        const variabilityRows = upper.filter(row => state.variability === 0 || (state.variability === 1 ? row.free : !row.free && !row.blocked));
-        closedPicker(block, (state.block || "All datablocks") + " (" + expected.filter(row => !state.block || row.block === state.block).length + ")", aspect === "icons");
-        closedPicker(category, (state.category || "All categories") + " (" + upper.length + ")", aspect === "icons");
-        closedPicker(variability, ["All parameters", "Free parameters", "Fixed parameters", "Not fittable"][state.variability] + " (" + variabilityRows.length + ")", aspect === "icons");
+        const upper = scopedRows(state).filter(row => matchesRebuildName(row, state.query));
+        const datablockCount = expected.filter(row => (!state.block || row.block === state.block) &&
+            matchesRebuildName(row, state.query) && matchesVariability(row, state.variability)).length;
+        const listed = wantedRows(state);
+        closedPicker(block, (state.block || "All datablocks") + " (" + datablockCount + ")", aspect === "icons");
+        closedPicker(category, (state.category || "All categories") + " (" + listed.length + ")", aspect === "icons");
+        closedPicker(variability, ["All parameters", "Free parameters", "Fixed parameters", "Not fittable"][state.variability] + " (" +
+            upper.filter(row => matchesVariability(row, state.variability)).length + ")", aspect === "icons");
     }
     function ncaf() {
-        expected = JSON.parse(Probe.readFile("tests/fixtures/analysis_filters/ncaf.json"));
+        expected = JSON.parse(SettingsProof.text(Qt.resolvedUrl("../../fixtures/analysis_filters"), "ncaf.json"));
         open("tests/fixtures/fit_tables/five");
     }
     function test_ncaf_oracle() {
         ncaf();
-        compare(expected.length, 418, "The saved I 21 3 project has its independently counted parameter population");
-        compare(expected.filter(row => row.block === "wish_2_9").length, 66, "The reported wish bank has its independently counted complete parameter population");
-        compare(expected.filter(row => row.category === "peak" && /^(rise_alpha_|decay_beta_)/.test(row.name)).length, 20, "The five banks each contribute four independent TOF asymmetry parameters");
+        compare(expected.length, 398, "The saved I 21 3 project has its independently counted parameter population");
+        compare(expected.filter(row => row.block === "wish_2_9").length, 62, "The reported wish bank has its independently counted complete parameter population");
+        compare(expected.filter(row => row.category === "instrument_profile" && /^(rise_alpha_|decay_beta_)/.test(row.name)).length, 20, "The five banks each contribute four independent TOF asymmetry parameters");
         sameRows(expected, "The source-file and Wyckoff construction accounts for every real NCAF parameter identity");
         compare(actualRows().filter(row => row.free).map(identity).sort(), expected.filter(row => row.free).map(identity).sort(), "Saved value parentheses independently account for every NCAF free parameter");
     }
@@ -451,7 +482,7 @@ TestCase {
             state.variability = 0;
         } else if (data.action === "free-to-fixed" || data.action === "fixed-to-free") {
             const makeFree = data.action === "fixed-to-free";
-            state.category = makeFree ? "Peak profile" : "Peak asymmetry";
+            state.category = makeFree ? "Instrument profile" : "Peak asymmetry";
             select(category, state.category);
             state.variability = makeFree ? 2 : 1;
             choose(variability, state.variability);
@@ -487,7 +518,11 @@ TestCase {
             tryCompare(dialog, "opened", true, 2000, "The fitting rebuild witness waits for its completed result dialog to open");
             mouseClick(dialog.standardButton(Dialog.Ok));
         } else if (data.action === "load") {
-            open("tests/fixtures/fit_tables/five");
+            checkRebuild(state, "rows");
+            expected = JSON.parse(SettingsProof.text(Qt.resolvedUrl("../../fixtures/analysis_filters"), "expected.json"));
+            open("tests/fixtures/analysis_filters/project");
+            // A newly opened ProjectViewModel owns a fresh filter model.
+            state = {block: "", category: "", variability: 0, query: ""};
         }
         checkRebuild(state, data.aspect);
     }
@@ -556,24 +591,24 @@ TestCase {
             }
         ];
     }
-    function checkMode(scan) {
-        const evolution = all(Ui.page(appWindow), "mainArea.analysis.tab.evolution");
-        compare(evolution.some(item => Ui.exposed(item)), scan, "Evolution must be visible only in sequential and independent modes");
+    function checkMode(scanProject, scanMode) {
+        const evolution = all(Ui.page(appWindow), "mainArea.tab.evolution");
+        compare(evolution.some(item => Ui.exposed(item)), scanProject, "Evolution must be visible for a scan project in any fitting mode");
         const follow = findChild(appWindow, "statusBar.fit.follow");
-        verify(!scan || follow !== null, "A scan exposes its status Follow action");
-        compare(follow !== null && Ui.exposed(follow), scan, "Status Follow is visible only in sequential and independent modes");
+        verify(!scanMode || follow !== null, "A scan exposes its status Follow action");
+        compare(follow !== null && Ui.exposed(follow), scanMode, "Status Follow is visible only in sequential and independent modes");
         verify(all(Ui.page(appWindow), "fitting.start").length === 0, "Analysis no longer duplicates the status Fit action");
     }
     function test_mode_controls(data) {
         open(data.path);
         compare(Session.project.analysis.fittingMode, data.mode, "The mode fixture must load its declared fitting mode");
-        checkMode(data.scan);
+        checkMode(data.scan, data.scan);
         if (data.scan) {
             for (const mode of ["single", "independent", "single", "sequential"]) {
                 Session.project.analysis.fittingMode = mode;
                 compare(Session.project.analysis.fittingMode, mode, "A mode switch must reach the real production setter");
                 verify(waitForPolish(appWindow.contentItem), "Mode-dependent visibility must update within the next layout pass");
-                checkMode(mode !== "single");
+                checkMode(true, mode !== "single");
             }
         }
     }

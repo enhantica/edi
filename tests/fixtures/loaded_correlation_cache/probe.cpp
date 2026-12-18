@@ -10,6 +10,7 @@
 
 #include "correlation_view_model.hpp"
 #include "edi/io.hpp"
+#include "../../../app/src/neutral_formats.hpp"
 
 namespace {
 int reads = 0;
@@ -145,6 +146,7 @@ QJsonObject run(const std::string& channel, const std::string& scenario) {
 
 int main(int argc, char** argv) {
     QCoreApplication application(argc, argv);
+    edi_app::use_neutral_formats();
     if (argc != 3) return 2;
     try {
         std::cout << QJsonDocument(run(argv[1], argv[2])).toJson(QJsonDocument::Compact).constData() << '\n';

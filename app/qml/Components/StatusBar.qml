@@ -381,7 +381,9 @@ EaElements.StatusBar {
             // The last fit's results table, also for a project opened with one.
             clickable: bar.fit !== null && bar.fit.results.count > 0
             framed: clickable
-            ToolTip.text: outdated ? qsTr("These results are from before your parameter changes: click to see them") : clickable ? qsTr("%1: click to see the results").arg(FitOutcomes.meaning(outcome)) : FitOutcomes.meaning(outcome)
+            // A hand-back names its stage here; the word above stays short.
+            readonly property string meaning: outcome === "handedBack" && bar.fit.status !== "" ? qsTr("%1; the stages before it are kept").arg(bar.fit.status) : FitOutcomes.meaning(outcome)
+            ToolTip.text: outdated ? qsTr("These results are from before your parameter changes: click to see them") : clickable ? qsTr("%1: click to see the results").arg(meaning) : meaning
             onClicked: fitResultsDialog.open()
         }
         Row {
@@ -568,6 +570,7 @@ EaElements.StatusBar {
                 fit: bar.fit
                 loading: fitArea.loading
                 onStopLoad: bar.project.cancelDataLoad()
+                onAutoFitAsked: autoFitDialog.open()
             }
         }
     }
@@ -591,6 +594,45 @@ EaElements.StatusBar {
 
     WarningsDialog {
         id: warningsDialog
+    }
+    // Fit with nothing free (the owner, 2026-12-14): nothing is freed silently. Auto fit runs the standard fit sequence,
+    // which frees its own stages, with the usual fit progress; it is offered only where the sequence can fit the
+    // project's fitting mode. Cancel leaves the project as it is.
+    AppDialog {
+        id: autoFitDialog
+        objectName: "statusBar.fit.autoDialog"
+        parent: Overlay.overlay
+        modal: true
+        title: qsTr("Nothing is selected")
+        contentWidth: Math.min(AppSizes.messagesDialogContentWidth, AppSizes.unit * 28)
+        contentHeight: autoFitText.implicitHeight
+        EaElements.Label {
+            id: autoFitText
+            objectName: "statusBar.fit.autoDialog.text"
+            width: autoFitDialog.contentWidth
+            wrapMode: Text.WordWrap
+            text: bar.fit !== null && bar.fit.autoFitOffered ? qsTr("Select the parameters to fit, or run the fit in auto mode.") : qsTr("Select the parameters to fit.")
+        }
+        footer: EaElements.DialogButtonBox {
+            EaElements.Button {
+                objectName: "statusBar.fit.autoDialog.cancel"
+                fontIcon: "ed:close"
+                text: qsTr("Cancel")
+                DialogButtonBox.buttonRole: DialogButtonBox.RejectRole
+            }
+            EaElements.Button {
+                objectName: "statusBar.fit.autoDialog.auto"
+                visible: bar.fit !== null && bar.fit.autoFitOffered
+                fontIcon: "ed:estimate-automatically"
+                text: qsTr("Auto fit")
+                DialogButtonBox.buttonRole: DialogButtonBox.AcceptRole
+                onClicked: {
+                    autoFitDialog.close();
+                    if (bar.fit !== null)
+                        bar.fit.startAuto();
+                }
+            }
+        }
     }
     FitResultsDialog {
         id: fitResultsDialog

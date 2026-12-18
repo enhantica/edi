@@ -31,13 +31,14 @@ Image sealTree(const QString& folder) {
     return out;
 }
 struct SealProbe {
-    QString source, live, relative, phase, mutation, victim, outside;
+    QString source, live, relative, phase, mutation, victim, outside, replacement, earlierFrame;
     Image expected, baseline, changedSource;
     QMap<QString, QByteArray> directEntries;
     bool scanPayload = false, ownerNeighbors = false, recordPayload = false, committed = false;
     QJsonArray recordPublications;
     QString recordBefore;
     bool armed = false, changed = false, injecting = false, crossed = false;
+    bool victimCopyStarted = false;
     int copies = 0, cores = 0, publications = 0;
     QJsonArray wrong;
     QStringList boundaries;
@@ -53,7 +54,7 @@ Image sealNeighborPayload(Image full, bool entityFolder) {
     }
     return full;
 }
-SealProbe* sealProbe = nullptr;
+thread_local SealProbe* sealProbe = nullptr;
 QString sealRecordText(const QString& path) {
     QFile file(path);
     return file.open(QIODevice::ReadOnly) ? QString::fromUtf8(file.readAll()) : QString();
@@ -80,18 +81,42 @@ void sealMutate(const QString& at) {
              "The independent filesystem accident reaches its authored file");
         need(file.write(bytes) == bytes.size(), "The authored accident writes every byte");
     };
-    if (p->mutation == "same-size") {
+    if (p->mutation == "replace-series") {
+        const auto physical = std::filesystem::path(path.toStdString());
+        const auto modified = std::filesystem::last_write_time(physical);
+        const auto length = std::filesystem::file_size(physical);
+        need(sealTree(path) != sealTree(p->replacement),
+             "The replacement contains different measured values");
+        const auto replacement = std::filesystem::path(p->replacement.toStdString());
+        std::filesystem::last_write_time(replacement, modified);
+        std::filesystem::rename(replacement, physical);
+        need(std::filesystem::last_write_time(physical) == modified &&
+                 std::filesystem::file_size(physical) == length,
+             "The replacement retains the exact original file size and modification time");
+    } else if (p->mutation == "same-size" || p->mutation == "same-size-intensity") {
         const auto before = std::filesystem::last_write_time(path.toStdString());
+        const auto length = std::filesystem::file_size(path.toStdString());
         QFile file(path);
         need(file.open(QIODevice::ReadOnly),
              "The equal-size stimulus reads its actual authored bytes");
         auto bytes = file.readAll();
         file.close();
-        need(bytes.contains("independent content A"),
-             "The content stimulus reaches its authored marker");
-        bytes.replace("independent content A", "independent content B");
+        if (p->mutation == "same-size-intensity") {
+            const QByteArray original = "   0.0953          4024.358      31.828";
+            const QByteArray replacement = "   0.0953          5024.358      31.828";
+            need(bytes.count(original) == 1,
+                 "The retained final scan frame contains the independent measured row");
+            bytes.replace(original, replacement);
+        } else {
+            need(bytes.contains("independent content A"),
+                 "The content stimulus reaches its authored marker");
+            bytes.replace("independent content A", "independent content B");
+        }
         write(path, bytes);
         std::filesystem::last_write_time(path.toStdString(), before);
+        need(std::filesystem::last_write_time(path.toStdString()) == before &&
+                 std::filesystem::file_size(path.toStdString()) == length,
+             "The edited frame retains the exact original file size and modification time");
     } else if (p->mutation == "remove")
         need(QFile::remove(path), "The planned file is actually removed");
     else if (p->mutation == "add" || p->mutation == "hidden")
@@ -171,7 +196,20 @@ void sealCheck(const QString& folder, const QString& boundary) {
     if (actual != p->expected)
         p->wrong.append(QJsonObject{{"boundary", boundary}, {"folder", folder}});
 }
+void makeLateSaveDirectory() {
+    const auto path = QFile::encodeName(lateSaveDestination);
+    constexpr mode_t permissions = 0750;
+    need(::mkdir(path.constData(), permissions) == 0 &&
+             ::chmod(path.constData(), permissions) == 0,
+         "A separate writer creates a real empty folder with its own permissions");
+    lateSaveDirectoryFd = ::open(path.constData(), O_RDONLY | O_DIRECTORY);
+    need(lateSaveDirectoryFd >= 0, "Keep the original folder identity open during publication");
+    lateSaveArrived = true;
+}
+
 void sealBeforeCore() {
+    if (!lateSaveDestination.isEmpty() && !lateSaveArrived && lateSaveArrival == "staging")
+        makeLateSaveDirectory();
     if (!sealProbe || !sealProbe->armed) return;
     ++sealProbe->cores;
     if (sealProbe->phase == "pre-core") sealMutate("last app precheck to actual core writer");
@@ -179,6 +217,9 @@ void sealBeforeCore() {
 void sealAfterCore(const QString& folder) {
     sealCommitted(folder);
     if (!sealProbe || !sealProbe->armed) return;
+    if (sealProbe->phase == "carried-stage" &&
+        QFileInfo(folder).absoluteFilePath() != QFileInfo(sealProbe->live).absoluteFilePath())
+        sealMutate("after writing the temporary output");
     // The candidate is retained even when an outer check later refuses it.
     if (QFileInfo(folder).absoluteFilePath() == QFileInfo(sealProbe->live).absoluteFilePath())
         sealCheck(folder, "core returned into user destination");
@@ -201,6 +242,13 @@ void sealBeforeCopy(const QString& from, const QString& target) {
     ++p->copies;
     if (p->phase == "copy" && (relative == p->victim || ancestor))
         sealMutate(ancestor ? "actual recursive tree copy" : "actual planned payload transfer");
+    if (p->phase == "earlier-frame") {
+        if (relative == p->victim) p->victimCopyStarted = true;
+        if (relative == p->earlierFrame) {
+            need(!p->victimCopyStarted, "The rewritten frame has not reached its copy yet");
+            sealMutate("copy of an earlier frame");
+        }
+    }
 }
 void sealAfterCopy(const QString& target) {
     auto* p = sealProbe;
@@ -231,6 +279,19 @@ void sealAfterCopy(const QString& target) {
 }
 Image sealArchivePayload(const QByteArray&, const QString&);
 void sealBeforeRename(const QString& from, const QString& to) {
+    if (!lateSaveDestination.isEmpty() && to == lateSaveDestination && !lateSaveArrived) {
+        if (lateSaveArrival == "rename")
+            makeLateSaveDirectory();
+        else if (lateSaveArrival.isEmpty()) {
+            QFile outsider(to);
+            need(outsider.open(QIODevice::WriteOnly | QIODevice::NewOnly),
+                 "The independent writer reaches the free name between admission and native publication");
+            need(outsider.write(lateSaveBytes) == lateSaveBytes.size(),
+                 "The independent writer puts its full sentinel at the destination");
+            outsider.close();
+            lateSaveArrived = true;
+        }
+    }
     auto* p = sealProbe;
     if (!p || !p->armed || p->injecting) return;
     const auto relative = QDir(p->live).relativeFilePath(to);
@@ -363,12 +424,52 @@ bool locateSealedFolder(Project* project, const QUrl& url, const QString& missin
     else
         return project->locateDataFolder(url);
 }
+QJsonObject sealedSeriesCopy(const QString& source) {
+    browser = false;
+    Session session(nullptr);
+    need(session.openProject(QUrl::fromLocalFile(source)),
+         "The public Session opens the independent working project");
+    settle(session);
+
+    const auto parent = QFileInfo(source).absolutePath();
+    const auto linked = QDir(parent).filePath("linked-series.h5");
+    auto* project = session.project();
+    project->setAskDataLoadOptions(false);
+    const bool load =
+        project->loadDatasets(project->currentExperiment(), {QUrl::fromLocalFile(linked)}, true, false);
+    need(edi_app::wait_for_load(*project, load, 6500),
+         "The recorded link loads as a seven-pattern HDF5 series");
+    settle(session);
+    need(project->datasets()->rowCount() == 7, "The original measurement exposes all seven patterns");
+
+    SealProbe probe;
+    probe.source = parent;
+    probe.victim = QFileInfo(linked).fileName();
+    probe.replacement = QDir(parent).filePath("replacement.h5");
+    probe.live = QDir(parent).filePath("destination");
+    probe.phase = "copy";
+    probe.mutation = "replace-series";
+    session.setNextSaveData("copy");
+    sealProbe = &probe;
+    struct ResetSeal {
+        ~ResetSeal() { sealProbe = nullptr; }
+    } resetSeal;
+    probe.armed = true;
+    const bool saved = session.saveProjectAs(QUrl::fromLocalFile(probe.live), false, true);
+    return {{"saved", saved},
+            {"boundaries", QJsonArray::fromStringList(probe.boundaries)},
+            {"destinationExists", QFileInfo::exists(probe.live)},
+            {"error", session.lastError()}};
+}
+
 QJsonObject sealedPublication(const QString& source, const QStringList& spec) {
     need(
         spec.size() == 5 || spec.size() == 6,
         "A sealed publication declares route, late boundary, mutation, spelling and payload role");
     const auto route = spec[1], phase = spec[2], mutation = spec[3], spelling = spec[4];
-    SavePolicyInput input(source, "linked");
+    const bool carried = phase == "carried-stage";
+    SavePolicyInput input(source, carried ? "carried" : "linked");
+    const auto originalExternalData = sealTree(input.data);
     auto& session = input.session;
     if (route.startsWith("web-"))
         openBrowserInput(session, input.input,
@@ -391,7 +492,8 @@ QJsonObject sealedPublication(const QString& source, const QStringList& spec) {
     probe.outside = input.temp.filePath("outside-payload");
     probe.source = QDir(session.project()->path()).filePath(probe.relative);
     if (scanPayload) {
-        probe.source = input.data;
+        probe.source = carried ? QDir(session.project()->path()).filePath("experiments/d20_scan")
+                               : input.data;
         if (spelling != "plain") {
             const auto renamed = input.data + (spelling == "pipe"      ? "|part"
                                                : spelling == "newline" ? "\npart"
@@ -407,6 +509,10 @@ QJsonObject sealedPublication(const QString& source, const QStringList& spec) {
         const auto names = QDir(probe.source).entryList({"*.dat"}, QDir::Files, QDir::Name);
         need(!names.isEmpty(), "The linked scan's independent source has actual planned frames");
         probe.victim = names.back();
+        if (phase == "earlier-frame") {
+            need(names.size() >= 2, "Copy data has an earlier frame and a distinct later frame");
+            probe.earlierFrame = names.front();
+        }
         for (const auto& name : names) {
             QFile file(QDir(probe.source).filePath(name));
             need(file.open(QIODevice::Append),
@@ -473,24 +579,15 @@ QJsonObject sealedPublication(const QString& source, const QStringList& spec) {
         settle(session);
         if (!scanPayload) probe.source = QDir(session.project()->path()).filePath(probe.relative);
     }
-    if (route.startsWith("existing-") || route == "save-as") {
-        if (route.contains("zip"))
-            edi::write_project_archive(input.input.toStdString(), target.toStdString());
-        else {
-            copy(input.input, target);
-            QFile old(target + "/previous-destination.bin");
-            need(old.open(QIODevice::WriteOnly),
-                 "The existing destination has independent prior user bytes");
-            old.write("previous user state Z\n");
-        }
-    }
+    const auto choice = policyDestination(route, target, input.input, true);
+    target = choice.path;
     probe.live = route == "save" ? session.project()->path() : target;
     probe.baseline = sealTree(probe.live);
     const bool privateWorkingSource =
         !scanPayload && QFileInfo(session.project()->path()).absoluteFilePath() !=
                             QFileInfo(input.input).absoluteFilePath();
     const auto originalUserSource = sealTree(input.input);
-    session.project()->setIncludeDataOnSave("ask");
+    session.project()->setIncludeDataOnSave(carried ? "linked" : "ask");
     PolicyQuestions questions(session);
     QSignalSpy webFailures(&session, &Session::webSaveFailed);
     boundaryDownload = route == "web-download";
@@ -498,17 +595,21 @@ QJsonObject sealedPublication(const QString& source, const QStringList& spec) {
         ~ResetDownload() { boundaryDownload = false; }
     } resetDownload;
     jobs.clear();
-    boundarySaveRequest(session, route, target);
-    turn();
-    for (std::size_t index = 0; questions.count() == 0 && index < jobs.size(); ++index)
-        if (jobs[index].answer && jobs[index].action == "pickSave") finish(index, true);
-    need(questions.count() == 1, "The actual operation plans A before the late input accident");
-    sealProbe = &probe;
+    if (carried) sealProbe = &probe;
     struct ResetSeal {
         ~ResetSeal() { sealProbe = nullptr; }
     } resetSeal;
-    probe.armed = true;
-    questions.answer(questions.request(), "copy");
+    probe.armed = carried;
+    boundarySaveRequest(session, route, target);
+    turn();
+    if (!carried) {
+        for (std::size_t index = 0; questions.count() == 0 && index < jobs.size(); ++index)
+            if (jobs[index].answer && jobs[index].action == "pickSave") finish(index, true);
+        need(questions.count() == 1, "The actual operation plans A before the late input accident");
+        sealProbe = &probe;
+        probe.armed = true;
+        questions.answer(questions.request(), "copy");
+    }
     finishPolicyIo();
     turn();
     // If a new question is owed, it stays unanswered. No decision for A may
@@ -521,13 +622,14 @@ QJsonObject sealedPublication(const QString& source, const QStringList& spec) {
                             probe.ownerNeighbors) == probe.expected;
     auto wrong = probe.wrong;
     sealProbe = nullptr;
+    choice.verifyOccupied();
     return {{"recordBefore", probe.recordBefore},
             {"recordAfter", sealRecordText(QDir(probe.source).filePath("project.edi"))},
             {"recordSourceExists", QFileInfo::exists(QDir(probe.source).filePath("project.edi"))},
             {"recordPrivateSource", privateWorkingSource},
             {"recordPublications", probe.recordPublications},
             {"originalUserSourceConserved", sealTree(input.input) == originalUserSource},
-            {"externalDataConserved", dataHashes(input.data) == input.hashes},
+            {"externalDataConserved", sealTree(input.data) == originalExternalData},
             {"role", spec.size() == 6 ? spec[5] : "plain"},
             {"injected", probe.changed},
             {"boundaries", QJsonArray::fromStringList(probe.boundaries)},
@@ -547,6 +649,8 @@ QJsonObject sealedPublication(const QString& source, const QStringList& spec) {
                  : !probe.changed ||
                        sealNeighborPayload(sealTree(probe.source), probe.ownerNeighbors) ==
                            sealNeighborPayload(probe.changedSource, probe.ownerNeighbors)},
+            {"frame", probe.victim},
+            {"browserError", webFailures.isEmpty() ? QString() : webFailures.last().at(0).toString()},
             {"error", session.lastError()}};
 }
 }  // namespace
@@ -587,6 +691,17 @@ extern "C" bool publication_copy_file(const std::filesystem::path& source,
     sealBeforeCopy(QString::fromStdString(source.string()),
                    QString::fromStdString(target.string()));
     const bool result = std::filesystem::copy_file(source, target, options, error);
+    if (result) sealAfterCopy(QString::fromStdString(target.string()));
+    return result;
+}
+// The throwing copy_file, which the app and the core also call.
+extern "C" bool publication_copy_file_throwing(const std::filesystem::path& source,
+                                               const std::filesystem::path& target,
+                                               std::filesystem::copy_options options) {
+    ownerCoreAttempt();
+    sealBeforeCopy(QString::fromStdString(source.string()),
+                   QString::fromStdString(target.string()));
+    const bool result = std::filesystem::copy_file(source, target, options);
     if (result) sealAfterCopy(QString::fromStdString(target.string()));
     return result;
 }
@@ -642,3 +757,52 @@ extern "C" void publication_hard_link(const std::filesystem::path& source,
     std::filesystem::create_hard_link(source, target, error);
     if (!error) sealAfterCopy(QString::fromStdString(target.string()));
 }
+
+namespace {
+QJsonObject lateSaveName(const QString& source, const QStringList& spec) {
+    need(spec.size() == 3 || spec.size() == 4,
+         "The late collision declares its format, copy choice and optional folder arrival");
+    lateSaveArrival = spec.value(3);
+    need(lateSaveArrival.isEmpty() || lateSaveArrival == "staging" || lateSaveArrival == "rename",
+         "A late folder arrives during staging or at final rename");
+    const bool archive = spec[1] != "folder";
+    const bool copy = spec[2] == "copy";
+    QTemporaryDir temp;
+    Session session(nullptr);
+    need(session.openProject(QUrl::fromLocalFile(source)),
+         "Save project as opens its independently authored source");
+    settle(session);
+    session.project()->setTitle("Only the saving project has this title");
+    lateSaveDestination = temp.filePath(archive ? "race." + spec[1] : QStringLiteral("race"));
+    lateSaveBytes = QByteArray("An independent writer won this name.\n");
+    lateSaveArrived = false;
+    const bool saved = session.saveProjectAs(QUrl::fromLocalFile(lateSaveDestination), archive, copy);
+    const auto error = session.lastError();
+    const auto reached = lateSaveArrived;
+    const auto current = session.project()->path();
+    QFile destination(lateSaveDestination);
+    bool sameFolder = false, samePermissions = false, empty = false;
+    QByteArray bytes;
+    if (lateSaveDirectoryFd >= 0) {
+        struct stat original {}, after {};
+        if (::fstat(lateSaveDirectoryFd, &original) == 0 &&
+            ::lstat(QFile::encodeName(lateSaveDestination).constData(), &after) == 0) {
+            sameFolder = S_ISDIR(after.st_mode) && original.st_dev == after.st_dev &&
+                         original.st_ino == after.st_ino;
+            samePermissions = (after.st_mode & 0777) == 0750;
+            empty = sameFolder && QDir(lateSaveDestination)
+                                      .isEmpty(QDir::AllEntries | QDir::Hidden | QDir::System |
+                                               QDir::NoDotAndDotDot);
+        }
+        ::close(lateSaveDirectoryFd);
+        lateSaveDirectoryFd = -1;
+    } else if (lateSaveArrival.isEmpty() && destination.open(QIODevice::ReadOnly)) {
+        bytes = destination.readAll();
+    }
+    lateSaveDestination.clear();
+    lateSaveArrival.clear();
+    return {{"reached", reached}, {"saved", saved}, {"error", error},
+            {"bytes", QString::fromUtf8(bytes)}, {"keptSource", current == source},
+            {"sameFolder", sameFolder}, {"samePermissions", samePermissions}, {"empty", empty}};
+}
+}  // namespace
