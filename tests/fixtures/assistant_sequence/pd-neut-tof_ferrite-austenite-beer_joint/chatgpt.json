@@ -5,7 +5,7 @@
  "model": "gpt-6.2-sol",
  "effort": "medium",
  "show_actions": false,
- "edi_revision": "9c80a9ea9e426475f36e6287df4f4fa9efd54ec4",
+ "edi_revision": "86d28ad117045afedf4de6d71c4461e944bbd668",
  "crysta_revision": "9a7dca458405601cb9a92d4e3da6b8527e2cfc61",
  "sdk_source_kind": "manifest",
  "runtime_pin": "codex 0.172.0",
@@ -13,15 +13,15 @@
   "sha256": "655bd2929df7731b065db1b9c2e6ecbf9acff22fac882f4239fab303757ac8c7",
   "version": "codex-app-server 0.172.0"
  },
- "instruction_digest": "4f78132313fb6a83a086bc1ab94456045a8c3e2a56dc76e7f716da33e5592a63",
- "instructions_sha256": "ad1270c9a86721663a35587018d462586e9317008c5b04734bf276efea2c0e2f",
+ "instruction_digest": "8663eeb3e1f1457cd5f40debebf0481d961d4884ddb5bdb743754f8cde6b9555",
+ "instructions_sha256": "2bae3ed8d84c540cb40d83274c4c9d50707ee66defddace6a9ade12db8fa239e",
  "fixture_digest": "da7d661e1dd0a7b83a83069fe5556f289f8720bb4e01ec4477f940af3d58e04e",
  "submitted_prompt": "Fit this project.",
  "assistant_terminal": {
   "status": "completed",
   "native_settlement": "settled",
   "message_status": "completed",
-  "text": "Edi completed the joint fit of `expt_n2` and `expt_s2`. **Project saved.**\n\nThe fit reached a plateau at **reduced \u03c7\u00b2 = 13.85** and **Rwp = 7.15%** (7.08% for `expt_n2`, 7.22% for `expt_s2`). The largest remaining mismatch in both patterns was a ferrite peak near 79,200 \u00b5s, where the calculated intensity was about 9% below the measured intensity.\n\n| Saved fitted value | `expt_n2` | `expt_s2` |\n|---|---:|---:|\n| Ferrite scale | 403.5 \u00b1 1.2 | 401.3 \u00b1 1.2 |\n| Austenite scale | 95.84 \u00b1 0.24 | 96.14 \u00b1 0.24 |\n| Time-of-flight offset (\u00b5s) | \u22122.09 \u00b1 0.13 | \u221210.29 \u00b1 0.13 |\n\nThe two phases retained their shared iron displacement parameter, **Biso = 1.7153 \u00b1 0.0089 \u00c5\u00b2**. The fit varied 75 parameters: the phase scales, offsets, 60 background intensities, three Gaussian width terms and the constant Lorentzian term in each pattern, and the shared Biso. The width terms tried were retained; the higher-order Lorentzian terms were fixed in the project and were not tried."
+  "text": "The joint fit of `expt_n2` and `expt_s2` **completed** and reached a plateau. The fit report gives a **reduced chi-square of 13.85** and a **joint Rwp of 7.15%**. The project was saved.\n\n| Dataset | Rwp | Ferrite scale \u00b1 s.u. | Austenite scale \u00b1 s.u. | TOF offset \u00b1 s.u. |\n|---|---:|---:|---:|---:|\n| `expt_n2` | 7.08% | 403.46 \u00b1 1.15 | 95.84 \u00b1 0.24 | \u22122.090 \u00b1 0.123 \u00b5s |\n| `expt_s2` | 7.22% | 401.34 \u00b1 1.15 | 96.14 \u00b1 0.24 | \u221210.287 \u00b1 0.123 \u00b5s |\n\nFerrite\u2019s fitted Fe \\(B_{\\mathrm{iso}}\\) was **1.7153 \u00b1 0.0088 \u00c5\u00b2**. The existing relation `biso_austenite = biso_ferrite` ties austenite to the same value.\n\nEach dataset kept both phase scales, its TOF offset, 30 background intensities, and the profile terms \\(\\sigma_0,\\sigma_1,\\sigma_2,\\gamma_0\\) free. The higher Lorentzian terms \\(\\gamma_1\\) and \\(\\gamma_2\\) were fixed in the project and were not tried. The closing trial varied all 75 parameters listed above, including the shared displacement parameter, but did not improve the fit enough to replace the staged result.\n\nThe reduced chi-square remains well above 1: the fit completed, but the differences between the model and the data are larger than the measurement uncertainties alone would suggest."
  },
  "sequence_version": 1,
  "tool_calls": [
@@ -755,7 +755,7 @@
        "stale": false
       }
      ],
-     "creation_timestamp_utc": "20261215-215330",
+     "creation_timestamp_utc": "20261218-085430",
      "fit_result_current": false,
      "fit_undo_available": false,
      "fitting": false,
@@ -2576,7 +2576,7 @@
     ],
     "project": {
      "fitting_mode": "joint",
-     "id": "092780aa-3108-4fa3-bdc2-ab6557fb83db",
+     "id": "d354495d-30b9-49d4-84d3-f130f499e7de",
      "revision": "0"
     },
     "relations": {
@@ -2615,7 +2615,7 @@
      },
      {
       "id": "project-assistance",
-      "sha256": "84eecb68e60e86f0755f1e156a6617b858802f7dd8ed8a9480546e035c33e561"
+      "sha256": "1015e3ae054b11d12b269273e2359b0889ea870fa00688247d52c1c5e0d16ab7"
      },
      {
       "id": "refinement-strategy",
@@ -2698,6 +2698,11 @@
       "accepted": [],
       "chi_square": 13.853155883445933,
       "chi_square_sequence": 13.853155883452473,
+      "pair": {
+       "first": "experiments[expt_n2].instrument_profile.broad_gauss_sigma_1",
+       "r": -0.9791749071324963,
+       "second": "experiments[expt_n2].instrument_profile.broad_gauss_sigma_2"
+      },
       "reason": "not_lower",
       "status": "rejected",
       "stopping_rule": "chi_square_change",
@@ -2848,7 +2853,7 @@
        "value": 4.99457564181603
       },
       {
-       "label": "expt_n2.intensity",
+       "label": "expt_n2.background[0]",
        "name": "expt_n2.background.1.intensity",
        "path": "experiments[expt_n2].background[1].intensity",
        "scope": "expt_n2",
@@ -2859,7 +2864,7 @@
        "value": -0.018497176452951392
       },
       {
-       "label": "expt_n2.intensity",
+       "label": "expt_n2.background[1]",
        "name": "expt_n2.background.2.intensity",
        "path": "experiments[expt_n2].background[2].intensity",
        "scope": "expt_n2",
@@ -2870,7 +2875,7 @@
        "value": 0.1868132382974247
       },
       {
-       "label": "expt_n2.intensity",
+       "label": "expt_n2.background[2]",
        "name": "expt_n2.background.3.intensity",
        "path": "experiments[expt_n2].background[3].intensity",
        "scope": "expt_n2",
@@ -2881,7 +2886,7 @@
        "value": 0.2061811333494468
       },
       {
-       "label": "expt_n2.intensity",
+       "label": "expt_n2.background[3]",
        "name": "expt_n2.background.4.intensity",
        "path": "experiments[expt_n2].background[4].intensity",
        "scope": "expt_n2",
@@ -2892,7 +2897,7 @@
        "value": 0.20361649112828767
       },
       {
-       "label": "expt_n2.intensity",
+       "label": "expt_n2.background[4]",
        "name": "expt_n2.background.5.intensity",
        "path": "experiments[expt_n2].background[5].intensity",
        "scope": "expt_n2",
@@ -2903,7 +2908,7 @@
        "value": 0.2147890094051128
       },
       {
-       "label": "expt_n2.intensity",
+       "label": "expt_n2.background[5]",
        "name": "expt_n2.background.6.intensity",
        "path": "experiments[expt_n2].background[6].intensity",
        "scope": "expt_n2",
@@ -2914,7 +2919,7 @@
        "value": 0.25471503338024354
       },
       {
-       "label": "expt_n2.intensity",
+       "label": "expt_n2.background[6]",
        "name": "expt_n2.background.7.intensity",
        "path": "experiments[expt_n2].background[7].intensity",
        "scope": "expt_n2",
@@ -2925,7 +2930,7 @@
        "value": 0.1810505593094133
       },
       {
-       "label": "expt_n2.intensity",
+       "label": "expt_n2.background[7]",
        "name": "expt_n2.background.8.intensity",
        "path": "experiments[expt_n2].background[8].intensity",
        "scope": "expt_n2",
@@ -2936,7 +2941,7 @@
        "value": 0.2249848264679325
       },
       {
-       "label": "expt_n2.intensity",
+       "label": "expt_n2.background[8]",
        "name": "expt_n2.background.9.intensity",
        "path": "experiments[expt_n2].background[9].intensity",
        "scope": "expt_n2",
@@ -2947,7 +2952,7 @@
        "value": 0.20491567955123194
       },
       {
-       "label": "expt_n2.intensity",
+       "label": "expt_n2.background[9]",
        "name": "expt_n2.background.10.intensity",
        "path": "experiments[expt_n2].background[10].intensity",
        "scope": "expt_n2",
@@ -2958,7 +2963,7 @@
        "value": 0.19946755908943647
       },
       {
-       "label": "expt_n2.intensity",
+       "label": "expt_n2.background[10]",
        "name": "expt_n2.background.11.intensity",
        "path": "experiments[expt_n2].background[11].intensity",
        "scope": "expt_n2",
@@ -2969,7 +2974,7 @@
        "value": 0.24661842689886532
       },
       {
-       "label": "expt_n2.intensity",
+       "label": "expt_n2.background[11]",
        "name": "expt_n2.background.12.intensity",
        "path": "experiments[expt_n2].background[12].intensity",
        "scope": "expt_n2",
@@ -2980,7 +2985,7 @@
        "value": 0.24030291161535103
       },
       {
-       "label": "expt_n2.intensity",
+       "label": "expt_n2.background[12]",
        "name": "expt_n2.background.13.intensity",
        "path": "experiments[expt_n2].background[13].intensity",
        "scope": "expt_n2",
@@ -2991,7 +2996,7 @@
        "value": 0.2828271023437814
       },
       {
-       "label": "expt_n2.intensity",
+       "label": "expt_n2.background[13]",
        "name": "expt_n2.background.14.intensity",
        "path": "experiments[expt_n2].background[14].intensity",
        "scope": "expt_n2",
@@ -3002,7 +3007,7 @@
        "value": 0.3044347024942075
       },
       {
-       "label": "expt_n2.intensity",
+       "label": "expt_n2.background[14]",
        "name": "expt_n2.background.15.intensity",
        "path": "experiments[expt_n2].background[15].intensity",
        "scope": "expt_n2",
@@ -3013,7 +3018,7 @@
        "value": 0.3378064185951926
       },
       {
-       "label": "expt_n2.intensity",
+       "label": "expt_n2.background[15]",
        "name": "expt_n2.background.16.intensity",
        "path": "experiments[expt_n2].background[16].intensity",
        "scope": "expt_n2",
@@ -3024,7 +3029,7 @@
        "value": 0.27794010254558427
       },
       {
-       "label": "expt_n2.intensity",
+       "label": "expt_n2.background[16]",
        "name": "expt_n2.background.17.intensity",
        "path": "experiments[expt_n2].background[17].intensity",
        "scope": "expt_n2",
@@ -3035,7 +3040,7 @@
        "value": 0.2550378599591724
       },
       {
-       "label": "expt_n2.intensity",
+       "label": "expt_n2.background[17]",
        "name": "expt_n2.background.18.intensity",
        "path": "experiments[expt_n2].background[18].intensity",
        "scope": "expt_n2",
@@ -3046,7 +3051,7 @@
        "value": 0.23725225416654844
       },
       {
-       "label": "expt_n2.intensity",
+       "label": "expt_n2.background[18]",
        "name": "expt_n2.background.19.intensity",
        "path": "experiments[expt_n2].background[19].intensity",
        "scope": "expt_n2",
@@ -3057,7 +3062,7 @@
        "value": 0.22393882617366953
       },
       {
-       "label": "expt_n2.intensity",
+       "label": "expt_n2.background[19]",
        "name": "expt_n2.background.20.intensity",
        "path": "experiments[expt_n2].background[20].intensity",
        "scope": "expt_n2",
@@ -3068,7 +3073,7 @@
        "value": 0.17620833221267262
       },
       {
-       "label": "expt_n2.intensity",
+       "label": "expt_n2.background[20]",
        "name": "expt_n2.background.21.intensity",
        "path": "experiments[expt_n2].background[21].intensity",
        "scope": "expt_n2",
@@ -3079,7 +3084,7 @@
        "value": 0.23481373406106662
       },
       {
-       "label": "expt_n2.intensity",
+       "label": "expt_n2.background[21]",
        "name": "expt_n2.background.22.intensity",
        "path": "experiments[expt_n2].background[22].intensity",
        "scope": "expt_n2",
@@ -3090,7 +3095,7 @@
        "value": 0.42698696801874036
       },
       {
-       "label": "expt_n2.intensity",
+       "label": "expt_n2.background[22]",
        "name": "expt_n2.background.23.intensity",
        "path": "experiments[expt_n2].background[23].intensity",
        "scope": "expt_n2",
@@ -3101,7 +3106,7 @@
        "value": 0.4464327913570777
       },
       {
-       "label": "expt_n2.intensity",
+       "label": "expt_n2.background[23]",
        "name": "expt_n2.background.24.intensity",
        "path": "experiments[expt_n2].background[24].intensity",
        "scope": "expt_n2",
@@ -3112,7 +3117,7 @@
        "value": 0.3471096241670884
       },
       {
-       "label": "expt_n2.intensity",
+       "label": "expt_n2.background[24]",
        "name": "expt_n2.background.25.intensity",
        "path": "experiments[expt_n2].background[25].intensity",
        "scope": "expt_n2",
@@ -3123,7 +3128,7 @@
        "value": 0.5320767563489391
       },
       {
-       "label": "expt_n2.intensity",
+       "label": "expt_n2.background[25]",
        "name": "expt_n2.background.26.intensity",
        "path": "experiments[expt_n2].background[26].intensity",
        "scope": "expt_n2",
@@ -3134,7 +3139,7 @@
        "value": 0.9445966130234461
       },
       {
-       "label": "expt_n2.intensity",
+       "label": "expt_n2.background[26]",
        "name": "expt_n2.background.27.intensity",
        "path": "experiments[expt_n2].background[27].intensity",
        "scope": "expt_n2",
@@ -3145,7 +3150,7 @@
        "value": 1.1594461960101468
       },
       {
-       "label": "expt_n2.intensity",
+       "label": "expt_n2.background[27]",
        "name": "expt_n2.background.28.intensity",
        "path": "experiments[expt_n2].background[28].intensity",
        "scope": "expt_n2",
@@ -3156,7 +3161,7 @@
        "value": 1.0633108557916016
       },
       {
-       "label": "expt_n2.intensity",
+       "label": "expt_n2.background[28]",
        "name": "expt_n2.background.29.intensity",
        "path": "experiments[expt_n2].background[29].intensity",
        "scope": "expt_n2",
@@ -3167,7 +3172,7 @@
        "value": 0.9646040234948778
       },
       {
-       "label": "expt_n2.intensity",
+       "label": "expt_n2.background[29]",
        "name": "expt_n2.background.30.intensity",
        "path": "experiments[expt_n2].background[30].intensity",
        "scope": "expt_n2",
@@ -3178,7 +3183,7 @@
        "value": 0.686459789454454
       },
       {
-       "label": "expt_n2.scale",
+       "label": "expt_n2.ferrite.scale",
        "name": "expt_n2.linked_structure.ferrite.scale",
        "path": "experiments[expt_n2].linked_structures[ferrite].scale",
        "scope": "expt_n2",
@@ -3189,7 +3194,7 @@
        "value": 403.45667690594195
       },
       {
-       "label": "expt_n2.scale",
+       "label": "expt_n2.austenite.scale",
        "name": "expt_n2.linked_structure.austenite.scale",
        "path": "experiments[expt_n2].linked_structures[austenite].scale",
        "scope": "expt_n2",
@@ -3255,7 +3260,7 @@
        "value": 4.994920066152165
       },
       {
-       "label": "expt_s2.intensity",
+       "label": "expt_s2.background[0]",
        "name": "expt_s2.background.1.intensity",
        "path": "experiments[expt_s2].background[1].intensity",
        "scope": "expt_s2",
@@ -3266,7 +3271,7 @@
        "value": 0.01711988443976804
       },
       {
-       "label": "expt_s2.intensity",
+       "label": "expt_s2.background[1]",
        "name": "expt_s2.background.2.intensity",
        "path": "experiments[expt_s2].background[2].intensity",
        "scope": "expt_s2",
@@ -3277,7 +3282,7 @@
        "value": 0.1496318608917336
       },
       {
-       "label": "expt_s2.intensity",
+       "label": "expt_s2.background[2]",
        "name": "expt_s2.background.3.intensity",
        "path": "experiments[expt_s2].background[3].intensity",
        "scope": "expt_s2",
@@ -3288,7 +3293,7 @@
        "value": 0.1851722663985293
       },
       {
-       "label": "expt_s2.intensity",
+       "label": "expt_s2.background[3]",
        "name": "expt_s2.background.4.intensity",
        "path": "experiments[expt_s2].background[4].intensity",
        "scope": "expt_s2",
@@ -3299,7 +3304,7 @@
        "value": 0.1983578985186753
       },
       {
-       "label": "expt_s2.intensity",
+       "label": "expt_s2.background[4]",
        "name": "expt_s2.background.5.intensity",
        "path": "experiments[expt_s2].background[5].intensity",
        "scope": "expt_s2",
@@ -3310,7 +3315,7 @@
        "value": 0.19040403435680547
       },
       {
-       "label": "expt_s2.intensity",
+       "label": "expt_s2.background[5]",
        "name": "expt_s2.background.6.intensity",
        "path": "experiments[expt_s2].background[6].intensity",
        "scope": "expt_s2",
@@ -3321,7 +3326,7 @@
        "value": 0.2150645711644963
       },
       {
-       "label": "expt_s2.intensity",
+       "label": "expt_s2.background[6]",
        "name": "expt_s2.background.7.intensity",
        "path": "experiments[expt_s2].background[7].intensity",
        "scope": "expt_s2",
@@ -3332,7 +3337,7 @@
        "value": 0.18919193591628652
       },
       {
-       "label": "expt_s2.intensity",
+       "label": "expt_s2.background[7]",
        "name": "expt_s2.background.8.intensity",
        "path": "experiments[expt_s2].background[8].intensity",
        "scope": "expt_s2",
@@ -3343,7 +3348,7 @@
        "value": 0.2201885284911289
       },
       {
-       "label": "expt_s2.intensity",
+       "label": "expt_s2.background[8]",
        "name": "expt_s2.background.9.intensity",
        "path": "experiments[expt_s2].background[9].intensity",
        "scope": "expt_s2",
@@ -3354,7 +3359,7 @@
        "value": 0.1996659182169222
       },
       {
-       "label": "expt_s2.intensity",
+       "label": "expt_s2.background[9]",
        "name": "expt_s2.background.10.intensity",
        "path": "experiments[expt_s2].background[10].intensity",
        "scope": "expt_s2",
@@ -3365,7 +3370,7 @@
        "value": 0.19846452026456662
       },
       {
-       "label": "expt_s2.intensity",
+       "label": "expt_s2.background[10]",
        "name": "expt_s2.background.11.intensity",
        "path": "experiments[expt_s2].background[11].intensity",
        "scope": "expt_s2",
@@ -3376,7 +3381,7 @@
        "value": 0.22827661776673838
       },
       {
-       "label": "expt_s2.intensity",
+       "label": "expt_s2.background[11]",
        "name": "expt_s2.background.12.intensity",
        "path": "experiments[expt_s2].background[12].intensity",
        "scope": "expt_s2",
@@ -3387,7 +3392,7 @@
        "value": 0.244624932700511
       },
       {
-       "label": "expt_s2.intensity",
+       "label": "expt_s2.background[12]",
        "name": "expt_s2.background.13.intensity",
        "path": "experiments[expt_s2].background[13].intensity",
        "scope": "expt_s2",
@@ -3398,7 +3403,7 @@
        "value": 0.2928703316111237
       },
       {
-       "label": "expt_s2.intensity",
+       "label": "expt_s2.background[13]",
        "name": "expt_s2.background.14.intensity",
        "path": "experiments[expt_s2].background[14].intensity",
        "scope": "expt_s2",
@@ -3409,7 +3414,7 @@
        "value": 0.30841170397496076
       },
       {
-       "label": "expt_s2.intensity",
+       "label": "expt_s2.background[14]",
        "name": "expt_s2.background.15.intensity",
        "path": "experiments[expt_s2].background[15].intensity",
        "scope": "expt_s2",
@@ -3420,7 +3425,7 @@
        "value": 0.3266039582593053
       },
       {
-       "label": "expt_s2.intensity",
+       "label": "expt_s2.background[15]",
        "name": "expt_s2.background.16.intensity",
        "path": "experiments[expt_s2].background[16].intensity",
        "scope": "expt_s2",
@@ -3431,7 +3436,7 @@
        "value": 0.29874940057318566
       },
       {
-       "label": "expt_s2.intensity",
+       "label": "expt_s2.background[16]",
        "name": "expt_s2.background.17.intensity",
        "path": "experiments[expt_s2].background[17].intensity",
        "scope": "expt_s2",
@@ -3442,7 +3447,7 @@
        "value": 0.25844283508714516
       },
       {
-       "label": "expt_s2.intensity",
+       "label": "expt_s2.background[17]",
        "name": "expt_s2.background.18.intensity",
        "path": "experiments[expt_s2].background[18].intensity",
        "scope": "expt_s2",
@@ -3453,7 +3458,7 @@
        "value": 0.2327900238447826
       },
       {
-       "label": "expt_s2.intensity",
+       "label": "expt_s2.background[18]",
        "name": "expt_s2.background.19.intensity",
        "path": "experiments[expt_s2].background[19].intensity",
        "scope": "expt_s2",
@@ -3464,7 +3469,7 @@
        "value": 0.21645479276785193
       },
       {
-       "label": "expt_s2.intensity",
+       "label": "expt_s2.background[19]",
        "name": "expt_s2.background.20.intensity",
        "path": "experiments[expt_s2].background[20].intensity",
        "scope": "expt_s2",
@@ -3475,7 +3480,7 @@
        "value": 0.16950962685901522
       },
       {
-       "label": "expt_s2.intensity",
+       "label": "expt_s2.background[20]",
        "name": "expt_s2.background.21.intensity",
        "path": "experiments[expt_s2].background[21].intensity",
        "scope": "expt_s2",
@@ -3486,7 +3491,7 @@
        "value": 0.24044379352120943
       },
       {
-       "label": "expt_s2.intensity",
+       "label": "expt_s2.background[21]",
        "name": "expt_s2.background.22.intensity",
        "path": "experiments[expt_s2].background[22].intensity",
        "scope": "expt_s2",
@@ -3497,7 +3502,7 @@
        "value": 0.43428552463514447
       },
       {
-       "label": "expt_s2.intensity",
+       "label": "expt_s2.background[22]",
        "name": "expt_s2.background.23.intensity",
        "path": "experiments[expt_s2].background[23].intensity",
        "scope": "expt_s2",
@@ -3508,7 +3513,7 @@
        "value": 0.438224549567214
       },
       {
-       "label": "expt_s2.intensity",
+       "label": "expt_s2.background[23]",
        "name": "expt_s2.background.24.intensity",
        "path": "experiments[expt_s2].background[24].intensity",
        "scope": "expt_s2",
@@ -3519,7 +3524,7 @@
        "value": 0.3434771759050986
       },
       {
-       "label": "expt_s2.intensity",
+       "label": "expt_s2.background[24]",
        "name": "expt_s2.background.25.intensity",
        "path": "experiments[expt_s2].background[25].intensity",
        "scope": "expt_s2",
@@ -3530,7 +3535,7 @@
        "value": 0.5361138743519525
       },
       {
-       "label": "expt_s2.intensity",
+       "label": "expt_s2.background[25]",
        "name": "expt_s2.background.26.intensity",
        "path": "experiments[expt_s2].background[26].intensity",
        "scope": "expt_s2",
@@ -3541,7 +3546,7 @@
        "value": 0.9569679935525404
       },
       {
-       "label": "expt_s2.intensity",
+       "label": "expt_s2.background[26]",
        "name": "expt_s2.background.27.intensity",
        "path": "experiments[expt_s2].background[27].intensity",
        "scope": "expt_s2",
@@ -3552,7 +3557,7 @@
        "value": 1.1703679273487695
       },
       {
-       "label": "expt_s2.intensity",
+       "label": "expt_s2.background[27]",
        "name": "expt_s2.background.28.intensity",
        "path": "experiments[expt_s2].background[28].intensity",
        "scope": "expt_s2",
@@ -3563,7 +3568,7 @@
        "value": 1.1231201242993982
       },
       {
-       "label": "expt_s2.intensity",
+       "label": "expt_s2.background[28]",
        "name": "expt_s2.background.29.intensity",
        "path": "experiments[expt_s2].background[29].intensity",
        "scope": "expt_s2",
@@ -3574,7 +3579,7 @@
        "value": 0.9187727696398608
       },
       {
-       "label": "expt_s2.intensity",
+       "label": "expt_s2.background[29]",
        "name": "expt_s2.background.30.intensity",
        "path": "experiments[expt_s2].background[30].intensity",
        "scope": "expt_s2",
@@ -3585,7 +3590,7 @@
        "value": 0.6894580033354083
       },
       {
-       "label": "expt_s2.scale",
+       "label": "expt_s2.ferrite.scale",
        "name": "expt_s2.linked_structure.ferrite.scale",
        "path": "experiments[expt_s2].linked_structures[ferrite].scale",
        "scope": "expt_s2",
@@ -3596,7 +3601,7 @@
        "value": 401.3391589593349
       },
       {
-       "label": "expt_s2.scale",
+       "label": "expt_s2.austenite.scale",
        "name": "expt_s2.linked_structure.austenite.scale",
        "path": "experiments[expt_s2].linked_structures[austenite].scale",
        "scope": "expt_s2",
@@ -5581,7 +5586,7 @@
      ],
      "weighted_sum_of_squares": 77106.66564729647
     },
-    "report_table": "Fit: completed (plateau)\nDatasets expt_n2, expt_s2\nReduced chi-square: 13.85  N 5641  P 75  N \u2212 P 5566\nWeighted sum of squares 77106.665647\nRp 4.99 %  Rwp 7.15 %  Rexp 1.92 %\n  expt_n2  Rp 4.82 %  Rwp 7.08 %  Rexp 1.91 %  WSS 37684.817078  N 2820\n  expt_s2  Rp 5.17 %  Rwp 7.22 %  Rexp 1.90 %  WSS 39421.848569  N 2821\n\nRelations\nbiso_austenite | biso_austenite = biso_ferrite\n\nParameter | Start | Value | Unit | Stage\nferrite.atom_site.Fe.adp_iso | 1.71513 | 1.715(9) | angstrom_squared | adp\nexpt_n2.instrument.calib_d_to_tof_offset | -2.09073 | -2.09(13) | microseconds | scale\nexpt_n2.instrument_profile.broad_gauss_sigma_0 | 914.618 | 910(60) | microseconds_squared | profile\nexpt_n2.instrument_profile.broad_gauss_sigma_1 | 1249.57 | 1250(60) | microseconds_per_angstrom | profile\nexpt_n2.instrument_profile.broad_gauss_sigma_2 | 325.259 | 325(12) | microseconds_squared_per_angstrom_squared | profile\nexpt_n2.instrument_profile.broad_lorentz_gamma_0 | 5.0279 | 5.0(3) | microseconds | profile\nexpt_n2.background.1.intensity | 0.0258 | -0.018(6) | arbitrary | background\nexpt_n2.background.2.intensity | 0.1748 | 0.19(7) | arbitrary | background\nexpt_n2.background.3.intensity | 0.2098 | 0.21(8) | arbitrary | background\nexpt_n2.background.4.intensity | 0.2026 | 0.20(4) | arbitrary | background\nexpt_n2.background.5.intensity | 0.2137 | 0.21(3) | arbitrary | background\nexpt_n2.background.6.intensity | 0.2542 | 0.25(4) | arbitrary | background\nexpt_n2.background.7.intensity | 0.1806 | 0.181(17) | arbitrary | background\nexpt_n2.background.8.intensity | 0.2242 | 0.225(15) | arbitrary | background\nexpt_n2.background.9.intensity | 0.2044 | 0.205(12) | arbitrary | background\nexpt_n2.background.10.intensity | 0.1991 | 0.199(12) | arbitrary | background\nexpt_n2.background.11.intensity | 0.2459 | 0.25(3) | arbitrary | background\nexpt_n2.background.12.intensity | 0.2397 | 0.240(15) | arbitrary | background\nexpt_n2.background.13.intensity | 0.2807 | 0.283(14) | arbitrary | background\nexpt_n2.background.14.intensity | 0.3029 | 0.304(15) | arbitrary | background\nexpt_n2.background.15.intensity | 0.3352 | 0.338(18) | arbitrary | background\nexpt_n2.background.16.intensity | 0.2767 | 0.278(12) | arbitrary | background\nexpt_n2.background.17.intensity | 0.2542 | 0.255(11) | arbitrary | background\nexpt_n2.background.18.intensity | 0.2366 | 0.237(8) | arbitrary | background\nexpt_n2.background.19.intensity | 0.2233 | 0.224(7) | arbitrary | background\nexpt_n2.background.20.intensity | 0.1761 | 0.176(5) | arbitrary | background\nexpt_n2.background.21.intensity | 0.2345 | 0.235(5) | arbitrary | background\nexpt_n2.background.22.intensity | 0.4263 | 0.427(17) | arbitrary | background\nexpt_n2.background.23.intensity | 0.4455 | 0.446(18) | arbitrary | background\nexpt_n2.background.24.intensity | 0.3464 | 0.347(10) | arbitrary | background\nexpt_n2.background.25.intensity | 0.5299 | 0.532(12) | arbitrary | background\nexpt_n2.background.26.intensity | 0.9414 | 0.94(3) | arbitrary | background\nexpt_n2.background.27.intensity | 1.1563 | 1.16(4) | arbitrary | background\nexpt_n2.background.28.intensity | 1.0577 | 1.06(4) | arbitrary | background\nexpt_n2.background.29.intensity | 0.9617 | 0.96(3) | arbitrary | background\nexpt_n2.background.30.intensity | 0.6856 | 0.686(13) | arbitrary | background\nexpt_n2.linked_structure.ferrite.scale | 403.595 | 403.5(12) |  | scale\nexpt_n2.linked_structure.austenite.scale | 95.8679 | 95.8(3) |  | scale\nexpt_s2.instrument.calib_d_to_tof_offset | -10.2918 | -10.29(13) | microseconds | scale\nexpt_s2.instrument_profile.broad_gauss_sigma_0 | 893.64 | 890(60) | microseconds_squared | profile\nexpt_s2.instrument_profile.broad_gauss_sigma_1 | 1283.64 | 1280(60) | microseconds_per_angstrom | profile\nexpt_s2.instrument_profile.broad_gauss_sigma_2 | 311.704 | 312(12) | microseconds_squared_per_angstrom_squared | profile\nexpt_s2.instrument_profile.broad_lorentz_gamma_0 | 5.033 | 5.0(3) | microseconds | profile\nexpt_s2.background.1.intensity | 0.0167 | 0.02(6) | arbitrary | background\nexpt_s2.background.2.intensity | 0.1485 | 0.15(6) | arbitrary | background\nexpt_s2.background.3.intensity | 0.1848 | 0.19(7) | arbitrary | background\nexpt_s2.background.4.intensity | 0.1975 | 0.20(4) | arbitrary | background\nexpt_s2.background.5.intensity | 0.1891 | 0.19(3) | arbitrary | background\nexpt_s2.background.6.intensity | 0.2147 | 0.22(4) | arbitrary | background\nexpt_s2.background.7.intensity | 0.1887 | 0.189(17) | arbitrary | background\nexpt_s2.background.8.intensity | 0.2194 | 0.220(14) | arbitrary | background\nexpt_s2.background.9.intensity | 0.1991 | 0.200(11) | arbitrary | background\nexpt_s2.background.10.intensity | 0.1981 | 0.198(12) | arbitrary | background\nexpt_s2.background.11.intensity | 0.2276 | 0.23(3) | arbitrary | background\nexpt_s2.background.12.intensity | 0.2439 | 0.245(16) | arbitrary | background\nexpt_s2.background.13.intensity | 0.2907 | 0.293(14) | arbitrary | background\nexpt_s2.background.14.intensity | 0.3067 | 0.308(15) | arbitrary | background\nexpt_s2.background.15.intensity | 0.3242 | 0.327(18) | arbitrary | background\nexpt_s2.background.16.intensity | 0.2973 | 0.299(13) | arbitrary | background\nexpt_s2.background.17.intensity | 0.2575 | 0.258(11) | arbitrary | background\nexpt_s2.background.18.intensity | 0.2321 | 0.233(8) | arbitrary | background\nexpt_s2.background.19.intensity | 0.2158 | 0.216(7) | arbitrary | background\nexpt_s2.background.20.intensity | 0.1694 | 0.170(5) | arbitrary | background\nexpt_s2.background.21.intensity | 0.24 | 0.240(5) | arbitrary | background\nexpt_s2.background.22.intensity | 0.4335 | 0.434(17) | arbitrary | background\nexpt_s2.background.23.intensity | 0.4375 | 0.438(18) | arbitrary | background\nexpt_s2.background.24.intensity | 0.3427 | 0.343(10) | arbitrary | background\nexpt_s2.background.25.intensity | 0.5339 | 0.536(12) | arbitrary | background\nexpt_s2.background.26.intensity | 0.9537 | 0.96(3) | arbitrary | background\nexpt_s2.background.27.intensity | 1.1668 | 1.17(5) | arbitrary | background\nexpt_s2.background.28.intensity | 1.1164 | 1.12(4) | arbitrary | background\nexpt_s2.background.29.intensity | 0.9161 | 0.92(3) | arbitrary | background\nexpt_s2.background.30.intensity | 0.6885 | 0.689(13) | arbitrary | background\nexpt_s2.linked_structure.ferrite.scale | 401.463 | 401.3(12) |  | scale\nexpt_s2.linked_structure.austenite.scale | 96.1703 | 96.1(3) |  | scale\n\nStage | Status | Chi-square before \u2192 after | Note\nscale | accepted | 14.159481 \u2192 14.159251 |  chi_square_change\n  Tried experiments[expt_n2].instrument.calib_d_to_tof_offset, experiments[expt_n2].linked_structures[ferrite].scale, experiments[expt_n2].linked_structures[austenite].scale, experiments[expt_s2].instrument.calib_d_to_tof_offset, experiments[expt_s2].linked_structures[ferrite].scale, experiments[expt_s2].linked_structures[austenite].scale\n  Accepted experiments[expt_n2].instrument.calib_d_to_tof_offset, experiments[expt_n2].linked_structures[ferrite].scale, experiments[expt_n2].linked_structures[austenite].scale, experiments[expt_s2].instrument.calib_d_to_tof_offset, experiments[expt_s2].linked_structures[ferrite].scale, experiments[expt_s2].linked_structures[austenite].scale\n  Strongest pair experiments[expt_s2].instrument.calib_d_to_tof_offset / experiments[expt_s2].linked_structures[austenite].scale (-0.061168)\n  expt_n2 residual RMS 3.783145  quiet RMS 1.678693\n    peak shift -0.567937  width 1.003971  intensity 0.906736\n    peak shift -0.035732  width 0.973340  intensity 1.003869\n    peak shift 0.162569  width 0.976079  intensity 1.209131\n  expt_s2 residual RMS 3.738483  quiet RMS 1.605348\n    peak shift 0.265800  width 1.003679  intensity 0.909561\n    peak shift -1.612202  width 0.975322  intensity 1.007898\n    peak shift -2.578827  width 1.007157  intensity 1.034069\nbackground (expt_n2) | accepted | 14.159251 \u2192 13.758635 |  chi_square_change\n  Tried experiments[expt_n2].background[1].intensity, experiments[expt_n2].background[2].intensity, experiments[expt_n2].background[3].intensity, experiments[expt_n2].background[4].intensity, experiments[expt_n2].background[5].intensity, experiments[expt_n2].background[6].intensity, experiments[expt_n2].background[7].intensity, experiments[expt_n2].background[8].intensity, experiments[expt_n2].background[9].intensity, experiments[expt_n2].background[10].intensity, experiments[expt_n2].background[11].intensity, experiments[expt_n2].background[12].intensity, experiments[expt_n2].background[13].intensity, experiments[expt_n2].background[14].intensity, experiments[expt_n2].background[15].intensity, experiments[expt_n2].background[16].intensity, experiments[expt_n2].background[17].intensity, experiments[expt_n2].background[18].intensity, experiments[expt_n2].background[19].intensity, experiments[expt_n2].background[20].intensity, experiments[expt_n2].background[21].intensity, experiments[expt_n2].background[22].intensity, experiments[expt_n2].background[23].intensity, experiments[expt_n2].background[24].intensity, experiments[expt_n2].background[25].intensity, experiments[expt_n2].background[26].intensity, experiments[expt_n2].background[27].intensity, experiments[expt_n2].background[28].intensity, experiments[expt_n2].background[29].intensity, experiments[expt_n2].background[30].intensity\n  Accepted experiments[expt_n2].background[1].intensity, experiments[expt_n2].background[2].intensity, experiments[expt_n2].background[3].intensity, experiments[expt_n2].background[4].intensity, experiments[expt_n2].background[5].intensity, experiments[expt_n2].background[6].intensity, experiments[expt_n2].background[7].intensity, experiments[expt_n2].background[8].intensity, experiments[expt_n2].background[9].intensity, experiments[expt_n2].background[10].intensity, experiments[expt_n2].background[11].intensity, experiments[expt_n2].background[12].intensity, experiments[expt_n2].background[13].intensity, experiments[expt_n2].background[14].intensity, experiments[expt_n2].background[15].intensity, experiments[expt_n2].background[16].intensity, experiments[expt_n2].background[17].intensity, experiments[expt_n2].background[18].intensity, experiments[expt_n2].background[19].intensity, experiments[expt_n2].background[20].intensity, experiments[expt_n2].background[21].intensity, experiments[expt_n2].background[22].intensity, experiments[expt_n2].background[23].intensity, experiments[expt_n2].background[24].intensity, experiments[expt_n2].background[25].intensity, experiments[expt_n2].background[26].intensity, experiments[expt_n2].background[27].intensity, experiments[expt_n2].background[28].intensity, experiments[expt_n2].background[29].intensity, experiments[expt_n2].background[30].intensity\n  Strongest pair experiments[expt_n2].background[1].intensity / experiments[expt_n2].background[2].intensity (-0.835253)\n  expt_n2 residual RMS 3.655857  quiet RMS 1.684263\n    peak shift -0.567295  width 1.003969  intensity 0.906726\n    peak shift -0.035130  width 0.973342  intensity 1.003830\n    peak shift 0.163383  width 0.976072  intensity 1.209099\n  expt_s2 residual RMS 3.738483  quiet RMS 1.605348\n    peak shift 0.265800  width 1.003679  intensity 0.909561\n    peak shift -1.612202  width 0.975322  intensity 1.007898\n    peak shift -2.578827  width 1.007157  intensity 1.034069\nbackground (expt_s2) | accepted | 13.758635 \u2192 13.831934 |  chi_square_change\n  Tried experiments[expt_s2].background[1].intensity, experiments[expt_s2].background[2].intensity, experiments[expt_s2].background[3].intensity, experiments[expt_s2].background[4].intensity, experiments[expt_s2].background[5].intensity, experiments[expt_s2].background[6].intensity, experiments[expt_s2].background[7].intensity, experiments[expt_s2].background[8].intensity, experiments[expt_s2].background[9].intensity, experiments[expt_s2].background[10].intensity, experiments[expt_s2].background[11].intensity, experiments[expt_s2].background[12].intensity, experiments[expt_s2].background[13].intensity, experiments[expt_s2].background[14].intensity, experiments[expt_s2].background[15].intensity, experiments[expt_s2].background[16].intensity, experiments[expt_s2].background[17].intensity, experiments[expt_s2].background[18].intensity, experiments[expt_s2].background[19].intensity, experiments[expt_s2].background[20].intensity, experiments[expt_s2].background[21].intensity, experiments[expt_s2].background[22].intensity, experiments[expt_s2].background[23].intensity, experiments[expt_s2].background[24].intensity, experiments[expt_s2].background[25].intensity, experiments[expt_s2].background[26].intensity, experiments[expt_s2].background[27].intensity, experiments[expt_s2].background[28].intensity, experiments[expt_s2].background[29].intensity, experiments[expt_s2].background[30].intensity\n  Accepted experiments[expt_s2].background[1].intensity, experiments[expt_s2].background[2].intensity, experiments[expt_s2].background[3].intensity, experiments[expt_s2].background[4].intensity, experiments[expt_s2].background[5].intensity, experiments[expt_s2].background[6].intensity, experiments[expt_s2].background[7].intensity, experiments[expt_s2].background[8].intensity, experiments[expt_s2].background[9].intensity, experiments[expt_s2].background[10].intensity, experiments[expt_s2].background[11].intensity, experiments[expt_s2].background[12].intensity, experiments[expt_s2].background[13].intensity, experiments[expt_s2].background[14].intensity, experiments[expt_s2].background[15].intensity, experiments[expt_s2].background[16].intensity, experiments[expt_s2].background[17].intensity, experiments[expt_s2].background[18].intensity, experiments[expt_s2].background[19].intensity, experiments[expt_s2].background[20].intensity, experiments[expt_s2].background[21].intensity, experiments[expt_s2].background[22].intensity, experiments[expt_s2].background[23].intensity, experiments[expt_s2].background[24].intensity, experiments[expt_s2].background[25].intensity, experiments[expt_s2].background[26].intensity, experiments[expt_s2].background[27].intensity, experiments[expt_s2].background[28].intensity, experiments[expt_s2].background[29].intensity, experiments[expt_s2].background[30].intensity\n  Strongest pair experiments[expt_n2].background[1].intensity / experiments[expt_n2].background[2].intensity (-0.835253)\n  expt_n2 residual RMS 3.655857  quiet RMS 1.684263\n    peak shift -0.567295  width 1.003969  intensity 0.906726\n    peak shift -0.035130  width 0.973342  intensity 1.003830\n    peak shift 0.163383  width 0.976072  intensity 1.209099\n  expt_s2 residual RMS 3.738288  quiet RMS 1.609965\n    peak shift 0.265786  width 1.003678  intensity 0.909577\n    peak shift -1.612254  width 0.975323  intensity 1.007924\n    peak shift -2.578863  width 1.007155  intensity 1.034088\ncalibration (expt_n2) | skipped | 13.831934 \u2192 \u2014 | no_eligible_parameter\ncalibration (expt_s2) | skipped | 13.831934 \u2192 \u2014 | no_eligible_parameter\nprofile (expt_n2) | accepted | 13.831934 \u2192 13.840808 |  chi_square_change\n  Tried experiments[expt_n2].instrument_profile.broad_gauss_sigma_0, experiments[expt_n2].instrument_profile.broad_gauss_sigma_1, experiments[expt_n2].instrument_profile.broad_gauss_sigma_2, experiments[expt_n2].instrument_profile.broad_lorentz_gamma_0\n  Accepted experiments[expt_n2].instrument_profile.broad_gauss_sigma_0, experiments[expt_n2].instrument_profile.broad_gauss_sigma_1, experiments[expt_n2].instrument_profile.broad_gauss_sigma_2, experiments[expt_n2].instrument_profile.broad_lorentz_gamma_0\n  Strongest pair experiments[expt_n2].instrument_profile.broad_gauss_sigma_1 / experiments[expt_n2].instrument_profile.broad_gauss_sigma_2 (-0.979141)\n  expt_n2 residual RMS 3.655572  quiet RMS 1.692921\n    peak shift -0.567147  width 1.004428  intensity 0.906621\n    peak shift -0.037225  width 0.973700  intensity 1.003704\n    peak shift 0.162970  width 0.976518  intensity 1.208887\n  expt_s2 residual RMS 3.738288  quiet RMS 1.609965\n    peak shift 0.265786  width 1.003678  intensity 0.909577\n    peak shift -1.612254  width 0.975323  intensity 1.007924\n    peak shift -2.578863  width 1.007155  intensity 1.034088\nprofile (expt_s2) | accepted | 13.840808 \u2192 13.850669 |  chi_square_change\n  Tried experiments[expt_s2].instrument_profile.broad_gauss_sigma_0, experiments[expt_s2].instrument_profile.broad_gauss_sigma_1, experiments[expt_s2].instrument_profile.broad_gauss_sigma_2, experiments[expt_s2].instrument_profile.broad_lorentz_gamma_0\n  Accepted experiments[expt_s2].instrument_profile.broad_gauss_sigma_0, experiments[expt_s2].instrument_profile.broad_gauss_sigma_1, experiments[expt_s2].instrument_profile.broad_gauss_sigma_2, experiments[expt_s2].instrument_profile.broad_lorentz_gamma_0\n  Strongest pair experiments[expt_n2].instrument_profile.broad_gauss_sigma_1 / experiments[expt_n2].instrument_profile.broad_gauss_sigma_2 (-0.979141)\n  expt_n2 residual RMS 3.655572  quiet RMS 1.692921\n    peak shift -0.567146  width 1.004428  intensity 0.906621\n    peak shift -0.037224  width 0.973700  intensity 1.003704\n    peak shift 0.162971  width 0.976518  intensity 1.208887\n  expt_s2 residual RMS 3.738266  quiet RMS 1.612234\n    peak shift 0.266168  width 1.003637  intensity 0.909555\n    peak shift -1.612218  width 0.975278  intensity 1.007917\n    peak shift -2.578326  width 1.007113  intensity 1.034088\nasymmetry (expt_n2) | skipped | 13.850669 \u2192 \u2014 | no_eligible_parameter\nasymmetry (expt_s2) | skipped | 13.850669 \u2192 \u2014 | no_eligible_parameter\nwavelength_ratio (expt_n2) | skipped | 13.850669 \u2192 \u2014 | no_eligible_parameter\nwavelength_ratio (expt_s2) | skipped | 13.850669 \u2192 \u2014 | no_eligible_parameter\nabsorption (expt_n2) | skipped | 13.850669 \u2192 \u2014 | no_eligible_parameter\nabsorption (expt_s2) | skipped | 13.850669 \u2192 \u2014 | no_eligible_parameter\nadp | accepted | 13.850669 \u2192 13.853156 |  chi_square_change\n  Tried structures[ferrite].atom_sites[Fe].adp_iso\n  Accepted structures[ferrite].atom_sites[Fe].adp_iso\n  Strongest pair experiments[expt_n2].instrument_profile.broad_gauss_sigma_1 / experiments[expt_n2].instrument_profile.broad_gauss_sigma_2 (-0.979175)\n  expt_n2 residual RMS 3.655600  quiet RMS 1.692925\n    peak shift -0.567150  width 1.004429  intensity 0.906628\n    peak shift -0.037235  width 0.973701  intensity 1.003697\n    peak shift 0.162919  width 0.976514  intensity 1.208986\n  expt_s2 residual RMS 3.738238  quiet RMS 1.612238\n    peak shift 0.266230  width 1.003638  intensity 0.909562\n    peak shift -1.612144  width 0.975279  intensity 1.007910\n    peak shift -2.578253  width 1.007113  intensity 1.034071\ncoordinates | skipped | 13.853156 \u2192 \u2014 | no_eligible_parameter\nplateau | accepted | 13.853156 \u2192 13.853156 |  chi_square_change\n  Strongest pair experiments[expt_n2].instrument_profile.broad_gauss_sigma_1 / experiments[expt_n2].instrument_profile.broad_gauss_sigma_2 (-0.979175)\n  expt_n2 residual RMS 3.655600  quiet RMS 1.692925\n    peak shift -0.567149  width 1.004429  intensity 0.906628\n    peak shift -0.037235  width 0.973701  intensity 1.003697\n    peak shift 0.162918  width 0.976514  intensity 1.208987\n  expt_s2 residual RMS 3.738238  quiet RMS 1.612238\n    peak shift 0.266234  width 1.003638  intensity 0.909562\n    peak shift -1.612139  width 0.975279  intensity 1.007910\n    peak shift -2.578248  width 1.007113  intensity 1.034071\n",
+    "report_table": "Fit: completed (plateau)\nDatasets expt_n2, expt_s2\nReduced chi-square: 13.85  N 5641  P 75  N \u2212 P 5566\nWeighted sum of squares 77106.665647\nRp 4.99 %  Rwp 7.15 %  Rexp 1.92 %\n  expt_n2  Rp 4.82 %  Rwp 7.08 %  Rexp 1.91 %  WSS 37684.817078  N 2820\n  expt_s2  Rp 5.17 %  Rwp 7.22 %  Rexp 1.90 %  WSS 39421.848569  N 2821\n\nRelations\nbiso_austenite | biso_austenite = biso_ferrite\n\nParameter | Start | Value | Unit | Stage\nferrite.atom_site.Fe.adp_iso | 1.71513 | 1.715(9) | angstrom_squared | adp\nexpt_n2.instrument.calib_d_to_tof_offset | -2.09073 | -2.09(13) | microseconds | scale\nexpt_n2.instrument_profile.broad_gauss_sigma_0 | 914.618 | 910(60) | microseconds_squared | profile\nexpt_n2.instrument_profile.broad_gauss_sigma_1 | 1249.57 | 1250(60) | microseconds_per_angstrom | profile\nexpt_n2.instrument_profile.broad_gauss_sigma_2 | 325.259 | 325(12) | microseconds_squared_per_angstrom_squared | profile\nexpt_n2.instrument_profile.broad_lorentz_gamma_0 | 5.0279 | 5.0(3) | microseconds | profile\nexpt_n2.background.1.intensity | 0.0258 | -0.018(6) | arbitrary | background\nexpt_n2.background.2.intensity | 0.1748 | 0.19(7) | arbitrary | background\nexpt_n2.background.3.intensity | 0.2098 | 0.21(8) | arbitrary | background\nexpt_n2.background.4.intensity | 0.2026 | 0.20(4) | arbitrary | background\nexpt_n2.background.5.intensity | 0.2137 | 0.21(3) | arbitrary | background\nexpt_n2.background.6.intensity | 0.2542 | 0.25(4) | arbitrary | background\nexpt_n2.background.7.intensity | 0.1806 | 0.181(17) | arbitrary | background\nexpt_n2.background.8.intensity | 0.2242 | 0.225(15) | arbitrary | background\nexpt_n2.background.9.intensity | 0.2044 | 0.205(12) | arbitrary | background\nexpt_n2.background.10.intensity | 0.1991 | 0.199(12) | arbitrary | background\nexpt_n2.background.11.intensity | 0.2459 | 0.25(3) | arbitrary | background\nexpt_n2.background.12.intensity | 0.2397 | 0.240(15) | arbitrary | background\nexpt_n2.background.13.intensity | 0.2807 | 0.283(14) | arbitrary | background\nexpt_n2.background.14.intensity | 0.3029 | 0.304(15) | arbitrary | background\nexpt_n2.background.15.intensity | 0.3352 | 0.338(18) | arbitrary | background\nexpt_n2.background.16.intensity | 0.2767 | 0.278(12) | arbitrary | background\nexpt_n2.background.17.intensity | 0.2542 | 0.255(11) | arbitrary | background\nexpt_n2.background.18.intensity | 0.2366 | 0.237(8) | arbitrary | background\nexpt_n2.background.19.intensity | 0.2233 | 0.224(7) | arbitrary | background\nexpt_n2.background.20.intensity | 0.1761 | 0.176(5) | arbitrary | background\nexpt_n2.background.21.intensity | 0.2345 | 0.235(5) | arbitrary | background\nexpt_n2.background.22.intensity | 0.4263 | 0.427(17) | arbitrary | background\nexpt_n2.background.23.intensity | 0.4455 | 0.446(18) | arbitrary | background\nexpt_n2.background.24.intensity | 0.3464 | 0.347(10) | arbitrary | background\nexpt_n2.background.25.intensity | 0.5299 | 0.532(12) | arbitrary | background\nexpt_n2.background.26.intensity | 0.9414 | 0.94(3) | arbitrary | background\nexpt_n2.background.27.intensity | 1.1563 | 1.16(4) | arbitrary | background\nexpt_n2.background.28.intensity | 1.0577 | 1.06(4) | arbitrary | background\nexpt_n2.background.29.intensity | 0.9617 | 0.96(3) | arbitrary | background\nexpt_n2.background.30.intensity | 0.6856 | 0.686(13) | arbitrary | background\nexpt_n2.linked_structure.ferrite.scale | 403.595 | 403.5(12) |  | scale\nexpt_n2.linked_structure.austenite.scale | 95.8679 | 95.8(3) |  | scale\nexpt_s2.instrument.calib_d_to_tof_offset | -10.2918 | -10.29(13) | microseconds | scale\nexpt_s2.instrument_profile.broad_gauss_sigma_0 | 893.64 | 890(60) | microseconds_squared | profile\nexpt_s2.instrument_profile.broad_gauss_sigma_1 | 1283.64 | 1280(60) | microseconds_per_angstrom | profile\nexpt_s2.instrument_profile.broad_gauss_sigma_2 | 311.704 | 312(12) | microseconds_squared_per_angstrom_squared | profile\nexpt_s2.instrument_profile.broad_lorentz_gamma_0 | 5.033 | 5.0(3) | microseconds | profile\nexpt_s2.background.1.intensity | 0.0167 | 0.02(6) | arbitrary | background\nexpt_s2.background.2.intensity | 0.1485 | 0.15(6) | arbitrary | background\nexpt_s2.background.3.intensity | 0.1848 | 0.19(7) | arbitrary | background\nexpt_s2.background.4.intensity | 0.1975 | 0.20(4) | arbitrary | background\nexpt_s2.background.5.intensity | 0.1891 | 0.19(3) | arbitrary | background\nexpt_s2.background.6.intensity | 0.2147 | 0.22(4) | arbitrary | background\nexpt_s2.background.7.intensity | 0.1887 | 0.189(17) | arbitrary | background\nexpt_s2.background.8.intensity | 0.2194 | 0.220(14) | arbitrary | background\nexpt_s2.background.9.intensity | 0.1991 | 0.200(11) | arbitrary | background\nexpt_s2.background.10.intensity | 0.1981 | 0.198(12) | arbitrary | background\nexpt_s2.background.11.intensity | 0.2276 | 0.23(3) | arbitrary | background\nexpt_s2.background.12.intensity | 0.2439 | 0.245(16) | arbitrary | background\nexpt_s2.background.13.intensity | 0.2907 | 0.293(14) | arbitrary | background\nexpt_s2.background.14.intensity | 0.3067 | 0.308(15) | arbitrary | background\nexpt_s2.background.15.intensity | 0.3242 | 0.327(18) | arbitrary | background\nexpt_s2.background.16.intensity | 0.2973 | 0.299(13) | arbitrary | background\nexpt_s2.background.17.intensity | 0.2575 | 0.258(11) | arbitrary | background\nexpt_s2.background.18.intensity | 0.2321 | 0.233(8) | arbitrary | background\nexpt_s2.background.19.intensity | 0.2158 | 0.216(7) | arbitrary | background\nexpt_s2.background.20.intensity | 0.1694 | 0.170(5) | arbitrary | background\nexpt_s2.background.21.intensity | 0.24 | 0.240(5) | arbitrary | background\nexpt_s2.background.22.intensity | 0.4335 | 0.434(17) | arbitrary | background\nexpt_s2.background.23.intensity | 0.4375 | 0.438(18) | arbitrary | background\nexpt_s2.background.24.intensity | 0.3427 | 0.343(10) | arbitrary | background\nexpt_s2.background.25.intensity | 0.5339 | 0.536(12) | arbitrary | background\nexpt_s2.background.26.intensity | 0.9537 | 0.96(3) | arbitrary | background\nexpt_s2.background.27.intensity | 1.1668 | 1.17(5) | arbitrary | background\nexpt_s2.background.28.intensity | 1.1164 | 1.12(4) | arbitrary | background\nexpt_s2.background.29.intensity | 0.9161 | 0.92(3) | arbitrary | background\nexpt_s2.background.30.intensity | 0.6885 | 0.689(13) | arbitrary | background\nexpt_s2.linked_structure.ferrite.scale | 401.463 | 401.3(12) |  | scale\nexpt_s2.linked_structure.austenite.scale | 96.1703 | 96.1(3) |  | scale\n\nStage | Status | Chi-square before \u2192 after | Note\nscale | accepted | 14.159481 \u2192 14.159251 |  chi_square_change\n  Tried experiments[expt_n2].instrument.calib_d_to_tof_offset, experiments[expt_n2].linked_structures[ferrite].scale, experiments[expt_n2].linked_structures[austenite].scale, experiments[expt_s2].instrument.calib_d_to_tof_offset, experiments[expt_s2].linked_structures[ferrite].scale, experiments[expt_s2].linked_structures[austenite].scale\n  Accepted experiments[expt_n2].instrument.calib_d_to_tof_offset, experiments[expt_n2].linked_structures[ferrite].scale, experiments[expt_n2].linked_structures[austenite].scale, experiments[expt_s2].instrument.calib_d_to_tof_offset, experiments[expt_s2].linked_structures[ferrite].scale, experiments[expt_s2].linked_structures[austenite].scale\n  Strongest pair experiments[expt_s2].instrument.calib_d_to_tof_offset / experiments[expt_s2].linked_structures[austenite].scale (-0.061168)\n  expt_n2 residual RMS 3.783145  quiet RMS 1.678693\n    peak shift -0.567937  width 1.003971  intensity 0.906736\n    peak shift -0.035732  width 0.973340  intensity 1.003869\n    peak shift 0.162569  width 0.976079  intensity 1.209131\n  expt_s2 residual RMS 3.738483  quiet RMS 1.605348\n    peak shift 0.265800  width 1.003679  intensity 0.909561\n    peak shift -1.612202  width 0.975322  intensity 1.007898\n    peak shift -2.578827  width 1.007157  intensity 1.034069\nbackground (expt_n2) | accepted | 14.159251 \u2192 13.758635 |  chi_square_change\n  Tried experiments[expt_n2].background[1].intensity, experiments[expt_n2].background[2].intensity, experiments[expt_n2].background[3].intensity, experiments[expt_n2].background[4].intensity, experiments[expt_n2].background[5].intensity, experiments[expt_n2].background[6].intensity, experiments[expt_n2].background[7].intensity, experiments[expt_n2].background[8].intensity, experiments[expt_n2].background[9].intensity, experiments[expt_n2].background[10].intensity, experiments[expt_n2].background[11].intensity, experiments[expt_n2].background[12].intensity, experiments[expt_n2].background[13].intensity, experiments[expt_n2].background[14].intensity, experiments[expt_n2].background[15].intensity, experiments[expt_n2].background[16].intensity, experiments[expt_n2].background[17].intensity, experiments[expt_n2].background[18].intensity, experiments[expt_n2].background[19].intensity, experiments[expt_n2].background[20].intensity, experiments[expt_n2].background[21].intensity, experiments[expt_n2].background[22].intensity, experiments[expt_n2].background[23].intensity, experiments[expt_n2].background[24].intensity, experiments[expt_n2].background[25].intensity, experiments[expt_n2].background[26].intensity, experiments[expt_n2].background[27].intensity, experiments[expt_n2].background[28].intensity, experiments[expt_n2].background[29].intensity, experiments[expt_n2].background[30].intensity\n  Accepted experiments[expt_n2].background[1].intensity, experiments[expt_n2].background[2].intensity, experiments[expt_n2].background[3].intensity, experiments[expt_n2].background[4].intensity, experiments[expt_n2].background[5].intensity, experiments[expt_n2].background[6].intensity, experiments[expt_n2].background[7].intensity, experiments[expt_n2].background[8].intensity, experiments[expt_n2].background[9].intensity, experiments[expt_n2].background[10].intensity, experiments[expt_n2].background[11].intensity, experiments[expt_n2].background[12].intensity, experiments[expt_n2].background[13].intensity, experiments[expt_n2].background[14].intensity, experiments[expt_n2].background[15].intensity, experiments[expt_n2].background[16].intensity, experiments[expt_n2].background[17].intensity, experiments[expt_n2].background[18].intensity, experiments[expt_n2].background[19].intensity, experiments[expt_n2].background[20].intensity, experiments[expt_n2].background[21].intensity, experiments[expt_n2].background[22].intensity, experiments[expt_n2].background[23].intensity, experiments[expt_n2].background[24].intensity, experiments[expt_n2].background[25].intensity, experiments[expt_n2].background[26].intensity, experiments[expt_n2].background[27].intensity, experiments[expt_n2].background[28].intensity, experiments[expt_n2].background[29].intensity, experiments[expt_n2].background[30].intensity\n  Strongest pair experiments[expt_n2].background[1].intensity / experiments[expt_n2].background[2].intensity (-0.835253)\n  expt_n2 residual RMS 3.655857  quiet RMS 1.684263\n    peak shift -0.567295  width 1.003969  intensity 0.906726\n    peak shift -0.035130  width 0.973342  intensity 1.003830\n    peak shift 0.163383  width 0.976072  intensity 1.209099\n  expt_s2 residual RMS 3.738483  quiet RMS 1.605348\n    peak shift 0.265800  width 1.003679  intensity 0.909561\n    peak shift -1.612202  width 0.975322  intensity 1.007898\n    peak shift -2.578827  width 1.007157  intensity 1.034069\nbackground (expt_s2) | accepted | 13.758635 \u2192 13.831934 |  chi_square_change\n  Tried experiments[expt_s2].background[1].intensity, experiments[expt_s2].background[2].intensity, experiments[expt_s2].background[3].intensity, experiments[expt_s2].background[4].intensity, experiments[expt_s2].background[5].intensity, experiments[expt_s2].background[6].intensity, experiments[expt_s2].background[7].intensity, experiments[expt_s2].background[8].intensity, experiments[expt_s2].background[9].intensity, experiments[expt_s2].background[10].intensity, experiments[expt_s2].background[11].intensity, experiments[expt_s2].background[12].intensity, experiments[expt_s2].background[13].intensity, experiments[expt_s2].background[14].intensity, experiments[expt_s2].background[15].intensity, experiments[expt_s2].background[16].intensity, experiments[expt_s2].background[17].intensity, experiments[expt_s2].background[18].intensity, experiments[expt_s2].background[19].intensity, experiments[expt_s2].background[20].intensity, experiments[expt_s2].background[21].intensity, experiments[expt_s2].background[22].intensity, experiments[expt_s2].background[23].intensity, experiments[expt_s2].background[24].intensity, experiments[expt_s2].background[25].intensity, experiments[expt_s2].background[26].intensity, experiments[expt_s2].background[27].intensity, experiments[expt_s2].background[28].intensity, experiments[expt_s2].background[29].intensity, experiments[expt_s2].background[30].intensity\n  Accepted experiments[expt_s2].background[1].intensity, experiments[expt_s2].background[2].intensity, experiments[expt_s2].background[3].intensity, experiments[expt_s2].background[4].intensity, experiments[expt_s2].background[5].intensity, experiments[expt_s2].background[6].intensity, experiments[expt_s2].background[7].intensity, experiments[expt_s2].background[8].intensity, experiments[expt_s2].background[9].intensity, experiments[expt_s2].background[10].intensity, experiments[expt_s2].background[11].intensity, experiments[expt_s2].background[12].intensity, experiments[expt_s2].background[13].intensity, experiments[expt_s2].background[14].intensity, experiments[expt_s2].background[15].intensity, experiments[expt_s2].background[16].intensity, experiments[expt_s2].background[17].intensity, experiments[expt_s2].background[18].intensity, experiments[expt_s2].background[19].intensity, experiments[expt_s2].background[20].intensity, experiments[expt_s2].background[21].intensity, experiments[expt_s2].background[22].intensity, experiments[expt_s2].background[23].intensity, experiments[expt_s2].background[24].intensity, experiments[expt_s2].background[25].intensity, experiments[expt_s2].background[26].intensity, experiments[expt_s2].background[27].intensity, experiments[expt_s2].background[28].intensity, experiments[expt_s2].background[29].intensity, experiments[expt_s2].background[30].intensity\n  Strongest pair experiments[expt_n2].background[1].intensity / experiments[expt_n2].background[2].intensity (-0.835253)\n  expt_n2 residual RMS 3.655857  quiet RMS 1.684263\n    peak shift -0.567295  width 1.003969  intensity 0.906726\n    peak shift -0.035130  width 0.973342  intensity 1.003830\n    peak shift 0.163383  width 0.976072  intensity 1.209099\n  expt_s2 residual RMS 3.738288  quiet RMS 1.609965\n    peak shift 0.265786  width 1.003678  intensity 0.909577\n    peak shift -1.612254  width 0.975323  intensity 1.007924\n    peak shift -2.578863  width 1.007155  intensity 1.034088\ncalibration (expt_n2) | skipped | 13.831934 \u2192 \u2014 | no_eligible_parameter\ncalibration (expt_s2) | skipped | 13.831934 \u2192 \u2014 | no_eligible_parameter\nprofile (expt_n2) | accepted | 13.831934 \u2192 13.840808 |  chi_square_change\n  Tried experiments[expt_n2].instrument_profile.broad_gauss_sigma_0, experiments[expt_n2].instrument_profile.broad_gauss_sigma_1, experiments[expt_n2].instrument_profile.broad_gauss_sigma_2, experiments[expt_n2].instrument_profile.broad_lorentz_gamma_0\n  Accepted experiments[expt_n2].instrument_profile.broad_gauss_sigma_0, experiments[expt_n2].instrument_profile.broad_gauss_sigma_1, experiments[expt_n2].instrument_profile.broad_gauss_sigma_2, experiments[expt_n2].instrument_profile.broad_lorentz_gamma_0\n  Strongest pair experiments[expt_n2].instrument_profile.broad_gauss_sigma_1 / experiments[expt_n2].instrument_profile.broad_gauss_sigma_2 (-0.979141)\n  expt_n2 residual RMS 3.655572  quiet RMS 1.692921\n    peak shift -0.567147  width 1.004428  intensity 0.906621\n    peak shift -0.037225  width 0.973700  intensity 1.003704\n    peak shift 0.162970  width 0.976518  intensity 1.208887\n  expt_s2 residual RMS 3.738288  quiet RMS 1.609965\n    peak shift 0.265786  width 1.003678  intensity 0.909577\n    peak shift -1.612254  width 0.975323  intensity 1.007924\n    peak shift -2.578863  width 1.007155  intensity 1.034088\nprofile (expt_s2) | accepted | 13.840808 \u2192 13.850669 |  chi_square_change\n  Tried experiments[expt_s2].instrument_profile.broad_gauss_sigma_0, experiments[expt_s2].instrument_profile.broad_gauss_sigma_1, experiments[expt_s2].instrument_profile.broad_gauss_sigma_2, experiments[expt_s2].instrument_profile.broad_lorentz_gamma_0\n  Accepted experiments[expt_s2].instrument_profile.broad_gauss_sigma_0, experiments[expt_s2].instrument_profile.broad_gauss_sigma_1, experiments[expt_s2].instrument_profile.broad_gauss_sigma_2, experiments[expt_s2].instrument_profile.broad_lorentz_gamma_0\n  Strongest pair experiments[expt_n2].instrument_profile.broad_gauss_sigma_1 / experiments[expt_n2].instrument_profile.broad_gauss_sigma_2 (-0.979141)\n  expt_n2 residual RMS 3.655572  quiet RMS 1.692921\n    peak shift -0.567146  width 1.004428  intensity 0.906621\n    peak shift -0.037224  width 0.973700  intensity 1.003704\n    peak shift 0.162971  width 0.976518  intensity 1.208887\n  expt_s2 residual RMS 3.738266  quiet RMS 1.612234\n    peak shift 0.266168  width 1.003637  intensity 0.909555\n    peak shift -1.612218  width 0.975278  intensity 1.007917\n    peak shift -2.578326  width 1.007113  intensity 1.034088\nasymmetry (expt_n2) | skipped | 13.850669 \u2192 \u2014 | no_eligible_parameter\nasymmetry (expt_s2) | skipped | 13.850669 \u2192 \u2014 | no_eligible_parameter\nwavelength_ratio (expt_n2) | skipped | 13.850669 \u2192 \u2014 | no_eligible_parameter\nwavelength_ratio (expt_s2) | skipped | 13.850669 \u2192 \u2014 | no_eligible_parameter\nabsorption (expt_n2) | skipped | 13.850669 \u2192 \u2014 | no_eligible_parameter\nabsorption (expt_s2) | skipped | 13.850669 \u2192 \u2014 | no_eligible_parameter\nadp | accepted | 13.850669 \u2192 13.853156 |  chi_square_change\n  Tried structures[ferrite].atom_sites[Fe].adp_iso\n  Accepted structures[ferrite].atom_sites[Fe].adp_iso\n  Strongest pair experiments[expt_n2].instrument_profile.broad_gauss_sigma_1 / experiments[expt_n2].instrument_profile.broad_gauss_sigma_2 (-0.979175)\n  expt_n2 residual RMS 3.655600  quiet RMS 1.692925\n    peak shift -0.567150  width 1.004429  intensity 0.906628\n    peak shift -0.037235  width 0.973701  intensity 1.003697\n    peak shift 0.162919  width 0.976514  intensity 1.208986\n  expt_s2 residual RMS 3.738238  quiet RMS 1.612238\n    peak shift 0.266230  width 1.003638  intensity 0.909562\n    peak shift -1.612144  width 0.975279  intensity 1.007910\n    peak shift -2.578253  width 1.007113  intensity 1.034071\ncoordinates | skipped | 13.853156 \u2192 \u2014 | no_eligible_parameter\nplateau | accepted | 13.853156 \u2192 13.853156 |  chi_square_change\n  Strongest pair experiments[expt_n2].instrument_profile.broad_gauss_sigma_1 / experiments[expt_n2].instrument_profile.broad_gauss_sigma_2 (-0.979175)\n  expt_n2 residual RMS 3.655600  quiet RMS 1.692925\n    peak shift -0.567149  width 1.004429  intensity 0.906628\n    peak shift -0.037235  width 0.973701  intensity 1.003697\n    peak shift 0.162918  width 0.976514  intensity 1.208987\n  expt_s2 residual RMS 3.738238  quiet RMS 1.612238\n    peak shift 0.266234  width 1.003638  intensity 0.909562\n    peak shift -1.612139  width 0.975279  intensity 1.007910\n    peak shift -2.578248  width 1.007113  intensity 1.034071\none_fit | rejected | 13.853156 \u2192 13.853156 | not_lower chi_square_change\n  Tried experiments[expt_n2].background[10].intensity, experiments[expt_n2].background[11].intensity, experiments[expt_n2].background[12].intensity, experiments[expt_n2].background[13].intensity, experiments[expt_n2].background[14].intensity, experiments[expt_n2].background[15].intensity, experiments[expt_n2].background[16].intensity, experiments[expt_n2].background[17].intensity, experiments[expt_n2].background[18].intensity, experiments[expt_n2].background[19].intensity, experiments[expt_n2].background[1].intensity, experiments[expt_n2].background[20].intensity, experiments[expt_n2].background[21].intensity, experiments[expt_n2].background[22].intensity, experiments[expt_n2].background[23].intensity, experiments[expt_n2].background[24].intensity, experiments[expt_n2].background[25].intensity, experiments[expt_n2].background[26].intensity, experiments[expt_n2].background[27].intensity, experiments[expt_n2].background[28].intensity, experiments[expt_n2].background[29].intensity, experiments[expt_n2].background[2].intensity, experiments[expt_n2].background[30].intensity, experiments[expt_n2].background[3].intensity, experiments[expt_n2].background[4].intensity, experiments[expt_n2].background[5].intensity, experiments[expt_n2].background[6].intensity, experiments[expt_n2].background[7].intensity, experiments[expt_n2].background[8].intensity, experiments[expt_n2].background[9].intensity, experiments[expt_n2].instrument.calib_d_to_tof_offset, experiments[expt_n2].instrument_profile.broad_gauss_sigma_0, experiments[expt_n2].instrument_profile.broad_gauss_sigma_1, experiments[expt_n2].instrument_profile.broad_gauss_sigma_2, experiments[expt_n2].instrument_profile.broad_lorentz_gamma_0, experiments[expt_n2].linked_structures[austenite].scale, experiments[expt_n2].linked_structures[ferrite].scale, experiments[expt_s2].background[10].intensity, experiments[expt_s2].background[11].intensity, experiments[expt_s2].background[12].intensity, experiments[expt_s2].background[13].intensity, experiments[expt_s2].background[14].intensity, experiments[expt_s2].background[15].intensity, experiments[expt_s2].background[16].intensity, experiments[expt_s2].background[17].intensity, experiments[expt_s2].background[18].intensity, experiments[expt_s2].background[19].intensity, experiments[expt_s2].background[1].intensity, experiments[expt_s2].background[20].intensity, experiments[expt_s2].background[21].intensity, experiments[expt_s2].background[22].intensity, experiments[expt_s2].background[23].intensity, experiments[expt_s2].background[24].intensity, experiments[expt_s2].background[25].intensity, experiments[expt_s2].background[26].intensity, experiments[expt_s2].background[27].intensity, experiments[expt_s2].background[28].intensity, experiments[expt_s2].background[29].intensity, experiments[expt_s2].background[2].intensity, experiments[expt_s2].background[30].intensity, experiments[expt_s2].background[3].intensity, experiments[expt_s2].background[4].intensity, experiments[expt_s2].background[5].intensity, experiments[expt_s2].background[6].intensity, experiments[expt_s2].background[7].intensity, experiments[expt_s2].background[8].intensity, experiments[expt_s2].background[9].intensity, experiments[expt_s2].instrument.calib_d_to_tof_offset, experiments[expt_s2].instrument_profile.broad_gauss_sigma_0, experiments[expt_s2].instrument_profile.broad_gauss_sigma_1, experiments[expt_s2].instrument_profile.broad_gauss_sigma_2, experiments[expt_s2].instrument_profile.broad_lorentz_gamma_0, experiments[expt_s2].linked_structures[austenite].scale, experiments[expt_s2].linked_structures[ferrite].scale, structures[ferrite].atom_sites[Fe].adp_iso\n  Strongest pair experiments[expt_n2].instrument_profile.broad_gauss_sigma_1 / experiments[expt_n2].instrument_profile.broad_gauss_sigma_2 (-0.979175)\n",
     "schema": "edi.assistant.outgoing/1",
     "status": "done"
    }
@@ -5593,7 +5598,7 @@
     "active": true,
     "committed": true,
     "message": "Project saved.",
-    "path": "/tmp/EasyDiffraction-CFQEQy/pd-neut-tof_ferrite-austenite-beer_joint/project",
+    "path": "/tmp/EasyDiffraction-xCUdfD/pd-neut-tof_ferrite-austenite-beer_joint/project",
     "presentation_complete": true,
     "reopened": false,
     "saved": true,
@@ -5888,7 +5893,7 @@
        "stale": false
       }
      ],
-     "creation_timestamp_utc": "20261215-215352",
+     "creation_timestamp_utc": "20261218-085457",
      "fit_result_current": true,
      "fit_undo_available": false,
      "fitting": false,
@@ -6057,9 +6062,900 @@
    }
   },
   {
-   "tool": "list_parameters",
+   "tool": "inspect_project",
    "arguments": {},
    "reply": {
+    "datasets": [
+     {
+      "absorption_type": "none",
+      "absorption_type_options": [
+       "none",
+       "cylinder"
+      ],
+      "axis": {
+       "count": 2999,
+       "kind": "time_of_flight",
+       "max": 135592.47482202607,
+       "min": 40094.52341631884,
+       "unit": "\u00b5s"
+      },
+      "background": {
+       "anchors": [
+        {
+         "dependence": "independent",
+         "free": true,
+         "id": "1",
+         "intensity": -0.0185,
+         "position": 40111.8789,
+         "uncertainty": 0.0057
+        },
+        {
+         "dependence": "independent",
+         "free": true,
+         "id": "2",
+         "intensity": 0.187,
+         "position": 41193.5664,
+         "uncertainty": 0.061
+        },
+        {
+         "dependence": "independent",
+         "free": true,
+         "id": "3",
+         "intensity": 0.206,
+         "position": 42041.375,
+         "uncertainty": 0.071
+        },
+        {
+         "dependence": "independent",
+         "free": true,
+         "id": "4",
+         "intensity": 0.204,
+         "position": 42713.7734,
+         "uncertainty": 0.038
+        },
+        {
+         "dependence": "independent",
+         "free": true,
+         "id": "5",
+         "intensity": 0.215,
+         "position": 44409.3945,
+         "uncertainty": 0.03
+        },
+        {
+         "dependence": "independent",
+         "free": true,
+         "id": "6",
+         "intensity": 0.255,
+         "position": 45198.7344,
+         "uncertainty": 0.034
+        },
+        {
+         "dependence": "independent",
+         "free": true,
+         "id": "7",
+         "intensity": 0.181,
+         "position": 46251.1875,
+         "uncertainty": 0.017
+        },
+        {
+         "dependence": "independent",
+         "free": true,
+         "id": "8",
+         "intensity": 0.225,
+         "position": 49350.0742,
+         "uncertainty": 0.015
+        },
+        {
+         "dependence": "independent",
+         "free": true,
+         "id": "9",
+         "intensity": 0.205,
+         "position": 51289.6836,
+         "uncertainty": 0.012
+        },
+        {
+         "dependence": "independent",
+         "free": true,
+         "id": "10",
+         "intensity": 0.199,
+         "position": 55245.1992,
+         "uncertainty": 0.012
+        },
+        {
+         "dependence": "independent",
+         "free": true,
+         "id": "11",
+         "intensity": 0.247,
+         "position": 55679.707,
+         "uncertainty": 0.028
+        },
+        {
+         "dependence": "independent",
+         "free": true,
+         "id": "12",
+         "intensity": 0.24,
+         "position": 56383.9102,
+         "uncertainty": 0.015
+        },
+        {
+         "dependence": "independent",
+         "free": true,
+         "id": "13",
+         "intensity": 0.283,
+         "position": 58956.1797,
+         "uncertainty": 0.014
+        },
+        {
+         "dependence": "independent",
+         "free": true,
+         "id": "14",
+         "intensity": 0.304,
+         "position": 61536.457,
+         "uncertainty": 0.015
+        },
+        {
+         "dependence": "independent",
+         "free": true,
+         "id": "15",
+         "intensity": 0.338,
+         "position": 63768.0469,
+         "uncertainty": 0.018
+        },
+        {
+         "dependence": "independent",
+         "free": true,
+         "id": "16",
+         "intensity": 0.278,
+         "position": 65581.2109,
+         "uncertainty": 0.012
+        },
+        {
+         "dependence": "independent",
+         "free": true,
+         "id": "17",
+         "intensity": 0.255,
+         "position": 70183.8516,
+         "uncertainty": 0.011
+        },
+        {
+         "dependence": "independent",
+         "free": true,
+         "id": "18",
+         "intensity": 0.2373,
+         "position": 71787.8203,
+         "uncertainty": 0.0075
+        },
+        {
+         "dependence": "independent",
+         "free": true,
+         "id": "19",
+         "intensity": 0.2239,
+         "position": 78343.1094,
+         "uncertainty": 0.007
+        },
+        {
+         "dependence": "independent",
+         "free": true,
+         "id": "20",
+         "intensity": 0.1762,
+         "position": 80016.8047,
+         "uncertainty": 0.0043
+        },
+        {
+         "dependence": "independent",
+         "free": true,
+         "id": "21",
+         "intensity": 0.2348,
+         "position": 98141.8516,
+         "uncertainty": 0.0046
+        },
+        {
+         "dependence": "independent",
+         "free": true,
+         "id": "22",
+         "intensity": 0.427,
+         "position": 99262.2344,
+         "uncertainty": 0.017
+        },
+        {
+         "dependence": "independent",
+         "free": true,
+         "id": "23",
+         "intensity": 0.446,
+         "position": 100985.8516,
+         "uncertainty": 0.018
+        },
+        {
+         "dependence": "independent",
+         "free": true,
+         "id": "24",
+         "intensity": 0.3471,
+         "position": 101933.8516,
+         "uncertainty": 0.0092
+        },
+        {
+         "dependence": "independent",
+         "free": true,
+         "id": "25",
+         "intensity": 0.532,
+         "position": 108656.0312,
+         "uncertainty": 0.012
+        },
+        {
+         "dependence": "independent",
+         "free": true,
+         "id": "26",
+         "intensity": 0.945,
+         "position": 110896.75,
+         "uncertainty": 0.028
+        },
+        {
+         "dependence": "independent",
+         "free": true,
+         "id": "27",
+         "intensity": 1.159,
+         "position": 113137.4844,
+         "uncertainty": 0.04
+        },
+        {
+         "dependence": "independent",
+         "free": true,
+         "id": "28",
+         "intensity": 1.063,
+         "position": 114430.2031,
+         "uncertainty": 0.037
+        },
+        {
+         "dependence": "independent",
+         "free": true,
+         "id": "29",
+         "intensity": 0.965,
+         "position": 116929.4844,
+         "uncertainty": 0.029
+        },
+        {
+         "dependence": "independent",
+         "free": true,
+         "id": "30",
+         "intensity": 0.686,
+         "position": 119428.7422,
+         "uncertainty": 0.013
+        },
+        {
+         "dependence": "independent",
+         "free": false,
+         "id": "31",
+         "intensity": 0.0692,
+         "position": 134506.3438,
+         "uncertainty": 0
+        }
+       ],
+       "estimate": {
+        "in_peaks": "move",
+        "max_terms": null,
+        "method": "auto",
+        "mode": "manual",
+        "n_points": null,
+        "smoothness": null,
+        "tolerance": null,
+        "use_model": "auto",
+        "width": null
+       },
+       "fixed_anchors_omitted": 0,
+       "origin": null,
+       "terms": [],
+       "type": "line-segment",
+       "x_max": null,
+       "x_min": null
+      },
+      "beam_mode": "time-of-flight",
+      "calculation_only": false,
+      "cutoff_widths": 12,
+      "data_status": "present",
+      "dataset_weight": 0.5,
+      "excluded_regions": [
+       {
+        "first": 20000,
+        "id": "1",
+        "second": 40158.2305
+       },
+       {
+        "first": 130000,
+        "id": "2",
+        "second": 180000
+       },
+       {
+        "first": 40221.93896189016,
+        "id": "3",
+        "second": 40221.93896189016
+       }
+      ],
+      "extinction_type": null,
+      "extinction_type_options": [],
+      "id": "expt_n2",
+      "mosaic_distribution": null,
+      "mosaic_distribution_options": [],
+      "observations": {
+       "intensity_count": 2999,
+       "sigma_count": 2999,
+       "weighting": "measured_standard_uncertainty"
+      },
+      "peak_profile": "tof_pseudo_voigt",
+      "peak_profile_options": [
+       "tof_jorgensen",
+       "tof_jorgensen_von_dreele",
+       "tof_pseudo_voigt",
+       "tof_ikeda_carpenter"
+      ],
+      "phases": [
+       {
+        "enabled": true,
+        "structure_id": "ferrite"
+       },
+       {
+        "enabled": true,
+        "structure_id": "austenite"
+       }
+      ],
+      "probe": "neutron",
+      "sample_form": "powder"
+     },
+     {
+      "absorption_type": "none",
+      "absorption_type_options": [
+       "none",
+       "cylinder"
+      ],
+      "axis": {
+       "count": 2999,
+       "kind": "time_of_flight",
+       "max": 135592.47482202607,
+       "min": 40094.52341631884,
+       "unit": "\u00b5s"
+      },
+      "background": {
+       "anchors": [
+        {
+         "dependence": "independent",
+         "free": true,
+         "id": "1",
+         "intensity": 0.017,
+         "position": 40111.8789,
+         "uncertainty": 0.051
+        },
+        {
+         "dependence": "independent",
+         "free": true,
+         "id": "2",
+         "intensity": 0.15,
+         "position": 41193.5664,
+         "uncertainty": 0.06
+        },
+        {
+         "dependence": "independent",
+         "free": true,
+         "id": "3",
+         "intensity": 0.185,
+         "position": 42041.375,
+         "uncertainty": 0.066
+        },
+        {
+         "dependence": "independent",
+         "free": true,
+         "id": "4",
+         "intensity": 0.198,
+         "position": 42713.7734,
+         "uncertainty": 0.036
+        },
+        {
+         "dependence": "independent",
+         "free": true,
+         "id": "5",
+         "intensity": 0.19,
+         "position": 44409.3945,
+         "uncertainty": 0.03
+        },
+        {
+         "dependence": "independent",
+         "free": true,
+         "id": "6",
+         "intensity": 0.215,
+         "position": 45198.7344,
+         "uncertainty": 0.031
+        },
+        {
+         "dependence": "independent",
+         "free": true,
+         "id": "7",
+         "intensity": 0.189,
+         "position": 46251.1875,
+         "uncertainty": 0.017
+        },
+        {
+         "dependence": "independent",
+         "free": true,
+         "id": "8",
+         "intensity": 0.22,
+         "position": 49350.0742,
+         "uncertainty": 0.014
+        },
+        {
+         "dependence": "independent",
+         "free": true,
+         "id": "9",
+         "intensity": 0.2,
+         "position": 51289.6836,
+         "uncertainty": 0.011
+        },
+        {
+         "dependence": "independent",
+         "free": true,
+         "id": "10",
+         "intensity": 0.198,
+         "position": 55245.1992,
+         "uncertainty": 0.012
+        },
+        {
+         "dependence": "independent",
+         "free": true,
+         "id": "11",
+         "intensity": 0.228,
+         "position": 55679.707,
+         "uncertainty": 0.027
+        },
+        {
+         "dependence": "independent",
+         "free": true,
+         "id": "12",
+         "intensity": 0.245,
+         "position": 56383.9102,
+         "uncertainty": 0.016
+        },
+        {
+         "dependence": "independent",
+         "free": true,
+         "id": "13",
+         "intensity": 0.293,
+         "position": 58956.1797,
+         "uncertainty": 0.014
+        },
+        {
+         "dependence": "independent",
+         "free": true,
+         "id": "14",
+         "intensity": 0.308,
+         "position": 61536.457,
+         "uncertainty": 0.015
+        },
+        {
+         "dependence": "independent",
+         "free": true,
+         "id": "15",
+         "intensity": 0.327,
+         "position": 63768.0469,
+         "uncertainty": 0.018
+        },
+        {
+         "dependence": "independent",
+         "free": true,
+         "id": "16",
+         "intensity": 0.299,
+         "position": 65581.2109,
+         "uncertainty": 0.013
+        },
+        {
+         "dependence": "independent",
+         "free": true,
+         "id": "17",
+         "intensity": 0.258,
+         "position": 70183.8516,
+         "uncertainty": 0.011
+        },
+        {
+         "dependence": "independent",
+         "free": true,
+         "id": "18",
+         "intensity": 0.2328,
+         "position": 71787.8203,
+         "uncertainty": 0.0074
+        },
+        {
+         "dependence": "independent",
+         "free": true,
+         "id": "19",
+         "intensity": 0.2165,
+         "position": 78343.1094,
+         "uncertainty": 0.0067
+        },
+        {
+         "dependence": "independent",
+         "free": true,
+         "id": "20",
+         "intensity": 0.1695,
+         "position": 80016.8047,
+         "uncertainty": 0.0042
+        },
+        {
+         "dependence": "independent",
+         "free": true,
+         "id": "21",
+         "intensity": 0.2404,
+         "position": 98141.8516,
+         "uncertainty": 0.0046
+        },
+        {
+         "dependence": "independent",
+         "free": true,
+         "id": "22",
+         "intensity": 0.434,
+         "position": 99262.2344,
+         "uncertainty": 0.017
+        },
+        {
+         "dependence": "independent",
+         "free": true,
+         "id": "23",
+         "intensity": 0.438,
+         "position": 100985.8516,
+         "uncertainty": 0.018
+        },
+        {
+         "dependence": "independent",
+         "free": true,
+         "id": "24",
+         "intensity": 0.3435,
+         "position": 101933.8516,
+         "uncertainty": 0.0092
+        },
+        {
+         "dependence": "independent",
+         "free": true,
+         "id": "25",
+         "intensity": 0.536,
+         "position": 108656.0312,
+         "uncertainty": 0.012
+        },
+        {
+         "dependence": "independent",
+         "free": true,
+         "id": "26",
+         "intensity": 0.957,
+         "position": 110896.75,
+         "uncertainty": 0.028
+        },
+        {
+         "dependence": "independent",
+         "free": true,
+         "id": "27",
+         "intensity": 1.17,
+         "position": 113137.4844,
+         "uncertainty": 0.041
+        },
+        {
+         "dependence": "independent",
+         "free": true,
+         "id": "28",
+         "intensity": 1.123,
+         "position": 114430.2031,
+         "uncertainty": 0.038
+        },
+        {
+         "dependence": "independent",
+         "free": true,
+         "id": "29",
+         "intensity": 0.919,
+         "position": 116929.4844,
+         "uncertainty": 0.028
+        },
+        {
+         "dependence": "independent",
+         "free": true,
+         "id": "30",
+         "intensity": 0.689,
+         "position": 119428.7422,
+         "uncertainty": 0.013
+        },
+        {
+         "dependence": "independent",
+         "free": false,
+         "id": "31",
+         "intensity": 0.0692,
+         "position": 134506.3438,
+         "uncertainty": 0
+        }
+       ],
+       "estimate": {
+        "in_peaks": "move",
+        "max_terms": null,
+        "method": "auto",
+        "mode": "manual",
+        "n_points": null,
+        "smoothness": null,
+        "tolerance": null,
+        "use_model": "auto",
+        "width": null
+       },
+       "fixed_anchors_omitted": 0,
+       "origin": null,
+       "terms": [],
+       "type": "line-segment",
+       "x_max": null,
+       "x_min": null
+      },
+      "beam_mode": "time-of-flight",
+      "calculation_only": false,
+      "cutoff_widths": 12,
+      "data_status": "present",
+      "dataset_weight": 0.5,
+      "excluded_regions": [
+       {
+        "first": 20000,
+        "id": "1",
+        "second": 40158.2305
+       },
+       {
+        "first": 130000,
+        "id": "2",
+        "second": 180000
+       }
+      ],
+      "extinction_type": null,
+      "extinction_type_options": [],
+      "id": "expt_s2",
+      "mosaic_distribution": null,
+      "mosaic_distribution_options": [],
+      "observations": {
+       "intensity_count": 2999,
+       "sigma_count": 2999,
+       "weighting": "measured_standard_uncertainty"
+      },
+      "peak_profile": "tof_pseudo_voigt",
+      "peak_profile_options": [
+       "tof_jorgensen",
+       "tof_jorgensen_von_dreele",
+       "tof_pseudo_voigt",
+       "tof_ikeda_carpenter"
+      ],
+      "phases": [
+       {
+        "enabled": true,
+        "structure_id": "ferrite"
+       },
+       {
+        "enabled": true,
+        "structure_id": "austenite"
+       }
+      ],
+      "probe": "neutron",
+      "sample_form": "powder"
+     }
+    ],
+    "diagnostics": [
+     {
+      "code": "edi.assistant.diagnostics_unavailable",
+      "message": "A general engine diagnostic/action catalog is not available",
+      "path": "",
+      "severity": "info"
+     }
+    ],
+    "native_actions": [
+     "create_project",
+     "show_report",
+     "inspect_project",
+     "inspect_data",
+     "list_parameters",
+     "diagnostics",
+     "set_parameters",
+     "set_free",
+     "run_fit",
+     "undo_fit",
+     "load_structure",
+     "create_experiment",
+     "set_experiment_type",
+     "load_data",
+     "read_selected_file",
+     "create_structure",
+     "edit_structure",
+     "edit_atom",
+     "edit_experiment",
+     "acquire_inputs",
+     "save_project",
+     "add_relations",
+     "edit_relation",
+     "edit_background",
+     "estimate_background",
+     "research",
+     "run_fit_sequence"
+    ],
+    "native_state": {
+     "calculating": false,
+     "calculations": [
+      {
+       "calculated_available": true,
+       "calculated_points": 2999,
+       "calculation_error": "",
+       "calculation_error_complete": true,
+       "calculation_error_present": false,
+       "dataset_id": "expt_n2",
+       "pattern_available": true,
+       "stale": false
+      },
+      {
+       "calculated_available": true,
+       "calculated_points": 2999,
+       "calculation_error": "",
+       "calculation_error_complete": true,
+       "calculation_error_present": false,
+       "dataset_id": "expt_s2",
+       "pattern_available": true,
+       "stale": false
+      }
+     ],
+     "creation_timestamp_utc": "20261218-085457",
+     "fit_result_current": true,
+     "fit_undo_available": false,
+     "fitting": false,
+     "interface_groups": [
+      {
+       "admitted": true,
+       "category_id": "space_group",
+       "member_id": "austenite",
+       "page": "structure",
+       "tier": "Basic"
+      },
+      {
+       "admitted": true,
+       "category_id": "cell",
+       "member_id": "austenite",
+       "page": "structure",
+       "tier": "Basic"
+      },
+      {
+       "admitted": true,
+       "category_id": "atom_site",
+       "member_id": "austenite",
+       "page": "structure",
+       "tier": "Basic"
+      },
+      {
+       "admitted": true,
+       "category_id": "atom_site_aniso",
+       "member_id": "austenite",
+       "page": "structure",
+       "tier": "Basic"
+      },
+      {
+       "admitted": true,
+       "category_id": "scattering_length",
+       "member_id": "austenite",
+       "page": "structure",
+       "tier": "Extras"
+      },
+      {
+       "admitted": true,
+       "category_id": "geom",
+       "member_id": "austenite",
+       "page": "structure",
+       "tier": "Extras"
+      },
+      {
+       "admitted": true,
+       "category_id": "space_group_symop",
+       "member_id": "austenite",
+       "page": "structure",
+       "tier": "Info"
+      },
+      {
+       "admitted": true,
+       "category_id": "expanded_atom_site",
+       "member_id": "austenite",
+       "page": "structure",
+       "tier": "Info"
+      },
+      {
+       "admitted": true,
+       "category_id": "geom_bond",
+       "member_id": "austenite",
+       "page": "structure",
+       "tier": "Info"
+      },
+      {
+       "admitted": true,
+       "category_id": "instrument",
+       "member_id": "expt_n2",
+       "page": "experiment",
+       "tier": "Basic"
+      },
+      {
+       "admitted": true,
+       "category_id": "excluded_region",
+       "member_id": "expt_n2",
+       "page": "experiment",
+       "tier": "Basic"
+      },
+      {
+       "admitted": true,
+       "category_id": "background",
+       "member_id": "expt_n2",
+       "page": "experiment",
+       "tier": "Basic"
+      },
+      {
+       "admitted": true,
+       "category_id": "linked_structure",
+       "member_id": "expt_n2",
+       "page": "experiment",
+       "tier": "Basic"
+      },
+      {
+       "admitted": true,
+       "category_id": "peak_profile",
+       "member_id": "expt_n2",
+       "page": "experiment",
+       "tier": "Basic"
+      },
+      {
+       "admitted": true,
+       "category_id": "background_estimate",
+       "member_id": "expt_n2",
+       "page": "experiment",
+       "tier": "Extras"
+      },
+      {
+       "admitted": true,
+       "category_id": "linked_structure",
+       "member_id": "expt_n2",
+       "page": "experiment",
+       "tier": "Extras"
+      },
+      {
+       "admitted": true,
+       "category_id": "peak_profile",
+       "member_id": "expt_n2",
+       "page": "experiment",
+       "tier": "Extras"
+      },
+      {
+       "admitted": true,
+       "category_id": "absorption",
+       "member_id": "expt_n2",
+       "page": "experiment",
+       "tier": "Extras"
+      },
+      {
+       "admitted": true,
+       "category_id": "scattering_source",
+       "member_id": "expt_n2",
+       "page": "experiment",
+       "tier": "Extras"
+      },
+      {
+       "admitted": true,
+       "category_id": "data",
+       "member_id": "expt_n2",
+       "page": "experiment",
+       "tier": "Info"
+      },
+      {
+       "admitted": true,
+       "category_id": "pd_calc",
+       "member_id": "expt_n2",
+       "page": "experiment",
+       "tier": "Info"
+      },
+      {
+       "admitted": true,
+       "category_id": "refln",
+       "member_id": "expt_n2",
+       "page": "experiment",
+       "tier": "Info"
+      }
+     ],
+     "project_modified": false,
+     "selected_experiment_id": "expt_n2",
+     "selected_structure_id": "austenite",
+     "show_actions": false
+    },
     "parameters": [
      {
       "dependence": "independent",
@@ -7714,7 +8610,90 @@
       "value": 96.14
      }
     ],
-    "schema": "edi.assistant.outgoing/1"
+    "project": {
+     "fitting_mode": "joint",
+     "id": "d354495d-30b9-49d4-84d3-f130f499e7de",
+     "revision": "2"
+    },
+    "relations": {
+     "aliases": [
+      {
+       "id": "biso_ferrite",
+       "parameter_unique_name": "ferrite.atom_site.Fe.adp_iso"
+      },
+      {
+       "id": "biso_austenite",
+       "parameter_unique_name": "austenite.atom_site.Fe.adp_iso"
+      }
+     ],
+     "constraints": [
+      {
+       "enabled": true,
+       "expression": "biso_austenite = biso_ferrite",
+       "id": "biso_austenite"
+      }
+     ]
+    },
+    "schema": "edi.assistant.outgoing/1",
+    "selected_files": {
+     "collection_id": "",
+     "files": [],
+     "generation": "0"
+    },
+    "skills": [
+     {
+      "id": "fullprof-intake",
+      "sha256": "81f408c7b14c3d3fab4879d5b1321cc40f786df4b66d4a64cb1297071fd9cb8d"
+     },
+     {
+      "id": "gsas-intake",
+      "sha256": "8185988dcf5356bc796a405bafe8dc6424d56d54339554e2bc4824c89977da9d"
+     },
+     {
+      "id": "project-assistance",
+      "sha256": "1015e3ae054b11d12b269273e2359b0889ea870fa00688247d52c1c5e0d16ab7"
+     },
+     {
+      "id": "refinement-strategy",
+      "sha256": "0d6b9b90dc83062ed4488e0b871ca824f9dbcf841d84ba8a222924544df5ee1c"
+     }
+    ],
+    "structures": [
+     {
+      "anisotropic_site_ids": [],
+      "id": "austenite",
+      "sites": [
+       {
+        "adp_type": "Biso",
+        "id": "Fe",
+        "type_symbol": "Fe",
+        "wyckoff": "a"
+       }
+      ],
+      "space_group": {
+       "hm": "F m -3 m",
+       "it_number": null,
+       "setting": "1"
+      }
+     },
+     {
+      "anisotropic_site_ids": [],
+      "id": "ferrite",
+      "sites": [
+       {
+        "adp_type": "Biso",
+        "id": "Fe",
+        "type_symbol": "Fe",
+        "wyckoff": "a"
+       }
+      ],
+      "space_group": {
+       "hm": "I m -3 m",
+       "it_number": null,
+       "setting": "1"
+      }
+     }
+    ]
    }
   }
  ],
@@ -7747,6 +8726,11 @@
    "accepted": [],
    "chi_square": 13.853155883445933,
    "chi_square_sequence": 13.853155883452473,
+   "pair": {
+    "first": "experiments[expt_n2].instrument_profile.broad_gauss_sigma_1",
+    "r": -0.9791749071324963,
+    "second": "experiments[expt_n2].instrument_profile.broad_gauss_sigma_2"
+   },
    "reason": "not_lower",
    "status": "rejected",
    "stopping_rule": "chi_square_change",
@@ -7897,7 +8881,7 @@
     "value": 4.99457564181603
    },
    {
-    "label": "expt_n2.intensity",
+    "label": "expt_n2.background[0]",
     "name": "expt_n2.background.1.intensity",
     "path": "experiments[expt_n2].background[1].intensity",
     "scope": "expt_n2",
@@ -7908,7 +8892,7 @@
     "value": -0.018497176452951392
    },
    {
-    "label": "expt_n2.intensity",
+    "label": "expt_n2.background[1]",
     "name": "expt_n2.background.2.intensity",
     "path": "experiments[expt_n2].background[2].intensity",
     "scope": "expt_n2",
@@ -7919,7 +8903,7 @@
     "value": 0.1868132382974247
    },
    {
-    "label": "expt_n2.intensity",
+    "label": "expt_n2.background[2]",
     "name": "expt_n2.background.3.intensity",
     "path": "experiments[expt_n2].background[3].intensity",
     "scope": "expt_n2",
@@ -7930,7 +8914,7 @@
     "value": 0.2061811333494468
    },
    {
-    "label": "expt_n2.intensity",
+    "label": "expt_n2.background[3]",
     "name": "expt_n2.background.4.intensity",
     "path": "experiments[expt_n2].background[4].intensity",
     "scope": "expt_n2",
@@ -7941,7 +8925,7 @@
     "value": 0.20361649112828767
    },
    {
-    "label": "expt_n2.intensity",
+    "label": "expt_n2.background[4]",
     "name": "expt_n2.background.5.intensity",
     "path": "experiments[expt_n2].background[5].intensity",
     "scope": "expt_n2",
@@ -7952,7 +8936,7 @@
     "value": 0.2147890094051128
    },
    {
-    "label": "expt_n2.intensity",
+    "label": "expt_n2.background[5]",
     "name": "expt_n2.background.6.intensity",
     "path": "experiments[expt_n2].background[6].intensity",
     "scope": "expt_n2",
@@ -7963,7 +8947,7 @@
     "value": 0.25471503338024354
    },
    {
-    "label": "expt_n2.intensity",
+    "label": "expt_n2.background[6]",
     "name": "expt_n2.background.7.intensity",
     "path": "experiments[expt_n2].background[7].intensity",
     "scope": "expt_n2",
@@ -7974,7 +8958,7 @@
     "value": 0.1810505593094133
    },
    {
-    "label": "expt_n2.intensity",
+    "label": "expt_n2.background[7]",
     "name": "expt_n2.background.8.intensity",
     "path": "experiments[expt_n2].background[8].intensity",
     "scope": "expt_n2",
@@ -7985,7 +8969,7 @@
     "value": 0.2249848264679325
    },
    {
-    "label": "expt_n2.intensity",
+    "label": "expt_n2.background[8]",
     "name": "expt_n2.background.9.intensity",
     "path": "experiments[expt_n2].background[9].intensity",
     "scope": "expt_n2",
@@ -7996,7 +8980,7 @@
     "value": 0.20491567955123194
    },
    {
-    "label": "expt_n2.intensity",
+    "label": "expt_n2.background[9]",
     "name": "expt_n2.background.10.intensity",
     "path": "experiments[expt_n2].background[10].intensity",
     "scope": "expt_n2",
@@ -8007,7 +8991,7 @@
     "value": 0.19946755908943647
    },
    {
-    "label": "expt_n2.intensity",
+    "label": "expt_n2.background[10]",
     "name": "expt_n2.background.11.intensity",
     "path": "experiments[expt_n2].background[11].intensity",
     "scope": "expt_n2",
@@ -8018,7 +9002,7 @@
     "value": 0.24661842689886532
    },
    {
-    "label": "expt_n2.intensity",
+    "label": "expt_n2.background[11]",
     "name": "expt_n2.background.12.intensity",
     "path": "experiments[expt_n2].background[12].intensity",
     "scope": "expt_n2",
@@ -8029,7 +9013,7 @@
     "value": 0.24030291161535103
    },
    {
-    "label": "expt_n2.intensity",
+    "label": "expt_n2.background[12]",
     "name": "expt_n2.background.13.intensity",
     "path": "experiments[expt_n2].background[13].intensity",
     "scope": "expt_n2",
@@ -8040,7 +9024,7 @@
     "value": 0.2828271023437814
    },
    {
-    "label": "expt_n2.intensity",
+    "label": "expt_n2.background[13]",
     "name": "expt_n2.background.14.intensity",
     "path": "experiments[expt_n2].background[14].intensity",
     "scope": "expt_n2",
@@ -8051,7 +9035,7 @@
     "value": 0.3044347024942075
    },
    {
-    "label": "expt_n2.intensity",
+    "label": "expt_n2.background[14]",
     "name": "expt_n2.background.15.intensity",
     "path": "experiments[expt_n2].background[15].intensity",
     "scope": "expt_n2",
@@ -8062,7 +9046,7 @@
     "value": 0.3378064185951926
    },
    {
-    "label": "expt_n2.intensity",
+    "label": "expt_n2.background[15]",
     "name": "expt_n2.background.16.intensity",
     "path": "experiments[expt_n2].background[16].intensity",
     "scope": "expt_n2",
@@ -8073,7 +9057,7 @@
     "value": 0.27794010254558427
    },
    {
-    "label": "expt_n2.intensity",
+    "label": "expt_n2.background[16]",
     "name": "expt_n2.background.17.intensity",
     "path": "experiments[expt_n2].background[17].intensity",
     "scope": "expt_n2",
@@ -8084,7 +9068,7 @@
     "value": 0.2550378599591724
    },
    {
-    "label": "expt_n2.intensity",
+    "label": "expt_n2.background[17]",
     "name": "expt_n2.background.18.intensity",
     "path": "experiments[expt_n2].background[18].intensity",
     "scope": "expt_n2",
@@ -8095,7 +9079,7 @@
     "value": 0.23725225416654844
    },
    {
-    "label": "expt_n2.intensity",
+    "label": "expt_n2.background[18]",
     "name": "expt_n2.background.19.intensity",
     "path": "experiments[expt_n2].background[19].intensity",
     "scope": "expt_n2",
@@ -8106,7 +9090,7 @@
     "value": 0.22393882617366953
    },
    {
-    "label": "expt_n2.intensity",
+    "label": "expt_n2.background[19]",
     "name": "expt_n2.background.20.intensity",
     "path": "experiments[expt_n2].background[20].intensity",
     "scope": "expt_n2",
@@ -8117,7 +9101,7 @@
     "value": 0.17620833221267262
    },
    {
-    "label": "expt_n2.intensity",
+    "label": "expt_n2.background[20]",
     "name": "expt_n2.background.21.intensity",
     "path": "experiments[expt_n2].background[21].intensity",
     "scope": "expt_n2",
@@ -8128,7 +9112,7 @@
     "value": 0.23481373406106662
    },
    {
-    "label": "expt_n2.intensity",
+    "label": "expt_n2.background[21]",
     "name": "expt_n2.background.22.intensity",
     "path": "experiments[expt_n2].background[22].intensity",
     "scope": "expt_n2",
@@ -8139,7 +9123,7 @@
     "value": 0.42698696801874036
    },
    {
-    "label": "expt_n2.intensity",
+    "label": "expt_n2.background[22]",
     "name": "expt_n2.background.23.intensity",
     "path": "experiments[expt_n2].background[23].intensity",
     "scope": "expt_n2",
@@ -8150,7 +9134,7 @@
     "value": 0.4464327913570777
    },
    {
-    "label": "expt_n2.intensity",
+    "label": "expt_n2.background[23]",
     "name": "expt_n2.background.24.intensity",
     "path": "experiments[expt_n2].background[24].intensity",
     "scope": "expt_n2",
@@ -8161,7 +9145,7 @@
     "value": 0.3471096241670884
    },
    {
-    "label": "expt_n2.intensity",
+    "label": "expt_n2.background[24]",
     "name": "expt_n2.background.25.intensity",
     "path": "experiments[expt_n2].background[25].intensity",
     "scope": "expt_n2",
@@ -8172,7 +9156,7 @@
     "value": 0.5320767563489391
    },
    {
-    "label": "expt_n2.intensity",
+    "label": "expt_n2.background[25]",
     "name": "expt_n2.background.26.intensity",
     "path": "experiments[expt_n2].background[26].intensity",
     "scope": "expt_n2",
@@ -8183,7 +9167,7 @@
     "value": 0.9445966130234461
    },
    {
-    "label": "expt_n2.intensity",
+    "label": "expt_n2.background[26]",
     "name": "expt_n2.background.27.intensity",
     "path": "experiments[expt_n2].background[27].intensity",
     "scope": "expt_n2",
@@ -8194,7 +9178,7 @@
     "value": 1.1594461960101468
    },
    {
-    "label": "expt_n2.intensity",
+    "label": "expt_n2.background[27]",
     "name": "expt_n2.background.28.intensity",
     "path": "experiments[expt_n2].background[28].intensity",
     "scope": "expt_n2",
@@ -8205,7 +9189,7 @@
     "value": 1.0633108557916016
    },
    {
-    "label": "expt_n2.intensity",
+    "label": "expt_n2.background[28]",
     "name": "expt_n2.background.29.intensity",
     "path": "experiments[expt_n2].background[29].intensity",
     "scope": "expt_n2",
@@ -8216,7 +9200,7 @@
     "value": 0.9646040234948778
    },
    {
-    "label": "expt_n2.intensity",
+    "label": "expt_n2.background[29]",
     "name": "expt_n2.background.30.intensity",
     "path": "experiments[expt_n2].background[30].intensity",
     "scope": "expt_n2",
@@ -8227,7 +9211,7 @@
     "value": 0.686459789454454
    },
    {
-    "label": "expt_n2.scale",
+    "label": "expt_n2.ferrite.scale",
     "name": "expt_n2.linked_structure.ferrite.scale",
     "path": "experiments[expt_n2].linked_structures[ferrite].scale",
     "scope": "expt_n2",
@@ -8238,7 +9222,7 @@
     "value": 403.45667690594195
    },
    {
-    "label": "expt_n2.scale",
+    "label": "expt_n2.austenite.scale",
     "name": "expt_n2.linked_structure.austenite.scale",
     "path": "experiments[expt_n2].linked_structures[austenite].scale",
     "scope": "expt_n2",
@@ -8304,7 +9288,7 @@
     "value": 4.994920066152165
    },
    {
-    "label": "expt_s2.intensity",
+    "label": "expt_s2.background[0]",
     "name": "expt_s2.background.1.intensity",
     "path": "experiments[expt_s2].background[1].intensity",
     "scope": "expt_s2",
@@ -8315,7 +9299,7 @@
     "value": 0.01711988443976804
    },
    {
-    "label": "expt_s2.intensity",
+    "label": "expt_s2.background[1]",
     "name": "expt_s2.background.2.intensity",
     "path": "experiments[expt_s2].background[2].intensity",
     "scope": "expt_s2",
@@ -8326,7 +9310,7 @@
     "value": 0.1496318608917336
    },
    {
-    "label": "expt_s2.intensity",
+    "label": "expt_s2.background[2]",
     "name": "expt_s2.background.3.intensity",
     "path": "experiments[expt_s2].background[3].intensity",
     "scope": "expt_s2",
@@ -8337,7 +9321,7 @@
     "value": 0.1851722663985293
    },
    {
-    "label": "expt_s2.intensity",
+    "label": "expt_s2.background[3]",
     "name": "expt_s2.background.4.intensity",
     "path": "experiments[expt_s2].background[4].intensity",
     "scope": "expt_s2",
@@ -8348,7 +9332,7 @@
     "value": 0.1983578985186753
    },
    {
-    "label": "expt_s2.intensity",
+    "label": "expt_s2.background[4]",
     "name": "expt_s2.background.5.intensity",
     "path": "experiments[expt_s2].background[5].intensity",
     "scope": "expt_s2",
@@ -8359,7 +9343,7 @@
     "value": 0.19040403435680547
    },
    {
-    "label": "expt_s2.intensity",
+    "label": "expt_s2.background[5]",
     "name": "expt_s2.background.6.intensity",
     "path": "experiments[expt_s2].background[6].intensity",
     "scope": "expt_s2",
@@ -8370,7 +9354,7 @@
     "value": 0.2150645711644963
    },
    {
-    "label": "expt_s2.intensity",
+    "label": "expt_s2.background[6]",
     "name": "expt_s2.background.7.intensity",
     "path": "experiments[expt_s2].background[7].intensity",
     "scope": "expt_s2",
@@ -8381,7 +9365,7 @@
     "value": 0.18919193591628652
    },
    {
-    "label": "expt_s2.intensity",
+    "label": "expt_s2.background[7]",
     "name": "expt_s2.background.8.intensity",
     "path": "experiments[expt_s2].background[8].intensity",
     "scope": "expt_s2",
@@ -8392,7 +9376,7 @@
     "value": 0.2201885284911289
    },
    {
-    "label": "expt_s2.intensity",
+    "label": "expt_s2.background[8]",
     "name": "expt_s2.background.9.intensity",
     "path": "experiments[expt_s2].background[9].intensity",
     "scope": "expt_s2",
@@ -8403,7 +9387,7 @@
     "value": 0.1996659182169222
    },
    {
-    "label": "expt_s2.intensity",
+    "label": "expt_s2.background[9]",
     "name": "expt_s2.background.10.intensity",
     "path": "experiments[expt_s2].background[10].intensity",
     "scope": "expt_s2",
@@ -8414,7 +9398,7 @@
     "value": 0.19846452026456662
    },
    {
-    "label": "expt_s2.intensity",
+    "label": "expt_s2.background[10]",
     "name": "expt_s2.background.11.intensity",
     "path": "experiments[expt_s2].background[11].intensity",
     "scope": "expt_s2",
@@ -8425,7 +9409,7 @@
     "value": 0.22827661776673838
    },
    {
-    "label": "expt_s2.intensity",
+    "label": "expt_s2.background[11]",
     "name": "expt_s2.background.12.intensity",
     "path": "experiments[expt_s2].background[12].intensity",
     "scope": "expt_s2",
@@ -8436,7 +9420,7 @@
     "value": 0.244624932700511
    },
    {
-    "label": "expt_s2.intensity",
+    "label": "expt_s2.background[12]",
     "name": "expt_s2.background.13.intensity",
     "path": "experiments[expt_s2].background[13].intensity",
     "scope": "expt_s2",
@@ -8447,7 +9431,7 @@
     "value": 0.2928703316111237
    },
    {
-    "label": "expt_s2.intensity",
+    "label": "expt_s2.background[13]",
     "name": "expt_s2.background.14.intensity",
     "path": "experiments[expt_s2].background[14].intensity",
     "scope": "expt_s2",
@@ -8458,7 +9442,7 @@
     "value": 0.30841170397496076
    },
    {
-    "label": "expt_s2.intensity",
+    "label": "expt_s2.background[14]",
     "name": "expt_s2.background.15.intensity",
     "path": "experiments[expt_s2].background[15].intensity",
     "scope": "expt_s2",
@@ -8469,7 +9453,7 @@
     "value": 0.3266039582593053
    },
    {
-    "label": "expt_s2.intensity",
+    "label": "expt_s2.background[15]",
     "name": "expt_s2.background.16.intensity",
     "path": "experiments[expt_s2].background[16].intensity",
     "scope": "expt_s2",
@@ -8480,7 +9464,7 @@
     "value": 0.29874940057318566
    },
    {
-    "label": "expt_s2.intensity",
+    "label": "expt_s2.background[16]",
     "name": "expt_s2.background.17.intensity",
     "path": "experiments[expt_s2].background[17].intensity",
     "scope": "expt_s2",
@@ -8491,7 +9475,7 @@
     "value": 0.25844283508714516
    },
    {
-    "label": "expt_s2.intensity",
+    "label": "expt_s2.background[17]",
     "name": "expt_s2.background.18.intensity",
     "path": "experiments[expt_s2].background[18].intensity",
     "scope": "expt_s2",
@@ -8502,7 +9486,7 @@
     "value": 0.2327900238447826
    },
    {
-    "label": "expt_s2.intensity",
+    "label": "expt_s2.background[18]",
     "name": "expt_s2.background.19.intensity",
     "path": "experiments[expt_s2].background[19].intensity",
     "scope": "expt_s2",
@@ -8513,7 +9497,7 @@
     "value": 0.21645479276785193
    },
    {
-    "label": "expt_s2.intensity",
+    "label": "expt_s2.background[19]",
     "name": "expt_s2.background.20.intensity",
     "path": "experiments[expt_s2].background[20].intensity",
     "scope": "expt_s2",
@@ -8524,7 +9508,7 @@
     "value": 0.16950962685901522
    },
    {
-    "label": "expt_s2.intensity",
+    "label": "expt_s2.background[20]",
     "name": "expt_s2.background.21.intensity",
     "path": "experiments[expt_s2].background[21].intensity",
     "scope": "expt_s2",
@@ -8535,7 +9519,7 @@
     "value": 0.24044379352120943
    },
    {
-    "label": "expt_s2.intensity",
+    "label": "expt_s2.background[21]",
     "name": "expt_s2.background.22.intensity",
     "path": "experiments[expt_s2].background[22].intensity",
     "scope": "expt_s2",
@@ -8546,7 +9530,7 @@
     "value": 0.43428552463514447
    },
    {
-    "label": "expt_s2.intensity",
+    "label": "expt_s2.background[22]",
     "name": "expt_s2.background.23.intensity",
     "path": "experiments[expt_s2].background[23].intensity",
     "scope": "expt_s2",
@@ -8557,7 +9541,7 @@
     "value": 0.438224549567214
    },
    {
-    "label": "expt_s2.intensity",
+    "label": "expt_s2.background[23]",
     "name": "expt_s2.background.24.intensity",
     "path": "experiments[expt_s2].background[24].intensity",
     "scope": "expt_s2",
@@ -8568,7 +9552,7 @@
     "value": 0.3434771759050986
    },
    {
-    "label": "expt_s2.intensity",
+    "label": "expt_s2.background[24]",
     "name": "expt_s2.background.25.intensity",
     "path": "experiments[expt_s2].background[25].intensity",
     "scope": "expt_s2",
@@ -8579,7 +9563,7 @@
     "value": 0.5361138743519525
    },
    {
-    "label": "expt_s2.intensity",
+    "label": "expt_s2.background[25]",
     "name": "expt_s2.background.26.intensity",
     "path": "experiments[expt_s2].background[26].intensity",
     "scope": "expt_s2",
@@ -8590,7 +9574,7 @@
     "value": 0.9569679935525404
    },
    {
-    "label": "expt_s2.intensity",
+    "label": "expt_s2.background[26]",
     "name": "expt_s2.background.27.intensity",
     "path": "experiments[expt_s2].background[27].intensity",
     "scope": "expt_s2",
@@ -8601,7 +9585,7 @@
     "value": 1.1703679273487695
    },
    {
-    "label": "expt_s2.intensity",
+    "label": "expt_s2.background[27]",
     "name": "expt_s2.background.28.intensity",
     "path": "experiments[expt_s2].background[28].intensity",
     "scope": "expt_s2",
@@ -8612,7 +9596,7 @@
     "value": 1.1231201242993982
    },
    {
-    "label": "expt_s2.intensity",
+    "label": "expt_s2.background[28]",
     "name": "expt_s2.background.29.intensity",
     "path": "experiments[expt_s2].background[29].intensity",
     "scope": "expt_s2",
@@ -8623,7 +9607,7 @@
     "value": 0.9187727696398608
    },
    {
-    "label": "expt_s2.intensity",
+    "label": "expt_s2.background[29]",
     "name": "expt_s2.background.30.intensity",
     "path": "experiments[expt_s2].background[30].intensity",
     "scope": "expt_s2",
@@ -8634,7 +9618,7 @@
     "value": 0.6894580033354083
    },
    {
-    "label": "expt_s2.scale",
+    "label": "expt_s2.ferrite.scale",
     "name": "expt_s2.linked_structure.ferrite.scale",
     "path": "experiments[expt_s2].linked_structures[ferrite].scale",
     "scope": "expt_s2",
@@ -8645,7 +9629,7 @@
     "value": 401.3391589593349
    },
    {
-    "label": "expt_s2.scale",
+    "label": "expt_s2.austenite.scale",
     "name": "expt_s2.linked_structure.austenite.scale",
     "path": "experiments[expt_s2].linked_structures[austenite].scale",
     "scope": "expt_s2",

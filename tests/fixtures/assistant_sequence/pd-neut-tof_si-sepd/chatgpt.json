@@ -5,7 +5,7 @@
  "model": "gpt-6.2-sol",
  "effort": "medium",
  "show_actions": false,
- "edi_revision": "9c80a9ea9e426475f36e6287df4f4fa9efd54ec4",
+ "edi_revision": "86d28ad117045afedf4de6d71c4461e944bbd668",
  "crysta_revision": "9a7dca458405601cb9a92d4e3da6b8527e2cfc61",
  "sdk_source_kind": "manifest",
  "runtime_pin": "codex 0.172.0",
@@ -13,15 +13,15 @@
   "sha256": "655bd2929df7731b065db1b9c2e6ecbf9acff22fac882f4239fab303757ac8c7",
   "version": "codex-app-server 0.172.0"
  },
- "instruction_digest": "4f78132313fb6a83a086bc1ab94456045a8c3e2a56dc76e7f716da33e5592a63",
- "instructions_sha256": "ad1270c9a86721663a35587018d462586e9317008c5b04734bf276efea2c0e2f",
+ "instruction_digest": "8663eeb3e1f1457cd5f40debebf0481d961d4884ddb5bdb743754f8cde6b9555",
+ "instructions_sha256": "2bae3ed8d84c540cb40d83274c4c9d50707ee66defddace6a9ade12db8fa239e",
  "fixture_digest": "24e2ca8cdd78b0d987944f880cc9dd647885ae4da024b6d50af858a624833083",
  "submitted_prompt": "Fit this project.",
  "assistant_terminal": {
   "status": "completed",
   "native_settlement": "settled",
   "message_status": "completed",
-  "text": "The standard fit converged and stopped at a plateau. **Project saved.**\n\nThe fit used 5,600 observations and 23 free parameters, with **Rwp = 6.94%** and **reduced \u03c7\u00b2 = 3.611**. The largest remaining discrepancies are at short flight times, below about 9,000 \u00b5s.\n\n| Key fitted parameter | Saved value \u00b1 standard uncertainty |\n|---|---:|\n| Silicon cubic lattice parameter \\(a\\) | 5.430881 \u00b1 0.000060 \u00c5 |\n| Silicon \\(B_\\mathrm{iso}\\) | 0.5294 \u00b1 0.0043 \u00c5\u00b2 |\n| Time-of-flight zero offset | \u22128.415 \u00b1 0.082 \u00b5s |\n| Silicon phase scale | 383.2 \u00b1 1.2 |\n\nThe fit also varied all 14 background intensities and retained the five peak-shape terms it tried: \u03c3\u2080, \u03c3\u2081, \u03b3\u2081, \u03b2\u2080, and \u03b2\u2081. The remaining width terms (\u03c3\u2082, \u03b3\u2080, and \u03b3\u2082) were already fixed and were not tried."
+  "text": "The standard fitting sequence completed. Reduced chi-square was **3.611** and **Rwp was 6.94%**, with 23 free parameters across 5,600 observations. Project saved.\n\n- **Silicon (`si`):** cubic lattice parameter \\(a = 5.430881 \\pm 0.000060\\) \u00c5; isotropic displacement \\(B_\\mathrm{iso} = 0.5294 \\pm 0.0043\\) \u00c5\u00b2. The atomic coordinates were fixed by symmetry.\n- **SEPD (`sepd`):** silicon phase scale \\(383.2 \\pm 1.2\\); time-of-flight offset \\(-8.415 \\pm 0.082\\) \u00b5s. The 14 background intensities and five profile terms (\u03c3\u2080, \u03c3\u2081, \u03b3\u2081, \u03b2\u2080, \u03b2\u2081) were also free and retained. The other \u03b3 terms stayed fixed and were not tried.\n\nThe closing simultaneous trial tested all 23 parameters but did not lower chi-square, so Edi kept the staged result. The largest remaining mismatch is at the short-time end of the pattern."
  },
  "sequence_version": 1,
  "tool_calls": [
@@ -260,7 +260,7 @@
        "stale": false
       }
      ],
-     "creation_timestamp_utc": "20261215-214922",
+     "creation_timestamp_utc": "20261218-085146",
      "fit_result_current": false,
      "fit_undo_available": false,
      "fitting": false,
@@ -989,7 +989,7 @@
     ],
     "project": {
      "fitting_mode": "single",
-     "id": "ac9dce78-7311-47af-8b8e-e43eb98c1057",
+     "id": "91e2eaff-d40f-4edd-9392-9f3432cbdb4f",
      "revision": "0"
     },
     "relations": {
@@ -1013,7 +1013,7 @@
      },
      {
       "id": "project-assistance",
-      "sha256": "84eecb68e60e86f0755f1e156a6617b858802f7dd8ed8a9480546e035c33e561"
+      "sha256": "1015e3ae054b11d12b269273e2359b0889ea870fa00688247d52c1c5e0d16ab7"
      },
      {
       "id": "refinement-strategy",
@@ -1062,6 +1062,11 @@
       "accepted": [],
       "chi_square": 3.6109410475785886,
       "chi_square_sequence": 3.610940729956092,
+      "pair": {
+       "first": "experiment.instrument.calib_d_to_tof_offset",
+       "r": -0.8806057303790807,
+       "second": "structure.cell.length_a"
+      },
       "reason": "not_lower",
       "status": "rejected",
       "stopping_rule": "chi_square_change",
@@ -1182,7 +1187,7 @@
        "value": 0.012261313283896775
       },
       {
-       "label": "intensity",
+       "label": "background[0]",
        "name": "sepd.background.1.intensity",
        "path": "experiment.background[1].intensity",
        "scope": "sepd",
@@ -1193,7 +1198,7 @@
        "value": 205.37013491417787
       },
       {
-       "label": "intensity",
+       "label": "background[1]",
        "name": "sepd.background.2.intensity",
        "path": "experiment.background[2].intensity",
        "scope": "sepd",
@@ -1204,7 +1209,7 @@
        "value": 104.22223945628039
       },
       {
-       "label": "intensity",
+       "label": "background[2]",
        "name": "sepd.background.3.intensity",
        "path": "experiment.background[3].intensity",
        "scope": "sepd",
@@ -1215,7 +1220,7 @@
        "value": 125.71618020766574
       },
       {
-       "label": "intensity",
+       "label": "background[3]",
        "name": "sepd.background.4.intensity",
        "path": "experiment.background[4].intensity",
        "scope": "sepd",
@@ -1226,7 +1231,7 @@
        "value": 119.80064561247445
       },
       {
-       "label": "intensity",
+       "label": "background[4]",
        "name": "sepd.background.5.intensity",
        "path": "experiment.background[5].intensity",
        "scope": "sepd",
@@ -1237,7 +1242,7 @@
        "value": 131.83560114911003
       },
       {
-       "label": "intensity",
+       "label": "background[5]",
        "name": "sepd.background.6.intensity",
        "path": "experiment.background[6].intensity",
        "scope": "sepd",
@@ -1248,7 +1253,7 @@
        "value": 123.09600120342515
       },
       {
-       "label": "intensity",
+       "label": "background[6]",
        "name": "sepd.background.7.intensity",
        "path": "experiment.background[7].intensity",
        "scope": "sepd",
@@ -1259,7 +1264,7 @@
        "value": 121.45731976886677
       },
       {
-       "label": "intensity",
+       "label": "background[7]",
        "name": "sepd.background.8.intensity",
        "path": "experiment.background[8].intensity",
        "scope": "sepd",
@@ -1270,7 +1275,7 @@
        "value": 147.18267310327002
       },
       {
-       "label": "intensity",
+       "label": "background[8]",
        "name": "sepd.background.9.intensity",
        "path": "experiment.background[9].intensity",
        "scope": "sepd",
@@ -1281,7 +1286,7 @@
        "value": 134.9409352382566
       },
       {
-       "label": "intensity",
+       "label": "background[9]",
        "name": "sepd.background.10.intensity",
        "path": "experiment.background[10].intensity",
        "scope": "sepd",
@@ -1292,7 +1297,7 @@
        "value": 129.79537402305692
       },
       {
-       "label": "intensity",
+       "label": "background[10]",
        "name": "sepd.background.11.intensity",
        "path": "experiment.background[11].intensity",
        "scope": "sepd",
@@ -1303,7 +1308,7 @@
        "value": 143.77607751656376
       },
       {
-       "label": "intensity",
+       "label": "background[11]",
        "name": "sepd.background.12.intensity",
        "path": "experiment.background[12].intensity",
        "scope": "sepd",
@@ -1314,7 +1319,7 @@
        "value": 179.2347287024752
       },
       {
-       "label": "intensity",
+       "label": "background[12]",
        "name": "sepd.background.13.intensity",
        "path": "experiment.background[13].intensity",
        "scope": "sepd",
@@ -1325,7 +1330,7 @@
        "value": 164.6620014458862
       },
       {
-       "label": "intensity",
+       "label": "background[13]",
        "name": "sepd.background.14.intensity",
        "path": "experiment.background[14].intensity",
        "scope": "sepd",
@@ -5040,7 +5045,7 @@
      ],
      "weighted_sum_of_squares": 20138.216450965123
     },
-    "report_table": "Fit: completed (plateau)\nDatasets sepd\nReduced chi-square: 3.611  N 5600  P 23  N \u2212 P 5577\nWeighted sum of squares 20138.216451\nRp 8.19 %  Rwp 6.94 %  Rexp 3.65 %\n\nParameter | Start | Value | Unit | Stage\nsi.cell.length_a | 5.431 | 5.43088(6) | angstroms | scale\nsi.atom_site.Si.adp_iso | 0.5 | 0.529(5) | angstrom_squared | adp\nsepd.instrument.calib_d_to_tof_offset | 0 | -8.42(9) | microseconds | scale\nsepd.instrument_profile.broad_gauss_sigma_0 | 3 | 5.3(5) | microseconds_squared | profile\nsepd.instrument_profile.broad_gauss_sigma_1 | 30 | 34.2(8) | microseconds_per_angstrom | profile\nsepd.instrument_profile.broad_lorentz_gamma_1 | 3 | 2.02(10) | microseconds_per_angstrom | profile\nsepd.instrument_profile.decay_beta_0 | 0.04 | 0.0405(3) | microseconds | asymmetry\nsepd.instrument_profile.decay_beta_1 | 0.01 | 0.0123(3) | microseconds_per_angstrom | asymmetry\nsepd.background.1.intensity | 120 | 205.4(5) | arbitrary | background\nsepd.background.2.intensity | 120 | 104.2(5) | arbitrary | background\nsepd.background.3.intensity | 120 | 125.7(9) | arbitrary | background\nsepd.background.4.intensity | 120 | 119.8(10) | arbitrary | background\nsepd.background.5.intensity | 120 | 132(3) | arbitrary | background\nsepd.background.6.intensity | 120 | 123.1(17) | arbitrary | background\nsepd.background.7.intensity | 120 | 121.5(18) | arbitrary | background\nsepd.background.8.intensity | 120 | 147(4) | arbitrary | background\nsepd.background.9.intensity | 120 | 135(3) | arbitrary | background\nsepd.background.10.intensity | 120 | 129.8(14) | arbitrary | background\nsepd.background.11.intensity | 120 | 144(3) | arbitrary | background\nsepd.background.12.intensity | 120 | 179(5) | arbitrary | background\nsepd.background.13.intensity | 120 | 165(6) | arbitrary | background\nsepd.background.14.intensity | 120 | 205(11) | arbitrary | background\nsepd.linked_structure.si.scale | 600 | 383.2(12) |  | scale\n\nStage | Status | Chi-square before \u2192 after | Note\nscale | accepted | 202.313431 \u2192 33.651810 |  chi_square_change\n  Tried structure.cell.length_a, experiment.instrument.calib_d_to_tof_offset, experiment.linked_structures[si].scale\n  Accepted structure.cell.length_a, experiment.instrument.calib_d_to_tof_offset, experiment.linked_structures[si].scale\n  Strongest pair experiment.instrument.calib_d_to_tof_offset / structure.cell.length_a (-0.890329)\n  sepd residual RMS 5.799464  quiet RMS 3.308197\n    peak shift -674.102425  width 1.198536  intensity 1.551503\n    peak shift -0.052766  width 0.981575  intensity 0.935638\n    peak shift 0.088636  width 0.980124  intensity 0.947195\nbackground | accepted | 33.651810 \u2192 3.889163 |  chi_square_change\n  Tried experiment.background[1].intensity, experiment.background[2].intensity, experiment.background[3].intensity, experiment.background[4].intensity, experiment.background[5].intensity, experiment.background[6].intensity, experiment.background[7].intensity, experiment.background[8].intensity, experiment.background[9].intensity, experiment.background[10].intensity, experiment.background[11].intensity, experiment.background[12].intensity, experiment.background[13].intensity, experiment.background[14].intensity\n  Accepted experiment.background[1].intensity, experiment.background[2].intensity, experiment.background[3].intensity, experiment.background[4].intensity, experiment.background[5].intensity, experiment.background[6].intensity, experiment.background[7].intensity, experiment.background[8].intensity, experiment.background[9].intensity, experiment.background[10].intensity, experiment.background[11].intensity, experiment.background[12].intensity, experiment.background[13].intensity, experiment.background[14].intensity\n  Strongest pair experiment.instrument.calib_d_to_tof_offset / structure.cell.length_a (-0.890147)\n  sepd residual RMS 1.969100  quiet RMS 1.443347\n    peak shift -71.774366  width 1.074578  intensity 1.001334\n    peak shift 0.072471  width 0.979332  intensity 0.991081\n    peak shift 0.163103  width 0.980233  intensity 1.006542\ncalibration | skipped | 3.889163 \u2192 \u2014 | no_eligible_parameter\nprofile | accepted | 3.889163 \u2192 3.726372 |  chi_square_change\n  Tried experiment.instrument_profile.broad_gauss_sigma_0, experiment.instrument_profile.broad_gauss_sigma_1, experiment.instrument_profile.broad_lorentz_gamma_1\n  Accepted experiment.instrument_profile.broad_gauss_sigma_0, experiment.instrument_profile.broad_gauss_sigma_1, experiment.instrument_profile.broad_lorentz_gamma_1\n  Strongest pair experiment.instrument.calib_d_to_tof_offset / structure.cell.length_a (-0.888669)\n  sepd residual RMS 1.926931  quiet RMS 1.475524\n    peak shift -69.585802  width 1.072981  intensity 1.007985\n    peak shift 0.348460  width 0.988275  intensity 1.001093\n    peak shift 0.220201  width 0.987455  intensity 0.985257\nasymmetry | accepted | 3.726372 \u2192 3.637281 |  chi_square_change\n  Tried experiment.instrument_profile.decay_beta_0, experiment.instrument_profile.decay_beta_1\n  Accepted experiment.instrument_profile.decay_beta_0, experiment.instrument_profile.decay_beta_1\n  Strongest pair experiment.instrument.calib_d_to_tof_offset / structure.cell.length_a (-0.879558)\n  sepd residual RMS 1.903416  quiet RMS 1.465314\n    peak shift -66.461047  width 1.071876  intensity 1.007356\n    peak shift 0.334382  width 0.991289  intensity 1.005496\n    peak shift 0.197926  width 0.989710  intensity 0.990804\nadp | accepted | 3.637281 \u2192 3.610941 |  chi_square_change\n  Tried structure.atom_sites[Si].adp_iso\n  Accepted structure.atom_sites[Si].adp_iso\n  Strongest pair experiment.instrument.calib_d_to_tof_offset / structure.cell.length_a (-0.880604)\n  sepd residual RMS 1.896341  quiet RMS 1.488571\n    peak shift -75.365093  width 1.073916  intensity 1.018317\n    peak shift 0.155366  width 0.988192  intensity 0.981902\n    peak shift 0.302418  width 0.990303  intensity 0.998020\ncoordinates | skipped | 3.610941 \u2192 \u2014 | no_eligible_parameter\nplateau | accepted | 3.610941 \u2192 3.610941 |  chi_square_change\n  Strongest pair experiment.instrument.calib_d_to_tof_offset / structure.cell.length_a (-0.880604)\n  sepd residual RMS 1.896341  quiet RMS 1.488585\n    peak shift -75.370534  width 1.073917  intensity 1.018326\n    peak shift 0.155246  width 0.988188  intensity 0.981899\n    peak shift 0.302312  width 0.990300  intensity 0.998018\n",
+    "report_table": "Fit: completed (plateau)\nDatasets sepd\nReduced chi-square: 3.611  N 5600  P 23  N \u2212 P 5577\nWeighted sum of squares 20138.216451\nRp 8.19 %  Rwp 6.94 %  Rexp 3.65 %\n\nParameter | Start | Value | Unit | Stage\nsi.cell.length_a | 5.431 | 5.43088(6) | angstroms | scale\nsi.atom_site.Si.adp_iso | 0.5 | 0.529(5) | angstrom_squared | adp\nsepd.instrument.calib_d_to_tof_offset | 0 | -8.42(9) | microseconds | scale\nsepd.instrument_profile.broad_gauss_sigma_0 | 3 | 5.3(5) | microseconds_squared | profile\nsepd.instrument_profile.broad_gauss_sigma_1 | 30 | 34.2(8) | microseconds_per_angstrom | profile\nsepd.instrument_profile.broad_lorentz_gamma_1 | 3 | 2.02(10) | microseconds_per_angstrom | profile\nsepd.instrument_profile.decay_beta_0 | 0.04 | 0.0405(3) | microseconds | asymmetry\nsepd.instrument_profile.decay_beta_1 | 0.01 | 0.0123(3) | microseconds_per_angstrom | asymmetry\nsepd.background.1.intensity | 120 | 205.4(5) | arbitrary | background\nsepd.background.2.intensity | 120 | 104.2(5) | arbitrary | background\nsepd.background.3.intensity | 120 | 125.7(9) | arbitrary | background\nsepd.background.4.intensity | 120 | 119.8(10) | arbitrary | background\nsepd.background.5.intensity | 120 | 132(3) | arbitrary | background\nsepd.background.6.intensity | 120 | 123.1(17) | arbitrary | background\nsepd.background.7.intensity | 120 | 121.5(18) | arbitrary | background\nsepd.background.8.intensity | 120 | 147(4) | arbitrary | background\nsepd.background.9.intensity | 120 | 135(3) | arbitrary | background\nsepd.background.10.intensity | 120 | 129.8(14) | arbitrary | background\nsepd.background.11.intensity | 120 | 144(3) | arbitrary | background\nsepd.background.12.intensity | 120 | 179(5) | arbitrary | background\nsepd.background.13.intensity | 120 | 165(6) | arbitrary | background\nsepd.background.14.intensity | 120 | 205(11) | arbitrary | background\nsepd.linked_structure.si.scale | 600 | 383.2(12) |  | scale\n\nStage | Status | Chi-square before \u2192 after | Note\nscale | accepted | 202.313431 \u2192 33.651810 |  chi_square_change\n  Tried structure.cell.length_a, experiment.instrument.calib_d_to_tof_offset, experiment.linked_structures[si].scale\n  Accepted structure.cell.length_a, experiment.instrument.calib_d_to_tof_offset, experiment.linked_structures[si].scale\n  Strongest pair experiment.instrument.calib_d_to_tof_offset / structure.cell.length_a (-0.890329)\n  sepd residual RMS 5.799464  quiet RMS 3.308197\n    peak shift -674.102425  width 1.198536  intensity 1.551503\n    peak shift -0.052766  width 0.981575  intensity 0.935638\n    peak shift 0.088636  width 0.980124  intensity 0.947195\nbackground | accepted | 33.651810 \u2192 3.889163 |  chi_square_change\n  Tried experiment.background[1].intensity, experiment.background[2].intensity, experiment.background[3].intensity, experiment.background[4].intensity, experiment.background[5].intensity, experiment.background[6].intensity, experiment.background[7].intensity, experiment.background[8].intensity, experiment.background[9].intensity, experiment.background[10].intensity, experiment.background[11].intensity, experiment.background[12].intensity, experiment.background[13].intensity, experiment.background[14].intensity\n  Accepted experiment.background[1].intensity, experiment.background[2].intensity, experiment.background[3].intensity, experiment.background[4].intensity, experiment.background[5].intensity, experiment.background[6].intensity, experiment.background[7].intensity, experiment.background[8].intensity, experiment.background[9].intensity, experiment.background[10].intensity, experiment.background[11].intensity, experiment.background[12].intensity, experiment.background[13].intensity, experiment.background[14].intensity\n  Strongest pair experiment.instrument.calib_d_to_tof_offset / structure.cell.length_a (-0.890147)\n  sepd residual RMS 1.969100  quiet RMS 1.443347\n    peak shift -71.774366  width 1.074578  intensity 1.001334\n    peak shift 0.072471  width 0.979332  intensity 0.991081\n    peak shift 0.163103  width 0.980233  intensity 1.006542\ncalibration | skipped | 3.889163 \u2192 \u2014 | no_eligible_parameter\nprofile | accepted | 3.889163 \u2192 3.726372 |  chi_square_change\n  Tried experiment.instrument_profile.broad_gauss_sigma_0, experiment.instrument_profile.broad_gauss_sigma_1, experiment.instrument_profile.broad_lorentz_gamma_1\n  Accepted experiment.instrument_profile.broad_gauss_sigma_0, experiment.instrument_profile.broad_gauss_sigma_1, experiment.instrument_profile.broad_lorentz_gamma_1\n  Strongest pair experiment.instrument.calib_d_to_tof_offset / structure.cell.length_a (-0.888669)\n  sepd residual RMS 1.926931  quiet RMS 1.475524\n    peak shift -69.585802  width 1.072981  intensity 1.007985\n    peak shift 0.348460  width 0.988275  intensity 1.001093\n    peak shift 0.220201  width 0.987455  intensity 0.985257\nasymmetry | accepted | 3.726372 \u2192 3.637281 |  chi_square_change\n  Tried experiment.instrument_profile.decay_beta_0, experiment.instrument_profile.decay_beta_1\n  Accepted experiment.instrument_profile.decay_beta_0, experiment.instrument_profile.decay_beta_1\n  Strongest pair experiment.instrument.calib_d_to_tof_offset / structure.cell.length_a (-0.879558)\n  sepd residual RMS 1.903416  quiet RMS 1.465314\n    peak shift -66.461047  width 1.071876  intensity 1.007356\n    peak shift 0.334382  width 0.991289  intensity 1.005496\n    peak shift 0.197926  width 0.989710  intensity 0.990804\nadp | accepted | 3.637281 \u2192 3.610941 |  chi_square_change\n  Tried structure.atom_sites[Si].adp_iso\n  Accepted structure.atom_sites[Si].adp_iso\n  Strongest pair experiment.instrument.calib_d_to_tof_offset / structure.cell.length_a (-0.880604)\n  sepd residual RMS 1.896341  quiet RMS 1.488571\n    peak shift -75.365093  width 1.073916  intensity 1.018317\n    peak shift 0.155366  width 0.988192  intensity 0.981902\n    peak shift 0.302418  width 0.990303  intensity 0.998020\ncoordinates | skipped | 3.610941 \u2192 \u2014 | no_eligible_parameter\nplateau | accepted | 3.610941 \u2192 3.610941 |  chi_square_change\n  Strongest pair experiment.instrument.calib_d_to_tof_offset / structure.cell.length_a (-0.880604)\n  sepd residual RMS 1.896341  quiet RMS 1.488585\n    peak shift -75.370534  width 1.073917  intensity 1.018326\n    peak shift 0.155246  width 0.988188  intensity 0.981899\n    peak shift 0.302312  width 0.990300  intensity 0.998018\none_fit | rejected | 3.610941 \u2192 3.610941 | not_lower chi_square_change\n  Tried experiment.background[10].intensity, experiment.background[11].intensity, experiment.background[12].intensity, experiment.background[13].intensity, experiment.background[14].intensity, experiment.background[1].intensity, experiment.background[2].intensity, experiment.background[3].intensity, experiment.background[4].intensity, experiment.background[5].intensity, experiment.background[6].intensity, experiment.background[7].intensity, experiment.background[8].intensity, experiment.background[9].intensity, experiment.instrument.calib_d_to_tof_offset, experiment.instrument_profile.broad_gauss_sigma_0, experiment.instrument_profile.broad_gauss_sigma_1, experiment.instrument_profile.broad_lorentz_gamma_1, experiment.instrument_profile.decay_beta_0, experiment.instrument_profile.decay_beta_1, experiment.linked_structures[si].scale, structure.atom_sites[Si].adp_iso, structure.cell.length_a\n  Strongest pair experiment.instrument.calib_d_to_tof_offset / structure.cell.length_a (-0.880606)\n",
     "schema": "edi.assistant.outgoing/1",
     "status": "done"
    }
@@ -5052,7 +5057,7 @@
     "active": true,
     "committed": true,
     "message": "Project saved.",
-    "path": "/tmp/EasyDiffraction-HmAKmZ/pd-neut-tof_si-sepd/project",
+    "path": "/tmp/EasyDiffraction-gvYByw/pd-neut-tof_si-sepd/project",
     "presentation_complete": true,
     "reopened": false,
     "saved": true,
@@ -6262,7 +6267,7 @@
        "stale": false
       }
      ],
-     "creation_timestamp_utc": "20261215-214934",
+     "creation_timestamp_utc": "20261218-085204",
      "fit_result_current": true,
      "fit_undo_available": false,
      "fitting": false,
@@ -6429,6 +6434,11 @@
    "accepted": [],
    "chi_square": 3.6109410475785886,
    "chi_square_sequence": 3.610940729956092,
+   "pair": {
+    "first": "experiment.instrument.calib_d_to_tof_offset",
+    "r": -0.8806057303790807,
+    "second": "structure.cell.length_a"
+   },
    "reason": "not_lower",
    "status": "rejected",
    "stopping_rule": "chi_square_change",
@@ -6549,7 +6559,7 @@
     "value": 0.012261313283896775
    },
    {
-    "label": "intensity",
+    "label": "background[0]",
     "name": "sepd.background.1.intensity",
     "path": "experiment.background[1].intensity",
     "scope": "sepd",
@@ -6560,7 +6570,7 @@
     "value": 205.37013491417787
    },
    {
-    "label": "intensity",
+    "label": "background[1]",
     "name": "sepd.background.2.intensity",
     "path": "experiment.background[2].intensity",
     "scope": "sepd",
@@ -6571,7 +6581,7 @@
     "value": 104.22223945628039
    },
    {
-    "label": "intensity",
+    "label": "background[2]",
     "name": "sepd.background.3.intensity",
     "path": "experiment.background[3].intensity",
     "scope": "sepd",
@@ -6582,7 +6592,7 @@
     "value": 125.71618020766574
    },
    {
-    "label": "intensity",
+    "label": "background[3]",
     "name": "sepd.background.4.intensity",
     "path": "experiment.background[4].intensity",
     "scope": "sepd",
@@ -6593,7 +6603,7 @@
     "value": 119.80064561247445
    },
    {
-    "label": "intensity",
+    "label": "background[4]",
     "name": "sepd.background.5.intensity",
     "path": "experiment.background[5].intensity",
     "scope": "sepd",
@@ -6604,7 +6614,7 @@
     "value": 131.83560114911003
    },
    {
-    "label": "intensity",
+    "label": "background[5]",
     "name": "sepd.background.6.intensity",
     "path": "experiment.background[6].intensity",
     "scope": "sepd",
@@ -6615,7 +6625,7 @@
     "value": 123.09600120342515
    },
    {
-    "label": "intensity",
+    "label": "background[6]",
     "name": "sepd.background.7.intensity",
     "path": "experiment.background[7].intensity",
     "scope": "sepd",
@@ -6626,7 +6636,7 @@
     "value": 121.45731976886677
    },
    {
-    "label": "intensity",
+    "label": "background[7]",
     "name": "sepd.background.8.intensity",
     "path": "experiment.background[8].intensity",
     "scope": "sepd",
@@ -6637,7 +6647,7 @@
     "value": 147.18267310327002
    },
    {
-    "label": "intensity",
+    "label": "background[8]",
     "name": "sepd.background.9.intensity",
     "path": "experiment.background[9].intensity",
     "scope": "sepd",
@@ -6648,7 +6658,7 @@
     "value": 134.9409352382566
    },
    {
-    "label": "intensity",
+    "label": "background[9]",
     "name": "sepd.background.10.intensity",
     "path": "experiment.background[10].intensity",
     "scope": "sepd",
@@ -6659,7 +6669,7 @@
     "value": 129.79537402305692
    },
    {
-    "label": "intensity",
+    "label": "background[10]",
     "name": "sepd.background.11.intensity",
     "path": "experiment.background[11].intensity",
     "scope": "sepd",
@@ -6670,7 +6680,7 @@
     "value": 143.77607751656376
    },
    {
-    "label": "intensity",
+    "label": "background[11]",
     "name": "sepd.background.12.intensity",
     "path": "experiment.background[12].intensity",
     "scope": "sepd",
@@ -6681,7 +6691,7 @@
     "value": 179.2347287024752
    },
    {
-    "label": "intensity",
+    "label": "background[12]",
     "name": "sepd.background.13.intensity",
     "path": "experiment.background[13].intensity",
     "scope": "sepd",
@@ -6692,7 +6702,7 @@
     "value": 164.6620014458862
    },
    {
-    "label": "intensity",
+    "label": "background[13]",
     "name": "sepd.background.14.intensity",
     "path": "experiment.background[14].intensity",
     "scope": "sepd",
