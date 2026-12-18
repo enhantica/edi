@@ -4,7 +4,6 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
-#include <map>
 #include <set>
 
 #include "gpx_records.hpp"
@@ -613,8 +612,6 @@ ReadConstraints read_constraints(const Records& record, Id input, const std::vec
     };
     ReadConstraints out;
     std::vector<std::string> written;
-    // The magnetic copies each written relation holds, for the row that repeats it.
-    std::map<std::string, std::vector<Term>> copies;
     const auto& groups = record.dictionary(input).pairs;
     for (std::size_t i = 0; i < groups.size(); i += 2) {
         const auto& scope = record.text(groups[i]);
@@ -653,12 +650,15 @@ ReadConstraints read_constraints(const Records& record, Id input, const std::vec
                     distinct.push_back(std::move(term));
                     continue;
                 }
+                // The same value twice in one equivalence is no pairing: one term must be the magnetic copy and
+                // the other its own nuclear value.
+                require((term.magnetic == nullptr) != (same->magnetic == nullptr),
+                        "a GSAS-II equivalence names " + term.variable[0].second.string("name") + " twice");
                 require(same->multiplier == term.multiplier,
                         "a paired GSAS-II constraint scales a value against its own copy");
                 // A magnetic copy in one equivalence with its nuclear value, at the same factor: the proof that
                 // the two refine as one, which every value both phases refine needs.
-                const auto* copy = term.magnetic ? &term : same->magnetic ? &*same : nullptr;
-                if (copy != nullptr) pair(*copy);
+                pair(term.magnetic ? term : *same);
             }
             if (distinct.size() < 2) continue;  // the magnetic phase's copy of a nuclear value
             // Equal isotropic displacements, the ties edi read before.
@@ -683,23 +683,9 @@ ReadConstraints read_constraints(const Records& record, Id input, const std::vec
             }
             Array relation;
             for (const auto& t : distinct) relation.emplace_back(Array{t.multiplier, t.variable});
-            // A magnetic copy that follows a tied nuclear value repeats the nuclear tie: the copy and its nuclear
-            // value are then the same function of the same source, which proves they refine as one.
+            // A row repeated as written is read once; it proves no pairing.
             const auto text = json::write(relation);
-            // Only copies that follow a nuclear source count: two rows tying copies to copies could repeat the
-            // nuclear text while the copies move apart from their nuclear values.
-            std::vector<Term> held;
-            if (distinct.front().magnetic == nullptr) {
-                for (std::size_t k = 1; k < distinct.size(); ++k) {
-                    if (distinct[k].magnetic != nullptr) held.push_back(distinct[k]);
-                }
-            }
-            if (std::find(written.begin(), written.end(), text) != written.end()) {
-                for (const auto& t : held) pair(t);
-                for (const auto& t : copies[text]) pair(t);
-                continue;
-            }
-            copies[text] = held;
+            if (std::find(written.begin(), written.end(), text) != written.end()) continue;
             written.push_back(text);
             out.relations.emplace_back(Object{{"group", std::string(scope)}, {"terms", std::move(relation)}});
         }
@@ -725,7 +711,6 @@ std::vector<std::string> cell_terms(const std::string& laue, const std::string& 
 // and flags do not prove it, since two equal free values can move apart. The cell and each pattern's scale and widths
 // are checked here; the sites once the import knows which directions symmetry leaves free.
 void check_paired_phase(const Records& record, const MagneticPhase& magnetic, const Object& nuclear,
-                        const std::vector<Id>& phase_ids,
                         const std::vector<std::pair<std::string, const Sequence*>>& powders) {
     std::set<std::string> paired;
     for (const auto& [key, value] : *magnetic.model) {
@@ -749,28 +734,34 @@ void check_paired_phase(const Records& record, const MagneticPhase& magnetic, co
     }
     for (std::size_t h = 0; h < powders.size(); ++h) {
         const auto& name = powders[h].first;
-        const auto link = record.find(record.field(phase_ids[magnetic.nuclear], "Histograms"), name);
-        if (!link) continue;
+        // The magnetic phase's own link, when GSAS-II uses it: an unused link adds nothing to the fit.
+        const auto link = record.find(record.field(magnetic.id, "Histograms"), name);
+        if (!link || (record.find(*link, "Use") && !active(record, *link, "Use"))) continue;
         const json::Value histogram(static_cast<double>(h));
         const auto require_pair = [&](const std::string& term) {
             require(proven(term, histogram), "the magnetic phase of " + phase_name + " refines " + term + " in " +
                                                  name + " without an equivalence to the nuclear phase");
         };
         if (parameter(record, *link, "Scale")[1].boolean("scale flag")) require_pair("Scale");
+        // The terms GSAS-II varies for the selected model (GSASIIstrIO.GetHistogramPhaseData): mx always; the
+        // isotropic value for isotropic and uniaxial; the axial value for uniaxial; the numbered terms otherwise.
         for (const char* kind : {"Size", "Mustrain"}) {
             const auto model = broadening(record, *link, kind);
-            for (const auto& [key, value] : model) {
-                if (key == "refine") {
-                    const auto& flags = value.array("refine flags");
-                    const std::array<const char*, 3> suffix{";i", ";a", ";mx"};
-                    for (std::size_t k = 0; k < 3; ++k) {
-                        if (flags[k].boolean("refine flag")) require_pair(std::string(kind) + suffix[k]);
-                    }
-                } else if (key == "terms_refine") {
-                    const auto& flags = value.array("term flags");
-                    for (std::size_t k = 0; k < flags.size(); ++k) {
-                        if (flags[k].boolean("refine flag")) require_pair(std::string(kind) + ";" + std::to_string(k));
-                    }
+            const auto entry = [&](const char* key) -> const json::Value& {
+                return std::find_if(model.begin(), model.end(), [&](const auto& item) { return item.first == key; })
+                    ->second;
+            };
+            const auto& selected = entry("model").string("broadening model");
+            const auto& flags = entry("refine").array("refine flags");
+            const auto flag = [&](std::size_t k) { return flags[k].boolean("refine flag"); };
+            if (flag(2)) require_pair(std::string(kind) + ";mx");
+            if (selected == "isotropic" || selected == "uniaxial") {
+                if (flag(0)) require_pair(std::string(kind) + ";i");
+                if (selected == "uniaxial" && flag(1)) require_pair(std::string(kind) + ";a");
+            } else {
+                const auto& terms = entry("terms_refine").array("term flags");
+                for (std::size_t k = 0; k < terms.size(); ++k) {
+                    if (terms[k].boolean("refine flag")) require_pair(std::string(kind) + ";" + std::to_string(k));
                 }
             }
         }
@@ -906,7 +897,7 @@ json::Value decode_project(std::string_view bytes, const std::string& filename) 
     ReadConstraints read;
     if (constraints) read = read_constraints(record, *constraints, phase_ids, magnetics, histogram_ids);
     for (const auto& magnetic : magnetics) {
-        check_paired_phase(record, magnetic, std::get<Object>(structures[magnetic.nuclear].data), phase_ids, powders);
+        check_paired_phase(record, magnetic, std::get<Object>(structures[magnetic.nuclear].data), powders);
     }
     for (std::size_t i = 0; i < magnetics.size(); ++i) {
         std::get<Object>(structures[magnetics[i].nuclear].data).emplace_back("magnetic", std::move(magnetic_models[i]));

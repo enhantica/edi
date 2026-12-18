@@ -446,25 +446,29 @@ public:
                                             "not hold; fix it, or remove the offset, to export");
             }
             const double factor = relation.slope * target->second.factor / source->second.factor;
-            add(target->second.group,
-                List{{List{{factor, variable_of(source->second)}}, List{{1., variable_of(target->second)}}, nullptr,
-                      nullptr, "e"}});
+            const auto& group = target->second.group;
+            rows_of_[relation.target] = {group, rows_[group].items.size(), 1.};
+            rows_of_.try_emplace(relation.source, RowOf{group, rows_[group].items.size(), factor});
+            add(group, List{{List{{factor, variable_of(source->second)}}, List{{1., variable_of(target->second)}},
+                             nullptr, nullptr, "e"}});
         }
+        // A magnetic copy joins the equivalence of its own nuclear value, with that value's multiplier, so one
+        // equivalence names both (a follower in the same row as its source would be the copy of the source instead).
+        // A nuclear value in no equivalence gets one with its copy.
         for (const auto& [p, phase, atom] : copies_) {
             const auto original = names_.find(p);
             if (original == names_.end()) unsupported("a repeated value has no GSAS-II name");
             Variable copied = original->second;
             copied.phase = phase;
             copied.atom = atom;
-            const auto* relation = tie(*p);
-            if (relation == nullptr || held_.contains(p)) {
+            const auto row = rows_of_.find(p);
+            if (row == rows_of_.end()) {
                 add(copied.group, List{{List{{1., variable_of(original->second)}}, List{{1., variable_of(copied)}},
                                         nullptr, nullptr, "e"}});
                 continue;
             }
-            const auto& source = names_.at(relation->source);  // constraints() above refused a missing one
-            add(copied.group, List{{List{{relation->slope * copied.factor / source.factor, variable_of(source)}},
-                                    List{{1., variable_of(copied)}}, nullptr, nullptr, "e"}});
+            auto& items = std::get<List>(rows_[row->second.group].items.at(row->second.index).value).items;
+            items.insert(items.end() - 3, List{{row->second.multiplier, variable_of(copied)}});
         }
         Dict out;
         for (const char* group : {"Hist", "HAP", "Phase", "Global"}) out.items.emplace_back(group, rows_[group]);
@@ -487,6 +491,13 @@ private:
         Object phase, atom;
     };
     std::vector<Copy> copies_;
+    // The equivalence a value is in, and its multiplier there.
+    struct RowOf {
+        std::string group;
+        std::size_t index = 0;
+        double multiplier = 1.;
+    };
+    std::map<const Parameter*, RowOf> rows_of_;
 };
 
 List triple(double v, bool refine) { return List{{v, v, refine}}; }
