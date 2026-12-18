@@ -17,6 +17,7 @@ test starts records nothing.
 
 from __future__ import annotations
 
+import functools
 import json
 import os
 import re
@@ -32,10 +33,14 @@ MESSAGE = 4000
 # Minutes left for the uploads after the tests stop, and for the running test to end by itself.
 RESERVE = 5
 GRACE = 3
-# One test's limit in a job with a time limit (EDI_TEST_MINUTES overrides it): a test past it fails
-# with its stack, and the part goes on with the next test.
+# One test's limit in a job with a time limit (EDI_TEST_MINUTES overrides it), or twice its
+# recorded time when that is longer: a test past it fails with its stack, and the part goes on with
+# the next test. It starts once the test's setup is done, since a fixture shared by many tests is
+# charged to the first; a setup that hangs is left to the job's own deadline.
 TEST_MINUTES = 10
 CHECKS = Path(__file__).with_name('browser-checks.json')
+DURATIONS = Path(__file__).with_name('app-durations.json')
+RUNTIMES = Path(__file__).resolve().parents[2] / 'tests/per-pr-runtimes.tsv'
 
 
 def platform() -> str:
@@ -161,6 +166,35 @@ class Lister:
         print(f'outcomes: listed {len(rows)} tests of {self.part}')
 
 
+@functools.cache
+def recorded() -> dict[str, float]:
+    """Each test's longest recorded seconds: the app tests' timings and the per-PR runtimes."""
+    found: dict[str, float] = {}
+    try:
+        for timings in json.loads(DURATIONS.read_text(encoding='utf-8'))['seconds'].values():
+            for nodeid, seconds in timings.items():
+                found[nodeid] = max(found.get(nodeid, 0.0), float(seconds))
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        pass
+    try:
+        lines = RUNTIMES.read_text(encoding='utf-8').splitlines()
+    except OSError:
+        lines = []
+    for line in lines:
+        seconds, _, nodeid = line.partition('\t')
+        try:
+            found[nodeid] = max(found.get(nodeid, 0.0), float(seconds))
+        except ValueError:
+            continue
+    return found
+
+
+def test_minutes(nodeid: str) -> float:
+    """How long one test may run, setup not counted."""
+    minutes = float(os.environ.get('EDI_TEST_MINUTES', TEST_MINUTES))
+    return max(minutes, 2 * recorded().get(nodeid, 0.0) / 60)
+
+
 def limit(nodeid: str) -> None:
     """Fail a test that runs past its limit; only POSIX's main thread can take the alarm."""
     left = seconds_left()
@@ -168,7 +202,7 @@ def limit(nodeid: str) -> None:
         return
     if threading.current_thread() is not threading.main_thread():
         return
-    minutes = float(os.environ.get('EDI_TEST_MINUTES', TEST_MINUTES))
+    minutes = test_minutes(nodeid)
 
     def over(_signum, _frame) -> None:
         import pytest  # noqa: PLC0415
@@ -186,10 +220,15 @@ class Recorder:
         self.config, self.target = config, target
         self.reports: dict[str, list] = {}
         self.timers: list[threading.Timer] = []
+        self.late = False
 
     def pytest_sessionstart(self, session) -> None:
         left = seconds_left()
         if left is None:
+            return
+        if left <= 0:
+            # A later session of the step starts none of its tests: the uploads keep their time.
+            self.late = True
             return
 
         def stop() -> None:
@@ -210,17 +249,26 @@ class Recorder:
             timer.start()
             self.timers.append(timer)
 
-    def pytest_sessionfinish(self) -> None:
+    def pytest_collection_modifyitems(self, config, items: list) -> None:
+        if self.late and items:
+            config.hook.pytest_deselected(items=list(items))
+            print(f'outcomes: the job is out of time; {len(items)} tests not started')
+            items.clear()
+
+    def pytest_sessionfinish(self, session) -> None:
+        if self.late:
+            session.exitstatus = 2
         for timer in self.timers:
             timer.cancel()
 
     def pytest_runtest_logstart(self, nodeid: str) -> None:
         self.reports[nodeid] = []
         self.target.start(nodeid)
-        limit(nodeid)
 
     def pytest_runtest_logreport(self, report) -> None:
         self.reports.setdefault(report.nodeid, []).append(report)
+        if report.when == 'setup' and report.passed:
+            limit(report.nodeid)
         terminal = self.config.pluginmanager.get_plugin('terminalreporter')
         if report.failed and terminal is not None:
             text = '\n'.join(report.longreprtext.splitlines()[-30:])
