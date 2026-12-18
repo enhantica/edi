@@ -410,6 +410,10 @@ void refuse_ikeda_carpenter_domain(const BraggPdExperiment& experiment, const st
 void refuse_ikeda_carpenter_grid(const BraggPdExperiment& experiment, const PdDataBase& data,
                                  const std::string& where);
 
+/// `name`, a path inside the project, with '/' between its parts: a Windows caller may pass '\\', which no file name
+/// holds (safe_names.cpp reserves it), so both separators name the same file.
+std::string project_relative_name(std::string name);
+
 /// Whether a save writes `relative` (a '/'-separated path inside the project) again instead of carrying it: the
 /// writer's own boundary, as crysta's linked-data ADR states it; a staged save checks what it carried against it
 /// (edi ADR-0069).

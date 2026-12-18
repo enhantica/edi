@@ -5023,7 +5023,9 @@ std::string linked_data_file(const std::string& project_root, const std::string&
         .string();
 }
 
-bool save_regenerates(const std::string& relative) { return crysta::save_regenerates(relative); }
+bool save_regenerates(const std::string& relative) {
+    return crysta::save_regenerates(project_relative_name(relative));
+}
 
 std::string carried_project_record(const std::string& text) {
     // The writer replaces the structure view category. Remove its items before the writer inserts category
