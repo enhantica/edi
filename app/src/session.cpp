@@ -2413,6 +2413,9 @@ void Session::untitledWrite(const std::weak_ptr<UntitledOperation>& weak, quint6
             if (!answer.ok || answer.outcome != QLatin1String("published")) {
                 // Nothing was published: the untitled place and its recovery copy are as they were.
                 drop();
+                // A save that gave way says only that it left a folder on the disk, whatever is open by now.
+                if (answer.ok && answer.outcome == QLatin1String("lost") && !answer.message.isEmpty())
+                    emit receiver->webSaveFailed(answer.message);
                 if (!holds()) return;
                 if (answer.ok && answer.outcome == QLatin1String("lost")) {
                     receiver->settleUntitled(live, UntitledOperation::State::Superseded);  // a revoke or a tab won

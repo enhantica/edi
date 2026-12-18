@@ -83,8 +83,6 @@ EM_JS(int, edi_storage_install, (), {
     // the stage the untitled place was published from, so a second stage of the same place never publishes it again.
     S.claimKey = stage => "claim:" + stage;
     S.sourceKey = untitled => "claim:source:" + untitled;
-    // "claim:folder:<key>" holds a new folder on the disk until its place is recorded (S.writeFresh).
-    S.folderKey = key => "claim:folder:" + key;
     // Marks the stage's claim revoked unless it is published; with no claim yet it leaves the revoked mark that
     // stops the claim from being taken later.
     S.revokeClaim = (untitled, op, stage) => S.transact(store => new Promise(resolve => {
@@ -168,7 +166,6 @@ EM_JS(int, edi_storage_install, (), {
             const read = store.get(key);
             read.onsuccess = () => {
                 store.put(make(read.result));
-                store.delete(S.folderKey(key));
                 resolve(true);
             };
         };
@@ -202,16 +199,36 @@ EM_JS(int, edi_storage_install, (), {
         }
         return files.map(file => file[0]);
     };
-    S.writeTo = async (folder, files) => {
+    // Into a `fresh` folder only new files are written: a path that has come there meanwhile is another program's.
+    S.writeTo = async (folder, files, fresh) => {
         for (const [path, data] of files) {
+            const appeared = () => new Error(path + " appeared in the folder while it was being written");
             const names = path.split("/");
             let at = folder;
             for (const name of names.slice(0, -1)) {
                 at = await at.getDirectoryHandle(name, {create : true});
             }
-            const writable = await (await at.getFileHandle(names[names.length - 1], {create : true})).createWritable();
+            const name = names[names.length - 1];
+            if (fresh && await S.taken(at, name)) throw appeared();
+            const file = await at.getFileHandle(name, {create : true});
+            const writable = await file.createWritable();
             await writable.write(data);
+            if (fresh && (await file.getFile()).size > 0) {
+                await writable.abort();
+                throw appeared();
+            }
             await writable.close();
+        }
+    };
+    // Whether the folder holds a file or a folder of this name.
+    S.taken = async (folder, name) => {
+        try {
+            await folder.getDirectoryHandle(name);
+            return true;
+        } catch (error) {
+            if (S.missing(error)) return false;
+            if (error && error.name === "TypeMismatchError") return true;
+            throw error;
         }
     };
     // Only an entry proven missing counts as removed; any other refusal fails the write, so the place keeps its
@@ -260,83 +277,41 @@ EM_JS(int, edi_storage_install, (), {
     };
     // Project folders still to be made (ADR-0052), by the place's key: the picked folder and the new folder's name.
     S.fresh = new Map();
-    // Saves that make a folder take turns across tabs, from the check of its name until its place is recorded or the
-    // folder is gone again. The browser is asked for permission first, so an open question holds up no other tab.
+    // Saves that make a folder take turns across tabs, from the check of its name until its place is recorded. The
+    // browser is asked for permission first, so an open question holds up no other tab.
     S.makeFolder = async (key, body) => {
         const {parent} = S.fresh.get(key);
         await S.onFolder(parent.name, () => S.requirePermission(parent));
         return navigator.locks.request("edi-new-folder", body);
     };
-    S.digest = async data => new Uint8Array(await crypto.subtle.digest("SHA-256", data)).join();
-    // Takes away a folder a save made but never recorded, unless it holds anything but that save's own files as they
-    // were written. Whether it is gone.
-    S.removeUnrecorded = async making => {
-        const written = new Map(making.files);
-        let gone = true;
-        try {
-            const folder = await making.parent.getDirectoryHandle(making.name);
-            for (const [path, handle] of await S.walk(folder, "", [])) {
-                const file = await handle.getFile();
-                if (!written.has(path) || (file.size > 0 && written.get(path) !== await S.digest(await file.arrayBuffer()))) gone = false;
-            }
-            if (gone) await making.parent.removeEntry(making.name, {recursive : true});
-        } catch (error) {
-            if (!S.missing(error)) throw error;
-        }
-        await S.remove(making.key);
-        return gone;
-    };
-    // A save of this name cut short, as by a closed tab: its folder was never a saved project, so it gives way. Under
-    // the turn of S.makeFolder no other save can still be writing it.
-    S.removeInterrupted = async (parent, name) => {
-        for (const record of await S.store("readonly", store => store.getAll())) {
-            if (!String(record.key).startsWith(S.folderKey("")) || record.name !== name) continue;
-            if (await parent.isSameEntry(record.parent)) return S.removeUnrecorded(record);
-        }
-        return false;
-    };
-    // Makes the new folder of `key` and writes it whole, in the turn of S.makeFolder. A name already taken is refused,
-    // and a failed write takes the folder it made away again.
+    // Makes the new folder of `key` and writes it whole, in the turn of S.makeFolder. A name already taken is refused.
+    // A save that fails later leaves the folder as it is and `left` says so: the browser cannot tell whose files are in
+    // it, and they may be the only copy of the work.
     S.writeFresh = async (key, files) => {
         const {parent, name} = S.fresh.get(key);
         S.fresh.delete(key);
         const refuse = () => { throw new Error(name + " already exists in " + parent.name + ": choose another name or folder. Nothing was saved."); };
-        const taken = await S.onFolder(parent.name, async () => {
-            try {
-                await parent.getDirectoryHandle(name);
-                return !(await S.removeInterrupted(parent, name));
-            } catch (error) {
-                if (S.missing(error)) return false;
-                if (error && error.name === "TypeMismatchError") return true;
-                throw error;
-            }
-        });
-        if (taken) refuse();
-        const making = {key : S.folderKey(key), parent : parent, name : name, files : []};
-        for (const [path, data] of files) making.files.push([ path, await S.digest(data) ]);
-        await S.put(making);
-        const remove = async () => {
-            S.handles.delete(key);
-            try {
-                if (!(await S.removeUnrecorded(making))) console.warn("edi: the unfinished folder holds other files and stays");
-            } catch (error) {
-                console.warn("edi: the unfinished folder stays", error);
-            }
-        };
+        if (await S.onFolder(parent.name, () => S.taken(parent, name))) refuse();
+        const folder = await S.onFolder(parent.name, () => parent.getDirectoryHandle(name, {create : true}));
+        const left = message => (message ? message + (message.endsWith(".") ? " " : ". ") : "") + "The folder " + name + " in " + parent.name +
+            " may be incomplete and was left there. Check it before you remove it, or save under another name.";
+        const failed = error => new Error(left(String(error && error.message ? error.message : error)));
+        // The browser cannot say whether it made the folder: one that came since the check, as from a cloud, shows by
+        // what it holds.
+        let found;
         try {
-            const folder = await S.onFolder(parent.name, () => parent.getDirectoryHandle(name, {create : true}));
-            // The browser cannot say whether it made the folder: one that came since the check, as from a cloud, shows
-            // by what it holds.
-            const found = await S.onFolder(name, () => folder.entries().next());
-            if (!found.done) refuse();
-            await S.onFolder(name, () => S.writeTo(folder, files));
-            S.handles.set(key, folder);
-            S.policy(2, {key : key, paths : files.map(file => file[0])});
-            return {folder : folder, remove : remove};
+            found = await S.onFolder(name, () => folder.entries().next());
         } catch (error) {
-            await remove();
-            throw error;
+            throw failed(error);
         }
+        if (!found.done) refuse();
+        try {
+            await S.onFolder(name, () => S.writeTo(folder, files, true));
+        } catch (error) {
+            throw failed(error);
+        }
+        S.policy(2, {key : key, paths : files.map(file => file[0])});
+        return {folder : folder, left : left, failed : failed};
     };
     S.handle = async key => {
         let handle = S.handles.get(key);
@@ -614,13 +589,15 @@ EM_JS(void, edi_storage_write, (int job, const char* key_utf8, const char* kind_
             await writable.close();
         }
         // The record is read and put in one transaction that sees whether the place was published meanwhile; if it
-        // was, the files just written go too.
+        // was, the files just written to the browser go too.
         let kept = false;
         try {
             kept = await S.putUnlessPublished(key, record => S.policy(5, {record : record, key : key, kind : kind, name : name, handle : handle, recovery : recovery}));
-        } finally {
-            if (!kept && made) await made.remove();
+            if (!kept && made) throw S.publishedElsewhere();
+        } catch (error) {
+            throw made ? made.failed(error) : error;
         }
+        if (made) S.handles.set(key, handle);
         if (!kept && destination === "browser") {
             const parts = S.policy(7, {key : key, recovery : recovery});
             await S.removeEntry([ parts[0], parts[1] ], key);
@@ -636,7 +613,7 @@ EM_JS(void, edi_storage_write, (int job, const char* key_utf8, const char* kind_
 // browser, under the stage key, or the new folder edi_storage_new_folder gave that key), then one transaction checks the claim on the untitled place and, only if it
 // is still this operation's and live, records the named place, removes the untitled one and marks the claim
 // published. A revoke (edi_storage_revoke) is a transaction on the same record, so whichever commits first decides;
-// a lost publish removes its own stage. Every step compares the claim's operation id and stage key.
+// a lost publish removes its own stage, but leaves a folder on the disk and says so. Every step compares the claim's operation id and stage key.
 EM_JS(void, edi_storage_publish_untitled, (int job, const char* untitled_utf8, double op, const char* stage_utf8, const char* name_utf8), {
     const S = globalThis.ediStorage;
     const untitled = UTF8ToString(untitled_utf8);
@@ -718,7 +695,6 @@ EM_JS(void, edi_storage_publish_untitled, (int job, const char* untitled_utf8, d
                                 return resolve(verdict);
                             }
                             store.put(S.policy(5, {key : stage, kind : made ? "folder" : "browser", name : name, handle : made && made.folder, recovery : 0}));
-                            store.delete(S.folderKey(stage));
                             store.delete(untitled);
                             store.put({key : S.sourceKey(untitled), untitled : untitled, op : op, stage : stage, state : "published"});
                             claim.state = "published";
@@ -731,20 +707,17 @@ EM_JS(void, edi_storage_publish_untitled, (int job, const char* untitled_utf8, d
                 // Anything left is removed by a later sweep (a stage) or stays as an unlisted recovery folder.
                 try {
                     if (outcome.outcome === "published") {
+                        if (made) S.handles.set(stage, made.folder);
                         for (const part of [ "recovery", "projects" ]) await S.removeEntry([ "edi", part ], untitled);
-                    } else if (made) {
-                        await made.remove();
-                    } else {
+                    } else if (!made) {
                         await S.removeStage(stage);
                     }
                 } catch (error) {
                     console.warn("edi: cleanup after the first save failed", error);
                 }
-                return {ok : true, outcome : outcome.outcome, message : outcome.message || ""};
-            }).catch(async error => {
-                if (made) await made.remove();
-                throw error;
-            });
+                const message = outcome.message || "";
+                return {ok : true, outcome : outcome.outcome, message : made && outcome.outcome !== "published" ? made.left(message) : message};
+            }).catch(error => { throw made ? made.failed(error) : error; });
         };
         const run = () => S.fresh.has(stage) ? S.makeFolder(stage, write) : write();
         return navigator.locks ? navigator.locks.request("edi-stage:" + stage, run) : run();
@@ -984,7 +957,10 @@ emscripten::val WebStorage::policy(int operation, const emscripten::val& args) {
     if (operation == 2) { instance()->loaded_files_.insert(storage_text(args["key"]), storage_paths(args["paths"])); return val::undefined(); }
     if (operation == 3) {
         const auto written = storage_paths(args["paths"]); QStringList obsolete;
-        for (const QString& path : instance()->loaded_files_.value(storage_text(args["key"]))) if (!written.contains(path)) obsolete.append(path);
+        for (const QString& path : instance()->loaded_files_.value(storage_text(args["key"]))) {
+            // What a stored copy never holds (a .git, a build folder) is not missing from it: it stays on the disk.
+            if (!written.contains(path) && !edi::stored_member_excluded(path.toStdString())) obsolete.append(path);
+        }
         return storage_array(obsolete);
     }
     if (operation == 4) {

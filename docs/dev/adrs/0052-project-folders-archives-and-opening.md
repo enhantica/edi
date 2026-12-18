@@ -130,19 +130,18 @@ not the project being read (measured with the app's software renderer, as on the
    answers *UnknownError*), Location reads that the project is only in this tab, Save saves nothing and says so in the
    same dialog, and nothing touches that storage again; a write that fails later does the same, in plain words. In
    Chrome and Edge, where the File System Access API exists, Open takes a folder or a `.zip` on the disk, which stays the project's place: Save writes it back, the files a save removed from the folder are removed
-   there too, and an archive is rewritten whole. Save project as… always opens edi's own dialog. In Chrome and Edge it
+   there too, but never what a stored copy leaves out (a `.git`, a `build` folder), and an archive is rewritten whole. Save project as… always opens edi's own dialog. In Chrome and Edge it
    is the desktop's: a folder or a `.zip` the user picks becomes the place (or, with *Save a copy*, only receives
    one), the chooser starting where the project is and suggesting its name. The browser's folder picker names no
    new folder, so the folder picked is always the parent, as in the desktop's Create and Save as: the project folder,
    named as the suggestion, is made inside it by the save itself, after the save's own checks. A name already taken
-   there is refused, a project folder included, and a save that fails takes the folder it made away, also when only
-   its record in the browser fails. The browser cannot make a folder only if it is new, so saves that make one take
-   turns across tabs (the Web Lock `edi-new-folder`, held until the place is recorded or the folder is gone), and a
-   folder that holds anything right after it was made came from elsewhere and is refused. The browser first records
-   what the save will write (the picked folder, the name and a digest of each file) and drops that with the place's
-   own record. A folder is taken away only while it holds nothing but those files, unchanged. After a tab closed in
-   the middle of a save, the next save of that name finds the record and takes the unfinished folder away by the same
-   rule; nothing is removed at start, when it may be the only copy of the work. Create project's Location is such a folder too, chosen with *Choose…* and shown by its name; it belongs to that showing of
+   there is refused, a project folder included. The browser cannot make a folder only if it is new, so saves that make
+   one take turns across tabs (the Web Lock `edi-new-folder`, held until the place is recorded), a folder that holds
+   anything right after it was made came from elsewhere and is refused, and a save into a new folder never writes over
+   a file it finds there. A save that fails after making its folder, also when only its record in the browser fails,
+   removes nothing: the browser cannot tell whose files the folder holds, and they may be the only copy of the work. The
+   message names the folder that was left and asks to check it or to save under another name. The folder of a save cut
+   short by a closed tab stays too, so its name is taken until the user moves or removes it. Create project's Location is such a folder too, chosen with *Choose…* and shown by its name; it belongs to that showing of
    the dialog and is forgotten when the dialog closes. Any step on a folder the browser cannot use yet, a cloud folder
    (OneDrive) still syncing, can answer *NotFoundError*, *NotReadableError* or *InvalidStateError*: the save is refused
    with a message that says so and asks to wait or choose another folder. In Firefox and Safari, Folder is shown

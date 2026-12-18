@@ -135,7 +135,8 @@ class WebStorage : public QObject {
     // An untitled project's first save (ADR-0100): writes `folder` into the stage `stage` and publishes it as the
     // place `stage` named `name` (in the browser, or the folder newFolderIn gave `stage`), in place of the untitled place `untitledKey`, only while the claim is still
     // operation `op`'s and `check`, asked inside the publishing transaction, says "go". The answer's `outcome` is
-    // "published", "lost" or "rejected" (with `message`), as that transaction committed; a failed write revokes the
+    // "published", "lost" or "rejected", as that transaction committed, with a `message` for "rejected" and for a
+    // folder left on the disk; a failed write revokes the
     // claim and answers a refusal.
     void publishUntitled(const QString& untitledKey, quint64 op, const QString& stage, const QString& name,
                          const QString& folder, PublishCheck check, Answer answer);

@@ -37,7 +37,7 @@ async function install(page) {
     };
     function invoke(name, args = {}) {
       new Function('FS', 'Module', 'UTF8ToString', 'stringToNewUTF8', ...Object.keys(args), bodies[name])(
-        {}, Module, value => value, value => value, ...Object.values(args));
+        {mkdirTree() {}, writeFile() {}}, Module, value => value, value => value, ...Object.values(args));
     }
     for (const method of ['queryPermission', 'requestPermission'])
       FileSystemHandle.prototype[method] = async () => 'granted';
@@ -46,12 +46,17 @@ async function install(page) {
     const paths = new Map();
     // Only the app's data marshalling is stood in for; the files, records and locks are the browser's.
     S.policy = (operation, args) => {
+      if (operation === 0) return crypto.randomUUID();
       if (operation === 2) return void paths.set(args.key, args.paths);
       if (operation === 3) return paths.get(args.key).filter(path => !args.paths.includes(path));
       if (operation === 5)
         return {key: args.key, kind: args.kind, name: args.name, handle: args.handle, saved: true};
+      if (operation === 8) return args.root + '/' + args.name;
+      if (operation === 12)
+        return {key: args.key, kind: args.kind, name: args.name, handle: args.handle, saved: true};
       if (operation === 15) return args.kind;
-      if (operation === 21) return {outcome: 'go'};
+      if (operation === 18) return {ok: true, key: args.key};
+      if (operation === 21) return verdicts.shift() ?? {outcome: 'go'};
       throw new Error('Unexpected storage marshalling operation ' + operation);
     };
     const parent = await (await navigator.storage.getDirectory()).getDirectoryHandle('picked', {create: true});
@@ -71,6 +76,8 @@ async function install(page) {
     const newFolder = (key, name) => invoke('edi_storage_new_folder',
       {parent_utf8: 'parent', name_utf8: name, key_utf8: key});
     const {put} = IDBObjectStore.prototype;
+    const {getDirectoryHandle, getFileHandle} = FileSystemDirectoryHandle.prototype;
+    let verdicts = [];
     globalThis.folderTest = {
       write,
       save(key, name, text) {
@@ -94,19 +101,43 @@ async function install(page) {
         }
       },
       async place(name, file, text) {
-        const folder = await parent.getDirectoryHandle(name, {create: true});
-        const stream = await (await folder.getFileHandle(file, {create: true})).createWritable();
+        const names = file.split('/');
+        let folder = await parent.getDirectoryHandle(name, {create: true});
+        for (const part of names.slice(0, -1)) folder = await folder.getDirectoryHandle(part, {create: true});
+        const stream = await (await getFileHandle.call(folder, names.at(-1), {create: true})).createWritable();
         await stream.write(text);
         await stream.close();
       },
-      // The name is checked before the digests are taken, and the folder is made after them.
-      placeAfterCheck(name, file, text) {
-        const digest = S.digest;
-        S.digest = async data => {
-          S.digest = digest;
-          await folderTest.place(name, file, text);
-          return digest(data);
+      // As from a cloud: the files come once the name was found free, just before the folder is made.
+      placeAfterCheck(name, files) {
+        FileSystemDirectoryHandle.prototype.getDirectoryHandle = async function (asked, options) {
+          if (asked === name && options?.create) {
+            FileSystemDirectoryHandle.prototype.getDirectoryHandle = getDirectoryHandle;
+            for (const [file, text] of Object.entries(files)) await folderTest.place(name, file, text);
+          }
+          return getDirectoryHandle.call(this, asked, options);
         };
+      },
+      // A file comes at a path the save has still to write: before the save looks there, or after it made its own.
+      placeDuringWrite(name, text, late) {
+        const prototype = FileSystemDirectoryHandle.prototype;
+        const [method, part, original] = late ? ['getFileHandle', 'a.edi', getFileHandle]
+                                              : ['getDirectoryHandle', 'structures', getDirectoryHandle];
+        prototype[method] = async function (asked, options) {
+          const handle = await original.call(this, asked, options);
+          if (asked === part && options?.create) {
+            prototype[method] = original;
+            await folderTest.place(name, 'structures/a.edi', text);
+          }
+          return handle;
+        };
+      },
+      // Both questions of a first save: before the folder is made, and in the publishing transaction.
+      answerFirst(outcome, message) {
+        verdicts = [{outcome: 'go'}, {outcome, message}];
+      },
+      async open(name) {
+        return (await S.openFolder(await parent.getDirectoryHandle(name), '/opened')).key;
       },
       refuseRecords(refuse) {
         IDBObjectStore.prototype.put = !refuse ? put : function (record) {
@@ -123,8 +154,6 @@ async function install(page) {
           await new Promise(() => {});
         };
       },
-      unfinished: async () => (await S.store('readonly', store => store.getAllKeys()))
-        .filter(key => key.startsWith(S.folderKey(''))),
     };
   }, bodies);
 }
@@ -145,13 +174,27 @@ async function together(first, second) {
   }
 }
 
+const left = /The folder (\S+) in picked may be incomplete and was left there/;
+
 async function appearing(first) {
   for (const method of ['save', 'first']) {
-    const name = 'synced-' + method;
-    await call(first, 'placeAfterCheck', name, 'notes.txt', 'from elsewhere');
-    assert.match((await call(first, method, 'late-' + method, name, 'Late')).message, /already exists in picked/);
-    assert.deepEqual(await call(first, 'files', name), {'notes.txt': 'from elsewhere'},
-      'A folder that came after the check is neither written nor removed');
+    // Other files, and the very project being saved, as a cloud's copy of it would be.
+    for (const [kind, files] of [['other', {'notes.txt': 'from elsewhere'}], ['same', project('Late')]]) {
+      const name = kind + '-' + method;
+      await call(first, 'placeAfterCheck', name, files);
+      assert.match((await call(first, method, 'late-' + name, name, 'Late')).message, /already exists in picked/);
+      assert.deepEqual(await call(first, 'files', name), files,
+        'A folder that came after the check is neither written nor removed');
+    }
+    for (const late of [false, true]) {
+      const name = 'during-' + late + '-' + method;
+      await call(first, 'placeDuringWrite', name, 'from elsewhere', late);
+      const answer = await call(first, method, 'late-' + name, name, 'Mine');
+      assert.equal(answer.ok, false, 'A save that meets another file in its folder fails');
+      assert.match(answer.message, left);
+      assert.deepEqual(await call(first, 'files', name),
+        {'project.edi': 'Mine', 'structures/a.edi': 'from elsewhere'}, 'The other file is not overwritten');
+    }
   }
 }
 
@@ -161,29 +204,41 @@ async function unrecorded(first) {
     await call(first, 'refuseRecords', true);
     const answer = await call(first, method, 'lost-' + method, name, 'Lost');
     assert.equal(answer.ok, false, 'A save whose record the browser refuses fails');
-    assert(answer.message, 'It says so, instead of passing as cancelled');
-    assert.equal(await call(first, 'files', name), null, 'It leaves no folder');
+    assert(!answer.cancelled, 'It does not pass as cancelled');
+    assert.match(answer.message, left, 'It says which folder it left');
+    assert.deepEqual(await call(first, 'files', name), project('Lost'), 'What it wrote stays');
     await call(first, 'refuseRecords', false);
-    assert(saved(await call(first, method, 'retry-' + method, name, 'Retry')), 'The same name can be saved next');
-    assert.deepEqual(await call(first, 'files', name), project('Retry'));
+    assert.match((await call(first, method, 'retry-' + method, name, 'Retry')).message, /already exists in picked/);
+    assert.deepEqual(await call(first, 'files', name), project('Lost'), 'The next save leaves it alone too');
+    assert(saved(await call(first, method, 'other-' + method, name + '-2', 'Retry')), 'Another name can be saved');
+  }
+  for (const outcome of ['rejected', 'lost']) {
+    await call(first, 'answerFirst', outcome, outcome === 'rejected' ? 'The project changed.' : undefined);
+    const answer = await call(first, 'first', 'answer-' + outcome, outcome, 'Written');
+    assert.equal(answer.outcome, outcome);
+    assert.match(answer.message, left, 'A first save that is not published says which folder it left');
+    assert.deepEqual(await call(first, 'files', outcome), project('Written'));
   }
 }
 
 async function interrupted(first, second, context) {
   for (const method of ['save', 'first']) {
-    for (const edited of [false, true]) {
-      const name = method + '-cut-' + edited;
+    for (const reopened of [false, true]) {
+      const name = method + '-cut-' + reopened;
       const closing = await context.newPage();
       await install(closing);
       await call(closing, 'holdAfterWrite');
       call(closing, method, 'cut-' + name, name, 'Cut short').catch(() => {});
       await closing.waitForFunction(() => globalThis.written);
       await closing.close();
-      if (edited) await call(first, 'place', name, 'project.edi', 'Edited since');
+      const key = reopened && await call(first, 'open', name);
       const answer = await call(second, method, 'next-' + name, name, 'Next');
-      assert.equal(saved(answer), !edited, 'An unfinished folder gives way only while nobody has changed it');
-      assert.deepEqual(await call(second, 'files', name),
-        edited ? {...project('Cut short'), 'project.edi': 'Edited since'} : project('Next'));
+      assert.match(answer.message, /already exists in picked/);
+      assert.deepEqual(await call(second, 'files', name), project('Cut short'),
+        'The folder of a save cut short stays: it may be the only copy of the work');
+      if (!reopened) continue;
+      assert(saved(await call(first, 'write', key, name, 'Saved after reopening')));
+      assert.deepEqual(await call(first, 'files', name), project('Saved after reopening'));
     }
   }
 }
@@ -201,7 +256,6 @@ try {
   const first = await context.newPage(), second = await context.newPage();
   await Promise.all([install(first), install(second)]);
   await controls[scenario](first, second, context);
-  assert.deepEqual(await call(second, 'unfinished'), [], 'No folder stays marked unfinished');
 } finally {
   await browser.close();
   server.close();
