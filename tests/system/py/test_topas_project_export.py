@@ -11,7 +11,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from tests.fixtures.project_exports import powder, surface
+from tests.fixtures.project_exports import powder, surface, topas_readback
 
 PROGRAM = 'TOPAS'
 MAIN = 'project.inp'
@@ -76,11 +76,15 @@ def expression(text, field):
     return observed[1].strip()
 
 
-def tch_width(angle):
+def tch_width(angle, *, broadened=False):
     u, v, w, x, y = (powder.CW_WIDTHS[name] for name in 'uvwxy')
     theta = math.radians(angle / 2)
     lor = x * math.tan(theta) + y / math.cos(theta)
-    gaussian = math.sqrt(u * math.tan(theta) ** 2 + v * math.tan(theta) + w)
+    variance = u * math.tan(theta) ** 2 + v * math.tan(theta) + w
+    if broadened:
+        lor += 0.03 * math.tan(theta) + 0.01 / math.cos(theta)
+        variance += 0.0004 * math.tan(theta) ** 2 + 0.000025 / math.cos(theta) ** 2
+    gaussian = math.sqrt(variance)
     width = (
         gaussian**5
         + 2.69269 * gaussian**4 * lor
@@ -359,3 +363,47 @@ def test_topas_retains_the_lead_ion_in_its_table_spelling(tmp_path):
     assert re.search(r'(?mi)^\s*site Pb1\b[^\n]*\bocc Pb\+2(?=\s|$)', text), (
         'TOPAS uses the charged lead entry in its scattering table'
     )
+
+
+def test_topas_shared_phase_with_independent_bank_widths(tmp_path):
+    source = topas_readback.source_project(tmp_path)
+    output = surface.export(source, tmp_path / 'copy', PROGRAM, MAIN, fixed=True)
+    records = re.split(r'(?m)(?=^xdd\s)', output.read_text())[1:]
+    assert len(records) == 2, 'The same phase is exported in two distinct powder banks'
+    for block, broadened in zip(records, (True, False), strict=True):
+        fwhm = expression(block, 'pv_fwhm')
+        mix = expression(block, 'pv_lor')
+        for angle in ANGLES:
+            values = model_values(block, angle)
+            assert (evaluate(fwhm, values), evaluate(mix, values)) == pytest.approx(
+                tch_width(angle, broadened=broadened), rel=1e-6
+            ), 'The phase widths follow S6 independently in each bank'
+
+
+def test_topas_independent_readback_receipt_has_both_banks_and_published_profiles():
+    receipt_file = Path(topas_readback.__file__).with_name('topas_readback.json')
+    receipt = json.loads(receipt_file.read_text())
+    assert receipt['pytopas_revision'] == topas_readback.PYTOPAS_REVISION, (
+        'The emitted grammar statements were parsed with the pinned pytopas'
+    )
+    assert receipt['rietx_revision'] == topas_readback.RIETX_REVISION, (
+        'The emitted structures and published controls use the pinned rietx'
+    )
+    assert [(row['dataset'], row['phase'], row['scale']) for row in receipt['banks']] == [
+        ('bank', 'salt', 0.2),
+        ('bank2', 'salt', 0.15),
+    ], 'The shared phase retains the two independently converted scales'
+    assert all(row['grammar'] == ['xdd', 'bkg', 'formula', 'scale'] for row in receipt['banks']), (
+        'Every bank has independent grammar results for data, background, geometry and scale'
+    )
+    published = receipt['published_topas64_v6']
+    assert [row['case'] for row in published] == [
+        'nacl_neutron',
+        'nacl_xray',
+        'nacl_pspline',
+        'widths_str',
+    ], 'The independent run covers all four published TOPAS-64 v6 controls'
+    assert all(0 <= row['max_over_peak'] <= 0.01 for row in published[:3]), (
+        'The published NaCl curves meet the independent rietx comparisons'
+    )
+    assert published[3]['passed'], 'The published width convolution passes its reference check'

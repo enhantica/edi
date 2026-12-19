@@ -1,0 +1,58 @@
+{
+  "pytopas_revision": "12f13e847125a5744000b6d9871c410fdca7ca4a",
+  "rietx_revision": "c40be3a7ba0f85ddd4166deee621c0e26751cdc2",
+  "inp_sha256": "2b5d5053cc224e1e256a54cad182d4f4ca413d11689656579c95af9145e39a3e",
+  "banks": [
+    {
+      "dataset": "bank",
+      "phase": "salt",
+      "scale": 0.2,
+      "lp_factor": 90.0,
+      "grammar": [
+        "xdd",
+        "bkg",
+        "formula",
+        "scale"
+      ],
+      "xye_sha256": "0da2849a2c135f691c2b107dd23ecc1a5d9704a017c7cb3db19899e1672798d8"
+    },
+    {
+      "dataset": "bank2",
+      "phase": "salt",
+      "scale": 0.15,
+      "lp_factor": 26.35,
+      "grammar": [
+        "xdd",
+        "bkg",
+        "formula",
+        "scale"
+      ],
+      "xye_sha256": "0da2849a2c135f691c2b107dd23ecc1a5d9704a017c7cb3db19899e1672798d8"
+    }
+  ],
+  "published_topas64_v6": [
+    {
+      "case": "nacl_neutron",
+      "published_sha256": "b5230e87bffbe010884b04387bd892ef230c4b2a4637ec1b686166ce6e35bc9e",
+      "points": 2800,
+      "max_over_peak": 0.0022606821416199323
+    },
+    {
+      "case": "nacl_xray",
+      "published_sha256": "c3653d9afb8a2d80ac1c2c8d53a5850cb49b4bf9caa3d77a5d68729eb45e0eb1",
+      "points": 10000,
+      "max_over_peak": 0.0023529196948612907
+    },
+    {
+      "case": "nacl_pspline",
+      "published_sha256": "986f9809c2d4d5e362182492a7d7a406f4646d45fff5d25f50df3fec4a2f52c5",
+      "points": 1200,
+      "max_over_peak": 0.0032732864859540247
+    },
+    {
+      "case": "widths_str",
+      "published_sha256": "f11c96354ae789e97c8a3752ab28636260fa8bf579210eecb8430df0b0e130b6",
+      "passed": true
+    }
+  ]
+}

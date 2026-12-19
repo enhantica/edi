@@ -1,13 +1,16 @@
 """MAUD FilePar fields from the worked one-pattern X-ray reference."""
 
+import hashlib
+import json
 import math
 import re
+from pathlib import Path
 
 import gemmi
 import numpy as np
 import pytest
 
-from tests.fixtures.project_exports import powder, surface
+from tests.fixtures.project_exports import maud_reference, powder, surface
 
 PROGRAM = 'MAUD'
 MAIN = 'project.par'
@@ -72,9 +75,9 @@ def test_maud_points_scales_size_strain_zero_and_background(tmp_path):
     text = surface.export(source, tmp_path / 'maud', PROGRAM, MAIN).read_text()
     expected = {
         '_riet_par_2-theta_offset': -0.03,
-        '_riet_par_cryst_size': 2 * 1.54056 * 180 / (math.pi**2 * 0.05),
+        '_riet_par_cryst_size': 2 * 1.54056 * 180 / (math.pi**1.5 * 0.05),
         '_riet_par_rs_microstrain': 0.1 * math.pi / (360 * math.sqrt(8 * math.log(2))),
-        '_riet_par_phase_scale_factor': 0.4 * powder.CELL**6,
+        '_riet_par_phase_scale_factor': 0.4 * powder.CELL**6 / 4,
     }
     for tag, value in expected.items():
         assert any(
@@ -203,7 +206,7 @@ def test_maud_preserves_distinct_phase_scales_and_flags(tmp_path):
     text = surface.export(source, tmp_path / 'maud', PROGRAM, MAIN).read_text()
     values = maud_values(text, '_riet_par_phase_scale_factor')
     assert [gemmi.cif.as_number(value) for value in values] == pytest.approx(
-        [0.01 * powder.CELL**6, 0.02 * powder.CELL**6], rel=1e-6
+        [0.01 * powder.CELL**6 / 4, 0.02 * powder.CELL**6 / 4], rel=1e-6
     ), 'Both phases have separate volume-squared scales'
     assert ['(' in value for value in values] == [True, False], (
         'The first phase scale is free and the second phase scale is held'
@@ -299,4 +302,33 @@ def test_maud_retains_the_lead_ion_in_its_table_spelling(tmp_path):
     text = surface.export(source, tmp_path / 'maud', PROGRAM, MAIN).read_text()
     assert 'Pb2+' in maud_values(text, '_atom_site_type_symbol'), (
         'MAUD uses the charged lead entry in its scattering table'
+    )
+
+
+@pytest.mark.parametrize('case', maud_reference.CASES)
+def test_maud_zero_cycle_readback_and_conversion(tmp_path, case):
+    path = Path(maud_reference.__file__).with_name('maud_matched_profiles.json')
+    receipt = json.loads(path.read_text())
+    row = receipt['cases'][case]
+    assert row['cycles'] == 0 and row['monochromator'] == 26.35, (
+        'The FilePar receipt uses the same fixed optical settings and zero cycles'
+    )
+    assert row['release_sha256'] == maud_reference.RELEASE_SHA256, (
+        'The same pinned MAUD release calculates both jobs'
+    )
+    assert row['replay']['max_over_peak'] <= 1e-4, (
+        'The emitted analysis reproduces its independently authored MAUD profile'
+    )
+    values = json.dumps(row['ycalc'], separators=(',', ':')).encode()
+    assert hashlib.sha256(values).hexdigest() == row['ycalc_sha256'], (
+        'The stored curve is the independent FilePar result for this model'
+    )
+    x = np.asarray(powder.observations('xray'))[:, 0]
+    source = maud_reference.native_source(tmp_path / 'source', case)
+    metrics = maud_reference.compare(
+        (x, np.asarray(row['ycalc'])), maud_reference.native_control(source)
+    )
+    assert metrics['rms_over_peak'] <= 0.01, 'Native profile RMS stays inside the approved bound'
+    assert metrics['net_area_relative_error'] <= 0.01, (
+        'Native background-subtracted area stays inside the approved bound'
     )
