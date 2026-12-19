@@ -48,12 +48,9 @@ pugi::xml_document parsed_xml(const std::string& text, const std::string& where)
 double field_number(std::string_view text, const std::string& where) {
     const auto start = text.find_first_not_of(" \t\r\n");
     if (start != std::string_view::npos) text = text.substr(start, text.find_last_not_of(" \t\r\n") - start + 1);
-    if (!text.empty() && text.front() == '+') text.remove_prefix(1);
-    // The project loader's own number rule: the same value on every platform, and no from_chars for a double,
-    // which the macOS library the app ships with does not provide below macOS 26.
     double value = 0.0;
-    if (detail::read_number(std::string(text), value) != detail::NumberToken::ok)
-        throw IoError(where + ": '" + std::string(text) + "' is not a number");
+    const std::string token(text);
+    if (read_number(token, value) != NumberToken::ok) throw IoError(where + ": '" + token + "' is not a number");
     return value;
 }
 
