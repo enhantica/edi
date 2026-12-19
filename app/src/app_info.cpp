@@ -3529,7 +3529,7 @@ void ApplicationInfo::saveCurrentProject() const {
     if (panelUsageTruth(assistantContextField(frame, "Session", "untitled"))) { projectInvoke(frame, "AppState", "requestUntitledSave"); return; }
     if (panelUsageTruth(assistantContextField(frame, "Session", "needsSaveAs"))) { projectInvoke(frame, "window", "saveProjectAs"); return; }
     const auto saved = projectInvoke(frame, "Session", "save");
-    if (!panelUsageTruth(saved) && !projectFieldIs(frame, "Session", "lastError", QJSValue(QString{}))) projectInvoke(frame, "saveError", "open");
+    if (!panelUsageTruth(saved) && !projectFieldIs(frame, "Session", "lastError", QJSValue(QString{}))) projectInvoke(frame, "saveError", "present");
 }
 void ApplicationInfo::saveCurrentProjectAs(const QJSValue& intent) const {
     const auto frame = panelUsageEngine(this);
@@ -3720,7 +3720,7 @@ void ApplicationInfo::acceptUnsavedProject() const {
         }
     } else {
         panelUsageGlobalCall(frame, "abandonAction", {});
-        if (!projectFieldIs(frame, "Session", "lastError", QJSValue(QString{}))) projectInvoke(frame, "saveError", "open");
+        if (!projectFieldIs(frame, "Session", "lastError", QJSValue(QString{}))) projectInvoke(frame, "saveError", "present");
     }
 }
 void ApplicationInfo::projectWebSaveFinished(const QJSValue& saved) const {
@@ -3873,7 +3873,7 @@ void ApplicationInfo::acceptProjectSavePicker(bool zip) const {
     const auto selected = panelUsageContextRead(frame, "selectedFile");
     const auto copy = assistantContextField(frame, "saveAsChoice", "copy");
     const bool saved = panelUsageTruth(projectInvoke(frame, "window", "finishAssistantSaveAs", {selected, QJSValue(zip), copy}));
-    if (!saved) projectInvoke(frame, "saveError", "open");
+    if (!saved) projectInvoke(frame, "saveError", "present");
     projectInvoke(frame, "AppState", "saveAsFinished", {QJSValue(saved)});
 }
 namespace {
@@ -9351,7 +9351,7 @@ QJSValue reportProcedureCallback(const PanelUsageFrame& f, uint operation,
         panelUsageMemberCall(f, saved(0), "saveReport", {font});
         const auto refusal = projectInvoke(f, "Session", "writeBackReports");
         if (!refusal.strictlyEquals(QJSValue(QStringLiteral("")))) {
-            projectWrite(f, "saveError", "message", refusal); projectInvoke(f, "saveError", "open");
+            projectWrite(f, "saveError", "message", refusal); projectInvoke(f, "saveError", "present");
         }
         return {};
     }
@@ -9444,7 +9444,7 @@ QJSValue ApplicationInfo::savedReportRow(const QJSValue& format) const {
     return selected;
 }
 void ApplicationInfo::reportExportFailure(const QJSValue& message) const {
-    const auto f = panelUsageEngine(this); projectWrite(f, "saveError", "message", message); projectInvoke(f, "saveError", "open");
+    const auto f = panelUsageEngine(this); projectWrite(f, "saveError", "message", message); projectInvoke(f, "saveError", "present");
 }
 void ApplicationInfo::reportExportChanged(int event) const {
     const auto f = panelUsageEngine(this);
@@ -12167,7 +12167,7 @@ void ApplicationInfo::windowFailure(int kind, const QJSValue& message, const QJS
     const bool read = kind == 0 || kind == 1;
     projectWrite(f, popup, "message", read ? mainText(f, QT_TRANSLATE_NOOP("Main", "EasyDiffraction could not read it.")) : message);
     projectWrite(f, popup, "details", read ? message : details.isString() ? details : QJSValue(QString()));
-    projectInvoke(f, popup, "open");
+    projectInvoke(f, popup, "present");
 }
 void ApplicationInfo::windowBrowserWarningReady() const {
     const auto f = panelUsageEngine(this); const auto button = panelUsageGlobalCall(f, "standardButton", {assistantContextField(f, "Dialog", "Apply")});

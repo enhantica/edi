@@ -24,11 +24,14 @@ AppDialog {
     readonly property string summary: message.slice(0, sentenceEnd)
     readonly property string rest: details === "" ? message.slice(sentenceEnd + 1) : details
 
-    // Closed again for each problem, also for one that arrives while the dialog is open.
     property bool detailed: false
-    onMessageChanged: detailed = false
-    onDetailsChanged: detailed = false
-    onClosed: detailed = false
+    onAboutToShow: detailed = false
+
+    // Shows one problem, its details closed, also when the dialog is open already or the same problem comes again.
+    function present() {
+        detailed = false;
+        open();
+    }
 
     // Shows `text` under `heading`; `path` is the unreadable file, or empty.
     function show(heading, text, path) {
@@ -36,7 +39,7 @@ AppDialog {
         message = text;
         details = "";
         file = path ?? "";
-        open();
+        present();
     }
 
     parent: Overlay.overlay

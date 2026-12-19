@@ -1411,7 +1411,7 @@ EaComponents.ApplicationWindow {
     Connections {
         target: AppState
         function onCreateFailed() {
-            createError.open();
+            createError.present();
         }
     }
     ErrorDialog {
@@ -1426,7 +1426,7 @@ EaComponents.ApplicationWindow {
         target: Session
         function onRefused(message) {
             refusalError.message = message;
-            refusalError.open();
+            refusalError.present();
         }
     }
     ErrorDialog {
