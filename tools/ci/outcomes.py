@@ -217,7 +217,8 @@ def test_minutes(nodeid: str) -> float:
     """How long one test may run, setup not counted."""
     minutes = float(os.environ.get('EDI_TEST_MINUTES', TEST_MINUTES))
     if nodeid in known_here():
-        minutes = min(minutes, KNOWN_RED_MINUTES)
+        # Its recorded time is often that of a hang, so it does not lengthen the limit.
+        return min(minutes, KNOWN_RED_MINUTES)
     return max(minutes, 2 * recorded().get(nodeid, 0.0) / 60)
 
 
@@ -225,33 +226,55 @@ def setup_minutes(nodeid: str) -> float:
     """How long one test's setup may run."""
     minutes = float(os.environ.get('EDI_SETUP_MINUTES', SETUP_MINUTES))
     if nodeid.partition('::')[0] in SHORT_SETUP:
-        minutes = min(minutes, KNOWN_RED_MINUTES)
+        return min(minutes, KNOWN_RED_MINUTES)
     return max(minutes, 2 * recorded().get(nodeid, 0.0) / 60)
 
 
-def descendants() -> set[int]:
-    """Every process below this one, read from ps; none where ps cannot answer."""
-    try:
-        table = subprocess.run(
-            ['ps', '-A', '-o', 'pid=', '-o', 'ppid='],
-            capture_output=True,
-            text=True,
-            timeout=30,
-            check=True,
-        ).stdout
-    except (OSError, subprocess.SubprocessError):
-        return set()
-    children: dict[int, list[int]] = {}
+def ages() -> dict[int, list[tuple[int, float]]]:
+    """Each process's children with their ages in seconds, from /proc or ps."""
+    children: dict[int, list[tuple[int, float]]] = {}
+    proc = Path('/proc')
+    if (proc / 'uptime').is_file():
+        uptime = float((proc / 'uptime').read_text().split()[0])
+        ticks = os.sysconf('SC_CLK_TCK')
+        for entry in proc.iterdir():
+            if not entry.name.isdigit():
+                continue
+            with contextlib.suppress(OSError, ValueError, IndexError):
+                # The command name in brackets may hold spaces; the fields after it do not.
+                fields = (entry / 'stat').read_text().rpartition(')')[2].split()
+                age = uptime - int(fields[19]) / ticks
+                children.setdefault(int(fields[1]), []).append((int(entry.name), age))
+        return children
+    table = subprocess.run(
+        ['ps', '-A', '-o', 'pid=', '-o', 'ppid=', '-o', 'etime='],
+        capture_output=True,
+        text=True,
+        timeout=30,
+        check=True,
+    ).stdout
     for line in table.splitlines():
-        pid, _, ppid = line.strip().partition(' ')
-        if pid.isdigit() and ppid.strip().isdigit():
-            children.setdefault(int(ppid), []).append(int(pid))
+        pid, ppid, elapsed = line.split()
+        days, _, clock = elapsed.rpartition('-')
+        seconds = 0.0
+        for part in clock.split(':'):
+            seconds = seconds * 60 + int(part)
+        children.setdefault(int(ppid), []).append((int(pid), seconds + 86400 * int(days or 0)))
+    return children
+
+
+def younger(seconds: float) -> set[int]:
+    """Processes below this one started in the last `seconds`; none where that cannot be read."""
+    try:
+        children = ages()
+    except Exception:  # noqa: BLE001 - a test may have replaced subprocess; kill nothing then
+        return set()
     found, todo = set(), [os.getpid()]
     while todo:
-        for child in children.get(todo.pop(), []):
-            if child not in found:
+        for child, age in children.get(todo.pop(), []):
+            todo.append(child)
+            if age <= seconds:
                 found.add(child)
-                todo.append(child)
     return found
 
 
@@ -262,14 +285,14 @@ def limit(minutes: float, what: str) -> None:
         return
     if threading.current_thread() is not threading.main_thread():
         return
-    before = descendants()
+    started = time.monotonic()
 
     def over(_signum, _frame) -> None:
         import pytest  # noqa: PLC0415
 
         # A build or app the test started would keep running beside the next tests. Processes
         # started before the test, such as a shared fixture's, stay.
-        for pid in descendants() - before:
+        for pid in younger(time.monotonic() - started + 1):
             with contextlib.suppress(OSError):
                 os.kill(pid, signal.SIGKILL)
         pytest.fail(f'outcomes: {what} ran past its {minutes:g}-minute limit')
