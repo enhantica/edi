@@ -115,6 +115,7 @@ function(edi_gui_base_module target uri subdir)
         URI ${uri}
         VERSION 1.0
         NO_PLUGIN
+        ${EDI_QML_NO_CACHEGEN}
         QML_FILES ${files}
     )
 endfunction()

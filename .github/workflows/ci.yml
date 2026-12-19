@@ -35,7 +35,7 @@ on:
         type: boolean
         default: false
       pr_cadence:
-        description: Time the four platforms on dev or next-* with the Linux App and browser PR checks
+        description: Time a pull request's route on dev or next-*, with every fast group selected
         type: boolean
         default: false
       static_capture:
@@ -128,7 +128,7 @@ jobs:
         env:
           MODE: >-
             ${{ inputs.replay_app_from && 'replay' || inputs.core_only == true && 'core' ||
-                github.event_name == 'workflow_dispatch' && 'full' ||
+                inputs.pr_cadence == true && 'fast' || github.event_name == 'workflow_dispatch' && 'full' ||
                 github.event_name == 'pull_request' && github.base_ref == 'main' && github.head_ref == 'dev' &&
                   github.event.pull_request.head.repo.full_name == github.repository && 'content' || 'fast' }}
           RELEASE: ${{ inputs.release }}
@@ -147,7 +147,7 @@ jobs:
           fi
           if [ "$PR_CADENCE" = true ] &&
             { [[ "$GITHUB_REF" != refs/heads/dev && "$GITHUB_REF" != refs/heads/next-* ]] ||
-              [ "$MODE" != full ] || [ "$OTHER_DISPATCH" = true ]; }; then
+              [ "$MODE" != fast ] || [ "$OTHER_DISPATCH" = true ]; }; then
             echo 'PR cadence requires a dev or next-* dispatch without another run option.' >&2
             exit 1
           fi
@@ -177,7 +177,8 @@ jobs:
         if: steps.cadence.outputs.mode == 'fast'
         env:
           BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
-          EVENT: ${{ github.event_name == 'push' && 'dev-push' || github.event_name }}
+          # A PR cadence dispatch has no base, so it takes every group: the longest pull request.
+          EVENT: ${{ github.event_name == 'push' && 'dev-push' || 'pull_request' }}
         run: python3 -m tools.ci.fast_inputs --event "$EVENT" --head "$GITHUB_SHA" --base "$BASE" >> "$GITHUB_OUTPUT"
       - name: Validate the known-red list
         if: env.PYTEST_PLUGINS != ''
@@ -458,7 +459,8 @@ jobs:
             exit 0
           fi
           if [ "$FAST" = true ]; then
-            EDI_APP_TARGETS='edi_app edi_app_tests edi_assistant_ui_tests' pixi run -e app app-build
+            # A pull request's app is never kept for reuse, so it skips the ahead-of-time QML compile (ADR-0145).
+            EDI_QML_CACHEGEN=OFF EDI_APP_TARGETS='edi_app edi_app_tests edi_assistant_ui_tests' pixi run -e app app-build
             exit 0
           fi
           app_targets="$(python3 tools/ci/app_test_artifact.py targets)"
@@ -731,7 +733,7 @@ jobs:
         run: *assistant-artifact-witnesses
       # The voice journeys also run inside the app group. Stage both models before either entry point (ADR-0107).
       - name: Fetch the tiny speech model for the voice input tests
-        if: ${{ !cancelled() && steps.apphost.outcome == 'success' && (steps.shard.outputs.voice == 'true' || steps.shard.outputs.assistant == 'true' || steps.shard.outputs.app_tiers == 'true') }}
+        if: ${{ !cancelled() && steps.apphost.outcome == 'success' && (steps.shard.outputs.voice == 'true' || steps.shard.outputs.assistant == 'true' || steps.shard.outputs.assistant_ui == 'true' || steps.shard.outputs.app_tiers == 'true') }}
         run: pixi run --skip-deps voice-models --test
       # The tests need only the build, so each runs even when the step before it failed.
       - name: C++ unit tests
@@ -797,11 +799,16 @@ jobs:
           status=0
           pixi run -e app --skip-deps app-test-trial-lock || status=1
           pixi run -e app --skip-deps app-test-assistant-groups || status=1
-          pixi run -e app --skip-deps app-test-assistant-ui || status=1
           pixi run -e app --skip-deps app-test-skill-targets || status=1
           pixi run -e app --skip-deps app-test-assistant-lifetime || status=1
           pixi run -e app --skip-deps app-test-load-attempts || status=1
           exit $status
+      # The assistant's interface tests take most of the assistant's time, so they are a unit of their own.
+      - name: Check the assistant's interface
+        if: ${{ steps.shard.outputs.assistant_ui == 'true' && (runner.os != 'Windows' && (!cancelled() && steps.apphost.outcome == 'success')) }}
+        env:
+          EDI_CI_APP_TRANSFER: '1'
+        run: pixi run -e app --skip-deps app-test-assistant-ui
       # The integration tests whose wiring vectors run on the real app skip in the core job, which has no app. They
       # run here, on every run, on the test runner just built from this commit; without it they fail.
       - name: Native wiring vectors on this run's test runner

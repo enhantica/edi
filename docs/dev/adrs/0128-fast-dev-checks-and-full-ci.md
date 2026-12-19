@@ -14,7 +14,7 @@ This updates [ADR-0115](0115-long-lived-dev-and-stable-main.md) and keeps the sh
 | Push to `dev` or an ordinary same-repository pull request | Build on Linux and run lint and the selected Linux test groups. Aim for about 20 minutes. |
 | `dev` schedule at 05:00 UTC, ordinary manual dispatch, or a release or macOS dispatch | Run the route [ADR-0145](0145-ci-routes-and-required-steps.md) gives it. |
 | Release pull request from `dev` to `main` | Run the content check. The release guard still checks the exact candidate. |
-| Manual `pr_cadence=true` dispatch on `dev` | Time the four platform builds and test shards with the shorter Linux App and browser checks. Use the full release run for promotion. |
+| Manual `pr_cadence=true` dispatch on `dev` or a `next-*` branch | Run the pull request route with every fast group selected, to time the longest pull request. It proves nothing for promotion. |
 
 The fast route uses the pull request's base and tested merge tree, or the two ends of the push. Core changes select C++ and Python core tests. CLI changes select the CLI project checks. App changes select the Linux App build and its QML and native wiring checks. Lesson changes replay the CIF import lesson with its calculated-pattern assertion and run the CLI lessons. Lint runs the WebAssembly loader in Node with simulated server isolation and service-worker reload, then checks that the loader hands a small WebAssembly module to a stubbed Qt loader. Pinned Crysta inputs select the existing Linux Crysta checks. Shared inputs or an unavailable comparison select all relevant fast groups. The Linux native build runs even when a change selects no test groups.
 

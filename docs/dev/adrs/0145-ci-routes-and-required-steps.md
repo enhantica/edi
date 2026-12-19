@@ -36,6 +36,9 @@ and two nightlies a day waited for each other.
 - The pull request from `dev` to `main` runs the content check alone, and a push to `main` runs no tests: `main` receives
   the tree the candidate tested.
 - A release needs a macOS full run at the same commit, so it is started the evening before.
+- The fast route builds Linux only; the macOS and Windows apps are built in the full routes. Its app build leaves QML
+  to be compiled when it loads (`EDI_QML_CACHEGEN=OFF`), which saves the ahead-of-time compile. A full route compiles
+  QML ahead of time, as the published app does, and only a full route keeps its app for reuse.
 - A test runs on one platform unless it tests that platform. The macOS parts of the nightly and the candidate get the
   `platform` cadence (`tools/ci/ci_shard.py`, `platform_units` in `ci-shards.json`) and `EDI_CORE_GROUP` and
   `EDI_APP_GROUP` set to `macos-platform`; all of macOS fits two 30-minute parts that way, where the whole suite needed
@@ -47,10 +50,11 @@ and two nightlies a day waited for each other.
   its startup syntax check.
 - `tests/test-groups.json` names the `macos-platform` files: what can differ on a Mac, such as opening and saving,
   native dialogs, fonts and drawing. A run that asks for the group refuses when it names no file.
-- Linux runs the app's tests in 24 parts, its system tier in sixteen and the CIF matrices in eight. The app's
-  Python and Qt Quick files and the other test steps are placed together by their measured times, longest first. The
-  onboarding capture and the GUI watchdog's traces, which the app's Python tests read, are made once a run by
-  `app inputs · Linux` and handed to every part.
+- Linux runs the app's tests in 32 parts on a full route and six on a pull request, its system tier in sixteen and the
+  CIF matrices in eight. The app's Python and Qt Quick files and the other test steps are placed together by their
+  measured times, longest first; the assistant's interface tests are a step of their own so that no pull request part
+  passes ten minutes. The onboarding capture and the GUI watchdog's traces, which the app's Python tests read, are made
+  once a run by `app inputs · Linux` and handed to every part.
 - A system part takes whole files, and the files that share an observer of the app run in one part, so an observer is
   built once in a run and not once in every part. It is not handed on from the build job: its receipt names the
   calculation library's source files and its package holds some of them, which no stored file may (ADR-0083).

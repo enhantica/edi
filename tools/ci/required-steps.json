@@ -395,6 +395,11 @@
        "steps.shard.outputs.assistant == 'true' && (runner.os != 'Windows' && (!cancelled() && steps.apphost.outcome == 'success'))"
       ]
      },
+     "Check the assistant's interface": {
+      "if": [
+       "steps.shard.outputs.assistant_ui == 'true' && (runner.os != 'Windows' && (!cancelled() && steps.apphost.outcome == 'success'))"
+      ]
+     },
      "Native wiring vectors on this run's test runner": {
       "if": [
        "steps.shard.outputs.wiring == 'true' && (runner.os != 'Windows' && (!cancelled() && steps.apphost.outcome == 'success'))"
@@ -591,6 +596,11 @@
      "Check assistant edits, controls and runtime lifetime": {
       "if": [
        "steps.shard.outputs.assistant == 'true' && (runner.os != 'Windows' && (!cancelled() && steps.apphost.outcome == 'success'))"
+      ]
+     },
+     "Check the assistant's interface": {
+      "if": [
+       "steps.shard.outputs.assistant_ui == 'true' && (runner.os != 'Windows' && (!cancelled() && steps.apphost.outcome == 'success'))"
       ]
      },
      "Native wiring vectors on this run's test runner": {

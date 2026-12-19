@@ -1,7 +1,7 @@
 {
   "about": "Test shards per platform for ci.yml and crysta.yml (ADR-0121). Unit and core seconds are from run 46715590229. App Python step seconds are from run 47481655802, Linux's from the summed app test times of run 50517602281, with each listed red counted at its two-minute limit. The native scan/save unit uses a rounded local Linux runtime estimate on macOS. Linux TSan, assistant, scan/save and the night replay seconds are the longest of the full runs 50451857086 and 50465567509. qt_function_limits names Qt Quick files whose listed known reds hang or fail slowly: each function runs alone and fails after limit seconds, and the plan counts functions times limit.",
   "shards": {
-    "Linux": 4,
+    "Linux": 6,
     "Windows": 2,
     "macOS": 4,
     "WebAssembly": 1
@@ -44,7 +44,8 @@
     "surface_checks": {"seconds": {"Linux": 6, "macOS": 11, "Windows": 15}},
     "tsan": {"when": "push", "seconds": {"Linux": 750}},
     "cli_projects": {"seconds": {"Linux": 105, "macOS": 284, "Windows": 390}},
-    "assistant": {"app": true, "seconds": {"Linux": 700, "macOS": 562}},
+    "assistant": {"app": true, "seconds": {"Linux": 280, "macOS": 222}},
+    "assistant_ui": {"app": true, "seconds": {"Linux": 420, "macOS": 340}},
     "wiring": {"app": true, "seconds": {"Linux": 69, "macOS": 111}},
     "voice": {"app": true, "seconds": {"Linux": 71, "macOS": 57}},
     "qml": {"app": true, "seconds": {"Linux": 13, "macOS": 19}},
