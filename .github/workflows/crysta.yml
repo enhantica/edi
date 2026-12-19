@@ -558,6 +558,8 @@ jobs:
         uses: ./.github/actions/store
         with:
           artifact: crysta-python-outcomes-${{ matrix.group }}-${{ steps.outcomes.outputs.shard }}
+          # Its name has no attempt: a job run again replaces its own earlier record.
+          overwrite: 'true'
           path: ${{ runner.temp }}/findings/pytest.jsonl
           retention-days: 7
           if-no-files-found: error
@@ -682,7 +684,12 @@ jobs:
           import json, os, pathlib, sys
           lines = pathlib.Path('/proc/cpuinfo').read_text(encoding='utf-8').splitlines()
           flags = next(line.split(':')[1].split() for line in lines if line.startswith('flags'))
-          record = {'commit': os.environ['CRYSTA_SHA'], 'cpu_flags': sorted(flags)}
+          record = {
+              'commit': os.environ['CRYSTA_SHA'],
+              'cpu_flags': sorted(flags),
+              'run': os.environ['GITHUB_RUN_ID'],
+              'attempt': os.environ['GITHUB_RUN_ATTEMPT'],
+          }
           pathlib.Path(sys.argv[1]).write_text(json.dumps(record) + '\n', encoding='utf-8')
           PYTHON
       - name: Keep the outcomes and the CPU flags
@@ -690,6 +697,8 @@ jobs:
         uses: ./.github/actions/store
         with:
           artifact: crysta-avx512-${{ inputs.crysta-sha }}
+          # Its name has no attempt: a job run again replaces its own earlier record.
+          overwrite: 'true'
           path: |
             ${{ runner.temp }}/findings/pytest.jsonl
             ${{ runner.temp }}/findings/cpu_flags.json

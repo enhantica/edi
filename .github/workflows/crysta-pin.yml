@@ -179,7 +179,7 @@ jobs:
           out="$PWD"
           cd "$RUNNER_TEMP/crysta"
           python3 tools/ci/qualification.py --commit "$SHA" --set "$SET" --records "$out/outcomes" \
-            --capable "$out/capable" --out "$out/qualification.json"
+            --capable "$out/capable" --out "$out/qualification.json" --run "$GITHUB_RUN_ID"
       - uses: ./.github/actions/store
         with:
           artifact: crysta-qualification-${{ needs.pin.outputs.set }}-${{ needs.pin.outputs.sha }}
