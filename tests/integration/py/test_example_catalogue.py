@@ -23,6 +23,7 @@ from tests.fixtures.example_catalogue.current_selection import (
     public_case_ids,
     tutorial_case_ids,
 )
+from tests.fixtures.example_catalogue.fullprof_hold_references import retained_expected_bytes
 from tests.fixtures.example_catalogue.retained_bytes import retained_bytes
 from tests.fixtures.example_catalogue.tutorial_identity import assert_case_downloads
 from tests.fixtures.excluded_display.historical_bytes import historical_excluded_bytes
@@ -159,7 +160,7 @@ def test_old_projects_keep_their_files_pins_and_execution(record):
     for name, path in paths.items():
         relative = path.relative_to(ROOT)
         live = experiment_blocks.read_source(path)
-        raw = retained_bytes(relative, live)
+        raw = retained_bytes(relative, retained_expected_bytes(relative, live))
         digest = hashlib.sha256(raw).hexdigest()
         if digest != record['sha256'][name]:
             raw = historical_excluded_bytes(name.removeprefix('project/'), raw)

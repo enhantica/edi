@@ -1296,8 +1296,76 @@ private slots:
         QVERIFY2(coordinates->reason.starts_with("physical_check:"), coordinates->reason.c_str());
         for (const auto& path : coordinates->retry_removed)
             QVERIFY2(coordinates->reason.find(path) != std::string::npos, path.c_str());
+        // What this stage held (Co1's ADP, a width term) are earlier stages' directions, not its own: Tried leaves
+        // them out, an earlier stage accepted them, and the report lists them as held unless the reintroduction fit
+        // freed them again.
+        std::vector<std::string> earlier;
+        for (auto stage = report.stages.begin(); stage != coordinates; ++stage)
+            earlier.insert(earlier.end(), stage->accepted.begin(), stage->accepted.end());
+        std::vector<std::string> listed;
+        for (const auto& row : report.held) listed.push_back(row.path);
+        for (const auto& stage : report.stages)
+            if (stage.name == "reintroduction") listed.insert(listed.end(), stage.accepted.begin(), stage.accepted.end());
+        const auto lists = [](const std::vector<std::string>& paths, const std::string& path) {
+            return std::find(paths.begin(), paths.end(), path) != paths.end();
+        };
+        for (const auto& path : coordinates->retry_removed) {
+            QVERIFY2(!lists(coordinates->tried, path), path.c_str());
+            QVERIFY2(lists(earlier, path), path.c_str());
+            QVERIFY2(lists(listed, path), path.c_str());
+        }
         for (const auto& slot : edi::named_slots(project))
             if (slot.unique_name.ends_with(".adp_iso")) QVERIFY2(slot.parameter->value.get() >= 0, slot.unique_name.c_str());
+    }
+
+    // The rollback line of the report table names its cause from the row's record alone. The reintroduction fit of
+    // YAlO3/Al2O3 on SPODI held Al1's ADP again for its check and succeeded without it: the line names the check, not
+    // the unrelated a0/b0 pair recorded under it. A correlation retry names the pair it removed a member of; a stage
+    // that held for a check and then dropped a pair member names both.
+    void undoneTrialNamesItsCauseFromTheRecord() {
+        edi::FitSequenceStageOutcome physical;
+        physical.name = "reintroduction";
+        physical.status = "accepted";
+        physical.undone = true;
+        physical.reason = "physical_check:adp_iso:structures[Al2O3].atom_sites[Al1].adp_iso";
+        physical.pair_first = "experiment.instrument_profile.asym_bb_a0";
+        physical.pair_second = "experiment.instrument_profile.asym_bb_b0";
+        physical.pair_correlation = 0.912332;
+        physical.first_stopping_rule = "chi_square_change";
+        physical.chi_square_trial = 9.731473;
+        physical.retry_removed = {"structures[Al2O3].atom_sites[Al1].adp_iso"};
+        auto correlation = physical;
+        correlation.name = "asymmetry";
+        correlation.status = "reduced";
+        correlation.reason.clear();
+        correlation.pair_first = "experiments[wish_2_9].instrument_profile.asym_alpha0";
+        correlation.pair_second = "experiments[wish_2_9].instrument_profile.asym_alpha1";
+        correlation.pair_correlation = -0.991059;
+        correlation.retry_removed = {correlation.pair_second};
+        correlation.chi_square_trial = 14.81;
+        auto mixed = physical;
+        mixed.name = "adp";
+        mixed.status = "reduced";
+        mixed.retry_removed = {"structures[Al2O3].atom_sites[Al1].adp_iso", physical.pair_second};
+        edi::FitSequenceReport report;
+        report.status = "completed";
+        report.stages = {correlation, mixed, physical};
+        const auto lines = QString::fromStdString(edi::fit_sequence_report_text(report))
+                               .split(QLatin1Char('\n'))
+                               .filter(QStringLiteral("Undid trial"));
+        QCOMPARE(lines.size(), 3);
+        QVERIFY2(lines[0].contains(QStringLiteral(
+                     "Undid trial 14.810000 for the strongest pair above (trial stopped by chi_square_change), retry held "
+                     "experiments[wish_2_9].instrument_profile.asym_alpha1")),
+                 qPrintable(lines[0]));
+        QVERIFY2(!lines[0].contains(QStringLiteral("check")), qPrintable(lines[0]));
+        QVERIFY2(lines[1].contains(QStringLiteral("for the check its reason names and the strongest pair above (trial stopped by")),
+                 qPrintable(lines[1]));
+        QVERIFY2(lines[2].contains(QStringLiteral(
+                     "Undid trial 9.731473 for the check its reason names (trial stopped by chi_square_change), retry held "
+                     "structures[Al2O3].atom_sites[Al1].adp_iso")),
+                 qPrintable(lines[2]));
+        QVERIFY2(!lines[2].contains(QStringLiteral("pair above")), qPrintable(lines[2]));
     }
 
     // Magnetic mode amplitudes, every one at 0: the staged fit's magnetic stage fits them, and a plain Fit with them
