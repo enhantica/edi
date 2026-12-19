@@ -6417,6 +6417,9 @@ class Project : public detail::ProjectAnchor {
     // so scan data are read in place and never copied. Forwarded to crysta's
     // Project::scan_data_root; never persisted.
     std::string scan_data_root;
+    // The experiment the single fitting mode fits in a project of several: the app's shown one. Empty, or a name no
+    // experiment with measured data has, is the first with measured data. Never persisted.
+    std::string single_fit_experiment;
     // ADR-0130: the verified cache folder of a linked scan's files, set by prepare_scan; the scan's crysta
     // configuration reads its data there (scan_runtime_config) while `_sequential_fit.data_dir` keeps the saved
     // folder. Empty until the scan's data has been prepared. Never persisted.
@@ -7308,8 +7311,8 @@ struct ProjectStateCategory {
     static constexpr const char* name = "project";
     static constexpr auto columns =
         std::tuple{&Project::path, &Project::scan_data_root, &Project::linked_scan_folder,
-                   &Project::linked_series_file, &Project::archive};
-    static constexpr std::array items{"", "", "", "", ""};
+                   &Project::linked_series_file, &Project::archive, &Project::single_fit_experiment};
+    static constexpr std::array items{"", "", "", "", "", ""};
 };
 static_assert(detail::one_entry_per_column(ProjectStateCategory::columns, ProjectStateCategory::items));
 

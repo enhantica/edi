@@ -341,6 +341,8 @@ class FitViewModel : public QObject {
     Q_INVOKABLE bool undo();
     // After every publication of the project: what the mode and the start state allow now.
     void sync();
+    // The project's single fit takes the experiment shown, where it has several.
+    void noteShownExperiment();
     // The project closes: the fit stops and delivers nothing more. Before the worker goes.
     void close();
 

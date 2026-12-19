@@ -13,6 +13,7 @@
 
 #include <cstddef>
 #include <functional>
+#include <optional>
 #include <vector>
 
 #include "crysta/model.hpp"
@@ -96,9 +97,11 @@ class FitRecordLater {
 };
 
 // edi ADR-0081: the independent mode without a scan fits each experiment alone against the structures it links,
-// all from the project's current values, and writes every result back only when every fit has succeeded.
+// all from the project's current values, and writes every result back only when every fit has succeeded. `only` fits
+// that one experiment, as the single mode does in a project of several.
 FitResultBase fit_experiments_independently(Project& project, const IterationCallback& on_iteration,
-                                            const PreambleCallback& on_start, const CancelCallback& should_cancel);
+                                            const PreambleCallback& on_start, const CancelCallback& should_cancel,
+                                            std::optional<std::size_t> only = {});
 
 }  // namespace edi::detail
 

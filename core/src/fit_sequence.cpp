@@ -203,9 +203,12 @@ void select_scope(Project& project, const FitSequenceOptions& options) {
                 return experiment->name.value() == name;
             }))
             throw std::invalid_argument("invalid_scope: no fitted experiment is named " + name);
-    if (!options.experiments.empty())
+    std::vector<std::string> scope = options.experiments;
+    if (const auto shown = single_fit_index(project); shown && scope.empty())
+        scope.emplace_back(project.experiments[*shown]->name.value());
+    if (!scope.empty())
         for (auto& experiment : project.experiments)
-            if (!contains(options.experiments, experiment->name.value())) experiment->calculation_only = true;
+            if (!contains(scope, experiment->name.value())) experiment->calculation_only = true;
 }
 
 bool links(const Project& project, const BraggPdExperiment& experiment, const std::string& structure) {

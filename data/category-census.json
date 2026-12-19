@@ -3901,6 +3901,11 @@
           "member": "Project::archive",
           "type": "std::string",
           "items": []
+        },
+        {
+          "member": "Project::single_fit_experiment",
+          "type": "std::string",
+          "items": []
         }
       ],
       "owner": "Project"
@@ -8859,6 +8864,11 @@
     },
     {
       "member": "Project::scan_data_root",
+      "type": "std::string",
+      "category": "project"
+    },
+    {
+      "member": "Project::single_fit_experiment",
       "type": "std::string",
       "category": "project"
     },

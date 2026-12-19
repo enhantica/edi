@@ -21,6 +21,7 @@
 #include "edi/duration_text.hpp"
 #include "edi/edit.hpp"
 #include "edi/fit_sequence.hpp"
+#include "edi/fittability.hpp"
 #include "edi/io.hpp"
 #include "edi/selectors.hpp"
 #include "label_registry.hpp"
@@ -596,6 +597,10 @@ FitViewModel::FitViewModel(edi::Project& project, edi::work::Worker& worker, Pro
     job_->send_every_pattern(pattern_updates_ == kCatchUp);
     showRecord();
     sync();
+    // Single fits the shown experiment, so what it can fit follows the selection.
+    connect(&owner_, &ProjectViewModel::currentExperimentIndexChanged, this, [this] {
+        if (!owner_.retired_ && project_.experiments.size() > 1 && !project_.sequential_fit.declared()) sync();
+    });
 }
 
 void FitViewModel::showRecord() {
@@ -730,7 +735,7 @@ void FitViewModel::start() {
         return;
     }
     // With nothing free there is nothing to fit: refused before it starts, so it never reports Failed.
-    if (!native_completion_ && !running_ && !project_.anything_to_fit()) {
+    if (!native_completion_ && !running_ && !edi::fit_has_free(project_)) {
         emit refused(tr("Select at least one free parameter"));
         return;
     }
@@ -871,6 +876,7 @@ void FitViewModel::startImpl(std::uint64_t attempt, std::optional<edi::FitSequen
     // A scan runs from the template. With no dataset fitted, or with outdated results (Refit), it starts afresh (the
     // previous result files, if any, go to Undo); otherwise it continues from the first dataset without a row (edi
     // ADR-0017 §17, §19).
+    noteShownExperiment();
     const bool scan = edi::fits_a_scan(project_);
     // Patterns of an earlier scan still waiting to be drawn are not, and its view is not shown again after them.
     if (catchingUp()) {
@@ -1139,7 +1145,13 @@ void FitViewModel::restoreAcceptedOnStop(quint64 owner) {
     else (void)restoreAccepted(owner);
 }
 
+void FitViewModel::noteShownExperiment() {
+    const ExperimentViewModel* shown = owner_.currentExperiment();
+    project_.single_fit_experiment = shown != nullptr ? shown->name().toStdString() : std::string();
+}
+
 void FitViewModel::sync() {
+    noteShownExperiment();
     syncScanState();
     bool undefined = !project_.fit_result.undefined_su.empty();
     for (const edi::NamedSlot& slot : edi::named_slots(project_)) {
@@ -1197,7 +1209,7 @@ void FitViewModel::sync() {
     QString reason = rest;
     if (!measured) {
         reason = tr("A fit needs measured data: no experiment in this project has any");
-    } else if (loaded && !project_.anything_to_fit()) {
+    } else if (loaded && !edi::fit_has_free(project_)) {
         reason = tr("Select at least one free parameter");
     }
     // A staged fit frees the parameters of each stage itself, so a new project with none free can run one. A scan is
@@ -1212,7 +1224,7 @@ void FitViewModel::sync() {
         unavailable_reason_ = reason;
         emit unavailableReasonChanged();
     }
-    const bool nothing = measured && loaded && !project_.anything_to_fit();
+    const bool nothing = measured && loaded && !edi::fit_has_free(project_);
     if (nothing != nothing_selected_) {
         nothing_selected_ = nothing;
         emit nothingSelectedChanged();

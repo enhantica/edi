@@ -285,6 +285,47 @@ FitResultBase fit_measured_experiments(Project& project, const IterationCallback
 
 }  // namespace
 
+std::optional<std::size_t> single_fit_index(const Project& project) {
+    if (project.experiments.size() < 2 || project.sequential_fit.declared() ||
+        effective_fitting_mode(project) != "single") {
+        return std::nullopt;
+    }
+    std::optional<std::size_t> first;
+    std::optional<std::size_t> named;
+    std::size_t measured = 0;
+    for (std::size_t index = 0; index < project.experiments.size(); ++index) {
+        const ExperimentBase& experiment = *project.experiments[index];
+        if (!has_measured_data(experiment)) continue;
+        ++measured;
+        if (experiment.name.value() == project.single_fit_experiment) named = index;
+        if (!first) first = index;
+    }
+    if (measured < 2) return std::nullopt;
+    return named ? named : first;
+}
+
+bool fit_has_free(Project& project) {
+    const auto shown = single_fit_index(project);
+    const std::vector<Parameter*> free = project.free_parameters();
+    if (!shown || free.empty()) return project.anything_to_fit();
+    const ExperimentBase& experiment = *project.experiments[*shown];
+    for (const ParameterEntry& entry : parameter_entries(project)) {
+        if (std::find(free.begin(), free.end(), entry.parameter) == free.end()) continue;
+        if (entry.block_kind == "experiment" ? entry.block_name == experiment.name.value()
+                                             : std::any_of(experiment.linked_structures.begin(),
+                                                           experiment.linked_structures.end(), [&](const auto& link) {
+                                                               // A lone link with no id names the lone structure.
+                                                               return link->enabled.get() &&
+                                                                      (link->structure_id.value() == entry.block_name ||
+                                                                       (link->structure_id.value().empty() &&
+                                                                        project.structures.size() == 1));
+                                                           })) {
+            return true;
+        }
+    }
+    return fits_intensities(project);
+}
+
 std::vector<std::size_t> fit_context(const Project& project) {
     const bool scan = fits_a_scan(project);
     const bool mixed = !scan && mixed_experiments(project);
@@ -358,13 +399,21 @@ void FitRecordLater::write() {
 // fit has succeeded is each written back, as fit_measured_experiments writes its copy back, so a refused or cancelled
 // run leaves the project as it was. A structure two experiments link cannot hold two results and is refused by name;
 // joint mode fits such a project.
+//
+// With `only`, the single mode over several experiments: that experiment alone is fitted, the same way. A structure it
+// shares with another experiment takes its result, and the relations of the other experiments are left out.
 FitResultBase fit_experiments_independently(Project& project, const IterationCallback& on_iteration,
-                                            const PreambleCallback& on_start, const CancelCallback& should_cancel) {
+                                            const PreambleCallback& on_start, const CancelCallback& should_cancel,
+                                            std::optional<std::size_t> only) {
+    const std::string surface = only ? "edi fit" : "edi fit_independent";
     if (project.experiments.empty()) {
-        throw std::invalid_argument("edi fit_independent: the project has no experiment");
+        throw std::invalid_argument(surface + ": the project has no experiment");
     }
+    const auto takes_part = [&only](std::size_t e) { return !only || *only == e; };
     std::map<std::string, std::string> owner;  // structure name -> the experiment linking it
-    for (const auto& experiment : project.experiments) {
+    for (std::size_t e = 0; e < project.experiments.size(); ++e) {
+        if (!takes_part(e)) continue;
+        const auto& experiment = project.experiments[e];
         bool any = false;
         for (const auto& link : experiment->linked_structures) {
             if (!link->enabled.get()) {
@@ -380,7 +429,7 @@ FitResultBase fit_experiments_independently(Project& project, const IterationCal
             }
         }
         if (!any) {
-            throw std::invalid_argument("edi fit_independent: experiment '" + experiment->name.value() +
+            throw std::invalid_argument(surface + ": experiment '" + experiment->name.value() +
                                         "' links no structure; link one before fitting");
         }
     }
@@ -392,7 +441,7 @@ FitResultBase fit_experiments_independently(Project& project, const IterationCal
     for (std::size_t e = 0; e < project.experiments.size(); ++e) {
         datablock[project.experiments[e]->name.value()] = e;
         for (const auto& link : project.experiments[e]->linked_structures) {
-            if (link->enabled.get()) {
+            if (link->enabled.get() && (takes_part(e) || !owner.contains(link->structure_id.value()))) {
                 datablock[link->structure_id.value()] = e;
             }
         }
@@ -428,14 +477,14 @@ FitResultBase fit_experiments_independently(Project& project, const IterationCal
                 continue;
             }
             if (!found->second) {
-                throw std::invalid_argument("edi fit_independent: alias '" + name + "' names '" +
+                throw std::invalid_argument(surface + ": alias '" + name + "' names '" +
                                             alias_target.at(name) +
                                             "', a parameter of no experiment's structures or data");
             }
             owners.insert(*found->second);
         }
-        if (owners.size() > 1) {
-            throw std::invalid_argument("edi fit_independent: constraint '" + constraint->id.value() + "' (" +
+        if (owners.size() > 1 && (!only || owners.contains(*only))) {
+            throw std::invalid_argument(surface + ": constraint '" + constraint->id.value() + "' (" +
                                         expression + ") ties parameters of experiments '" +
                                         project.experiments[*owners.begin()]->name.value() + "' and '" +
                                         project.experiments[*std::next(owners.begin())]->name.value() +
@@ -457,6 +506,7 @@ FitResultBase fit_experiments_independently(Project& project, const IterationCal
     };
     std::deque<One> fits;  // each copy built in place, never moved
     for (std::size_t e = 0; e < project.experiments.size(); ++e) {
+        if (!takes_part(e)) continue;
         One& one = fits.emplace_back(project);
         Project& copy = one.copy;
         std::vector<ItemVec<BraggPdExperiment>::Ptr> experiment{copy.experiments[e]};
@@ -504,7 +554,7 @@ FitResultBase fit_experiments_independently(Project& project, const IterationCal
         }
     }
     if (std::none_of(fits.begin(), fits.end(), [](const One& one) { return one.fitted; })) {
-        throw std::invalid_argument("edi fit_independent: no free parameters (mark parameters refinable via their free flags)");
+        throw std::invalid_argument(surface + ": no free parameters (mark parameters refinable via their free flags)");
     }
     for (One& one : fits) {
         if (!one.fitted) {
@@ -520,10 +570,11 @@ FitResultBase fit_experiments_independently(Project& project, const IterationCal
         }
         const std::string name = one.copy.experiment().name.value();
         try {
-            const WithoutFitRecord unrecorded;
+            std::optional<WithoutFitRecord> unrecorded;
+            if (!only) unrecorded.emplace();  // one fit's record is the run's
             one.result = one.copy.fit(forward, on_start, should_cancel);
         } catch (const std::invalid_argument& error) {
-            throw std::invalid_argument("edi fit_independent, experiment '" + name + "': " + error.what());
+            throw std::invalid_argument(surface + ", experiment '" + name + "': " + error.what());
         }
         if (one.result.status == FitStatus::CANCELLED || one.result.status == FitStatus::SUPERSEDED) {
             return one.result;  // nothing is written back
@@ -563,7 +614,18 @@ FitResultBase fit_experiments_independently(Project& project, const IterationCal
                 copy_fit_share(*target, fitted);
                 copy_extracted_intensities(*target, fitted);  // the rows a Le Bail or Pawley fit left
                 record_fitted_background(*target);
+            } else if (only) {
+                clear_fit_share(*target);  // the recorded fit is this experiment's alone
             }
+        }
+        if (only) {
+            FitResultBase alone = std::move(one.result);
+            alone.values = translated(alone.values, one.paths);
+            alone.uncertainty = translated(alone.uncertainty, one.paths);
+            alone.start = translated(alone.start, one.paths);
+            project.fit_result = one.copy.fit_result;
+            project.refresh_calculated_pattern();
+            return alone;
         }
         const FitResultBase& result = one.result;
         for (const auto& [path, value] : translated(result.values, one.paths)) {
@@ -701,6 +763,9 @@ FitResultBase Project::fit(const IterationCallback& on_iteration,
             "edi fit: _fitting_mode.type is '" + fitting_mode +
             "' - this entry point serves exactly the 'single' mode; use analysis.fit(), which "
             "routes each declared mode to its own entry");
+    }
+    if (const auto shown = single_fit_index(*this)) {
+        return detail::fit_experiments_independently(*this, on_iteration, on_start, should_cancel, shown);
     }
     require_fittable_free(*this);  // ADR-0053: a free flag the fit cannot honour is refused by name
     if (mixed_experiments(*this)) {
