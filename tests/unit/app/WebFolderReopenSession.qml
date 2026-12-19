@@ -172,19 +172,24 @@ OnlineLoadRefusalSession {
     }
 
     function check_online_add_intent(data) {
+        app.height = 1500;
         prepareTextScan();
         const project = Session.project;
-        const target = project.currentExperiment;
         const location = Session.projectDirectoryUrl(project.path);
-        const seed = "original-point.xye";
-        verify(SettingsProof.write(location, seed, "20 16 1\n35 25 1\n50 36 1\n"),
-               "The original experiment has independently authored observations");
-        MeasuredLoad.run(this, app, project, () => {
-            verify(project.loadDataInto(target, SettingsProof.childUrl(location, seed)),
-                   "Open the original measured dataset");
-        });
+        const seeds = ["original-point.xye", "second-point.xye"];
+        for (const [index, seed] of seeds.entries()) {
+            verify(SettingsProof.write(location, seed, "20 16 1\n35 25 1\n50 36 1\n"),
+                   "The original experiment has independently authored observations");
+            if (index > 0)
+                project.setDataJoin(project.currentExperiment);
+            MeasuredLoad.run(this, app, project, () => {
+                verify(project.loadDataInto(project.currentExperiment, SettingsProof.childUrl(location, seed)),
+                       "Open the original measured dataset");
+            });
+        }
         verify(project.createExperiment(), "An unrelated empty experiment supplies the competing menu");
         const other = project.currentExperiment;
+        const otherGroup = project.currentExperimentGroup;
         project.currentExperimentGroup = 0;
         const before = project.experimentGroups.count;
         const count = data.tag.endsWith("many") ? 2 : 1;
@@ -202,15 +207,11 @@ OnlineLoadRefusalSession {
             const url = origin() + (count === 1 ? "/mixed/run01.xye" : "/mixed/");
             answer = () => submitAddress(dialog, url);
         }
-        // Opening and dismissing another target's Replace must leave the pending Add intact.
+        // Opening and dismissing another experiment's Load must leave the pending Add intact.
         MeasuredLoad.run(this, app, project, () => {
             SettingsProof.withBackgroundWorkHeld(() => {
                 answer();
-                const group = pageControl("group.experiments");
-                group.openDataMenu(other, group, true);
-                const competing = findChild(group, "experiments.load.dataMenu");
-                tryCompare(competing, "opened", true, 3000, "The unrelated replacement menu opens before the answer is used");
-                competing.close();
+                closeCompetingLoadMenu(other);
             });
             if (count > 1) {
                 const question = openChoice("datasets.choice", "Load 2 datasets as");
@@ -221,10 +222,11 @@ OnlineLoadRefusalSession {
             }
         });
         compare(project.experimentGroups.count, before, "Adding remote measurements creates no experiment groups");
-        verify(other.calculationOnly, "The unrelated experiment still has no data");
+        project.currentExperimentGroup = otherGroup;
+        verify(project.currentExperiment.calculationOnly, "The unrelated experiment still has no data");
         project.currentExperimentGroup = 0;
         const files = Probe.rows(project.datasets).map(row => row.file);
-        compare(files.slice().sort(), [seed].concat(powderFiles.slice(0, count)).sort(),
+        compare(files.slice().sort(), seeds.concat(powderFiles.slice(0, count)).sort(),
                 "The initiating experiment retains its original file and owns each delivered measurement");
     }
 

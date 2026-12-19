@@ -295,7 +295,7 @@ def test_undo_save_as_copy_restores_the_complete_link(tmp_path, web_fixture, rou
         base,
         copied,
         collection_url=collection,
-        full_window=route == 'nexus',
+        full_window=True,
     ) as qt:
         qt.check('reopen_scan_after_copy_undo', route)
         if route != 'nexus':

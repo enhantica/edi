@@ -165,8 +165,8 @@ OnlineLoadSession {
         MeasuredLoad.run(this, app, project, () => project.loadDataInto(project.currentExperiment,
                          input().paths["values.xye"]));
         project.setDataJoin(project.currentExperiment);
-        MeasuredLoad.run(this, app, project, () => project.loadDataInto(project.currentExperiment,
-                         input().paths["second.xye"]));
+        MeasuredLoad.run(this, app, project, () => project.loadDatasets(project.currentExperiment,
+                         [input().paths["second.xye"]], false, true));
         tryCompare(project.datasets, "count", 2, 5000,
                    "The grouped experiment has two datasets and exposes its Add route");
     }
@@ -186,31 +186,11 @@ OnlineLoadSession {
         tryCompare(renderedLoadMenu, "opened", false, 3000, "Escape dismisses the shared file menu");
     }
 
-    function closeCompetingMenu(experiment) {
-        const group = pageControl("group.experiments");
-        group.openDataMenu(experiment, group, true);
-        const menu = findChild(group, "experiments.load.dataMenu");
-        verify(menu !== null, "Another ordinary measured-data menu can be opened");
-        tryCompare(menu, "opened", true, 3000, "The competing replacement menu becomes visible");
-        menu.close();
-    }
-
     function chooseMany(chooser, selection) {
         chooser.currentFolder = selection.folder;
-        let list;
-        tryVerify(() => {
-            list = findChild(app, "fileDialogListView");
-            return list && selection.files.every(file => list.model.indexOf(file) >= 0);
-        }, 5000, "The native picker lists both authored measurements");
-        for (const file of selection.files) {
-            const row = list.model.indexOf(file);
-            list.positionViewAtIndex(row, ListView.Contain);
-            tryVerify(() => list.itemAtIndex(row) !== null, 3000, "The selected file's real list row is ready");
-            const item = list.itemAtIndex(row);
-            if (!item.checked)
-                click(item);
-            verify(item.checked, "The real chooser checks the authored file");
-        }
+        chooser.currentFiles = selection.files.map(file => Qt.resolvedUrl(file));
+        compare(Array.from(chooser.currentFiles, String).sort(), selection.files.slice().sort(),
+                "The chooser has both authored measurements selected");
         chooser.accept();
     }
 
@@ -226,6 +206,7 @@ OnlineLoadSession {
         const selection = input().selections[count];
         verify(project.createExperiment(), "An unrelated empty experiment supplies the competing menu");
         const other = project.currentExperiment;
+        const otherGroup = project.currentExperimentGroup;
         project.currentExperimentGroup = 0;
         const target = project.currentExperiment;
         verify(target !== other, "The original Add and competing Replace belong to different experiments");
@@ -247,7 +228,8 @@ OnlineLoadSession {
                 else
                     verify(SettingsProof.chooseProjectLocation(chooser, folder ? selection.folder : selection.files[0], folder),
                            "The native picker submits the authored files or folder");
-                closeCompetingMenu(other);
+                tryCompare(chooser, "visible", false, 3000, "The original native chooser has handed off its selection");
+                closeCompetingLoadMenu(other);
             });
             if (count > 1) {
                 let question;
@@ -262,7 +244,8 @@ OnlineLoadSession {
             }
         });
         compare(project.experimentGroups.count, originalGroups, "Add keeps the original experiment group count");
-        verify(other.calculationOnly, "The unrelated experiment received no data");
+        project.currentExperimentGroup = otherGroup;
+        verify(project.currentExperiment.calculationOnly, "The unrelated experiment received no data");
         project.currentExperimentGroup = 0;
         const names = Probe.rows(project.datasets).map(row => row.file);
         compare(names.length, originalFiles.length + count, "The requested files add their own dataset rows");

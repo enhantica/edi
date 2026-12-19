@@ -45,7 +45,10 @@ TestCase {
         return [ {tag: "open"}, {tag: "recent"}, {tag: "example"}, {tag: "zip"} ];
     }
     function request(route) {
-        const bad = Probe.repoUrl("tests/fixtures/legacy_project_load/invalid");
+        // The old schema-only fixture is a valid empty project. Use a project with an unsupported version.
+        const bad = SettingsProof.emptyDirectory();
+        verify(SettingsProof.write(bad, "project.edi", "data_project\n_edi.schema_version 99999\n"),
+               "The project folder contains an authored unsupported schema");
         if (route.tag === "open" || route.tag === "zip") {
             // The folder was addressed by its old title and ZIP by removed browser request fields.
             // Both now open the real window chooser and submit an independently invalid input.
@@ -60,8 +63,7 @@ TestCase {
             verify(SettingsProof.chooseProjectLocation(chooser, input, folder),
                    "The live chooser submits the malformed folder or unsupported archive");
         } else if (route.tag === "recent") {
-            const copy = SettingsProof.copyProject(bad);
-            const path = SettingsProof.localPath(copy);
+            const path = SettingsProof.localPath(bad);
             RecentProjects.remember(path);
             Ui.expandGroup(test, Probe, appWindow, "group.recentProjects");
             const table = Ui.control(Probe, appWindow, "recentProjects.list");

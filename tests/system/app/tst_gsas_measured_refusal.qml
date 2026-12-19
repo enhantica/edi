@@ -261,8 +261,9 @@ TestCase {
         // Grouped files formerly enabled Sequential. Both explicit organizations load in Single.
         compare(project.analysis.fittingMode, "single", "Analysis starts in Single after the measurements load");
         if (joint) {
-            tryCompare(project.experimentGroups, "count", 2, 5000,
-                       "Conversion to XYE keeps the two original suffix groups");
+            // The experiment table shows one series row. The original suffix groups are its two banks.
+            compare(project.experimentGroups.count, 1, "The grouped series occupies one experiment-table row");
+            compare(project.bankLabels.length, 2, "Conversion to XYE keeps the two original suffix groups");
             compare(project.seriesPointCount, 2, "Each original group contributes only its two measured members");
         } else {
             verify(project.scan, "The explicit list or same-type folder forms one scan");

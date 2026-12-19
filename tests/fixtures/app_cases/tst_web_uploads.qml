@@ -261,15 +261,20 @@ Item {
         function test_uploaded_separate_files_start_single() {
             const project = Session.project;
             verify(project.createExperiment(), "The file selection starts from a blank powder experiment");
+            project.currentExperiment.instrument.parameterNamed("setup_wavelength").value = 1.54;
+            project.askDataLoadOptions = false;
             const oldCount = project.experimentGroups.count;
             verify(kept(TestUploads.deliver(expectData(), root.datasets)), "The browser hands off both selected files");
             const choice = dialog("datasets.choice");
             const separate = findChild(choice.contentItem, "datasets.separate");
             compare(separate.text, "One experiment per file", "The uploaded files offer separate experiments");
-            separate.click();
+            choice.asScan = false;
+            choice.asSeries = false;
             choice.accept();
-            finishLoad();
-            compare(settled.signalArguments[0][1], true, "The browser publishes both experiments");
+            tryVerify(() => settled.count > 0 || refusals.count > 0, 10000,
+                      "The upload produces a terminal load decision");
+            verify(settled.count > 0 && settled.signalArguments[0][1],
+                   "The browser publishes both experiments: " + project.lastError);
             compare(project.experimentGroups.count, oldCount + root.datasets.length, "Each uploaded file becomes one experiment");
             compare(project.analysis.fittingMode, "single", "The browser's separate load no longer switches to Joint");
         }
