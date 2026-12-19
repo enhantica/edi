@@ -11,7 +11,7 @@ splits by test, balanced by the seconds in crysta's committed tests/per-pr-runti
 longest tests first, each to the shard with the least time so far, a test the table lacks counted
 as its mean, so the shards take about equal time. CRYSTA_PYTEST_MARK=avx512 instead keeps every
 test with that mark, whatever its group. CRYSTA_PYTEST_RECORD names a
-file that gets one JSON line per test phase: node id, file, line, phase, outcome and seconds. Its
+file that gets one JSON line per test phase: node id, line, phase, outcome and seconds. Its
 first line counts the tests collected and kept, and lists those marked `avx512`; a test skipped
 because the machine has no AVX-512 says so (ADR-0145). It never holds a test's message or
 traceback, which can quote crysta's source (ADR-0083), only the class of a failure's exception.
@@ -275,10 +275,10 @@ def pytest_runtest_logreport(report) -> None:
     """One line per phase; a passed setup or teardown is left out."""
     if not ASKED['CRYSTA_PYTEST_RECORD'] or (report.when != 'call' and report.passed):
         return
-    file, line, _ = report.location
+    # No separate file: crysta lists some test files by path, so a path alone can match its source.
+    line = report.location[1]
     row = {
         'nodeid': report.nodeid,
-        'file': file,
         'line': None if line is None else line + 1,
         'when': report.when,
         'outcome': 'known-red' if getattr(report, 'crysta_known_red', False) else report.outcome,

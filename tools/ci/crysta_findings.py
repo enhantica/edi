@@ -202,9 +202,14 @@ def pytest(report: Path) -> tuple[list[str], Counter]:
             error = f', {row["error"]}' if row.get('error') else ''
             error += f', missing {row["missing"]}' if row.get('missing') else ''
             found.append(
-                f'{label} {row.get("nodeid")} ({row.get("file")}:{row.get("line")}, {when}{error})'
+                f'{label} {row.get("nodeid")} ({file_of(row)}:{row.get("line")}, {when}{error})'
             )
     return found, counts
+
+
+def file_of(row: dict) -> str:
+    """The test file a row names, from its node id."""
+    return str(row.get('nodeid') or '').split('::', 1)[0]
 
 
 def records(report: Path) -> list[dict]:
@@ -227,7 +232,7 @@ def times(report: Path, slowest: int = 15) -> None:
         print(f'pytest times: {row.get("seconds"):9.1f} s  {row.get("nodeid")}')
     per_file: Counter = Counter()
     for row in rows:
-        per_file[row.get('file')] += row.get('seconds') or 0
+        per_file[file_of(row)] += row.get('seconds') or 0
     for file, seconds in per_file.most_common(slowest):
         print(f'pytest times: {seconds:9.1f} s  file {file}')
 
