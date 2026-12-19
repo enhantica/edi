@@ -129,8 +129,12 @@ loaded project, which leaves the saved one as it is:
 import edi
 
 project = edi.Project.load('docs/user/cli/pd-neut-cwl_lbco-hrpt/project')
-for point in project.experiments['hrpt'].background:
-    point.intensity.free = False
+background = project.experiments['hrpt'].background
+background[0].intensity.free = False
+background[1].intensity.free = False
+background[2].intensity.free = False
+background[3].intensity.free = False
+background[4].intensity.free = False
 project.export('GSAS-II', 'lbco-gsas-ii')
 ```
 
