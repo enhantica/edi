@@ -26,7 +26,7 @@ the UI test's tolerance.
 | Project → Project | Description: name, title, description, where the project is, what it holds, load warnings | Project · Examples · Recent projects | `project.edi` |
 | Model → Structure | structure view (Qt Quick 3D) | Structures · `space_group` · `cell` · `atom_site` (ADP columns included) · Extras `scattering_length` | the structure's `.edi` |
 | Experiment → Experiment | chart (placeholder) | Experiments · `experiment_type` · `data` · `instrument` · `peak_profile` · `instrument_profile` · `background` · `linked_structure` · `excluded_region` · Extras `peak_profile` (`cutoff_widths`) · `absorption` · `preferred_orientation` · `scattering_source` | the experiment's `.edi` |
-| Analysis → Analysis | chart (placeholder) | experiment selector · Parameters · Fitting (all three untitled and fixed open) · Extras `minimizer` · `fitting_mode` · `alias` · `constraint` (when declared) · `joint_fit` (+ `sequential_fit`, `sequential_fit_extract`, `fit_parameter`) | `analysis/analysis.edi` |
+| Analysis → Analysis | chart (placeholder) | experiment selector · Parameters · Fitting (all three untitled and fixed open) · Extras `minimizer` · `fitting_mode` · the mode's own: `joint_fit`, or `sequential_fit` and `sequential_fit_extract` · `alias` · `constraint` (when declared) | `analysis/analysis.edi` |
 | Summary → Report | the report as rich text | Export summary (disabled) | every project file |
 
 Each sidebar group except the named block lists, the Project actions and the Analysis parameter table

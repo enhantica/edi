@@ -198,6 +198,9 @@ The decisions it rests on, unchanged here:
   Extra: Scattering lengths, Bond settings, then Magnetic form factors, Parent space group, Magnetic setting transforms;
   the read-only groups: Symmetry operators, Atoms in the cell, then Magnetic operators, Magnetic centring vectors,
   Moments in the cell, Magnetic group symbols.
+- **Analysis Extra keeps the fitting groups together** (the owner, 2026-12-19): Minimizer, Fitting mode, then the
+  mode's own groups (Joint-fit weights, or Sequential fit and Scan extraction rules), then Aliases and Constraints. The
+  same function holds this order for every mode. The project's files keep the dictionary's order.
 - **Only the first group of each page's Main tab starts unfolded, every other folded** (the owner, 2026-11-30,
   replacing "the first group of every tab" of 2026-10-25, which replaced "all foldable groups start folded" of
   2026-09-29): on every page the first group Main shows is open while nothing is remembered for it, every group on

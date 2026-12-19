@@ -6,6 +6,7 @@
 #include <QScopedValueRollback>
 #include <QSet>
 #include <algorithm>
+#include <limits>
 #include <string>
 #include <string_view>
 #include <tuple>
@@ -154,6 +155,8 @@ std::tuple<int, int, std::size_t> sidebar_order(std::string_view id) {
         return {2, static_cast<int>(mode - kModeCategoryOrder.begin()), 0};
     }
 
+    // Beyond every category the dictionary declares, with room for two.
+    static constexpr std::size_t kAfterDeclared = std::numeric_limits<std::size_t>::max() - 1;
     static constexpr std::string_view kAfterCrystal[] = {"space_group_magn",
                                                          "parent_propagation_vector",
                                                          "atom_site_moment",
@@ -167,6 +170,11 @@ std::tuple<int, int, std::size_t> sidebar_order(std::string_view id) {
     const auto* found = std::find(std::begin(kAfterCrystal), std::end(kAfterCrystal), id);
     if (found != std::end(kAfterCrystal))
         return {1, static_cast<int>(found - std::begin(kAfterCrystal)), 0};
+    // Analysis Extra keeps the fitting groups together: Aliases and Constraints follow the fitting mode's own groups.
+    if (id == "alias" || id == "constraint") {
+        const int mode_groups = edi::category_order("sequential_fit_extract").first;
+        return {0, mode_groups, id == "alias" ? kAfterDeclared : kAfterDeclared + 1};
+    }
     const auto [order, declared] = edi::category_order(id);
     return {0, order, declared};
 }
@@ -182,8 +190,8 @@ bool shown_elsewhere(std::string_view id) {
     return std::find(std::begin(kShownElsewhere), std::end(kShownElsewhere), id) != std::end(kShownElsewhere);
 }
 
-// The sidebar's order (sidebar_order), so the app keeps no order of its own beyond the magnetic groups'. A category
-// shown elsewhere has no sidebar group.
+// The sidebar's order (sidebar_order), so the app keeps no order of its own beyond the magnetic groups' and the
+// relations'. A category shown elsewhere has no sidebar group.
 std::vector<const edi::Category*> presentation_order(const std::vector<edi::Category>& categories) {
     std::vector<const edi::Category*> ordered;
     for (const edi::Category& category : categories) {
