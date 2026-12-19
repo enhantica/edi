@@ -109,22 +109,22 @@ jobs:
           environments: ${{ matrix.environments }}
           cache: false
           install: false
-      - name: Install crysta's environments
-        env:
-          CRYSTA_ENVS: ${{ matrix.environments }}
-        run: |
-          for environment in $CRYSTA_ENVS; do
-            python3 "$GITHUB_WORKSPACE/tools/ci/crysta_findings.py" run quiet "$RUNNER_TEMP/findings/install-$environment.log" -- \
-              pixi install --manifest-path "$RUNNER_TEMP/crysta/pixi.toml" -e "$environment" --frozen
-          done
+      # Before the install: installing the locked environment compiles crysta itself, which the later build reuses.
       - &ccache-env
         name: Point the compiler cache at the runner
         id: ccache
         run: |
+          # One compile job per core, at most one per 2 GB of free memory, unless the runner sets it.
+          jobs="$(getconf _NPROCESSORS_ONLN)"
+          if [ -r /proc/meminfo ]; then
+            memory="$(awk '/^MemAvailable:/ { print int($2 / 2097152) }' /proc/meminfo)"
+            if [ "$memory" -ge 1 ] && [ "$memory" -lt "$jobs" ]; then jobs="$memory"; fi
+          fi
           {
             echo "CCACHE_DIR=$RUNNER_TEMP/crysta-ccache"
             echo "CCACHE_COMPILERCHECK=content"
             echo "CCACHE_MAXSIZE=2G"
+            echo "CMAKE_BUILD_PARALLEL_LEVEL=${CMAKE_BUILD_PARALLEL_LEVEL:-$jobs}"
           } >> "$GITHUB_ENV"
           python3 -c 'import hashlib, os, pathlib; print("lock=" + hashlib.sha256((pathlib.Path(os.environ["RUNNER_TEMP"]) / "crysta/pixi.lock").read_bytes()).hexdigest())' >> "$GITHUB_OUTPUT"
       - &ccache-restore
@@ -136,6 +136,14 @@ jobs:
           restore-keys: |
             ccache2-crysta-checks-${{ runner.os }}-${{ steps.ccache.outputs.lock }}-
             ccache2-crysta-checks-${{ runner.os }}-
+      - name: Install crysta's environments
+        env:
+          CRYSTA_ENVS: ${{ matrix.environments }}
+        run: |
+          for environment in $CRYSTA_ENVS; do
+            python3 "$GITHUB_WORKSPACE/tools/ci/crysta_findings.py" run quiet "$RUNNER_TEMP/findings/install-$environment.log" -- \
+              pixi install --manifest-path "$RUNNER_TEMP/crysta/pixi.toml" -e "$environment" --frozen
+          done
       - name: Spike-import guard
         if: ${{ (!cancelled() && matrix.platform == 'Linux') }}
         run: |
@@ -355,6 +363,8 @@ jobs:
           environments: cpp-ci lint
           cache: false
           install: false
+      - *ccache-env
+      - *ccache-restore
       - name: Install crysta's environments
         env:
           CRYSTA_ENVS: cpp-ci lint
@@ -363,8 +373,6 @@ jobs:
             python3 "$GITHUB_WORKSPACE/tools/ci/crysta_findings.py" run quiet "$RUNNER_TEMP/findings/install-$environment.log" -- \
               pixi install --manifest-path "$RUNNER_TEMP/crysta/pixi.toml" -e "$environment" --frozen
           done
-      - *ccache-env
-      - *ccache-restore
       - name: The build tree clang-tidy reads
         run: |
           cd "$RUNNER_TEMP/crysta"
@@ -755,9 +763,9 @@ jobs:
           cp tools/ci/pixi-launcher.sh "$RUNNER_TEMP/pixi-launcher/pixi"
           chmod +x "$RUNNER_TEMP/pixi-launcher/pixi"
           echo "$RUNNER_TEMP/pixi-launcher" >> "$GITHUB_PATH"
-      - *install-cpp
       - *ccache-env
       - *ccache-restore
+      - *install-cpp
       # edi's pinned route takes only the pinned commit; one offered before edi pins it is linked through
       # CRYSTA_SDK_DIR.
       - name: edi verification against this crysta
@@ -798,9 +806,9 @@ jobs:
       - *source
       - *subject
       - *pixi-cpp
-      - *install-cpp
       - *ccache-env
       - *ccache-restore
+      - *install-cpp
       - name: Build C++ extension + CLI
         env:
           SKBUILD_CMAKE_DEFINE: CRYSTA_REQUIRE_SIMD=ON
@@ -884,9 +892,9 @@ jobs:
       - *source
       - *subject
       - *pixi-cpp
-      - *install-cpp
       - *ccache-env
       - *ccache-restore
+      - *install-cpp
       - name: Build C++ extension + CLI
         env:
           SKBUILD_CMAKE_DEFINE: CRYSTA_REQUIRE_SIMD=ON
@@ -945,6 +953,8 @@ jobs:
       - *source
       - *subject
       - *pixi-cpp
+      - *ccache-env
+      - *ccache-restore
       - *install-cpp
       - name: cppcheck
         run: |
@@ -975,9 +985,9 @@ jobs:
       - *source
       - *subject
       - *pixi-cpp
-      - *install-cpp
       - *ccache-env
       - *ccache-restore
+      - *install-cpp
       - name: ASan + UBSan
         run: |
           cd "$RUNNER_TEMP/crysta"
@@ -1000,6 +1010,8 @@ jobs:
       - *source
       - *subject
       - *pixi-cpp
+      - *ccache-env
+      - *ccache-restore
       - *install-cpp
       - name: Full Release suite (GCC -O3, every case)
         run: |
@@ -1038,15 +1050,21 @@ jobs:
       # The pinned setup every job starts with; the launcher then serves crysta main's manifest too.
       - *pixi-cpp
       - *launcher
-      - *install-cpp
       - *ccache-env
       - *ccache-restore
+      - *install-cpp
       - name: Build the engine under test
         run: |
           cd "$RUNNER_TEMP/crysta"
           python3 "$GITHUB_WORKSPACE/tools/ci/crysta_findings.py" --root "$RUNNER_TEMP/crysta" run build "$RUNNER_TEMP/findings/cpp-build.log" -- \
             pixi run -e cpp-ci cpp-build
           build/crysta --perf-info
+      # The base is a fixed commit, so its compiler cache is its own and stays valid from run to run.
+      - name: Restore the base's compiler cache
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ runner.temp }}/crysta-base-ccache
+          key: ccache2-crysta-perf-base-${{ runner.os }}-${{ env.CRYSTA_BASE_SHA }}
       # The base is built under its own manifest, with this commit's link script, as crysta did.
       - name: A/B performance gate
         run: |
@@ -1055,7 +1073,7 @@ jobs:
           mkdir -p "$work"
           cp build/crysta "$work/dev-crysta"
           echo "base: crysta at $CRYSTA_BASE_SHA"
-          (cd "$CRYSTA_BASE_SRC" \
+          (cd "$CRYSTA_BASE_SRC" && export CCACHE_DIR="$RUNNER_TEMP/crysta-base-ccache" \
             && python3 "$GITHUB_WORKSPACE/tools/ci/crysta_findings.py" --root "$CRYSTA_BASE_SRC" run build "$RUNNER_TEMP/findings/base-build.log" -- \
               pixi run -e cpp-ci cpp-build \
             && python3 "$GITHUB_WORKSPACE/tools/ci/crysta_findings.py" --root "$CRYSTA_BASE_SRC" run build "$RUNNER_TEMP/findings/base-link.log" -- \
@@ -1063,6 +1081,13 @@ jobs:
             && cp build/crysta "$work/release-crysta")
           python3 "$GITHUB_WORKSPACE/tools/ci/crysta_findings.py" run perf "$RUNNER_TEMP/findings/ab.log" -- \
             pixi run -e cpp-ci python tools/bench/ab_perf.py --dev-bin "$work/dev-crysta" --release-bin "$work/release-crysta" --release-tree "$CRYSTA_BASE_SRC"
+      - name: Keep the base's compiler cache
+        if: ${{ !cancelled() && github.event_name != 'pull_request' && github.ref == 'refs/heads/dev' }}
+        uses: ./.github/actions/store
+        with:
+          ccache: pixi run --manifest-path "$RUNNER_TEMP/crysta/pixi.toml" -e cpp-ci --skip-deps python
+          path: ${{ runner.temp }}/crysta-base-ccache
+          key: ccache2-crysta-perf-base-${{ runner.os }}-${{ env.CRYSTA_BASE_SHA }}
 
   coverage:
     needs: plan
@@ -1081,9 +1106,9 @@ jobs:
       - *source
       - *subject
       - *pixi-cpp
-      - *install-cpp
       - *ccache-env
       - *ccache-restore
+      - *install-cpp
       - name: C++ unit coverage, gated at cpp_lines_min (clang -O0 + LLVM)
         run: |
           cd "$RUNNER_TEMP/crysta"
