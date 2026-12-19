@@ -7,7 +7,7 @@
     "WebAssembly": 1
   },
   "platform_shards": {
-    "macOS": 2
+    "macOS": 3
   },
   "platform_units": {
     "macOS": ["cpp_unit", "consumer", "surface_checks"]

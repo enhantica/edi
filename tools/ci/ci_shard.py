@@ -67,9 +67,9 @@ def static_apart() -> list[str]:
     return [line for line in lines if line.strip() and not line.startswith('#')]
 
 
-def qt_loads(platform: str, n: int) -> list[float]:
+def qt_loads(platform: str, n: int, start: list[float]) -> list[float]:
     """Each part's Qt Quick seconds, or none where no Qt Quick file was timed."""
-    return qt_tier.loads(platform, n) if qt_tier.measured(platform) else [0.0] * n
+    return qt_tier.loads(platform, n, start) if qt_tier.measured(platform) else [0.0] * n
 
 
 def runs(unit: dict, cadence: str) -> bool:
@@ -78,7 +78,7 @@ def runs(unit: dict, cadence: str) -> bool:
     return CADENCES.index(cadence) >= CADENCES.index(when)
 
 
-def plan(data: dict, platform: str, cadence: str) -> list[dict]:
+def plan(data: dict, platform: str, cadence: str, *, qt: bool = True) -> list[dict]:
     """Each shard's units, whether it restores the app, and its expected seconds."""
     if cadence == PLATFORM:
         return platform_plan(data, platform)
@@ -97,10 +97,6 @@ def plan(data: dict, platform: str, cadence: str) -> list[dict]:
         }
         for _ in range(n)
     ]
-    # The Qt Quick files go to parts by their own times; the units fill the lighter parts.
-    if cadence != 'pr' and app_python:
-        for shard, seconds in zip(shards, qt_loads(platform, n), strict=True):
-            shard['seconds'] += seconds
     units = [
         (float(unit['seconds'][platform]), name, unit)
         for name, unit in data['units'].items()
@@ -111,7 +107,23 @@ def plan(data: dict, platform: str, cadence: str) -> list[dict]:
         shards[best]['seconds'] += seconds
         shards[best]['app'] = shards[best]['app'] or bool(unit.get('app'))
         shards[best]['units'].append(name)
+    # The units go first: the Qt Quick pieces then fill the parts with the least, so a part
+    # with a long unit takes fewer of them.
+    if qt and cadence != 'pr' and app_python:
+        start = [shard['seconds'] for shard in shards]
+        for shard, seconds in zip(shards, qt_loads(platform, n, start), strict=True):
+            shard['seconds'] += seconds
     return shards
+
+
+def unit_loads(platform: str, cadence: str, n: int) -> list[float] | None:
+    """Each part's seconds before its Qt Quick files, None where the plan has no n parts."""
+    data = table()
+    if cadence not in CADENCES or platform not in data['shards']:
+        return None
+    if count(data, platform, cadence) != n:
+        return None
+    return [shard['seconds'] for shard in plan(data, platform, cadence, qt=False)]
 
 
 def platform_plan(data: dict, platform: str) -> list[dict]:
