@@ -12304,7 +12304,8 @@ void complete_relations(Project& project) {
 }
 
 std::vector<detail::RelationDirection> detail::relation_directions(Project& model, const std::string& program,
-                                                                   bool symmetry) {
+                                                                   bool symmetry,
+                                                                   const std::set<const Parameter*>& idle) {
     if (!symmetry && std::none_of(model.constraints.begin(), model.constraints.end(),
                                   [](const auto& constraint) { return constraint->enabled.get(); })) {
         return {};
@@ -12387,7 +12388,7 @@ std::vector<detail::RelationDirection> detail::relation_directions(Project& mode
         const auto order = nodes.at(nodes.size() - 1);
         known.emplace(relation.target, order);
         if (const auto target = native.find(relation.target_name);
-            target != native.end() && equivalent_iso.contains(target->second)) {
+            target != native.end() && (equivalent_iso.contains(target->second) || idle.contains(target->second))) {
             continue;
         }
         const bool tie = relation.source == crysta::Dependence::Constrained ||

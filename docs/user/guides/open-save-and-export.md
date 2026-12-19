@@ -102,7 +102,8 @@ python -m edi export TOPAS path/to/project lbco-topas --fixed
 Anything a program cannot hold is refused by name before a file is written. Each export adds `export_notes.txt`: what
 was converted, what the program calculates differently, and what was not checked. A fitted project also gets
 `fit_results.txt` with the fit's values and s.u.s. GSAS-II's and MAUD's files are checked with those programs
-themselves; TOPAS's job is checked with the rietx engine, not with TOPAS.
+themselves. TOPAS has not run the job edi writes: its statements are checked, and the peak and scale laws behind them
+against the rietx engine.
 
 ## What a save writes
 

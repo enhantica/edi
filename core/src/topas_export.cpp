@@ -31,7 +31,6 @@ namespace fs = std::filesystem;
 [[noreturn]] void unsupported(const std::string& message) { throw IoError("TOPAS export: " + message); }
 
 double value(const OptionalParameter& p) { return p ? p->value.get() : 0.; }
-bool is_free(const OptionalParameter& p) { return p && p->free.get(); }
 double radians(double degrees) { return degrees * std::numbers::pi / 180.; }
 
 // The goniometer radius the job states, in mm. edi holds none: only the axial lengths and the displacement read it,
@@ -70,13 +69,9 @@ enum class Form { Keyword, Prm, Macro };
 
 // The job's values. Each is written as a placeholder and filled in once the whole job is known, since a value that
 // follows another is written as an equation of the other's name.
-class Values {
+class Values : public program_export::Ties {
 public:
-    explicit Values(Project& project) {
-        for (auto& relation : detail::relation_directions(project, "TOPAS", true)) {
-            follows_.emplace(relation.target, relation);
-        }
-    }
+    explicit Values(Project& project) : Ties(project, "TOPAS", true, true) {}
 
     // `parameter` × `factor`, in TOPAS's units, under `name` the first time it is written.
     std::string add(const Parameter& parameter, double factor, const std::string& name, Form form) {
@@ -88,11 +83,6 @@ public:
         }
         slots_.push_back({&parameter, form});
         return std::string(1, '\x01') + std::to_string(slots_.size() - 1) + '\x02';
-    }
-
-    // Free, or following a free value.
-    bool moves(const Parameter& parameter) const {
-        return parameter.free.get() || follows_.contains(&parameter);
     }
 
     // The name `parameter` was written under.
@@ -115,13 +105,10 @@ public:
         return out;
     }
 
-    // Every free value of the project has a place in the job (I10).
+    // Every moving value of the exported phases has a place in the job.
     void require_placed(Project& project) const {
-        for (const auto& entry : parameter_entries(project)) {
-            const Parameter* p = entry.parameter;
-            if (!p->free.get() || covered_.contains(p) || written_.contains(p)) continue;
-            unsupported(entry.path + " is free and has no place in the TOPAS job; fix it to export");
-        }
+        Ties::require_placed(project, "the TOPAS job",
+                             [&](const Parameter& p) { return covered_.contains(&p) || written_.contains(&p); });
     }
 
 private:
@@ -144,13 +131,13 @@ private:
     std::string render(const Slot& slot) const {
         const auto& own = written_.at(slot.parameter);
         const double now = slot.parameter->value.get() * own.factor;
-        if (const auto tie = follows_.find(slot.parameter); tie != follows_.end()) {
-            const auto source = written_.find(tie->second.source);
+        if (const auto* relation = tie(*slot.parameter)) {
+            const auto source = written_.find(relation->source);
             if (source == written_.end()) {
                 unsupported(own.name + " follows a free value that has no place in the TOPAS job");
             }
-            const double slope = tie->second.slope * own.factor / source->second.factor;
-            double offset = now - slope * tie->second.source->value.get() * source->second.factor;
+            const double slope = relation->slope * own.factor / source->second.factor;
+            double offset = now - slope * relation->source->value.get() * source->second.factor;
             if (std::abs(offset) <= 1e-12 * std::max(1., std::abs(now))) offset = 0.;
             const std::string& name = source->second.name;
             std::string expression = offset != 0. ? number(offset) : "";
@@ -178,7 +165,6 @@ private:
         return {};
     }
 
-    std::map<const Parameter*, detail::RelationDirection> follows_;
     std::map<const Parameter*, Written> written_;
     std::vector<Slot> slots_;
     std::set<std::string> taken_;
@@ -186,30 +172,19 @@ private:
 };
 
 // TOPAS's space group: the Hermann–Mauguin symbol without spaces and a :2, :H or :R setting. rietx measured that
-// TOPAS 6 stops on :1, so origin choice 1 is refused until its spelling is known.
+// TOPAS 6 stops on :1, so the first of two origins is refused until its spelling is known.
 std::string space_group(const Structure& structure) {
     std::string symbol;
     for (const char c : structure.space_group.name_h_m.value()) {
         if (c != ' ') symbol += c;
     }
     if (symbol.empty()) unsupported(structure.name.value() + ": the structure has no space group");
-    std::string code = structure.space_group.coord_system_code.value();
-    std::transform(code.begin(), code.end(), code.begin(), [](char c) { return c >= 'A' && c <= 'Z' ? c + 32 : c; });
-    if (code == "1") {
+    const std::string mark = program_export::setting_mark(structure);
+    if (mark == "1") {
         unsupported(structure.name.value() + ": origin choice 1 of " + structure.space_group.name_h_m.value() +
                     " is not written to TOPAS yet");
     }
-    if (code == "2") return symbol + ":2";
-    if (code == "h") return symbol + ":H";
-    if (code == "r") return symbol + ":R";
-    return symbol;
-}
-
-const LinkedStructure* link_for(const BraggPdExperiment& experiment, const Structure& structure) {
-    for (const auto& link : experiment.linked_structures) {
-        if (link->enabled.get() && link->structure_id.value() == structure.name.value()) return link.get();
-    }
-    return nullptr;
+    return mark.empty() ? symbol : symbol + ":" + mark;
 }
 
 const SampleBroadening* broadening_for(const BraggPdExperiment& experiment, const Structure& structure) {
@@ -269,11 +244,12 @@ struct Polarisation {
     double scale = 0.5;
 };
 
-Polarisation polarisation(const BraggPdExperiment& experiment, bool xray) {
+Polarisation polarisation(const BraggPdExperiment& experiment, bool xray, const Values& values) {
     if (!xray) return {};
     const auto name = experiment.name.value() + ": ";
     const auto& instrument = experiment.instrument;
-    if (is_free(instrument.setup_polarization_coefficient) || is_free(instrument.setup_monochromator_twotheta)) {
+    if (values.moves(instrument.setup_polarization_coefficient) ||
+        values.moves(instrument.setup_monochromator_twotheta)) {
         unsupported(name + "TOPAS's LP_Factor holds no polarisation or monochromator angle to refine");
     }
     const double k = value(instrument.setup_polarization_coefficient);
@@ -348,11 +324,11 @@ void check_experiment(const BraggPdExperiment& experiment, const Values& values)
         unsupported(name + "time-of-flight (TOF) patterns are not written to TOPAS");
     }
     if (experiment.absorption.type.value_or("none") != "none") unsupported(name + "absorption is not written to TOPAS");
-    if (!experiment.preferred_orientation.empty()) {
+    if (program_export::textured(experiment)) {
         unsupported(name + "preferred orientation is not written to TOPAS");
     }
     for (const OptionalParameter* correction : instrument_corrections(const_cast<BraggPdExperiment&>(experiment))) {
-        if (value(*correction) != 0. || is_free(*correction)) {
+        if (values.engaged(*correction)) {
             unsupported(name + "TOPAS has no place for the instrument's correction terms");
         }
     }
@@ -364,17 +340,17 @@ void check_experiment(const BraggPdExperiment& experiment, const Values& values)
     if (peak.resolution_kind == "table" || peak.gauss_law == "two_theta" || peak.lorentz_law == "two_theta") {
         unsupported(name + "a width table or a width law in 2θ is not written to TOPAS");
     }
-    if (value(peak.broad_lorentz_z) != 0. || is_free(peak.broad_lorentz_z)) {
+    if (values.engaged(peak.broad_lorentz_z)) {
         unsupported(name + "TOPAS's TCH widths have no constant Lorentzian term (Z)");
     }
     const auto& instrument = experiment.instrument;
-    if (value(instrument.calib_sample_transparency) != 0. || is_free(instrument.calib_sample_transparency)) {
+    if (values.engaged(instrument.calib_sample_transparency)) {
         unsupported(name + "sample transparency is not written to TOPAS");
     }
     for (const OptionalParameter* wavelength : {&instrument.setup_wavelength, &instrument.setup_wavelength_2,
                                                 &instrument.setup_wavelength_2_to_1_ratio}) {
         // A wavelength following a free value moves as much as a free one.
-        if (*wavelength && values.moves(**wavelength)) {
+        if (values.moves(*wavelength)) {
             unsupported(name + "a free wavelength, or one following a free value, is not written to TOPAS");
         }
     }
@@ -386,6 +362,8 @@ std::string phase_job(const BraggPdExperiment& experiment, const Structure& stru
                       const std::string& widths_l, Values& values) {
     const auto name = experiment.name.value() + ": " + structure.name.value() + ": ";
     if (link.has_extinction()) unsupported(name + "extinction is not written to TOPAS");
+    program_export::refuse_own_profile(experiment, link, "TOPAS",
+                                       "the TOPAS job has one instrument profile per pattern");
     const std::string phase = identifier(structure.name.value());
     std::string out = "  str\n";
     out += "    phase_name " + in_quotes(structure.name.value()) + "\n";
@@ -419,7 +397,7 @@ std::string phase_job(const BraggPdExperiment& experiment, const Structure& stru
              {&row->broad_lorentz_size, "lor_size", &widths.lorentz, "/Cos(Th)"},
              {&row->broad_lorentz_strain, "lor_strain", &widths.lorentz, "*Tan(Th)"}}};
         for (const auto& [parameter, label, sum, angle] : terms) {
-            if (parameter->value.get() == 0. && !values.moves(*parameter)) continue;
+            if (!values.engaged(*parameter)) continue;
             out += "    " + values.add(*parameter, 1., prefix + "_" + phase + "_" + label, Form::Prm) + "\n";
             *sum += " + " + values.name(*parameter) + angle;
         }
@@ -473,14 +451,19 @@ Job build(Project& project, program_export::Notes& notes) {
         unsupported("expected a project with measured powder patterns and at least one structure");
     }
     Values values(project);
-    bool neutrons = false, segments = false;
+    bool segments = false;
     for (const auto& experiment : project.experiments) {
         check_experiment(*experiment, values);
-        if (experiment->experiment_type.effective_radiation_probe() != RadiationProbeEnum::XRAY) neutrons = true;
         if (experiment->background_type == "line-segment") segments = true;
     }
     for (const auto& structure : project.structures) {
+        if (!program_export::active(project, *structure)) continue;
         const auto name = structure->name.value() + ": ";
+        const bool neutrons = std::any_of(
+            project.experiments.begin(), project.experiments.end(), [&](const auto& experiment) {
+                return experiment->experiment_type.effective_radiation_probe() != RadiationProbeEnum::XRAY &&
+                       program_export::link_for(*experiment, *structure);
+            });
         if (!structure->atom_site_moment.empty()) unsupported(name + "magnetic scattering is not written to TOPAS");
         if (extracts_intensities(*structure)) {
             unsupported(name + "a " + calc_method_token(*structure) +
@@ -521,7 +504,7 @@ Job build(Project& project, program_export::Notes& notes) {
 
         const bool xray = experiment->experiment_type.effective_radiation_probe() == RadiationProbeEnum::XRAY;
         const auto range = program_export::fitted_range(x, *experiment, "TOPAS");
-        const auto lp = polarisation(*experiment, xray);
+        const auto lp = polarisation(*experiment, xray, values);
         const auto& instrument = experiment->instrument;
         const auto& peak = experiment->peak;
 
@@ -536,7 +519,8 @@ Job build(Project& project, program_export::Notes& notes) {
         if (experiment->background_type == "line-segment") {
             body += line_segments(*experiment, values, prefix);
         } else {
-            const auto series = program_export::chebyshev_background(*experiment, range.low, range.high, "TOPAS");
+            const auto series =
+                program_export::chebyshev_background(*experiment, range.low, range.high, values, "TOPAS");
             body += std::string("  bkg") + (series.free ? " @" : "");
             for (const double c : series.coefficients) body += " " + number(c);
             body += "\n";
@@ -559,7 +543,7 @@ Job build(Project& project, program_export::Notes& notes) {
             body += "  Zero_Error(" + values.add(*zero, 1., prefix + "_zero", Form::Macro) + ")\n";
         }
         if (const auto& displacement = instrument.calib_sample_displacement;
-            displacement && (displacement->value.get() != 0. || values.moves(*displacement))) {
+            values.engaged(displacement)) {
             // edi's shift is in degrees of cos θ; TOPAS's displacement in mm at Rs: c = −deg π Rs/360.
             body += "  Specimen_Displacement(" +
                     values.add(*displacement, -std::numbers::pi * kRadius / 360., prefix + "_displacement",
@@ -591,7 +575,7 @@ Job build(Project& project, program_export::Notes& notes) {
 
         bool linked = false;
         for (const auto& structure : project.structures) {
-            const auto* link = link_for(*experiment, *structure);
+            const auto* link = program_export::link_for(*experiment, *structure);
             if (link == nullptr) continue;
             linked = true;
             body += phase_job(*experiment, *structure, *link, lp, prefix, g, l, values);
@@ -620,9 +604,9 @@ Job build(Project& project, program_export::Notes& notes) {
                                 "to 16 points per narrowest instrument width.");
     notes.differences.push_back("EasyDiffraction's wavelengths have no width; each lam line is written with lh 1e-06.");
     notes.differences.push_back("TOPAS uses its own scattering factors and lengths.");
-    notes.unchecked.push_back("TOPAS did not calculate this job when the exporter was checked: its profile was "
-                              "compared with rietx's engine, and TOPAS's own output only through rietx's published "
-                              "TOPAS-64 v6 runs.");
+    notes.unchecked.push_back("Neither TOPAS nor another program calculated an exported job when the exporter was "
+                              "checked. Its statements and equations were, and the peak and scale laws behind them "
+                              "against rietx's engine and its published TOPAS-64 v6 runs.");
     return job;
 }
 

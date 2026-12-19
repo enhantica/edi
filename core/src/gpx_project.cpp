@@ -256,7 +256,7 @@ Object magnetic_model(const Records& record, Id phase, const Object& standard) {
                                           : gsas_ii_tables().at("site_vary").get(code.string("site symmetry code"));
         const bool coordinates_fixed =
             !vary.is_null() && std::ranges::all_of(vary.array("site vary").at(0).array("site vary ids"),
-                                                   [](const json::Value& id) { return id.number("id") == 0; });
+                                                   [](const json::Value& varied) { return varied.number("id") == 0; });
         for (const char letter : {'X', 'F', 'U'}) {
             if (letter == 'X' && coordinates_fixed) continue;
             const bool copy = flags.find(letter) != std::string::npos;

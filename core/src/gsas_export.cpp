@@ -378,19 +378,10 @@ Variable pattern_variable(std::int64_t histogram, std::string name, double facto
 }
 
 // The project's ties (S19, I10): which values follow another, and GSAS-II's names for the values the file holds.
-class Relations {
+class Relations : public program_export::Ties {
 public:
-    explicit Relations(Project& project) : relations_(detail::relation_directions(project, "GSAS-II")) {
-        for (std::size_t i = 0; i < relations_.size(); ++i) index_.emplace(relations_[i].target, i);
-    }
-
-    // Free, or following a free value: GSAS-II refines both.
-    bool moves(const Parameter& p) const { return p.free.get() || index_.contains(&p); }
-    bool moves(const OptionalParameter& p) const { return p && moves(*p); }
-    const detail::RelationDirection* tie(const Parameter& p) const {
-        const auto found = index_.find(&p);
-        return found == index_.end() ? nullptr : &relations_[found->second];
-    }
+    // The file holds every structure, so every structure's ties count.
+    explicit Relations(Project& project) : Ties(project, "GSAS-II", false, false) {}
 
     void name(const Parameter& p, Variable v) { names_.insert_or_assign(&p, std::move(v)); }
     void name(const OptionalParameter& p, Variable v) {
@@ -484,8 +475,6 @@ public:
     static Object variable_of(const Variable& v) { return gpx::out::variable(v.phase, v.histogram, v.name, v.atom); }
 
 private:
-    std::vector<detail::RelationDirection> relations_;
-    std::map<const Parameter*, std::size_t> index_;
     std::map<const Parameter*, Variable> names_;
     std::set<const Parameter*> held_;
     std::set<const Parameter*> moving_cell_;
@@ -531,7 +520,7 @@ Object zero_background(const std::string& fixed) {
 }
 
 Object background(const BraggPdExperiment& experiment, const std::vector<double>& x,
-                  const program_export::FittedRange& range, const std::string& fixed) {
+                  const program_export::FittedRange& range, const Relations& relations, const std::string& fixed) {
     if (!fixed.empty()) return zero_background(fixed);
     // GSAS-II's series runs over the points it slices for the fit, from the first at or above the lower limit to
     // the first at or above the upper one (GSASIIstrMath.errRefine). With the limit halfway past the last kept point
@@ -539,7 +528,7 @@ Object background(const BraggPdExperiment& experiment, const std::vector<double>
     const double a = x[range.first];
     const auto past = std::lower_bound(x.begin(), x.end(), range.high);
     const double b = past == x.end() ? x.back() : *past;
-    const auto series = program_export::chebyshev_background(experiment, a, b, "GSAS-II");
+    const auto series = program_export::chebyshev_background(experiment, a, b, relations, "GSAS-II");
     List terms{{"chebyschev-1", series.free, static_cast<int>(series.coefficients.size())}};
     for (const double c : series.coefficients) terms.items.emplace_back(c);
     return List{{std::move(terms), background_extra("")}};
@@ -725,13 +714,6 @@ Dict sample(const BraggPdExperiment& experiment, const Pattern& pattern, double 
 }
 
 Array column(const std::vector<double>& values) { return Array{"f8", {values.size()}, values, std::nullopt}; }
-
-const LinkedStructure* link_for(const BraggPdExperiment& experiment, const Structure& structure) {
-    for (const auto& link : experiment.linked_structures) {
-        if (link->enabled.get() && link->structure_id.value() == structure.name.value()) return link.get();
-    }
-    return nullptr;
-}
 
 // One phase's isotropic size or microstrain in GSAS-II's terms (S6, S21, I19, I20): the size D in µm or the
 // microstrain in ppm, its Lorentzian share mx, and whether each is refined.
@@ -1494,7 +1476,9 @@ std::vector<TreeItem> project_tree(Project& project, const MagneticLimits& d_lim
         // volume, and by 100 at constant wavelength.
         std::vector<std::pair<std::size_t, const LinkedStructure*>> links;
         for (std::size_t p = 0; p < project.structures.size(); ++p) {
-            if (const auto* link = link_for(experiment, *project.structures[p])) links.emplace_back(p, link);
+            if (const auto* link = program_export::link_for(experiment, *project.structures[p])) {
+                links.emplace_back(p, link);
+            }
         }
         if (links.empty()) unsupported(name + "no enabled phase");
         double histogram_scale = 1.;
@@ -1503,14 +1487,8 @@ std::vector<TreeItem> project_tree(Project& project, const MagneticLimits& d_lim
             const auto& structure = *project.structures[p];
             if (link->has_extinction()) unsupported(name + structure.name.value() + ": extinction");
             // GSAS-II holds one instrument per pattern, so a phase's own fixed peak coefficients have no place.
-            if (const auto& own = link->fixed_peak_profile.get(); !own.empty()) {
-                std::string keys;
-                for (const auto& [key, value] : detail::parse_fixed_peak_profile(own)) {
-                    keys += (keys.empty() ? "" : ", ") + key;
-                }
-                unsupported(name + structure.name.value() + ": the phase has its own peak profile (" + keys +
-                            "), and GSAS-II has one instrument profile per pattern");
-            }
+            program_export::refuse_own_profile(experiment, *link, "GSAS-II",
+                                               "GSAS-II has one instrument profile per pattern");
             // GSAS-II's scale carries the cell volume. A free scale of its own takes up the cell's change; a fixed
             // or tied one would change with the cell differently from EasyDiffraction's (I17).
             const auto& cell = structure.cell;
@@ -1620,7 +1598,7 @@ std::vector<TreeItem> project_tree(Project& project, const MagneticLimits& d_lim
         };
         List points{{column(x), column(y), column(weight), column(zeros), column(zeros), column(zeros)}};
         tree.push_back(pattern_item(pattern.name, pattern.id, values, std::move(points),
-                                    background(experiment, x, range, fixed_name), std::move(reflections)));
+                                    background(experiment, x, range, relations, fixed_name), std::move(reflections)));
         if (!fixed_name.empty()) {
             for (const auto& other : project.experiments) {
                 if ("PWDR " + other->name.value() == fixed_name) {

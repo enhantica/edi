@@ -4,6 +4,7 @@
 
 #include "edi/io.hpp"
 
+#include <set>
 #include <string_view>
 
 namespace edi::detail {
@@ -20,7 +21,7 @@ inline std::string_view fullprof_phase_peak_key(const ParameterSpec& spec) {
 
 // A parameter that follows one free parameter linearly: target = offset + slope × source, the offset left to the
 // values. The user's constraints, and with `symmetry` also the ties symmetry makes (cell, positions, displacements).
-// A tie on several free parameters, or a nonlinear one, is refused in `program`'s name.
+// A tie on several free parameters, or a nonlinear one, is refused in `program`'s name. The `idle` targets are left out.
 struct RelationDirection {
     const Parameter* target = nullptr;
     const Parameter* source = nullptr;
@@ -28,7 +29,8 @@ struct RelationDirection {
     std::string name;
 };
 std::vector<RelationDirection> relation_directions(Project& model, const std::string& program = "FullProf",
-                                                   bool symmetry = false);
+                                                   bool symmetry = false,
+                                                   const std::set<const Parameter*>& idle = {});
 std::optional<double> fullprof_default_neutron_length(const std::string& type);
 std::string fullprof_scattering_type(const std::string& type);
 std::optional<crysta::MagneticRadialCoefficients> fullprof_magnetic_radial(const std::string& label);

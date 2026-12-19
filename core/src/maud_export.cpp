@@ -31,10 +31,6 @@ namespace fs = std::filesystem;
 [[noreturn]] void unsupported(const std::string& message) { throw IoError("MAUD export: " + message); }
 
 double value(const OptionalParameter& p) { return p ? p->value.get() : 0.; }
-bool is_free(const OptionalParameter& p) { return p && p->free.get(); }
-// Not 0, or free: a term that changes the pattern or can.
-bool engaged(const Parameter& p) { return p.value.get() != 0. || p.free.get(); }
-bool engaged(const OptionalParameter& p) { return p && engaged(*p); }
 
 // The shortest text that reads back as the same number, with a decimal point whatever the locale.
 std::string number(double v) {
@@ -56,21 +52,9 @@ std::string quoted(const std::string& text) {
 
 // The analysis's values. Each is written as a placeholder and filled in once the whole analysis is known, since a
 // value that follows another names the other's `#refN`.
-class Values {
+class Values : public program_export::Ties {
 public:
-    explicit Values(Project& project) {
-        for (auto& relation : detail::relation_directions(project, "MAUD", true)) {
-            follows_.emplace(relation.target, relation);
-            leads_.insert(relation.source);
-        }
-    }
-
-    // Free, or following a free value.
-    bool moves(const Parameter& parameter) const { return parameter.free.get() || follows_.contains(&parameter); }
-    // Following another value, or followed by one.
-    bool tied(const Parameter& parameter) const {
-        return follows_.contains(&parameter) || leads_.contains(&parameter);
-    }
+    explicit Values(Project& project) : Ties(project, "MAUD", true, true) {}
 
     // `parameter` × `factor`, in MAUD's units; `name` says which value it is.
     std::string add(const Parameter& parameter, double factor, const std::string& name) {
@@ -86,15 +70,14 @@ public:
         // A value another written value follows gets `#refN`, numbered in the order the values are written.
         std::map<const Parameter*, int> references;
         for (const Parameter* slot : slots_) {
-            const auto tie = follows_.find(slot);
-            if (tie == follows_.end()) continue;
-            if (!written_.contains(tie->second.source)) {
+            const auto* relation = tie(*slot);
+            if (relation && !written_.contains(relation->source)) {
                 unsupported(written_.at(slot).name + " follows a value that has no place in the MAUD analysis");
             }
         }
         for (const Parameter* slot : slots_) {
-            const bool leads = std::any_of(follows_.begin(), follows_.end(), [&](const auto& entry) {
-                return entry.second.source == slot && written_.contains(entry.first);
+            const bool leads = std::any_of(relations_.begin(), relations_.end(), [&](const auto& relation) {
+                return relation.source == slot && written_.contains(relation.target);
             });
             if (leads) references.emplace(slot, static_cast<int>(references.size()) + 1);
         }
@@ -111,13 +94,10 @@ public:
         return out;
     }
 
-    // Every free value of the project has a place in the analysis.
+    // Every moving value of the exported phases has a place in the analysis.
     void require_placed(Project& project) const {
-        for (const auto& entry : parameter_entries(project)) {
-            const Parameter* p = entry.parameter;
-            if (!p->free.get() || covered_.contains(p) || written_.contains(p)) continue;
-            unsupported(entry.path + " is free and has no place in the MAUD analysis; fix it to export");
-        }
+        Ties::require_placed(project, "the MAUD analysis",
+                             [&](const Parameter& p) { return covered_.contains(&p) || written_.contains(&p); });
     }
 
 private:
@@ -129,16 +109,16 @@ private:
     std::string render(const Parameter* parameter, const std::map<const Parameter*, int>& references) const {
         const auto& own = written_.at(parameter);
         const double now = parameter->value.get() * own.factor;
-        const auto tie = follows_.find(parameter);
+        const auto* relation = tie(*parameter);
         std::string out = number(now);
-        if (parameter->free.get() && tie == follows_.end()) out += "(0)";
+        if (parameter->free.get() && !relation) out += "(0)";
         if (const auto reference = references.find(parameter); reference != references.end()) {
             out += " #ref" + std::to_string(reference->second);
         }
-        if (tie != follows_.end()) {
-            const Parameter* source = tie->second.source;
+        if (relation) {
+            const Parameter* source = relation->source;
             const double factor = written_.at(source).factor;
-            const double ratio = tie->second.slope * own.factor / factor;
+            const double ratio = relation->slope * own.factor / factor;
             double constant = now - ratio * source->value.get() * factor;
             if (std::abs(constant) <= 1e-12 * std::max(1., std::abs(now))) constant = 0.;
             // MAUD reads the constant, the ratio and the reference as three words, and writes a negative ratio
@@ -149,8 +129,6 @@ private:
         return out;
     }
 
-    std::map<const Parameter*, detail::RelationDirection> follows_;
-    std::set<const Parameter*> leads_;
     std::map<const Parameter*, Written> written_;
     std::vector<const Parameter*> slots_;
     std::set<const Parameter*> covered_;
@@ -163,20 +141,8 @@ std::string space_group(const Structure& structure) {
         if (c != ' ') symbol += c;
     }
     if (symbol.empty()) unsupported(structure.name.value() + ": the structure has no space group");
-    std::string code = structure.space_group.coord_system_code.value();
-    std::transform(code.begin(), code.end(), code.begin(), [](char c) { return c >= 'A' && c <= 'Z' ? c + 32 : c; });
-    if (code == "1") return symbol + ":1";
-    if (code == "2") return symbol + ":2";
-    if (code == "h") return symbol + ":H";
-    if (code == "r") return symbol + ":R";
-    return symbol;
-}
-
-const LinkedStructure* link_for(const BraggPdExperiment& experiment, const Structure& structure) {
-    for (const auto& link : experiment.linked_structures) {
-        if (link->enabled.get() && link->structure_id.value() == structure.name.value()) return link.get();
-    }
-    return nullptr;
+    const std::string mark = program_export::setting_mark(structure);
+    return mark.empty() ? symbol : symbol + ":" + mark;
 }
 
 const SampleBroadening* broadening_for(const BraggPdExperiment& experiment, const Structure& structure) {
@@ -212,11 +178,13 @@ void check_experiment(const BraggPdExperiment& experiment, const Values& values)
         unsupported(name + "neutron patterns are not written to MAUD, which takes X-ray patterns here");
     }
     if (experiment.absorption.type.value_or("none") != "none") unsupported(name + "absorption is not written to MAUD");
-    if (!experiment.preferred_orientation.empty()) {
+    if (program_export::textured(experiment)) {
         unsupported(name + "preferred orientation is not written to MAUD");
     }
     for (const OptionalParameter* correction : instrument_corrections(const_cast<BraggPdExperiment&>(experiment))) {
-        if (engaged(*correction)) unsupported(name + "MAUD has no place for the instrument's correction terms");
+        if (values.engaged(*correction)) {
+            unsupported(name + "MAUD has no place for the instrument's correction terms");
+        }
     }
     const auto& peak = experiment.peak;
     const auto type = peak.type.value_or("cwl_tch_pseudo_voigt");
@@ -225,7 +193,9 @@ void check_experiment(const BraggPdExperiment& experiment, const Values& values)
     }
     if (type == "cwl_pseudo_voigt_berar_baldinozzi") {
         for (const auto* term : {&peak.asym_beba_a0, &peak.asym_beba_b0, &peak.asym_beba_a1, &peak.asym_beba_b1}) {
-            if (engaged(*term)) unsupported(name + "a peak asymmetry that is free or not 0 is not written to MAUD");
+            if (values.engaged(*term)) {
+                unsupported(name + "a peak asymmetry that is free or not 0 is not written to MAUD");
+            }
         }
     } else if (type != "cwl_tch_pseudo_voigt" && type != "cwl_pseudo_voigt") {
         unsupported(name + "the analysis writes a pseudo-Voigt peak, not " + type);
@@ -233,22 +203,27 @@ void check_experiment(const BraggPdExperiment& experiment, const Values& values)
     if (peak.resolution_kind == "table" || peak.lorentz_law == "two_theta") {
         unsupported(name + "a width table or a Lorentzian width law in 2θ is not written to MAUD");
     }
-    if (engaged(peak.broad_lorentz_z)) unsupported(name + "MAUD's widths have no constant Lorentzian term (Z)");
-    if (tch(experiment) && engaged(peak.broad_lorentz_x)) {
+    if (values.engaged(peak.broad_lorentz_z)) unsupported(name + "MAUD's widths have no constant Lorentzian term (Z)");
+    if (tch(experiment) && values.engaged(peak.broad_lorentz_x)) {
         unsupported(name + "a Lorentzian tan θ width of the instrument (X) is not written to MAUD");
     }
     const auto& instrument = experiment.instrument;
-    if (engaged(instrument.calib_sample_transparency)) unsupported(name + "sample transparency is not written to MAUD");
-    if (engaged(instrument.calib_sample_displacement)) unsupported(name + "sample displacement is not written to MAUD");
+    if (values.engaged(instrument.calib_sample_transparency)) {
+        unsupported(name + "sample transparency is not written to MAUD");
+    }
+    if (values.engaged(instrument.calib_sample_displacement)) {
+        unsupported(name + "sample displacement is not written to MAUD");
+    }
     for (const OptionalParameter* wavelength : {&instrument.setup_wavelength, &instrument.setup_wavelength_2,
                                                 &instrument.setup_wavelength_2_to_1_ratio}) {
-        if (*wavelength && values.moves(**wavelength)) {
+        if (values.moves(*wavelength)) {
             unsupported(name + "a free wavelength, or one following a free value, is not written to MAUD");
         }
     }
     if (!(value(instrument.setup_wavelength) > 0.)) unsupported(name + "the wavelength must be positive");
     // MAUD's tube is unpolarised, (1 + cos²2θm cos²2θ)/2, which is EasyDiffraction's K 0.5.
-    if (is_free(instrument.setup_polarization_coefficient) || is_free(instrument.setup_monochromator_twotheta)) {
+    if (values.moves(instrument.setup_polarization_coefficient) ||
+        values.moves(instrument.setup_monochromator_twotheta)) {
         unsupported(name + "MAUD's polarisation and monochromator angle are not refined");
     }
     if (value(instrument.setup_polarization_coefficient) != 0.5) {
@@ -283,14 +258,16 @@ Delft delft(const BraggPdExperiment& experiment, const Structure& structure, std
         }
     }
     const bool any = (row && std::any_of(kIsotropicTerms.begin(), kIsotropicTerms.end(),
-                                         [&](auto term) { return engaged(row->*term); })) ||
-                     (instrument_size && engaged(*instrument_size));
+                                         [&](auto term) { return values.engaged(row->*term); })) ||
+                     (instrument_size && values.engaged(*instrument_size));
     if (any && doublet(experiment)) {
         unsupported(name + "a doublet with a size or strain width, the instrument's 1/cos θ width (Y) included, is "
                            "not written to MAUD, whose width then differs between the two lines");
     }
-    if (row && engaged(row->broad_gauss_size)) unsupported(name + "a Gaussian size width is not written to MAUD");
-    if (row && engaged(row->broad_lorentz_strain)) {
+    if (row && values.engaged(row->broad_gauss_size)) {
+        unsupported(name + "a Gaussian size width is not written to MAUD");
+    }
+    if (row && values.engaged(row->broad_lorentz_strain)) {
         unsupported(name + "a Lorentzian strain width is not written to MAUD");
     }
     if (instrument_size && instrument_size->free.get() && phases > 1) {
@@ -362,10 +339,6 @@ double power_at(const std::vector<double>& power, double x) {
 Background background(const BraggPdExperiment& experiment, const std::vector<double>& x,
                       const std::vector<double>& sigma, const std::vector<bool>& kept, Values& values) {
     const auto name = experiment.name.value() + ": ";
-    for (const auto& term : experiment.background_terms) {
-        if (values.tied(term->coef)) unsupported(name + "a background term that follows or leads another value is not "
-                                                        "written to MAUD");
-    }
     for (const auto& point : experiment.background) {
         if (values.tied(point->intensity)) {
             unsupported(name + "a background height that follows or leads another value is not written to MAUD");
@@ -373,7 +346,7 @@ Background background(const BraggPdExperiment& experiment, const std::vector<dou
     }
     const double a = x.front(), b = x.back();
     if (experiment.background_type != "line-segment") {
-        const auto series = program_export::chebyshev_background(experiment, a, b, "MAUD");
+        const auto series = program_export::chebyshev_background(experiment, a, b, values, "MAUD");
         if (series.free) {
             for (const auto& term : experiment.background_terms) values.cover(term->coef);
         }
@@ -445,6 +418,7 @@ std::string phase_text(const BraggPdExperiment& experiment, const Structure& str
     if (link.has_extinction()) {
         unsupported(experiment.name.value() + ": " + name + ": extinction is not written to MAUD");
     }
+    program_export::refuse_own_profile(experiment, link, "MAUD", "MAUD has one instrument profile per pattern");
     const double volume = detail::cell_volume(structure);
     const auto& cell = structure.cell;
     // MAUD's phase scale holds the cell volume squared: a scale that is not free cannot follow a moving cell.
@@ -520,6 +494,7 @@ Analysis build(Project& project, program_export::Notes& notes) {
                     "time");
     }
     for (const auto& structure : project.structures) {
+        if (!program_export::active(project, *structure)) continue;
         const auto name = structure->name.value() + ": ";
         if (!structure->atom_site_moment.empty()) unsupported(name + "magnetic scattering is not written to MAUD");
         if (extracts_intensities(*structure)) {
@@ -552,7 +527,7 @@ Analysis build(Project& project, program_export::Notes& notes) {
     if (std::all_of(out.begin(), out.end(), [](bool b) { return b; })) unsupported(name + "every point is excluded");
     const bool excluded = std::find(out.begin(), out.end(), true) != out.end();
     // MAUD selects points on the calibrated angle, which moves with its zero.
-    if (excluded && engaged(instrument.calib_twotheta_offset)) {
+    if (excluded && values.engaged(instrument.calib_twotheta_offset)) {
         unsupported(name + "excluded points with a zero that is free or not 0 are not written to MAUD, which picks "
                            "the fitted points on the angle the zero corrects");
     }
@@ -634,13 +609,14 @@ Analysis build(Project& project, program_export::Notes& notes) {
 
     std::vector<const Structure*> linked;
     for (const auto& structure : project.structures) {
-        if (link_for(experiment, *structure)) linked.push_back(structure.get());
+        if (program_export::link_for(experiment, *structure)) linked.push_back(structure.get());
     }
     if (linked.empty()) unsupported(name + "no enabled phase");
     std::vector<std::string> quantities(linked.size(), "1.0");
     std::string phases;
     for (const Structure* structure : linked) {
-        phases += phase_text(experiment, *structure, *link_for(experiment, *structure), linked.size(), values);
+        phases += phase_text(experiment, *structure, *program_export::link_for(experiment, *structure), linked.size(),
+                             values);
     }
     values.require_placed(project);
 

@@ -5,12 +5,15 @@
 
 #include <filesystem>
 #include <fstream>
-#include <utility>
 #include <functional>
+#include <map>
+#include <set>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "edi/model.hpp"
+#include "fullprof_project_io.hpp"
 
 namespace edi::program_export {
 
@@ -39,6 +42,55 @@ Project all_fixed(const Project& project);
 // A text file written with LF line ends and the C locale, whatever the platform's.
 std::ofstream text_file(const std::filesystem::path& path);
 
+// The enabled link of a structure in an experiment, or null: a disabled or missing one takes no part in the pattern.
+const LinkedStructure* link_for(const BraggPdExperiment& experiment, const Structure& structure);
+// Whether an enabled link of any experiment uses the structure.
+bool active(const Project& project, const Structure& structure);
+// Whether a phase of the pattern has preferred orientation.
+bool textured(const BraggPdExperiment& experiment);
+
+// Refuses a phase with fixed peak coefficients of its own; `reason` says what the export writes instead.
+void refuse_own_profile(const BraggPdExperiment& experiment, const LinkedStructure& link, const std::string& program,
+                        const std::string& reason);
+
+// The setting a program writes after the space-group symbol: 1 or 2 where the group has two origins, H or R for a
+// rhombohedral group's axes, nothing otherwise. A code of 1 alone is no origin choice: most groups have one origin.
+std::string setting_mark(const Structure& structure);
+
+// How a project's values move together, for every writer to ask before it writes a constant or leaves a term out: a
+// value moves when it is free or follows a free one. `symmetry` counts the ties symmetry makes as well. The values of
+// phases that take no part in the export are left out, the structures' own only with `active_structures_only`.
+class Ties {
+public:
+    Ties(Project& project, std::string program, bool symmetry, bool active_structures_only);
+
+    bool moves(const Parameter& p) const { return p.free.get() || index_.contains(&p); }
+    bool moves(const OptionalParameter& p) const { return p && moves(*p); }
+    // Not 0, or moving: a term that changes the pattern or can.
+    bool engaged(const Parameter& p) const { return p.value.get() != 0. || moves(p); }
+    bool engaged(const OptionalParameter& p) const { return p && engaged(*p); }
+    // The relation a value follows, or null.
+    const detail::RelationDirection* tie(const Parameter& p) const {
+        const auto found = index_.find(&p);
+        return found == index_.end() ? nullptr : &relations_[found->second];
+    }
+    // Following another value, or followed by one.
+    bool tied(const Parameter& p) const { return index_.contains(&p) || leads_.contains(&p); }
+
+    // Refuses the project when a moving value is not `placed` in the export.
+    void require_placed(Project& project, const std::string& where,
+                        const std::function<bool(const Parameter&)>& placed) const;
+
+protected:
+    std::vector<detail::RelationDirection> relations_;
+
+private:
+    std::string program_;
+    std::set<const Parameter*> idle_;
+    std::map<const Parameter*, std::size_t> index_;
+    std::set<const Parameter*> leads_;
+};
+
 // One pattern's fitted range. Each run of excluded points is written with its ends halfway to the kept points beside
 // it, so whether a program keeps or drops a range end cannot matter; a run at an end of the pattern moves the limit.
 struct FittedRange {
@@ -52,12 +104,12 @@ FittedRange fitted_range(const std::vector<double>& x, const BraggPdExperiment& 
                          const std::string& program);
 
 // A polynomial or Chebyshev background as the Chebyshev series on [a, b]: the same polynomial in another basis, so
-// the change is exact and keeps the free directions. Every term is free or none is.
+// the change is exact and keeps the free directions. Every term is free or none is, and none is tied.
 struct ChebyshevSeries {
     std::vector<double> coefficients;
     bool free = false;
 };
-ChebyshevSeries chebyshev_background(const BraggPdExperiment& experiment, double a, double b,
+ChebyshevSeries chebyshev_background(const BraggPdExperiment& experiment, double a, double b, const Ties& ties,
                                      const std::string& program);
 // A Chebyshev series on [a, b] as a power series in x itself, Σ cₖ xᵏ.
 std::vector<double> chebyshev_as_power(const std::vector<double>& coefficients, double a, double b);

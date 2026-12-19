@@ -11,6 +11,7 @@
 #include "edi/parameter_walk.hpp"
 #include "edi/project_archive.hpp"
 #include "edi/su_text.hpp"
+#include "identity_bridge.hpp"
 
 namespace edi::program_export {
 namespace fs = std::filesystem;
@@ -119,6 +120,102 @@ Project all_fixed(const Project& source) {
     return project;
 }
 
+const LinkedStructure* link_for(const BraggPdExperiment& experiment, const Structure& structure) {
+    for (const auto& link : experiment.linked_structures) {
+        if (link->enabled.get() && link->structure_id.value() == structure.name.value()) return link.get();
+    }
+    return nullptr;
+}
+
+bool active(const Project& project, const Structure& structure) {
+    return std::any_of(project.experiments.begin(), project.experiments.end(),
+                       [&](const auto& experiment) { return link_for(*experiment, structure) != nullptr; });
+}
+
+namespace {
+
+bool linked(const BraggPdExperiment& experiment, const std::string& structure) {
+    return std::any_of(experiment.linked_structures.begin(), experiment.linked_structures.end(), [&](const auto& link) {
+        return link->enabled.get() && link->structure_id.value() == structure;
+    });
+}
+
+// The values that take no part in the export: the rows an experiment holds for a phase it does not use, and with
+// `structures` those of a structure no experiment uses.
+std::set<const Parameter*> idle_values(Project& project, bool structures) {
+    std::set<std::string> idle_structures;
+    for (const auto& structure : project.structures) {
+        if (structures && !active(project, *structure)) idle_structures.insert(structure->name.value());
+    }
+    std::map<std::string, const BraggPdExperiment*> experiments;
+    for (const auto& experiment : project.experiments) experiments.emplace(experiment->name.value(), experiment.get());
+    std::set<const Parameter*> out;
+    for (const auto& entry : parameter_entries(project)) {
+        bool idle = false;
+        if (entry.block_kind == "structure") {
+            idle = idle_structures.contains(entry.block_name);
+        } else if (!entry.row_label.empty() && entry.category != "background" &&
+                   entry.category != "special_reflection") {
+            // Every other loop row of an experiment is named by its structure.
+            idle = !linked(*experiments.at(entry.block_name), entry.row_label);
+        }
+        if (idle) out.insert(entry.parameter);
+    }
+    return out;
+}
+
+}  // namespace
+
+bool textured(const BraggPdExperiment& experiment) {
+    return std::any_of(experiment.preferred_orientation.begin(), experiment.preferred_orientation.end(),
+                       [&](const auto& row) { return linked(experiment, row->structure_id.value()); });
+}
+
+void refuse_own_profile(const BraggPdExperiment& experiment, const LinkedStructure& link, const std::string& program,
+                        const std::string& reason) {
+    const auto& own = link.fixed_peak_profile.get();
+    if (own.empty()) return;
+    std::string keys;
+    for (const auto& [key, value] : detail::parse_fixed_peak_profile(own)) keys += (keys.empty() ? "" : ", ") + key;
+    throw IoError(program + " export: " + experiment.name.value() + ": " + link.structure_id.value() +
+                  ": the phase has its own peak profile (" + keys + "), and " + reason);
+}
+
+std::string setting_mark(const Structure& structure) {
+    const auto& group = structure.space_group;
+    const std::string code = group.coord_system_code.value();
+    if (code.empty()) return {};
+    if (code == "h" || code == "H") return "H";
+    if (code == "r" || code == "R") return "R";
+    if (code.front() != '1' && code.front() != '2') return {};
+    // An origin choice is a digit before the axes (`2abc`), and the group then has the other origin as well.
+    const std::string other = (code.front() == '1' ? "2" : "1") + code.substr(1);
+    const auto settings = space_group_settings();
+    const bool choice = std::any_of(settings.begin(), settings.end(), [&](const auto& setting) {
+        return setting.coord_system_code == other && same_space_group_name(setting.name_h_m, group.name_h_m.value());
+    });
+    return choice ? code.substr(0, 1) : std::string();
+}
+
+Ties::Ties(Project& project, std::string program, bool symmetry, bool active_structures_only)
+    : program_(std::move(program)), idle_(idle_values(project, active_structures_only)) {
+    relations_ = detail::relation_directions(project, program_, symmetry, idle_);
+    for (std::size_t i = 0; i < relations_.size(); ++i) {
+        index_.emplace(relations_[i].target, i);
+        leads_.insert(relations_[i].source);
+    }
+}
+
+void Ties::require_placed(Project& project, const std::string& where,
+                          const std::function<bool(const Parameter&)>& placed) const {
+    for (const auto& entry : parameter_entries(project)) {
+        const Parameter& p = *entry.parameter;
+        if (idle_.contains(&p) || !moves(p) || placed(p)) continue;
+        throw IoError(program_ + " export: " + entry.path +
+                      (tie(p) ? " follows a free value" : " is free") + " and has no place in " + where +
+                      "; fix it to export");
+    }
+}
 
 std::vector<bool> excluded_points(const std::vector<double>& x, const BraggPdExperiment& experiment) {
     std::vector<bool> out(x.size(), false);
@@ -204,7 +301,7 @@ std::vector<double> substitute(const std::vector<double>& power, double alpha, d
 
 }  // namespace
 
-ChebyshevSeries chebyshev_background(const BraggPdExperiment& experiment, double a, double b,
+ChebyshevSeries chebyshev_background(const BraggPdExperiment& experiment, double a, double b, const Ties& ties,
                                      const std::string& program) {
     const auto unsupported = [&](const std::string& message) {
         throw IoError(program + " export: " + experiment.name.value() + ": " + message);
@@ -215,6 +312,10 @@ ChebyshevSeries chebyshev_background(const BraggPdExperiment& experiment, double
     for (const auto& term : experiment.background_terms) {
         top = std::max(top, term->order.get());
         if (term->order.get() < 0) unsupported("a background term has a negative order");
+        if (ties.tied(term->coef)) {
+            unsupported("a background term follows another value or leads one, and " + program +
+                        "'s series mixes the terms; fix it, or remove the constraint, to export");
+        }
         if (term->coef.free.get()) ++free_terms;
     }
     std::vector<double> coefficients(static_cast<std::size_t>(top) + 1, 0.);
@@ -294,8 +395,9 @@ std::vector<double> chebyshev_fit(const std::vector<double>& x, const std::vecto
         const double t = (2 * x[i] - a - b) / (b - a);
         std::vector<double> row(terms);
         for (std::size_t k = 0; k < terms; ++k) {
-            row[k] = (k == 0 ? 1. : k == 1 ? t : 2 * t * row[k - 1] - row[k - 2]) / sigma[i];
+            row[k] = k == 0 ? 1. : k == 1 ? t : 2 * t * row[k - 1] - row[k - 2];
         }
+        for (double& term : row) term /= sigma[i];
         rows.push_back(std::move(row));
         rhs.push_back(y[i] / sigma[i]);
     }

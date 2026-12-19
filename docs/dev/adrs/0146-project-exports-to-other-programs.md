@@ -2,7 +2,7 @@
 
 - **Status:** Accepted
 - **Date:** 2026-12-18
-- **Implementation:** 🟡 Partially implemented — the shared export steps, GSAS-II and the first TOPAS writer are in; MAUD and Jana2020 are pending
+- **Implementation:** 🟡 Partially implemented — the shared export steps, GSAS-II, TOPAS and MAUD are in; Jana2020 is pending
 - **Priority:** High
 
 ## Context
@@ -37,10 +37,21 @@ is a run of Python pickles, but edi already reads those records as plain data, s
   with the sites that carry a moment. Equivalences tie the cell, positions, occupancies, Uiso, scale and widths of the
   two. The table also holds GSAS-II's magnetic groups of each setting (spin flips and names) and the ions it has a
   magnetic form factor for. A group GSAS-II cannot write, such as a grey group or a black-white lattice, is refused.
+- **Phases that take part.** A structure counts when an enabled link of an exported pattern uses it. TOPAS and MAUD
+  leave out the others, with their flags and constraints, and never refuse because of them; GSAS-II holds every
+  structure, so it checks them all. A phase with fixed peak coefficients of its own is refused, as each export writes
+  one instrument profile for a pattern.
 - **TOPAS** (`project.inp` and one `.xye` per pattern). Every value has a TOPAS name, and a value that follows another
   is an equation of that name. The peak is TOPAS's `pv` with the TCH widths written as `pv_fwhm` and `pv_lor`
-  equations; the instrument's terms and each phase's size and strain keep their own names. The profile is checked with
-  rietx's engine, not with TOPAS, and the notes say so.
+  equations; the instrument's terms and each phase's size and strain keep their own names. The written job is checked by
+  its statements and equations. rietx's engine checks the profile laws on a model of its own, and neither it nor TOPAS
+  has calculated the written job; the notes say so.
+- **MAUD** (`project.par`, with the points inside). The file is the analysis MAUD 3.06 saves: nested objects, a free
+  value with its error in brackets, and a tied value bound with `#equalTo`. MAUD holds one scale for a phase, so one
+  pattern is written. The scale is edi's times the cell volume squared, and a Lorentzian 1/cos θ width and a Gaussian
+  strain width become MAUD's crystallite size and microstrain. Fixed line segments become MAUD's polynomial, of at most
+  24 terms, when it stays within 0.5 σ rms and 3 σ at every point. MAUD itself, run without a window, reads the file and
+  calculates its profile; a refinement in MAUD has not been run.
 
 ## Consequences
 
