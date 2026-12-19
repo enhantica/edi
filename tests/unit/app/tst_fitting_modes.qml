@@ -2,6 +2,7 @@ import QtQuick
 import QtTest
 import edi.app
 import EdiAcceptance 1.0
+import ReportAcceptance 1.0
 import "UiInteraction.js" as Ui
 
 TestCase {
@@ -24,6 +25,7 @@ TestCase {
     }
     function cleanupTestCase() {
         Session.closeProject();
+        Probe.releaseScratchProjects();
         appWindow.destroy();
     }
     function open(path) {
@@ -59,6 +61,30 @@ TestCase {
         tryCompare(Session.project.analysis, "fittingMode", "single", 2000, "Undoing the added experiment must restore the applicable single mode");
         options([["single", "Single experiment"]]);
         jointCategory(false);
+    }
+    function test_joint_fit_from_analysis_parameters() {
+        failOnWarning(/Binding loop detected for property ["'](?:implicit)?width["']/i);
+        if (Qt.platform.os === "osx") {
+            compare(GraphicsInfo.api, GraphicsInfo.Metal, "The macOS joint fit uses the Metal renderer");
+        }
+        const copy = SettingsProof.copyProject(Probe.repoUrl("tests/fixtures/e04_t1/editable-project"));
+        verify(Session.openProject(copy), "The measured project opens in the production window");
+        verify(Session.project.duplicateExperiment(), "A second measured bank admits a joint fit");
+        Session.project.analysis.fittingMode = "joint";
+        compare(Session.project.analysis.fittingMode, "joint", "The analysis uses the joint fitting mode");
+        Ui.click(test, Probe, appWindow, "appBar.tab.analysis");
+        Ui.selectSidebarTab(test, Ui.page(appWindow), "basic");
+        const fit = Session.project.fit;
+        tryVerify(() => fit.available && !Session.project.calculating, 10000,
+                  "The Analysis page admits the joint fit once both banks are ready");
+        let started = false;
+        const observe = () => { if (fit.running) started = true; };
+        fit.runningChanged.connect(observe);
+        Ui.click(test, Probe, appWindow, "statusBar.fit.button");
+        tryVerify(() => started, 2000, "The Analysis page starts its real joint fit worker");
+        tryCompare(fit, "running", false, 15000, "The joint fit stops normally with Analysis still open");
+        fit.runningChanged.disconnect(observe);
+        compare(fit.outcome, "success", "The joint fit completes without closing the app or looping on a value cell");
     }
     function test_scan_data() {
         return [
