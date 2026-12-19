@@ -1560,7 +1560,11 @@ private slots:
     // pattern; tied to the nuclear scale by the squared cell-volume ratio when one does, and the report then gives the
     // start reduced chi-square on the end's parameter count.
     void magneticOnlyScaleIsHeldOrTied() {
+        QTemporaryDir project_dir;
+        QVERIFY(project_dir.isValid());
         auto project = edi::load_project(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_ceb6-d20/project");
+        project.path = project_dir.path().toStdString();  // the stage fit writes its results beside the project
+        project.metadata.path = project.path;
         std::string magnetic, nuclear;
         for (const auto& entry : edi::parameter_entries(project)) {
             if (!entry.parameter) continue;
