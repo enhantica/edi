@@ -686,6 +686,25 @@ def test_maud_phase_scale_tie_has_one_fit_variable_across_datasets(tmp_path):
         )
 
 
+@pytest.mark.parametrize(
+    'geometry', ['Debye-Scherrer', 'Transmission', ''], ids=['capillary', 'plate', 'missing']
+)
+def test_maud_refuses_a_second_dataset_without_bragg_brentano(tmp_path, geometry):
+    source = _edited_source(
+        tmp_path, 'maud', 'two', [('_cell_length_a 5.4(1)', '_cell_length_a 5.4')]
+    )
+    dataset, repeat = joint_fit.repeated_dataset(source.read_text(encoding='ascii'))
+    record = "_pd_instr_geometry 'Bragg-Brentano'\n"
+    assert repeat.count(record) == 1, 'The geometry case changes only the second instrument.'
+    replacement = f"_pd_instr_geometry '{geometry}'\n" if geometry else ''
+    _edit_records(source, [(dataset, dataset + repeat.replace(record, replacement))])
+    _maud_scale_tie(source)
+
+    reason = re.escape(geometry) if geometry else 'no instrument geometry'
+    with pytest.raises(edi.IoError, match=rf'(?i)repeat.*{reason}.*Bragg-Brentano'):
+        edi.Project.load(source)
+
+
 def test_maud_scale_tie_names_or_preserves_a_moving_cell_factor(tmp_path):
     source = _edited_source(
         tmp_path,

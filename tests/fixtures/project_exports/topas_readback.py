@@ -24,6 +24,100 @@ BANKS = (
     ('bank', 'neutron', 0.4, 0.2, 90.0, [(1.0, 2.4)]),
     ('bank2', 'xray', 0.6, 0.15, 26.35, [(1.0, 1.54056), (0.5, 1.54439)]),
 )
+UNSIGNED_NUMBER = r'(?:\d+(?:\.\d*)?|\.\d+)(?:[Ee][+-]?\d+)?'
+NUMBER = rf'[+-]?{UNSIGNED_NUMBER}'
+
+# TOPAS-64 input forms and the S7, S8 and S12 worked values.
+ORDINARY_HAND_JOB = {
+    'Zero_Error': ('Zero_Error(zero, 0.03)',),
+    'Specimen_Displacement': ('Specimen_Displacement(displacement, 0.05)',),
+    'Finger_et_al': ('Finger_et_al(=sample;, =detector;)',),
+    'fit_obj': (
+        'fit_obj = first*If(X < 20, 1, If(X < 50, (50 - X)/30, 0));',
+        'fit_obj = middle*If(X < 20, 0, If(X < 50, (X - 20)/30, If(X < 90, (90 - X)/40, 0)));',
+        'fit_obj = last*If(X < 50, 0, If(X < 90, (X - 50)/40, 1));',
+    ),
+}
+FREE_PARAMETERS = {'sample': 4.35, 'detector': 8.7, 'first': 10, 'middle': 14, 'last': 12}
+PARAMETER_ROLES = (*FREE_PARAMETERS, 'zero', 'displacement')
+TOKEN = re.compile(rf'{UNSIGNED_NUMBER}|[A-Za-z_]\w*|[^\s]')
+
+
+def ordinary_source(root):
+    sections = (
+        'loop_\n_background.id\n_background.position\n_background.intensity\n'
+        '1 20 10()\n2 50 14()\n3 90 12()\n'
+    )
+    experiment = powder.experiment_text(
+        'neutron',
+        overrides={
+            '_peak_profile.function': 'cwl_tch_pseudo_voigt_fcj',
+            '_instrument_profile.asym_fcj_sl': '0.01()',
+            '_instrument_profile.asym_fcj_dl': '0.02()',
+            '_instrument.calib_twotheta_offset': '0.03()',
+            '_instrument.calib_sample_displacement': '-0.0263429()',
+            '_background.type': 'line-segment',
+            '_background.x_min': None,
+            '_background.x_max': None,
+        },
+        sections=sections,
+        background='',
+    ).replace('loop_\n_background.id\n_background.order\n_background.coef\n\n', '')
+    return powder.write_project(root / 'ordinary-source', experiment=experiment)
+
+
+def match_statement(actual, hand):
+    actual_tokens = TOKEN.findall(actual)
+    hand_tokens = TOKEN.findall(hand)
+    form = hand_tokens[0]
+    if len(actual_tokens) != len(hand_tokens):
+        raise ValueError(f'{form} must have the argument and operator layout of the hand job')
+    parameters = {}
+    for value, reference in zip(actual_tokens, hand_tokens, strict=True):
+        if reference in PARAMETER_ROLES:
+            if not re.fullmatch(r'[A-Za-z_]\w*', value):
+                raise ValueError(f'{form} must use a free named parameter for {reference}')
+            parameters[reference] = value
+        elif re.fullmatch(NUMBER, reference):
+            if not re.fullmatch(NUMBER, value) or not np.isclose(
+                float(value), float(reference), rtol=1e-6, atol=0
+            ):
+                raise ValueError(f'{form} must preserve the hand job value {reference}')
+        elif value != reference:
+            raise ValueError(f'{form} must preserve the hand job token {reference!r}')
+    return parameters
+
+
+def ordinary_statements(text, *, parse=None):
+    lines = [line.strip() for line in text.splitlines()]
+    parameters = {}
+    matched = []
+    for form, expected in ORDINARY_HAND_JOB.items():
+        emitted = [line for line in lines if re.match(rf'{form}\b', line)]
+        if len(emitted) != len(expected):
+            raise ValueError(f'The job must write {len(expected)} {form} statement(s)')
+        for actual, hand in zip(emitted, expected, strict=True):
+            parameters.update(match_statement(actual, hand))
+            matched.append((actual, hand))
+
+    if len(set(parameters.values())) != len(PARAMETER_ROLES):
+        raise ValueError('The ordinary TOPAS job must keep every free direction independent')
+    for role, value in FREE_PARAMETERS.items():
+        name = parameters[role]
+        declarations = [line for line in lines if re.match(rf'prm\s+!?{name}\b', line)]
+        if len(declarations) != 1:
+            raise ValueError(f'The ordinary TOPAS job must declare {role} exactly once')
+        declaration = re.fullmatch(rf'prm\s+{name}\s+({NUMBER})', declarations[0])
+        if not declaration or not np.isclose(float(declaration[1]), value, rtol=1e-6, atol=0):
+            raise ValueError(f'The free parameter used for {role} must keep its hand job value')
+        matched.append((declarations[0], f'prm {role} {value}'))
+
+    if parse is not None:
+        for actual, hand in matched:
+            left, right = parse(actual), parse(hand)
+            if left[0] != 'topas' or right[0] != 'topas' or left[1][0] != right[1][0]:
+                raise ValueError(f'pytopas must read the emitted and hand forms of {hand}')
+    return len(matched)
 
 
 def source_project(root):
@@ -202,6 +296,18 @@ def main():
             'inp_sha256': hashlib.sha256(path.read_bytes()).hexdigest(),
             'banks': replay(path),
         }
+        if args.edi_cli:
+            from pytopas import TOPASParser  # noqa: PLC0415
+
+            ordinary = root / 'ordinary'
+            subprocess.run(
+                [args.edi_cli.resolve(), 'export', 'TOPAS', ordinary_source(root), ordinary],
+                check=True,
+                timeout=15,
+            )
+            receipt['ordinary_hand_statements'] = ordinary_statements(
+                (ordinary / 'project.inp').read_text(), parse=TOPASParser.parse
+            )
     if args.rietx_source:
         receipt['published_topas64_v6'] = check_published(args.rietx_source.resolve())
     args.output.write_text(json.dumps(receipt, indent=2) + '\n')

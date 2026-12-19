@@ -154,6 +154,70 @@ def test_jana_m50_operators_and_m40_atom_cells(tmp_path):
         )
 
 
+def test_jana_writes_beta_as_u_with_the_source_keys(tmp_path):
+    source = powder.beta_source(tmp_path / 'source')
+    folder = jana_copy(source, tmp_path / 'jana')
+    atoms = (folder / 'project.m40').read_text().splitlines()
+    index = next(i for i, line in enumerate(atoms) if line[:8].strip() == 'Na1')
+    position, displacement = atoms[index : index + 2]
+    assert int(position[11:14]) == 2, 'The beta site uses the anisotropic Jana atom layout'
+    assert [float(displacement[i : i + 9]) for i in range(0, 54, 9)] == pytest.approx(
+        powder.beta_as_u(), abs=1e-5
+    ), 'The six Jana slots keep the triclinic beta tensor in U units'
+    assert displacement[60:].strip() == '0000100100', (
+        'Jana preserves the two free tensor keys in their own slots'
+    )
+
+
+@pytest.mark.parametrize(
+    ('group', 'code', 'diagnostic'),
+    [
+        ('F d -3 m', '1', r'F d -3 m.*\(1\).*several settings share'),
+        ('P 1 1 21/a', 'c1', r'P 1 1 21/a.*unique axis must be b'),
+        ('R -3 m', 'r', r'rhombohedral axes'),
+        ('P 21 n m', '-cba', r'P 21 n m.*another setting'),
+    ],
+    ids=['first-origin', 'unique-c', 'rhombohedral', 'ambiguous-reader-symbol'],
+)
+def test_jana_refuses_a_setting_its_reference_reader_cannot_preserve(
+    tmp_path, group, code, diagnostic
+):
+    source = jana_source(tmp_path / 'source')
+    structure = powder.phase_text(group=group, extras=f'_space_group.coord_system_code {code}')
+    structure = re.sub(r'(?m)^_atom_site.wyckoff_letter\n', '', structure)
+    structure = structure.replace(' a 1 ', ' 1 ').replace(' b 1 ', ' 1 ')
+    (source / 'structures/salt.edi').write_text(structure)
+    surface.refusal(source, tmp_path / 'jana', PROGRAM, diagnostic)
+
+
+def test_jana_diamond_uses_the_second_origin_operators_and_multiplicity(tmp_path):
+    source = jana_source(tmp_path / 'source')
+    structure = powder.phase_text(group='F d -3 m', extras='_space_group.coord_system_code 2')
+    structure = structure.replace('_atom_site.wyckoff_letter\n', '')
+    structure = structure.replace(' a 1 ', ' 1 ').replace('0.5 0.5 0.5 b 1', '0.125 0.125 0.125 1')
+    (source / 'structures/salt.edi').write_text(structure)
+    folder = jana_copy(source, tmp_path / 'jana')
+    model = _records((folder / 'project.m50').read_text())
+    reference = gemmi.find_spacegroup_by_name('F d -3 m:2').operations()
+    rotations = [
+        gemmi.Op(','.join(line.split()[1:])) for line in model if line.startswith('symmetry ')
+    ]
+    operators = {op.translated(c).wrap().triplet() for op in rotations for c in reference.cen_ops}
+    assert 'spgroup Fd-3m 227' in model and 'lattice F' in model, (
+        'The confirmed origin uses the Jana symbol and face-centring declaration'
+    )
+    assert operators == {op.triplet() for op in reference}, (
+        'The explicit Jana operators select the full second-origin diamond setting'
+    )
+    atoms = (folder / 'project.m40').read_text().splitlines()
+    for label, x in [('Na1', 0), ('Cl1', 0.125)]:
+        line = next(row for row in atoms if row[:8].strip() == label)
+        sites = {tuple(round(v % 1, 6) for v in op.apply_to_xyz([x] * 3)) for op in reference}
+        assert float(line[18:27]) == pytest.approx(len(sites) / len(reference), abs=1e-5), (
+            'The Jana occupation keeps the site multiplicity of the second origin'
+        )
+
+
 def test_jana_equal_uiso_keeps_one_free_displacement(tmp_path):
     source = jana_source(tmp_path / 'source')
     structure = source / 'structures/salt.edi'

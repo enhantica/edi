@@ -380,6 +380,30 @@ def test_topas_shared_phase_with_independent_bank_widths(tmp_path):
             ), 'The phase widths follow S6 independently in each bank'
 
 
+def test_topas_ordinary_export_matches_the_hand_calibration_and_background(tmp_path):
+    source = topas_readback.ordinary_source(tmp_path)
+    text = surface.export(source, tmp_path / 'topas', PROGRAM, MAIN).read_text()
+    assert topas_readback.ordinary_statements(text) == 11, (
+        'The free export matches all hand-written calibration, FCJ and background statements'
+    )
+
+
+def test_topas_writes_beta_as_u_and_keeps_free_tensor_directions(tmp_path):
+    source = powder.beta_source(tmp_path / 'source')
+    text = surface.export(source, tmp_path / 'topas', PROGRAM, MAIN).read_text()
+    atom = next(line.strip() for line in text.splitlines() if line.strip().startswith('site Na1 '))
+    components = re.findall(rf'\bu(\d\d)\s+({NUMBER}|\w+\s+{NUMBER})', atom)
+    assert [index for index, _ in components] == list(powder.TENSOR_INDICES), (
+        'TOPAS writes all six anisotropic U fields of the source beta atom'
+    )
+    assert [len(field.split()) for _, field in components] == [2, 1, 1, 2, 1, 1], (
+        'Only the two free beta components receive adjustable TOPAS parameters'
+    )
+    assert [float(field.split()[-1]) for _, field in components] == pytest.approx(
+        powder.beta_as_u(), rel=1e-6
+    ), 'TOPAS uses the reciprocal lengths for the nonzero diagonal and off-diagonal components'
+
+
 def test_topas_independent_readback_receipt_has_both_banks_and_published_profiles():
     receipt_file = Path(topas_readback.__file__).with_name('topas_readback.json')
     receipt = json.loads(receipt_file.read_text())
@@ -395,6 +419,9 @@ def test_topas_independent_readback_receipt_has_both_banks_and_published_profile
     ], 'The shared phase retains the two independently converted scales'
     assert all(row['grammar'] == ['xdd', 'bkg', 'formula', 'scale'] for row in receipt['banks']), (
         'Every bank has independent grammar results for data, background, geometry and scale'
+    )
+    assert receipt['ordinary_hand_statements'] == 11, (
+        'pytopas reads the hand and emitted calibration, FCJ and background statements'
     )
     published = receipt['published_topas64_v6']
     assert [row['case'] for row in published] == [

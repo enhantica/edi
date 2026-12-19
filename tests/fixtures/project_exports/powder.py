@@ -23,6 +23,9 @@ TOF_WIDTHS = {
 }
 DIFC = 7476.91
 BANK = 144.845
+BETA_CELL = (5.1, 6.3, 7.9, 81.0, 97.0, 108.0)
+BETA_COMPONENTS = (0.004, 0.005, 0.003, 0.001, -0.0007, 0.0009)
+TENSOR_INDICES = ('11', '22', '33', '12', '13', '23')
 
 
 def observations(mode):
@@ -60,6 +63,42 @@ _atom_site.adp_iso
 _atom_site.adp_type
 {atoms}
 """
+
+
+def beta_source(directory):
+    a, b, c, alpha, beta, gamma = BETA_CELL
+    structure = phase_text(cell_a=a, group='P 1').replace(' Uiso', ' beta', 1)
+    structure = (
+        structure
+        .replace(f'_cell.length_b {CELL}', f'_cell.length_b {b}')
+        .replace(f'_cell.length_c {CELL}', f'_cell.length_c {c}')
+        .replace('_cell.angle_alpha 90', f'_cell.angle_alpha {alpha}')
+        .replace('_cell.angle_beta 90', f'_cell.angle_beta {beta}')
+        .replace('_cell.angle_gamma 90', f'_cell.angle_gamma {gamma}')
+        .replace('0.5 b 1', '0.5 a 1')
+    )
+    tensor = [
+        f'{value}()' if i in {0, 3} else str(value) for i, value in enumerate(BETA_COMPONENTS)
+    ]
+    structure += (
+        '\nloop_\n_atom_site_aniso.id\n'
+        + ''.join(f'_atom_site_aniso.adp_{index}\n' for index in TENSOR_INDICES)
+        + 'Na1 '
+        + ' '.join(tensor)
+        + '\n'
+    )
+    return write_project(directory, structure=structure)
+
+
+def beta_as_u():
+    import gemmi  # noqa: PLC0415
+
+    reciprocal = gemmi.UnitCell(*BETA_CELL).reciprocal()
+    axis = {'1': reciprocal.a, '2': reciprocal.b, '3': reciprocal.c}
+    return [
+        value / (2 * math.pi**2 * axis[i] * axis[j])
+        for value, (i, j) in zip(BETA_COMPONENTS, TENSOR_INDICES, strict=True)
+    ]
 
 
 def _instrument(mode):

@@ -30,6 +30,7 @@
       "xye_sha256": "0da2849a2c135f691c2b107dd23ecc1a5d9704a017c7cb3db19899e1672798d8"
     }
   ],
+  "ordinary_hand_statements": 11,
   "published_topas64_v6": [
     {
       "case": "nacl_neutron",

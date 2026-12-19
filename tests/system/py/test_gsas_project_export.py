@@ -746,6 +746,17 @@ def test_gsas_refuses_the_unsupported_diamond_origin(tmp_path):
     assert_refused(source, tmp_path / 'copy', r'(?i)origin|setting')
 
 
+def test_gsas_writes_the_full_beta_tensor_as_u(tmp_path):
+    source = powder.beta_source(tmp_path / 'source')
+    _, phase = bank_and_phase(records(exported(source, tmp_path / 'gpx', fixed=True)))
+    _, atom_type, _, adp = phase['General']['AtomPtrs']
+    atom = next(row for row in phase['Atoms'] if row[atom_type - 1] == 'Na1')
+    assert atom[adp] == 'A', 'The beta atom becomes an anisotropic U atom in the GPX'
+    assert atom[adp + 2 : adp + 8] == pytest.approx(powder.beta_as_u(), rel=1e-6), (
+        'The GPX stores the six independently converted beta components in U units'
+    )
+
+
 def test_gsas_retains_the_lead_ion_in_its_table_spelling(tmp_path):
     source = powder.lead_ion_project(tmp_path / 'source')
     _, phase = bank_and_phase(records(exported(source, tmp_path / 'copy')))
