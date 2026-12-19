@@ -1,12 +1,15 @@
 """Check raw residual arithmetic at the production joint report boundary."""
 
 import math
+import re
 import shutil
 
 import edi
 import pytest
 
 from tests.fixtures.assistant_sequence.oracles import ROOT
+
+NUMBER = r'[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?'
 
 
 def background_reference(first, second):
@@ -116,3 +119,75 @@ def test_unobservable_profile_terms_hand_back_when_covariance_is_missing(tmp_pat
     assert control['status'] == 'completed' and background['pair'] is not None, (
         'Observable background terms in the same measured fixture must yield a covariance pair'
     )
+
+
+@pytest.fixture(scope='module')
+def joint_start(tmp_path_factory):
+    folder = tmp_path_factory.mktemp('sequence-start')
+    project_path, (_, counts) = stage_joint_background_fixture(folder)
+    experiment = project_path / 'experiments'
+    raw = []
+    for path, intercept in [(experiment / 'bank.edi', 4), (experiment / 'second.edi', 5)]:
+        data = path.read_text(encoding='utf-8').split('_data.intensity_meas_su\n', 1)[1]
+        rows = [tuple(map(float, line.split())) for line in data.splitlines() if line.strip()]
+        # The input polynomial has a fixed origin of 40 and coefficients a, 1, 3.
+        raw.append(
+            math.fsum(
+                ((y - intercept - (x / 40 - 1) - 3 * (x / 40 - 1) ** 2) / sigma) ** 2
+                for x, y, sigma in rows
+            )
+        )
+    project = edi.Project.load(project_path)
+    for parameter in project.free_parameters:
+        parameter.free = False
+    report = project.fit_sequence(givens={'subset': ['experiments[bank].background[1].coef']})
+    points = sum(counts)
+    weighted_mean = (0.25 * counts[0] + 0.75 * counts[1]) / points
+    expected = (0.25 * raw[0] + 0.75 * raw[1]) / weighted_mean / (points - 1)
+    assert (report['status'], report['n_points'], report['n_free']) == ('completed', points, 1), (
+        'The report witness must add one free direction to the initially fixed calculation'
+    )
+    return report, expected, project
+
+
+def test_sequence_json_uses_final_degrees_of_freedom_for_start(joint_start):
+    report, expected, _project = joint_start
+    assert report.get('reduced_chi_square_start') == pytest.approx(expected, rel=1e-10), (
+        'JSON reports the independently weighted starting residual over final N minus P'
+    )
+    assert report['reduced_chi_square_start'] > report['reduced_chi_square'], (
+        'Start and end describe different calculations on the same degrees of freedom'
+    )
+
+
+def test_sequence_text_shows_the_reduced_start_objective(joint_start):
+    report, expected, _project = joint_start
+    headlines = [
+        line
+        for line in report['table'].splitlines()
+        if re.search(
+            r'^ *(?:(?:start(?:ing)?|initial|before) +)?reduced +(?:chi[- ]square|χ²)',
+            line,
+            re.IGNORECASE,
+        )
+    ]
+    starting_values = []
+    for line in headlines:
+        first, *end = re.split(r'→|->', line, maxsplit=1)
+        if not end and not re.search(r'\b(start(?:ing)?|initial|before)\b', line, re.IGNORECASE):
+            continue
+        if numbers := re.findall(NUMBER, first):
+            starting_values.append(float(numbers[0]))
+    assert starting_values == pytest.approx([expected], rel=6e-4), (
+        'The overall text report shows the same starting reduced objective at display precision'
+    )
+
+
+def test_start_objective_stays_out_of_the_saved_project(joint_start, tmp_path):
+    _report, _expected, project = joint_start
+    destination = tmp_path / 'saved-project'
+    project.save_as(destination)
+    files = list(destination.rglob('*.edi'))
+    assert files and all(
+        'reduced_chi_square_start' not in file.read_text(encoding='utf-8') for file in files
+    ), 'Saving after a standard fit keeps the starting objective in the in-memory report only'

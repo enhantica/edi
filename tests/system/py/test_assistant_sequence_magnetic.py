@@ -228,3 +228,57 @@ def test_cosio_j0_sequence_matches_the_independent_fullprof_moments(tmp_path, co
         assert values[name] == pytest.approx(
             limit['value'], rel=limit['tol_rel'] or 0, abs=limit['tol_abs'] or 0
         ), f'{name} must agree with the FullProf j0 fit within the catalogue tolerance'
+
+
+def test_cosio_default_sequence_matches_archived_fullprof_moments(cosio_dipole_report):
+    archive = FULLPROF / COSIO / 'cosio.out'
+    final = archive.read_text(encoding='utf-8').rsplit(
+        'Magnetic Moment Components and Standard Deviations', 1
+    )[-1]
+    co1, co2 = (
+        next(line for line in final.splitlines() if line.startswith(f' {site} ')).split()
+        for site in ('Co1_1', 'Co2_1')
+    )
+    values = magnetic_values(cosio_dipole_report)
+    domain = math.copysign(1, values['Co1.crystalaxis_y'])
+    for actual, value, sigma in (
+        (domain * values['Co1.crystalaxis_x'], co1[1], co1[2]),
+        (domain * values['Co1.crystalaxis_y'], co1[3], co1[4]),
+        (abs(values['Co2.crystalaxis_y']), co2[3], co2[4]),
+    ):
+        assert actual == pytest.approx(float(value), abs=2 * float(sigma)), (
+            'The default dipole fit matches the final FullProf moments within two s.u.'
+        )
+
+
+CEB6 = 'pd-neut-cwl_ceb6-d20'
+
+
+def test_single_magnetic_group_keeps_normal_scale_fit(tmp_path):
+    project = load_case(tmp_path, COSIO)
+    scale = 'experiment.linked_structures[cosio].scale'
+    report = project.fit_sequence(givens={'subset': [scale]})
+    (stage,) = [row for row in report['stages'] if row['name'] == 'scale']
+    assert stage['status'] == 'accepted' and stage['accepted'] == [scale], (
+        'A single phase supplying nuclear and magnetic intensity fits its scale normally'
+    )
+
+
+def test_difference_pattern_holds_scale_and_explains_why(tmp_path):
+    project = load_case(tmp_path, CEB6)
+    parameter = project.experiments[0].linked_structures['ceb6_55_360'].scale
+    original = parameter.value
+    parameter.free = True
+    scale = 'experiment.linked_structures[ceb6_55_360].scale'
+    report = project.fit_sequence(givens={'subset': [scale]})
+    trials = report['stages'] + report['terminal_trials']
+    if report['one_fit'] is not None:
+        trials.append(report['one_fit'])
+    assert parameter.value == original and all(scale not in row['tried'] for row in trials), (
+        'With no nuclear contributor, CeB6 difference-pattern scale stays at the supplied value'
+    )
+    (held,) = [row for row in report['held'] if row['path'] == scale]
+    reason = f'{held["rule"]} {report["table"]}'.lower().replace('_', ' ')
+    assert 'difference' in reason or 'nuclear' in reason, (
+        'The named hold identifies the difference data or its missing nuclear contributor'
+    )

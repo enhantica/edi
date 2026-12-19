@@ -1,0 +1,145 @@
+"""Small powder fitting fixtures with observations from the pinned crysta SDK."""
+
+import subprocess
+import tempfile
+from bisect import bisect_left
+from functools import cache
+from pathlib import Path
+
+import gemmi
+
+from conftest import crysta_reference_prefix
+from tests.fixtures.assistant_sequence.oracles import CASES
+
+FCJ = 'pd-neut-cwl_lab6-echidna_fcj-asymmetry'
+CEB6 = 'pd-neut-cwl_ceb6-d20'
+COMMON_APERTURE = 0.062
+DISTINCT_SOURCE = 0.052
+DISTINCT_DETECTOR = 0.073
+CELL_SCALE_DIVISOR = (4 * 4 * 2) ** 2
+
+_VARIANTS = {
+    'fcj-common': (FCJ, 'echidna', COMMON_APERTURE, COMMON_APERTURE, 0.0),
+    'fcj-distinct': (FCJ, 'echidna', DISTINCT_SOURCE, DISTINCT_DETECTOR, DISTINCT_DETECTOR),
+    'ceb6-full': (CEB6, 'd20', None, None, None),
+}
+
+
+def write_files(folder, files):
+    for name, content in files.items():
+        path = folder / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(content)
+
+
+def marked_apertures(header, source, detector):
+    return header.replace(
+        '_instrument_profile.asym_fcj_sl 0.08', f'_instrument_profile.asym_fcj_sl {source}'
+    ).replace(
+        '_instrument_profile.asym_fcj_dl 0.08', f'_instrument_profile.asym_fcj_dl {detector}'
+    )
+
+
+def scale_headers(header):
+    full = header.replace('ceb6 1 false .', 'ceb6 6 true .')
+    truth = full.replace('ceb6_55_360 0.0317392578125', f'ceb6_55_360 {6 / CELL_SCALE_DIVISOR}')
+    start = full.replace('ceb6 6 true .', 'ceb6 3() true .').replace(
+        'ceb6_55_360 0.0317392578125', 'ceb6_55_360 0.013()'
+    )
+    return truth, start
+
+
+def aperture_headers(header, source, detector, detector_start):
+    header = header.replace('lab6 42.98374()', 'lab6 42.98374')
+    return (
+        marked_apertures(header, source, detector),
+        marked_apertures(header, '0.04()', f'{detector_start}()'),
+    )
+
+
+def calculate(files, experiment):
+    with tempfile.TemporaryDirectory() as temporary:
+        root = Path(temporary)
+        write_files(root, files)
+        solver = crysta_reference_prefix() / 'bin/crysta'
+        subprocess.run(
+            [str(solver), str(root), 'calc'], check=True, capture_output=True, timeout=15
+        )
+        calculated = gemmi.cif.read_file(str(root / experiment)).sole_block()
+        intensities = calculated.get_mmcif_category('_data_calc.')
+    return {
+        float(x): value
+        for x, value in zip(intensities['x'], intensities['intensity_calc'], strict=True)
+        if isinstance(value, str)
+    }
+
+
+def excluded_regions(content):
+    columns = (
+        gemmi.cif
+        .read_string(content.decode())
+        .sole_block()
+        .get_mmcif_category('_excluded_region.')
+    )
+    return tuple(
+        (float(lo), float(hi))
+        for lo, hi in zip(columns.get('start', ()), columns.get('end', ()), strict=True)
+    )
+
+
+def measured_rows(rows, calculated, masks):
+    points = sorted(calculated)
+    measurements = []
+    for x, identity, observed, su in rows:
+        center = float(x)
+        if any(lo <= center <= hi for lo, hi in masks):
+            measurements.append([x, identity, observed, su])
+            continue
+        index = bisect_left(points, center - 0.0001)
+        if index == len(points) or points[index] > center + 0.0001:
+            message = f'The standalone solver did not calculate the unmasked coordinate {x}'
+            raise ValueError(message)
+        measurements.append([x, identity, calculated[points[index]], su])
+    return measurements
+
+
+def source_files(case):
+    project = CASES / case / 'project'
+    return {
+        path.relative_to(project).as_posix(): path.read_bytes() for path in project.rglob('*.edi')
+    }
+
+
+@cache
+def project_files(name):
+    if name not in _VARIANTS:
+        return {}
+    case, bank, *apertures = _VARIANTS[name]
+    files = source_files(case)
+    experiment = f'experiments/{bank}.edi'
+    header, data = files[experiment].decode().split('_data.intensity_meas_su\n', 1)
+    data, tag, metadata = data.partition('\n_experiment_type.sample_form')
+    angles = (
+        line.split()
+        for line in data.splitlines()
+        if line.strip() and 16 <= float(line.split()[0]) <= 55
+    )
+    rows = [
+        [x, str(index), observed, su] for index, (x, _, observed, su) in enumerate(angles, start=1)
+    ]
+    truth, start = scale_headers(header) if case == CEB6 else aperture_headers(header, *apertures)
+
+    def encode(initial, observations):
+        text = '\n'.join(' '.join(row) for row in observations)
+        return f'{initial}_data.intensity_meas_su\n{text}{tag}{metadata}\n'.encode()
+
+    masks = excluded_regions(files[experiment])
+    files[experiment] = encode(truth, rows)
+    files[experiment] = encode(start, measured_rows(rows, calculate(files, experiment), masks))
+    return files
+
+
+def stage_rule_project(tmp_path, name):
+    folder = tmp_path / name
+    write_files(folder, project_files(name))
+    return folder

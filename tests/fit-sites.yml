@@ -512,6 +512,10 @@ sites:
     case: constraint-covariance
     why: The published polynomial observations supply two banks with unequal point counts.
     assertion_feed: Analytic tied-background residuals and point-normalized weights by ratio.
+  - file: tests/system/py/test_fit_sequence_owner_rules.py
+    generated_projects: assistant_sequence/sequence_rule_projects.py
+    why: The standalone SDK creates the low-angle LaB6 aperture and full CeB6 powder witnesses.
+    assertion_feed: The known aperture inputs and the archived CeB6 magnetic-cell multiplier.
   - file: tests/system/py/test_assistant_sequence_recordings.py
     catalogue: true
     executing_projects:

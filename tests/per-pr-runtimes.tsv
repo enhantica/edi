@@ -10,21 +10,20 @@
 #
 # measurement_platform = linux
 # measurement_source = local
-# measured_utc = 2026-12-18T22:52:10Z
+# measured_utc = 2026-12-19T10:15:48Z
 #
 # Recorded from: measured test run (125 node(s) measured once, 222631 banked, 0 stale row(s) dropped)
-# Collected tests: 316372; with a reported duration: 117279
-# Module-scoped fixture costs recorded: 264
 # Recorded from: focused serial pytest --durations=0 of the undo test (1 node, 2026-12-18)
 # Recorded from: focused serial pytest --durations=0 of the replaced-rows undo test (2 nodes, 2026-12-18)
 # Recorded from: focused serial pytest --durations=0 of the kept-result and prior-fit undo tests (2 nodes, 2026-12-18)
 # Recorded from: focused serial pytest --durations=0 of the physical-retry checker tests (4 nodes, 2026-12-18)
 # Recorded from: focused serial pytest --durations=0 of the independent-reference hold checker tests (2 nodes, 2026-12-18)
 # Recorded from: focused serial pytest --durations=0 of the calculation-only pair agreement tests (2 nodes, 2026-12-19)
-#
 # Recorded from: isolated FullProf population checks with edi a1eb6ba90
-#
 # Recorded from: isolated FullProf catalogue provenance checks over edi ecbf3b236
+# Recorded from: focused serial pytest for 9 standard fit cases
+# Banked test identities: 316481; with a reported duration: 117293
+# Module-scoped fixture costs recorded: 266
 #
 # Breaches are decided PER TIER against the table
 # below, which the loader validates against the code constants - a manifest must state
@@ -39,12 +38,12 @@
 # so the header cannot disagree with the rows beneath it. Holes now SURVIVE a
 # regeneration: they used to be rewritten as 0.000, which is a
 # measurement nobody took and which passes every tier threshold.
-# inventory_python = 316394
+# inventory_python = 316403
 # inventory_cpp = 78
-# inventory_measured = 222776
-# inventory_unmeasured = 93696
+# inventory_measured = 222778
+# inventory_unmeasured = 93703
 # Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
-# inventory_pr_python = 120313
+# inventory_pr_python = 120322
 
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:dark]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:light]
@@ -212093,13 +212092,19 @@ UNMEASURED:not-completed-in-this-run	tests/system/py/test_assistant_saved_state_
 0.140	tests/system/py/test_assistant_sequence_family_trials.py::test_no_native_trial_for_unanchored_or_symmetry_fixed_terms[unanchored-ka-doublet]
 0.140	tests/system/py/test_assistant_sequence_family_trials.py::test_no_native_trial_for_unanchored_or_symmetry_fixed_terms[unanchored-sepd]
 0.430	tests/system/py/test_assistant_sequence_joint_report.py::test_pooled_report_normalizes_joint_weights_over_fitted_points
+UNMEASURED:failed-in-this-run	tests/system/py/test_assistant_sequence_joint_report.py::test_sequence_json_uses_final_degrees_of_freedom_for_start
+UNMEASURED:failed-in-this-run	tests/system/py/test_assistant_sequence_joint_report.py::test_sequence_text_shows_the_reduced_start_objective
+0.220	tests/system/py/test_assistant_sequence_joint_report.py::test_start_objective_stays_out_of_the_saved_project
 0.710	tests/system/py/test_assistant_sequence_joint_report.py::test_unobservable_profile_terms_hand_back_when_covariance_is_missing
+UNMEASURED:failed-in-this-run	tests/system/py/test_assistant_sequence_magnetic.py::test_cosio_default_sequence_matches_archived_fullprof_moments
 1.510	tests/system/py/test_assistant_sequence_magnetic.py::test_cosio_dipole_leaves_active_fixed_coefficient_and_other_moments_held
 0.000	tests/system/py/test_assistant_sequence_magnetic.py::test_cosio_dipole_sequence_fits_the_freed_moments_and_coefficient
 0.009	tests/system/py/test_assistant_sequence_magnetic.py::test_cosio_dipole_sequence_matches_the_free_background_and_fullprof_objective_bound
 4.250	tests/system/py/test_assistant_sequence_magnetic.py::test_cosio_j0_sequence_matches_the_independent_fullprof_moments
+UNMEASURED:failed-in-this-run	tests/system/py/test_assistant_sequence_magnetic.py::test_difference_pattern_holds_scale_and_explains_why
 0.280	tests/system/py/test_assistant_sequence_magnetic.py::test_sequence_plans_a_final_magnetic_stage_only_for_magnetic_cases[magnetic]
 0.190	tests/system/py/test_assistant_sequence_magnetic.py::test_sequence_plans_a_final_magnetic_stage_only_for_magnetic_cases[nonmagnetic]
+0.840	tests/system/py/test_assistant_sequence_magnetic.py::test_single_magnetic_group_keeps_normal_scale_fit
 0.000	tests/system/py/test_assistant_sequence_pbso4_lab.py::test_pbso4_lab_matches_reference_objective
 0.000	tests/system/py/test_assistant_sequence_pbso4_lab.py::test_pbso4_lab_matches_reference_parameters
 0.000	tests/system/py/test_assistant_sequence_recordings.py::test_adr_records_provider_as_not_yet_captured[Claude]
@@ -301461,6 +301466,9 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_file_fetch_owner_boundaries.p
 0.420	tests/system/py/test_fit_quality_observation_coverage.py::test_unique_rounded_or_excluded_observations_keep_their_closed_form_comparison[singleton-rounded-joint-first]
 0.360	tests/system/py/test_fit_quality_observation_coverage.py::test_unique_rounded_or_excluded_observations_keep_their_closed_form_comparison[singleton-rounded-joint-last]
 0.390	tests/system/py/test_fit_quality_observation_coverage.py::test_unique_rounded_or_excluded_observations_keep_their_closed_form_comparison[singleton-rounded-single]
+UNMEASURED:failed-in-this-run	tests/system/py/test_fit_sequence_owner_rules.py::test_full_pattern_ties_the_separate_magnetic_cell_to_the_nuclear_scale
+UNMEASURED:failed-in-this-run	tests/system/py/test_fit_sequence_owner_rules.py::test_sequence_fits_fcj_as_one_independent_aperture
+UNMEASURED:failed-in-this-run	tests/system/py/test_fit_sequence_owner_rules.py::test_sequence_leaves_a_distinct_detector_aperture_alone
 2.740	tests/system/py/test_fittability_app.py::test_analysis_inputs_and_free_controls[test_context_change_keeps_a_clearable_free_flag]
 1.780	tests/system/py/test_fittability_app.py::test_analysis_inputs_and_free_controls[test_exact_inventory_and_partition]
 0.850	tests/system/py/test_fittability_app.py::test_analysis_inputs_and_free_controls[test_readonly_descriptors:cutoff]
@@ -316625,7 +316633,8 @@ UNMEASURED:not-completed-in-this-run	tests/unit/py/test_web_science_identity.py:
 # module-cost: 0.705	tests/system/py/test_app_version_rebuild.py
 # module-cost: 1.669	tests/system/py/test_approved_palettes.py
 # module-cost: 14.357	tests/system/py/test_assistant_sequence_asymmetry_off.py
-# module-cost: 2.311	tests/system/py/test_assistant_sequence_magnetic.py
+# module-cost: 0.630	tests/system/py/test_assistant_sequence_joint_report.py
+# module-cost: 3.162	tests/system/py/test_assistant_sequence_magnetic.py
 # module-cost: 13.812	tests/system/py/test_assistant_sequence_pbso4_lab.py
 # module-cost: 41.310	tests/system/py/test_assistant_sequence_recordings.py
 # module-cost: 2.407	tests/system/py/test_assistant_sequence_sepd.py
