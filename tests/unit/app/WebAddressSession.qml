@@ -5,6 +5,7 @@ import QtTest
 import edi.app
 import EdiAcceptance 1.0
 import ReportAcceptance 1.0
+import OnboardingAcceptance 1.0
 import "RenderedTable.js" as Render
 
 OnlineLoadSession {
@@ -97,8 +98,7 @@ OnlineLoadSession {
 
     function verifyDatasetChoices(question) {
         const choices = Render.descendants(question.contentItem)
-            .filter(item => item.visible && item.indicator && typeof item.checked === "boolean" &&
-                item.indicator.border !== undefined);
+            .filter(item => item.visible && OnboardingProbe.inheritsType(item, "QQuickRadioButton"));
         compare(choices.map(item => item.text),
                 ["One experiment per file", "One experiment, the files as a scan",
                  "One experiment per file name pattern, each a scan"],

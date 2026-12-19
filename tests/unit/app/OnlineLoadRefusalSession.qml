@@ -31,6 +31,7 @@ WebAddressSession {
         const choice = openChoice("datasets.choice", "Load 2 datasets as");
         MeasuredLoad.run(this, app, project, () => chooseOrganization(choice, "separate"),
                          {uncheck: ["excludedRegions", "background", "scale"]});
+        compare(project.analysis.fittingMode, "single", "Loading separate web datasets leaves Analysis in Single");
         checkLoadedFolder(project, before, ["01-good.dat", "02-gsas.gss"], false);
     }
 
@@ -210,6 +211,7 @@ WebAddressSession {
             if (succeeds) {
                 MeasuredLoad.run(this, app, project, () => chooseOrganization(question, data.organization),
                                  {uncheck: ["excludedRegions", "background", "scale"]});
+                compare(project.analysis.fittingMode, "single", "Loading the folder leaves Analysis in Single");
                 checkLoadedFolder(project, before[0], files, scan);
             } else {
                 if (question)
@@ -231,7 +233,6 @@ WebAddressSession {
 
     function checkLoadedFolder(project, originalCount, files, scan) {
         compare(project.scan, scan, "The selected organization creates the requested scan or separate experiments");
-        compare(project.analysis.fittingMode, "single", "Loading the folder leaves Analysis in Single");
         const start = scan ? 0 : originalCount;
         compare(project.experiments.count, start + files.length,
                 "The folder contributes exactly one row for each powder measurement");

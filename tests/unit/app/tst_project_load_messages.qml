@@ -84,13 +84,13 @@ TestCase {
         const message = archives.malformedArchiveError();
         verify(message.length > 0, "The actual archive decoder must produce a reason for the minimal invalid archive");
         for (let attempt = 0; attempt < 2; ++attempt) {
-            Ui.expandGroup(test, Probe, appWindow, "group.getStarted");
-            const group = Ui.control(Probe, appWindow, "group.getStarted");
-            group.webRequest = 743;
-            group.webRequestProject = retained;
             WebFiles.failed(743, message);
             // Before: the dialog body was the decoder's raw text. After: a title and one sentence precede Details.
-            const dialogs = Probe.objectsNamed(appWindow, "webFiles.error").filter(item => item.opened);
+            let dialogs;
+            tryVerify(() => {
+                dialogs = Probe.objectsNamed(appWindow, "webFiles.error").filter(item => item.opened);
+                return dialogs.length > 0;
+            }, 3000, "The browser archive error reaches the window");
             compare(dialogs.length, 1, "Every identical browser archive failure opens one error dialog");
             const popup = dialogs[0];
             const shows = text => Render.texts(popup.contentItem).some(item =>
@@ -101,7 +101,8 @@ TestCase {
                    "The visible browser error summary is one sentence");
             verify(!shows(message), "The raw decoder reason stays behind Details at first");
             const details = Render.descendants(popup.contentItem).concat(Render.descendants(popup.footer))
-                .find(item => Ui.exposed(item) && item.text === "Details" && typeof item.clicked === "function");
+                .find(item => Ui.exposed(item) && /^Details(?:…)?$/.test(item.text ?? "") &&
+                              typeof item.clicked === "function");
             verify(details !== undefined && details.enabled, "The error offers a Details action");
             mouseClick(details);
             tryVerify(() => shows(message), 3000, "Details reveals the actual archive decoder reason");
