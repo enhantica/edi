@@ -230,36 +230,44 @@ def test_webassembly_report_runs_on_full_even_with_a_skipped_build():
 
 
 @pytest.mark.parametrize(
-    ('mode', 'stage', 'result', 'expected'),
+    ('platform', 'mode', 'static_parts', 'stage', 'result', 'expected'),
     [
-        ('core', 'static', 'skipped', 0),
-        ('core', 'static', None, 0),
-        ('full', 'static', 'success', 0),
-        ('full', 'static', 'skipped', 1),
-        ('core', 'static', 'failure', 1),
-        ('core', 'static', 'cancelled', 1),
-        ('core', 'test', 'skipped', 1),
-        ('core', 'test', None, 1),
-        ('full', 'build', 'skipped', 1),
+        ('Linux', 'core', 0, 'static', 'skipped', 0),
+        ('Linux', 'core', 0, 'static', None, 0),
+        ('Linux', 'full', 1, 'static', 'success', 0),
+        ('Linux', 'full', 1, 'static', 'skipped', 1),
+        ('Linux', 'full', 1, 'static', None, 1),
+        ('Windows', 'full', 0, 'static', 'skipped', 0),
+        ('macOS', 'full', 0, 'static', None, 0),
+        ('Windows', 'full', 0, 'static', 'failure', 1),
+        ('macOS', 'full', 0, 'static', 'cancelled', 1),
+        ('Windows', 'core', 0, 'test', 'skipped', 1),
+        ('Windows', 'core', 0, 'test', None, 1),
+        ('Windows', 'full', 0, 'build', 'skipped', 1),
     ],
 )
-def test_platform_report_verdict_tracks_the_plan(monkeypatch, mode, stage, result, expected):
+def test_platform_report_verdict_tracks_the_plan(
+    monkeypatch, platform, mode, static_parts, stage, result, expected
+):
     names = {
-        'build': 'build · Windows',
-        'test': 'test · Windows · 1/2',
-        'static': 'static · Windows · 1/1',
+        'build': f'build · {platform}',
+        'test': f'test · {platform} · 1/2',
+        'static': f'static · {platform} · 1/1',
     }
     jobs = [{'name': name, 'conclusion': 'success'} for key, name in names.items() if key != stage]
     if stage != 'test' or result is not None:
-        jobs.append({'name': 'test · Windows · 2/2', 'conclusion': 'success'})
+        jobs.append({'name': f'test · {platform} · 2/2', 'conclusion': 'success'})
     if result is not None:
         jobs.append({'name': names[stage], 'conclusion': result})
     monkeypatch.setattr(run_report, 'jobs', lambda *_: jobs)
     monkeypatch.setattr(
         sys,
         'argv',
-        ['run_report.py', '--run', '1', '--summary', '', '--platform', 'Windows', '--mode', mode],
+        ['run_report.py', '--run', '1', '--summary', '', '--platform', platform, '--mode', mode],
     )
     monkeypatch.setenv('GITHUB_REPOSITORY', 'enhantica/edi')
     monkeypatch.setenv('GITHUB_TOKEN', 'fixture-token')
-    assert run_report.main() == expected
+    monkeypatch.setenv('STATIC_PARTS', str(static_parts))
+    assert run_report.main() == expected, (
+        'A platform report requires planned stages and reports any failed or cancelled stage'
+    )
