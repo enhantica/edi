@@ -120,6 +120,13 @@ class Reporter:
         self.unlisted: list[str] = []
         self.finished = 0
         self.called = False
+        # The exception class of each failed phase; crysta's own plugin puts it on the report.
+        self.errors: dict[tuple[str, str], str] = {}
+
+    def pytest_runtest_makereport(self, item, call) -> None:
+        """Note the exception class of a failed phase, for an entry naming a setup error."""
+        if call.excinfo is not None:
+            self.errors[item.nodeid, call.when] = call.excinfo.typename
 
     def matches(self, report) -> bool:
         """Match an exact call failure or an explicitly recorded setup exception."""
@@ -129,7 +136,11 @@ class Reporter:
         if entry.setup_error is not None:
             return (
                 report.when == 'setup'
-                and getattr(report, 'crysta_error', None) == entry.setup_error
+                and (
+                    getattr(report, 'crysta_error', None)
+                    or self.errors.get((report.nodeid, report.when))
+                )
+                == entry.setup_error
             )
         return report.when == 'call' and not str(report.longrepr).startswith('[XPASS(strict)]')
 

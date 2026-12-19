@@ -72,6 +72,13 @@ def qt_loads(platform: str, n: int, start: list[float]) -> list[float]:
     return qt_tier.loads(platform, n, start) if qt_tier.measured(platform) else [0.0] * n
 
 
+def unit_seconds(unit: dict, cadence: str) -> dict:
+    """A unit's seconds per platform; a unit that runs longer at night says so in night_seconds."""
+    if cadence == 'night':
+        return unit['seconds'] | unit.get('night_seconds', {})
+    return unit['seconds']
+
+
 def runs(unit: dict, cadence: str) -> bool:
     """Whether a unit declared for unit['when'] runs at this cadence."""
     when = unit.get('when', 'pr')
@@ -98,7 +105,7 @@ def plan(data: dict, platform: str, cadence: str, *, qt: bool = True) -> list[di
         for _ in range(n)
     ]
     units = [
-        (float(unit['seconds'][platform]), name, unit)
+        (float(unit_seconds(unit, cadence)[platform]), name, unit)
         for name, unit in data['units'].items()
         if platform in unit['seconds'] and runs(unit, cadence)
     ]

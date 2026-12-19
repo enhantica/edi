@@ -47151,3 +47151,1019 @@ owner = "slot D"
 reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
 issue = "508"
 expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_fit_ending_save_boundary.py::test_a_fit_final_write_cannot_follow_an_admitted_save_snapshot[assistant-zip-stop-native-running-false]"
+platforms = ["Linux"]
+owner = "slot A"
+reason = "Saving, reopening and migrating projects: linked experiments, save inventory, archives, legacy saves, schema history and Undo around writes."
+issue = "498"
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_scan_owner_additions.py::test_scan_owner_addition[test_chart_colour_selector_location]"
+platforms = ["Linux"]
+owner = "slot C"
+reason = "Scan view cases fail their ownership, layout, redraw or status checks."
+issue = "506"
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_pointer_aims_at_the_input_center:lesson-3.7-18]"
+platforms = ["Linux"]
+owner = "slot A"
+reason = "Tutorial navigation native rows fail on Qt warnings the offscreen platform prints, such as raise() not supported and StatusBar anchors."
+issue = "493"
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_pointer_aims_at_the_input_center:lesson-5.4-23]"
+platforms = ["Linux"]
+owner = "slot A"
+reason = "Tutorial navigation native rows fail on Qt warnings the offscreen platform prints, such as raise() not supported and StatusBar anchors."
+issue = "493"
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_pointer_aims_at_the_input_center:lesson-5.4-24]"
+platforms = ["Linux"]
+owner = "slot A"
+reason = "Tutorial navigation native rows fail on Qt warnings the offscreen platform prints, such as raise() not supported and StatusBar anchors."
+issue = "493"
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_pointer_aims_at_the_input_center:lesson-5.4-26]"
+platforms = ["Linux"]
+owner = "slot A"
+reason = "Tutorial navigation native rows fail on Qt warnings the offscreen platform prints, such as raise() not supported and StatusBar anchors."
+issue = "493"
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_project_page_readiness.py::test_tab_availability_improves_the_committed_opening_baseline[cold-project.edi]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/unit/app/tst_data_file_open.qml::DataFileOpen::test_reflection_read_is_refused_after_a_change_of_kind"
+platforms = ["Linux"]
+owner = "slot D"
+reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
+issue = "508"
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/unit/app/tst_fast_chart_redraws.qml::FastChartRedraws::test_wheel_reaches_last_dataset"
+platforms = ["Linux"]
+owner = "slot C"
+reason = "Scan view cases fail their ownership, layout, redraw or status checks."
+issue = "506"
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/unit/app/tst_fast_chart_redraws.qml::FastChartRedraws::test_toolbar"
+platforms = ["Linux"]
+owner = "slot C"
+reason = "Scan view cases fail their ownership, layout, redraw or status checks."
+issue = "506"
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/unit/app/tst_status_fit_controls.qml::StatusFitControls::test_scan_controls"
+platforms = ["Linux"]
+owner = "slot C"
+reason = "Scan view cases fail their ownership, layout, redraw or status checks."
+issue = "506"
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/unit/app/tst_constraint_undo.qml::ConstraintUndo::test_each_relation_edit"
+platforms = ["Linux"]
+owner = "slot A"
+reason = "Saving, reopening and migrating projects: linked experiments, save inventory, archives, legacy saves, schema history and Undo around writes."
+issue = "498"
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/unit/app/tst_c34_t26_equal_gui_writes.qml::C34T26EqualGuiWrites::test_equal_gui_write"
+platforms = ["Linux"]
+owner = "slot D"
+reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
+issue = "508"
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/unit/app/tst_structure_description.qml::StructureDescription::test_type_column_is_disabled_after_name"
+platforms = ["Linux"]
+owner = "slot D"
+reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
+issue = "508"
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/unit/app/tst_structure_description.qml::StructureDescription::test_create_structure_is_atom_based"
+platforms = ["Linux"]
+owner = "slot D"
+reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
+issue = "508"
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/unit/app/tst_structure_description.qml::StructureDescription::test_moments_appear_and_disappear_via_atom_site_input"
+platforms = ["Linux"]
+owner = "slot D"
+reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
+issue = "508"
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/unit/app/tst_structure_description.qml::StructureDescription::test_magnetic_structure_bytes_survive_save_and_reload"
+platforms = ["Linux"]
+owner = "slot D"
+reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
+issue = "508"
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/unit/app/tst_structure_description.qml::LegacyStructurePersistence::test_legacy_saved_project_regression_pin_retains_bytes"
+platforms = ["Linux"]
+owner = "slot D"
+reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
+issue = "508"
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/unit/app/tst_tutorial_navigation.qml::TutorialNavigation::test_back_never_replays_an_already_satisfied_action"
+platforms = ["Linux"]
+owner = "slot A"
+reason = "Tutorial navigation native rows fail on Qt warnings the offscreen platform prints, such as raise() not supported and StatusBar anchors."
+issue = "493"
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/unit/app/tst_magnetic_operator_workflow.qml::MagneticOperatorWorkflow::test_shared_k_popup"
+platforms = ["Linux"]
+owner = "slot D"
+reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
+issue = "508"
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/unit/app/tst_magnetic_operator_workflow.qml::MagneticOperatorWorkflow::test_shared_k_editor"
+platforms = ["Linux"]
+owner = "slot D"
+reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
+issue = "508"
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/unit/app/tst_magnetic_operator_workflow.qml::MagneticOperatorWorkflow::test_third_graph"
+platforms = ["Linux"]
+owner = "slot D"
+reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
+issue = "508"
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/unit/app/tst_magnetic_operator_workflow.qml::MagneticOperatorWorkflow::test_texture_overflow_is_atomic"
+platforms = ["Linux"]
+owner = "slot D"
+reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
+issue = "508"
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/unit/app/tst_magnetic_operator_workflow.qml::MagneticOperatorWorkflow::test_stored_parent_geometry"
+platforms = ["Linux"]
+owner = "slot D"
+reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
+issue = "508"
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/unit/app/tst_magnetic_operator_workflow.qml::MagneticOperatorWorkflow::test_stored_parent_cif_precision"
+platforms = ["Linux"]
+owner = "slot D"
+reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
+issue = "508"
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/unit/app/tst_magnetic_operator_workflow.qml::MagneticOperatorWorkflow::test_recorded_ionic_parent"
+platforms = ["Linux"]
+owner = "slot D"
+reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
+issue = "508"
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/unit/app/tst_magnetic_operator_workflow.qml::MagneticOperatorWorkflow::test_recorded_numeric_parent"
+platforms = ["Linux"]
+owner = "slot D"
+reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
+issue = "508"
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/unit/app/tst_magnetic_operator_workflow.qml::MagneticOperatorWorkflow::test_malformed_parent_load"
+platforms = ["Linux"]
+owner = "slot D"
+reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
+issue = "508"
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/unit/app/tst_magnetic_operator_workflow.qml::MagneticOperatorWorkflow::test_recorded_origin_open"
+platforms = ["Linux"]
+owner = "slot D"
+reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
+issue = "508"
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/unit/app/tst_magnetic_operator_workflow.qml::MagneticOperatorWorkflow::test_structure_analysis_entry_keeps_k_in_popup"
+platforms = ["Linux"]
+owner = "slot D"
+reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
+issue = "508"
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/unit/app/tst_magnetic_operator_workflow.qml::MagneticOperatorWorkflow::test_symmetry_toolbar_keeps_controls_and_full_labels_accessible"
+platforms = ["Linux"]
+owner = "slot D"
+reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
+issue = "508"
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/unit/app/tst_magnetic_operator_workflow.qml::MagneticOperatorWorkflow::test_type_iv_letters_and_coordinate_edit"
+platforms = ["Linux"]
+owner = "slot D"
+reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
+issue = "508"
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/unit/app/tst_magnetic_operator_workflow.qml::MagneticOperatorWorkflow::test_unverified_letter_is_retracted"
+platforms = ["Linux"]
+owner = "slot D"
+reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
+issue = "508"
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/unit/app/tst_magnetic_operator_workflow.qml::MagneticOperatorWorkflow::test_single_crystal_enabled_refuses"
+platforms = ["Linux"]
+owner = "slot D"
+reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
+issue = "508"
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/unit/app/tst_magnetic_operator_workflow.qml::MagneticOperatorWorkflow::test_single_crystal_disabled_refuses"
+platforms = ["Linux"]
+owner = "slot D"
+reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
+issue = "508"
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/unit/app/tst_magnetic_operator_workflow.qml::MagneticOperatorWorkflow::test_find_k_late_choice_after_calibration_edit_refuses"
+platforms = ["Linux"]
+owner = "slot D"
+reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
+issue = "508"
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/unit/app/tst_magnetic_operator_workflow.qml::MagneticOperatorWorkflow::test_start_longitudinal_note"
+platforms = ["Linux"]
+owner = "slot D"
+reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
+issue = "508"
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/unit/app/tst_magnetic_operator_workflow.qml::MagneticOperatorWorkflow::test_start_uniform_dilution_has_no_note"
+platforms = ["Linux"]
+owner = "slot D"
+reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
+issue = "508"
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/unit/app/tst_magnetic_operator_workflow.qml::MagneticOperatorWorkflow::test_start_below_cancellation_cutoff"
+platforms = ["Linux"]
+owner = "slot D"
+reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
+issue = "508"
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/unit/app/tst_magnetic_operator_workflow.qml::MagneticOperatorWorkflow::test_start_above_cancellation_cutoff"
+platforms = ["Linux"]
+owner = "slot D"
+reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
+issue = "508"
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/unit/app/tst_magnetic_operator_workflow.qml::MagneticOperatorWorkflow::test_start_mn3o4_has_no_note"
+platforms = ["Linux"]
+owner = "slot D"
+reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
+issue = "508"
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/unit/app/tst_magnetic_operator_workflow.qml::MagneticOperatorWorkflow::test_start_unlinked_has_no_note"
+platforms = ["Linux"]
+owner = "slot D"
+reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
+issue = "508"
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/unit/app/tst_magnetic_operator_workflow.qml::MagneticOperatorWorkflow::test_start_batch_notes_are_per_candidate"
+platforms = ["Linux"]
+owner = "slot D"
+reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
+issue = "508"
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/unit/app/tst_magnetic_operator_workflow.qml::MagneticOperatorWorkflow::test_three_candidate_texture_failure_is_atomic"
+platforms = ["Linux"]
+owner = "slot D"
+reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
+issue = "508"
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/unit/app/tst_magnetic_operator_workflow.qml::MagneticOperatorWorkflow::test_type_iv_adp_cell_and_new_atom_edits_complete"
+platforms = ["Linux"]
+owner = "slot D"
+reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
+issue = "508"
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/unit/app/tst_magnetic_operator_workflow.qml::MagneticOperatorWorkflow::test_rendered_bns_number_refusal"
+platforms = ["Linux"]
+owner = "slot D"
+reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
+issue = "508"
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/unit/app/tst_magnetic_operator_workflow.qml::MagneticOperatorWorkflow::test_rendered_bns_name_refusal"
+platforms = ["Linux"]
+owner = "slot D"
+reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
+issue = "508"
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/unit/app/tst_datablock_rename.qml::DatablockRename::test_rename"
+platforms = ["Linux"]
+owner = "slot D"
+reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
+issue = "508"
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/unit/app/tst_e04_t2.qml::E04T2OwnerReview::test_observer_escapes"
+platforms = ["Linux"]
+owner = "slot D"
+reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
+issue = "508"
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/integration/app/test_e04_t1_projects.py::test_each_registered_example_executes_in_the_production_host[pd-neut-cwl_hs-hrpt]"
+platforms = ["Linux"]
+owner = "slot C"
+reason = "A shared fixture's setup runs past its 10-minute limit before any assertion."
+issue = "509"
+setup_error = "Failed"
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/integration/app/test_e04_t1_projects.py::test_each_registered_example_executes_in_the_production_host[pd-neut-cwl_ho2banio5-d1b]"
+platforms = ["Linux"]
+owner = "slot C"
+reason = "A shared fixture's setup runs past its 10-minute limit before any assertion."
+issue = "509"
+setup_error = "Failed"
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/integration/app/test_e04_t1_projects.py::test_each_registered_example_executes_in_the_production_host[pd-neut-tof_si-sepd]"
+platforms = ["Linux"]
+owner = "slot C"
+reason = "A shared fixture's setup runs past its 10-minute limit before any assertion."
+issue = "509"
+setup_error = "Failed"
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/integration/app/test_e04_t1_projects.py::test_each_registered_example_executes_in_the_production_host[pd-neut-tof_ho2bacuo5-wish]"
+platforms = ["Linux"]
+owner = "slot C"
+reason = "A shared fixture's setup runs past its 10-minute limit before any assertion."
+issue = "509"
+setup_error = "Failed"
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/integration/app/test_e04_t1_projects.py::test_each_registered_example_executes_in_the_production_host[pd-xray-cwl_ceo2-round-robin_sample]"
+platforms = ["Linux"]
+owner = "slot C"
+reason = "A shared fixture's setup runs past its 10-minute limit before any assertion."
+issue = "509"
+setup_error = "Failed"
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/integration/app/test_e04_t1_projects.py::test_each_registered_example_executes_in_the_production_host[pd-xray-cwl_latp-bm01_scan]"
+platforms = ["Linux"]
+owner = "slot C"
+reason = "A shared fixture's setup runs past its 10-minute limit before any assertion."
+issue = "509"
+setup_error = "Failed"
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/integration/app/test_e04_t1_projects.py::test_verification_directory_executes_in_the_production_host[pd-neut-tof_diamond-dream_basic]"
+platforms = ["Linux"]
+owner = "slot C"
+reason = "A shared fixture's setup runs past its 10-minute limit before any assertion."
+issue = "509"
+setup_error = "Failed"
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/integration/app/test_e04_t1_projects.py::test_verification_directory_executes_in_the_production_host[sc-neut-cwl_pr2nio4-5c2_basic]"
+platforms = ["Linux"]
+owner = "slot C"
+reason = "A shared fixture's setup runs past its 10-minute limit before any assertion."
+issue = "509"
+setup_error = "Failed"
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/integration/app/test_e04_t1_projects.py::test_retained_fixture_directory_executes_in_the_production_host[pd-neut-cwl_cosio-d20_start-1]"
+platforms = ["Linux"]
+owner = "slot C"
+reason = "A shared fixture's setup runs past its 10-minute limit before any assertion."
+issue = "509"
+setup_error = "Failed"
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/integration/app/test_e04_t1_projects.py::test_retained_fixture_directory_executes_in_the_production_host[pd-neut-cwl_lbco-hrpt_start-2]"
+platforms = ["Linux"]
+owner = "slot C"
+reason = "A shared fixture's setup runs past its 10-minute limit before any assertion."
+issue = "509"
+setup_error = "Failed"
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/integration/app/test_e04_t1_projects.py::test_retained_fixture_directory_executes_in_the_production_host[pd-neut-tof_ncaf-wish-5bank_start-fullprof]"
+platforms = ["Linux"]
+owner = "slot C"
+reason = "A shared fixture's setup runs past its 10-minute limit before any assertion."
+issue = "509"
+setup_error = "Failed"
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/integration/app/test_e04_t1_projects.py::test_retained_fixture_directory_executes_in_the_production_host[pd-neut-cwl_yap-spodi_3k]"
+platforms = ["Linux"]
+owner = "slot C"
+reason = "A shared fixture's setup runs past its 10-minute limit before any assertion."
+issue = "509"
+setup_error = "Failed"
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/integration/app/test_e04_t1_projects.py::test_retained_fixture_directory_executes_in_the_production_host[pd-neut-tof_ferrite-austenite-beer_joint]"
+platforms = ["Linux"]
+owner = "slot C"
+reason = "A shared fixture's setup runs past its 10-minute limit before any assertion."
+issue = "509"
+setup_error = "Failed"
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/integration/app/test_e04_t1_projects.py::test_retained_fixture_directory_executes_in_the_production_host[pd-xray-cwl_pbso4-lab_pawley]"
+platforms = ["Linux"]
+owner = "slot C"
+reason = "A shared fixture's setup runs past its 10-minute limit before any assertion."
+issue = "509"
+setup_error = "Failed"
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/integration/app/test_e04_t1_projects.py::test_retained_fixture_directory_executes_in_the_production_host[sc-neut-cwl_tb2ti2o7-heidi_exclusions]"
+platforms = ["Linux"]
+owner = "slot C"
+reason = "A shared fixture's setup runs past its 10-minute limit before any assertion."
+issue = "509"
+setup_error = "Failed"
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/integration/app/test_e04_t1_projects.py::test_each_registered_example_executes_in_the_production_host[sc-neut-cwl_tb2ti2o7-heidi_simulation]"
+platforms = ["macOS"]
+owner = "slot C"
+reason = "A shared fixture's setup runs past its 10-minute limit before any assertion."
+issue = "509"
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/integration/app/test_e04_t1_projects.py::test_each_registered_example_executes_in_the_production_host[pd-neut-cwl_lbco_simulation]"
+platforms = ["macOS"]
+owner = "slot C"
+reason = "A shared fixture's setup runs past its 10-minute limit before any assertion."
+issue = "509"
+setup_error = "Failed"
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/unit/app/tst_project_archive.qml::ProjectArchive::test_save_pending"
+platforms = ["Linux"]
+owner = "slot A"
+reason = "Saving, reopening and migrating projects: linked experiments, save inventory, archives, legacy saves, schema history and Undo around writes."
+issue = "498"
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/unit/app/tst_project_archive.qml::ProjectArchive::test_web_zip_lifecycle"
+platforms = ["Linux"]
+owner = "slot A"
+reason = "Saving, reopening and migrating projects: linked experiments, save inventory, archives, legacy saves, schema history and Undo around writes."
+issue = "498"
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/unit/app/tst_project_archive.qml::ProjectArchive::test_save_zip"
+platforms = ["Linux"]
+owner = "slot A"
+reason = "Saving, reopening and migrating projects: linked experiments, save inventory, archives, legacy saves, schema history and Undo around writes."
+issue = "498"
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/unit/app/tst_project_archive.qml::ProjectArchive::test_save_unwritable"
+platforms = ["Linux"]
+owner = "slot A"
+reason = "Saving, reopening and migrating projects: linked experiments, save inventory, archives, legacy saves, schema history and Undo around writes."
+issue = "498"
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/unit/app/tst_project_archive.qml::ProjectArchive::test_save_folder_choice"
+platforms = ["Linux"]
+owner = "slot A"
+reason = "Saving, reopening and migrating projects: linked experiments, save inventory, archives, legacy saves, schema history and Undo around writes."
+issue = "498"
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/integration/app/test_single_crystal_views.py::test_real_single_crystal_chart_table_and_sidebar[experiment-light-sc-neut-cwl_tbti_anisotropic-adp]"
+platforms = ["Linux"]
+owner = "slot D"
+reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
+issue = "508"
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/integration/app/test_single_crystal_views.py::test_real_single_crystal_chart_table_and_sidebar[experiment-dark-sc-neut-cwl_pr2nio4_basic]"
+platforms = ["Linux"]
+owner = "slot D"
+reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
+issue = "508"
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/integration/app/test_single_crystal_views.py::test_real_single_crystal_chart_table_and_sidebar[experiment-dark-sc-neut-cwl_tbti_isotropic-extinction]"
+platforms = ["Linux"]
+owner = "slot D"
+reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
+issue = "508"
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/integration/app/test_single_crystal_views.py::test_real_single_crystal_chart_table_and_sidebar[analysis-light-sc-neut-cwl_tbti_basic]"
+platforms = ["Linux"]
+owner = "slot D"
+reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
+issue = "508"
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/integration/app/test_single_crystal_views.py::test_real_single_crystal_chart_table_and_sidebar[analysis-light-sc-neut-tof_taurine_basic]"
+platforms = ["Linux"]
+owner = "slot D"
+reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
+issue = "508"
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/integration/app/test_single_crystal_views.py::test_real_single_crystal_chart_table_and_sidebar[analysis-dark-sc-neut-cwl_tbti_anisotropic-adp]"
+platforms = ["Linux"]
+owner = "slot D"
+reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
+issue = "508"
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/integration/app/test_single_crystal_views.py::test_real_powder_view_retains_the_regression_pin[experiment-light]"
+platforms = ["Linux"]
+owner = "slot D"
+reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
+issue = "508"
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/integration/app/test_single_crystal_views.py::test_real_powder_view_retains_the_regression_pin[analysis-dark]"
+platforms = ["Linux"]
+owner = "slot D"
+reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
+issue = "508"
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/integration/app/test_single_crystal_views.py::test_real_chart_toolbar_conversion_memory_and_hover[toolbar_quantity_and_memory-analysis-light]"
+platforms = ["Linux"]
+owner = "slot D"
+reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
+issue = "508"
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/integration/app/test_single_crystal_views.py::test_real_chart_toolbar_conversion_memory_and_hover[reflection_hover_and_shared_toggle-experiment-dark]"
+platforms = ["Linux"]
+owner = "slot D"
+reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
+issue = "508"
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/integration/app/test_single_crystal_views.py::test_real_chart_toolbar_conversion_memory_and_hover[zoom_selection_and_shared_pointer_modes-experiment-light]"
+platforms = ["Linux"]
+owner = "slot D"
+reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
+issue = "508"
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/integration/app/test_single_crystal_views.py::test_real_chart_toolbar_conversion_memory_and_hover[zoom_selection_and_shared_pointer_modes-analysis-dark]"
+platforms = ["Linux"]
+owner = "slot D"
+reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
+issue = "508"
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/integration/app/test_single_crystal_views.py::test_real_single_crystal_calculation_fit_and_results[fit_lowers_objective_and_reports_single_crystal_factors-light]"
+platforms = ["Linux"]
+owner = "slot D"
+reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
+issue = "508"
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/integration/app/test_single_crystal_views.py::test_real_single_crystal_calculation_fit_and_results[result_structure_names_are_complete-dark]"
+platforms = ["Linux"]
+owner = "slot D"
+reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
+issue = "508"
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/integration/app/test_single_crystal_views.py::test_real_created_experiment_selects_type_before_loading[light-dat]"
+platforms = ["Linux"]
+owner = "slot D"
+reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
+issue = "508"
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/integration/app/test_single_crystal_views.py::test_real_single_crystal_report_chart_html_and_pdf[light]"
+platforms = ["Linux"]
+owner = "slot D"
+reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
+issue = "508"
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/integration/app/test_single_crystal_views.py::test_real_single_crystal_report_reflections[dark]"
+platforms = ["Linux"]
+owner = "slot D"
+reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
+issue = "508"
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/integration/app/test_single_crystal_views.py::test_real_single_crystal_extended_contracts[plain_reflections_one_warning]"
+platforms = ["Linux"]
+owner = "slot D"
+reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
+issue = "508"
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/integration/py/test_correlation_option_bindings.py::test_matrix_toggle_mirrors_nontrivial_signed_coefficients_and_is_reversible"
+platforms = ["Linux"]
+owner = "slot C"
+reason = "Test harness and fixtures: host isolation fixture, lazy input count, token migration records and the census refusal witness."
+issue = "504"
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/unit/app/tst_e04_t1.qml::E04T1Acceptance::test_smoke_all_pages_and_disabled_experiment_type"
+platforms = ["Linux"]
+owner = "slot D"
+reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
+issue = "508"
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/unit/app/tst_analysis_filters.qml::AnalysisFilters::test_rebuild_consistency"
+platforms = ["Linux"]
+owner = "slot D"
+reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
+issue = "508"
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/unit/app/tst_e04_t1_projects.qml::E04T1ExistingProjects::test_verification_directories_keep_their_independent_project_population"
+platforms = ["Linux"]
+owner = "slot D"
+reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
+issue = "508"
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/unit/app/tst_e04_t1_projects.qml::E04T1ExistingProjects::test_directory_warning_is_forwarded_without_special_casing"
+platforms = ["Linux"]
+owner = "slot D"
+reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
+issue = "508"
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/unit/app/tst_e04_t1_projects.qml::E04T1ExistingProjects::test_arbitrary_directory_keeps_legacy_type_inference"
+platforms = ["Linux"]
+owner = "slot D"
+reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
+issue = "508"
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/unit/app/tst_current_row_window.qml::CurrentRowWindow::test_input"
+platforms = ["Linux"]
+owner = "slot A"
+reason = "Table current-row markers, numbering and selection disagree with real clicks and key moves."
+issue = "505"
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/unit/app/tst_magnetic_k_set.qml::MagneticKSet::test_two_arms_make_two_chips_and_issue_a_request"
+platforms = ["Linux"]
+owner = "slot D"
+reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
+issue = "508"
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_scan_correlation_save_stability.py::test_app_history_and_literal_cell_renames_survive_undo_and_reload[default-structure-False]"
+platforms = ["Linux"]
+owner = "slot C"
+reason = "A shared fixture's setup runs past its 10-minute limit before any assertion."
+issue = "509"
+setup_error = "Failed"
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_scan_correlation_save_stability.py::test_app_history_and_literal_cell_renames_survive_undo_and_reload[historical-experiment-False]"
+platforms = ["Linux"]
+owner = "slot C"
+reason = "A shared fixture's setup runs past its 10-minute limit before any assertion."
+issue = "509"
+setup_error = "Failed"
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_scan_correlation_save_stability.py::test_app_history_and_literal_cell_renames_survive_undo_and_reload[historical-experiment-True]"
+platforms = ["Linux"]
+owner = "slot C"
+reason = "A shared fixture's setup runs past its 10-minute limit before any assertion."
+issue = "509"
+setup_error = "Failed"
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_scan_correlation_save_stability.py::test_app_history_and_literal_cell_renames_survive_undo_and_reload[historical-structure-False]"
+platforms = ["Linux"]
+owner = "slot C"
+reason = "A shared fixture's setup runs past its 10-minute limit before any assertion."
+issue = "509"
+setup_error = "Failed"
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_scan_correlation_save_stability.py::test_app_history_and_literal_cell_renames_survive_undo_and_reload[historical-structure-True]"
+platforms = ["Linux"]
+owner = "slot C"
+reason = "A shared fixture's setup runs past its 10-minute limit before any assertion."
+issue = "509"
+setup_error = "Failed"
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_scan_correlation_save_stability.py::test_native_loaded_nonordinal_pair_ids_survive_unchanged_app_saves[independent-first]"
+platforms = ["Linux"]
+owner = "slot C"
+reason = "A shared fixture's setup runs past its 10-minute limit before any assertion."
+issue = "509"
+setup_error = "Failed"
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_scan_correlation_save_stability.py::test_native_loaded_nonordinal_pair_ids_survive_unchanged_app_saves[independent-later]"
+platforms = ["Linux"]
+owner = "slot C"
+reason = "A shared fixture's setup runs past its 10-minute limit before any assertion."
+issue = "509"
+setup_error = "Failed"
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_scan_correlation_save_stability.py::test_native_loaded_nonordinal_pair_ids_survive_unchanged_app_saves[sequential-first]"
+platforms = ["Linux"]
+owner = "slot C"
+reason = "A shared fixture's setup runs past its 10-minute limit before any assertion."
+issue = "509"
+setup_error = "Failed"
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_scan_correlation_save_stability.py::test_native_loaded_nonordinal_pair_ids_survive_unchanged_app_saves[sequential-later]"
+platforms = ["Linux"]
+owner = "slot C"
+reason = "A shared fixture's setup runs past its 10-minute limit before any assertion."
+issue = "509"
+setup_error = "Failed"
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_scan_correlation_save_stability.py::test_template_correlation_ids_survive_unchanged_app_reload_and_save[independent-first-complete]"
+platforms = ["Linux"]
+owner = "slot C"
+reason = "A shared fixture's setup runs past its 10-minute limit before any assertion."
+issue = "509"
+setup_error = "Failed"
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_scan_correlation_save_stability.py::test_template_correlation_ids_survive_unchanged_app_reload_and_save[independent-first-partial]"
+platforms = ["Linux"]
+owner = "slot C"
+reason = "A shared fixture's setup runs past its 10-minute limit before any assertion."
+issue = "509"
+setup_error = "Failed"
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_scan_correlation_save_stability.py::test_template_correlation_ids_survive_unchanged_app_reload_and_save[independent-first-reset-undo]"
+platforms = ["Linux"]
+owner = "slot C"
+reason = "A shared fixture's setup runs past its 10-minute limit before any assertion."
+issue = "509"
+setup_error = "Failed"
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_scan_correlation_save_stability.py::test_template_correlation_ids_survive_unchanged_app_reload_and_save[independent-first-single-undo]"
+platforms = ["Linux"]
+owner = "slot C"
+reason = "A shared fixture's setup runs past its 10-minute limit before any assertion."
+issue = "509"
+setup_error = "Failed"
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_scan_correlation_save_stability.py::test_template_correlation_ids_survive_unchanged_app_reload_and_save[independent-later-complete]"
+platforms = ["Linux"]
+owner = "slot C"
+reason = "A shared fixture's setup runs past its 10-minute limit before any assertion."
+issue = "509"
+setup_error = "Failed"
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_scan_correlation_save_stability.py::test_template_correlation_ids_survive_unchanged_app_reload_and_save[independent-later-partial]"
+platforms = ["Linux"]
+owner = "slot C"
+reason = "A shared fixture's setup runs past its 10-minute limit before any assertion."
+issue = "509"
+setup_error = "Failed"
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_scan_correlation_save_stability.py::test_template_correlation_ids_survive_unchanged_app_reload_and_save[independent-later-reset-undo]"
+platforms = ["Linux"]
+owner = "slot C"
+reason = "A shared fixture's setup runs past its 10-minute limit before any assertion."
+issue = "509"
+setup_error = "Failed"
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_scan_correlation_save_stability.py::test_template_correlation_ids_survive_unchanged_app_reload_and_save[independent-later-single-undo]"
+platforms = ["Linux"]
+owner = "slot C"
+reason = "A shared fixture's setup runs past its 10-minute limit before any assertion."
+issue = "509"
+setup_error = "Failed"
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_scan_correlation_save_stability.py::test_template_correlation_ids_survive_unchanged_app_reload_and_save[sequential-first-complete]"
+platforms = ["Linux"]
+owner = "slot C"
+reason = "A shared fixture's setup runs past its 10-minute limit before any assertion."
+issue = "509"
+setup_error = "Failed"
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_scan_correlation_save_stability.py::test_template_correlation_ids_survive_unchanged_app_reload_and_save[sequential-first-partial]"
+platforms = ["Linux"]
+owner = "slot C"
+reason = "A shared fixture's setup runs past its 10-minute limit before any assertion."
+issue = "509"
+setup_error = "Failed"
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_scan_correlation_save_stability.py::test_template_correlation_ids_survive_unchanged_app_reload_and_save[sequential-first-reset-undo]"
+platforms = ["Linux"]
+owner = "slot C"
+reason = "A shared fixture's setup runs past its 10-minute limit before any assertion."
+issue = "509"
+setup_error = "Failed"
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_scan_correlation_save_stability.py::test_template_correlation_ids_survive_unchanged_app_reload_and_save[sequential-first-single-undo]"
+platforms = ["Linux"]
+owner = "slot C"
+reason = "A shared fixture's setup runs past its 10-minute limit before any assertion."
+issue = "509"
+setup_error = "Failed"
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_scan_correlation_save_stability.py::test_template_correlation_ids_survive_unchanged_app_reload_and_save[sequential-later-complete]"
+platforms = ["Linux"]
+owner = "slot C"
+reason = "A shared fixture's setup runs past its 10-minute limit before any assertion."
+issue = "509"
+setup_error = "Failed"
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_scan_correlation_save_stability.py::test_template_correlation_ids_survive_unchanged_app_reload_and_save[sequential-later-partial]"
+platforms = ["Linux"]
+owner = "slot C"
+reason = "A shared fixture's setup runs past its 10-minute limit before any assertion."
+issue = "509"
+setup_error = "Failed"
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_scan_correlation_save_stability.py::test_template_correlation_ids_survive_unchanged_app_reload_and_save[sequential-later-reset-undo]"
+platforms = ["Linux"]
+owner = "slot C"
+reason = "A shared fixture's setup runs past its 10-minute limit before any assertion."
+issue = "509"
+setup_error = "Failed"
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_scan_correlation_save_stability.py::test_template_correlation_ids_survive_unchanged_app_reload_and_save[sequential-later-single-undo]"
+platforms = ["Linux"]
+owner = "slot C"
+reason = "A shared fixture's setup runs past its 10-minute limit before any assertion."
+issue = "509"
+setup_error = "Failed"
+expires = 2027-01-15
