@@ -3,21 +3,32 @@
 import os
 import subprocess
 import sys
+from pathlib import Path
 
-from tests.integration.app.test_e04_t1_projects import APP_TESTS, ROOT, runner
+from tests.integration.app.test_e04_t1_projects import ROOT, runner
+
+JOINT_FIT_QML = Path(__file__).with_name('native') / 'tst_joint_fit.qml'
 
 
 def test_joint_fit_from_analysis_keeps_the_app_alive():
+    case = 'JointFitFromAnalysis::test_joint_fit_from_analysis_parameters'
+    command = [str(runner()), '-input', str(JOINT_FIT_QML), case]
     env = dict(os.environ)
     if sys.platform == 'darwin':
-        env.pop('QT_QPA_PLATFORM', None)
-        env.pop('QT_QUICK_BACKEND', None)
+        for key in ('QT_QPA_PLATFORM', 'QT_QUICK_BACKEND', 'QSG_RHI_BACKEND'):
+            env.pop(key, None)
+        command = [
+            'bash',
+            '-ec',
+            'source tools/ci/app-platform.sh; app_capture_platform joint-fit; exec "$@"',
+            'joint-fit',
+            *command,
+        ]
     else:
         env.update(QT_QPA_PLATFORM='offscreen', QT_QUICK_BACKEND='software')
 
-    case = 'ApplicableFittingModes::test_joint_fit_from_analysis_parameters'
     run = subprocess.run(
-        [str(runner()), '-input', str(APP_TESTS / 'tst_fitting_modes.qml'), case],
+        command,
         cwd=ROOT,
         env=env,
         capture_output=True,
