@@ -26,6 +26,7 @@ TestCase {
     }
     function cleanupTestCase() {
         Session.closeProject();
+        Probe.releaseScratchProjects();
         appWindow.destroy();
     }
     function open(path) {
