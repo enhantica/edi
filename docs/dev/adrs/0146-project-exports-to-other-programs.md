@@ -67,6 +67,7 @@ is a run of Python pickles, but edi already reads those records as plain data, s
   only the independent value is marked free; of the project's own ties only an equal Uiso is written. No source gives
   the relation of Jana's scale to edi's, so the scale is written as 1 and free, and a fixed scale or a fixed export is
   refused. A value fills Jana's 9 columns; a coefficient that cannot be held there to 1e-6 of itself is refused by name.
+  A background term is written as 0 only where the project's own terms cancel to rounding, and the notes name it.
   The `.m50` names a setting by its symbol without spaces, monoclinic ones in the short form (`P21/n`). Only a setting
   whose symbol GSAS-II's Jana reader turns into the same operators is written: not rhombohedral axes, origin 1 of a
   group with two origins, or a monoclinic unique axis other than b. The structure is read back with that reader. No

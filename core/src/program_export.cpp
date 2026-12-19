@@ -6,6 +6,7 @@
 #include <cmath>
 #include <format>
 #include <fstream>
+#include <limits>
 #include <locale>
 #include <numbers>
 #include <tuple>
@@ -292,6 +293,12 @@ Ties::Ties(Project& project, std::string program, bool symmetry, bool active_str
     }
 }
 
+double Ties::offset(const detail::RelationDirection& relation) {
+    const double value = relation.target->value.get(), led = relation.slope * relation.source->value.get();
+    const double offset = value - led;
+    return std::abs(offset) <= 1e-12 * std::max(std::abs(value), std::abs(led)) ? 0. : offset;
+}
+
 void Ties::require_placed(Project& project, const std::string& where,
                           const std::function<bool(const Parameter&)>& placed) const {
     for (const auto& entry : parameter_entries(project)) {
@@ -413,26 +420,47 @@ ChebyshevSeries chebyshev_background(const BraggPdExperiment& experiment, double
                     std::to_string(top) + ", or none");
     }
     if (!(b > a)) unsupported("the fitted range holds one point");
-    std::vector<double> power;  // in x, as a series in t with x = (a + b)/2 + (b - a) t/2
-    if (experiment.background_type == "chebyshev") {
+    const bool chebyshev = experiment.background_type == "chebyshev";
+    double alpha = 1., beta = 0.;  // the series' own variable is u = alpha t + beta, with x = (a + b)/2 + (b - a) t/2
+    if (chebyshev) {
         const double low = experiment.background_x_min.value_or(a);
         const double high = experiment.background_x_max.value_or(b);
         if (!(high > low)) unsupported("the Chebyshev interval is empty");
         // u = (2x - low - high)/(high - low)
-        const double alpha = (b - a) / (high - low);
-        const double beta = (a + b - low - high) / (high - low);
-        power = substitute(chebyshev_to_power(coefficients), alpha, beta);
+        if (low == a && high == b) {
+            const std::size_t terms = coefficients.size();
+            return {std::move(coefficients), std::vector<double>(terms, 0.), free_terms != 0};
+        }
+        alpha = (b - a) / (high - low);
+        beta = (a + b - low - high) / (high - low);
     } else if (experiment.background_type == "polynomial") {
         const double origin = experiment.background_origin.value_or(0.);
         if (origin == 0.) unsupported("the polynomial background has no origin");
         // u = x/origin - 1
-        const double alpha = (b - a) / (2 * origin);
-        const double beta = (a + b) / (2 * origin) - 1;
-        power = substitute(coefficients, alpha, beta);
+        alpha = (b - a) / (2 * origin);
+        beta = (a + b) / (2 * origin) - 1;
     } else {
         unsupported("background " + experiment.background_type);
     }
-    return {power_to_chebyshev(power), free_terms != 0};
+    const auto own_power = [&](const std::vector<double>& c) { return chebyshev ? chebyshev_to_power(c) : c; };
+    const auto converted = [&](const std::vector<double>& c) {
+        return power_to_chebyshev(substitute(own_power(c), alpha, beta));
+    };
+    std::vector<double> rounding(coefficients.size(), 0.);
+    for (std::size_t k = 1; k < coefficients.size(); ++k) {
+        std::vector<double> unit(coefficients.size(), 0.);
+        unit[k] = 1.;
+        const auto power = own_power(unit), column = converted(unit);
+        double size = 0.;
+        for (std::size_t j = power.size(); j-- > 0;) {
+            size = size * (std::abs(alpha) + std::abs(beta)) + std::abs(power[j]);
+        }
+        size *= 4. * static_cast<double>(k + 1) * std::numeric_limits<double>::epsilon() * std::abs(coefficients[k]);
+        for (std::size_t n = 0; n < k; ++n) {
+            if (column[n] != 0.) rounding[n] += size;
+        }
+    }
+    return {converted(coefficients), std::move(rounding), free_terms != 0};
 }
 
 std::vector<double> chebyshev_as_power(const std::vector<double>& coefficients, double a, double b) {

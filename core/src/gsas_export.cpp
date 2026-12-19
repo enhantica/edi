@@ -444,9 +444,7 @@ public:
                 unsupported(relation.name + " ties a position to a value that is not a position; GSAS-II refines "
                                             "a position's shift, so the tie would not hold");
             }
-            const double value = relation.target->value.get();
-            const double offset = value - relation.slope * relation.source->value.get();
-            if (!target->second.shift && std::abs(offset) > 1e-9 * std::max(1., std::abs(value))) {
+            if (!target->second.shift && offset(relation) != 0.) {
                 unsupported(relation.name + " follows its source with an offset, which a GSAS-II equivalence does "
                                             "not hold; fix it, or remove the offset, to export");
             }

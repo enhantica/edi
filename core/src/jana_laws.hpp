@@ -4,6 +4,7 @@
 
 #include <cmath>
 #include <cstddef>
+#include <limits>
 #include <vector>
 
 namespace edi::jana {
@@ -48,12 +49,21 @@ inline std::vector<double> chebyshev_from_jana(const std::vector<double>& jana) 
     return out;
 }
 
-inline std::vector<double> jana_from_chebyshev(std::vector<double> rest) {
+// With `rounding`, how far each given term can be off from rounding, replaced by the same for each term returned: what
+// the terms mixed into it lose in double precision, 0 where none was.
+inline std::vector<double> jana_from_chebyshev(std::vector<double> rest, std::vector<double>* rounding = nullptr) {
     const auto rows = legendre_in_chebyshev(rest.size());
     std::vector<double> out(rest.size(), 0.);
     for (std::size_t n = rest.size(); n-- > 0;) {
         out[n] = rest[n] / rows[n][n];
-        for (std::size_t j = 0; j <= n; ++j) rest[j] -= out[n] * rows[n][j];
+        if (rounding) (*rounding)[n] /= rows[n][n];
+        for (std::size_t j = 0; j < n; ++j) {
+            rest[j] -= out[n] * rows[n][j];
+            if (rounding) {
+                const double lost = 4. * static_cast<double>(n + 1) * std::numeric_limits<double>::epsilon();
+                (*rounding)[j] += std::abs(rows[n][j]) * ((*rounding)[n] + lost * std::abs(out[n]));
+            }
+        }
     }
     return out;
 }

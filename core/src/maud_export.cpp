@@ -120,8 +120,7 @@ private:
             const Parameter* source = relation->source;
             const double factor = written_.at(source).factor;
             const double ratio = relation->slope * own.factor / factor;
-            double constant = now - ratio * source->value.get() * factor;
-            if (std::abs(constant) <= 1e-12 * std::max(1., std::abs(now))) constant = 0.;
+            const double constant = Ties::offset(*relation) * own.factor;
             // MAUD reads the constant, the ratio and the reference as three words, and writes a negative ratio
             // after its plus sign.
             out += " #equalTo " + number(constant) + " + " + number(ratio) + " * #ref" +

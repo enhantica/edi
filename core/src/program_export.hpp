@@ -84,6 +84,9 @@ public:
         const auto found = index_.find(&p);
         return found == index_.end() ? nullptr : &relations_[found->second];
     }
+    // What a follower adds to slope × its source, or 0 where the two agree to rounding. Compared with the two values
+    // themselves: an offset that is small as a number can still be a large part of a small scale.
+    static double offset(const detail::RelationDirection& relation);
     // Following another value, or followed by one.
     bool tied(const Parameter& p) const { return index_.contains(&p) || leads_.contains(&p); }
 
@@ -114,9 +117,12 @@ FittedRange fitted_range(const std::vector<double>& x, const BraggPdExperiment& 
                          const std::string& program);
 
 // A polynomial or Chebyshev background as the Chebyshev series on [a, b]: the same polynomial in another basis, so
-// the change is exact and keeps the free directions. Every term is free or none is, and none is tied.
+// the change is exact and keeps the free directions. Every term is free or none is, and none is tied. A series already
+// on [a, b] is returned as it is.
 struct ChebyshevSeries {
     std::vector<double> coefficients;
+    // How far the change of basis can have rounded each one, from the terms mixed into it; 0 where none was.
+    std::vector<double> rounding;
     bool free = false;
 };
 ChebyshevSeries chebyshev_background(const BraggPdExperiment& experiment, double a, double b, const Ties& ties,

@@ -137,8 +137,7 @@ private:
                 unsupported(own.name + " follows a free value that has no place in the TOPAS job");
             }
             const double slope = relation->slope * own.factor / source->second.factor;
-            double offset = now - slope * relation->source->value.get() * source->second.factor;
-            if (std::abs(offset) <= 1e-12 * std::max(1., std::abs(now))) offset = 0.;
+            const double offset = Ties::offset(*relation) * own.factor;
             const std::string& name = source->second.name;
             std::string expression = offset != 0. ? number(offset) : "";
             if (slope == 1.) {

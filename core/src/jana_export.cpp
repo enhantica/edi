@@ -408,14 +408,18 @@ std::string profile_text(const BraggPdExperiment& experiment, const Structure& s
     const double a = x.front(), b = x.back();
     std::vector<double> terms;
     bool free = false;
+    // The project's own terms are held to the digits a coefficient needs. A fitted series is judged by the curve of its
+    // terms as written, so each takes the digits Jana writes.
+    const bool own = experiment.background_type != "line-segment";
+    const auto term_text = [&](double term, std::size_t i) {
+        return field(term, name + "term " + std::to_string(i + 1) + " of the background in Jana's series",
+                     own ? coefficient_error(term) : kAnyError);
+    };
     const auto rounded = [&](std::vector<double> c) {
-        for (double& one : c) {
-            const double unit = std::pow(10., decimals_of(one));
-            one = std::round(one * unit) / unit;
-        }
+        for (std::size_t i = 0; i < c.size(); ++i) c[i] = std::stod(term_text(c[i], i));
         return c;
     };
-    if (experiment.background_type == "line-segment") {
+    if (!own) {
         // Checked as Jana holds it, the rounded Legendre terms.
         const auto as_written = [&](const std::vector<double>& c) -> program_export::Curve {
             return [held = jana::chebyshev_from_jana(rounded(jana::jana_from_chebyshev(c))), a, b](double at) {
@@ -437,24 +441,24 @@ std::string profile_text(const BraggPdExperiment& experiment, const Structure& s
                                   " terms, fitted by least squares on the points: it differs by " + series.difference +
                                   ".");
     } else {
-        const auto series = program_export::chebyshev_background(experiment, a, b, values, "Jana2020");
-        terms = jana::jana_from_chebyshev(series.coefficients);
+        auto series = program_export::chebyshev_background(experiment, a, b, values, "Jana2020");
+        terms = jana::jana_from_chebyshev(series.coefficients, &series.rounding);
         free = series.free;
         if (free) {
             for (const auto& term : experiment.background_terms) values.cover(term->coef);
         }
         notes.converted.push_back("The background is Jana's Legendre series √((2n+1)/2) Pₙ over the measured range, the "
                                   "same curve as EasyDiffraction's.");
+        // Where the terms mixed into one cancel, what is left is their rounding and not a value of the project.
+        for (std::size_t i = 0; i < terms.size(); ++i) {
+            if (terms[i] == 0. || std::abs(terms[i]) > series.rounding[i]) continue;
+            notes.converted.push_back(std::format("Term {} of the background in Jana's series, {}, is written as 0: the "
+                                                  "project's terms cancel there to the last digits they hold.",
+                                                  i + 1, terms[i]));
+            terms[i] = 0.;
+        }
     }
     if (terms.empty()) terms.push_back(0.);
-    // A change of basis leaves the rounding of the larger terms where a term is 0.
-    double largest = 0.;
-    for (const double term : terms) largest = std::max(largest, std::abs(term));
-    for (double& term : terms) {
-        if (std::abs(term) < 1e-13 * largest) term = 0.;
-    }
-    // A fitted series was compared with the line segments as it is written; the project's own terms are kept exactly.
-    const bool exact = experiment.background_type != "line-segment";
     if (terms.size() > 36) unsupported(name + "Jana2020's background has at most 36 terms");
 
     std::string out = "bckgtype 1 bckgnum " + std::to_string(terms.size()) + " manbckg 0 asymm 0\n";
@@ -468,8 +472,7 @@ std::string profile_text(const BraggPdExperiment& experiment, const Structure& s
     for (std::size_t from = 0; from < terms.size(); from += 6) {
         std::vector<Written> line;
         for (std::size_t i = from; i < std::min(from + 6, terms.size()); ++i) {
-            const double error = exact ? coefficient_error(terms[i]) : kAnyError;
-            line.push_back({field(terms[i], name + "a background term", error), free});
+            line.push_back({term_text(terms[i], i), free});
         }
         out += parameter_line(line);
     }
