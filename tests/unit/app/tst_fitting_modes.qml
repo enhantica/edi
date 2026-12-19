@@ -47,7 +47,7 @@ TestCase {
     }
     function jointCategory(expected) {
         const present = Probe.rows(Session.project.analysis.categories).some(row => row.categoryId === "joint_fit");
-        compare(present, expected, "The Joint-fit weights group must exist only while joint mode is active");
+        compare(present, expected, "Joint-fit weights require joint mode and several experiments");
     }
     function test_extras_order_data() {
         const single = "tests/fixtures/e04_t1/editable-project";
@@ -61,7 +61,7 @@ TestCase {
             {tag: "sequential", mode: "sequential", project: scan, groups: scanGroups},
             {tag: "independent-scan", mode: "independent", project: scan, groups: scanGroups},
             {tag: "single-from-scan", mode: "single", project: scan, groups: scanGroups},
-            {tag: "joint-scan", mode: "joint", project: scan, groups: ["joint_fit", ...scanGroups]}
+            {tag: "joint-scan", mode: "joint", project: scan, groups: scanGroups}
         ];
     }
     function test_extras_order(data) {

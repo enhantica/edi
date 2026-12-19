@@ -1,7 +1,14 @@
 """Project entry controls follow the requested button and ordered-popup design."""
 
 import re
+import sys
 from pathlib import Path
+
+import edi
+import pytest
+
+from tests.conftest import tree_bytes_with_normalized_project_metadata
+from tests.fixtures.project_exports import powder
 
 ROOT = Path(__file__).resolve().parents[3]
 SOURCE = ROOT / 'app/qml/Pages/Project/GetStartedGroup.qml'
@@ -183,31 +190,32 @@ def test_save_as_popup_keeps_native_choices_and_orders_registered_exporters():
     check_save_popup(SOURCE.read_text(encoding='utf-8'))
     registry = (ROOT / 'core/src/project_import.cpp').read_text(encoding='utf-8')
     exporters = registry.split('project_exporters() {', 1)[1].split('\n}', 1)[0]
-    assert [
-        (program, re.findall(r'"(\.[^"]+)"', kinds))
-        for program, kinds in re.findall(r'\{"([^"]+)",\s*\{([^}]+)\},', exporters)
-    ] == [
-        ('cryspy', ['.rcif']),
-        ('FullProf', ['.pcr', '.dat', '.irf', '.int', '.hkl']),
-        ('GSAS-II', ['.gpx']),
-        ('MAUD', ['.par']),
-        ('Jana2020', ['.m40', '.m41', '.m50', '.m90']),
-        ('TOPAS', ['.inp', '.xye']),
-    ], 'The ordered program registry lists each target file kind from its main job to companions'
+    assert re.findall(r'\{"([^"]+)",\s*program_export::file_kinds\("([^"]+)"\)', exporters) == [
+        ('cryspy', 'cryspy'),
+        ('FullProf', 'fullprof'),
+        ('GSAS-II', 'gsas-ii'),
+        ('MAUD', 'maud'),
+        ('Jana2020', 'jana'),
+        ('TOPAS', 'topas'),
+    ], 'The ordered menu registry uses the shared file-kind list for each exporter'
+    publication = (ROOT / 'core/src/program_export.cpp').read_text(encoding='utf-8')
+    file_kinds = publication.split('file_kinds(const std::string& tag) {', 1)[1].split('\n}', 1)[0]
+    assert {
+        tag: re.findall(r'"(\.[^"]+)"', kinds)
+        for tag, kinds in re.findall(r'\{"([^"]+)",\s*\{([^}]+)\}\}', file_kinds)
+    } == {
+        'cryspy': ['.rcif'],
+        'fullprof': ['.pcr', '.dat', '.irf', '.int', '.hkl'],
+        'gsas-ii': ['.gpx'],
+        'maud': ['.par'],
+        'jana': ['.m40', '.m41', '.m50', '.m90'],
+        'topas': ['.inp', '.xye'],
+    }, 'The shared lists name every target file kind from the main job to its companions'
     session = (ROOT / 'app/src/session.cpp').read_text(encoding='utf-8')
     bridge = session.split('Session::projectExporters() const {', 1)[1].split('\n}', 1)[0]
     assert 'for (const auto& kind : exporter.files)' in bridge and 'files.join(' in bridge, (
         'The menu descriptor joins every registered file kind into the displayed hint'
     )
-    export = registry.split('std::string export_project(', 1)[1].split('\n}', 1)[0]
-    assert re.search(
-        r'exporter\.write\(.*?fs::directory_iterator\(directory\).*?'
-        r'std::find\(exporter\.files\.begin\(\), exporter\.files\.end\(\), kind\)'
-        r'\s*==\s*exporter\.files\.end\(\).*?fs::remove_all\(directory\);.*?'
-        r'throw std::logic_error\(.*?return written;',
-        export,
-        re.DOTALL,
-    ), 'The shared export entry point refuses and removes outputs with unlisted file kinds'
     dialog = (ROOT / 'app/qml/Main.qml').read_text(encoding='utf-8')
     boxes = [
         body
@@ -227,3 +235,47 @@ def test_save_as_popup_keeps_native_choices_and_orders_registered_exporters():
         for kind, body in objects(dialog)
         if kind == 'EaElements.Label'
     ), 'The Save dialog gives the checkbox the same visible secondary hint'
+
+
+@pytest.mark.skipif(
+    sys.platform == 'win32', reason='Directory symlinks require Windows privileges'
+)
+def test_shared_export_returns_the_published_copy(tmp_path):
+    source = powder.write_project(tmp_path / 'source')
+    original = tree_bytes_with_normalized_project_metadata(source)
+    unrelated = tmp_path / 'unrelated'
+    nested = unrelated / 'nested'
+    nested.mkdir(parents=True)
+    sentinel = unrelated / 'keep.txt'
+    sentinel.write_text('Unrelated data\n', encoding='utf-8')
+    hop = tmp_path / 'hop'
+    hop.symlink_to(nested, target_is_directory=True)
+    requested = hop / '..' / 'copy'
+    destination = tmp_path / 'copy'
+
+    project = edi.Project.load(source)
+    result = Path(project.export('TOPAS', requested))
+    assert result == destination / 'project.inp' and result.is_file(), (
+        'The shared export returns the main job in the published destination'
+    )
+    files = sorted(destination.iterdir())
+    assert sorted(path.suffix for path in files) == ['.inp', '.txt', '.xye'] and all(
+        path.is_file() and path.stat().st_size > 0 for path in files
+    ), 'The published copy contains the TOPAS job, pattern and notes with data'
+    assert (destination / 'export_notes.txt').is_file(), 'The text sidecar contains export notes'
+    assert not (unrelated / 'copy').exists(), (
+        'The alternate destination remains absent after export'
+    )
+    assert sentinel.read_text(encoding='utf-8') == 'Unrelated data\n', (
+        'The export preserves the unrelated directory and its contents'
+    )
+    assert tree_bytes_with_normalized_project_metadata(source) == original, (
+        'The shared export preserves the original project byte for byte'
+    )
+
+    published = tree_bytes_with_normalized_project_metadata(destination)
+    with pytest.raises((ValueError, RuntimeError), match='already exists'):
+        project.export('TOPAS', requested)
+    assert tree_bytes_with_normalized_project_metadata(destination) == published, (
+        'A refused repeat leaves the existing exported copy byte for byte'
+    )

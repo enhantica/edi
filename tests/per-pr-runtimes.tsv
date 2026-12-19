@@ -10,8 +10,9 @@
 #
 # measurement_platform = linux
 # measurement_source = local
-# measured_utc = 2026-12-19T15:36:19Z
+# measured_utc = 2026-12-19T17:50:55Z
 #
+# Recorded from: scoped serial pytest measurement of Save publication and pattern CSV gates.
 # Recorded from: scoped serial pytest measurement of the Save registry and display-source gates.
 # Recorded from: scoped serial pytest measurement of the Linux decimal-comma and Save menu source gates.
 # Recorded from: scoped serial pytest measurement of the project export adaptation gates.
@@ -217,12 +218,12 @@
 # so the header cannot disagree with the rows beneath it. Holes now SURVIVE a
 # regeneration: they used to be rewritten as 0.000, which is a
 # measurement nobody took and which passes every tier threshold.
-# inventory_python = 316597
+# inventory_python = 316600
 # inventory_cpp = 78
-# inventory_measured = 222793
+# inventory_measured = 222796
 # inventory_unmeasured = 93882
 # Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
-# inventory_pr_python = 120516
+# inventory_pr_python = 120519
 
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:dark]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:light]
@@ -204733,6 +204734,7 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_legacy_powder_projects.p
 0.000	tests/integration/py/test_load_project_controls.py::test_get_started_declares_exactly_the_three_project_actions
 0.000	tests/integration/py/test_load_project_controls.py::test_load_popup_declares_the_native_and_program_choices_in_order
 0.010	tests/integration/py/test_load_project_controls.py::test_save_as_popup_keeps_native_choices_and_orders_registered_exporters
+0.030	tests/integration/py/test_load_project_controls.py::test_shared_export_returns_the_published_copy
 0.010	tests/integration/py/test_loaded_correlation_cache.py::test_loaded_numeric_cache_tracks_current_rows_and_recorded_coefficient_writes[alias-reorder-record]
 0.010	tests/integration/py/test_loaded_correlation_cache.py::test_loaded_numeric_cache_tracks_current_rows_and_recorded_coefficient_writes[alias-reorder-rows]
 0.010	tests/integration/py/test_loaded_correlation_cache.py::test_loaded_numeric_cache_tracks_current_rows_and_recorded_coefficient_writes[alias-replace-record]
@@ -304955,6 +304957,8 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_parametric_sharing_controls.p
 1.030	tests/system/py/test_parametric_sharing_controls.py::test_sharing_controls[column_follows_fitting_mode]
 1.990	tests/system/py/test_parametric_sharing_controls.py::test_sharing_controls[group_edits_and_undo]
 0.800	tests/system/py/test_parametric_sharing_controls.py::test_sharing_controls[unshareable_rows_explain_why]
+0.110	tests/system/py/test_pattern_csv_export.py::test_calculated_csv_precision_follows_measured_intensities[104-2]
+0.060	tests/system/py/test_pattern_csv_export.py::test_calculated_csv_precision_follows_measured_intensities[104.125-3]
 0.220	tests/system/py/test_pattern_csv_export.py::test_mixed_pattern_csv_has_the_owner_example_columns
 0.030	tests/system/py/test_pattern_csv_export.py::test_structure_cif_matches_the_report_structure_block
 UNMEASURED:failed-in-this-run	tests/system/py/test_pattern_owner_styles.py::test_pattern_owner_style[test_background_and_legend_dashed:analysis-dark]
