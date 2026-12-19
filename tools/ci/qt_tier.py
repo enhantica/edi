@@ -31,6 +31,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / 'tools/ci'))
 
 import ci_shard  # noqa: E402 - beside this script; it imports this module too
+import known_reds  # noqa: E402 - beside this script
 import outcomes  # noqa: E402 - beside this script
 
 CASES = ROOT / 'tests/unit/app'
@@ -109,12 +110,20 @@ def cases() -> list[Path]:
 Unit = tuple[Path, int, int]
 
 
+def limits() -> dict[str, dict]:
+    """The files whose functions each run alone, with the seconds one may take (ci-shards.json)."""
+    return ci_shard.table().get('qt_function_limits', {})
+
+
 def pieces(found: list[Path], seconds: dict[str, float]) -> list[tuple[Unit, float]]:
     """Each file's pieces and the seconds of each; a new file counts as the average."""
     average = mean(seconds.values()) if seconds else 1.0
+    limited = limits()
     units = []
     for case in found:
         took = seconds.get(case.name, average)
+        if case.name in limited:
+            took = limited[case.name]['limit'] * limited[case.name]['functions']
         count = max(1, math.ceil(took / PIECE))
         units += [((case, piece, count), took / count) for piece in range(count)]
     return units
@@ -162,42 +171,80 @@ def shown(unit: Unit) -> str:
     return case.name if count == 1 else f'{case.name} ({piece + 1}/{count})'
 
 
-def run(runner: str, unit: Unit, target: outcomes.Writer | None) -> tuple[int, bool]:
-    """Run one file or piece; how many functions ended, and whether all of them are well."""
-    case = unit[0]
-    expected = functions(runner, case)[unit[1] :: unit[2]]
-    # A piece names its functions; a whole file runs as it is.
-    chosen = expected if unit[2] > 1 else []
-    if target:
-        for function in expected:
-            target.start(name(case, function))
-    began, left = time.monotonic(), outcomes.seconds_left()
+def execute(
+    runner: str, case: Path, batch: list[str], limit: float | None
+) -> tuple[dict, bool, bool]:
+    """Run the file, or these functions of it, and read each function's outcome.
+
+    Also says whether the job's time ran out, and whether the runner exited badly with no failure
+    to show for it (a crash). In a file with a function limit, the batch's one function fails when
+    it reaches the limit.
+    """
+    left = outcomes.seconds_left()
+    stop = min((x for x in (left, limit) if x is not None), default=None)
+    began = time.monotonic()
     with tempfile.TemporaryDirectory() as folder:
         log = Path(folder) / 'report.txt'
-        command = [runner, '-input', str(case), '-o', f'{log},txt', '-o', '-,txt', *chosen]
+        command = [runner, '-input', str(case), '-o', f'{log},txt', '-o', '-,txt', *batch]
         try:
             status = subprocess.run(
-                command, check=False, timeout=None if left is None else max(left, 1)
+                command, check=False, timeout=None if stop is None else max(stop, 1)
             ).returncode
         except subprocess.TimeoutExpired:
             status = None
         text = log.read_text(encoding='utf-8', errors='replace') if log.exists() else ''
-    found, ended = parse(text)
+    done, ended = parse(text)
     # Without the closing line the last function may have had more data rows.
-    if not ended and found:
-        found.pop(next(reversed(found)))
-    each = (time.monotonic() - began) / max(len(found), 1)
-    for function, (outcome, message) in found.items():
-        own = function.rpartition('::')[2] in OWN
-        if target and (not own or outcome == 'failed'):
-            target.end(name(case, function), outcome, each, message)
-    missing = [function for function in expected if function not in found]
-    if status != 0 or missing:
+    if not ended and done:
+        done.pop(next(reversed(done)))
+    out_of_time = status is None and stop == left
+    if status is None and not out_of_time:
+        done = {batch[0]: ('failed', f'still running after the {limit:g} s limit for this file\n')}
+    each = (time.monotonic() - began) / max(len(done), 1)
+    if status != 0:
         why = 'reached the time limit' if status is None else f'exited {status}'
-        print(
-            f'qt-tier: {shown(unit)} {why}; no result: {", ".join(missing) or "none"}', flush=True
-        )
-    return len(found), status == 0 and not missing
+        print(f'qt-tier: {case.name} {" ".join(batch)} {why}'.rstrip(), flush=True)
+    crashed = status not in {0, None} and all(outcome != 'failed' for outcome, _ in done.values())
+    return {function: (*result, each) for function, result in done.items()}, out_of_time, crashed
+
+
+def run(
+    runner: str, unit: Unit, target: outcomes.Writer | None, known: set[str]
+) -> tuple[int, bool]:
+    """Run one file or piece; how many functions ended, and whether all of them are well.
+
+    A function listed as a known red on this platform may fail. In a file with a function limit
+    each function runs alone, so a hang costs that function alone.
+    """
+    case = unit[0]
+    expected = functions(runner, case)[unit[1] :: unit[2]]
+    limit = limits().get(case.name, {}).get('limit')
+    # A piece names its functions; a whole file runs as it is.
+    batches = [[function] for function in expected] if limit else [expected if unit[2] > 1 else []]
+    if target:
+        for function in expected:
+            target.start(name(case, function))
+    found: dict[str, tuple[str, str, float]] = {}
+    well = True
+    for batch in batches:
+        done, out_of_time, crashed = execute(runner, case, batch, limit)
+        well = well and not crashed
+        for function, (outcome, message, each) in done.items():
+            own = function.rpartition('::')[2] in OWN
+            if target and (not own or outcome == 'failed'):
+                target.end(name(case, function), outcome, each, message)
+        found |= done
+        if out_of_time:
+            break
+    missing = [function for function in expected if function not in found]
+    if missing:
+        print(f'qt-tier: {shown(unit)} no result: {", ".join(missing)}', flush=True)
+    unknown = [
+        function
+        for function, (outcome, *_) in found.items()
+        if outcome == 'failed' and name(case, function) not in known
+    ]
+    return len(found), well and not missing and not unknown
 
 
 def main() -> int:
@@ -235,13 +282,14 @@ def main() -> int:
     target = outcomes.writer(f'qt {args.part}')
     ran, failed = 0, []
     platform = outcomes.platform()
+    known = {test for test, red in known_reds.read().items() if platform in red.platforms}
     for unit in split(files, measured(platform), n, before(platform, n))[k - 1]:
         left = outcomes.seconds_left()
         if left is not None and left <= 0:
             print(f'qt-tier: stopped before {shown(unit)} at the job time limit', flush=True)
             failed.append(shown(unit))
             break
-        count, good = run(args.runner, unit, target)
+        count, good = run(args.runner, unit, target, known)
         ran += count
         if not good:
             failed.append(shown(unit))

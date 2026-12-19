@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import json
+import math
 import os
 from collections import defaultdict
 from pathlib import Path
@@ -35,19 +36,34 @@ def plan_files(
 ) -> list[set[str]]:
     """Place the heaviest files first, estimating unmeasured nodes from the suite mean.
 
-    `start` is what each shard already runs: its share of the Qt Quick files.
+    `start` is what each shard already runs: its share of the Qt Quick files. A file longer than
+    qt_tier.PIECE goes in pieces, each every m-th of its tests, to different shards; a group then
+    names those tests instead of the file.
     """
     known = [weights[node] for node in nodes if node in weights]
     estimate = mean(known) if known else 1.0
     seconds: dict[str, float] = defaultdict(float)
+    tests: dict[str, list[str]] = defaultdict(list)
     for node in nodes:
-        seconds[node.partition('::')[0]] += weights.get(node, estimate)
+        path = node.partition('::')[0]
+        seconds[path] += weights.get(node, estimate)
+        tests[path].append(node)
+    units: list[tuple[float, str, frozenset[str]]] = []
+    for path, took in seconds.items():
+        count_of = min(len(tests[path]), max(1, math.ceil(took / qt_tier.PIECE)))
+        if count_of == 1:
+            units.append((took, path, frozenset({path})))
+            continue
+        for piece in range(count_of):
+            chosen = tests[path][piece::count_of]
+            share = sum(weights.get(node, estimate) for node in chosen)
+            units.append((share, f'{path} {piece}', frozenset(chosen)))
     groups: list[set[str]] = [set() for _ in range(count)]
     loads = list(start or [0.0] * count)
-    for path in sorted(seconds, key=lambda path: (-seconds[path], path)):
+    for took, _, members in sorted(units, key=lambda unit: (-unit[0], unit[1])):
         index = loads.index(min(loads))
-        loads[index] += seconds[path]
-        groups[index].add(path)
+        loads[index] += took
+        groups[index] |= members
     return groups
 
 
@@ -72,7 +88,8 @@ def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item
     selected = plan_files(nodes, app_weights(platform), count, start)[index]
     kept, deselected = [], []
     for item in items:
-        target = kept if item.nodeid.partition('::')[0] in selected else deselected
+        mine = item.nodeid in selected or item.nodeid.partition('::')[0] in selected
+        target = kept if mine else deselected
         target.append(item)
     items[:] = kept
     config.hook.pytest_deselected(items=deselected)
