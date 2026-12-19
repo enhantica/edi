@@ -327,12 +327,25 @@ AppDialog {
                 key: "instrument"
             }
         }
-        Row {
+        Flow {
+            id: searchRow
+            // Search and Clear share the first column (the owner, 2026-11-04); where their texts do not fit half of it
+            // each takes a column and the message goes below them (the owner, 2026-12-19).
+            readonly property real halfColumn: Math.floor((column.cellWidth - EaStyle.Sizes.fontPixelSize) / 2)
+            readonly property bool narrow: halfColumn < searchingText.advanceWidth + EaStyle.Sizes.mediumIconPixelSize + 1.5 * EaStyle.Sizes.fontPixelSize
+            readonly property real buttonWidth: narrow ? Math.floor(column.cellWidth) : halfColumn
+            width: column.width
             spacing: EaStyle.Sizes.fontPixelSize
+            TextMetrics {
+                id: searchingText
+                font.family: EaStyle.Fonts.fontFamily
+                font.pixelSize: EaStyle.Sizes.fontPixelSize
+                text: qsTr("Searching…")
+            }
             EaElements.SideBarButton {
+                id: searchButton
                 objectName: "onlineLoad.search"
-                // Search and Clear share the first column (the owner, 2026-11-04).
-                width: (column.cellWidth - EaStyle.Sizes.fontPixelSize) / 2
+                width: searchRow.buttonWidth
                 fontIcon: "ed:search"
                 text: dialog.search.busy && dialog.selectedRow < 0 ? qsTr("Searching…") : qsTr("Search")
                 enabled: !dialog.search.busy && dialog.search.sourceId !== ""
@@ -341,7 +354,7 @@ AppDialog {
             }
             EaElements.SideBarButton {
                 objectName: "onlineLoad.clear"
-                width: (column.cellWidth - EaStyle.Sizes.fontPixelSize) / 2
+                width: searchRow.buttonWidth
                 fontIcon: "ed:eraser"
                 text: qsTr("Clear")
                 enabled: !dialog.search.busy
@@ -351,15 +364,15 @@ AppDialog {
             // The search's message, or for an unreachable source the next one that holds this kind, over the other two
             // columns.
             Item {
-                width: 2 * column.cellWidth + EaStyle.Sizes.fontPixelSize
-                height: alternative.visible ? alternative.height : messageLabel.implicitHeight
-                anchors.verticalCenter: parent.verticalCenter
+                visible: !searchRow.narrow || alternative.offered || messageLabel.text !== ""
+                width: searchRow.narrow ? column.width : Math.floor(column.width - 2 * (searchRow.buttonWidth + searchRow.spacing))
+                height: searchRow.narrow && !alternative.offered ? messageLabel.implicitHeight : searchButton.height
                 EaElements.Label {
                     id: messageLabel
                     objectName: "onlineLoad.message"
                     anchors.verticalCenter: parent.verticalCenter
                     width: parent.width
-                    visible: text !== "" && !alternative.visible
+                    visible: text !== "" && !alternative.offered
                     elide: Text.ElideRight
                     color: dialog.search.progress === "" && (dialog.search.message !== "" || delivery.message !== "") ? EaStyle.Colors.themeForegroundHighlight : EaStyle.Colors.themeForegroundMinor
                     text: dialog.search.progress !== "" ? dialog.search.progress : dialog.search.message !== "" ? dialog.search.message : delivery.message !== "" ? delivery.message : dialog.search.searched && dialog.search.results.count === 0 && dialog.search.total <= 0 ? qsTr("Nothing found") : ""
@@ -374,7 +387,8 @@ AppDialog {
                 EaElements.SideBarButton {
                     id: alternative
                     objectName: "onlineLoad.alternative"
-                    visible: dialog.search.unreachable && dialog.search.alternativeId !== ""
+                    readonly property bool offered: dialog.search.unreachable && dialog.search.alternativeId !== ""
+                    visible: offered
                     width: parent.width
                     fontIcon: "ed:updates"
                     text: qsTr("%1 cannot be reached: search %2").arg(dialog.search.sourceName).arg(dialog.search.alternativeName)
@@ -416,8 +430,9 @@ AppDialog {
             readonly property var shownColumns: titledColumns.filter(column => !droppedColumns.includes(column))
             // A column not shown holds its place at almost nothing, its cells hidden.
             columns: [numberColumnWidth].concat([1, 2, 3, 4, 5, 6, 7].map(column => shownColumns.includes(column) ? -1 : 0.001))
-            spreadColumns: (structures ? [1, 6, 7] : [1, 3, 6]).filter(column => shownColumns.includes(column))
-            columnTypes: ["", "text", "text", "text", "text", "short", "text", structures ? "text" : "short"]
+            spreadColumns: (structures ? [6, 7] : [1, 3, 6]).filter(column => shownColumns.includes(column))
+            // COD's IDs are seven digits (the owner, 2026-12-19).
+            columnTypes: ["", structures && dialog.search.sourceId === "cod" ? "short" : "text", "text", "text", "text", "short", "text", structures ? "text" : "short"]
             clip: true
             // A long COD answer loads 100 at a time: the next chunk is asked for one chunk ahead of the end.
             onContentYChanged: {
@@ -552,7 +567,8 @@ AppDialog {
                     id: referenceCell
                     objectName: `onlineLoad.reference.${row.index}`
                     horizontalAlignment: Text.AlignLeft
-                    elide: Text.ElideRight
+                    // In the middle, so the year at the end shows (the owner, 2026-12-19).
+                    elide: Text.ElideMiddle
                     // The reference with its authors in italic, in the ordinary colour; a DOI shows as a link only under
                     // the pointer and opens in the browser (the owner, 2026-11-04). The whole reference is its tool tip.
                     readonly property bool linked: results.structures && row.referenceUrl !== ""
