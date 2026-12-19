@@ -306,6 +306,16 @@
    "reason": "the FullProf intensity file writer, in the fixed columns its format line declares"
   },
   {
+   "file": "core/src/pattern_export.cpp",
+   "match": "value, std::chars_format::fixed);",
+   "reason": "every digit of a number in a pattern's CSV file, without an exponent, to count its decimals; a file writer"
+  },
+  {
+   "file": "core/src/pattern_export.cpp",
+   "match": "value, std::chars_format::fixed,",
+   "reason": "a calculated intensity in a pattern's CSV file, with the decimals of the file's measured ones (edi ADR-0145); a file writer"
+  },
+  {
    "file": "core/src/program_export.cpp",
    "match": "const auto number = [](double x) { return std::format(\"{:.6g}\", x); };",
    "reason": "the plain-text fit summary written beside an exported project for the other program's users; a file writer"
