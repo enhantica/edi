@@ -10,10 +10,10 @@
 #
 # measurement_platform = linux
 # measurement_source = local
-# measured_utc = 2026-12-18T22:52:10Z
+# measured_utc = 2026-12-19T09:49:48Z
 #
-# Recorded from: measured test run (125 node(s) measured once, 222631 banked, 0 stale row(s) dropped)
-# Collected tests: 316372; with a reported duration: 117279
+# Recorded from: focused frozen CLI catalogue replay
+# Collected tests: 344417; with a reported duration: 117354
 # Module-scoped fixture costs recorded: 264
 # Recorded from: focused serial pytest --durations=0 of the undo test (1 node, 2026-12-18)
 # Recorded from: focused serial pytest --durations=0 of the replaced-rows undo test (2 nodes, 2026-12-18)
@@ -39,12 +39,12 @@
 # so the header cannot disagree with the rows beneath it. Holes now SURVIVE a
 # regeneration: they used to be rewritten as 0.000, which is a
 # measurement nobody took and which passes every tier threshold.
-# inventory_python = 316394
+# inventory_python = 316470
 # inventory_cpp = 78
-# inventory_measured = 222776
-# inventory_unmeasured = 93696
+# inventory_measured = 222851
+# inventory_unmeasured = 93697
 # Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
-# inventory_pr_python = 120313
+# inventory_pr_python = 120389
 
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:dark]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:light]
@@ -211392,6 +211392,7 @@ UNMEASURED:failed-in-this-run	tests/system/app/test_instrument_source_banks_app.
 0.000	tests/system/app/test_instrument_source_banks_app.py::test_desktop_native_table_requires_all_columns[native-tof-missing-d_spacing]
 UNMEASURED:failed-in-this-run	tests/system/app/test_instrument_source_banks_app.py::test_desktop_native_table_requires_all_columns[native-tof-missing-decay_beta]
 UNMEASURED:failed-in-this-run	tests/system/app/test_instrument_source_banks_app.py::test_desktop_native_table_requires_all_columns[native-tof-missing-rise_alpha]
+UNMEASURED:not-completed-in-this-run	tests/system/app/test_joint_fit_from_analysis.py::test_joint_fit_from_analysis_keeps_the_app_alive
 UNMEASURED:not-completed-in-this-run	tests/system/app/test_large_collection_open.py::test_collection_first_open[large_offline]
 UNMEASURED:not-completed-in-this-run	tests/system/app/test_large_collection_open.py::test_collection_first_open[large_online]
 UNMEASURED:not-completed-in-this-run	tests/system/app/test_large_collection_open.py::test_collection_first_open[small_offline]
@@ -215149,6 +215150,81 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_case_regression_pins.py::test
 UNMEASURED:failed-in-this-run	tests/system/py/test_case_regression_pins.py::test_each_interface_matches_its_committed_regression_pin[python-sc-neut-cwl_tb2ti2o7-heidi]
 UNMEASURED:failed-in-this-run	tests/system/py/test_case_regression_pins.py::test_each_interface_matches_its_committed_regression_pin[python-sc-neut-cwl_tb2ti2o7-heidi_simulation]
 UNMEASURED:failed-in-this-run	tests/system/py/test_case_regression_pins.py::test_each_interface_matches_its_committed_regression_pin[python-sc-neut-tof_taurine-senju]
+0.840	tests/system/py/test_catalogue_calculation_patterns.py::test_cli_calculates_the_frozen_pattern[pd-neut-cwl_ceb6-d20]
+0.030	tests/system/py/test_catalogue_calculation_patterns.py::test_cli_calculates_the_frozen_pattern[pd-neut-cwl_cosio-d20]
+0.100	tests/system/py/test_catalogue_calculation_patterns.py::test_cli_calculates_the_frozen_pattern[pd-neut-cwl_cosio-d20_2k]
+0.030	tests/system/py/test_catalogue_calculation_patterns.py::test_cli_calculates_the_frozen_pattern[pd-neut-cwl_cosio-d20_scan-162f]
+0.040	tests/system/py/test_catalogue_calculation_patterns.py::test_cli_calculates_the_frozen_pattern[pd-neut-cwl_cosio-d20_scan-213f]
+0.030	tests/system/py/test_catalogue_calculation_patterns.py::test_cli_calculates_the_frozen_pattern[pd-neut-cwl_cosio-d20_scan-324f]
+0.050	tests/system/py/test_catalogue_calculation_patterns.py::test_cli_calculates_the_frozen_pattern[pd-neut-cwl_cosio-d20_scan-3f]
+0.030	tests/system/py/test_catalogue_calculation_patterns.py::test_cli_calculates_the_frozen_pattern[pd-neut-cwl_cosio-d20_scan]
+0.110	tests/system/py/test_catalogue_calculation_patterns.py::test_cli_calculates_the_frozen_pattern[pd-neut-cwl_cosio-d20_start-1]
+0.030	tests/system/py/test_catalogue_calculation_patterns.py::test_cli_calculates_the_frozen_pattern[pd-neut-cwl_cosio-d20_start-4]
+0.130	tests/system/py/test_catalogue_calculation_patterns.py::test_cli_calculates_the_frozen_pattern[pd-neut-cwl_ho2banio5-d1b]
+0.030	tests/system/py/test_catalogue_calculation_patterns.py::test_cli_calculates_the_frozen_pattern[pd-neut-cwl_hs-hrpt]
+0.030	tests/system/py/test_catalogue_calculation_patterns.py::test_cli_calculates_the_frozen_pattern[pd-neut-cwl_lab6-11b-echidna_basic]
+0.030	tests/system/py/test_catalogue_calculation_patterns.py::test_cli_calculates_the_frozen_pattern[pd-neut-cwl_lab6-11b-echidna_tch-fcj]
+0.050	tests/system/py/test_catalogue_calculation_patterns.py::test_cli_calculates_the_frozen_pattern[pd-neut-cwl_lamn-3t2]
+0.030	tests/system/py/test_catalogue_calculation_patterns.py::test_cli_calculates_the_frozen_pattern[pd-neut-cwl_lbco-hrpt]
+0.050	tests/system/py/test_catalogue_calculation_patterns.py::test_cli_calculates_the_frozen_pattern[pd-neut-cwl_lbco-hrpt_h5]
+0.030	tests/system/py/test_catalogue_calculation_patterns.py::test_cli_calculates_the_frozen_pattern[pd-neut-cwl_lbco-hrpt_le-bail]
+0.090	tests/system/py/test_catalogue_calculation_patterns.py::test_cli_calculates_the_frozen_pattern[pd-neut-cwl_lbco-hrpt_nexus]
+0.030	tests/system/py/test_catalogue_calculation_patterns.py::test_cli_calculates_the_frozen_pattern[pd-neut-cwl_lbco-hrpt_start-2]
+0.030	tests/system/py/test_catalogue_calculation_patterns.py::test_cli_calculates_the_frozen_pattern[pd-neut-cwl_lbco-hrpt_start-4]
+0.030	tests/system/py/test_catalogue_calculation_patterns.py::test_cli_calculates_the_frozen_pattern[pd-neut-cwl_lbco-hrpt_web]
+0.020	tests/system/py/test_catalogue_calculation_patterns.py::test_cli_calculates_the_frozen_pattern[pd-neut-cwl_lbco_simulation]
+0.040	tests/system/py/test_catalogue_calculation_patterns.py::test_cli_calculates_the_frozen_pattern[pd-neut-cwl_lmo-echidna]
+0.250	tests/system/py/test_catalogue_calculation_patterns.py::test_cli_calculates_the_frozen_pattern[pd-neut-cwl_nio-d20_synthetic]
+0.050	tests/system/py/test_catalogue_calculation_patterns.py::test_cli_calculates_the_frozen_pattern[pd-neut-cwl_y2o3-spodi]
+0.040	tests/system/py/test_catalogue_calculation_patterns.py::test_cli_calculates_the_frozen_pattern[pd-neut-cwl_y2o3_beta-adp]
+0.050	tests/system/py/test_catalogue_calculation_patterns.py::test_cli_calculates_the_frozen_pattern[pd-neut-cwl_yalo3-al2o3-spodi]
+0.040	tests/system/py/test_catalogue_calculation_patterns.py::test_cli_calculates_the_frozen_pattern[pd-neut-cwl_yap-spodi_3k]
+0.140	tests/system/py/test_catalogue_calculation_patterns.py::test_cli_calculates_the_frozen_pattern[pd-neut-tof_cecoal-polaris]
+0.130	tests/system/py/test_catalogue_calculation_patterns.py::test_cli_calculates_the_frozen_pattern[pd-neut-tof_cecoal-polaris_chebyshev]
+0.060	tests/system/py/test_catalogue_calculation_patterns.py::test_cli_calculates_the_frozen_pattern[pd-neut-tof_ceo2-pearl]
+0.050	tests/system/py/test_catalogue_calculation_patterns.py::test_cli_calculates_the_frozen_pattern[pd-neut-tof_ceo2-pearl_polynomial]
+0.030	tests/system/py/test_catalogue_calculation_patterns.py::test_cli_calculates_the_frozen_pattern[pd-neut-tof_diamond-dream_basic]
+0.030	tests/system/py/test_catalogue_calculation_patterns.py::test_cli_calculates_the_frozen_pattern[pd-neut-tof_diamond-dream_mcstas]
+0.080	tests/system/py/test_catalogue_calculation_patterns.py::test_cli_calculates_the_frozen_pattern[pd-neut-tof_ferrite-austenite-beer]
+0.070	tests/system/py/test_catalogue_calculation_patterns.py::test_cli_calculates_the_frozen_pattern[pd-neut-tof_ferrite-austenite-beer_joint]
+2.550	tests/system/py/test_catalogue_calculation_patterns.py::test_cli_calculates_the_frozen_pattern[pd-neut-tof_ho2bacuo5-wish]
+0.130	tests/system/py/test_catalogue_calculation_patterns.py::test_cli_calculates_the_frozen_pattern[pd-neut-tof_lamn-pol-str]
+0.050	tests/system/py/test_catalogue_calculation_patterns.py::test_cli_calculates_the_frozen_pattern[pd-neut-tof_lbco-si-mcstas]
+0.200	tests/system/py/test_catalogue_calculation_patterns.py::test_cli_calculates_the_frozen_pattern[pd-neut-tof_ncaf-wish-2bank_start-3]
+0.240	tests/system/py/test_catalogue_calculation_patterns.py::test_cli_calculates_the_frozen_pattern[pd-neut-tof_ncaf-wish-3bank_start-5]
+0.330	tests/system/py/test_catalogue_calculation_patterns.py::test_cli_calculates_the_frozen_pattern[pd-neut-tof_ncaf-wish-5bank_scan-6p]
+0.340	tests/system/py/test_catalogue_calculation_patterns.py::test_cli_calculates_the_frozen_pattern[pd-neut-tof_ncaf-wish-5bank_start-5]
+0.400	tests/system/py/test_catalogue_calculation_patterns.py::test_cli_calculates_the_frozen_pattern[pd-neut-tof_ncaf-wish-5bank_start-fullprof]
+0.390	tests/system/py/test_catalogue_calculation_patterns.py::test_cli_calculates_the_frozen_pattern[pd-neut-tof_ncaf-wish-5bank_synthetic-100p]
+0.350	tests/system/py/test_catalogue_calculation_patterns.py::test_cli_calculates_the_frozen_pattern[pd-neut-tof_ncaf-wish]
+0.060	tests/system/py/test_catalogue_calculation_patterns.py::test_cli_calculates_the_frozen_pattern[pd-neut-tof_si-sepd]
+0.070	tests/system/py/test_catalogue_calculation_patterns.py::test_cli_calculates_the_frozen_pattern[pd-neut-tof_si-sepd_ikeda-carpenter]
+0.070	tests/system/py/test_catalogue_calculation_patterns.py::test_cli_calculates_the_frozen_pattern[pd-neut-tof_si-sepd_start-2]
+0.070	tests/system/py/test_catalogue_calculation_patterns.py::test_cli_calculates_the_frozen_pattern[pd-neut-tof_si-sepd_start-5]
+2.250	tests/system/py/test_catalogue_calculation_patterns.py::test_cli_calculates_the_frozen_pattern[pd-neut-tof_y2cugamn4o12-wish_scan-32p]
+0.070	tests/system/py/test_catalogue_calculation_patterns.py::test_cli_calculates_the_frozen_pattern[pd-neut-xray-cwl_pbso4-d1a-lab]
+0.070	tests/system/py/test_catalogue_calculation_patterns.py::test_cli_calculates_the_frozen_pattern[pd-xray-cwl_ceo2-round-robin]
+0.070	tests/system/py/test_catalogue_calculation_patterns.py::test_cli_calculates_the_frozen_pattern[pd-xray-cwl_ceo2-round-robin_sample]
+0.050	tests/system/py/test_catalogue_calculation_patterns.py::test_cli_calculates_the_frozen_pattern[pd-xray-cwl_lam7o3-p021]
+0.280	tests/system/py/test_catalogue_calculation_patterns.py::test_cli_calculates_the_frozen_pattern[pd-xray-cwl_latp-bm01_scan]
+0.160	tests/system/py/test_catalogue_calculation_patterns.py::test_cli_calculates_the_frozen_pattern[pd-xray-cwl_latp_scan-4f]
+0.040	tests/system/py/test_catalogue_calculation_patterns.py::test_cli_calculates_the_frozen_pattern[pd-xray-cwl_lif_single]
+0.060	tests/system/py/test_catalogue_calculation_patterns.py::test_cli_calculates_the_frozen_pattern[pd-xray-cwl_pbso4-lab]
+0.250	tests/system/py/test_catalogue_calculation_patterns.py::test_cli_calculates_the_frozen_pattern[pd-xray-cwl_pbso4-lab_pawley]
+0.070	tests/system/py/test_catalogue_calculation_patterns.py::test_cli_calculates_the_frozen_pattern[pd-xray-cwl_pbso4-lab_round-robin]
+0.210	tests/system/py/test_catalogue_calculation_patterns.py::test_cli_calculates_the_frozen_pattern[pd-xray-cwl_sucrose-11bm]
+0.100	tests/system/py/test_catalogue_calculation_patterns.py::test_cli_calculates_the_frozen_pattern[sc-neut-cwl_cosio-heidi]
+0.030	tests/system/py/test_catalogue_calculation_patterns.py::test_cli_calculates_the_frozen_pattern[sc-neut-cwl_pr2nio4-5c2]
+0.030	tests/system/py/test_catalogue_calculation_patterns.py::test_cli_calculates_the_frozen_pattern[sc-neut-cwl_pr2nio4-5c2_basic]
+0.040	tests/system/py/test_catalogue_calculation_patterns.py::test_cli_calculates_the_frozen_pattern[sc-neut-cwl_tb2ti2o7-heidi]
+0.040	tests/system/py/test_catalogue_calculation_patterns.py::test_cli_calculates_the_frozen_pattern[sc-neut-cwl_tb2ti2o7-heidi_anisotropic-adp]
+0.020	tests/system/py/test_catalogue_calculation_patterns.py::test_cli_calculates_the_frozen_pattern[sc-neut-cwl_tb2ti2o7-heidi_basic]
+0.030	tests/system/py/test_catalogue_calculation_patterns.py::test_cli_calculates_the_frozen_pattern[sc-neut-cwl_tb2ti2o7-heidi_exclusions]
+0.020	tests/system/py/test_catalogue_calculation_patterns.py::test_cli_calculates_the_frozen_pattern[sc-neut-cwl_tb2ti2o7-heidi_isotropic-extinction]
+0.040	tests/system/py/test_catalogue_calculation_patterns.py::test_cli_calculates_the_frozen_pattern[sc-neut-cwl_tb2ti2o7-heidi_simulation]
+0.090	tests/system/py/test_catalogue_calculation_patterns.py::test_cli_calculates_the_frozen_pattern[sc-neut-tof_taurine-senju]
+0.030	tests/system/py/test_catalogue_calculation_patterns.py::test_cli_calculates_the_frozen_pattern[sc-neut-tof_taurine-unknown_basic]
+0.020	tests/system/py/test_catalogue_calculation_patterns.py::test_frozen_calculations_cover_the_executing_catalogue
 0.050	tests/system/py/test_catalogue_check_escapes.py::test_actual_cmake_configuration_emits_the_owner_selected_index
 UNMEASURED:failed-in-this-run	tests/system/py/test_catalogue_check_escapes.py::test_check_refuses_each_broken_catalogue_form[double-load]
 UNMEASURED:failed-in-this-run	tests/system/py/test_catalogue_check_escapes.py::test_check_refuses_each_broken_catalogue_form[missing-exclusion]

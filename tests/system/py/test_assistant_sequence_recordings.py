@@ -8,7 +8,13 @@ import shutil
 
 import pytest
 
-from tests.fixtures.assistant_sequence.oracles import CASES, FAMILIES, ROOT
+from tests.fixtures.assistant_sequence.oracles import (
+    BEER_CASE,
+    CASES,
+    FAMILIES,
+    ROOT,
+    beer_reference_banks,
+)
 from tools.assistant_matrix import runtime_pin
 
 CAPTURES = ROOT / 'tests/fixtures/assistant_sequence'
@@ -269,6 +275,25 @@ def test_chatgpt_recording_matches_inputs_and_engine_report(case, captured_engin
         'The fresh engine witness must execute and return a scientific fit for this case'
     )
     compare(expected, observed)
+    if case == BEER_CASE:
+        reference = beer_reference_banks()
+        banks = {row['name']: row for row in observed['banks']}
+        assert banks.keys() == reference.keys(), 'Both FullProf banks contribute to the joint fit'
+        assert all(
+            banks[name]['n_points'] == len(bank.observations) for name, bank in reference.items()
+        ), 'Each joint-fit residual uses the same measured points as the archived FullProf input'
+        dof = observed['n_points'] - observed['n_free']
+        reported = math.fsum(row['chi_square'] for row in banks.values()) / dof
+        absolute = (
+            math.fsum(reference[name].weight * row['chi_square'] for name, row in banks.items())
+            / dof
+        )
+        assert observed['reduced_chi_square'] == pytest.approx(reported, rel=1e-10), (
+            'The reported reduced chi-square pools the bank sums with unit-mean weights'
+        )
+        assert round(absolute, 2) == 6.93, (
+            'The same residuals with archived absolute weights reproduce the earlier result'
+        )
 
 
 @pytest.mark.parametrize('case', tuple(FAMILIES))
