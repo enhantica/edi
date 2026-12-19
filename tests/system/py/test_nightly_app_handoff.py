@@ -6,7 +6,6 @@ import re
 import subprocess
 import sys
 from pathlib import Path
-from types import SimpleNamespace
 
 import pytest
 import yaml
@@ -81,12 +80,14 @@ def test_qt_diagnostic_capture_preserves_the_child_status_and_valid_receipt(
 ):
     marker = b'PASS   : completed-case'
     run = subprocess.run
+    launches = []
 
     def launch_fixture(command, **kwargs):
         if actor == 'single-crystal-views':
-            assert command[-3] == 'SingleCrystalViews::test_chart_table_and_sidebar', (
-                'Each single-crystal receipt comes from its own Qt function'
-            )
+            selector = command[-3]
+            launches.append(selector)
+            if selector.endswith(':timed-out'):
+                raise subprocess.TimeoutExpired(command, kwargs['timeout'])
         return run(
             [
                 sys.executable,
@@ -104,8 +105,19 @@ def test_qt_diagnostic_capture_preserves_the_child_status_and_valid_receipt(
     else:
         monkeypatch.setenv('EDI_APP_TEST_RUNNER', sys.executable)
         monkeypatch.delenv('EDI_SINGLE_CRYSTAL_FUNCTIONS', raising=False)
-        request = SimpleNamespace(session=SimpleNamespace(items=[]))
-        result = inspect.unwrap(app_result)(request)('test_chart_table_and_sidebar')
+        observe = inspect.unwrap(app_result)()
+        assert not launches, 'Constructing the fixture must not start any native observer'
+        function = 'test_chart_table_and_sidebar'
+        with pytest.raises(subprocess.TimeoutExpired):
+            observe(function, 'timed-out')
+        result = observe(function, 'completed')
+        assert observe(function, 'completed') is result, (
+            'Only equivalent Qt selectors may share a cached receipt'
+        )
+        assert launches == [
+            f'SingleCrystalViews::{function}:timed-out',
+            f'SingleCrystalViews::{function}:completed',
+        ], 'A timed-out Qt row must leave the next selected row runnable'
     assert result.returncode == 17 and marker.decode() in result.stdout, (
         'The native actor preserves child failure and complete Qt receipt lines when output is cut'
     )

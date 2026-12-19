@@ -26,6 +26,8 @@ def compiled_receipt(backend, scratch):
     env = dict(os.environ)
     key = 'EDI_THREAD_SELECTOR_' + backend.upper() + '_RECEIPT'
     path = env.get(key)
+    if not path and env.get('GITHUB_ACTIONS') == 'true':
+        raise RuntimeError(f'Hosted selector checks require the {backend} receipt in {key}')
     if path:
         receipt_path = Path(path)
     else:
