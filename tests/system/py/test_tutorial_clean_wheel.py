@@ -72,7 +72,13 @@ def clean_runs(tmp_path_factory, request):
     results = {}
     for case in sorted(selected):
         print('CLEAN_NOTEBOOK_BEGIN ' + case, flush=True)
-        result = run_one(inputs / (case + '.ipynb'), root / case, wheels, collection)
+        result = run_one(
+            inputs / (case + '.ipynb'),
+            root / case,
+            wheels,
+            collection,
+            candidate_version=metadata['version'],
+        )
         result['wheel_sha256'] = metadata['sha256']
         result['artifact_folder'] = str(root / case)
         results[case] = result
@@ -92,7 +98,11 @@ def clean_runs(tmp_path_factory, request):
     document.cells[1].metadata['tags'] = ['raises-exception']
     nbformat.write(document, control)
     results['missing-runtime-control'] = run_one(
-        control, root / 'missing-runtime-control', wheels, collection
+        control,
+        root / 'missing-runtime-control',
+        wheels,
+        collection,
+        candidate_version=metadata['version'],
     )
     (root / 'results.json').write_text(json.dumps(results, indent=2) + '\n')
     return results

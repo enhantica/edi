@@ -415,7 +415,10 @@ def _assert_licence_delivery(jobs, active):
         check = shlex.split('pixi run --skip-deps python -m pytest ' + LICENCE_MODULE)
         check += ['-k', selector]
         commands = [
-            shlex.split(line) for step in steps for line in step.get('run', '').splitlines()
+            shlex.split(line)
+            for step in steps
+            for line in step.get('run', '').splitlines()
+            if line.lstrip().startswith('pixi run ')
         ]
         assert all(commands.count(tokens) == 1 for tokens in (stage, check)), (
             'Delegated licence checks retain the actual staging and consumer command'
@@ -671,8 +674,11 @@ def _assert_core_and_system_scopes(jobs, triggers, active):
     for name, count in (('system', 24), ('cif', 8)):
         job = jobs[name]
         assert_core_failure_reporting(job)
-        assert set(job['needs']) == {'changes', app}, (
-            f'{name} waits for changes and its Linux build'
+        expected = {'changes', app}
+        if name == 'system':
+            expected.update({'wheel-linux', 'wheelhouse-linux', 'docs'})
+        assert set(job['needs']) == expected, (
+            f'{name} waits for the Linux build and, for system tests, the wheel and built site'
         )
         assert job['strategy']['matrix'] == {'part': list(range(1, count + 1))}, (
             f'{name} assigns every published part once'

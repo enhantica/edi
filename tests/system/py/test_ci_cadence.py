@@ -761,24 +761,16 @@ def check_full_system_route(tmp_path, workflow, event, platform):
     )
     if macos:
         weekly = bool(options.get('inputs.macos_full'))
-        macos_shards = jobs['test-macos']
         assert route['bindings']['needs.changes.outputs.macos_cadence'] == (
             'push' if weekly else 'platform' if event == 'workflow_dispatch' else 'pr'
         ), 'The weekly macOS dispatch selects the broad test plan and other routes stay scoped'
-        ordinary_system = [
-            job
-            for key, job in jobs.items()
-            if key != 'system'
-            and any('system-tests-part ' in step.get('run', '') for step in job.get('steps', ()))
-            and self_hosted_runners(job) == self_hosted_runners(macos_shards)
-            and active(job, event, **route)
-        ]
-        if weekly:
-            assert ordinary_system, (
-                'The weekly macOS route must execute the system cohort displaced from nightly'
+        assert 'system-macos' not in jobs, (
+            'The portable system suite runs on Linux after the macOS matrix move'
+        )
+        if event == 'workflow_dispatch':
+            assert reaches_current_gate(jobs, event, 'test-macos', MACOS_APP_TESTS, route), (
+                'The weekly full run and candidate both execute their selected macOS app cases'
             )
-        else:
-            assert not ordinary_system, 'The scoped macOS routes omit the broad system cohort'
         return
     job = jobs['system']
     expected = event == 'workflow_dispatch'
@@ -1272,6 +1264,9 @@ def test_linux_source_guard_refuses_current_producer_handoff_damage(damage):
     )
 
 
+MACOS_APP_TESTS = "The app group's Python tests (tests/integration/app)"
+
+
 MOVED_GATES = [
     ('system', 'linux-64', None),
     ('system-macos', 'osx-arm64', None),
@@ -1431,8 +1426,13 @@ def check_moved_gate(workflow, event, target):
     fast = event in {'pull_request', 'push'}
     event = 'workflow_dispatch' if scheduled else event
     options = {'inputs.scheduled': scheduled, 'inputs.release': not (scheduled or fast)}
-    if scheduled and key == 'system-macos':
-        options = {'inputs.macos_full': True}
+    macos_system = key == 'system-macos'
+    if macos_system:
+        assert key not in jobs, 'Portable system parts use the Linux system matrix'
+        if fast:
+            return
+        key, title = 'test-macos', MACOS_APP_TESTS
+        options = {'inputs.macos_full': scheduled, 'inputs.release': not scheduled}
     route = ci_route(
         jobs,
         event,
@@ -1440,7 +1440,7 @@ def check_moved_gate(workflow, event, target):
         ref='refs/heads/dev',
         bindings=options,
     )
-    expected = not fast and (key != 'system-macos' or scheduled)
+    expected = not fast
     assert reaches_current_gate(jobs, event, key, title, route) == expected, (
         f'{key} must follow the fast, nightly, candidate and macOS full routes'
     )
