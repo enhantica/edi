@@ -32,6 +32,21 @@ def _rows(experiment) -> list[tuple[float, float]]:
     return points + [(term.order, term.coef.value) for term in experiment.background_terms]
 
 
+def _background_basis(experiment):
+    estimate = experiment.background_estimate
+    return (
+        experiment.background_type,
+        experiment.background_origin,
+        experiment.background_x_min,
+        experiment.background_x_max,
+        estimate.mode,
+        estimate.method,
+        estimate.n_points,
+        estimate.max_terms,
+        estimate.use_model,
+    )
+
+
 def _make_due(project) -> None:
     """Both automatic backgrounds were estimated, then a range left out makes both due again."""
     for experiment in project.experiments:
@@ -47,19 +62,29 @@ def test_a_due_background_of_another_experiment_is_left_alone(project, tmp_path,
     next(iter(project.structures)).cell.length_a.free = True  # both experiments' structure
     _make_due(project)
     before, held = _rows(chosen), _rows(other)
-    assert len(before) != len(held)
+    held_basis = _background_basis(other)
+    assert len(before) != len(held), 'The independent banks start with different background row layouts'
+    assert held_basis[2:4] == (15, 160), 'The excluded Chebyshev bank has the authored nontrivial domain'
     if staged:
         report = project.fit_sequence()
         assert report['status'] == 'completed', report['reason']
         assert report['scope'] == [chosen.name]
     else:
         project.fit()
-    assert _rows(chosen) != before
-    assert _rows(other) == held
+    assert _rows(chosen) != before, 'Completing Single publishes the chosen experiment’s due rows'
+    assert _rows(other) == held, 'The excluded experiment keeps its exact background positions, orders and values'
+    assert _background_basis(other) == held_basis, 'The excluded experiment keeps its domain and estimate settings'
     project.save_as(str(tmp_path / 'saved'))
     saved = edi.Project.load(str(tmp_path / 'saved'))
-    written = _rows(list(saved.experiments)[1])  # a file holds six digits
-    assert [row[1] for row in written] == pytest.approx([row[1] for row in held], rel=1e-5)
+    reopened = list(saved.experiments)[1]
+    written = _rows(reopened)
+    assert _background_basis(reopened) == held_basis, 'Save and reopen retain the excluded domain and estimate settings'
+    assert [row[0] for row in written] == [row[0] for row in held], (
+        'The reopened background retains every authored point position or polynomial order'
+    )
+    assert [row[1] for row in written] == pytest.approx([row[1] for row in held], rel=1e-5), (
+        'The reopened background retains every coefficient within the file’s decimal precision'
+    )
 
 
 def test_a_refused_or_cancelled_fit_keeps_the_background(project):

@@ -30,7 +30,9 @@
 #include <cmath>
 #include <algorithm>
 #include <array>
+#include <atomic>
 #include <map>
+#include <semaphore>
 #include <set>
 
 #include "edi/assistant.hpp"
@@ -56,7 +58,10 @@
 #include "engine_setup.hpp"
 #include "example_list_model.hpp"
 #include "experiment_view_model.hpp"
+#include "experiment_models.hpp"
 #include "fit_view_model.hpp"
+#include "parameter_item.hpp"
+#include "parameter_table_model.hpp"
 #include "online_fetch.hpp"
 #include "online_search.hpp"
 #include "online_sources.hpp"
@@ -697,13 +702,17 @@ private slots:
 
     void nativeFitPreparesDeclaredWebData_data() {
         QTest::addColumn<QString>("entry");
-        QTest::newRow("one-experiment") << QStringLiteral("control");
-        QTest::newRow("single-held-selection") << QStringLiteral("ordinary");
-        QTest::newRow("staged-held-selection") << QStringLiteral("staged");
+        QTest::addColumn<bool>("dueCalculation");
+        QTest::newRow("one-experiment") << QStringLiteral("control") << false;
+        QTest::newRow("single-held-selection") << QStringLiteral("ordinary") << false;
+        QTest::newRow("staged-held-selection") << QStringLiteral("staged") << false;
+        QTest::newRow("ordinary-after-download-calculation") << QStringLiteral("ordinary") << true;
+        QTest::newRow("staged-after-download-calculation") << QStringLiteral("staged") << true;
     }
 
     void nativeFitPreparesDeclaredWebData() {
         QFETCH(QString, entry);
+        QFETCH(bool, dueCalculation);
         QTemporaryDir cache;
         QTemporaryDir project_dir;
         QVERIFY(cache.isValid());
@@ -743,6 +752,39 @@ private slots:
         ProjectViewModel model(std::move(project), nullptr);
         QTRY_VERIFY_WITH_TIMEOUT(!model.calculating(), 10000);
         QVERIFY(model.needsCollectionData());
+        bool calculationPublished = false;
+        bool fitStartedAfterCalculation = false;
+        const auto unblocked = std::make_shared<std::binary_semaphore>(0);
+        const auto holding = std::make_shared<std::atomic_bool>(false);
+        auto release = qScopeGuard([unblocked] { unblocked->release(); });
+        if (dueCalculation) {
+            auto& excluded = *model.project().experiments[1];
+            edi::set_background_estimate_mode(excluded, "auto");
+            edi::set_background_estimate_n_points(excluded, 11);
+            edi::set_background_estimate_use_model(excluded, "ignore");
+            const auto settings = edi::background_estimate_options(excluded);
+            edi::apply_background_estimate(excluded, edi::estimate_background(excluded, settings), settings);
+            QVERIFY2(!edi::background_estimate_due(excluded), "The second experiment initially holds a current automatic estimate");
+            edi::set_background_estimate_n_points(excluded, 7);
+            QVERIFY2(edi::background_estimate_due(excluded), "The download-triggered calculation has a due excluded background");
+            connect(&model, &ProjectViewModel::recalculated, &model, [&] {
+                if (!model.needsCollectionData() &&
+                    !edi::background_estimate_due(*model.project().experiments[1]))
+                    calculationPublished = true;
+            });
+            connect(model.fit(), &FitViewModel::runningChanged, &model, [&] {
+                if (model.fit()->running())
+                    fitStartedAfterCalculation = calculationPublished;
+            });
+            // The linked read is on a different worker. Hold this project's worker ahead of calculation so
+            // the download can publish its data while the ensuing calculation is still waiting.
+            model.assistantWorker().submit("hold download calculation", [holding, unblocked](const auto&, const auto&) {
+                holding->store(true);
+                (void)unblocked->try_acquire_for(std::chrono::seconds(20));
+                return edi::work::Delivery{};
+            });
+            QTRY_VERIFY2_WITH_TIMEOUT(holding->load(), "The project's calculation worker is held before the download", 5000);
+        }
 
         edi::work::Worker worker([](const edi::work::Delivery&) {});
         edi::assistant::Controller assistant(worker, {});
@@ -771,7 +813,22 @@ private slots:
             QCOMPARE(model.currentExperimentIndex(), 1);
             QCOMPARE(model.revision(), revision);
         }
+        bool submittedWhileHeld = false;
+        if (dueCalculation) {
+            QTRY_VERIFY2_WITH_TIMEOUT(!model.needsCollectionData(),
+                                     "The linked observations arrive while the calculation worker is held", 8000);
+            QVERIFY2(!calculationPublished, "The download-triggered calculation cannot publish while its worker is held");
+            submittedWhileHeld = model.fit()->running();
+            unblocked->release();
+            release.dismiss();
+        }
         QTRY_COMPARE_WITH_TIMEOUT(completions, 1, 15000);
+        if (dueCalculation) {
+            QVERIFY2(!submittedWhileHeld, "The held calculation blocks submission of the fit snapshot");
+            QVERIFY2(calculationPublished, "The calculation triggered by the linked download publishes its actual changed background");
+            QVERIFY2(fitStartedAfterCalculation, "The fit waits for the linked download's calculation publication before it starts");
+            QCOMPARE(model.project().experiments[1]->background.size(), std::size_t{7});
+        }
         QVERIFY(!model.needsCollectionData());
         QVERIFY(!host.requests.isEmpty());
         if (changedSelection) {
@@ -808,7 +865,19 @@ private slots:
         QVERIFY(!model.fit()->running());
     }
 
+    void stagedSinglePublishesOnlyItsOwnAutomaticBackground_data() {
+        QTest::addColumn<QString>("entry");
+        QTest::addColumn<bool>("sameCount");
+        QTest::newRow("ordinary-new-count") << QStringLiteral("ordinary") << false;
+        QTest::newRow("ordinary-new-positions") << QStringLiteral("ordinary") << true;
+        QTest::newRow("staged-new-count") << QStringLiteral("staged") << false;
+        QTest::newRow("staged-new-positions") << QStringLiteral("staged") << true;
+        QTest::newRow("calculation-new-count") << QStringLiteral("calculation") << false;
+    }
+
     void stagedSinglePublishesOnlyItsOwnAutomaticBackground() {
+        QFETCH(QString, entry);
+        QFETCH(bool, sameCount);
         QTemporaryDir directory;
         QVERIFY2(directory.isValid(), "The staged fit publishes only to a private fixture directory");
         auto project = edi::load_project(EDI_SOURCE_DIR "/tests/fixtures/background_estimate/projects/fitted-auto-line-segment");
@@ -862,34 +931,106 @@ private slots:
         QCOMPARE(excluded.background.size(), std::size_t{9});
         QVERIFY2(!edi::background_estimate_due(selected) && !edi::background_estimate_due(excluded),
                  "Both saved automatic backgrounds are current before their settings are changed");
-        edi::set_background_estimate_n_points(selected, 7);
+        const int expectedCount = sameCount ? 5 : 7;
+        const bool calculation = entry == "calculation";
+        const double lower = 20.0;
+        const double expectedFirst = sameCount
+            ? *std::find_if(x.begin(), x.end(), [lower](double point) { return point > lower; })
+            : x.front();
+        if (sameCount) {
+            edi::ExcludedRegion excludedLow(0.0, lower);
+            excludedLow.id = "changed-fit-range";
+            selected.excluded_regions.push_back(excludedLow);
+        } else if (!calculation) {
+            edi::set_background_estimate_n_points(selected, expectedCount);
+        }
         edi::set_background_estimate_n_points(excluded, 11);
-        QVERIFY2(edi::background_estimate_due(selected) && edi::background_estimate_due(excluded),
-                 "Both automatic estimates are due before the staged Fit worker takes its snapshot");
         const auto snapshot = [](const edi::ExperimentBase& experiment) {
             std::vector<std::tuple<std::string, double, double, bool>> rows;
             for (const auto& point : experiment.background)
                 rows.emplace_back(point->id, point->position, point->intensity.value.get(), point->intensity.free.get());
-            return std::tuple{rows, experiment.background_estimate_inputs, experiment.background_estimate_points};
+            return std::tuple{rows, experiment.background_estimate_inputs, experiment.background_estimate_points,
+                              experiment.background_origin, experiment.background_x_min, experiment.background_x_max,
+                              experiment.background_estimate_mode};
         };
+        const auto before = snapshot(selected);
         const auto held = snapshot(excluded);
-        QVERIFY2(model.fit()->stagedReady(), "The active selected measured experiment admits the staged fit");
-        int completions = 0;
-        bool adopted = false;
-        std::string refusal;
-        model.fit()->startNativeSequence(options, [&](const edi::FitReport& report, bool presented) {
-            ++completions;
-            adopted = presented && report.adopted() && report.result && report.result->n_points_fitted > 0;
-            refusal = report.sequence ? report.sequence->reason : report.refusal;
-        });
-        QTRY_COMPARE_WITH_TIMEOUT(completions, 1, 20000);
-        QVERIFY2(adopted, qPrintable(QStringLiteral("The staged fit must be adopted and presented: %1")
-                                        .arg(QString::fromStdString(refusal))));
+        if (calculation) {
+            QSignalSpy recalculated(&model, &ProjectViewModel::recalculated);
+            model.currentExperiment()->setBackgroundEstimatePoints(expectedCount);
+            QTRY_VERIFY2_WITH_TIMEOUT(!recalculated.isEmpty() && !model.calculating(),
+                                     "The settings edit completes its asynchronous calculation", 20000);
+        } else {
+            QVERIFY2(edi::background_estimate_due(selected) && edi::background_estimate_due(excluded),
+                     "Both estimates are due before the worker takes its fit snapshot");
+            int completions = 0;
+            bool adopted = false;
+            std::string refusal;
+            const auto done = [&](const edi::FitReport& report, bool presented) {
+                ++completions;
+                adopted = presented && report.adopted() && report.result && report.result->n_points_fitted > 0;
+                refusal = report.sequence ? report.sequence->reason : report.refusal;
+            };
+            const bool staged = entry == "staged";
+            if (staged) {
+                QVERIFY2(model.fit()->stagedReady(), "The selected measurement admits staged Fit");
+                model.fit()->startNativeSequence(options, done);
+            } else {
+                QVERIFY2(model.fit()->available(), "The selected measurement admits ordinary Fit");
+                model.fit()->startNative(done);
+            }
+            QTRY_COMPARE_WITH_TIMEOUT(completions, 1, 20000);
+            QVERIFY2(adopted, qPrintable(QStringLiteral("The worker must adopt and present the completed fit: %1")
+                                            .arg(QString::fromStdString(refusal))));
+        }
         const auto& fitted = *model.project().experiments[0];
         const auto& retained = *model.project().experiments[1];
-        QCOMPARE(fitted.background.size(), std::size_t{7});
-        QVERIFY2(snapshot(retained) == held && edi::background_estimate_due(retained),
-                 "Publishing the staged fit preserves every saved background row and the pending estimate of the excluded experiment");
+        QCOMPARE(fitted.background.size(), static_cast<std::size_t>(expectedCount));
+        QCOMPARE(fitted.background.front()->position.get(), expectedFirst);
+        QCOMPARE(fitted.background.back()->position.get(), x.back());
+        QVERIFY2(!edi::background_estimate_due(fitted), "The published rows keep their matching automatic estimate state");
+        if (!calculation)
+            QVERIFY2(snapshot(retained) == held && edi::background_estimate_due(retained),
+                     "Fit publication preserves the excluded experiment's rows and pending estimate");
+
+        auto* experiment = model.currentExperiment();
+        auto* points = experiment->background();
+        auto* analysis = model.parameters();
+        QCOMPARE(experiment->backgroundEstimateMode(), QStringLiteral("auto"));
+        QCOMPARE(points->count(), expectedCount);
+        for (int row = 0; row < points->count(); ++row) {
+            const auto& anchor = *fitted.background[static_cast<std::size_t>(row)];
+            QCOMPARE(points->get(row, "position").toDouble(), anchor.position.get());
+            const auto* value = qobject_cast<ParameterItem*>(points->item(row, "intensity"));
+            QVERIFY2(value, "Experiment holds a live parameter item for each published automatic point");
+            QCOMPARE(value->value(), anchor.intensity.value.get());
+            const int number = analysis->numberOf(value);
+            QVERIFY2(number > 0, "Analysis lists each newly published Experiment parameter");
+            QCOMPARE(analysis->get(number - 1, "value").toDouble(), anchor.intensity.value.get());
+        }
+        QTemporaryDir saved;
+        QVERIFY2(saved.isValid(), "The adopted background is saved and reopened from an isolated directory");
+        edi::save_project(model.project(), saved.path().toStdString());
+        const auto reopened = edi::load_project(saved.path().toStdString());
+        const auto& written = reopened.experiment();
+        QCOMPARE(written.background.size(), fitted.background.size());
+        QCOMPARE(written.background_estimate_mode, fitted.background_estimate_mode);
+        for (std::size_t row = 0; row < fitted.background.size(); ++row) {
+            const auto& expected = *fitted.background[row], &actual = *written.background[row];
+            QCOMPARE(actual.id.value(), expected.id.value());
+            QCOMPARE(actual.position.get(), expected.position.get());
+            QVERIFY2(std::abs(actual.intensity.value.get() - expected.intensity.value.get()) <=
+                         1e-5 * std::max(1.0, std::abs(expected.intensity.value.get())),
+                     "Reopen retains each fitted value to the project's decimal precision");
+        }
+        if (!calculation) {
+            QVERIFY2(model.canUndo(), "The adopted fit supplies an Undo entry");
+            model.undo();
+            QTRY_VERIFY2_WITH_TIMEOUT(!model.calculating() && snapshot(*model.project().experiments[0]) == before,
+                                     "Undo restores the original automatic rows, basis and estimate state", 15000);
+            QVERIFY2(snapshot(*model.project().experiments[1]) == held,
+                     "Undo also preserves the excluded experiment's original automatic state");
+        }
     }
 
     // Fit with nothing free frees nothing (the owner, 2026-12-14): it offers the fit in auto mode, and until that is asked
