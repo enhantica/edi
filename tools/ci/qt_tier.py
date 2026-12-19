@@ -208,13 +208,11 @@ def execute(
     return {function: (*result, each) for function, result in done.items()}, out_of_time, crashed
 
 
-def run(
-    runner: str, unit: Unit, target: outcomes.Writer | None, known: set[str]
-) -> tuple[int, bool]:
+def run(runner: str, unit: Unit, target: outcomes.Writer | None, known: dict) -> tuple[int, bool]:
     """Run one file or piece; how many functions ended, and whether all of them are well.
 
-    A function listed as a known red on this platform may fail. In a file with a function limit
-    each function runs alone, so a hang costs that function alone.
+    A function listed as a known red on this platform may fail where its entry says it does. In a
+    file with a function limit each function runs alone, so a hang costs that function alone.
     """
     case = unit[0]
     expected = functions(runner, case)[unit[1] :: unit[2]]
@@ -232,7 +230,15 @@ def run(
         for function, (outcome, message, each) in done.items():
             own = function.rpartition('::')[2] in OWN
             if target and (not own or outcome == 'failed'):
-                target.end(name(case, function), outcome, each, message)
+                where = known_reds.qml_location(message) if outcome == 'failed' else None
+                target.end(
+                    name(case, function),
+                    outcome,
+                    each,
+                    message,
+                    phase='call' if where else '',
+                    error=where or '',
+                )
         found |= done
         if out_of_time:
             break
@@ -241,8 +247,12 @@ def run(
         print(f'qt-tier: {shown(unit)} no result: {", ".join(missing)}', flush=True)
     unknown = [
         function
-        for function, (outcome, *_) in found.items()
-        if outcome == 'failed' and name(case, function) not in known
+        for function, (outcome, message, _) in found.items()
+        if outcome == 'failed'
+        and not (
+            (entry := known.get(name(case, function)))
+            and entry.matches('call', known_reds.qml_location(message))
+        )
     ]
     return len(found), well and not missing and not unknown
 
@@ -282,7 +292,7 @@ def main() -> int:
     target = outcomes.writer(f'qt {args.part}')
     ran, failed = 0, []
     platform = outcomes.platform()
-    known = {test for test, red in known_reds.read().items() if platform in red.platforms}
+    known = {test: red for test, red in known_reds.read().items() if platform in red.platforms}
     for unit in split(files, measured(platform), n, before(platform, n))[k - 1]:
         left = outcomes.seconds_left()
         if left is not None and left <= 0:

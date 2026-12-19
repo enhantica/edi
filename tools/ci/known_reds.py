@@ -21,19 +21,53 @@ ISSUE = re.compile(r'https?://|\b[A-Z]+\d*-T\d+\b|#\d+|\bI-\d+\b', re.IGNORECASE
 # The edi issue that owns a red: its number, or a placeholder until the issue is filed.
 ISSUE_KEY = re.compile(r'[1-9]\d*|pending-[a-z0-9-]+')
 PLATFORMS = ('Linux', 'macOS', 'Windows', 'WebAssembly')
+# How a listed failure looked: an exception class, a Qt Quick file(line), or a browser exit.
+IDENTITY = re.compile(r'[A-Za-z_][\w.]*|(?:tests|docs)/[^()\s]+\(\d+\)|exit \d+')
+# Where a Qt Quick test function failed, as its message says.
+QML_LOCATION = re.compile(r'Loc: \[(?:.*?/)?((?:tests|docs)/[^()\]]+\(\d+\))\]')
+
+
+def qml_location(message: str) -> str | None:
+    """The last file(line) a Qt Quick failure message names, relative to the repository."""
+    found = QML_LOCATION.findall(message or '')
+    return found[-1] if found else None
+
+
+def row_matches(entry: KnownRed | None, row: dict) -> bool:
+    """Whether a recorded failure is the entry's listed one, by what its producer saw."""
+    if entry is None or row.get('outcome') != 'failed':
+        return False
+    if '.qml::' in row.get('id', ''):
+        return entry.matches('call', qml_location(row.get('message', '')))
+    return entry.matches(row.get('phase', 'call'), row.get('error'))
+
+
 # The CI checks a [[check]] entry may name, each read by its own check.
 CHECKS = ('per-pr-audit',)
 
 
 @dataclass(frozen=True)
 class KnownRed:
-    """One exact, time-limited test failure."""
+    """One exact, time-limited test failure, and how it fails.
+
+    `error` is what the failure looked like when it was listed: the exception class of a pytest
+    call, the `file(line)` a Qt Quick function failed at, or `exit N` for a browser check. An entry
+    matches only a failure that looks the same, so another failure of a listed test stays red; an
+    entry without it matches none.
+    """
 
     owner: str
     reason: str
     expires: date
     platforms: tuple[str, ...]
     setup_error: str | None = None
+    error: str | None = None
+
+    def matches(self, phase: str, error: str | None) -> bool:
+        """Whether a failure of this phase with this identity is the listed one."""
+        if self.setup_error is not None:
+            return phase == 'setup' and error == self.setup_error
+        return phase == 'call' and self.error is not None and error == self.error
 
 
 def read(path: Path = LIST, *, today: date | None = None) -> dict[str, KnownRed]:
@@ -65,7 +99,9 @@ def read_rows(rows: list, *, today: date | None = None) -> dict[str, KnownRed]:
     found = {}
     for row in rows:
         fields = ('nodeid', 'owner', 'reason', 'expires', 'platforms')
-        if not isinstance(row, dict) or set(row) - {'setup_error', 'issue'} != set(fields):
+        if not isinstance(row, dict) or set(row) - {'setup_error', 'issue', 'error'} != set(
+            fields
+        ):
             raise ValueError('each test needs nodeid, owner, reason, expires and platforms')
         nodeid, owner, reason, expires, platforms = (row[key] for key in fields)
         if not isinstance(nodeid, str) or not node(nodeid) or nodeid in found:
@@ -95,7 +131,10 @@ def read_rows(rows: list, *, today: date | None = None) -> dict[str, KnownRed]:
             not isinstance(setup_error, str) or not setup_error.isidentifier()
         ):
             raise ValueError(f'{nodeid}: setup_error must be an exception class name')
-        found[nodeid] = KnownRed(owner, reason, expires, tuple(platforms), setup_error)
+        error = row.get('error')
+        if error is not None and not (isinstance(error, str) and IDENTITY.fullmatch(error)):
+            raise ValueError(f'{nodeid}: error must be an exception class, a file(line) or exit N')
+        found[nodeid] = KnownRed(owner, reason, expires, tuple(platforms), setup_error, error)
     return found
 
 
@@ -141,25 +180,22 @@ class Reporter:
         self.errors: dict[tuple[str, str], str] = {}
 
     def pytest_runtest_makereport(self, item, call) -> None:
-        """Note the exception class of a failed phase, for an entry naming a setup error."""
+        """Note the exception class of a failed phase, which an entry must name."""
         if call.excinfo is not None:
             self.errors[item.nodeid, call.when] = call.excinfo.typename
 
     def matches(self, report) -> bool:
-        """Match an exact call failure or an explicitly recorded setup exception."""
+        """Match a failure whose phase and exception class are the entry's."""
         entry = self.entries.get(report.nodeid)
         if entry is None or not report.failed:
             return False
-        if entry.setup_error is not None:
-            return (
-                report.when == 'setup'
-                and (
-                    getattr(report, 'crysta_error', None)
-                    or self.errors.get((report.nodeid, report.when))
-                )
-                == entry.setup_error
-            )
-        return report.when == 'call' and not str(report.longrepr).startswith('[XPASS(strict)]')
+        if str(report.longrepr).startswith('[XPASS(strict)]'):
+            return False
+        error = getattr(report, 'crysta_error', None) or self.errors.get((
+            report.nodeid,
+            report.when,
+        ))
+        return entry.matches(report.when, error)
 
     def pytest_runtest_logreport(self, report) -> None:
         """Record failures and check that every selected case reached teardown."""

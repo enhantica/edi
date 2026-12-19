@@ -99,14 +99,24 @@ class Writer:
     def start(self, test: str) -> None:
         self.write({'start': test})
 
-    def end(self, test: str, outcome: str, duration: float, message: str = '') -> None:
+    def end(
+        self,
+        test: str,
+        outcome: str,
+        duration: float,
+        message: str = '',
+        *,
+        phase: str = '',
+        error: str = '',
+    ) -> None:
+        """Record an outcome; a failure names its phase and what it raised, for the known reds."""
         message = self.shown(message.strip()[-MESSAGE:])
-        self.write({
-            'id': test,
-            'outcome': outcome,
-            'duration': round(duration, 3),
-            'message': message,
-        })
+        row = {'id': test, 'outcome': outcome, 'duration': round(duration, 3), 'message': message}
+        if phase:
+            row['phase'] = phase
+        if error:
+            row['error'] = error
+        self.write(row)
 
 
 def writer(part: str) -> Writer | None:
@@ -201,6 +211,12 @@ def recorded() -> dict[str, float]:
 @functools.cache
 def known_here() -> dict[str, str | None]:
     """The known reds of this platform, each with the setup error its entry names, if any."""
+    return {test: red.setup_error for test, red in known_entries().items()}
+
+
+@functools.cache
+def known_entries() -> dict:
+    """The known reds of this platform, whole."""
     try:
         from tools.ci import known_reds  # noqa: PLC0415 - only for runs with a time limit
     except ImportError:
@@ -210,7 +226,7 @@ def known_here() -> dict[str, str | None]:
     except (OSError, ValueError):
         return {}
     here = platform()
-    return {test: red.setup_error for test, red in entries.items() if here in red.platforms}
+    return {test: red for test, red in entries.items() if here in red.platforms}
 
 
 def test_minutes(nodeid: str) -> float:
@@ -309,8 +325,13 @@ class Recorder:
     def __init__(self, config, target: Writer) -> None:
         self.config, self.target = config, target
         self.reports: dict[str, list] = {}
+        self.errors: dict[tuple[str, str], str] = {}
         self.timers: list[threading.Timer] = []
         self.late = False
+
+    def pytest_runtest_makereport(self, item, call) -> None:
+        if call.excinfo is not None:
+            self.errors[item.nodeid, call.when] = call.excinfo.typename
 
     def pytest_sessionstart(self, session) -> None:
         left = seconds_left()
@@ -387,7 +408,17 @@ class Recorder:
             signal.setitimer(signal.ITIMER_REAL, 0)
         reports = self.reports.pop(nodeid, [])
         outcome, message = verdict(reports)
-        self.target.end(nodeid, outcome, sum(r.duration for r in reports), message)
+        first = next((r for r in reports if r.failed), None)
+        phase = first.when if first else ''
+        error = (
+            (getattr(first, 'crysta_error', None) or self.errors.get((nodeid, phase), ''))
+            if first
+            else ''
+        )
+        for key in [key for key in self.errors if key[0] == nodeid]:
+            del self.errors[key]
+        seconds = sum(r.duration for r in reports)
+        self.target.end(nodeid, outcome, seconds, message, phase=phase, error=error)
 
 
 def verdict(reports: list) -> tuple[str, str]:
@@ -433,7 +464,8 @@ def finish_check(target: Writer | None, test: str, status: int, seconds: float) 
     """Record how the check ended."""
     if target:
         outcome, why = ('failed', f'exited {status}') if status else ('passed', '')
-        target.end(test, outcome, seconds, why)
+        error = f'exit {status}' if status else ''
+        target.end(test, outcome, seconds, why, phase='call' if status else '', error=error)
 
 
 def run_check(check: str, command: list[str]) -> int:
@@ -447,8 +479,9 @@ def run_check(check: str, command: list[str]) -> int:
 
 def stops(test: str, status: int) -> int:
     """The check's exit status for the job: 0 for a known red here."""
-    if status and test in known_here():
-        print(f'outcomes: {test} failed and is a known red on {platform()}', flush=True)
+    entry = known_entries().get(test)
+    if status and entry is not None and entry.matches('call', f'exit {status}'):
+        print(f'outcomes: {test} failed as listed and is a known red on {platform()}', flush=True)
         return 0
     return status
 

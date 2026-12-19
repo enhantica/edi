@@ -51,13 +51,28 @@ def on_platform(name: str, platform: str) -> bool:
 
 
 def jobs(repo: str, run: str, attempt: str, token: str) -> list[dict]:
-    """Every job of one run attempt, called workflows' jobs included."""
+    """Each job's latest execution up to this attempt, called workflows' jobs included.
+
+    When failed jobs run again, a job that passed keeps its execution of an earlier attempt.
+    """
+    found = every_job(repo, run, token)
+    found = [job for job in found if int(job.get('run_attempt') or 1) <= int(attempt)]
+    top: dict[str, int] = {}
+    for job in found:
+        top[job.get('name', '')] = max(
+            top.get(job.get('name', ''), 0), int(job.get('run_attempt') or 1)
+        )
+    return [job for job in found if int(job.get('run_attempt') or 1) == top[job.get('name', '')]]
+
+
+def every_job(repo: str, run: str, token: str) -> list[dict]:
+    """Every execution of every job of a run, all attempts."""
     found: list[dict] = []
     page = 1
     while True:
         url = (
-            f'https://api.github.com/repos/{repo}/actions/runs/{run}/attempts/{attempt}/jobs'
-            f'?per_page=100&page={page}'
+            f'https://api.github.com/repos/{repo}/actions/runs/{run}/jobs'
+            f'?filter=all&per_page=100&page={page}'
         )
         request = urllib.request.Request(
             url,
@@ -327,10 +342,11 @@ def report_outcomes(args: argparse.Namespace, found: list[dict]) -> int:
     ]
     if args.save:  # the release check tells a listed red from any other
         listed = known_reds.read()
+        # A listed test's failure counts as its known red only when it failed as listed.
         saved = [
             {**row, 'outcome': 'known-red'}
-            if row['outcome'] == 'failed'
-            and row['platform'] in getattr(listed.get(row['id']), 'platforms', ())
+            if row['platform'] in getattr(listed.get(row['id']), 'platforms', ())
+            and known_reds.row_matches(listed.get(row['id']), row)
             else row
             for row in rows
         ]
