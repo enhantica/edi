@@ -166,47 +166,24 @@ Item {
             highlightsHover: false
             Accessible.description: list.detail(row.account)
 
-            // The radio circle: filled in the accent for the selected (active) account; a click selects the row's.
-            AbstractButton {
+            // The shared radio button without a text: marked for the selected (active) account; a click selects the row's.
+            EaElements.RadioButton {
                 id: radio
                 objectName: "assistant.switchAccount"
                 height: row.height
+                padding: 0
+                verticalPadding: 0
                 checkable: false
                 checked: row.account.active
                 enabled: row.account.installed
-                hoverEnabled: true
-                Accessible.role: Accessible.RadioButton
-                Accessible.checked: checked
                 Accessible.name: qsTr("Use %1, %2").arg(row.account.providerName).arg(list.title(row.account))
                 HoverHandler {
                     id: radioHover
-                    cursorShape: radio.checked || !radio.enabled ? Qt.ArrowCursor : Qt.PointingHandCursor
                 }
                 EaElements.ToolTip {
                     text: qsTr("%1 is not installed.").arg(row.account.providerName)
                     requested: radioHover.hovered && !radio.enabled
                 }
-                contentItem: Item {
-                    Rectangle {
-                        anchors.centerIn: parent
-                        width: Math.round(EaStyle.Sizes.fontPixelSize * 1.1)
-                        height: width
-                        radius: width / 2
-                        color: "transparent"
-                        border.width: Math.max(2, Math.round(EaStyle.Sizes.fontPixelSize * 0.13))
-                        border.color: radio.checked ? EaStyle.Colors.themeAccent : !radio.enabled ? EaStyle.Colors.themeForegroundDisabled : radio.hovered ? EaStyle.Colors.themeForeground : EaStyle.Colors.themeForegroundMinor
-                        Rectangle {
-                            anchors.centerIn: parent
-                            anchors.alignWhenCentered: false
-                            visible: radio.checked
-                            width: Math.round(parent.width * 0.5)
-                            height: width
-                            radius: width / 2
-                            color: EaStyle.Colors.themeAccent
-                        }
-                    }
-                }
-                background: null
                 // A refused switch (a running turn) leaves another account active and shows why.
                 onClicked: {
                     if (list.assistant && !row.account.active)
