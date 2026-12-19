@@ -51,6 +51,12 @@ set -- "$@" --ignore=tests/system/app
 set -- "$@" --ignore=tests/system/py/test_distribution_licences.py
 # The app-wasm job runs both authored and generated survey cases after wasm-toolchain.
 set -- "$@" --ignore=tests/system/py/test_survey_events.py
+# tools/ci/core-tests.sh runs these with the core tests; here they would run a second time.
+if [ "$tier" != cif ]; then
+  for path in $(grep '^command=(' tools/ci/core-tests.sh | grep -o 'tests/system/py/[a-z0-9_]*\.py'); do
+    set -- "$@" "--ignore=$path"
+  done
+fi
 if [ -n "${EDI_TEST_LIST:-}" ]; then  # the build job's list
   export EDI_OUTCOME_PART="$tier"
   exec python -m pytest -p tools.ci.outcomes -q "$@" --collect-only

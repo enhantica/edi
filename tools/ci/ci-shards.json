@@ -1,5 +1,5 @@
 {
-  "about": "Test shards per platform for ci.yml and crysta.yml (ADR-0121). Unit and core seconds are from run 46715590229. App Python step seconds are from run 47481655802, Linux's from the four app Python steps of run 50117775919. The native scan/save unit uses a rounded local Linux runtime estimate on macOS. Linux TSan, assistant, scan/save and the night replay seconds are the longest of the full runs 50451857086 and 50465567509. qt_function_limits names Qt Quick files whose listed known reds hang or fail slowly: each function runs alone and fails after limit seconds, and the plan counts functions times limit.",
+  "about": "Test shards per platform for ci.yml and crysta.yml (ADR-0121). Unit and core seconds are from run 46715590229. App Python step seconds are from run 47481655802, Linux's from the summed app Python steps of run 50487571649. The native scan/save unit uses a rounded local Linux runtime estimate on macOS. Linux TSan, assistant, scan/save and the night replay seconds are the longest of the full runs 50451857086 and 50465567509. qt_function_limits names Qt Quick files whose listed known reds hang or fail slowly: each function runs alone and fails after limit seconds, and the plan counts functions times limit.",
   "shards": {
     "Linux": 4,
     "Windows": 2,
@@ -12,7 +12,7 @@
   "platform_units": {
     "macOS": ["cpp_unit", "consumer", "surface_checks"]
   },
-  "full_shards": {"Linux": 24},
+  "full_shards": {"Linux": 28},
   "system_together": [
     [
       "tests/system/py/test_scan_correlation_save_stability.py",
@@ -29,7 +29,7 @@
   "static": ["Linux", "WebAssembly"],
   "static_shards": {"Linux": 7, "macOS": 2},
   "core_tests": {"Linux": 1024, "macOS": 1362, "Windows": 2680},
-  "app_python": {"Linux": 10326, "macOS": 4488},
+  "app_python": {"Linux": 10929, "macOS": 4488},
   "units": {
     "cpp_unit": {"seconds": {"Linux": 83, "macOS": 84, "Windows": 99}},
     "fit_agree": {"seconds": {"Linux": 3, "macOS": 3, "Windows": 3}},

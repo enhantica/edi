@@ -229,6 +229,32 @@ def setup_minutes(nodeid: str) -> float:
     return max(minutes, 2 * recorded().get(nodeid, 0.0) / 60)
 
 
+def descendants() -> set[int]:
+    """Every process below this one, read from ps; none where ps cannot answer."""
+    try:
+        table = subprocess.run(
+            ['ps', '-A', '-o', 'pid=', '-o', 'ppid='],
+            capture_output=True,
+            text=True,
+            timeout=30,
+            check=True,
+        ).stdout
+    except (OSError, subprocess.SubprocessError):
+        return set()
+    children: dict[int, list[int]] = {}
+    for line in table.splitlines():
+        pid, _, ppid = line.strip().partition(' ')
+        if pid.isdigit() and ppid.strip().isdigit():
+            children.setdefault(int(ppid), []).append(int(pid))
+    found, todo = set(), [os.getpid()]
+    while todo:
+        for child in children.get(todo.pop(), []):
+            if child not in found:
+                found.add(child)
+                todo.append(child)
+    return found
+
+
 def limit(minutes: float, what: str) -> None:
     """Fail a test or its setup past its limit; only POSIX's main thread can take the alarm."""
     left = seconds_left()
@@ -236,10 +262,16 @@ def limit(minutes: float, what: str) -> None:
         return
     if threading.current_thread() is not threading.main_thread():
         return
+    before = descendants()
 
     def over(_signum, _frame) -> None:
         import pytest  # noqa: PLC0415
 
+        # A build or app the test started would keep running beside the next tests. Processes
+        # started before the test, such as a shared fixture's, stay.
+        for pid in descendants() - before:
+            with contextlib.suppress(OSError):
+                os.kill(pid, signal.SIGKILL)
         pytest.fail(f'outcomes: {what} ran past its {minutes:g}-minute limit')
 
     signal.signal(signal.SIGALRM, over)
