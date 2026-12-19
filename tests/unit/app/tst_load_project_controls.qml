@@ -90,6 +90,19 @@ TestCase {
         verify(waitForPolish(menu.contentItem), "Registry-created menu rows finish layout before their positions are compared");
         app.update();
         verify(waitForRendering(app.contentItem), "The menu order is observed after an actual application frame");
+        return menu;
+    }
+
+    function saveControls() {
+        const menu = menuFrame("project.saveAs.menu");
+        const controls = [];
+        for (let index = 0; index < menu.count; ++index) {
+            const item = menu.itemAt(index);
+            if (item && typeof item.clicked === "function" && typeof item.text === "string")
+                controls.push(item);
+        }
+        verify(controls.every(Ui.rendered), "Every selectable Save row is visible in the production popup");
+        return controls.sort((left, right) => left.mapToItem(null, 0, 0).y - right.mapToItem(null, 0, 0).y);
     }
 
     function prepareState(data) {
@@ -148,15 +161,11 @@ TestCase {
         Ui.click(test, Probe, app, "appBar.tab.project");
         Ui.expandGroup(test, Probe, app, "group.getStarted");
         Ui.click(test, Probe, app, "project.saveAs");
-        const expected = ["As project folder", "As project zip", "Save a copy", "As cryspy", "As FullProf", "As GSAS-II"];
-        function controls() {
-            return Render.descendants(Ui.windowRoot(app)).filter(item => typeof item.text === "string" && typeof item.clicked === "function" && expected.includes(normalized(item.text)) && Ui.rendered(item));
-        }
-        tryVerify(() => controls().length === 6, 2000, "Save project as has one copy checkbox beside its five real choices");
-        menuFrame("project.saveAs.menu");
-        const ordered = controls().sort((left, right) => left.mapToItem(null, 0, 0).y - right.mapToItem(null, 0, 0).y);
-        compare(JSON.stringify(ordered.map(item => normalized(item.text))), JSON.stringify(expected), "Save a copy belongs under the two EasyDiffraction choices and above the export section");
-        const copy = ordered[2];
+        const ordered = saveControls();
+        const nativeIds = ["project.saveAs.folder", "project.saveAs.zip", "project.saveAs.h5", "project.saveAs.copy"];
+        compare(ordered.slice(0, nativeIds.length).map(item => item.objectName), nativeIds, "Save a copy belongs under the three EasyDiffraction destinations and above the export section");
+        const copy = ordered[nativeIds.length - 1];
+        compare(copy.text, "Save a copy", "The native checkbox has its displayed copy caption");
         verify(typeof copy.toggled === "function", "The native copy option is an actual checkbox");
         const before = copy.checked;
         const point = Ui.clickPoint(copy);
@@ -170,14 +179,9 @@ TestCase {
         Ui.click(test, Probe, app, "appBar.tab.project");
         Ui.expandGroup(test, Probe, app, "group.getStarted");
         Ui.click(test, Probe, app, "project.saveAs");
-        const expected = ["As project folder", "As project zip", "As cryspy", "As FullProf", "As GSAS-II"];
-        function choices() {
-            return Render.descendants(Ui.windowRoot(app)).filter(item => typeof item.text === "string" && typeof item.clicked === "function" && expected.includes(normalized(item.text)) && Ui.rendered(item));
-        }
-        tryVerify(() => choices().length === 5, 2000, "Clicking Save project as exposes all five real destination choices");
-        menuFrame("project.saveAs.menu");
-        const ordered = choices().sort((left, right) => left.mapToItem(null, 0, 0).y - right.mapToItem(null, 0, 0).y);
-        compare(JSON.stringify(ordered.map(item => normalized(item.text))), JSON.stringify(expected), "The Save popup lists EasyDiffraction folder, Zip, cryspy, FullProf and GSAS-II in order");
+        const expected = ["As project folder", "As project zip", "As NeXus file", "As cryspy", "As FullProf", "As GSAS-II", "As MAUD", "As Jana2020", "As TOPAS"];
+        const destinations = saveControls().filter(item => item.objectName !== "project.saveAs.copy");
+        compare(destinations.map(item => normalized(item.text)), expected, "The rendered Save popup lists every native and program destination in order");
         keyClick(Qt.Key_Escape);
     }
 }
