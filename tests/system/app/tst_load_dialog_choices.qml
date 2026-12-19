@@ -136,10 +136,11 @@ TestCase {
         const popup = patternChoices();
         compare(popup.title, "Load 43802 patterns as", "The title holds the pattern count from the authored NeXus shape");
         const all = findChild(popup.contentItem, "datasets.fileSeries.all");
-        compare(all.text, "Sequential fit: one experiment for all patterns",
-                "The approved first choice does not repeat the number from the title");
+        // A multi-pattern file keeps its first-pattern choice but names the whole-file layout.
+        compare(all.text, "One experiment, the patterns as a scan",
+                "The first choice describes the scan without naming a fitting mode");
         layout(popup, 43802, ["datasets.fileSeries.all", "datasets.fileSeries.first"],
-               [[0, "First fit the first pattern in Single mode."],
+               [[0, "For a sequential fit: each pattern is a point of the scan."],
                 [1, "The experiment gets the first pattern in the file."]], "datasets.fileSeries.copy");
         popup.reject();
     }

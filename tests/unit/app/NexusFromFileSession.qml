@@ -70,7 +70,8 @@ OnlineLoadSession {
             const controls = Render.descendants(dialog.contentItem).concat(footer).filter(
                     item => item.visible && typeof item.clicked === "function" && typeof item.text === "string");
             const first = controls.find(item => /\bfirst\b/i.test(item.text));
-            const series = controls.find(item => /\b(series|all|sequential)\b/i.test(item.text) && item !== first);
+            // The whole-file choice now describes a scan instead of naming a fitting mode.
+            const series = controls.find(item => item.objectName === "datasets.fileSeries.all");
             if (first && series)
                 return {dialog, first, series};
         }

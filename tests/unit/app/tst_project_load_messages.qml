@@ -81,8 +81,10 @@ TestCase {
     }
     function test_failed_archive_decoder_shows_each_real_message() {
         const retained = Session.project;
-        const message = archives.malformedArchiveError();
-        verify(message.length > 0, "The actual archive decoder must produce a reason for the minimal invalid archive");
+        const reason = archives.malformedArchiveError();
+        verify(reason.length > 0, "The actual archive decoder produces a reason for the minimal invalid archive");
+        const introduction = "The selected archive could not be opened.";
+        const message = introduction + "\n" + reason;
         for (let attempt = 0; attempt < 2; ++attempt) {
             WebFiles.failed(743, message);
             // Before: the dialog body was the decoder's raw text. After: a title and one sentence precede Details.
@@ -97,15 +99,15 @@ TestCase {
                 Ui.exposed(item) && String(item.text).includes(text));
             const summary = findChild(popup.contentItem, "webFiles.error.message");
             verify(popup.title.length > 0 && !popup.title.includes("\n"), "The browser error has a one-line title");
-            verify(summary !== null && Ui.exposed(summary) && /^[^.!?\n]+[.!?]$/.test(summary.text),
-                   "The visible browser error summary is one sentence");
-            verify(!shows(message), "The raw decoder reason stays behind Details at first");
+            verify(summary !== null && Ui.exposed(summary), "The short summary is visibly rendered");
+            compare(summary.text, introduction, "The browser error summary shows one sentence");
+            verify(!shows(reason), "The raw decoder reason stays behind Details at first");
             const details = Render.descendants(popup.contentItem).concat(Render.descendants(popup.footer))
                 .find(item => Ui.exposed(item) && /^Details(?:…)?$/.test(item.text ?? "") &&
                               typeof item.clicked === "function");
             verify(details !== undefined && details.enabled, "The error offers a Details action");
             mouseClick(details);
-            tryVerify(() => shows(message), 3000, "Details reveals the actual archive decoder reason");
+            tryVerify(() => shows(reason), 3000, "Details reveals the actual archive decoder reason");
             compare(Session.project, retained, "A failed archive retains the open project");
             popup.close();
         }

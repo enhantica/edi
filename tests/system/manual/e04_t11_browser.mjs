@@ -1349,9 +1349,13 @@ print(markers[0].parent)`, saved, reopened, reopenControl || 'normal'], { encodi
           functionDeclaration: 'function() { return this.__ediBoundSelection; }'});
         assert.deepEqual(selection.result.value, [{name: 'over-limit.xye', size: bytes}],
           `${action} must deliver the oversized file to the app's browser input`);
-        const explain = `${message} 50 MB. The web app opens data files up to 50 MB; open it in the desktop app.`;
-        assert.equal(refusal.text, explain,
-          `${action} must show the desktop alternative for this selected file`);
+        // The size limit remains visible. The desktop alternative moves behind Details.
+        assert.equal(refusal.text, `${message} 50 MB.`,
+          `${action} must show the short size-limit message for this selected file`);
+        await click(/^Details$/, 'button', 'webFiles.error.details');
+        const details = await waitControlGeometry(evaluate, frame, 'webFiles.error.detailsText');
+        assert.equal(details.text, 'The web app opens data files up to 50 MB; open it in the desktop app.',
+          `${action} must show the desktop alternative when Details is opened`);
         assert.equal(await evaluate('window.__ediBoundReads'), 0,
           `${action} must check the selected size before the browser reads any bytes`);
         // The size-limit dialog closes on an outside press. Use the already-selected tab.
