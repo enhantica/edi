@@ -250,10 +250,10 @@ EM_JS(int, edi_storage_install, (), {
             throw error;
         }
     };
-    S.stale = (name, paths, begun) => new Error(name + " has changed on the disk since it was opened or saved here" +
-        (paths.length ? " (" + paths.slice(0, 3).join(", ") + (paths.length > 3 ? " and " + (paths.length - 3) + " more" : "") + ")" : "") +
+    S.stale = (name, paths, begun) => new Error(name + " has changed on the disk, so use Save project as to keep your version." +
+        " It changed since it was opened or saved here" + (paths.length ? " (" + paths.slice(0, 3).join(", ") + (paths.length > 3 ? " and " + (paths.length - 3) + " more" : "") + ")" : "") +
         ". The version on the disk was kept" + (begun ? ", but some other files were already saved." : " and nothing was saved.") +
-        " Use Save project as to keep your version under another name, or open the project again to continue from the one on the disk.");
+        " Save project as keeps your version under another name; or open the project again to continue from the one on the disk.");
     // Says of a path whether the project these files are surely never reads it, as notes beside it: it is no `.edi`, lies
     // outside the project's own folders and its scan folder, and no project text names it. What a stored copy leaves out
     // (a hidden file, a build folder) is read only from the scan folder or where a project text gives its whole path:
