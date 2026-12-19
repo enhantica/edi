@@ -20,6 +20,7 @@
 #include <mutex>
 #include <set>
 #include <sstream>
+#include <stdexcept>
 
 #include "edi/categories.hpp"
 #include "edi/edits.hpp"
@@ -194,23 +195,24 @@ Project import_project(const std::string& path, const WarningSink& on_warning) {
 
 std::vector<ProjectExporter> project_exporters() {
     return {
-        {"cryspy", ".rcif", [](const Project& project, const std::string& directory, bool fixed) {
+        {"cryspy", {".rcif"}, [](const Project& project, const std::string& directory, bool fixed) {
              return fixed ? export_cryspy_project(program_export::all_fixed(project), directory)
                           : export_cryspy_project(project, directory);
          }},
-        {"FullProf", ".pcr", [](const Project& project, const std::string& directory, bool fixed) {
+        // .int holds single-crystal intensities, .hkl the reflections of a magnetic group.
+        {"FullProf", {".pcr", ".dat", ".irf", ".int", ".hkl"}, [](const Project& project, const std::string& directory, bool fixed) {
              return export_fullprof_project(project, directory, fixed);
          }},
-        {"GSAS-II", ".gpx", [](const Project& project, const std::string& directory, bool fixed) {
+        {"GSAS-II", {".gpx"}, [](const Project& project, const std::string& directory, bool fixed) {
              return export_gsas_ii_project(project, directory, fixed);
          }},
-        {"MAUD", ".par", [](const Project& project, const std::string& directory, bool fixed) {
+        {"MAUD", {".par"}, [](const Project& project, const std::string& directory, bool fixed) {
              return export_maud_project(project, directory, fixed);
          }},
-        {"Jana2020", ".m50", [](const Project& project, const std::string& directory, bool fixed) {
+        {"Jana2020", {".m40", ".m41", ".m50", ".m90"}, [](const Project& project, const std::string& directory, bool fixed) {
              return export_jana_project(project, directory, fixed);
          }},
-        {"TOPAS", ".inp", [](const Project& project, const std::string& directory, bool fixed) {
+        {"TOPAS", {".inp", ".xye"}, [](const Project& project, const std::string& directory, bool fixed) {
              return export_topas_project(project, directory, fixed);
          }},
     };
@@ -220,7 +222,18 @@ std::string export_project(const std::string& program, const Project& project, c
                            bool fixed) {
     for (const auto& exporter : project_exporters()) {
         if (ascii_lower(exporter.program) != ascii_lower(program)) continue;
-        return exporter.write(project, directory, fixed);
+        const std::string written = exporter.write(project, directory, fixed);
+        // The menu lists the kinds of `files`, so a writer cannot add one without it.
+        for (const auto& entry : fs::directory_iterator(directory)) {
+            if (entry.path().filename() == "export_notes.txt" || entry.path().filename() == "fit_results.txt") continue;
+            const std::string kind = ascii_lower(entry.path().extension().string());
+            if (std::find(exporter.files.begin(), exporter.files.end(), kind) == exporter.files.end()) {
+                const std::string name = entry.path().filename().string();
+                fs::remove_all(directory);  // the writer made it
+                throw std::logic_error(exporter.program + " exports do not list the file kind of " + name);
+            }
+        }
+        return written;
     }
     throw IoError("No exporter writes " + program + " projects");
 }

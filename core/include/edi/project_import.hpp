@@ -37,12 +37,12 @@ bool is_imported_project_path(const std::string& path);
 // Converts the file with its importer and applies the shared steps. Throws IoError when no importer reads it.
 Project import_project(const std::string& path, const WarningSink& on_warning = {});
 
-// Exporting a copy of a project for another program (ADR-0098): the program's name, the hint the Save project as
-// menu shows, and a writer that creates `directory` and returns the main file it wrote there. With `fixed`, nothing is
-// free in the written file.
+// Exporting a copy of a project for another program (ADR-0098): the program's name, the file kinds its exports can
+// hold, which the Save project as menu shows, and a writer that creates `directory` and returns the main file it wrote
+// there. With `fixed`, nothing is free in the written file.
 struct ProjectExporter {
-    std::string program;  // as users see it: "FullProf"
-    std::string hint;     // ".pcr"
+    std::string program;             // as users see it: "FullProf"
+    std::vector<std::string> files;  // {".pcr", ".dat"}; export_project refuses an export that holds another kind
     std::function<std::string(const Project& project, const std::string& directory, bool fixed)> write;
 };
 

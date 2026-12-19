@@ -14,8 +14,8 @@ opens the same folder, and every part can hand it on as one `.zip` file that the
   page's button in the top bar becomes available once its page is ready.
 - If the project has unsaved changes when you open another project, create one or quit, edi asks whether to save them.
 - **Save project as…** asks first for the format, **Folder**, **Zip archive** or **NeXus file (.h5)**, and whether
-  to **Save a copy**, then where. A project saved as a zip archive or a NeXus file keeps that file as its location, and
-  later saves rewrite it. A copy is written as the project stands now, and you keep working where you were.
+  to **Stay in this project** (save a copy), then where. A project saved as a zip archive or a NeXus file keeps that
+  file as its location, and later saves rewrite it. A copy is written as the project stands now, and you keep working where you were.
   In the desktop app neither of them replaces anything: choose a name that does not exist yet.
 - A NeXus file (**As NeXus file…** in the Save menu) holds the project folder's files unchanged (in
   `/entry/edi_project`), opens like a `.zip`, and other programs that read NeXus can plot its data. The edi command
@@ -85,8 +85,8 @@ project.export_zip('handed-on.zip')
 The **Save** menu's **As GSAS-II…**, **As MAUD…**, **As Jana2020…** and **As TOPAS…** (desktop app),
 `project.export(program, directory, fixed=False)` in Python and `export PROGRAM PROJECT DIRECTORY [--fixed]` on both
 command lines write a copy of the project as that program's own job, in a new folder (`<project>-<program>` in the
-app). The open project does not change. Free values stay free in the job, a value that follows another follows it there
-too, and `--fixed` writes everything fixed.
+app). The app's menu lists the kinds of file beside each program. The open project does not change. Free values stay
+free in the job, a value that follows another follows it there too, and `--fixed` writes everything fixed.
 
 ```sh
 python -m edi export GSAS-II path/to/project lbco-gsas-ii
@@ -105,7 +105,8 @@ was converted, what the program calculates differently, and what was not checked
 `fit_results.txt` with the fit's values and s.u.s. GSAS-II's and MAUD's files are checked with those programs
 themselves. TOPAS has not run the job edi writes: its statements are checked, and the peak and scale laws behind them
 against the rietx engine. Jana2020 has not run a job either: its profile and scale are unchecked. Its scale is written
-as 1, so fit the scale first, alone.
+as 1, so fit the scale first, alone. The job has no `project.m95`, where Jana keeps the raw data it imports: `.m90`
+holds the points to fit, and whether Jana2020 asks for the `.m95` is unchecked too.
 
 ### An example
 

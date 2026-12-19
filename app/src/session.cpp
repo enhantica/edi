@@ -1215,8 +1215,10 @@ QString programFolder(const QString& program) {
 QList<ProjectProgram> Session::projectExporters() const {
     QList<ProjectProgram> list;
     for (const auto& exporter : edi::project_exporters()) {
+        QStringList files;
+        for (const auto& kind : exporter.files) files.append(QString::fromStdString(kind));
         list.append({programKey(exporter.program), QString::fromStdString(exporter.program),
-                     QString::fromStdString(exporter.hint), {}});
+                     files.join(QLatin1Char(' ')), {}});
     }
     return list;
 }

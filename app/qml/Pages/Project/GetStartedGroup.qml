@@ -208,7 +208,7 @@ SideBarGroup {
                 margins: EaStyle.Sizes.fontPixelSize * 0.5
                 bottomPadding: 0
                 // As wide as its widest entry, never narrower than its button.
-                contentWidth: Math.max(saveButton.width - leftPadding - rightPadding, saveProjectHeader.implicitWidth, exportHeader.implicitWidth, saveasFolderItem.implicitWidth, saveasZipItem.implicitWidth, exportItemsWidth, saveCopyBox.implicitWidth)
+                contentWidth: Math.max(saveButton.width - leftPadding - rightPadding, saveProjectHeader.implicitWidth, exportHeader.implicitWidth, saveasFolderItem.implicitWidth, saveasZipItem.implicitWidth, exportItemsWidth, saveCopyBox.implicitWidth + saveCopyHint.implicitWidth)
 
                 readonly property Item currentItem: currentIndex >= 0 ? itemAt(currentIndex) : null
                 readonly property real labelWidth: Math.max(saveasFolderItem.labelImplicitWidth, saveasZipItem.labelImplicitWidth, saveasNexusItem.labelImplicitWidth, exportLabelsWidth)
@@ -272,10 +272,24 @@ SideBarGroup {
                     topPadding: saveasZipItem.topPadding
                     bottomPadding: saveasZipItem.bottomPadding
                     enabled: saveMenu.diskWritable
-                    text: qsTr("Save a copy")
+                    text: qsTr("Stay in this project")
                     checked: saveMenu.copy
                     onToggled: saveMenu.copy = checked
                     ToolTip.text: qsTr("Write the project there and keep working where it is")
+                    Accessible.description: saveCopyHint.text
+                    // In the entries' hint column.
+                    EaElements.Label {
+                        id: saveCopyHint
+                        objectName: "project.saveAs.copy.hint"
+                        Accessible.ignored: true
+                        anchors.right: parent.right
+                        anchors.rightMargin: saveasZipItem.rightPadding
+                        anchors.verticalCenter: parent.verticalCenter
+                        leftPadding: EaStyle.Sizes.fontPixelSize * 0.75
+                        font.pixelSize: EaStyle.Sizes.textMinorPixelSize
+                        color: EaStyle.Colors.textSecondary
+                        text: qsTr("save a copy")
+                    }
                 }
                 LoadMenuHeader {
                     id: exportHeader
@@ -434,7 +448,7 @@ SideBarGroup {
         case "fullProf":
             return qsTr("Export a copy of the project as a FullProf .pcr with its data files; the app keeps working on this project");
         default:
-            return qsTr("Export a copy of the project as a %1 %2 file; the app keeps working on this project").arg(exporter.program).arg(exporter.hint);
+            return qsTr("Export a copy of the project for %1 into a new folder; the app keeps working on this project").arg(exporter.program);
         }
     }
     // A group title is never a choice: when keyboard navigation (or a menu opened from the keyboard) lands on one, the

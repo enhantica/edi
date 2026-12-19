@@ -1026,7 +1026,7 @@ project.load.zip	Open project zip…		archive
 project.openFolderChooser	Open an edi project folder		
 project.openZipChooser	Open an edi project archive		
 project.saveAs	Save project as		file-export
-project.saveAs.copy	Save a copy		
+project.saveAs.copy	Stay in this project		
 project.saveAs.folder	As project folder…		folder-open
 project.saveAs.h5	As NeXus file…		archive
 project.saveAs.zip	As project zip…		archive
@@ -1090,7 +1090,7 @@ save.dataChoice.cancel	Cancel		ed:close
 save.dataChoice.linked	Keep linked		ed:link-or-open-a-url
 save.error	The project was not saved		
 saveAs.choice	Save project as		
-saveAs.copy	Save a copy		
+saveAs.copy	Stay in this project		
 saveAs.dataCopy	Copy into the project		
 saveAs.dataLinked	Keep linked		
 saveAs.folder	Folder		
