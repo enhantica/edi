@@ -10,7 +10,7 @@
 #
 # measurement_platform = linux
 # measurement_source = local
-# measured_utc = 2026-12-19T10:44:55Z
+# measured_utc = 2026-12-19T10:53:59Z
 #
 # Recorded from: measured test run (125 node(s) measured once, 222631 banked, 0 stale row(s) dropped)
 # Recorded from: focused serial pytest --durations=0 of the undo test (1 node, 2026-12-18)
@@ -23,6 +23,7 @@
 # Recorded from: isolated FullProf catalogue provenance checks over edi ecbf3b236
 # Recorded from: focused serial pytest for 9 standard fit cases
 # Recorded from: focused serial pytest for 10 standard fit cases
+# Recorded from: focused serial pytest refreshed 10 staged-fit GUI cases
 # Banked test identities: 316491; with a reported duration: 117293
 # Module-scoped fixture costs recorded: 267
 #
@@ -316637,7 +316638,7 @@ UNMEASURED:not-completed-in-this-run	tests/unit/py/test_web_science_identity.py:
 # module-cost: 0.603	tests/system/app/test_stability_feedback.py
 # module-cost: 76.143	tests/system/app/test_table_values_after_fit.py
 # module-cost: 0.781	tests/system/app/test_untitled_work.py
-# module-cost: 143.923	tests/system/app/test_visible_staged_fit.py
+# module-cost: 173.999	tests/system/app/test_visible_staged_fit.py
 # module-cost: 39.055	tests/system/app/test_work_report_export.py
 # module-cost: 2.769	tests/system/py/test_adoption_listener_boundaries.py
 # module-cost: 11.310	tests/system/py/test_app_minimum.py

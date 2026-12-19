@@ -277,6 +277,9 @@ def test_each_stage_updates_chi_square_and_the_pattern_before_the_next(observati
     assert all(match and float(match[1]) > float(match[2]) for match in comparisons), (
         'Both accepted stages lower the reduced chi-square displayed in the status bar'
     )
+    assert float(comparisons[0][2]) != float(comparisons[1][2]), (
+        'The two different accepted fits each publish their own final reduced chi-square'
+    )
     first, second = [row['curve'] for row in shown]
     original = trace['before']['curve']
     distinct = {tuple(original), tuple(first), tuple(second)}
@@ -397,6 +400,7 @@ def observe_stop(tmp_path, subset, interruption):
                 row['ui']['state'] == 'idle'
                 and not row['ui']['project']['calculating']
                 and bool(native._session_wire(actor, 'turn/start'))
+                and not native.qml(actor, 'Session.project.fit.running')
             ),
             seconds=38,
         )
