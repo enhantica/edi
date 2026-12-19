@@ -14,7 +14,6 @@ import sys
 from pathlib import Path
 
 import pytest
-from edi import verification
 
 from tests.fixtures.native_process import environment_bash
 from tests.integration.py import test_e09_t75_sdk_consumer as sdk_fixture
@@ -294,6 +293,8 @@ def _alias_extension(edi_root: Path, extension: Path) -> Path:
 def test_selected_artifact_controls_verification_provenance(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, selector: str
 ) -> None:
+    from edi import verification  # noqa: PLC0415 - only provenance tests need the extension
+
     # Review-8 F3: A and B are real, distinct git identities. The selected extension's adjacent
     # stamp is the independent link-time witness; the ordinary source record must not label it.
     harness = _BuildHarness(tmp_path)
@@ -422,6 +423,8 @@ def test_consumer_gate_retains_the_literal_hidden_control_on_an_explicit_selecto
 def test_stale_consumer_artifact_cannot_follow_a_changed_live_source(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    from edi import verification  # noqa: PLC0415 - only provenance tests need the extension
+
     harness = _BuildHarness(tmp_path)
     ordinary = harness.run('core-build.sh')
     assert ordinary.returncode == 0, (
