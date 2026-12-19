@@ -56,6 +56,7 @@
 #include "edi/edit.hpp"
 #include "edi/fit_job.hpp"
 #include "edi/parameter_walk.hpp"
+#include "edi/project_import.hpp"
 #include "edi/linked_data.hpp"
 #include "edi/online_link.hpp"
 #include "edi/scan_demand.hpp"
@@ -1513,6 +1514,101 @@ private slots:
         }
         QVERIFY(!job.rebase_sequence({}, false));
         QVERIFY(job.abandon_sequence());
+    }
+
+    // The FCJ apertures of one profile are refined tied (ADR-0124): the asymmetry stage holds both, the release stage
+    // after it frees S/L alone, and two apertures the user set apart leave D/L held.
+    void fcjAperturesArePlannedTied() {
+        auto project = edi::load_project(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_lab6-11b-echidna_tch-fcj/project");
+        edi::Parameter* dl = nullptr;
+        for (const auto& entry : edi::parameter_entries(project)) {
+            if (!entry.parameter) continue;
+            entry.parameter->free = false;  // nothing declared: every stage takes its own parameters
+            if (entry.name == "asym_fcj_dl") dl = entry.parameter;
+        }
+        QVERIFY(dl);
+        const auto stage = [](const edi::FitSequencePlan& plan, const char* name) {
+            const auto found = std::find_if(plan.stages.begin(), plan.stages.end(), [&](const auto& s) { return s.name == name; });
+            if (found == plan.stages.end()) throw std::runtime_error(std::string("no stage ") + name);
+            return *found;
+        };
+        {
+            const auto plan = edi::plan_fit_sequence(project, {});
+            const auto asymmetry = stage(plan, "asymmetry"), release = stage(plan, "asymmetry_release");
+            QCOMPARE(asymmetry.paths.size(), std::size_t{2});
+            QVERIFY2(release.skipped.empty(), release.skipped.c_str());
+            QCOMPARE(release.paths.size(), std::size_t{1});
+            QVERIFY2(release.paths.front().ends_with("asym_fcj_sl"), release.paths.front().c_str());
+        }
+        // D/L set apart from S/L: the user's, held; the stage refines S/L alone and there is nothing to release.
+        dl->value = 0.05;
+        {
+            const auto plan = edi::plan_fit_sequence(project, {});
+            const auto asymmetry = stage(plan, "asymmetry"), release = stage(plan, "asymmetry_release");
+            QCOMPARE(asymmetry.paths.size(), std::size_t{1});
+            QVERIFY2(asymmetry.paths.front().ends_with("asym_fcj_sl"), asymmetry.paths.front().c_str());
+            QCOMPARE(release.skipped, std::string("no_tie"));
+            const auto held = std::find_if(plan.held.begin(), plan.held.end(),
+                                           [](const auto& row) { return row.rule == "asymmetry:user_apertures"; });
+            QVERIFY(held != plan.held.end());
+            QVERIFY2(held->path.ends_with("asym_fcj_dl"), held->path.c_str());
+            QCOMPARE(held->value, 0.05);
+        }
+    }
+
+    // The scale of a magnetic-only phase (ADR-0124): held as a difference pattern's when no nuclear phase shares its
+    // pattern; tied to the nuclear scale by the squared cell-volume ratio when one does, and the report then gives the
+    // start reduced chi-square on the end's parameter count.
+    void magneticOnlyScaleIsHeldOrTied() {
+        auto project = edi::load_project(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_ceb6-d20/project");
+        std::string magnetic, nuclear;
+        for (const auto& entry : edi::parameter_entries(project)) {
+            if (!entry.parameter) continue;
+            entry.parameter->free = false;
+            if (entry.category != "linked_structure" || entry.name != "scale") continue;
+            (entry.row_label == "ceb6" ? nuclear : magnetic) = entry.path;
+        }
+        QVERIFY(!magnetic.empty() && !nuclear.empty());
+        edi::FitSequenceOptions options;
+        options.subset = {magnetic};
+        {
+            const auto plan = edi::plan_fit_sequence(project, options);
+            const auto held = std::find_if(plan.held.begin(), plan.held.end(),
+                                           [&](const auto& row) { return row.path == magnetic; });
+            QVERIFY(held != plan.held.end());
+            QCOMPARE(held->rule, std::string("scale:difference_pattern"));
+            for (const auto& stage : plan.stages) QVERIFY(std::find(stage.paths.begin(), stage.paths.end(), magnetic) == stage.paths.end());
+        }
+        // The nuclear phase on the same pattern: the magnetic scale follows it.
+        for (auto& link : project.experiment().linked_structures) link->enabled = true;
+        options.subset = {magnetic, nuclear};
+        const auto plan = edi::plan_fit_sequence(project, options);
+        QVERIFY(std::none_of(plan.held.begin(), plan.held.end(), [&](const auto& row) { return row.path == magnetic; }));
+        QVERIFY(!plan.stages.empty() && plan.stages.front().name == "scale");
+        QCOMPARE(plan.stages.front().paths.size(), std::size_t{2});
+        const edi::Structure* phases[2] = {nullptr, nullptr};
+        for (const auto& structure : project.structures) phases[structure->name.value() == "ceb6" ? 0 : 1] = structure.get();
+        QVERIFY(phases[0] && phases[1]);
+        const double ratio = edi::detail::cell_volume(*phases[0]) / edi::detail::cell_volume(*phases[1]);
+        edi::FitSequenceRun run(project, options);
+        const auto outcome = run.run_stage(project, 0);
+        QCOMPARE(outcome.name, std::string("scale"));
+        QVERIFY2(outcome.status == "accepted" || outcome.status == "reduced", (outcome.status + ": " + outcome.reason).c_str());
+        const auto& rules = run.accepted().constraints;
+        const auto tie = std::find_if(rules.begin(), rules.end(), [](const auto& rule) { return rule->id.value() == "scale_d20_ceb6_55_360"; });
+        QVERIFY(tie != rules.end());
+        const std::string expression(tie->get()->expression.value());
+        const std::string head = "scale_d20_ceb6_55_360 = scale_d20_ceb6 * ";
+        QVERIFY2(expression.starts_with(head), expression.c_str());
+        QVERIFY(std::abs(std::stod(expression.substr(head.size())) - ratio * ratio) < 1e-12 * ratio * ratio);
+        QVERIFY(tie->get()->enabled.get());
+        const auto& report = run.finish(project);
+        QVERIFY2(report.status == "completed", (report.status + ": " + report.reason).c_str());
+        QVERIFY(std::isfinite(report.reduced_chi_square_start) && report.reduced_chi_square_start > 0);
+        QVERIFY(report.reduced_chi_square_start >= report.reduced_chi_square);
+        QVERIFY(edi::fit_sequence_report_json(report).find("\"reduced_chi_square_start\"") != std::string::npos);
+        QVERIFY(edi::fit_sequence_report_text(report).find("Reduced chi-square at the start") != std::string::npos);
+        QVERIFY(std::find(report.relations_added.begin(), report.relations_added.end(), expression) != report.relations_added.end());
     }
 
     // Stop pressed while a shown staged fit finishes: the stop reaches the owner before the finish's delivery, so

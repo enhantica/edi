@@ -570,7 +570,7 @@ def planned_stages(case: str, family: str) -> list[tuple[str, str]]:
         powder_type = case.split('_', 1)[0].split('-')
         if family == 'powder_tof' or (family == 'powder_joint' and 'tof' in powder_type):
             names.append('calibration')
-        names += ['profile', 'asymmetry']
+        names += ['profile', 'asymmetry', 'asymmetry_release']
         if family == 'powder_joint' or 'xray' in powder_type:
             names += ['wavelength_ratio', 'absorption']
         names += ['adp', 'coordinates']

@@ -2812,6 +2812,15 @@ bool structure_magnetic(const Structure& s) {
     return !s.magnetic->operations.empty() || !s.atom_site_moment.empty();
 }
 
+bool magnetic_only(const Structure& structure) {
+    const auto& lengths = structure.scattering_lengths_fm.get();
+    return structure_magnetic(structure) && !lengths.empty() &&
+        std::all_of(structure.atom_sites.begin(), structure.atom_sites.end(), [&](const auto& site) {
+            const auto held = lengths.find(site->type_symbol.value());
+            return held != lengths.end() && held->second == 0.;
+        });
+}
+
 namespace {
 
 struct ModeFamily {

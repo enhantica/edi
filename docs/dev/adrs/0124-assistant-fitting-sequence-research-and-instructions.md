@@ -41,14 +41,15 @@ the pooled result is the stage's objective.
 
 - **Stages per experiment family**, from the project's sample form, beam mode, probe and joint state:
   - powder, constant wavelength (neutron and X-ray): scale, zero and cell with the wavelength held; background;
-    symmetric profile; asymmetry; for X-ray the Kα ratio and absorption only when active and anchored; ADPs; coordinates;
+    symmetric profile; asymmetry, then the release of an FCJ tie (below); for X-ray the Kα ratio and absorption only
+    when active and anchored; ADPs; coordinates;
   - powder, time of flight: scale, offset and cell with the calibration held; background; calibration terms only when
     a given, a standard or another dataset anchors the cell, or the project holds the linear term, which then fixes
     the axis for the quadratic and reciprocal terms, lower order first; symmetric profile; asymmetric rise and
     decay; ADPs; coordinates;
   - joint, multi-bank and multi-phase powder: links and scales, seeding each shared cell against one anchored dataset
     before accepting the joint opening against the original bank sums, then
-    background, calibration (time of flight only), profile, asymmetry, and for X-rays the Kα ratio and absorption when
+    background, calibration (time of flight only), profile, asymmetry and its release, and for X-rays the Kα ratio and absorption when
     anchored, per dataset in stable order, then shared ADPs and coordinates;
   - single crystal, constant wavelength and time of flight: scale (per dataset), extinction when present, coordinates,
     ADPs keeping the isotropic or anisotropic model; no cell, profile or background stage;

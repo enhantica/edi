@@ -126,6 +126,9 @@ struct FitSequenceReport {
     std::size_t n_points = 0;
     std::size_t n_free = 0;
     double reduced_chi_square = std::numeric_limits<double>::quiet_NaN();
+    /// The weighted sum of squares the sequence started from over the final N − P (ADR-0124): the start and the end
+    /// compared on one parameter count.
+    double reduced_chi_square_start = std::numeric_limits<double>::quiet_NaN();
     std::optional<double> rp, rwp, rexp;  ///< fractions, as the fit record keeps them
     double weighted_sum_of_squares = std::numeric_limits<double>::quiet_NaN();
     std::vector<std::string> experiments;

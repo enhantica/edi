@@ -21,7 +21,9 @@
 #include "edi/io.hpp"
 #include "edi/parameter_walk.hpp"
 #include "edi/presentation.hpp"
+#include "edi/project_import.hpp"
 #include "edi/su_text.hpp"
+#include "edi/symmetry.hpp"
 #include "assistant_relation_edits.hpp"
 #include "canonical_encoding.hpp"
 #include "json.hpp"
@@ -172,14 +174,15 @@ std::vector<std::string> stage_order(FitSequenceFamily family, bool xray) {
         case FitSequenceFamily::SingleCrystalCw:
         case FitSequenceFamily::SingleCrystalTof: return {"scale", "extinction", "coordinates", "adp", "magnetic"};
         case FitSequenceFamily::PowderTof:
-            return {"scale", "background", "calibration", "profile", "asymmetry", "adp", "coordinates", "magnetic"};
+            return {"scale", "background", "calibration", "profile", "asymmetry", "asymmetry_release", "adp",
+                    "coordinates", "magnetic"};
         case FitSequenceFamily::PowderJoint:
-            return {"scale", "background", "calibration", "profile", "asymmetry", "wavelength_ratio", "absorption",
-                    "adp", "coordinates", "magnetic"};
+            return {"scale", "background", "calibration", "profile", "asymmetry", "asymmetry_release",
+                    "wavelength_ratio", "absorption", "adp", "coordinates", "magnetic"};
         case FitSequenceFamily::PowderCw:
-            if (xray) return {"scale", "background", "profile", "asymmetry", "wavelength_ratio", "absorption", "adp",
-                              "coordinates", "magnetic"};
-            return {"scale", "background", "profile", "asymmetry", "adp", "coordinates", "magnetic"};
+            if (xray) return {"scale", "background", "profile", "asymmetry", "asymmetry_release", "wavelength_ratio",
+                              "absorption", "adp", "coordinates", "magnetic"};
+            return {"scale", "background", "profile", "asymmetry", "asymmetry_release", "adp", "coordinates", "magnetic"};
     }
     return {};
 }
@@ -187,7 +190,7 @@ std::vector<std::string> stage_order(FitSequenceFamily family, bool xray) {
 // Stages whose parameters belong to one experiment each; a joint fit runs them per experiment, in project order.
 bool data_local(const std::string& stage) {
     return stage == "background" || stage == "calibration" || stage == "profile" || stage == "asymmetry" ||
-           stage == "wavelength_ratio" || stage == "absorption";
+           stage == "asymmetry_release" || stage == "wavelength_ratio" || stage == "absorption";
 }
 
 // Groups released only on a user's anchor (ADR-0124: an unanchored release is not identifiable).
@@ -424,6 +427,30 @@ FitSequencePlan plan_selected(Project& project, const FitSequenceOptions& option
         if (stage.paths.empty() && stage.skipped.empty()) stage.skipped = "no_eligible_parameter";
         plan.stages.push_back(std::move(stage));
     };
+    // A parameter a rule below holds before any stage: the closing stage does not pick it up again.
+    std::set<std::string> held_early;
+    const auto user_related = [&](const ParameterEntry& walk) {
+        const auto name = edi_name_of(walk);
+        return walk.parameter->dependence != Dependence::Independent ||
+               std::any_of(project.aliases.begin(), project.aliases.end(),
+                           [&](const auto& alias) { return alias->parameter_unique_name.value() == name; });
+    };
+    // Per bank, the S/L path of a Finger-Cox-Jephcoat pair the asymmetry stage refines tied (ADR-0124): the release
+    // stage frees it alone once the tie is accepted.
+    std::map<std::string, std::string> fcj_tied;
+    // The scale of a magnetic-only phase that no nuclear phase shares a pattern with is a difference pattern's: it
+    // cannot be told from the moments and is held (ADR-0124).
+    const auto difference_pattern = [&](const ParameterEntry& walk) {
+        if (walk.category != "linked_structure" || walk.name != "scale") return false;
+        const auto phase = std::find_if(project.structures.begin(), project.structures.end(),
+                                        [&](const auto& item) { return item->name.value() == walk.row_label; });
+        const auto bank = std::find_if(experiments.begin(), experiments.end(),
+                                       [&](const auto* item) { return item->name.value() == walk.block_name; });
+        if (phase == project.structures.end() || bank == experiments.end() || !magnetic_only(**phase)) return false;
+        return std::none_of(project.structures.begin(), project.structures.end(), [&](const auto& other) {
+            return other != *phase && links(project, **bank, std::string(other->name.value())) && !magnetic_only(*other);
+        });
+    };
     for (const auto& stage : stage_order(plan.family, xray)) {
         if (stage == "calibration" && !any_tof) continue;
         if (stage == "magnetic" && !magnetic) continue;
@@ -432,6 +459,12 @@ FitSequencePlan plan_selected(Project& project, const FitSequenceOptions& option
         for (const auto* bank : scopes) {
             if (bank && stage == "calibration" && !tof(*bank)) continue;
             const std::string scope = bank && joint ? std::string(bank->name.value()) : std::string();
+            if (stage == "asymmetry_release") {
+                const auto tied = bank ? fcj_tied.find(std::string(bank->name.value())) : fcj_tied.end();
+                if (tied == fcj_tied.end()) add_stage({stage, scope, {}, "no_tie"});
+                else add_stage({stage, scope, {tied->second}, {}});
+                continue;
+            }
             FitSequenceStage planned{stage, scope, {}, {}};
             for (const auto& entry : entries) {
                 const auto& walk = entry.walk;
@@ -440,7 +473,32 @@ FitSequencePlan plan_selected(Project& project, const FitSequenceOptions& option
                     !requested(walk) || (bank && walk.block_name != bank->name.value()) ||
                     (joint && stage == "scale" && walk.category == "cell"))
                     continue;
+                if (stage == "scale" && difference_pattern(walk)) {
+                    plan.held.push_back({walk.path, "scale:difference_pattern", walk.parameter->value.get()});
+                    held_early.insert(walk.path);
+                    continue;
+                }
                 planned.paths.push_back(walk.path);
+            }
+            if (stage == "asymmetry" && bank) {
+                const ParameterEntry* sl = nullptr;
+                const ParameterEntry* dl = nullptr;
+                for (const auto& entry : entries) {
+                    if (entry.walk.block_name != bank->name.value() || !contains(planned.paths, entry.walk.path)) continue;
+                    if (entry.walk.name == "asym_fcj_sl") sl = &entry.walk;
+                    if (entry.walk.name == "asym_fcj_dl") dl = &entry.walk;
+                }
+                if (sl && dl && !user_related(*sl) && !user_related(*dl)) {
+                    const double s = sl->parameter->value.get(), d = dl->parameter->value.get();
+                    if (s != d && s != 0 && d != 0) {
+                        // Two apertures the user set apart are the user's: D/L is held and S/L refined alone.
+                        std::erase(planned.paths, dl->path);
+                        plan.held.push_back({dl->path, "asymmetry:user_apertures", d});
+                        held_early.insert(dl->path);
+                    } else {
+                        fcj_tied.emplace(std::string(bank->name.value()), sl->path);
+                    }
+                }
             }
             const bool given_anchor = bank && (contains(options.anchors, std::string(bank->name.value()) + "." + stage) ||
                                                (!joint && contains(options.anchors, stage)));
@@ -488,7 +546,7 @@ FitSequencePlan plan_selected(Project& project, const FitSequenceOptions& option
         const auto& walk = entry.walk;
         if (!requested(walk) || (!walk.parameter->free && options.subset.empty()) ||
             !in_scope(project, walk, experiments) || planned_paths.contains(walk.path) ||
-            generated_backgrounds.contains(walk.path))
+            generated_backgrounds.contains(walk.path) || held_early.contains(walk.path))
             continue;
         const auto stage = stage_of(plan.family, xray, walk);
         const auto bank = std::find_if(experiments.begin(), experiments.end(), [&](const auto* experiment) {
@@ -977,6 +1035,138 @@ std::vector<std::string> tie_mixed_sites(Project& trial, const FitSequenceOption
     return added;
 }
 
+// The S/L and D/L of one Finger-Cox-Jephcoat profile tied, D/L = S/L, from one common start (ADR-0124): the profile
+// depends on them only through H + S and |H - S|, so freeing both leaves the covariance singular. Apertures a user
+// relation touches, or set apart from each other, are left alone.
+std::vector<std::string> tie_fcj_apertures(Project& trial, const std::vector<std::string>& group,
+                                           std::vector<std::string>* dependents = nullptr) {
+    using namespace assistant::detail;
+    const auto entries = parameter_entries(trial);
+    std::vector<NativeAliasInput> aliases;
+    std::vector<NativeConstraintInput> constraints;
+    std::vector<std::string> added;
+    for (const auto& experiment : trial.experiments) {
+        const ParameterEntry* sl = nullptr;
+        const ParameterEntry* dl = nullptr;
+        for (const auto& entry : entries) {
+            if (entry.block_name != experiment->name.value() || !entry.parameter) continue;
+            if (entry.name == "asym_fcj_sl") sl = &entry;
+            if (entry.name == "asym_fcj_dl") dl = &entry;
+        }
+        if (!sl || !dl || !contains(group, sl->path) || !contains(group, dl->path) ||
+            sl->parameter->dependence != Dependence::Independent || dl->parameter->dependence != Dependence::Independent)
+            continue;
+        const double s = sl->parameter->value.get(), d = dl->parameter->value.get();
+        if (s != d && s != 0 && d != 0) continue;
+        const std::string block(experiment->name.value());
+        const std::string owner = "fcj_sl_" + block, dependent = "fcj_dl_" + block;
+        const auto named = [&](const std::string& id) {
+            return std::any_of(trial.aliases.begin(), trial.aliases.end(), [&](const auto& row) { return row->id.value() == id; });
+        };
+        if (named(owner) || named(dependent)) throw std::invalid_argument("an FCJ alias name is taken");
+        // One common start: the value they share, or the one that is not 0; never D/L at 0.
+        const double start = s != 0 ? s : d;
+        sl->parameter->value = start;
+        dl->parameter->value = start;
+        aliases.push_back({owner, sl->path});
+        aliases.push_back({dependent, dl->path});
+        std::string expression = dependent;
+        expression.append(" = ").append(owner);
+        constraints.push_back({dependent, expression, true});
+        added.push_back(expression);
+        if (dependents) dependents->push_back(dl->path);
+    }
+    if (!constraints.empty()) {
+        prepare_relation_append(trial, aliases, constraints)();
+        complete_relations(trial);
+        for (const auto& entry : parameter_entries(trial))
+            if (entry.parameter && entry.parameter->dependence != Dependence::Independent && contains(group, entry.path))
+                entry.parameter->free = false;
+    }
+    return added;
+}
+
+// The release stage: the FCJ tie of each S/L in the group is disabled, D/L staying at the tied value and held, so S/L
+// is refined alone. False when no tie is there to release.
+bool release_fcj_tie(Project& trial, const std::vector<std::string>& group) {
+    bool released = false;
+    for (const auto& entry : parameter_entries(trial)) {
+        if (entry.name != "asym_fcj_sl" || !contains(group, entry.path)) continue;
+        for (auto& rule : trial.constraints)
+            if (rule->id.value() == "fcj_dl_" + entry.block_name && rule->enabled.get()) {
+                rule->enabled = false;
+                released = true;
+            }
+    }
+    if (released) complete_relations(trial);
+    return released;
+}
+
+// The scale of a magnetic-only phase tied to the nuclear phase on the same pattern, scale_mag = scale_nuc *
+// (V_nuc / V_mag)^2 with the cell volumes at the start (ADR-0124): crysta multiplies the scale by |F|^2 with no
+// cell-volume term, and a structure factor summed over a cell k times larger carries k^2 of the intensity per cell. A
+// user relation on either scale, or several nuclear phases on the pattern, leave the scale as it is.
+std::vector<std::string> tie_magnetic_scales(Project& trial, const FitSequenceOptions& options,
+                                             const std::vector<std::string>& group,
+                                             std::vector<std::string>* dependents = nullptr) {
+    using namespace assistant::detail;
+    const auto entries = parameter_entries(trial);
+    std::vector<NativeAliasInput> aliases;
+    std::vector<NativeConstraintInput> constraints;
+    std::vector<std::string> added;
+    const auto aliased = [&](const ParameterEntry& entry) {
+        const auto name = edi_name_of(entry);
+        return std::any_of(trial.aliases.begin(), trial.aliases.end(),
+                           [&](const auto& row) { return row->parameter_unique_name.value() == name; });
+    };
+    for (const auto* experiment : fitted_experiments(trial)) {
+        std::vector<const Structure*> nuclear, magnetic;
+        for (const auto& structure : trial.structures) {
+            if (!links(trial, *experiment, std::string(structure->name.value()))) continue;
+            (magnetic_only(*structure) ? magnetic : nuclear).push_back(structure.get());
+        }
+        if (magnetic.empty() || nuclear.size() != 1) continue;
+        const auto scale_of = [&](const Structure& structure) -> const ParameterEntry* {
+            for (const auto& entry : entries)
+                if (entry.parameter && entry.block_name == experiment->name.value() && entry.category == "linked_structure" &&
+                    entry.name == "scale" && entry.row_label == structure.name.value())
+                    return &entry;
+            return nullptr;
+        };
+        const auto* nuc = scale_of(*nuclear.front());
+        if (!nuc || contains(options.fixed, nuc->path) || nuc->parameter->dependence != Dependence::Independent || aliased(*nuc))
+            continue;
+        const double v_nuc = detail::cell_volume(*nuclear.front());
+        for (const auto* phase : magnetic) {
+            const auto* mag = scale_of(*phase);
+            if (!mag || !contains(group, mag->path) || contains(options.fixed, mag->path) ||
+                mag->parameter->dependence != Dependence::Independent || aliased(*mag))
+                continue;
+            const double v_mag = detail::cell_volume(*phase);
+            if (!(v_nuc > 0) || !(v_mag > 0) || !std::isfinite(v_nuc / v_mag)) continue;
+            const std::string block(experiment->name.value());
+            const std::string owner = "scale_" + block + "_" + std::string(nuclear.front()->name.value());
+            const std::string dependent = "scale_" + block + "_" + std::string(phase->name.value());
+            if (std::none_of(aliases.begin(), aliases.end(), [&](const auto& row) { return row.id == owner; }))
+                aliases.push_back({owner, nuc->path});
+            aliases.push_back({dependent, mag->path});
+            std::string expression = dependent;
+            expression.append(" = ").append(owner).append(" * ").append(detail::relation_number((v_nuc / v_mag) * (v_nuc / v_mag)));
+            constraints.push_back({dependent, expression, true});
+            added.push_back(expression);
+            if (dependents) dependents->push_back(mag->path);
+        }
+    }
+    if (!constraints.empty()) {
+        prepare_relation_append(trial, aliases, constraints)();
+        complete_relations(trial);
+        for (const auto& entry : parameter_entries(trial))
+            if (entry.parameter && entry.parameter->dependence != Dependence::Independent && contains(group, entry.path))
+                entry.parameter->free = false;
+    }
+    return added;
+}
+
 void publish_backgrounds(Project& to, const Project& from) {
     for (std::size_t i = 0; i < to.experiments.size(); ++i) {
         auto& target = *to.experiments[i];
@@ -1201,6 +1391,7 @@ struct FitSequenceRun::State {
     std::optional<FitResultBase> accepted_result;
     std::set<std::string> accepted_population;
     double accepted_wss = std::numeric_limits<double>::infinity();
+    double start_wss = std::numeric_limits<double>::quiet_NaN();  // the objective the sequence started from
     std::map<std::string, std::string> released_in;
     bool any_accepted = false;
     std::map<std::size_t, std::vector<std::string>> dropped_in;  // stage index -> members undone for a correlation or held out of range
@@ -1288,6 +1479,9 @@ FitSequenceRun::State::State(Project& project, const FitSequenceOptions& given)
             report.n_free = static_cast<std::size_t>(accepted->fit_result.n_free_parameters);
             report.reduced_chi_square = r.reduced_chi_square;
             report.weighted_sum_of_squares = accepted_wss;
+            const double dof = static_cast<double>(report.n_points) - static_cast<double>(report.n_free);
+            report.reduced_chi_square_start = dof > 0 && std::isfinite(start_wss) ? start_wss / dof
+                                                                                   : std::numeric_limits<double>::quiet_NaN();
             report.rwp = r.rwp;
             for (const auto& bank : r.banks) {
                 const auto experiment = std::find_if(
@@ -1383,6 +1577,7 @@ FitSequenceRun::State::State(Project& project, const FitSequenceOptions& given)
             report.relations.clear();
             report.weighted_sum_of_squares = std::numeric_limits<double>::quiet_NaN();
             report.reduced_chi_square = std::numeric_limits<double>::quiet_NaN();
+            report.reduced_chi_square_start = std::numeric_limits<double>::quiet_NaN();
             return restore("refused", std::string("internal_error: ") + error.what());
         }
         return report;
@@ -1435,6 +1630,25 @@ FitSequenceRun::State::State(Project& project, const FitSequenceOptions& given)
                 tried_independents(group, tied, outcome);
             } catch (const std::exception&) {
                 return "mixed_site_relation_refused";
+            }
+        }
+        if (stage.name == "asymmetry") {
+            try {
+                std::vector<std::string> tied;
+                ties = tie_fcj_apertures(*candidate, group, &tied);
+                tried_independents(group, tied, outcome);
+            } catch (const std::exception&) {
+                return "fcj_relation_refused";
+            }
+        }
+        if (stage.name == "asymmetry_release" && !release_fcj_tie(*candidate, group)) return "no_tie";
+        if (stage.name == "scale") {
+            try {
+                std::vector<std::string> tied;
+                ties = tie_magnetic_scales(*candidate, options, group, &tied);
+                tried_independents(group, tied, outcome);
+            } catch (const std::exception&) {
+                return "magnetic_scale_relation_refused";
             }
         }
         std::optional<FitResultBase> pre_seed;
@@ -1528,6 +1742,7 @@ FitSequenceRun::State::State(Project& project, const FitSequenceOptions& given)
         const double baseline_wss = accepted_result ? accepted_wss : starting.pre_fit.objective_value.value_or(
             std::numeric_limits<double>::quiet_NaN());
         if (!std::isfinite(baseline_wss)) return "check_unavailable:objective";
+        if (!accepted_result && !std::isfinite(start_wss)) start_wss = baseline_wss;
         if (fitted.wss > baseline_wss + 1e-12 * std::max(1.0, baseline_wss)) return "objective_rose";
         if (const auto check = physical_check(*accepted, *candidate); !check.empty())
             return check.starts_with("check_unavailable:") ? check : "check_failed:" + check;
@@ -1578,6 +1793,14 @@ FitSequenceRun::State::State(Project& project, const FitSequenceOptions& given)
         std::vector<std::string> ties;
         auto failure = attempt(stage, group, fitted, covariance, candidate, outcome, ties);
         if (failure == "cancelled") return restore("cancelled", failure);
+        // The release of the FCJ tie is kept only when it passes the acceptance test; else the tied result stays with
+        // its relation enabled. Without a tie to release there is nothing to fit.
+        if (stage.name == "asymmetry_release" && !failure.empty()) {
+            outcome.status = failure == "no_tie" ? "skipped" : "rejected";
+            outcome.reason = failure;
+            record(outcome);
+            return std::nullopt;
+        }
         // A stage that takes an ADP or an occupancy out of range (a poorly fixed Biso pushed below zero by the
         // coordinates, an anisotropic tensor that is no longer positive definite), or a peak width below zero, is
         // fitted once more with that parameter, the site's free tensor terms or the width's moved terms held at the
@@ -1635,7 +1858,8 @@ FitSequenceRun::State::State(Project& project, const FitSequenceOptions& given)
         }
         // FCJ's S/L and D/L from 0, before the magnetic peaks are fitted, give no covariance or a worse fit: the
         // asymmetry stage is undone, with its reason recorded, and the later stages run, the magnetic one included.
-        if (stage.name == "asymmetry" && (failure == "missing_covariance" || failure == "objective_rose")) {
+        if (stage.name == "asymmetry" && (failure == "missing_covariance" || failure == "objective_rose" ||
+                                          failure == "fcj_relation_refused")) {
             outcome.status = "rejected";
             outcome.reason = failure;
             record(outcome);
@@ -1766,6 +1990,32 @@ FitSequenceRun::State::State(Project& project, const FitSequenceOptions& given)
                     tried_independents(stage_tried_initial, tied, outcome);
                 } catch (const std::exception&) {
                     failure = "mixed_site_relation_refused";
+                }
+            }
+            const auto asymmetry = std::find_if(plan.stages.begin(), plan.stages.end(), [](const auto& stage) {
+                return stage.name == "asymmetry" && stage.skipped.empty();
+            });
+            if (failure.empty() && asymmetry != plan.stages.end()) {
+                try {
+                    std::vector<std::string> tied;
+                    const auto fcj = tie_fcj_apertures(*candidate, asymmetry->paths, &tied);
+                    ties.insert(ties.end(), fcj.begin(), fcj.end());
+                    tried_independents(stage_tried_initial, tied, outcome);
+                } catch (const std::exception&) {
+                    failure = "fcj_relation_refused";
+                }
+            }
+            const auto scale = std::find_if(plan.stages.begin(), plan.stages.end(), [](const auto& stage) {
+                return stage.name == "scale" && stage.skipped.empty();
+            });
+            if (failure.empty() && scale != plan.stages.end()) {
+                try {
+                    std::vector<std::string> tied;
+                    const auto scales = tie_magnetic_scales(*candidate, options, scale->paths, &tied);
+                    ties.insert(ties.end(), scales.begin(), scales.end());
+                    tried_independents(stage_tried_initial, tied, outcome);
+                } catch (const std::exception&) {
+                    failure = "magnetic_scale_relation_refused";
                 }
             }
         }
@@ -2019,6 +2269,7 @@ std::string fit_sequence_report_json(const FitSequenceReport& report) {
         {"degrees_of_freedom", report.n_points ? json::Value(dof) : json::Value(nullptr)},
         {"weighted_sum_of_squares", number_or_null(report.weighted_sum_of_squares)},
         {"reduced_chi_square", number_or_null(report.reduced_chi_square)},
+        {"reduced_chi_square_start", number_or_null(report.reduced_chi_square_start)},
         {"rp", optional_number(report.rp)},
         {"rwp", optional_number(report.rwp)},
         {"rexp", optional_number(report.rexp)},
@@ -2076,6 +2327,12 @@ std::string fit_sequence_report_text(const FitSequenceReport& report) {
     const double dof = static_cast<double>(report.n_points) - static_cast<double>(report.n_free);
     out << "  N " << report.n_points << "  P " << report.n_free << "  N − P " << dof << "\n";
     out << "Weighted sum of squares " << number(report.weighted_sum_of_squares) << "\n";
+    if (std::isfinite(report.reduced_chi_square_start)) {
+        std::ostringstream text;
+        text.precision(4);
+        text << report.reduced_chi_square_start;
+        out << "Reduced chi-square at the start " << text.str() << " (the starting weighted sum of squares over the same N − P)\n";
+    }
     if (single_crystal(report)) out << "R(F²) " << percent(report.rp) << "  wR(F²) " << percent(report.rwp) << "\n";
     else out << "Rp " << percent(report.rp) << "  Rwp " << percent(report.rwp) << "  Rexp " << percent(report.rexp) << "\n";
     for (const auto& bank : report.banks) {
