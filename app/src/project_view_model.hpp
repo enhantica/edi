@@ -1629,6 +1629,7 @@ class ProjectViewModel : public QObject, public ProjectEditor {
         Kind kind = Kind::Structure;
         const edi::ExperimentBase* experiment = nullptr;
         bool bounded_result = false, result_identity_refused = false, source_changed = false;
+        QString missing;  // the essential value (its item) the data load lacked, when that is what refused it
         edi::Edit::AppliedResult applied_result;
         std::size_t points = 0, skipped = 0, nonpositive = 0, duplicates = 0, reordered = 0, derived = 0;
         QUrl path;

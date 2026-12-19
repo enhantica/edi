@@ -285,6 +285,8 @@ class AssistantViewModel : public QObject {
     Q_INVOKABLE void send(const QString& text);
     /// Submit on the owner thread; return its admitted row ID, or empty on refusal. Durable completed status alone acknowledges it.
     Q_INVOKABLE QString submitDraft(const QString& text);
+    /// A message sent while the assistant is still connecting: the draft is kept and the panel says why nothing was sent.
+    Q_INVOKABLE void noteDraftWaitsForConnection();
     Q_INVOKABLE edi_app::AssistantDraftAdmission submitDraftAdmission(const QString& text);
     /// Messages waiting for a running fit or app action, oldest first.
     AssistantQueueModel* queuedMessages() const;
