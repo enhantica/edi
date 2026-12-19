@@ -11,7 +11,8 @@ from pathlib import Path
 
 import edi
 import pytest
-from test_fullprof_mode_import import _one_phase  # noqa: PLC2701 - the same one-phase cut
+
+from tests.test_fullprof_mode_import import _one_phase  # noqa: PLC2701 - the same one-phase cut
 
 _CELL = '4.000000   4.000000   4.000000  90.000000  90.000000  90.000000'
 _OFF_CELL = '4.100000   4.100000   4.100000  90.000000  90.000000  90.000000'
@@ -285,7 +286,7 @@ def test_the_d_limit_is_written_back_to_fullprof(tmp_path):
 
 
 _WISH = (
-    Path(__file__).resolve().parents[1]
+    Path(__file__).resolve().parents[3]
     / 'docs'
     / 'user'
     / 'cli'
@@ -324,7 +325,7 @@ def test_a_phase_without_dlim_stays_auto(tmp_path):
             assert link.magnetic_d_min_mode == 'auto', 'a link with no DLIM stays Auto'
 
 
-_CLI = Path(__file__).resolve().parents[1] / 'docs' / 'user' / 'cli'
+_CLI = Path(__file__).resolve().parents[3] / 'docs' / 'user' / 'cli'
 
 
 def _example(folder, name):

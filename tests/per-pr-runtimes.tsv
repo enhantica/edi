@@ -10,9 +10,9 @@
 #
 # measurement_platform = linux
 # measurement_source = local
-# measured_utc = 2026-12-19T18:57:24Z
+# measured_utc = 2026-12-19T19:24:22Z
 #
-# Recorded from: CI outcome records (35491 added node(s) taken from outcomes.json and breaches131.md, 222159 banked, 7491 stale row(s) dropped)
+# Recorded from: 86bb6a96c bank with three modules moved to full CI and the serial Linux colour scan remeasured at 0.078 s
 # Collected tests: 344144; with a reported duration: 117317
 # Module-scoped fixture costs recorded: 263
 #
@@ -34,7 +34,7 @@
 # inventory_measured = 222525
 # inventory_unmeasured = 121697
 # Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
-# inventory_pr_python = 39493
+# inventory_pr_python = 39456
 
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:dark]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:light]
@@ -340375,6 +340375,43 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_xray_doublet_pages.py::test_p
 0.010	tests/system/py/test_yap_agreement.py::test_yap_project_reproduces_the_external_instrument_and_profile_settings
 0.010	tests/system/py/test_yap_fullprof.py::test_fullprof_reference_retains_every_non_asymmetry_parameter_and_occupancy
 0.010	tests/system/py/test_yap_fullprof.py::test_yalo3_single_phase_control_calculates_from_the_external_structure
+131.830	tests/system/slow/test_fit_sequence_one_fit.py::test_a_stage_whose_refit_fails_is_undone_and_the_sequence_goes_on
+127.170	tests/system/slow/test_fit_sequence_one_fit.py::test_auto_fit_ends_no_worse_than_one_fit_of_its_parameters
+UNMEASURED:not-completed-in-this-run	tests/system/slow/test_fit_sequence_one_fit.py::test_the_final_fit_keeps_one_displacement_for_a_shared_site
+UNMEASURED:not-completed-in-this-run	tests/system/slow/test_fit_sequence_tensor_and_moments.py::test_a_reintroduced_tensor_that_fails_again_is_held_and_the_rest_fitted
+UNMEASURED:not-completed-in-this-run	tests/system/slow/test_fit_sequence_tensor_and_moments.py::test_a_tensor_that_is_not_positive_definite_is_held_and_retried
+UNMEASURED:not-completed-in-this-run	tests/system/slow/test_fit_sequence_tensor_and_moments.py::test_every_free_parameter_is_fitted_or_held_by_a_rule[pd-neut-cwl_lab6-11b-echidna_tch-fcj]
+UNMEASURED:not-completed-in-this-run	tests/system/slow/test_fit_sequence_tensor_and_moments.py::test_every_free_parameter_is_fitted_or_held_by_a_rule[pd-neut-cwl_lamn-3t2]
+UNMEASURED:not-completed-in-this-run	tests/system/slow/test_fit_sequence_tensor_and_moments.py::test_every_free_parameter_is_fitted_or_held_by_a_rule[pd-neut-cwl_lmo-echidna]
+6.380	tests/system/slow/test_fit_sequence_tensor_and_moments.py::test_every_free_parameter_is_fitted_or_held_by_a_rule[pd-neut-tof_cecoal-polaris]
+83.660	tests/system/slow/test_fit_sequence_tensor_and_moments.py::test_every_free_parameter_is_fitted_or_held_by_a_rule[pd-neut-tof_ncaf-wish-5bank_start-5]
+12.250	tests/system/slow/test_fit_sequence_tensor_and_moments.py::test_moments_set_by_the_magnetic_modes_are_reported
+UNMEASURED:not-completed-in-this-run	tests/system/slow/test_fullprof_magnetic_phase.py::test_a_disabled_link_counts_no_reflections
+UNMEASURED:not-completed-in-this-run	tests/system/slow/test_fullprof_magnetic_phase.py::test_a_malformed_d_limit_is_refused[DLIM 0 1.3]
+UNMEASURED:not-completed-in-this-run	tests/system/slow/test_fullprof_magnetic_phase.py::test_a_malformed_d_limit_is_refused[DLIM 1 -1.3]
+UNMEASURED:not-completed-in-this-run	tests/system/slow/test_fullprof_magnetic_phase.py::test_a_malformed_d_limit_is_refused[DLIM 1 x]
+UNMEASURED:not-completed-in-this-run	tests/system/slow/test_fullprof_magnetic_phase.py::test_a_malformed_d_limit_is_refused[DLIM 1.5 1.3]
+UNMEASURED:not-completed-in-this-run	tests/system/slow/test_fullprof_magnetic_phase.py::test_a_malformed_d_limit_is_refused[DLIM 1]
+UNMEASURED:not-completed-in-this-run	tests/system/slow/test_fullprof_magnetic_phase.py::test_a_phase_with_zero_scale_counts_no_reflections
+UNMEASURED:not-completed-in-this-run	tests/system/slow/test_fullprof_magnetic_phase.py::test_a_phase_without_dlim_stays_auto
+UNMEASURED:not-completed-in-this-run	tests/system/slow/test_fullprof_magnetic_phase.py::test_a_separate_magnetic_phase_is_read
+UNMEASURED:not-completed-in-this-run	tests/system/slow/test_fullprof_magnetic_phase.py::test_a_single_crystal_takes_no_d_limit
+7.470	tests/system/slow/test_fullprof_magnetic_phase.py::test_a_special_row_centred_outside_the_range_counts_where_it_paints
+UNMEASURED:not-completed-in-this-run	tests/system/slow/test_fullprof_magnetic_phase.py::test_a_switched_off_pattern_is_named_and_left_out
+9.040	tests/system/slow/test_fullprof_magnetic_phase.py::test_a_time_of_flight_window_wholly_excluded_is_not_counted
+UNMEASURED:not-completed-in-this-run	tests/system/slow/test_fullprof_magnetic_phase.py::test_an_interior_exclusion_over_a_line_leaves_it_out_of_the_count
+UNMEASURED:not-completed-in-this-run	tests/system/slow/test_fullprof_magnetic_phase.py::test_below_min_d_a_nuclear_reflection_has_no_magnetic_part
+UNMEASURED:not-completed-in-this-run	tests/system/slow/test_fullprof_magnetic_phase.py::test_dlim_in_a_commands_block_limits_each_pattern
+UNMEASURED:not-completed-in-this-run	tests/system/slow/test_fullprof_magnetic_phase.py::test_every_mode_change_reaches_the_reflection_list
+UNMEASURED:not-completed-in-this-run	tests/system/slow/test_fullprof_magnetic_phase.py::test_manual_starts_from_the_automatic_d_and_keeps_its_pattern
+UNMEASURED:not-completed-in-this-run	tests/system/slow/test_fullprof_magnetic_phase.py::test_manual_with_nothing_derived_starts_from_the_measured_range
+UNMEASURED:not-completed-in-this-run	tests/system/slow/test_fullprof_magnetic_phase.py::test_python_switches_the_d_limit
+UNMEASURED:not-completed-in-this-run	tests/system/slow/test_fullprof_magnetic_phase.py::test_the_d_limit_is_saved_and_read_back
+UNMEASURED:not-completed-in-this-run	tests/system/slow/test_fullprof_magnetic_phase.py::test_the_d_limit_is_written_back_to_fullprof
+UNMEASURED:not-completed-in-this-run	tests/system/slow/test_fullprof_magnetic_phase.py::test_the_magnetic_reflection_count_follows_the_mode
+UNMEASURED:not-completed-in-this-run	tests/system/slow/test_fullprof_magnetic_phase.py::test_what_the_phase_cannot_hold_is_refused[   0.0000000   0.0000000   0.0000000 -   0.5000000   0.0000000   0.0000000 -vector]
+UNMEASURED:not-completed-in-this-run	tests/system/slow/test_fullprof_magnetic_phase.py::test_what_the_phase_cannot_hold_is_refused[MSYM u,v,w,0.0-MSYM u,v,w,0.5-operator phase]
+UNMEASURED:not-completed-in-this-run	tests/system/slow/test_fullprof_magnetic_phase.py::test_what_the_phase_cannot_hold_is_refused[Mn1    MMN3  1 -Mn1    MMN3  2 -magnetic operator]
 UNMEASURED:not-completed-in-this-run	tests/test_assistant_matrix_examples.py::test_a_started_fit_or_no_offer_fails
 UNMEASURED:not-completed-in-this-run	tests/test_assistant_matrix_examples.py::test_calculation_only_examples_stay_in_the_matrix
 UNMEASURED:not-completed-in-this-run	tests/test_assistant_matrix_examples.py::test_no_fit_and_an_offer_to_calculate_passes
@@ -340591,17 +340628,6 @@ UNMEASURED:not-measured-in-this-join	tests/test_fcj_table_interchange.py::test_f
 UNMEASURED:not-measured-in-this-join	tests/test_fcj_table_interchange.py::test_fullprof_table_shared_column_keeps_refinement[sample-U-broad_gauss_u-broad_gauss_strain-0]
 UNMEASURED:not-measured-in-this-join	tests/test_fcj_table_interchange.py::test_fullprof_table_shared_column_keeps_refinement[sample-X-broad_lorentz_x-broad_lorentz_strain-3]
 UNMEASURED:not-measured-in-this-join	tests/test_fcj_table_interchange.py::test_fullprof_table_shared_column_keeps_refinement[sample-Y-broad_lorentz_y-broad_lorentz_size-4]
-131.830	tests/test_fit_sequence_one_fit.py::test_a_stage_whose_refit_fails_is_undone_and_the_sequence_goes_on
-127.170	tests/test_fit_sequence_one_fit.py::test_auto_fit_ends_no_worse_than_one_fit_of_its_parameters
-UNMEASURED:not-completed-in-this-run	tests/test_fit_sequence_one_fit.py::test_the_final_fit_keeps_one_displacement_for_a_shared_site
-UNMEASURED:not-completed-in-this-run	tests/test_fit_sequence_tensor_and_moments.py::test_a_reintroduced_tensor_that_fails_again_is_held_and_the_rest_fitted
-UNMEASURED:not-completed-in-this-run	tests/test_fit_sequence_tensor_and_moments.py::test_a_tensor_that_is_not_positive_definite_is_held_and_retried
-UNMEASURED:not-completed-in-this-run	tests/test_fit_sequence_tensor_and_moments.py::test_every_free_parameter_is_fitted_or_held_by_a_rule[pd-neut-cwl_lab6-11b-echidna_tch-fcj]
-UNMEASURED:not-completed-in-this-run	tests/test_fit_sequence_tensor_and_moments.py::test_every_free_parameter_is_fitted_or_held_by_a_rule[pd-neut-cwl_lamn-3t2]
-UNMEASURED:not-completed-in-this-run	tests/test_fit_sequence_tensor_and_moments.py::test_every_free_parameter_is_fitted_or_held_by_a_rule[pd-neut-cwl_lmo-echidna]
-6.380	tests/test_fit_sequence_tensor_and_moments.py::test_every_free_parameter_is_fitted_or_held_by_a_rule[pd-neut-tof_cecoal-polaris]
-83.660	tests/test_fit_sequence_tensor_and_moments.py::test_every_free_parameter_is_fitted_or_held_by_a_rule[pd-neut-tof_ncaf-wish-5bank_start-5]
-12.250	tests/test_fit_sequence_tensor_and_moments.py::test_moments_set_by_the_magnetic_modes_are_reported
 UNMEASURED:not-measured-in-this-join	tests/test_fullprof_calibration_interchange.py::test_assigning_measured_data_replaces_a_calculation_range[False]
 UNMEASURED:not-measured-in-this-join	tests/test_fullprof_calibration_interchange.py::test_assigning_measured_data_replaces_a_calculation_range[True]
 UNMEASURED:not-completed-in-this-run	tests/test_fullprof_calibration_interchange.py::test_calculated_shared_group_saves_one_calibration
@@ -340727,32 +340753,6 @@ UNMEASURED:not-measured-in-this-join	tests/test_fullprof_calibration_interchange
 UNMEASURED:not-measured-in-this-join	tests/test_fullprof_calibration_interchange.py::test_valid_wave_triplets_preserve_the_effective_spectrum[0-0-0]
 UNMEASURED:not-measured-in-this-join	tests/test_fullprof_calibration_interchange.py::test_valid_wave_triplets_preserve_the_effective_spectrum[1.24-0.4-0]
 UNMEASURED:not-measured-in-this-join	tests/test_fullprof_calibration_interchange.py::test_valid_wave_triplets_preserve_the_effective_spectrum[1.36-0.4-0.4]
-UNMEASURED:not-completed-in-this-run	tests/test_fullprof_magnetic_phase.py::test_a_disabled_link_counts_no_reflections
-UNMEASURED:not-completed-in-this-run	tests/test_fullprof_magnetic_phase.py::test_a_malformed_d_limit_is_refused[DLIM 0 1.3]
-UNMEASURED:not-completed-in-this-run	tests/test_fullprof_magnetic_phase.py::test_a_malformed_d_limit_is_refused[DLIM 1 -1.3]
-UNMEASURED:not-completed-in-this-run	tests/test_fullprof_magnetic_phase.py::test_a_malformed_d_limit_is_refused[DLIM 1 x]
-UNMEASURED:not-completed-in-this-run	tests/test_fullprof_magnetic_phase.py::test_a_malformed_d_limit_is_refused[DLIM 1.5 1.3]
-UNMEASURED:not-completed-in-this-run	tests/test_fullprof_magnetic_phase.py::test_a_malformed_d_limit_is_refused[DLIM 1]
-UNMEASURED:not-completed-in-this-run	tests/test_fullprof_magnetic_phase.py::test_a_phase_with_zero_scale_counts_no_reflections
-UNMEASURED:not-completed-in-this-run	tests/test_fullprof_magnetic_phase.py::test_a_phase_without_dlim_stays_auto
-UNMEASURED:not-completed-in-this-run	tests/test_fullprof_magnetic_phase.py::test_a_separate_magnetic_phase_is_read
-UNMEASURED:not-completed-in-this-run	tests/test_fullprof_magnetic_phase.py::test_a_single_crystal_takes_no_d_limit
-7.470	tests/test_fullprof_magnetic_phase.py::test_a_special_row_centred_outside_the_range_counts_where_it_paints
-UNMEASURED:not-completed-in-this-run	tests/test_fullprof_magnetic_phase.py::test_a_switched_off_pattern_is_named_and_left_out
-9.040	tests/test_fullprof_magnetic_phase.py::test_a_time_of_flight_window_wholly_excluded_is_not_counted
-UNMEASURED:not-completed-in-this-run	tests/test_fullprof_magnetic_phase.py::test_an_interior_exclusion_over_a_line_leaves_it_out_of_the_count
-UNMEASURED:not-completed-in-this-run	tests/test_fullprof_magnetic_phase.py::test_below_min_d_a_nuclear_reflection_has_no_magnetic_part
-UNMEASURED:not-completed-in-this-run	tests/test_fullprof_magnetic_phase.py::test_dlim_in_a_commands_block_limits_each_pattern
-UNMEASURED:not-completed-in-this-run	tests/test_fullprof_magnetic_phase.py::test_every_mode_change_reaches_the_reflection_list
-UNMEASURED:not-completed-in-this-run	tests/test_fullprof_magnetic_phase.py::test_manual_starts_from_the_automatic_d_and_keeps_its_pattern
-UNMEASURED:not-completed-in-this-run	tests/test_fullprof_magnetic_phase.py::test_manual_with_nothing_derived_starts_from_the_measured_range
-UNMEASURED:not-completed-in-this-run	tests/test_fullprof_magnetic_phase.py::test_python_switches_the_d_limit
-UNMEASURED:not-completed-in-this-run	tests/test_fullprof_magnetic_phase.py::test_the_d_limit_is_saved_and_read_back
-UNMEASURED:not-completed-in-this-run	tests/test_fullprof_magnetic_phase.py::test_the_d_limit_is_written_back_to_fullprof
-UNMEASURED:not-completed-in-this-run	tests/test_fullprof_magnetic_phase.py::test_the_magnetic_reflection_count_follows_the_mode
-UNMEASURED:not-completed-in-this-run	tests/test_fullprof_magnetic_phase.py::test_what_the_phase_cannot_hold_is_refused[   0.0000000   0.0000000   0.0000000 -   0.5000000   0.0000000   0.0000000 -vector]
-UNMEASURED:not-completed-in-this-run	tests/test_fullprof_magnetic_phase.py::test_what_the_phase_cannot_hold_is_refused[MSYM u,v,w,0.0-MSYM u,v,w,0.5-operator phase]
-UNMEASURED:not-completed-in-this-run	tests/test_fullprof_magnetic_phase.py::test_what_the_phase_cannot_hold_is_refused[Mn1    MMN3  1 -Mn1    MMN3  2 -magnetic operator]
 0.020	tests/test_fullprof_mode_import.py::test_displacive_modes_move_the_reference_positions
 0.980	tests/test_fullprof_mode_import.py::test_magnetic_modes_give_fullprofs_moments_and_amplitudes
 3.010	tests/test_fullprof_mode_import.py::test_refinement_codes_free_exactly_the_coded_amplitudes
@@ -344022,7 +344022,7 @@ UNMEASURED:not-measured-in-this-join	tests/unit/py/test_task_input_domains.py::t
 UNMEASURED:not-measured-in-this-join	tests/unit/py/test_task_input_domains.py::test_source_pair_refuses_unarchived_science_condition_or_metadata[\\n_minimizer.descent fast_descent\\n-ncaf]
 UNMEASURED:not-measured-in-this-join	tests/unit/py/test_task_input_domains.py::test_source_pair_refuses_unarchived_science_condition_or_metadata[\\n_peak.cutoff_fwhm 1.25\\n-lbco]
 UNMEASURED:not-measured-in-this-join	tests/unit/py/test_task_input_domains.py::test_source_pair_refuses_unarchived_science_condition_or_metadata[\\n_peak.cutoff_fwhm 1.25\\n-ncaf]
-1.170	tests/unit/py/test_text_colour_literals.py::test_no_text_colour_literal_in_app_qml
+0.078	tests/unit/py/test_text_colour_literals.py::test_no_text_colour_literal_in_app_qml
 0.001	tests/unit/py/test_text_colour_literals.py::test_scanner_refuses_a_literal_text_colour_and_admits_a_role
 0.000	tests/unit/py/test_transaction_symbol_scope.py::test_archive_observer_keeps_the_public_boundary_among_helper_symbols[fresh_archive_directory-ZN3edi23fresh_archive_directoryERKx-ZN3edi6detail26fresh_archive_directory_atERKxS1_-elf]
 0.000	tests/unit/py/test_transaction_symbol_scope.py::test_archive_observer_keeps_the_public_boundary_among_helper_symbols[fresh_archive_directory-ZN3edi23fresh_archive_directoryERKx-ZN3edi6detail26fresh_archive_directory_atERKxS1_-macho]
