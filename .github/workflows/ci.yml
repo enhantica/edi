@@ -457,8 +457,7 @@ jobs:
             exit 0
           fi
           if [ "$FAST" = true ]; then
-            # A pull request's app is never kept for reuse, so it skips the ahead-of-time QML compile (ADR-0145).
-            EDI_QML_CACHEGEN=OFF EDI_APP_TARGETS='edi_app edi_app_tests edi_assistant_ui_tests' pixi run -e app app-build
+            EDI_APP_TARGETS='edi_app edi_app_tests edi_assistant_ui_tests' pixi run -e app app-build
             exit 0
           fi
           app_targets="$(python3 tools/ci/app_test_artifact.py targets)"
