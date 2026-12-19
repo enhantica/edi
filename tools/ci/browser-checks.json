@@ -5,7 +5,5 @@
   "data-cache": ["pr", "night"],
   "parallel-timing": ["night"],
   "parallel-fits": ["night"],
-  "one-worker-fits": ["night"],
-  "thread-observers": ["night"],
-  "simd-observers": ["night"]
+  "one-worker-fits": ["night"]
 }

@@ -49,6 +49,11 @@ else
   elif [ "$MODE" = full ]; then
     if [ "${SYSTEM_TIERS:-system}" != none ]; then run bash tools/ci/system-tests-part.sh 1 1 "${SYSTEM_TIERS:-system}"; fi
   fi
+  # The files the selector job runs with its own app builds; every other route and part leaves them out.
+  if [ "$MODE" = full ] && [ "$APP_PLATFORM" = Linux ]; then
+    mapfile -t selector < <(python3 tools/ci/selector_files.py | tr -d '\r')
+    EDI_OUTCOME_PART=selector run python -m pytest -p tools.ci.outcomes "${selector[@]}" -q --collect-only
+  fi
   if [ "${APP_TIERS:-}" = true ]; then
     app=(tests/integration/app tests/system/app)
     if [ -n "${EDI_APP_GROUP:-}" ]; then

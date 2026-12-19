@@ -61,7 +61,12 @@ and two nightlies a day waited for each other.
 - The thread selector's checks (`selector` in `ci-shards.json`) run an instrumented copy of the app for each of the
   desktop and the browser. A full run builds each copy once, in `selector receipt · Linux`, and keeps its receipt,
   executable and served files, which hold no line of the library's source; `selector · Linux` fetches both and runs
-  those files, which every other route leaves out, a pull request included (decision of 2026-12-19).
+  those files, which every other route leaves out, a pull request included (decision of 2026-12-19). The four
+  integration files among them (the app build cache, its cache closure, the fixture host's isolation and the compiled
+  app's environment) ran on the fast route before; they need the instrumented build, so they now run on the nightly
+  and the candidate only, and a pull request that changes the app build learns of a break at the next nightly. The
+  Linux build job lists them, so a full run whose selector job did not run is red, and both full routes require the
+  two jobs.
 - Every full run reads `tools/ci/known-reds.toml`, the candidate too. An entry expires after at most 30 days, and any
   red that is not listed stops the release.
 - A `[[check]]` entry in the same list names a CI check that is not a test, under the same expiry and owner rules.

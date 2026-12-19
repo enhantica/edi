@@ -34,6 +34,9 @@
     "report · macOS",
     "audit",
     "system · Linux",
+    "selector receipt · Linux · desktop",
+    "selector receipt · Linux · browser",
+    "selector · Linux",
     "CIF · Linux",
     "notebooks",
     "docs",
@@ -67,6 +70,9 @@
     "report · macOS",
     "audit",
     "system · Linux",
+    "selector receipt · Linux · desktop",
+    "selector receipt · Linux · browser",
+    "selector · Linux",
     "notebooks",
     "docs",
     "native · Windows",
@@ -1076,6 +1082,57 @@
     ],
     "steps": {
      "Take the archives of the pinned commit": {}
+    }
+   },
+   "selector receipt · Linux · desktop": {
+    "if": [
+     [
+      "!cancelled() && needs.changes.outputs.mode == 'full' && needs.changes.outputs.macos_only != 'true' && github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false))"
+     ]
+    ],
+    "steps": {
+     "crysta's source, whose lines no later step prints or stores": {},
+     "Build the native code": {},
+     "Build the instrumented app and its receipt": {},
+     "Keep the desktop receipt and its app": {
+      "if": [
+       "matrix.backend == 'desktop'"
+      ]
+     }
+    }
+   },
+   "selector receipt · Linux · browser": {
+    "if": [
+     [
+      "!cancelled() && needs.changes.outputs.mode == 'full' && needs.changes.outputs.macos_only != 'true' && github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false))"
+     ]
+    ],
+    "steps": {
+     "crysta's source, whose lines no later step prints or stores": {},
+     "Build the native code": {},
+     "Build the instrumented app and its receipt": {},
+     "Keep the browser receipt and its served folder": {
+      "if": [
+       "matrix.backend == 'browser'"
+      ]
+     }
+    }
+   },
+   "selector · Linux": {
+    "if": [
+     [
+      "!cancelled() && needs.selector-receipt.result == 'success'"
+     ]
+    ],
+    "steps": {
+     "Fetch the desktop receipt": {},
+     "Fetch the browser receipt": {},
+     "The selector checks": {},
+     "Keep every test's outcome": {
+      "if": [
+       "always()"
+      ]
+     }
     }
    }
   },
