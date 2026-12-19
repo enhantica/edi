@@ -945,11 +945,6 @@
           "proof": "tests/integration/py/test_plain_data_picker.py",
           "overloads": 1
         },
-        "joinsData": {
-          "domain": "read-only query",
-          "proof": null,
-          "overloads": 1
-        },
         "cancelFilePatterns": {
           "domain": "dataset-admission",
           "proof": "tests/integration/app/test_nexus_from_file.py",

@@ -165,9 +165,10 @@ Item {
         }
         function test_page_gone_while_the_dialog_asks() {
             const folder = TestUploads.deliver(expectData(), root.datasets);
-            dialog("datasets.choice");
+            const asked = dialog("datasets.choice");
             page.active = false;
             tryVerify(() => !test.kept(folder), 10000);
+            asked.destroy();  // its page is gone, and the next case looks for a window of its own
         }
         function test_accepted_datasets() {
             const folder = TestUploads.deliver(expectData(), root.datasets);

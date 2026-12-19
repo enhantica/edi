@@ -4745,10 +4745,13 @@ void ApplicationInfo::textCellRefit() const {
 }
 
 namespace {
-QJSValue pickerRecord(const PanelUsageFrame& f, const QJSValue& project, const QJSValue& experiment = {}, bool data = false) {
+QJSValue pickerRecord(const PanelUsageFrame& f, const QJSValue& project, const QJSValue& experiment = {}, bool data = false, bool joining = false) {
     const auto literal = panelUsageLiteral(f);
     panelUsageWrite(f, literal.value, "project", project);
-    if (data) panelUsageWrite(f, literal.value, "experiment", experiment);
+    if (data) {
+        panelUsageWrite(f, literal.value, "experiment", experiment);
+        panelUsageWrite(f, literal.value, "joining", QJSValue(joining));
+    }
     return panelUsageComplete(f, literal);
 }
 bool pickerSessionProject(const PanelUsageFrame& f, const QJSValue& original) {
@@ -4827,7 +4830,7 @@ QJSValue ApplicationInfo::takeStructureWebIntent(const QJSValue& request) const 
         || !pickerSessionProject(f, original)) return consentNull();
     return original;
 }
-void ApplicationInfo::chooseDatasetFolder(QObject* picker, QObject* project, QObject* experiment) const {
+void ApplicationInfo::chooseDatasetFolder(QObject* picker, QObject* project, QObject* experiment, bool joining) const {
     auto* owner = qobject_cast<edi_app::ProjectViewModel*>(project);
     auto* target = qobject_cast<edi_app::ExperimentViewModel*>(experiment);
     if (!picker || !owner || !target || owner->listingDatasetFolder()) return;
@@ -4839,6 +4842,7 @@ void ApplicationInfo::chooseDatasetFolder(QObject* picker, QObject* project, QOb
         projectWrite(f, "group", "webRequest", QJSValue(0));
         projectWrite(f, "group", "webRequestProject", currentProject);
         projectWrite(f, "group", "webDataExperiment", selected);
+        projectWrite(f, "group", "webDataJoining", QJSValue(joining));
         const auto request = projectInvoke(f, "WebFiles", "openDatasetFolder");
         projectWrite(f, "group", "webRequest", request);
         return;
@@ -4846,6 +4850,7 @@ void ApplicationInfo::chooseDatasetFolder(QObject* picker, QObject* project, QOb
     dataset_folder_picker_ = picker;
     dataset_folder_project_ = owner;
     dataset_folder_experiment_ = target;
+    dataset_folder_joining_ = joining;
     QMetaObject::invokeMethod(picker, "open", Qt::QueuedConnection);
 }
 void ApplicationInfo::acceptDatasetFolder(QObject* picker, QObject* currentProject, const QUrl& folder) const {
@@ -4855,15 +4860,16 @@ void ApplicationInfo::acceptDatasetFolder(QObject* picker, QObject* currentProje
     dataset_folder_picker_.clear();
     if (owner && owner == currentProject && target) {
         auto* project = qobject_cast<edi_app::ProjectViewModel*>(owner.data());
-        if (project) project->listDatasetFolder(qobject_cast<edi_app::ExperimentViewModel*>(target.data()), folder);
+        if (project) project->listDatasetFolder(qobject_cast<edi_app::ExperimentViewModel*>(target.data()), folder, dataset_folder_joining_);
     }
 }
-void ApplicationInfo::chooseExperimentData(const QJSValue& experiment, const QJSValue& families) const {
+void ApplicationInfo::chooseExperimentData(const QJSValue& experiment, const QJSValue& families, bool joining) const {
     const auto f = panelUsageEngine(this);
     if (panelUsageTruth(assistantContextField(f, "WebFiles", "available"))) {
         projectWrite(f, "group", "webRequest", QJSValue(0));
         projectWrite(f, "group", "webRequestProject", assistantContextField(f, "group", "project"));
         projectWrite(f, "group", "webDataExperiment", experiment);
+        projectWrite(f, "group", "webDataJoining", QJSValue(joining));
         const auto group = panelUsageContextRead(f, "group");
         projectWrite(f, "group", "dataFamilies", families);
         const auto filter = assistantContextField(f, "group", "dataFilter");
@@ -4875,7 +4881,7 @@ void ApplicationInfo::chooseExperimentData(const QJSValue& experiment, const QJS
         projectWrite(f, "group", "dataFamilies", families);
         const auto dialog = panelUsageContextRead(f, "dataDialog");
         const auto project = assistantContextField(f, "group", "project");
-        assistantMemberWrite(f, dialog, "intent", pickerRecord(f, project, experiment, true));
+        assistantMemberWrite(f, dialog, "intent", pickerRecord(f, project, experiment, true, joining));
         projectWrite(f, "dataDialog", "experiment", experiment);
         projectWrite(f, "dataDialog", "project", assistantContextField(f, "group", "project"));
         projectInvoke(f, "dataDialog", "open");
@@ -4886,22 +4892,25 @@ void ApplicationInfo::formDatasetFolderOpened(const QJSValue& request, const QJS
     if (!projectFieldIs(f, "group", "webRequest", request)) return;
     const auto target = assistantContextField(f, "group", "webDataExperiment");
     const auto owner = assistantContextField(f, "group", "webRequestProject");
+    const auto joining = assistantContextField(f, "group", "webDataJoining");
     projectWrite(f, "group", "webRequest", QJSValue(0));
     projectWrite(f, "group", "webDataExperiment", consentNull());
     const auto current = assistantContextField(f, "group", "project");
     if (current.isNull() || target.isNull() || !current.strictlyEquals(owner)
         || !current.strictlyEquals(assistantContextField(f, "Session", "project"))) return;
-    panelUsageMemberCall(f, current, "listDatasetFolder", {target, folder});
+    panelUsageMemberCall(f, current, "listDatasetFolder", {target, folder, joining});
 }
 void ApplicationInfo::formFilesOpened(const QJSValue& request, const QJSValue& files, bool experiments) const {
     const auto f = panelUsageEngine(this);
     if (!projectFieldIs(f, "group", "webRequest", request)) return;
     projectWrite(f, "group", "webRequest", QJSValue(0));
     QJSValue experiment;
+    QJSValue joining(false);
     bool data = false;
     if (experiments) {
         experiment = assistantContextField(f, "group", "webDataExperiment");
         data = !experiment.isNull();
+        if (data) joining = assistantContextField(f, "group", "webDataJoining");
         projectWrite(f, "group", "webDataExperiment", consentNull());
     }
     if (assistantContextField(f, "group", "project").isNull()) return;
@@ -4910,12 +4919,12 @@ void ApplicationInfo::formFilesOpened(const QJSValue& request, const QJSValue& f
     const auto project = assistantContextField(f, "group", "project");
     // More than one measured file asks how to load them, as from the desktop chooser.
     if (data && panelUsageRead(f, files, "length").toInt() > 1) {
-        projectInvoke(f, "group", "askDatasets", {experiment, files});
+        projectInvoke(f, "group", "askDatasets", {experiment, files, QJSValue(), QJSValue(), joining});
         return;
     }
     if (!experiments || data) {
         const auto first = panelUsageIndex(f, files, 0);
-        if (experiments) projectInvoke(f, "group", "loadDataFile", {experiment, first});
+        if (experiments) projectInvoke(f, "group", "loadDataFile", {experiment, first, joining});
         else panelUsageMemberCall(f, project, "loadStructure", {first});
     } else panelUsageMemberCall(f, project, "loadExperiments", {files});
 }
@@ -4934,7 +4943,7 @@ void ApplicationInfo::acceptExperimentDataFile() const {
     if (!editorLife(f, life) || !panelUsageContextRead(f, "intent").isNull() || original.isNull()
         || panelUsageRead(f, original, "experiment").isNull() || !pickerProject(f, original)) return;
     const auto experiment = panelUsageRead(f, original, "experiment");
-    projectInvoke(f, "group", "loadDataFile", {experiment, file});
+    projectInvoke(f, "group", "loadDataFile", {experiment, file, panelUsageRead(f, original, "joining")});
 }
 void ApplicationInfo::formPickerDestroyed() const {
     const auto f = panelUsageEngine(this);
@@ -12148,15 +12157,17 @@ void ApplicationInfo::windowWebDownloaded(const QJSValue& name, const QJSValue& 
     if (panelUsageTruth(fromFile)) text = panelUsageAdd(f, text, panelUsageAdd(f, QJSValue(QStringLiteral(" ")), mainText(f, QT_TRANSLATE_NOOP("Main", "To replace the original file, have the browser ask where to save downloads and choose that file."))));
     projectInvoke(f, "webNotice", "show", {text});
 }
-void ApplicationInfo::windowFailure(int kind, const QJSValue& message) const {
+void ApplicationInfo::windowFailure(int kind, const QJSValue& message, const QJSValue& details) const {
     const auto f = panelUsageEngine(this); const char* popup = kind == 0 || kind == 5 ? "webFilesError" : kind == 3 || kind == 4 ? "fitError" : "refusal";
     // A fit refused before it ran, or one that ran and whose results could not be read back: the title names which.
     if (kind == 3 || kind == 4) { const auto target = panelUsageContextRead(f, popup); assistantMemberWrite(f, target, "title", mainText(f, kind == 3 ? QT_TRANSLATE_NOOP("Main", "The fit did not run") : QT_TRANSLATE_NOOP("Main", "The fit ran, but its results could not be read"))); }
     if (kind == 0 || kind == 5) { const auto target = panelUsageContextRead(f, popup); assistantMemberWrite(f, target, "title", mainText(f, kind == 0 ? QT_TRANSLATE_NOOP("Main", "The browser could not use the file") : QT_TRANSLATE_NOOP("Main", "The project was not saved"))); }
     if (kind == 1 || kind == 2) { const auto target = panelUsageContextRead(f, popup); assistantMemberWrite(f, target, "title", mainText(f, kind == 1 ? QT_TRANSLATE_NOOP("Main", "The project was not opened") : QT_TRANSLATE_NOOP("Main", "The change was not made"))); }
-    // A reader's own reason goes behind Details, under this sentence.
-    projectWrite(f, popup, "summary", kind == 0 || kind == 1 ? mainText(f, QT_TRANSLATE_NOOP("Main", "EasyDiffraction could not read it.")) : QJSValue(QString()));
-    projectWrite(f, popup, "message", message); projectInvoke(f, popup, "open");
+    // A file that could not be read: the reader's reason is the details, under one sentence.
+    const bool read = kind == 0 || kind == 1;
+    projectWrite(f, popup, "message", read ? mainText(f, QT_TRANSLATE_NOOP("Main", "EasyDiffraction could not read it.")) : message);
+    projectWrite(f, popup, "details", read ? message : details.isString() ? details : QJSValue(QString()));
+    projectInvoke(f, popup, "open");
 }
 void ApplicationInfo::windowBrowserWarningReady() const {
     const auto f = panelUsageEngine(this); const auto button = panelUsageGlobalCall(f, "standardButton", {assistantContextField(f, "Dialog", "Apply")});

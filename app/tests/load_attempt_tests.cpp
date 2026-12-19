@@ -48,6 +48,7 @@
 #include "edi/scan.hpp"
 #include "edi/selectors.hpp"
 #include "edi/version.hpp"
+#include "app_info.hpp"
 #include "collection_examples.hpp"
 #include "collection_origin.hpp"
 #include "engine_setup.hpp"
@@ -871,6 +872,148 @@ private slots:
         QCOMPARE(plain.fit()->status(), QStringLiteral("Max iterations"));
         QCOMPARE(plain.fit()->results()->text(0, QStringLiteral("outcome")), QStringLiteral("maxIterations"));
         QCOMPARE(plain.fit()->results()->text(0, QStringLiteral("value")), QStringLiteral("Max iterations"));
+    }
+
+    // A folder's listing answers with the intent it was asked with, whatever is asked meanwhile.
+    void folderListingKeepsItsIntent() {
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        for (const char* name : {"a_1.xye", "a_2.xye"}) {
+            QFile file(root.filePath(QString::fromLatin1(name)));
+            QVERIFY(file.open(QIODevice::WriteOnly) && file.write("20 10 1\n30 12 1\n40 11 1\n") > 0);
+        }
+        Session session(nullptr);
+        QVERIFY(session.openProject(QUrl::fromLocalFile(
+            QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_y2o3-spodi/project"))));
+        ProjectViewModel* project = session.project();
+        ExperimentViewModel* target = project->experimentModels().constFirst();
+        for (const bool joining : {true, false}) {
+            QSignalSpy listed(project, &ProjectViewModel::datasetFolderListed);
+            project->listDatasetFolder(target, QUrl::fromLocalFile(root.path()), joining);
+            project->setDataJoin(joining ? nullptr : target);
+            QTRY_COMPARE_WITH_TIMEOUT(listed.size(), 1, 15000);
+            QCOMPARE(listed.constFirst().at(0).value<ExperimentViewModel*>(), target);
+            QCOMPARE(listed.constFirst().at(1).value<QList<QUrl>>().size(), 2);
+            QCOMPARE(listed.constFirst().at(2).toBool(), joining);
+        }
+    }
+
+    // A change of kind while the file is read makes the experiment anew: the load ends with one reason, before it settles.
+    void changeOfKindWhileReadingSaysWhy() {
+        Session session(nullptr);
+        ProjectViewModel* project = freshProject(session);
+        QVERIFY(project && project->createExperiment());
+        QVERIFY(project->setExperimentType(0, QStringLiteral("sampleForm"), QStringLiteral("single crystal")));
+        QStringList order;
+        connect(project, &ProjectViewModel::refused, this, [&order](const QString& message) { order.append(message); });
+        connect(project, &ProjectViewModel::dataLoadSettled, this, [&order](int, bool loaded) {
+            order.append(loaded ? QStringLiteral("loaded") : QStringLiteral("settled"));
+        });
+        QVERIFY(project->loadDataInto(project->experimentModels().constFirst(), QUrl::fromLocalFile(QStringLiteral(
+                    EDI_SOURCE_DIR "/docs/user/cli/sc-neut-cwl_cosio-heidi/data/heidi_2k5.hkl"))));
+        QVERIFY(project->setExperimentType(0, QStringLiteral("sampleForm"), QStringLiteral("powder")));
+        QTRY_VERIFY_WITH_TIMEOUT(order.contains(QStringLiteral("settled")), 15000);
+        QCOMPARE(order.size(), 2);
+        QVERIFY2(order.constFirst().contains(QStringLiteral("changed its sample form or beam mode")), qPrintable(order.constFirst()));
+    }
+
+    // Add, then a folder: its files join the experiment, though its Replace menu opened before the folder was listed.
+    void folderAddedToAnExperimentJoinsIt() {
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        QVERIFY(QDir(root.path()).mkdir(QStringLiteral("data")));
+        for (const char* name : {"data/one.xye", "data/two.xye"}) {
+            QFile file(root.filePath(QString::fromLatin1(name)));
+            QVERIFY(file.open(QIODevice::WriteOnly) && file.write("20 10 1\n30 12 1\n40 11 1\n") > 0);
+        }
+        QQmlApplicationEngine engine;
+        configure_engine(engine);
+        auto* session = engine.singletonInstance<Session*>("edi.app", "Session");
+        const auto* info = engine.singletonInstance<ApplicationInfo*>("edi.app", "ApplicationInfo");
+        QVERIFY(session && info);
+        ProjectViewModel* project = savedExample(*session, root.filePath(QStringLiteral("project")));
+        QVERIFY2(project, qPrintable(session->lastError()));
+        QQmlComponent component(&engine);
+        component.setData("import QtQuick.Controls\nimport edi.app\n"
+                          "ApplicationWindow { width: 1000; height: 800; visible: true; property alias group: experiments\n"
+                          "ExperimentsGroup { id: experiments; width: 600; project: Session.project } }", QUrl());
+        QScopedPointer<QObject> holder(component.create());
+        QVERIFY2(holder, qPrintable(component.errorString()));
+        const auto* window = qobject_cast<QQuickWindow*>(holder.data());
+        QVERIFY(window);
+        QObject picker;  // stands for the folder window
+        ExperimentViewModel* target = project->experimentModels().constFirst();
+        info->chooseDatasetFolder(&picker, project, target, true);
+        project->setDataJoin(nullptr);
+        info->acceptDatasetFolder(&picker, project, QUrl::fromLocalFile(root.filePath(QStringLiteral("data"))));
+        project->setDataJoin(nullptr);
+        QTRY_VERIFY_WITH_TIMEOUT(item_named(window, QStringLiteral("datasets.scan")) != nullptr, 15000);
+        const QObject* dialog = item_named(window, QStringLiteral("datasets.scan"));
+        while (dialog != nullptr && !dialog->property("joining").isValid()) dialog = dialog->parent();
+        QVERIFY(dialog);
+        QVERIFY(dialog->property("joining").toBool());
+        QCOMPARE(dialog->property("files").toList().size(), 2);
+    }
+
+    // Single in a project of several experiments fits the one shown, with the result a project of it alone gives, and
+    // leaves the others as they were (the owner, 2026-12-19).
+    void singleFitsTheShownExperiment() {
+        const char* const example = EDI_SOURCE_DIR "/docs/user/cli/pd-neut-xray-cwl_pbso4-d1a-lab/project";
+        const auto prepared = [example](const QTemporaryDir& folder) {
+            edi::Project project = edi::load_project(example);
+            project.path = folder.path().toStdString();
+            project.metadata.path = project.path;
+            project.fitting_mode = "single";
+            for (edi::NamedSlot& slot : edi::named_slots(project)) slot.parameter->free = false;
+            for (auto& experiment : project.experiments) {
+                auto& scale = experiment->linked_structures.front()->scale;
+                scale.free = true;
+                scale.value = 0.8 * scale.value.get();
+            }
+            return project;
+        };
+        QTemporaryDir both_dir, alone_dir;
+        QVERIFY(both_dir.isValid() && alone_dir.isValid());
+        edi::Project alone = prepared(alone_dir);
+        alone.experiments.assign({alone.experiments[1]});
+        alone.fit();
+        const double expected = alone.experiments.front()->linked_structures.front()->scale.value.get();
+
+        edi::Project both = prepared(both_dir);
+        const double other = both.experiments[0]->linked_structures.front()->scale.value.get();
+        QVERIFY(std::abs(expected / both.experiments[1]->linked_structures.front()->scale.value.get() - 1.0) > 1e-3);
+        ProjectViewModel model(std::move(both), nullptr);
+        QTRY_VERIFY_WITH_TIMEOUT(!model.calculating(), 20000);
+        QCOMPARE(model.analysis()->fittingMode(), QStringLiteral("single"));
+        model.setCurrentExperimentIndex(1);
+        QVERIFY(model.fit()->available());
+        QSignalSpy running(model.fit(), &FitViewModel::runningChanged);
+        model.fit()->start();
+        QVERIFY(QTest::qWaitFor([&] { return running.count() >= 2 && !model.fit()->running(); }, 120000));
+        const edi::Project& fitted = model.project();
+        const double scale = fitted.experiments[1]->linked_structures.front()->scale.value.get();
+        QVERIFY2(std::abs(scale / expected - 1.0) < 1e-9, qPrintable(QStringLiteral("%1, %2").arg(scale).arg(expected)));
+        QCOMPARE(fitted.experiments[0]->linked_structures.front()->scale.value.get(), other);
+        QVERIFY(fitted.experiments[1]->fit_share_held());
+        QVERIFY(!fitted.experiments[0]->fit_share_held());
+
+        // What can be fitted follows the experiment shown.
+        QCOMPARE(model.analysis()->fittingMode(), QStringLiteral("single"));
+        edi::Project one = prepared(both_dir);
+        one.experiments[1]->linked_structures.front()->scale.free = false;
+        ProjectViewModel narrow(std::move(one), nullptr);
+        QTRY_VERIFY_WITH_TIMEOUT(!narrow.calculating(), 20000);
+        narrow.setCurrentExperimentIndex(0);
+        QVERIFY(narrow.fit()->available());
+        QCOMPARE(narrow.parameters()->freeCount(), 1);
+        narrow.setCurrentExperimentIndex(1);
+        QVERIFY(!narrow.fit()->available());
+        QCOMPARE(narrow.parameters()->freeCount(), 0);
+        narrow.analysis()->setFittingMode(QStringLiteral("joint"));
+        QCOMPARE(narrow.parameters()->freeCount(), 1);
+        narrow.analysis()->setFittingMode(QStringLiteral("single"));
+        QCOMPARE(narrow.parameters()->freeCount(), 0);
+        QVERIFY(narrow.fit()->nothingSelected());
     }
 
     void autoFitWithNothingFree() {
@@ -2512,11 +2655,11 @@ private slots:
         const QVariant experiment = QVariant::fromValue<QObject*>(project->experimentModels().constFirst());
         if (patterns)
             QVERIFY(QMetaObject::invokeMethod(group, "askFileSeries", Q_ARG(QVariant, experiment), Q_ARG(QVariant, files.constFirst()),
-                                              Q_ARG(QVariant, 3), Q_ARG(QVariant, chosen)));
+                                              Q_ARG(QVariant, 3), Q_ARG(QVariant, chosen), Q_ARG(QVariant, false)));
         else
             QVERIFY(QMetaObject::invokeMethod(group, "openDatasets", Q_ARG(QVariant, experiment), Q_ARG(QVariant, QVariant(files)),
                                               Q_ARG(QVariant, QVariant(origins)), Q_ARG(QVariant, chosen),
-                                              Q_ARG(QVariant, false)));
+                                              Q_ARG(QVariant, false), Q_ARG(QVariant, false)));
         auto* window = qobject_cast<QQuickWindow*>(holder.data());
         QVERIFY(window);
         const auto item = [window](const QString& wanted) { return item_named(window, wanted); };

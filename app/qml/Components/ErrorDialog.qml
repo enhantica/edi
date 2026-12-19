@@ -13,33 +13,20 @@ import edi.app
 AppDialog {
     id: dialog
 
+    // What went wrong, in one sentence, and the rest, which whoever shows the error gives apart; empty when there is none.
     property string message: ""
+    property string details: ""
     // The file a refused load was reading, attached when the user sends the problem; empty when there is none.
     property string file: ""
 
-    // The sentence shown for a reader's own reason, such as "project.edi: line 3: …", which goes behind Details. Empty
-    // shows any message's first sentence.
-    property string summary: ""
-
-    // A reader's reason starts with a small letter or a path, a sentence with a capital.
-    readonly property bool raw: summary !== "" && !/^["'“(]?[A-Z][^/\\:]*(\s|$)/.test(message)
-    // The message's first sentence, and what follows it.
-    readonly property int firstEnd: {
-        if (raw)
-            return 0;
-        const end = message.search(/[.!?]\s+(?=["'“(]?[A-Z0-9])|\n/);
-        return end < 0 ? message.length : message[end] === "\n" ? end : end + 1;
-    }
-    readonly property string rest: message.slice(firstEnd).trim()
     property bool detailed: false
-    onMessageChanged: detailed = false
     onClosed: detailed = false
 
     // Shows `text` under `heading`; `path` is the unreadable file, or empty.
     function show(heading, text, path) {
         title = heading;
         message = text;
-        summary = "";
+        details = "";
         file = path ?? "";
         open();
     }
@@ -56,7 +43,7 @@ AppDialog {
     footer: EaElements.DialogButtonBox {
         EaElements.Button {
             objectName: dialog.objectName + ".details"
-            visible: dialog.rest !== ""
+            visible: dialog.details !== ""
             fontIcon: "ed:info"
             text: dialog.detailed ? qsTr("Hide details") : qsTr("Details")
             DialogButtonBox.buttonRole: DialogButtonBox.ActionRole
@@ -68,7 +55,7 @@ AppDialog {
             text: qsTr("Send to developers")
             DialogButtonBox.buttonRole: DialogButtonBox.ActionRole
             onClicked: {
-                AppState.problemReported(dialog.message, dialog.file);
+                AppState.problemReported(dialog.details === "" ? dialog.message : `${dialog.message}\n${dialog.details}`, dialog.file);
                 dialog.close();
             }
         }
@@ -84,14 +71,14 @@ AppDialog {
             objectName: dialog.objectName + ".message"
             width: parent.width
             wrapMode: Text.Wrap
-            text: dialog.raw ? dialog.summary : dialog.message.slice(0, dialog.firstEnd)
+            text: dialog.message
         }
         EaElements.Label {
             objectName: dialog.objectName + ".detailsText"
             width: parent.width
-            visible: dialog.detailed && dialog.rest !== ""
+            visible: dialog.detailed && dialog.details !== ""
             wrapMode: Text.Wrap
-            text: dialog.rest
+            text: dialog.details
         }
     }
 }

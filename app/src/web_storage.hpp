@@ -32,7 +32,8 @@ namespace edi_app {
 struct WebStorageAnswer {
     bool ok = false;
     bool cancelled = false;
-    QString message;
+    QString message;  // one sentence
+    QString details;  // what else there is to say
     QString key;
     QString kind;
     QString name;

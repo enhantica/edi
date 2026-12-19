@@ -37,7 +37,7 @@ AppDialog {
     // Several measured data files downloaded for the page to ask how to load (Load N datasets as).
     signal datasetsReady(var files, var experiment, var origins, bool joining)
     // One downloaded file holding a series of `patterns`, for the page to ask whether to load them all, as From file….
-    signal seriesReady(url file, var experiment, int patterns)
+    signal seriesReady(url file, var experiment, int patterns, bool joining)
     // Closed, the window's loads in flight end: they neither write nor report (edi ADR-0069 operations).
     onClosed: {
         delivery.forget();
@@ -215,7 +215,7 @@ AppDialog {
         joining: dialog.joining
         onDelivered: dialog.close()
         onDatasetsReady: (files, experiment, origins) => dialog.datasetsReady(files, experiment, origins, dialog.joining)
-        onSeriesReady: (file, experiment, patterns) => dialog.seriesReady(file, experiment, patterns)
+        onSeriesReady: (file, experiment, patterns) => dialog.seriesReady(file, experiment, patterns, dialog.joining)
     }
     // One field of the form: a text field with its title and hint inside, or, for a field with values to choose from
     // (radiation, technique), a selector with "Any" first (the owner, 2026-11-04).

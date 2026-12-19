@@ -539,7 +539,7 @@ SideBarGroup {
         return families.reduce((types, family) => types.concat(family.extensions.filter(type => !types.includes(type))), []);
     }
     function typeFilters(families: var): var {
-        const together = families.length > 1 ? [qsTr("All supported files (%1)").arg(group.fileTypes(families).map(type => "*" + type).join(" "))] : [];
+        const together = families.length > 0 ? [qsTr("All supported files (%1)").arg(group.fileTypes(families).map(type => "*" + type).join(" "))] : [];
         return together.concat(families.map(family => family.nameFilter), [qsTr("All files (*)")]);
     }
     // The first suffix of a chooser's name filter: ".irf" of "FullProf (*.irf)".
@@ -645,12 +645,10 @@ SideBarGroup {
         onLoadDataRequested: group.openDataMenu(group.project.currentExperiment, createButton, false)
         onLoadInstrumentRequested: group.openInstrumentMenu(group.project.currentExperiment, createButton, group.project.instrumentBlocks(group.project.currentExperimentGroup))
     }
-    // Added datasets join the experiment; any other route replaces the dataset's data. The intent is the menu's, and
-    // goes to the project only when an item starts a load of files or a download: a menu, picker or dialog closed
-    // without a choice leaves none behind.
+    // Added datasets join the experiment; any other route replaces the dataset's data. The intent and its experiment
+    // travel with the request an item starts, through its picker, worker and dialog, to the load: another menu opened
+    // meanwhile changes neither.
     function openDataMenu(experiment: ExperimentViewModel, anchor: Item, replacing: bool, adding = false): void {
-        if (group.project)
-            group.project.setDataJoin(null);
         dataMenu.target = experiment;
         dataMenu.replacing = replacing;
         dataMenu.adding = adding;
@@ -662,11 +660,6 @@ SideBarGroup {
         property ExperimentViewModel target: null
         property bool replacing: false
         property bool adding: false
-        // The menu's intent for the load an item starts.
-        function join(target: ExperimentViewModel): void {
-            if (group.project)
-                group.project.setDataJoin(adding ? target : null);
-        }
         sampleForm: target ? target.sampleFormToken : "powder"
         title: replacing ? qsTr("Replace measured data") : Session.categoryTitle("data")
         namePrefix: "experiments.load.data"
@@ -675,17 +668,13 @@ SideBarGroup {
         // gone.
         onFilesChosen: families => {
             const experiment = target;
-            group.confirmScanReplacement(() => {
-                dataMenu.join(experiment);
-                ApplicationInfo.chooseExperimentData(experiment, families);
-            });
+            const joining = adding;
+            group.confirmScanReplacement(() => ApplicationInfo.chooseExperimentData(experiment, families, joining));
         }
         onFolderChosen: {
             const experiment = target;
-            group.confirmScanReplacement(() => {
-                dataMenu.join(experiment);
-                ApplicationInfo.chooseDatasetFolder(dataFolderDialog, group.project, experiment);
-            });
+            const joining = adding;
+            group.confirmScanReplacement(() => ApplicationInfo.chooseDatasetFolder(dataFolderDialog, group.project, experiment, joining));
         }
         onOnlineChosen: {
             const experiment = target;
@@ -741,10 +730,9 @@ SideBarGroup {
         onDatasetsReady: (files, experiment, origins, joining) => {
             if (experiment === null || group.project === null)
                 return;
-            group.project.setDataJoin(joining ? experiment : null);
-            group.askDatasets(experiment, files, origins);
+            group.askDatasets(experiment, files, origins, null, joining);
         }
-        onSeriesReady: (file, experiment, patterns) => group.askFileSeries(experiment, file, patterns)
+        onSeriesReady: (file, experiment, patterns, joining) => group.askFileSeries(experiment, file, patterns, null, joining)
     }
     WebAddressDialog {
         id: webAddress
@@ -755,10 +743,9 @@ SideBarGroup {
         onDatasetsReady: (files, experiment, origins, joining, copy) => {
             if (experiment === null || group.project === null)
                 return;
-            group.project.setDataJoin(joining ? experiment : null);
-            group.askDatasets(experiment, files, origins, copy);
+            group.askDatasets(experiment, files, origins, copy, joining);
         }
-        onSeriesReady: (file, experiment, patterns, copy) => group.askFileSeries(experiment, file, patterns, copy)
+        onSeriesReady: (file, experiment, patterns, copy, joining) => group.askFileSeries(experiment, file, patterns, copy, joining)
     }
 
     // Measured data goes into the selected experiment (the owner, 2026-11-04); the menu offers it only then.
@@ -797,6 +784,8 @@ SideBarGroup {
     property int webRequest: 0
     property var webRequestProject: null
     property var webDataExperiment: null
+    // Whether that request adds the data to the experiment as its datasets.
+    property bool webDataJoining: false
     // The browser's request for an instrument file and the project it was made for.
     property int instrumentRequest: 0
     property var instrumentRequestProject: null
@@ -818,13 +807,11 @@ SideBarGroup {
             if (request === group.instrumentRequest)
                 group.instrumentRequest = 0;
             ApplicationInfo.formFilesCancelled(request, true);
-            group.project?.setDataJoin(null);
         }
         function onCancelled(request) {
             if (request === group.instrumentRequest)
                 group.instrumentRequest = 0;
             ApplicationInfo.formFilesCancelled(request, true);
-            group.project?.setDataJoin(null);
         }
     }
 
@@ -860,16 +847,14 @@ SideBarGroup {
             if (selectedFiles.length > 1 && dataDialog.experiment !== null && dataDialog.project === group.project) {
                 const experiment = dataDialog.experiment;
                 const files = selectedFiles;
+                const joining = dataDialog.intent?.joining ?? false;
                 dataDialog.intent = null;
-                group.askDatasets(experiment, files);
+                group.askDatasets(experiment, files, [], null, joining);
                 return;
             }
             ApplicationInfo.acceptExperimentDataFile();
         }
-        onRejected: {
-            ApplicationInfo.rejectExperimentDataFile();
-            group.project?.setDataJoin(null);
-        }
+        onRejected: ApplicationInfo.rejectExperimentDataFile()
     }
 
     // One chosen file into `experiment`: a file holding a series asks first whether to load all its patterns. The
@@ -882,31 +867,38 @@ SideBarGroup {
         group.checkedFiles = null;
         group.waitingExperiment = null;
     }
-    function loadDataFile(experiment, file) {
+    function loadDataFile(experiment, file, joining = false) {
         group.dropWaitingChoice();
         const request = experiment && experiment.sampleForm !== ExperimentViewModel.SingleCrystal ? group.project.countFilePatterns(file) : 0;
         if (request === 0) {
-            group.project.loadDataInto(experiment, file);
+            group.loadInto(experiment, joining, () => group.project.loadDataInto(experiment, file));
             return;
         }
         group.waitingExperiment = experiment;
         group.countedFile = {
             request: request,
             project: group.project,
-            file: file
+            file: file,
+            joining: joining
         };
+    }
+    // `start` loads into `experiment` in this call: as datasets of it when joining.
+    function loadInto(experiment, joining, start) {
+        group.project.setDataJoin(joining ? experiment : null);
+        return start();
     }
     // Whether copy or link is settled before the dialog, which then leaves its box out: `answer` was given in From web
     // address…, or the files were picked in the browser and can only be copied.
     function storageSettled(files, answer) {
         return answer !== null || group.project.filesMustCopy(files);
     }
-    function askFileSeries(experiment, file, patterns, copy = null) {
+    function askFileSeries(experiment, file, patterns, copy = null, joining = false) {
         const dialog = fileSeriesComponent.createObject(Overlay.overlay, {
             project: group.project,
             experiment: experiment,
             file: file,
             patterns: patterns,
+            joining: joining,
             fromAddress: copy !== null,
             copyAsked: group.storageSettled([file], copy),
             copy: copy ?? group.project.copiesByDefault([file])
@@ -924,10 +916,10 @@ SideBarGroup {
             if (counted.project !== group.project || experiment === null)
                 return;
             if (patterns < 2) {
-                group.project.loadDataInto(experiment, counted.file);
+                group.loadInto(experiment, counted.joining, () => group.project.loadDataInto(experiment, counted.file));
                 return;
             }
-            group.askFileSeries(experiment, counted.file, patterns);
+            group.askFileSeries(experiment, counted.file, patterns, null, counted.joining);
         }
     }
 
@@ -940,16 +932,15 @@ SideBarGroup {
             DialogFolders.remember("loadData", selectedFolder);
             ApplicationInfo.acceptDatasetFolder(dataFolderDialog, group.project, selectedFolder);
         }
-        onRejected: group.project?.setDataJoin(null)
     }
     // A folder's data files, listed on a worker: one loads as one chosen file does, several are asked about.
     Connections {
         target: group.project
-        function onDatasetFolderListed(experiment: ExperimentViewModel, files: list<url>) {
+        function onDatasetFolderListed(experiment: ExperimentViewModel, files: list<url>, joining: bool) {
             if (files.length > 1)
-                group.askDatasets(experiment, files);
+                group.askDatasets(experiment, files, [], null, joining);
             else
-                group.loadDataFile(experiment, files[0]);
+                group.loadDataFile(experiment, files[0], joining);
         }
     }
 
@@ -959,11 +950,11 @@ SideBarGroup {
     // a worker first: a NeXus file holding a series is refused, as these choices take one pattern per file, and GSAS files
     // are always copied.
     property var checkedFiles: null
-    function askDatasets(experiment, files, origins = [], copy = null) {
+    function askDatasets(experiment, files, origins = [], copy = null, joining = false) {
         group.dropWaitingChoice();
         const request = group.project.checkFilesTogether(files, copy !== null);
         if (request === 0) {
-            group.openDatasets(experiment, files, origins, copy, false);
+            group.openDatasets(experiment, files, origins, copy, false, joining);
             return;
         }
         group.waitingExperiment = experiment;
@@ -971,6 +962,7 @@ SideBarGroup {
             request: request,
             project: group.project,
             files: files,
+            joining: joining,
             origins: origins,
             copy: copy,
             gsas: false
@@ -992,22 +984,21 @@ SideBarGroup {
                 return;
             group.checkedFiles = null;
             if (accepted && checked.project === group.project && group.waitingExperiment !== null)
-                group.openDatasets(group.waitingExperiment, checked.files, checked.origins, checked.copy, checked.gsas);
+                group.openDatasets(group.waitingExperiment, checked.files, checked.origins, checked.copy, checked.gsas, checked.joining);
         }
     }
-    function openDatasets(experiment, files, origins, copy, gsas) {
+    function openDatasets(experiment, files, origins, copy, gsas, joining = false) {
         // Copied by default for a small set, linked above 20 files or 50 MB (the owner, 2026-11-04). Files from a data
         // collection carry their entry and digest (`origins`): linked, they are downloaded again when a fit needs them.
         // Several experiments take many files as a series: a scan has one.
         const banks = group.project.experiments.count > 1 && files.length > 5;
-        const joins = group.project.joinsData(experiment);
         const dialog = datasetsComponent.createObject(Overlay.overlay, {
             experiment: experiment,
             files: files,
             origins: origins,
-            joining: joins,
-            asScan: !joins && !banks && files.length > 5,
-            asSeries: banks && !joins,
+            joining: joining,
+            asScan: !joining && !banks && files.length > 5,
+            asSeries: banks && !joining,
             fromAddress: copy !== null,
             copyAsked: group.storageSettled(files, copy),
             gsas: gsas,
@@ -1048,6 +1039,8 @@ SideBarGroup {
             property ExperimentViewModel experiment: null
             property url file
             property int patterns: 0
+            // The first pattern alone joins the experiment as a dataset of it.
+            property bool joining: false
             property bool copy: true
             property bool copyAsked: false
             property bool fromAddress: false
@@ -1064,7 +1057,7 @@ SideBarGroup {
             onAccepted: {
                 if (fileSeries.project === null || fileSeries.project !== group.project)
                     return;
-                const start = () => fileSeries.asScan ? group.project.loadDatasets(fileSeries.experiment, [fileSeries.file], true, fileSeries.copy) : group.project.loadFirstPattern(fileSeries.experiment, fileSeries.file, fileSeries.copy);
+                const start = () => fileSeries.asScan ? group.loadInto(fileSeries.experiment, false, () => group.project.loadDatasets(fileSeries.experiment, [fileSeries.file], true, fileSeries.copy)) : group.loadInto(fileSeries.experiment, fileSeries.joining, () => group.project.loadFirstPattern(fileSeries.experiment, fileSeries.file, fileSeries.copy));
                 if (fileSeries.fromAddress)
                     webAddress.loadAsked(start, fileSeries.copy);
                 else
@@ -1188,12 +1181,11 @@ SideBarGroup {
             contentWidth: AppSizes.messagesDialogContentWidth
             contentHeight: datasetsColumn.implicitHeight
             onClosed: destroy()
-            onRejected: group.project?.setDataJoin(null)
             onAccepted: {
                 if (group.project === null || datasetsChoice.experiment === null)
                     return;
                 const origins = datasetsChoice.origins;
-                const start = () => datasetsChoice.asSeries ? group.project.loadSeriesOfJointFits(datasetsChoice.experiment, datasetsChoice.files, datasetsChoice.copy || datasetsChoice.mustCopy) : group.project.loadDatasets(datasetsChoice.experiment, datasetsChoice.files, datasetsChoice.asScan, datasetsChoice.copy || datasetsChoice.mustCopy, origins);
+                const start = () => datasetsChoice.asSeries ? group.project.loadSeriesOfJointFits(datasetsChoice.experiment, datasetsChoice.files, datasetsChoice.copy || datasetsChoice.mustCopy) : group.loadInto(datasetsChoice.experiment, datasetsChoice.joining, () => group.project.loadDatasets(datasetsChoice.experiment, datasetsChoice.files, datasetsChoice.asScan, datasetsChoice.copy || datasetsChoice.mustCopy, origins));
                 const started = datasetsChoice.fromAddress ? webAddress.loadAsked(start, datasetsChoice.copy || datasetsChoice.gsas) : start();
                 group.settleOnlineEntries(started, origins);
             }

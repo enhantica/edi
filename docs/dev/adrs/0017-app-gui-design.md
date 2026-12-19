@@ -296,9 +296,10 @@ datasets as* asks how the files become experiments: *One experiment per file*, *
 downloaded yet* with a *Download* button, and the experiment's Datasets chip shows the download icon with the address in
 its tool tip. Messages does not repeat it.
 
-**An error is a title and one sentence (the owner, 2026-12-19).** `ErrorDialog` shows the first sentence of a message;
-*Details* shows the rest. Where a project or a file cannot be opened, the reader's own reason (a path, a line, a token)
-goes behind *Details* under *EasyDiffraction could not read it.*
+**An error is a title and one sentence (the owner, 2026-12-19).** `ErrorDialog` takes the sentence and the
+details apart from whoever reports the error, and never guesses them from one text; *Details* shows the second, and the
+button is absent without one. Where a project or a file cannot be opened, the sentence is *EasyDiffraction could not read
+it.* and the details are the reader's own reason (a path, a line, a token).
 
 **One radio button (the owner, 2026-12-19).** Every radio button is the base's `RadioButton`, which edi replaces with its
 own file: a ring on whole pixels and a centred dot half its size, grey as a whole when disabled.
@@ -1214,7 +1215,7 @@ refuses to write its bank rows into it.
   around it so they never look disabled (the owner, 2026-10-26), and *Failed* (red cross circle). No underline; the summary's
   outcome highlights on hover, as every clickable status-bar item does, and opens the results.
 - **The Fit column** of the Experiments table, and each experiment's line in the block selector, show the outcome
-  icon on each experiment the last fit fitted: the first after a single fit, every bank after a joint fit. Any
+  icon on each experiment the last fit fitted: the shown one after a single fit, every bank after a joint fit. Any
   other experiment is *Not fitted*: a thin unfilled ring the size of the outcome icons, in the minor colour (owner,
   2026-10-05). The icon font edi takes from the EasyApplication base is Font Awesome 5's solid face, which has no
   hollow circle, so the ring is drawn (`FitOutcomes.ring`, `IconLine`).

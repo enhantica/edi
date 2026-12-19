@@ -54,7 +54,7 @@ AppDialog {
     // A new address was asked for, which replaces the one before it.
     signal submitted
     signal datasetsReady(var files, var experiment, var origins, bool joining, bool copy)
-    signal seriesReady(url file, var experiment, int patterns, bool copy)
+    signal seriesReady(url file, var experiment, int patterns, bool copy, bool joining)
 
     function openFor(kind, experiment, joining = false) {
         dialog.kind = kind;
@@ -132,7 +132,7 @@ AppDialog {
             dialog.showRefusal(reason);
         }
         onDatasetsReady: (files, experiment, origins) => dialog.datasetsReady(files, experiment, origins, dialog.joining, copyBox.checked)
-        onSeriesReady: (file, experiment, patterns) => dialog.seriesReady(file, experiment, patterns, copyBox.checked)
+        onSeriesReady: (file, experiment, patterns) => dialog.seriesReady(file, experiment, patterns, copyBox.checked, dialog.joining)
     }
 
     Column {

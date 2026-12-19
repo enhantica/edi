@@ -908,11 +908,9 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     // `origin`: the data collection entry or web address the file was downloaded from, so it may be linked (ADR-0130).
     Q_INVOKABLE bool loadDataInto(edi_app::ExperimentViewModel* experiment, const QUrl& file,
                                   const edi_app::CollectionOrigin& origin = {});
-    // The experiment the next data load adds datasets to (the Datasets group's Load data, ADR-0134), or null: the load
-    // replaces the chosen dataset's data as before.
+    // The experiment the data load started next, in the same call, adds datasets to (the Datasets group's Load data,
+    // ADR-0134), or null: the load replaces the chosen dataset's data. Until then the intent is the request's own.
     Q_INVOKABLE void setDataJoin(edi_app::ExperimentViewModel* experiment) { data_join_ = experiment; }
-    // Whether the next load of files for `experiment` adds them to it as datasets.
-    Q_INVOKABLE bool joinsData(edi_app::ExperimentViewModel* experiment) const { return experiment != nullptr && data_join_ == experiment; }
     /// Several measured data files at once (owner, 2026-11-04), as one undoable change. `asScan` false: one new
     /// experiment per file, each a copy of `experiment`'s setup named after its file. `asScan` true: `experiment` becomes
     /// a scan's template and the files its datasets, copied into `scans/<name>` in the saved project's folder (a scan's
@@ -968,7 +966,8 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     // only when it changes.
     void noteOpenedRelations();
     /// Lists a local folder's data files off the GUI thread; datasetFolderListed answers, or `refused` when it has none.
-    Q_INVOKABLE void listDatasetFolder(edi_app::ExperimentViewModel* experiment, const QUrl& folder);
+    /// `joining`, whether they are added to the experiment as its datasets, comes back with the answer.
+    Q_INVOKABLE void listDatasetFolder(edi_app::ExperimentViewModel* experiment, const QUrl& folder, bool joining = false);
     Q_PROPERTY(bool listingDatasetFolder READ listingDatasetFolder NOTIFY listingDatasetFolderChanged)
     bool listingDatasetFolder() const { return listing_dataset_folder_; }
     QString includeDataOnSave() const;
@@ -1300,7 +1299,7 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     // A grouping previewSeriesGroups worked out: what it found, and whether the files make a series.
     void seriesGroupsPreviewed(int request, const QString& text, bool valid);
     // listDatasetFolder's answer: the folder's data files in name order, at least one.
-    void datasetFolderListed(edi_app::ExperimentViewModel* experiment, const QList<QUrl>& files);
+    void datasetFolderListed(edi_app::ExperimentViewModel* experiment, const QList<QUrl>& files, bool joining);
     // countFilePatterns' answer: the patterns, 1 for a file that is no series or cannot be read (its load says why).
     void filePatternsCounted(int request, int patterns);
     // readDownloads' answer: what could be read is held for the loaders.
@@ -2354,7 +2353,9 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     DraftChecks draft_checks_;
     bool ask_data_load_options_ = true;
     // Drops the running load and settles it as not loaded.
-    void dropDataLoad();
+    void dropDataLoad(const QString& refusal = {});  // with the reason, unless the user dropped it
+    static QString projectChangedWhileRead();
+    static QString changedWhileRead(const QString& file, const std::string& experiment);
     // The file's rows as the route's second phase takes them from the job, or read now for a synchronous caller.
     edi::PlainDataLoad readDataFile(const edi::BraggPdExperiment& experiment, const std::string& reader,
                                     const std::string& source, bool take_file_name, const edi::DatasetBanks& banks = {});

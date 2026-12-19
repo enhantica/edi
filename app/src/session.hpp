@@ -500,7 +500,7 @@ class Session : public QObject {
     // Save found that the browser keeps nothing for the app (a private window may not): nothing was saved.
     void webStorageUnavailable();
     // A write to the project's place, or a download, failed: why.
-    void webSaveFailed(const QString& message);
+    void webSaveFailed(const QString& message, const QString& details = {});
     // A Save or a moving Save as in the web app finished: `saved` once its place holds the project. A replacement
     // or a quit waiting on the Save goes on only then.
     void webSaveFinished(bool saved);

@@ -46,9 +46,11 @@ EM_JS(int, edi_storage_install, (), {
         if (error && error.name === "AbortError") {
             S.answer(job, {cancelled : true});
         } else {
-            S.answer(job, {ok : false, message : String(error && error.message ? error.message : error)});
+            S.answer(job, {ok : false, message : String(error && error.message ? error.message : error), details : error && error.details || ""});
         }
     };
+    // An error whose `message` is one sentence, and whose `details` say the rest.
+    S.error = (message, details) => Object.assign(new Error(message), {details : details});
     S.policy = (operation, value) => {
         const result = Module._edi_storage_policy(operation, Emval.toHandle(value));
         try { return Emval.toValue(result); } finally { __emval_decref(result); }
@@ -250,8 +252,8 @@ EM_JS(int, edi_storage_install, (), {
             throw error;
         }
     };
-    S.stale = (name, paths, begun) => new Error(name + " has changed on the disk, so use Save project as to keep your version." +
-        " It changed since it was opened or saved here" + (paths.length ? " (" + paths.slice(0, 3).join(", ") + (paths.length > 3 ? " and " + (paths.length - 3) + " more" : "") + ")" : "") +
+    S.stale = (name, paths, begun) => S.error(name + " has changed on the disk, so use Save project as to keep your version.",
+        "It changed since it was opened or saved here" + (paths.length ? " (" + paths.slice(0, 3).join(", ") + (paths.length > 3 ? " and " + (paths.length - 3) + " more" : "") + ")" : "") +
         ". The version on the disk was kept" + (begun ? ", but some other files were already saved." : " and nothing was saved.") +
         " Save project as keeps your version under another name; or open the project again to continue from the one on the disk.");
     // Says of a path whether the project these files are surely never reads it, as notes beside it: it is no `.edi`, lies
@@ -380,9 +382,9 @@ EM_JS(int, edi_storage_install, (), {
         const code = error && error.name;
         const folder = name ? "the folder " + name : "the folder";
         if (code === "NotFoundError" || code === "NotReadableError" || code === "InvalidStateError" || code === "InvalidModificationError")
-            return new Error(folder + " is not available yet: a cloud folder (OneDrive, for example) may still be syncing. Wait until it is available, or choose another folder.");
+            return S.error("T" + folder.slice(1) + " is not available yet: a cloud folder (OneDrive, for example) may still be syncing.", "Wait until it is available, or choose another folder.");
         if (code === "NotAllowedError" || code === "SecurityError")
-            return new Error("the browser was not allowed to write to " + folder + ". Allow it when the browser asks, or choose another folder.");
+            return S.error("The browser was not allowed to write to " + folder + ".", "Allow it when the browser asks, or choose another folder.");
         return error;
     };
     // Saves into places already on the disk take turns across tabs.
@@ -414,12 +416,18 @@ EM_JS(int, edi_storage_install, (), {
     S.writeFresh = async (key, files) => {
         const {parent, name} = S.fresh.get(key);
         S.fresh.delete(key);
-        const refuse = () => { throw new Error(name + " already exists in " + parent.name + ": choose another name or folder. Nothing was saved."); };
+        const refuse = () => { throw S.error(name + " already exists in " + parent.name + ": choose another name or folder.", "Nothing was saved."); };
         if (await S.onFolder(parent.name, () => S.taken(parent, name))) refuse();
         const folder = await S.onFolder(parent.name, () => parent.getDirectoryHandle(name, {create : true}));
-        const left = message => (message ? message + (message.endsWith(".") ? " " : ". ") : "") + "The folder " + name + " in " + parent.name +
-            " may be incomplete and was left there. Check it before you remove it, or save under another name.";
-        const failed = error => new Error(left(String(error && error.message ? error.message : error)));
+        const left = (message, details) => {
+            const kept = "The folder " + name + " in " + parent.name + " may be incomplete and was left there.";
+            const advice = "Check it before you remove it, or save under another name.";
+            return message ? {message : message, details : (details ? details + " " : "") + kept + " " + advice} : {message : kept, details : advice};
+        };
+        const failed = error => {
+            const said = left(String(error && error.message ? error.message : error), error && error.details);
+            return S.error(said.message, said.details);
+        };
         // The browser cannot say whether it made the folder: one that came since the check, as from a cloud, shows by
         // what it holds.
         let found;
@@ -859,7 +867,7 @@ EM_JS(void, edi_storage_publish_untitled, (int job, const char* untitled_utf8, d
                     console.warn("edi: cleanup after the first save failed", error);
                 }
                 const message = outcome.message || "";
-                return {ok : true, outcome : outcome.outcome, message : made && outcome.outcome !== "published" ? made.left(message) : message};
+                return Object.assign({ok : true, outcome : outcome.outcome}, made && outcome.outcome !== "published" ? made.left(message) : {message : message});
             }).catch(error => { throw made ? made.failed(error) : error; });
         };
         const run = () => S.fresh.has(stage) ? S.makeFolder(stage, write) : write();
@@ -1007,6 +1015,7 @@ WebStorageAnswer answer_of(const QString& json) {
     answer.ok = object.value(QStringLiteral("ok")).toBool();
     answer.cancelled = object.value(QStringLiteral("cancelled")).toBool();
     answer.message = object.value(QStringLiteral("message")).toString();
+    answer.details = object.value(QStringLiteral("details")).toString();
     answer.key = object.value(QStringLiteral("key")).toString();
     answer.kind = object.value(QStringLiteral("kind")).toString();
     answer.name = object.value(QStringLiteral("name")).toString();
