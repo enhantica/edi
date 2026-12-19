@@ -303,6 +303,11 @@ private:
     double progress_share_ = -1;
     int progress_file_ = 0, progress_files_ = 0;
     bool busy_ = false, unreachable_ = false, searched_ = false;
+    // What the load in flight is for; its end ends the load.
+    QPointer<QObject> load_project_, load_target_;
+    bool load_for_project_ = false, load_for_target_ = false;
+    void ownLoad(QObject* project, QObject* target);
+    bool ended(int generation);
     int generation_ = 0;
     // The requests of the current generation; a new one stops them (nextGeneration).
     std::shared_ptr<FetchStop> stop_ = std::make_shared<FetchStop>();

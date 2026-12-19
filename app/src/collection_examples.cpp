@@ -633,9 +633,13 @@ void CollectionExamples::fetchPaired(const QString& id, const QStringList& bases
     });
 }
 
-void CollectionExamples::fetchProject(const QString& id, ProjectDone done, FetchProgress progress) {
+void CollectionExamples::fetchProject(const QString& id, ProjectDone done, FetchProgress progress, std::function<bool()> wanted) {
     const QString name = fileName(id);
-    fetchBytes(id, [this, name, done = std::move(done)](const QByteArray& bytes, const QString& error) {
+    fetchBytes(id, [this, name, done = std::move(done), wanted = std::move(wanted)](const QByteArray& bytes, const QString& error) {
+        if (wanted && !wanted()) {
+            done({}, {});  // nothing is written for a request whose project has gone
+            return;
+        }
         if (!error.isEmpty()) {
             done({}, error);
             return;

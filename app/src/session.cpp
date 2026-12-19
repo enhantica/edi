@@ -1919,7 +1919,7 @@ bool Session::openExampleNamed(const QString& exampleId) {
             emit receiver->exampleDownloadTotalChanged();
             if (!receiver || receiver->example_request_ != request) return;
             emit receiver->exampleDownloadProgressChanged();
-        });
+        }, current);
     });
     return true;
 }

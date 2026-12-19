@@ -36,6 +36,7 @@
 #include "file_places.hpp"
 #include "online_fetch.hpp"
 #include "online_sources.hpp"
+#include "project_view_model.hpp"
 
 namespace edi_app {
 namespace {
@@ -692,6 +693,7 @@ void OnlineSearch::load(int row, QObject* project, QObject* target) {
         return;
     }
     const QPointer<QObject> requestProject(project), requestTarget(target);
+    ownLoad(project, target);
     const bool newTarget = target == nullptr;
     const QStringList bases = locations();
     OnlineEntry fields = entry_value(*entry);
@@ -728,11 +730,11 @@ void OnlineSearch::load(int row, QObject* project, QObject* target) {
         const auto folder = std::make_shared<QTemporaryDir>();
         *step = [this, generation, fields, kind, bases, requestProject, requestTarget, newTarget, wanted, files, origin, itself, folder, listed, count] {
             const std::shared_ptr<std::function<void()>> running = itself.lock();
-            if (!running || generation != generation_) return;
+            if (!running || ended(generation)) return;
             if (wanted->isEmpty()) {
                 const auto ready = [this, generation, fields, kind, files, origin, requestProject, requestTarget, newTarget, folder] {
                     setBusy(false);
-                    if (generation != generation_) return;  // a busyChanged listener cancelled or replaced the request
+                    if (ended(generation)) return;  // a busyChanged listener cancelled or replaced the request
                     OnlineEntry delivered = fields;
                     delivered.origin = *origin;
                     delivered.structureFiles = *files;
@@ -749,7 +751,7 @@ void OnlineSearch::load(int row, QObject* project, QObject* target) {
                     QList<CollectionOrigin> none;
                     keep_folder_measurements(*files, none);
                     QMetaObject::invokeMethod(QCoreApplication::instance(), [self, generation, files, ready] {
-                        if (!self || generation != self->generation_) return;
+                        if (!self || self->ended(generation)) return;
                         if (files->isEmpty())
                             self->fail(tr("The folder has no data file to load: its .raw file is not a GSAS or Bruker data file"), false);
                         else
@@ -762,7 +764,7 @@ void OnlineSearch::load(int row, QObject* project, QObject* target) {
             startFile(generation, next.name, count - static_cast<int>(wanted->size()), count);
             fetchToFile(bases, next.entry, next.path, next.bytes, next.digest, next.name, folder,
                         [this, generation, fields, next, files, origin, running](const QString& written, const QString& problem, bool unreachable, const Relisted& now) {
-                if (generation != generation_) return;
+                if (ended(generation)) return;
                 if (!problem.isEmpty()) {
                     if (!next.structure.isEmpty())
                         fail(tr("%1 needs the structure %2, which could not be loaded: %3").arg(fields.name.isEmpty() ? fields.id : fields.name, next.structure, problem), false);
@@ -788,7 +790,7 @@ void OnlineSearch::load(int row, QObject* project, QObject* target) {
     // NOLINTNEXTLINE(bugprone-exception-escape): only libc++'s container growth past max_size() raises length_error here
     withIndex(own.index_base.empty() ? bases : QStringList{QString::fromStdString(own.index_base)},
               [this, generation, ids, own, plan, start](const edi::online::Index* index, const QString& error, bool unreachable) {
-        if (generation != generation_) return;
+        if (ended(generation)) return;
         if (index == nullptr) {
             fail(error, unreachable);
             return;
@@ -899,6 +901,7 @@ void OnlineSearch::downloadFiles(const std::vector<edi::online::File>& chosen, c
     }
     if (wanted->isEmpty()) return;
     const QPointer<QObject> requestProject(project), requestTarget(target);
+    ownLoad(project, target);
     const QStringList bases = locations();
     const int generation = generation_;
     auto files = std::make_shared<QList<QUrl>>();
@@ -911,11 +914,11 @@ void OnlineSearch::downloadFiles(const std::vector<edi::online::File>& chosen, c
     const bool measurements = from_listing && kind_ == QStringLiteral("data");
     *step = [this, generation, bases, wanted, files, itself, requestProject, requestTarget, folder, origins, changed, measurements, count] {
         const std::shared_ptr<std::function<void()>> running = itself.lock();
-        if (!running || generation != generation_) return;
+        if (!running || ended(generation)) return;
         if (wanted->isEmpty()) {
             const auto ready = [this, generation, files, requestProject, requestTarget, origins, folder] {
                 setBusy(false);
-                if (generation != generation_) return;  // a busyChanged listener cancelled or replaced the request
+                if (ended(generation)) return;  // a busyChanged listener cancelled or replaced the request
                 delivered_folders_.push_back(folder);
                 emit filesReady(*files, requestProject.data(), requestTarget.data(), *origins);
             };
@@ -928,7 +931,7 @@ void OnlineSearch::downloadFiles(const std::vector<edi::online::File>& chosen, c
             run_in_background([self = QPointer<OnlineSearch>(this), generation, files, origins, ready] {
                 keep_folder_measurements(*files, *origins);
                 QMetaObject::invokeMethod(QCoreApplication::instance(), [self, generation, files, ready] {
-                    if (!self || generation != self->generation_) return;
+                    if (!self || self->ended(generation)) return;
                     if (files->size() < 2)
                         self->fail(tr("The folder must contain at least two dataset files: a .raw file counts only if it is a GSAS data file"), false);
                     else
@@ -941,7 +944,7 @@ void OnlineSearch::downloadFiles(const std::vector<edi::online::File>& chosen, c
         startFile(generation, next.name, count - static_cast<int>(wanted->size()), count);
         fetchToFile(bases, origins->at(files->size()).id, next.path, next.bytes, next.digest, next.name, folder,
                     [this, generation, files, origins, changed, running](const QString& written, const QString& problem, bool unreachable, const Relisted& now) {
-            if (generation != generation_) return;
+            if (ended(generation)) return;
             if (!problem.isEmpty()) {
                 fail(problem, unreachable);
                 return;
@@ -963,7 +966,7 @@ void OnlineSearch::checkOneListing(const QStringList& bases, const QList<QUrl>& 
                                    const std::function<void()>& done) {
     // The index the last changed file was accepted from, kept since.
     withIndex(bases, [this, bases, generation = generation_, files, origins, done](const edi::online::Index* index, const QString& error, bool unreachable) {
-        if (generation != generation_) return;
+        if (ended(generation)) return;
         if (index == nullptr) {
             fail(error, unreachable);
             return;
@@ -992,7 +995,27 @@ void OnlineSearch::cancelLoads() {
     setBusy(false);
 }
 
+void OnlineSearch::ownLoad(QObject* project, QObject* target) {
+    load_project_ = project;
+    load_target_ = target;
+    load_for_project_ = project != nullptr;
+    load_for_target_ = target != nullptr;
+}
+
+// Whether a load's step has nothing left to do: a newer request or Cancel ended it, or the project it was for closed or
+// its experiment left that project. Such a load neither writes nor reports (edi ADR-0069 operations).
+bool OnlineSearch::ended(int generation) {
+    if (generation != generation_) return true;
+    const auto* project = qobject_cast<const ProjectViewModel*>(load_project_.data());
+    const bool gone = (load_for_project_ && (load_project_.isNull() || (project != nullptr && project->retired()))) ||
+                      (load_for_target_ && (load_target_.isNull() ||
+                                            (project != nullptr && !project->experimentModels().contains(load_target_.data()))));
+    if (gone) cancelLoads();
+    return gone;
+}
+
 int OnlineSearch::nextGeneration() {
+    ownLoad(nullptr, nullptr);
     stop_->stop();
     stop_ = std::make_shared<FetchStop>();
     return ++generation_;
@@ -1232,14 +1255,14 @@ void OnlineSearch::fetchToFile(const QStringList& bases, const QString& entry, c
             if (now - told >= std::chrono::milliseconds(200)) {
                 told = now;
                 QMetaObject::invokeMethod(QCoreApplication::instance(), [self, wanted, name, generation, received, total] {
-                    if (!self || self->generation_ != generation) *wanted = false;
+                    if (!self || self->ended(generation)) *wanted = false;
                     else self->showProgress(generation, name, received, total);
                 }, Qt::QueuedConnection);
             }
             return wanted->load();
         };
         // NOLINTNEXTLINE(clang-analyzer-cplusplus.NewDeleteLeaks): the std::function owns the lambda; the analyzer does not follow libc++'s release of it
-        run_in_background([self, path, bytes, digest, name, into, done, going, wanted, key, stop = stop_] {
+        run_in_background([self, path, bytes, digest, name, into, done, going, wanted, key, stop = stop_, generation = generation_] {
             const edi::online::FileReply reply = download_watched(path.toStdString(), into, edi::online::body_bound(bytes), going);
             QString problem;
             bool unreachable = false;
@@ -1258,9 +1281,9 @@ void OnlineSearch::fetchToFile(const QStringList& bases, const QString& entry, c
                 problem = tr("%1 does not match the digest the index records").arg(name);
             }
             if (!problem.isEmpty()) QFile::remove(QString::fromStdString(into));
-            QMetaObject::invokeMethod(QCoreApplication::instance(), [self, problem, unreachable, into, done, stop, key] {
+            QMetaObject::invokeMethod(QCoreApplication::instance(), [self, problem, unreachable, into, done, stop, key, generation] {
                 stop->forget(key);
-                if (!self || stop->stopped()) return;
+                if (!self || stop->stopped() || self->ended(generation)) return;
                 done(problem.isEmpty() ? QString::fromStdString(into) : QString(), problem, unreachable, {});
             }, Qt::QueuedConnection);
         });
@@ -1268,7 +1291,8 @@ void OnlineSearch::fetchToFile(const QStringList& bases, const QString& entry, c
     }
 #endif
     // A collection's file (or any file in the browser): read within its recorded size, checked, then written.
-    fetchChecked(bases, entry, path, bytes, digest, name, [folder, name, done](const QByteArray& data, const QString& error, bool unreachable, const Relisted& now) {
+    fetchChecked(bases, entry, path, bytes, digest, name, [this, generation = generation_, folder, name, done](const QByteArray& data, const QString& error, bool unreachable, const Relisted& now) {
+        if (ended(generation)) return;
         QString problem = error;
         QString written;
         if (problem.isEmpty()) written = write_download(*folder, name, data, problem);
@@ -1279,7 +1303,8 @@ void OnlineSearch::fetchToFile(const QStringList& bases, const QString& entry, c
 void OnlineSearch::fetchChecked(const QStringList& bases, const QString& entry, const QString& path, long long bytes, const QString& digest, const QString& name,
                                 const std::function<void(const QByteArray&, const QString&, bool, const Relisted&)>& done) {
     // NOLINTNEXTLINE(clang-analyzer-cplusplus.NewDeleteLeaks): the std::function owns the lambda; the analyzer does not follow libc++'s release of it
-    fetchFrom(bases, path, [this, bases, entry, path, bytes, digest, name, done](const QByteArray& data, const QString& error, bool unreachable) {
+    fetchFrom(bases, path, [this, generation = generation_, bases, entry, path, bytes, digest, name, done](const QByteArray& data, const QString& error, bool unreachable) {
+        if (ended(generation)) return;
         if (!error.isEmpty()) {
             done({}, error, unreachable, {});
             return;

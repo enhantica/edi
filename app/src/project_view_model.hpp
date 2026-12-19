@@ -591,6 +591,8 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     void setMapDirection(const QString& direction);
     const QList<StructureViewModel*>& structureModels() const { return structure_models_; }
     const QList<ExperimentViewModel*>& experimentModels() const { return experiment_models_; }
+    /// Closed or replaced: nothing is delivered to it any more.
+    bool retired() const noexcept { return retired_; }
     const edi::Project& project() const { return *project_; }
     const edi::Project* currentProject() const override { return project_.get(); }
     QString apply_mode_edit(const edi::Edit& change, const QStringList& families = {}) override;
