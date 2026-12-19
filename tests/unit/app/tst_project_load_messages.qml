@@ -159,6 +159,13 @@ TestCase {
         mouseClick(details);
         tryVerify(() => Render.texts(popup.contentItem).some(item => Ui.exposed(item) && item.text.includes(reason)),
                   3000, "Details reveals the complete original reader reason");
+        // A second error can arrive while the first Details view is still open.
+        const second = "Second project.edi: line 5: missing project metadata";
+        WebFiles.failed(745, second);
+        tryVerify(() => popup.details === second, 3000, "The same open dialog receives the second reader reason");
+        verify(!popup.detailed, "A new refusal starts with its own Details collapsed");
+        verify(!Render.texts(popup.contentItem).some(item => Ui.exposed(item) && item.text.includes(second)),
+               "The second reason remains hidden until the user asks for its details");
         waitUntilClosed(popup);
     }
 

@@ -104,6 +104,13 @@ ExperimentWorkflowSession {
     }
     function check_single_batch_fit(data) {
         const project = prepareDatasets();
+        verify(project.createStructure(), "The fit witness supplies an actual structure to the template");
+        if (project.currentExperiment.linkedStructures.count === 0)
+            project.currentExperiment.linkedStructures.append();
+        const scale = project.currentExperiment.scale;
+        verify(scale !== null, "The template is linked to its actual structure");
+        scale.value = 0;
+        scale.free = false;
         const choices = {uncheck: ["excludedRegions", "background", "scale"]};
         if (data.tag === "replace-scan") {
             MeasuredLoad.run(this, app, project, () =>
@@ -145,16 +152,21 @@ ExperimentWorkflowSession {
             project.currentExperimentIndex = witness.index;
             tryVerify(() => !project.calculating && project.fit.available, 8000,
                       "The actual Fit is available for the shown experiment in Single");
-            let finished = 0;
+            let finished = 0, refusal = "";
             const record = () => ++finished;
+            const refused = message => refusal = message;
             project.fit.finished.connect(record);
+            project.fit.refused.connect(refused);
             try {
                 project.fit.start();
-                tryVerify(() => finished === 1, 15000, "Fit completes for the shown experiment");
+                tryVerify(() => finished === 1 || refusal !== "" || project.fit.outcome === "failed",
+                          15000, "Fit reaches a terminal result for the shown experiment");
             } finally {
                 project.fit.finished.disconnect(record);
+                project.fit.refused.disconnect(refused);
             }
-            compare(project.fit.outcome, "success", "Fit succeeds in Single for this experiment");
+            verify(finished === 1 && project.fit.outcome === "success",
+                   "Fit succeeds in Single for this experiment: " + refusal + " / " + project.lastError);
             const coefficient = Probe.rows(project.currentExperiment.backgroundTerms).find(term => term.order === 0)?.coef;
             verify(coefficient !== undefined, "Each fitted experiment retains its own background parameter");
             fuzzyCompare(coefficient.value, witness.mean, 1e-4, "Each fit obtains its own weighted mean");

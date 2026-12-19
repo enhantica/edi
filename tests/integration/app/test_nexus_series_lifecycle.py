@@ -193,7 +193,6 @@ def test_same_size_carried_series_change_refuses_publication(
     tmp_path, monkeypatch, carried_series_actor, operation
 ):
     project = tmp_path / 'project'
-    project.mkdir()
     source = project / 'scans' / REPLACEMENT.name
     mailbox = tmp_path / 'mailbox'
     archive_path = tmp_path / 'reports.zip'

@@ -359,7 +359,7 @@ async function again(first, second) {
   await call(first, 'place', 'carried', 'notes.txt', 'edited outside');
   const answer = await call(first, 'write', carried, 'carried', {...full, 'project.edi': 'Saved'});
   assert(saved(answer));
-  assert.match(answer.details, /left as they are there: notes\.txt/, 'The user is told which file was left');
+  assert.match(answer.message, /left as they are there: notes\.txt/, 'The user is told which file was left');
   assert.deepEqual(await call(first, 'files', 'carried'),
     {...full, 'project.edi': 'Saved', 'notes.txt': 'edited outside'});
   // A file this save would remove or replace, changed outside: nothing is touched.
@@ -443,7 +443,7 @@ async function carriedMember(first, second) {
   assert(saved(answer), 'A changed file carried through from Open must not block a project edit');
   assert.deepEqual(await call(first, 'files', name), {...staged, 'notes.txt': external},
     'Save writes the new project title and preserves the exact external notes');
-  assert.match(answer.details, /notes\.txt/, 'The user is told which file was left on disk');
+  assert.match(answer.message, /notes\.txt/, 'The user is told which file was left on disk');
 }
 
 async function staleArchive(first, second) {

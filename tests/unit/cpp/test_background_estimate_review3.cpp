@@ -11,12 +11,15 @@
 #include <sstream>
 #include <stdexcept>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
 #include "../../project_copy.hpp"
 #include "edi/background_estimate.hpp"
 #include "edi/io.hpp"
+#include "edi/fit_sequence.hpp"
+#include "edi/categories.hpp"
 #include "edi/model.hpp"
 #include "edi/selectors.hpp"
 #include "project_save/rounding.hpp"
@@ -609,4 +612,110 @@ TEST_CASE("Auto native explicit data fit chebyshev single current supplied patte
 
 TEST_CASE("Auto native explicit data fit chebyshev joint current supplied pattern") {
     explicit_fit("chebyshev", true, false, false, true, true);
+}
+
+static void single_scope_witness(bool staged, std::string_view scenario) {
+    auto project = input("line-segment");
+    auto& chosen = project.experiment();
+    chosen.name = "chosen";
+    edi::set_background_estimate_mode(chosen, "manual");
+    auto other = std::make_shared<edi::BraggPdExperiment>(chosen);
+    other->name = "other";
+    const std::string choice = chosen.name.value();
+    project.experiments.push_back(other);
+    project.adopt_experiments();
+    project.fitting_mode = "single";
+    project.single_fit_experiment = choice;
+    project.minimizer_max_iterations = 1;
+    for (auto* parameter : project.parameters()) parameter->free = false;
+    chosen.linked_structure().scale.free = true;
+    const auto selected_start = chosen.linked_structure().scale.value.get();
+    const auto excluded_start = other->linked_structure().scale.value.get();
+
+    const bool no_data = scenario == "empty";
+    const bool crossing = scenario == "constraint";
+    if (scenario == "shared") {
+        edi::set_background_estimate_mode(*other, "auto");
+        other->background_estimate_n_points = 11;
+        REQUIRE_MESSAGE(edi::background_estimate_due(*other),
+                        "The excluded experiment's automatic background genuinely needs refresh");
+    } else if (scenario == "unrelated") {
+        auto structure = std::make_shared<edi::Structure>(project.structure());
+        structure->name = "other-structure";
+        other->linked_structure().structure_id = structure->name.value();
+        project.structures.push_back(structure);
+        edi::ParameterAlias alias;
+        alias.id = "unrelated_length";
+        alias.parameter_unique_name = "other-structure.cell.length_a";
+        project.aliases.push_back(alias);
+    } else if (crossing) {
+        const auto alias_scale = [&](edi::BraggPdExperiment& experiment, const char* name) {
+            for (const auto& slot : edi::named_slots(project)) {
+                if (slot.parameter == &experiment.linked_structure().scale) {
+                    edi::ParameterAlias alias;
+                    alias.id = name;
+                    alias.parameter_unique_name = slot.unique_name;
+                    project.aliases.push_back(alias);
+                    return true;
+                }
+            }
+            return false;
+        };
+        REQUIRE_MESSAGE((alias_scale(chosen, "selected_scale") && alias_scale(*other, "excluded_scale")),
+                        "The constraint addresses two independently named experiment scales");
+        auto constraint = edi::ParameterConstraint{};
+        constraint.id = "across_experiments";
+        constraint.expression = "excluded_scale = selected_scale";
+        project.constraints.push_back(constraint);
+    } else if (no_data) {
+        project.single_fit_experiment = other->name.value();
+        other->calculation_only = true;
+        other->data->intensity_meas = std::vector<double>{};
+        other->data->intensity_meas_su = std::vector<double>{};
+    }
+
+    const auto background = state(*other);
+    bool began = false;
+    std::string refusal;
+    const auto started = [&](const edi::FitPreamble&) { began = true; };
+    try {
+        if (staged) {
+            edi::FitSequenceCallbacks callbacks;
+            callbacks.on_start = started;
+            const auto report = edi::run_fit_sequence(project, {}, callbacks);
+            if (report.status == "refused" || (!began && !report.result)) refusal = report.reason;
+        } else {
+            project.fit({}, started);
+        }
+    } catch (const std::exception& error) {
+        refusal = error.what();
+    }
+    CHECK_MESSAGE(state(*project.experiments[1]) == background,
+                  "Single fit preserves the excluded experiment's full background state");
+    CHECK_MESSAGE(project.experiments[1]->linked_structure().scale.value.get() == excluded_start,
+                  "The excluded experiment keeps its authored independent scale");
+    if (no_data || crossing) {
+        CHECK_MESSAGE(!began, "A named empty or cross-constrained Single never starts a different fit");
+        CHECK_MESSAGE(project.experiments[0]->linked_structure().scale.value.get() == selected_start,
+                      "Refusing ambiguous scope preserves the otherwise fittable experiment");
+        if (no_data) {
+            CHECK_MESSAGE((refusal.find("other") != std::string::npos && refusal.find("data") != std::string::npos),
+                          "The refusal names the selected empty experiment and its missing data");
+        } else {
+            CHECK_MESSAGE(refusal.find("across_experiments") != std::string::npos,
+                          "The refusal identifies the constraint tying the two experiments");
+        }
+    } else {
+        CHECK_MESSAGE((began && refusal.empty()),
+                      "An excluded background or unrelated alias does not prevent the chosen fit");
+    }
+}
+
+TEST_CASE("A named Single fit keeps its scope through preparation and presentation") {
+    for (const bool staged : {false, true}) {
+        for (const std::string_view scenario : {"shared", "unrelated", "constraint", "empty"}) {
+            INFO(staged, " ", scenario);
+            single_scope_witness(staged, scenario);
+        }
+    }
 }

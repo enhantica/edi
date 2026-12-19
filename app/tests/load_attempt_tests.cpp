@@ -688,7 +688,15 @@ private slots:
         QCOMPARE(loadFailures(failed), (QStringList{"phase.edi", "bank.edi"}));
     }
 
+    void nativeFitPreparesDeclaredWebData_data() {
+        QTest::addColumn<QString>("entry");
+        QTest::newRow("one-experiment") << QStringLiteral("control");
+        QTest::newRow("single-held-selection") << QStringLiteral("ordinary");
+        QTest::newRow("staged-held-selection") << QStringLiteral("staged");
+    }
+
     void nativeFitPreparesDeclaredWebData() {
+        QFETCH(QString, entry);
         QTemporaryDir cache;
         QTemporaryDir project_dir;
         QVERIFY(cache.isValid());
@@ -707,6 +715,23 @@ private slots:
         experiment.data_digest = QCryptographicHash::hash(input, QCryptographicHash::Sha256).toHex().toStdString();
         experiment.data_bytes = static_cast<std::uint64_t>(input.size());
         project.minimizer_max_iterations = 1;
+        const bool changedSelection = entry != QStringLiteral("control");
+        if (changedSelection) {
+            const auto measured = edi::load_project(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_lbco-hrpt/project");
+            auto other = measured.experiment();
+            other.name = "visible-later";
+            project.experiments.push_back(other);
+            project.adopt_experiments();
+            project.fitting_mode = "single";
+            for (auto& slot : edi::named_slots(project)) slot.parameter->free = false;
+            for (auto& bank : project.experiments) {
+                auto& scale = bank->linked_structure().scale;
+                scale.value = 0.8 * scale.value.get();
+                scale.free = true;
+            }
+        }
+        const double originalScale = project.experiments.front()->linked_structure().scale.value.get();
+        const double otherScale = project.experiments.back()->linked_structure().scale.value.get();
         ProjectViewModel model(std::move(project), nullptr);
         QTRY_VERIFY_WITH_TIMEOUT(!model.calculating(), 10000);
         QVERIFY(model.needsCollectionData());
@@ -720,16 +745,33 @@ private slots:
         QCOMPARE(dataset.value("observations").toObject().value("intensity_count").toInt(), 0);
 
         int completions = 0;
-        model.fit()->startNative([&](const edi::FitReport& report, bool presented) {
+        const auto done = [&](const edi::FitReport& report, bool presented) {
             ++completions;
             QVERIFY2(report.adopted(), report.refusal.c_str());
             QVERIFY(presented);
             QVERIFY(report.result && report.result->n_points_fitted > 0);
-        });
-        QVERIFY(model.fit()->waitingForData());
+        };
+        if (entry == QStringLiteral("staged"))
+            model.fit()->startNativeSequence(edi::FitSequenceOptions{}, done);
+        else
+            model.fit()->startNative(done);
+        QVERIFY2(model.fit()->waitingForData(), "Fit reaches the original linked-data wait before a new selection");
+        if (changedSelection) {
+            // The loopback server cannot deliver on this thread until after the selection changes.
+            const auto revision = model.revision();
+            model.setCurrentExperimentIndex(1);
+            QCOMPARE(model.currentExperimentIndex(), 1);
+            QCOMPARE(model.revision(), revision);
+        }
         QTRY_COMPARE_WITH_TIMEOUT(completions, 1, 15000);
         QVERIFY(!model.needsCollectionData());
         QVERIFY(!host.requests.isEmpty());
+        if (changedSelection) {
+            const auto& fitted = model.project().experiments;
+            QCOMPARE(fitted[1]->linked_structure().scale.value.get(), otherScale);
+            QVERIFY2(fitted[0]->linked_structure().scale.value.get() != originalScale,
+                     "The fit applies its result to the original linked experiment after the selection moves");
+        }
     }
 
     // A new project has nothing free. Fit waits for a freed parameter, but the assistant's staged fit frees its own
