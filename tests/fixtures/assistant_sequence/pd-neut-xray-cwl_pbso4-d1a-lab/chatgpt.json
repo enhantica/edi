@@ -5,7 +5,7 @@
  "model": "gpt-6.2-sol",
  "effort": "medium",
  "show_actions": false,
- "edi_revision": "9c80a9ea9e426475f36e6287df4f4fa9efd54ec4",
+ "edi_revision": "cd6f3e3924c34aaecc0b704ff387383dd793592b",
  "crysta_revision": "9a7dca458405601cb9a92d4e3da6b8527e2cfc61",
  "sdk_source_kind": "manifest",
  "runtime_pin": "codex 0.172.0",
@@ -13,15 +13,15 @@
   "sha256": "655bd2929df7731b065db1b9c2e6ecbf9acff22fac882f4239fab303757ac8c7",
   "version": "codex-app-server 0.172.0"
  },
- "instruction_digest": "4f78132313fb6a83a086bc1ab94456045a8c3e2a56dc76e7f716da33e5592a63",
- "instructions_sha256": "ad1270c9a86721663a35587018d462586e9317008c5b04734bf276efea2c0e2f",
+ "instruction_digest": "0f0ee1da4e2336550d23d0d59f4f86ee4c2bd7232524df2bbea450a403f73cfd",
+ "instructions_sha256": "25cabeb216a18262dd6e12d9b277c4c771d15d126f5ca5672e0359c8399c6cc4",
  "fixture_digest": "eaf590987d1dddcf0d597a1d0fa272d98eb34ff5275031f38110a2eedb0b3e68",
  "submitted_prompt": "Fit this project.",
  "assistant_terminal": {
   "status": "completed",
   "native_settlement": "settled",
   "message_status": "completed",
-  "text": "The joint PbSO\u2084 fit converged for the neutron (`d1a`) and lab X-ray patterns. Project saved.\n\n**Fit quality:** Reduced \u03c7\u00b2 = **3.92**; joint Rwp = **5.80%** (neutron **4.50%**, X-ray **8.71%**). These are the fit results before saving.\n\n| Saved cell edge | Value \u00b1 standard uncertainty (\u00c5) |\n|---|---:|\n| a | 8.479965 \u00b1 0.000086 |\n| b | 5.398120 \u00b1 0.000056 |\n| c | 6.959593 \u00b1 0.000073 |\n\nThe fit used 8,709 observations and 51 free parameters: the shared cell edges, atomic coordinates and isotropic displacements, plus each pattern\u2019s scale, zero offset, background, and selected peak-profile and asymmetry terms. Wavelengths and occupancies stayed fixed. The selected pseudo-Voigt profiles used a mixing term rather than separate Lorentzian X/Y widths."
+  "text": "Edi completed the joint PbSO\u2084 fit using the **d1a neutron** and **lab X-ray** powder patterns. **Project saved.**\n\nThe fitting report gives a **reduced \u03c7\u00b2 of 3.915** and a **joint Rwp of 5.80%** (d1a: 4.50%; lab: 8.71%), with 51 free parameters across 8,709 included observations.\n\n| Scope | Fitted quantity | Saved value \u00b1 standard uncertainty |\n|---|---|---:|\n| PbSO\u2084 | Cell edge a | 8.479965 \u00b1 0.000086 \u00c5 |\n| PbSO\u2084 | Cell edge b | 5.398120 \u00b1 0.000056 \u00c5 |\n| PbSO\u2084 | Cell edge c | 6.959593 \u00b1 0.000073 \u00c5 |\n| d1a | 2\u03b8 zero offset | \u22120.0032 \u00b1 0.0018\u00b0 |\n| lab | 2\u03b8 zero offset | \u22120.04168 \u00b1 0.00089\u00b0 |\n\nBoth datasets had independently fitted scales, backgrounds, peak widths, mixing and asymmetry terms. The PbSO\u2084 model also had free atomic coordinates and isotropic displacement parameters; wavelengths and occupancies stayed fixed.\n\nThe closing simultaneous trial varied the cell edges, atomic coordinates and displacements, and both datasets\u2019 scales, offsets, backgrounds and profile terms. Edi rejected that trial because it did not lower \u03c7\u00b2 and kept the staged result. The recalculated residuals changed negligibly after saving."
  },
  "sequence_version": 1,
  "tool_calls": [
@@ -355,7 +355,7 @@
        "stale": false
       }
      ],
-     "creation_timestamp_utc": "20261215-215157",
+     "creation_timestamp_utc": "20261218-201043",
      "fit_result_current": false,
      "fit_undo_available": false,
      "fitting": false,
@@ -1623,7 +1623,7 @@
     ],
     "project": {
      "fitting_mode": "joint",
-     "id": "4d4114c6-7fdc-4887-a42c-d89ece43a3df",
+     "id": "26c89ed8-a3b0-4903-b62e-1fcff0f8213b",
      "revision": "0"
     },
     "relations": {
@@ -1647,7 +1647,7 @@
      },
      {
       "id": "project-assistance",
-      "sha256": "84eecb68e60e86f0755f1e156a6617b858802f7dd8ed8a9480546e035c33e561"
+      "sha256": "1015e3ae054b11d12b269273e2359b0889ea870fa00688247d52c1c5e0d16ab7"
      },
      {
       "id": "refinement-strategy",
@@ -1737,6 +1737,11 @@
       "accepted": [],
       "chi_square": 3.91533783178002,
       "chi_square_sequence": 3.915337638156102,
+      "pair": {
+       "first": "experiments[d1a].instrument_profile.broad_gauss_v",
+       "r": -0.9458887749774931,
+       "second": "experiments[d1a].instrument_profile.broad_gauss_w"
+      },
       "reason": "not_lower",
       "status": "rejected",
       "stopping_rule": "chi_square_change",
@@ -2105,7 +2110,7 @@
        "value": -0.04936438448405355
       },
       {
-       "label": "d1a.intensity",
+       "label": "d1a.background[0]",
        "name": "d1a.background.1.intensity",
        "path": "experiments[d1a].background[1].intensity",
        "scope": "d1a",
@@ -2116,7 +2121,7 @@
        "value": 209.6644337345956
       },
       {
-       "label": "d1a.intensity",
+       "label": "d1a.background[1]",
        "name": "d1a.background.2.intensity",
        "path": "experiments[d1a].background[2].intensity",
        "scope": "d1a",
@@ -2127,7 +2132,7 @@
        "value": 196.9442725399084
       },
       {
-       "label": "d1a.intensity",
+       "label": "d1a.background[2]",
        "name": "d1a.background.3.intensity",
        "path": "experiments[d1a].background[3].intensity",
        "scope": "d1a",
@@ -2138,7 +2143,7 @@
        "value": 195.3618130934166
       },
       {
-       "label": "d1a.intensity",
+       "label": "d1a.background[3]",
        "name": "d1a.background.4.intensity",
        "path": "experiments[d1a].background[4].intensity",
        "scope": "d1a",
@@ -2149,7 +2154,7 @@
        "value": 191.03591006681614
       },
       {
-       "label": "d1a.intensity",
+       "label": "d1a.background[4]",
        "name": "d1a.background.5.intensity",
        "path": "experiments[d1a].background[5].intensity",
        "scope": "d1a",
@@ -2160,7 +2165,7 @@
        "value": 197.93735657621068
       },
       {
-       "label": "d1a.intensity",
+       "label": "d1a.background[5]",
        "name": "d1a.background.6.intensity",
        "path": "experiments[d1a].background[6].intensity",
        "scope": "d1a",
@@ -2171,7 +2176,7 @@
        "value": 202.1132191898117
       },
       {
-       "label": "d1a.intensity",
+       "label": "d1a.background[6]",
        "name": "d1a.background.7.intensity",
        "path": "experiments[d1a].background[7].intensity",
        "scope": "d1a",
@@ -2182,7 +2187,7 @@
        "value": 251.87470592677604
       },
       {
-       "label": "d1a.intensity",
+       "label": "d1a.background[7]",
        "name": "d1a.background.8.intensity",
        "path": "experiments[d1a].background[8].intensity",
        "scope": "d1a",
@@ -2281,7 +2286,7 @@
        "value": -0.03142838260514048
       },
       {
-       "label": "lab.coef",
+       "label": "lab.background[0]",
        "name": "lab.background.1.coef",
        "path": "experiments[lab].background[1].coef",
        "scope": "lab",
@@ -2292,7 +2297,7 @@
        "value": 148.19400869167453
       },
       {
-       "label": "lab.coef",
+       "label": "lab.background[1]",
        "name": "lab.background.2.coef",
        "path": "experiments[lab].background[2].coef",
        "scope": "lab",
@@ -2303,7 +2308,7 @@
        "value": 77.55889693780676
       },
       {
-       "label": "lab.coef",
+       "label": "lab.background[2]",
        "name": "lab.background.3.coef",
        "path": "experiments[lab].background[3].coef",
        "scope": "lab",
@@ -2314,7 +2319,7 @@
        "value": 13.02677903850622
       },
       {
-       "label": "lab.coef",
+       "label": "lab.background[3]",
        "name": "lab.background.4.coef",
        "path": "experiments[lab].background[4].coef",
        "scope": "lab",
@@ -2325,7 +2330,7 @@
        "value": 5.29384641036484
       },
       {
-       "label": "lab.coef",
+       "label": "lab.background[4]",
        "name": "lab.background.5.coef",
        "path": "experiments[lab].background[5].coef",
        "scope": "lab",
@@ -2336,7 +2341,7 @@
        "value": -5.872371665341887
       },
       {
-       "label": "lab.coef",
+       "label": "lab.background[5]",
        "name": "lab.background.6.coef",
        "path": "experiments[lab].background[6].coef",
        "scope": "lab",
@@ -2389,7 +2394,8 @@
           "structure.cell.length_a",
           "structure.cell.length_b",
           "structure.cell.length_c"
-         ]
+         ],
+         "skipped": ""
         }
        ],
        "chi_square_after": 46.430229860514984,
@@ -16358,7 +16364,7 @@
      ],
      "weighted_sum_of_squares": 33898.99327115553
     },
-    "report_table": "Fit: completed (plateau)\nDatasets d1a, lab\nReduced chi-square: 3.915  N 8709  P 51  N \u2212 P 8658\nWeighted sum of squares 33898.993271\nRp 5.78 %  Rwp 5.80 %  Rexp 2.93 %\n  d1a  Rp 3.83 %  Rwp 4.50 %  Rexp 1.93 %  WSS 15455.915716  N 2910\n  lab  Rp 6.65 %  Rwp 8.71 %  Rexp 4.86 %  WSS 18443.077555  N 5799\n\nParameter | Start | Value | Unit | Stage\npbso4.cell.length_a | 8.47 | 8.47996(9) | angstroms | scale\npbso4.cell.length_b | 5.39 | 5.39812(6) | angstroms | scale\npbso4.cell.length_c | 6.95 | 6.95959(8) | angstroms | scale\npbso4.atom_site.Pb.fract_x | 0.19 | 0.18769(7) |  | coordinates\npbso4.atom_site.Pb.fract_z | 0.17 | 0.16739(9) |  | coordinates\npbso4.atom_site.Pb.adp_iso | 0.5 | 1.570(15) | angstrom_squared | adp\npbso4.atom_site.S.fract_x | 0.07 | 0.0649(3) |  | coordinates\npbso4.atom_site.S.fract_z | 0.68 | 0.6827(4) |  | coordinates\npbso4.atom_site.S.adp_iso | 0.5 | 0.71(4) | angstrom_squared | adp\npbso4.atom_site.O1.fract_x | 0.91 | 0.90789(19) |  | coordinates\npbso4.atom_site.O1.fract_z | 0.6 | 0.5953(2) |  | coordinates\npbso4.atom_site.O1.adp_iso | 0.5 | 2.16(4) | angstrom_squared | adp\npbso4.atom_site.O2.fract_x | 0.19 | 0.19423(19) |  | coordinates\npbso4.atom_site.O2.fract_z | 0.54 | 0.5437(3) |  | coordinates\npbso4.atom_site.O2.adp_iso | 0.5 | 1.72(4) | angstrom_squared | adp\npbso4.atom_site.O3.fract_x | 0.08 | 0.08089(12) |  | coordinates\npbso4.atom_site.O3.fract_y | 0.03 | 0.02730(16) |  | coordinates\npbso4.atom_site.O3.fract_z | 0.81 | 0.80928(15) |  | coordinates\npbso4.atom_site.O3.adp_iso | 0.5 | 1.52(3) | angstrom_squared | adp\nd1a.instrument.calib_twotheta_offset | 0 | -0.0032(18) | degrees | scale\nd1a.peak_profile.mixing_eta_0 | 0.5 | 0.319(8) | none | profile\nd1a.instrument_profile.broad_gauss_u | 0.2 | 0.269(5) | degrees_squared | profile\nd1a.instrument_profile.broad_gauss_v | -0.5 | -0.639(10) | degrees_squared | profile\nd1a.instrument_profile.broad_gauss_w | 0.4 | 0.541(6) | degrees_squared | profile\nd1a.instrument_profile.asym_bb_a0 | 0 | 0.11(3) | none | asymmetry\nd1a.instrument_profile.asym_bb_b0 | 0 | -0.016(4) | none | asymmetry\nd1a.instrument_profile.asym_bb_a1 | 0 | -1.28(6) | none | asymmetry\nd1a.instrument_profile.asym_bb_b1 | 0 | -0.049(11) | none | asymmetry\nd1a.background.1.intensity | 200 | 210(4) | arbitrary | background\nd1a.background.2.intensity | 200 | 197(3) | arbitrary | background\nd1a.background.3.intensity | 200 | 195.4(18) | arbitrary | background\nd1a.background.4.intensity | 200 | 191.0(12) | arbitrary | background\nd1a.background.5.intensity | 200 | 197.9(13) | arbitrary | background\nd1a.background.6.intensity | 200 | 202.1(7) | arbitrary | background\nd1a.background.7.intensity | 200 | 251.9(10) | arbitrary | background\nd1a.background.8.intensity | 200 | 239.7(17) | arbitrary | background\nd1a.linked_structure.pbso4.scale | 1.5 | 1.524(6) |  | scale\nlab.instrument.calib_twotheta_offset | 0 | -0.0417(9) | degrees | scale\nlab.peak_profile.mixing_eta_0 | 0.5 | 0.706(8) | none | profile\nlab.instrument_profile.broad_gauss_u | 0.02 | 0.0192(10) | degrees_squared | profile\nlab.instrument_profile.broad_gauss_v | -0.02 | -0.0069(12) | degrees_squared | profile\nlab.instrument_profile.broad_gauss_w | 0.008 | 0.0112(4) | degrees_squared | profile\nlab.instrument_profile.asym_bb_a0 | 0 | -0.164(7) | none | asymmetry\nlab.instrument_profile.asym_bb_b0 | 0 | -0.0314(10) | none | asymmetry\nlab.background.1.coef | 140 | 148.2(7) | arbitrary | background\nlab.background.2.coef | 0 | 77.6(10) | arbitrary | background\nlab.background.3.coef | 0 | 13.0(8) | arbitrary | background\nlab.background.4.coef | 0 | 5.3(8) | arbitrary | background\nlab.background.5.coef | 0 | -5.9(7) | arbitrary | background\nlab.background.6.coef | 0 | -11.5(7) | arbitrary | background\nlab.linked_structure.pbso4.scale | 0.001 | 0.000976(3) |  | scale\n\nStage | Status | Chi-square before \u2192 after | Note\nscale | accepted | 482.995954 \u2192 46.430230 |  chi_square_change\n  Tried experiments[d1a].instrument.calib_twotheta_offset, experiments[d1a].linked_structures[pbso4].scale, experiments[lab].instrument.calib_twotheta_offset, experiments[lab].linked_structures[pbso4].scale, structure.cell.length_a, structure.cell.length_b, structure.cell.length_c\n  Cell seeded on d1a for structure.cell.length_a, structure.cell.length_b, structure.cell.length_c\n  Accepted experiments[d1a].instrument.calib_twotheta_offset, experiments[d1a].linked_structures[pbso4].scale, experiments[lab].instrument.calib_twotheta_offset, experiments[lab].linked_structures[pbso4].scale, structure.cell.length_a, structure.cell.length_b, structure.cell.length_c\n  Strongest pair experiments[d1a].instrument.calib_twotheta_offset / experiments[lab].instrument.calib_twotheta_offset (0.620041)\n  d1a residual RMS 7.210596  quiet RMS 1.036977\n    peak shift -1.340694  width 0.995255  intensity 1.072130\n  lab residual RMS 6.601733  quiet RMS 3.395377\n    peak shift -2.365528  width 1.023505  intensity 1.233080\n    peak shift 0.002414  width 1.032008  intensity 1.409797\nbackground (d1a) | accepted | 46.430230 \u2192 44.356544 |  chi_square_change\n  Tried experiments[d1a].background[1].intensity, experiments[d1a].background[2].intensity, experiments[d1a].background[3].intensity, experiments[d1a].background[4].intensity, experiments[d1a].background[5].intensity, experiments[d1a].background[6].intensity, experiments[d1a].background[7].intensity, experiments[d1a].background[8].intensity\n  Accepted experiments[d1a].background[1].intensity, experiments[d1a].background[2].intensity, experiments[d1a].background[3].intensity, experiments[d1a].background[4].intensity, experiments[d1a].background[5].intensity, experiments[d1a].background[6].intensity, experiments[d1a].background[7].intensity, experiments[d1a].background[8].intensity\n  Strongest pair experiments[lab].instrument.calib_twotheta_offset / structure.cell.length_b (0.616641)\n  d1a residual RMS 6.837468  quiet RMS 0.928755\n    peak shift -2.076964  width 1.012829  intensity 1.043642\n  lab residual RMS 6.560508  quiet RMS 3.393546\n    peak shift -2.367681  width 1.023464  intensity 1.229999\n    peak shift 0.001948  width 1.032091  intensity 1.406264\nbackground (lab) | accepted | 44.356544 \u2192 42.333567 |  chi_square_change\n  Tried experiments[lab].background[1].coef, experiments[lab].background[2].coef, experiments[lab].background[3].coef, experiments[lab].background[4].coef, experiments[lab].background[5].coef, experiments[lab].background[6].coef\n  Accepted experiments[lab].background[1].coef, experiments[lab].background[2].coef, experiments[lab].background[3].coef, experiments[lab].background[4].coef, experiments[lab].background[5].coef, experiments[lab].background[6].coef\n  Strongest pair experiments[lab].instrument.calib_twotheta_offset / structure.cell.length_b (0.616280)\n  d1a residual RMS 6.806364  quiet RMS 0.908228\n    peak shift -2.073786  width 1.012832  intensity 1.043240\n  lab residual RMS 6.338495  quiet RMS 3.462014\n    peak shift -5.616157  width 0.961308  intensity 1.198636\n    peak shift 0.002365  width 1.091120  intensity 1.754398\nprofile (d1a) | accepted | 42.333567 \u2192 38.583175 |  chi_square_change\n  Tried experiments[d1a].peak_profile.mixing_eta_0, experiments[d1a].instrument_profile.broad_gauss_u, experiments[d1a].instrument_profile.broad_gauss_v, experiments[d1a].instrument_profile.broad_gauss_w\n  Accepted experiments[d1a].peak_profile.mixing_eta_0, experiments[d1a].instrument_profile.broad_gauss_u, experiments[d1a].instrument_profile.broad_gauss_v, experiments[d1a].instrument_profile.broad_gauss_w\n  Strongest pair experiments[d1a].instrument_profile.broad_gauss_u / experiments[d1a].instrument_profile.broad_gauss_v (-0.964507)\n  d1a residual RMS 6.046738  quiet RMS 0.915701\n    peak shift -1.183862  width 1.009962  intensity 1.031471\n  lab residual RMS 6.279376  quiet RMS 3.451338\n    peak shift -5.604322  width 0.961624  intensity 1.194417\n    peak shift 0.001380  width 1.091367  intensity 1.747685\nprofile (lab) | accepted | 38.583175 \u2192 15.050846 |  chi_square_change\n  Tried experiments[lab].peak_profile.mixing_eta_0, experiments[lab].instrument_profile.broad_gauss_u, experiments[lab].instrument_profile.broad_gauss_v, experiments[lab].instrument_profile.broad_gauss_w\n  Accepted experiments[lab].peak_profile.mixing_eta_0, experiments[lab].instrument_profile.broad_gauss_u, experiments[lab].instrument_profile.broad_gauss_v, experiments[lab].instrument_profile.broad_gauss_w\n  Strongest pair experiments[lab].instrument_profile.broad_gauss_v / experiments[lab].instrument_profile.broad_gauss_w (-0.976379)\n  d1a residual RMS 4.432484  quiet RMS 0.898136\n    peak shift -1.232826  width 1.009195  intensity 1.016741\n    peak shift -0.118034  width 1.099553  intensity 0.998881\n  lab residual RMS 3.559385  quiet RMS 1.470316\n    peak shift -0.732140  width 0.999671  intensity 1.041572\nasymmetry (d1a) | accepted | 15.050846 \u2192 10.785779 |  chi_square_change\n  Tried experiments[d1a].instrument_profile.asym_bb_a0, experiments[d1a].instrument_profile.asym_bb_b0, experiments[d1a].instrument_profile.asym_bb_a1, experiments[d1a].instrument_profile.asym_bb_b1\n  Accepted experiments[d1a].instrument_profile.asym_bb_a0, experiments[d1a].instrument_profile.asym_bb_b0, experiments[d1a].instrument_profile.asym_bb_a1, experiments[d1a].instrument_profile.asym_bb_b1\n  Strongest pair experiments[d1a].instrument_profile.asym_bb_a1 / experiments[d1a].instrument_profile.asym_bb_b1 (0.958413)\n  d1a residual RMS 4.116160  quiet RMS 0.887614\n    peak shift -1.014961  width 1.010337  intensity 1.015962\n    peak shift -0.065499  width 1.280767  intensity 0.915225\n    peak shift -0.525316  width 1.331077  intensity 1.225719\n  lab residual RMS 2.763106  quiet RMS 1.161526\n    peak shift -1.521435  width 0.998633  intensity 1.025328\nasymmetry (lab) | accepted | 10.785779 \u2192 10.372060 |  chi_square_change\n  Tried experiments[lab].instrument_profile.asym_bb_a0, experiments[lab].instrument_profile.asym_bb_b0\n  Accepted experiments[lab].instrument_profile.asym_bb_a0, experiments[lab].instrument_profile.asym_bb_b0\n  Strongest pair experiments[d1a].instrument_profile.asym_bb_a1 / experiments[d1a].instrument_profile.asym_bb_b1 (0.957119)\n  d1a residual RMS 4.146197  quiet RMS 1.286145\n    peak shift -0.999809  width 1.010456  intensity 1.016280\n    peak shift -0.066927  width 1.282184  intensity 0.904892\n    peak shift -0.544169  width 1.358552  intensity 1.208283\n  lab residual RMS 2.624437  quiet RMS 1.168415\n    peak shift -1.463570  width 0.999603  intensity 1.022761\nwavelength_ratio (d1a) | skipped | 10.372060 \u2192 \u2014 | no_eligible_parameter\nwavelength_ratio (lab) | skipped | 10.372060 \u2192 \u2014 | no_eligible_parameter\nabsorption (d1a) | skipped | 10.372060 \u2192 \u2014 | no_eligible_parameter\nabsorption (lab) | skipped | 10.372060 \u2192 \u2014 | no_eligible_parameter\nadp | accepted | 10.372060 \u2192 5.918970 |  chi_square_change\n  Tried structure.atom_sites[Pb].adp_iso, structure.atom_sites[S].adp_iso, structure.atom_sites[O1].adp_iso, structure.atom_sites[O2].adp_iso, structure.atom_sites[O3].adp_iso\n  Accepted structure.atom_sites[Pb].adp_iso, structure.atom_sites[S].adp_iso, structure.atom_sites[O1].adp_iso, structure.atom_sites[O2].adp_iso, structure.atom_sites[O3].adp_iso\n  Strongest pair experiments[d1a].instrument_profile.asym_bb_a1 / experiments[d1a].instrument_profile.asym_bb_b1 (0.947401)\n  d1a residual RMS 3.084596  quiet RMS 1.258334\n    peak shift 0.030326  width 0.996768  intensity 1.005431\n    peak shift -0.054370  width 1.254640  intensity 0.722030\n    peak shift -0.100499  width 1.352787  intensity 1.270256\n  lab residual RMS 2.018353  quiet RMS 1.170291\n    peak shift 0.144580  width 1.003878  intensity 1.015672\ncoordinates | accepted | 5.918970 \u2192 3.915338 |  chi_square_change\n  Tried structure.atom_sites[Pb].fract_x, structure.atom_sites[Pb].fract_z, structure.atom_sites[S].fract_x, structure.atom_sites[S].fract_z, structure.atom_sites[O1].fract_x, structure.atom_sites[O1].fract_z, structure.atom_sites[O2].fract_x, structure.atom_sites[O2].fract_z, structure.atom_sites[O3].fract_x, structure.atom_sites[O3].fract_y, structure.atom_sites[O3].fract_z\n  Accepted structure.atom_sites[Pb].fract_x, structure.atom_sites[Pb].fract_z, structure.atom_sites[S].fract_x, structure.atom_sites[S].fract_z, structure.atom_sites[O1].fract_x, structure.atom_sites[O1].fract_z, structure.atom_sites[O2].fract_x, structure.atom_sites[O2].fract_z, structure.atom_sites[O3].fract_x, structure.atom_sites[O3].fract_y, structure.atom_sites[O3].fract_z\n  Strongest pair experiments[d1a].instrument_profile.broad_gauss_v / experiments[d1a].instrument_profile.broad_gauss_w (-0.945890)\n  d1a residual RMS 2.304655  quiet RMS 1.164469\n    peak shift -0.014163  width 0.996279  intensity 1.001586\n    peak shift -0.107884  width 0.998697  intensity 0.976801\n    peak shift -0.129165  width 1.049024  intensity 0.942950\n  lab residual RMS 1.783347  quiet RMS 1.286047\n    peak shift 0.078880  width 1.003644  intensity 1.012069\nplateau | accepted | 3.915338 \u2192 3.915338 |  chi_square_change\n  Strongest pair experiments[d1a].instrument_profile.broad_gauss_v / experiments[d1a].instrument_profile.broad_gauss_w (-0.945888)\n  d1a residual RMS 2.304628  quiet RMS 1.164446\n    peak shift -0.014108  width 0.996279  intensity 1.001586\n    peak shift -0.107923  width 0.998690  intensity 0.976804\n    peak shift -0.129191  width 1.049022  intensity 0.942894\n  lab residual RMS 1.783365  quiet RMS 1.286068\n    peak shift 0.078839  width 1.003644  intensity 1.012069\n",
+    "report_table": "Fit: completed (plateau)\nDatasets d1a, lab\nReduced chi-square: 3.915  N 8709  P 51  N \u2212 P 8658\nWeighted sum of squares 33898.993271\nRp 5.78 %  Rwp 5.80 %  Rexp 2.93 %\n  d1a  Rp 3.83 %  Rwp 4.50 %  Rexp 1.93 %  WSS 15455.915716  N 2910\n  lab  Rp 6.65 %  Rwp 8.71 %  Rexp 4.86 %  WSS 18443.077555  N 5799\n\nParameter | Start | Value | Unit | Stage\npbso4.cell.length_a | 8.47 | 8.47996(9) | angstroms | scale\npbso4.cell.length_b | 5.39 | 5.39812(6) | angstroms | scale\npbso4.cell.length_c | 6.95 | 6.95959(8) | angstroms | scale\npbso4.atom_site.Pb.fract_x | 0.19 | 0.18769(7) |  | coordinates\npbso4.atom_site.Pb.fract_z | 0.17 | 0.16739(9) |  | coordinates\npbso4.atom_site.Pb.adp_iso | 0.5 | 1.570(15) | angstrom_squared | adp\npbso4.atom_site.S.fract_x | 0.07 | 0.0649(3) |  | coordinates\npbso4.atom_site.S.fract_z | 0.68 | 0.6827(4) |  | coordinates\npbso4.atom_site.S.adp_iso | 0.5 | 0.71(4) | angstrom_squared | adp\npbso4.atom_site.O1.fract_x | 0.91 | 0.90789(19) |  | coordinates\npbso4.atom_site.O1.fract_z | 0.6 | 0.5953(2) |  | coordinates\npbso4.atom_site.O1.adp_iso | 0.5 | 2.16(4) | angstrom_squared | adp\npbso4.atom_site.O2.fract_x | 0.19 | 0.19423(19) |  | coordinates\npbso4.atom_site.O2.fract_z | 0.54 | 0.5437(3) |  | coordinates\npbso4.atom_site.O2.adp_iso | 0.5 | 1.72(4) | angstrom_squared | adp\npbso4.atom_site.O3.fract_x | 0.08 | 0.08089(12) |  | coordinates\npbso4.atom_site.O3.fract_y | 0.03 | 0.02730(16) |  | coordinates\npbso4.atom_site.O3.fract_z | 0.81 | 0.80928(15) |  | coordinates\npbso4.atom_site.O3.adp_iso | 0.5 | 1.52(3) | angstrom_squared | adp\nd1a.instrument.calib_twotheta_offset | 0 | -0.0032(18) | degrees | scale\nd1a.peak_profile.mixing_eta_0 | 0.5 | 0.319(8) | none | profile\nd1a.instrument_profile.broad_gauss_u | 0.2 | 0.269(5) | degrees_squared | profile\nd1a.instrument_profile.broad_gauss_v | -0.5 | -0.639(10) | degrees_squared | profile\nd1a.instrument_profile.broad_gauss_w | 0.4 | 0.541(6) | degrees_squared | profile\nd1a.instrument_profile.asym_bb_a0 | 0 | 0.11(3) | none | asymmetry\nd1a.instrument_profile.asym_bb_b0 | 0 | -0.016(4) | none | asymmetry\nd1a.instrument_profile.asym_bb_a1 | 0 | -1.28(6) | none | asymmetry\nd1a.instrument_profile.asym_bb_b1 | 0 | -0.049(11) | none | asymmetry\nd1a.background.1.intensity | 200 | 210(4) | arbitrary | background\nd1a.background.2.intensity | 200 | 197(3) | arbitrary | background\nd1a.background.3.intensity | 200 | 195.4(18) | arbitrary | background\nd1a.background.4.intensity | 200 | 191.0(12) | arbitrary | background\nd1a.background.5.intensity | 200 | 197.9(13) | arbitrary | background\nd1a.background.6.intensity | 200 | 202.1(7) | arbitrary | background\nd1a.background.7.intensity | 200 | 251.9(10) | arbitrary | background\nd1a.background.8.intensity | 200 | 239.7(17) | arbitrary | background\nd1a.linked_structure.pbso4.scale | 1.5 | 1.524(6) |  | scale\nlab.instrument.calib_twotheta_offset | 0 | -0.0417(9) | degrees | scale\nlab.peak_profile.mixing_eta_0 | 0.5 | 0.706(8) | none | profile\nlab.instrument_profile.broad_gauss_u | 0.02 | 0.0192(10) | degrees_squared | profile\nlab.instrument_profile.broad_gauss_v | -0.02 | -0.0069(12) | degrees_squared | profile\nlab.instrument_profile.broad_gauss_w | 0.008 | 0.0112(4) | degrees_squared | profile\nlab.instrument_profile.asym_bb_a0 | 0 | -0.164(7) | none | asymmetry\nlab.instrument_profile.asym_bb_b0 | 0 | -0.0314(10) | none | asymmetry\nlab.background.1.coef | 140 | 148.2(7) | arbitrary | background\nlab.background.2.coef | 0 | 77.6(10) | arbitrary | background\nlab.background.3.coef | 0 | 13.0(8) | arbitrary | background\nlab.background.4.coef | 0 | 5.3(8) | arbitrary | background\nlab.background.5.coef | 0 | -5.9(7) | arbitrary | background\nlab.background.6.coef | 0 | -11.5(7) | arbitrary | background\nlab.linked_structure.pbso4.scale | 0.001 | 0.000976(3) |  | scale\n\nStage | Status | Chi-square before \u2192 after | Note\nscale | accepted | 482.995954 \u2192 46.430230 |  chi_square_change\n  Tried experiments[d1a].instrument.calib_twotheta_offset, experiments[d1a].linked_structures[pbso4].scale, experiments[lab].instrument.calib_twotheta_offset, experiments[lab].linked_structures[pbso4].scale, structure.cell.length_a, structure.cell.length_b, structure.cell.length_c\n  Cell seeded on d1a for structure.cell.length_a, structure.cell.length_b, structure.cell.length_c\n  Accepted experiments[d1a].instrument.calib_twotheta_offset, experiments[d1a].linked_structures[pbso4].scale, experiments[lab].instrument.calib_twotheta_offset, experiments[lab].linked_structures[pbso4].scale, structure.cell.length_a, structure.cell.length_b, structure.cell.length_c\n  Strongest pair experiments[d1a].instrument.calib_twotheta_offset / experiments[lab].instrument.calib_twotheta_offset (0.620041)\n  d1a residual RMS 7.210596  quiet RMS 1.036977\n    peak shift -1.340694  width 0.995255  intensity 1.072130\n  lab residual RMS 6.601733  quiet RMS 3.395377\n    peak shift -2.365528  width 1.023505  intensity 1.233080\n    peak shift 0.002414  width 1.032008  intensity 1.409797\nbackground (d1a) | accepted | 46.430230 \u2192 44.356544 |  chi_square_change\n  Tried experiments[d1a].background[1].intensity, experiments[d1a].background[2].intensity, experiments[d1a].background[3].intensity, experiments[d1a].background[4].intensity, experiments[d1a].background[5].intensity, experiments[d1a].background[6].intensity, experiments[d1a].background[7].intensity, experiments[d1a].background[8].intensity\n  Accepted experiments[d1a].background[1].intensity, experiments[d1a].background[2].intensity, experiments[d1a].background[3].intensity, experiments[d1a].background[4].intensity, experiments[d1a].background[5].intensity, experiments[d1a].background[6].intensity, experiments[d1a].background[7].intensity, experiments[d1a].background[8].intensity\n  Strongest pair experiments[lab].instrument.calib_twotheta_offset / structure.cell.length_b (0.616641)\n  d1a residual RMS 6.837468  quiet RMS 0.928755\n    peak shift -2.076964  width 1.012829  intensity 1.043642\n  lab residual RMS 6.560508  quiet RMS 3.393546\n    peak shift -2.367681  width 1.023464  intensity 1.229999\n    peak shift 0.001948  width 1.032091  intensity 1.406264\nbackground (lab) | accepted | 44.356544 \u2192 42.333567 |  chi_square_change\n  Tried experiments[lab].background[1].coef, experiments[lab].background[2].coef, experiments[lab].background[3].coef, experiments[lab].background[4].coef, experiments[lab].background[5].coef, experiments[lab].background[6].coef\n  Accepted experiments[lab].background[1].coef, experiments[lab].background[2].coef, experiments[lab].background[3].coef, experiments[lab].background[4].coef, experiments[lab].background[5].coef, experiments[lab].background[6].coef\n  Strongest pair experiments[lab].instrument.calib_twotheta_offset / structure.cell.length_b (0.616280)\n  d1a residual RMS 6.806364  quiet RMS 0.908228\n    peak shift -2.073786  width 1.012832  intensity 1.043240\n  lab residual RMS 6.338495  quiet RMS 3.462014\n    peak shift -5.616157  width 0.961308  intensity 1.198636\n    peak shift 0.002365  width 1.091120  intensity 1.754398\nprofile (d1a) | accepted | 42.333567 \u2192 38.583175 |  chi_square_change\n  Tried experiments[d1a].peak_profile.mixing_eta_0, experiments[d1a].instrument_profile.broad_gauss_u, experiments[d1a].instrument_profile.broad_gauss_v, experiments[d1a].instrument_profile.broad_gauss_w\n  Accepted experiments[d1a].peak_profile.mixing_eta_0, experiments[d1a].instrument_profile.broad_gauss_u, experiments[d1a].instrument_profile.broad_gauss_v, experiments[d1a].instrument_profile.broad_gauss_w\n  Strongest pair experiments[d1a].instrument_profile.broad_gauss_u / experiments[d1a].instrument_profile.broad_gauss_v (-0.964507)\n  d1a residual RMS 6.046738  quiet RMS 0.915701\n    peak shift -1.183862  width 1.009962  intensity 1.031471\n  lab residual RMS 6.279376  quiet RMS 3.451338\n    peak shift -5.604322  width 0.961624  intensity 1.194417\n    peak shift 0.001380  width 1.091367  intensity 1.747685\nprofile (lab) | accepted | 38.583175 \u2192 15.050846 |  chi_square_change\n  Tried experiments[lab].peak_profile.mixing_eta_0, experiments[lab].instrument_profile.broad_gauss_u, experiments[lab].instrument_profile.broad_gauss_v, experiments[lab].instrument_profile.broad_gauss_w\n  Accepted experiments[lab].peak_profile.mixing_eta_0, experiments[lab].instrument_profile.broad_gauss_u, experiments[lab].instrument_profile.broad_gauss_v, experiments[lab].instrument_profile.broad_gauss_w\n  Strongest pair experiments[lab].instrument_profile.broad_gauss_v / experiments[lab].instrument_profile.broad_gauss_w (-0.976379)\n  d1a residual RMS 4.432484  quiet RMS 0.898136\n    peak shift -1.232826  width 1.009195  intensity 1.016741\n    peak shift -0.118034  width 1.099553  intensity 0.998881\n  lab residual RMS 3.559385  quiet RMS 1.470316\n    peak shift -0.732140  width 0.999671  intensity 1.041572\nasymmetry (d1a) | accepted | 15.050846 \u2192 10.785779 |  chi_square_change\n  Tried experiments[d1a].instrument_profile.asym_bb_a0, experiments[d1a].instrument_profile.asym_bb_b0, experiments[d1a].instrument_profile.asym_bb_a1, experiments[d1a].instrument_profile.asym_bb_b1\n  Accepted experiments[d1a].instrument_profile.asym_bb_a0, experiments[d1a].instrument_profile.asym_bb_b0, experiments[d1a].instrument_profile.asym_bb_a1, experiments[d1a].instrument_profile.asym_bb_b1\n  Strongest pair experiments[d1a].instrument_profile.asym_bb_a1 / experiments[d1a].instrument_profile.asym_bb_b1 (0.958413)\n  d1a residual RMS 4.116160  quiet RMS 0.887614\n    peak shift -1.014961  width 1.010337  intensity 1.015962\n    peak shift -0.065499  width 1.280767  intensity 0.915225\n    peak shift -0.525316  width 1.331077  intensity 1.225719\n  lab residual RMS 2.763106  quiet RMS 1.161526\n    peak shift -1.521435  width 0.998633  intensity 1.025328\nasymmetry (lab) | accepted | 10.785779 \u2192 10.372060 |  chi_square_change\n  Tried experiments[lab].instrument_profile.asym_bb_a0, experiments[lab].instrument_profile.asym_bb_b0\n  Accepted experiments[lab].instrument_profile.asym_bb_a0, experiments[lab].instrument_profile.asym_bb_b0\n  Strongest pair experiments[d1a].instrument_profile.asym_bb_a1 / experiments[d1a].instrument_profile.asym_bb_b1 (0.957119)\n  d1a residual RMS 4.146197  quiet RMS 1.286145\n    peak shift -0.999809  width 1.010456  intensity 1.016280\n    peak shift -0.066927  width 1.282184  intensity 0.904892\n    peak shift -0.544169  width 1.358552  intensity 1.208283\n  lab residual RMS 2.624437  quiet RMS 1.168415\n    peak shift -1.463570  width 0.999603  intensity 1.022761\nwavelength_ratio (d1a) | skipped | 10.372060 \u2192 \u2014 | no_eligible_parameter\nwavelength_ratio (lab) | skipped | 10.372060 \u2192 \u2014 | no_eligible_parameter\nabsorption (d1a) | skipped | 10.372060 \u2192 \u2014 | no_eligible_parameter\nabsorption (lab) | skipped | 10.372060 \u2192 \u2014 | no_eligible_parameter\nadp | accepted | 10.372060 \u2192 5.918970 |  chi_square_change\n  Tried structure.atom_sites[Pb].adp_iso, structure.atom_sites[S].adp_iso, structure.atom_sites[O1].adp_iso, structure.atom_sites[O2].adp_iso, structure.atom_sites[O3].adp_iso\n  Accepted structure.atom_sites[Pb].adp_iso, structure.atom_sites[S].adp_iso, structure.atom_sites[O1].adp_iso, structure.atom_sites[O2].adp_iso, structure.atom_sites[O3].adp_iso\n  Strongest pair experiments[d1a].instrument_profile.asym_bb_a1 / experiments[d1a].instrument_profile.asym_bb_b1 (0.947401)\n  d1a residual RMS 3.084596  quiet RMS 1.258334\n    peak shift 0.030326  width 0.996768  intensity 1.005431\n    peak shift -0.054370  width 1.254640  intensity 0.722030\n    peak shift -0.100499  width 1.352787  intensity 1.270256\n  lab residual RMS 2.018353  quiet RMS 1.170291\n    peak shift 0.144580  width 1.003878  intensity 1.015672\ncoordinates | accepted | 5.918970 \u2192 3.915338 |  chi_square_change\n  Tried structure.atom_sites[Pb].fract_x, structure.atom_sites[Pb].fract_z, structure.atom_sites[S].fract_x, structure.atom_sites[S].fract_z, structure.atom_sites[O1].fract_x, structure.atom_sites[O1].fract_z, structure.atom_sites[O2].fract_x, structure.atom_sites[O2].fract_z, structure.atom_sites[O3].fract_x, structure.atom_sites[O3].fract_y, structure.atom_sites[O3].fract_z\n  Accepted structure.atom_sites[Pb].fract_x, structure.atom_sites[Pb].fract_z, structure.atom_sites[S].fract_x, structure.atom_sites[S].fract_z, structure.atom_sites[O1].fract_x, structure.atom_sites[O1].fract_z, structure.atom_sites[O2].fract_x, structure.atom_sites[O2].fract_z, structure.atom_sites[O3].fract_x, structure.atom_sites[O3].fract_y, structure.atom_sites[O3].fract_z\n  Strongest pair experiments[d1a].instrument_profile.broad_gauss_v / experiments[d1a].instrument_profile.broad_gauss_w (-0.945890)\n  d1a residual RMS 2.304655  quiet RMS 1.164469\n    peak shift -0.014163  width 0.996279  intensity 1.001586\n    peak shift -0.107884  width 0.998697  intensity 0.976801\n    peak shift -0.129165  width 1.049024  intensity 0.942950\n  lab residual RMS 1.783347  quiet RMS 1.286047\n    peak shift 0.078880  width 1.003644  intensity 1.012069\nplateau | accepted | 3.915338 \u2192 3.915338 |  chi_square_change\n  Strongest pair experiments[d1a].instrument_profile.broad_gauss_v / experiments[d1a].instrument_profile.broad_gauss_w (-0.945888)\n  d1a residual RMS 2.304628  quiet RMS 1.164446\n    peak shift -0.014108  width 0.996279  intensity 1.001586\n    peak shift -0.107923  width 0.998690  intensity 0.976804\n    peak shift -0.129191  width 1.049022  intensity 0.942894\n  lab residual RMS 1.783365  quiet RMS 1.286068\n    peak shift 0.078839  width 1.003644  intensity 1.012069\none_fit | rejected | 3.915338 \u2192 3.915338 | not_lower chi_square_change\n  Tried experiments[d1a].background[1].intensity, experiments[d1a].background[2].intensity, experiments[d1a].background[3].intensity, experiments[d1a].background[4].intensity, experiments[d1a].background[5].intensity, experiments[d1a].background[6].intensity, experiments[d1a].background[7].intensity, experiments[d1a].background[8].intensity, experiments[d1a].instrument.calib_twotheta_offset, experiments[d1a].instrument_profile.asym_bb_a0, experiments[d1a].instrument_profile.asym_bb_a1, experiments[d1a].instrument_profile.asym_bb_b0, experiments[d1a].instrument_profile.asym_bb_b1, experiments[d1a].instrument_profile.broad_gauss_u, experiments[d1a].instrument_profile.broad_gauss_v, experiments[d1a].instrument_profile.broad_gauss_w, experiments[d1a].linked_structures[pbso4].scale, experiments[d1a].peak_profile.mixing_eta_0, experiments[lab].background[1].coef, experiments[lab].background[2].coef, experiments[lab].background[3].coef, experiments[lab].background[4].coef, experiments[lab].background[5].coef, experiments[lab].background[6].coef, experiments[lab].instrument.calib_twotheta_offset, experiments[lab].instrument_profile.asym_bb_a0, experiments[lab].instrument_profile.asym_bb_b0, experiments[lab].instrument_profile.broad_gauss_u, experiments[lab].instrument_profile.broad_gauss_v, experiments[lab].instrument_profile.broad_gauss_w, experiments[lab].linked_structures[pbso4].scale, experiments[lab].peak_profile.mixing_eta_0, structure.atom_sites[O1].adp_iso, structure.atom_sites[O1].fract_x, structure.atom_sites[O1].fract_z, structure.atom_sites[O2].adp_iso, structure.atom_sites[O2].fract_x, structure.atom_sites[O2].fract_z, structure.atom_sites[O3].adp_iso, structure.atom_sites[O3].fract_x, structure.atom_sites[O3].fract_y, structure.atom_sites[O3].fract_z, structure.atom_sites[Pb].adp_iso, structure.atom_sites[Pb].fract_x, structure.atom_sites[Pb].fract_z, structure.atom_sites[S].adp_iso, structure.atom_sites[S].fract_x, structure.atom_sites[S].fract_z, structure.cell.length_a, structure.cell.length_b, structure.cell.length_c\n  Strongest pair experiments[d1a].instrument_profile.broad_gauss_v / experiments[d1a].instrument_profile.broad_gauss_w (-0.945889)\n",
     "schema": "edi.assistant.outgoing/1",
     "status": "done"
    }
@@ -17780,7 +17786,7 @@
        "stale": false
       }
      ],
-     "creation_timestamp_utc": "20261215-215228",
+     "creation_timestamp_utc": "20261218-201122",
      "fit_result_current": true,
      "fit_undo_available": false,
      "fitting": false,
@@ -17948,7 +17954,7 @@
     "active": true,
     "committed": true,
     "message": "Project saved.",
-    "path": "/tmp/EasyDiffraction-eyByJE/pd-neut-xray-cwl_pbso4-d1a-lab/project",
+    "path": "/tmp/EasyDiffraction-hJSfbQ/pd-neut-xray-cwl_pbso4-d1a-lab/project",
     "presentation_complete": true,
     "reopened": false,
     "saved": true,
@@ -19374,7 +19380,7 @@
        "stale": false
       }
      ],
-     "creation_timestamp_utc": "20261215-215240",
+     "creation_timestamp_utc": "20261218-201134",
      "fit_result_current": true,
      "fit_undo_available": false,
      "fitting": false,
@@ -20680,6 +20686,11 @@
    "accepted": [],
    "chi_square": 3.91533783178002,
    "chi_square_sequence": 3.915337638156102,
+   "pair": {
+    "first": "experiments[d1a].instrument_profile.broad_gauss_v",
+    "r": -0.9458887749774931,
+    "second": "experiments[d1a].instrument_profile.broad_gauss_w"
+   },
    "reason": "not_lower",
    "status": "rejected",
    "stopping_rule": "chi_square_change",
@@ -21048,7 +21059,7 @@
     "value": -0.04936438448405355
    },
    {
-    "label": "d1a.intensity",
+    "label": "d1a.background[0]",
     "name": "d1a.background.1.intensity",
     "path": "experiments[d1a].background[1].intensity",
     "scope": "d1a",
@@ -21059,7 +21070,7 @@
     "value": 209.6644337345956
    },
    {
-    "label": "d1a.intensity",
+    "label": "d1a.background[1]",
     "name": "d1a.background.2.intensity",
     "path": "experiments[d1a].background[2].intensity",
     "scope": "d1a",
@@ -21070,7 +21081,7 @@
     "value": 196.9442725399084
    },
    {
-    "label": "d1a.intensity",
+    "label": "d1a.background[2]",
     "name": "d1a.background.3.intensity",
     "path": "experiments[d1a].background[3].intensity",
     "scope": "d1a",
@@ -21081,7 +21092,7 @@
     "value": 195.3618130934166
    },
    {
-    "label": "d1a.intensity",
+    "label": "d1a.background[3]",
     "name": "d1a.background.4.intensity",
     "path": "experiments[d1a].background[4].intensity",
     "scope": "d1a",
@@ -21092,7 +21103,7 @@
     "value": 191.03591006681614
    },
    {
-    "label": "d1a.intensity",
+    "label": "d1a.background[4]",
     "name": "d1a.background.5.intensity",
     "path": "experiments[d1a].background[5].intensity",
     "scope": "d1a",
@@ -21103,7 +21114,7 @@
     "value": 197.93735657621068
    },
    {
-    "label": "d1a.intensity",
+    "label": "d1a.background[5]",
     "name": "d1a.background.6.intensity",
     "path": "experiments[d1a].background[6].intensity",
     "scope": "d1a",
@@ -21114,7 +21125,7 @@
     "value": 202.1132191898117
    },
    {
-    "label": "d1a.intensity",
+    "label": "d1a.background[6]",
     "name": "d1a.background.7.intensity",
     "path": "experiments[d1a].background[7].intensity",
     "scope": "d1a",
@@ -21125,7 +21136,7 @@
     "value": 251.87470592677604
    },
    {
-    "label": "d1a.intensity",
+    "label": "d1a.background[7]",
     "name": "d1a.background.8.intensity",
     "path": "experiments[d1a].background[8].intensity",
     "scope": "d1a",
@@ -21224,7 +21235,7 @@
     "value": -0.03142838260514048
    },
    {
-    "label": "lab.coef",
+    "label": "lab.background[0]",
     "name": "lab.background.1.coef",
     "path": "experiments[lab].background[1].coef",
     "scope": "lab",
@@ -21235,7 +21246,7 @@
     "value": 148.19400869167453
    },
    {
-    "label": "lab.coef",
+    "label": "lab.background[1]",
     "name": "lab.background.2.coef",
     "path": "experiments[lab].background[2].coef",
     "scope": "lab",
@@ -21246,7 +21257,7 @@
     "value": 77.55889693780676
    },
    {
-    "label": "lab.coef",
+    "label": "lab.background[2]",
     "name": "lab.background.3.coef",
     "path": "experiments[lab].background[3].coef",
     "scope": "lab",
@@ -21257,7 +21268,7 @@
     "value": 13.02677903850622
    },
    {
-    "label": "lab.coef",
+    "label": "lab.background[3]",
     "name": "lab.background.4.coef",
     "path": "experiments[lab].background[4].coef",
     "scope": "lab",
@@ -21268,7 +21279,7 @@
     "value": 5.29384641036484
    },
    {
-    "label": "lab.coef",
+    "label": "lab.background[4]",
     "name": "lab.background.5.coef",
     "path": "experiments[lab].background[5].coef",
     "scope": "lab",
@@ -21279,7 +21290,7 @@
     "value": -5.872371665341887
    },
    {
-    "label": "lab.coef",
+    "label": "lab.background[5]",
     "name": "lab.background.6.coef",
     "path": "experiments[lab].background[6].coef",
     "scope": "lab",
@@ -21332,7 +21343,8 @@
        "structure.cell.length_a",
        "structure.cell.length_b",
        "structure.cell.length_c"
-      ]
+      ],
+      "skipped": ""
      }
     ],
     "chi_square_after": 46.430229860514984,

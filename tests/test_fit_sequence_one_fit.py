@@ -72,3 +72,14 @@ def test_the_final_fit_keeps_one_displacement_for_a_shared_site(tmp_path):
     values = {site.id: site.adp_iso.value for site in project.structures['lbco'].atom_sites}
     assert values['La'] != 0.5
     assert values['Ba'] == values['La']
+    # The following peer is not a direction of its own: no Tried list names it, while every
+    # Accepted and every retry's removed direction is one the stage tried (ADR-0124).
+    rows = [stage for stage in report['stages'] if stage['status'] != 'skipped']
+    rows.append(report['one_fit'])
+    for row in rows:
+        assert 'structure.atom_sites[Ba].adp_iso' not in row['tried'], row['name']
+        assert set(row['accepted']) <= set(row['tried']), row['name']
+        assert set(row.get('retry_removed') or []) <= set(row['tried']), row['name']
+    adp = next(stage for stage in report['stages'] if stage['name'] == 'adp')
+    assert 'structure.atom_sites[La].adp_iso' in adp['tried']
+    assert 'structure.atom_sites[La].adp_iso' in report['one_fit']['tried']
