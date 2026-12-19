@@ -30,6 +30,7 @@ from statistics import mean
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / 'tools/ci'))
 
+import ci_shard  # noqa: E402 - beside this script; it imports this module too
 import outcomes  # noqa: E402 - beside this script
 
 CASES = ROOT / 'tests/unit/app'
@@ -119,10 +120,12 @@ def pieces(found: list[Path], seconds: dict[str, float]) -> list[tuple[Unit, flo
     return units
 
 
-def split(found: list[Path], seconds: dict[str, float], count: int) -> list[list[Unit]]:
-    """Longest piece first, each to the part with the least."""
+def split(
+    found: list[Path], seconds: dict[str, float], count: int, start: list[float] | None = None
+) -> list[list[Unit]]:
+    """Longest piece first, each to the part with the least, which starts at its `start`."""
     parts: list[list[Unit]] = [[] for _ in range(count)]
-    sums = [0.0] * count
+    sums = list(start or [0.0] * count)
     for unit, took in sorted(pieces(found, seconds), key=lambda u: (-u[1], u[0][0].name, u[0][1])):
         least = sums.index(min(sums))
         sums[least] += took
@@ -137,11 +140,17 @@ def measured(platform: str) -> dict[str, float]:
     return tier.get(platform, tier.get('Linux', {}))
 
 
-def loads(platform: str, count: int) -> list[float]:
+def loads(platform: str, count: int, start: list[float] | None = None) -> list[float]:
     """The seconds of Qt Quick files in each part."""
     seconds = measured(platform)
     took = dict(pieces(cases(), seconds))
-    return [sum(took[unit] for unit in part) for part in split(cases(), seconds, count)]
+    return [sum(took[unit] for unit in part) for part in split(cases(), seconds, count, start)]
+
+
+def before(platform: str, count: int) -> list[float] | None:
+    """What each part runs before its Qt Quick files, as the shard plan placed them."""
+    cadence = os.environ.get('CI_CADENCE', '')
+    return ci_shard.unit_loads(platform, cadence, count)
 
 
 def name(case: Path, function: str) -> str:
@@ -226,7 +235,7 @@ def main() -> int:
     target = outcomes.writer(f'qt {args.part}')
     ran, failed = 0, []
     platform = outcomes.platform()
-    for unit in split(files, measured(platform), n)[k - 1]:
+    for unit in split(files, measured(platform), n, before(platform, n))[k - 1]:
         left = outcomes.seconds_left()
         if left is not None and left <= 0:
             print(f'qt-tier: stopped before {shown(unit)} at the job time limit', flush=True)
