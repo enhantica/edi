@@ -10,8 +10,9 @@
 #
 # measurement_platform = linux
 # measurement_source = local
-# measured_utc = 2026-12-19T13:45:49Z
+# measured_utc = 2026-12-19T14:07:00Z
 #
+# Recorded from: scoped serial pytest measurement of the project export adaptation gates.
 # Recorded from: focused serial pytest --durations=0 of the decimal comma export case (1 new node).
 # Recorded from: scoped TOPAS, GSAS-II, Jana2020 and MAUD gate measurement (12 new nodes and 1 previously unmeasured node).
 # Recorded from: scoped MAUD import and Jana2020 gate verification
@@ -204728,7 +204729,7 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_legacy_powder_projects.p
 0.680	tests/integration/py/test_load_menu_ownership.py::test_shipped_qml_passes_the_shared_menu_lint
 0.000	tests/integration/py/test_load_project_controls.py::test_get_started_declares_exactly_the_three_project_actions
 0.000	tests/integration/py/test_load_project_controls.py::test_load_popup_declares_the_native_and_program_choices_in_order
-0.010	tests/integration/py/test_load_project_controls.py::test_save_as_popup_declares_the_five_destination_choices_in_order
+0.000	tests/integration/py/test_load_project_controls.py::test_save_as_popup_keeps_native_choices_and_orders_registered_exporters
 0.010	tests/integration/py/test_loaded_correlation_cache.py::test_loaded_numeric_cache_tracks_current_rows_and_recorded_coefficient_writes[alias-reorder-record]
 0.010	tests/integration/py/test_loaded_correlation_cache.py::test_loaded_numeric_cache_tracks_current_rows_and_recorded_coefficient_writes[alias-reorder-rows]
 0.010	tests/integration/py/test_loaded_correlation_cache.py::test_loaded_numeric_cache_tracks_current_rows_and_recorded_coefficient_writes[alias-replace-record]
@@ -315854,7 +315855,7 @@ UNMEASURED:not-completed-in-this-run	tests/unit/py/test_e05_t1_input_declaration
 0.030	tests/unit/py/test_e09_t58_project_only_inputs.py::test_declared_grid_is_the_grid_that_is_calculated
 0.030	tests/unit/py/test_e09_t58_project_only_inputs.py::test_declared_scattering_map_and_default_lookup_both_reach_calculation
 0.010	tests/unit/py/test_e09_t58_project_only_inputs.py::test_project_calculation_accepts_no_second_source_of_truth
-0.010	tests/unit/py/test_e09_t58_project_only_inputs.py::test_survey_is_complete_and_model_state_cannot_reenter_signatures
+0.000	tests/unit/py/test_e09_t58_project_only_inputs.py::test_survey_is_complete_and_model_state_cannot_reenter_signatures
 0.020	tests/unit/py/test_e09_t58_start_state_roundtrip.py::test_start_value_and_uncertainty_round_trip_through_the_single_loader
 0.010	tests/unit/py/test_e09_t58_writer_delegation.py::test_e09_t58_edi_project_save_has_one_delegating_writer_and_no_local_serializer
 0.030	tests/unit/py/test_e09_t74_ci_source_wiring.py::test_crysta_app_tokens_request_only_contents_read

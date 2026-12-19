@@ -129,15 +129,45 @@ def test_load_popup_declares_the_native_and_program_choices_in_order():
     check_load_popup(SOURCE.read_text(encoding='utf-8'))
 
 
-def test_save_as_popup_declares_the_five_destination_choices_in_order():
-    expected = ['As project folder', 'As project zip', 'As cryspy', 'As FullProf', 'As GSAS-II']
-    candidates = [
-        [label for label in labels(body) if label in expected]
-        for path in [SOURCE, ROOT / 'app/qml/Main.qml']
-        for kind, body in objects(path.read_text(encoding='utf-8'))
-        if kind in {'Menu', 'Popup', 'AppDialog', 'EaElements.Menu', 'EaElements.Popup'}
+def test_save_as_popup_keeps_native_choices_and_orders_registered_exporters():
+    (menu,) = [
+        body
+        for kind, body in objects(SOURCE.read_text(encoding='utf-8'))
+        if kind.endswith('Menu') and contains(body, 'id: saveMenu')
     ]
-    assert expected in candidates, (
-        'One Save project as popup offers As project folder, As project zip, '
-        'As cryspy, As FullProf and As GSAS-II in that order'
+    entries = [body for kind, body in objects(menu) if kind == 'LoadMenuItem']
+    assert [label for entry in entries for label in labels(entry)][:3] == [
+        'As project folder',
+        'As project zip',
+        'As NeXus file',
+    ], 'The Save menu preserves the folder, zip and NeXus project choices in order'
+    assert len(entries) == 4 and contains(entries[3], '"project.export." + exporter.key'), (
+        'The Save menu has one shared template for all external export actions'
     )
+    assert [
+        label for kind, body in objects(menu) if kind == 'LoadMenuHeader' for label in labels(body)
+    ] == ['EasyDiffraction project', 'Export to another program (always a copy)'], (
+        'The native project choices and external copies have separate menu headings'
+    )
+    (builder,) = [body for kind, body in objects(menu) if kind == 'Component.onCompleted']
+    assert all(
+        contains(builder, statement)
+        for statement in (
+            'const exporters = Session.projectExporters();',
+            'const at = group.menuIndexAfter(saveMenu, exportHeader);',
+            'for (let i = 0; i < exporters.length; ++i) {',
+            'const exporter = exporters[i];',
+            'item.triggered.connect(() => group.exportCopy(exporter.program));',
+            'saveMenu.insertItem(at + i, item);',
+        )
+    ), 'The popup inserts and routes every registered program in the common registry order'
+    registry = (ROOT / 'core/src/project_import.cpp').read_text(encoding='utf-8')
+    exporters = registry.split('project_exporters() {', 1)[1].split('\n}', 1)[0]
+    assert re.findall(r'\{"([^"]+)",\s*"\.[^"]+",', exporters) == [
+        'cryspy',
+        'FullProf',
+        'GSAS-II',
+        'MAUD',
+        'Jana2020',
+        'TOPAS',
+    ], 'The registry supplies the two existing exporters and the four new program destinations'
