@@ -24,6 +24,7 @@
 #include <QTcpServer>
 #include <QTcpSocket>
 #include <QTemporaryDir>
+#include <QTimer>
 #include <QUuid>
 #include <QtTest/QtTest>
 #include <cmath>
@@ -33,6 +34,7 @@
 #include <set>
 
 #include "edi/assistant.hpp"
+#include "edi/background_estimate.hpp"
 #include "edi/display.hpp"
 #include "edi/fit_sequence.hpp"
 #include "edi/gsas_data.hpp"
@@ -55,6 +57,7 @@
 #include "example_list_model.hpp"
 #include "experiment_view_model.hpp"
 #include "fit_view_model.hpp"
+#include "online_fetch.hpp"
 #include "online_search.hpp"
 #include "online_sources.hpp"
 #include "file_places.hpp"
@@ -153,8 +156,10 @@ class FolderServer : public QObject {
                             body += "<a href=\"" + it.key().mid(path.size()).toLatin1() + "\">x</a>\n";
                     const bool found = !unreadable.contains(path) && (files.contains(path) || !body.isEmpty());
                     if (!found) body.clear();
-                    socket->write((found ? "HTTP/1.1 200 OK" : "HTTP/1.1 404 Not Found") + QByteArray("\r\nContent-Length: ") +
-                                  QByteArray::number(body.size()) + "\r\nConnection: close\r\n\r\n" + body);
+                    const QByteArray header = (found ? "HTTP/1.1 200 OK" : "HTTP/1.1 404 Not Found") + QByteArray("\r\nContent-Length: ") +
+                                              QByteArray::number(body.size()) + "\r\nConnection: close\r\n\r\n";
+                    if (hold && hold(path, socket, header, body)) return;
+                    socket->write(header + body);
                     socket->disconnectFromHost();
                     if (const auto told = served) told(path);
                 });
@@ -168,6 +173,8 @@ class FolderServer : public QObject {
     QStringList unreadable;  // listed, but not found when asked for
     QStringList requests;
     std::function<void(const QString&)> served;  // called once a file was sent
+    // Let a test release a listing or its payload after changing the request's owner.
+    std::function<bool(const QString&, QTcpSocket*, const QByteArray&, const QByteArray&)> hold;
 
    private:
     QTcpServer server_;
@@ -799,6 +806,62 @@ private slots:
         }, 0);
         QTRY_COMPARE_WITH_TIMEOUT(completions, 1, 180000);
         QVERIFY(!model.fit()->running());
+    }
+
+    void stagedSinglePublishesOnlyItsOwnAutomaticBackground() {
+        QTemporaryDir directory;
+        QVERIFY2(directory.isValid(), "The staged fit publishes only to a private fixture directory");
+        auto project = edi::load_project(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_lbco-hrpt/project");
+        project.path = directory.path().toStdString();
+        project.metadata.path = project.path;
+        project.fitting_mode = "single";
+        auto other = project.experiment();
+        other.name = "excluded";
+        project.experiments.push_back(other);
+        project.adopt_experiments();
+        for (auto& slot : edi::named_slots(project)) slot.parameter->free = false;
+        auto& scale = project.experiment().linked_structure().scale;
+        scale.value = 0.8 * scale.value.get();
+        scale.free = true;
+        const double starting_scale = scale.value.get();
+        ProjectViewModel model(std::move(project), nullptr);
+        QTRY_VERIFY2_WITH_TIMEOUT(!model.calculating(), "Initial calculation finishes before both new estimates become due", 15000);
+        auto& selected = *model.project().experiments[0];
+        auto& excluded = *model.project().experiments[1];
+        QCOMPARE(model.project().structures.size(), std::size_t{1});
+        QCOMPARE(selected.linked_structure().structure_id.value(), excluded.linked_structure().structure_id.value());
+        edi::set_background_estimate_mode(selected, "auto");
+        edi::set_background_estimate_mode(excluded, "auto");
+        edi::set_background_estimate_n_points(selected, 7);
+        edi::set_background_estimate_n_points(excluded, 11);
+        edi::set_background_estimate_use_model(selected, "ignore");
+        edi::set_background_estimate_use_model(excluded, "ignore");
+        QVERIFY2(edi::background_estimate_due(selected) && edi::background_estimate_due(excluded),
+                 "Both automatic estimates are due before the staged Fit worker takes its snapshot");
+        QVERIFY2(selected.background.size() != 7 && excluded.background.size() != 11,
+                 "Both requested row counts differ from the held rows");
+        const auto snapshot = [](const edi::ExperimentBase& experiment) {
+            std::vector<std::tuple<std::string, double, double, bool>> rows;
+            for (const auto& point : experiment.background)
+                rows.emplace_back(point->id, point->position, point->intensity.value.get(), point->intensity.free.get());
+            return std::tuple{rows, experiment.background_estimate_inputs, experiment.background_estimate_points};
+        };
+        const auto held = snapshot(excluded);
+        QVERIFY2(model.fit()->stagedReady(), "The active selected measured experiment admits the staged fit");
+        int completions = 0;
+        model.fit()->startNativeSequence({}, [&](const edi::FitReport& report, bool presented) {
+            ++completions;
+            QVERIFY2(report.adopted() && report.result && report.result->n_points_fitted > 0, report.refusal.c_str());
+            QVERIFY2(presented, "The staged fit is adopted and presented by the application worker");
+        });
+        QTRY_COMPARE_WITH_TIMEOUT(completions, 1, 20000);
+        const auto& fitted = *model.project().experiments[0];
+        const auto& retained = *model.project().experiments[1];
+        QCOMPARE(fitted.background.size(), std::size_t{7});
+        QVERIFY2(fitted.linked_structure().scale.value.get() != starting_scale,
+                 "The selected experiment publishes a changed fitted scale");
+        QVERIFY2(snapshot(retained) == held && edi::background_estimate_due(retained),
+                 "Publishing the staged fit preserves every saved background row and the pending estimate of the excluded experiment");
     }
 
     // Fit with nothing free frees nothing (the owner, 2026-12-14): it offers the fit in auto mode, and until that is asked
@@ -4745,6 +4808,140 @@ private slots:
                 project->cancelDataLoad();
             }
         }
+    }
+
+    void addressResolutionPreservesItsOwner_data() {
+        QTest::addColumn<QString>("answer");
+        QTest::addColumn<QString>("owner");
+        for (const QString& answer : {QStringLiteral("single"), QStringLiteral("folder"), QStringLiteral("unreadable")}) {
+            for (const QString& owner : {QStringLiteral("removed"), QStringLiteral("closed"), QStringLiteral("new")}) {
+                if (answer == "unreadable" && owner == "new") continue;
+                QTest::newRow(qPrintable(answer + u'-' + owner)) << answer << owner;
+            }
+        }
+    }
+
+    void addressResolutionPreservesItsOwner() {
+        QFETCH(QString, answer);
+        QFETCH(QString, owner);
+        const QString root = QStringLiteral("/held/");
+        const QString index = root + QStringLiteral("index.json");
+        QMap<QString, QByteArray> patterns{{QStringLiteral("first.xye"), "19 7 1\n20 10 1\n21 7 1\n"}};
+        if (answer == "folder") patterns.insert(QStringLiteral("second.xye"), "19 9 2\n20 12 2\n21 9 2\n");
+        FolderServer server;
+        if (answer != "unreadable") {
+            server.files.insert(index, folderIndex(patterns));
+            for (auto it = patterns.cbegin(); it != patterns.cend(); ++it) server.files.insert(root + it.key(), it.value());
+        }
+        QPointer<QTcpSocket> held;
+        QByteArray response;
+        server.hold = [&](const QString& path, QTcpSocket* socket, const QByteArray& header, const QByteArray& body) {
+            if (path != index) return false;
+            held = socket;
+            response = header + body;
+            return true;
+        };
+        Session session(nullptr);
+        QPointer<ProjectViewModel> project = freshProject(session);
+        QVERIFY2(project, "Address resolution starts from an open project");
+        QVERIFY2(project->createExperiment(), "The address starts with a real experiment available for replacement");
+        QPointer<ExperimentViewModel> target = owner == "new" ? nullptr : project->currentExperiment();
+        QVERIFY2(owner == "new" || target, "A replacement has a concrete experiment when the address is submitted");
+        OnlineSearch* search = session.onlineSearch();
+        search->setKind(QStringLiteral("data"));
+        QSignalSpy single(search, &OnlineSearch::fileReady), many(search, &OnlineSearch::filesReady);
+        QSignalSpy messages(search, &OnlineSearch::messageChanged), details(search, &OnlineSearch::detailChanged);
+        search->loadAddress(server.url(root), project, target);
+        QTRY_VERIFY2_WITH_TIMEOUT(held, "A real address resolution reaches the held index before any file", 5000);
+        if (owner == "removed") {
+            project->removeExperiment(project->currentExperimentIndex());
+            QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+            QTRY_VERIFY2_WITH_TIMEOUT(!target, "The removed experiment's QObject is destroyed before the answer", 5000);
+        } else if (owner == "closed") {
+            session.closeProject();
+            QVERIFY2(!session.project(), "The submitted project is retired before the address answers");
+        }
+        const qsizetype project_count = project ? project->experimentModels().size() : 0;
+        messages.clear();
+        details.clear();
+        if (held) {
+            held->write(response);
+            held->disconnectFromHost();
+        }
+        QTRY_VERIFY2_WITH_TIMEOUT(!search->busy(), "The released resolution comes to an end", 5000);
+        if (owner == "new") {
+            QCOMPARE(single.size(), answer == "single" ? 1 : 0);
+            QCOMPARE(many.size(), answer == "folder" ? 1 : 0);
+            if (answer == "single") {
+                QCOMPARE(single.constFirst().at(3).value<QObject*>(), project.data());
+                QVERIFY2(single.constFirst().at(4).isNull() && single.constFirst().at(5).toBool(),
+                         "An address explicitly submitted without a target can create an experiment");
+            } else {
+                QCOMPARE(many.constFirst().at(0).value<QList<QUrl>>().size(), patterns.size());
+                QCOMPARE(many.constFirst().at(1).value<QObject*>(), project.data());
+                QVERIFY2(many.constFirst().at(2).isNull(), "An intentional new-experiment folder keeps its empty target");
+            }
+            return;
+        }
+        // A retired search can settle before it consumes the held HTTP answer.
+        QTest::qWait(150);
+        QVERIFY2(single.isEmpty() && many.isEmpty(), "A retired address emits no delivery capable of creating an experiment");
+        QVERIFY2(messages.isEmpty() && details.isEmpty(), "A retired address publishes no stale failure or download message");
+        QCOMPARE(server.requests, QStringList{index});
+        QCOMPARE(search->results()->rowCount(), 0);
+        QCOMPARE(project ? project->experimentModels().size() : 0, project_count);
+    }
+
+    void retiredDesktopStreamWritesNoMoreBytes_data() {
+        QTest::addColumn<bool>("beforeFirst");
+        QTest::newRow("before-first-byte") << true;
+        QTest::newRow("after-first-piece") << false;
+    }
+
+    void retiredDesktopStreamWritesNoMoreBytes() {
+        QFETCH(bool, beforeFirst);
+        QTemporaryDir output;
+        QVERIFY2(output.isValid(), "The stream uses a private output file whose bytes can be inspected");
+        const QString path = output.filePath(QStringLiteral("measured.xye"));
+        const QByteArray prefix = "18.5 31 1\n";
+        const QByteArray late = "19 33 1.5\n19.5 39 2\n";
+        const QString leaf = QStringLiteral("/measured.xye");
+        FolderServer server;
+        server.files.insert(leaf, prefix + late);
+        QPointer<QTcpSocket> held;
+        bool current = true;
+        server.hold = [&](const QString&, QTcpSocket* socket, const QByteArray& header, const QByteArray&) {
+            held = socket;
+            socket->write(header);
+            if (beforeFirst) {
+                current = false;
+                socket->write(prefix + late);
+                socket->disconnectFromHost();
+            } else {
+                socket->write(prefix);
+            }
+            return true;
+        };
+        bool released = false;
+        const auto going = [&](qint64 received, qint64) {
+            if (!beforeFirst && !released && received == prefix.size() && held) {
+                released = true;
+                QTimer::singleShot(0, held, [&] {
+                    current = false;
+                    held->write(late);
+                    held->disconnectFromHost();
+                });
+            }
+            return current;
+        };
+        const auto result = download_watched(server.url(leaf).toStdString(), path.toStdString(),
+                                             static_cast<std::uint64_t>(prefix.size() + late.size()), going);
+        QVERIFY2(server.requests.contains(leaf) && (beforeFirst || released),
+                 "The actual desktop reader reaches the held response and exercises its chosen retirement boundary");
+        QVERIFY2(!result.ok, "A request that lost ownership cannot report a complete download");
+        const QByteArray expected = beforeFirst ? QByteArray{} : prefix;
+        QCOMPARE(result.bytes, static_cast<std::uint64_t>(expected.size()));
+        QCOMPARE(bytes(path), expected);
     }
 
     // A folder at a web address whose only data file is a .raw one: a GSAS file is loaded, another program's binary file
