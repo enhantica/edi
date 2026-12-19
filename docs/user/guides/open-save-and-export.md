@@ -107,6 +107,38 @@ themselves. TOPAS has not run the job edi writes: its statements are checked, an
 against the rietx engine. Jana2020 has not run a job either: its profile and scale are unchecked. Its scale is written
 as 1, so fit the scale first, alone.
 
+### An example
+
+The La₀.₅Ba₀.₅CoO₃ example goes to TOPAS as it is, with one command:
+
+```sh
+python -m edi export TOPAS docs/user/cli/pd-neut-cwl_lbco-hrpt/project lbco-topas
+```
+
+`lbco-topas` then holds `project.inp`, `hrpt.xye` and `export_notes.txt`. GSAS-II refuses the same project and says what
+to change:
+
+```text
+edi export: GSAS-II export: hrpt: GSAS-II cannot fit a line-segment background; fix its heights, or export with --fixed
+```
+
+`--fixed` fixes every other value as well. To keep them free, fix only the background heights, here in Python on the
+loaded project, which leaves the saved one as it is:
+
+```python
+import edi
+
+project = edi.Project.load('docs/user/cli/pd-neut-cwl_lbco-hrpt/project')
+for point in project.experiments['hrpt'].background:
+    point.intensity.free = False
+project.export('GSAS-II', 'lbco-gsas-ii')
+```
+
+Other refusals are settled the same way. What the message names is fixed, removed or changed in the project, and the
+export is run again. A refusal of the radiation, such as neutrons for MAUD, has no such change: choose another program.
+
+Read `export_notes.txt` next, then open the job in the other program and calculate once before fitting.
+
 ## What a save writes
 
 Values are rounded when they are saved: each value with an uncertainty to the uncertainty's last digit, the
