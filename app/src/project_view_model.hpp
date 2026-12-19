@@ -1283,6 +1283,8 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     void newExperimentRadiationProbeTokenChanged();
     void newExperimentScatteringTypeTokenChanged();
     void experimentModelsChanged();
+    /// The project closed or was replaced (retired): nothing is loaded into it any more.
+    void closed();
     void lastErrorChanged();
     void canUndoChanged();
     // Each edit, as it is made: what keeps unsaved work follows it (the web app, edi ADR-0052 §9).

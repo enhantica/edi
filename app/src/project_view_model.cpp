@@ -880,6 +880,7 @@ void ProjectViewModel::retire() noexcept {
     stopPropagationSearch();
     if (retired_) return;
     retired_ = true;
+    emit closed();
     // A load waiting in its popup or preparing its plan owns a copied scan folder (edi ADR-0126): the project closing
     // removes it, since no job will.
     if (pending_load_) {
@@ -13149,6 +13150,8 @@ void ProjectViewModel::publishTemplate() {
 }
 
 void ProjectViewModel::publish(bool structural) {
+    // An automatic background a fit or a calculation estimated has new rows.
+    if (registry_->backgroundReplaced(*project_)) structural = true;
     ++model_revision_;  // every publication: modelSnapshot is made again
     if (structural) {
         drag_undo_.reset();  // the parameters it names may be gone; its full record still restores them by name
@@ -13637,6 +13640,10 @@ void ProjectViewModel::published(const edi::PreviewResult& result) {
         }
         if (std::exchange(released_texts_due_, false)) refreshTextsAndReport();
         return;
+    }
+    if (registry_->backgroundReplaced(*project_)) {
+        publish(true);
+        if (retired_) return;
     }
     const bool view = std::exchange(view_calculation_, false);
     registry_->setSpellingDeferred(view);
