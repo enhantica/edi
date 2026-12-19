@@ -34,6 +34,13 @@ notebook = render_tutorials._lesson_notebook(
 )
 cells = [cell for cell in notebook['cells'] if cell['cell_type'] == 'code']
 cells[-1]['outputs'] = json.loads(pathlib.Path(sys.argv[4]).read_text(encoding="utf-8"))
+notebook['cells'][:0] = [
+    {'cell_type': 'markdown', 'metadata': {}, 'source': [
+        'A paragraph for the site typography comparison.\\n',
+        '\\n',
+        '[Documentation](https://easydiffraction.org/) for the site link colour comparison.',
+    ]},
+]
 (notebooks / (name + '.ipynb')).write_text(json.dumps(notebook))
 build.write_icon_templates()
 render_lessons.write_lesson_lists()
