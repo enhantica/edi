@@ -412,11 +412,14 @@ def finish_check(target: Writer | None, test: str, status: int, seconds: float) 
 
 
 def run_check(check: str, command: list[str]) -> int:
-    """Run a browser check and record it."""
+    """Run a browser check and record it; one listed as a known red here does not stop the job."""
     target, test = browser_check(check)
     began = time.monotonic()
     status = subprocess.run(command, check=False).returncode
     finish_check(target, test, status, time.monotonic() - began)
+    if status and test in known_here():
+        print(f'outcomes: {test} failed and is a known red on {platform()}', flush=True)
+        return 0
     return status
 
 

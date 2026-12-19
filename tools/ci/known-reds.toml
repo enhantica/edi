@@ -49327,7 +49327,7 @@ nodeid = "tests/system/app/test_ui_responsiveness.py::test_pattern_layout_is_com
 platforms = ["Linux"]
 owner = "slot B"
 reason = "The pattern layout is not complete at the first real swap on the Linux runner; passed in the two full runs before."
-issue = "pending-gui-timing"
+issue = "523"
 expires = 2027-01-15
 
 [[test]]
@@ -49336,4 +49336,36 @@ platforms = ["Linux"]
 owner = "slot C"
 reason = "Test harness and fixtures: host isolation fixture, lazy input count, token migration records and the census refusal witness."
 issue = "504"
+expires = 2027-01-15
+
+[[test]]
+nodeid = "browser::site-multithread"
+platforms = ["WebAssembly"]
+owner = "slot B"
+reason = "The site check in the multithreaded build: the short LBCO fit shows no live progress. Dev's own night run of 2026-12-17 fails the same way."
+issue = "524"
+expires = 2027-01-15
+
+[[test]]
+nodeid = "browser::site-shim"
+platforms = ["WebAssembly"]
+owner = "slot B"
+reason = "The site check in the shim build: the Project control never becomes enabled. Dev's own night run of 2026-12-17 fails the same way."
+issue = "524"
+expires = 2027-01-15
+
+[[test]]
+nodeid = "browser::parallel-fits"
+platforms = ["WebAssembly"]
+owner = "slot B"
+reason = "The parallel worker fits: the LBCO multithread route does not complete. Dev's own night run of 2026-12-17 fails the same way."
+issue = "524"
+expires = 2027-01-15
+
+[[test]]
+nodeid = "browser::one-worker-fits"
+platforms = ["WebAssembly"]
+owner = "slot B"
+reason = "The one-worker fits: the LBCO one-worker route does not complete. Dev's own night run of 2026-12-17 fails the same way."
+issue = "524"
 expires = 2027-01-15

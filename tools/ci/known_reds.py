@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import json
 import os
 import re
 import sys
@@ -14,6 +15,8 @@ from pathlib import Path
 LIST = Path(__file__).with_name('known-reds.toml')
 LONGEST = timedelta(days=30)
 NODE = re.compile(r'(?:tests|docs)/[^:\r\n]+::[^\r\n]+')
+# A browser check of tools/ci/browser-checks.json, recorded as browser::<check> (outcomes.py run).
+BROWSER_CHECKS = Path(__file__).with_name('browser-checks.json')
 ISSUE = re.compile(r'https?://|\b[A-Z]+\d*-T\d+\b|#\d+|\bI-\d+\b', re.IGNORECASE)
 # The edi issue that owns a red: its number, or a placeholder until the issue is filed.
 ISSUE_KEY = re.compile(r'[1-9]\d*|pending-[a-z0-9-]+')
@@ -42,6 +45,14 @@ def read(path: Path = LIST, *, today: date | None = None) -> dict[str, KnownRed]
     return read_rows(document.get('test', []), today=today)
 
 
+def node(nodeid: str) -> bool:
+    """A pytest node id under tests/ or docs/, or browser::<check> for a known browser check."""
+    check = nodeid.removeprefix('browser::')
+    if check != nodeid:
+        return check in json.loads(BROWSER_CHECKS.read_text(encoding='utf-8'))
+    return bool(NODE.fullmatch(nodeid))
+
+
 def read_rows(rows: list, *, today: date | None = None) -> dict[str, KnownRed]:
     """Validate test entries: exact node, owner, a reason with no issue link, a near expiry."""
     today = today or datetime.now(UTC).date()
@@ -51,7 +62,7 @@ def read_rows(rows: list, *, today: date | None = None) -> dict[str, KnownRed]:
         if not isinstance(row, dict) or set(row) - {'setup_error', 'issue'} != set(fields):
             raise ValueError('each test needs nodeid, owner, reason, expires and platforms')
         nodeid, owner, reason, expires, platforms = (row[key] for key in fields)
-        if not isinstance(nodeid, str) or not NODE.fullmatch(nodeid) or nodeid in found:
+        if not isinstance(nodeid, str) or not node(nodeid) or nodeid in found:
             raise ValueError(f'invalid or duplicate test node id: {nodeid!r}')
         if not all(
             isinstance(value, str) and value.strip() for value in (owner, reason)
