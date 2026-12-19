@@ -3,6 +3,7 @@
 
 python3 tools/ci/cpp_outcomes.py list BINARY PART FILE   add the program's cases to FILE
 python3 tools/ci/cpp_outcomes.py record RAW PART         RAW is what EDI_CPP_OUTCOMES wrote
+python3 tools/ci/cpp_outcomes.py known RAW               exit 0 if RAW failed only known reds
 """
 
 from __future__ import annotations
@@ -14,6 +15,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
+import known_reds
 import outcomes
 
 
@@ -57,6 +59,26 @@ def record(raw: Path, target: outcomes.Writer) -> None:
             notes.append(rest if kind == 'note' else line)
 
 
+def only_known(raw: Path) -> bool:
+    """Whether cases ran, each that started ended, and each failure is listed for this platform."""
+    platform = outcomes.platform()
+    listed = {test for test, red in known_reds.read().items() if platform in red.platforms}
+    started, ended, failed = set(), set(), []
+    for line in raw.read_text(encoding='utf-8', errors='replace').splitlines():
+        kind, _, rest = line.partition('\t')
+        if kind == 'start':
+            started.add(name(*rest.split('\t', 1)))
+        elif kind in {'passed', 'failed'}:
+            test = name(*rest.rpartition('\t')[0].split('\t', 1))
+            ended.add(test)
+            if kind == 'failed':
+                failed.append(test)
+    unknown = [test for test in failed if test not in listed]
+    for test in unknown:
+        print(f'cpp-outcomes: not a known red here: {test}')
+    return bool(ended) and started <= ended and not unknown
+
+
 def main(argv: list[str]) -> int:
     if len(argv) == 4 and argv[0] == 'list':
         rows = listed(argv[1])
@@ -68,6 +90,8 @@ def main(argv: list[str]) -> int:
         if target and Path(argv[1]).is_file():
             record(Path(argv[1]), target)
         return 0
+    if len(argv) == 2 and argv[0] == 'known':
+        return 0 if Path(argv[1]).is_file() and only_known(Path(argv[1])) else 1
     print(__doc__, file=sys.stderr)
     return 2
 

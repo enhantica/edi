@@ -54,7 +54,9 @@ EDI_CPP_OUTCOMES="$TREE/edi_tests.outcomes" "$TREE/core/edi_tests$suffix" >"$log
 python tools/ci/cpp_outcomes.py record "$TREE/edi_tests.outcomes" 'cpp unit' || failed=1
 cat "$log"
 [ "$FAULT" != no-summary ] || : >"$log"
-if [ "$status" -ne 0 ]; then
+if [ "$status" -ne 0 ] && python tools/ci/cpp_outcomes.py known "$TREE/edi_tests.outcomes"; then
+    echo "cpp-test: edi_tests exited $status, every failed case a known red here"
+elif [ "$status" -ne 0 ]; then
     echo "cpp-test: edi_tests exited $status" >&2
     failed=1
 else
@@ -78,7 +80,9 @@ if [ -x "$TREE/core/edi_integration_tests$suffix" ]; then
         "$TREE/core/edi_integration_tests$suffix" >"$ilog" 2>&1 || istatus=$?
     python tools/ci/cpp_outcomes.py record "$TREE/edi_integration_tests.outcomes" 'cpp integration' || failed=1
     cat "$ilog"
-    if [ "$istatus" -ne 0 ]; then
+    if [ "$istatus" -ne 0 ] && python tools/ci/cpp_outcomes.py known "$TREE/edi_integration_tests.outcomes"; then
+        echo "cpp-test: edi_integration_tests exited $istatus, every failed case a known red here"
+    elif [ "$istatus" -ne 0 ]; then
         echo "cpp-test: edi_integration_tests exited $istatus" >&2
         failed=1
     else

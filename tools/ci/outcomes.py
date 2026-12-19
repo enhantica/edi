@@ -41,6 +41,10 @@ GRACE = 3
 # its deadline; a shared fixture that failed fails the later tests that use it at once.
 TEST_MINUTES = 10
 SETUP_MINUTES = 10
+# A test listed as a known red on this platform is expected to fail, so it gets less time before
+# that: a hang in it would otherwise cost its part ten minutes. Its setup gets the shorter limit
+# only when its entry says the setup fails, since a long first setup may be shared with others.
+KNOWN_RED_MINUTES = 2
 CHECKS = Path(__file__).with_name('browser-checks.json')
 DURATIONS = Path(__file__).with_name('app-durations.json')
 RUNTIMES = Path(__file__).resolve().parents[2] / 'tests/per-pr-runtimes.tsv'
@@ -192,15 +196,34 @@ def recorded() -> dict[str, float]:
     return found
 
 
+@functools.cache
+def known_here() -> dict[str, str | None]:
+    """The known reds of this platform, each with the setup error its entry names, if any."""
+    try:
+        from tools.ci import known_reds  # noqa: PLC0415 - only for runs with a time limit
+    except ImportError:
+        import known_reds  # noqa: PLC0415 - run as a script beside it
+    try:
+        entries = known_reds.read()
+    except (OSError, ValueError):
+        return {}
+    here = platform()
+    return {test: red.setup_error for test, red in entries.items() if here in red.platforms}
+
+
 def test_minutes(nodeid: str) -> float:
     """How long one test may run, setup not counted."""
     minutes = float(os.environ.get('EDI_TEST_MINUTES', TEST_MINUTES))
+    if nodeid in known_here():
+        minutes = min(minutes, KNOWN_RED_MINUTES)
     return max(minutes, 2 * recorded().get(nodeid, 0.0) / 60)
 
 
 def setup_minutes(nodeid: str) -> float:
     """How long one test's setup may run."""
     minutes = float(os.environ.get('EDI_SETUP_MINUTES', SETUP_MINUTES))
+    if known_here().get(nodeid) is not None:
+        minutes = min(minutes, KNOWN_RED_MINUTES)
     return max(minutes, 2 * recorded().get(nodeid, 0.0) / 60)
 
 
