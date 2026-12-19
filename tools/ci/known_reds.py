@@ -42,7 +42,13 @@ def read(path: Path = LIST, *, today: date | None = None) -> dict[str, KnownRed]
     if document.keys() - {'test', 'check'} or not isinstance(document.get('test', []), list):
         raise ValueError('expected a list of test entries')
     read_checks(path, today=today)
-    return read_rows(document.get('test', []), today=today)
+    rows = document.get('test', [])
+    found = read_rows(rows, today=today)
+    # Every listed red is owned by an issue, so none stays listed with nobody tracking it.
+    for row in rows:
+        if 'issue' not in row:
+            raise ValueError(f'{row["nodeid"]}: give the issue that owns this red')
+    return found
 
 
 def node(nodeid: str) -> bool:
