@@ -135,7 +135,7 @@ def test_sdk_producer_serializes_platform_pin_and_recipe_without_cancelling_wait
             )
 
 
-def write_verified_archive(path, pin, platform, recipe, defect):
+def write_verified_archive(path, pin, platform, recipe, producer, defect):
     path.mkdir(parents=True)
     tested = {'cpp_tier': {'passed': 3, 'total': 3}, 'corpus': {'passed': 7, 'total': 7}}
     tree = '3b' * 20
@@ -162,14 +162,19 @@ def write_verified_archive(path, pin, platform, recipe, defect):
         'cpp_tests': '3/3',
         'corpus_cases': '7/7',
         'recipe': recipe,
-        'run': 17,
+        'run': int(producer),
         'attempt': 2,
         'job': f'crysta-sdk / crysta SDK · {platform}',
     }
     if defect == 'archive_sha256':
         archive.write_bytes(b'changed archive')
     elif defect:
-        record[defect] = {'sha': '5a' * 20, 'recipe': '6b' * 32, 'platform': 'linux-64'}[defect]
+        record[defect] = {
+            'sha': '5a' * 20,
+            'recipe': '6b' * 32,
+            'platform': 'linux-64',
+            'run': int(producer) + 1,
+        }[defect]
     (path / f'crysta-sdk-{platform}.json').write_text(json.dumps(record), encoding='ascii')
 
 
@@ -183,9 +188,10 @@ def observe_sdk_availability(steps, root):  # noqa: PLR0914 - independent workfl
         'SHA': '${{ needs.resolve.outputs.sha }}',
         'RECIPE': '${{ needs.resolve.outputs.recipe }}',
         'SDK_PLATFORM': '${{ matrix.platform }}',
+        'PRODUCER': '${{ steps.earlier.outputs.producer }}',
     }
     assert {key: have['env'][key] for key in coordinate} == coordinate, (
-        'Earlier archive verification uses the selected platform, pin and recipe'
+        'Earlier archive verification uses the selected platform, pin, recipe and producer run'
     )
     positions = [steps.index(step) for step in (earlier, reuse, have)]
     assert positions == sorted(positions), (
@@ -222,6 +228,7 @@ def observe_sdk_availability(steps, root):  # noqa: PLR0914 - independent workfl
         ('recipe', 'false'),
         ('platform', 'false'),
         ('archive_sha256', 'false'),
+        ('run', 'false'),
         (None, 'false'),
     )
     for index, (download_defect, expected) in enumerate(cases):
@@ -233,8 +240,9 @@ def observe_sdk_availability(steps, root):  # noqa: PLR0914 - independent workfl
         archives = world / 'crysta-sdk-archives'
         earlier_dir = world / 'earlier-sdk'
         output = world / 'output'
+        producer = '23'
         if download_defect is not None:
-            write_verified_archive(earlier_dir, pin, platform, recipe, download_defect)
+            write_verified_archive(earlier_dir, pin, platform, recipe, producer, download_defect)
         env = {
             **os.environ,
             'SHA': pin,
@@ -245,17 +253,18 @@ def observe_sdk_availability(steps, root):  # noqa: PLR0914 - independent workfl
         }
         outputs = {}
         outputs['earlier', 'run'] = '17' if download_defect is not None else ''
+        outputs['earlier', 'producer'] = producer if download_defect is not None else ''
         assert active(reuse, 'push', outputs=outputs) == (download_defect is not None), (
             'An earlier SDK is downloaded only after the index selects an actual run'
         )
         outputs['reuse', 'outcome'] = 'success' if download_defect is not None else 'skipped'
         env.update({
             name: str(expression_value(have['env'][name], 'push', outputs=outputs)).lower()
-            for name in ('DOWNLOADED',)
+            for name in ('DOWNLOADED', 'PRODUCER')
         })
         result = run_step(have, world, env)
         assert result.returncode == 0 and output.read_text().splitlines() == [f'sdk={expected}'], (
-            'The actual availability step accepts only verified downloaded bytes'
+            'The actual availability step accepts only verified bytes from the selected producer'
         )
         assert archives.is_dir() == (expected == 'true'), (
             'Invalid archive bytes cannot remain in the cold builder output directory'

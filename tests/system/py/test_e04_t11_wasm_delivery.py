@@ -36,8 +36,12 @@ VENDOR = json.loads((ROOT / 'tests/fixtures/report_transport/vendor.json').read_
 def _stage_webapp_packer_inputs(root: Path) -> dict[str, bytes]:
     scripts = root / 'tools/ci'
     scripts.mkdir(parents=True)
-    for name in ('wasm-pack.sh', 'wasm-env.sh', 'wasm_import_check.mjs'):
+    for name in ('wasm-pack.sh', 'wasm-env.sh', 'wasm_import_check.mjs', 'web_size.py'):
         shutil.copy2(ROOT / 'tools/ci' / name, scripts / name)
+    rules = root / 'cmake/EdiGuiBase.cmake'
+    rules.parent.mkdir()
+    shutil.copy2(ROOT / 'cmake/EdiGuiBase.cmake', rules)
+    shutil.copytree(ROOT / 'app/resources/fonts', root / 'app/resources/fonts')
     shutil.copytree(ROOT / 'app/web', root / 'app/web')
     components = Path('app/qml/Components')
     (root / components).mkdir(parents=True)
