@@ -1189,7 +1189,7 @@ bool Session::openImport(const AwaitedImport& import, const QList<QUrl>& files) 
     try {
         project = QString::fromStdString(edi::imported_project_among(import.program.toStdString(), paths));
         if (project_ != nullptr && project_->modified() && project_->revision() != import.revision)
-            refusal = tr("%1 was not opened: the open project was changed while it was read. Open it again to replace the project.")
+            refusal = tr("%1 was not opened: the open project was changed while it was read.\nOpen it again to replace the project.")
                           .arg(QFileInfo(project).fileName());
     } catch (const std::exception& error) {
         refusal = QString::fromUtf8(error.what());
@@ -1548,7 +1548,7 @@ bool Session::stageCopy(const SaveOperation& operation, const char* purpose, con
                     snapshot->linked_scan_demand->ensure(file, edi::ScanDemand::Slot::ahead);
                 }
             } catch (const std::exception& refusal) {
-                return tr("The scan data could not be downloaded for this save: %1. Retry the "
+                return tr("The scan data could not be downloaded for this save: %1.\nRetry the "
                           "save or keep the data linked.")
                     .arg(QString::fromUtf8(refusal.what()));
             }
@@ -2397,7 +2397,7 @@ void Session::untitledWrite(const std::weak_ptr<UntitledOperation>& weak, quint6
             return {QStringLiteral("lost"), {}};
         if (receiver->project_->revision() != revision)
             return {QStringLiteral("rejected"),
-                    tr("The project changed while it was saved: nothing was saved. Save again to keep the changes.")};
+                    tr("The project changed while it was saved: nothing was saved.\nSave again to keep the changes.")};
         if (const QString refusal = receiver->project_->prepareSave(); !refusal.isEmpty())
             return {QStringLiteral("rejected"), tr("The project was not saved: %1").arg(refusal)};
         return {QStringLiteral("go"), {}};
@@ -3339,7 +3339,7 @@ std::function<bool(const WebStorageAnswer&)> Session::openRequest(const QString&
         if(project_ && project_->modified() && project_->revision()!=revision) {
             if(web_copy_!=root)QDir(root).removeRecursively();
             if(!current())return false;
-            const auto message=tr("%1 was not opened: the open project was changed while it was read. Open it again to replace the project.").arg(answer.name);
+            const auto message=tr("%1 was not opened: the open project was changed while it was read.\nOpen it again to replace the project.").arg(answer.name);
             if(!current())return false;
             setLastError(message);
             if(current())emit loadFailed(last_error_, report(nullptr));

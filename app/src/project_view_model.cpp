@@ -1636,7 +1636,7 @@ QString ProjectViewModel::apply_creation_control(const edi::Edit& change, bool s
         if(!retired_) {
             const bool publishing_before=editing_;editing_=true;
             const auto restore=qScopeGuard([self,publishing_before]{if(self)self->editing_=publishing_before;});
-            try {syncUndo();}catch(...){if(!result.applied)throw;result.published=false;result.message=tr("The edit was applied, but its presentation could not be completed. Undo or reopen the project before further changes.");if(input)input->outcome=result;if(self)holdPublicationFailure(result.message);}
+            try {syncUndo();}catch(...){if(!result.applied)throw;result.published=false;result.message=tr("The edit was applied, but its presentation could not be completed.\nUndo or reopen the project before further changes.");if(input)input->outcome=result;if(self)holdPublicationFailure(result.message);}
         }
         return result.applied?QString{}:result.message;
     }
@@ -4163,7 +4163,7 @@ int ProjectViewModel::checkFilesTogether(const QList<QUrl>& files, bool inWindow
             try {
                 const std::size_t patterns = edi::nexus::layout(path.toStdString()).points();
                 if (patterns < 2) continue;
-                refusal = tr("%1 holds a series of %2 patterns, which cannot be loaded together with other files. Load "
+                refusal = tr("%1 holds a series of %2 patterns, which cannot be loaded together with other files.\nLoad "
                              "it on its own, all its patterns or the first only.")
                               .arg(QFileInfo(path).fileName()).arg(patterns);
                 break;
@@ -4572,7 +4572,7 @@ bool ProjectViewModel::loadSeriesOfJointFits(ExperimentViewModel* experiment, co
                 // Save As moves the folder a copied series is recorded against; its copies stay in the old one.
                 if (refusal.isEmpty() && !target.isEmpty() && self->project_->path != base->path) {
                     refusal = tr("The project was saved to another folder while the files were copied, so nothing was "
-                                 "loaded. Load them again.");
+                                 "loaded.\nLoad them again.");
                 }
                 if (refusal.isEmpty()) {
                     // The series through the load's options path (edi ADR-0126): the popup for its experiments, the
@@ -4743,7 +4743,7 @@ bool ProjectViewModel::loadDatasetsNow(ExperimentViewModel* experiment, const QL
             return stage(std::move(next), std::move(produced), std::move(sources), std::move(after), nullptr);
         }
         // A load started while another is staged would stage its plan in that load's place.
-        if (second_phase_) return refuse(tr("Another load is being prepared. Load this data again when it is done."));
+        if (second_phase_) return refuse(tr("Another load is being prepared.\nLoad this data again when it is done."));
         // Published in this call: under a receipt of its own, so the applying edit hands the copy over.
         load_serial_ = load_serial_ == std::numeric_limits<int>::max() ? 1 : load_serial_ + 1;
         const int receipt = load_serial_;
@@ -4796,7 +4796,7 @@ bool ProjectViewModel::loadDatasetsNow(ExperimentViewModel* experiment, const QL
         files.size() == 1 && origins.size() <= 1 ? seriesLayout(files.front().toLocalFile().toStdString()) : std::nullopt;
     if (series && !firstPattern) {
         if (base.experiments.size() != 1)
-            return refuse(tr("A scan fits one experiment; this project holds %1. Keep only the template experiment to "
+            return refuse(tr("A scan fits one experiment; this project holds %1.\nKeep only the template experiment to "
                              "load a series").arg(base.experiments.size()));
         // Copied into an unsaved project: kept under its working data folder, made now if it has none, as a copied
         // folder scan is; the first save moves it with the project.
@@ -5060,7 +5060,7 @@ bool ProjectViewModel::loadDatasetsNow(ExperimentViewModel* experiment, const QL
     // One experiment with a scan. Copied: the files go into scans/<name> in the project's folder. Linked (ADR-0069):
     // the scan reads the files' own folder, which must hold them alone or all of them under one extension.
     if (base.experiments.size() != 1)
-        return refuse(tr("A scan fits one experiment; this project holds %1. Load the files as separate experiments, or "
+        return refuse(tr("A scan fits one experiment; this project holds %1.\nLoad the files as separate experiments, or "
                          "keep only the template experiment").arg(base.experiments.size()));
     if (!copy && (oneEntry || oneFolder)) {
         // One collection entry's files, linked whole (ADR-0130): the template experiment keeps the entry, the number
@@ -5229,7 +5229,7 @@ bool ProjectViewModel::loadDatasetsNow(ExperimentViewModel* experiment, const QL
     // the project resolves it in, so that has to be the folder holding the copies.
     if (prepared && !project.path.empty() &&
         QDir(QString::fromStdString(project.path)).canonicalPath() != root.canonicalPath()) {
-        return refuse(tr("The project was saved to another folder while the files were copied, so nothing was loaded: "
+        return refuse(tr("The project was saved to another folder while the files were copied, so nothing was loaded.\n"
                          "Load them again."));
     }
     if (!prepared && !root.mkpath(folder)) {
@@ -10479,7 +10479,7 @@ QString ProjectViewModel::prepareScan(bool fresh, bool refit) {
     if (const QString refusal = scanRefusal(); !refusal.isEmpty()) return refusal;
     if (project_->path.empty() && project_->scan_data_root.empty())
         return tr("The project has no working directory: load a project or save it first");
-    QString warning = tr("The scan preparation changed the project, but its presentation failed. Undo or reopen before further changes.");
+    QString warning = tr("The scan preparation changed the project, but its presentation failed.\nUndo or reopen before further changes.");
     editing_ = true;
     const auto release = qScopeGuard([this] { editing_ = false; });
     // The run's template is the copy the scan fits from, made now if no dataset was shown yet (viewDataset makes it
@@ -10561,7 +10561,7 @@ QString ProjectViewModel::resetScan() {
     if (const QString critical = criticalEditRefusal(); !critical.isEmpty()) return critical;
     if (fit_ != nullptr && fit_->running()) return tr("A fit is running");
     if (scan_session_ == nullptr) return scanRefusal();
-    QString warning = tr("The scan reset changed the project, but its presentation failed. Undo or reopen before further changes.");
+    QString warning = tr("The scan reset changed the project, but its presentation failed.\nUndo or reopen before further changes.");
     ScanRun run;
     run.fit_records = FitRecords{project_->fit_result, scan_template_ ? std::optional(scan_template_->fit_result) : std::nullopt};
     run.shown_dataset = projected_dataset_;
@@ -10606,7 +10606,7 @@ bool ProjectViewModel::restoreScanRun(const ScanRun& run, bool restoring) {
     const PublicationScope publication(*this);
     if (const QString critical = criticalEditRefusal(restoring); !critical.isEmpty()) { setLastError(critical); return false; }
     if (fit_ != nullptr && fit_->running()) return false;
-    const QString warning = tr("The scan Undo restored files and model, but its presentation failed. Reopen before further changes.");
+    const QString warning = tr("The scan Undo restored files and model, but its presentation failed.\nReopen before further changes.");
     const QString prepare_warning = tr("The previous scan results could not be prepared for Undo; nothing was restored.");
     editing_ = true;
     const auto release = qScopeGuard([this] { editing_ = false; });
@@ -11208,7 +11208,7 @@ void ProjectViewModel::setAdjusting(bool adjusting) {
             if (retired_) return;
         } catch (...) {
             // The drag's values and its Undo step stand; what follows them could not be shown.
-            if (self) holdPublicationFailure(tr("The edit was applied, but its presentation could not be completed. Undo or reopen the project before further changes."));
+            if (self) holdPublicationFailure(tr("The edit was applied, but its presentation could not be completed.\nUndo or reopen the project before further changes."));
             return;
         }
     }
@@ -11673,7 +11673,7 @@ ProjectViewModel::EditOutcome ProjectViewModel::applyEdit(const edi::Edit& chang
     const PublicationScope publication(*this);
     EditOutcome result;
     // Own the post-write warning before the write, including if exception formatting fails.
-    const QString applied_warning = tr("The edit was applied, but its presentation could not be completed. Undo or reopen the project before further changes.");
+    const QString applied_warning = tr("The edit was applied, but its presentation could not be completed.\nUndo or reopen the project before further changes.");
     result.message = tr("The project edit was refused before changing the model");
     const auto refuse = [&result](const QString& message) {
         result.message = message;
@@ -11993,7 +11993,7 @@ QString ProjectViewModel::write_report_settings(const edi::Edit& change, bool re
     if (const QString critical = criticalEditRefusal(restoring); !critical.isEmpty()) return critical;
     // A view toggle may change while a fit runs (edi ADR-0017 §19): no calculation reads it.
     if (!during_fit && fit_ != nullptr && fit_->running()) return tr("The project cannot be edited while a fit is running");
-    const QString warning = tr("The report setting was applied, but its presentation failed. Undo or reopen before further changes.");
+    const QString warning = tr("The report setting was applied, but its presentation failed.\nUndo or reopen before further changes.");
     bool applied = false;
     editing_ = true;
     const auto release = qScopeGuard([this] { editing_ = false; });
@@ -12948,7 +12948,7 @@ void ProjectViewModel::workIn(const QString& folder) {
 
 QString ProjectViewModel::trialLockRefusal() const {
     return fit_ != nullptr && fit_->trialOpen()
-               ? tr("The assistant is trying a change. Let it finish or press Stop before editing or saving the project.")
+               ? tr("The assistant is trying a change.\nLet it finish or press Stop before editing or saving the project.")
                : QString();
 }
 
@@ -12974,7 +12974,7 @@ QString ProjectViewModel::prepareSave(bool admitted) {
     if (scan_session_ != nullptr && saveRefusal(admitted).isEmpty()) {
         if (const QString file = scan_session_->changedFile(*project_); !file.isEmpty()) {
             reloadScanResults();
-            return tr("analysis/%1 changed on disk since edi read it, so the project was not saved. Its results were read "
+            return tr("analysis/%1 changed on disk since edi read it, so the project was not saved.\nIts results were read "
                       "again: check them, then save again.").arg(file);
         }
     }

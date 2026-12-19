@@ -19,7 +19,15 @@ AppDialog {
     // The file a refused load was reading, attached when the user sends the problem; empty when there is none.
     property string file: ""
 
+    // A message given alone is its sentence on the first line, and the details on the lines after it.
+    readonly property int sentenceEnd: details === "" && message.includes("\n") ? message.indexOf("\n") : message.length
+    readonly property string summary: message.slice(0, sentenceEnd)
+    readonly property string rest: details === "" ? message.slice(sentenceEnd + 1) : details
+
+    // Closed again for each problem, also for one that arrives while the dialog is open.
     property bool detailed: false
+    onMessageChanged: detailed = false
+    onDetailsChanged: detailed = false
     onClosed: detailed = false
 
     // Shows `text` under `heading`; `path` is the unreadable file, or empty.
@@ -43,7 +51,7 @@ AppDialog {
     footer: EaElements.DialogButtonBox {
         EaElements.Button {
             objectName: dialog.objectName + ".details"
-            visible: dialog.details !== ""
+            visible: dialog.rest !== ""
             fontIcon: "ed:info"
             text: dialog.detailed ? qsTr("Hide details") : qsTr("Details")
             DialogButtonBox.buttonRole: DialogButtonBox.ActionRole
@@ -71,14 +79,14 @@ AppDialog {
             objectName: dialog.objectName + ".message"
             width: parent.width
             wrapMode: Text.Wrap
-            text: dialog.message
+            text: dialog.summary
         }
         EaElements.Label {
             objectName: dialog.objectName + ".detailsText"
             width: parent.width
-            visible: dialog.detailed && dialog.details !== ""
+            visible: dialog.detailed && dialog.rest !== ""
             wrapMode: Text.Wrap
-            text: dialog.details
+            text: dialog.rest
         }
     }
 }
