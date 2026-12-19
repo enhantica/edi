@@ -54,7 +54,22 @@ def compiled_receipt(backend, scratch):
         ]
 
         def prepare():
-            subprocess.run(command, cwd=ROOT, env=env, check=True)
+            log = scratch / 'build.log'
+            with log.open('wb') as stream:
+                result = subprocess.run(
+                    command,
+                    cwd=ROOT,
+                    env=env,
+                    stdout=stream,
+                    stderr=subprocess.STDOUT,
+                    check=False,
+                )
+            if result.returncode:
+                with log.open('rb') as stream:
+                    stream.seek(max(0, log.stat().st_size - 4000))
+                    tail = stream.read().decode(errors='replace')
+                message = f'{backend} selector build exited {result.returncode} ({log}):\n{tail}'
+                raise RuntimeError(message)
             return build / 'receipt.json'
 
         receipt_path = build_receipt(
