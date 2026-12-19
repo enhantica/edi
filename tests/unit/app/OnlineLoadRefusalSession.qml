@@ -289,13 +289,23 @@ WebAddressSession {
             address.reject();
         } else {
             let refusal = "";
+            let selected;
             const record = message => refusal = message;
+            const listed = (experiment, files) => {
+                if (experiment === project.currentExperiment)
+                    selected = Array.from(files, file => String(file).split("/").pop()).sort();
+            };
             project.refused.connect(record);
+            project.datasetFolderListed.connect(listed);
             try {
-                chooseLocalFiles(folderPath("series-among-files"), ["01-first.dat", "02-second.dat", leaf]);
+                chooseLocalFolder(folderPath("series-among-files"));
+                tryVerify(() => selected !== undefined, 8000, "The folder picker enumerates the authored selection");
+                compare(selected, ["01-first.dat", "02-second.dat", leaf],
+                        "The local batch contains the two powder files and the NeXus series");
                 tryVerify(() => specific(refusal), 10000,
                           "The refusal names the series and tells how to load it on its own");
             } finally {
+                project.datasetFolderListed.disconnect(listed);
                 project.refused.disconnect(record);
             }
         }
