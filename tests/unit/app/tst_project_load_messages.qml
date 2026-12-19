@@ -166,6 +166,14 @@ TestCase {
         verify(!popup.detailed, "A new refusal starts with its own Details collapsed");
         verify(!Render.texts(popup.contentItem).some(item => Ui.exposed(item) && item.text.includes(second)),
                "The second reason remains hidden until the user asks for its details");
+        mouseClick(details);
+        tryVerify(() => popup.detailed, 3000, "The second refusal is expanded before it repeats");
+        // The changed-text check above exercised a property change. The same text is a new presentation too.
+        WebFiles.failed(746, second);
+        tryVerify(() => popup.opened && !popup.detailed, 3000,
+                  "An identical repeat presents the refusal with Details closed");
+        verify(!Render.texts(popup.contentItem).some(item => Ui.exposed(item) && item.text.includes(second)),
+               "The repeated reason stays hidden until Details is opened again");
         waitUntilClosed(popup);
     }
 

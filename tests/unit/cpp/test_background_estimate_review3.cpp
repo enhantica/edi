@@ -5,7 +5,10 @@
 #include <cmath>
 #include <crysta/background_estimate.hpp>
 #include <filesystem>
+#include <fstream>
 #include <iomanip>
+#include <iterator>
+#include <map>
 #include <memory>
 #include <optional>
 #include <sstream>
@@ -616,6 +619,9 @@ TEST_CASE("Auto native explicit data fit chebyshev joint current supplied patter
 
 static void single_scope_witness(bool staged, std::string_view scenario) {
     auto project = input("line-segment");
+    test_support::ProjectCopy scratch(background_fixture("line-segment"));
+    project.path = scratch.path().string();
+    project.metadata.path = project.path;
     auto& chosen = project.experiment();
     chosen.name = "chosen";
     edi::set_background_estimate_mode(chosen, "manual");
@@ -626,7 +632,7 @@ static void single_scope_witness(bool staged, std::string_view scenario) {
     project.adopt_experiments();
     project.fitting_mode = "single";
     project.single_fit_experiment = choice;
-    project.minimizer_max_iterations = 1;
+    project.minimizer_max_iterations = staged ? 100 : 1;
     for (auto* parameter : project.parameters()) parameter->free = false;
     chosen.linked_structure().scale.free = true;
     const auto selected_start = chosen.linked_structure().scale.value.get();
@@ -634,11 +640,20 @@ static void single_scope_witness(bool staged, std::string_view scenario) {
 
     const bool no_data = scenario == "empty";
     const bool crossing = scenario == "constraint";
-    if (scenario == "shared") {
-        edi::set_background_estimate_mode(*other, "auto");
-        other->background_estimate_n_points = 11;
-        REQUIRE_MESSAGE(edi::background_estimate_due(*other),
-                        "The excluded experiment's automatic background genuinely needs refresh");
+    const bool cancelled = scenario == "cancelled";
+    const bool backgrounds = scenario == "shared" || cancelled;
+    const auto estimate_next_fit = [](edi::ExperimentBase& experiment, int rows) {
+        edi::set_background_estimate_mode(experiment, "auto");
+        edi::set_background_estimate_n_points(experiment, rows);
+        edi::set_background_estimate_use_model(experiment, "ignore");
+        REQUIRE_MESSAGE(edi::background_estimate_due(experiment),
+                        "Changing the requested row count leaves the automatic background due");
+        REQUIRE_MESSAGE(experiment.background.size() != static_cast<std::size_t>(rows),
+                        "The pending estimate will need a different row count from the stored one");
+    };
+    if (backgrounds) {
+        estimate_next_fit(chosen, 7);
+        estimate_next_fit(*other, 11);
     } else if (scenario == "unrelated") {
         auto structure = std::make_shared<edi::Structure>(project.structure());
         structure->name = "other-structure";
@@ -674,18 +689,38 @@ static void single_scope_witness(bool staged, std::string_view scenario) {
         other->data->intensity_meas_su = std::vector<double>{};
     }
 
+    const auto selected_background = state(chosen);
     const auto background = state(*other);
+    const auto disk_image = [&](const fs::path& directory) {
+        std::map<fs::path, std::string> files;
+        for (const auto& file : fs::recursive_directory_iterator(directory)) {
+            if (!file.is_regular_file()) continue;
+            std::ifstream input(file.path(), std::ios::binary);
+            files.emplace(fs::relative(file.path(), directory),
+                          std::string(std::istreambuf_iterator<char>(input), {}));
+        }
+        return files;
+    };
+    const auto before_disk = disk_image(scratch.path());
     bool began = false;
+    bool accepted = false;
+    bool stopped = false;
     std::string refusal;
     const auto started = [&](const edi::FitPreamble&) { began = true; };
+    const auto cancel = [&] { return cancelled; };
     try {
         if (staged) {
             edi::FitSequenceCallbacks callbacks;
             callbacks.on_start = started;
+            callbacks.should_cancel = cancel;
             const auto report = edi::run_fit_sequence(project, {}, callbacks);
-            if (report.status == "refused" || (!began && !report.result)) refusal = report.reason;
+            accepted = report.status == "completed" && report.result && report.result->n_points_fitted > 0;
+            stopped = report.status == "cancelled";
+            if (!accepted) refusal = report.reason;
         } else {
-            project.fit({}, started);
+            const auto result = project.fit({}, started, cancel);
+            stopped = result.status == edi::FitStatus::CANCELLED;
+            accepted = !stopped && result.n_points_fitted > 0;
         }
     } catch (const std::exception& error) {
         refusal = error.what();
@@ -694,7 +729,15 @@ static void single_scope_witness(bool staged, std::string_view scenario) {
                   "Single fit preserves the excluded experiment's full background state");
     CHECK_MESSAGE(project.experiments[1]->linked_structure().scale.value.get() == excluded_start,
                   "The excluded experiment keeps its authored independent scale");
-    if (no_data || crossing) {
+    if (cancelled) {
+        CHECK_MESSAGE(stopped, "The cancellation is honoured by the requested fit entrance");
+        CHECK_MESSAGE(state(*project.experiments[0]) == selected_background,
+                      "Cancelling a Single fit does not publish its prepared automatic background");
+        CHECK_MESSAGE(project.experiments[0]->linked_structure().scale.value.get() == selected_start,
+                      "Cancelling a Single fit preserves the chosen scale");
+        CHECK_MESSAGE(disk_image(scratch.path()) == before_disk,
+                      "Cancelling a Single fit leaves the project directory byte-identical");
+    } else if (no_data || crossing) {
         CHECK_MESSAGE(!began, "A named empty or cross-constrained Single never starts a different fit");
         CHECK_MESSAGE(project.experiments[0]->linked_structure().scale.value.get() == selected_start,
                       "Refusing ambiguous scope preserves the otherwise fittable experiment");
@@ -706,14 +749,18 @@ static void single_scope_witness(bool staged, std::string_view scenario) {
                           "The refusal identifies the constraint tying the two experiments");
         }
     } else {
-        CHECK_MESSAGE((began && refusal.empty()),
+        CHECK_MESSAGE((began && accepted && refusal.empty()), refusal,
                       "An excluded background or unrelated alias does not prevent the chosen fit");
+        if (backgrounds) {
+            CHECK_MESSAGE(project.experiments[0]->background.size() == 7,
+                          "Only the completed fit publishes the chosen experiment's requested seven background rows");
+        }
     }
 }
 
 TEST_CASE("A named Single fit keeps its scope through preparation and presentation") {
     for (const bool staged : {false, true}) {
-        for (const std::string_view scenario : {"shared", "unrelated", "constraint", "empty"}) {
+        for (const std::string_view scenario : {"shared", "unrelated", "constraint", "empty", "cancelled"}) {
             INFO(staged, " ", scenario);
             single_scope_witness(staged, scenario);
         }
