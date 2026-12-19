@@ -49438,7 +49438,7 @@ nodeid = "tests/system/py/test_chart_control_app.py::test_real_chart_control_con
 platforms = ["Linux"]
 owner = "slot B"
 reason = "The chart control test names do not match its list; dev fails the same way."
-issue = "pending-chart-control-names"
+issue = "525"
 expires = 2027-01-15
 
 [[test]]
@@ -49446,7 +49446,7 @@ nodeid = "tests/system/py/test_chart_control_app.py::test_real_chart_control_con
 platforms = ["Linux"]
 owner = "slot B"
 reason = "The chart control test names do not match its list; dev fails the same way."
-issue = "pending-chart-control-names"
+issue = "525"
 expires = 2027-01-15
 
 [[test]]
@@ -49454,7 +49454,7 @@ nodeid = "tests/system/py/test_chart_control_app.py::test_real_chart_control_con
 platforms = ["Linux"]
 owner = "slot B"
 reason = "The chart control test names do not match its list; dev fails the same way."
-issue = "pending-chart-control-names"
+issue = "525"
 expires = 2027-01-15
 
 [[test]]
@@ -49462,7 +49462,7 @@ nodeid = "tests/system/py/test_chart_control_app.py::test_real_chart_control_con
 platforms = ["Linux"]
 owner = "slot B"
 reason = "The chart control test names do not match its list; dev fails the same way."
-issue = "pending-chart-control-names"
+issue = "525"
 expires = 2027-01-15
 
 [[test]]
@@ -49470,7 +49470,7 @@ nodeid = "tests/system/py/test_chart_control_app.py::test_real_chart_control_con
 platforms = ["Linux"]
 owner = "slot B"
 reason = "The chart control test names do not match its list; dev fails the same way."
-issue = "pending-chart-control-names"
+issue = "525"
 expires = 2027-01-15
 
 [[test]]
@@ -49478,7 +49478,7 @@ nodeid = "tests/system/py/test_chart_control_app.py::test_real_chart_control_con
 platforms = ["Linux"]
 owner = "slot B"
 reason = "The chart control test names do not match its list; dev fails the same way."
-issue = "pending-chart-control-names"
+issue = "525"
 expires = 2027-01-15
 
 [[test]]
@@ -49486,7 +49486,7 @@ nodeid = "tests/system/py/test_chart_control_app.py::test_real_chart_control_con
 platforms = ["Linux"]
 owner = "slot B"
 reason = "The chart control test names do not match its list; dev fails the same way."
-issue = "pending-chart-control-names"
+issue = "525"
 expires = 2027-01-15
 
 [[test]]
@@ -49494,7 +49494,7 @@ nodeid = "tests/system/py/test_chart_control_app.py::test_real_chart_control_con
 platforms = ["Linux"]
 owner = "slot B"
 reason = "The chart control test names do not match its list; dev fails the same way."
-issue = "pending-chart-control-names"
+issue = "525"
 expires = 2027-01-15
 
 [[test]]
@@ -49502,7 +49502,7 @@ nodeid = "tests/system/py/test_chart_control_app.py::test_real_chart_control_con
 platforms = ["Linux"]
 owner = "slot B"
 reason = "The chart control test names do not match its list; dev fails the same way."
-issue = "pending-chart-control-names"
+issue = "525"
 expires = 2027-01-15
 
 [[test]]
@@ -49510,7 +49510,7 @@ nodeid = "tests/system/py/test_chart_control_app.py::test_real_chart_control_con
 platforms = ["Linux"]
 owner = "slot B"
 reason = "The chart control test names do not match its list; dev fails the same way."
-issue = "pending-chart-control-names"
+issue = "525"
 expires = 2027-01-15
 
 [[test]]
@@ -49518,7 +49518,7 @@ nodeid = "tests/system/py/test_chart_control_app.py::test_real_chart_control_con
 platforms = ["Linux"]
 owner = "slot B"
 reason = "The chart control test names do not match its list; dev fails the same way."
-issue = "pending-chart-control-names"
+issue = "525"
 expires = 2027-01-15
 
 [[test]]
@@ -49526,7 +49526,7 @@ nodeid = "tests/system/py/test_chart_control_app.py::test_real_chart_control_con
 platforms = ["Linux"]
 owner = "slot B"
 reason = "The chart control test names do not match its list; dev fails the same way."
-issue = "pending-chart-control-names"
+issue = "525"
 expires = 2027-01-15
 
 [[test]]
@@ -49534,7 +49534,7 @@ nodeid = "tests/system/py/test_chart_control_app.py::test_real_chart_control_con
 platforms = ["Linux"]
 owner = "slot B"
 reason = "The chart control test names do not match its list; dev fails the same way."
-issue = "pending-chart-control-names"
+issue = "525"
 expires = 2027-01-15
 
 [[test]]
@@ -49542,7 +49542,7 @@ nodeid = "tests/system/py/test_chart_control_app.py::test_real_chart_control_con
 platforms = ["Linux"]
 owner = "slot B"
 reason = "The chart control test names do not match its list; dev fails the same way."
-issue = "pending-chart-control-names"
+issue = "525"
 expires = 2027-01-15
 
 [[test]]
@@ -49550,7 +49550,7 @@ nodeid = "tests/system/py/test_chart_control_app.py::test_real_chart_control_con
 platforms = ["Linux"]
 owner = "slot B"
 reason = "The chart control test names do not match its list; dev fails the same way."
-issue = "pending-chart-control-names"
+issue = "525"
 expires = 2027-01-15
 
 [[test]]
@@ -49558,7 +49558,7 @@ nodeid = "tests/system/py/test_chart_control_app.py::test_real_chart_control_con
 platforms = ["Linux"]
 owner = "slot B"
 reason = "The chart control test names do not match its list; dev fails the same way."
-issue = "pending-chart-control-names"
+issue = "525"
 expires = 2027-01-15
 
 [[test]]
@@ -49566,7 +49566,7 @@ nodeid = "tests/system/py/test_tutorial_final_fit_pin.py::test_last_real_noteboo
 platforms = ["Linux"]
 owner = "slot B"
 reason = "Tutorial starting files changed without a new pin; dev fails the same way."
-issue = "pending-tutorial-start-pins"
+issue = "525"
 expires = 2027-01-15
 
 [[test]]
@@ -49574,7 +49574,7 @@ nodeid = "tests/system/py/test_tutorial_final_fit_pin.py::test_last_real_noteboo
 platforms = ["Linux"]
 owner = "slot B"
 reason = "Tutorial starting files changed without a new pin; dev fails the same way."
-issue = "pending-tutorial-start-pins"
+issue = "525"
 expires = 2027-01-15
 
 [[test]]
@@ -49582,7 +49582,7 @@ nodeid = "tests/system/py/test_tutorial_final_fit_pin.py::test_last_real_noteboo
 platforms = ["Linux"]
 owner = "slot B"
 reason = "Tutorial starting files changed without a new pin; dev fails the same way."
-issue = "pending-tutorial-start-pins"
+issue = "525"
 expires = 2027-01-15
 
 [[test]]
@@ -49590,7 +49590,7 @@ nodeid = "tests/system/py/test_tutorial_final_fit_pin.py::test_last_real_noteboo
 platforms = ["Linux"]
 owner = "slot B"
 reason = "Tutorial starting files changed without a new pin; dev fails the same way."
-issue = "pending-tutorial-start-pins"
+issue = "525"
 expires = 2027-01-15
 
 [[test]]
@@ -49598,7 +49598,7 @@ nodeid = "tests/system/py/test_tutorial_final_fit_pin.py::test_last_real_noteboo
 platforms = ["Linux"]
 owner = "slot B"
 reason = "Tutorial starting files changed without a new pin; dev fails the same way."
-issue = "pending-tutorial-start-pins"
+issue = "525"
 expires = 2027-01-15
 
 [[test]]
@@ -49606,7 +49606,7 @@ nodeid = "tests/system/py/test_tutorial_final_fit_pin.py::test_last_real_noteboo
 platforms = ["Linux"]
 owner = "slot B"
 reason = "Tutorial starting files changed without a new pin; dev fails the same way."
-issue = "pending-tutorial-start-pins"
+issue = "525"
 expires = 2027-01-15
 
 [[test]]
@@ -49614,7 +49614,7 @@ nodeid = "tests/system/py/test_tutorial_final_fit_pin.py::test_last_real_noteboo
 platforms = ["Linux"]
 owner = "slot B"
 reason = "Tutorial starting files changed without a new pin; dev fails the same way."
-issue = "pending-tutorial-start-pins"
+issue = "525"
 expires = 2027-01-15
 
 [[test]]
@@ -49622,7 +49622,7 @@ nodeid = "tests/system/py/test_tutorial_final_fit_pin.py::test_last_real_noteboo
 platforms = ["Linux"]
 owner = "slot B"
 reason = "Tutorial starting files changed without a new pin; dev fails the same way."
-issue = "pending-tutorial-start-pins"
+issue = "525"
 expires = 2027-01-15
 
 [[test]]
@@ -49630,7 +49630,7 @@ nodeid = "tests/system/py/test_tutorial_final_fit_pin.py::test_last_real_noteboo
 platforms = ["Linux"]
 owner = "slot B"
 reason = "Tutorial starting files changed without a new pin; dev fails the same way."
-issue = "pending-tutorial-start-pins"
+issue = "525"
 expires = 2027-01-15
 
 [[test]]
@@ -49638,7 +49638,7 @@ nodeid = "tests/system/py/test_tutorial_final_fit_pin.py::test_last_real_noteboo
 platforms = ["Linux"]
 owner = "slot B"
 reason = "Tutorial starting files changed without a new pin; dev fails the same way."
-issue = "pending-tutorial-start-pins"
+issue = "525"
 expires = 2027-01-15
 
 [[test]]
@@ -49646,7 +49646,7 @@ nodeid = "tests/system/py/test_tutorial_final_fit_pin.py::test_last_real_noteboo
 platforms = ["Linux"]
 owner = "slot B"
 reason = "Tutorial starting files changed without a new pin; dev fails the same way."
-issue = "pending-tutorial-start-pins"
+issue = "525"
 expires = 2027-01-15
 
 [[test]]
@@ -49654,7 +49654,7 @@ nodeid = "tests/system/py/test_tutorial_final_fit_pin.py::test_last_real_noteboo
 platforms = ["Linux"]
 owner = "slot B"
 reason = "Tutorial starting files changed without a new pin; dev fails the same way."
-issue = "pending-tutorial-start-pins"
+issue = "525"
 expires = 2027-01-15
 
 [[test]]
@@ -49662,7 +49662,7 @@ nodeid = "tests/system/py/test_tutorial_final_fit_pin.py::test_last_real_noteboo
 platforms = ["Linux"]
 owner = "slot B"
 reason = "Tutorial starting files changed without a new pin; dev fails the same way."
-issue = "pending-tutorial-start-pins"
+issue = "525"
 expires = 2027-01-15
 
 [[test]]
@@ -49670,7 +49670,7 @@ nodeid = "tests/system/py/test_tutorial_final_fit_pin.py::test_last_real_noteboo
 platforms = ["Linux"]
 owner = "slot B"
 reason = "Tutorial starting files changed without a new pin; dev fails the same way."
-issue = "pending-tutorial-start-pins"
+issue = "525"
 expires = 2027-01-15
 
 [[test]]
@@ -49678,7 +49678,7 @@ nodeid = "tests/system/py/test_tutorial_final_fit_pin.py::test_last_real_noteboo
 platforms = ["Linux"]
 owner = "slot B"
 reason = "Tutorial starting files changed without a new pin; dev fails the same way."
-issue = "pending-tutorial-start-pins"
+issue = "525"
 expires = 2027-01-15
 
 [[test]]
@@ -49686,7 +49686,7 @@ nodeid = "tests/system/py/test_tutorial_final_fit_pin.py::test_last_real_noteboo
 platforms = ["Linux"]
 owner = "slot B"
 reason = "Tutorial starting files changed without a new pin; dev fails the same way."
-issue = "pending-tutorial-start-pins"
+issue = "525"
 expires = 2027-01-15
 
 [[test]]
@@ -49694,7 +49694,7 @@ nodeid = "tests/system/py/test_tutorial_final_fit_pin.py::test_last_real_noteboo
 platforms = ["Linux"]
 owner = "slot B"
 reason = "Tutorial starting files changed without a new pin; dev fails the same way."
-issue = "pending-tutorial-start-pins"
+issue = "525"
 expires = 2027-01-15
 
 [[test]]
@@ -49702,7 +49702,7 @@ nodeid = "tests/system/py/test_tutorial_final_fit_pin.py::test_last_real_noteboo
 platforms = ["Linux"]
 owner = "slot B"
 reason = "Tutorial starting files changed without a new pin; dev fails the same way."
-issue = "pending-tutorial-start-pins"
+issue = "525"
 expires = 2027-01-15
 
 [[test]]
@@ -49710,7 +49710,7 @@ nodeid = "tests/system/py/test_tutorial_final_fit_pin.py::test_last_real_noteboo
 platforms = ["Linux"]
 owner = "slot B"
 reason = "Tutorial starting files changed without a new pin; dev fails the same way."
-issue = "pending-tutorial-start-pins"
+issue = "525"
 expires = 2027-01-15
 
 [[test]]
@@ -49718,7 +49718,7 @@ nodeid = "tests/system/py/test_tutorial_final_fit_pin.py::test_last_real_noteboo
 platforms = ["Linux"]
 owner = "slot B"
 reason = "Tutorial starting files changed without a new pin; dev fails the same way."
-issue = "pending-tutorial-start-pins"
+issue = "525"
 expires = 2027-01-15
 
 [[test]]
@@ -49726,7 +49726,7 @@ nodeid = "tests/system/py/test_tutorial_final_fit_pin.py::test_last_real_noteboo
 platforms = ["Linux"]
 owner = "slot B"
 reason = "Tutorial starting files changed without a new pin; dev fails the same way."
-issue = "pending-tutorial-start-pins"
+issue = "525"
 expires = 2027-01-15
 
 [[test]]
@@ -49734,7 +49734,7 @@ nodeid = "tests/system/py/test_tutorial_final_fit_pin.py::test_last_real_noteboo
 platforms = ["Linux"]
 owner = "slot B"
 reason = "Tutorial starting files changed without a new pin; dev fails the same way."
-issue = "pending-tutorial-start-pins"
+issue = "525"
 expires = 2027-01-15
 
 [[test]]
@@ -49742,7 +49742,7 @@ nodeid = "tests/system/py/test_project_output_source_boundary.py::test_project_o
 platforms = ["Linux"]
 owner = "slot B"
 reason = "App sources write files outside the declared output places; dev fails the same way."
-issue = "pending-output-source-boundary"
+issue = "526"
 expires = 2027-01-15
 
 [[test]]
@@ -49750,7 +49750,7 @@ nodeid = "tests/system/py/test_project_output_source_boundary.py::test_additions
 platforms = ["Linux"]
 owner = "slot B"
 reason = "App sources write files outside the declared output places; dev fails the same way."
-issue = "pending-output-source-boundary"
+issue = "526"
 expires = 2027-01-15
 
 [[test]]
@@ -49758,7 +49758,7 @@ nodeid = "tests/system/py/test_project_output_source_boundary.py::test_additions
 platforms = ["Linux"]
 owner = "slot B"
 reason = "App sources write files outside the declared output places; dev fails the same way."
-issue = "pending-output-source-boundary"
+issue = "526"
 expires = 2027-01-15
 
 [[test]]
@@ -49766,7 +49766,7 @@ nodeid = "tests/system/py/test_project_output_source_boundary.py::test_additions
 platforms = ["Linux"]
 owner = "slot B"
 reason = "App sources write files outside the declared output places; dev fails the same way."
-issue = "pending-output-source-boundary"
+issue = "526"
 expires = 2027-01-15
 
 [[test]]
@@ -49774,7 +49774,7 @@ nodeid = "tests/system/py/test_project_output_source_boundary.py::test_operation
 platforms = ["Linux"]
 owner = "slot B"
 reason = "App sources write files outside the declared output places; dev fails the same way."
-issue = "pending-output-source-boundary"
+issue = "526"
 expires = 2027-01-15
 
 [[test]]
@@ -49782,7 +49782,7 @@ nodeid = "tests/system/py/test_project_output_source_boundary.py::test_operation
 platforms = ["Linux"]
 owner = "slot B"
 reason = "App sources write files outside the declared output places; dev fails the same way."
-issue = "pending-output-source-boundary"
+issue = "526"
 expires = 2027-01-15
 
 [[test]]
@@ -49790,7 +49790,7 @@ nodeid = "tests/system/py/test_project_output_source_boundary.py::test_operation
 platforms = ["Linux"]
 owner = "slot B"
 reason = "App sources write files outside the declared output places; dev fails the same way."
-issue = "pending-output-source-boundary"
+issue = "526"
 expires = 2027-01-15
 
 [[test]]
@@ -49798,7 +49798,7 @@ nodeid = "tests/system/py/test_project_output_source_boundary.py::test_operation
 platforms = ["Linux"]
 owner = "slot B"
 reason = "App sources write files outside the declared output places; dev fails the same way."
-issue = "pending-output-source-boundary"
+issue = "526"
 expires = 2027-01-15
 
 [[test]]
@@ -49806,7 +49806,7 @@ nodeid = "tests/system/py/test_project_output_source_boundary.py::test_operation
 platforms = ["Linux"]
 owner = "slot B"
 reason = "App sources write files outside the declared output places; dev fails the same way."
-issue = "pending-output-source-boundary"
+issue = "526"
 expires = 2027-01-15
 
 [[test]]
@@ -49814,7 +49814,7 @@ nodeid = "tests/system/py/test_project_output_source_boundary.py::test_operation
 platforms = ["Linux"]
 owner = "slot B"
 reason = "App sources write files outside the declared output places; dev fails the same way."
-issue = "pending-output-source-boundary"
+issue = "526"
 expires = 2027-01-15
 
 [[test]]
@@ -49822,7 +49822,7 @@ nodeid = "tests/system/py/test_project_output_source_boundary.py::test_operation
 platforms = ["Linux"]
 owner = "slot B"
 reason = "App sources write files outside the declared output places; dev fails the same way."
-issue = "pending-output-source-boundary"
+issue = "526"
 expires = 2027-01-15
 
 [[test]]
@@ -49830,7 +49830,7 @@ nodeid = "tests/system/py/test_project_output_source_boundary.py::test_operation
 platforms = ["Linux"]
 owner = "slot B"
 reason = "App sources write files outside the declared output places; dev fails the same way."
-issue = "pending-output-source-boundary"
+issue = "526"
 expires = 2027-01-15
 
 [[test]]
@@ -49838,7 +49838,7 @@ nodeid = "tests/system/py/test_project_output_source_boundary.py::test_operation
 platforms = ["Linux"]
 owner = "slot B"
 reason = "App sources write files outside the declared output places; dev fails the same way."
-issue = "pending-output-source-boundary"
+issue = "526"
 expires = 2027-01-15
 
 [[test]]
@@ -49846,7 +49846,7 @@ nodeid = "tests/system/py/test_project_output_source_boundary.py::test_operation
 platforms = ["Linux"]
 owner = "slot B"
 reason = "App sources write files outside the declared output places; dev fails the same way."
-issue = "pending-output-source-boundary"
+issue = "526"
 expires = 2027-01-15
 
 [[test]]
@@ -49854,7 +49854,7 @@ nodeid = "tests/system/py/test_project_output_source_boundary.py::test_operation
 platforms = ["Linux"]
 owner = "slot B"
 reason = "App sources write files outside the declared output places; dev fails the same way."
-issue = "pending-output-source-boundary"
+issue = "526"
 expires = 2027-01-15
 
 [[test]]
@@ -49862,7 +49862,7 @@ nodeid = "tests/system/py/test_project_output_source_boundary.py::test_operation
 platforms = ["Linux"]
 owner = "slot B"
 reason = "App sources write files outside the declared output places; dev fails the same way."
-issue = "pending-output-source-boundary"
+issue = "526"
 expires = 2027-01-15
 
 [[test]]
@@ -49870,7 +49870,7 @@ nodeid = "tests/system/py/test_project_output_source_boundary.py::test_operation
 platforms = ["Linux"]
 owner = "slot B"
 reason = "App sources write files outside the declared output places; dev fails the same way."
-issue = "pending-output-source-boundary"
+issue = "526"
 expires = 2027-01-15
 
 [[test]]
@@ -49878,7 +49878,7 @@ nodeid = "tests/system/py/test_project_output_source_boundary.py::test_operation
 platforms = ["Linux"]
 owner = "slot B"
 reason = "App sources write files outside the declared output places; dev fails the same way."
-issue = "pending-output-source-boundary"
+issue = "526"
 expires = 2027-01-15
 
 [[test]]
@@ -49886,7 +49886,7 @@ nodeid = "tests/system/py/test_project_output_source_boundary.py::test_operation
 platforms = ["Linux"]
 owner = "slot B"
 reason = "App sources write files outside the declared output places; dev fails the same way."
-issue = "pending-output-source-boundary"
+issue = "526"
 expires = 2027-01-15
 
 [[test]]
@@ -49894,7 +49894,7 @@ nodeid = "tests/system/py/test_project_output_source_boundary.py::test_operation
 platforms = ["Linux"]
 owner = "slot B"
 reason = "App sources write files outside the declared output places; dev fails the same way."
-issue = "pending-output-source-boundary"
+issue = "526"
 expires = 2027-01-15
 
 [[test]]
@@ -49902,7 +49902,7 @@ nodeid = "tests/system/py/test_project_output_source_boundary.py::test_operation
 platforms = ["Linux"]
 owner = "slot B"
 reason = "App sources write files outside the declared output places; dev fails the same way."
-issue = "pending-output-source-boundary"
+issue = "526"
 expires = 2027-01-15
 
 [[test]]
@@ -49910,7 +49910,7 @@ nodeid = "tests/system/py/test_project_output_source_boundary.py::test_operation
 platforms = ["Linux"]
 owner = "slot B"
 reason = "App sources write files outside the declared output places; dev fails the same way."
-issue = "pending-output-source-boundary"
+issue = "526"
 expires = 2027-01-15
 
 [[test]]
@@ -49918,7 +49918,7 @@ nodeid = "tests/system/py/test_project_output_source_boundary.py::test_operation
 platforms = ["Linux"]
 owner = "slot B"
 reason = "App sources write files outside the declared output places; dev fails the same way."
-issue = "pending-output-source-boundary"
+issue = "526"
 expires = 2027-01-15
 
 [[test]]
@@ -49926,7 +49926,7 @@ nodeid = "tests/system/py/test_project_output_source_boundary.py::test_operation
 platforms = ["Linux"]
 owner = "slot B"
 reason = "App sources write files outside the declared output places; dev fails the same way."
-issue = "pending-output-source-boundary"
+issue = "526"
 expires = 2027-01-15
 
 [[test]]
@@ -49934,7 +49934,7 @@ nodeid = "tests/system/py/test_project_output_source_boundary.py::test_operation
 platforms = ["Linux"]
 owner = "slot B"
 reason = "App sources write files outside the declared output places; dev fails the same way."
-issue = "pending-output-source-boundary"
+issue = "526"
 expires = 2027-01-15
 
 [[test]]
@@ -49942,7 +49942,7 @@ nodeid = "tests/system/py/test_cli_progress_table.py::test_real_tty_hosts_resize
 platforms = ["Linux"]
 owner = "slot B"
 reason = "The terminal progress table draws one row more after a resize; dev fails the same way."
-issue = "pending-cli-progress-table"
+issue = "527"
 expires = 2027-01-15
 
 [[test]]
@@ -49950,7 +49950,7 @@ nodeid = "tests/system/py/test_cli_progress_table.py::test_real_tty_hosts_resize
 platforms = ["Linux"]
 owner = "slot B"
 reason = "The terminal progress table draws one row more after a resize; dev fails the same way."
-issue = "pending-cli-progress-table"
+issue = "527"
 expires = 2027-01-15
 
 [[test]]
@@ -49958,7 +49958,7 @@ nodeid = "tests/system/py/test_c11_t43_rejection_classes.py::test_completed_resu
 platforms = ["Linux"]
 owner = "slot B"
 reason = "The rejection classes' closed lists differ from what the code reports; dev fails the same way."
-issue = "pending-rejection-classes"
+issue = "525"
 expires = 2027-01-15
 
 [[test]]
@@ -49966,7 +49966,7 @@ nodeid = "tests/system/py/test_c11_t43_rejection_classes.py::test_completed_resu
 platforms = ["Linux"]
 owner = "slot B"
 reason = "The rejection classes' closed lists differ from what the code reports; dev fails the same way."
-issue = "pending-rejection-classes"
+issue = "525"
 expires = 2027-01-15
 
 [[test]]
@@ -49974,7 +49974,7 @@ nodeid = "tests/system/py/test_c11_t43_rejection_classes.py::test_completed_resu
 platforms = ["Linux"]
 owner = "slot B"
 reason = "The rejection classes' closed lists differ from what the code reports; dev fails the same way."
-issue = "pending-rejection-classes"
+issue = "525"
 expires = 2027-01-15
 
 [[test]]
@@ -49982,7 +49982,7 @@ nodeid = "tests/system/py/test_c11_t43_rejection_classes.py::test_completed_resu
 platforms = ["Linux"]
 owner = "slot B"
 reason = "The rejection classes' closed lists differ from what the code reports; dev fails the same way."
-issue = "pending-rejection-classes"
+issue = "525"
 expires = 2027-01-15
 
 [[test]]
@@ -49990,7 +49990,7 @@ nodeid = "tests/system/py/test_c11_t43_rejection_classes.py::test_completed_resu
 platforms = ["Linux"]
 owner = "slot B"
 reason = "The rejection classes' closed lists differ from what the code reports; dev fails the same way."
-issue = "pending-rejection-classes"
+issue = "525"
 expires = 2027-01-15
 
 [[test]]
@@ -49998,7 +49998,7 @@ nodeid = "tests/system/py/test_c11_t43_rejection_classes.py::test_completed_resu
 platforms = ["Linux"]
 owner = "slot B"
 reason = "The rejection classes' closed lists differ from what the code reports; dev fails the same way."
-issue = "pending-rejection-classes"
+issue = "525"
 expires = 2027-01-15
 
 [[test]]
@@ -50006,7 +50006,7 @@ nodeid = "tests/system/py/test_c11_t43_rejection_classes.py::test_completed_resu
 platforms = ["Linux"]
 owner = "slot B"
 reason = "The rejection classes' closed lists differ from what the code reports; dev fails the same way."
-issue = "pending-rejection-classes"
+issue = "525"
 expires = 2027-01-15
 
 [[test]]
@@ -50014,7 +50014,7 @@ nodeid = "tests/system/py/test_c11_t43_rejection_classes.py::test_mode_contract_
 platforms = ["Linux"]
 owner = "slot B"
 reason = "The rejection classes' closed lists differ from what the code reports; dev fails the same way."
-issue = "pending-rejection-classes"
+issue = "525"
 expires = 2027-01-15
 
 [[test]]
@@ -50022,7 +50022,7 @@ nodeid = "tests/system/py/test_c11_t43_rejection_classes.py::test_declared_mode_
 platforms = ["Linux"]
 owner = "slot B"
 reason = "The rejection classes' closed lists differ from what the code reports; dev fails the same way."
-issue = "pending-rejection-classes"
+issue = "525"
 expires = 2027-01-15
 
 [[test]]
@@ -50030,7 +50030,7 @@ nodeid = "tests/system/py/test_c34_t28_frozen_api.py::test_pre_move_api_witnesse
 platforms = ["Linux"]
 owner = "slot B"
 reason = "A frozen source text no longer matches its saved copy; dev fails the same way."
-issue = "pending-frozen-api"
+issue = "525"
 expires = 2027-01-15
 
 [[test]]
@@ -50038,7 +50038,7 @@ nodeid = "tests/system/py/test_c34_t28_frozen_api.py::test_save_adaptation_recei
 platforms = ["Linux"]
 owner = "slot B"
 reason = "A frozen source text no longer matches its saved copy; dev fails the same way."
-issue = "pending-frozen-api"
+issue = "525"
 expires = 2027-01-15
 
 [[test]]
@@ -50046,7 +50046,7 @@ nodeid = "tests/system/py/test_c34_t28_frozen_api.py::test_save_adaptation_recei
 platforms = ["Linux"]
 owner = "slot B"
 reason = "A frozen source text no longer matches its saved copy; dev fails the same way."
-issue = "pending-frozen-api"
+issue = "525"
 expires = 2027-01-15
 
 [[test]]
@@ -50054,7 +50054,7 @@ nodeid = "tests/system/py/test_c34_t28_frozen_api.py::test_save_adaptation_recei
 platforms = ["Linux"]
 owner = "slot B"
 reason = "A frozen source text no longer matches its saved copy; dev fails the same way."
-issue = "pending-frozen-api"
+issue = "525"
 expires = 2027-01-15
 
 [[test]]
@@ -50062,7 +50062,7 @@ nodeid = "tests/system/py/test_c34_t28_frozen_api.py::test_save_adaptation_recei
 platforms = ["Linux"]
 owner = "slot B"
 reason = "A frozen source text no longer matches its saved copy; dev fails the same way."
-issue = "pending-frozen-api"
+issue = "525"
 expires = 2027-01-15
 
 [[test]]
@@ -50070,7 +50070,7 @@ nodeid = "tests/system/py/test_c34_t28_frozen_api.py::test_save_adaptation_recei
 platforms = ["Linux"]
 owner = "slot B"
 reason = "A frozen source text no longer matches its saved copy; dev fails the same way."
-issue = "pending-frozen-api"
+issue = "525"
 expires = 2027-01-15
 
 [[test]]
@@ -50078,7 +50078,7 @@ nodeid = "tests/system/py/test_c34_t28_python_freshness.py::test_python_write_ke
 platforms = ["Linux"]
 owner = "slot B"
 reason = "The Python write freshness record differs from the expected one; dev fails the same way."
-issue = "pending-python-freshness"
+issue = "525"
 expires = 2027-01-15
 
 [[test]]
@@ -50086,7 +50086,7 @@ nodeid = "tests/system/py/test_c34_t28_python_freshness.py::test_python_write_ke
 platforms = ["Linux"]
 owner = "slot B"
 reason = "The Python write freshness record differs from the expected one; dev fails the same way."
-issue = "pending-python-freshness"
+issue = "525"
 expires = 2027-01-15
 
 [[test]]
@@ -50094,7 +50094,7 @@ nodeid = "tests/system/py/test_c34_t28_python_freshness.py::test_python_write_ke
 platforms = ["Linux"]
 owner = "slot B"
 reason = "The Python write freshness record differs from the expected one; dev fails the same way."
-issue = "pending-python-freshness"
+issue = "525"
 expires = 2027-01-15
 
 [[test]]
@@ -50102,7 +50102,7 @@ nodeid = "tests/system/py/test_c34_t28_python_freshness.py::test_python_write_ke
 platforms = ["Linux"]
 owner = "slot B"
 reason = "The Python write freshness record differs from the expected one; dev fails the same way."
-issue = "pending-python-freshness"
+issue = "525"
 expires = 2027-01-15
 
 [[test]]
@@ -50110,7 +50110,7 @@ nodeid = "tests/system/py/test_c34_t28_python_freshness.py::test_python_write_ke
 platforms = ["Linux"]
 owner = "slot B"
 reason = "The Python write freshness record differs from the expected one; dev fails the same way."
-issue = "pending-python-freshness"
+issue = "525"
 expires = 2027-01-15
 
 [[test]]
@@ -50118,7 +50118,7 @@ nodeid = "tests/system/py/test_c34_t28_python_freshness.py::test_python_write_ke
 platforms = ["Linux"]
 owner = "slot B"
 reason = "The Python write freshness record differs from the expected one; dev fails the same way."
-issue = "pending-python-freshness"
+issue = "525"
 expires = 2027-01-15
 
 [[test]]
@@ -50126,7 +50126,7 @@ nodeid = "tests/system/py/test_c34_t28_python_freshness.py::test_python_write_ke
 platforms = ["Linux"]
 owner = "slot B"
 reason = "The Python write freshness record differs from the expected one; dev fails the same way."
-issue = "pending-python-freshness"
+issue = "525"
 expires = 2027-01-15
 
 [[test]]
@@ -50134,5 +50134,5 @@ nodeid = "tests/system/py/test_scan_performance_work.py::test_scan_performance_p
 platforms = ["Linux"]
 owner = "slot B"
 reason = "The timing run sees changed input bytes between its runs; dev fails the same way."
-issue = "pending-scan-timing-input"
+issue = "525"
 expires = 2027-01-15
