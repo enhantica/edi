@@ -4674,6 +4674,7 @@ struct AssistantViewModel::State {
         bool settled = false, done = false;
     };
     std::shared_ptr<ShownStep> shown_step;
+    QElapsedTimer actions_revealed;  // since the action controls were asked for, until the first step takes it
     // Everything a callback could replace between a step's failure and its end.
     struct StepOwner {
         QPointer<AssistantViewModel> receiver;
@@ -5172,6 +5173,7 @@ struct AssistantViewModel::State {
                 emit owner.chatRevealRequestedChanged();
                 if(!receiver || receiver->state_.get()!=this || !proof.publication_current() || native_serial!=serial)return;
             }
+            actions_revealed.start();
             emit owner.actionControlsRequested();
         }
         if(!receiver || receiver->state_.get()!=this || !proof.publication_current() || native_serial!=serial)return;
@@ -5384,6 +5386,11 @@ struct AssistantViewModel::State {
         gui_control.clear();gui_target.clear();
         auto step=std::make_shared<ShownStep>();
         step->record=native_call->record;step->key=key;step->looked.start();
+        // The first step waits since its controls were asked for, not since the window got to show them.
+        if(actions_revealed.isValid()) {
+            if(const auto since=actions_revealed.elapsed();since<qint64{4}*step_look_ms)step->still=step->total=std::min(since,qint64{2}*step_look_ms);
+            actions_revealed.invalidate();
+        }
         shown_step=step;
         (void)step_look(*step);
         return step;
@@ -10476,7 +10483,7 @@ struct AssistantViewModel::State {
         gui_control.clear();gui_target.clear();shown_step.reset();native_report.reset();
         gui_wait.record=record;gui_wait.dialog.start();
         if(!gui_wait.timer) {
-            gui_wait.timer=new QTimer(&owner);gui_wait.timer->setInterval(step_look_ms);
+            gui_wait.timer=new QTimer(&owner);gui_wait.timer->setTimerType(Qt::PreciseTimer);gui_wait.timer->setInterval(step_look_ms);
             QObject::connect(gui_wait.timer,&QTimer::timeout,&owner,[this]{gui_wait_check();});
         }
         gui_wait.timer->start();
@@ -10557,9 +10564,9 @@ struct AssistantViewModel::State {
             if((create && ((create->project && create->project->calculating()) || create->confirmation_accepted)) ||
                 (native_fit && native_fit->nativeActive()) || (creation && creation->ticket) || (save && (save->submitting || save->ticket)))return;
             step->total+=passed;
-            // A change since the last look is as old as that look, or as a look is long.
+            // A change since the last look is as old as that look, up to 1 s.
             // In a busy window one look comes late: its time counts, up to 2 s, so a longer freeze alone ends no step.
-            step->still=step_look(*step)?std::min(passed,qint64{step_look_ms}):step->still+std::min(passed,qint64{4}*step_look_ms);
+            step->still=step_look(*step)?std::min(passed,qint64{2}*step_look_ms):step->still+std::min(passed,qint64{4}*step_look_ms);
             // The last look is at the limit itself.
             gui_wait.timer->setInterval(static_cast<int>(std::clamp(std::min(shown_step_ms-step->still,shown_total_ms-step->total),qint64{20},qint64{step_look_ms})));
             if(step->still<shown_step_ms && step->total<shown_total_ms)return;
