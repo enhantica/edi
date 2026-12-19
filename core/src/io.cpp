@@ -7877,6 +7877,32 @@ UndoFitOutcome restore_fit_start(Project& project) {
         restored.insert(parameter);
         outcome.restored_parameters.push_back(id);
     }
+    // The extracted intensities are fit state of their rows, outside the slot walk (edi ADR-0114 §1): rows the fit
+    // replaced come back whole, fitted values come back from their starts.
+    for (const auto& experiment : project.experiments) {
+        ExperimentBase& bank = *experiment;
+        const std::string prefix = bank.name.value() + ".extracted_intensity.";
+        if (bank.extracted_intensities_before_fit) {
+            copy_extracted_intensities(bank, *bank.extracted_intensities_before_fit);
+            bank.extracted_intensities_before_fit.reset();
+            outcome.restored_parameters.push_back(prefix + "rows");
+            continue;
+        }
+        for (const auto& row : bank.extracted_intensities) {
+            Parameter& intensity = row->f_squared;
+            if (!intensity.start_value.has_value()) {
+                continue;
+            }
+            intensity.value = *intensity.start_value;
+            intensity.uncertainty = intensity.start_uncertainty;
+            intensity.start_value.reset();
+            intensity.start_uncertainty.reset();
+            outcome.restored_parameters.push_back(prefix + row->structure_id.value() + "." +
+                                                  std::to_string(row->index_h.get()) + "." +
+                                                  std::to_string(row->index_k.get()) + "." +
+                                                  std::to_string(row->index_l.get()));
+        }
+    }
     outcome.was_no_op = outcome.restored_parameters.empty();
     if (!outcome.was_no_op) {
         // Review-7 F1 (edi half): a restored representative pulls its symmetry-tied dependents

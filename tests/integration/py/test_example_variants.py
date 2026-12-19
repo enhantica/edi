@@ -21,6 +21,7 @@ from tests.fixtures.example_catalogue.fit_regression import (
     project_digest,
     result_digest,
 )
+from tests.fixtures.example_catalogue.fullprof_hold_references import retained_expected_bytes
 from tools.dev.example_metadata import generate
 
 CLI = ROOT / REGISTRY.parent
@@ -131,7 +132,9 @@ def test_saved_fit_regression_pins_remain_unchanged(case):
     assert project_digest(folder) == pin['project'], (
         f'{case} must retain the saved model and data that determine its fit'
     )
-    assert result_digest(folder / 'expected.json') == pin['expected'], (
+    expected = folder / 'expected.json'
+    retained = retained_expected_bytes(expected.relative_to(ROOT), expected.read_bytes())
+    assert result_digest(retained) == pin['expected'], (
         f'{case} must retain its committed result values, bounds and fit conditions'
     )
 

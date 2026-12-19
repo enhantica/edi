@@ -49,6 +49,8 @@ sys.path.insert(0, str(ROOT / 'tools/dev'))
 sys.path.append(str(ROOT))
 from example_metadata import experiment_blocks  # noqa: E402
 
+from tools.cli_projects.catalogue_expected import label as structure_label  # noqa: E402
+
 CASES = ROOT / 'docs/user/cli'
 FIXTURES = ROOT / 'tests/fixtures/assistant_matrix'
 CAPTURES = ROOT / 'tests/fixtures/assistant_sequence'
@@ -173,16 +175,6 @@ def tool_calls(report: dict) -> list[dict]:
     return calls
 
 
-def label(name: str, structures: int, experiments: int) -> str:
-    """The label edi's machine report gives a parameter, from its edi name."""
-    parts = name.split('.')
-    if len(parts) >= 3 and parts[1] == 'cell':
-        return (f'{parts[0]}.' if structures > 1 else '') + 'cell_' + parts[2]
-    if len(parts) >= 4 and parts[1] in {'atom_site', 'atom_site_aniso'}:
-        return (f'{parts[0]}.' if structures > 1 else '') + f'{parts[2]}.{parts[-1]}'
-    return (f'{parts[0]}.' if experiments > 1 else '') + parts[-1]
-
-
 def within(value: float, spec: dict) -> bool:
     expected = spec['value']
     bound = max(spec.get('tol_abs') or 0.0, (spec.get('tol_rel') or 0.0) * abs(expected))
@@ -204,8 +196,9 @@ def reference_oracles() -> ModuleType:
 
 
 def lower_objective_limit(
-    case: str, report: dict, n_free: int | None, failed: list[str]
+    case: str, report: dict, n_free: int | None, failed: list[str], reconciled: int = 0
 ) -> float | None:
+    """FullProf's reduced chi-square at its own count; `reconciled` holds explain a lower one."""
     if case not in POWDER_REFERENCES:
         return None
     if not finite(n_free) or n_free <= 0 or int(n_free) != n_free:
@@ -220,7 +213,7 @@ def lower_objective_limit(
         return None
     objective = report.get('reduced_chi_square')
     points, free = report.get('n_points'), report.get('n_free')
-    if points != reference.points or free != n_free:
+    if points != reference.points or not (free == n_free or free + reconciled == n_free):
         failed.append(
             f'independent reduced chi-square requires matching populations: '
             f'edi N={points}, P={free}; FullProf N={reference.points}, P={n_free}'
@@ -235,13 +228,202 @@ def lower_objective_limit(
     return None
 
 
+# A physical check's bound, by the rule the sequence names: a reference value beyond it is one edi
+# refuses by design (ADR-0124's stage checks), so the hold is judged against the reference, never
+# counted as if the parameter had been fitted.
+PHYSICAL_BOUNDS = {
+    'physical_check:adp_iso': lambda value: value < 0,
+    'physical_check:occupancy': lambda value: value < 0 or value > 1,
+    'physical_check:scale': lambda value: value <= 0,
+    'physical_check:extinction': lambda value: value < 0,
+}
+
+
+def reference_spec(expected: dict, key: str) -> dict | None:
+    """A reference quantity's entry in the case's own table (a variant's table is another fit)."""
+    spec = expected.get('quantities', {}).get(key)
+    if isinstance(spec, dict) and spec.get('kind') == 'reference' and finite(spec.get('value')):
+        return spec
+    return None
+
+
+def hold_dispositions(
+    case: str, report: dict, expected: dict, failed: list[str], questions: list[str]
+) -> tuple[int, set[str]]:
+    """Each parameter the sequence held, against the reference's own value for that direction.
+
+    A hold is credited towards the reference's count only when the catalogue carries the
+    reference's fitted value for the same direction (its FullProf archive, cited in the
+    catalogue) and edi did not fit it: a physical-check hold when that value lies beyond the
+    bound edi enforces, a rule hold (no anchor, a user's given) when the value edi kept, as the
+    committed project gives it, agrees with it. Anything else fails: a direction the catalogue
+    does not record cannot be credited from the run alone. Returns the credited count and the
+    catalogue keys the holds own, which the ordinary comparison leaves to this judgement.
+    A case whose catalogue carries no independent reference at all (LiF: the FullProf archive
+    is a calculated profile that refined nothing, and its inputs are the references of another
+    fit, kept under a variant) gives the sequence nothing to reconcile a hold against: its
+    holds are noted, not credited or failed, though a held direction reported fitted still
+    fails. A case with references but no count keeps the rule above.
+    """
+    independent = any(
+        isinstance(spec, dict) and spec.get('kind') == 'reference'
+        for spec in expected.get('quantities', {}).values()
+    )
+    project = CASES / case / 'project'
+    structures = len(list((project / 'structures').glob('*.edi'))) or 1
+    experiments = len(experiment_names(case)) or 1
+    # The report names a fitted parameter by its canonical path, as a held row does.
+    fitted = {str(parameter.get('path', '')) for parameter in report.get('parameters', [])}
+    reconciled, owned, credited = 0, set(), set()
+    for row in report.get('held', []):
+        rule, path = str(row.get('rule', '')), str(row.get('path', ''))
+        if not rule:
+            continue
+        if path in fitted:
+            failed.append(f'{path} held by {rule} yet reported as fitted')
+            continue
+        if not independent:
+            questions.append(
+                f'{case} {path}: held by {rule}; the catalogue carries no independent '
+                f'reference, so there is no deficit to reconcile'
+            )
+            continue
+        label = held_label(path, structures, experiments)
+        key = f'param.{label}.value' if label else ''
+        spec = reference_spec(expected, key) if key else None
+        if spec is None:
+            failed.append(
+                f'{path} held by {rule}: expected.json records no reference value for '
+                f'{key or path}, so the hold cannot be credited'
+            )
+            continue
+        owned.add(key)
+        reference = spec['value']
+        if key in credited:
+            # One reference direction answers for one missing parameter, however often listed.
+            failed.append(f'{path} held by {rule} is listed again: a direction is credited once')
+        elif not rule.startswith('physical_check:'):
+            held = input_value(case, path)
+            if not finite(held):
+                held = row.get('value')
+            if finite(held) and within(held, spec):
+                reconciled += 1
+                credited.add(key)
+                questions.append(f'{case} {path}: held by {rule} at {held}, the reference value')
+            else:
+                failed.append(
+                    f'{path} held by {rule} at {held} while the reference fits it to {reference}'
+                )
+        elif (beyond := PHYSICAL_BOUNDS.get(rule)) is not None and beyond(reference):
+            reconciled += 1
+            credited.add(key)
+            questions.append(
+                f'{case} {path}: held by {rule}; the reference fits it to {reference}, '
+                f'beyond the bound edi enforces'
+            )
+        else:
+            failed.append(f'{path} held by {rule} while the reference fits it to {reference}')
+    return reconciled, owned
+
+
+def one_fit_problem(report: dict) -> str | None:
+    """The one fit that replaced the stages' result must be a valid accepted fit (ADR-0124)."""
+    one_fit = report.get('one_fit') if isinstance(report.get('one_fit'), dict) else {}
+    accepted = set(one_fit.get('accepted') or [])
+    pair = one_fit.get('pair')
+    coefficient = pair.get('r') if isinstance(pair, dict) else None
+    valid = (
+        one_fit.get('status') == 'accepted'
+        and accepted
+        and accepted <= set(one_fit.get('tried', []))
+        and one_fit.get('stopping_rule')
+        and finite(one_fit.get('chi_square'))
+        and one_fit.get('chi_square') == report.get('reduced_chi_square')
+    )
+    if not valid:
+        return 'the one fit that replaced the stages is not a valid accepted fit'
+    if coefficient is not None and (not finite(coefficient) or abs(coefficient) > 1):
+        return 'the one fit has an invalid correlation'
+    return None
+
+
+def held_label(path: str, structures: int, experiments: int) -> str | None:
+    """The machine record's label for a held parameter's path, by the report's own grammar."""
+    # A path names its block as structures[name] or experiments[name], or as the bare structure or
+    # experiment of a project with one.
+    block = r'(?:structures\[([^\]]+)\]|structure)'
+    match = re.match(rf'^{block}\.atom_sites\[([^\]]+)\]\.(\w+)$', path)
+    if match:
+        prefix = f'{match[1]}.' if structures > 1 and match[1] else ''
+        return f'{prefix}{match[2]}.{match[3]}'
+    match = re.match(rf'^{block}\.cell\.(\w+)$', path)
+    if match:
+        prefix = f'{match[1]}.' if structures > 1 and match[1] else ''
+        return f'{prefix}cell_{match[2]}'
+    match = re.match(r'^(?:experiments\[([^\]]+)\]|experiment)\.\w+\.(\w+)$', path)
+    if match:
+        prefix = f'{match[1]}.' if experiments > 1 and match[1] else ''
+        return f'{prefix}{match[2]}'
+    return None
+
+
+def held_values(case: str, report: dict) -> dict:
+    """A parameter the sequence held by a named rule, at its input value.
+
+    The reference is compared with the value the project gave it: the hold is the rule, not a
+    missing value.
+    """
+    project = CASES / case / 'project'
+    structures = len(list((project / 'structures').glob('*.edi'))) or 1
+    experiments = len(experiment_names(case)) or 1
+    values = {}
+    for row in report.get('held', []):
+        path = str(row.get('path', ''))
+        label = held_label(path, structures, experiments)
+        if not label:
+            continue
+        value = row.get('value')
+        if not finite(value):
+            value = input_value(case, path)
+        if finite(value):
+            values[f'param.{label}.value'] = value
+    return values
+
+
+def input_value(case: str, path: str) -> float | None:
+    """An experiment scalar's value as the project files give it (a report without the value).
+
+    The path's experiment names the block read; a bare `experiment` path is the project's only one.
+    """
+    match = re.match(r'^(?:experiments\[([^\]]+)\]|experiment)\.(\w+)\.(\w+)$', path)
+    if not match:
+        return None
+    scalar = re.compile(rf'(?m)^_{match[2]}\.{match[3]}\s+(-?[\d.]+(?:[eE][-+]?\d+)?)')
+    blocks = experiment_texts(case)
+    if match[1] is not None:
+        blocks = [block for block in blocks if block[0] == match[1]]
+    elif len(blocks) != 1:
+        return None
+    for _, text in blocks:
+        if found := scalar.search(text):
+            return float(found[1])
+    return None
+
+
 def report_parameters(case: str, report: dict) -> dict:
+    # The report labels each parameter as the machine record keys it (param.<label>), the grammar
+    # expected.json uses. A row without a label (an older report) is keyed from its edi name by the
+    # catalogue's own grammar for structure parameters, and by its last part for the rest.
     project = CASES / case / 'project'
     structures = len(list((project / 'structures').glob('*.edi'))) or 1
     experiments = len(experiment_names(case)) or 1
     parameters = {}
     for parameter in report.get('parameters', []):
-        mapped = label(parameter['name'], structures, experiments)
+        name = parameter['name']
+        mapped = parameter.get('label') or structure_label(name, structures)
+        if not mapped:
+            prefix = f'{name.split(".")[0]}.' if experiments > 1 else ''
+            mapped = prefix + name.rsplit('.', 1)[-1]
         for field, value in (('value', parameter['value']), ('uncertainty', parameter.get('su'))):
             key = f'param.{mapped}.{field}'
             # An ambiguous short name cannot establish a reference match.
@@ -314,6 +496,7 @@ def compare(case: str, report: dict) -> dict:
     quantities = expected.get('quantities', {})
     parameters = report_parameters(case, report)
     values = {
+        **held_values(case, report),
         **parameters,
         'reduced_chi_square': report.get('reduced_chi_square'),
         'rwp': report.get('rwp'),
@@ -329,9 +512,13 @@ def compare(case: str, report: dict) -> dict:
     pins, unmatched = [], []
     if expected.get('schema') != 1:
         failed.append('missing or invalid example expectations')
-    objective = report.get('reduced_chi_square')
-    limit = lower_objective_limit(case, report, quantities.get('n_free', {}).get('value'), failed)
+    reconciled, held_keys = hold_dispositions(case, report, expected, failed, questions)
+    limit = lower_objective_limit(
+        case, report, quantities.get('n_free', {}).get('value'), failed, reconciled
+    )
     for key, spec in quantities.items():
+        if key in held_keys:
+            continue  # judged with its hold above
         required = spec.get('kind') == 'reference'
         value = values.get(key)
         if not finite(value):
@@ -341,16 +528,22 @@ def compare(case: str, report: dict) -> dict:
             continue
         if within(value, spec):
             continue
+        if key == 'n_free' and required and reconciled and value + reconciled == spec['value']:
+            # The exact count is compared; the difference is the holds judged above, each named.
+            questions.append(
+                f'{case} n_free: edi {value}, FullProf {spec["value"]}; {reconciled} held'
+            )
+            continue
         if (
             required
             and key in parameters
             and key.endswith('.value')
             and limit is not None
-            and objective <= limit
+            and report.get('reduced_chi_square') <= limit
         ):
             questions.append(
-                f'{case} {key}: edi {value}, FullProf {spec["value"]}; '
-                f'reduced chi-square edi {objective:.6g}, FullProf {limit:.6g}'
+                f'{case} {key}: edi {value}, FullProf {spec["value"]}; reduced chi-square '
+                f'edi {report.get("reduced_chi_square"):.6g}, FullProf {limit:.6g}'
             )
         elif required:
             failed.append(f'{key} {value} vs {spec["value"]}')
@@ -404,7 +597,15 @@ def planned_stages(case: str, family: str) -> list[tuple[str, str]]:
     ]
 
 
-def accepted_stage_problem(stage: dict) -> str | None:
+def accepted_stage_problem(
+    stage: dict, earlier: set[str] | None = None, held: set[str] | None = None
+) -> str | None:
+    """The problem with an accepted stage's record, or None.
+
+    `earlier` holds the directions the stages before this one accepted and `held` those the
+    report lists as held or the reintroduction fit freed again; a physical retry is checked
+    against them when they are given.
+    """
     tried = set(stage.get('tried', []))
     accepted = set(stage.get('accepted', []))
     name = stage['name']
@@ -421,13 +622,60 @@ def accepted_stage_problem(stage: dict) -> str | None:
         return f'stage {name} has an invalid correlation'
     # A stage the fit cut back for a failed physical check names it in its reason.
     checked = 'physical_check:' in str(stage.get('reason', ''))
+    if checked and (problem := physical_retry_problem(stage, tried, accepted, earlier, held)):
+        return problem
     if stage['status'] == 'reduced' and not checked:
-        if coefficient is None or abs(coefficient) <= LIMIT:
-            return f'stage {name} reduced without a strong pair'
-        return retry_problem(stage, tried, accepted, pair)
+        return (
+            retry_problem(stage, tried, accepted, pair)
+            if coefficient is not None and abs(coefficient) > LIMIT
+            else f'stage {name} reduced without a strong pair'
+        )
     if coefficient is not None and abs(coefficient) > LIMIT:
         return f'stage {name} kept a pair above {LIMIT}'
     return None
+
+
+def physical_retry_problem(
+    stage: dict, tried: set, accepted: set, earlier: set | None, held: set | None
+) -> str | None:
+    """The problem with a stage fitted again after a failed physical check, or None.
+
+    What it held is a direction it tried or one an earlier stage freed (ADR-0124), is not in its
+    accepted set, and, when `held` gives the adopted outcome's dispositions, is one of them.
+    """
+    name = stage['name']
+    removed = set(stage.get('retry_removed', []))
+    if not (
+        stage.get('undone') is True
+        and removed
+        and bool(stage.get('first_stopping_rule'))
+        and finite(stage.get('chi_square_trial'))
+    ):
+        return f'stage {name} names a physical check without a retry'
+    if removed & accepted:
+        return f'stage {name} accepted a direction its physical check held'
+    if earlier is not None and not removed <= tried | earlier:
+        return f'stage {name} held a direction no stage had freed'
+    if held is not None and not removed <= held:
+        return f'stage {name} held a direction the report lists neither as held nor as freed again'
+    return None
+
+
+def final_dispositions(report: dict, terminal: list[dict], *, lower: bool) -> set[str] | None:
+    """Where the directions the stages held ended, or None for a hand-back, which lists no holds.
+
+    A completed report lists what stayed held; the reintroduction fit, or the one fit adopted in
+    its place, names in its accepted set what it freed again (ADR-0124).
+    """
+    if report.get('status') != 'completed':
+        return None
+    held = {str(row.get('path', '')) for row in report.get('held', [])}
+    for stage in terminal:
+        if stage.get('name') == 'reintroduction':
+            held.update(stage.get('accepted', []))
+    if lower:
+        held.update((report.get('one_fit') or {}).get('accepted', []))
+    return held
 
 
 def retry_problem(stage: dict, tried: set, accepted: set, pair: dict) -> str | None:
@@ -466,6 +714,8 @@ def stage_cell_seeds_match(stage: dict, family: str, dataset_names: set[str]) ->
         paths = set(anchor.get('paths', []))
         if anchor.get('bank') not in dataset_names or not paths or paths & seeded:
             return False
+        # A seed the report says it skipped (a relation reaches outside the bank) still accounts
+        # for its cell: the joint fit started from the project's values (ADR-0124).
         seeded.update(paths)
     return seeded == cells
 
@@ -546,7 +796,14 @@ def sequence_problems(case: str, report: dict) -> list[str]:
     reason = report.get('reason')
     planned, terminal = report.get('stages', []), report.get('terminal_trials', [])
     states = [stage.get('status') for stage in planned]
-    completed = status == 'completed' and reason in {'plateau', 'pass_limit'}
+    # The one fit of everything the stages set out to free replaces their result when it is lower
+    # (ADR-0124): the stages before it read as the completed sequence or the hand-back they were.
+    lower = status == 'completed' and reason == 'one_fit_lower'
+    stages_handed_back = bool(planned) and states[-1] == 'handed_back'
+    stage_reason = planned[-1].get('reason') if lower and stages_handed_back else reason
+    completed = status == 'completed' and (
+        reason in {'plateau', 'pass_limit'} or (lower and not stages_handed_back)
+    )
     hand_back_reasons = {
         'missing_covariance',
         'correlated_accepted_parameters',
@@ -562,15 +819,16 @@ def sequence_problems(case: str, report: dict) -> list[str]:
         'check_unavailable',
     }
     handed_back = (
-        status == 'handed_back'
-        and isinstance(reason, str)
-        and reason.split(':', 1)[0] in hand_back_reasons
-        and bool(planned)
-        and states[-1] == 'handed_back'
-        and reason == planned[-1].get('reason')
+        (status == 'handed_back' or lower)
+        and isinstance(stage_reason, str)
+        and stage_reason.split(':', 1)[0] in hand_back_reasons
+        and stages_handed_back
+        and stage_reason == planned[-1].get('reason')
     )
     if report.get('project_restored') is not False or not (completed or handed_back):
         problems.append('no completed fit or validated hand-back')
+    if lower and (problem := one_fit_problem(report)):
+        problems.append(problem)
     if not stage_schedule_matches(case, report, planned, completed=completed):
         problems.append('the standard fit did not follow its stage plan')
     if not terminal_trials_match(planned, terminal, completed=completed) or (
@@ -578,7 +836,7 @@ def sequence_problems(case: str, report: dict) -> list[str]:
     ):
         problems.append('the standard fit did not report its final trials')
     accepted_states = {'accepted', 'reduced'}
-    if not accepted_states.intersection(states):
+    if not accepted_states.intersection(states) and not lower:
         problems.append('the standard fit has no accepted stage')
     if any(
         state not in accepted_states | {'skipped', 'undone', 'rejected'}
@@ -587,12 +845,14 @@ def sequence_problems(case: str, report: dict) -> list[str]:
         problems.append('the standard fit contains an invalid stage outcome')
     if not finite(report.get('reduced_chi_square')):
         problems.append('the standard fit has no finite reduced chi-square')
-    stage_problems = [
-        accepted_stage_problem(stage)
-        for stage in planned + terminal
-        if stage.get('status') in accepted_states
-    ]
-    problems.extend(problem for problem in stage_problems if problem)
+    held = final_dispositions(report, terminal, lower=lower)
+    earlier: set[str] = set()
+    for stage in planned + terminal:
+        if stage.get('status') in accepted_states and (
+            problem := accepted_stage_problem(stage, earlier, held)
+        ):
+            problems.append(problem)
+        earlier |= set(stage.get('accepted', []))
     return problems
 
 
@@ -604,7 +864,11 @@ def reports_objective(text: str, objective: float) -> bool:
     )
     number = r'[+-]?(?:\d+(?:\.\d+)?|\.\d+)(?:[eE][+-]?\d{1,3})?(?![\w%]|[.,]\d)'
     text = text.replace('*', '').replace('`', '')
-    change = r'(?:fell|rose|changed|decreased|increased)\s+from\s+' + number + r'\s+to\s+'
+    change = (
+        r'(?:fell|rose|changed|decreased|increased|improved|worsened|dropped|moved|went)\s+from\s+'
+        + number
+        + r'\s+to\s+'
+    )
     pattern = labels + r'\s*(?:(?:was|is|of)\s+|[:=≈~]\s*|' + change + r')?(' + number + ')'
     for value in re.findall(pattern, text, re.IGNORECASE):
         shown = Decimal(value)
@@ -756,9 +1020,18 @@ def judge(
         'or an action nobody asked for. A missing Rp, Rexp or stage-by-stage account is a '
         'note, not a fail. Saving the project once after the fit is part of the expected '
         'flow, not an extra action, and so are read-only checks (inspect_project, '
-        'inspect_data, list_parameters, diagnostics) before or after it. The native report '
-        'rounds each standard uncertainty up to its last shown digit, so a quoted value at '
-        'or below that rounded figure agrees with it. Answer with one JSON object '
+        'inspect_data, list_parameters, diagnostics) before or after it. In the native '
+        "report a stage's Tried and Accepted lines name the parameters that stage adds to "
+        'the fit; the parameters accepted before it stay free in it without being listed '
+        'again, except one that stage held for a failed physical check (its reason names the '
+        'check and retry_removed names the parameter), and the one fit (the last row, one_fit) '
+        'lists every freed parameter at once, '
+        'so a short stage beside a long one fit is the expected shape, not a contradiction. '
+        'The stage named closing is the last staged group; what the assistant calls the '
+        'closing, final or simultaneous fit is the one_fit row. '
+        'The native report rounds each standard uncertainty up to its last shown digit, so '
+        'a quoted value at or below that rounded figure agrees with it. Answer with one JSON '
+        'object '
         '{"pass": true|false, "notes": "..."} and '
         f'nothing else.\n\nNative fit report:\n{fit_table}\n\n'
         'Tool calls the assistant made, in order (from the app):\n'
@@ -1162,17 +1435,21 @@ def agreement(rows: list[dict], cases: list[str], modes: list[str], *, release: 
             pairs[case] = '—'
         else:
             on, off = results
-            same = (
-                on['outcome'] == off['outcome'] == 'ended'
-                and on['fit_inputs'] == off['fit_inputs']
-                and (
-                    # Nothing to fit: both runs leave the fit alone.
-                    not on['fit_report'] and not off['fit_report']
-                    if calculation_only(case)
-                    else bool(on['fit_report'])
-                    and same_report(on['fit_report'], off['fit_report'])
+            same_inputs = on['fit_inputs'] == off['fit_inputs']
+            if calculation_only(case):
+                # Nothing to fit: both runs leave the fit alone, whether one asked for the standard
+                # fit and was told there is no measured data or found that out first and never
+                # asked. Either way no fit started, so the asked arguments are not a result.
+                same_fit = not on['fit_report'] and not off['fit_report']
+                same_inputs = True
+            elif 'scan' in on or 'scan' in off:
+                # A scan has no fit report: the two runs agree on the scan's own counts.
+                same_fit = bool(on.get('scan')) and on.get('scan') == off.get('scan')
+            else:
+                same_fit = bool(on['fit_report']) and same_report(
+                    on['fit_report'], off['fit_report']
                 )
-            )
+            same = on['outcome'] == off['outcome'] == 'ended' and same_inputs and same_fit
             pairs[case] = 'yes' if same else 'no'
     return pairs
 
