@@ -26,27 +26,42 @@ from tests.fixtures.native_process import environment_bash
 ROOT = Path(__file__).resolve().parents[3]
 
 
-def planned_shard_rows(matrix):
+def planned_shard_rows(matrix, bindings):
     match = re.fullmatch(
-        r'\$\{\{\s*fromJSON\(needs\.changes\.outputs\.shards_(\w+)\)\s*\}\}',
+        r'\$\{\{\s*fromJSON\(needs\.changes\.outputs\.(static_)?shards_(\w+)\)\s*\}\}',
         matrix['shard'],
     )
     assert match, 'The cadence replay requires an actual table-backed test or static axis'
     planner = runpy.run_path(str(ROOT / 'tools/ci/ci_shard.py'))
     table = planner['table']()
-    platform = next(name for name in table['shards'] if name.lower() == match[1])
-    total = table['shards'][platform]
+    platform = next(name for name in table['shards'] if name.lower() == match[2])
+    if match[1]:
+        total = planner['static_count'](table, platform)
+        parts = [f'{part}/{total}' for part in range(1, total + 1)]
+        if (
+            parts
+            and planner['static_apart']()
+            and (bindings.get('inputs.release') or bindings.get('inputs.scheduled'))
+        ):
+            parts.append('apart')
+        return {**matrix, 'shard': parts}, None
+    cadence = bindings.get('needs.changes.outputs.test_cadence', 'pr')
+    if platform == 'macOS' and bindings.get('needs.changes.outputs.macos_cadence') == 'platform':
+        cadence = 'platform'
+    total = planner['count'](table, platform, cadence)
     rows = {**matrix, 'shard': [f'{part}/{total}' for part in range(1, total + 1)]}
-    return rows, planner, platform
+    return rows, (planner, platform, cadence)
 
 
-def shard_step_context(planner, platform, row, event, release):
-    cadence = 'night' if event == 'schedule' or release else 'push' if event == 'push' else 'pr'
+def shard_step_context(plan, row):
+    planner, platform, cadence = plan
     table = planner['table']()
     shards = planner['plan'](table, platform, cadence)
     chosen = shards[planner['shard_index'](row['shard'], len(shards))]
     selected = dict.fromkeys(table['units'], False)
-    selected.update(dict.fromkeys(chosen['units'], True), app=chosen['app'])
+    selected.update(
+        dict.fromkeys(chosen['units'], True), app=chosen['app'], app_tiers=chosen['app_python']
+    )
     return {
         f'steps.shard.outputs.{name}': str(needed).lower() for name, needed in selected.items()
     }
@@ -123,7 +138,7 @@ def expression_tokens(text, ctx):
     grammar = re.compile(
         r"\s+|'(?:[^']|'')*'|-?(?:0|[1-9][0-9]*)(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?"
         r'|[A-Za-z_][A-Za-z0-9_-]*(?:\.[A-Za-z_][A-Za-z0-9_-]*)*(?:\(\))?'
-        r'|&&|\|\||==|!=|[!()]'
+        r'|&&|\|\||==|!=|[!(),]'
     )
     tokens, index = [], 0
     constants = {
@@ -144,8 +159,11 @@ def expression_tokens(text, ctx):
         index = match.end()
         if token.isspace():
             continue
-        if token in {'&&', '||', '==', '!=', '!', '(', ')'}:
+        if token in {'&&', '||', '==', '!=', '!', '(', ')', ','}:
             tokens.append((token, None))
+            continue
+        if token.casefold() in {'startswith', 'contains', 'fromjson'}:
+            tokens.append(('function', token.casefold()))
             continue
         if token.startswith("'"):
             item = token[1:-1].replace("''", "'")
@@ -174,6 +192,13 @@ def actions_expression(text, ctx):
     precedence = {'||': 1, '&&': 2, '==': 3, '!=': 3}
     index = 0
 
+    def require(expected):
+        nonlocal index
+        if index == len(tokens) or tokens[index][0] != expected:
+            message = 'expected Actions expression token: ' + expected
+            raise ValueError(message)
+        index += 1
+
     def parse(minimum=0):
         nonlocal index
         if index == len(tokens):
@@ -187,10 +212,16 @@ def actions_expression(text, ctx):
             node = ('!', parse(4))
         elif kind == '(':
             node = parse()
-            if index == len(tokens) or tokens[index][0] != ')':
-                message = 'unclosed Actions expression group'
-                raise ValueError(message)
-            index += 1
+            require(')')
+        elif kind == 'function':
+            require('(')
+            argument = parse()
+            if item == 'fromjson':
+                node = (item, argument)
+            else:
+                require(',')
+                node = (item, argument, parse())
+            require(')')
         else:
             message = 'unsupported Actions expression operand'
             raise ValueError(message)
@@ -203,25 +234,38 @@ def actions_expression(text, ctx):
             node = (operator, node, parse(precedence[operator] + 1))
         return node
 
-    def evaluate(node):
-        operator = node[0]
-        if operator == 'atom':
-            return node[1]
-        if operator == '!':
-            return not actions_truthy(evaluate(node[1]))
-        left = evaluate(node[1])
-        if operator == '&&':
-            return evaluate(node[2]) if actions_truthy(left) else left
-        if operator == '||':
-            return left if actions_truthy(left) else evaluate(node[2])
-        equal = actions_equal(left, evaluate(node[2]))
-        return equal if operator == '==' else not equal
-
     tree = parse()
     if index != len(tokens):
         message = 'unsupported trailing Actions expression'
         raise ValueError(message)
-    return evaluate(tree)
+    return evaluate_action(tree)
+
+
+def evaluate_action(node):
+    operator = node[0]
+    if operator == 'atom':
+        return node[1]
+    left = evaluate_action(node[1])
+    if operator == '!':
+        return not actions_truthy(left)
+    if operator == '&&':
+        return evaluate_action(node[2]) if actions_truthy(left) else left
+    if operator == '||':
+        return left if actions_truthy(left) else evaluate_action(node[2])
+    if operator == 'fromjson':
+        return json.loads(actions_string(left))
+    return evaluate_binary_action(operator, left, evaluate_action(node[2]))
+
+
+def evaluate_binary_action(operator, left, right):
+    if operator == 'startswith':
+        return actions_string(left).casefold().startswith(actions_string(right).casefold())
+    if operator == 'contains':
+        if isinstance(left, list):
+            return any(actions_equal(item, right) for item in left)
+        return actions_string(right).casefold() in actions_string(left).casefold()
+    equal = actions_equal(left, right)
+    return equal if operator == '==' else not equal
 
 
 def value(source, ctx):
@@ -252,7 +296,16 @@ def runner_labels(source, ctx):
     return render(source, ctx)
 
 
-def contexts(workflow, event, branch='main', cron=None, *, names=True, release=False):
+def contexts(
+    workflow,
+    event,
+    branch='main',
+    cron=None,
+    *,
+    names=True,
+    release=False,
+    scheduled_dispatch=False,
+):
     crons = schedule_crons(workflow) if event == 'schedule' else ['']
     if cron is not None:
         if cron not in crons:
@@ -260,12 +313,35 @@ def contexts(workflow, event, branch='main', cron=None, *, names=True, release=F
             raise ValueError(message)
         crons = [cron]
     for scheduled in crons:
-        yield from job_contexts(workflow, event, branch, scheduled, names=names, release=release)
+        yield from job_contexts(
+            workflow,
+            event,
+            branch,
+            scheduled,
+            names=names,
+            release=release,
+            scheduled_dispatch=scheduled_dispatch,
+        )
 
 
-def job_contexts(workflow, event, branch, scheduled, *, names=True, release=False):
-    base = 'main' if event == 'pull_request' else ''
-    bindings = ci_route(workflow['jobs'], event, base)['bindings']
+def job_contexts(
+    workflow, event, branch, scheduled, *, names=True, release=False, scheduled_dispatch=False
+):
+    base = (
+        'dev' if 'macos_only' in workflow['jobs'].get('changes', {}).get('outputs', {}) else 'main'
+    )
+    bindings = ci_route(
+        workflow['jobs'],
+        event,
+        base if event == 'pull_request' else '',
+        ref='refs/heads/dev' if base == 'dev' and event != 'pull_request' else None,
+        bindings={'inputs.scheduled': scheduled_dispatch, 'inputs.release': release},
+    )['bindings']
+    bindings = {
+        **dispatch_input_defaults(workflow),
+        **bindings,
+    }
+    bindings.update(shard_output_bindings(workflow, bindings))
     if 'static_linux' in workflow['jobs'].get('changes', {}).get('outputs', {}):
         counts = json.loads((ROOT / 'tools/ci/ci-shards.json').read_text(encoding='utf-8'))
         bindings.update({
@@ -280,7 +356,7 @@ def job_contexts(workflow, event, branch, scheduled, *, names=True, release=Fals
         matrix = job.get('strategy', {}).get('matrix', {})
         planner = None
         if isinstance(matrix.get('shard'), str):
-            matrix, planner, shard_platform = planned_shard_rows(matrix)
+            matrix, planner = planned_shard_rows(matrix, bindings)
         axes = {k: v for k, v in matrix.items() if k not in {'include', 'exclude'}}
         rows = [dict(zip(axes, row, strict=True)) for row in itertools.product(*axes.values())]
         if not axes:
@@ -294,6 +370,7 @@ def job_contexts(workflow, event, branch, scheduled, *, names=True, release=Fals
             ctx = {
                 'github.event_name': event,
                 'github.job': key,
+                'github.repository': 'enhantica/edi',
                 'github.workflow': workflow.get('name', ''),
                 'github.ref': (
                     'refs/pull/' + ('79' if branch == 'slot-a' else '80') + '/merge'
@@ -306,6 +383,9 @@ def job_contexts(workflow, event, branch, scheduled, *, names=True, release=Fals
                 'github.event.pull_request.number': (79 if branch == 'slot-a' else 80)
                 if event == 'pull_request'
                 else '',
+                'github.event.pull_request.head.repo.full_name': 'enhantica/edi'
+                if event == 'pull_request'
+                else '',
                 'github.event.pull_request.head.repo.fork': False
                 if event == 'pull_request'
                 else '',
@@ -314,7 +394,7 @@ def job_contexts(workflow, event, branch, scheduled, *, names=True, release=Fals
                 'github.sha': '79' * 20,
                 'github.token': 'trace-only-token',
                 'github.workspace': '/fixture/edi',
-                'github.base_ref': 'main' if event == 'pull_request' else '',
+                'github.base_ref': base if event == 'pull_request' else '',
                 'github.head_ref': branch if event == 'pull_request' else '',
                 'github.run_id': 790,
                 'github.run_attempt': 2,
@@ -327,20 +407,15 @@ def job_contexts(workflow, event, branch, scheduled, *, names=True, release=Fals
                 **bindings,
                 'needs.changes.result': 'success',
                 **{f'needs.{name}.result': 'success' for name in workflow['jobs']},
+                **producer_receipt_bindings(workflow),
                 'needs.changes.outputs.app_build': 'true',
                 'needs.changes.outputs.crysta_sha': '79' * 20,
                 'needs.changes.outputs.wasm_build': 'false',
                 **{'matrix.' + k: v for k, v in row.items()},
             }
             if planner and any(step.get('id') == 'shard' for step in job.get('steps', [])):
-                ctx.update(shard_step_context(planner, shard_platform, row, event, release))
-            for step in job.get('steps', []):
-                if step.get('id'):
-                    ctx['steps.' + step['id'] + '.outcome'] = 'success'
-                    if step['id'] == 'inputs':
-                        ctx['steps.inputs.outputs.run'] = 'true'
-                    if str(step.get('uses', '')).startswith('actions/create-github-app-token@'):
-                        ctx['steps.' + step['id'] + '.outputs.token'] = 'trace-only-token'
+                ctx.update(shard_step_context(planner, row))
+            ctx.update(successful_step_bindings(job, row))
             runner = runner_labels(job.get('runs-on', ''), ctx)
             osx = 'macOS' in runner or 'macos-' in runner
             arm64 = (
@@ -365,6 +440,30 @@ def job_contexts(workflow, event, branch, scheduled, *, names=True, release=Fals
             yield render(job.get('name', key), ctx) if names else key, job, ctx, platform
 
 
+def successful_step_bindings(job, row):
+    bindings = {}
+    for step in job.get('steps', []):
+        name = step.get('id')
+        if not name:
+            continue
+        bindings.update({
+            f'steps.{name}.{status}': 'success' for status in ('outcome', 'conclusion')
+        })
+        bindings.update(
+            {
+                'inputs': {'steps.inputs.outputs.run': 'true'},
+                'notebook-collection': {
+                    'steps.notebook-collection.outputs.path': '/fixture/collection'
+                },
+            }.get(name, {})
+        )
+        if name in {'part', 'shard'} and 'shard' in row:
+            bindings[f'steps.{name}.outputs.k'] = row['shard'].split('/')[0]
+        if str(step.get('uses', '')).startswith('actions/create-github-app-token@'):
+            bindings[f'steps.{name}.outputs.token'] = 'trace-only-token'
+    return bindings
+
+
 def triggers_for(workflow):
     triggers = workflow.get('on', workflow.get(True))
     if isinstance(triggers, str):
@@ -375,6 +474,39 @@ def triggers_for(workflow):
         message = 'workflow triggers are required for execution contexts'
         raise TypeError(message)
     return triggers
+
+
+def shard_output_bindings(workflow, bindings):
+    return {
+        f'needs.changes.outputs.{key}': json.dumps(
+            planned_shard_rows(
+                {'shard': '${{ fromJSON(needs.changes.outputs.' + key + ') }}'}, bindings
+            )[0]['shard']
+        )
+        for key in workflow['jobs'].get('changes', {}).get('outputs', {})
+        if key.startswith(('shards_', 'static_shards_'))
+    }
+
+
+def producer_receipt_bindings(workflow):
+    return {
+        f'needs.{name}.outputs.{output}': value
+        for name, producer in workflow['jobs'].items()
+        for output, value in {
+            'app_attempt': '2',
+            'attempt': '2',
+            'moc_artifact': 'trace-only-moc-artifact',
+        }.items()
+        if output in producer.get('outputs', {})
+    }
+
+
+def dispatch_input_defaults(workflow):
+    dispatch = triggers_for(workflow).get('workflow_dispatch') or {}
+    return {
+        f'inputs.{name}': spec.get('default', False if spec['type'] == 'boolean' else '')
+        for name, spec in dispatch.get('inputs', {}).items()
+    }
 
 
 def schedule_crons(workflow):

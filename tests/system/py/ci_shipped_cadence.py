@@ -166,13 +166,15 @@ def cadence_errors(tmp_path, baseline, actual, event, platform, repo, *, release
     return errors
 
 
-def linux_jobs(workflow, event, *, release=False):
+def linux_jobs(workflow, event, *, release=False, scheduled=False):
     return {
         (
             name,
             json.dumps({k: v for k, v in ctx.items() if k.startswith('matrix.')}, sort_keys=True),
         ): (job, ctx, platform)
-        for name, job, ctx, platform in contexts(workflow, event, names=False, release=release)
+        for name, job, ctx, platform in contexts(
+            workflow, event, names=False, release=release, scheduled_dispatch=scheduled
+        )
         if not job.get('name', name).startswith((
             'performance',
             'wheels',
@@ -225,13 +227,14 @@ def command_text(script):
     )
 
 
-def linux_gate_fingerprints(workflow, event, *, release=False):
+def linux_gate_fingerprints(workflow, event, *, release=False, scheduled=False):
     """Fingerprint reachable Linux commands and their resolved execution settings."""
     result = {}
     for (name, matrix), (job, context, platform) in linux_jobs(
         workflow,
         event,
         release=release,
+        scheduled=scheduled,
     ).items():
         if platform != 'linux-64' or job.get('continue-on-error'):
             continue
