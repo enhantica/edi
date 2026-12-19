@@ -10,8 +10,9 @@
 #
 # measurement_platform = linux
 # measurement_source = local
-# measured_utc = 2026-12-19T17:50:55Z
+# measured_utc = 2026-12-19T18:23:49Z
 #
+# Recorded from: median of three serial Linux doctest duration runs for the publication refusal gate.
 # Recorded from: scoped serial pytest measurement of Save publication and pattern CSV gates.
 # Recorded from: scoped serial pytest measurement of the Save registry and display-source gates.
 # Recorded from: scoped serial pytest measurement of the Linux decimal-comma and Save menu source gates.
@@ -219,8 +220,8 @@
 # regeneration: they used to be rewritten as 0.000, which is a
 # measurement nobody took and which passes every tier threshold.
 # inventory_python = 316600
-# inventory_cpp = 78
-# inventory_measured = 222796
+# inventory_cpp = 79
+# inventory_measured = 222797
 # inventory_unmeasured = 93882
 # Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
 # inventory_pr_python = 120519
@@ -313527,6 +313528,7 @@ UNMEASURED:scoped-native-replay-without-runner-timing	tests/unit/cpp/test_e04_t9
 0.004	tests/unit/cpp/test_online_link_protocol.cpp::Online cache eviction keeps an open project and the newest unused data
 0.001	tests/unit/cpp/test_online_link_protocol.cpp::Online file list binds lexical member names and digests
 0.000	tests/unit/cpp/test_online_link_protocol.cpp::Online ranges align interior and cross-block reads
+0.006	tests/unit/cpp/test_program_export_publication.cpp::Project export refuses unlisted files before publication
 0.000	tests/unit/py/test_assistant_sequence_peer.py::test_claude_peer_retains_prompt_bytes_and_delivering_flag[--append-system-prompt-file]
 0.000	tests/unit/py/test_assistant_sequence_peer.py::test_claude_peer_retains_prompt_bytes_and_delivering_flag[--system-prompt-file]
 0.000	tests/unit/py/test_assistant_sequence_peer.py::test_exact_instruction_framing_keeps_only_registered_tools_and_skill_bodies
