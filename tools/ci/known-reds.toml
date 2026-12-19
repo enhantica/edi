@@ -50142,7 +50142,7 @@ nodeid = "tests/system/py/test_assistant_sequence_transactions.py::test_profile_
 platforms = ["Linux"]
 owner = "slot B"
 reason = "The profile stage ends at one_fit_lower instead of the plateau; this branch changes neither the engine nor the sequence code."
-issue = "pending-sequence-stage-ending"
+issue = "528"
 expires = 2027-01-15
 
 [[test]]
@@ -50150,7 +50150,7 @@ nodeid = "tests/system/py/test_assistant_sequence_transactions.py::test_failed_r
 platforms = ["Linux"]
 owner = "slot B"
 reason = "The sequence completes instead of handing back after the rejected pair; this branch changes neither the engine nor the sequence code."
-issue = "pending-sequence-stage-ending"
+issue = "528"
 expires = 2027-01-15
 
 [[test]]
@@ -50158,13 +50158,13 @@ nodeid = "tests/system/py/test_background_readonly_action.py::test_adapted_exist
 platforms = ["Linux"]
 owner = "slot B"
 reason = "The Qt Quick case runs past the actor's 15 s limit on the software renderer; this branch does not change it."
-issue = "pending-readonly-actor-limit"
+issue = "519"
 expires = 2027-01-15
 
 [[test]]
 nodeid = "tests/system/py/test_shared_correlation_app_state.py::test_frozen_numeric_state_generates_the_complete_pre_change_saved_loop[single]"
 platforms = ["Linux"]
-owner = "slot B"
+owner = "slot C"
 reason = "Its setup runs past ten minutes; this branch does not change the fixture."
-issue = "pending-correlation-setup-time"
+issue = "509"
 expires = 2027-01-15
