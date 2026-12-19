@@ -292,38 +292,62 @@ std::optional<std::size_t> single_fit_index(const Project& project) {
     }
     std::optional<std::size_t> first;
     std::optional<std::size_t> named;
-    std::size_t measured = 0;
     for (std::size_t index = 0; index < project.experiments.size(); ++index) {
         const ExperimentBase& experiment = *project.experiments[index];
-        if (!has_measured_data(experiment)) continue;
-        ++measured;
         if (experiment.name.value() == project.single_fit_experiment) named = index;
-        if (!first) first = index;
+        if (!first && has_measured_data(experiment)) first = index;
     }
-    if (measured < 2) return std::nullopt;
-    return named ? named : first;
+    // A named experiment stays the one meant when it has no data: its fit is refused, never moved to another. With
+    // no measured data anywhere there is no fit to scope.
+    return first && named ? named : first;
 }
+
+namespace {
+// The structure a link names: its id, or the lone structure for a link with no id.
+std::string linked_name(const Project& project, const LinkedStructure& link) {
+    const std::string& id = link.structure_id.value();
+    return id.empty() && project.structures.size() == 1 ? project.structures.front()->name.value() : id;
+}
+
+// A copy of the project holding one experiment and the structures it links: what a fit of it alone works on.
+Project experiment_alone(const Project& project, std::size_t index) {
+    Project copy(project);
+    std::vector<ItemVec<BraggPdExperiment>::Ptr> experiment{copy.experiments[index]};
+    std::vector<ItemVec<Structure>::Ptr> structures;
+    for (const auto& structure : copy.structures) {
+        const auto& links = copy.experiments[index]->linked_structures;
+        if (std::any_of(links.begin(), links.end(), [&](const auto& link) {
+                return link->enabled.get() && linked_name(project, *link) == structure->name.value();
+            })) {
+            structures.push_back(structure);
+        }
+    }
+    copy.experiments.assign(std::move(experiment));
+    copy.structures.assign(std::move(structures));
+    copy.fitting_mode = "single";
+    return copy;
+}
+}  // namespace
 
 bool fit_has_free(Project& project) {
     const auto shown = single_fit_index(project);
-    const std::vector<Parameter*> free = project.free_parameters();
-    if (!shown || free.empty()) return project.anything_to_fit();
+    if (!shown) return project.anything_to_fit();
     const ExperimentBase& experiment = *project.experiments[*shown];
+    const std::vector<Parameter*> free = project.free_parameters();
     for (const ParameterEntry& entry : parameter_entries(project)) {
         if (std::find(free.begin(), free.end(), entry.parameter) == free.end()) continue;
         if (entry.block_kind == "experiment" ? entry.block_name == experiment.name.value()
                                              : std::any_of(experiment.linked_structures.begin(),
                                                            experiment.linked_structures.end(), [&](const auto& link) {
-                                                               // A lone link with no id names the lone structure.
                                                                return link->enabled.get() &&
-                                                                      (link->structure_id.value() == entry.block_name ||
-                                                                       (link->structure_id.value().empty() &&
-                                                                        project.structures.size() == 1));
+                                                                      linked_name(project, *link) == entry.block_name;
                                                            })) {
             return true;
         }
     }
-    return fits_intensities(project);
+    if (!fits_intensities(project)) return false;
+    Project alone = experiment_alone(project, *shown);
+    return fits_intensities(alone);
 }
 
 std::vector<std::size_t> fit_context(const Project& project) {
@@ -420,9 +444,10 @@ FitResultBase fit_experiments_independently(Project& project, const IterationCal
                 continue;
             }
             any = true;
-            const auto [at, added] = owner.try_emplace(link->structure_id.value(), experiment->name.value());
+            const std::string structure = linked_name(project, *link);
+            const auto [at, added] = owner.try_emplace(structure, experiment->name.value());
             if (!added) {
-                throw std::invalid_argument("edi fit_independent: structure '" + link->structure_id.value() +
+                throw std::invalid_argument("edi fit_independent: structure '" + structure +
                                             "' is linked by experiments '" + at->second + "' and '" +
                                             experiment->name.value() +
                                             "'; each experiment fits alone, so a shared structure fits in joint mode");
@@ -441,8 +466,9 @@ FitResultBase fit_experiments_independently(Project& project, const IterationCal
     for (std::size_t e = 0; e < project.experiments.size(); ++e) {
         datablock[project.experiments[e]->name.value()] = e;
         for (const auto& link : project.experiments[e]->linked_structures) {
-            if (link->enabled.get() && (takes_part(e) || !owner.contains(link->structure_id.value()))) {
-                datablock[link->structure_id.value()] = e;
+            const std::string structure = linked_name(project, *link);
+            if (link->enabled.get() && (takes_part(e) || !owner.contains(structure))) {
+                datablock[structure] = e;
             }
         }
     }
@@ -471,12 +497,15 @@ FitResultBase fit_experiments_independently(Project& project, const IterationCal
             continue;
         }
         std::set<std::size_t> owners;
+        bool outside = false;  // names a parameter no experiment's fit holds
         for (const std::string& name : names) {
             const auto found = alias_owner.find(name);
             if (found == alias_owner.end()) {
                 continue;
             }
             if (!found->second) {
+                outside = true;
+                if (only) continue;
                 throw std::invalid_argument(surface + ": alias '" + name + "' names '" +
                                             alias_target.at(name) +
                                             "', a parameter of no experiment's structures or data");
@@ -490,15 +519,21 @@ FitResultBase fit_experiments_independently(Project& project, const IterationCal
                                         project.experiments[*std::next(owners.begin())]->name.value() +
                                         "'; each experiment fits alone, so it fits in joint mode");
         }
+        if (outside && owners.empty()) continue;  // another part of the project's alone
         constraint_owner[constraint->id.value()] = owners.empty() ? every : *owners.begin();
     }
     std::map<ParameterKey, const ParameterEntry*> by_key;
-    const std::vector<ParameterEntry> targets = parameter_entries(project);
-    for (const ParameterEntry& entry : targets) {
-        by_key.emplace(key_of(entry), &entry);
-    }
+    std::vector<ParameterEntry> targets;
+    const auto read_targets = [&] {
+        by_key.clear();
+        targets = parameter_entries(project);
+        for (const ParameterEntry& entry : targets) {
+            by_key.emplace(key_of(entry), &entry);
+        }
+    };
+    read_targets();
     struct One {
-        explicit One(const Project& project) : copy(project) {}
+        One(const Project& project, std::size_t index) : copy(experiment_alone(project, index)) {}
         Project copy;
         std::map<std::string, std::string> paths;  // the copy's path -> the project's
         FitResultBase result;
@@ -507,21 +542,8 @@ FitResultBase fit_experiments_independently(Project& project, const IterationCal
     std::deque<One> fits;  // each copy built in place, never moved
     for (std::size_t e = 0; e < project.experiments.size(); ++e) {
         if (!takes_part(e)) continue;
-        One& one = fits.emplace_back(project);
+        One& one = fits.emplace_back(project, e);
         Project& copy = one.copy;
-        std::vector<ItemVec<BraggPdExperiment>::Ptr> experiment{copy.experiments[e]};
-        std::vector<ItemVec<Structure>::Ptr> structures;
-        for (const auto& structure : copy.structures) {
-            for (const auto& link : copy.experiments[e]->linked_structures) {
-                if (link->enabled.get() && link->structure_id.value() == structure->name.value()) {
-                    structures.push_back(structure);
-                    break;
-                }
-            }
-        }
-        copy.experiments.assign(std::move(experiment));
-        copy.structures.assign(std::move(structures));
-        copy.fitting_mode = "single";
         std::vector<ItemVec<ParameterAlias>::Ptr> own_aliases;
         for (const auto& alias : copy.aliases) {
             if (alias_owner.at(alias->id.value()) == e) {
@@ -537,6 +559,12 @@ FitResultBase fit_experiments_independently(Project& project, const IterationCal
             }
         }
         copy.constraints.assign(std::move(own_constraints));
+        // ADR-0040: an auto background is estimated first, here for the fitted experiment alone; its rows come back
+        // before the fit, so the fitted values have rows to go to.
+        if (only && refresh_background_estimates(copy)) {
+            restore_background(*project.experiments[e], capture_background(copy.experiment()));
+            read_targets();
+        }
         for (const ParameterEntry& entry : parameter_entries(copy)) {
             if (const auto found = by_key.find(key_of(entry)); found != by_key.end()) {
                 one.paths.emplace(entry.path, found->second->path);
@@ -749,7 +777,6 @@ std::vector<std::string> clear_unfittable_free(Project& project) {
 
 FitResultBase Project::fit(const IterationCallback& on_iteration,
                            const PreambleCallback& on_start, const CancelCallback& should_cancel) {
-    refresh_background_estimates(*this);  // ADR-0040: auto background mode re-estimates first
     // A sequential project reaching the single-bank one-call form would silently fit the
     // TEMPLATE's embedded data once and write no results.csv — a plausible-looking answer to a
     // different question. Refuse by name; the sequential mode has exactly one entry point.
@@ -765,10 +792,16 @@ FitResultBase Project::fit(const IterationCallback& on_iteration,
             "routes each declared mode to its own entry");
     }
     if (const auto shown = single_fit_index(*this)) {
+        const ExperimentBase& chosen = *experiments[*shown];
+        if (!has_measured_data(chosen)) {
+            throw std::invalid_argument("edi fit: experiment '" + chosen.name.value() +
+                                        "' has no measured data; load its data, or choose another experiment to fit");
+        }
         return detail::fit_experiments_independently(*this, on_iteration, on_start, should_cancel, shown);
     }
+    refresh_background_estimates(*this);  // ADR-0040: auto background mode re-estimates first
     require_fittable_free(*this);  // ADR-0053: a free flag the fit cannot honour is refused by name
-    if (mixed_experiments(*this)) {
+    if (mixed_experiments(*this)) {  // only beside a declared scan: any other such project is scoped above
         return fit_measured_experiments(*this, on_iteration, [&](Project& measured, const IterationCallback& forward) {
             return measured.fit(forward, on_start, should_cancel);
         });

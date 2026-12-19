@@ -19,8 +19,9 @@ namespace edi {
 // when the project mixes measured and data-free experiments, else all; in a scan mode the scan's one experiment
 // (a scan with more refuses at the fit).
 std::vector<std::size_t> fit_context(const Project& project);
-// The experiment a single fit takes where several have measured data and there is no scan: the one
-// `single_fit_experiment` names, else the first. Empty for every other project.
+// The experiment a single fit takes in a project of several with measured data and no scan: the one
+// `single_fit_experiment` names, whether or not it has data (without, its fit is refused), else the first with data.
+// Empty for every other project.
 std::optional<std::size_t> single_fit_index(const Project& project);
 // Whether the fit the mode runs has anything to vary: Project::anything_to_fit, over the one experiment a single fit
 // takes and its structures where there are several.

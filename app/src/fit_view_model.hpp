@@ -234,7 +234,7 @@ class FitViewModel : public QObject {
     void startNative(std::function<void(const edi::FitReport&, bool)> completion, std::uint64_t attempt = 0);
     // The assistant's standard fitting sequence (edi ADR-0124): the same native start, adopted once as one fit.
     void startNativeSequence(edi::FitSequenceOptions options, std::function<void(const edi::FitReport&, bool)> completion,
-                             std::uint64_t attempt);
+                             std::uint64_t attempt = 0);
     // The project as the last adopted sequence found it, once: its Undo restores that whole state.
     std::shared_ptr<const edi::Project> takeSequenceStart() noexcept { return std::exchange(sequence_before_, nullptr); }
     bool continuable() const { return continuable_; }
@@ -561,6 +561,7 @@ class FitViewModel : public QObject {
     void showRestoredRecord();
 
     edi::Project& project_;
+    std::optional<std::string> fit_target_;  // the experiment a fit that waited for a download was asked for
     std::uint64_t collection_wait_ = 0;  // the newest fit waiting for collection data
     bool waiting_for_data_ = false;
     void setWaitingForData(bool waiting);

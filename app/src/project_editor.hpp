@@ -13,6 +13,7 @@
 
 #include "edi/background_estimate.hpp"
 #include "edi/edit.hpp"
+#include "edi/fittability.hpp"
 
 namespace edi_app {
 
@@ -76,6 +77,18 @@ inline QString measured_data_notice(const edi::Project& project) {
                ? QObject::tr("%1 has no measured data: load data to calculate or fit it").arg(names.constFirst())
                : QObject::tr("%1 have no measured data: load data to calculate or fit them")
                      .arg(names.join(QStringLiteral(", ")));
+}
+
+// Why a single fit of the shown experiment cannot run: it has no measured data and none to download, while another
+// experiment has (edi ADR-0081 point 5). Empty otherwise.
+inline QString unfittable_shown_notice(const edi::Project& project) {
+    const auto shown = edi::single_fit_index(project);
+    if (!shown) return {};
+    const edi::ExperimentBase& experiment = *project.experiments[*shown];
+    if (awaits_download(experiment) || (!experiment.calculation_only && !lacks_measured_data(project, experiment)))
+        return {};
+    return QObject::tr("%1 has no measured data: load its data, or select another experiment to fit")
+        .arg(QString::fromStdString(experiment.name.value()));
 }
 
 // Some experiment of the project holds measured data; without any there is nothing to fit (edi ADR-0046).

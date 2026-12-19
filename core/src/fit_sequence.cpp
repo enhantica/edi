@@ -204,8 +204,20 @@ void select_scope(Project& project, const FitSequenceOptions& options) {
             }))
             throw std::invalid_argument("invalid_scope: no fitted experiment is named " + name);
     std::vector<std::string> scope = options.experiments;
-    if (const auto shown = single_fit_index(project); shown && scope.empty())
-        scope.emplace_back(project.experiments[*shown]->name.value());
+    if (scope.empty()) {
+        if (const auto shown = single_fit_index(project)) scope.emplace_back(project.experiments[*shown]->name.value());
+        else if (experiments.size() == 1) scope.emplace_back(experiments.front()->name.value());
+    }
+    if (scope.size() == 1) {
+        // One experiment is the single mode's fit of it, with that mode's scope (ADR-0081 point 5).
+        if (std::none_of(experiments.begin(), experiments.end(), [&](const auto* experiment) {
+                return experiment->name.value() == scope.front();
+            }))
+            throw std::invalid_argument("missing_prerequisite: experiment '" + scope.front() +
+                                        "' has no measured data; load its data, or choose another experiment to fit");
+        project.fitting_mode = "single";
+        project.single_fit_experiment = scope.front();
+    }
     if (!scope.empty())
         for (auto& experiment : project.experiments)
             if (!contains(scope, experiment->name.value())) experiment->calculation_only = true;
@@ -1037,7 +1049,8 @@ struct SequenceAdoption {
         }
         // An auto-mode background the fit refined is the background now (ADR-0040), as after a single fit: the record
         // is taken on the adopted points and flags, or the next calculation reads them as edited by hand.
-        for (const auto& experiment : image.experiments) record_fitted_background(*experiment);
+        for (std::size_t i = 0; i < image.experiments.size(); ++i)
+            if (!source.experiments[i]->calculation_only) record_fitted_background(*image.experiments[i]);
     }
 
     void exchange() noexcept {

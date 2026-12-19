@@ -714,7 +714,8 @@ private slots:
         experiment.data_url = host.url(QStringLiteral("pattern.xye")).toStdString();
         experiment.data_digest = QCryptographicHash::hash(input, QCryptographicHash::Sha256).toHex().toStdString();
         experiment.data_bytes = static_cast<std::uint64_t>(input.size());
-        project.minimizer_max_iterations = 1;
+        // The staged fit is adopted only once it converges.
+        if (entry != QStringLiteral("staged")) project.minimizer_max_iterations = 1;
         const bool changedSelection = entry != QStringLiteral("control");
         if (changedSelection) {
             const auto measured = edi::load_project(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_lbco-hrpt/project");
@@ -1056,6 +1057,97 @@ private slots:
         narrow.analysis()->setFittingMode(QStringLiteral("single"));
         QCOMPARE(narrow.parameters()->freeCount(), 0);
         QVERIFY(narrow.fit()->nothingSelected());
+    }
+
+    // A shown experiment without measured data is named, and no other experiment is fitted in its place.
+    void singleRefusesAShownExperimentWithoutData() {
+        edi::Project project = edi::load_project(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-xray-cwl_pbso4-d1a-lab/project");
+        QTemporaryDir folder;
+        QVERIFY(folder.isValid());
+        project.path = folder.path().toStdString();
+        project.metadata.path = project.path;
+        project.fitting_mode = "single";
+        project.experiments[1]->calculation_only = true;
+        const std::string measured = project.experiments[0]->name.value();
+        const std::string simulated = project.experiments[1]->name.value();
+
+        edi::Project named(project);
+        named.single_fit_experiment = simulated;
+        QCOMPARE(edi::single_fit_index(named).value_or(9), std::size_t{1});
+        const auto refusal = [](const auto& run) {
+            try {
+                run();
+            } catch (const std::invalid_argument& error) {
+                return QString::fromUtf8(error.what());
+            }
+            return QString();
+        };
+        const QString standard = refusal([&] { named.fit(); });
+        QVERIFY2(standard.contains(QString::fromStdString(simulated)) && standard.contains(QStringLiteral("no measured data")),
+                 qPrintable(standard));
+        const QString staged = refusal([&] { (void)edi::plan_fit_sequence(named, {}); });
+        QVERIFY2(staged.contains(QString::fromStdString(simulated)) && staged.contains(QStringLiteral("no measured data")),
+                 qPrintable(staged));
+        // Nothing named, as from Python: the first with data.
+        QCOMPARE(edi::single_fit_index(project).value_or(9), std::size_t{0});
+
+        ProjectViewModel model(std::move(project), nullptr);
+        QTRY_VERIFY_WITH_TIMEOUT(!model.calculating(), 20000);
+        model.setCurrentExperimentIndex(1);
+        QVERIFY(!model.fit()->available());
+        QVERIFY(!model.fit()->autoFitOffered());
+        QVERIFY2(model.fit()->unavailableReason().contains(QString::fromStdString(simulated)),
+                 qPrintable(model.fit()->unavailableReason()));
+        QSignalSpy refused(model.fit(), &FitViewModel::refused);
+        model.fit()->start();
+        QCOMPARE(refused.count(), 1);
+        QVERIFY(!model.fit()->running());
+        model.setCurrentExperimentIndex(0);
+        QVERIFY(model.fit()->available());
+        QVERIFY(!model.project().experiments[0]->fit_share_held());
+        QCOMPARE(model.project().experiments[0]->name.value(), measured);
+    }
+
+    // A fit that waits for linked data fits the experiment shown when it was asked for, not one selected meanwhile.
+    void singleKeepsItsExperimentWhileDataDownloads() {
+        QTemporaryDir cache, folder;
+        QVERIFY(cache.isValid() && folder.isValid());
+        edi::online::set_cache_root(cache.path().toStdString());
+        const auto reset = qScopeGuard([] { edi::online::set_cache_root({}); });
+        edi::Project project = edi::load_project(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-xray-cwl_pbso4-d1a-lab/project");
+        project.path = folder.path().toStdString();
+        project.metadata.path = project.path;
+        project.fitting_mode = "single";
+        for (edi::NamedSlot& slot : edi::named_slots(project)) slot.parameter->free = false;
+        for (auto& experiment : project.experiments) experiment->linked_structures.front()->scale.free = true;
+        ProjectViewModel model(std::move(project), nullptr);
+        QTRY_VERIFY_WITH_TIMEOUT(model.readyForEdit(), 20000);
+        CollectionOrigin origin;
+        origin.url = QStringLiteral("https://example.org/data/0.xy");
+        model.setCurrentExperimentIndex(0);
+        QVERIFY2(wait_for_load_answered(
+                     model, model.loadDatasets(model.experimentModels().at(0),
+                                               {QUrl::fromLocalFile(QStringLiteral(
+                                                   EDI_SOURCE_DIR "/tests/fixtures/excluded_display/cw-scan/experiments/scan/0.xy"))},
+                                               false, false, {origin})),
+                 qPrintable(model.lastError()));
+        QTRY_VERIFY_WITH_TIMEOUT(model.readyForEdit() && !model.calculating(), 20000);
+        QVERIFY(model.hasOnlineLinks());
+        const double other = model.project().experiments[1]->linked_structures.front()->scale.value.get();
+        model.setCurrentExperimentIndex(0);
+        QSignalSpy running(model.fit(), &FitViewModel::runningChanged);
+        QSignalSpy refused(model.fit(), &FitViewModel::refused);
+        model.fit()->start();
+        model.setCurrentExperimentIndex(1);
+        QVERIFY2(QTest::qWaitFor([&] { return running.count() >= 2 && !model.fit()->running(); }, 60000),
+                 qPrintable(refused.isEmpty() ? QString() : refused.first().first().toString()));
+        QCOMPARE(model.currentExperimentIndex(), 1);
+        QVERIFY(model.project().experiments[0]->fit_share_held());
+        QVERIFY(!model.project().experiments[1]->fit_share_held());
+        QCOMPARE(model.project().experiments[1]->linked_structures.front()->scale.value.get(), other);
+        // The table and what can be fitted are the shown experiment's again.
+        QCOMPARE(model.project().single_fit_experiment, model.project().experiments[1]->name.value());
+        QCOMPARE(model.parameters()->freeCount(), 1);
     }
 
     void autoFitWithNothingFree() {

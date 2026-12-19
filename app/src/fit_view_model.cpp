@@ -734,6 +734,11 @@ void FitViewModel::start() {
         emit refused(tr("The assistant is working: wait for it to finish, or stop it, before you fit"));
         return;
     }
+    noteShownExperiment();
+    if (const QString missing = unfittable_shown_notice(project_); !native_completion_ && !running_ && !missing.isEmpty()) {
+        emit refused(missing);
+        return;
+    }
     // With nothing free there is nothing to fit: refused before it starts, so it never reports Failed.
     if (!native_completion_ && !running_ && !edi::fit_has_free(project_)) {
         emit refused(tr("Select at least one free parameter"));
@@ -780,10 +785,23 @@ void FitViewModel::startWithData(std::uint64_t attempt, std::optional<edi::FitSe
     const QPointer<FitViewModel> self(this);
     const auto waiting = ++collection_wait_;
     const quint64 revision = owner_.revision();
+    noteShownExperiment();
+    const std::string target = project_.single_fit_experiment;
     qCInfo(lcApp, "fit waits for collection data to download");
-    auto ready = [self, waiting, revision, attempt, sequence = std::move(sequence)](const QString& error) mutable {
+    auto ready = [self, waiting, revision, attempt, target, sequence = std::move(sequence)](const QString& error) mutable {
         if (!self || self->collection_wait_ != waiting) return;
         if (self->owner_.retired_) return;
+        // The experiment shown when the fit was asked for is fitted, whatever is selected since.
+        self->fit_target_ = target;
+        const auto release = qScopeGuard([self] {
+            if (!self || self->owner_.retired_) return;
+            const std::string fitted = std::exchange(self->fit_target_, std::nullopt).value_or(std::string());
+            self->noteShownExperiment();
+            if (self->project_.single_fit_experiment != fitted) self->owner_.syncParameterTable();
+            if (self && !self->owner_.retired_) self->sync();
+        });
+        self->sync();
+        if (!self || self->owner_.retired_) return;
         QString refusal = error;
         if (refusal.isEmpty() && (self->owner_.revision() != revision || (attempt && attempt != self->latest_attempt_)))
             refusal = tr("The project changed while its data was downloaded: start the fit again");
@@ -1146,6 +1164,10 @@ void FitViewModel::restoreAcceptedOnStop(quint64 owner) {
 }
 
 void FitViewModel::noteShownExperiment() {
+    if (fit_target_) {
+        project_.single_fit_experiment = *fit_target_;
+        return;
+    }
     const ExperimentViewModel* shown = owner_.currentExperiment();
     project_.single_fit_experiment = shown != nullptr ? shown->name().toStdString() : std::string();
 }
@@ -1209,6 +1231,8 @@ void FitViewModel::sync() {
     QString reason = rest;
     if (!measured) {
         reason = tr("A fit needs measured data: no experiment in this project has any");
+    } else if (const QString missing = unfittable_shown_notice(project_); !missing.isEmpty()) {
+        reason = missing;
     } else if (loaded && !edi::fit_has_free(project_)) {
         reason = tr("Select at least one free parameter");
     }
@@ -1224,7 +1248,7 @@ void FitViewModel::sync() {
         unavailable_reason_ = reason;
         emit unavailableReasonChanged();
     }
-    const bool nothing = measured && loaded && !edi::fit_has_free(project_);
+    const bool nothing = measured && loaded && unfittable_shown_notice(project_).isEmpty() && !edi::fit_has_free(project_);
     if (nothing != nothing_selected_) {
         nothing_selected_ = nothing;
         emit nothingSelectedChanged();
