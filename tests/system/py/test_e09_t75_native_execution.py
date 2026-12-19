@@ -16,20 +16,30 @@ import sys
 import tarfile
 import tomllib
 from pathlib import Path
+from shlex import split
 
 import pytest
 
 from tests.fixtures.e09_t75_commands import assert_no_swallowed_refusal, checked_program
 from tests.fixtures.e09_t75_workflow import workflow_cwd, workflow_env
 from tests.fixtures.native_process import environment_bash
+from tests.fixtures.native_transport import world
 from tests.integration.py.ci_runner_contract import platform_job
 from tests.integration.py.test_e09_t75_native_workflow import (
+    APP_JOBS,
+    NATIVE_JOBS,
     ROSTER,
+    TEST_JOBS,
     consumer_boundary,
     jobs,
+    load_workflow,
+    native_action_boundary,
     producer_boundary,
+    public_build_boundary,
+    public_profile,
 )
 from tests.integration.py.test_e09_t75_sdk_consumer import consumer as sdk_fixture
+from tests.system.py.test_c34_t28_native_pairing import digest, independent_artifact
 
 ROOT = Path(__file__).resolve().parents[3]
 
@@ -370,6 +380,112 @@ NATIVE_ESCAPES = (
 
 
 @pytest.fixture(scope='module')
+def native_execution_workflow(request):
+    data = jobs()
+    if not public_profile(data):
+        request.getfixturevalue('private_native_workflow')
+        return None
+    return data
+
+
+def hosted_context(tmp_path, platform):
+    context = world(tmp_path, platform, 'workflow_dispatch', export_source=True)
+    context.env.pop('EDI_NATIVE_ARCHIVES')
+    context.env['GITHUB_ENV'] = str(tmp_path / 'job-env')
+    context.env['PYTHONDONTWRITEBYTECODE'] = '1'
+    cli = 'build/ci/cli/easydiffraction'
+    context.payloads[cli] = b'#!/bin/sh\necho edi 0.1.0\n'
+    (context.root / cli).write_bytes(context.payloads[cli])
+    pixi = tmp_path / 'bin/pixi'
+    pixi.write_text(
+        '#!/bin/sh\n[ "$1" = run ] || exit 64\nshift\n'
+        'if [ "$*" = core-build ] && [ -n "$PLANTED_BUILD" ]; then\n'
+        '  [ "$EDI_CORE_TARGETS" = "edi_tests edi_integration_tests" ] || exit 64\n'
+        '  mv "$PLANTED_BUILD" build/ci\n  exit $?\nfi\n'
+        'if [ "$*" = core-build ]; then exec bash tools/ci/core-build.sh; fi\n'
+        '[ "$1" = python ] || exit 64\nexec "$@"\n'
+    )
+    pixi.chmod(0o755)
+    return context
+
+
+def hosted_restore_steps(data, consumer, platform):
+    if (consumer, platform) == ('system', 'osx-arm64'):
+        assert 'system-macos' not in data, (
+            'The platform-filtered macOS workflow omits system shards'
+        )
+        consumer = 'core'
+    public_build_boundary(data, consumer, platform)
+    if consumer == 'app':
+        return [
+            next(s['run'] for s in data[APP_JOBS[platform]]['steps'] if s.get('id') == 'build')
+        ]
+    name = TEST_JOBS[platform] if consumer in {'core', 'cli-python'} else consumer
+    selector = native_action_boundary(
+        load_workflow(ROOT / '.github/actions/edi-native/action.yml')
+    )
+    restore = next(s['run'] for s in data[name]['steps'] if s.get('run') == 'pixi run core-build')
+    return [selector, restore]
+
+
+def hosted_restore(context, commands):
+    env_file = Path(context.env['GITHUB_ENV'])
+    env = context.env | {'PRODUCER_RUN_ID': ''}
+    for command in commands:
+        result = subprocess.run(
+            [environment_bash(), '-eu', '-c', command],
+            cwd=context.root,
+            env=env,
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=5,
+        )
+        if result.returncode:
+            return result
+        if env_file.exists():
+            env.update(
+                line.split('=', 1) for line in env_file.read_text(encoding='utf-8').splitlines()
+            )
+            env_file.unlink()
+    return result
+
+
+def hosted_artifact(context, defect=None):
+    context.env['EDI_NATIVE_ARCHIVES'] = str(context.root / 'build/edi-native-artifact')
+    if defect == 'embedded-commit':
+        context.payloads['build/ci/python/edi/_edi.py'] = b'__build_commit__ = "wrong commit"\n'
+    folder, record = independent_artifact(context)
+    context.env.pop('EDI_NATIVE_ARCHIVES')
+    shutil.rmtree(context.root / 'build/ci')
+    asset = folder / 'edi-native.tar'
+    manifest = folder / 'edi-native.json'
+    field = {
+        'CRYSTA_SDK_TAG': 'crysta_source_sha',
+        'CRYSTA_SDK_SHA256': 'crysta_sdk_sha256',
+    }.get(defect, defect)
+    if field in record:
+        record[field] = 'wrong independent coordinate'
+        manifest.write_text(json.dumps(record))
+    elif defect == 'missing-tar':
+        asset.unlink()
+    elif defect == 'missing-manifest':
+        manifest.unlink()
+    elif defect == 'tar-bytes':
+        with asset.open('ab') as stream:
+            stream.write(b'changed archive bytes')
+    elif defect == 'archive-root':
+        with tarfile.open(asset, 'w') as archive:
+            payload = b'archive from the wrong build directory'
+            member = tarfile.TarInfo('other-build/file.txt')
+            member.size = len(payload)
+            archive.addfile(member, io.BytesIO(payload))
+        record['sha256'] = digest(asset)
+        manifest.write_text(json.dumps(record))
+    return field
+
+
+@pytest.fixture(scope='module')
 def native_layout_controls(tmp_path_factory):
     cache = {}
 
@@ -399,12 +515,59 @@ def native_layout_controls(tmp_path_factory):
     return admitted
 
 
+@pytest.fixture(scope='module')
+def hosted_controls(tmp_path_factory, native_execution_workflow):
+    commands_by_route = {}
+
+    def admitted(consumer, platform):
+        route = consumer, platform
+        if route not in commands_by_route:
+            commands = hosted_restore_steps(native_execution_workflow, consumer, platform)
+            good = hosted_context(tmp_path_factory.mktemp('hosted-native-control'), platform)
+            hosted_artifact(good)
+            for _ in range(2):
+                result = hosted_restore(good, commands)
+                assert result.returncode == 0, (
+                    'Matching artifact must restore twice: ' + result.stderr
+                )
+            assert all(
+                (good.root / file).read_bytes() == data for file, data in good.payloads.items()
+            ), 'Every repeated restore preserves the independently planted native bytes'
+            assert not good.commands.exists(), 'A matching hosted restore cannot invoke a compiler'
+            commands_by_route[route] = commands
+        return commands_by_route[route]
+
+    return admitted
+
+
 @pytest.mark.parametrize(('consumer', 'platform'), ROSTER)
 @pytest.mark.parametrize('defect', NATIVE_ESCAPES)
-@pytest.mark.usefixtures('private_native_workflow')
 def test_native_every_consumer_restores_imports_and_refuses_each_bound_escape(
-    tmp_path, consumer, platform, defect, native_layout_controls
+    tmp_path,
+    consumer,
+    platform,
+    defect,
+    native_layout_controls,
+    native_execution_workflow,
+    hosted_controls,
 ):
+    if native_execution_workflow is not None:
+        commands = hosted_controls(consumer, platform)
+        bad = hosted_context(tmp_path / 'different', platform)
+        field = hosted_artifact(bad, defect)
+        result = hosted_restore(bad, commands)
+        expected = {
+            'archive-root': 'outside build/ci',
+            'embedded-commit': 'HEAD',
+            'missing-tar': 'edi-native.tar',
+            'missing-manifest': 'edi-native.json',
+            'tar-bytes': 'sha256',
+        }.get(defect, field)
+        assert result.returncode != 0 and expected in result.stderr, (
+            'The hosted restore must diagnose the changed artifact coordinate: ' + result.stderr
+        )
+        assert not bad.commands.exists(), 'A refused hosted restore cannot invoke a compiler'
+        return
     for layout in native_layout_controls(consumer, platform):
         bad = tmp_path / (layout + '-' + defect)
         bad.mkdir()
@@ -702,10 +865,64 @@ os.execv("""
 
 
 @pytest.mark.parametrize('platform', ['linux-64', 'osx-arm64'])
-@pytest.mark.usefixtures('private_native_workflow')
 def test_native_actual_producer_upload_preserves_the_addressed_package_operation(
-    tmp_path, platform
+    tmp_path, platform, native_execution_workflow
 ):
+    if native_execution_workflow is not None:
+        job = native_execution_workflow[NATIVE_JOBS[platform]]
+        (_, build), (_, pack), (_, upload) = producer_boundary(job, checked=True)
+        command = split(pack['run'])
+        output = upload['with']['path']
+        for defect in ('matching', 'resource', 'operation'):
+            context = hosted_context(tmp_path / defect, platform)
+            planted = tmp_path / defect / 'planted'
+            (context.root / 'build/ci').rename(planted)
+            built = subprocess.run(
+                split(build['run']),
+                cwd=context.root,
+                env=context.env | build['env'] | {'PLANTED_BUILD': str(planted)},
+                capture_output=True,
+                text=True,
+                check=False,
+                timeout=5,
+            )
+            assert built.returncode == 0, 'The hosted build runs before packing: ' + built.stderr
+            args = command.copy()
+            if defect == 'resource':
+                args[-1] = 'build/unselected-artifact'
+            elif defect == 'operation':
+                args[-3] = 'restore'
+            run = subprocess.run(
+                args,
+                cwd=context.root,
+                env=context.env,
+                capture_output=True,
+                text=True,
+                check=False,
+                timeout=5,
+            )
+            folder = context.root / output
+            if defect != 'matching':
+                assert not folder.exists(), (
+                    'A changed operation or output cannot publish native bytes'
+                )
+                continue
+            assert run.returncode == 0, (
+                'The hosted producer must pack planted bytes: ' + run.stderr
+            )
+            assert {p.name for p in folder.iterdir()} == {'edi-native.tar', 'edi-native.json'}, (
+                'The hosted upload selects exactly the native package and its manifest'
+            )
+            with tarfile.open(folder / 'edi-native.tar') as archive:
+                assert_native_archive(archive, context.payloads)
+            record = json.loads((folder / 'edi-native.json').read_text())
+            assert record['source_sha'] == context.head and record['platform'] == platform, (
+                'The hosted package metadata binds the independent commit and platform'
+            )
+            assert record['sha256'] == digest(folder / 'edi-native.tar'), (
+                'The hosted package metadata binds the actual selected tar bytes'
+            )
+        return
     for defect in (None, 'resource', 'operation'):
         folder = tmp_path / str(defect)
         folder.mkdir()
