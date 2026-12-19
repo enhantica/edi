@@ -64,9 +64,14 @@ def test_separate_equals_individual_copies_and_switches_to_joint(dataset_host, t
     inputs(dataset_host, tmp_path / 'external-data', 3)
     # Run the publication and the subsequent Fit independently so either failure is visible.
     failures = []
-    for case in ('dataset_separate', 'single_batch_fit'):
+    checks = [
+        ('dataset_separate', ''),
+        ('single_batch_fit', 'ordinary'),
+        ('single_batch_fit', 'replace-scan'),
+    ]
+    for case, state in checks:
         try:
-            dataset_host.check(case)
+            dataset_host.check(case, state)
         except AssertionError as error:
             failures.append(str(error))
     assert not failures, 'Separate loading and the first Fit both retain Single: ' + '\n'.join(

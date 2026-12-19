@@ -99,12 +99,22 @@ ExperimentWorkflowSession {
         compare(parameters(project.currentExperiment), before.setup, "Batch Undo preserves the selected template setup");
         compare(measured(project.currentExperiment), before.data, "Batch Undo preserves its previous measured data");
     }
-    function check_single_batch_fit() {
+    function check_single_batch_fit_data() {
+        return [{tag: "ordinary"}, {tag: "replace-scan"}];
+    }
+    function check_single_batch_fit(data) {
         const project = prepareDatasets();
-        const template = project.currentExperiment;
+        const choices = {uncheck: ["excludedRegions", "background", "scale"]};
+        if (data.tag === "replace-scan") {
+            MeasuredLoad.run(this, app, project, () =>
+                verify(project.loadDatasets(project.currentExperiment, datasetInputs.files, true, false),
+                       "The project first loads an actual scan"), choices);
+            verify(project.scan, "The fit witness will replace a scan");
+        }
         MeasuredLoad.run(this, app, project, () =>
-            verify(project.loadDatasets(template, datasetInputs.files, false, true),
-                   "The authored files load as separate experiments"), {uncheck: ["excludedRegions", "background", "scale"]});
+            verify(project.loadDatasets(project.currentExperiment, datasetInputs.files, false, true),
+                   "The authored files load as separate experiments"), choices);
+        verify(!project.scan, "One experiment per file leaves an ordinary multi-experiment project");
         // Separate loading formerly selected a coupled fit. The first Fit on each file now uses Single.
         compare(project.analysis.fittingMode, "single", "The first Fit starts from Single after separate loading");
         const witnesses = [];
