@@ -10558,7 +10558,8 @@ struct AssistantViewModel::State {
                 (native_fit && native_fit->nativeActive()) || (creation && creation->ticket) || (save && (save->submitting || save->ticket)))return;
             step->total+=passed;
             // A change since the last look is as old as that look, or as a look is long.
-            step->still=step_look(*step)?std::min(passed,qint64{step_look_ms}):step->still+std::min(passed,qint64{2}*step_look_ms);
+            // In a busy window one look comes late: its time counts, up to 2 s, so a longer freeze alone ends no step.
+            step->still=step_look(*step)?std::min(passed,qint64{step_look_ms}):step->still+std::min(passed,qint64{4}*step_look_ms);
             // The last look is at the limit itself.
             gui_wait.timer->setInterval(static_cast<int>(std::clamp(std::min(shown_step_ms-step->still,shown_total_ms-step->total),qint64{20},qint64{step_look_ms})));
             if(step->still<shown_step_ms && step->total<shown_total_ms)return;
