@@ -12338,7 +12338,7 @@ std::vector<detail::RelationDirection> detail::relation_directions(Project& mode
     for (const auto& structure : model.structures) {
         for (const auto& site : structure->atom_sites) {
             const auto kind = site->adp_type.value();
-            if (kind == "Uani" || kind == "Bani") equivalent_iso.insert(&site->adp_iso);
+            if (kind != "Uiso" && kind != "Biso") equivalent_iso.insert(&site->adp_iso);
         }
     }
     const auto derivatives = graph.derivatives(seeds);

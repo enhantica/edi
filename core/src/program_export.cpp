@@ -2,14 +2,19 @@
 #include "program_export.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <format>
 #include <fstream>
 #include <locale>
+#include <numbers>
+#include <tuple>
 
+#include "edi/background_estimate.hpp"
 #include "edi/io.hpp"
 #include "edi/parameter_walk.hpp"
 #include "edi/project_archive.hpp"
+#include "edi/project_import.hpp"
 #include "edi/su_text.hpp"
 #include "identity_bridge.hpp"
 
@@ -118,6 +123,87 @@ Project all_fixed(const Project& source) {
         if (entry.parameter->free.get()) entry.parameter->free = false;
     }
     return project;
+}
+
+Project up_to_date(const Project& source, const std::string& program) {
+    Project project = source;
+    // A value that follows another is brought up to date by the next calculation; the copy must not wait for one, or
+    // the old value would read as an offset of the constraint.
+    if (!project.constraints.empty()) {
+        if (!apply_relations(project)) {
+            throw IoError(program + " export: the constraints cannot be applied: " + relation_problem(project));
+        }
+        refresh_relations(project);
+    }
+    // An automatic background whose data or settings changed is estimated again before a calculation (ADR-0040); the
+    // copy for the other program gets the same curve.
+    try {
+        if (background_estimates_due(source)) refresh_background_estimates(project);
+    } catch (const std::exception& error) {
+        throw IoError(program + " export: the automatic background could not be estimated again (" + error.what() +
+                      "); set it to manual or calculate the project first");
+    }
+    return project;
+}
+
+void beta_tensors_to_u(Project& project, const std::string& program, bool active_structures_only, Notes& notes) {
+    const auto takes_part = [&](const Structure& one) { return !active_structures_only || active(project, one); };
+    const auto beta = [](const auto& site) { return site->adp_type.value() == "beta"; };
+    if (std::none_of(project.structures.begin(), project.structures.end(), [&](const auto& structure) {
+            return takes_part(*structure) &&
+                   std::any_of(structure->atom_sites.begin(), structure->atom_sites.end(), beta);
+        })) {
+        return;
+    }
+    const Ties ties(project, program, true, active_structures_only);
+    const Ties constraints(project, program, false, active_structures_only);
+    for (const auto& structure : project.structures) {
+        if (!takes_part(*structure)) continue;
+        auto& cell = structure->cell;
+        const std::array<const Parameter*, 6> cell_values{&cell.length_a,    &cell.length_b,   &cell.length_c,
+                                                          &cell.angle_alpha, &cell.angle_beta, &cell.angle_gamma};
+        const bool cell_moves = std::any_of(cell_values.begin(), cell_values.end(),
+                                            [&](const Parameter* p) { return ties.moves(*p); });
+        const std::array<double, 3> length{cell.length_a.value.get(), cell.length_b.value.get(),
+                                           cell.length_c.value.get()};
+        std::array<double, 3> cosine{}, reciprocal{};
+        const double volume = detail::cell_volume(*structure);
+        for (std::size_t i = 0; i < 3; ++i) {
+            const double angle = cell_values[i + 3]->value.get() * std::numbers::pi / 180.;
+            cosine[i] = std::cos(angle);
+            reciprocal[i] = length[(i + 1) % 3] * length[(i + 2) % 3] * std::sin(angle) / volume;
+        }
+        for (const auto& site : structure->atom_sites) {
+            if (!beta(site)) continue;
+            const std::string where = program + " export: " + structure->name.value() + ": " + site->id.value() + ": ";
+            const auto row = std::find_if(structure->atom_site_aniso.begin(), structure->atom_site_aniso.end(),
+                                          [&](const auto& one) { return one->id.value() == site->id.value(); });
+            if (row == structure->atom_site_aniso.end()) {
+                throw IoError(where + "the anisotropic displacements are missing");
+            }
+            double equivalent = 0.;
+            auto& beta_row = **row;
+            for (const auto& [parameter, i, j] :
+                 {std::tuple{&beta_row.adp_11, 0U, 0U}, std::tuple{&beta_row.adp_22, 1U, 1U},
+                  std::tuple{&beta_row.adp_33, 2U, 2U}, std::tuple{&beta_row.adp_12, 0U, 1U},
+                  std::tuple{&beta_row.adp_13, 0U, 2U}, std::tuple{&beta_row.adp_23, 1U, 2U}}) {
+                const double value = parameter->value.get();
+                if (constraints.tied(*parameter)) {
+                    throw IoError(where + "a constraint uses its β tensor, which " + program +
+                                  " holds as U; use U tensors in the project to export it");
+                }
+                if (cell_moves && value != 0. && !ties.moves(*parameter)) {
+                    throw IoError(where + "its β tensor is fixed while the cell is free, and " + program +
+                                  " holds U, which would then change the β; free the tensor, or fix the cell");
+                }
+                equivalent += (i == j ? 1. : 2. * cosine[3 - i - j]) * length[i] * length[j] * value;
+                parameter->value = value / (2. * std::numbers::pi * std::numbers::pi * reciprocal[i] * reciprocal[j]);
+            }
+            site->adp_iso.value = equivalent / (6. * std::numbers::pi * std::numbers::pi);
+            site->adp_type = "Uani";
+        }
+    }
+    notes.converted.push_back("The β tensors are written from U = β/(2π² a*ᵢ a*ⱼ).");
 }
 
 const LinkedStructure* link_for(const BraggPdExperiment& experiment, const Structure& structure) {

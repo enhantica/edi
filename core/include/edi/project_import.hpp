@@ -46,7 +46,7 @@ struct ProjectExporter {
     std::function<std::string(const Project& project, const std::string& directory, bool fixed)> write;
 };
 
-// The exporters in the order the Save project as menu lists them. GSAS-II has none yet (ADR-0097).
+// The exporters in the order the Save project as menu lists them.
 std::vector<ProjectExporter> project_exporters();
 // Writes a copy of the project with the named program's exporter into the new `directory`; the name is matched without
 // regard to case. Throws IoError when no exporter has that name, and whatever the writer refuses.

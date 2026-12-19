@@ -39,6 +39,16 @@ struct Notes {
 // The project with every free flag cleared, for an export with nothing free.
 Project all_fixed(const Project& project);
 
+// The copy an exporter writes when its program shows EasyDiffraction's own values: the constrained values and the
+// automatic backgrounds are brought up to date, as the next calculation would. FullProf and cryspy exports write the
+// project as it stands instead.
+Project up_to_date(const Project& project, const std::string& program);
+
+// Rewrites the β tensors as U, β/(2π² a*ᵢ a*ⱼ), component by component, so each free direction
+// stays; `notes` says so. A tensor that cannot keep its meaning is refused: a fixed one whose cell moves, or one in a
+// constraint of the project's own. `active_structures_only` leaves out the phases that take no part in the export.
+void beta_tensors_to_u(Project& project, const std::string& program, bool active_structures_only, Notes& notes);
+
 // A text file written with LF line ends and the C locale, whatever the platform's.
 std::ofstream text_file(const std::filesystem::path& path);
 

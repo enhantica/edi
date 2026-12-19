@@ -627,9 +627,11 @@ Analysis build(Project& project, program_export::Notes& notes) {
 
 }  // namespace
 
-std::string export_maud_project(const Project& source, const std::string& directory, bool fixed) {
+std::string export_maud_project(const Project& stored, const std::string& directory, bool fixed) {
+    const Project source = program_export::up_to_date(stored, "MAUD");
     Project project = fixed ? program_export::all_fixed(source) : source;
     program_export::Notes notes;
+    program_export::beta_tensors_to_u(project, "MAUD", true, notes);
     const auto analysis = build(project, notes);
     return program_export::publish("maud", directory, "project.par", [&](const fs::path& folder) {
         program_export::text_file(folder / "project.par") << analysis.par;

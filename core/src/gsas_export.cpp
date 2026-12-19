@@ -301,33 +301,43 @@ struct PhaseTables {
     std::vector<std::int64_t> atom_ids;  // each site's random id
 };
 
-PhaseTables gsas_tables(const Structure& structure) {
-    const auto name = structure.name.value() + ": ";
-    crysta::SpaceGroup group;
-    try {
-        const std::string& code = structure.space_group.coord_system_code;
-        group = crysta::space_group_from_file(structure.space_group.name_h_m,
-                                              code.empty() ? std::nullopt : std::optional<std::string>(code));
-    } catch (const std::exception& error) {
-        unsupported(name + "space group: " + error.what());
-    }
-    const auto& tables = gsas_ii_tables();
+crysta::SpaceGroup resolved_group(const Structure& structure) {
+    const std::string& code = structure.space_group.coord_system_code;
+    return crysta::space_group_from_file(structure.space_group.name_h_m,
+                                         code.empty() ? std::nullopt : std::optional<std::string>(code));
+}
+
+// GSAS-II's table entry of the setting with these operators, or null.
+const json::Value* setting_entry(const crysta::SpaceGroup& group) {
+    const auto& groups = gsas_ii_tables().at("space_groups").array("space_groups");
     static const std::map<std::string, std::size_t> by_signature = [&] {
         std::map<std::string, std::size_t> index;
-        const auto& groups = tables.at("space_groups").array("space_groups");
         for (std::size_t i = 0; i < groups.size(); ++i) {
             index.emplace(groups[i].at("signature").string("signature"), i);
         }
         return index;
     }();
     const auto found = by_signature.find(operator_signature(group));
-    if (found == by_signature.end()) {
+    return found == by_signature.end() ? nullptr : &groups[found->second];
+}
+
+PhaseTables gsas_tables(const Structure& structure) {
+    const auto name = structure.name.value() + ": ";
+    crysta::SpaceGroup group;
+    try {
+        group = resolved_group(structure);
+    } catch (const std::exception& error) {
+        unsupported(name + "space group: " + error.what());
+    }
+    const auto& tables = gsas_ii_tables();
+    const json::Value* held = setting_entry(group);
+    if (held == nullptr) {
         unsupported(name + "GSAS-II has no setting with the operators of " + structure.space_group.name_h_m.value() +
                     (structure.space_group.coord_system_code.value().empty()
                          ? std::string()
                          : " (" + structure.space_group.coord_system_code.value() + ")"));
     }
-    const auto& entry = tables.at("space_groups").array("space_groups")[found->second];
+    const auto& entry = *held;
     const auto& data = entry.at("sgdata");
     PhaseTables out;
     out.entry = &entry;
@@ -377,7 +387,7 @@ Variable pattern_variable(std::int64_t histogram, std::string name, double facto
     return {nullptr, histogram, std::move(name), nullptr, factor, false, "Hist"};
 }
 
-// The project's ties (S19, I10): which values follow another, and GSAS-II's names for the values the file holds.
+// The project's ties: which values follow another, and GSAS-II's names for the values the file holds.
 class Relations : public program_export::Ties {
 public:
     // The file holds every structure, so every structure's ties count.
@@ -388,7 +398,7 @@ public:
         if (p) name(*p, std::move(v));
     }
     // A value GSAS-II holds divided by a cell volume that moves: its GSAS-II value changes with the cell, so no
-    // constant factor ties it to another (I17).
+    // constant factor ties it to another.
     void on_moving_cell(const Parameter& p) { moving_cell_.insert(&p); }
     // A tie held inside one GSAS-II value, as SH/L holds S/L = D/L.
     void held(const Parameter& target) { held_.insert(&target); }
@@ -505,7 +515,7 @@ double cell_volume(const Cell& cell) {
 }
 
 // GSAS-II's background: its chebyschev-1 series from the first to the last fitted point, in GSAS-II's basis, or for
-// line segments a fixed background pattern, `fixed`, with one zero term (I9).
+// line segments a fixed background pattern, `fixed`, with one zero term.
 Dict background_extra(const std::string& fixed) {
     return Dict{{{"nDebye", 0},
                  {"debyeTerms", List{}},
@@ -563,7 +573,7 @@ Dict instrument_cw(const BraggPdExperiment& experiment, Pattern& pattern, Relati
     const double gauss = 10'000. / (8 * std::numbers::ln2);
 
     // GSAS-II has one aperture sum, S/L + D/L. Two equal apertures are written as it; moving, one must follow the
-    // other one to one, since two free apertures cannot become one (I10).
+    // other one to one, since two free apertures cannot become one.
     const double s = value(peak.asym_fcj_1), d = value(peak.asym_fcj_2);
     const bool s_moves = relations.moves(peak.asym_fcj_1), d_moves = relations.moves(peak.asym_fcj_2);
     if (s != d || s_moves != d_moves) {
@@ -715,7 +725,7 @@ Dict sample(const BraggPdExperiment& experiment, const Pattern& pattern, double 
 
 Array column(const std::vector<double>& values) { return Array{"f8", {values.size()}, values, std::nullopt}; }
 
-// One phase's isotropic size or microstrain in GSAS-II's terms (S6, S21, I19, I20): the size D in µm or the
+// One phase's isotropic size or microstrain in GSAS-II's terms: the size D in µm or the
 // microstrain in ppm, its Lorentzian share mx, and whether each is refined.
 struct Isotropic {
     double value = 0.;
@@ -739,7 +749,7 @@ Isotropic isotropic_part(crysta::IsotropicPart part, const Parameter& gauss, con
         unsupported(where + "a Gaussian " + what + " term of 0 cannot be free in GSAS-II; give it a start value");
     }
     // GSAS-II works the size width out with λ, and on time of flight both widths with difC, so that value must not
-    // move (I19). Its constant-wavelength strain needs no beam value.
+    // move. Its constant-wavelength strain needs no beam value.
     const auto& instrument = experiment.instrument;
     const Parameter* beam = pattern.tof ? &instrument.calib_d_to_tof_linear
                             : size      ? &*instrument.setup_wavelength
@@ -754,7 +764,7 @@ Isotropic isotropic_part(crysta::IsotropicPart part, const Parameter& gauss, con
     Isotropic out;
     if (width == 0.) {
         if (size) {
-            // GSAS-II divides by the size and has no zero: 10⁶ µm leaves a width far below its own floor (I20).
+            // GSAS-II divides by the size and has no zero: 10⁶ µm leaves a width far below its own floor.
             if (l_moves) {
                 unsupported(where + "a size width of 0 cannot be free in GSAS-II, which divides by the size; give "
                                     "it a start value");
@@ -855,7 +865,7 @@ List atom_row(const Structure& structure, const AtomSite& site, const Site& symm
     };
 
     // GSAS-II's X and U each refine every direction the site symmetry leaves free, so the values that move must be
-    // all of the site's own values or none (I10).
+    // all of the site's own values or none.
     const auto all_or_none = [&](const std::vector<std::pair<const Parameter*, const char*>>& values,
                                  const char* what) {
         std::string own;
@@ -1044,7 +1054,7 @@ bool cell_refined(const Structure& structure, const PhaseTables& tables, const R
     return moving != 0;
 }
 
-// The magnetic half of a paired GSAS-II phase (S22): GSAS-II's own record of the magnetic group, and the sites with a
+// The magnetic half of a paired GSAS-II phase: GSAS-II's own record of the magnetic group, and the sites with a
 // moment, each with its ion in GSAS-II's spelling.
 struct MagneticTables {
     Object space_group;
@@ -1211,7 +1221,7 @@ std::optional<MagneticTables> magnetic_tables(Structure& structure, const PhaseT
 
 // One magnetic site as GSAS-II's row: name, type, flags, x y z, occupancy, Mx My Mz in μB along the cell axes, site
 // symmetry, multiplicity, I, Uiso, six zeros and the random id. Its position, occupancy and Uiso follow the nuclear
-// site's (S22), and GSAS-II refines every moment direction the site allows, so the ones that stay fixed are held.
+// site's, and GSAS-II refines every moment direction the site allows, so the ones that stay fixed are held.
 // Ties to a nuclear value that does not move are left out: GSAS-II drops an equivalence with an unvaried member.
 List magnetic_atom_row(const Structure& structure, std::size_t index, const PhaseTables& tables,
                        const MagneticTables& magnetic, std::size_t k, Relations& relations) {
@@ -1490,7 +1500,7 @@ std::vector<TreeItem> project_tree(Project& project, const MagneticLimits& d_lim
             program_export::refuse_own_profile(experiment, *link, "GSAS-II",
                                                "GSAS-II has one instrument profile per pattern");
             // GSAS-II's scale carries the cell volume. A free scale of its own takes up the cell's change; a fixed
-            // or tied one would change with the cell differently from EasyDiffraction's (I17).
+            // or tied one would change with the cell differently from EasyDiffraction's.
             const auto& cell = structure.cell;
             const bool cell_moves = std::ranges::any_of(
                 std::array{&cell.length_a, &cell.length_b, &cell.length_c, &cell.angle_alpha, &cell.angle_beta,
@@ -1523,7 +1533,7 @@ std::vector<TreeItem> project_tree(Project& project, const MagneticLimits& d_lim
                 pattern.name, phase_histogram(experiment, structure, pattern, tables[p], phase_scale, phase_free,
                                               relations, &widths));
             if (const auto& magnetic = magnetics[p]) {
-                // The magnetic phase shares the pattern's scale and the phase's widths (S22).
+                // The magnetic phase shares the pattern's scale and the phase's widths.
                 if (pattern.tof || pattern.xray) {
                     unsupported(name + structure.name.value() + ": GSAS-II's paired magnetic phase is written for "
                                                                 "constant-wavelength neutron patterns");
@@ -1566,7 +1576,7 @@ std::vector<TreeItem> project_tree(Project& project, const MagneticLimits& d_lim
                      {"refDelt", 0.1 * ymax},
                      {"Yminmax", List{{ymin, ymax}}}}};
         // Line segments: GSAS-II refines no such background, so fixed heights are a fixed background pattern on
-        // the same points, which no phase uses, and free ones are refused (I9).
+        // the same points, which no phase uses, and free ones are refused.
         std::string fixed_name;
         std::vector<double> fixed_curve;
         (experiment.background_type == "line-segment" ? segment_backgrounds : series_backgrounds) = true;
@@ -1690,9 +1700,16 @@ std::vector<TreeItem> project_tree(Project& project, const MagneticLimits& d_lim
 
 }  // namespace
 
-std::string export_gsas_ii_project(const Project& source, const std::string& directory, bool fixed) {
+std::string gsas_ii_symbol(const Structure& structure) {
+    const json::Value* entry = setting_entry(resolved_group(structure));
+    return entry ? entry->at("sgdata").at("SpGrp").string("SpGrp") : std::string();
+}
+
+std::string export_gsas_ii_project(const Project& stored, const std::string& directory, bool fixed) {
+    const Project source = program_export::up_to_date(stored, "GSAS-II");
     Project project = fixed ? program_export::all_fixed(source) : source;
     program_export::Notes notes;
+    program_export::beta_tensors_to_u(project, "GSAS-II", false, notes);
     const auto tree = project_tree(project, magnetic_limits(source), notes);
     return program_export::publish("gsas-ii", directory, "project.gpx", [&](const fs::path& folder) {
         std::ofstream out(folder / "project.gpx", std::ios::binary);

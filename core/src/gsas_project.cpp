@@ -536,7 +536,7 @@ void phase_broadening(BraggPdExperiment& experiment, const Structure& structure,
                                "Gaussian and Lorentzian size terms cannot repeat; refine both or neither in GSAS-II");
             const double wavelength =
                 experiment.instrument.setup_wavelength ? experiment.instrument.setup_wavelength->value.get() : 0.;
-            // A fixed size of 10⁶ µm is how an export writes no size width, since GSAS-II has no zero (I20).
+            // A fixed size of 10⁶ µm is how an export writes no size width, since GSAS-II has no zero.
             const bool none = values[0] >= 1.e6 && !size_free && !xi_free;
             const auto terms = none ? std::array<double, 2>{0., 0.}
                                     : detail::isotropic_size_terms(values[0], xi, tof,

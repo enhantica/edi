@@ -39,9 +39,13 @@ is a run of Python pickles, but edi already reads those records as plain data, s
   magnetic form factor for. A group GSAS-II cannot write, such as a grey group or a black-white lattice, is refused.
 - **Values at the start.** The written copy is what the next calculation would use: constrained values are brought up to
   date and a due automatic background is estimated again. Otherwise a constrained value that no calculation has touched
-  since loading would be written as an offset of its constraint.
-- **Phases that take part.** A structure counts when an enabled link of an exported pattern uses it. TOPAS, MAUD
-  and Jana2020 leave out the others, with their flags and constraints, and never refuse because of them; GSAS-II holds every
+  since loading would be written as an offset of its constraint. The FullProf and cryspy exports came first and keep
+  writing the project as it stands, so their files stay the same.
+- **β tensors.** The GSAS-II, TOPAS and Jana2020 files hold U, so a β tensor is written as U = β/(2π² a*ᵢ a*ⱼ),
+  component by component: a free β is a free U. A fixed β whose cell is free, and one in a constraint of the project's
+  own, are refused, since U would then move differently. MAUD's export takes isotropic displacements only.
+- **Phases that take part.** A structure counts when an enabled link of an exported pattern uses it. TOPAS, MAUD and
+  Jana2020 leave out the others, with their flags and constraints, and never refuse because of them; GSAS-II holds every
   structure, so it checks them all. A phase with fixed peak coefficients of its own is refused, as each export writes
   one instrument profile for a pattern.
 - **TOPAS** (`project.inp` and one `.xye` per pattern). Every value has a TOPAS name, and a value that follows another
@@ -52,16 +56,21 @@ is a run of Python pickles, but edi already reads those records as plain data, s
 - **MAUD** (`project.par`, with the points inside). The file is the analysis MAUD 3.06 saves: nested objects, a free
   value with its error in brackets, and a tied value bound with `#equalTo`. MAUD holds one scale for a phase, so one
   pattern is written. The scale is edi's times V²/4 for a cell volume V, as MAUD calculates it in the Bragg-Brentano
-  geometry the file names; a Lorentzian 1/cos θ width L becomes the crystallite size 2λ·180/(π^1.5 L), and a Gaussian
-  strain width the microstrain. The importer (ADR-0142) uses the same two laws from one header, `maud_laws.hpp`. Fixed
-  line segments become MAUD's polynomial, of at most 24 terms, when it stays within 0.5 σ rms and 3 σ at every point.
-  MAUD itself, run without a window, reads the file and calculates its profile; a refinement in MAUD has not been run.
+  geometry the file names (the importer refuses any other geometry, whose intensity no single scale can give); a
+  Lorentzian 1/cos θ width L becomes the crystallite size 2λ·180/(π^1.5 L), and a Gaussian strain width the microstrain.
+  The importer (ADR-0142) uses the same two laws from one header, `maud_laws.hpp`. Fixed line segments become MAUD's
+  polynomial, of at most 24 terms, when it stays within 0.5 σ rms and 3 σ at every point. MAUD itself, run without a
+  window, reads the file and calculates its profile; a refinement in MAUD has not been run.
 - **Jana2020** (`project.m50`, `.m40`, `.m41`, `.m90`). One phase and one constant-wavelength neutron pattern, in the
   records and columns of the jobs in Jana's own Cookbook. The background is Jana's Legendre series, changed from edi's
-  Chebyshev one by the code the importer uses the other way (`jana_laws.hpp`). Jana keeps symmetry's ties itself, so only
-  the independent value is marked free; of the project's own ties only an equal Uiso is written. No source gives the
-  relation of Jana's scale to edi's, so the scale is written as 1 and free, and a fixed scale or a fixed export is
-  refused. The structure is read back with GSAS-II's Jana reader. No program has calculated the job, and the notes say so.
+  Chebyshev one by the code the importer uses the other way (`jana_laws.hpp`). Jana keeps symmetry's ties itself, so
+  only the independent value is marked free; of the project's own ties only an equal Uiso is written. No source gives
+  the relation of Jana's scale to edi's, so the scale is written as 1 and free, and a fixed scale or a fixed export is
+  refused. A value fills Jana's 9 columns; a coefficient that cannot be held there to 1e-6 of itself is refused by name.
+  The `.m50` names a setting by its symbol without spaces, monoclinic ones in the short form (`P21/n`). Only a setting
+  whose symbol GSAS-II's Jana reader turns into the same operators is written: not rhombohedral axes, origin 1 of a
+  group with two origins, or a monoclinic unique axis other than b. The structure is read back with that reader. No
+  program has calculated the job, and the notes say so.
 
 ## Consequences
 

@@ -10,9 +10,11 @@
 #include <cmath>
 #include <filesystem>
 #include <format>
+#include <limits>
 #include <map>
 #include <numbers>
 #include <set>
+#include <sstream>
 #include <string>
 #include <utility>
 #include <vector>
@@ -23,6 +25,7 @@
 #include "edi/project_import.hpp"
 #include "edi/symmetry.hpp"
 #include "fullprof_project_io.hpp"
+#include "gsas_export.hpp"
 #include "jana_laws.hpp"
 #include "program_export.hpp"
 
@@ -35,19 +38,36 @@ namespace fs = std::filesystem;
 
 double value(const OptionalParameter& p) { return p ? p->value.get() : 0.; }
 
-// Every value of the .m40 and .m41 fills 9 columns, with 7 significant digits and at most 6 decimals, as Jana writes it.
+// Every value of the .m40 and .m41 fills 9 columns, usually with 7 significant digits and at most 6 decimals, as Jana
+// writes it.
 int decimals_of(double v) {
     const double size = std::abs(v);
     return size < 10. ? 6 : std::max(0, 6 - static_cast<int>(std::floor(std::log10(size))));
 }
-std::string field(double v, const std::string& name) {
+// The largest error a written value may have, in the file's units.
+constexpr double kAnyError = std::numeric_limits<double>::infinity();
+double coefficient_error(double v) { return 1e-6 * std::abs(v); }
+// Jana reads the 9 columns with the decimal point where it stands, so a value that needs more digits than Jana writes
+// takes the columns the others leave blank, and the one of the 0 before the point.
+std::string field(double v, const std::string& name, double error) {
     if (!std::isfinite(v)) unsupported(name + " is not a finite number");
-    const int decimals = decimals_of(v);
-    std::string text = std::format("{:9.{}f}", v, decimals);
-    if (text.size() > 9) text = std::format("{:9.{}f}", v, std::max(0, decimals - 1));  // 99.999999 rounds up
-    if (text.size() > 9) unsupported(name + " (" + std::format("{}", v) + ") does not fit Jana's 9 columns");
-    if (text.find_first_not_of(" -0.") == std::string::npos) text = " 0.000000";
-    return text;
+    const auto text_with = [&](int decimals) {
+        std::string text = std::format("{:9.{}f}", v, decimals);
+        const std::size_t sign = text.front() == '-' ? 1 : 0;
+        if (text.size() > 9 && text[sign] == '0') text.erase(sign, 1);
+        return text;
+    };
+    const int usual = decimals_of(v);
+    for (int decimals = usual; decimals <= 8; ++decimals) {
+        std::string text = text_with(decimals);
+        int held = decimals;
+        if (text.size() > 9 && decimals == usual && decimals > 0) text = text_with(--held);  // 99.999999 rounds up
+        if (text.size() > 9) break;
+        const double unit = std::pow(10., held);
+        if (std::abs(std::round(v * unit) / unit - v) > error) continue;
+        return text.find_first_not_of(" -0.") == std::string::npos ? " 0.000000" : text;
+    }
+    unsupported(name + " (" + std::format("{}", v) + ") does not fit Jana's 9 columns with the digits it needs");
 }
 
 struct Written {
@@ -74,11 +94,11 @@ class Values : public program_export::Ties {
 public:
     explicit Values(Project& project) : Ties(project, "Jana2020", true, true), own_(project) {}
 
-    Written add(const Parameter& parameter, double factor, const std::string& name) {
+    Written add(const Parameter& parameter, double factor, const std::string& name, double error) {
         const bool follows = tie(parameter) != nullptr;
         if (follows) followers_.emplace(&parameter, name);
         placed_.insert(&parameter);
-        return {field(parameter.value.get() * factor, name), parameter.free.get() && !follows};
+        return {field(parameter.value.get() * factor, name, error), parameter.free.get() && !follows};
     }
     void cover(const Parameter& parameter) { placed_.insert(&parameter); }
 
@@ -168,16 +188,37 @@ void check_experiment(const BraggPdExperiment& experiment, const Values& values)
 std::string symmetry_text(Structure& structure) {
     const auto name = structure.name.value() + ": ";
     const auto& group = structure.space_group;
-    std::string symbol;
-    for (const char c : group.name_h_m.value()) {
-        if (c != ' ') symbol += c;
-    }
-    if (symbol.empty()) unsupported(name + "the structure has no space group");
+    const std::string code = group.coord_system_code.value();
+    if (group.name_h_m.value().empty()) unsupported(name + "the structure has no space group");
     if (program_export::setting_mark(structure) == "R") {
         unsupported(name + "rhombohedral axes are not written to Jana2020; use the hexagonal axes");
     }
-    const auto setting = detail::space_group_with_setting(group.name_h_m.value());
+    auto setting = detail::space_group_with_setting(group.name_h_m.value());
+    if (setting && !code.empty()) setting = space_group_setting_for_code(setting->it_number, code);
     if (!setting) unsupported(name + "the space group '" + group.name_h_m.value() + "' has no number");
+    const auto refuse_setting = [&](const std::string& reason) {
+        unsupported(name + "the setting of " + setting->name_h_m + (code.empty() ? "" : " (" + code + ")") +
+                    " is not written to Jana2020: " + reason);
+    };
+    // The .m50 names the setting by its symbol without spaces, and a monoclinic one by its short form, P21/n. Only a
+    // symbol that GSAS-II's reader of Jana files turns into this setting's operators is known to be read as meant.
+    std::vector<std::string> symbols;
+    std::istringstream spaced(setting->name_h_m);
+    for (std::string part; spaced >> part;) symbols.push_back(part);
+    if (setting->it_number >= 3 && setting->it_number <= 15 && symbols.size() == 4) {
+        if (symbols[1] != "1" || symbols[3] != "1") refuse_setting("the unique axis must be b");
+        symbols = {symbols[0], symbols[2]};
+    }
+    std::string symbol;
+    for (const auto& part : symbols) symbol += part;
+    const auto settings = space_group_settings();
+    const auto sharing = std::count_if(settings.begin(), settings.end(), [&](const auto& one) {
+        return same_space_group_name(one.name_h_m, setting->name_h_m);
+    });
+    if (sharing > 1 && !same_space_group_name(gsas_ii_symbol(structure), setting->name_h_m)) {
+        refuse_setting("its file names only the symbol, which several settings share");
+    }
+    if (symbol == "P21nm") refuse_setting("the reader it was checked with takes the symbol for another setting");
     std::string out = "spgroup " + symbol + " " + std::to_string(setting->it_number) + "\n";
     out += std::string("lattice ") + static_cast<char>(std::toupper(static_cast<unsigned char>(symbol.front()))) + "\n";
     // Of a rotation's operators, which differ by the centring, the one with the fewest shifts.
@@ -280,16 +321,17 @@ Atoms atoms(const Structure& structure, Values& values) {
         const double share = static_cast<double>(geometry.site_multiplicity) / geometry.general_multiplicity;
         std::string keys;
         std::string position = std::format("{:<8}{:3}{:3}    ", label, index, isotropic ? 1 : 2);
-        for (const auto& [parameter, factor, what] :
-             {std::tuple{&site->occupancy, share, " occupancy"}, std::tuple{&site->fract_x, 1., " x"},
-              std::tuple{&site->fract_y, 1., " y"}, std::tuple{&site->fract_z, 1., " z"}}) {
-            const auto written = values.add(*parameter, factor, where + what);
+        for (const auto& [parameter, factor, what, error] :
+             {std::tuple{&site->occupancy, share, " occupancy", 1e-4 * share},
+              std::tuple{&site->fract_x, 1., " x", 1e-5}, std::tuple{&site->fract_y, 1., " y", 1e-5},
+              std::tuple{&site->fract_z, 1., " z", 1e-5}}) {
+            const auto written = values.add(*parameter, factor, where + what, error);
             position += written.text;
             keys += written.free ? '1' : '0';
         }
         std::vector<Written> adp;
         if (isotropic) {
-            adp.push_back(values.add(site->adp_iso, unit, where + " Uiso"));
+            adp.push_back(values.add(site->adp_iso, unit, where + " Uiso", 1e-5));
             uiso.emplace(&site->adp_iso, std::pair{label, unit});
         } else {
             const AtomSiteAniso* tensor = nullptr;
@@ -301,7 +343,7 @@ Atoms atoms(const Structure& structure, Values& values) {
                  {std::pair{&tensor->adp_11, " U11"}, std::pair{&tensor->adp_22, " U22"},
                   std::pair{&tensor->adp_33, " U33"}, std::pair{&tensor->adp_12, " U12"},
                   std::pair{&tensor->adp_13, " U13"}, std::pair{&tensor->adp_23, " U23"}}) {
-                adp.push_back(values.add(*parameter, unit, where + what));
+                adp.push_back(values.add(*parameter, unit, where + what, 1e-5));
             }
         }
         while (adp.size() < 6) adp.push_back({" 0.000000", false});
@@ -357,7 +399,7 @@ Written sum(const Parameter* instrument, const Parameter* phase, double factor, 
         free = true;
         values.cover(*own);
     }
-    return {field(total * factor, name), free};
+    return {field(total * factor, name, coefficient_error(total * factor)), free};
 }
 
 std::string profile_text(const BraggPdExperiment& experiment, const Structure& structure, const std::vector<double>& x,
@@ -405,6 +447,14 @@ std::string profile_text(const BraggPdExperiment& experiment, const Structure& s
                                   "same curve as EasyDiffraction's.");
     }
     if (terms.empty()) terms.push_back(0.);
+    // A change of basis leaves the rounding of the larger terms where a term is 0.
+    double largest = 0.;
+    for (const double term : terms) largest = std::max(largest, std::abs(term));
+    for (double& term : terms) {
+        if (std::abs(term) < 1e-13 * largest) term = 0.;
+    }
+    // A fitted series was compared with the line segments as it is written; the project's own terms are kept exactly.
+    const bool exact = experiment.background_type != "line-segment";
     if (terms.size() > 36) unsupported(name + "Jana2020's background has at most 36 terms");
 
     std::string out = "bckgtype 1 bckgnum " + std::to_string(terms.size()) + " manbckg 0 asymm 0\n";
@@ -412,12 +462,14 @@ std::string profile_text(const BraggPdExperiment& experiment, const Structure& s
     const Written none{" 0.000000", false};
     const auto& zero = experiment.instrument.calib_twotheta_offset;
     out += "# Shift parameters - zero, sycos, sysin\n";
-    out += parameter_line({zero ? values.add(*zero, 100., name + "zero") : none, none, none});
+    const double shift = 100. * value(zero);
+    out += parameter_line({zero ? values.add(*zero, 100., name + "zero", coefficient_error(shift)) : none, none, none});
     out += "# Background parameters\n";
     for (std::size_t from = 0; from < terms.size(); from += 6) {
         std::vector<Written> line;
         for (std::size_t i = from; i < std::min(from + 6, terms.size()); ++i) {
-            line.push_back({field(terms[i], name + "a background term"), free});
+            const double error = exact ? coefficient_error(terms[i]) : kAnyError;
+            line.push_back({field(terms[i], name + "a background term", error), free});
         }
         out += parameter_line(line);
     }
@@ -427,7 +479,8 @@ std::string profile_text(const BraggPdExperiment& experiment, const Structure& s
          {std::pair{&cell.length_a, "cell a"}, std::pair{&cell.length_b, "cell b"}, std::pair{&cell.length_c, "cell c"},
           std::pair{&cell.angle_alpha, "cell α"}, std::pair{&cell.angle_beta, "cell β"},
           std::pair{&cell.angle_gamma, "cell γ"}}) {
-        lengths.push_back(values.add(*parameter, 1., structure.name.value() + ": " + what));
+        lengths.push_back(
+            values.add(*parameter, 1., structure.name.value() + ": " + what, lengths.size() < 3 ? 1e-5 : 1e-4));
     }
     out += "# Cell parameters - a,b,c,alpha,beta,gamma\n" + parameter_line(lengths);
 
@@ -558,7 +611,8 @@ Job build(Project& project, program_export::Notes& notes) {
                               "in 0.01°. The phase's size and strain widths are added to the instrument's.");
     notes.converted.push_back("An atom's ai is its occupancy times its site's multiplicity over the general position's. "
                               "Displacements are written as U.");
-    notes.converted.push_back("Values are rounded to the 7 digits and 6 decimals Jana's files hold.");
+    notes.converted.push_back("Values are rounded to Jana's 9 columns: 7 digits and 6 decimals, or more where a "
+                              "coefficient needs them.");
     if (values.symmetry_ties()) {
         notes.converted.push_back("Of values symmetry ties together only the independent one is marked free.");
         notes.unchecked.push_back("That Jana2020 moves the values symmetry ties together with the free one.");
@@ -573,13 +627,15 @@ Job build(Project& project, program_export::Notes& notes) {
 
 }  // namespace
 
-std::string export_jana_project(const Project& source, const std::string& directory, bool fixed) {
+std::string export_jana_project(const Project& stored, const std::string& directory, bool fixed) {
     if (fixed) {
         unsupported("an export with nothing free is not written to Jana2020: how its scale relates to EasyDiffraction's "
                     "is not known, so the job needs a free scale");
     }
+    const Project source = program_export::up_to_date(stored, "Jana2020");
     Project project = source;
     program_export::Notes notes;
+    program_export::beta_tensors_to_u(project, "Jana2020", true, notes);
     const auto job = build(project, notes);
     return program_export::publish("jana", directory, "project.m50", [&](const fs::path& folder) {
         program_export::text_file(folder / "project.m50") << job.m50;
