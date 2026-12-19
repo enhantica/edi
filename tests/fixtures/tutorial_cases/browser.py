@@ -66,7 +66,8 @@ window.addEventListener('load', () => setTimeout(() => {
     return {family: style.fontFamily, weight: style.fontWeight, size: style.fontSize,
       colour: element.namespaceURI === 'http://www.w3.org/2000/svg' ? style.fill : style.color};
   };
-  const siteLink = prose.querySelector('a[href]');
+  const siteLink = prose.querySelector('p a[href]:not(.md-button):not(.headerlink)')
+    || prose.querySelector('a[href]');
   const docs = {font: getComputedStyle(prose).fontFamily,
     paragraph: typography(paragraph),
     link: siteLink && getComputedStyle(siteLink).color, frames: [], chartText: []};
