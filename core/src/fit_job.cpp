@@ -686,8 +686,9 @@ bool FitJob::start_sequence(FitSequenceOptions options, std::function<void(const
                     run_fit_sequence(snapshot->project, options, callbacks));
                 self->end_work();
                 State::send_finishing(self, emit, finishing);
-                // The adopted pattern is the fitted values' own calculation, as a single fit publishes its last one.
-                if (!outcome->sequence->project_restored) snapshot->project.calculate();
+                // The adopted pattern is the fitted values' own calculation, as a single fit publishes its last one; an
+                // experiment outside the fit keeps its background.
+                if (!outcome->sequence->project_restored) snapshot->project.calculate(DueEstimates::Defer);
                 outcome->fitted = std::shared_ptr<Project>(snapshot, &snapshot->project);
             } catch (const std::exception& error) {
                 outcome->sequence = std::make_shared<FitSequenceReport>();

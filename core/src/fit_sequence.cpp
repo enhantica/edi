@@ -1659,7 +1659,13 @@ FitSequenceRun::State::State(Project& project, const FitSequenceOptions& given)
         return failure.empty();
     };
     close = [this]() -> FitSequenceReport {
-        if (!any_accepted) return restore("refused", "no_eligible_parameter");
+        if (!any_accepted) {
+            // A stage the fit itself refused says why, such as a constraint that ties another experiment.
+            const auto refused = std::find_if(report.stages.begin(), report.stages.end(), [](const auto& stage) {
+                return stage.reason.starts_with("engine_refusal: ");
+            });
+            return restore("refused", refused == report.stages.end() ? "no_eligible_parameter" : refused->reason);
+        }
         if (!dropped_in.empty()) {
             std::vector<std::string> again;
             for (const auto& [index, drops] : dropped_in) again.insert(again.end(), drops.begin(), drops.end());

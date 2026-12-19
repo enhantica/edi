@@ -524,14 +524,15 @@ FitResultBase fit_experiments_independently(Project& project, const IterationCal
     }
     std::map<ParameterKey, const ParameterEntry*> by_key;
     std::vector<ParameterEntry> targets;
-    const auto read_targets = [&] {
+    const auto read_targets = [&](Project& from) {
         by_key.clear();
-        targets = parameter_entries(project);
+        targets = parameter_entries(from);
         for (const ParameterEntry& entry : targets) {
             by_key.emplace(key_of(entry), &entry);
         }
     };
-    read_targets();
+    read_targets(project);
+    std::optional<BackgroundState> estimated;  // of the one fitted experiment, the project's only once its fit is
     struct One {
         One(const Project& project, std::size_t index) : copy(experiment_alone(project, index)) {}
         Project copy;
@@ -559,11 +560,13 @@ FitResultBase fit_experiments_independently(Project& project, const IterationCal
             }
         }
         copy.constraints.assign(std::move(own_constraints));
-        // ADR-0040: an auto background is estimated first, here for the fitted experiment alone; its rows come back
-        // before the fit, so the fitted values have rows to go to.
+        // ADR-0040: an auto background is estimated first, here for the fitted experiment alone. The parameters are
+        // named as the project will hold them; a fit refused or stopped leaves the project's own rows.
         if (only && refresh_background_estimates(copy)) {
-            restore_background(*project.experiments[e], capture_background(copy.experiment()));
-            read_targets();
+            estimated = capture_background(copy.experiment());
+            Project planned(project);
+            restore_background(*planned.experiments[e], *estimated);
+            read_targets(planned);
         }
         for (const ParameterEntry& entry : parameter_entries(copy)) {
             if (const auto found = by_key.find(key_of(entry)); found != by_key.end()) {
@@ -607,6 +610,10 @@ FitResultBase fit_experiments_independently(Project& project, const IterationCal
         if (one.result.status == FitStatus::CANCELLED || one.result.status == FitStatus::SUPERSEDED) {
             return one.result;  // nothing is written back
         }
+    }
+    if (estimated) {
+        restore_background(*project.experiments[*only], *estimated);
+        read_targets(project);
     }
     FitResultBase combined;
     combined.status = FitStatus::DONE;
@@ -652,7 +659,7 @@ FitResultBase fit_experiments_independently(Project& project, const IterationCal
             alone.uncertainty = translated(alone.uncertainty, one.paths);
             alone.start = translated(alone.start, one.paths);
             project.fit_result = one.copy.fit_result;
-            project.refresh_calculated_pattern();
+            project.refresh_calculated_pattern(DueEstimates::Defer);  // no other experiment's background changes
             return alone;
         }
         const FitResultBase& result = one.result;

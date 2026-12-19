@@ -42,7 +42,8 @@ are independent in every respect, each with its own goodness of fit, s.u. and re
    others keep their values, and the record is that one fit's, so they hold no share of it. Unlike an independent run,
    it takes a structure other experiments link too, which then has this fit's values; a constraint tying the fitted
    experiment to another is refused by name, and relations of the others alone are left out. Before the fit, an
-   automatic background is estimated for that experiment only (ADR-0040). The staged fit (ADR-0124) has the same scope.
+   automatic background is estimated for that experiment only (ADR-0040); the project takes it with the accepted fit, so a
+   refused or cancelled fit leaves it, and the calculation after the fit estimates no other experiment's. The staged fit (ADR-0124) has the same scope.
    A shown experiment without measured data is refused, never replaced by another, and the experiment shown when Fit is
    pressed is the one fitted, also after a download it waits for. The Analysis table and the status bar's counts list that experiment's
    parameters and its structures'. The app starts here after a load, until the user chooses another mode. crysta's own
