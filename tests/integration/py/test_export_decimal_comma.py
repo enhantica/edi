@@ -20,7 +20,7 @@ import pytest
 
 from tests.fixtures.project_exports import powder, surface
 
-ROOT = Path(__file__).parents[1]
+ROOT = Path(__file__).resolve().parents[3]
 COMMA_LOCALES = ('de_DE.UTF-8', 'de_DE.utf8', 'fr_FR.UTF-8', 'German_Germany.1252')
 
 # Exports every project of a folder to the four programs, and reads the MAUD tie back.
@@ -103,7 +103,9 @@ def _run(source: Path, target: Path, name: str, environment: dict[str, str]):
         encoding='utf-8',
         check=False,
     )
-    assert done.returncode == 0, done.stderr
+    assert done.returncode == 0, (
+        'The child must complete all exports and the MAUD tie readback: ' + done.stderr
+    )
     return json.loads(done.stdout.split('RESULT', 1)[1])
 
 
@@ -126,6 +128,8 @@ def _comma_locale(folder: Path) -> tuple[str, dict[str, str]]:
         command = [sys.executable, '-c', probe, name]
         if subprocess.run(command, capture_output=True, check=False).returncode == 0:
             return name, {}
+    if sys.platform == 'linux' and os.environ.get('GITHUB_ACTIONS') == 'true':
+        pytest.fail('The Linux CI locale regression needs a working decimal-comma locale')
     pytest.skip('this system has no locale with a decimal comma and no way to make one')
 
 
@@ -135,24 +139,38 @@ def test_exports_are_the_same_where_the_decimal_sign_is_a_comma(tmp_path):
     plain = _run(source, tmp_path / 'plain', '', {})
     comma = _run(source, tmp_path / 'comma', name, environment)
 
-    assert comma == plain
+    assert comma == plain, 'Changing the numeric locale preserves the export and readback results'
     written = {key for key, value in plain.items() if value == 'written'}
-    assert {'flat Jana2020', 'flat TOPAS', 'flat GSAS-II', 'sloped MAUD', 'tied MAUD'} <= written
-    assert powder.snapshot(tmp_path / 'comma') == powder.snapshot(tmp_path / 'plain')
+    assert {
+        'flat Jana2020',
+        'flat TOPAS',
+        'flat GSAS-II',
+        'sloped MAUD',
+        'tied MAUD',
+    } <= written, 'The comparison must include successful jobs from all four exporters'
+    assert powder.snapshot(tmp_path / 'comma') == powder.snapshot(tmp_path / 'plain'), (
+        'Every emitted file is byte-identical across the two numeric locales'
+    )
 
     # Jana's constant term of a flat background of 20 is 20 times the root of 2.
     lines = (tmp_path / 'comma/flat-Jana2020/project.m41').read_text(encoding='utf-8').splitlines()
     first = lines[lines.index('# Background parameters') + 1][:9]
-    assert float(first) == pytest.approx(20 * math.sqrt(2), rel=1e-6)
+    assert float(first) == pytest.approx(20 * math.sqrt(2), rel=1e-6), (
+        'Jana writes the normalized Legendre coefficient for the flat background'
+    )
     notes = (tmp_path / 'comma/flat-Jana2020/export_notes.txt').read_text(encoding='utf-8')
     rms = re.search(r'differs by (\S+) \S+ rms', notes)
-    assert float(rms[1]) < 1e-3
+    assert rms and float(rms[1]) < 1e-3, 'The notes report the small flat-background RMS error'
 
     # MAUD holds B = 8 pi^2 U, so B(Cl) = 1.5 B(Na) + 8 pi^2 0.0035. The import writes the tie from
     # the two start values, B(Cl) + 1.5 (B(Na) now - B(Na)), each read whole.
     sodium = comma['uiso']['Na1']
     chlorine = 1.5 * sodium + 8 * math.pi**2 * 0.0035
-    assert comma['uiso']['Cl1'] == pytest.approx(chlorine, rel=1e-6)
+    assert comma['uiso']['Cl1'] == pytest.approx(chlorine, rel=1e-6), (
+        'The MAUD import retains the follower displacement in the authored relation'
+    )
     (relation,) = comma['relations']
     numbers = [float(one) for one in re.findall(r'(?<![\w.])\d+\.\d+(?:e-?\d+)?', relation)]
-    assert sorted(numbers) == pytest.approx(sorted([sodium, 1.5, chlorine]), rel=1e-6)
+    assert sorted(numbers) == pytest.approx(sorted([sodium, 1.5, chlorine]), rel=1e-6), (
+        'The MAUD readback keeps both starting values and the full noninteger tie slope'
+    )

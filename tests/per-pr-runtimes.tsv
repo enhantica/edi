@@ -10,8 +10,9 @@
 #
 # measurement_platform = linux
 # measurement_source = local
-# measured_utc = 2026-12-19T14:07:00Z
+# measured_utc = 2026-12-19T14:34:18Z
 #
+# Recorded from: scoped serial pytest measurement of the Linux decimal-comma and Save menu source gates.
 # Recorded from: scoped serial pytest measurement of the project export adaptation gates.
 # Recorded from: focused serial pytest --durations=0 of the decimal comma export case (1 new node).
 # Recorded from: scoped TOPAS, GSAS-II, Jana2020 and MAUD gate measurement (12 new nodes and 1 previously unmeasured node).
@@ -203082,6 +203083,7 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_experiment_descriptions.
 UNMEASURED:failed-in-this-run	tests/integration/py/test_experiment_descriptions.py::test_legacy_selectors_refuse_unadmitted_values_atomically[polarisation-polarised]
 UNMEASURED:failed-in-this-run	tests/integration/py/test_experiment_descriptions.py::test_migration_ledger_covers_exactly_the_frozen_pre_move_population
 UNMEASURED:failed-in-this-run	tests/integration/py/test_experiment_descriptions.py::test_registry_keeps_verification_as_a_declared_catalogue_flag
+0.900	tests/integration/py/test_export_decimal_comma.py::test_exports_are_the_same_where_the_decimal_sign_is_a_comma
 0.000	tests/integration/py/test_fast_chart_timing.py::test_a_fast_tab_cannot_hide_the_other_tabs_overhead[pattern]
 0.000	tests/integration/py/test_fast_chart_timing.py::test_a_fast_tab_cannot_hide_the_other_tabs_overhead[stacked]
 0.000	tests/integration/py/test_fast_chart_timing.py::test_both_every_pattern_choices_have_distinct_live_receipts[display_catches_up_ms]
@@ -313294,7 +313296,6 @@ UNMEASURED:not-measured-in-this-join	tests/test_experiment_edit_surface.py::test
 UNMEASURED:not-measured-in-this-join	tests/test_experiment_edit_surface.py::test_native_text_import_keeps_the_held_experiments_source[add_from_edi_path]
 UNMEASURED:not-measured-in-this-join	tests/test_experiment_edit_surface.py::test_the_native_instrument_command_knows_no_lock[lock]
 UNMEASURED:not-measured-in-this-join	tests/test_experiment_edit_surface.py::test_the_native_instrument_command_knows_no_lock[unlock]
-0.730	tests/test_export_decimal_comma.py::test_exports_are_the_same_where_the_decimal_sign_is_a_comma
 UNMEASURED:not-measured-in-this-join	tests/test_fcj_table_interchange.py::test_cif_fcj_table_distinguishes_omitted_apertures_from_zero[False]
 UNMEASURED:not-measured-in-this-join	tests/test_fcj_table_interchange.py::test_cif_fcj_table_distinguishes_omitted_apertures_from_zero[True]
 UNMEASURED:not-measured-in-this-join	tests/test_fcj_table_interchange.py::test_cif_fcj_table_requires_both_apertures[.-asym_fcj_1]

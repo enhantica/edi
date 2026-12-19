@@ -129,20 +129,28 @@ def test_load_popup_declares_the_native_and_program_choices_in_order():
     check_load_popup(SOURCE.read_text(encoding='utf-8'))
 
 
-def test_save_as_popup_keeps_native_choices_and_orders_registered_exporters():
-    (menu,) = [
+def check_save_popup(source):
+    menus = [
         body
-        for kind, body in objects(SOURCE.read_text(encoding='utf-8'))
-        if kind.endswith('Menu') and contains(body, 'id: saveMenu')
+        for kind, body in objects(source)
+        if kind == 'EaElements.Menu' and contains(body, 'objectName: "project.saveAs.menu"')
     ]
+    assert len(menus) == 1, 'One Save popup owns the native choices and registered exports'
+    menu = menus[0]
     entries = [body for kind, body in objects(menu) if kind == 'LoadMenuItem']
-    assert [label for entry in entries for label in labels(entry)][:3] == [
-        'As project folder',
-        'As project zip',
-        'As NeXus file',
+    assert [labels(body) for body in entries[:3]] == [
+        ['As project folder'],
+        ['As project zip'],
+        ['As NeXus file'],
     ], 'The Save menu preserves the folder, zip and NeXus project choices in order'
     assert len(entries) == 4 and contains(entries[3], '"project.export." + exporter.key'), (
         'The Save menu has one shared template for all external export actions'
+    )
+    assert contains(
+        entries[3], 'text: exporter !== null ? qsTr("As %1…").arg(exporter.program) : ""'
+    ), 'Each export caption displays the program from its own descriptor'
+    assert contains(entries[3], 'hint: exporter !== null ? exporter.hint : ""'), (
+        'Each export choice displays its registered format hint'
     )
     assert [
         label for kind, body in objects(menu) if kind == 'LoadMenuHeader' for label in labels(body)
@@ -157,10 +165,15 @@ def test_save_as_popup_keeps_native_choices_and_orders_registered_exporters():
             'const at = group.menuIndexAfter(saveMenu, exportHeader);',
             'for (let i = 0; i < exporters.length; ++i) {',
             'const exporter = exporters[i];',
+            'const item = exportItem.createObject(saveMenu.contentItem, { exporter: exporter })',
             'item.triggered.connect(() => group.exportCopy(exporter.program));',
             'saveMenu.insertItem(at + i, item);',
         )
     ), 'The popup inserts and routes every registered program in the common registry order'
+
+
+def test_save_as_popup_keeps_native_choices_and_orders_registered_exporters():
+    check_save_popup(SOURCE.read_text(encoding='utf-8'))
     registry = (ROOT / 'core/src/project_import.cpp').read_text(encoding='utf-8')
     exporters = registry.split('project_exporters() {', 1)[1].split('\n}', 1)[0]
     assert re.findall(r'\{"([^"]+)",\s*"\.[^"]+",', exporters) == [
