@@ -16,11 +16,7 @@ from tests.integration.app.test_single_crystal_views import app_result
 from tests.system.py.ci_execution_contract import render, value
 
 ROOT = Path(__file__).resolve().parents[3]
-APP_BINARIES = {
-    'build/app/app/edi_app',
-    'build/app/app/edi_app_tests',
-    'build/app/app/edi_assistant_guard',
-}
+APP_CONSUMERS = {'build-linux': 'system', 'build-macos': 'test-macos'}
 
 
 def eligible(step, context):
@@ -29,64 +25,54 @@ def eligible(step, context):
     return (qualified or context['success()']) and value(condition, context)
 
 
+def app_steps(workflow, job):
+    steps = workflow['jobs'][job]['steps']
+    (observer,) = [step for step in steps if step.get('id') == 'observer']
+    (pack,) = [step for step in steps if step.get('id') == 'app-artifact']
+    (upload,) = [
+        step
+        for step in steps
+        if step.get('with', {}).get('artifact', '').startswith('edi-app-test-')
+    ]
+    assert steps.index(observer) < steps.index(pack) < steps.index(upload), (
+        'The app archive is packed after observing the optional observer outcome and then uploaded'
+    )
+    return observer, pack, upload
+
+
 @pytest.mark.parametrize(('job', 'platform'), [('build-linux', 'Linux'), ('build-macos', 'macOS')])
 def test_failed_observer_does_not_starve_the_nightly_system_shards(job, platform):
     workflow = yaml.safe_load((ROOT / '.github/workflows/ci.yml').read_text(encoding='utf-8'))
-    app_steps = workflow['jobs'][job]['steps']
-    observer = next(step for step in app_steps if 'tutorial-transactions' in step.get('run', ''))
-    save = next(
-        step
-        for step in app_steps
-        if step.get('uses', '').startswith(('actions/cache/save@', './.github/actions/store'))
-        and set(step.get('with', {}).get('path', '').split()) >= APP_BINARIES
-    )
+    observer, pack, upload = app_steps(workflow, job)
     context = {
         'runner.os': platform,
         'env.APP_PLATFORM': platform,
-        'github.run_id': 848,
-        'github.event_name': 'schedule',
-        'steps.inputs.outputs.run': 'true',
+        'github.repository': 'enhantica/edi',
+        'github.event_name': 'workflow_dispatch',
+        'github.event.pull_request.head.repo.full_name': None,
+        'github.event.pull_request.head.repo.fork': None,
+        'inputs.scheduled': True,
+        'needs.changes.outputs.mode': 'full',
+        'needs.changes.outputs.macos_only': 'false',
         'steps.apphost.outcome': 'success',
+        'steps.observer.outcome': 'failure',
+        'steps.app-artifact.outcome': 'success',
         'success()': False,
         'cancelled()': False,
         'failure()': True,
     }
-    assert app_steps.index(observer) < app_steps.index(save) or eligible(
-        save, {**context, 'success()': True, 'failure()': False}
-    ), 'The app cache is saved before or independently of the observer'
-    assert eligible(save, context) or app_steps.index(save) < app_steps.index(observer), (
-        'The built app and runner are still saved if the tutorial observer fails'
+    assert eligible(pack, context) and eligible(upload, context), (
+        'A failed observer must still allow packing and publishing the required app'
     )
-    assert not eligible(save, {**context, 'cancelled()': True}), (
-        'A cancelled app job must not publish its nightly system-test inputs'
+    assert all(not eligible(step, {**context, 'cancelled()': True}) for step in (pack, upload)), (
+        'A cancelled app job must not publish the system-test inputs'
     )
-    system = workflow['jobs']['system' if platform == 'Linux' else 'system-macos']
-    assert set(system['needs']) == {'changes', job}, (
-        'Each system job waits on its own app producer'
+    consumer = workflow['jobs'][APP_CONSUMERS[job]]
+    assert job in consumer['needs'], 'Each app consumer waits on its own app producer'
+    build_result = 'success' if observer.get('continue-on-error') is True else 'failure'
+    assert eligible(consumer, {**context, f'needs.{job}.result': build_result}), (
+        'An optional observer failure must leave the required app consumer eligible to start'
     )
-    restore = next(
-        step
-        for step in system['steps']
-        if step.get('uses', '').startswith('actions/cache/restore@')
-        and set(step.get('with', {}).get('path', '').split()) >= APP_BINARIES
-    )
-    assert render(save['with']['key'], context) == render(
-        restore['with']['key'], {**context, 'matrix.platform': platform}
-    ), 'The system shards restore the app from the same platform and run'
-    assert restore['with'].get('fail-on-cache-miss') is True, (
-        'A missing app is reported by the system job instead of skipping the native gates'
-    )
-    assert value(
-        system.get('if'),
-        {
-            **context,
-            'needs.changes.result': 'success',
-            'inputs.release': False,
-            'needs.build-linux.result': 'failure',
-            'needs.build-macos.result': 'failure',
-            'github.event.pull_request.head.repo.fork': False,
-        },
-    ), 'A failed app job is reported without preventing the nightly system shards from starting'
 
 
 @pytest.mark.parametrize('actor', ['project-inventory', 'single-crystal-views'])
@@ -131,29 +117,23 @@ def test_qt_diagnostic_capture_preserves_the_child_status_and_valid_receipt(
 @pytest.mark.parametrize('job', ['build-linux', 'build-macos'])
 def test_optional_tutorial_observer_has_a_separate_handoff_from_the_required_app(job):
     workflow = yaml.safe_load((ROOT / '.github/workflows/ci.yml').read_text(encoding='utf-8'))
-    app_steps = workflow['jobs'][job]['steps']
-    observer_paths = {'build/tutorial-transactions'}
-    saved = [
-        step['with']
-        for step in app_steps
-        if step.get('uses', '').startswith(('actions/cache/save@', './.github/actions/store'))
-        and 'with' in step
-        and 'path' in step['with']
+    observer, pack, upload = app_steps(workflow, job)
+    optional = pack['env']['OBSERVER']
+    for outcome, expected in (('success', '--observer'), ('failure', ''), ('skipped', '')):
+        assert render(optional, {'steps.observer.outcome': outcome}) == expected, (
+            'Only a completed observer may be included in the otherwise required archive'
+        )
+    assert 'tutorial-transactions' in observer['run'] and (
+        'app_test_artifact.py pack ${OBSERVER:+--observer}' in pack['run']
+    ), 'The observer outcome controls inclusion in the actual app pack command'
+    consumer = workflow['jobs'][APP_CONSUMERS[job]]
+    (download,) = [step for step in consumer['steps'] if step.get('id') == 'app-artifact']
+    (restore,) = [
+        step for step in consumer['steps'] if 'app_test_artifact.py restore' in step.get('run', '')
     ]
-    base = [inputs for inputs in saved if set(inputs['path'].split()) >= APP_BINARIES]
-    assert len(base) == 1 and not observer_paths.intersection(base[0]['path'].split()), (
-        'The required app cache can be published without the optional observer directory'
+    assert upload['with']['path'] == download['with']['path'], (
+        'Ordinary shards restore the same required app archive even without the observer'
     )
-    optional = [inputs for inputs in saved if set(inputs['path'].split()) >= observer_paths]
-    assert len(optional) == 1 and optional[0]['key'] != base[0]['key'], (
-        'The observer has its own system-test cache and cannot replace the app handoff'
-    )
-    restored = [
-        step['with']
-        for step in workflow['jobs']['system' if job == 'build-linux' else 'system-macos']['steps']
-        if step.get('uses', '').startswith('actions/cache/restore@')
-        and set(step['with']['path'].split()) >= observer_paths
-    ]
-    assert len(restored) == 1 and not restored[0].get('fail-on-cache-miss', False), (
-        'A missing observer cache must leave the ordinary system shards available'
+    assert '--observer' not in restore['run'] and not restore.get('continue-on-error'), (
+        'The ordinary app restore verifies the archive without requiring the optional observer'
     )

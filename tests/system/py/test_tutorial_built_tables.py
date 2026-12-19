@@ -229,20 +229,17 @@ def test_built_colab_address_matches_the_published_lesson_download(built_site):
         '/github/enhantica/edi-sites/blob/deploy-docs/dev/' + expected
     ), 'Gate 3: Colab opens the same notebook in the published site subfolder'
     notebook = json.loads(path.read_text(encoding='utf-8'))
-    install = notebook['cells'][0]
-    source = ''.join(install['source'])
-    assert 'hide-in-docs' in install['metadata']['tags'] and "find_spec('edi')" in source, (
-        'Gate 3: the preview notebook retains the hidden source-build setup cell'
-    )
+    code_cells = [cell for cell in notebook['cells'] if cell['cell_type'] == 'code']
+    assert code_cells, 'Gate 3: the published notebook contains executable lesson code'
+    install = code_cells[0]
+    assert 'hide-in-docs' in install['metadata']['tags'] and "find_spec('edi')" in ''.join(
+        install['source']
+    ), 'Gate 3: the preview notebook retains the hidden source-build setup cell'
     assert "find_spec('edi')" not in soup.get_text(), (
         'Gate 3: the hidden source setup is omitted from the rendered lesson'
     )
     record = yaml.safe_load((ROOT / f'docs/user/lessons/records/{LESSON}.yml').read_text())
-    codes = [
-        ''.join(cell['source']).strip()
-        for cell in notebook['cells']
-        if cell['cell_type'] == 'code'
-    ]
+    codes = [''.join(cell['source']).strip() for cell in code_cells]
     authored = [step['python'].strip() for step in record['steps'] if step.get('python')]
     assert authored and codes[1:] == ['import easydiffraction as edi', *authored], (
         'Gate 3: the published notebook preserves the ordered authored lesson code'

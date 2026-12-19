@@ -12,18 +12,12 @@ from pathlib import Path
 import pytest
 import yaml
 
-from tests.fixtures.e09_t75_workflow import active
+from tests.fixtures.e09_t75_workflow import active, artifact_options
 from tests.fixtures.fast_chart_redraws.rendering import native_arguments
 from tests.fixtures.fast_ci.generate import run_record
 from tests.fixtures.fast_ci.policy import app_build_sites
 from tests.fixtures.fast_ci.processes import process_guard, stop_observer_tree
-from tests.fixtures.fast_ci.workflow import (
-    APP_CACHE_PATHS,
-    artifact_routes,
-    cache_save,
-    timing_route,
-)
-from tests.system.py.test_latest_fit_uncertainty import vehicle
+from tests.fixtures.fast_ci.workflow import dependencies, timing_evidence
 
 ROOT = Path(__file__).resolve().parents[3]
 CONTRACT = json.loads((ROOT / 'tests/fixtures/fast_ci/interface.json').read_text())
@@ -116,6 +110,8 @@ def test_app_build_policy_reaches_each_launcher_escape(tmp_path, channel):
 def test_normal_app_observer_switch_is_off_by_default_and_requires_test_context(
     tmp_path, enabled, context
 ):
+    from tests.system.py.test_latest_fit_uncertainty import vehicle  # noqa: PLC0415
+
     binary = Path(os.environ.get('EDI_APP_BINARY', ROOT / 'build/app/app/edi_app'))
     assert binary.is_file(), (
         'Observer tests require the app CI already built, without a fixture build'
@@ -262,9 +258,90 @@ def test_each_pr_observer_factory_uses_the_normal_app_without_a_private_build(
     )
 
 
-def test_system_jobs_restore_the_app_artifact_instead_of_building_it(tmp_path):
-    workflow = yaml.safe_load((ROOT / '.github/workflows/ci.yml').read_text())
-    artifact_routes(workflow, tmp_path)
+APP_ARCHIVE_PATH = 'build/edi-app-artifact'
+APP_ARCHIVE_BINDINGS = (
+    ('build-linux', 'system', 'Linux'),
+    ('build-macos', 'test-macos', 'macOS'),
+)
+
+
+def app_transfer(workflow, producer, consumer):
+    build = workflow['jobs'][producer]
+    test = workflow['jobs'][consumer]
+    uploads = [
+        step
+        for step in build['steps']
+        if artifact_options(step).get('name', '').startswith('edi-app-test-')
+    ]
+    downloads = [step for step in test['steps'] if step.get('id') == 'app-artifact']
+    assert len(uploads) == len(downloads) == 1, (
+        'Each app route must have one archive producer and one download'
+    )
+    return uploads[0], downloads[0]
+
+
+def require_archive_path(options):
+    assert options.get('path') == APP_ARCHIVE_PATH, (
+        'An app transfer must name exactly the verified artifact directory'
+    )
+
+
+def require_app_handoff(workflow):
+    jobs = workflow['jobs']
+    callers = workflow.get('on', workflow.get(True, {}))
+    assert {'push', 'pull_request', 'workflow_dispatch'} <= callers.keys(), (
+        'Development and manual full-run entry points remain available'
+    )
+    for producer, consumer, platform in APP_ARCHIVE_BINDINGS:
+        build, test = jobs[producer], jobs[consumer]
+        upload, download = app_transfer(workflow, producer, consumer)
+        send, receive = artifact_options(upload), download['with']
+        require_archive_path(send)
+        require_archive_path(receive)
+        assert build['env']['APP_PLATFORM'] == test['env']['APP_PLATFORM'] == platform, (
+            'The producer and consumer must bind the same native platform'
+        )
+        assert producer in dependencies(jobs, consumer), (
+            'Each app consumer must wait for its own producer'
+        )
+        assert (
+            send['name']
+            == 'edi-app-test-${{ env.APP_PLATFORM }}-${{ steps.app-artifact.outputs.attempt }}'
+        ), 'The upload name must bind the platform and actual pack attempt'
+        assert build['outputs']['app_attempt'] == '${{ steps.app-artifact.outputs.attempt }}', (
+            'The app producer must expose the actual pack attempt to its consumers'
+        )
+        (pack,) = [step for step in build['steps'] if step.get('id') == 'app-artifact']
+        assert build['steps'].index(pack) < build['steps'].index(upload) and (
+            'app_test_artifact.py pack' in pack['run']
+        ), 'The upload must follow the actual app pack command'
+        assert test['env']['APP_ATTEMPT'] == '${{ needs.' + producer + '.outputs.app_attempt }}', (
+            'The app download must use the attempt of its own producer'
+        )
+        assert receive == {
+            'name': 'edi-app-test-${{ env.APP_PLATFORM }}-${{ env.APP_ATTEMPT }}',
+            'path': APP_ARCHIVE_PATH,
+        }, 'The app download is exact and scoped to the current run without fallback'
+        assert send.get('if-no-files-found') == 'error' and not any(
+            step.get('continue-on-error') for step in (upload, download)
+        ), 'A missing required app handoff must fail its job'
+        steps = test['steps']
+        (restore,) = [
+            step for step in steps if 'app_test_artifact.py restore' in step.get('run', '')
+        ]
+        assert download['uses'] == 'actions/download-artifact@v4' and steps.index(
+            download
+        ) < steps.index(restore), 'The consumer verifies the exact downloaded app before use'
+        assert '--attempt "$APP_ATTEMPT"' in restore['run'] and not restore.get(
+            'continue-on-error'
+        ), 'The executable verification must enforce the selected producer attempt'
+        assert all('pixi run -e app app-build' not in step.get('run', '') for step in steps), (
+            'The consumers must reuse the delivered app without compiling a copy'
+        )
+
+
+def test_system_jobs_restore_the_app_artifact_instead_of_building_it():
+    require_app_handoff(yaml.safe_load((ROOT / '.github/workflows/ci.yml').read_text()))
 
 
 @pytest.mark.parametrize(
@@ -280,46 +357,30 @@ def test_system_jobs_restore_the_app_artifact_instead_of_building_it(tmp_path):
         'optional',
     ],
 )
-def test_normal_app_cache_reuse_refuses_cross_run_and_unenforced_transfers(tmp_path, defect):
+def test_normal_app_cache_reuse_refuses_cross_run_and_unenforced_transfers(defect):
     workflow = yaml.safe_load((ROOT / '.github/workflows/ci.yml').read_text())
-    artifact_routes(workflow, tmp_path / 'valid')
-    damaged = copy.deepcopy(workflow)
-    producer = next(
-        s
-        for s in damaged['jobs']['app']['steps']
-        if cache_save(s) and s.get('with', {}).get('key', '').startswith('edi-app-')
-    )
-    consumer = next(
-        s
-        for s in damaged['jobs']['system']['steps']
-        if 'cache/restore' in s.get('uses', '') and 'edi-app-' in str(s.get('with', {}))
-    )
-    if defect.endswith('-run'):
-        target = producer if defect == 'producer-run' else consumer
-        target['with']['key'] = 'edi-app-${{ matrix.platform }}-main'
-    elif defect.endswith('-platform'):
-        target = producer if defect == 'producer-platform' else consumer
-        target['with']['key'] = 'edi-app-fixed-platform-${{ github.run_id }}'
+    require_app_handoff(workflow)
+    producer, consumer = app_transfer(workflow, 'build-linux', 'system')
+    if defect == 'producer-run':
+        workflow['jobs']['build-linux']['outputs']['app_attempt'] = '${{ github.run_attempt }}'
+    elif defect == 'consumer-run':
+        consumer['with']['run-id'] = '481'
+    elif defect == 'producer-platform':
+        producer['with']['artifact'] = (
+            'edi-app-test-macOS-${{ steps.app-artifact.outputs.attempt }}'
+        )
+    elif defect == 'consumer-platform':
+        workflow['jobs']['system']['env']['APP_PLATFORM'] = 'macOS'
     elif defect == 'fallback':
-        consumer['with']['restore-keys'] = 'edi-app-${{ matrix.platform }}-'
+        consumer['with']['pattern'] = 'edi-app-test-*'
     elif defect == 'miss':
-        consumer['with']['fail-on-cache-miss'] = False
+        producer['with']['if-no-files-found'] = 'warn'
     elif defect == 'payload':
         producer['with']['path'] = 'build/app'
     else:
         consumer['continue-on-error'] = True
     with pytest.raises(AssertionError):
-        artifact_routes(damaged, tmp_path / 'damaged')
-
-
-def app_cache_step(workflow, role, family='edi-app'):
-    job = 'app' if role == 'producer' else 'system'
-    return next(
-        step
-        for step in workflow['jobs'][job]['steps']
-        if (cache_save(step) if role == 'producer' else 'cache/restore' in step.get('uses', ''))
-        and step.get('with', {}).get('key', '').startswith(family + '-')
-    )
+        require_app_handoff(workflow)
 
 
 @pytest.mark.parametrize('role', ['producer', 'consumer'])
@@ -336,42 +397,34 @@ def app_cache_step(workflow, role, family='edi-app'):
         'non-text',
     ],
 )
-def test_app_cache_payload_rejects_missing_duplicate_extra_or_malformed_paths(
-    tmp_path, role, defect
-):
+def test_app_cache_payload_rejects_missing_duplicate_extra_or_malformed_paths(role, defect):
     workflow = yaml.safe_load((ROOT / '.github/workflows/ci.yml').read_text())
-    artifact_routes(workflow, tmp_path / 'valid')
-    paths = list(APP_CACHE_PATHS)
+    require_app_handoff(workflow)
     payloads = {
-        'missing-app': ['\n'.join(path for path in paths if path != 'build/app/app/edi_app')],
-        'missing-runner': [
-            '\n'.join(path for path in paths if path != 'build/app/app/edi_app_tests')
-        ],
-        'missing-observer': [''],
-        'extra-file': ['\n'.join([*paths, 'build/app/app/edi_imgdiff'])],
-        'duplicate': ['\n'.join([*paths, path]) for path in paths],
-        'empty': [''],
-        'missing-path': [None],
-        'non-text': [paths],
-    }[defect]
-    for index, payload in enumerate(payloads):
-        damaged = copy.deepcopy(workflow)
-        family = 'edi-observer' if defect == 'missing-observer' else 'edi-app'
-        options = app_cache_step(damaged, role, family)['with']
-        if payload is None:
-            options.pop('path')
-        else:
-            options['path'] = payload
-        with pytest.raises(AssertionError, match=r'exactly|must be uploaded'):
-            artifact_routes(damaged, tmp_path / f'damaged-{index}')
+        'missing-app': APP_ARCHIVE_PATH + '/manifest.json',
+        'missing-runner': APP_ARCHIVE_PATH + '/payload.tar',
+        'missing-observer': 'build/tutorial-transactions',
+        'extra-file': APP_ARCHIVE_PATH + '\nbuild/test-durations.json',
+        'duplicate': f'{APP_ARCHIVE_PATH}\n{APP_ARCHIVE_PATH}',
+        'empty': '',
+        'missing-path': None,
+        'non-text': [APP_ARCHIVE_PATH],
+    }
+    upload, download = app_transfer(workflow, 'build-linux', 'system')
+    options = (upload if role == 'producer' else download)['with']
+    if defect == 'missing-path':
+        options.pop('path')
+    else:
+        options['path'] = payloads[defect]
+    with pytest.raises(AssertionError, match='exactly the verified artifact directory'):
+        require_app_handoff(workflow)
 
 
-def test_app_cache_payload_order_does_not_change_the_transferred_executables(tmp_path):
+def test_app_cache_payload_order_does_not_change_the_transferred_executables():
     workflow = yaml.safe_load((ROOT / '.github/workflows/ci.yml').read_text())
-    for role in ('producer', 'consumer'):
-        options = app_cache_step(workflow, role)['with']
-        options['path'] = '\n'.join(reversed(options['path'].splitlines()))
-    artifact_routes(workflow, tmp_path)
+    for step in app_transfer(workflow, 'build-linux', 'system'):
+        step['with'] = dict(reversed(list(step['with'].items())))
+    require_app_handoff(workflow)
 
 
 def invoke_time_gate(tmp_path, current, main):
@@ -509,17 +562,29 @@ def test_shard_time_gate_refuses_unprovable_evidence(tmp_path, mutation):
 
 
 def test_timing_gate_is_wired_after_system_shards_on_pull_requests(tmp_path):
-    """Nightly comparison stays advisory and does not run on PR or push."""
-    workflow = yaml.safe_load((ROOT / '.github/workflows/ci.yml').read_text())
+    """The scheduled dispatch compares completed system shards and stays advisory."""
+    workflow_dir = ROOT / '.github/workflows'
+    workflow = yaml.safe_load((workflow_dir / 'ci.yml').read_text())
+    nightly = yaml.safe_load((workflow_dir / 'dev-nightly.yml').read_text())
+    assert nightly[True].get('schedule') and any(
+        'gh workflow run ci.yml --repo "$REPO" --ref dev -f scheduled=true' in step.get('run', '')
+        for step in nightly['jobs']['dispatch']['steps']
+    ), 'The default-branch clock dispatches the comparison run on dev'
     job = workflow['jobs']['system-time']
-    for event in ('pull_request', 'push'):
-        assert not active(job, event, states={'system': 'success'}), (
-            'The comparison never runs on a pull request or push'
+    for event in ('pull_request', 'push', 'workflow_dispatch'):
+        assert not active(job, event, bindings={'inputs.scheduled': False}), (
+            'The comparison only runs on the explicit nightly dispatch'
         )
-    assert not active(job, 'schedule', states={'system': 'failure'}), (
-        'An incomplete nightly shard result cannot produce a comparison'
-    )
-    timing_route(workflow, tmp_path, advisory=True)
+    for result in ('success', 'failure', 'skipped', 'cancelled'):
+        assert active(
+            job,
+            'workflow_dispatch',
+            states={'system': result},
+            bindings={'inputs.scheduled': True},
+        ) is (result == 'success'), 'The comparison requires completed successful system shards'
+    assert job['continue-on-error'] is True, 'The scheduled comparison remains advisory'
+    for slow in (False, True):
+        timing_evidence(workflow, tmp_path / ('slow' if slow else 'normal'), slow=slow)
 
 
 @pytest.mark.parametrize(
