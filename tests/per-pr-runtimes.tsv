@@ -10,7 +10,7 @@
 #
 # measurement_platform = linux
 # measurement_source = local
-# measured_utc = 2026-12-19T10:53:59Z
+# measured_utc = 2026-12-19T13:06:20Z
 #
 # Recorded from: measured test run (125 node(s) measured once, 222631 banked, 0 stale row(s) dropped)
 # Recorded from: focused serial pytest --durations=0 of the undo test (1 node, 2026-12-18)
@@ -24,7 +24,8 @@
 # Recorded from: focused serial pytest for 9 standard fit cases
 # Recorded from: focused serial pytest for 10 standard fit cases
 # Recorded from: focused serial pytest refreshed 10 staged-fit GUI cases
-# Banked test identities: 316491; with a reported duration: 117293
+# Recorded from: focused serial pytest for the CoSiO archive comparison
+# Banked test identities: 316491; with a reported duration: 117292
 # Module-scoped fixture costs recorded: 267
 #
 # Breaches are decided PER TIER against the table
@@ -42,8 +43,8 @@
 # measurement nobody took and which passes every tier threshold.
 # inventory_python = 316413
 # inventory_cpp = 78
-# inventory_measured = 222780
-# inventory_unmeasured = 93711
+# inventory_measured = 222781
+# inventory_unmeasured = 93710
 # Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
 # inventory_pr_python = 120332
 
@@ -212108,11 +212109,11 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_assistant_sequence_joint_repo
 UNMEASURED:failed-in-this-run	tests/system/py/test_assistant_sequence_joint_report.py::test_sequence_text_shows_the_reduced_start_objective
 0.220	tests/system/py/test_assistant_sequence_joint_report.py::test_start_objective_stays_out_of_the_saved_project
 0.710	tests/system/py/test_assistant_sequence_joint_report.py::test_unobservable_profile_terms_hand_back_when_covariance_is_missing
-UNMEASURED:failed-in-this-run	tests/system/py/test_assistant_sequence_magnetic.py::test_cosio_default_sequence_matches_archived_fullprof_moments
 1.510	tests/system/py/test_assistant_sequence_magnetic.py::test_cosio_dipole_leaves_active_fixed_coefficient_and_other_moments_held
 0.000	tests/system/py/test_assistant_sequence_magnetic.py::test_cosio_dipole_sequence_fits_the_freed_moments_and_coefficient
 0.009	tests/system/py/test_assistant_sequence_magnetic.py::test_cosio_dipole_sequence_matches_the_free_background_and_fullprof_objective_bound
-4.250	tests/system/py/test_assistant_sequence_magnetic.py::test_cosio_j0_sequence_matches_the_independent_fullprof_moments
+0.000	tests/system/py/test_assistant_sequence_magnetic.py::test_cosio_j0_sequence_matches_archived_fullprof_moment_uncertainties
+0.000	tests/system/py/test_assistant_sequence_magnetic.py::test_cosio_j0_sequence_matches_the_independent_fullprof_moments
 UNMEASURED:failed-in-this-run	tests/system/py/test_assistant_sequence_magnetic.py::test_difference_pattern_holds_scale_and_explains_why
 0.280	tests/system/py/test_assistant_sequence_magnetic.py::test_sequence_plans_a_final_magnetic_stage_only_for_magnetic_cases[magnetic]
 0.190	tests/system/py/test_assistant_sequence_magnetic.py::test_sequence_plans_a_final_magnetic_stage_only_for_magnetic_cases[nonmagnetic]
@@ -316647,7 +316648,7 @@ UNMEASURED:not-completed-in-this-run	tests/unit/py/test_web_science_identity.py:
 # module-cost: 1.669	tests/system/py/test_approved_palettes.py
 # module-cost: 14.357	tests/system/py/test_assistant_sequence_asymmetry_off.py
 # module-cost: 0.630	tests/system/py/test_assistant_sequence_joint_report.py
-# module-cost: 3.162	tests/system/py/test_assistant_sequence_magnetic.py
+# module-cost: 5.121	tests/system/py/test_assistant_sequence_magnetic.py
 # module-cost: 13.812	tests/system/py/test_assistant_sequence_pbso4_lab.py
 # module-cost: 41.310	tests/system/py/test_assistant_sequence_recordings.py
 # module-cost: 2.407	tests/system/py/test_assistant_sequence_sepd.py

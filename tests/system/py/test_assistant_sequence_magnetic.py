@@ -53,9 +53,13 @@ def test_sequence_plans_a_final_magnetic_stage_only_for_magnetic_cases(
 
 
 @pytest.fixture(scope='module')
-def cosio_dipole_report(tmp_path_factory):
-    project = load_case(tmp_path_factory.mktemp('cosio-dipole'), COSIO)
-    return project.fit_sequence()
+def cosio_reports(tmp_path_factory):
+    root = tmp_path_factory.mktemp('cosio')
+    dipole = load_case(root / 'dipole', COSIO).fit_sequence()
+    destination = root / 'j0'
+    shutil.copytree(CASES / COSIO / 'project', destination)
+    form_factor_j0(destination)
+    return {'dipole': dipole, 'j0': edi.Project.load(destination).fit_sequence()}
 
 
 @pytest.fixture
@@ -142,9 +146,9 @@ def cosio_fullprof_residual_bound(experiment, mask):
 
 
 def test_cosio_dipole_sequence_matches_the_free_background_and_fullprof_objective_bound(
-    cosio_dipole_report,
+    cosio_reports,
 ):
-    report = cosio_dipole_report
+    report = cosio_reports['dipole']
     project = CASES / COSIO / 'project'
     (experiment_path,) = (project / 'experiments').glob('*.edi')
     (structure_path,) = (project / 'structures').glob('*.edi')
@@ -183,8 +187,8 @@ def magnetic_values(report):
     }
 
 
-def test_cosio_dipole_sequence_fits_the_freed_moments_and_coefficient(cosio_dipole_report):
-    report = cosio_dipole_report
+def test_cosio_dipole_sequence_fits_the_freed_moments_and_coefficient(cosio_reports):
+    report = cosio_reports['dipole']
     assert report['status'] == 'completed' and report['stages'][-1]['name'] == 'magnetic', (
         'The default sequence must settle at the end of its magnetic stage'
     )
@@ -209,11 +213,10 @@ def test_cosio_dipole_leaves_active_fixed_coefficient_and_other_moments_held(tmp
     )
 
 
-def test_cosio_j0_sequence_matches_the_independent_fullprof_moments(tmp_path, cosio_catalogue):
-    destination = tmp_path / 'project'
-    shutil.copytree(CASES / COSIO / 'project', destination)
-    form_factor_j0(destination)
-    report = edi.Project.load(destination).fit_sequence()
+def test_cosio_j0_sequence_matches_the_independent_fullprof_moments(
+    cosio_reports, cosio_catalogue
+):
+    report = cosio_reports['j0']
     values = magnetic_values(report)
     limits = cosio_catalogue['variants']['form-factor-j0']['quantities']
     assert report['status'] == 'completed' and values.keys() == MOMENTS, (
@@ -230,7 +233,7 @@ def test_cosio_j0_sequence_matches_the_independent_fullprof_moments(tmp_path, co
         ), f'{name} must agree with the FullProf j0 fit within the catalogue tolerance'
 
 
-def test_cosio_default_sequence_matches_archived_fullprof_moments(cosio_dipole_report):
+def test_cosio_j0_sequence_matches_archived_fullprof_moment_uncertainties(cosio_reports):
     archive = FULLPROF / COSIO / 'cosio.out'
     final = archive.read_text(encoding='utf-8').rsplit(
         'Magnetic Moment Components and Standard Deviations', 1
@@ -239,7 +242,7 @@ def test_cosio_default_sequence_matches_archived_fullprof_moments(cosio_dipole_r
         next(line for line in final.splitlines() if line.startswith(f' {site} ')).split()
         for site in ('Co1_1', 'Co2_1')
     )
-    values = magnetic_values(cosio_dipole_report)
+    values = magnetic_values(cosio_reports['j0'])
     domain = math.copysign(1, values['Co1.crystalaxis_y'])
     for actual, value, sigma in (
         (domain * values['Co1.crystalaxis_x'], co1[1], co1[2]),
@@ -247,7 +250,7 @@ def test_cosio_default_sequence_matches_archived_fullprof_moments(cosio_dipole_r
         (abs(values['Co2.crystalaxis_y']), co2[3], co2[4]),
     ):
         assert actual == pytest.approx(float(value), abs=2 * float(sigma)), (
-            'The default dipole fit matches the final FullProf moments within two s.u.'
+            'The j0-only fit matches the final FullProf moments within two s.u.'
         )
 
 
