@@ -137,25 +137,34 @@ def balance(spec: str, root: str, earlier: list[str], lines: list[str]) -> list[
     """The lines part k of n takes when each file goes to the part with the least work so far.
 
     The earlier calls' files are placed first, the same way in every part, so the parts agree.
-    Within a call the costliest files go first. Part 1 starts with cppcheck's time, counted
-    across the clang-tidy threads it would use.
+    Within a call the costliest files go first. A call runs its files on several threads and the
+    calls run one after the other, so a part's time is, per call, its slowest file or its files'
+    seconds shared by the threads, whichever is longer. Part 1 starts with cppcheck's time.
     """
     part(spec, 0, [])
     k, n = (int(x) for x in spec.split('/'))
     table, unknown, cppcheck = costs()
     threads = int(os.environ.get('EDI_TIDY_JOBS') or 4)
-    loads = [cppcheck * threads] + [0.0] * (n - 1)
+    done = [cppcheck] + [0.0] * (n - 1)
 
     def cost(name: str) -> float:
         return table.get(name.removeprefix(root.rstrip('/') + '/'), unknown)
 
     taken: set[str] = set()
     for batch, mine in ((earlier, False), (lines, True)):
+        total, longest = [0.0] * n, [0.0] * n
         for name in sorted(batch, key=lambda x: (-cost(x), x)):
-            index = min(range(n), key=lambda i: (loads[i], i))
-            loads[index] += cost(name)
+            seconds = cost(name)
+            after = [
+                done[i] + max(longest[i], seconds, (total[i] + seconds) / threads)
+                for i in range(n)
+            ]
+            index = after.index(min(after))
+            total[index] += seconds
+            longest[index] = max(longest[index], seconds)
             if mine and index == k - 1:
                 taken.add(name)
+        done = [done[i] + max(longest[i], total[i] / threads) for i in range(n)]
     return [line for line in lines if line in taken]
 
 
