@@ -88,7 +88,11 @@ edi::online::FileReply download_watched(const std::string& url, const std::strin
                                         const DownloadGoing& going) {
     edi::online::FileReply answer;
     qint64 total = -1;
-    bool stopped = false;
+    bool stopped = going && !going(0, total);
+    if (stopped) {
+        answer.error = url + " was not downloaded: the download was stopped";
+        return answer;
+    }
     QFile out(QString::fromStdString(path));
     if (!out.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
         answer.error = path + " could not be written";
@@ -103,6 +107,9 @@ edi::online::FileReply download_watched(const std::string& url, const std::strin
             too_long = true;
             return false;
         }
+        // Asked again before each piece, so nothing is written for a download nobody waits for.
+        stopped = going && !going(static_cast<qint64>(answer.bytes), total);
+        if (stopped) return false;
         if (out.write(piece) != piece.size()) {
             unwritten = true;
             return false;

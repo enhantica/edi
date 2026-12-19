@@ -4838,6 +4838,86 @@ private slots:
         }
     }
 
+    // The project closes, or the experiment is removed, while an address is still looked up: nothing more is asked of the
+    // host, nothing is loaded and nothing is said. Without an experiment the load makes one.
+    void anAddressEndsWithWhatItIsFor_data() {
+        QTest::addColumn<QString>("address");
+        QTest::addColumn<QString>("gone");
+        for (const char* address : {"/one/a.xye", "/folder/"})
+            for (const char* gone : {"nothing", "removed", "closed", "no experiment"})
+                QTest::addRow("%s %s", address, gone) << QString::fromLatin1(address) << QString::fromLatin1(gone);
+    }
+    void anAddressEndsWithWhatItIsFor() {
+        QFETCH(QString, address);
+        QFETCH(QString, gone);
+        FolderServer host;
+        const QByteArray pattern = "1001 5 1\n1003 10 1\n1005 15 1\n";
+        host.files = {{QStringLiteral("/one/a.xye"), pattern}, {QStringLiteral("/folder/a.xye"), pattern}, {QStringLiteral("/folder/b.xye"), pattern}};
+        Session session(nullptr);
+        ProjectViewModel* project = freshProject(session);
+        QVERIFY(project);
+        QVERIFY(project->createExperiment());
+        OnlineSearch* search = session.onlineSearch();
+        QSignalSpy one(search, &OnlineSearch::fileReady);
+        QSignalSpy several(search, &OnlineSearch::filesReady);
+        search->setKind(QStringLiteral("data"));
+        const bool creates = gone == QStringLiteral("no experiment");
+        search->loadAddress(host.url(address), project, creates ? nullptr : project->experimentModels().constFirst());
+        QVERIFY(search->busy());
+        // The host shares this thread: it has answered nothing yet.
+        if (gone == QStringLiteral("removed")) project->removeExperiment(0);
+        if (gone == QStringLiteral("closed")) {
+            QVERIFY(session.createProject(QStringLiteral("another"), {}));
+        }
+        QTRY_VERIFY_WITH_TIMEOUT(!search->busy(), 15000);
+        const bool delivers = creates || gone == QStringLiteral("nothing");
+        QCOMPARE(one.size() + several.size(), delivers ? 1 : 0);
+        QVERIFY2(search->message().isEmpty(), qPrintable(search->message()));
+        if (!delivers) QVERIFY2(host.requests.size() <= 1, qPrintable(host.requests.join(u' ')));
+    }
+
+    // An example's archive is read in two steps, its index and the file; neither goes on for a request that has ended.
+    void anEndedExampleIsNotReadFurther() {
+        OnlineSourcesModel sources;
+        CollectionExamples examples(&sources);
+        bool read = false;
+        examples.whenRead(missingExample_, [&read] { read = true; });
+        QTRY_VERIFY_WITH_TIMEOUT(read, 15000);
+        for (const int ends_at : {1, 2, 100}) {  // at the index, at the file, never
+            int asked = 0;
+            int answers = 0;
+            QString said;
+            examples.fetchProject(missingExample_, [&](const QUrl&, const QString& error) {
+                ++answers;
+                said = error;
+            }, {}, [&asked, ends_at] { return ++asked < ends_at; });
+            QTRY_COMPARE_WITH_TIMEOUT(answers, 1, 15000);
+            QCOMPARE(said.isEmpty(), ends_at < 100);
+            // Each answer asks once, and the end once more.
+            QCOMPARE(asked, std::min(ends_at, 2) + 1);
+        }
+    }
+
+    // A download whose request ended writes nothing more, from before its first byte on.
+    void anEndedDownloadWritesNothingMore() {
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        const QString source = root.filePath(QStringLiteral("source.xye"));
+        QVERIFY(write(source, QByteArray(3'000'000, '1')));
+        for (const int pieces : {0, 1}) {
+            const QString path = root.filePath(QStringLiteral("part%1").arg(pieces));
+            qint64 written = -1;
+            const auto reply = edi_app::download_watched(source.toStdString(), path.toStdString(), UINT64_MAX, [&](qint64 received, qint64) {
+                const bool going = pieces > 0 && received == 0;
+                if (!going && written < 0) written = received;
+                return going;
+            });
+            QVERIFY(!reply.ok);
+            QCOMPARE(QFileInfo(path).size(), written);
+            QCOMPARE(QFileInfo::exists(path), pieces > 0);
+        }
+    }
+
     void addressResolutionPreservesItsOwner_data() {
         QTest::addColumn<QString>("answer");
         QTest::addColumn<QString>("owner");

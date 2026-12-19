@@ -389,6 +389,8 @@ void OnlineSearch::search() {
     emit searchedChanged();
     setBusy(true);
     if (web) {
+        ownLoad(address_project_, address_target_);  // from here on, so one gone while the address resolves ends it
+        if (ended(generation)) return;
         searchAddress(values.value(QStringLiteral("address")), generation);
         return;
     }
@@ -485,7 +487,7 @@ void OnlineSearch::searchAddress(const QString& address, int generation) {
     // NOLINTNEXTLINE(clang-analyzer-cplusplus.NewDeleteLeaks): the std::function owns the lambda; the analyzer does not follow libc++'s release of it
     *step = [this, generation, resolve, itself] {
         const std::shared_ptr<std::function<void()>> running = itself.lock();
-        if (!running || generation != generation_) return;
+        if (!running || ended(generation)) return;
         if (resolve->done()) {
             if (!resolve->ok()) {
                 fail(QString::fromStdString(resolve->error()), resolve->unreachable());
@@ -496,7 +498,7 @@ void OnlineSearch::searchAddress(const QString& address, int generation) {
                 if (const edi::online::Location& found = resolve->location(); found.index)
                     indexes_.insert(QString::fromStdString(found.index_base), std::make_shared<edi::online::Index>(*found.index));
                 finish(webEntries(resolve->location()));
-                if (generation == generation_) loadFound(resolve->location().index.has_value());
+                if (!ended(generation)) loadFound(resolve->location().index.has_value());
             } catch (const NamedRefusal& error) {
                 fail(QString::fromUtf8(error.what()), false, true);
             } catch (const std::exception& error) {
@@ -506,7 +508,7 @@ void OnlineSearch::searchAddress(const QString& address, int generation) {
         }
         fetch(QUrl(QString::fromStdString(resolve->url())),
               [this, generation, resolve, running](const QByteArray& bytes, const QString& error, bool unreachable) {
-                  if (generation != generation_) return;
+                  if (ended(generation)) return;
                   if (error.isEmpty())
                       resolve->answered(bytes.toStdString());
                   else
@@ -1000,18 +1002,36 @@ void OnlineSearch::ownLoad(QObject* project, QObject* target) {
     load_target_ = target;
     load_for_project_ = project != nullptr;
     load_for_target_ = target != nullptr;
+    for (QMetaObject::Connection& watch : load_watch_) disconnect(watch);
+    const auto* owner = qobject_cast<const ProjectViewModel*>(project);
+    if (owner == nullptr) return;
+    // A download ends as soon as what it is for goes, not at its next answer.
+    const auto left = [this] {
+        if (!gone()) return;
+        const int ended_at = nextGeneration();
+        QMetaObject::invokeMethod(this, [this, ended_at] {
+            if (ended_at == generation_) setBusy(false);
+        }, Qt::QueuedConnection);
+    };
+    load_watch_ = {connect(owner, &ProjectViewModel::closed, this, left),
+                   connect(owner, &ProjectViewModel::experimentModelsChanged, this, left)};
+}
+
+// The project a load is for closed, or its experiment left that project.
+bool OnlineSearch::gone() const {
+    const auto* project = qobject_cast<const ProjectViewModel*>(load_project_.data());
+    return (load_for_project_ && (load_project_.isNull() || (project != nullptr && project->retired()))) ||
+           (load_for_target_ && (load_target_.isNull() ||
+                                 (project != nullptr && !project->experimentModels().contains(load_target_.data()))));
 }
 
 // Whether a load's step has nothing left to do: a newer request or Cancel ended it, or the project it was for closed or
 // its experiment left that project. Such a load neither writes nor reports (edi ADR-0069 operations).
 bool OnlineSearch::ended(int generation) {
     if (generation != generation_) return true;
-    const auto* project = qobject_cast<const ProjectViewModel*>(load_project_.data());
-    const bool gone = (load_for_project_ && (load_project_.isNull() || (project != nullptr && project->retired()))) ||
-                      (load_for_target_ && (load_target_.isNull() ||
-                                            (project != nullptr && !project->experimentModels().contains(load_target_.data()))));
-    if (gone) cancelLoads();
-    return gone;
+    if (!gone()) return false;
+    cancelLoads();
+    return true;
 }
 
 int OnlineSearch::nextGeneration() {

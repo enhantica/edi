@@ -35,6 +35,8 @@ class OnlineSourcesModel;
 struct CollectionWanted {
     QString member;
     std::uint64_t limit = UINT64_MAX;
+    /// Whether the request is still waited for, asked at each answer; empty when it always is.
+    std::function<bool()> current = {};
 };
 
 class CollectionExamples : public QObject {
