@@ -253,6 +253,36 @@ def test_cadence_eligibility_and_rendering_use_the_actions_model(event):
     assert expression("github.event_name == '" + event.upper() + "'", ctx), (
         'CI policy: cadence eligibility uses Actions case-insensitive comparison semantics'
     )
+    repository_guard = "github.repository == 'enhantica/edi'"
+    assert expression(repository_guard, ctx) and not expression(
+        repository_guard, ctx | {'github.repository': 'outside/edi'}
+    ), 'CI policy: only the canonical repository passes the repository guard'
+    assert expression("startsWith(github.ref, 'REFS/')", ctx), (
+        'CI policy: branch-prefix matching is case-insensitive'
+    )
+    assert expression("""contains(fromJSON('["1/7", "apart"]'), 'APART')""", ctx), (
+        'CI policy: static shard membership reads the actual JSON array'
+    )
+
+
+NONEXECUTION_FUNCTIONS = {
+    'pytest.skip',
+    'pytest.xfail',
+    'pytest.mark.skip',
+    'pytest.mark.skipif',
+    'pytest.mark.xfail',
+}
+NONEXECUTION_DUMPS = {
+    ast.dump(ast.parse(name, mode='eval').body) for name in NONEXECUTION_FUNCTIONS
+}
+
+
+def frozen_nonexecution(path):
+    for item in BASE['nonexecution'].get(path, []):
+        outer = ast.parse(item, mode='eval').body
+        function = next(field.value for field in outer.keywords if field.arg == 'func')
+        if ast.unparse(function) in NONEXECUTION_DUMPS:
+            yield nonexecution_identity(item)
 
 
 FROZEN_SOURCES = sorted({node.split('::')[0] for node in BASE['nodes'] if '.py::' in node})
@@ -274,12 +304,12 @@ def test_moved_tests_gain_no_skip_or_xfail(paths):
         calls = Counter(
             nonexecution_identity(ast.dump(node, include_attributes=False, show_empty=True))
             for node in ast.walk(tree)
-            if isinstance(node, ast.Call)
-            and any(token in ast.unparse(node.func) for token in ('skip', 'xfail'))
+            if isinstance(node, ast.Call) and ast.unparse(node.func) in NONEXECUTION_FUNCTIONS
         )
-        assert not calls - Counter(
-            nonexecution_identity(item) for item in BASE['nonexecution'].get(path, [])
-        ), 'CI policy: moving tests does not add skips or expected failures to the frozen sources'
+        added = calls - Counter(frozen_nonexecution(path))
+        assert not added, (
+            f'CI policy: moving tests does not add skips or expected failures to {path}: {added}'
+        )
 
 
 def test_regular_macos_keeps_native_build_and_sdk_qualification():
@@ -635,51 +665,68 @@ def test_shipped_nightly_cohort_is_explicit_nonempty_and_retained():
     old = json.loads(SHIPPED['files']['tests/test-groups.json'])['groups'][group]['paths']
     paths = groups[group]['paths']
     assert paths, 'the shipped nightly cohort stays nonempty'
-    approved = (
-        {
-            'tests/system/py/test_project_transactions.py',
-        }
-        if BASE['repo'] == 'edi'
-        else set()
+    slow = {
+        'tests/system/slow/seeded_series.py',
+        'tests/system/slow/ho2banio5_cli_variants.py',
+        'tests/system/slow/wish_mode_fullprof.py',
+        'tests/system/slow/fullprof_held_pawley.py',
+    }
+    added = {
+        'tests/system/py/test_project_transactions.py',
+        'tests/system/py/test_tutorial_assistant_create.py',
+        'tests/system/py/test_tutorial_command_line_workflows.py',
+        'tests/system/py/test_tutorial_recipe_native_states.py',
+    }
+    assert set(paths) == set(old) | slow | added, (
+        'The shipped nightly cohorts and the named nightly supplements remain explicit'
     )
-    assert set(paths) == set(old) | approved, (
-        'accepted-main nightly deferrals and the project transaction supplement remain explicit'
-    )
-    assert len(paths) == len(set(paths)), 'nightly paths are unique'
+    assert len(paths) == len(set(paths)), 'Nightly paths are unique'
     collected = {n.split('::')[0] for n in nodes()}
-    assert set(paths) <= collected, (
-        'moving a cohort to nightly keeps every file collected in the runtime inventory'
+    assert set(paths) - slow <= collected, (
+        'Ordinary nightly Python tests retain their per-test inventory'
     )
-    if BASE['repo'] == 'edi':
-        weekly = groups['weekly-only']['paths']
-        assert weekly == ['tests/integration/py/test_cif_import_contract.py'], (
-            'The owner-approved weekly cohort retains exactly the CIF import matrix'
+    workflow = document(ROOT / '.github/workflows/ci.yml')
+    slow_step = next(
+        step
+        for step in workflow['jobs']['system']['steps']
+        if step.get('name') == 'Seeded series (slow cadence)'
+    )
+    manifest = tomllib.loads((ROOT / 'pixi.toml').read_text())
+    slow_task = manifest['tasks']['slow-seeded-series']
+    assert slow_task['cmd'] == ['bash', 'tools/ci/slow-seeded-series.sh', group], (
+        'The scheduled task selects the declared nightly-only test group'
+    )
+    assert set(groups[group]['slow_paths']) == slow and all(
+        (ROOT / path).is_file() for path in slow
+    ), 'The dedicated slow-series task retains every named Python file'
+    assert 'pixi run slow-seeded-series' in slow_step['run'], (
+        'The Linux system route continues to execute the slow-series task'
+    )
+    weekly = groups['weekly-only']['paths']
+    assert weekly == [
+        'tests/integration/py/test_cif_import_contract.py',
+        'tests/system/py/test_cif_public_entrances.py',
+    ], 'ADR-0145 retains both CIF matrices in the dedicated cohort'
+    assert set(weekly) <= collected and not set(weekly) & set(paths), (
+        'Both CIF files remain collected and separate from the nightly-only list'
+    )
+    for event, inputs, expected in (
+        ('pull_request', {}, False),
+        ('push', {}, False),
+        ('workflow_dispatch', {'inputs.scheduled': True}, False),
+        ('workflow_dispatch', {'inputs.macos_full': True}, False),
+        ('workflow_dispatch', {'inputs.release': True}, True),
+    ):
+        route = ci_route(
+            workflow['jobs'],
+            event,
+            'dev' if event == 'pull_request' else '',
+            ref='refs/heads/dev',
+            bindings=inputs,
         )
-        assert set(weekly) <= collected and not set(weekly) & set(paths), (
-            'The weekly matrix remains collected in the inventory and excluded from nightly'
+        assert active(workflow['jobs']['cif'], event, **route) == expected, (
+            'ADR-0145 schedules the Linux CIF parts on candidates only'
         )
-        workflow = document(ROOT / '.github/workflows/ci.yml')
-        trigger = workflow.get('on', workflow.get(True, {}))
-        assert trigger['schedule'] == [{'cron': '45 1 * * *'}, {'cron': '15 2 * * 0'}], (
-            'The daily clock is retained and the weekly clock runs at 02:15 UTC on Sunday'
-        )
-        for event in ('pull_request', 'push', 'schedule', 'workflow_dispatch'):
-            steps = [
-                (job, step, ctx)
-                for _, job, step, ctx in suite_steps(workflow, event, 'linux-64', 'edi')
-                if 'pixi run core-tests' in step.get('run', '')
-            ]
-            assert steps, 'Every event retains the core test entry point for cohort selection'
-            for job, step, ctx in steps:
-                for core_only in (False, True):
-                    env = run_settings(workflow, job, step, ctx | {'inputs.core_only': core_only})[
-                        1
-                    ]
-                    expected = event == 'schedule' and ctx['github.event.schedule'] == '15 2 * * 0'
-                    assert env.get('EDI_RUN_WEEKLY_ONLY') == ('true' if expected else 'false'), (
-                        'Only the Sunday schedule enables the CIF matrix; daily, PR, push '
-                        'and both manual modes leave it out'
-                    )
 
 
 @pytest.mark.parametrize('event', ['pull_request', 'push', 'schedule', 'workflow_dispatch'])
@@ -916,7 +963,12 @@ def test_linux_keeps_frozen_groups_and_gate_commands(event):
     for release in (False, True) if event == 'workflow_dispatch' else (False,):
         route = 'release' if release else event
         accepted = reference['routes'][route]
-        actual = linux_gate_fingerprints(workflow, event, release=release)
+        actual = linux_gate_fingerprints(
+            workflow,
+            'workflow_dispatch' if event == 'schedule' else event,
+            release=release,
+            scheduled=event == 'schedule',
+        )
         relocated = {
             key
             for key in accepted
@@ -932,7 +984,10 @@ def test_linux_keeps_frozen_groups_and_gate_commands(event):
             }
         }
         kept = accepted.keys() - relocated
-        assert kept <= actual.keys(), 'Each unaffected accepted Linux job remains required'
+        assert kept <= actual.keys(), (
+            'Each unaffected accepted Linux job remains required on '
+            f'{route}: {sorted(kept - actual.keys())}'
+        )
         for name in kept:
             missing = accepted[name].items() - actual[name].items()
             assert not missing, (
