@@ -1542,7 +1542,7 @@ jobs:
           name: system-time
           path: ${{ runner.temp }}/system-time/
           if-no-files-found: ignore
-          retention-days: 30
+          retention-days: 14
 
   # At night, the three parts' durations become the recorded times the next runs split by.
   system-durations:

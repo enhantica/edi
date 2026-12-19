@@ -483,7 +483,7 @@ jobs:
           artifact: installer-source-check-${{ runner.os }}-${{ github.run_attempt }}
           path: build/installer/source-check/receipt.json
           if-no-files-found: error
-          retention-days: 30
+          retention-days: 14
       - name: Upload qualified release files
         uses: ./.github/actions/store
         with:
@@ -492,7 +492,7 @@ jobs:
           receipt: build/installer/source-check/receipt.json
           if-no-files-found: error
           compression-level: 0
-          retention-days: 30  # the release publication takes the qualified files
+          retention-days: 14  # the release publication takes the qualified files
       - name: Upload tested components
         uses: ./.github/actions/store
         with:
@@ -501,7 +501,7 @@ jobs:
           receipt: build/installer/source-check/receipt.json
           if-no-files-found: error
           compression-level: 0
-          retention-days: 30  # the release publication takes the tested components
+          retention-days: 14  # the release publication takes the tested components
       - name: Remove the KeyLocker client certificate
         if: always() && runner.os == 'Windows'
         run: rm -f "$RUNNER_TEMP/client.p12"
@@ -605,7 +605,7 @@ jobs:
           name: qualified-release-plan-${{ github.run_attempt }}
           path: release-plan
           if-no-files-found: error
-          retention-days: 90
+          retention-days: 14
 
   draft-preview-release:
     timeout-minutes: 15

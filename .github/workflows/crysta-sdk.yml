@@ -370,7 +370,7 @@ jobs:
         with:
           artifact: edi-crysta-sdk-${{ matrix.platform }}${{ inputs.diagnostic && '-diagnostic' || '' }}
           path: crysta-sdk-archives
-          retention-days: 30
+          retention-days: 14
           if-no-files-found: error
       - name: Index the SDK by its commit and recipe
         if: ${{ !inputs.diagnostic }}
@@ -378,7 +378,7 @@ jobs:
         with:
           artifact: edi-crysta-sdk-index-${{ matrix.platform }}-${{ needs.resolve.outputs.sha }}-${{ steps.toolchain.outputs.recipe }}
           path: crysta-sdk-archives/crysta-sdk-${{ matrix.platform }}.json
-          retention-days: 30
+          retention-days: 14
           if-no-files-found: error
       # The reports themselves hold the compared expressions; the summary names the cases and lines.
       - name: Say which SDK tests failed
