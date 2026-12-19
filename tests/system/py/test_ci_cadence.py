@@ -296,20 +296,33 @@ SOURCE_BATCHES = [
 )
 def test_moved_tests_gain_no_skip_or_xfail(paths):
     for path in paths:
-        file = ROOT / path
-        assert file.is_file(), (
-            'CI policy: a moved Python test source remains available to the nightly collector'
-        )
-        tree = ast.parse(file.read_text())
-        calls = Counter(
-            nonexecution_identity(ast.dump(node, include_attributes=False, show_empty=True))
-            for node in ast.walk(tree)
-            if isinstance(node, ast.Call) and ast.unparse(node.func) in NONEXECUTION_FUNCTIONS
-        )
-        added = calls - Counter(frozen_nonexecution(path))
-        assert not added, (
-            f'CI policy: moving tests does not add skips or expected failures to {path}: {added}'
-        )
+        sources = {path}
+        if not (ROOT / path).is_file():
+            original = {node for node in BASE['nodes'] if node.startswith(path + '::')}
+            assert original <= MIGRATIONS.keys(), (
+                f'CI policy: every case in an absent test source needs a successor: {path}'
+            )
+            successors = set(migrated_inventory(original))
+            assert successors <= set(nodes()), (
+                f'CI policy: every successor must be in the collected inventory: {path}'
+            )
+            sources = {node.split('::')[0] for node in successors}
+        for source in sorted(sources):
+            file = ROOT / source
+            assert file.is_file(), (
+                f'CI policy: a moved Python test source remains available to collect: {source}'
+            )
+            tree = ast.parse(file.read_text())
+            calls = Counter(
+                nonexecution_identity(ast.dump(node, include_attributes=False, show_empty=True))
+                for node in ast.walk(tree)
+                if isinstance(node, ast.Call) and ast.unparse(node.func) in NONEXECUTION_FUNCTIONS
+            )
+            added = calls - Counter(frozen_nonexecution(source))
+            assert not added, (
+                f'CI policy: moving tests does not add skips or expected failures to {source}: '
+                f'{added}'
+            )
 
 
 def test_regular_macos_keeps_native_build_and_sdk_qualification():
@@ -650,8 +663,11 @@ def test_shipped_groups_retain_the_frozen_inventory(group):
     required = expand(old[group], SHIPPED['nodes'])
     if BASE['repo'] == 'edi':
         required += expand(old['app'], SHIPPED['nodes'])
-    assert set(migrated_inventory(SHIPPED['nodes'])) <= set(nodes()), (
-        'every accepted inventory identity remains available, including policy helper tests'
+    missing = set(migrated_inventory(SHIPPED['nodes'])) - set(nodes())
+    missing_by_source = Counter(node.split('::')[0] for node in missing)
+    assert not missing, (
+        'Every accepted identity remains available, including policy helper tests. '
+        f'Missing identities by source: {sorted(missing_by_source.items())}'
     )
     errors = selection_errors({'nodes': selected}, nodes(), migrated_inventory(required))
     assert not errors, (
