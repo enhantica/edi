@@ -11724,9 +11724,12 @@ ProjectViewModel::EditOutcome ProjectViewModel::applyEdit(const edi::Edit& chang
     try {
         preview_->apply(change, applied, applied_result);
         result.applied = *applied;
+        // What the edit announces may close the project: a deleted one has nothing left to update, and a closed one
+        // calculates no more.
+        if (!self) { result.message = applied_warning; return result; }
         // A change the user made to a project that calculates, data loaded into it included: its calculation decides
         // whether it stays. Opening a project adds no undo step, so a project that cannot be calculated keeps it.
-        if (result.applied && !restoring && !applying_view_ && !scan_projection && !calculation_refused_) {
+        if (result.applied && preview_ && !restoring && !applying_view_ && !scan_projection && !calculation_refused_) {
             // A later edit of the same action, such as the switch to Joint after a load, keeps what the load holds.
             EditCalculation next{action_undo_base_, preview_->newest_request(), load != 0, nullptr, {}};
             if (edit_calculation_ && edit_calculation_->undo_base == action_undo_base_) {
@@ -11783,8 +11786,9 @@ ProjectViewModel::EditOutcome ProjectViewModel::applyEdit(const edi::Edit& chang
             }
             refreshed = true;
         } catch (const std::exception& refusal) {
-            emit message(QString::fromUtf8(refusal.what()));
+            if (self) emit message(QString::fromUtf8(refusal.what()));
         }
+        if (!self || retired_) { result.message = applied_warning; return result; }
         for (const auto& [name, reason] : reasons) {
             postAutoModelReason(name, reason);
         }
@@ -11856,6 +11860,10 @@ ProjectViewModel::EditOutcome ProjectViewModel::applyEdit(const edi::Edit& chang
         result.message.clear();
     } catch (...) {
         result.applied = *applied;
+        if (!self) {
+            if (result.applied) result.message = applied_warning;
+            return result;
+        }
         // A load's publication applied: its copied folder is the project's from here, whatever is announced next
         // (edi ADR-0126, the copy's states).
         if (result.applied && load != 0) settleApplied(load);
