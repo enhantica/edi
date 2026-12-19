@@ -58,6 +58,17 @@ the pooled result is the stage's objective.
     form-factor coefficients (such as Co²⁺ ⟨j2⟩) stay fixed unless the project frees them. A structure without moments
     or modes has no magnetic stage. The correlation rule applies as in every stage. (Amended 2026-12-14, owner: the
     stage first fitted only moment components the project had already freed, so mode amplitudes were never fitted.)
+  - the scale of a magnetic phase, in the scale stage, with no setting of its own: a structure in one magnetic space
+    group that scatters both nuclearly and magnetically has its scale refined as every other; a nuclear phase with a
+    separate magnetic-only phase (every scattering length 0) on the same pattern has the magnetic scale tied to the
+    nuclear one, `scale_mag = scale_nuc * (V_nuc / V_mag)^2` with the two cell volumes at the start of the sequence,
+    added as a sequence relation (visibly, with Show actions) and refined through the nuclear scale; crysta multiplies
+    the scale by |F|² with no cell-volume term, and a structure factor summed over a cell k times larger carries k² of
+    the intensity per cell. A user relation on either scale is left alone. A difference pattern, where no enabled
+    linked structure gives nuclear scattering, has its scale never freed by the sequence: the user's value stays and
+    the report lists it as held with the rule `scale:difference_pattern`. (Added 2026-12-19, owner: a staged fit of
+    such a phase from zero moments handed back at the scale stage with the scale at 0 or below; holding a scale while
+    the moments are zero was rejected for a new setting.)
   - a closing stage, last, in every family: every parameter the project frees that no stage above covers (an
     occupancy, the constant-wavelength wavelength, sample displacement and transparency, size and strain broadening,
     time-of-flight absorption and the like) is freed with everything accepted, under the same checks. A free
@@ -144,12 +155,26 @@ the pooled result is the stage's objective.
   it unless the reintroduction fit, or the one fit adopted in its place, frees it again, and a hand-back lists no
   holds (2026-12-18). The sequence frees no occupancy itself (one the project frees goes to the
   closing stage) and a request to keep distinct ADPs wins.
+- **FCJ apertures.** When the asymmetry stage holds both S/L and D/L of one Finger-Cox-Jephcoat profile and no user
+  relation touches either, it refines them tied, D/L = S/L, through one relation added as the mixed-site tie is, from
+  one common start: the value they share, or the one of the two that is not 0, never with D/L at 0. The profile
+  depends on the two only through H + S and |H − S| (Finger, Cox and Jephcoat 1994, eq. 4), so a fit cannot tell them
+  apart and freeing both gave a singular covariance. Only when that stage is accepted, one more stage,
+  `asymmetry_release`, disables the tie and refines S/L alone with D/L held at the tied value; it is kept under the
+  same acceptance test as every stage, else the tied result stays with its relation enabled. The two are never
+  refined independently. A D/L the user set apart from S/L (two different values, neither 0) is the user's: it is
+  left alone and the stage refines S/L alone. (Added 2026-12-19, owner; GSAS refines S/L and H/L together only with
+  data to low enough angle, Larson and Von Dreele 2004, and GSAS-II keeps one (S + H)/L.)
 - **Result.** One structured report: the summary (scope, stop reason, N, P, N − P, χ²ᵣ, Rp, Rwp and Rexp for powder,
   R(F²) and wR(F²) for single crystal, pooled and per dataset for joint fits), the free parameters with s.u. or the
   reason one is missing, the moment components the fitted magnetic modes set, the free parameters a rule held with
   their rules and the values they were held at, the relations, and every stage. In the report's JSON the kept value is
   `held[].value`, a cell seed the sequence passed over is marked `anchors[].skipped`, and the closing fit's strongest
-  correlation is `one_fit.pair` (all three kept, 2026-12-18). The
+  correlation is `one_fit.pair` (all three kept, 2026-12-18). The summary also gives `reduced_chi_square_start`: the
+  weighted sum of squares the sequence started from over N − P with P the final parameter count, so the start and
+  the end are compared on one count (the start record alone has no free parameter, which made a lower sum read as
+  a higher reduced χ²); acceptance stays on the weighted sum of squares, and the value is in the report JSON and
+  text only, never in the `.edi` file (2026-12-19, owner). The
   desktop panel shows it as its own card, the same for every provider; numbers come from the fit records, never from
   model text.
 - **Undo.** One Undo returns the project to its state before the sequence, whichever stage's fit the published result
