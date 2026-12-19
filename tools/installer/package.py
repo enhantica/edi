@@ -14,6 +14,7 @@ import subprocess
 import sys
 import tarfile
 import tempfile
+import time
 import urllib.request
 import xml.etree.ElementTree as ET  # noqa: S405 - generated XML only, never external XML
 import zipfile
@@ -167,9 +168,32 @@ def repository_urls(channel: str) -> tuple[str, ...]:
     return tuple(base.rstrip('/') + '/' + tail for base in bases)
 
 
+def remote_signing(args: list[str]) -> bool:
+    """Whether a command depends on a signing or timestamp service that can be briefly down."""
+    return (
+        (args[:1] == ['codesign'] and '--timestamp' in args)
+        or args[:3] == ['xcrun', 'stapler', 'staple']
+        or args[:2] == ['smctl', 'sign']
+    )
+
+
 def run(args, **kwargs: object) -> None:
-    print('+', ' '.join(map(str, args)), flush=True)
-    subprocess.run(list(map(str, args)), check=True, **kwargs)
+    args = list(map(str, args))
+    # Apple's timestamp and stapling services and DigiCert's signing service fail now and then
+    # for a moment; signing the same file again is safe, so those steps get two more tries.
+    delays = [30, 90] if remote_signing(args) else []
+    while True:
+        print('+', ' '.join(args), flush=True)
+        try:
+            subprocess.run(args, check=True, **kwargs)
+        except subprocess.CalledProcessError:
+            if not delays:
+                raise
+            delay = delays.pop(0)
+            print(f'Signing failed, trying again in {delay} s', flush=True)
+            time.sleep(delay)
+        else:
+            return
 
 
 def sha256(path: Path) -> str:
