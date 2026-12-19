@@ -606,6 +606,38 @@ def required_problems(required: dict, workflows: dict[str, dict]) -> list[str]:
     return found
 
 
+def route_problems(base: dict, own: dict) -> list[str]:
+    """Each base route keeps its workflow, its jobs stay required and its selected jobs stay on it.
+
+    A job leaves a route, or a required job becomes a selected one, only after a base-branch
+    `retired` row names that route and job, as a removal of a job or step does.
+    """
+    gone = {(row['route'], row['job']) for row in base.get('retired', []) if row.get('route')}
+    found = []
+    for route, spec in base['routes'].items():
+        mine = own['routes'].get(route)
+        if mine is None:
+            if (route, None) not in gone:
+                found.append(
+                    f'required-steps.json: route {route} has no retired row on the base branch'
+                )
+            continue
+        if mine['workflow'] != spec['workflow']:
+            found.append(f'required-steps.json: route {route} moved to {mine["workflow"]}')
+        on = {*mine['jobs'], *mine.get('selected', [])}
+        found += [
+            f'required-steps.json: route {route} no longer requires {title!r}'
+            for title in spec['jobs']
+            if title not in mine['jobs'] and (route, title) not in gone
+        ]
+        found += [
+            f'required-steps.json: route {route} no longer names {title!r}'
+            for title in spec.get('selected', [])
+            if title not in on and (route, title) not in gone
+        ]
+    return found
+
+
 def contract_problems(base: dict, own: dict, workflows: dict[str, dict]) -> list[str]:
     """The base branch's list holds for these workflows, and the change keeps its own list usable.
 
@@ -631,6 +663,7 @@ def contract_problems(base: dict, own: dict, workflows: dict[str, dict]) -> list
         for row in own.get('retired', [])
         if not row.get('date') or not row.get('reason')
     ]
+    found += route_problems(base, own)
     for route, spec in own['routes'].items():
         named = {*spec['jobs'], *spec.get('selected', [])}
         for title in sorted(named - set(own['workflows'].get(spec['workflow'], {}))):
