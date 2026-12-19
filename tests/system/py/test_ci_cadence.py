@@ -20,6 +20,7 @@ from tests.fixtures.ci_cadence.identity_migrations import (
     PUBLIC_BOOTSTRAP_INPUTS,
     PUBLIC_BOOTSTRAP_REPLACEMENTS,
     SCAN_DELIVERY_NODES,
+    SDK_SCRATCH_MIGRATIONS,
 )
 from tests.fixtures.ci_cadence.inventory import identity
 from tests.fixtures.e09_t75_workflow import active, ci_route, expression_value
@@ -544,6 +545,14 @@ def test_inventory_migrations_name_frozen_witnesses_and_available_successors():
     assert unchanged and migrated_inventory(unchanged) == unchanged, (
         'Every unmapped frozen identity remains required verbatim'
     )
+    required = migrated_inventory(SDK_SCRATCH_MIGRATIONS)
+    groups = json.loads(POLICY.read_text())['groups']
+    inventory = nodes()
+    for group in ('quick', 'full'):
+        selected = set(expand(groups[group], inventory)) | set(expand(groups['app'], inventory))
+        assert set(required) <= selected, (
+            'Both ordinary routes retain every SDK scratch lifecycle case'
+        )
 
 
 def test_public_bootstrap_migrations_retain_frozen_inputs_and_live_successors():
@@ -608,7 +617,11 @@ def test_bootstrap_migrations_refuse_each_missing_tool_witness(tool):
 
 @pytest.mark.parametrize(
     'retired',
-    [old for old in MIGRATIONS if old not in PUBLIC_BOOTSTRAP_INPUTS],
+    [
+        old
+        for old in MIGRATIONS
+        if old not in PUBLIC_BOOTSTRAP_INPUTS and old not in SDK_SCRATCH_MIGRATIONS
+    ],
     ids=[
         'desktop-linux',
         'desktop-macos',

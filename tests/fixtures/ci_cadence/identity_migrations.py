@@ -229,3 +229,21 @@ SAVE_AS = 'tests/integration/py/test_e02_t2_io_parity_integration.py::'
 MIGRATIONS[
     SAVE_AS + 'test_e02_t2_save_as_replaces_the_complete_destination_without_stale_files'
 ] = [SAVE_AS + 'test_e02_t2_save_as_preserves_an_occupied_project_and_writes_a_complete_copy']
+
+# SDK source and binary transports keep the same scratch-lifetime checks.
+SDK_SCRATCH = 'tests/system/py/test_e09_t75_ci_scratch.py::'
+SDK_SCRATCH_MIGRATIONS = {
+    SDK_SCRATCH + f'{old}[{ending}]': [SDK_SCRATCH + f'{new}[{ending}]']
+    for old, new in (
+        (
+            'test_currency_clone_lifetime_crosses_the_public_check',
+            'test_source_fetch_scratch_is_contained_in_runner_temp',
+        ),
+        (
+            'test_download_staging_lifetime_crosses_the_public_sdk_entry',
+            'test_archive_download_scratch_is_contained_in_runner_temp',
+        ),
+    )
+    for ending in ('fail', 'finish', 'kill', 'term')
+}
+MIGRATIONS.update(SDK_SCRATCH_MIGRATIONS)
