@@ -1,5 +1,5 @@
 {
-  "about": "Test shards per platform for ci.yml and crysta.yml (ADR-0121). Unit and core seconds are from run 46715590229. App Python step seconds are from run 47481655802, Linux's from the four app Python steps of run 50117775919. The native scan/save unit uses a rounded local Linux runtime estimate for both platforms.",
+  "about": "Test shards per platform for ci.yml and crysta.yml (ADR-0121). Unit and core seconds are from run 46715590229. App Python step seconds are from run 47481655802, Linux's from the four app Python steps of run 50117775919. The native scan/save unit uses a rounded local Linux runtime estimate for both platforms. qt_function_limits names Qt Quick files whose listed known reds hang or fail slowly: each function runs alone and fails after limit seconds, and the plan counts functions times limit.",
   "shards": {
     "Linux": 4,
     "Windows": 2,
@@ -46,5 +46,10 @@
     "app_nightly": {"app": true, "when": "night", "seconds": {"Linux": 0, "macOS": 0}},
     "scan_save": {"app": true, "when": "night", "seconds": {"Linux": 480, "macOS": 480}},
     "windows_cases": {"app": true, "seconds": {"Windows": 9}}
+  },
+  "qt_function_limits": {
+    "tst_e04_t1_display.qml": {"limit": 60, "functions": 3},
+    "tst_e04_t1_projects.qml": {"limit": 60, "functions": 7},
+    "tst_tutorial_navigation.qml": {"limit": 30, "functions": 66}
   }
 }
