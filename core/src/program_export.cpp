@@ -9,8 +9,10 @@
 #include <limits>
 #include <locale>
 #include <numbers>
+#include <stdexcept>
 #include <tuple>
 
+#include "edi/ascii_text.hpp"
 #include "edi/background_estimate.hpp"
 #include "edi/io.hpp"
 #include "edi/parameter_walk.hpp"
@@ -37,7 +39,32 @@ std::string title(const Project& project) {
     return project.metadata.title.empty() ? project.metadata.name : project.metadata.title;
 }
 
+// Refuses an export that holds a file of a kind its list, and so the menu, does not name.
+void require_listed_kinds(const std::string& tag, const fs::path& folder) {
+    const auto& kinds = file_kinds(tag);
+    for (const auto& entry : fs::directory_iterator(folder)) {
+        const std::string name = entry.path().filename().string();
+        if (name == "export_notes.txt" || name == "fit_results.txt") continue;
+        if (std::find(kinds.begin(), kinds.end(), ascii_lower(entry.path().extension().string())) == kinds.end()) {
+            throw std::logic_error(tag + " export: the file kind of " + name + " is not listed");
+        }
+    }
+}
+
 }  // namespace
+
+const std::vector<std::string>& file_kinds(const std::string& tag) {
+    static const std::map<std::string, std::vector<std::string>> kinds{
+        {"cryspy", {".rcif"}},
+        // .int holds single-crystal intensities, .hkl the reflections of a magnetic group.
+        {"fullprof", {".pcr", ".dat", ".irf", ".int", ".hkl"}},
+        {"gsas-ii", {".gpx"}},
+        {"maud", {".par"}},
+        {"jana", {".m40", ".m41", ".m50", ".m90"}},
+        {"topas", {".inp", ".xye"}},
+    };
+    return kinds.at(tag);
+}
 
 std::string publish(const std::string& tag, const std::string& directory, const std::string& main_file,
                     const std::function<void(const fs::path& folder)>& write) {
@@ -52,6 +79,7 @@ std::string publish(const std::string& tag, const std::string& directory, const 
         const auto output = fs::path(stage) / "export";
         fs::create_directory(output);
         write(output);
+        require_listed_kinds(tag, output);
         detail::publish_fresh_project_path(output.string(), destination.string());
         remove_archive_directory(stage);
     } catch (...) {

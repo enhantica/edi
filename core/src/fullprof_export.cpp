@@ -7,7 +7,6 @@
 #include "edi/fullprof_irf.hpp"
 #include "edi/io.hpp"
 #include "edi/parameter_walk.hpp"
-#include "edi/project_archive.hpp"
 #include "edi/symmetry.hpp"
 #include "fullprof_broadening.hpp"
 #include "fullprof_project_io.hpp"
@@ -1815,25 +1814,12 @@ void write_pcr(Project& project, const fs::path& folder, bool fixed) {
 }  // namespace
 
 std::string export_fullprof_project(const Project& source, const std::string& directory, bool fixed) {
-    const auto destination = fs::absolute(directory).lexically_normal();
-    if (destination.filename().empty() || fs::exists(destination)) {
-        unsupported("choose a new output directory");
-    }
-    const auto stage = detail::fresh_archive_directory_at("fullprof", destination.parent_path().string());
-    try {
-        const auto output = fs::path(stage) / "export";
-        fs::create_directory(output);
+    return program_export::publish("fullprof", directory, "project.pcr", [&](const fs::path& folder) {
         auto project = source;
-        write_pcr(project, output, fixed);
+        write_pcr(project, folder, fixed);
         // FullProf reads only the PCR, which already holds the fitted values (ADR-0096).
-        program_export::write_fit_results(project, output, "project.pcr", "FullProf");
-        detail::publish_fresh_project_path(output.string(), destination.string());
-        remove_archive_directory(stage);
-    } catch (...) {
-        remove_archive_directory(stage);
-        throw;
-    }
-    return (destination / "project.pcr").string();
+        program_export::write_fit_results(project, folder, "project.pcr", "FullProf");
+    });
 }
 
 }  // namespace edi

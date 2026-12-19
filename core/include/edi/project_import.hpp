@@ -42,7 +42,7 @@ Project import_project(const std::string& path, const WarningSink& on_warning = 
 // there. With `fixed`, nothing is free in the written file.
 struct ProjectExporter {
     std::string program;             // as users see it: "FullProf"
-    std::vector<std::string> files;  // {".pcr", ".dat"}; export_project refuses an export that holds another kind
+    std::vector<std::string> files;  // {".pcr", ".dat"}; an export holding another kind is refused
     std::function<std::string(const Project& project, const std::string& directory, bool fixed)> write;
 };
 

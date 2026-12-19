@@ -17,9 +17,14 @@
 
 namespace edi::program_export {
 
-// Writes the export into a new folder next to `directory` and moves it there whole, so a refused or failed export
-// leaves no folder and an existing one is never written into. `tag` names the staging folder; `main_file` is the file
-// returned, inside `directory`.
+// The file kinds an export can hold, {".pcr", ".dat"}, by its `tag`: what the Save project as menu shows and what
+// `publish` lets through. The notes and fit results beside them are not listed.
+const std::vector<std::string>& file_kinds(const std::string& tag);
+
+// Writes the export into a private folder next to `directory` and moves it there whole, so a refused or failed export
+// leaves no folder and an existing one is never touched. A file of a kind `tag` does not list is refused before the
+// move. `tag` also names the private folder; `main_file` is the file returned, inside `directory`. Every exporter
+// publishes here.
 std::string publish(const std::string& tag, const std::string& directory, const std::string& main_file,
                     const std::function<void(const std::filesystem::path& folder)>& write);
 
