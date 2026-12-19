@@ -397,6 +397,7 @@ def job_contexts(
                 'github.base_ref': base if event == 'pull_request' else '',
                 'github.head_ref': branch if event == 'pull_request' else '',
                 'github.run_id': 790,
+                'github.run_number': 79,
                 'github.run_attempt': 2,
                 'github.event.schedule': scheduled,
                 'runner.temp': '/tmp/ci-selection-probe',

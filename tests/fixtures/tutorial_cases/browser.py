@@ -57,7 +57,8 @@ window.addEventListener('load', () => setTimeout(() => {
   }));
   const plot = document.querySelector(
     '.pattern-figure.js-plotly-plot, .pattern-figure .js-plotly-plot');
-  const prose = document.querySelector('.md-typeset') || document.body;
+  const prose = document.querySelector('.md-content__inner.md-typeset')
+    || document.querySelector('.md-typeset') || document.body;
   const paragraph = [...prose.querySelectorAll('p')].find(p =>
     !p.querySelector('a, svg, span') && p.textContent.trim()) || prose;
   const typography = element => {

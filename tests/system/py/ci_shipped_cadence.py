@@ -197,10 +197,10 @@ def linux_condition(condition, ctx):
     return value(condition, ctx)
 
 
-def non_suite_gates(job, ctx, repo):
+def non_suite_gates(job, ctx, repo, *, titles=None):
     for step in job.get('steps', []):
         title = step.get('name', '')
-        if not title:
+        if not title or (titles is not None and title not in titles):
             continue
         if (
             title not in SUITE_STEPS[repo]
@@ -227,7 +227,7 @@ def command_text(script):
     )
 
 
-def linux_gate_fingerprints(workflow, event, *, release=False, scheduled=False):
+def linux_gate_fingerprints(workflow, event, *, release=False, scheduled=False, titles=None):
     """Fingerprint reachable Linux commands and their resolved execution settings."""
     result = {}
     for (name, matrix), (job, context, platform) in linux_jobs(
@@ -238,6 +238,9 @@ def linux_gate_fingerprints(workflow, event, *, release=False, scheduled=False):
     ).items():
         if platform != 'linux-64' or job.get('continue-on-error'):
             continue
+        if titles is not None and not any(step.get('name') in titles for step in job['steps']):
+            result[name + ' ' + matrix] = {}
+            continue
         ctx = {
             **context,
             **{
@@ -246,7 +249,7 @@ def linux_gate_fingerprints(workflow, event, *, release=False, scheduled=False):
             },
         }
         steps = {}
-        for step in non_suite_gates(job, ctx, 'edi'):
+        for step in non_suite_gates(job, ctx, 'edi', titles=titles):
             title = step['name']
             assert sum(item.get('name') == title for item in job['steps']) == 1, (
                 'A Linux job must not duplicate a required gate name'

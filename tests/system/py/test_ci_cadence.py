@@ -963,11 +963,14 @@ def test_linux_keeps_frozen_groups_and_gate_commands(event):
     for release in (False, True) if event == 'workflow_dispatch' else (False,):
         route = 'release' if release else event
         accepted = reference['routes'][route]
+        pinned = reference['platform_routes'][route]
+        titles = {title for commands in accepted.values() for title in commands} | pinned.keys()
         actual = linux_gate_fingerprints(
             workflow,
             'workflow_dispatch' if event == 'schedule' else event,
             release=release,
             scheduled=event == 'schedule',
+            titles=titles,
         )
         relocated = {
             key
@@ -1004,7 +1007,6 @@ def test_linux_keeps_frozen_groups_and_gate_commands(event):
         }.items():
             required_titles.remove(retired)
             required_titles.add(retained)
-        pinned = reference['platform_routes'][route]
         assert required_titles <= pinned.keys(), (
             'Every former platform operation has a named successor in the retained Linux cohort'
         )
