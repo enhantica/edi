@@ -229,8 +229,8 @@ Model atoms(const Source& file, Job& job) {
         // The ai, x, y, z keys sit on the atom line, or ahead of the ADP keys on the next one (Jana2020).
         std::string position_keys = line.size() > 60 && !words(line.substr(60)).empty() ? words(line.substr(60)).front() : std::string();
         std::string adp_keys = adp.keys;
-        const std::size_t adps = order == 1 ? 1 : 6;
-        if (position_keys.empty() && adp_keys.size() == adps + 4) {
+        // The line has room for six ADP keys whatever the order, so an isotropic atom's may be one or six.
+        if (position_keys.empty() && (adp_keys.size() == 10 || (order == 1 && adp_keys.size() == 5))) {
             position_keys = adp_keys.substr(0, 4);
             adp_keys = adp_keys.substr(4);
         }
