@@ -227,6 +227,8 @@ def setup_minutes(nodeid: str) -> float:
     minutes = float(os.environ.get('EDI_SETUP_MINUTES', SETUP_MINUTES))
     if nodeid.partition('::')[0] in SHORT_SETUP:
         return min(minutes, KNOWN_RED_MINUTES)
+    if nodeid in known_here():
+        return minutes
     return max(minutes, 2 * recorded().get(nodeid, 0.0) / 60)
 
 
@@ -440,6 +442,11 @@ def run_check(check: str, command: list[str]) -> int:
     began = time.monotonic()
     status = subprocess.run(command, check=False).returncode
     finish_check(target, test, status, time.monotonic() - began)
+    return stops(test, status)
+
+
+def stops(test: str, status: int) -> int:
+    """The check's exit status for the job: 0 for a known red here."""
     if status and test in known_here():
         print(f'outcomes: {test} failed and is a known red on {platform()}', flush=True)
         return 0
@@ -463,8 +470,9 @@ def main(argv: list[str]) -> int:
     if len(argv) > 3 and argv[0] == 'run' and argv[2] == '--':
         return run_check(argv[1], argv[3:])
     if len(argv) == 4 and argv[0] == 'result' and argv[2].isdigit() and argv[3].isdigit():
-        finish_check(*browser_check(argv[1]), int(argv[2]), float(argv[3]))
-        return 0
+        target, test = browser_check(argv[1])
+        finish_check(target, test, int(argv[2]), float(argv[3]))
+        return 1 if stops(test, int(argv[2])) else 0
     print(__doc__, file=sys.stderr)
     return 2
 

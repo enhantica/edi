@@ -59,9 +59,11 @@ if [ "$#" -ne 1 ] || [ "$1" != --project-open-click-only ]; then
     result=0
     node --experimental-websocket "$DRIVER" "$SITE" "$mode" "$OUT/$mode" "$CHROME" --written-reference="$REFERENCE" \
       || result=$?
-    [ "$result" -eq 0 ] || status=1
+    # With outcomes recorded, a check listed as a known red here does not fail the step.
     if [ -n "${EDI_OUTCOMES:-}" ]; then
       python3 tools/ci/outcomes.py result "site-$mode" "$result" "$((SECONDS - began))" || status=1
+    elif [ "$result" -ne 0 ]; then
+      status=1
     fi
   done
 else
