@@ -783,7 +783,7 @@ jobs:
         run: python3 tools/ci/crysta_sdk.py receipt --sha "$CRYSTA_SHA" --platform linux-64
       - *source
       - *subject
-      # This job runs edi's pixi and crysta's, and the A/B also crysta main's: the launcher runs the
+      # This job runs edi's pixi and crysta's, and the A/B also its base's: the launcher runs the
       # version each manifest pins.
       - &launcher
         if: needs.plan.outputs.skip != 'true'
@@ -1091,7 +1091,7 @@ jobs:
     steps:
       - *marker
       - *checkout
-      # The A/B compares with crysta main, whose head the source step lists and checks out beside.
+      # The A/B compares with the engine of edi 26.18, which the source step lists and checks out beside.
       - name: crysta's source, whose lines no later step prints or stores
         if: needs.plan.outputs.skip != 'true'
         uses: ./.github/actions/crysta-source
@@ -1099,7 +1099,7 @@ jobs:
           sha: ${{ inputs.crysta-sha }}
           app-id: ${{ vars.ENHANTICA_APP_ID }}
           private-key: ${{ secrets.CRYSTA_READ_KEY }}
-          base: ${{ matrix.part == '' && 'main' || '' }}
+          base: ${{ matrix.part == '' && '529a7f3c82dffac07bfd57a11b08dc0cadff924f' || '' }}
       - *subject
       - *launcher
       - *install-cpp
@@ -1138,7 +1138,7 @@ jobs:
           work="$RUNNER_TEMP/ab"
           mkdir -p "$work"
           cp build/crysta "$work/dev-crysta"
-          echo "base: crysta main at $CRYSTA_BASE_SHA"
+          echo "base: the engine of edi 26.18 at $CRYSTA_BASE_SHA"
           (cd "$CRYSTA_BASE_SRC" \
             && python3 "$GITHUB_WORKSPACE/tools/ci/crysta_findings.py" --root "$CRYSTA_BASE_SRC" run build "$RUNNER_TEMP/findings/base-build.log" -- \
               pixi run -e cpp-ci cpp-build \
