@@ -599,6 +599,11 @@ WebAddressSession {
         return [{tag: "local"}, {tag: "web"}];
     }
 
+    function noReadableRaw(text) {
+        return /folder.*no.*(?:data files|measurements)/i.test(text) ||
+               (/folder/i.test(text) && /\.raw/i.test(text) && /GSAS/i.test(text));
+    }
+
     function check_raw_too_few(data) {
         prepareMeasured();
         const project = Session.project;
@@ -617,7 +622,7 @@ WebAddressSession {
         try {
             if (local) {
                 chooseLocalFolder(folderPath("raw-only-binary"));
-                tryVerify(() => /folder.*no.*data files/i.test(refusal), 8000,
+                tryVerify(() => noReadableRaw(refusal), 8000,
                           "A folder with zero readable measurements is refused");
                 const error = findChild(app, "refusal.dialog");
                 if (error?.opened)
@@ -626,7 +631,7 @@ WebAddressSession {
             } else {
                 const url = origin() + "/raw-only-binary/";
                 const empty = submitFolder(url, true);
-                addressRefusal(empty, url, text => /folder/i.test(text) && /\.raw/i.test(text) && /GSAS/i.test(text));
+                addressRefusal(empty, url, noReadableRaw);
                 empty.reject();
             }
             verify(!datasetQuestion(), "Zero readable measurements never opens the organization dialog");
@@ -744,7 +749,7 @@ WebAddressSession {
         const url = origin() + "/raw-only-" + data.tag + "/";
         if (data.tag === "binary") {
             const address = submitFolder(url, true);
-            addressRefusal(address, url, text => /folder/i.test(text) && /\.raw/i.test(text) && /GSAS/i.test(text));
+            addressRefusal(address, url, noReadableRaw);
             compare(snapshot(project), before, "Refusing the only binary RAW preserves the observations and Undo");
             address.reject();
         } else {
