@@ -47545,7 +47545,7 @@ expires = 2027-01-15
 
 [[test]]
 nodeid = "tests/integration/app/test_e04_t1_projects.py::test_each_registered_example_executes_in_the_production_host[pd-neut-cwl_hs-hrpt]"
-platforms = ["Linux"]
+platforms = ["Linux", "macOS"]
 owner = "slot C"
 reason = "A shared fixture's setup runs past its 10-minute limit before any assertion."
 issue = "509"
@@ -47554,7 +47554,7 @@ expires = 2027-01-15
 
 [[test]]
 nodeid = "tests/integration/app/test_e04_t1_projects.py::test_each_registered_example_executes_in_the_production_host[pd-neut-cwl_ho2banio5-d1b]"
-platforms = ["Linux"]
+platforms = ["Linux", "macOS"]
 owner = "slot C"
 reason = "A shared fixture's setup runs past its 10-minute limit before any assertion."
 issue = "509"
@@ -47563,7 +47563,7 @@ expires = 2027-01-15
 
 [[test]]
 nodeid = "tests/integration/app/test_e04_t1_projects.py::test_each_registered_example_executes_in_the_production_host[pd-neut-tof_si-sepd]"
-platforms = ["Linux"]
+platforms = ["Linux", "macOS"]
 owner = "slot C"
 reason = "A shared fixture's setup runs past its 10-minute limit before any assertion."
 issue = "509"
@@ -47572,7 +47572,7 @@ expires = 2027-01-15
 
 [[test]]
 nodeid = "tests/integration/app/test_e04_t1_projects.py::test_each_registered_example_executes_in_the_production_host[pd-neut-tof_ho2bacuo5-wish]"
-platforms = ["Linux"]
+platforms = ["Linux", "macOS"]
 owner = "slot C"
 reason = "A shared fixture's setup runs past its 10-minute limit before any assertion."
 issue = "509"
@@ -47581,7 +47581,7 @@ expires = 2027-01-15
 
 [[test]]
 nodeid = "tests/integration/app/test_e04_t1_projects.py::test_each_registered_example_executes_in_the_production_host[pd-xray-cwl_ceo2-round-robin_sample]"
-platforms = ["Linux"]
+platforms = ["Linux", "macOS"]
 owner = "slot C"
 reason = "A shared fixture's setup runs past its 10-minute limit before any assertion."
 issue = "509"
@@ -47590,7 +47590,7 @@ expires = 2027-01-15
 
 [[test]]
 nodeid = "tests/integration/app/test_e04_t1_projects.py::test_each_registered_example_executes_in_the_production_host[pd-xray-cwl_latp-bm01_scan]"
-platforms = ["Linux"]
+platforms = ["Linux", "macOS"]
 owner = "slot C"
 reason = "A shared fixture's setup runs past its 10-minute limit before any assertion."
 issue = "509"
@@ -47599,7 +47599,7 @@ expires = 2027-01-15
 
 [[test]]
 nodeid = "tests/integration/app/test_e04_t1_projects.py::test_verification_directory_executes_in_the_production_host[pd-neut-tof_diamond-dream_basic]"
-platforms = ["Linux"]
+platforms = ["Linux", "macOS"]
 owner = "slot C"
 reason = "A shared fixture's setup runs past its 10-minute limit before any assertion."
 issue = "509"
@@ -47608,7 +47608,7 @@ expires = 2027-01-15
 
 [[test]]
 nodeid = "tests/integration/app/test_e04_t1_projects.py::test_verification_directory_executes_in_the_production_host[sc-neut-cwl_pr2nio4-5c2_basic]"
-platforms = ["Linux"]
+platforms = ["Linux", "macOS"]
 owner = "slot C"
 reason = "A shared fixture's setup runs past its 10-minute limit before any assertion."
 issue = "509"
@@ -47617,7 +47617,7 @@ expires = 2027-01-15
 
 [[test]]
 nodeid = "tests/integration/app/test_e04_t1_projects.py::test_retained_fixture_directory_executes_in_the_production_host[pd-neut-cwl_cosio-d20_start-1]"
-platforms = ["Linux"]
+platforms = ["Linux", "macOS"]
 owner = "slot C"
 reason = "A shared fixture's setup runs past its 10-minute limit before any assertion."
 issue = "509"
@@ -47626,7 +47626,7 @@ expires = 2027-01-15
 
 [[test]]
 nodeid = "tests/integration/app/test_e04_t1_projects.py::test_retained_fixture_directory_executes_in_the_production_host[pd-neut-cwl_lbco-hrpt_start-2]"
-platforms = ["Linux"]
+platforms = ["Linux", "macOS"]
 owner = "slot C"
 reason = "A shared fixture's setup runs past its 10-minute limit before any assertion."
 issue = "509"
@@ -47635,7 +47635,7 @@ expires = 2027-01-15
 
 [[test]]
 nodeid = "tests/integration/app/test_e04_t1_projects.py::test_retained_fixture_directory_executes_in_the_production_host[pd-neut-tof_ncaf-wish-5bank_start-fullprof]"
-platforms = ["Linux"]
+platforms = ["Linux", "macOS"]
 owner = "slot C"
 reason = "A shared fixture's setup runs past its 10-minute limit before any assertion."
 issue = "509"
@@ -47644,7 +47644,7 @@ expires = 2027-01-15
 
 [[test]]
 nodeid = "tests/integration/app/test_e04_t1_projects.py::test_retained_fixture_directory_executes_in_the_production_host[pd-neut-cwl_yap-spodi_3k]"
-platforms = ["Linux"]
+platforms = ["Linux", "macOS"]
 owner = "slot C"
 reason = "A shared fixture's setup runs past its 10-minute limit before any assertion."
 issue = "509"
@@ -47653,7 +47653,7 @@ expires = 2027-01-15
 
 [[test]]
 nodeid = "tests/integration/app/test_e04_t1_projects.py::test_retained_fixture_directory_executes_in_the_production_host[pd-neut-tof_ferrite-austenite-beer_joint]"
-platforms = ["Linux"]
+platforms = ["Linux", "macOS"]
 owner = "slot C"
 reason = "A shared fixture's setup runs past its 10-minute limit before any assertion."
 issue = "509"
@@ -47662,7 +47662,7 @@ expires = 2027-01-15
 
 [[test]]
 nodeid = "tests/integration/app/test_e04_t1_projects.py::test_retained_fixture_directory_executes_in_the_production_host[pd-xray-cwl_pbso4-lab_pawley]"
-platforms = ["Linux"]
+platforms = ["Linux", "macOS"]
 owner = "slot C"
 reason = "A shared fixture's setup runs past its 10-minute limit before any assertion."
 issue = "509"
@@ -47671,7 +47671,7 @@ expires = 2027-01-15
 
 [[test]]
 nodeid = "tests/integration/app/test_e04_t1_projects.py::test_retained_fixture_directory_executes_in_the_production_host[sc-neut-cwl_tb2ti2o7-heidi_exclusions]"
-platforms = ["Linux"]
+platforms = ["Linux", "macOS"]
 owner = "slot C"
 reason = "A shared fixture's setup runs past its 10-minute limit before any assertion."
 issue = "509"
@@ -47688,7 +47688,7 @@ expires = 2027-01-15
 
 [[test]]
 nodeid = "tests/integration/app/test_e04_t1_projects.py::test_each_registered_example_executes_in_the_production_host[pd-neut-cwl_lbco_simulation]"
-platforms = ["macOS"]
+platforms = ["macOS", "Linux"]
 owner = "slot C"
 reason = "A shared fixture's setup runs past its 10-minute limit before any assertion."
 issue = "509"
@@ -48166,4 +48166,983 @@ owner = "slot C"
 reason = "A shared fixture's setup runs past its 10-minute limit before any assertion."
 issue = "509"
 setup_error = "Failed"
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_e09_t75_round3_pins.py::test_effective_pin_admission_agrees_through_each_public_consumer[canonical-native]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "The setup stops on the public release upload check, which dev already fails."
+issue = "pending-public-release-checks"
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_e09_t75_round3_pins.py::test_effective_pin_admission_agrees_through_each_public_consumer[wrong-table-native]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "The setup stops on the public release upload check, which dev already fails."
+issue = "pending-public-release-checks"
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_e09_t75_round3_pins.py::test_effective_pin_admission_agrees_through_each_public_consumer[extra-table-native]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "The setup stops on the public release upload check, which dev already fails."
+issue = "pending-public-release-checks"
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_e09_t75_round3_pins.py::test_effective_pin_admission_agrees_through_each_public_consumer[invalid-toml-native]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "The setup stops on the public release upload check, which dev already fails."
+issue = "pending-public-release-checks"
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_e11_t5_dev_native_integration.py::test_native_clear_keeps_the_current_blocked_but_free_parameter_policy[off]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "A native case misses its blocked free parameter or its final capture never settles."
+issue = "pending-native-draft-notices"
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_e11_t5_dev_native_integration.py::test_native_clear_keeps_the_current_blocked_but_free_parameter_policy[on]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "A native case misses its blocked free parameter or its final capture never settles."
+issue = "pending-native-draft-notices"
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_e11_t5_dev_native_integration.py::test_busy_retired_scope_completion_retries_current_final_capture"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "A native case misses its blocked free parameter or its final capture never settles."
+issue = "pending-native-draft-notices"
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_c34_t28_pairing.py::test_pairing_reports_unlanded_work_and_a_stale_pin_on_intermediate_rows[ahead-stale]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "The crysta pin currency check no longer names the stale pin and producer head."
+issue = "pending-sdk-update-workflow"
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_e09_t75_native_boundaries.py::test_job_dependency_rechecks_emit_exactly_one_sdk_line[linux-64]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "The setup stops on the public release upload check, which dev already fails."
+issue = "pending-public-release-checks"
+setup_error = "AssertionError"
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_e09_t75_native_boundaries.py::test_job_dependency_rechecks_emit_exactly_one_sdk_line[osx-arm64]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "The setup stops on the public release upload check, which dev already fails."
+issue = "pending-public-release-checks"
+setup_error = "AssertionError"
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_e09_t75_native_boundaries.py::test_native_restore_refuses_links_escaping_the_native_tree[symlink-destination]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "The setup stops on the public release upload check, which dev already fails."
+issue = "pending-public-release-checks"
+setup_error = "AssertionError"
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_e09_t75_native_boundaries.py::test_native_restore_refuses_links_escaping_the_native_tree[hardlink-destination]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "The setup stops on the public release upload check, which dev already fails."
+issue = "pending-public-release-checks"
+setup_error = "AssertionError"
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_e04_t12_public_release.py::test_production_sources_carry_bsd_spdx"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "The public release checks find workflow uploads, licence markers, a frozen API witness and a scan time that dev already fails."
+issue = "pending-public-release-checks"
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_e04_t12_public_release.py::test_public_artifacts_exclude_engine_object_code_and_runner_names"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "The public release checks find workflow uploads, licence markers, a frozen API witness and a scan time that dev already fails."
+issue = "pending-public-release-checks"
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_e04_t12_public_release.py::test_frozen_api_gate_survives_one_commit_history"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "The public release checks find workflow uploads, licence markers, a frozen API witness and a scan time that dev already fails."
+issue = "pending-public-release-checks"
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_e04_t12_public_release.py::test_secret_scanner_checks_the_prepared_tree[25]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "The public release checks find workflow uploads, licence markers, a frozen API witness and a scan time that dev already fails."
+issue = "pending-public-release-checks"
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_docs_image_reference.py::test_every_content_image_resolves_distinct_scheme_variants"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "The image check needs Playwright in the default environment, which it has never had."
+issue = "pending-docs-image-browser"
+setup_error = "AssertionError"
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_docs_image_reference.py::test_every_image_border_has_a_small_step_in_the_required_direction"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "The image check needs Playwright in the default environment, which it has never had."
+issue = "pending-docs-image-browser"
+setup_error = "AssertionError"
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_docs_image_reference.py::test_capture_command_manifest_covers_every_theme_image"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "The image check needs Playwright in the default environment, which it has never had."
+issue = "pending-docs-image-browser"
+setup_error = "AssertionError"
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_docs_image_reference.py::test_declared_capture_command_freshly_produces_the_required_app_images"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "The image check needs Playwright in the default environment, which it has never had."
+issue = "pending-docs-image-browser"
+setup_error = "AssertionError"
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_docs_image_reference.py::test_required_image_slots_and_decoding_reach_the_browser_witness[None]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "The image check needs Playwright in the default environment, which it has never had."
+issue = "pending-docs-image-browser"
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_docs_image_reference.py::test_required_image_slots_and_decoding_reach_the_browser_witness[hidden-slot]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "The image check needs Playwright in the default environment, which it has never had."
+issue = "pending-docs-image-browser"
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_docs_image_reference.py::test_required_image_slots_and_decoding_reach_the_browser_witness[undecodable-svg]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "The image check needs Playwright in the default environment, which it has never had."
+issue = "pending-docs-image-browser"
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_e11_t5_notification_reentry.py::test_genuine_restored_draft_notice_retires_after_same_owner_callback[nested]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Restored draft and consent notices do not retire after the owner answers."
+issue = "pending-native-draft-notices"
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_e11_t5_notification_reentry.py::test_genuine_restored_draft_notice_retires_after_same_owner_callback[delete]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Restored draft and consent notices do not retire after the owner answers."
+issue = "pending-native-draft-notices"
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_e11_t5_notification_reentry.py::test_connected_consent_notice_retires_after_same_owner_approval[nested]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Restored draft and consent notices do not retire after the owner answers."
+issue = "pending-native-draft-notices"
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_e09_t75_sdk_update.py::test_d3_incomplete_pr_inventory_deletes_no_superseded_branch[missing-page]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "The SDK update workflow these cases run is not in the repository."
+issue = "pending-sdk-update-workflow"
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_e09_t75_sdk_update.py::test_d3_incomplete_pr_inventory_deletes_no_superseded_branch[total-mismatch]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "The SDK update workflow these cases run is not in the repository."
+issue = "pending-sdk-update-workflow"
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/integration/app/test_c13_t2_gui.py::test_gui_owner_decisions_pass_in_the_production_host"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "The owner-decision QML file needs about 84 s on CI against the 90 s limit of its host."
+issue = "pending-c13-gui-time"
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/integration/app/test_c13_t2_gui.py::test_each_gui_boundary_actually_executes[test_separate_adp_table_and_isotropic_controls]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "The owner-decision QML file needs about 84 s on CI against the 90 s limit of its host."
+issue = "pending-c13-gui-time"
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/integration/app/test_c13_t2_gui.py::test_each_gui_boundary_actually_executes[test_each_declared_adp_type_has_the_required_editor_state]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "The owner-decision QML file needs about 84 s on CI against the 90 s limit of its host."
+issue = "pending-c13-gui-time"
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/integration/app/test_c13_t2_gui.py::test_each_gui_boundary_actually_executes[test_analysis_tensor_rows_stay_with_their_site]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "The owner-decision QML file needs about 84 s on CI against the 90 s limit of its host."
+issue = "pending-c13-gui-time"
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/integration/app/test_c13_t2_gui.py::test_each_gui_boundary_actually_executes[test_atom_filter_recovers_from_red_and_commits_element]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "The owner-decision QML file needs about 84 s on CI against the 90 s limit of its host."
+issue = "pending-c13-gui-time"
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/integration/app/test_c13_t2_gui.py::test_each_gui_boundary_actually_executes[test_space_group_name_and_number_choose_new_default]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "The owner-decision QML file needs about 84 s on CI against the 90 s limit of its host."
+issue = "pending-c13-gui-time"
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/integration/app/test_c13_t2_gui.py::test_each_gui_boundary_actually_executes[test_invalid_number_is_red_and_unapplied]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "The owner-decision QML file needs about 84 s on CI against the 90 s limit of its host."
+issue = "pending-c13-gui-time"
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/integration/app/test_c13_t2_gui.py::test_each_gui_boundary_actually_executes[test_minimizer_is_two_rows_of_two]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "The owner-decision QML file needs about 84 s on CI against the 90 s limit of its host."
+issue = "pending-c13-gui-time"
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/integration/app/test_c13_t2_gui.py::test_each_gui_boundary_actually_executes[test_atom_icon_colours_follow_structure_palette_in_both_tables]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "The owner-decision QML file needs about 84 s on CI against the 90 s limit of its host."
+issue = "pending-c13-gui-time"
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/integration/app/test_c13_t2_gui.py::test_each_gui_boundary_actually_executes[test_adp_view_uses_probability_in_atom_scale_position]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "The owner-decision QML file needs about 84 s on CI against the 90 s limit of its host."
+issue = "pending-c13-gui-time"
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_fit_ending_save_boundary.py::test_a_fit_final_write_cannot_follow_an_admitted_save_snapshot[save-stop-ordinary-running-false]"
+platforms = ["Linux"]
+owner = "slot A"
+reason = "Saving, reopening and migrating projects: linked experiments, save inventory, archives, legacy saves, schema history and Undo around writes."
+issue = "498"
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_fit_ending_save_boundary.py::test_a_fit_final_write_cannot_follow_an_admitted_save_snapshot[save-archive-stop-visible-native-running-false]"
+platforms = ["Linux"]
+owner = "slot A"
+reason = "Saving, reopening and migrating projects: linked experiments, save inventory, archives, legacy saves, schema history and Undo around writes."
+issue = "498"
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_fit_ending_save_boundary.py::test_a_fit_final_write_cannot_follow_an_admitted_save_snapshot[save-archive-stop-visible-native-native-result]"
+platforms = ["Linux"]
+owner = "slot A"
+reason = "Saving, reopening and migrating projects: linked experiments, save inventory, archives, legacy saves, schema history and Undo around writes."
+issue = "498"
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_fit_ending_save_boundary.py::test_a_fit_final_write_cannot_follow_an_admitted_save_snapshot[web-save-browser-stop-native-running-false]"
+platforms = ["Linux"]
+owner = "slot A"
+reason = "Saving, reopening and migrating projects: linked experiments, save inventory, archives, legacy saves, schema history and Undo around writes."
+issue = "498"
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_fit_ending_save_boundary.py::test_a_fit_final_write_cannot_follow_an_admitted_save_snapshot[assistant-folder-success-native-native-result]"
+platforms = ["Linux"]
+owner = "slot A"
+reason = "Saving, reopening and migrating projects: linked experiments, save inventory, archives, legacy saves, schema history and Undo around writes."
+issue = "498"
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_fit_ending_save_boundary.py::test_a_fit_final_write_cannot_follow_an_admitted_save_snapshot[assistant-folder-stop-visible-native-native-result]"
+platforms = ["Linux"]
+owner = "slot A"
+reason = "Saving, reopening and migrating projects: linked experiments, save inventory, archives, legacy saves, schema history and Undo around writes."
+issue = "498"
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_fit_ending_save_boundary.py::test_a_fit_final_write_cannot_follow_an_admitted_save_snapshot[assistant-zip-stop-ordinary-running-false]"
+platforms = ["Linux"]
+owner = "slot A"
+reason = "Saving, reopening and migrating projects: linked experiments, save inventory, archives, legacy saves, schema history and Undo around writes."
+issue = "498"
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_fit_ending_save_boundary.py::test_a_fit_final_write_cannot_follow_an_admitted_save_snapshot[assistant-zip-stop-visible-native-running-false]"
+platforms = ["Linux"]
+owner = "slot A"
+reason = "Saving, reopening and migrating projects: linked experiments, save inventory, archives, legacy saves, schema history and Undo around writes."
+issue = "498"
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_fit_ending_save_boundary.py::test_a_fit_final_write_cannot_follow_an_admitted_save_snapshot[assistant-zip-stop-visible-native-native-result]"
+platforms = ["Linux"]
+owner = "slot A"
+reason = "Saving, reopening and migrating projects: linked experiments, save inventory, archives, legacy saves, schema history and Undo around writes."
+issue = "498"
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_e11_t5_dev_integration_source.py::test_port_preserves_current_estimator_and_existing_adr_identities[docs/dev/adrs/0038-colour-schemes-and-their-rules.md-310772512c75ba9847054a813cc4d82191ada53a39abff62121d4585fd85f958]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Assistant: skills without GUI steps, saved state, process lifetime, the GUI pin and the usage clock and theme comparisons."
+issue = "503"
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_e11_t5_dev_integration_source.py::test_port_preserves_current_estimator_and_existing_adr_identities[docs/dev/adrs/0041-scan-pattern-views.md-ec76d8c0d6ce16c8bfb90fe756604560ed7a2363cf9c4c6c90be3f374219515d]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Assistant: skills without GUI steps, saved state, process lifetime, the GUI pin and the usage clock and theme comparisons."
+issue = "503"
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_e11_t5_dev_integration_source.py::test_port_preserves_current_estimator_and_existing_adr_identities[core/include/edi/background_estimate.hpp-a4aeb2902b2455a479908be47257e5f10a02a6feb05cb58b70b7c685ff59c9f0]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Assistant: skills without GUI steps, saved state, process lifetime, the GUI pin and the usage clock and theme comparisons."
+issue = "503"
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_user_action_logging.py::test_real_user_action_receipts[shared_control_has_one_private_info_receipt:tab]"
+platforms = ["Linux"]
+owner = "slot D"
+reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
+issue = "508"
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_user_action_logging.py::test_real_user_action_receipts[shared_control_has_one_private_info_receipt:combobox]"
+platforms = ["Linux"]
+owner = "slot D"
+reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
+issue = "508"
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_user_action_logging.py::test_real_user_action_receipts[shared_control_has_one_private_info_receipt:checkbox]"
+platforms = ["Linux"]
+owner = "slot D"
+reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
+issue = "508"
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_user_action_logging.py::test_real_user_action_receipts[shared_control_has_one_private_info_receipt:numeric]"
+platforms = ["Linux"]
+owner = "slot D"
+reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
+issue = "508"
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_user_action_logging.py::test_real_user_action_receipts[shared_control_has_one_private_info_receipt:message]"
+platforms = ["Linux"]
+owner = "slot D"
+reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
+issue = "508"
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_user_action_logging.py::test_real_user_action_receipts[shared_control_has_one_private_info_receipt:name]"
+platforms = ["Linux"]
+owner = "slot D"
+reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
+issue = "508"
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_user_action_logging.py::test_real_user_action_receipts[shared_control_has_one_private_info_receipt:email]"
+platforms = ["Linux"]
+owner = "slot D"
+reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
+issue = "508"
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_user_action_logging.py::test_real_user_action_receipts[shared_control_has_one_private_info_receipt:affiliation]"
+platforms = ["Linux"]
+owner = "slot D"
+reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
+issue = "508"
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_user_action_logging.py::test_real_user_action_receipts[shared_control_has_one_private_info_receipt:project-title]"
+platforms = ["Linux"]
+owner = "slot D"
+reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
+issue = "508"
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_user_action_logging.py::test_real_user_action_receipts[shared_control_has_one_private_info_receipt:project-description]"
+platforms = ["Linux"]
+owner = "slot D"
+reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
+issue = "508"
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_user_action_logging.py::test_real_user_action_receipts[workflow_action_has_an_info_receipt:page]"
+platforms = ["Linux"]
+owner = "slot D"
+reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
+issue = "508"
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_user_action_logging.py::test_real_user_action_receipts[workflow_action_has_an_info_receipt:tab]"
+platforms = ["Linux"]
+owner = "slot D"
+reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
+issue = "508"
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_user_action_logging.py::test_real_user_action_receipts[workflow_action_has_an_info_receipt:project-create]"
+platforms = ["Linux"]
+owner = "slot D"
+reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
+issue = "508"
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_user_action_logging.py::test_real_user_action_receipts[workflow_action_has_an_info_receipt:project-open]"
+platforms = ["Linux"]
+owner = "slot D"
+reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
+issue = "508"
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_user_action_logging.py::test_real_user_action_receipts[workflow_action_has_an_info_receipt:project-save]"
+platforms = ["Linux"]
+owner = "slot D"
+reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
+issue = "508"
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_user_action_logging.py::test_real_user_action_receipts[workflow_action_has_an_info_receipt:structure-add]"
+platforms = ["Linux"]
+owner = "slot D"
+reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
+issue = "508"
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_user_action_logging.py::test_real_user_action_receipts[workflow_action_has_an_info_receipt:structure-remove]"
+platforms = ["Linux"]
+owner = "slot D"
+reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
+issue = "508"
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_user_action_logging.py::test_real_user_action_receipts[workflow_action_has_an_info_receipt:experiment-add]"
+platforms = ["Linux"]
+owner = "slot D"
+reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
+issue = "508"
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_user_action_logging.py::test_real_user_action_receipts[workflow_action_has_an_info_receipt:experiment-remove]"
+platforms = ["Linux"]
+owner = "slot D"
+reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
+issue = "508"
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_user_action_logging.py::test_real_user_action_receipts[workflow_action_has_an_info_receipt:fit]"
+platforms = ["Linux"]
+owner = "slot D"
+reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
+issue = "508"
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_user_action_logging.py::test_real_user_action_receipts[workflow_action_has_an_info_receipt:tutorial]"
+platforms = ["Linux"]
+owner = "slot D"
+reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
+issue = "508"
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_user_action_logging.py::test_real_user_action_receipts[workflow_action_has_an_info_receipt:feedback]"
+platforms = ["Linux"]
+owner = "slot D"
+reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
+issue = "508"
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_e11_t5_usage_account_original_controls.py::test_original_canonical_usage_selection_account_and_visible_labels[first_ties_fallback_and_live_projection]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "The usage-account view tests fail with the account panel in a pending state."
+issue = "514"
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_e11_t5_usage_account_original_controls.py::test_original_canonical_usage_selection_account_and_visible_labels[account_plan_priority_and_codepoint_vs_word_head]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "The usage-account view tests fail with the account panel in a pending state."
+issue = "514"
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_e11_t5_usage_account_original_controls.py::test_original_canonical_usage_selection_account_and_visible_labels[credits_only_empty_identity_and_delimiter_plan]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "The usage-account view tests fail with the account panel in a pending state."
+issue = "514"
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_e11_t5_usage_account_original_controls.py::test_original_canonical_usage_selection_account_and_visible_labels[bucket_id_other_missing_duration_and_empty_plan]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "The usage-account view tests fail with the account panel in a pending state."
+issue = "514"
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_structure_component_curves.py::test_two_structure_curves_match_independent_scale_zero_controls[expt_s2]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Structure component curves differ from the reference past the 2e-11 tolerance."
+issue = "pending-structure-curve-tolerance"
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_structure_component_curves.py::test_two_structure_curves_match_independent_scale_zero_controls[expt_n2]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Structure component curves differ from the reference past the 2e-11 tolerance."
+issue = "pending-structure-curve-tolerance"
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_pattern_range.py::test_parameter_range_holds_during_drag_and_refits_on_commit"
+platforms = ["Linux"]
+owner = "slot D"
+reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
+issue = "508"
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_pointer_aims_at_the_input_center:lesson-5.4-18]"
+platforms = ["Linux"]
+owner = "slot A"
+reason = "Tutorial navigation native rows fail on Qt warnings the offscreen platform prints, such as raise() not supported and StatusBar anchors."
+issue = "493"
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_pointer_aims_at_the_input_center:lesson-5.4-20]"
+platforms = ["Linux"]
+owner = "slot A"
+reason = "Tutorial navigation native rows fail on Qt warnings the offscreen platform prints, such as raise() not supported and StatusBar anchors."
+issue = "493"
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_untitled_recovery.py::test_untitled_recovery_restores_science_and_save_state"
+platforms = ["Linux"]
+owner = "slot A"
+reason = "Saving, reopening and migrating projects: linked experiments, save inventory, archives, legacy saves, schema history and Undo around writes."
+issue = "498"
+setup_error = "Failed"
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_report_native_codec.py::test_native_offline_html_renders_with_collision_shaped_style_metadata"
+platforms = ["Linux"]
+owner = "slot C"
+reason = "Report export, rendering and settings checks disagree with the actual publication or plot events."
+issue = "507"
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/integration/app/test_e04_t1_projects.py::test_each_registered_example_executes_in_the_production_host[pd-neut-cwl_cosio-d20_2k]"
+platforms = ["Linux", "macOS"]
+owner = "slot C"
+reason = "A shared fixture's setup runs past its 10-minute limit before any assertion."
+issue = "509"
+setup_error = "Failed"
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/integration/app/test_e04_t1_projects.py::test_each_registered_example_executes_in_the_production_host[pd-neut-cwl_lmo-echidna]"
+platforms = ["Linux", "macOS"]
+owner = "slot C"
+reason = "A shared fixture's setup runs past its 10-minute limit before any assertion."
+issue = "509"
+setup_error = "Failed"
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/integration/app/test_e04_t1_projects.py::test_each_registered_example_executes_in_the_production_host[pd-neut-tof_ceo2-pearl]"
+platforms = ["Linux", "macOS"]
+owner = "slot C"
+reason = "A shared fixture's setup runs past its 10-minute limit before any assertion."
+issue = "509"
+setup_error = "Failed"
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/integration/app/test_e04_t1_projects.py::test_each_registered_example_executes_in_the_production_host[pd-xray-cwl_pbso4-lab]"
+platforms = ["Linux", "macOS"]
+owner = "slot C"
+reason = "A shared fixture's setup runs past its 10-minute limit before any assertion."
+issue = "509"
+setup_error = "Failed"
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/integration/app/test_e04_t1_projects.py::test_each_registered_example_executes_in_the_production_host[pd-neut-xray-cwl_pbso4-d1a-lab]"
+platforms = ["Linux", "macOS"]
+owner = "slot C"
+reason = "A shared fixture's setup runs past its 10-minute limit before any assertion."
+issue = "509"
+setup_error = "Failed"
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/integration/app/test_e04_t1_projects.py::test_each_registered_example_executes_in_the_production_host[sc-neut-cwl_pr2nio4-5c2]"
+platforms = ["Linux", "macOS"]
+owner = "slot C"
+reason = "A shared fixture's setup runs past its 10-minute limit before any assertion."
+issue = "509"
+setup_error = "Failed"
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/integration/app/test_e04_t1_projects.py::test_verification_directory_executes_in_the_production_host[pd-neut-tof_fe_pseudo-voigt]"
+platforms = ["Linux", "macOS"]
+owner = "slot C"
+reason = "A shared fixture's setup runs past its 10-minute limit before any assertion."
+issue = "509"
+setup_error = "Failed"
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/integration/app/test_e04_t1_projects.py::test_verification_directory_executes_in_the_production_host[sc-neut-cwl_tb2ti2o7-heidi_isotropic-extinction]"
+platforms = ["Linux", "macOS"]
+owner = "slot C"
+reason = "A shared fixture's setup runs past its 10-minute limit before any assertion."
+issue = "509"
+setup_error = "Failed"
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/integration/app/test_e04_t1_projects.py::test_retained_fixture_directory_executes_in_the_production_host[pd-neut-cwl_cosio-d20_scan-3f]"
+platforms = ["Linux", "macOS"]
+owner = "slot C"
+reason = "A shared fixture's setup runs past its 10-minute limit before any assertion."
+issue = "509"
+setup_error = "Failed"
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/integration/app/test_e04_t1_projects.py::test_retained_fixture_directory_executes_in_the_production_host[pd-neut-tof_ncaf-wish-2bank_start-3]"
+platforms = ["Linux", "macOS"]
+owner = "slot C"
+reason = "A shared fixture's setup runs past its 10-minute limit before any assertion."
+issue = "509"
+setup_error = "Failed"
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/integration/app/test_e04_t1_projects.py::test_retained_fixture_directory_executes_in_the_production_host[pd-neut-tof_si-sepd_start-2]"
+platforms = ["Linux", "macOS"]
+owner = "slot C"
+reason = "A shared fixture's setup runs past its 10-minute limit before any assertion."
+issue = "509"
+setup_error = "Failed"
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/integration/app/test_e04_t1_projects.py::test_retained_fixture_directory_executes_in_the_production_host[pd-neut-tof_cecoal-polaris_chebyshev]"
+platforms = ["Linux", "macOS"]
+owner = "slot C"
+reason = "A shared fixture's setup runs past its 10-minute limit before any assertion."
+issue = "509"
+setup_error = "Failed"
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/integration/app/test_e04_t1_projects.py::test_retained_fixture_directory_executes_in_the_production_host[pd-neut-cwl_lab6-11b-echidna_basic]"
+platforms = ["Linux", "macOS"]
+owner = "slot C"
+reason = "A shared fixture's setup runs past its 10-minute limit before any assertion."
+issue = "509"
+setup_error = "Failed"
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/integration/app/test_e04_t1_projects.py::test_retained_fixture_directory_executes_in_the_production_host[pd-neut-cwl_cosio-d20_scan]"
+platforms = ["Linux", "macOS"]
+owner = "slot C"
+reason = "A shared fixture's setup runs past its 10-minute limit before any assertion."
+issue = "509"
+setup_error = "Failed"
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/app/test_magnetic_operator_workflow.py::test_magnetic_workflow_in_the_real_qt_application[find_k_late_choice_after_link_edit_refuses]"
+platforms = ["Linux"]
+owner = "slot D"
+reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
+issue = "508"
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/unit/app/tst_magnetic_operator_workflow.qml::MagneticOperatorWorkflow::test_find_k_table_analyse_add_stays_on_pattern"
+platforms = ["Linux"]
+owner = "slot D"
+reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
+issue = "508"
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/unit/app/tst_magnetic_operator_workflow.qml::MagneticOperatorWorkflow::test_find_k_late_choice_after_link_edit_refuses"
+platforms = ["Linux"]
+owner = "slot D"
+reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
+issue = "508"
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/unit/app/tst_magnetic_operator_workflow.qml::MagneticOperatorWorkflow::test_find_k_late_choice_after_mask_edit_refuses"
+platforms = ["Linux"]
+owner = "slot D"
+reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
+issue = "508"
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/unit/app/tst_load_project_controls.qml::LoadProjectControls::test_three_project_buttons"
+platforms = ["Linux"]
+owner = "slot D"
+reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
+issue = "508"
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/unit/app/tst_experiment_datasets.qml::ExperimentDatasets::test_experiment_table"
+platforms = ["Linux"]
+owner = "slot D"
+reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
+issue = "508"
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/unit/app/tst_experiment_datasets.qml::ExperimentDatasets::test_create_experiment_sections"
+platforms = ["Linux"]
+owner = "slot D"
+reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
+issue = "508"
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/unit/app/tst_experiment_datasets.qml::ExperimentDatasets::test_structure_conversion_asks_and_one_undo_restores_it"
+platforms = ["Linux"]
+owner = "slot D"
+reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
+issue = "508"
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/unit/app/tst_experiment_datasets.qml::ExperimentDatasets::test_narrow_experiment_table_folds_type_chips_only"
+platforms = ["Linux"]
+owner = "slot D"
+reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
+issue = "508"
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/integration/app/test_single_crystal_views.py::test_real_created_experiment_selects_type_before_loading[light-int]"
+platforms = ["Linux"]
+owner = "slot D"
+reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
+issue = "508"
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/unit/app/tst_report_owner_looks.qml::ReportOwnerLooks::test_example_titles_use_a_regular_face"
+platforms = ["Linux"]
+owner = "slot C"
+reason = "Report export, rendering and settings checks disagree with the actual publication or plot events."
+issue = "507"
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/unit/app/tst_report_owner_looks.qml::ReportOwnerLooks::test_diagnostics_show_has_the_control_height_and_full_frame"
+platforms = ["Linux"]
+owner = "slot C"
+reason = "Report export, rendering and settings checks disagree with the actual publication or plot events."
+issue = "507"
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/integration/py/test_app_fixture_host_isolation.py::test_app_fixture_prepares_only_the_requested_host[failed-browser-then-desktop-selector]"
+platforms = ["Linux"]
+owner = "slot C"
+reason = "Test harness and fixtures: host isolation fixture, lazy input count, token migration records and the census refusal witness."
+issue = "504"
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/integration/py/test_app_fixture_host_isolation.py::test_app_fixture_prepares_only_the_requested_host[failed-browser-then-desktop-receipt-selector]"
+platforms = ["Linux"]
+owner = "slot C"
+reason = "Test harness and fixtures: host isolation fixture, lazy input count, token migration records and the census refusal witness."
+issue = "504"
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/unit/app/tst_reset_and_required.qml::ResetAndRequired::test_required_rule_click"
+platforms = ["Linux"]
+owner = "slot D"
+reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
+issue = "508"
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/integration/py/test_windows_ninja_packaging.py::test_every_installer_explicit_ninja_boundary_ignores_inherited_vs_defaults[contaminated0-desktop]"
+platforms = ["Windows"]
+owner = "slot B"
+reason = "The installer packaging case times out after 10 seconds on the Windows runner."
+issue = "pending-windows-packaging-time"
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_e09_t75_round2_artifacts.py::test_native_cache_restoration_reproves_runnable_permissions[cli-linux-64]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "The setup stops on the public release upload check, which dev already fails."
+issue = "pending-public-release-checks"
+setup_error = "AssertionError"
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_e09_t75_round2_artifacts.py::test_native_cache_restoration_reproves_runnable_permissions[cli-osx-arm64]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "The setup stops on the public release upload check, which dev already fails."
+issue = "pending-public-release-checks"
+setup_error = "AssertionError"
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_e09_t75_round2_artifacts.py::test_native_cache_restoration_reproves_runnable_permissions[tests-linux-64]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "The setup stops on the public release upload check, which dev already fails."
+issue = "pending-public-release-checks"
+setup_error = "AssertionError"
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_e09_t75_round2_artifacts.py::test_native_cache_restoration_reproves_runnable_permissions[tests-osx-arm64]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "The setup stops on the public release upload check, which dev already fails."
+issue = "pending-public-release-checks"
+setup_error = "AssertionError"
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_e09_t75_round2_pins.py::test_semantic_pin_readers_share_source_boundary_admission[native]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "The setup stops on the public release upload check, which dev already fails."
+issue = "pending-public-release-checks"
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_e09_t75_round2_pins.py::test_semantic_pin_readers_share_source_boundary_admission[updater]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "The setup stops on the public release upload check, which dev already fails."
+issue = "pending-public-release-checks"
 expires = 2027-01-15

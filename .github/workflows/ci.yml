@@ -2784,6 +2784,12 @@ jobs:
         if: ${{ !cancelled() && steps.toolchain.outcome == 'success' }}
         run: pixi run core-build
       - *machine-after
+      # Headless Chrome maps a user namespace for its sandbox, which Ubuntu 24.04 refuses to unprivileged users.
+      - name: Let headless Chrome start its sandbox
+        run: |
+          if [ -e /proc/sys/kernel/apparmor_restrict_unprivileged_userns ]; then
+            sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          fi
       # The survey test and the site checks each need only the toolchain, so one failing does not hide the other.
       - name: Survey event windows in the browser
         if: ${{ !cancelled() && steps.toolchain.outcome == 'success' }}

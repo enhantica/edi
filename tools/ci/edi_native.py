@@ -271,6 +271,20 @@ def stamp() -> None:
             os.utime(path, (now, now))
 
 
+def packed(member: tarfile.TarInfo, fetched: str, configure_log: str) -> tarfile.TarInfo | None:
+    """Leave out the configure log and the fetched libraries' build trees.
+
+    The fetched sources stay: a consumer that configures again, like the locked dependency check,
+    reads them instead of downloading. The digest does not cover them, as before.
+    """
+    if member.name == configure_log:
+        return None
+    if member.name.startswith(fetched + '/'):
+        top = member.name[len(fetched) + 1 :].split('/', 1)[0]
+        return member if top.endswith('-src') else None
+    return member
+
+
 def pack(out: Path) -> None:
     """Prove build/ci, then write edi-native.tar and the edi-native.json that binds it."""
     if drift := source_drift():
@@ -285,13 +299,7 @@ def pack(out: Path) -> None:
         fetched = FETCHED.relative_to(ROOT).as_posix()
         configure_log = CONFIGURE_LOG.relative_to(ROOT).as_posix()
         tar.add(  # repo-relative members, restored at the checkout root
-            TREE,
-            arcname='build/ci',
-            filter=lambda m: (
-                None
-                if m.name in {fetched, configure_log} or m.name.startswith(fetched + '/')
-                else m
-            ),
+            TREE, arcname='build/ci', filter=lambda m: packed(m, fetched, configure_log)
         )
     record = mine | {
         'run_attempt': os.environ.get('GITHUB_RUN_ATTEMPT'),
