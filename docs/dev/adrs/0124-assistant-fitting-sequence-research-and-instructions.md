@@ -162,7 +162,9 @@ the pooled result is the stage's objective.
   depends on the two only through H + S and |H − S| (Finger, Cox and Jephcoat 1994, eq. 4), so a fit cannot tell them
   apart and freeing both gave a singular covariance. Only when that stage is accepted, one more stage,
   `asymmetry_release`, disables the tie and refines S/L alone with D/L held at the tied value; it is kept under the
-  same acceptance test as every stage, else the tied result stays with its relation enabled. The two are never
+  same acceptance test as every stage and, as the one fit of the plain-fit comparison, only when it lowers the
+  weighted sum of squares (a freed parameter never raises it, so an unchanged objective keeps the simpler tie); else
+  the tied result stays with its relation enabled. The two are never
   refined independently. A D/L the user set apart from S/L (two different values, neither 0) is the user's: it is
   left alone and the stage refines S/L alone. (Added 2026-12-19, owner; GSAS refines S/L and H/L together only with
   data to low enough angle, Larson and Von Dreele 2004, and GSAS-II keeps one (S + H)/L.)

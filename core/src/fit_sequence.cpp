@@ -1744,6 +1744,10 @@ FitSequenceRun::State::State(Project& project, const FitSequenceOptions& given)
         if (!std::isfinite(baseline_wss)) return "check_unavailable:objective";
         if (!accepted_result && !std::isfinite(start_wss)) start_wss = baseline_wss;
         if (fitted.wss > baseline_wss + 1e-12 * std::max(1.0, baseline_wss)) return "objective_rose";
+        // The release of a tie is a trial against the tied result, kept only when it lowers the objective as the one
+        // fit must (ADR-0124): a freed parameter never raises it, so an unchanged objective keeps the simpler tie.
+        if (stage.name == "asymmetry_release" && !(fitted.wss < baseline_wss - 1e-9 * std::max(1.0, baseline_wss)))
+            return "not_lower";
         if (const auto check = physical_check(*accepted, *candidate); !check.empty())
             return check.starts_with("check_unavailable:") ? check : "check_failed:" + check;
         if (joint) {
