@@ -97,7 +97,8 @@ points.
 5. **Scale.** MAUD's intensity is the incident intensity times the phase scale times the layer's phase quantity over
    V²/4 for the cell volume V (`Sample`, `Instrument`), so that product is edi's phase scale. The 4 is MAUD's
    Bragg-Brentano factor, which holds neither the ½ of the polarisation nor that of the Lorentz factor, measured by
-   running MAUD 3.06. Its Debye-Scherrer intensities differ from edi's with the angle, which no scale can hold. As with
+   running MAUD 3.06. Its other geometries' intensities differ from edi's with the angle, which no
+   scale can hold, so a data set with one of them, or with none named, is refused. As with
    GSAS's histogram scale (item 7), the volume stays in the relations, squared: a refined incident intensity makes every
    other phase's scale follow the first's as `first × c × (V_first / V)²`, and a fixed phase scale whose cell moves follows it as
    `c / V²`. A cell moves when one of its values is refined or follows another. An incident intensity refined with a

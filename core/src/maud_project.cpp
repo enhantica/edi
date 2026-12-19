@@ -417,6 +417,19 @@ Project convert(const std::string& path, const WarningSink& warn) {
         if (kind.find("x-ray") == std::string::npos && kind.find("synchrotron") == std::string::npos) {
             file.fail("the data set " + id + " uses '" + kind + "' radiation; X-ray analyses are read", maud.objects[dataset].first);
         }
+        // The scale's conversion holds for one geometry, and another's intensity changes differently with the angle.
+        const auto geometries = maud.holding(dataset, "_pd_instr_geometry");
+        if (geometries.empty()) {
+            file.fail("the data set " + id + " names no instrument geometry; Bragg-Brentano is read",
+                      maud.objects[dataset].first);
+        }
+        for (const std::size_t at : geometries) {
+            if (maud.text(at, "_pd_instr_geometry") != "bragg-brentano") {
+                file.fail("the data set " + id + " uses the geometry '" + maud.at(at, "_pd_instr_geometry").value.text +
+                              "'; Bragg-Brentano is read",
+                          maud.at(at, "_pd_instr_geometry").line);
+            }
+        }
         const auto calibration = maud.holding(dataset, "_inst_intensity_calibration");
         if (!calibration.empty() && maud.text(calibration.front(), "_inst_intensity_calibration") != "none cal") {
             file.fail("an intensity calibration is not read", maud.at(calibration.front(), "_inst_intensity_calibration").line);
