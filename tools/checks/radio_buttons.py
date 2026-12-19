@@ -2,9 +2,10 @@
 # SPDX-License-Identifier: BSD-3-Clause
 """Every radio button is the base's, with its one drawing of the circle (edi ADR-0017).
 
-Outside app/qml/Base a QML file may use EaElements.RadioButton or a type made from it, but not draw
-the circle itself: no `indicator` in a radio button's block, no other control with the radio
-button's accessible role, no radio button of Qt's own, and no round rectangle shown by `checked`.
+Every QML file but the base's own, app/qml/Base/Gui/Elements/RadioButton.qml, may use
+EaElements.RadioButton or a type made from it, but not draw the circle itself: no `indicator` in
+a radio button's block, no other control with the radio button's accessible role, no radio button
+of Qt's own, and no round rectangle shown by `checked`.
 
 Usage: radio_buttons.py               check the tree
        radio_buttons.py --self-test   plants a copy of each kind to be refused
@@ -19,6 +20,7 @@ from display_glyphs import block, strip_comments
 
 ROOT = Path(__file__).resolve().parents[2]
 QML = ROOT / 'app/qml'
+BASE = QML / 'Base/Gui/Elements/RadioButton.qml'
 RADIO = re.compile(r'\b([\w.]*RadioButton)\s*\{')
 ROUND = re.compile(r'\bRectangle\s*\{')
 OWN = {'EaElements.RadioButton', 'ChoiceRadioButton'}
@@ -65,7 +67,7 @@ def tree() -> dict[str, str]:
     return {
         path.relative_to(ROOT).as_posix(): path.read_text(encoding='utf-8')
         for path in QML.rglob('*.qml')
-        if QML / 'Base' not in path.parents
+        if path != BASE
     }
 
 
