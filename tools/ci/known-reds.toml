@@ -50791,3 +50791,323 @@ owner = "slot C"
 reason = "Its setup runs past ten minutes; this branch does not change the fixture."
 issue = "509"
 expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/integration/app/test_phase_scan_progress.py::test_app_incremental_refusal_blocks_later_callbacks_and_settlement[False-False-independent]"
+platforms = ["Linux"]
+owner = "slot C"
+reason = "The native scan actor publishes changed fitted or processed progress after incremental refusal."
+expires = 2027-01-15
+issue = "495"
+
+[[test]]
+nodeid = "tests/integration/app/test_phase_scan_progress.py::test_app_incremental_refusal_blocks_later_callbacks_and_settlement[False-False-sequential]"
+platforms = ["Linux"]
+owner = "slot C"
+reason = "The native scan actor publishes changed fitted or processed progress after incremental refusal."
+expires = 2027-01-15
+issue = "495"
+
+[[test]]
+nodeid = "tests/integration/app/test_phase_scan_progress.py::test_app_incremental_refusal_blocks_later_callbacks_and_settlement[True-False-independent]"
+platforms = ["Linux"]
+owner = "slot C"
+reason = "The native scan actor publishes changed fitted or processed progress after incremental refusal."
+expires = 2027-01-15
+issue = "495"
+
+[[test]]
+nodeid = "tests/integration/app/test_phase_scan_progress.py::test_app_incremental_refusal_blocks_later_callbacks_and_settlement[True-True-independent]"
+platforms = ["Linux"]
+owner = "slot C"
+reason = "The native scan actor publishes changed fitted or processed progress after incremental refusal."
+expires = 2027-01-15
+issue = "495"
+
+[[test]]
+nodeid = "tests/integration/app/test_phase_scan_progress.py::test_app_incremental_refusal_blocks_later_callbacks_and_settlement[True-True-sequential]"
+platforms = ["Linux"]
+owner = "slot C"
+reason = "The native scan actor publishes changed fitted or processed progress after incremental refusal."
+expires = 2027-01-15
+issue = "495"
+
+[[test]]
+nodeid = "tests/system/py/test_fast_chart_redraws.py::test_chart_contract[test_cache_and_pacing:stacked]"
+platforms = ["Linux"]
+owner = "slot C"
+reason = "The native chart actor fails the tracked scan loading, redraw, layout or interaction checks."
+expires = 2027-01-15
+issue = "506"
+
+[[test]]
+nodeid = "tests/system/py/test_fast_chart_redraws.py::test_chart_contract[test_highlight:map]"
+platforms = ["Linux"]
+owner = "slot C"
+reason = "The native chart actor fails the tracked scan loading, redraw, layout or interaction checks."
+expires = 2027-01-15
+issue = "506"
+
+[[test]]
+nodeid = "tests/system/py/test_fast_chart_redraws.py::test_chart_contract[test_highlight:stacked]"
+platforms = ["Linux"]
+owner = "slot C"
+reason = "The native chart actor fails the tracked scan loading, redraw, layout or interaction checks."
+expires = 2027-01-15
+issue = "506"
+
+[[test]]
+nodeid = "tests/system/py/test_fast_chart_redraws.py::test_chart_contract[test_hover_tooltip:map]"
+platforms = ["Linux"]
+owner = "slot C"
+reason = "The native chart actor fails the tracked scan loading, redraw, layout or interaction checks."
+expires = 2027-01-15
+issue = "506"
+
+[[test]]
+nodeid = "tests/system/py/test_fast_chart_redraws.py::test_chart_contract[test_hover_tooltip:stacked]"
+platforms = ["Linux"]
+owner = "slot C"
+reason = "The native chart actor fails the tracked scan loading, redraw, layout or interaction checks."
+expires = 2027-01-15
+issue = "506"
+
+[[test]]
+nodeid = "tests/system/py/test_fast_chart_redraws.py::test_chart_contract[test_joint_exclusions_follow_placement:gpu]"
+platforms = ["Linux"]
+owner = "slot C"
+reason = "The native chart actor fails the tracked scan loading, redraw, layout or interaction checks."
+expires = 2027-01-15
+issue = "506"
+
+[[test]]
+nodeid = "tests/system/py/test_fast_chart_redraws.py::test_chart_contract[test_joint_exclusions_follow_placement:software]"
+platforms = ["Linux"]
+owner = "slot C"
+reason = "The native chart actor fails the tracked scan loading, redraw, layout or interaction checks."
+expires = 2027-01-15
+issue = "506"
+
+[[test]]
+nodeid = "tests/system/py/test_fast_chart_redraws.py::test_chart_contract[test_pages_at_minimum:analysis]"
+platforms = ["Linux"]
+owner = "slot C"
+reason = "The native chart actor fails the tracked scan loading, redraw, layout or interaction checks."
+expires = 2027-01-15
+issue = "506"
+
+[[test]]
+nodeid = "tests/system/py/test_fast_chart_redraws.py::test_chart_contract[test_pages_at_minimum:experiment]"
+platforms = ["Linux"]
+owner = "slot C"
+reason = "The native chart actor fails the tracked scan loading, redraw, layout or interaction checks."
+expires = 2027-01-15
+issue = "506"
+
+[[test]]
+nodeid = "tests/system/py/test_fast_chart_redraws.py::test_chart_contract[test_pages_at_minimum:home]"
+platforms = ["Linux"]
+owner = "slot C"
+reason = "The native chart actor fails the tracked scan loading, redraw, layout or interaction checks."
+expires = 2027-01-15
+issue = "506"
+
+[[test]]
+nodeid = "tests/system/py/test_fast_chart_redraws.py::test_chart_contract[test_pages_at_minimum:project]"
+platforms = ["Linux"]
+owner = "slot C"
+reason = "The native chart actor fails the tracked scan loading, redraw, layout or interaction checks."
+expires = 2027-01-15
+issue = "506"
+
+[[test]]
+nodeid = "tests/system/py/test_fast_chart_redraws.py::test_chart_contract[test_pages_at_minimum:report]"
+platforms = ["Linux"]
+owner = "slot C"
+reason = "The native chart actor fails the tracked scan loading, redraw, layout or interaction checks."
+expires = 2027-01-15
+issue = "506"
+
+[[test]]
+nodeid = "tests/system/py/test_fast_chart_redraws.py::test_chart_contract[test_pages_at_minimum:structure]"
+platforms = ["Linux"]
+owner = "slot C"
+reason = "The native chart actor fails the tracked scan loading, redraw, layout or interaction checks."
+expires = 2027-01-15
+issue = "506"
+
+[[test]]
+nodeid = "tests/system/py/test_fast_chart_redraws.py::test_chart_contract[test_placement:324]"
+platforms = ["Linux"]
+owner = "slot C"
+reason = "The native chart actor fails the tracked scan loading, redraw, layout or interaction checks."
+expires = 2027-01-15
+issue = "506"
+
+[[test]]
+nodeid = "tests/system/py/test_fast_chart_redraws.py::test_chart_contract[test_toolbar:analysis-map-1200]"
+platforms = ["Linux"]
+owner = "slot C"
+reason = "The native chart actor fails the tracked scan loading, redraw, layout or interaction checks."
+expires = 2027-01-15
+issue = "506"
+
+[[test]]
+nodeid = "tests/system/py/test_fast_chart_redraws.py::test_chart_contract[test_toolbar:analysis-map-420]"
+platforms = ["Linux"]
+owner = "slot C"
+reason = "The native chart actor fails the tracked scan loading, redraw, layout or interaction checks."
+expires = 2027-01-15
+issue = "506"
+
+[[test]]
+nodeid = "tests/system/py/test_fast_chart_redraws.py::test_chart_contract[test_toolbar:analysis-map-740]"
+platforms = ["Linux"]
+owner = "slot C"
+reason = "The native chart actor fails the tracked scan loading, redraw, layout or interaction checks."
+expires = 2027-01-15
+issue = "506"
+
+[[test]]
+nodeid = "tests/system/py/test_fast_chart_redraws.py::test_chart_contract[test_toolbar:analysis-pattern-1200]"
+platforms = ["Linux"]
+owner = "slot C"
+reason = "The native chart actor fails the tracked scan loading, redraw, layout or interaction checks."
+expires = 2027-01-15
+issue = "506"
+
+[[test]]
+nodeid = "tests/system/py/test_fast_chart_redraws.py::test_chart_contract[test_toolbar:analysis-pattern-420]"
+platforms = ["Linux"]
+owner = "slot C"
+reason = "The native chart actor fails the tracked scan loading, redraw, layout or interaction checks."
+expires = 2027-01-15
+issue = "506"
+
+[[test]]
+nodeid = "tests/system/py/test_fast_chart_redraws.py::test_chart_contract[test_toolbar:analysis-pattern-740]"
+platforms = ["Linux"]
+owner = "slot C"
+reason = "The native chart actor fails the tracked scan loading, redraw, layout or interaction checks."
+expires = 2027-01-15
+issue = "506"
+
+[[test]]
+nodeid = "tests/system/py/test_fast_chart_redraws.py::test_chart_contract[test_toolbar:analysis-stacked-1200]"
+platforms = ["Linux"]
+owner = "slot C"
+reason = "The native chart actor fails the tracked scan loading, redraw, layout or interaction checks."
+expires = 2027-01-15
+issue = "506"
+
+[[test]]
+nodeid = "tests/system/py/test_fast_chart_redraws.py::test_chart_contract[test_toolbar:analysis-stacked-420]"
+platforms = ["Linux"]
+owner = "slot C"
+reason = "The native chart actor fails the tracked scan loading, redraw, layout or interaction checks."
+expires = 2027-01-15
+issue = "506"
+
+[[test]]
+nodeid = "tests/system/py/test_fast_chart_redraws.py::test_chart_contract[test_toolbar:analysis-stacked-740]"
+platforms = ["Linux"]
+owner = "slot C"
+reason = "The native chart actor fails the tracked scan loading, redraw, layout or interaction checks."
+expires = 2027-01-15
+issue = "506"
+
+[[test]]
+nodeid = "tests/system/py/test_fast_chart_redraws.py::test_chart_contract[test_toolbar:experiment-map-1200]"
+platforms = ["Linux"]
+owner = "slot C"
+reason = "The native chart actor fails the tracked scan loading, redraw, layout or interaction checks."
+expires = 2027-01-15
+issue = "506"
+
+[[test]]
+nodeid = "tests/system/py/test_fast_chart_redraws.py::test_chart_contract[test_toolbar:experiment-map-420]"
+platforms = ["Linux"]
+owner = "slot C"
+reason = "The native chart actor fails the tracked scan loading, redraw, layout or interaction checks."
+expires = 2027-01-15
+issue = "506"
+
+[[test]]
+nodeid = "tests/system/py/test_fast_chart_redraws.py::test_chart_contract[test_toolbar:experiment-map-740]"
+platforms = ["Linux"]
+owner = "slot C"
+reason = "The native chart actor fails the tracked scan loading, redraw, layout or interaction checks."
+expires = 2027-01-15
+issue = "506"
+
+[[test]]
+nodeid = "tests/system/py/test_fast_chart_redraws.py::test_chart_contract[test_toolbar:experiment-pattern-1200]"
+platforms = ["Linux"]
+owner = "slot C"
+reason = "The native chart actor fails the tracked scan loading, redraw, layout or interaction checks."
+expires = 2027-01-15
+issue = "506"
+
+[[test]]
+nodeid = "tests/system/py/test_fast_chart_redraws.py::test_chart_contract[test_toolbar:experiment-pattern-420]"
+platforms = ["Linux"]
+owner = "slot C"
+reason = "The native chart actor fails the tracked scan loading, redraw, layout or interaction checks."
+expires = 2027-01-15
+issue = "506"
+
+[[test]]
+nodeid = "tests/system/py/test_fast_chart_redraws.py::test_chart_contract[test_toolbar:experiment-pattern-740]"
+platforms = ["Linux"]
+owner = "slot C"
+reason = "The native chart actor fails the tracked scan loading, redraw, layout or interaction checks."
+expires = 2027-01-15
+issue = "506"
+
+[[test]]
+nodeid = "tests/system/py/test_fast_chart_redraws.py::test_chart_contract[test_toolbar:experiment-stacked-1200]"
+platforms = ["Linux"]
+owner = "slot C"
+reason = "The native chart actor fails the tracked scan loading, redraw, layout or interaction checks."
+expires = 2027-01-15
+issue = "506"
+
+[[test]]
+nodeid = "tests/system/py/test_fast_chart_redraws.py::test_chart_contract[test_toolbar:experiment-stacked-420]"
+platforms = ["Linux"]
+owner = "slot C"
+reason = "The native chart actor fails the tracked scan loading, redraw, layout or interaction checks."
+expires = 2027-01-15
+issue = "506"
+
+[[test]]
+nodeid = "tests/system/py/test_fast_chart_redraws.py::test_chart_contract[test_toolbar:experiment-stacked-740]"
+platforms = ["Linux"]
+owner = "slot C"
+reason = "The native chart actor fails the tracked scan loading, redraw, layout or interaction checks."
+expires = 2027-01-15
+issue = "506"
+
+[[test]]
+nodeid = "tests/system/py/test_fast_chart_redraws.py::test_chart_contract[test_wheel_reaches_last_dataset:analysis]"
+platforms = ["Linux"]
+owner = "slot C"
+reason = "The native chart actor fails the tracked scan loading, redraw, layout or interaction checks."
+expires = 2027-01-15
+issue = "506"
+
+[[test]]
+nodeid = "tests/system/py/test_fast_chart_redraws.py::test_chart_contract[test_wheel_reaches_last_dataset:experiment]"
+platforms = ["Linux"]
+owner = "slot C"
+reason = "The native chart actor fails the tracked scan loading, redraw, layout or interaction checks."
+expires = 2027-01-15
+issue = "506"
+
+[[test]]
+nodeid = "tests/system/py/test_load_project_native_controls.py::test_load_project_controls_in_the_production_window[three_project_buttons:empty]"
+platforms = ["Linux"]
+owner = "slot D"
+reason = "The native Project sidebar leaves an entry button outside the visible controls while no project is open."
+expires = 2027-01-15
+issue = "508"

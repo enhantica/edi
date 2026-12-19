@@ -33,7 +33,7 @@ def entry(node, expiry=None):
     return (
         f'[[test]]\nnodeid="{node}"\nowner="Simulation"\n'
         f'reason="Existing failure in the fixture"\nexpires={expiry}\n'
-        'platforms=["Linux"]\n'
+        'platforms=["Linux"]\nissue="pending-fixture"\n'
     )
 
 

@@ -165,7 +165,7 @@ def test_known_red_expiry_uses_the_utc_candidate_limit(monkeypatch, tmp_path, da
     entry = tmp_path / 'known-reds.toml'
     entry.write_text(
         f'[[test]]\nnodeid = "{WINDOWS}"\nowner = "Windows CI"\nreason = "File sharing fixture"\n'
-        f'expires = {expiry}\nplatforms = ["Windows"]\n',
+        f'expires = {expiry}\nplatforms = ["Windows"]\nissue = "pending-fixture"\n',
         encoding='utf-8',
     )
     if days == 30:

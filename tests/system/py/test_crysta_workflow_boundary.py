@@ -24,8 +24,7 @@ def _workflow(name):
     return yaml.load((WORKFLOWS / name).read_text(encoding='utf-8'), Loader=yaml.BaseLoader)
 
 
-def test_release_performance_compares_both_platforms_with_crysta_26_18():
-    jobs = _workflow('crysta.yml')['jobs']
+def _check_full_pin_performance_baseline(jobs):
     event = 'workflow_dispatch'
     scope = {'inputs.linux': True, 'inputs.macos': True}
     performance = resolve_runner_matrix(
@@ -140,6 +139,7 @@ def test_crysta_job_group_receives_subject_and_reports_it_in_each_job():
     assert {row.get('check') for row in json.loads(plan['macos_full'])} >= {'cpp', 'lto'}, (
         'The macOS plan must retain the C++ and LTO checks alongside Python'
     )
+    _check_full_pin_performance_baseline(jobs)
 
 
 def test_skip_input_covers_files_the_edi_verification_reads():
