@@ -121,9 +121,17 @@ ExperimentWorkflowSession {
         for (let index = 0; index < datasetInputs.files.length; ++index) {
             project.currentExperimentIndex = index + 1;
             const experiment = project.currentExperiment;
-            experiment.backgroundType = "chebyshev";
-            const coefficient = Probe.rows(experiment.backgroundTerms).find(term => term.order === 0)?.coef;
-            verify(coefficient !== undefined, "Each file has its own constant background parameter");
+            tryVerify(() => !project.calculating && project.readyForEdit(), 8000,
+                      "The selected file is ready for its background setup");
+            experiment.backgroundEstimateMode = "manual";
+            experiment.backgroundType = "polynomial";
+            const terms = experiment.backgroundTerms;
+            if (terms.count === 0)
+                terms.append();
+            const constant = Probe.rows(terms)[0];
+            verify(terms.count === 1 && constant?.order === 0,
+                   "Each file has exactly its own constant background parameter");
+            const coefficient = constant.coef;
             coefficient.value = 1;
             coefficient.free = true;
             const rows = datasetInputs.rows[index];

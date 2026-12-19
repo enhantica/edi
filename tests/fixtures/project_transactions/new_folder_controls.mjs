@@ -272,7 +272,7 @@ async function appearing(first) {
       await call(first, 'placeDuringWrite', name, 'from elsewhere', late);
       const answer = await call(first, method, 'late-' + name, name, 'Mine');
       assert.equal(answer.ok, false, 'A save that meets another file in its folder fails');
-      assert.match(answer.message, left);
+      assert.match(answer.details, left);
       assert.deepEqual(await call(first, 'files', name),
         {'project.edi': 'Mine', 'structures/a.edi': 'from elsewhere'}, 'The other file is not overwritten');
     }
@@ -286,7 +286,7 @@ async function unrecorded(first) {
     const answer = await call(first, method, 'lost-' + method, name, 'Lost');
     assert.equal(answer.ok, false, 'A save whose record the browser refuses fails');
     assert(!answer.cancelled, 'It does not pass as cancelled');
-    assert.match(answer.message, left, 'It says which folder it left');
+    assert.match(answer.details, left, 'It says which folder it left');
     assert.deepEqual(await call(first, 'files', name), project('Lost'), 'What it wrote stays');
     await call(first, 'refuseRecords', false);
     assert.match((await call(first, method, 'retry-' + method, name, 'Retry')).message, /already exists in picked/);
@@ -297,7 +297,12 @@ async function unrecorded(first) {
     await call(first, 'answerFirst', outcome, outcome === 'rejected' ? 'The project changed.' : undefined);
     const answer = await call(first, 'first', 'answer-' + outcome, outcome, 'Written');
     assert.equal(answer.outcome, outcome);
-    assert.match(answer.message, left, 'A first save that is not published says which folder it left');
+    if (outcome === 'rejected') {
+      assert.equal(answer.message, 'The project changed.');
+      assert.match(answer.details, left, 'The rejected first save explains which folder it left in Details');
+    } else {
+      assert.match(answer.message, left, 'The lost first save uses the abandoned folder as its summary');
+    }
     assert.deepEqual(await call(first, 'files', outcome), project('Written'));
   }
 }
@@ -329,12 +334,17 @@ async function again(first, second) {
   assert(saved(await call(first, 'write', 'place', 'ordinary', 'Twice')));
   assert.deepEqual(await call(first, 'files', 'ordinary'), project('Twice'), 'A later Save writes the same folder');
 
-  const changed = /has changed on the disk .*was kept and nothing was saved/;
+  const changed = /has changed on the disk/;
+  const kept = /was kept and nothing was saved/;
+  const verifyStaleSave = answer => {
+    assert.match(answer.message, changed);
+    assert.match(answer.details, kept);
+  };
   // Another tab opens the new project and saves it; the first tab's copy is then out of date.
   const other = await call(second, 'open', 'ordinary');
   assert(saved(await call(second, 'write', other, 'ordinary', 'Second tab')));
   for (const round of [1, 2])
-    assert.match((await call(first, 'write', 'place', 'ordinary', 'First tab ' + round)).message, changed);
+    verifyStaleSave(await call(first, 'write', 'place', 'ordinary', 'First tab ' + round));
   assert.deepEqual(await call(first, 'files', 'ordinary'), project('Second tab'), 'The other tab\'s save is not lost');
   const reopened = await call(first, 'open', 'ordinary');
   assert(saved(await call(first, 'write', reopened, 'ordinary', 'After reopening')));
@@ -349,7 +359,7 @@ async function again(first, second) {
   await call(first, 'place', 'carried', 'notes.txt', 'edited outside');
   const answer = await call(first, 'write', carried, 'carried', {...full, 'project.edi': 'Saved'});
   assert(saved(answer));
-  assert.match(answer.message, /left as they are there: notes\.txt/, 'The user is told which file was left');
+  assert.match(answer.details, /left as they are there: notes\.txt/, 'The user is told which file was left');
   assert.deepEqual(await call(first, 'files', 'carried'),
     {...full, 'project.edi': 'Saved', 'notes.txt': 'edited outside'});
   // A file this save would remove or replace, changed outside: nothing is touched.
@@ -357,7 +367,7 @@ async function again(first, second) {
   const before = await call(first, 'files', 'carried');
   const {'structures/b.edi': _, ...without} = full;
   for (const files of [without, {...full, 'structures/b.edi': 'B edited here'}, {...full, 'project.edi': 'Again'}])
-    assert.match((await call(first, 'write', carried, 'carried', files)).message, changed);
+    verifyStaleSave(await call(first, 'write', carried, 'carried', files));
   assert.deepEqual(await call(first, 'files', 'carried'), before);
   const current = await call(first, 'open', 'carried');
   assert(saved(await call(first, 'write', current, 'carried', without)));
@@ -382,7 +392,7 @@ async function again(first, second) {
   assert(saved(await call(first, 'archive', archive, 'project.zip', 'One')));
   assert(saved(await call(first, 'archive', archive, 'project.zip', 'Two')));
   await call(second, 'placeFile', 'project.zip', 'Synced');
-  assert.match((await call(first, 'archive', archive, 'project.zip', 'Three')).message, changed);
+  verifyStaleSave(await call(first, 'archive', archive, 'project.zip', 'Three'));
   assert.equal(await call(first, 'text', 'project.zip'), 'Synced', 'A changed archive is not replaced');
 }
 
@@ -399,7 +409,7 @@ async function staleTab(first, second) {
   const stale = {...original, 'project.edi': 'Unrelated title edit in the first tab'};
   const refused = await call(first, 'write', 'created-here', name, stale);
   assert.equal(refused.ok, false, 'An unrelated edit in a stale tab must not discard a completed save');
-  assert.match(refused.message, /structures\/a\.edi/, 'The refusal identifies the conflicting member');
+  assert.match(refused.details, /structures\/a\.edi/, 'The refusal identifies the conflicting member');
   assert.deepEqual(await call(first, 'files', name), newer, 'Neither member changes on a refused Save');
 }
 
@@ -415,7 +425,7 @@ async function outsideMember(first, second, change) {
   if (change === 'replace') staged['structures/a.edi'] = 'Local phase edit';
   const refused = await call(first, 'write', opened, name, staged);
   assert.equal(refused.ok, false, 'Save must refuse to ' + change + ' a phase edited since Open');
-  assert.match(refused.message, /structures\/a\.edi/, 'The refusal identifies the externally edited phase');
+  assert.match(refused.details, /structures\/a\.edi/, 'The refusal identifies the externally edited phase');
   assert.deepEqual(await call(first, 'files', name), {...original, 'structures/a.edi': external},
     'The outside edit survives and the unrelated title edit is not written');
 }
@@ -433,7 +443,7 @@ async function carriedMember(first, second) {
   assert(saved(answer), 'A changed file carried through from Open must not block a project edit');
   assert.deepEqual(await call(first, 'files', name), {...staged, 'notes.txt': external},
     'Save writes the new project title and preserves the exact external notes');
-  assert.match(answer.message, /notes\.txt/, 'The user is told which file was left on disk');
+  assert.match(answer.details, /notes\.txt/, 'The user is told which file was left on disk');
 }
 
 async function staleArchive(first, second) {
@@ -479,7 +489,7 @@ async function checkFolderRefusal(first, key, name, staged, disk, conflict) {
   const result = await call(first, 'write', key, name, staged);
   assert.deepEqual({saved: result.ok, files: await call(first, 'files', name)}, {saved: false, files: disk},
     'Save must refuse the conflict and preserve every disk member: ' + conflict);
-  assert(result.message?.includes(conflict), 'The refusal identifies the conflicting member: ' + conflict);
+  assert(result.details?.includes(conflict), 'The refusal identifies the conflicting member: ' + conflict);
 }
 
 async function holdFileTimestamp(first) {
@@ -617,7 +627,7 @@ async function arrived(first, second, name, {declared, conflict, content = frame
   if (conflict) {
     assert.deepEqual({saved: answer.ok, writes, files}, {saved: false, writes: [], files: {...original, ...added}},
       'Save refuses before opening any member for writing and preserves all disk bytes: ' + conflict);
-    assert(answer.message?.includes(conflict), 'The refusal identifies the arriving project input: ' + conflict);
+    assert(answer.details?.includes(conflict), 'The refusal identifies the arriving project input: ' + conflict);
   } else {
     assert(saved(answer), 'Save can publish past an unrelated arrival: ' + answer.message);
     assert.deepEqual(files, {...staged, ...added}, 'Save publishes the staged edits and preserves the unrelated bytes');
@@ -672,7 +682,7 @@ async function omitted(first, second, name, {declared, present, path, remove, re
   if (refuse) {
     assert.deepEqual({saved: answer.ok, writes, files}, {saved: false, writes: [], files: disk},
       'Save refuses the changed input omitted from the stored copy before opening any member for writing: ' + path);
-    assert(answer.message?.includes(path), 'The refusal identifies the omitted input that changed on disk: ' + path);
+    assert(answer.details?.includes(path), 'The refusal identifies the omitted input that changed on disk: ' + path);
   } else {
     assert(saved(answer), 'Save succeeds when the change is outside the project inputs: ' + answer.message);
     assert.deepEqual(files, {...disk, ...staged}, 'Save preserves the external change while publishing the staged edits');

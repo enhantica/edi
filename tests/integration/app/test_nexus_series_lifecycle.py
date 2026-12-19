@@ -24,9 +24,8 @@ MIB = 1024**2
 def series_project(tmp_path):
     source = tmp_path / SERIES.name
     shutil.copyfile(SERIES, source)
-    project = tmp_path / 'project'
-    project.mkdir()
-    return source, project
+    # Save As owns creation and refuses an already existing destination.
+    return source, tmp_path / 'project'
 
 
 def series_host(mailbox, source, project, **fields):
