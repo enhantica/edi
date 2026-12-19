@@ -560,9 +560,15 @@ Project convert(const std::string& path, const WarningSink& warn) {
         if (note.find("#equalTo") != std::string::npos) {
             std::smatch match;
             if (!std::regex_search(note, match, equal)) file.fail("the relation '" + note + "' is not read; edi reads c + r * #ref", entry.item->line);
-            double ratio = match[3].matched ? std::stod(match[3].str()) : 1.;
+            const auto term = [&](std::size_t group, double absent) {
+                if (!match[group].matched) return absent;
+                const auto value = parse_number(match[group].str(), Grammar::cif);
+                if (!value) file.fail("the relation '" + note + "' holds '" + match[group].str() + "', not a number", entry.item->line);
+                return *value;
+            };
+            double ratio = term(3, 1.);
             if (match[2].matched && match[2].str() == "-") ratio = -ratio;
-            followers.push_back({parameter_of(entry), match[4].str(), where, match[1].matched ? std::stod(match[1].str()) : 0., ratio, entry.item->line, &entry});
+            followers.push_back({parameter_of(entry), match[4].str(), where, term(1, 0.), ratio, entry.item->line, &entry});
         } else if (note.find("#boundEquation") != std::string::npos) {
             file.fail("the relation '" + note + "' is not read; edi reads c + r * #ref", entry.item->line);
         } else if (std::smatch match; std::regex_search(note, match, ref)) {

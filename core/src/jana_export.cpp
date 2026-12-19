@@ -15,6 +15,7 @@
 #include <numbers>
 #include <set>
 #include <sstream>
+#include <stdexcept>
 #include <string>
 #include <utility>
 #include <vector>
@@ -27,6 +28,7 @@
 #include "fullprof_project_io.hpp"
 #include "gsas_export.hpp"
 #include "jana_laws.hpp"
+#include "number_token.hpp"
 #include "program_export.hpp"
 
 namespace edi {
@@ -416,7 +418,12 @@ std::string profile_text(const BraggPdExperiment& experiment, const Structure& s
                      own ? coefficient_error(term) : kAnyError);
     };
     const auto rounded = [&](std::vector<double> c) {
-        for (std::size_t i = 0; i < c.size(); ++i) c[i] = std::stod(term_text(c[i], i));
+        for (std::size_t i = 0; i < c.size(); ++i) {
+            const std::string text = term_text(c[i], i);
+            if (detail::read_number(text.substr(text.find_first_not_of(' ')), c[i]) != detail::NumberToken::ok) {
+                throw std::logic_error("a Jana field does not read back: " + text);
+            }
+        }
         return c;
     };
     if (!own) {
