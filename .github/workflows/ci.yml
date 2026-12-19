@@ -35,7 +35,7 @@ on:
         type: boolean
         default: false
       pr_cadence:
-        description: Time the four platforms on dev with the Linux App and browser PR checks
+        description: Time the four platforms on dev or next-* with the Linux App and browser PR checks
         type: boolean
         default: false
       static_capture:
@@ -146,8 +146,9 @@ jobs:
             exit 1
           fi
           if [ "$PR_CADENCE" = true ] &&
-            { [ "$GITHUB_REF" != refs/heads/dev ] || [ "$MODE" != full ] || [ "$OTHER_DISPATCH" = true ]; }; then
-            echo 'PR cadence requires a dev dispatch without another run option.' >&2
+            { [[ "$GITHUB_REF" != refs/heads/dev && "$GITHUB_REF" != refs/heads/next-* ]] ||
+              [ "$MODE" != full ] || [ "$OTHER_DISPATCH" = true ]; }; then
+            echo 'PR cadence requires a dev or next-* dispatch without another run option.' >&2
             exit 1
           fi
           if [ "$QUALIFY_APP_CASES" = true ] &&
