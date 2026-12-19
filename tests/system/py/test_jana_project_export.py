@@ -4,6 +4,7 @@ import math
 import re
 from pathlib import Path
 
+import edi
 import gemmi
 import numpy as np
 import pytest
@@ -34,9 +35,7 @@ def jana_source(
 
 
 def jana_copy(source, folder):
-    from edi import Project  # noqa: PLC0415
-
-    main = Path(Project.load(source).export(PROGRAM, folder))
+    main = Path(edi.Project.load(source).export(PROGRAM, folder))
     assert main.parent == folder and main.name in PROJECT_FILES, (
         'Jana reports a member of its four-file project in the export folder'
     )
@@ -155,19 +154,53 @@ def test_jana_m50_operators_and_m40_atom_cells(tmp_path):
         )
 
 
+def test_jana_equal_uiso_keeps_one_free_displacement(tmp_path):
+    source = jana_source(tmp_path / 'source')
+    structure = source / 'structures/salt.edi'
+    uiso = powder.ATOMS[0][3]
+    structure.write_text(structure.read_text().replace(f'{uiso} Uiso', f'{uiso}() Uiso'))
+    surface.constrain(
+        source, 'salt.atom_site.Cl1.adp_iso', 'salt.atom_site.Na1.adp_iso', 'target = source'
+    )
+    folder = jana_copy(source, tmp_path / 'jana')
+
+    # Jana's restric 12 relation also appears in the legacy powder fixture one.m50.
+    restrictions = [
+        row.split()
+        for row in _records((folder / 'project.m50').read_text())
+        if row.startswith('restric ')
+    ]
+    assert restrictions == [['restric', 'Na1', '12', 'Cl1']], (
+        'Jana holds the equal Uiso tie between the Na and Cl sites'
+    )
+    atoms = (folder / 'project.m40').read_text().splitlines()
+    displacement_rows = [atoms[6], atoms[8]]
+    assert [float(row[:9]) for row in displacement_rows] == pytest.approx(
+        [uiso, uiso], abs=1e-6
+    ), 'Both sites start with the source leader displacement in U units'
+    assert [row[60:].strip() for row in displacement_rows] == ['0000100000', '0000000000'], (
+        'Only the leader retains a free Uiso key'
+    )
+
+
 @pytest.mark.parametrize(
-    ('terms', 'reason'),
+    ('terms', 'reason', 'load_refusal'),
     [
-        ({'_instrument.setup_wavelength': '2.52()'}, r'(?i)wavelength|lambda'),
+        ({'_instrument.setup_wavelength': '2.52()'}, r'(?i)wavelength|lambda', False),
         (
             {
                 '_instrument.setup_wavelength_2': 2.53,
                 '_instrument.setup_wavelength_2_to_1_ratio': 0.4,
             },
-            r'(?i)wavelength|doublet',
+            r'_instrument\.setup_wavelength_2\b.*X-ray only',
+            True,
         ),
-        ({'_experiment_type.radiation_probe': 'xray'}, r'(?i)neutron|x.ray'),
-        ({'_instrument.setup_polarization_coefficient': 0.2}, r'(?i)polari'),
+        ({'_experiment_type.radiation_probe': 'xray'}, r'(?i)neutron|x.ray', False),
+        (
+            {'_instrument.setup_polarization_coefficient': 0.2},
+            r'_instrument\.setup_polarization_coefficient\b.*X-ray only',
+            True,
+        ),
         (
             {
                 '_peak_profile.function': 'cwl_tch_pseudo_voigt_fcj',
@@ -175,9 +208,14 @@ def test_jana_m50_operators_and_m40_atom_cells(tmp_path):
                 '_instrument_profile.asym_fcj_dl': 0.01,
             },
             r'(?i)FCJ|asymmetry|aperture',
+            False,
         ),
-        ({'_instrument.calib_sample_displacement': 0.03}, r'(?i)displacement'),
-        ({'_absorption.type': 'cylinder-hewat', '_absorption.mu_r': 0.3}, r'(?i)absorption'),
+        ({'_instrument.calib_sample_displacement': 0.03}, r'(?i)displacement', False),
+        (
+            {'_absorption.type': 'cylinder-hewat', '_absorption.mu_r': 0.3},
+            r'(?i)absorption',
+            False,
+        ),
     ],
     ids=[
         'free-wavelength',
@@ -189,9 +227,13 @@ def test_jana_m50_operators_and_m40_atom_cells(tmp_path):
         'absorption',
     ],
 )
-def test_jana_refusals_name_the_unsupported_instrument_item(tmp_path, terms, reason):
+def test_jana_refusals_name_the_unsupported_instrument_item(tmp_path, terms, reason, load_refusal):
     source = jana_source(tmp_path / 'source', overrides=terms)
-    surface.refusal(source, tmp_path / 'jana', PROGRAM, reason)
+    if load_refusal:
+        with pytest.raises(edi.SchemaValidationError, match=reason):
+            edi.Project.load(source)
+    else:
+        surface.refusal(source, tmp_path / 'jana', PROGRAM, reason)
 
 
 @pytest.mark.parametrize('fixed', [False, True], ids=['fixed-source', 'fixed-request'])
@@ -275,6 +317,68 @@ def test_jana_refuses_free_line_background(tmp_path, values):
         background='',
     )
     surface.refusal(source, tmp_path / 'jana', PROGRAM, r'(?i)background|segment|fixed')
+
+
+def _projected_background_errors(angle, expected, sigma, coefficients):
+    count = len(coefficients)
+    legendre = np.polynomial.legendre.Legendre
+    domain = [angle[0], angle[-1]]
+    for lower_count in range(1, count):
+        best = legendre.fit(angle, expected, lower_count - 1, w=1 / sigma, domain=domain)
+        assert np.sqrt(np.mean(((best(angle) - expected) / sigma) ** 2)) > 0.5, (
+            'Even the best polynomial with fewer terms exceeds the RMS bound'
+        )
+    ordinary_coefficients = coefficients * np.sqrt((2 * np.arange(count) + 1) / 2)
+    best = legendre.fit(angle, expected, count - 1, w=1 / sigma, domain=domain)
+    np.testing.assert_allclose(
+        ordinary_coefficients,
+        best.coef,
+        rtol=1e-6,
+        err_msg='Jana stores the independently fitted coefficients in its normalised basis',
+    )
+    curve = legendre(ordinary_coefficients, domain=domain)
+    residual = (curve(angle) - expected) / sigma
+    return np.sqrt(np.mean(residual**2)), np.max(np.abs(residual))
+
+
+def test_jana_fixed_line_background_uses_the_minimum_number_of_terms(tmp_path):
+    source = jana_source(
+        tmp_path / 'source',
+        overrides={
+            '_background.type': 'line-segment',
+            '_background.x_min': None,
+            '_background.x_max': None,
+        },
+        sections=(
+            'loop_\n_background.id\n_background.position\n_background.intensity\n'
+            '1 25 20\n2 62 57\n3 95 24\n'
+        ),
+        background='',
+    )
+    folder = jana_copy(source, tmp_path / 'jana')
+    records = (folder / 'project.m41').read_text().splitlines()
+    header = ' '.join(records[: records.index('end')]).split()
+    count = int(header[header.index('bckgnum') + 1])
+    assert count == 3, 'This line-segment background needs three fixed Legendre terms'
+    row = records[records.index('# Background parameters') + 1]
+    assert row[60:].strip() == '000', 'No fitted background direction is enabled in Jana'
+
+    # I9 measures on the source points, with the endpoint heights held beyond the anchors.
+    angle, _, sigma = np.asarray(powder.observations('neutron')).T
+    expected = np.interp(angle, [25, 62, 95], [20, 57, 24])
+    coefficients = np.array([float(row[start : start + 9]) for start in range(0, 9 * count, 9)])
+    rms, maximum = _projected_background_errors(angle, expected, sigma, coefficients)
+    assert rms <= 0.5 and maximum <= 3, 'The emitted curve meets both fitted-point bounds'
+    notes = (folder / 'export_notes.txt').read_text()
+    errors = re.search(
+        r'differs by ([\d.eE+-]+) \N{GREEK SMALL LETTER SIGMA} rms and at most '
+        r'([\d.eE+-]+) \N{GREEK SMALL LETTER SIGMA}',
+        notes,
+    )
+    assert errors is not None, 'The notes disclose both approximation errors in sigma'
+    assert list(map(float, errors.groups())) == pytest.approx([rms, maximum], abs=1e-6), (
+        'Both reported errors describe the emitted background curve'
+    )
 
 
 def test_jana_refuses_a_polynomial_outside_the_background_bound(tmp_path):

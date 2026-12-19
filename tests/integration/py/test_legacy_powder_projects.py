@@ -577,13 +577,13 @@ def test_topas_mask_preserves_source_index_boundaries(controls, indices, tmp_pat
 
 
 def _maud_scales(bank, phases, incident=80.50761048226708):
-    # Triclinic volume, with incident intensity and one unit of default layer quantity.
+    # S10 and the MAUD 3.06 calculation give 4 * intensity / V² for unit layer quantity.
     ca, cb, cg = np.cos(np.radians([86, 92, 95]))
     metric = 1 + 2 * ca * cb * cg - ca**2 - cb**2 - cg**2
     return [
         (
             bank.linked_structures[phase.name].scale,
-            incident / (phase.cell.length_a.value * 6.1 * 7.2 * np.sqrt(metric)) ** 2,
+            4 * incident / (phase.cell.length_a.value * 6.1 * 7.2 * np.sqrt(metric)) ** 2,
         )
         for phase in phases
     ]

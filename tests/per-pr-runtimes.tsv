@@ -10,8 +10,9 @@
 #
 # measurement_platform = linux
 # measurement_source = local
-# measured_utc = 2026-12-19T07:51:05Z
+# measured_utc = 2026-12-19T08:51:34Z
 #
+# Recorded from: scoped MAUD import and Jana2020 gate verification
 # Recorded from: independent TOPAS and MAUD readback collection
 # Recorded from: APS published GSAS-II powder import collection
 # Recorded from: expanded GSAS-II acceptance receipt collection
@@ -201,12 +202,12 @@
 # so the header cannot disagree with the rows beneath it. Holes now SURVIVE a
 # regeneration: they used to be rewritten as 0.000, which is a
 # measurement nobody took and which passes every tier threshold.
-# inventory_python = 316560
+# inventory_python = 316562
 # inventory_cpp = 78
 # inventory_measured = 222758
-# inventory_unmeasured = 93880
+# inventory_unmeasured = 93882
 # Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
-# inventory_pr_python = 120479
+# inventory_pr_python = 120481
 
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:dark]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:light]
@@ -302193,6 +302194,8 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_instrument_source_banks_cli.p
 UNMEASURED:Jana2020 exporter pending; scoped red-first collection	tests/system/py/test_jana_project_export.py::test_jana_cannot_hold_excluded_powder_points
 UNMEASURED:Jana2020 exporter pending; scoped red-first collection	tests/system/py/test_jana_project_export.py::test_jana_cli_writes_the_same_four_files[native]
 UNMEASURED:Jana2020 exporter pending; scoped red-first collection	tests/system/py/test_jana_project_export.py::test_jana_cli_writes_the_same_four_files[python]
+UNMEASURED:Scoped Jana2020 calculation and structure checks; canonical runtime unmeasured	tests/system/py/test_jana_project_export.py::test_jana_equal_uiso_keeps_one_free_displacement
+UNMEASURED:Scoped Jana2020 calculation and structure checks; canonical runtime unmeasured	tests/system/py/test_jana_project_export.py::test_jana_fixed_line_background_uses_the_minimum_number_of_terms
 UNMEASURED:Jana2020 exporter pending; scoped red-first collection	tests/system/py/test_jana_project_export.py::test_jana_m41_keeps_width_bases_flags_and_profile_header
 UNMEASURED:Jana2020 exporter pending; scoped red-first collection	tests/system/py/test_jana_project_export.py::test_jana_m50_operators_and_m40_atom_cells
 UNMEASURED:Jana2020 exporter pending; scoped red-first collection	tests/system/py/test_jana_project_export.py::test_jana_m90_neutron_head_and_data_follow_the_cookbook_layout
@@ -302206,8 +302209,8 @@ UNMEASURED:Jana2020 exporter pending; scoped red-first collection	tests/system/p
 UNMEASURED:Jana2020 exporter pending; scoped red-first collection	tests/system/py/test_jana_project_export.py::test_jana_refusals_name_the_unsupported_instrument_item[displacement]
 UNMEASURED:Jana2020 exporter pending; scoped red-first collection	tests/system/py/test_jana_project_export.py::test_jana_refusals_name_the_unsupported_instrument_item[fcj]
 UNMEASURED:Jana2020 exporter pending; scoped red-first collection	tests/system/py/test_jana_project_export.py::test_jana_refusals_name_the_unsupported_instrument_item[free-wavelength]
-UNMEASURED:Jana2020 exporter pending; scoped red-first collection	tests/system/py/test_jana_project_export.py::test_jana_refusals_name_the_unsupported_instrument_item[polarised]
-UNMEASURED:Jana2020 exporter pending; scoped red-first collection	tests/system/py/test_jana_project_export.py::test_jana_refusals_name_the_unsupported_instrument_item[second-wavelength]
+UNMEASURED:Scoped neutron schema load refusal; canonical runtime unmeasured	tests/system/py/test_jana_project_export.py::test_jana_refusals_name_the_unsupported_instrument_item[polarised]
+UNMEASURED:Scoped neutron schema load refusal; canonical runtime unmeasured	tests/system/py/test_jana_project_export.py::test_jana_refusals_name_the_unsupported_instrument_item[second-wavelength]
 UNMEASURED:Jana2020 exporter pending; scoped red-first collection	tests/system/py/test_jana_project_export.py::test_jana_refusals_name_the_unsupported_instrument_item[x-rays]
 UNMEASURED:Jana2020 exporter pending; scoped red-first collection	tests/system/py/test_jana_project_export.py::test_jana_refuses_a_polynomial_outside_the_background_bound
 UNMEASURED:Jana2020 exporter pending; scoped red-first collection	tests/system/py/test_jana_project_export.py::test_jana_refuses_free_line_background[1 10 15()\n2 110 30()]
