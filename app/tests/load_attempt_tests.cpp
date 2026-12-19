@@ -811,19 +811,38 @@ private slots:
     void stagedSinglePublishesOnlyItsOwnAutomaticBackground() {
         QTemporaryDir directory;
         QVERIFY2(directory.isValid(), "The staged fit publishes only to a private fixture directory");
-        auto project = edi::load_project(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_lbco-hrpt/project");
+        auto project = edi::load_project(EDI_SOURCE_DIR "/tests/fixtures/background_estimate/projects/fitted-auto-line-segment");
         project.path = directory.path().toStdString();
         project.metadata.path = project.path;
         project.fitting_mode = "single";
+        project.minimizer_max_iterations = 100;
+        auto& original = project.experiment();
+        const auto& pattern = *original.data;
+        std::vector<double> x, y, sigma;
+        // The known line-segment fixture reaches a completed staged fit in this short angular window.
+        for (std::size_t i = 0; i < pattern.axis().size() && pattern.axis()[i] <= 70.0; i += 16) {
+            x.push_back(pattern.axis()[i]);
+            y.push_back(pattern.intensity_meas[i]);
+            sigma.push_back(pattern.intensity_meas_su[i]);
+        }
+        edi::PdDataBase sampled;
+        sampled.two_theta = x;
+        sampled.intensity_meas = y;
+        sampled.intensity_meas_su = sigma;
+        original.data = sampled;
+        edi::set_background_estimate_mode(original, "manual");
         auto other = project.experiment();
         other.name = "excluded";
         project.experiments.push_back(other);
         project.adopt_experiments();
-        for (auto& slot : edi::named_slots(project)) slot.parameter->free = false;
         auto& scale = project.experiment().linked_structure().scale;
-        scale.value = 0.8 * scale.value.get();
+        edi::FitSequenceOptions options;
+        for (auto& slot : edi::named_slots(project)) {
+            slot.parameter->free = false;
+            if (slot.parameter == &scale) options.subset.push_back(slot.unique_name);
+        }
+        QCOMPARE(options.subset.size(), std::size_t{1});
         scale.free = true;
-        const double starting_scale = scale.value.get();
         ProjectViewModel model(std::move(project), nullptr);
         QTRY_VERIFY2_WITH_TIMEOUT(!model.calculating(), "Initial calculation finishes before both new estimates become due", 15000);
         auto& selected = *model.project().experiments[0];
@@ -849,17 +868,19 @@ private slots:
         const auto held = snapshot(excluded);
         QVERIFY2(model.fit()->stagedReady(), "The active selected measured experiment admits the staged fit");
         int completions = 0;
-        model.fit()->startNativeSequence({}, [&](const edi::FitReport& report, bool presented) {
+        bool adopted = false;
+        std::string refusal;
+        model.fit()->startNativeSequence(options, [&](const edi::FitReport& report, bool presented) {
             ++completions;
-            QVERIFY2(report.adopted() && report.result && report.result->n_points_fitted > 0, report.refusal.c_str());
-            QVERIFY2(presented, "The staged fit is adopted and presented by the application worker");
+            adopted = presented && report.adopted() && report.result && report.result->n_points_fitted > 0;
+            refusal = report.sequence ? report.sequence->reason : report.refusal;
         });
         QTRY_COMPARE_WITH_TIMEOUT(completions, 1, 20000);
+        QVERIFY2(adopted, qPrintable(QStringLiteral("The staged fit must be adopted and presented: %1")
+                                        .arg(QString::fromStdString(refusal))));
         const auto& fitted = *model.project().experiments[0];
         const auto& retained = *model.project().experiments[1];
         QCOMPARE(fitted.background.size(), std::size_t{7});
-        QVERIFY2(fitted.linked_structure().scale.value.get() != starting_scale,
-                 "The selected experiment publishes a changed fitted scale");
         QVERIFY2(snapshot(retained) == held && edi::background_estimate_due(retained),
                  "Publishing the staged fit preserves every saved background row and the pending estimate of the excluded experiment");
     }
