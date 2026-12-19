@@ -2,7 +2,7 @@
 """Put crysta's source at one commit on a CI runner and list it for the output checks.
 
     TOKEN=... python3 tools/ci/crysta_fetch.py SHA [--history] [--receipts FOLDER] [--site FOLDER]
-                                               [--base BRANCH] [--full-history]
+                                               [--base BRANCH|SHA] [--full-history]
 
 Fetches the commit into $RUNNER_TEMP/crysta, refuses any other, writes the lists source_lists.py
 reads, proves the output filter with them and names the checkout and the lists to the later steps.
@@ -10,8 +10,9 @@ A job that publishes what another commit of edi made lists every commit edi's hi
 (`--history`), less the lines edi's release tags held, and those its receipts were written against
 (`--receipts`) as well. A site carries the list of the commits its content was checked against and
 is published with it (`--site`), so what it keeps is compared with the source that content was made
-from. A comparison against another crysta commit (`--base`, the performance A/B against crysta
-main) gets that branch's head listed too and checked out beside, in $RUNNER_TEMP/crysta-base. A job
+from. A comparison against another crysta commit (`--base`, the performance A/B against a released
+engine) gets that commit, or that branch's head, listed too and checked out beside, in
+$RUNNER_TEMP/crysta-base. A job
 that reads crysta's history, such as the wheel build whose version comes from crysta's tags,
 fetches every commit and tag (`--full-history`); only the listed commits are checked out. Nothing a
 child process prints is passed on: it could be the source.
@@ -83,8 +84,10 @@ def credentials(token: str) -> dict[str, str]:
     }
 
 
-def branch_head(where: Path, branch: str, token: str) -> str:
-    """The commit a crysta branch is at now."""
+def base_commit(where: Path, branch: str, token: str) -> str:
+    """The commit a comparison names: itself, or the one a crysta branch is at now."""
+    if re.fullmatch(r'[0-9a-f]{40}', branch):
+        return branch
     if not re.fullmatch(r'[A-Za-z0-9._/-]+', branch):
         raise RefusedError('the base is not a branch name')
     out = git(
@@ -354,7 +357,7 @@ def prepare(temp: Path, args: argparse.Namespace) -> int:
     if args.site:
         pins |= deployed(args.site)
         (args.site / SITE_PINS).write_text(json.dumps(sorted(pins)) + '\n', encoding='utf-8')
-    base = branch_head(temp, args.base, os.environ['TOKEN']) if args.base else None
+    base = base_commit(temp, args.base, os.environ['TOKEN']) if args.base else None
     if base:
         pins.add(base)
     home = temp / 'crysta'
