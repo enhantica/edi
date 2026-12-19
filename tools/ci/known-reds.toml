@@ -46633,7 +46633,7 @@ nodeid = "tests/unit/app/tst_e11_t5_usage_account.qml::E11T5UsageAccount::test_o
 platforms = ["Linux"]
 owner = "slot B"
 reason = "The usage-account bridge returns a wrapper with a live owner and the selected phase panel's image differs; first reached in the full run of 2026-12-19."
-issue = "pending-usage-account"
+issue = "514"
 expires = 2027-01-15
 
 [[test]]
@@ -46641,7 +46641,7 @@ nodeid = "tests/unit/app/tst_e11_t5_usage_account.qml::E11T5UsageAccount::test_o
 platforms = ["Linux"]
 owner = "slot B"
 reason = "The usage-account bridge returns a wrapper with a live owner and the selected phase panel's image differs; first reached in the full run of 2026-12-19."
-issue = "pending-usage-account"
+issue = "514"
 expires = 2027-01-15
 
 [[test]]
@@ -46649,7 +46649,7 @@ nodeid = "tests/unit/app/tst_e11_t5_usage_account.qml::E11T5UsageAccount::test_o
 platforms = ["Linux"]
 owner = "slot B"
 reason = "The usage-account bridge returns a wrapper with a live owner and the selected phase panel's image differs; first reached in the full run of 2026-12-19."
-issue = "pending-usage-account"
+issue = "514"
 expires = 2027-01-15
 
 [[test]]
@@ -46657,7 +46657,7 @@ nodeid = "tests/unit/app/tst_e11_t5_usage_account.qml::E11T5UsageAccount::test_o
 platforms = ["Linux"]
 owner = "slot B"
 reason = "The usage-account bridge returns a wrapper with a live owner and the selected phase panel's image differs; first reached in the full run of 2026-12-19."
-issue = "pending-usage-account"
+issue = "514"
 expires = 2027-01-15
 
 [[test]]
@@ -46665,7 +46665,7 @@ nodeid = "tests/unit/app/tst_e11_t5_usage_account.qml::E11T5UsageAccount::test_o
 platforms = ["Linux"]
 owner = "slot B"
 reason = "The usage-account bridge returns a wrapper with a live owner and the selected phase panel's image differs; first reached in the full run of 2026-12-19."
-issue = "pending-usage-account"
+issue = "514"
 expires = 2027-01-15
 
 [[test]]
@@ -46673,7 +46673,7 @@ nodeid = "tests/unit/app/tst_e11_t5_usage_account.qml::E11T5UsageAccount::test_o
 platforms = ["Linux"]
 owner = "slot B"
 reason = "The usage-account bridge returns a wrapper with a live owner and the selected phase panel's image differs; first reached in the full run of 2026-12-19."
-issue = "pending-usage-account"
+issue = "514"
 expires = 2027-01-15
 
 [[test]]
@@ -46681,7 +46681,7 @@ nodeid = "tests/unit/app/tst_e11_t5_usage_account.qml::E11T5UsageAccount::test_o
 platforms = ["Linux"]
 owner = "slot B"
 reason = "The usage-account bridge returns a wrapper with a live owner and the selected phase panel's image differs; first reached in the full run of 2026-12-19."
-issue = "pending-usage-account"
+issue = "514"
 expires = 2027-01-15
 
 [[test]]
@@ -46689,7 +46689,7 @@ nodeid = "tests/unit/app/tst_e11_t5_usage_account.qml::E11T5UsageAccount::test_n
 platforms = ["Linux"]
 owner = "slot B"
 reason = "The usage-account bridge returns a wrapper with a live owner and the selected phase panel's image differs; first reached in the full run of 2026-12-19."
-issue = "pending-usage-account"
+issue = "514"
 expires = 2027-01-15
 
 [[test]]
@@ -46697,7 +46697,7 @@ nodeid = "tests/unit/app/tst_e11_t5_usage_account.qml::E11T5UsageAccount::test_n
 platforms = ["Linux"]
 owner = "slot B"
 reason = "The usage-account bridge returns a wrapper with a live owner and the selected phase panel's image differs; first reached in the full run of 2026-12-19."
-issue = "pending-usage-account"
+issue = "514"
 expires = 2027-01-15
 
 [[test]]
