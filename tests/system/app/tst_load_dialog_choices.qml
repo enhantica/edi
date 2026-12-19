@@ -77,9 +77,12 @@ TestCase {
         for (const name of names)
             verify(SettingsProof.write(location, name, "20 10 1\n40 12 1\n60 11 1\n"),
                    "The multi-file dialog receives a real one-pattern input: " + name);
-        experiments().askDatasets(Session.project.currentExperiment,
-                                  names.map(name => SettingsProof.childUrl(location, name)));
-        return dialog("datasets.choice");
+        const files = names.map(name => SettingsProof.childUrl(location, name));
+        experiments().askDatasets(Session.project.currentExperiment, files);
+        const popup = dialog("datasets.choice");
+        const open = Probe.objectsNamed(app, "datasets.choice").filter(candidate => candidate.opened);
+        compare(open.length, 1, "Several local files produce exactly one organization dialog");
+        return popup;
     }
 
     function origin(item, root) {
@@ -144,12 +147,27 @@ TestCase {
     function test_dataset_choice_layout() {
         const popup = datasetChoices(["run01_bank1.xye", "run01_bank2.xye", "run02_bank1.xye", "run02_bank2.xye"]);
         compare(popup.title, "Load 4 datasets as", "The title names the four independently supplied files");
-        tryCompare(popup, "previewValid", true, 4000, "The authored files form valid groups before any choice is clicked");
-        verify(waitForPolish(popup.contentItem), "The resolved grouping preview has been laid out");
-        layout(popup, 4, ["datasets.separate", "datasets.scan", "datasets.series"],
-               [[0, "Each file becomes an experiment of its own,"],
-                [1, "First fit the template dataset in Single mode."],
-                [2, "Each experiment shows its first point."]], "datasets.copy");
+        // Before: fit-mode labels with instructions under each radio. After: organization labels alone.
+        const root = popup.contentItem;
+        const buttons = ["separate", "scan", "series"].map(key => findChild(root, "datasets." + key));
+        verify(buttons.every(button => button?.visible), "The shared dialog exposes every organization choice");
+        compare(buttons.map(button => button.text),
+                ["One experiment per file", "One experiment, the files as a scan",
+                 "One experiment per file name pattern, each a scan"],
+                "The organization labels describe the fate of the files");
+        const height = popup.height;
+        for (const button of buttons) {
+            click(button);
+            tryCompare(button, "checked", true, 2000, "Pointer input selects the intended organization");
+            verify(waitForPolish(root), "The dialog finishes layout after choosing an organization");
+            const labels = Render.descendants(root).filter(item => item.visible && item.opacity > 0 &&
+                                                                  typeof item.text === "string");
+            verify(!labels.some(item => /^(?:Each file becomes|First fit the template|Each experiment shows|Analysis starts)/.test(item.text)),
+                   "No fitting instructions or extra Analysis note appear under the organization choices");
+            compare(popup.height, height, "Selecting a different organization keeps the dialog height steady");
+        }
+        const copy = findChild(root, "datasets.copy");
+        verify(copy?.visible && copy.text === "Copy data into the project", "Local files share one storage choice");
         popup.reject();
     }
 
@@ -182,11 +200,12 @@ TestCase {
         popup.reject();
     }
 
-    function test_one_pattern_asks_about_copy_in_measured_data() {
+    function test_one_pattern_asks_about_copy_in_measured_dialog() {
         const file = Probe.repoUrl("tests/fixtures/online_sources/three_points.xye");
         experiments().loadDataFile(Session.project.currentExperiment, file);
         const options = dialog("dataLoad.options");
-        verify(openDialog("datasets.fileSeries") === undefined, "A one-pattern file needs no earlier patterns dialog");
+        verify(openDialog("datasets.choice") === undefined && openDialog("datasets.fileSeries") === undefined,
+               "A one-pattern file needs no dataset organization dialog");
         const copy = findChild(options.contentItem, "dataLoad.copy");
         verify(copy !== null && copy.visible && copy.enabled,
                "The single-pattern Load measured data dialog still asks where to store the data");

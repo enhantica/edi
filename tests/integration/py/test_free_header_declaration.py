@@ -4,6 +4,7 @@ import re
 from pathlib import Path
 
 from tests.integration.py.test_scan_app_contract import block, item, property_value
+from tests.integration.py.test_table_and_about_contract import properties, qml_objects
 
 ROOT = Path(__file__).resolve().parents[3]
 
@@ -88,4 +89,50 @@ def test_analysis_free_header_declares_the_owner_radio_popup():
     )
     assert midpoint == 'Math.round((legendRowHeight+EaStyle.Sizes.comboBoxHeight)/2)', (
         'Structure spacing must derive halfway between pattern and dropdown spacing'
+    )
+
+    assert_shared_radio_indicators()
+
+
+def assert_shared_radio_indicators():
+    """Previously each of three components could draw a radio; all callers now share the base."""
+    qml = ROOT / 'app/qml'
+    base = qml / 'Base/Gui/Elements/RadioButton.qml'
+    users = set()
+    problems = []
+    for path in sorted(qml.rglob('*.qml')):
+        if path == base:
+            continue
+        source = path.read_text(encoding='utf-8')
+        aliases = {
+            alias
+            for alias, _ in re.findall(
+                r'\bcomponent\s+(\w+)\s*:\s*((?:\w+\.)*(?:Choice)?RadioButton)\s*\{', source
+            )
+        }
+        for kind, body in qml_objects(source):
+            name = kind.rsplit('.', 1)[-1]
+            bindings = dict(properties(body))
+            if name in {'RadioButton', 'ChoiceRadioButton'} | aliases:
+                users.add(path.relative_to(qml).as_posix())
+                if 'indicator' in bindings:
+                    problems.append(f'{path.relative_to(qml)} replaces the shared indicator')
+            elif bindings.get('Accessible.role') == 'Accessible.RadioButton':
+                problems.append(
+                    f'{path.relative_to(qml)} presents a radio without the shared control'
+                )
+    assert not problems, 'Only the base RadioButton draws an indicator: ' + '; '.join(problems)
+    assert base.is_file(), 'The app provides the corrected radio in its EasyApplication override'
+    assert {
+        'Main.qml',
+        'Components/AssistantAccountList.qml',
+        'Components/AssistantComposer.qml',
+        'Components/ChoiceRadioButton.qml',
+        'Pages/Analysis/FreeHeaderMenu.qml',
+        'Pages/Analysis/SharedHeaderMenu.qml',
+        'Pages/Experiment/DatasetsGroup.qml',
+        'Pages/Experiment/ExperimentsGroup.qml',
+        'Pages/Experiment/LinkedStructureGroup.qml',
+    } <= users, (
+        'Dialog, account, menu, Analysis, linked-structure and dataset radios all use the base'
     )

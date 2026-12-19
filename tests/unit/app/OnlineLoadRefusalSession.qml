@@ -128,7 +128,7 @@ WebAddressSession {
         click(menuAction(route));
         let dialogs = [];
         tryVerify(() => (dialogs = SettingsProof.projectFileDialogs(app, true)).length === 1,
-                  4000, "Folder as a series opens the production folder picker");
+                  4000, "The local folder source opens the production folder picker");
         verify(SettingsProof.chooseProjectLocation(dialogs[0], folder, true),
                "The real folder picker submits the supplied directory for enumeration");
     }
@@ -140,13 +140,6 @@ WebAddressSession {
 
     function folderPath(kind) {
         return JSON.parse(SettingsProof.fileObservation(mailbox, "folder-paths.json").text)[kind];
-    }
-
-    function chooseLocalFiles(folder, files) {
-        openPage({page: AppState.Page.Experiment, group: "experiments"});
-        // Continue From file at the accepted multi-file boundary of the desktop chooser.
-        pageControl("group.experiments").askDatasets(Session.project.currentExperiment,
-            files.map(leaf => SettingsProof.childUrl(folder, leaf)));
     }
 
     function check_mixed_folder(data) {
@@ -192,24 +185,21 @@ WebAddressSession {
         const record = message => refusal = message;
         project.refused.connect(record);
         try {
-            if (local && scan && succeeds) {
-                MeasuredLoad.run(this, app, project, () => chooseLocalFolder(folder),
-                                 {uncheck: ["excludedRegions", "background", "scale"]});
-                checkLoadedFolder(project, before[0], files, scan);
-                return;
-            }
             let question;
             let address;
-            if (local && scan) {
+            if (local) {
+                // Before: the folder went straight to a scan or used a simulated file selection.
+                // After: the real folder picker offers both organizations for admissible inputs.
                 chooseLocalFolder(folder);
-                tryVerify(() => {
-                    settle();
-                    question = datasetQuestion();
-                    return question !== undefined || refusal !== "";
-                }, 10000, "The local scan examines the entire selected folder before publishing");
-            } else if (local) {
-                chooseLocalFiles(folder, files);
-                question = openChoice("datasets.choice", title);
+                if (succeeds) {
+                    question = openChoice("datasets.choice", title);
+                } else {
+                    tryVerify(() => {
+                        settle();
+                        question = datasetQuestion();
+                        return question !== undefined || refusal !== "";
+                    }, 10000, "The selected folder is either offered for organization or refused with a reason");
+                }
             } else {
                 address = submitFolder(url, true);
                 question = openChoice("datasets.choice", title);
@@ -241,6 +231,7 @@ WebAddressSession {
 
     function checkLoadedFolder(project, originalCount, files, scan) {
         compare(project.scan, scan, "The selected organization creates the requested scan or separate experiments");
+        compare(project.analysis.fittingMode, "single", "Loading the folder leaves Analysis in Single");
         const start = scan ? 0 : originalCount;
         compare(project.experiments.count, start + files.length,
                 "The folder contributes exactly one row for each powder measurement");

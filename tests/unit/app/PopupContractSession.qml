@@ -145,6 +145,8 @@ CollectionBoundarySession {
             reference = Render.descendants(onlineControl("row.0")).find(item => typeof item.text === "string" && item.text.replace(/<[^>]*>/g, "") === expected);
             return reference !== undefined;
         }, 3000, "The injected author list, journal, volume, first page and year form the exact short reference");
+        // Before: the reference clipped its tail. After: middle elision retains the year.
+        compare(reference.elide, Text.ElideMiddle, "A long reference elides in its middle, retaining the publication year");
         OnboardingProbe.interceptUrls();
         try {
             click(reference);
@@ -185,13 +187,45 @@ CollectionBoundarySession {
         verify(waitForPolish(table), "The popup table finishes its real layout at the selected window width");
         app.update();
         const widths = Array.from(table.resolvedColumnWidths);
+        // Before: structure IDs shared the surplus width. After: COD IDs still fit in a narrower column.
+        if (data.source === "cod" && data.width === "wide") {
+            const id = onlineControl("id.0");
+            verify(id.contentWidth <= id.width - id.leftPadding - id.rightPadding + 1,
+                   "The narrower COD ID column shows the entire fixture ID");
+            verify(widths[1] < widths[2] && widths[1] < widths[7],
+                   "COD leaves more room for names and references than for IDs");
+        }
         compare(headers().filter(title => title !== "").length, 6, "The fit check includes the index, cell and reference columns");
         verify(widths.reduce((sum, width) => sum + width, 0) <= table.width + 1,
                "Every results column fits inside the table instead of cropping the trailing columns");
         const point = table.mapToItem(onlineDialog.contentItem, 0, 0);
         verify(point.x >= 0 && point.x + table.width <= onlineDialog.contentItem.width + 1,
                "The complete results table stays inside its popup at minimum and wide window sizes");
+        if (data.source === "cod" && data.width === "minimum")
+            checkCodSearchGeometry();
     }
+    function checkCodSearchGeometry() {
+        app.width = 480;
+        settle();
+        const source = onlineControl("source");
+        const search = onlineControl("search");
+        const clear = onlineControl("clear");
+        // Before: the actions split one cell. After: each fills an entire form cell.
+        for (const button of [search, clear]) {
+            fuzzyCompare(button.width, source.width, 1, "The COD action fills one form cell at 480 px");
+            const label = Render.texts(button.contentItem).find(item => item.text === button.text);
+            verify(label !== undefined && label.contentWidth <= label.width + 1,
+                   "The complete action label fits within its button");
+            const point = label.mapToItem(button, 0, 0);
+            verify(point.x >= -1 && point.x + label.width <= button.width + 1,
+                   "The label stays inside the button bounds");
+        }
+        const label = source.contentItem;
+        verify(label.elide !== Text.ElideNone, "The narrow database selector elides its text");
+        verify(label.truncated && label.contentWidth <= label.width + 1,
+               "The long COD selector name is shortened to the available width");
+    }
+
     function check_load_data() { return [{tag:"row-click"}]; }
     function check_load(data) {
         resetProject();

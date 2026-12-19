@@ -147,7 +147,12 @@ Item {
                 const folder = TestUploads.deliver(expectData(), root.datasets);
                 verify(kept(folder), "checked by a worker");
                 const choice = dialog("datasets.choice");
-                compare(TestFiles.fileCount(folder), 2, "the dialog still needs them");
+                // The old load policies became file-organization choices in the same upload flow.
+                compare(["separate", "scan", "series"].map(key => findChild(choice.contentItem, "datasets." + key)?.text),
+                        ["One experiment per file", "One experiment, the files as a scan",
+                         "One experiment per file name pattern, each a scan"],
+                        "Several uploaded files reach all three organization choices");
+                compare(TestFiles.fileCount(folder), 2, "The dialog still needs both files");
                 choice.reject();
                 tryVerify(() => !test.kept(folder), 10000);
             }
@@ -189,14 +194,28 @@ Item {
         }
         function test_folder() {
             let folder = TestUploads.deliver(expectData(), [root.datasets[0]], true);
-            verify(kept(folder), "listed by a worker");
-            tryCompare(refusals, "count", 1, 10000);
-            tryVerify(() => !test.kept(folder), 10000);
-            folder = TestUploads.deliver(expectData(), root.datasets, true);
-            verify(kept(folder));
+            verify(kept(folder), "The chosen folder is listed by a worker");
+            // A one-file folder formerly failed scan admission. It now loads without an organization question.
             finishLoad();
-            tryVerify(() => !test.kept(folder), 10000);
-            compare(refusals.count, 1);
+            verify(!findChild(root.Overlay.overlay, "datasets.choice")?.opened,
+                   "A folder containing a single file needs no organization question");
+            compare(settled.signalArguments[0][1], true, "The one measurement loads as ordinary data");
+            tryVerify(() => !test.kept(folder), 10000, "The consumed upload is removed");
+            settled.clear();
+
+            folder = TestUploads.deliver(expectData(), root.datasets, true);
+            verify(kept(folder), "The upload is retained while the multi-file folder is considered");
+            // Several files formerly loaded straight into a scan. The folder now offers the shared choice.
+            const choice = dialog("datasets.choice");
+            const scan = findChild(choice.contentItem, "datasets.scan");
+            verify(scan?.visible && scan.enabled, "The shared folder dialog offers a scan");
+            compare(scan.text, "One experiment, the files as a scan", "The folder uses the standard scan label");
+            scan.click();
+            choice.accept();
+            finishLoad();
+            tryVerify(() => !test.kept(folder), 10000, "Completing the chosen folder load releases its upload");
+            compare(refusals.count, 0, "Both valid folder inputs load without refusal");
+            compare(Session.project.analysis.fittingMode, "single", "Loading a folder does not select a fitting mode");
         }
         function test_structure_and_experiment_files() {
             verify(!kept(TestUploads.deliver(expect(page.item.structures), [root.badStructure])));

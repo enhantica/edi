@@ -7,6 +7,8 @@ import EdiAcceptance 1.0
 import EdiOnlineHttpFixture 1.0
 import ReportAcceptance 1.0
 import "MeasuredLoad.js" as MeasuredLoad
+import "RenderedTable.js" as Render
+import "UiInteraction.js" as Ui
 
 OnlineLoadRefusalSession {
     readonly property var powderFiles: ["run01.xye", "run02.xye"]
@@ -132,7 +134,10 @@ OnlineLoadRefusalSession {
                 result("undo-scan", "Data");
                 loadResult(0);
             }
-            chooseOrganization(openChoice("datasets.choice", "Load 2 datasets as"), "scan", false);
+            const question = openChoice("datasets.choice", "Load 2 datasets as");
+            // Before: these sources offered fit policies. After: both offer the same organization choices.
+            verifyDatasetChoices(question);
+            chooseOrganization(question, "scan", false);
         }
         const options = findChild(app, "dataLoad.options");
         tryVerify(() => {
@@ -254,9 +259,7 @@ OnlineLoadRefusalSession {
             return;
         }
         if (project.hasLinkedData()) {
-            app.showStructures = false;
-            settle();
-            click(pageControl("experiments.downloadData"));
+            click(pendingDownload().button);
         }
         checkNexusPatterns(project, "After Undo and reopen");
     }
@@ -275,6 +278,20 @@ OnlineLoadRefusalSession {
                "The project saves the original block-verified link: " + Session.lastError);
     }
 
+    function pendingDownload() {
+        openPage({page: AppState.Page.Experiment, group: "experiments"});
+        let chart, button;
+        tryVerify(() => {
+            settle();
+            chart = AppState.mainView;
+            button = chart && Render.descendants(chart).find(item =>
+                Ui.exposed(item) && typeof item.clicked === "function" && item.text === "Download");
+            return Boolean(button) && Render.texts(chart).some(item =>
+                Ui.exposed(item) && item.text === "Data not downloaded yet");
+        }, 5000, "The chart presents the standard empty-state title and Download action");
+        return {chart, button};
+    }
+
     function check_download_block_linked_nexus() {
         Session.closeProject();
         verify(Session.openProject(savedProject()), "The block-linked NeXus project opens with an empty cache");
@@ -282,14 +299,30 @@ OnlineLoadRefusalSession {
         verify(project.hasLinkedData(), "The cold project still links to its web NeXus source");
         const directory = SettingsProof.fileObservation(mailbox, "downloaded-file-directory").text.trim();
         const leaf = "series_two_theta.h5";
+        const address = origin() + "/" + leaf;
         verify(!SettingsProof.fileObservation(directory, leaf).exists,
                "The cold cache has no whole-file copy before Download");
-        app.showStructures = false;
-        settle();
-        click(pageControl("experiments.downloadData"));
+        // Before: Download was in a status row. After: the empty chart owns it, with the address on the cell.
+        const {chart, button} = pendingDownload();
+        const sidebar = pageControl("group.experiments");
+        verify(!Render.texts(sidebar).some(item => Ui.exposed(item) &&
+               /not downloaded yet|downloaded when a fit starts/i.test(item.text)),
+               "The sidebar contains no download status sentence");
+        const cell = pageControl("experiments.datasets.0");
+        verify(Render.descendants(cell).concat([cell]).some(item => Ui.exposed(item) &&
+               String(item.toolTip ?? item.ToolTip.text ?? "").includes(address)),
+               "The visible Datasets mark gives the original address on hover");
+        verify(!Probe.rows(Session.loadWarnings).some(row =>
+               /not downloaded|downloaded when a fit starts/i.test(row.message ?? "") ||
+               String(row.message ?? "").includes(address)),
+               "The pending download adds nothing to Messages");
+        click(button);
         tryVerify(() => SettingsProof.fileObservation(directory, leaf).exists, 10000,
                   "Download publishes the verified whole NeXus file");
         checkNexusPatterns(project, "After Download");
+        tryVerify(() => !Render.texts(chart).some(item => Ui.exposed(item) &&
+                       item.text === "Data not downloaded yet"), 5000,
+                  "Publishing the measured patterns clears the chart's pending-data state");
     }
 
     function checkNexusPatterns(project, stage) {

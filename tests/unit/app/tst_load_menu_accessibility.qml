@@ -2,10 +2,13 @@
 import QtQuick
 import QtTest
 import edi.app
+import EasyApplication.Gui.Elements as Elements
+import EasyApplication.Gui.Style as Style
 
 TestCase {
     name: "LoadMenuAccessibility"
     when: windowShown
+    visible: true
     width: 500
     height: 200
 
@@ -14,6 +17,14 @@ TestCase {
         text: "From file…"
         fontIcon: "file"
         hint: ".cif .edi"
+    }
+    Elements.RadioButton {
+        id: standardRadio
+        checked: true
+    }
+    ChoiceRadioButton {
+        id: choiceRadio
+        checked: true
     }
     ListModel {
         id: firstOptions
@@ -29,6 +40,32 @@ TestCase {
         model: firstOptions
         textRole: "text"
     }
+    function test_checked_dot_geometry() {
+        // Before: the base and dialog choice drew their own 0.6-font dots.
+        // After: both use the same smaller dot at a whole-pixel position.
+        const sizes = [];
+        for (const radio of [standardRadio, choiceRadio]) {
+            verify(radio.checked, "The fixture observes the selected indicator");
+            const ring = radio.indicator;
+            const dots = Array.from(ring.children).filter(item =>
+                item.radius > 0 && item.width > 0 && item.width < ring.width);
+            compare(dots.length, 1, "The checked radio paints one inner dot");
+            const dot = dots[0];
+            verify(dot.width <= Style.Sizes.fontPixelSize * 0.5 + 0.5,
+                   "The checked dot uses at most half the font pixel size, rounded to the nearest pixel");
+            const innerWidth = ring.width - 2 * ring.border.width;
+            verify(dot.width <= innerWidth * 0.5 + 0.5, "The dot fills at most half the ring interior");
+            fuzzyCompare(dot.height, dot.width, 0.01, "The checked dot remains round");
+            for (const [offset, extent] of [[dot.x, ring.width], [dot.y, ring.height]]) {
+                fuzzyCompare(offset, Math.round(offset), 0.01, "The dot is placed on a whole pixel");
+                fuzzyCompare(offset + dot.width / 2, extent / 2, 0.5,
+                             "Rounding places the dot within half a pixel of the ring centre");
+            }
+            sizes.push([ring.width, ring.height, dot.width, dot.height]);
+        }
+        compare(sizes[0], sizes[1], "The regular and dialog radios draw the same ring and dot");
+    }
+
     function test_native_metrics_follow_model_data_and_replacement() {
         tryVerify(() => measuredCombo.optionWidth > 0);
         const firstWidth = measuredCombo.optionWidth;

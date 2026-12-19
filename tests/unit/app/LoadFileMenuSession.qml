@@ -106,33 +106,21 @@ OnlineLoadSession {
             .filter(item => item && item.visible && typeof item.triggered === "function");
     }
 
-    function familyRows(menu, kind) {
-        verify(typeof menu.namePrefix === "string" && menu.namePrefix.length > 0,
-               "The menu exposes the shared component's family object-name prefix");
+    // Before: format actions with extension hints. After: source actions with no hints.
+    function sourceRows(menu, kind) {
         const rows = itemList(menu);
-        const families = input().families[kind];
-        const expected = families.map(row => row[1] + "…");
-        if (kind === "instrument")
-            expected.push("Save instrument file as…");
-        else
-            expected.push("Several files as a series…", "Folder as a series…",
-                          "From online database…", "From web address…");
-        compare(rows.map(row => row.text), expected,
-                "The family lines are ordered before the existing auxiliary choices");
-        for (let index = 0; index < families.length; ++index) {
-            const [key, name, suffixes] = families[index];
-            const action = rows[index];
-            compare(action.objectName, menu.namePrefix + "." + key,
-                    "The rendered family has a stable object name based on its key");
-            compare(action.hint, suffixes, "The right-hand hint names every readable extension for " + name);
-            verify(action.hintRight && action.rightPadding === action.leftPadding,
-                   "Family hints align at the right like the Load project menu");
-            compare(action.fontIcon, "ed:data-source", "Family rows use the Load project import icon");
-            verify(action.toolTip.length > 0, "The family row gives an explanation or a disabled reason");
-            if (key !== "nexus")
-                verify(action.enabled, "The supported family can open its chooser: " + name);
-        }
-        return rows.slice(0, families.length);
+        const expected = kind === "instrument"
+            ? ["From a file on this computer…", "Save instrument file as…"]
+            : ["From files on this computer…", "From a folder on this computer…",
+               "From EasyDiffraction database…", "From web address…"];
+        compare(rows.map(row => row.text), expected, "The menu lists exactly the approved source actions");
+        verify(rows.every(row => (row.hint ?? "") === ""), "The source actions carry no secondary hints");
+        verify(rows[0].enabled, "The local-file action opens the chooser");
+        return rows;
+    }
+
+    function familyFilter(row) {
+        return row[1] + " (" + row[2].split(" ").map(suffix => "*" + suffix).join(" ") + ")";
     }
 
     function visibleChooser(action) {
@@ -141,15 +129,17 @@ OnlineLoadSession {
         tryVerify(() => {
             dialogs = Array.from(SettingsProof.projectFileDialogs(app, false));
             return dialogs.length === 1;
-        }, 3000, "The chosen family opens one real desktop file dialog");
+        }, 3000, "The local-file source opens one real desktop file dialog");
         return dialogs[0];
     }
 
-    function choose(chooser, filename, allFiles, finish) {
-        if (allFiles)
-            chooser.selectedNameFilter.index = 1;
-        compare(chooser.selectedNameFilter.index, allFiles ? 1 : 0,
-                "The real chooser has the intended active family or All files filter");
+    // Before: reopen through a family menu action or its All files alternate.
+    // After: select a family in the same chooser or leave its aggregate filter selected.
+    function choose(chooser, filename, family, finish) {
+        const index = family ? Array.from(chooser.nameFilters).indexOf(familyFilter(family)) : 0;
+        verify(index >= 0, "The shared chooser contains the requested family filter");
+        chooser.selectedNameFilter.index = index;
+        compare(chooser.selectedNameFilter.index, index, "The requested chooser filter is active");
         finish(() => verify(SettingsProof.chooseProjectLocation(chooser, input().paths[filename], false),
                             "The real chooser delivers the selected file URL"));
     }
@@ -190,7 +180,7 @@ OnlineLoadSession {
                 MeasuredLoad.run(this, app, project, () => project.loadDataInto(project.currentExperiment,
                                  input().paths["values.xye"]));
         }
-        familyRows(openMenu(data.tag), kind);
+        sourceRows(openMenu(data.tag), kind);
         verify(SettingsProof.key(renderedLoadMenu.contentItem, Qt.Key_Escape),
                "Escape is sent to the window that owns the open menu");
         tryCompare(renderedLoadMenu, "opened", false, 3000, "Escape dismisses the shared file menu");
@@ -203,50 +193,26 @@ OnlineLoadSession {
     function check_filters(data) {
         prepare(data.tag);
         const route = data.tag === "instrument" ? "instrument-cell" : "table-load";
-        const families = input().families[data.tag];
-        for (let index = 0; index < families.length; ++index) {
-            const rows = familyRows(openMenu(route), data.tag);
-            const [key, name, suffixes] = families[index];
-            if (key === "nexus" && !rows[index].enabled) {
-                verify(/HDF5|NeXus|build/i.test(rows[index].toolTip),
-                       "An unavailable HDF5 family remains visible with a capability reason");
-                renderedLoadMenu.close();
-                continue;
-            }
-            const chooser = visibleChooser(rows[index]);
-            const patterns = suffixes.split(" ").map(suffix => "*" + suffix).join(" ");
-            compare(Array.from(chooser.nameFilters), [name + " (" + patterns + ")", "All files (*)"],
-                    "The real dialog shows exactly the chosen family's suffixes and a separate All files");
-            compare(chooser.selectedNameFilter.index, 0,
-                    "Opening a family selects its filter before the user selects All files");
-            if (data.tag === "instrument") {
-                chooser.selectedNameFilter.index = 1;
-                compare(chooser.selectedNameFilter.index, 1, "The chooser remembers the All files selection");
-                chooser.reject();
-                const reopened = visibleChooser(familyRows(openMenu(route), data.tag)[index]);
-                compare(reopened.selectedNameFilter.index, 0,
-                        "Reopening the same instrument family restores its filter after All files");
-                reopened.reject();
-                continue;
-            }
-            chooser.reject();
-        }
-        if (data.tag === "powder") {
-            const menu = openMenu(route);
-            const available = familyRows(menu, data.tag).map((row, index) => row.enabled ? families[index] : null)
-                .filter(row => row !== null);
-            const series = itemList(menu).find(row => row.text === "Several files as a series…");
-            verify(series !== undefined, "The same measured menu exposes the series chooser");
-            const chooser = visibleChooser(series);
-            const globs = suffixes => suffixes.split(" ").map(suffix => "*" + suffix).join(" ");
-            const filters = Array.from(chooser.nameFilters);
-            compare(filters[0].match(/\([^()]+\)$/)?.[0],
-                    "(" + available.map(row => globs(row[2])).join(" ") + ")",
-                    "The first series filter is the union of the available measured families");
-            compare(filters.slice(1), available.map(row => row[1] + " (" + globs(row[2]) + ")")
-                    .concat(["All files (*)"]), "The series chooser then offers each family and All files");
-            chooser.reject();
-        }
+        // Before: each family opened its own filtered picker, with a union in the series picker.
+        // After: the one picker starts on the union and lists every supported family beneath it.
+        const chooser = visibleChooser(sourceRows(openMenu(route), data.tag)[0]);
+        const families = input().families[data.tag].filter(row =>
+            row[0] !== "nexus" || FileFamilies.measured("powder").some(family =>
+                family.key === "nexus" && family.available));
+        const filters = Array.from(chooser.nameFilters);
+        const aggregate = /^All supported files \((.*)\)$/.exec(filters[0]);
+        verify(aggregate !== null, "The first file type is All supported files");
+        const globs = [...new Set(families.flatMap(row => row[2].split(" ").map(suffix => "*" + suffix)))];
+        compare([...new Set(aggregate[1].split(" "))].sort(), globs.sort(),
+                "The first filter includes every supported suffix in this picker");
+        compare(filters.slice(1).filter(filter => filter !== "All files (*)"), families.map(familyFilter),
+                "The type list keeps the approved family names and extensions, including one GSAS entry");
+        compare(chooser.selectedNameFilter.index, 0, "The chooser opens on All supported files");
+        chooser.selectedNameFilter.index = 1;
+        chooser.reject();
+        const reopened = visibleChooser(sourceRows(openMenu(route), data.tag)[0]);
+        compare(reopened.selectedNameFilter.index, 0, "Reopening restores the All supported files filter");
+        reopened.reject();
     }
 
     function check_dispatch_data() {
@@ -269,12 +235,6 @@ OnlineLoadSession {
         ];
     }
 
-    function actionFor(menu, kind, key) {
-        const action = familyRows(menu, kind).find(row => row.objectName === menu.namePrefix + "." + key);
-        verify(action !== undefined, "The requested file family has an action in the open menu");
-        return action;
-    }
-
     function check_dispatch(data) {
         for (const allFiles of [false, true]) {
             const kind = data.instrument ? "instrument" : data.reflections ? "single crystal" : "powder";
@@ -285,11 +245,12 @@ OnlineLoadSession {
                 wavelength.value = 0.793;
             }
             const menu = openMenu(data.instrument ? "create-instrument" : "table-load");
-            const chooser = visibleChooser(actionFor(menu, kind, data.family));
+            const chooser = visibleChooser(sourceRows(menu, kind)[0]);
+            const family = allFiles ? null : input().families[kind].find(row => row[0] === data.family);
             if (data.refusal) {
-                checkRefusal(chooser, data, allFiles, project);
+                checkRefusal(chooser, data, family, project);
             } else if (data.instrument) {
-                choose(chooser, data.file, allFiles, accept => accept());
+                choose(chooser, data.file, family, accept => accept());
                 tryCompare(project.currentExperiment, "instrumentFile", data.file, 5000,
                            "The selected instrument file is applied to the experiment");
                 for (const [name, value] of Object.entries(input().instrument[data.tag])) {
@@ -299,7 +260,7 @@ OnlineLoadSession {
                                  "The instrument value agrees with the independent reference");
                 }
             } else {
-                choose(chooser, data.file, allFiles, accept => MeasuredLoad.run(this, app, project, accept));
+                choose(chooser, data.file, family, accept => MeasuredLoad.run(this, app, project, accept));
                 verify(!project.currentExperiment.calculationOnly,
                        "The experiment has loaded the observations through its chooser");
                 if (data.reflections) {
@@ -313,7 +274,7 @@ OnlineLoadSession {
         }
     }
 
-    function checkRefusal(chooser, data, allFiles, project) {
+    function checkRefusal(chooser, data, family, project) {
         const experiment = project.currentExperiment;
         const oldInstrument = experiment.instrumentFile;
         const count = Probe.rows(Session.loadWarnings).length;
@@ -321,7 +282,7 @@ OnlineLoadSession {
         const record = (id, loaded) => outcomes.push(loaded);
         project.dataLoadSettled.connect(record);
         try {
-            choose(chooser, data.file, allFiles, accept => accept());
+            choose(chooser, data.file, family, accept => accept());
             tryVerify(() => project.lastError !== "" || outcomes.includes(false)
                       || Probe.rows(Session.loadWarnings).length > count, 5000,
                       "The ordinary reader reaches an explicit refusal for this file");

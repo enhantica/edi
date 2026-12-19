@@ -39,14 +39,14 @@ OnlineLoadSession {
     function openAddress(kind) {
         const menu = loadMenu(route(kind));
         const actions = Array.from({length: menu.count}, (_, index) => menu.itemAt(index));
-        const entries = actions.filter(item => /^(?:From online database…|From web address…)$/.test(item.text));
-        compare(entries.map(item => item.text), ["From online database…", "From web address…"],
-                "The production Load menu offers separate database and address actions");
+        const addresses = actions.filter(item => item.text === "From web address…");
+        compare(addresses.length, 1, "The production menu has one distinct action for a web address");
         verify(!actions.some(item => /^From web…$/.test(item.text)),
-               "The two choices replace the old combined From web entry");
-        verify(Render.texts(entries[1].contentItem).some(item => item.text === "Link to a file or folder"),
-               "The address menu line explains that it takes a file or folder link");
-        click(entries[1]);
+               "The separate address action replaces the old combined From web entry");
+        if (kind !== "data")
+            verify(Render.texts(addresses[0].contentItem).some(item => item.text === "Link to a file or folder"),
+                   "The structure and experiment address actions describe the link they accept");
+        click(addresses[0]);
         let dialog;
         tryVerify(() => {
             settle();
@@ -89,8 +89,20 @@ OnlineLoadSession {
                 item => item.objectName === name && item.opened);
             return dialog !== undefined;
         }, 6000, "The downloaded data reaches the real " + title + " dialog");
+        const shown = Probe.objectsNamed(app, name).filter(item => item.opened);
+        compare(shown.length, 1, "The data delivery opens exactly one matching dialog");
         compare(dialog.title, title, "The question counts the patterns or files returned by the fixture");
         return dialog;
+    }
+
+    function verifyDatasetChoices(question) {
+        const choices = Render.descendants(question.contentItem)
+            .filter(item => item.visible && item.indicator && typeof item.checked === "boolean" &&
+                item.indicator.border !== undefined);
+        compare(choices.map(item => item.text),
+                ["One experiment per file", "One experiment, the files as a scan",
+                 "One experiment per file name pattern, each a scan"],
+                "The one datasets dialog lists exactly the three experiment organizations");
     }
 
     function prepareMeasured() {
@@ -219,10 +231,8 @@ OnlineLoadSession {
         const address = origin() + "/folder/";
         submitAddress(openAddress("data"), address);
         const question = openChoice("datasets.choice", "Load 3 datasets as");
-        for (const id of ["datasets.separate", "datasets.scan", "datasets.series"]) {
-            const option = findChild(question.contentItem, id);
-            verify(option?.visible, "The downloaded folder offers the local multi-file choice " + id);
-        }
+        // Before: this counted three controls by ID. After: it checks their visible organization labels.
+        verifyDatasetChoices(question);
         question.reject();
     }
 }

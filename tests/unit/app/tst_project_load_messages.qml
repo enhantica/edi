@@ -1,9 +1,11 @@
 import QtQuick
+import QtQuick.Controls
 import QtTest
 import edi.app
 import EdiAcceptance 1.0
 import LoadArchiveTests 1.0
 import "UiInteraction.js" as Ui
+import "RenderedTable.js" as Render
 
 TestCase {
     id: test
@@ -11,10 +13,12 @@ TestCase {
     when: windowShown
     LoadArchiveProof { id: archives }
     property var previousPaths
+    property var previousLast
     property var appWindow
     Component { id: application; Main {} }
     function init() {
-        previousPaths = RecentProjects.settings.projectPaths.slice();
+        previousPaths = RecentProjects.settings.recent.slice();
+        previousLast = RecentProjects.settings.last;
         Session.examples.searchText = "";
         Session.examples.filterProperty = "purpose";
         Session.examples.filterValue = "";
@@ -28,7 +32,8 @@ TestCase {
     function cleanup() {
         Session.closeProject();
         appWindow.destroy();
-        RecentProjects.settings.projectPaths = previousPaths;
+        RecentProjects.settings.recent = previousPaths;
+        RecentProjects.settings.last = previousLast;
     }
     function test_all_routes_data() {
         return [ {tag: "open"}, {tag: "recent"}, {tag: "example"}, {tag: "zip"} ];
@@ -84,10 +89,24 @@ TestCase {
             group.webRequest = 743;
             group.webRequestProject = retained;
             WebFiles.failed(743, message);
-            const dialogs = Probe.objectsWithProperty(appWindow, "message").filter(item => item.visible && item.message === message);
-            compare(dialogs.length, 1, "Every archive failure must show the actual decoder message, including an identical repeat");
-            compare(Session.project, retained, "A failed archive must retain the open project");
-            dialogs[0].close();
+            // Before: the dialog body was the decoder's raw text. After: a title and one sentence precede Details.
+            const dialogs = Probe.objectsNamed(appWindow, "webFiles.error").filter(item => item.opened);
+            compare(dialogs.length, 1, "Every identical browser archive failure opens one error dialog");
+            const popup = dialogs[0];
+            const shows = text => Render.texts(popup.contentItem).some(item =>
+                Ui.exposed(item) && String(item.text).includes(text));
+            const summary = findChild(popup.contentItem, "webFiles.error.message");
+            verify(popup.title.length > 0 && !popup.title.includes("\n"), "The browser error has a one-line title");
+            verify(summary !== null && Ui.exposed(summary) && /^[^.!?\n]+[.!?]$/.test(summary.text),
+                   "The visible browser error summary is one sentence");
+            verify(!shows(message), "The raw decoder reason stays behind Details at first");
+            const details = Render.descendants(popup.contentItem).concat(Render.descendants(popup.footer))
+                .find(item => Ui.exposed(item) && item.text === "Details" && typeof item.clicked === "function");
+            verify(details !== undefined && details.enabled, "The error offers a Details action");
+            mouseClick(details);
+            tryVerify(() => shows(message), 3000, "Details reveals the actual archive decoder reason");
+            compare(Session.project, retained, "A failed archive retains the open project");
+            popup.close();
         }
     }
     function test_older_save_refusal_data() {

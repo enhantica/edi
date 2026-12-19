@@ -236,7 +236,8 @@ PopupContractSession {
             loadWithoutAdjusting(project, () => loadResult(0));
             tryCompare(search, "busy", false, 3000, "The web replacement callback completes");
         } else {
-            click(replacementAction(before.index, "data.text"));
+            // The local-files source replaces the Text columns menu action.
+            click(replacementAction(before.index, "dataFiles"));
             let choosers;
             tryVerify(() => {
                 choosers = Array.from(SettingsProof.projectFileDialogs(app, false));

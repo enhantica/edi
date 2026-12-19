@@ -58,9 +58,11 @@ ExperimentWorkflowSession {
         const dialog = askDatasetChoice();
         compare(dialog.asScan, datasetInputs.files.length > 5, "Separate experiments default through five files; a scan defaults above five");
         compare(dialog.copy, datasetInputs.files.length <= 20 && datasetInputs.bytes <= 50*1024*1024, "Copy defaults on only through twenty files and fifty MiB, including each exact boundary");
-        const texts = Render.descendants(dialog.contentItem).filter(item => typeof item.text === "string").map(item => item.text);
-        verify(texts.some(text => /Joint fit/.test(text) && /one experiment per file/.test(text)), "The separate choice names joint fitting and its one-experiment-per-file meaning");
-        verify(texts.some(text => /Sequential fit/.test(text) && /template/.test(text) && /first/.test(text)), "The scan choice identifies its template and the initial single fit");
+        // Before: the labels prescribed Joint or Sequential fitting. After: they describe the data layout.
+        compare(["separate", "scan", "series"].map(key => Ui.find(dialog.contentItem, "datasets." + key)?.text),
+                ["One experiment per file", "One experiment, the files as a scan",
+                 "One experiment per file name pattern, each a scan"],
+                "The three choices describe how files become experiments");
         const copy = Ui.find(dialog.contentItem, "datasets.copy");
         verify(copy !== null && copy.visible, "Copy or link remains available for either dataset organization");
         dialog.reject();
@@ -83,7 +85,8 @@ ExperimentWorkflowSession {
         MeasuredLoad.run(this, app, project, () =>
             verify(project.loadDatasets(selected, datasetInputs.files, false, true), "The separate route admits the independently authored files"), {uncheck: ["excludedRegions", "background", "scale"]});
         compare(project.experiments.count, before.count + datasetInputs.files.length, "Separate loading adds exactly one experiment per file");
-        compare(project.analysis.fittingMode, "joint", "Separate loading switches Analysis to joint automatically");
+        // Before: separate files selected Joint. After: Analysis starts in Single.
+        compare(project.analysis.fittingMode, "single", "Loading separate experiments leaves Analysis in Single");
         for (let index = 0; index < datasetInputs.files.length; ++index) {
             project.currentExperimentIndex = before.count + index;
             compare(measured(project.currentExperiment), reference[index], "Each batch dataset equals its ordinary single-file load into a copied experiment");

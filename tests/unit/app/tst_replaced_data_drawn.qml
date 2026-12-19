@@ -110,11 +110,12 @@ TestCase {
         }, 3000, "The laid-out Experiments table exposes the new row's first-load action");
         Ui.scrollIntoView(load);
         press(load);
+        // Before: the Text columns format action. After: the common local-files source.
         let action;
         tryVerify(() => {
-            action = Probe.objectsWithProperty(app, "objectName").find(item => item.objectName === "experiments.load.data.text" && Ui.exposed(item));
+            action = Probe.objectsWithProperty(app, "objectName").find(item => item.objectName === "experiments.load.dataFiles" && Ui.exposed(item));
             return !!action;
-        }, 2000, "The actual fresh row opens its Text columns action");
+        }, 2000, "The actual fresh row opens its local-files action");
         press(action);
         let dialogs;
         tryVerify(() => {

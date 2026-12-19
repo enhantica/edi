@@ -84,19 +84,20 @@ TestCase {
         Ui.click(test, Probe, app, "sideBar.tab.basic");
         Ui.expandGroup(test, Probe, app, "group.experiments");
         Ui.click(test, Probe, app, "experiments.loadData." + project.currentExperimentGroup);
+        // Before: the Text columns format action. After: the common local-files source.
         let menu;
         tryVerify(() => {
             menu = Probe.objectsWithProperty(app, "objectName")
-                .find(item => item.objectName === "experiments.load.data.text" && Ui.exposed(item));
+                .find(item => item.objectName === "experiments.load.dataFiles" && Ui.exposed(item));
             return !!menu;
-        }, 2000, "The existing experiment's menu shows the Text columns action");
+        }, 2000, "The existing experiment's menu shows the local-files action");
         const point = Ui.clickPoint(menu);
         mouseClick(menu, point.x, point.y);
         let dialogs;
         tryVerify(() => {
             dialogs = Array.from(SettingsProof.projectFileDialogs(app, false));
             return dialogs.length === 1;
-        }, 2000, "Text columns opens one native chooser");
+        }, 2000, "The local-files action opens one native chooser");
 
         let between = null;
         let onReturn;

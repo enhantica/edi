@@ -81,13 +81,15 @@ def web_fixture(tmp_path, monkeypatch):
         yield base, payloads, requests, cache
 
 
-def folder_host(mailbox, base, project, *, collection=None, collection_url=None):
+def folder_host(
+    mailbox, base, project, *, collection=None, collection_url=None, full_window=False
+):
     mailbox.mkdir(exist_ok=True)
     (mailbox / 'web-address-origin').write_text(base, encoding='utf-8')
     (mailbox / 'saved-project-url').write_text(project.as_uri(), encoding='utf-8')
     return run_online_host(
         mailbox,
-        load_groups_only=True,
+        load_groups_only=not full_window,
         session_type='WebFolderReopenSession',
         failure_entries=False,
         collection_root=collection,
@@ -214,7 +216,7 @@ def test_cold_nexus_download_keeps_each_pattern(tmp_path, web_fixture):
     shutil.rmtree(cache)
     downloaded = cache / 'data' / digest(series)
     before_open = len(requests)
-    with folder_host(tmp_path / 'cold-reopen', base, project) as qt:
+    with folder_host(tmp_path / 'cold-reopen', base, project, full_window=True) as qt:
         download_address = qt.mailbox / 'downloaded-file-directory'
         download_address.write_text(downloaded.as_uri(), encoding='utf-8')
         qt.check('download_block_linked_nexus')
@@ -268,7 +270,13 @@ def test_undo_save_as_copy_restores_the_complete_link(tmp_path, web_fixture, rou
         directory = '/mixed/' if route == 'web' else '/undo-database/data/'
         members = {directory + leaf for leaf in PATTERNS}
     before_open = len(requests)
-    with folder_host(tmp_path / 'cold-link', base, copied, collection_url=collection) as qt:
+    with folder_host(
+        tmp_path / 'cold-link',
+        base,
+        copied,
+        collection_url=collection,
+        full_window=route == 'nexus',
+    ) as qt:
         qt.check('reopen_scan_after_copy_undo', route)
     assert members <= {path for path, _ in requests[before_open:]}, (
         'Cold opening the restored link reads every original data member from its source'
