@@ -88,9 +88,10 @@ def scan_receipt(request):
         return cases, status, output
 
     receipts = {}
-    batches = [
-        cases[index : index + 2] for cases in groups.values() for index in range(0, len(cases), 2)
-    ]
+    batches = []
+    for function, cases in groups.items():
+        size = 1 if function == 'test_choice_shared_and_remembered' else 2
+        batches.extend(cases[index : index + size] for index in range(0, len(cases), size))
     batches.sort(
         key=lambda cases: (
             not cases[0].startswith('test_offered_maps'),
