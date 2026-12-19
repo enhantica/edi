@@ -107,8 +107,9 @@ TestCase {
                 const note = items.find(item => typeof item.text === "string" && item.text.startsWith(prefix));
                 verify(note !== undefined && note.visible && note.opacity === 1 && note.width > 0 && note.height > 0,
                        "Every approved description stays visible while selecting " + selected + ": " + prefix);
-                compare(String(note.color), String(Style.Colors.themeForegroundDisabled),
-                        "The description uses the subdued label colour");
+                // Descriptions formerly used disabled ink. The readable hint role is textSecondary.
+                compare(String(note.color), String(Style.Colors.textSecondary),
+                        "The description uses the shared enabled hint colour");
                 const choice = buttons[index];
                 const choiceText = origin(choice.contentItem, root);
                 const noteText = origin(note, root);

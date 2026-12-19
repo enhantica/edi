@@ -97,7 +97,8 @@ TestCase {
         compare(chips[0].label, "Structures");
         compare(chips[0].glyph, "ed:structure");
         compare(chips[2].label, "Projects");
-        compare(chips[2].glyph, "archive");
+        // A project chip formerly used the archive glyph. It now shares the Project page glyph.
+        compare(chips[2].glyph, "ed:project", "Projects use the shared project glyph");
         for (let index = 0; index < chips.length; ++index) {
             verify(chips[index].light.length > 0);
             verify(chips[index].dark.length > 0);

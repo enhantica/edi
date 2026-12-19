@@ -182,7 +182,10 @@ TestCase {
     function loadMenu(data) {
         const load = openPage(data);
         const measured = data.action.startsWith("data");
-        if (measured) {
+        if (measured && data.adding) {
+            const group = pageControl("group.experiments");
+            group.openDataMenu(Session.project.currentExperiment, group, false, true);
+        } else if (measured) {
             const project = Session.project;
             const empty = !project.scan && project.currentExperiment.calculationOnly;
             const prefix = empty ? "experiments.loadData." : "experiments.datasets.";

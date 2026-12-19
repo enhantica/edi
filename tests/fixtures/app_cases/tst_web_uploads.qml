@@ -7,6 +7,8 @@ import QtTest
 
 import edi.app
 import edi.app.test
+import EdiAcceptance 1.0
+import ReportAcceptance 1.0
 
 // A browser upload's copies go once nothing reads them: an answer whose page is gone, a declined or refused choice, a
 // load that ended. Run with `edi_app_tests -input tests/fixtures/app_cases`.
@@ -91,11 +93,15 @@ Item {
             failures.clear();
         }
         // The Experiment page's data request, as Load data leaves it while the browser's chooser is open.
-        function expectData() {
+        function expectData(joining = false) {
             const group = page.item.experiments;
             group.webRequest = ++test.request;
             group.webRequestProject = Session.project;
             group.webDataExperiment = Session.project.currentExperiment;
+            if (group.webDataJoining !== undefined)
+                group.webDataJoining = joining;
+            else if (joining)
+                Session.project.setDataJoin(Session.project.currentExperiment);
             return test.request;
         }
         function expect(group) {
@@ -216,6 +222,56 @@ Item {
             tryVerify(() => !test.kept(folder), 10000, "Completing the chosen folder load releases its upload");
             compare(refusals.count, 0, "Both valid folder inputs load without refusal");
             compare(Session.project.analysis.fittingMode, "single", "Loading a folder does not select a fitting mode");
+        }
+        function test_folder_keeps_add_intent_data() {
+            return [{tag: "one", count: 1}, {tag: "many", count: 2}];
+        }
+        function test_folder_keeps_add_intent(data) {
+            const project = Session.project;
+            const target = project.currentExperiment;
+            const group = page.item.experiments;
+            const existing = Probe.rows(project.datasets).map(row => row.file);
+            const count = project.experimentGroups.count;
+            const request = expectData(true);
+            let held;
+            // Deliver the browser selection while the folder listing is held. Dismissing a new menu used to erase Add.
+            SettingsProof.withBackgroundWorkHeld(() => {
+                held = TestUploads.deliver(request, root.datasets.slice(0, data.count), true);
+                verify(kept(held), "The selected upload is retained while it is being listed");
+                group.openDataMenu(target, group.titleArea, true);
+                const competing = findChild(group, "experiments.load.dataMenu");
+                tryCompare(competing, "opened", true, 3000, "Another replacement menu opens before the folder answer");
+                competing.close();
+            });
+            if (data.count > 1) {
+                const choice = dialog("datasets.choice");
+                const add = findChild(choice.contentItem, "datasets.separate");
+                compare(add.text, "One dataset of this experiment per file",
+                        "The browser folder retains its original Add organization");
+                choice.accept();
+            }
+            finishLoad();
+            compare(settled.signalArguments[0][1], true, "The browser folder publishes its requested data");
+            compare(project.experimentGroups.count, count, "The upload adds no experiment groups");
+            const observed = Probe.rows(project.datasets).map(row => row.file);
+            compare(observed.length, existing.length + data.count, "The initiating experiment gains each uploaded dataset");
+            verify(existing.every(file => observed.includes(file)), "The initiating experiment keeps all earlier datasets");
+            tryVerify(() => !test.kept(held), 10000, "Only the published data survive upload cleanup");
+        }
+        function test_uploaded_separate_files_start_single() {
+            const project = Session.project;
+            verify(project.createExperiment(), "The file selection starts from a blank powder experiment");
+            const oldCount = project.experimentGroups.count;
+            verify(kept(TestUploads.deliver(expectData(), root.datasets)), "The browser hands off both selected files");
+            const choice = dialog("datasets.choice");
+            const separate = findChild(choice.contentItem, "datasets.separate");
+            compare(separate.text, "One experiment per file", "The uploaded files offer separate experiments");
+            separate.click();
+            choice.accept();
+            finishLoad();
+            compare(settled.signalArguments[0][1], true, "The browser publishes both experiments");
+            compare(project.experimentGroups.count, oldCount + root.datasets.length, "Each uploaded file becomes one experiment");
+            compare(project.analysis.fittingMode, "single", "The browser's separate load no longer switches to Joint");
         }
         function test_structure_and_experiment_files() {
             verify(!kept(TestUploads.deliver(expect(page.item.structures), [root.badStructure])));

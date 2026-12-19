@@ -186,6 +186,138 @@ OnlineLoadSession {
         tryCompare(renderedLoadMenu, "opened", false, 3000, "Escape dismisses the shared file menu");
     }
 
+    function closeCompetingMenu(experiment) {
+        const group = pageControl("group.experiments");
+        group.openDataMenu(experiment, group, true);
+        const menu = findChild(group, "experiments.load.dataMenu");
+        verify(menu !== null, "Another ordinary measured-data menu can be opened");
+        tryCompare(menu, "opened", true, 3000, "The competing replacement menu becomes visible");
+        menu.close();
+    }
+
+    function chooseMany(chooser, selection) {
+        chooser.currentFolder = selection.folder;
+        let list;
+        tryVerify(() => {
+            list = findChild(app, "fileDialogListView");
+            return list && selection.files.every(file => list.model.indexOf(file) >= 0);
+        }, 5000, "The native picker lists both authored measurements");
+        for (const file of selection.files) {
+            const row = list.model.indexOf(file);
+            list.positionViewAtIndex(row, ListView.Contain);
+            tryVerify(() => list.itemAtIndex(row) !== null, 3000, "The selected file's real list row is ready");
+            const item = list.itemAtIndex(row);
+            if (!item.checked)
+                click(item);
+            verify(item.checked, "The real chooser checks the authored file");
+        }
+        chooser.accept();
+    }
+
+    function check_add_intent_data() {
+        return ["file-one", "file-many", "folder-one", "folder-many"].map(tag => ({tag}));
+    }
+
+    function check_add_intent(data) {
+        check_prepare_datasets();
+        const project = Session.project;
+        const folder = data.tag.startsWith("folder");
+        const count = data.tag.endsWith("many") ? 2 : 1;
+        const selection = input().selections[count];
+        verify(project.createExperiment(), "An unrelated empty experiment supplies the competing menu");
+        const other = project.currentExperiment;
+        project.currentExperimentGroup = 0;
+        const target = project.currentExperiment;
+        verify(target !== other, "The original Add and competing Replace belong to different experiments");
+        const originalGroups = project.experimentGroups.count;
+        const originalFiles = Probe.rows(project.datasets).map(row => row.file);
+        const rows = sourceRows(openMenu("datasets-add"), "powder");
+        click(rows[folder ? 1 : 0]);
+        let chooser;
+        tryVerify(() => {
+            chooser = SettingsProof.projectFileDialogs(app, folder)[0];
+            return chooser !== undefined;
+        }, 4000, "Add opens the native source picker");
+        // Previously a dismissed replacement menu cleared Add on the pending request.
+        // The original answer must publish additional datasets on its own experiment.
+        MeasuredLoad.run(this, app, project, () => {
+            SettingsProof.withBackgroundWorkHeld(() => {
+                if (!folder && count > 1)
+                    chooseMany(chooser, selection);
+                else
+                    verify(SettingsProof.chooseProjectLocation(chooser, folder ? selection.folder : selection.files[0], folder),
+                           "The native picker submits the authored files or folder");
+                closeCompetingMenu(other);
+            });
+            if (count > 1) {
+                let question;
+                tryVerify(() => {
+                    question = Probe.objectsNamed(app, "datasets.choice").find(popup => popup.opened);
+                    return question !== undefined;
+                }, 6000, "The completed selection opens the shared datasets question");
+                const add = findChild(question.contentItem, "datasets.separate");
+                compare(add.text, "One dataset of this experiment per file",
+                        "The pending Add keeps its dataset organization after a replacement menu was dismissed");
+                click(question.standardButton(Dialog.Ok));
+            }
+        });
+        compare(project.experimentGroups.count, originalGroups, "Add keeps the original experiment group count");
+        verify(other.calculationOnly, "The unrelated experiment received no data");
+        project.currentExperimentGroup = 0;
+        const names = Probe.rows(project.datasets).map(row => row.file);
+        compare(names.length, originalFiles.length + count, "The requested files add their own dataset rows");
+        verify(originalFiles.every(file => names.includes(file)), "Add retains every previously loaded dataset");
+        verify(selection.files.every(file => names.includes(file.split("/").pop())), "The initiating experiment holds every new dataset");
+    }
+
+    function check_separate_files_data() {
+        return ["ordinary", "replace-scan"].map(tag => ({tag}));
+    }
+
+    function check_separate_files(data) {
+        const project = prepare("powder");
+        const selection = input().selections[2];
+        if (data.tag === "replace-scan") {
+            MeasuredLoad.run(this, app, project, () => {
+                verify(project.loadDatasets(project.currentExperiment,
+                       [input().paths["values.xye"], input().paths["second.xye"]], true, false),
+                       "Two original patterns establish a real scan");
+            });
+            verify(project.scan, "The replacement witness really starts from a scan");
+        }
+        const menu = openMenu(data.tag === "replace-scan" ? "table-replace" : "table-load");
+        click(sourceRows(menu, "powder")[0]);
+        if (data.tag === "replace-scan") {
+            let confirmation;
+            tryVerify(() => {
+                confirmation = Probe.objectsNamed(app, "datasets.replaceScan").find(popup => popup.opened);
+                return confirmation !== undefined;
+            }, 4000, "Replacing a scan asks for consent");
+            click(confirmation.standardButton(Dialog.Ok));
+        }
+        let chooser;
+        tryVerify(() => {
+            chooser = SettingsProof.projectFileDialogs(app, false)[0];
+            return chooser !== undefined;
+        }, 4000, "The local files source opens its chooser");
+        chooseMany(chooser, selection);
+        let question;
+        tryVerify(() => {
+            question = Probe.objectsNamed(app, "datasets.choice").find(popup => popup.opened);
+            return question !== undefined;
+        }, 6000, "The picker sends its files to the shared organization dialog");
+        const separate = findChild(question.contentItem, "datasets.separate");
+        compare(separate.text, "One experiment per file", "The picker offers separate experiments");
+        click(separate);
+        MeasuredLoad.run(this, app, project, () => click(question.standardButton(Dialog.Ok)));
+        // A separate batch, including a replacement for a scan, formerly switched to Joint.
+        verify(!project.scan, "The loaded batch is an ordinary group of separate experiments");
+        compare(project.analysis.fittingMode, "single", "Loading separate files starts Analysis in Single");
+        const modes = Probe.rows(project.analysis.fittingModeOptions);
+        verify(modes.some(mode => mode.enabled && mode.token === "single"),
+               "Single is a valid mode for the separate experiments");
+    }
+
     function check_filters_data() {
         return ["powder", "single crystal", "instrument"].map(tag => ({tag}));
     }
@@ -196,14 +328,16 @@ OnlineLoadSession {
         // Before: each family opened its own filtered picker, with a union in the series picker.
         // After: the one picker starts on the union and lists every supported family beneath it.
         const chooser = visibleChooser(sourceRows(openMenu(route), data.tag)[0]);
-        const families = input().families[data.tag].filter(row =>
-            row[0] !== "nexus" || FileFamilies.measured("powder").some(family =>
-                family.key === "nexus" && family.available));
+        // The native reader matrix also exercises NeXus unconditionally in this build.
+        const families = input().families[data.tag];
         const filters = Array.from(chooser.nameFilters);
         const aggregate = /^All supported files \((.*)\)$/.exec(filters[0]);
         verify(aggregate !== null, "The first file type is All supported files");
-        const globs = [...new Set(families.flatMap(row => row[2].split(" ").map(suffix => "*" + suffix)))];
-        compare([...new Set(aggregate[1].split(" "))].sort(), globs.sort(),
+        const globs = new Set();
+        for (const row of families)
+            for (const suffix of row[2].split(" "))
+                globs.add("*" + suffix);
+        compare([...new Set(aggregate[1].split(" "))].sort(), [...globs].sort(),
                 "The first filter includes every supported suffix in this picker");
         compare(filters.slice(1).filter(filter => filter !== "All files (*)"), families.map(familyFilter),
                 "The type list keeps the approved family names and extensions, including one GSAS entry");

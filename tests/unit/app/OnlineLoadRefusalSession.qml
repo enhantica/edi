@@ -339,8 +339,10 @@ WebAddressSession {
                     project.loadSeriesOfJointFits(project.currentExperiment,
                                                   jointFiles(folderPath("joint-header-only")), true);
                 } else {
-                    project.loadDatasetFolder(project.currentExperiment, folderPath("header-only"),
-                                              data.tag === "local-copied");
+                    // A folder used to try a scan immediately. Choose Scan in the shared dialog.
+                    chooseLocalFolder(folderPath("header-only"));
+                    const question = openChoice("datasets.choice", "Load 2 datasets as");
+                    chooseOrganization(question, "scan", data.tag === "local-copied");
                 }
                 finishOptionsIfOffered(() => refusal !== "");
                 tryVerify(() => specific(refusal), 10000,
@@ -360,12 +362,12 @@ WebAddressSession {
         const location = prepareMeasured();
         const project = Session.project;
         const files = ["run01.xye", "run02.XYE"];
-        const uncheck = ["excludedRegions", "background", "scale"];
-        if (!data.copy)
-            uncheck.push("copy");
-        MeasuredLoad.run(this, app, project,
-                         () => project.loadDatasetFolder(project.currentExperiment, folderPath("mixed-case"), data.copy),
-                         {uncheck});
+        // A folder formerly implied a scan. The same witness now selects Scan and its storage policy.
+        chooseLocalFolder(folderPath("mixed-case"));
+        const question = openChoice("datasets.choice", "Load 2 datasets as");
+        MeasuredLoad.run(this, app, project, () => chooseOrganization(question, "scan", data.copy),
+                         {uncheck: ["excludedRegions", "background", "scale"]});
+        compare(project.analysis.fittingMode, "single", "The newly loaded scan starts in Single");
         checkLoadedFolder(project, 0, files, true);
         if (!data.copy)
             Session.setNextSaveData("linked");

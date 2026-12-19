@@ -50,10 +50,24 @@ TestCase {
         case "loadScan":
             accepted = project.loadDatasets(experiment, [data, files[2]], true, true);
             break;
-        case "loadDatasetFolder":
-            project.loadDatasetFolder(experiment, Probe.referenceUrl("datasets"));
-            accepted = true;
+        case "loadDatasetFolder": {
+            // The folder formerly implied Scan. Listing now precedes an explicit scan attempt.
+            let listed;
+            const record = (target, paths) => {
+                if (target === experiment)
+                    listed = Array.from(paths);
+            };
+            project.datasetFolderListed.connect(record);
+            try {
+                project.listDatasetFolder(experiment, Probe.referenceUrl("datasets"));
+                tryVerify(() => listed !== undefined, 8000,
+                          "The measured experiment's folder is listed");
+            } finally {
+                project.datasetFolderListed.disconnect(record);
+            }
+            accepted = project.loadDatasets(experiment, listed, true, true);
             break;
+        }
         case "loadSeriesOfJointFits":
             accepted = project.loadSeriesOfJointFits(experiment, files, false);
             break;

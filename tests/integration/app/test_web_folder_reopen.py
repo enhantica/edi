@@ -228,6 +228,23 @@ def test_cold_nexus_download_keeps_each_pattern(tmp_path, web_fixture):
     )
 
 
+def check_remote_organization(qt, route):
+    source = 'database' if route == 'database' else 'address'
+    checks = [('online_add_intent', f'{source}-{size}') for size in ('one', 'many')]
+    if source == 'database':
+        checks.append(('database_separate', ''))
+    failures = []
+    for case, state in checks:
+        try:
+            qt.check(case, state)
+        except AssertionError as error:
+            failures.append(str(error))
+    assert not failures, (
+        'The remote source retains its requested load organization and target: '
+        + '\n'.join(failures)
+    )
+
+
 @pytest.mark.parametrize('route', ['nexus', 'web', 'database'])
 def test_undo_save_as_copy_restores_the_complete_link(tmp_path, web_fixture, route):
     tmp_path = tmp_path.resolve()
@@ -238,7 +255,10 @@ def test_undo_save_as_copy_restores_the_complete_link(tmp_path, web_fixture, rou
     payloads[series_path] = series
     payloads['/undo-database/index.json'] = json.dumps({
         'schema': 'edi-data-index/1',
-        'entries': [powder_entry('undo-scan', 'data', PATTERNS)],
+        'entries': [
+            powder_entry('undo-scan', 'data', PATTERNS),
+            powder_entry('undo-one', 'data', {'run01.xye': PATTERNS['run01.xye']}),
+        ],
     }).encode()
     payloads.update({f'/undo-database/data/{leaf}': body for leaf, body in PATTERNS.items()})
 
@@ -278,6 +298,8 @@ def test_undo_save_as_copy_restores_the_complete_link(tmp_path, web_fixture, rou
         full_window=route == 'nexus',
     ) as qt:
         qt.check('reopen_scan_after_copy_undo', route)
+        if route != 'nexus':
+            check_remote_organization(qt, route)
     assert members <= {path for path, _ in requests[before_open:]}, (
         'Cold opening the restored link reads every original data member from its source'
     )

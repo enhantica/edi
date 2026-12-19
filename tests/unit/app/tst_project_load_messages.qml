@@ -4,6 +4,7 @@ import QtTest
 import edi.app
 import EdiAcceptance 1.0
 import LoadArchiveTests 1.0
+import ReportAcceptance 1.0
 import "UiInteraction.js" as Ui
 import "RenderedTable.js" as Render
 
@@ -12,6 +13,11 @@ TestCase {
     name: "ProjectLoadMessages"
     when: windowShown
     LoadArchiveProof { id: archives }
+    SignalSpy {
+        id: loadFailures
+        target: Session
+        signalName: "loadFailed"
+    }
     property var previousPaths
     property var previousLast
     property var appWindow
@@ -40,43 +46,63 @@ TestCase {
     }
     function request(route) {
         const bad = Probe.repoUrl("tests/fixtures/legacy_project_load/invalid");
-        if (route.tag === "open") {
-            Ui.expandGroup(test, Probe, appWindow, "group.getStarted");
-            const dialogs = Probe.objectsWithProperty(appWindow, "selectedFolder").filter(item => item.title === "Open an edi project directory");
-            compare(dialogs.length, 1, "The open route must use its actual production folder dialog");
-            dialogs[0].selectedFolder = bad;
-            dialogs[0].accepted();
+        if (route.tag === "open" || route.tag === "zip") {
+            // The folder was addressed by its old title and ZIP by removed browser request fields.
+            // Both now open the real window chooser and submit an independently invalid input.
+            const folder = route.tag === "open";
+            const input = folder ? bad : Probe.repoUrl("tests/fixtures/c06_t8/later-schema9.zip");
+            AppState.openProjectRequested(!folder);
+            let chooser;
+            tryVerify(() => {
+                chooser = SettingsProof.projectFileDialogs(appWindow, folder)[0];
+                return chooser !== undefined;
+            }, 4000, "The selected project source opens its actual chooser");
+            verify(SettingsProof.chooseProjectLocation(chooser, input, folder),
+                   "The live chooser submits the malformed folder or unsupported archive");
         } else if (route.tag === "recent") {
-            const path = String(bad).replace(/^file:\/\//, "");
+            const copy = SettingsProof.copyProject(bad);
+            const path = SettingsProof.localPath(copy);
             RecentProjects.remember(path);
             Ui.expandGroup(test, Probe, appWindow, "group.recentProjects");
-            Ui.click(test, Probe, appWindow, "recentProjects.path.0");
+            const table = Ui.control(Probe, appWindow, "recentProjects.list");
+            verify(table !== null, "The Recent projects table is visible");
+            const local = Probe.rows(table.sourceModel).findIndex(row => row.path === path);
+            verify(local >= 0, "The recent model includes the intended malformed project");
+            Ui.click(test, Probe, appWindow, "recentProjects.path." + local);
         } else if (route.tag === "example") {
             Ui.expandGroup(test, Probe, appWindow, "group.examples");
             const id = Probe.rows(Session.examples)[0].exampleId;
-            const row = Ui.control(Probe, appWindow, "examples.open." + id) || Ui.control(Probe, appWindow, "examples.open.no-such-example-load-witness");
-            verify(row !== null, "The example route must use an actual mounted example row");
+            const row = Ui.control(Probe, appWindow, "examples.open." + id) ||
+                        Ui.control(Probe, appWindow, "examples.open.no-such-example-load-witness");
+            verify(row !== null, "The example route has an actual mounted row");
             row.exampleId = "no-such-example-load-witness";
             mouseClick(row);
-        } else {
-            Ui.expandGroup(test, Probe, appWindow, "group.getStarted");
-            const group = Ui.control(Probe, appWindow, "group.getStarted");
-            group.webRequest = 742;
-            group.webRequestProject = Session.project;
-            const extracted = archives.unpack("tests/fixtures/legacy_project_load/invalid");
-            verify(String(extracted).length > 0, "The zip route must execute the production archive pack/unpack boundary");
-            WebFiles.projectOpened(742, extracted);
         }
     }
+
+    function waitUntilClosed(popup) {
+        popup.close();
+        tryCompare(popup, "visible", false, 3000, "The first attempt's dialog fully closes before retrying");
+    }
+
     function test_all_routes(route) {
         const retained = Session.project;
+        loadFailures.clear();
         for (let attempt = 0; attempt < 2; ++attempt) {
             request(route);
-            verify(Session.lastError.length > 0, "Each refused load must retain its actual reason");
-            const dialogs = Probe.objectsWithProperty(appWindow, "message").filter(item => item.visible && item.message === Session.lastError);
-            compare(dialogs.length, 1, "Each load path and repeated identical failure must show exactly one actual error dialog");
-            compare(Session.project, retained, "A refused load must keep the previously opened project");
-            dialogs[0].close();
+            // The old immediate error read raced the deferred open. Wait for this attempt's own event.
+            tryCompare(loadFailures, "count", attempt + 1, 6000, "Each attempt reports exactly one project-load refusal");
+            const reason = loadFailures.signalArguments[attempt][0];
+            verify(reason.length > 0, "The failed attempt carries its reason");
+            let dialogs;
+            tryVerify(() => {
+                dialogs = Probe.objectsWithProperty(appWindow, "message").filter(
+                    item => item.opened && (item.details === reason || item.message === reason));
+                return dialogs.length > 0;
+            }, 3000, "The real error dialog displays the reason belonging to this attempt");
+            compare(dialogs.length, 1, "Each route shows one error dialog, including on an identical retry");
+            compare(Session.project, retained, "A refused load retains the previously opened project");
+            waitUntilClosed(dialogs[0]);
         }
     }
     function test_failed_archive_decoder_shows_each_real_message() {
@@ -100,7 +126,8 @@ TestCase {
             const summary = findChild(popup.contentItem, "webFiles.error.message");
             verify(popup.title.length > 0 && !popup.title.includes("\n"), "The browser error has a one-line title");
             verify(summary !== null && Ui.exposed(summary), "The short summary is visibly rendered");
-            compare(summary.text, introduction, "The browser error summary shows one sentence");
+            verify(/^[^.!?]+[.!?]$/.test(summary.text) && !summary.text.includes(reason),
+                   "The browser error renders a short sentence before its reader reason");
             verify(!shows(reason), "The raw decoder reason stays behind Details at first");
             const details = Render.descendants(popup.contentItem).concat(Render.descendants(popup.footer))
                 .find(item => Ui.exposed(item) && /^Details(?:…)?$/.test(item.text ?? "") &&
@@ -109,9 +136,30 @@ TestCase {
             mouseClick(details);
             tryVerify(() => shows(reason), 3000, "Details reveals the actual archive decoder reason");
             compare(Session.project, retained, "A failed archive retains the open project");
-            popup.close();
+            // A second browser refusal starts with its details collapsed after the first closes.
+            waitUntilClosed(popup);
         }
     }
+    function test_capitalized_reader_reason_stays_in_details() {
+        // A filename that looks like a sentence is still a reader diagnostic.
+        const reason = "Bad sample.edi: line 3: invalid project data";
+        WebFiles.failed(744, reason);
+        let popup;
+        tryVerify(() => {
+            popup = Probe.objectsNamed(appWindow, "webFiles.error").find(item => item.opened);
+            return popup !== undefined;
+        }, 4000, "The browser surfaces the filename-led reader refusal");
+        const summary = findChild(popup.contentItem, "webFiles.error.message");
+        verify(summary !== null && Ui.exposed(summary) && !summary.text.includes("Bad sample.edi"),
+               "The visible summary is the short user-facing explanation");
+        const details = findChild(popup.footer, "webFiles.error.details");
+        verify(details?.visible && details.enabled, "The filename-led reader reason has a Details action");
+        mouseClick(details);
+        tryVerify(() => Render.texts(popup.contentItem).some(item => Ui.exposed(item) && item.text.includes(reason)),
+                  3000, "Details reveals the complete original reader reason");
+        waitUntilClosed(popup);
+    }
+
     function test_older_save_refusal_data() {
         return [{tag: "line-segment"}, {tag: "polynomial"}, {tag: "chebyshev"}];
     }

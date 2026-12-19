@@ -29,14 +29,15 @@ from tests.fixtures.native_ui_script.runner import run_javascript
 def test_browser_folder_completion_preserves_initiator_and_consumes_once(
     scenario, before, deliveries, loaded
 ):
+    # Completion formerly loaded a scan. It now lists files for the organization choice.
     program = """
 let calls=[];
 const initiator={id:'initiator'};
 const other={id:'other'};
 const original={currentExperiment:initiator,
-  loadDatasetFolder:(target,folder,copy)=>calls.push(['original',target.id,folder,copy])};
-const foreign={loadDatasetFolder:(target,folder,copy)=>
-  calls.push(['foreign',target.id,folder,copy])};
+  listDatasetFolder:(target,folder)=>calls.push(['original',target.id,folder])};
+const foreign={listDatasetFolder:(target,folder)=>
+  calls.push(['foreign',target.id,folder])};
 const group={project:original,webRequest:41,webRequestProject:original,
   webDataExperiment:initiator};
 let sessionProject=original;
@@ -57,9 +58,9 @@ console.log(JSON.stringify({calls,pending:group.webRequest,
         + result.stderr
     )
     observed = json.loads(result.stdout)
-    expected = [['original', 'initiator', 'chosen', True]] if loaded else []
+    expected = [['original', 'initiator', 'chosen']] if loaded else []
     assert observed['calls'] == expected, (
-        'Dataset completion copies into its initiating project and experiment exactly once; '
+        'Folder completion lists data for its initiating project and experiment exactly once; '
         'stale, cancelled, closed or replaced owners cannot receive uploaded data'
     )
     assert observed['pending'] == 0 and observed['targetCleared'], (

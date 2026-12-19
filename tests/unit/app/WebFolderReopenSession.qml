@@ -148,6 +148,86 @@ OnlineLoadRefusalSession {
             MeasuredLoad.confirm(this, app, {uncheck: ["excludedRegions", "background", "scale"]});
     }
 
+    function check_database_separate() {
+        prepareTextScan();
+        const project = Session.project;
+        const before = project.experimentGroups.count;
+        const selector = openOnline(route("data"));
+        selectSource(selector, "EasyDiffraction Database", Qt.Key_Down);
+        searchFor("undo-scan");
+        result("undo-scan", "Data");
+        loadResult(0);
+        const question = openChoice("datasets.choice", "Load 2 datasets as");
+        verifyDatasetChoices(question);
+        MeasuredLoad.run(this, app, project, () => chooseOrganization(question, "separate"),
+                         {uncheck: ["excludedRegions", "background", "scale"]});
+        compare(project.experimentGroups.count, before + powderFiles.length,
+                "The collection entry contributes one experiment per authored file");
+        compare(project.analysis.fittingMode, "single",
+                "Separate collection data formerly switched to Joint and now start in Single");
+    }
+
+    function check_online_add_intent_data() {
+        return ["database-one", "database-many", "address-one", "address-many"].map(tag => ({tag}));
+    }
+
+    function check_online_add_intent(data) {
+        prepareTextScan();
+        const project = Session.project;
+        const target = project.currentExperiment;
+        const location = Session.projectDirectoryUrl(project.path);
+        const seed = "original-point.xye";
+        verify(SettingsProof.write(location, seed, "20 16 1\n35 25 1\n50 36 1\n"),
+               "The original experiment has independently authored observations");
+        MeasuredLoad.run(this, app, project, () => {
+            verify(project.loadDataInto(target, SettingsProof.childUrl(location, seed)),
+                   "Open the original measured dataset");
+        });
+        verify(project.createExperiment(), "An unrelated empty experiment supplies the competing menu");
+        const other = project.currentExperiment;
+        project.currentExperimentGroup = 0;
+        const before = project.experimentGroups.count;
+        const count = data.tag.endsWith("many") ? 2 : 1;
+        const database = data.tag.startsWith("database");
+        let answer;
+        if (database) {
+            const selector = openOnline(Object.assign(route("data"), {adding: true}));
+            selectSource(selector, "EasyDiffraction Database", Qt.Key_Down);
+            const entry = count === 1 ? "undo-one" : "undo-scan";
+            searchFor(entry);
+            result(entry, "Data");
+            answer = () => loadResult(0);
+        } else {
+            const dialog = openAddress("data", true);
+            const url = origin() + (count === 1 ? "/mixed/run01.xye" : "/mixed/");
+            answer = () => submitAddress(dialog, url);
+        }
+        // Opening and dismissing another target's Replace must leave the pending Add intact.
+        MeasuredLoad.run(this, app, project, () => {
+            SettingsProof.withBackgroundWorkHeld(() => {
+                answer();
+                const group = pageControl("group.experiments");
+                group.openDataMenu(other, group, true);
+                const competing = findChild(group, "experiments.load.dataMenu");
+                tryCompare(competing, "opened", true, 3000, "The unrelated replacement menu opens before the answer is used");
+                competing.close();
+            });
+            if (count > 1) {
+                const question = openChoice("datasets.choice", "Load 2 datasets as");
+                compare(findChild(question.contentItem, "datasets.separate").text,
+                        "One dataset of this experiment per file",
+                        "The pending remote answer keeps its original Add organization");
+                chooseOrganization(question, "separate");
+            }
+        });
+        compare(project.experimentGroups.count, before, "Adding remote measurements creates no experiment groups");
+        verify(other.calculationOnly, "The unrelated experiment still has no data");
+        project.currentExperimentGroup = 0;
+        const files = Probe.rows(project.datasets).map(row => row.file);
+        compare(files.slice().sort(), [seed].concat(powderFiles.slice(0, count)).sort(),
+                "The initiating experiment retains its original file and owns each delivered measurement");
+    }
+
     function scanSaveRequest() {
         const request = SettingsProof.fileObservation(mailbox, "scan-save-locations.json");
         return request.exists ? JSON.parse(request.text) : {};

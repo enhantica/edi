@@ -7,6 +7,7 @@ import EdiAcceptance 1.0
 import ReportAcceptance 1.0
 import OnboardingAcceptance 1.0
 import "RenderedTable.js" as Render
+import "MeasuredLoad.js" as MeasuredLoad
 
 OnlineLoadSession {
     function route(kind) {
@@ -37,8 +38,8 @@ OnlineLoadSession {
             typeof item.checked === "boolean" && /\b(copy|link)\b.*\b(data|pattern|project)\b/i.test(item.text ?? ""));
     }
 
-    function openAddress(kind) {
-        const menu = loadMenu(route(kind));
+    function openAddress(kind, adding = false) {
+        const menu = loadMenu(Object.assign(route(kind), {adding}));
         const actions = Array.from({length: menu.count}, (_, index) => menu.itemAt(index));
         const addresses = actions.filter(item => item.text === "From web address…");
         compare(addresses.length, 1, "The production menu has one distinct action for a web address");
@@ -231,8 +232,12 @@ OnlineLoadSession {
         const address = origin() + "/folder/";
         submitAddress(openAddress("data"), address);
         const question = openChoice("datasets.choice", "Load 3 datasets as");
-        // Before: this counted three controls by ID. After: it checks their visible organization labels.
+        // A web folder formerly selected Joint when opened as separate experiments.
         verifyDatasetChoices(question);
-        question.reject();
+        const separate = findChild(question.contentItem, "datasets.separate");
+        click(separate);
+        MeasuredLoad.run(this, app, Session.project, () => click(question.standardButton(Dialog.Ok)));
+        compare(Session.project.analysis.fittingMode, "single",
+                "One experiment per downloaded file starts Analysis in Single");
     }
 }

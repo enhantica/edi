@@ -1,6 +1,9 @@
 """Declaration supplement; filter, input, geometry and undo use the Qt actor."""
 
 import re
+import shutil
+import subprocess
+import sys
 from pathlib import Path
 
 from tests.integration.py.test_scan_app_contract import block, item, property_value
@@ -9,7 +12,7 @@ from tests.integration.py.test_table_and_about_contract import properties, qml_o
 ROOT = Path(__file__).resolve().parents[3]
 
 
-def test_analysis_free_header_declares_the_owner_radio_popup():
+def test_analysis_free_header_declares_the_owner_radio_popup(tmp_path):
     group = (ROOT / 'app/qml/Pages/Analysis/ParametersGroup.qml').read_text()
     popup = ROOT / 'app/qml/Pages/Analysis/FreeHeaderMenu.qml'
     assert popup.is_file(), 'The Analysis free-header popup must be declared in the app module'
@@ -92,6 +95,31 @@ def test_analysis_free_header_declares_the_owner_radio_popup():
     )
 
     assert_shared_radio_indicators()
+    assert_radio_lint_covers_base(tmp_path)
+
+
+def assert_radio_lint_covers_base(tmp_path):
+    # The lint formerly skipped Base wholesale. A second drawing there must be refused too.
+    checker = Path('tools/checks/radio_buttons.py')
+    shutil.copytree(ROOT / 'tools/checks', tmp_path / 'tools/checks')
+    planted = tmp_path / 'app/qml/Base/Gui/Elements/OtherChoice.qml'
+    planted.parent.mkdir(parents=True)
+    planted.write_text(
+        'import QtQuick.Controls\nAbstractButton { Accessible.role: Accessible.RadioButton }\n',
+        encoding='utf-8',
+    )
+    result = subprocess.run(
+        [sys.executable, str(tmp_path / checker)],
+        capture_output=True,
+        text=True,
+        timeout=8,
+        check=False,
+    )
+    assert result.returncode == 1 and planted.name in result.stderr, (
+        'Radio lint must report a hand-drawn radio under Base outside the one shared override: '
+        + result.stdout
+        + result.stderr
+    )
 
 
 def assert_shared_radio_indicators():

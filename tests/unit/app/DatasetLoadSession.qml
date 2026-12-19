@@ -99,6 +99,58 @@ ExperimentWorkflowSession {
         compare(parameters(project.currentExperiment), before.setup, "Batch Undo preserves the selected template setup");
         compare(measured(project.currentExperiment), before.data, "Batch Undo preserves its previous measured data");
     }
+    function check_single_batch_fit() {
+        const project = prepareDatasets();
+        const template = project.currentExperiment;
+        MeasuredLoad.run(this, app, project, () =>
+            verify(project.loadDatasets(template, datasetInputs.files, false, true),
+                   "The authored files load as separate experiments"), {uncheck: ["excludedRegions", "background", "scale"]});
+        // Separate loading formerly selected a coupled fit. The first Fit on each file now uses Single.
+        compare(project.analysis.fittingMode, "single", "The first Fit starts from Single after separate loading");
+        const witnesses = [];
+        for (let index = 0; index < datasetInputs.files.length; ++index) {
+            project.currentExperimentIndex = index + 1;
+            const experiment = project.currentExperiment;
+            experiment.backgroundType = "chebyshev";
+            const coefficient = Probe.rows(experiment.backgroundTerms).find(term => term.order === 0)?.coef;
+            verify(coefficient !== undefined, "Each file has its own constant background parameter");
+            coefficient.value = 1;
+            coefficient.free = true;
+            const rows = datasetInputs.rows[index];
+            const weight = rows.reduce((total, row) => total + 1 / (row[2] * row[2]), 0);
+            const mean = rows.reduce((total, row) => total + row[1] / (row[2] * row[2]), 0) / weight;
+            const chi = rows.reduce((total, row) => total + ((row[1] - mean) / row[2]) ** 2, 0);
+            witnesses.push({index: index + 1, mean, su: Math.sqrt(chi / ((rows.length - 1) * weight))});
+        }
+        for (let index = 0; index < witnesses.length; ++index) {
+            const witness = witnesses[index];
+            project.currentExperimentIndex = witness.index;
+            tryVerify(() => !project.calculating && project.fit.available, 8000,
+                      "The actual Fit is available for the shown experiment in Single");
+            let finished = 0;
+            const record = () => ++finished;
+            project.fit.finished.connect(record);
+            try {
+                project.fit.start();
+                tryVerify(() => finished === 1, 15000, "Fit completes for the shown experiment");
+            } finally {
+                project.fit.finished.disconnect(record);
+            }
+            compare(project.fit.outcome, "success", "Fit succeeds in Single for this experiment");
+            const coefficient = Probe.rows(project.currentExperiment.backgroundTerms).find(term => term.order === 0)?.coef;
+            verify(coefficient !== undefined, "Each fitted experiment retains its own background parameter");
+            fuzzyCompare(coefficient.value, witness.mean, 1e-4, "Each fit obtains its own weighted mean");
+            fuzzyCompare(coefficient.uncertainty, witness.su, 1e-4,
+                         "Each fit uses its own residual variance instead of a pooled covariance");
+            if (index + 1 < witnesses.length) {
+                project.currentExperimentIndex = witnesses[index + 1].index;
+                const untouched = Probe.rows(project.currentExperiment.backgroundTerms).find(term => term.order === 0)?.coef;
+                verify(untouched !== undefined, "The next experiment still has its own background parameter");
+                compare(untouched.value, 1, "The preceding Fit leaves the other experiment unchanged");
+            }
+        }
+    }
+
     function check_dataset_scan() {
         const project = prepareDatasets();
         MeasuredLoad.run(this, app, project, () =>
