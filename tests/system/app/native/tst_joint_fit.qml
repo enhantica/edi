@@ -31,7 +31,7 @@ TestCase {
     function test_joint_fit_from_analysis_parameters() {
         failOnWarning(/Binding loop detected for property ["'](?:implicit)?width["']/i);
         if (Qt.platform.os === "osx") {
-            compare(GraphicsInfo.api, GraphicsInfo.Metal, "The macOS joint fit uses the Metal renderer");
+            compare(appWindow.contentItem.GraphicsInfo.api, GraphicsInfo.Metal, "The macOS joint fit uses the Metal renderer");
         }
         const copy = SettingsProof.copyProject(Probe.repoUrl("tests/fixtures/e04_t1/editable-project"));
         verify(Session.openProject(copy), "The measured project opens in the production window");
