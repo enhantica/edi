@@ -163,9 +163,13 @@ TestCase {
         Ui.click(test, Probe, app, "project.saveAs");
         const ordered = saveControls();
         const nativeIds = ["project.saveAs.folder", "project.saveAs.zip", "project.saveAs.h5", "project.saveAs.copy"];
-        compare(ordered.slice(0, nativeIds.length).map(item => item.objectName), nativeIds, "Save a copy belongs under the three EasyDiffraction destinations and above the export section");
+        compare(ordered.slice(0, nativeIds.length).map(item => item.objectName), nativeIds, "Stay in this project belongs under the three EasyDiffraction destinations and above the export section");
         const copy = ordered[nativeIds.length - 1];
-        compare(copy.text, "Save a copy", "The native checkbox has its displayed copy caption");
+        compare(copy.text, "Stay in this project", "The native checkbox says where the open project stays");
+        const hint = findChild(copy, "project.saveAs.copy.hint");
+        verify(Ui.rendered(hint), "The Save menu renders the copy hint next to its checkbox");
+        compare(hint.text, "save a copy", "The rendered hint explains what the checkbox writes");
+        compare(hint.color, Style.Colors.textSecondary, "The copy hint uses the menu's secondary text colour");
         verify(typeof copy.toggled === "function", "The native copy option is an actual checkbox");
         const before = copy.checked;
         const point = Ui.clickPoint(copy);
@@ -182,6 +186,8 @@ TestCase {
         const expected = ["As project folder", "As project zip", "As NeXus file", "As cryspy", "As FullProf", "As GSAS-II", "As MAUD", "As Jana2020", "As TOPAS"];
         const destinations = saveControls().filter(item => item.objectName !== "project.saveAs.copy");
         compare(destinations.map(item => normalized(item.text)), expected, "The rendered Save popup lists every native and program destination in order");
+        const expectedKinds = [".rcif", ".pcr .dat .irf .int .hkl", ".gpx", ".par", ".m40 .m41 .m50 .m90", ".inp .xye"];
+        compare(destinations.slice(3).map(item => item.hint), expectedKinds, "Every rendered program choice lists all of its target file kinds");
         keyClick(Qt.Key_Escape);
     }
 }

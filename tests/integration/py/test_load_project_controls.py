@@ -152,6 +152,13 @@ def check_save_popup(source):
     assert contains(entries[3], 'hint: exporter !== null ? exporter.hint : ""'), (
         'Each export choice displays its registered format hint'
     )
+    copies = [body for kind, body in objects(menu) if kind == 'EaElements.CheckBox']
+    assert len(copies) == 1 and contains(copies[0], 'text: qsTr("Stay in this project")'), (
+        'The Save menu describes the native copy choice by where the open project stays'
+    )
+    assert contains(copies[0], 'text: qsTr("save a copy")') and contains(
+        copies[0], 'color: EaStyle.Colors.textSecondary'
+    ), 'The native copy choice has a secondary-colour save-a-copy hint'
     assert [
         label for kind, body in objects(menu) if kind == 'LoadMenuHeader' for label in labels(body)
     ] == ['EasyDiffraction project', 'Export to another program (always a copy)'], (
@@ -176,11 +183,47 @@ def test_save_as_popup_keeps_native_choices_and_orders_registered_exporters():
     check_save_popup(SOURCE.read_text(encoding='utf-8'))
     registry = (ROOT / 'core/src/project_import.cpp').read_text(encoding='utf-8')
     exporters = registry.split('project_exporters() {', 1)[1].split('\n}', 1)[0]
-    assert re.findall(r'\{"([^"]+)",\s*"\.[^"]+",', exporters) == [
-        'cryspy',
-        'FullProf',
-        'GSAS-II',
-        'MAUD',
-        'Jana2020',
-        'TOPAS',
-    ], 'The registry supplies the two existing exporters and the four new program destinations'
+    assert [
+        (program, re.findall(r'"(\.[^"]+)"', kinds))
+        for program, kinds in re.findall(r'\{"([^"]+)",\s*\{([^}]+)\},', exporters)
+    ] == [
+        ('cryspy', ['.rcif']),
+        ('FullProf', ['.pcr', '.dat', '.irf', '.int', '.hkl']),
+        ('GSAS-II', ['.gpx']),
+        ('MAUD', ['.par']),
+        ('Jana2020', ['.m40', '.m41', '.m50', '.m90']),
+        ('TOPAS', ['.inp', '.xye']),
+    ], 'The ordered program registry lists each target file kind from its main job to companions'
+    session = (ROOT / 'app/src/session.cpp').read_text(encoding='utf-8')
+    bridge = session.split('Session::projectExporters() const {', 1)[1].split('\n}', 1)[0]
+    assert 'for (const auto& kind : exporter.files)' in bridge and 'files.join(' in bridge, (
+        'The menu descriptor joins every registered file kind into the displayed hint'
+    )
+    export = registry.split('std::string export_project(', 1)[1].split('\n}', 1)[0]
+    assert re.search(
+        r'exporter\.write\(.*?fs::directory_iterator\(directory\).*?'
+        r'std::find\(exporter\.files\.begin\(\), exporter\.files\.end\(\), kind\)'
+        r'\s*==\s*exporter\.files\.end\(\).*?fs::remove_all\(directory\);.*?'
+        r'throw std::logic_error\(.*?return written;',
+        export,
+        re.DOTALL,
+    ), 'The shared export entry point refuses and removes outputs with unlisted file kinds'
+    dialog = (ROOT / 'app/qml/Main.qml').read_text(encoding='utf-8')
+    boxes = [
+        body
+        for kind, body in objects(dialog)
+        if kind == 'EaElements.CheckBox' and contains(body, 'objectName: "saveAs.copy"')
+    ]
+    assert len(boxes) == 1 and contains(boxes[0], 'text: qsTr("Stay in this project")'), (
+        'The Save dialog uses the same checkbox caption as the menu'
+    )
+    assert contains(boxes[0], 'Accessible.description: saveAsCopyHint.text'), (
+        'The Save dialog links the checkbox to its copy hint'
+    )
+    assert any(
+        contains(body, 'id: saveAsCopyHint')
+        and contains(body, 'text: qsTr("save a copy")')
+        and contains(body, 'color: EaStyle.Colors.textSecondary')
+        for kind, body in objects(dialog)
+        if kind == 'EaElements.Label'
+    ), 'The Save dialog gives the checkbox the same visible secondary hint'

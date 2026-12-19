@@ -10,8 +10,9 @@
 #
 # measurement_platform = linux
 # measurement_source = local
-# measured_utc = 2026-12-19T14:34:18Z
+# measured_utc = 2026-12-19T15:36:19Z
 #
+# Recorded from: scoped serial pytest measurement of the Save registry and display-source gates.
 # Recorded from: scoped serial pytest measurement of the Linux decimal-comma and Save menu source gates.
 # Recorded from: scoped serial pytest measurement of the project export adaptation gates.
 # Recorded from: focused serial pytest --durations=0 of the decimal comma export case (1 new node).
@@ -218,8 +219,8 @@
 # measurement nobody took and which passes every tier threshold.
 # inventory_python = 316597
 # inventory_cpp = 78
-# inventory_measured = 222792
-# inventory_unmeasured = 93883
+# inventory_measured = 222793
+# inventory_unmeasured = 93882
 # Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
 # inventory_pr_python = 120516
 
@@ -204731,7 +204732,7 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_legacy_powder_projects.p
 0.680	tests/integration/py/test_load_menu_ownership.py::test_shipped_qml_passes_the_shared_menu_lint
 0.000	tests/integration/py/test_load_project_controls.py::test_get_started_declares_exactly_the_three_project_actions
 0.000	tests/integration/py/test_load_project_controls.py::test_load_popup_declares_the_native_and_program_choices_in_order
-0.000	tests/integration/py/test_load_project_controls.py::test_save_as_popup_keeps_native_choices_and_orders_registered_exporters
+0.010	tests/integration/py/test_load_project_controls.py::test_save_as_popup_keeps_native_choices_and_orders_registered_exporters
 0.010	tests/integration/py/test_loaded_correlation_cache.py::test_loaded_numeric_cache_tracks_current_rows_and_recorded_coefficient_writes[alias-reorder-record]
 0.010	tests/integration/py/test_loaded_correlation_cache.py::test_loaded_numeric_cache_tracks_current_rows_and_recorded_coefficient_writes[alias-reorder-rows]
 0.010	tests/integration/py/test_loaded_correlation_cache.py::test_loaded_numeric_cache_tracks_current_rows_and_recorded_coefficient_writes[alias-replace-record]
@@ -298629,7 +298630,7 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_dictionary_display_sources.py
 UNMEASURED:failed-in-this-run	tests/system/py/test_dictionary_display_sources.py::test_display_source_guard_reaches_new_surface_files[qml-fixed]
 UNMEASURED:failed-in-this-run	tests/system/py/test_dictionary_display_sources.py::test_display_source_guard_reaches_new_surface_files[raw-name]
 UNMEASURED:failed-in-this-run	tests/system/py/test_dictionary_display_sources.py::test_display_source_guard_reaches_new_surface_files[raw-token]
-UNMEASURED:failed-in-this-run	tests/system/py/test_dictionary_display_sources.py::test_surfaces_call_the_dictionary_bridge_instead_of_their_own_tables
+0.000	tests/system/py/test_dictionary_display_sources.py::test_surfaces_call_the_dictionary_bridge_instead_of_their_own_tables
 UNMEASURED:failed-in-this-run	tests/system/py/test_distribution_licences.py::test_delivered_surface_lists_only_its_bundled_components[cli-EDI_CLI_BUNDLE]
 UNMEASURED:failed-in-this-run	tests/system/py/test_distribution_licences.py::test_delivered_surface_lists_only_its_bundled_components[desktop-EDI_DESKTOP_BUNDLE]
 UNMEASURED:failed-in-this-run	tests/system/py/test_distribution_licences.py::test_delivered_surface_lists_only_its_bundled_components[python-EDI_PYTHON_BUNDLE]
