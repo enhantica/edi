@@ -10,7 +10,7 @@
 #
 # measurement_platform = linux
 # measurement_source = local
-# measured_utc = 2026-12-19T10:15:48Z
+# measured_utc = 2026-12-19T10:44:55Z
 #
 # Recorded from: measured test run (125 node(s) measured once, 222631 banked, 0 stale row(s) dropped)
 # Recorded from: focused serial pytest --durations=0 of the undo test (1 node, 2026-12-18)
@@ -22,8 +22,9 @@
 # Recorded from: isolated FullProf population checks with edi a1eb6ba90
 # Recorded from: isolated FullProf catalogue provenance checks over edi ecbf3b236
 # Recorded from: focused serial pytest for 9 standard fit cases
-# Banked test identities: 316481; with a reported duration: 117293
-# Module-scoped fixture costs recorded: 266
+# Recorded from: focused serial pytest for 10 standard fit cases
+# Banked test identities: 316491; with a reported duration: 117293
+# Module-scoped fixture costs recorded: 267
 #
 # Breaches are decided PER TIER against the table
 # below, which the loader validates against the code constants - a manifest must state
@@ -38,12 +39,12 @@
 # so the header cannot disagree with the rows beneath it. Holes now SURVIVE a
 # regeneration: they used to be rewritten as 0.000, which is a
 # measurement nobody took and which passes every tier threshold.
-# inventory_python = 316403
+# inventory_python = 316413
 # inventory_cpp = 78
-# inventory_measured = 222778
-# inventory_unmeasured = 93703
+# inventory_measured = 222780
+# inventory_unmeasured = 93711
 # Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
-# inventory_pr_python = 120322
+# inventory_pr_python = 120332
 
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:dark]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:light]
@@ -211719,6 +211720,16 @@ UNMEASURED:failed-in-this-run	tests/system/app/test_untitled_work.py::test_untit
 UNMEASURED:failed-in-this-run	tests/system/app/test_untitled_work.py::test_untitled_work[f_dialog_hints:location]
 UNMEASURED:failed-in-this-run	tests/system/app/test_untitled_work.py::test_untitled_work[f_dialog_hints:name]
 UNMEASURED:failed-in-this-run	tests/system/app/test_untitled_work.py::test_untitled_work[f_dialog_hints:title]
+UNMEASURED:failed-in-this-run	tests/system/app/test_visible_staged_fit.py::test_chat_shows_one_step_per_fitted_stage
+UNMEASURED:failed-in-this-run	tests/system/app/test_visible_staged_fit.py::test_each_stage_clicks_fit_once_with_just_its_own_free_boxes
+UNMEASURED:failed-in-this-run	tests/system/app/test_visible_staged_fit.py::test_each_stage_updates_chi_square_and_the_pattern_before_the_next
+0.000	tests/system/app/test_visible_staged_fit.py::test_hand_back_preserves_an_accepted_visible_background_fit
+UNMEASURED:failed-in-this-run	tests/system/app/test_visible_staged_fit.py::test_linked_only_input_is_refused_before_any_fit_or_data_wait
+0.000	tests/system/app/test_visible_staged_fit.py::test_one_app_undo_restores_the_original_numbers_and_free_flags
+UNMEASURED:failed-in-this-run	tests/system/app/test_visible_staged_fit.py::test_sequence_tie_is_added_with_constraints_visible[magnetic_scale]
+UNMEASURED:failed-in-this-run	tests/system/app/test_visible_staged_fit.py::test_sequence_tie_is_added_with_constraints_visible[mixed_site]
+UNMEASURED:failed-in-this-run	tests/system/app/test_visible_staged_fit.py::test_stop_during_final_calculation_cannot_publish_the_sequence
+UNMEASURED:failed-in-this-run	tests/system/app/test_visible_staged_fit.py::test_stopping_after_user_value_edit_only_rolls_back_the_assistant_free_tick
 0.025	tests/system/app/test_work_report_export.py::test_repeated_inspection_report_is_smaller_and_keeps_reader_evidence[2026.11.22]
 3.390	tests/system/app/test_work_report_export.py::test_repeated_inspection_report_is_smaller_and_keeps_reader_evidence[main]
 UNMEASURED:not-completed-in-this-run	tests/system/py/e11_t5_original_controls/test_current_original.py::test_current_original_ordinary[composer_ime_clear]
@@ -316626,6 +316637,7 @@ UNMEASURED:not-completed-in-this-run	tests/unit/py/test_web_science_identity.py:
 # module-cost: 0.603	tests/system/app/test_stability_feedback.py
 # module-cost: 76.143	tests/system/app/test_table_values_after_fit.py
 # module-cost: 0.781	tests/system/app/test_untitled_work.py
+# module-cost: 143.923	tests/system/app/test_visible_staged_fit.py
 # module-cost: 39.055	tests/system/app/test_work_report_export.py
 # module-cost: 2.769	tests/system/py/test_adoption_listener_boundaries.py
 # module-cost: 11.310	tests/system/py/test_app_minimum.py
