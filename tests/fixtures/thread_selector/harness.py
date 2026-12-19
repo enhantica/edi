@@ -66,7 +66,8 @@ def compiled_receipt(backend, scratch):
                 )
             if result.returncode:
                 with log.open('rb') as stream:
-                    stream.seek(max(0, log.stat().st_size - 4000))
+                    # Leave room for the exception heading in the outcome record.
+                    stream.seek(max(0, log.stat().st_size - 2800))
                     tail = stream.read().decode(errors='replace')
                 message = f'{backend} selector build exited {result.returncode} ({log}):\n{tail}'
                 raise RuntimeError(message)
