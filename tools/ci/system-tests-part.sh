@@ -44,6 +44,8 @@ if [ "${EDI_RUN_NIGHTLY_ONLY:-false}" != true ]; then
   nightly="$(files_of nightly-only)"
   while IFS= read -r path; do set -- "$@" "--ignore=$path"; done <<< "$nightly"
 fi
+# The selector job runs the checks that need an instrumented app (tools/ci/selector-tests.sh).
+while IFS= read -r ignore; do set -- "$@" "$ignore"; done < <(python tools/ci/selector_files.py --ignore | tr -d '\r')
 # Native app system cases run in group-app after its declared Qt build.
 set -- "$@" --ignore=tests/system/app
 # The licence checks run on the four staged surfaces, which the workflow's app and app-wasm jobs build and run them

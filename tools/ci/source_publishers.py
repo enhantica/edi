@@ -159,7 +159,15 @@ CACHES = {
         ],
         APP | SCAN_ARCHIVE,
     ),
-    **dict.fromkeys(('ci.yml/build-webassembly', 'ci.yml/test-webassembly'), WASM),
+    **dict.fromkeys(
+        (
+            'ci.yml/build-webassembly',
+            'ci.yml/test-webassembly',
+            'ci.yml/selector-receipt',
+            'ci.yml/selector',
+        ),
+        WASM,
+    ),
     'pages.yml/wasm': WASM,
     'crysta-sdk.yml/build': {
         '${{ runner.temp }}/crysta-ccache': 'ccache2-crysta-sdk-',

@@ -19,8 +19,15 @@
       "tests/system/py/test_shared_correlation_app_state.py",
       "tests/system/py/test_plain_data_app.py"
     ],
-    ["tests/system/py/test_scan_app_execution.py", "tests/system/py/test_scan_accident_paths.py"],
-    ["tests/system/py/test_thread_selector.py", "tests/system/py/test_app_receipt_current_inputs.py"]
+    ["tests/system/py/test_scan_app_execution.py", "tests/system/py/test_scan_accident_paths.py"]
+  ],
+  "selector": [
+    "tests/integration/py/test_app_build_cache.py",
+    "tests/integration/py/test_app_cache_closure.py",
+    "tests/integration/py/test_app_fixture_host_isolation.py",
+    "tests/integration/py/test_compiled_app_environment.py",
+    "tests/system/py/test_app_receipt_current_inputs.py",
+    "tests/system/py/test_thread_selector.py"
   ],
   "crysta_python_full": {
     "Linux": {"others": 2, "nightly": 6},

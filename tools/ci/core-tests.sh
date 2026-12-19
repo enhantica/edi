@@ -28,6 +28,8 @@ leave_out() {
 }
 if [ "${EDI_RUN_NIGHTLY_ONLY:-false}" != true ]; then leave_out nightly-only; fi
 leave_out weekly-only  # the CIF matrices run in parts of their own (tools/ci/system-tests-part.sh)
+# The selector job runs the checks that need an instrumented app (tools/ci/selector-tests.sh).
+while IFS= read -r ignore; do command+=("$ignore"); done < <(python tools/ci/selector_files.py --ignore | tr -d '\r')
 # One shard of CI's test jobs (EDI_TEST_SHARD=k/n, ADR-0121): pytest-split gives each test to exactly one shard,
 # balanced by the committed per-PR runtime bank. A test with no measurement counts as the average. This run's
 # timings remain downloadable from its shard, for comparison with the bank.

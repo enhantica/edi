@@ -54,6 +54,10 @@ and two nightlies a day waited for each other.
 - A system part takes whole files, and the files that share an observer of the app run in one part, so an observer is
   built once in a run and not once in every part. It is not handed on from the build job: its receipt names the
   calculation library's source files and its package holds some of them, which no stored file may (ADR-0083).
+- The thread selector's checks (`selector` in `ci-shards.json`) run an instrumented copy of the app for each of the
+  desktop and the browser. A full run builds each copy once, in `selector receipt · Linux`, and keeps its receipt,
+  executable and served files, which hold no line of the library's source; `selector · Linux` fetches both and runs
+  those files, which every other route leaves out, a pull request included (decision of 2026-12-19).
 - Every full run reads `tools/ci/known-reds.toml`, the candidate too. An entry expires after at most 30 days, and any
   red that is not listed stops the release.
 - A `[[check]]` entry in the same list names a CI check that is not a test, under the same expiry and owner rules.

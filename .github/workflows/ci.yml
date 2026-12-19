@@ -1706,6 +1706,140 @@ jobs:
           path: build/outcomes/*.jsonl
           if-no-files-found: ignore
 
+  # The thread selector's checks run an instrumented copy of the app: each backend's copy is built once here, and the
+  # selector job runs every file that needs one (ci-shards.json `selector`), so no test part builds an app of its own.
+  selector-receipt:
+    timeout-minutes: 30
+    name: selector receipt · Linux · ${{ matrix.backend }}
+    if: ${{ !cancelled() && needs.changes.outputs.mode == 'full' && needs.changes.outputs.macos_only != 'true' && github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false)) }}
+    environment: crysta-sdk
+    needs: [changes, crysta-sdk]
+    env:
+      CRYSTA_SOURCE_SHA: ${{ needs.changes.outputs.crysta_sha }}
+    strategy:
+      fail-fast: false
+      matrix:
+        backend: [desktop, browser]
+    defaults:
+      run:
+        shell: python3 tools/ci/public_log.py {0}
+    runs-on: *linux
+    steps:
+      - *machine
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - uses: ./.github/actions/setup-pixi
+        with:
+          environments: default app
+      - id: wasm-cache
+        if: ${{ matrix.backend == 'browser' }}
+        uses: ./.github/actions/wasm-cache
+      - name: Install the WebAssembly toolchain
+        if: ${{ matrix.backend == 'browser' }}
+        shell: bash
+        run: pixi run -e app wasm-toolchain
+      - uses: ./.github/actions/crysta-sdk
+        with:
+          platform: linux-64
+      - uses: ./.github/actions/edi-native
+        with:
+          platform: linux-64
+      - *crysta-source
+      - name: Build the native code
+        run: pixi run core-build
+      - name: Build the instrumented app and its receipt
+        run: >-
+          pixi run -e app python -m tests.fixtures.thread_selector.build --root "$GITHUB_WORKSPACE"
+          --output "$RUNNER_TEMP/selector-${{ matrix.backend }}" --sdk build/crysta-prefix
+          --engine-source build/crysta-src --backend ${{ matrix.backend }} --receipt-only
+      - *machine-after
+      # The receipt names the executable by its absolute path, which the selector job's download restores. A browser
+      # receipt seals every file of the served folder, so the whole folder goes; the engine copy never does.
+      - name: Keep the desktop receipt and its app
+        if: ${{ matrix.backend == 'desktop' }}
+        uses: ./.github/actions/store
+        with:
+          artifact: selector-desktop-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/selector-desktop/receipt.json
+            ${{ runner.temp }}/selector-desktop/cmake/app/edi_app
+            ${{ runner.temp }}/selector-desktop/crysta-prefix/lib/crysta-runtime
+          retention-days: 3
+      - name: Keep the browser receipt and its served folder
+        if: ${{ matrix.backend == 'browser' }}
+        uses: ./.github/actions/store
+        with:
+          artifact: selector-browser-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/selector-browser/receipt.json
+            ${{ runner.temp }}/selector-browser/cmake/app
+          include-hidden-files: 'true'
+          retention-days: 3
+
+  selector:
+    timeout-minutes: 30
+    name: selector · Linux
+    if: ${{ !cancelled() && needs.selector-receipt.result == 'success' }}
+    environment: crysta-sdk
+    needs: [changes, crysta-sdk, selector-receipt]
+    env:
+      APP_PLATFORM: Linux
+      CRYSTA_SOURCE_SHA: ${{ needs.changes.outputs.crysta_sha }}
+      EDI_OUTCOMES: ${{ github.workspace }}/build/outcomes
+      EDI_OUTCOME_PART: selector
+      JOB_MINUTES: 30
+      EDI_THREAD_SELECTOR_DESKTOP_RECEIPT: ${{ runner.temp }}/selector-desktop/receipt.json
+      EDI_THREAD_SELECTOR_BROWSER_RECEIPT: ${{ runner.temp }}/selector-browser/receipt.json
+    defaults:
+      run:
+        shell: python3 tools/ci/public_log.py {0}
+    runs-on: *linux
+    steps:
+      - *machine
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - *job-clock
+      - uses: ./.github/actions/setup-pixi
+        with:
+          environments: default app
+      - uses: ./.github/actions/wasm-cache
+      - name: Install the WebAssembly toolchain, whose browser the checks drive
+        shell: bash
+        run: pixi run -e app wasm-toolchain
+      - uses: ./.github/actions/crysta-sdk
+        with:
+          platform: linux-64
+      - uses: ./.github/actions/edi-native
+        with:
+          platform: linux-64
+      - *crysta-source
+      - name: Build the native code
+        run: pixi run core-build
+      - name: Fetch the desktop receipt
+        uses: actions/download-artifact@v4
+        with:
+          name: selector-desktop-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/selector-desktop
+      - name: Fetch the browser receipt
+        uses: actions/download-artifact@v4
+        with:
+          name: selector-browser-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/selector-browser
+      - name: The selector checks
+        timeout-minutes: 25
+        run: pixi run selector-tests
+        env:
+          PYTEST_ADDOPTS: --durations=0 --durations-min=1
+      - name: Keep every test's outcome
+        if: ${{ always() }}
+        uses: ./.github/actions/store
+        with:
+          artifact: outcomes-Linux-selector-1-${{ github.run_attempt }}
+          path: build/outcomes/*.jsonl
+          if-no-files-found: ignore
+
   # The two CIF matrices: about 215,000 short cases that read files and need no screen. The candidate runs them on
   # Linux; the macOS full run has them among its system parts (ADR-0145).
   cif:
@@ -3073,7 +3207,7 @@ jobs:
   report:
     timeout-minutes: 5
     name: Report
-    needs: [changes, crysta-sdk, lint, motif-check, native-linux, build-linux, app-inputs-linux, test-linux, static-linux, report-linux, native-macos, build-macos, test-macos, static-macos, report-macos, audit, system, cif, system-time, system-durations, notebooks, cli-native, docs, native-windows, build-windows, test-windows, static-windows, report-windows, build-webassembly, test-webassembly, static-webassembly, report-webassembly, replay-app, qualify-app-linux, fast-gate, prune-caches]
+    needs: [changes, crysta-sdk, lint, motif-check, native-linux, build-linux, app-inputs-linux, test-linux, static-linux, report-linux, native-macos, build-macos, test-macos, static-macos, report-macos, audit, system, selector-receipt, selector, cif, system-time, system-durations, notebooks, cli-native, docs, native-windows, build-windows, test-windows, static-windows, report-windows, build-webassembly, test-webassembly, static-webassembly, report-webassembly, replay-app, qualify-app-linux, fast-gate, prune-caches]
     if: always()
     runs-on: ubuntu-24.04
     steps:

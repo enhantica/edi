@@ -473,6 +473,7 @@ weekly-only-tests = { cmd = [
 # times (tools/ci/system-tests-part.sh). Together they are exactly quick-tests' selection, except that only the
 # full runs take the nightly-only group, and the release candidate and the macOS full run the weekly-only group.
 core-tests = { cmd = ["bash", "tools/ci/core-tests.sh"], depends-on = ["core-build"] }
+selector-tests = { cmd = ["bash", "tools/ci/selector-tests.sh"], depends-on = ["core-build"] }
 system-tests-part = { cmd = ["bash", "tools/ci/system-tests-part.sh"], depends-on = ["joint-series-prepare", "core-build", { task = "onboarding-probes", environment = "app" }, { task = "tutorial-transactions-ready", environment = "app" }] }
 # The integration tests whose wiring vectors need the real app, on the test runner the app job built
 # (EDI_APP_TEST_RUNNER); the core job, which has no app, skips them.
