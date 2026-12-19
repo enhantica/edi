@@ -849,16 +849,23 @@ private slots:
         auto& excluded = *model.project().experiments[1];
         QCOMPARE(model.project().structures.size(), std::size_t{1});
         QCOMPARE(selected.linked_structure().structure_id.value(), excluded.linked_structure().structure_id.value());
-        edi::set_background_estimate_mode(selected, "auto");
-        edi::set_background_estimate_mode(excluded, "auto");
+        const auto establish = [](edi::ExperimentBase& experiment, int rows) {
+            edi::set_background_estimate_mode(experiment, "auto");
+            edi::set_background_estimate_n_points(experiment, rows);
+            edi::set_background_estimate_use_model(experiment, "ignore");
+            const auto settings = edi::background_estimate_options(experiment);
+            edi::apply_background_estimate(experiment, edi::estimate_background(experiment, settings), settings);
+        };
+        establish(selected, 5);
+        establish(excluded, 9);
+        QCOMPARE(selected.background.size(), std::size_t{5});
+        QCOMPARE(excluded.background.size(), std::size_t{9});
+        QVERIFY2(!edi::background_estimate_due(selected) && !edi::background_estimate_due(excluded),
+                 "Both saved automatic backgrounds are current before their settings are changed");
         edi::set_background_estimate_n_points(selected, 7);
         edi::set_background_estimate_n_points(excluded, 11);
-        edi::set_background_estimate_use_model(selected, "ignore");
-        edi::set_background_estimate_use_model(excluded, "ignore");
         QVERIFY2(edi::background_estimate_due(selected) && edi::background_estimate_due(excluded),
                  "Both automatic estimates are due before the staged Fit worker takes its snapshot");
-        QVERIFY2(selected.background.size() != 7 && excluded.background.size() != 11,
-                 "Both requested row counts differ from the held rows");
         const auto snapshot = [](const edi::ExperimentBase& experiment) {
             std::vector<std::tuple<std::string, double, double, bool>> rows;
             for (const auto& point : experiment.background)
