@@ -177,12 +177,16 @@ CACHES = {
                 'cpp-full',
                 'full-macos',
                 'asan',
-                'performance',
                 'coverage',
+                'cppcheck',
+                'release',
             )
         ],
         CRYSTA,
     ),
+    # The A/B gate's base is one fixed commit with a cache of its own.
+    'crysta.yml/performance': CRYSTA
+    | {'${{ runner.temp }}/crysta-base-ccache': 'ccache2-crysta-perf-base-'},
     **dict.fromkeys(('crysta.yml/python-full-cache', 'crysta.yml/avx512'), CRYSTA_PYTHON_FULL),
 }
 USES = {
