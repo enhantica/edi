@@ -38,11 +38,11 @@ then meets the 5 s bound. The runtimes were measured serially by
 
 | tier | measured n | bound | breaches | % | max | unmeasured |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| `unit/py` | 117 | 0.1 s | **0** | 0.0% | — | 0 |
+| `unit/py` | 117 | 0.1 s | **1** | — | 1.170 s | 0 |
 | `unit/cpp` | 45 | 0.1 s | **0** | 0.0% | 0.096 s | 0 |
-| `integration` | 103 | 1.0 s | **2** | — | 21.630 s | 0 |
-| `system` | 77 | 5.0 s | **6** | — | 110.450 s | 0 |
-| **total** | **342** | | **8** | | | **0** |
+| `integration` | 103 | 1.0 s | **157** | — | 21.630 s | 0 |
+| `system` | 77 | 5.0 s | **21** | — | 131.830 s | 0 |
+| **total** | **342** | | **179** | | | **0** |
 
 Measured-count columns retain the dated corpus above; listed breach counts include
 the exact-archive exception below.
@@ -100,3 +100,245 @@ the exact-archive exception below.
     population. The runtime was measured serially with four OpenMP threads.
     Remove this entry after the full fit, with the same independent FullProf
     agreement and both banks, is re-measured below the 5 s system bound.
+
+## Breaches added 2026-12-19, banking dev's missing rows
+
+These rows arrived with tests merged from dev before their runtimes were banked. Each is listed so
+the runtime record can be refreshed; the fix is in the test (the tests lane), and an entry is
+removed when its test is re-measured below the bound. Group by file, slowest first.
+
+### `tests/integration/py/test_cif_import_contract.py` — 116 breach(es), integration tier
+
+A weekly-only file: each case reads one CIF item variant through the real import and save. Measured serially by `pixi run per-pr-measure` at edi dev `c7538e82b` (slot D, 2026-12-19); the full timing log was not kept, only these breaches.
+
+- 3.700 s — `tests/integration/py/test_cif_import_contract.py::test_every_item_alias_variant_and_absence_has_a_saved_outcome[instrument_profile.rise_time_epithermal_1:_edi_instrument_profile.rise_time_epithermal_1:s0:v0-item-structure-project]`
+- 3.520 s — `tests/integration/py/test_cif_import_contract.py::test_every_item_alias_variant_and_absence_has_a_saved_outcome[refln.strain:_edi_refln.strain:s0:v1-column-experiment-collection-path]`
+- 3.350 s — `tests/integration/py/test_cif_import_contract.py::test_every_item_alias_variant_and_absence_has_a_saved_outcome[instrument_profile.asym_bb_a1:_edi_instrument_profile.asym_bb_a1:s0:v2-item-experiment-factory-str]`
+- 3.340 s — `tests/integration/py/test_cif_import_contract.py::test_every_item_alias_variant_and_absence_has_a_saved_outcome[refln.size_larea:_edi_refln.size_larea:s1:v0-item-experiment-collection-str]`
+- 3.320 s — `tests/integration/py/test_cif_import_contract.py::test_every_item_alias_variant_and_absence_has_a_saved_outcome[_instrument_correction.*:_instrument_correction.*:s0:v3-item-experiment-collection-str]`
+- 3.260 s — `tests/integration/py/test_cif_import_contract.py::test_every_item_alias_variant_and_absence_has_a_saved_outcome[microstructure_shape.size_tau:_edi_microstructure_shape.size_tau:s0:v1-column-experiment-project]`
+- 3.060 s — `tests/integration/py/test_cif_import_contract.py::test_every_item_alias_variant_and_absence_has_a_saved_outcome[instrument_profile_table.decay_beta:_edi_instrument_profile_table.decay_beta:s0:v3-column-structure-project]`
+- 3.010 s — `tests/integration/py/test_cif_import_contract.py::test_every_item_alias_variant_and_absence_has_a_saved_outcome[instrument_profile.asym_fcj_dl:_edi_instrument_profile.asym_fcj_dl:s0:v2-item-structure-collection-path]`
+- 2.990 s — `tests/integration/py/test_cif_import_contract.py::test_every_item_alias_variant_and_absence_has_a_saved_outcome[microstructure_shape.crystallite_larea_2:_edi_microstructure_shape.crystallite_larea_2:s1:v3-column-structure-factory-str]`
+- 2.850 s — `tests/integration/py/test_cif_import_contract.py::test_every_item_alias_variant_and_absence_has_a_saved_outcome[instrument.calib_d_to_tof_thermal_offset:_edi_instrument.calib_d_to_tof_thermal_offset:s1:v0-column-structure-project]`
+- 2.780 s — `tests/integration/py/test_cif_import_contract.py::test_every_item_alias_variant_and_absence_has_a_saved_outcome[peak_correction.broad_lorentz_gamma_2:_edi_peak_correction.broad_lorentz_gamma_2:s0:v2-item-experiment-collection-str]`
+- 2.770 s — `tests/integration/py/test_cif_import_contract.py::test_every_item_alias_variant_and_absence_has_a_saved_outcome[instrument_profile_table.decay_beta:_edi_instrument_profile_table.decay_beta:s0:v3-column-structure-collection-str]`
+- 2.680 s — `tests/integration/py/test_cif_import_contract.py::test_every_item_alias_variant_and_absence_has_a_saved_outcome[instrument_profile.asym_fcj_dl:_edi_instrument_profile.asym_fcj_dl:s0:v4-column-structure-factory-path]`
+- 2.590 s — `tests/integration/py/test_cif_import_contract.py::test_every_item_alias_variant_and_absence_has_a_saved_outcome[microstructure_shape.angle_2:_edi_microstructure_shape.angle_2:s1:v3-item-structure-collection-path]`
+- 2.520 s — `tests/integration/py/test_cif_import_contract.py::test_every_item_alias_variant_and_absence_has_a_saved_outcome[instrument_profile.asym_bb_a1:_edi_instrument_profile.asym_bb_a1:s1:v0-item-structure-factory-str]`
+- 2.490 s — `tests/integration/py/test_cif_import_contract.py::test_every_item_alias_variant_and_absence_has_a_saved_outcome[instrument_profile_table.broad_gauss_fwhm:_edi_instrument_profile_table.broad_gauss_fwhm:s0:v0-column-structure-factory-str]`
+- 2.470 s — `tests/integration/py/test_cif_import_contract.py::test_every_item_alias_variant_and_absence_has_a_saved_outcome[instrument_profile.broad_gauss_w:_edi_instrument_profile.broad_gauss_w:s1:v2-item-structure-collection-edi-path]`
+- 2.270 s — `tests/integration/py/test_cif_import_contract.py::test_every_item_alias_variant_and_absence_has_a_saved_outcome[instrument_profile_table.centre_shift:_edi_instrument_profile_table.centre_shift:s0:v4-column-structure-collection-path]`
+- 2.150 s — `tests/integration/py/test_cif_import_contract.py::test_every_item_alias_variant_and_absence_has_a_saved_outcome[instrument_profile.asym_bb_a0:_edi_instrument_profile.asym_bb_a0:s1:v4-item-structure-collection-edi-path]`
+- 2.110 s — `tests/integration/py/test_cif_import_contract.py::test_every_item_alias_variant_and_absence_has_a_saved_outcome[instrument_profile_table.broad_gauss_fwhm:_edi_instrument_profile_table.broad_gauss_fwhm:s0:v0-item-structure-factory-path]`
+- 2.080 s — `tests/integration/py/test_cif_import_contract.py::test_every_item_alias_variant_and_absence_has_a_saved_outcome[peak_correction.broad_lorentz_gamma_2:_edi_peak_correction.broad_lorentz_gamma_2:s1:v1-item-experiment-factory-str]`
+- 2.050 s — `tests/integration/py/test_cif_import_contract.py::test_every_item_alias_variant_and_absence_has_a_saved_outcome[instrument_profile.broad_gauss_u:_edi_instrument_profile.broad_gauss_u:s1:v4-column-structure-factory-str]`
+- 2.040 s — `tests/integration/py/test_cif_import_contract.py::test_every_item_alias_variant_and_absence_has_a_saved_outcome[_peak_correction.*:_peak_correction.*:s0:v4-item-experiment-collection-edi-path]`
+- 2.040 s — `tests/integration/py/test_cif_import_contract.py::test_every_item_alias_variant_and_absence_has_a_saved_outcome[instrument_profile.asym_fcj_dl:_edi_instrument_profile.asym_fcj_dl:s0:v3-item-structure-project]`
+- 2.040 s — `tests/integration/py/test_cif_import_contract.py::test_every_item_alias_variant_and_absence_has_a_saved_outcome[linked_structure.magnetic_d_min_mode:_edi_linked_structure.magnetic_d_min_mode:s0:v4-column-structure-factory-path]`
+- 2.030 s — `tests/integration/py/test_cif_import_contract.py::test_every_item_alias_variant_and_absence_has_a_saved_outcome[instrument_profile_table.decay_beta:_edi_instrument_profile_table.decay_beta:s0:v2-item-experiment-collection-path]`
+- 1.980 s — `tests/integration/py/test_cif_import_contract.py::test_every_item_alias_variant_and_absence_has_a_saved_outcome[instrument_profile.asym_bb_a0:_edi_instrument_profile.asym_bb_a0:s1:v3-column-structure-project]`
+- 1.970 s — `tests/integration/py/test_cif_import_contract.py::test_every_item_alias_variant_and_absence_has_a_saved_outcome[peak_correction.broad_lorentz_x:_edi_peak_correction.broad_lorentz_x:s1:v4-column-structure-collection-path]`
+- 1.960 s — `tests/integration/py/test_cif_import_contract.py::test_every_item_alias_variant_and_absence_has_a_saved_outcome[instrument_correction.calib_d_to_tof_thermal_offset:_edi_instrument_correction.calib_d_to_tof_thermal_offset:s0:v1-item-structure-collection-path]`
+- 1.920 s — `tests/integration/py/test_cif_import_contract.py::test_every_item_alias_variant_and_absence_has_a_saved_outcome[_peak_correction.*:_peak_correction.*:s0:v4-item-structure-factory-str]`
+- 1.920 s — `tests/integration/py/test_cif_import_contract.py::test_every_item_alias_variant_and_absence_has_a_saved_outcome[instrument_profile.asym_bb_a1:_edi_instrument_profile.asym_bb_a1:s0:v2-item-experiment-factory-path]`
+- 1.900 s — `tests/integration/py/test_cif_import_contract.py::test_every_item_alias_variant_and_absence_has_a_saved_outcome[peak_profile.mixing_eta_0:_edi_peak_profile.mixing_eta_0:s0:v2-item-structure-collection-str]`
+- 1.880 s — `tests/integration/py/test_cif_import_contract.py::test_every_item_alias_variant_and_absence_has_a_saved_outcome[instrument_profile_table.rise_alpha:_edi_instrument_profile_table.rise_alpha:s1:v1-column-experiment-factory-str]`
+- 1.860 s — `tests/integration/py/test_cif_import_contract.py::test_every_item_alias_variant_and_absence_has_a_saved_outcome[instrument_profile_table.rise_alpha:_edi_instrument_profile_table.rise_alpha:s1:v1-column-structure-factory-path]`
+- 1.850 s — `tests/integration/py/test_cif_import_contract.py::test_every_item_alias_variant_and_absence_has_a_saved_outcome[instrument_profile.rise_time_epithermal_1:_edi_instrument_profile.rise_time_epithermal_1:s0:v1-item-structure-project]`
+- 1.830 s — `tests/integration/py/test_cif_import_contract.py::test_every_item_alias_variant_and_absence_has_a_saved_outcome[instrument_profile.rise_time_thermal_1:_edi_instrument_profile.rise_time_thermal_1:s1:v1-column-structure-collection-path]`
+- 1.830 s — `tests/integration/py/test_cif_import_contract.py::test_every_item_alias_variant_and_absence_has_a_saved_outcome[microstructure_shape.crystallite_lvol_2:_edi_microstructure_shape.crystallite_lvol_2:s1:v1-column-structure-project]`
+- 1.820 s — `tests/integration/py/test_cif_import_contract.py::test_every_item_alias_variant_and_absence_has_a_saved_outcome[instrument_profile.decay_time_epithermal_0:_edi_instrument_profile.decay_time_epithermal_0:s1:v4-column-structure-collection-path]`
+- 1.780 s — `tests/integration/py/test_cif_import_contract.py::test_every_item_alias_variant_and_absence_has_a_saved_outcome[instrument_profile.asym_bb_a1:_edi_instrument_profile.asym_bb_a1:s0:v3-item-structure-collection-edi-path]`
+- 1.770 s — `tests/integration/py/test_cif_import_contract.py::test_every_item_alias_variant_and_absence_has_a_saved_outcome[linked_structure.magnetic_d_min_mode:_edi_linked_structure.magnetic_d_min_mode:s0:v4-item-structure-factory-path]`
+- 1.760 s — `tests/integration/py/test_cif_import_contract.py::test_every_item_alias_variant_and_absence_has_a_saved_outcome[microstructure_shape.angle_2:_edi_microstructure_shape.angle_2:s1:v2-item-structure-factory-path]`
+- 1.730 s — `tests/integration/py/test_cif_import_contract.py::test_every_item_alias_variant_and_absence_has_a_saved_outcome[peak_correction.decay_time_thermal_0:_edi_peak_correction.decay_time_thermal_0:s1:v2-column-structure-collection-str]`
+- 1.720 s — `tests/integration/py/test_cif_import_contract.py::test_every_item_alias_variant_and_absence_has_a_saved_outcome[instrument_profile.decay_time_thermal_1:_edi_instrument_profile.decay_time_thermal_1:s0:v4-item-structure-collection-path]`
+- 1.700 s — `tests/integration/py/test_cif_import_contract.py::test_every_item_alias_variant_and_absence_has_a_saved_outcome[instrument_profile.decay_time_epithermal_1:_edi_instrument_profile.decay_time_epithermal_1:s1:v2-item-structure-project]`
+- 1.700 s — `tests/integration/py/test_cif_import_contract.py::test_every_item_alias_variant_and_absence_has_a_saved_outcome[refln.size_lvol:_edi_refln.size_lvol:s1:v2-item-structure-factory-path]`
+- 1.690 s — `tests/integration/py/test_cif_import_contract.py::test_every_item_alias_variant_and_absence_has_a_saved_outcome[instrument_profile_table.d_spacing:_edi_instrument_profile_table.d_spacing:s1:v4-column-structure-collection-path]`
+- 1.680 s — `tests/integration/py/test_cif_import_contract.py::test_every_item_alias_variant_and_absence_has_a_saved_outcome[instrument_profile.decay_time_thermal_1:_edi_instrument_profile.decay_time_thermal_1:s0:v3-column-structure-collection-str]`
+- 1.670 s — `tests/integration/py/test_cif_import_contract.py::test_every_item_alias_variant_and_absence_has_a_saved_outcome[instrument_file_item.value:_edi_instrument_file_item.value:s1:v4-item-experiment-factory-path]`
+- 1.660 s — `tests/integration/py/test_cif_import_contract.py::test_every_item_alias_variant_and_absence_has_a_saved_outcome[peak_correction.broad_lorentz_gamma_0:_edi_peak_correction.broad_lorentz_gamma_0:s1:v2-item-experiment-factory-path]`
+- 1.650 s — `tests/integration/py/test_cif_import_contract.py::test_every_item_alias_variant_and_absence_has_a_saved_outcome[microstructure.size_axial_form:_edi_microstructure.size_axial_form:s0:v2-item-structure-project]`
+- 1.620 s — `tests/integration/py/test_cif_import_contract.py::test_every_item_alias_variant_and_absence_has_a_saved_outcome[instrument_profile.decay_time_thermal_1:_edi_instrument_profile.decay_time_thermal_1:s0:v2-column-structure-factory-str]`
+- 1.560 s — `tests/integration/py/test_cif_import_contract.py::test_every_item_alias_variant_and_absence_has_a_saved_outcome[instrument_profile_table.broad_lorentz_fwhm:_edi_instrument_profile_table.broad_lorentz_fwhm:s0:v0-item-structure-collection-path]`
+- 1.550 s — `tests/integration/py/test_cif_import_contract.py::test_every_item_alias_variant_and_absence_has_a_saved_outcome[instrument_profile.asym_bb_limit:_edi_instrument_profile.asym_bb_limit:s0:v3-item-structure-project]`
+- 1.550 s — `tests/integration/py/test_cif_import_contract.py::test_every_item_alias_variant_and_absence_has_a_saved_outcome[microstructure_shape.size_tau:_edi_microstructure_shape.size_tau:s0:v1-item-structure-collection-path]`
+- 1.540 s — `tests/integration/py/test_cif_import_contract.py::test_every_item_alias_variant_and_absence_has_a_saved_outcome[peak_profile.mixing_eta_0:_edi_peak_profile.mixing_eta_0:s0:v1-item-structure-collection-edi-path]`
+- 1.530 s — `tests/integration/py/test_cif_import_contract.py::test_every_item_alias_variant_and_absence_has_a_saved_outcome[microstructure_shape.crystallite_lvol_2:_edi_microstructure_shape.crystallite_lvol_2:s1:v1-column-structure-factory-str]`
+- 1.520 s — `tests/integration/py/test_cif_import_contract.py::test_every_item_alias_variant_and_absence_has_a_saved_outcome[microstructure_shape.length_3:_edi_microstructure_shape.length_3:s1:v2-column-structure-project]`
+- 1.520 s — `tests/integration/py/test_cif_import_contract.py::test_every_item_alias_variant_and_absence_has_a_saved_outcome[peak_profile.mixing_eta_0:_edi_peak_profile.mixing_eta_0:s0:v2-column-structure-collection-path]`
+- 1.470 s — `tests/integration/py/test_cif_import_contract.py::test_every_item_alias_variant_and_absence_has_a_saved_outcome[instrument_profile_table.d_spacing:_edi_instrument_profile_table.d_spacing:s0:v4-column-structure-collection-path]`
+- 1.470 s — `tests/integration/py/test_cif_import_contract.py::test_every_item_alias_variant_and_absence_has_a_saved_outcome[microstructure.size_mixing:_edi_microstructure.size_mixing:s1:v2-column-structure-collection-path]`
+- 1.460 s — `tests/integration/py/test_cif_import_contract.py::test_every_item_alias_variant_and_absence_has_a_saved_outcome[instrument_profile.asym_bb_a0:_edi_instrument_profile.asym_bb_a0:s1:v3-item-structure-factory-str]`
+- 1.450 s — `tests/integration/py/test_cif_import_contract.py::test_every_item_alias_variant_and_absence_has_a_saved_outcome[instrument_profile_table.d_spacing:_edi_instrument_profile_table.d_spacing:s1:v1-column-structure-collection-edi-path]`
+- 1.440 s — `tests/integration/py/test_cif_import_contract.py::test_every_item_alias_variant_and_absence_has_a_saved_outcome[instrument_profile.asym_bb_b1:_edi_instrument_profile.asym_bb_b1:s1:v4-column-structure-collection-edi-path]`
+- 1.440 s — `tests/integration/py/test_cif_import_contract.py::test_every_item_alias_variant_and_absence_has_a_saved_outcome[instrument_profile.broad_gauss_v:_edi_instrument_profile.broad_gauss_v:s0:v0-item-experiment-factory-str]`
+- 1.430 s — `tests/integration/py/test_cif_import_contract.py::test_every_item_alias_variant_and_absence_has_a_saved_outcome[instrument_profile_table.d_spacing:_edi_instrument_profile_table.d_spacing:s1:v2-item-experiment-collection-str]`
+- 1.410 s — `tests/integration/py/test_cif_import_contract.py::test_every_item_alias_variant_and_absence_has_a_saved_outcome[instrument_profile_table.d_spacing:_edi_instrument_profile_table.d_spacing:s1:v2-item-experiment-collection-path]`
+- 1.400 s — `tests/integration/py/test_cif_import_contract.py::test_every_item_alias_variant_and_absence_has_a_saved_outcome[instrument_correction.calib_d_to_tof_thermal_linear:_edi_instrument_correction.calib_d_to_tof_thermal_linear:s0:v0-item-structure-collection-str]`
+- 1.400 s — `tests/integration/py/test_cif_import_contract.py::test_every_item_alias_variant_and_absence_has_a_saved_outcome[microstructure_shape.size_tau:_edi_microstructure_shape.size_tau:s0:v0-item-structure-factory-path]`
+- 1.380 s — `tests/integration/py/test_cif_import_contract.py::test_every_item_alias_variant_and_absence_has_a_saved_outcome[instrument_profile.broad_gauss_u:_edi_instrument_profile.broad_gauss_u:s1:v2-column-structure-collection-str]`
+- 1.380 s — `tests/integration/py/test_cif_import_contract.py::test_every_item_alias_variant_and_absence_has_a_saved_outcome[peak_correction.broad_gauss_w:_edi_peak_correction.broad_gauss_w:s0:v3-item-structure-collection-path]`
+- 1.380 s — `tests/integration/py/test_cif_import_contract.py::test_every_item_alias_variant_and_absence_has_a_saved_outcome[peak_correction.rise_time_thermal_0:_edi_peak_correction.rise_time_thermal_0:s0:v0-item-structure-collection-edi-path]`
+- 1.370 s — `tests/integration/py/test_cif_import_contract.py::test_every_item_alias_variant_and_absence_has_a_saved_outcome[microstructure_shape.crystallite_larea_3:_edi_microstructure_shape.crystallite_larea_3:s0:v1-item-structure-factory-path]`
+- 1.370 s — `tests/integration/py/test_cif_import_contract.py::test_every_item_alias_variant_and_absence_has_a_saved_outcome[refln.size_lvol:_edi_refln.size_lvol:s1:v2-item-experiment-collection-str]`
+- 1.360 s — `tests/integration/py/test_cif_import_contract.py::test_every_item_alias_variant_and_absence_has_a_saved_outcome[instrument_profile_table.broad_gauss_variance:_edi_instrument_profile_table.broad_gauss_variance:s1:v0-column-structure-project]`
+- 1.350 s — `tests/integration/py/test_cif_import_contract.py::test_every_item_alias_variant_and_absence_has_a_saved_outcome[peak_correction.decay_time_epithermal_0:_edi_peak_correction.decay_time_epithermal_0:s0:v1-item-structure-factory-path]`
+- 1.340 s — `tests/integration/py/test_cif_import_contract.py::test_every_item_alias_variant_and_absence_has_a_saved_outcome[instrument_file_item.value:_edi_instrument_file_item.value:s1:v0-item-structure-collection-path]`
+- 1.340 s — `tests/integration/py/test_cif_import_contract.py::test_every_item_alias_variant_and_absence_has_a_saved_outcome[instrument_file_item.value:_edi_instrument_file_item.value:s1:v4-item-structure-factory-str]`
+- 1.340 s — `tests/integration/py/test_cif_import_contract.py::test_every_item_alias_variant_and_absence_has_a_saved_outcome[instrument_profile_table.d_spacing:_edi_instrument_profile_table.d_spacing:s1:v2-item-structure-project]`
+- 1.340 s — `tests/integration/py/test_cif_import_contract.py::test_every_item_alias_variant_and_absence_has_a_saved_outcome[linked_structure.magnetic_d_min:_edi_linked_structure.magnetic_d_min:s1:v2-item-experiment-collection-path]`
+- 1.330 s — `tests/integration/py/test_cif_import_contract.py::test_every_item_alias_variant_and_absence_has_a_saved_outcome[instrument_profile_table.broad_gauss_variance:_edi_instrument_profile_table.broad_gauss_variance:s0:v2-column-structure-collection-str]`
+- 1.310 s — `tests/integration/py/test_cif_import_contract.py::test_every_item_alias_variant_and_absence_has_a_saved_outcome[instrument_profile_table.d_spacing:_edi_instrument_profile_table.d_spacing:s1:v3-column-structure-project]`
+- 1.300 s — `tests/integration/py/test_cif_import_contract.py::test_every_item_alias_variant_and_absence_has_a_saved_outcome[instrument_profile.asym_bb_a0:_edi_instrument_profile.asym_bb_a0:s1:v1-item-experiment-collection-edi-path]`
+- 1.300 s — `tests/integration/py/test_cif_import_contract.py::test_every_item_alias_variant_and_absence_has_a_saved_outcome[microstructure_shape.angle_3:_edi_microstructure_shape.angle_3:s0:v0-item-structure-project]`
+- 1.290 s — `tests/integration/py/test_cif_import_contract.py::test_every_item_alias_variant_and_absence_has_a_saved_outcome[instrument_file_item.value:_edi_instrument_file_item.value:s1:v3-item-structure-project]`
+- 1.290 s — `tests/integration/py/test_cif_import_contract.py::test_every_item_alias_variant_and_absence_has_a_saved_outcome[instrument_profile_table.d_spacing:_edi_instrument_profile_table.d_spacing:s0:v4-item-structure-factory-str]`
+- 1.270 s — `tests/integration/py/test_cif_import_contract.py::test_every_item_alias_variant_and_absence_has_a_saved_outcome[instrument_file_item.value:_edi_instrument_file_item.value:s0:v4-item-structure-project]`
+- 1.260 s — `tests/integration/py/test_cif_import_contract.py::test_every_item_alias_variant_and_absence_has_a_saved_outcome[peak_correction.broad_gauss_w:_edi_peak_correction.broad_gauss_w:s0:v2-item-experiment-collection-str]`
+- 1.250 s — `tests/integration/py/test_cif_import_contract.py::test_every_item_alias_variant_and_absence_has_a_saved_outcome[instrument_correction.calib_d_to_tof_linear:_edi_instrument_correction.calib_d_to_tof_linear:s1:v3-column-structure-collection-path]`
+- 1.220 s — `tests/integration/py/test_cif_import_contract.py::test_every_item_alias_variant_and_absence_has_a_saved_outcome[peak_correction.rise_time_thermal_1:_edi_peak_correction.rise_time_thermal_1:s1:v4-column-structure-factory-str]`
+- 1.190 s — `tests/integration/py/test_cif_import_contract.py::test_every_item_alias_variant_and_absence_has_a_saved_outcome[microstructure_shape.angle_1:_edi_microstructure_shape.angle_1:s0:v0-column-structure-collection-edi-path]`
+- 1.180 s — `tests/integration/py/test_cif_import_contract.py::test_every_item_alias_variant_and_absence_has_a_saved_outcome[instrument_profile.decay_time_thermal_1:_edi_instrument_profile.decay_time_thermal_1:s1:v3-item-structure-project]`
+- 1.180 s — `tests/integration/py/test_cif_import_contract.py::test_every_item_alias_variant_and_absence_has_a_saved_outcome[microstructure.strain_mixing:_edi_microstructure.strain_mixing:s0:v0-item-structure-collection-str]`
+- 1.170 s — `tests/integration/py/test_cif_import_contract.py::test_every_item_alias_variant_and_absence_has_a_saved_outcome[_peak_correction.*:_peak_correction.*:s0:v4-column-structure-collection-edi-path]`
+- 1.170 s — `tests/integration/py/test_cif_import_contract.py::test_every_item_alias_variant_and_absence_has_a_saved_outcome[instrument_file_item.value:_edi_instrument_file_item.value:s0:v4-item-structure-collection-str]`
+- 1.160 s — `tests/integration/py/test_cif_import_contract.py::test_every_item_alias_variant_and_absence_has_a_saved_outcome[instrument_profile.asym_fcj_sl:_edi_instrument_profile.asym_fcj_sl:s0:v3-item-structure-collection-str]`
+- 1.150 s — `tests/integration/py/test_cif_import_contract.py::test_every_item_alias_variant_and_absence_has_a_saved_outcome[instrument_profile.rise_time_epithermal_1:_edi_instrument_profile.rise_time_epithermal_1:s0:v1-column-structure-collection-str]`
+- 1.150 s — `tests/integration/py/test_cif_import_contract.py::test_every_item_alias_variant_and_absence_has_a_saved_outcome[instrument_profile_table.broad_gauss_fwhm:_edi_instrument_profile_table.broad_gauss_fwhm:s0:v2-item-experiment-factory-path]`
+- 1.130 s — `tests/integration/py/test_cif_import_contract.py::test_every_item_alias_variant_and_absence_has_a_saved_outcome[linked_structure.magnetic_d_min_mode:_edi_linked_structure.magnetic_d_min_mode:s0:v2-column-experiment-collection-edi-path]`
+- 1.120 s — `tests/integration/py/test_cif_import_contract.py::test_every_item_alias_variant_and_absence_has_a_saved_outcome[peak_correction.broad_lorentz_gamma_0:_edi_peak_correction.broad_lorentz_gamma_0:s1:v3-column-structure-project]`
+- 1.090 s — `tests/integration/py/test_cif_import_contract.py::test_every_item_alias_variant_and_absence_has_a_saved_outcome[instrument_profile_table.rise_alpha:_edi_instrument_profile_table.rise_alpha:s0:v1-item-structure-collection-edi-path]`
+- 1.080 s — `tests/integration/py/test_cif_import_contract.py::test_every_item_alias_variant_and_absence_has_a_saved_outcome[microstructure.size_mixing:_edi_microstructure.size_mixing:s1:v1-item-experiment-collection-edi-path]`
+- 1.070 s — `tests/integration/py/test_cif_import_contract.py::test_every_item_alias_variant_and_absence_has_a_saved_outcome[microstructure.structure_id:_edi_microstructure.structure_id:s1:v0-item-structure-factory-path]`
+- 1.060 s — `tests/integration/py/test_cif_import_contract.py::test_every_item_alias_variant_and_absence_has_a_saved_outcome[microstructure_shape.length_1:_edi_microstructure_shape.length_1:s0:v4-item-structure-collection-edi-path]`
+- 1.050 s — `tests/integration/py/test_cif_import_contract.py::test_every_item_alias_variant_and_absence_has_a_saved_outcome[instrument_file_item.value:_edi_instrument_file_item.value:s1:v0-item-structure-collection-edi-path]`
+- 1.050 s — `tests/integration/py/test_cif_import_contract.py::test_every_item_alias_variant_and_absence_has_a_saved_outcome[microstructure_shape.length_1:_edi_microstructure_shape.length_1:s1:v0-item-structure-collection-edi-path]`
+- 1.040 s — `tests/integration/py/test_cif_import_contract.py::test_every_item_alias_variant_and_absence_has_a_saved_outcome[instrument_profile.decay_time_thermal_0:_edi_instrument_profile.decay_time_thermal_0:s1:v2-item-structure-factory-str]`
+- 1.040 s — `tests/integration/py/test_cif_import_contract.py::test_every_item_alias_variant_and_absence_has_a_saved_outcome[instrument_profile_table.broad_lorentz_fwhm:_edi_instrument_profile_table.broad_lorentz_fwhm:s0:v0-item-structure-factory-path]`
+- 1.030 s — `tests/integration/py/test_cif_import_contract.py::test_every_item_alias_variant_and_absence_has_a_saved_outcome[instrument_correction.calib_crossover_width:_edi_instrument_correction.calib_crossover_width:s1:v1-item-structure-factory-path]`
+- 1.030 s — `tests/integration/py/test_cif_import_contract.py::test_every_item_alias_variant_and_absence_has_a_saved_outcome[peak_correction.broad_gauss_w:_edi_peak_correction.broad_gauss_w:s0:v2-item-structure-factory-str]`
+- 1.020 s — `tests/integration/py/test_cif_import_contract.py::test_every_item_alias_variant_and_absence_has_a_saved_outcome[instrument_profile.asym_fcj_dl:_edi_instrument_profile.asym_fcj_dl:s0:v2-item-structure-factory-path]`
+- 1.020 s — `tests/integration/py/test_cif_import_contract.py::test_every_item_alias_variant_and_absence_has_a_saved_outcome[microstructure_size_coefficient.structure_id:_edi_microstructure_size_coefficient.structure_id:s0:v2-column-structure-factory-path]`
+- 1.010 s — `tests/integration/py/test_cif_import_contract.py::test_every_item_alias_variant_and_absence_has_a_saved_outcome[instrument.calib_d_to_tof_thermal_offset:_edi_instrument.calib_d_to_tof_thermal_offset:s0:v0-item-structure-factory-str]`
+- 1.010 s — `tests/integration/py/test_cif_import_contract.py::test_every_item_alias_variant_and_absence_has_a_saved_outcome[microstructure.size_index_h:_edi_microstructure.size_index_h:s0:v4-item-structure-factory-path]`
+- 1.000 s — `tests/integration/py/test_cif_import_contract.py::test_every_item_alias_variant_and_absence_has_a_saved_outcome[instrument_correction.calib_crossover_width:_edi_instrument_correction.calib_crossover_width:s1:v3-item-structure-factory-str]`
+- 1.000 s — `tests/integration/py/test_cif_import_contract.py::test_every_item_alias_variant_and_absence_has_a_saved_outcome[instrument_file_item.value:_edi_instrument_file_item.value:s0:v4-item-experiment-factory-str]`
+- 1.000 s — `tests/integration/py/test_cif_import_contract.py::test_every_item_alias_variant_and_absence_has_a_saved_outcome[instrument_file_item.value:_edi_instrument_file_item.value:s1:v4-item-experiment-collection-path]`
+
+### `tests/integration/py/test_parameter_table_notation.py` — 30 breach(es), integration tier
+
+Each case builds a project and reads its parameter table. Timed by CI run 50517602281 on Linux (setup, call and teardown, one test at a time in its part). CI runners are slower than a quiet machine, so this may not breach when measured serially.
+
+- 10.120 s — `tests/integration/py/test_parameter_table_notation.py::test_actual_app_parameter_table_uses_the_shorter_form[-1000.0]`
+- 10.111 s — `tests/integration/py/test_parameter_table_notation.py::test_actual_app_parameter_table_uses_the_shorter_form[0.001]`
+- 10.094 s — `tests/integration/py/test_parameter_table_notation.py::test_actual_app_value_and_su_choose_their_forms_independently[-1000.0-iucr_19]`
+- 9.680 s — `tests/integration/py/test_parameter_table_notation.py::test_actual_app_value_and_su_choose_their_forms_independently[-999.9-iucr_99]`
+- 9.580 s — `tests/integration/py/test_parameter_table_notation.py::test_actual_app_value_and_su_choose_their_forms_independently[999.9-iucr_99]`
+- 9.386 s — `tests/integration/py/test_parameter_table_notation.py::test_actual_app_parameter_table_uses_the_shorter_form[1.86515e-10]`
+- 9.371 s — `tests/integration/py/test_parameter_table_notation.py::test_actual_app_parameter_table_uses_the_shorter_form[-0.000999]`
+- 9.182 s — `tests/integration/py/test_parameter_table_notation.py::test_actual_app_value_and_su_choose_their_forms_independently[0.000999-iucr_99]`
+- 9.107 s — `tests/integration/py/test_parameter_table_notation.py::test_actual_app_value_and_su_choose_their_forms_independently[1000.0-iucr_19]`
+- 9.053 s — `tests/integration/py/test_parameter_table_notation.py::test_actual_app_value_and_su_choose_their_forms_independently[0.000999-iucr_19]`
+- 8.856 s — `tests/integration/py/test_parameter_table_notation.py::test_actual_app_value_and_su_choose_their_forms_independently[0.001-iucr_19]`
+- 8.836 s — `tests/integration/py/test_parameter_table_notation.py::test_actual_app_value_and_su_choose_their_forms_independently[1000.0-iucr_99]`
+- 8.598 s — `tests/integration/py/test_parameter_table_notation.py::test_actual_app_parameter_table_uses_the_shorter_form[-999.9]`
+- 8.561 s — `tests/integration/py/test_parameter_table_notation.py::test_actual_app_parameter_table_uses_the_shorter_form[1000.0]`
+- 8.451 s — `tests/integration/py/test_parameter_table_notation.py::test_actual_app_value_and_su_choose_their_forms_independently[-0.000999-iucr_19]`
+- 7.998 s — `tests/integration/py/test_parameter_table_notation.py::test_actual_app_parameter_table_uses_the_shorter_form[-0.001]`
+- 7.968 s — `tests/integration/py/test_parameter_table_notation.py::test_actual_app_parameter_table_uses_the_shorter_form[0.0]`
+- 7.793 s — `tests/integration/py/test_parameter_table_notation.py::test_actual_app_parameter_table_uses_the_shorter_form[999.9]`
+- 7.198 s — `tests/integration/py/test_parameter_table_notation.py::test_actual_app_parameter_table_uses_the_shorter_form[0.000999]`
+- 7.087 s — `tests/integration/py/test_parameter_table_notation.py::test_actual_app_value_and_su_choose_their_forms_independently[-0.000999-iucr_99]`
+- 7.047 s — `tests/integration/py/test_parameter_table_notation.py::test_actual_app_value_and_su_choose_their_forms_independently[0.001-iucr_99]`
+- 6.831 s — `tests/integration/py/test_parameter_table_notation.py::test_actual_app_value_and_su_choose_their_forms_independently[-0.001-iucr_99]`
+- 6.647 s — `tests/integration/py/test_parameter_table_notation.py::test_actual_app_parameter_table_uses_the_shorter_form[7453675696.0]`
+- 6.596 s — `tests/integration/py/test_parameter_table_notation.py::test_actual_app_value_and_su_choose_their_forms_independently[999.9-iucr_19]`
+- 6.520 s — `tests/integration/py/test_parameter_table_notation.py::test_actual_app_value_and_su_choose_their_forms_independently[-0.001-iucr_19]`
+- 6.331 s — `tests/integration/py/test_parameter_table_notation.py::test_actual_app_value_and_su_choose_their_forms_independently[-999.9-iucr_19]`
+- 6.311 s — `tests/integration/py/test_parameter_table_notation.py::test_actual_app_value_and_su_choose_their_forms_independently[-1000.0-iucr_99]`
+- 1.337 s — `tests/integration/py/test_parameter_table_notation.py::test_plain_value_and_start_use_the_shorter_form[0.001-report]`
+- 1.057 s — `tests/integration/py/test_parameter_table_notation.py::test_plain_value_and_start_use_the_shorter_form[0.000999-report]`
+- 1.009 s — `tests/integration/py/test_parameter_table_notation.py::test_plain_value_and_start_use_the_shorter_form[999.9-model]`
+
+### `tests/system/app/test_release_application_behavior.py` — 5 breach(es), system tier
+
+Each case opens the production app. Timed by CI run 50517602281 on Linux (setup, call and teardown, one test at a time in its part). CI runners are slower than a quiet machine, so this may not breach when measured serially.
+
+- 19.463 s — `tests/system/app/test_release_application_behavior.py::test_release_application_behavior[test_reopen_preserves_first_loaded_axis]`
+- 12.245 s — `tests/system/app/test_release_application_behavior.py::test_release_application_behavior[test_supported_series_keeps_axis]`
+- 6.079 s — `tests/system/app/test_release_application_behavior.py::test_release_application_behavior[test_first_pattern_copied_into_project]`
+- 5.841 s — `tests/system/app/test_release_application_behavior.py::test_release_application_behavior[test_first_pattern_linked_to_external_file]`
+- 5.183 s — `tests/system/app/test_release_application_behavior.py::test_release_application_behavior[test_missing_file_calibration_refuses_link]`
+
+### `tests/integration/app/test_web_folder_reopen.py` — 4 breach(es), integration tier
+
+Each case opens the production app and saves a copy. Timed by CI run 50517602281 on Linux (setup, call and teardown, one test at a time in its part). CI runners are slower than a quiet machine, so this may not breach when measured serially.
+
+- 2.615 s — `tests/integration/app/test_web_folder_reopen.py::test_undo_copy_save_keeps_the_last_destination[web-folder]`
+- 2.552 s — `tests/integration/app/test_web_folder_reopen.py::test_undo_copy_save_keeps_the_last_destination[web-archive]`
+- 2.535 s — `tests/integration/app/test_web_folder_reopen.py::test_undo_copy_save_keeps_the_last_destination[relative-folder]`
+- 2.422 s — `tests/integration/app/test_web_folder_reopen.py::test_undo_copy_save_keeps_the_last_destination[in-place]`
+
+### `tests/test_fit_sequence_tensor_and_moments.py` — 3 breach(es), system tier
+
+Runs a complete fit sequence; outside the tier folders, so held to the system bound. Measured serially by `pixi run per-pr-measure` at edi dev `c7538e82b` (slot D, 2026-12-19); the full timing log was not kept, only these breaches.
+
+- 83.660 s — `tests/test_fit_sequence_tensor_and_moments.py::test_every_free_parameter_is_fitted_or_held_by_a_rule[pd-neut-tof_ncaf-wish-5bank_start-5]`
+- 12.250 s — `tests/test_fit_sequence_tensor_and_moments.py::test_moments_set_by_the_magnetic_modes_are_reported`
+- 6.380 s — `tests/test_fit_sequence_tensor_and_moments.py::test_every_free_parameter_is_fitted_or_held_by_a_rule[pd-neut-tof_cecoal-polaris]`
+
+### `tests/integration/py/test_bond_pair_rules.py` — 2 breach(es), integration tier
+
+Runs the command line twice per case. Measured serially by `pixi run per-pr-measure` at edi dev `c7538e82b` (slot D, 2026-12-19); the full timing log was not kept, only these breaches.
+
+- 2.480 s — `tests/integration/py/test_bond_pair_rules.py::test_command_line_set_off_reset_and_margin[python]`
+- 2.050 s — `tests/integration/py/test_bond_pair_rules.py::test_command_line_set_off_reset_and_margin[native]`
+
+### `tests/integration/py/test_nexus_link_calibration.py` — 2 breach(es), integration tier
+
+Reads linked NeXus calibration files. Measured serially by `pixi run per-pr-measure` at edi dev `c7538e82b` (slot D, 2026-12-19); the full timing log was not kept, only these breaches.
+
+- 2.730 s — `tests/integration/py/test_nexus_link_calibration.py::test_python_refuses_a_link_without_file_calibration[cw-q_without_wavelength]`
+- 1.110 s — `tests/integration/py/test_nexus_link_calibration.py::test_python_refuses_a_link_without_file_calibration[tof-tof_d_without_calibration]`
+
+### `tests/system/py/test_c34_t24_cli_variants.py` — 2 breach(es), system tier
+
+Runs pinned CLI fit variants of the example projects. Measured serially by `pixi run per-pr-measure` at edi dev `c7538e82b` (slot D, 2026-12-19); the full timing log was not kept, only these breaches.
+
+- 30.660 s — `tests/system/py/test_c34_t24_cli_variants.py::test_every_executing_project_runs_every_pinned_variant_from_project_data[pd-neut-tof_y2cugamn4o12-wish_scan-32p-0]`
+- 16.910 s — `tests/system/py/test_c34_t24_cli_variants.py::test_every_executing_project_runs_every_pinned_variant_from_project_data[pd-xray-cwl_sucrose-11bm-0]`
+
+### `tests/test_fit_sequence_one_fit.py` — 2 breach(es), system tier
+
+Runs a complete fit sequence; outside the tier folders, so held to the system bound. Measured serially by `pixi run per-pr-measure` at edi dev `c7538e82b` (slot D, 2026-12-19); the full timing log was not kept, only these breaches.
+
+- 131.830 s — `tests/test_fit_sequence_one_fit.py::test_a_stage_whose_refit_fails_is_undone_and_the_sequence_goes_on`
+- 127.170 s — `tests/test_fit_sequence_one_fit.py::test_auto_fit_ends_no_worse_than_one_fit_of_its_parameters`
+
+### `tests/test_fullprof_magnetic_phase.py` — 2 breach(es), system tier
+
+Computes full magnetic patterns; outside the tier folders, so held to the system bound. Measured serially by `pixi run per-pr-measure` at edi dev `c7538e82b` (slot D, 2026-12-19); the full timing log was not kept, only these breaches.
+
+- 9.040 s — `tests/test_fullprof_magnetic_phase.py::test_a_time_of_flight_window_wholly_excluded_is_not_counted`
+- 7.470 s — `tests/test_fullprof_magnetic_phase.py::test_a_special_row_centred_outside_the_range_counts_where_it_paints`
+
+### `tests/integration/py/test_table_display.py` — 1 breach(es), integration tier
+
+Builds a full project table. Measured serially by `pixi run per-pr-measure` at edi dev `c7538e82b` (slot D, 2026-12-19); the full timing log was not kept, only these breaches.
+
+- 1.090 s — `tests/integration/py/test_table_display.py::test_shorter_notation_preserves_signed_display_digits`
+
+### `tests/system/py/test_c34_t28_saved_bytes.py` — 1 breach(es), system tier
+
+Saves and compares complete projects. Timed by CI run 50517602281 on Linux (setup, call and teardown, one test at a time in its part). CI runners are slower than a quiet machine, so this may not breach when measured serially.
+
+- 6.968 s — `tests/system/py/test_c34_t28_saved_bytes.py::test_c13_t6_new_projects_have_a_second_save_fixed_point[repo:docs/user/cli/pd-neut-tof_ncaf-wish-5bank_synthetic-100p/project]`
+
+### `tests/unit/py/test_text_colour_literals.py` — 1 breach(es), unit/py tier
+
+Scans every app QML file. Measured serially by `pixi run per-pr-measure` at edi dev `c7538e82b` (slot D, 2026-12-19); the full timing log was not kept, only these breaches.
+
+- 1.170 s — `tests/unit/py/test_text_colour_literals.py::test_no_text_colour_literal_in_app_qml`

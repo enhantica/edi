@@ -9,7 +9,7 @@ record used to feed: selection now lives in the three named groups
 (``tests/test-groups.json``), with explicitly excluded nightly-only and weekly-only
 cohorts. The audit REFUSES any marker-based deselection returning to a live config surface.
 
-Two subcommands:
+The subcommands:
 
 ``--check``
     The gate. Asserts the manifest is well-formed, declares a threshold, and covers **every**
@@ -32,6 +32,11 @@ Two subcommands:
     what "fast" has to mean here. A node the run never reached is recorded as a declared hole, and
     an entry point that cannot prove completion REFUSES BEFORE WRITING ANYTHING rather than
     defaulting.
+
+``--update-from-outcomes OUTCOMES_JSON [--listed BREACH_REPORT]``
+    Bank the added nodes from a CI run's per-test outcome records instead of a local run, by the
+    same rules: a number only for a test that passed, a hole for any other, a refusal before
+    writing for an unlisted breach. A serial measurement's breach report adds its times.
 
 ``--added-since BASE``
     The pull request half, run by the lint job without a build: every test function a test
@@ -1332,6 +1337,11 @@ def _focused_rows(
         _completed_nodes(fixture_costs),
         {},
     )
+    _refuse_unlisted_breaches(rows)
+    return rows, holes, module_costs
+
+
+def _refuse_unlisted_breaches(rows: dict[str, float]) -> None:
     try:
         baseline = parse_breach_baseline()
     except ManifestError:
@@ -1349,7 +1359,45 @@ def _focused_rows(
             )
         )
         raise ManifestError(msg)
-    return rows, holes, module_costs
+
+
+# A line of a serial measurement's breach report: `2.050 s >= 1.000 s (integration) - <node>`.
+_LISTED_RE = re.compile(r'^([0-9]+\.[0-9]+) s >= [0-9.]+ s \([\w/]+\) - (\S.*?)\s*$')
+
+
+def _outcome_rows(
+    outcomes: Path, listed: Path | None, targets: list[str]
+) -> tuple[dict[str, float], dict[str, str], dict[str, float]]:
+    """Resolve the targets' rows from a CI run's per-test outcome records (tools/ci/outcomes.py).
+
+    Each record's duration is its setup, call and teardown, as in a --durations log. Only a Linux
+    test that passed gets a number; a failed or known-red one stays a hole, as does any target the
+    run did not record. `listed` adds the times of a serial measurement's breach report, which
+    take precedence over the CI runner's. Module fixture costs are not separated: a shared cost
+    stays in the time of the test that first used it.
+    """
+    try:
+        records = json.loads(outcomes.read_text(encoding='utf-8'))
+    except (OSError, ValueError) as exc:
+        raise ManifestError(f'cannot read the outcome records {outcomes}: {exc}') from exc
+    measured: dict[str, float] = {}
+    failing: set[str] = set()
+    for record in records:
+        node = record.get('id', '')
+        if record.get('platform') != 'Linux' or '.py::' not in node:
+            continue
+        if record.get('outcome') == 'passed' and record.get('duration') is not None:
+            measured[node] = round(float(record['duration']), 3)
+        elif record.get('outcome') in {'failed', 'known-red'}:
+            failing.add(node)
+    if listed is not None:
+        for line in listed.read_text(encoding='utf-8').splitlines():
+            if match := _LISTED_RE.match(line.strip()):
+                measured[match.group(2)] = float(match.group(1))
+                failing.discard(match.group(2))
+    rows, holes = resolve_rows(targets, measured, failing, set(), set(), {}, set(measured), {})
+    _refuse_unlisted_breaches(rows)
+    return rows, holes, {}
 
 
 def _write_banked(
@@ -1373,7 +1421,13 @@ def _write_banked(
     return 0
 
 
-def _update(log_path: Path, fixture_costs: Path | None, remeasure: Iterable[str]) -> int:
+def _update(
+    log_path: Path | None,
+    fixture_costs: Path | None,
+    remeasure: Iterable[str],
+    outcomes: Path | None = None,
+    listed: Path | None = None,
+) -> int:
     collected = collect_nodeids()
     collected_set = set(collected)
     existing = MANIFEST.read_text(encoding='utf-8') if MANIFEST.exists() else ''
@@ -1404,11 +1458,21 @@ def _update(log_path: Path, fixture_costs: Path | None, remeasure: Iterable[str]
             'stale row(s) dropped)'
         )
         return _write_banked(kept, holes, module_costs, source, collected)
-    rows, new_holes, new_costs = _focused_rows(log_path, fixture_costs, targets)
-    source = (
-        f'measured test run ({len(targets)} node(s) measured once, {len(kept)} banked, '
-        f'{len(banked_python - collected_set)} stale row(s) dropped)'
-    )
+    if outcomes is not None:
+        rows, new_holes, new_costs = _outcome_rows(outcomes, listed, targets)
+        source = (
+            f'CI outcome records ({len(targets)} added node(s) taken from {outcomes.name}'
+            f'{" and " + listed.name if listed else ""}, {len(kept)} banked, '
+            f'{len(banked_python - collected_set)} stale row(s) dropped)'
+        )
+    else:
+        if log_path is None:
+            raise ManifestError('no durations log and no outcome records to take times from')
+        rows, new_holes, new_costs = _focused_rows(log_path, fixture_costs, targets)
+        source = (
+            f'measured test run ({len(targets)} node(s) measured once, {len(kept)} banked, '
+            f'{len(banked_python - collected_set)} stale row(s) dropped)'
+        )
     kept.update(rows)
     holes.update(new_holes)
     module_costs.update(new_costs)
@@ -1429,6 +1493,15 @@ def update(
     """
     try:
         return _update(log_path, fixture_costs, remeasure)
+    except ManifestError as exc:
+        print(f'per-PR runtime audit: FAIL\n  {exc}', file=sys.stderr)
+        return 1
+
+
+def update_from_outcomes(outcomes: Path, listed: Path | None, remeasure: Iterable[str]) -> int:
+    """Bank the added nodes from a CI run's outcome records, by the same rules as update()."""
+    try:
+        return _update(None, None, remeasure, outcomes, listed)
     except ManifestError as exc:
         print(f'per-PR runtime audit: FAIL\n  {exc}', file=sys.stderr)
         return 1
@@ -1463,6 +1536,18 @@ def main(argv: list[str] | None = None) -> int:
         metavar='BASE',
         help='check only the tests this change adds against BASE, from the source, with no build',
     )
+    parser.add_argument(
+        '--update-from-outcomes',
+        type=Path,
+        metavar='OUTCOMES_JSON',
+        help="bank the added nodes from a CI run's outcome records instead of a local measurement",
+    )
+    parser.add_argument(
+        '--listed',
+        type=Path,
+        metavar='BREACH_REPORT',
+        help="with --update-from-outcomes: a serial measurement's breach report, whose times win",
+    )
     args = parser.parse_args(argv)
     if args.added_since:
         return check_added(args.added_since)
@@ -1474,6 +1559,8 @@ def main(argv: list[str] | None = None) -> int:
             return 1
         sys.stdout.write(''.join(f'{node}\n' for node in nodes))
         return 0
+    if args.update_from_outcomes is not None:
+        return update_from_outcomes(args.update_from_outcomes, args.listed, args.remeasure)
     if args.update is not None:
         return update(args.update, args.fixture_costs, args.remeasure)
     return check()

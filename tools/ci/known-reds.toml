@@ -733,13 +733,6 @@ owner = "slot B"
 reason = "The fit, CLI or saved-bytes contract the test asserts differs from dev's code; dev's full runs have not reached their system tests since 2026-12-10."
 expires = 2027-01-15
 
-[[check]]
-check = "per-pr-audit"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "The full run's runtime audit finds tests dev merged without a recorded runtime (2327) and runtimes of tests dev removed (181) in dev's full run of 2026-12-17; one measuring run on dev records and drops them. Tests a change adds are checked on every run by the lint job."
-expires = 2027-01-15
-
 [[test]]
 nodeid = "tests/system/py/test_case_record_escapes.py::test_record_checker_names_every_missing_field_and_artefact[app-pd-neut-cwl_lbco_simulation]"
 platforms = ["Linux"]
