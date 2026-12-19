@@ -1651,22 +1651,22 @@ jobs:
           restore-keys: test-durations-${{ runner.os }}-
       - name: Fetch the tutorial wheel
         if: ${{ env.SYSTEM_TIER == 'system' && runner.os == 'Linux' && needs.wheel-linux.result == 'success' }}
-        uses: actions/download-artifact@v4
-        with:
-          name: tutorial-wheel-${{ github.run_attempt }}
-          path: build/tutorial-wheel
+        env:
+          GH_TOKEN: ${{ github.token }}
+        # A producer that passed keeps its earlier attempt when failed jobs run again.
+        run: gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --name "$(python3 tools/ci/run_artifact.py tutorial-wheel-)" --dir build/tutorial-wheel
       - name: Fetch the wheels the offline lesson run installs
         if: ${{ env.SYSTEM_TIER == 'system' && runner.os == 'Linux' && needs.wheelhouse-linux.result == 'success' }}
-        uses: actions/download-artifact@v4
-        with:
-          name: tutorial-wheelhouse-${{ github.run_attempt }}
-          path: build/tutorial-wheel/wheelhouse
+        env:
+          GH_TOKEN: ${{ github.token }}
+        # A producer that passed keeps its earlier attempt when failed jobs run again.
+        run: gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --name "$(python3 tools/ci/run_artifact.py tutorial-wheelhouse-)" --dir build/tutorial-wheel/wheelhouse
       - name: Fetch the built site
         if: ${{ env.SYSTEM_TIER == 'system' && runner.os == 'Linux' && needs.docs.result == 'success' }}
-        uses: actions/download-artifact@v4
-        with:
-          name: docs-site-${{ github.run_attempt }}
-          path: website/_build
+        env:
+          GH_TOKEN: ${{ github.token }}
+        # A producer that passed keeps its earlier attempt when failed jobs run again.
+        run: gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --name "$(python3 tools/ci/run_artifact.py docs-site-)" --dir website/_build
       - name: Name the tutorial inputs
         if: ${{ env.SYSTEM_TIER == 'system' && runner.os == 'Linux' }}
         run: |
@@ -1825,15 +1825,15 @@ jobs:
       - name: Build the native code
         run: pixi run core-build
       - name: Fetch the desktop receipt
-        uses: actions/download-artifact@v4
-        with:
-          name: selector-desktop-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/selector-desktop
+        env:
+          GH_TOKEN: ${{ github.token }}
+        # A producer that passed keeps its earlier attempt when failed jobs run again.
+        run: gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --name "$(python3 tools/ci/run_artifact.py selector-desktop-)" --dir ${{ runner.temp }}/selector-desktop
       - name: Fetch the browser receipt
-        uses: actions/download-artifact@v4
-        with:
-          name: selector-browser-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/selector-browser
+        env:
+          GH_TOKEN: ${{ github.token }}
+        # A producer that passed keeps its earlier attempt when failed jobs run again.
+        run: gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --name "$(python3 tools/ci/run_artifact.py selector-browser-)" --dir ${{ runner.temp }}/selector-browser
       - name: The selector checks
         timeout-minutes: 25
         run: pixi run selector-tests
@@ -3259,4 +3259,6 @@ jobs:
           name: run-outcomes
           path: outcomes.json
           if-no-files-found: ignore
+          # A Report that runs again replaces the outcomes of its earlier attempt.
+          overwrite: true
           retention-days: 90

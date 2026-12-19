@@ -29,7 +29,7 @@ SETUP_PIXI = './.github/actions/setup-pixi'
 # The steps of the actions everything here relies on, as reviewed: `--digests` prints them.
 REVIEWED = {
     SOURCE: '080fe142cc468648981e6ad58148d72b9eb8af40cd7549da4de0b637c75a10b0',
-    STORE: 'e7d76e7ad51e15df6d83c4089131e3a12e5c805a42b25e8e6806060c5c07276e',
+    STORE: '3a5f79da740f88e4bf413bd0669db82e786b2c3ff36b5b9c651b2ed5fce2d389',
     SETUP_PIXI: '3bdf6a55edec85f8bfb25d5d8216f92ad04760d075561885ba67c1135274eaad',
 }
 # Scripts that may run beside the source without the output filter: setup-pixi reads the pin of
