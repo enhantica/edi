@@ -54,6 +54,7 @@
 #include "edi/duration_text.hpp"
 #include "edi/io.hpp"
 #include "edi/edit.hpp"
+#include "edi/fit_job.hpp"
 #include "edi/parameter_walk.hpp"
 #include "edi/linked_data.hpp"
 #include "edi/online_link.hpp"
@@ -1469,6 +1470,82 @@ private slots:
             ++compared;
         }
         QCOMPARE(compared, fullprof.size());
+    }
+
+    // A shown staged fit on a single crystal: a reflection left out, the merge mode changed or the measured table
+    // replaced between stages changes what the fits read, so the job refuses to take the live project as the one its stages fitted.
+    void sequenceRebaseRefusesAChangedReflectionSelection_data() {
+        QTest::addColumn<QString>("change");
+        QTest::newRow("reflection left out") << "excluded";
+        QTest::newRow("merge mode") << "merge";
+        QTest::newRow("intensities replaced") << "intensities";
+        QTest::newRow("sigmas replaced") << "sigmas";
+    }
+    void sequenceRebaseRefusesAChangedReflectionSelection() {
+        QFETCH(QString, change);
+        QTemporaryDir project_dir;
+        QVERIFY(project_dir.isValid());
+        auto live = edi::load_project(EDI_SOURCE_DIR "/docs/user/cli/sc-neut-cwl_tb2ti2o7-heidi/project");
+        live.path = project_dir.path().toStdString();
+        live.metadata.path = live.path;
+        QObject owner;
+        edi::work::Worker worker([&owner](edi::work::Delivery delivery) {
+            QMetaObject::invokeMethod(&owner, std::move(delivery), Qt::QueuedConnection);
+        });
+        edi::FitJob job(live, worker, {});
+        QVERIFY(job.begin_sequence({}));
+        bool ended = false;
+        QVERIFY(job.start_sequence_stage([&](const edi::FitSequenceStageOutcome&) { ended = true; }));
+        QTRY_VERIFY_WITH_TIMEOUT(ended && job.sequence_accepted(), 120000);
+        QVERIFY2(job.rebase_sequence({}, false), "Nothing changed yet: the live project is the one the stage fitted");
+        auto& experiment = live.experiment();
+        if (change == "excluded") edi::Edit::toggle_excluded_reflection(live, experiment, 1, 1, 1)();
+        else if (change == "merge")
+            edi::Edit::reflns_merge(experiment, experiment.reflns_merge == "laue_class" ? "none" : "laue_class")();
+        else {
+            // A new table on the same reflections and wavelengths, as a re-read file brings it.
+            auto table = *experiment.reflections;
+            auto column = change == "intensities" ? table.intensity_meas.get() : table.intensity_meas_su.get();
+            for (double& value : column) value *= 1.5;
+            if (change == "intensities") table.intensity_meas = column;
+            else table.intensity_meas_su = column;
+            experiment.reflections = table;
+        }
+        QVERIFY(!job.rebase_sequence({}, false));
+        QVERIFY(job.abandon_sequence());
+    }
+
+    // Stop pressed while a shown staged fit finishes: the stop reaches the owner before the finish's delivery, so
+    // nothing the sequence fitted is adopted, even when its last pattern was already being calculated.
+    void stoppedStagedFinishAdoptsNothing() {
+        QTemporaryDir project_dir;
+        QVERIFY(project_dir.isValid());
+        auto live = edi::load_project(EDI_SOURCE_DIR "/docs/user/cli/sc-neut-cwl_tb2ti2o7-heidi/project");
+        live.path = project_dir.path().toStdString();
+        live.metadata.path = live.path;
+        QObject owner;
+        edi::work::Worker worker([&owner](edi::work::Delivery delivery) {
+            QMetaObject::invokeMethod(&owner, std::move(delivery), Qt::QueuedConnection);
+        });
+        std::optional<edi::FitReport> done;
+        edi::FitJob::Hooks hooks;
+        hooks.finished = [&done](const edi::FitReport& report) { done = report; };
+        edi::FitJob job(live, worker, std::move(hooks));
+        QVERIFY(job.begin_sequence({}));
+        bool ended = false;
+        QVERIFY(job.start_sequence_stage([&](const edi::FitSequenceStageOutcome&) { ended = true; }));
+        QTRY_VERIFY_WITH_TIMEOUT(ended && job.sequence_accepted(), 120000);
+        std::vector<double> before;
+        for (const auto* parameter : live.parameters()) before.push_back(parameter->value.get());
+        QVERIFY(job.rebase_sequence({}, false));
+        QVERIFY(job.finish_sequence());
+        job.cancel();
+        QTRY_VERIFY_WITH_TIMEOUT(done.has_value(), 120000);
+        QCOMPARE(done->status, edi::FitStatus::CANCELLED);
+        QVERIFY(done->sequence && done->sequence->project_restored);
+        std::vector<double> after;
+        for (const auto* parameter : live.parameters()) after.push_back(parameter->value.get());
+        QCOMPARE(after, before);
     }
 
     void finalProjectionFailureSettlesScan_data() {

@@ -452,6 +452,73 @@ private slots:
         QCOMPARE(edi::engine_calculations().load() - at_last_iteration, 1LL);
         QVERIFY(project.experiment().computed_current());
     }
+    // A shown standard fit closed while one of its stages runs: the stage is stopped and the sequence closes when it
+    // ends, so the next Fit is the user's own, never the sequence's next stage; nothing is told of that stage.
+    void stagedSequenceClosedDuringAStageEndsWithIt() {
+        QTemporaryDir copy;
+        QVERIFY(!lbcoCopy(copy).isEmpty());
+        Session session(nullptr);
+        QVERIFY2(session.openProject(QUrl::fromLocalFile(copy.path())), qPrintable(session.lastError()));
+        ProjectViewModel& project = *session.project();
+        QTRY_VERIFY_WITH_TIMEOUT(!project.calculating(), 60000);
+        auto* fit = project.fit();
+        const auto attempt = fit->beginAttempt();
+        bool told = false;
+        QVERIFY(fit->beginStagedSequence({}, attempt, [&told](const edi::FitSequenceStageOutcome&) { told = true; }));
+        QVERIFY(fit->startStagedStage(attempt));
+        QVERIFY(fit->abandonStagedSequence());
+        QTRY_VERIFY_WITH_TIMEOUT(!fit->running() && !fit->nativeRunning(), 120000);
+        QVERIFY(!fit->stagedSequenceOpen());
+        QVERIFY(!told);
+    }
+    // A plain Fit pressed while a shown standard fit is open between its stages is the user's, not the sequence's: it
+    // is refused, no stage runs, and the sequence stays the assistant's to go on with or close.
+    void plainFitDoesNotRunAStagedStage() {
+        QTemporaryDir copy;
+        QVERIFY(!lbcoCopy(copy).isEmpty());
+        Session session(nullptr);
+        QVERIFY2(session.openProject(QUrl::fromLocalFile(copy.path())), qPrintable(session.lastError()));
+        ProjectViewModel& project = *session.project();
+        QTRY_VERIFY_WITH_TIMEOUT(!project.calculating(), 60000);
+        auto* fit = project.fit();
+        const auto attempt = fit->beginAttempt();
+        int ended = 0;
+        QVERIFY(fit->beginStagedSequence({}, attempt, [&ended](const edi::FitSequenceStageOutcome&) { ++ended; }));
+        QVERIFY(fit->startStagedStage(attempt));
+        QTRY_VERIFY_WITH_TIMEOUT(ended == 1 && !fit->running(), 120000);
+        QSignalSpy refused(fit, &FitViewModel::refused);
+        fit->start();
+        QCOMPARE(refused.count(), 1);
+        QVERIFY2(refused.at(0).at(0).toString().contains("standard fit"), qPrintable(refused.at(0).at(0).toString()));
+        QVERIFY(!fit->running());
+        QVERIFY(fit->stagedSequenceOpen());
+        QCOMPARE(ended, 1);
+        QVERIFY(fit->abandonStagedSequence());
+    }
+    // The assistant's last step of a shown standard fit refused before it starts (here an edit still being published):
+    // the sequence closes with the refusal, so the user's next Fit does not finish it.
+    void refusedStagedFinishClosesTheSequence() {
+        QTemporaryDir copy;
+        QVERIFY(!lbcoCopy(copy).isEmpty());
+        Session session(nullptr);
+        QVERIFY2(session.openProject(QUrl::fromLocalFile(copy.path())), qPrintable(session.lastError()));
+        ProjectViewModel& project = *session.project();
+        QTRY_VERIFY_WITH_TIMEOUT(!project.calculating(), 60000);
+        auto* fit = project.fit();
+        const auto attempt = fit->beginAttempt();
+        bool ended = false;
+        QVERIFY(fit->beginStagedSequence({}, attempt, [&ended](const edi::FitSequenceStageOutcome&) { ended = true; }));
+        QVERIFY(fit->startStagedStage(attempt));
+        QTRY_VERIFY_WITH_TIMEOUT(ended && !fit->running(), 120000);
+        QVERIFY(fit->stagedSequenceOpen());
+        std::optional<edi::FitStatus> answered;
+        project.editing_ = true;
+        fit->finishStagedSequence([&answered](const edi::FitReport& report, bool) { answered = report.status; }, attempt,
+                                  {}, false);
+        project.editing_ = false;
+        QVERIFY(answered && *answered == edi::FitStatus::ERROR);
+        QVERIFY(!fit->stagedSequenceOpen());
+    }
     // A change that stops the calculation goes back, its reason in the message window and no step left in Undo; a
     // project that opens unable to calculate keeps the text over its chart (the owner, 2026-12-10).
     void changeThatStopsTheCalculationIsUndone() {

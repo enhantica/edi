@@ -235,6 +235,23 @@ class FitViewModel : public QObject {
     // The assistant's standard fitting sequence (edi ADR-0124): the same native start, adopted once as one fit.
     void startNativeSequence(edi::FitSequenceOptions options, std::function<void(const edi::FitReport&, bool)> completion,
                              std::uint64_t attempt);
+    // With Show actions the assistant runs the sequence one stage at a time, as a user would: it plans here, ticks a
+    // stage's boxes and presses Fit, which runs that stage alone. `stage_ended` is told each stage's outcome; the last
+    // step, finishStagedSequence, adopts the sequence as startNativeSequence does. Null when a fit is running.
+    const edi::FitSequencePlan* beginStagedSequence(edi::FitSequenceOptions options, std::uint64_t attempt,
+                                                    std::function<void(const edi::FitSequenceStageOutcome&)> stage_ended);
+    bool stagedSequenceOpen() const noexcept { return job_ && job_->sequence_begun(); }
+    bool stagedSequenceStopped() const noexcept { return job_ && job_->sequence_stopped(); }
+    const edi::Project* stagedAccepted() const { return job_ ? job_->sequence_accepted() : nullptr; }
+    const std::set<std::string>* stagedFree() const { return job_ ? job_->sequence_free() : nullptr; }
+    // A stage that frees nothing runs without a press.
+    bool startStagedStage(std::uint64_t attempt);
+    // Closes the open staged sequence; nothing it fitted is adopted. A stage still running is stopped, and the
+    // sequence closes when it ends, so the next Fit is never one of its stages. False with no sequence open.
+    bool abandonStagedSequence();
+    // `flags` and `relations` are what the caller wrote on the live project to show the stages (FitJob::rebase_sequence).
+    void finishStagedSequence(std::function<void(const edi::FitReport&, bool)> completion, std::uint64_t attempt,
+                              std::vector<std::pair<std::string, bool>> flags, bool relations);
     // The project as the last adopted sequence found it, once: its Undo restores that whole state.
     std::shared_ptr<const edi::Project> takeSequenceStart() noexcept { return std::exchange(sequence_before_, nullptr); }
     bool continuable() const { return continuable_; }
@@ -483,6 +500,14 @@ class FitViewModel : public QObject {
     };
     std::shared_ptr<const edi::Project> accepted_fit_;
     UndoTarget starting_, undo_target_;
+    std::function<void(const edi::FitSequenceStageOutcome&)> staged_stage_ended_;
+    bool staged_finishing_ = false;  // the next start of an open staged sequence finishes it
+    bool staged_quiet_ = false;      // the assistant starts a stage without a press: its trial's own start
+    std::vector<std::pair<std::string, bool>> staged_flags_;  // what the caller wrote to show it
+    bool staged_relations_ = false;
+    void showSequenceStart();
+    bool staged_abandoning_ = false;  // the running stage was stopped; the sequence closes when it ends
+    void stagedStageEnded(const edi::FitSequenceStageOutcome& outcome);
     // Whether the assistant changed the project since the accepted fit (markCandidate), and which session did.
     bool candidate_ = false, stop_rollback_ = false, manual_since_accepted_ = false, restoring_ = false;
     int fit_writing_ = 0;

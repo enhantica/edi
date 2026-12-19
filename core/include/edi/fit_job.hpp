@@ -9,6 +9,7 @@
 #include <memory>
 #include <mutex>
 #include <optional>
+#include <set>
 #include <string>
 #include <tuple>
 #include <vector>
@@ -201,6 +202,40 @@ class FitJob {
     // state once, as a single fit. `stage` is called on the owner thread as each stage ends. False, and nothing starts,
     // while a fit is running or for a scan.
     bool start_sequence(FitSequenceOptions options, std::function<void(const FitSequenceStageOutcome&)> stage = {});
+    // The same sequence one stage at a time, so the app can show each stage as a user would run it.
+    // begin_sequence plans on a snapshot of the live project and returns the plan; null, and nothing is planned,
+    // while a fit is running, a sequence is begun or for a scan. Throws std::invalid_argument as the planner does.
+    const FitSequencePlan* begin_sequence(FitSequenceOptions options);
+    // Runs the next planned stage on the worker; `stage` is called on the owner thread when it ends, and the job is
+    // then idle again. False while a fit is running, with no sequence begun, or once the sequence has stopped.
+    bool start_sequence_stage(std::function<void(const FitSequenceStageOutcome&)> stage);
+    // Runs what is left of the begun sequence and adopts it as start_sequence does, ending with `finished`.
+    bool finish_sequence(std::function<void(const FitSequenceStageOutcome&)> stage = {});
+    // The caller showed the begun sequence on the live project between stages: `flags` are the free flags it set
+    // (unique name, value), and `relations` says it added the accepted state's relations. Proves the live project
+    // holds exactly the snapshot the fits read with those writes, value for value, then takes its current stamps so
+    // finishing still adopts. False, and nothing changes, when anything else differs: a result is never adopted
+    // over a project its fits did not read.
+    bool rebase_sequence(const std::vector<std::pair<std::string, bool>>& flags, bool relations);
+    // Drops a begun sequence between stages; the live project keeps what it holds. False while a stage runs.
+    bool abandon_sequence();
+    // Whether a sequence is begun and not yet finished, and whether its run has stopped (a hand-back or cancel) or has
+    // no stage left to run.
+    bool sequence_begun() const noexcept;
+    bool sequence_stopped() const noexcept;
+    // The begun sequence's accepted state between stages, the copy its fits run on; null with none begun or while a
+    // stage runs.
+    const Project* sequence_accepted() const;
+    // The paths the open sequence's accepted stages keep free; null as sequence_accepted is.
+    const std::set<std::string>* sequence_free() const;
+    // The caller shows the begun sequence on the live project (ADR-0124): after a stage, the accepted state's values
+    // and uncertainties and its pattern, calculated on the worker as the stage ended, go on the live project as a
+    // fit's do, under the stamps it has then; the free flags and the relations stay the caller's to show. False
+    // while a stage runs, with none begun, or with nothing new since the last call.
+    bool show_sequence_stage();
+    // Whether show_sequence_stage wrote the live project since the sequence began: abandon_sequence then puts the
+    // start's values and uncertainties back, and the caller calculates its pattern again.
+    bool sequence_shown() const noexcept;
     // Asks a running fit to stop at crysta's next check; it still ends with `finished`.
     void cancel();
     // The owner has shown the last frame: the job may calculate the next.

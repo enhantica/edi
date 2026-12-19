@@ -712,6 +712,11 @@ ProjectViewModel::ProjectViewModel(edi::Project project, QObject* parent, const 
     // second fit in a row is the same entry.
     const auto note_fit = [this] {
         if (auto before = fit_->takeSequenceStart()) {
+            if (const auto from = std::exchange(staged_history_from_, std::nullopt)) {
+                undo_history_.erase(undo_history_.begin() + static_cast<std::ptrdiff_t>(std::min(*from, undo_history_.size())),
+                                    undo_history_.end());
+                staged_writes_.clear();
+            }
             undo_history_.emplace_back(AppliedText{std::move(before), {}});
             syncUndo();
             return;
@@ -12116,7 +12121,42 @@ ProjectViewModel::EditOutcome ProjectViewModel::applyRecordedEdit(const edi::Edi
         undo_history_.pop_back();
     } else if (dragging) {
         drag_undo_ = DragUndo{record.index, std::move(record.targets)};
-    } else finishRecordedEdit();
+    } else {
+        finishRecordedEdit();
+        if (staged_fit_hold_ && (widget_input_executing_ || assistant_edit_ != 0))
+            if (const auto* step = std::get_if<edi::RelationsUndo>(&undo_history_[record.index])) {
+                StagedWrite write{record.index, *step, edi::capture_relations(*project_), {}};
+                std::set<std::string> changed;
+                for (const auto& state : step->parameters) changed.insert(state.unique_name);
+                std::map<std::string, std::array<std::uint64_t, 3>> ids;
+                for (const edi::NamedSlot& slot : edi::named_slots(*project_))
+                    ids[slot.unique_name] = {slot.parameter->value.written(), slot.parameter->uncertainty.written(),
+                                             slot.parameter->free.written()};
+                for (const auto& name : changed)
+                    if (const auto found = ids.find(name); found != ids.end()) write.written[name] = found->second;
+                // This write may also have rewritten, at an equal value, a field an earlier one of the playback's
+                // wrote (relations are completed on each edit): still its own. Field by field, as the rollback reads them.
+                const auto same = [](const auto& a, const auto& b, std::size_t field) {
+                    return field == 0 ? a.value == b.value : field == 1 ? a.uncertainty == b.uncertainty : a.free == b.free;
+                };
+                for (auto& earlier : staged_writes_)
+                    for (auto& [name, held] : earlier.written) {
+                        const auto then = std::find_if(earlier.after.parameters.begin(), earlier.after.parameters.end(),
+                                                       [&](const auto& state) { return state.unique_name == name; });
+                        const auto now = std::find_if(write.after.parameters.begin(), write.after.parameters.end(),
+                                                      [&](const auto& state) { return state.unique_name == name; });
+                        const auto found = ids.find(name);
+                        if (then == earlier.after.parameters.end() || now == write.after.parameters.end() || found == ids.end())
+                            continue;
+                        const auto prior = std::find_if(write.before.parameters.begin(), write.before.parameters.end(),
+                                                        [&](const auto& state) { return state.unique_name == name; });
+                        for (std::size_t field = 0; field < 3; ++field)
+                            if (same(*then, *now, field) && (prior == write.before.parameters.end() || same(*prior, *now, field)))
+                                held[field] = found->second[field];
+                    }
+                staged_writes_.push_back(std::move(write));
+            }
+    }
     try { syncUndo(); }
     catch (...) {
         if (result.applied) {
@@ -12960,6 +13000,7 @@ QString ProjectViewModel::saveRefusal() const { return saveRefusal(false); }
 QString ProjectViewModel::saveRefusal(bool admitted) const {
     if ((editing_ && !admitted) || edit_notification_ || (fit_ && fit_->presenting_))
         return tr("The current project change is still being published");
+    if (staged_fit_hold_) return tr("The standard fit is still running: save once it has finished");
     if (assistant_edit_ == 0)
         if (const QString lock = trialLockRefusal(); !lock.isEmpty()) return lock;
     // A running fit owns the project's output (a scan appends its results there): nothing is saved under it.

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 #include "edi/fit_job.hpp"
 
+#include <algorithm>
 #include <atomic>
 #include <chrono>
 #include <condition_variable>
@@ -9,6 +10,7 @@
 #include <mutex>
 #include <set>
 #include <stdexcept>
+#include <string>
 #include <tuple>
 #include <iomanip>
 #include <locale>
@@ -18,11 +20,13 @@
 
 #include "edi/calculation.hpp"
 #include "edi/categories.hpp"
+#include "edi/edit.hpp"
 #include "edi/io.hpp"
 #include "edi/parameter_walk.hpp"
 #include "edi/scan.hpp"
 #include "edi/selectors.hpp"
 #include "edi/threading.hpp"
+#include "canonical_encoding.hpp"
 #include "fit_policy.hpp"
 
 namespace edi {
@@ -158,6 +162,20 @@ struct FitJob::State {
     FitSolverClock solver_clock;
     bool open = true;
     work::Ticket ticket = 0;  // the running fit's job, or 0
+    // A sequence run one stage at a time (begin_sequence): its snapshot, the run on it and what finishing compares.
+    struct Steps {
+        std::shared_ptr<WorkSnapshot> snapshot;
+        // The project as the sequence began, never written: a stage that hands back writes the accepted state into
+        // `snapshot`, so the live project is compared with this one.
+        std::shared_ptr<const Project> start;
+        std::shared_ptr<FitInputs> inputs;
+        std::shared_ptr<FitSequenceRun> run;
+        // The accepted state after the last stage with its pattern calculated, for show_sequence_stage; and whether
+        // a shown stage has written the live project since the sequence began.
+        std::shared_ptr<Project> calculated;
+        bool shown = false;
+    };
+    std::optional<Steps> steps;
     // Set by the owner when it has shown a frame, cleared by the worker when it emits one.
     std::atomic<bool> frame_wanted{true};
     // A scan draws each file it fits (Follow).
@@ -280,6 +298,20 @@ struct FitJob::State {
         if (self->hooks.finished) {
             self->hooks.finished(*self->completed);
         }
+    }
+    // Owner thread: a Stop that reached the owner before a sequence's delivery wins, even when the sequence had
+    // ended and its last pattern was being calculated: nothing it fitted is adopted.
+    static void finish_sequence_unless_stopped(const std::shared_ptr<State>& self, const work::CancelToken& token,
+                                               Outcome& outcome) {
+        if (token.cancelled() && outcome.sequence && !outcome.sequence->project_restored) {
+            auto stopped = std::make_shared<FitSequenceReport>(*outcome.sequence);
+            stopped->status = "cancelled";
+            stopped->reason = "cancelled";
+            stopped->project_restored = true;
+            outcome.sequence = std::move(stopped);
+            outcome.fitted.reset();
+        }
+        finish(self, outcome);
     }
     // Owner thread: a sequence's last accepted state goes onto the live project as one fit, under the same rule as a
     // single fit: nothing it depends on was written since the snapshot.
@@ -637,8 +669,36 @@ bool FitJob::start(const Project* scan_template) {
     return true;
 }
 
+namespace {
+
+// The worker's callbacks for a sequence's fits: iterations, cancellation and each stage's end, sent to the owner.
+template <typename Self>
+FitSequenceCallbacks sequence_callbacks(const Self& self, const work::CancelToken& token, const work::Emit& emit,
+                                        const std::function<void(const FitSequenceStageOutcome&)>& stage) {
+    FitSequenceCallbacks callbacks;
+    callbacks.on_iteration = [self, &emit](const IterationRecord& record) {
+        // NOLINTNEXTLINE(bugprone-exception-escape): only libc++'s container growth past max_size() raises length_error here
+        emit([self, record] {
+            if (self->open && self->hooks.iterated) self->hooks.iterated(record);
+        });
+    };
+    callbacks.should_cancel = [self, &token] { return token.cancelled() || (self->checkpoint && self->checkpoint()); };
+    callbacks.on_stage = [self, &emit, stage](const FitSequenceStageOutcome& done) {
+        self->end_work();  // what follows a stage's fit is not its last unit
+        if (stage) {
+            // NOLINTNEXTLINE(bugprone-exception-escape): only libc++'s container growth past max_size() raises length_error here
+            emit([self, stage, done] {
+                if (self->open) stage(done);
+            });
+        }
+    };
+    return callbacks;
+}
+
+}  // namespace
+
 bool FitJob::start_sequence(FitSequenceOptions options, std::function<void(const FitSequenceStageOutcome&)> stage) {
-    if (state_->ticket != 0 || fits_a_scan(state_->live)) {
+    if (state_->ticket != 0 || state_->steps || fits_a_scan(state_->live)) {
         return false;
     }
     auto snapshot = std::make_shared<WorkSnapshot>(snapshot_for_work(state_->live));
@@ -687,7 +747,7 @@ bool FitJob::start_sequence(FitSequenceOptions options, std::function<void(const
                 self->end_work();
                 State::send_finishing(self, emit, finishing);
                 // The adopted pattern is the fitted values' own calculation, as a single fit publishes its last one.
-                if (!outcome->sequence->project_restored) snapshot->project.calculate();
+                if (!outcome->sequence->project_restored && !token.cancelled()) snapshot->project.calculate();
                 outcome->fitted = std::shared_ptr<Project>(snapshot, &snapshot->project);
             } catch (const std::exception& error) {
                 outcome->sequence = std::make_shared<FitSequenceReport>();
@@ -695,9 +755,266 @@ bool FitJob::start_sequence(FitSequenceOptions options, std::function<void(const
                 outcome->sequence->project_restored = true;
             }
             self->end_work();
-            return [self, outcome] { State::finish(self, *outcome); };
+            return [self, outcome, token] { State::finish_sequence_unless_stopped(self, token, *outcome); };
         });
     return true;
+}
+
+const FitSequencePlan* FitJob::begin_sequence(FitSequenceOptions options) {
+    if (state_->ticket != 0 || state_->steps || fits_a_scan(state_->live)) {
+        return nullptr;
+    }
+    State::Steps steps;
+    steps.snapshot = std::make_shared<WorkSnapshot>(snapshot_for_work(state_->live));
+    steps.start = std::make_shared<const Project>(steps.snapshot->project);
+    steps.inputs = std::make_shared<FitInputs>(inputs_of(state_->live));
+    steps.run = std::make_shared<FitSequenceRun>(steps.snapshot->project, options);
+    state_->steps = std::move(steps);
+    return &state_->steps->run->plan();
+}
+
+bool FitJob::start_sequence_stage(std::function<void(const FitSequenceStageOutcome&)> stage) {
+    if (state_->ticket != 0 || !state_->steps || state_->steps->run->finished() ||
+        state_->steps->run->next_stage() >= state_->steps->run->plan().stages.size()) {
+        return false;
+    }
+    const auto steps = *state_->steps;
+    const CoresBudget budget = cores_budget_for_mode(fit_kind(steps.snapshot->project));
+    const std::shared_ptr<State> self = state_;
+    state_->ticket = state_->worker.submit(
+        kChannel, [self, steps, budget, stage = std::move(stage)](const work::CancelToken& token,
+                                                                  const work::Emit& emit) -> work::Delivery {
+            auto outcome = std::make_shared<std::optional<FitSequenceStageOutcome>>();
+            std::shared_ptr<Project> calculated;
+            {
+                const FitWorkScope fit_work([&self](const FitWorkProgress& progress) { self->note_work(progress); },
+                                            [&self] { self->end_work(); });
+                const auto callbacks = sequence_callbacks(self, token, emit, {});
+                try {
+                    const ScopedCores cores(budget);
+                    *outcome = steps.run->run_stage(steps.snapshot->project, steps.run->next_stage(), callbacks);
+                    // The accepted state as the stage left it, its pattern calculated here so the owner can show it.
+                    if (!token.cancelled()) {
+                        calculated = std::make_shared<Project>(steps.run->accepted());
+                        calculated->calculate();
+                    }
+                } catch (const std::exception& error) {
+                    calculated.reset();
+                    if (!*outcome) {
+                        FitSequenceStageOutcome failed;
+                        failed.status = "error";
+                        failed.reason = std::string("internal_error: ") + error.what();
+                        *outcome = std::move(failed);
+                    }
+                }
+                self->end_work();
+            }
+            return [self, outcome, stage, run = steps.run, calculated] {
+                if (!self->open) return;
+                self->ticket = 0;
+                if (self->steps && self->steps->run == run) self->steps->calculated = calculated;
+                if (stage && *outcome) stage(**outcome);
+            };
+        });
+    return true;
+}
+
+bool FitJob::finish_sequence(std::function<void(const FitSequenceStageOutcome&)> stage) {
+    if (state_->ticket != 0 || !state_->steps) {
+        return false;
+    }
+    const auto steps = *std::exchange(state_->steps, std::nullopt);
+    const CoresBudget budget = cores_budget_for_mode(fit_kind(steps.snapshot->project));
+    state_->solver_clock.reset();
+    const std::shared_ptr<State> self = state_;
+    state_->ticket = state_->worker.submit(
+        kChannel, [self, steps, budget, stage = std::move(stage)](const work::CancelToken& token,
+                                                                  const work::Emit& emit) -> work::Delivery {
+            const auto& snapshot = steps.snapshot;
+            auto outcome = std::make_shared<Outcome>();
+            outcome->stamps = snapshot->stamps;
+            outcome->inputs = *steps.inputs;
+            const auto callbacks = sequence_callbacks(self, token, emit, stage);
+            bool finishing = false;
+            const FitWorkScope fit_work([&self](const FitWorkProgress& progress) { self->note_work(progress); },
+                                        [&self] { self->end_work(); });
+            try {
+                const ScopedCores cores(budget);
+                outcome->sequence = std::make_shared<FitSequenceReport>(steps.run->finish(snapshot->project, callbacks));
+                self->end_work();
+                State::send_finishing(self, emit, finishing);
+                // The adopted pattern is the fitted values' own calculation, as a single fit publishes its last one.
+                if (!outcome->sequence->project_restored && !token.cancelled()) snapshot->project.calculate();
+                outcome->fitted = std::shared_ptr<Project>(snapshot, &snapshot->project);
+            } catch (const std::exception& error) {
+                outcome->sequence = std::make_shared<FitSequenceReport>();
+                outcome->sequence->reason = std::string("internal_error: ") + error.what();
+                outcome->sequence->project_restored = true;
+            }
+            self->end_work();
+            return [self, outcome, token] { State::finish_sequence_unless_stopped(self, token, *outcome); };
+        });
+    return true;
+}
+
+namespace {
+// Which reflections a single crystal's fit uses and counts: no calculation input, so calculation_values leaves it out.
+auto reflection_selection(const ExperimentBase& experiment) {
+    std::vector<std::tuple<std::string, int, int, int>> excluded;
+    for (const auto& row : experiment.excluded_reflections)
+        excluded.emplace_back(row->id.value(), row->index_h.get(), row->index_k.get(), row->index_l.get());
+    return std::tuple{experiment.reflns_merge, experiment.reflns_absences, experiment.reflns_threshold_sigma,
+                      experiment.reflns_threshold_basis, std::move(excluded)};
+}
+
+// The measured observations a fit is weighed against, as bytes so a NaN sigma compares equal to itself. Neither
+// calculation_values nor the selection holds them.
+std::string measured_values(const ExperimentBase& experiment) {
+    std::string out;
+    const auto put = [&out](const std::vector<double>& column) {
+        const std::size_t size = column.size();
+        out.append(reinterpret_cast<const char*>(&size), sizeof size);
+        out.append(reinterpret_cast<const char*>(column.data()), size * sizeof(double));
+    };
+    if (experiment.reflections) {
+        out += 'R';
+        put(experiment.reflections->intensity_meas.get());
+        put(experiment.reflections->intensity_meas_su.get());
+    }
+    if (experiment.data) {
+        const auto& data = *experiment.data;
+        out += data.two_theta.get() ? 'T' : data.time_of_flight.get() ? 'F' : 'P';
+        if (data.two_theta.get()) put(*data.two_theta.get());
+        if (data.time_of_flight.get()) put(*data.time_of_flight.get());
+        put(data.intensity_meas.get());
+        put(data.intensity_meas_su.get());
+    }
+    return out;
+}
+
+// The values and uncertainties of `from` onto `to`, parameter by parameter: what a shown stage puts on the live
+// project, and what an abandoned one takes back. False, with nothing written, when the two walks differ.
+bool copy_values(Project& to, Project& from) {
+    const std::vector<ParameterEntry> targets = parameter_entries(to);
+    const std::vector<ParameterEntry> sources = parameter_entries(from);
+    if (targets.size() != sources.size()) return false;
+    for (std::size_t i = 0; i < targets.size(); ++i)
+        if (targets[i].path != sources[i].path || targets[i].parameter == nullptr || sources[i].parameter == nullptr)
+            return false;
+    for (std::size_t i = 0; i < targets.size(); ++i) {
+        Parameter& target = *targets[i].parameter;
+        const Parameter& source = *sources[i].parameter;
+        if (target.value.get() != source.value.get()) {
+            target.value = source.value.get();
+            target.epoch = detail::Epoch();
+        }
+        if (target.uncertainty.get() != source.uncertainty.get()) target.uncertainty = source.uncertainty.get();
+    }
+    return true;
+}
+
+// Two projects hold the same values for everything a fit reads or adopts over: each parameter's value, uncertainty,
+// free flag and start, the fit settings, the relations, each experiment's calculation, measured observations and
+// reflection selection, and each structure.
+bool same_fit_values(Project& a, Project& b) {
+    const auto left = a.parameters(), right = b.parameters();
+    if (left.size() != right.size()) return false;
+    for (std::size_t i = 0; i < left.size(); ++i) {
+        const Parameter& x = *left[i];
+        const Parameter& y = *right[i];
+        if (x.value.get() != y.value.get() || x.uncertainty.get() != y.uncertainty.get() || x.free.get() != y.free.get() ||
+            x.start_value.get() != y.start_value.get() || x.start_uncertainty.get() != y.start_uncertainty.get())
+            return false;
+    }
+    if (inputs_of(a).settings != inputs_of(b).settings ||
+        detail::relation_values(a.aliases, a.constraints) != detail::relation_values(b.aliases, b.constraints) ||
+        a.experiments.size() != b.experiments.size() || a.structures.size() != b.structures.size())
+        return false;
+    for (std::size_t i = 0; i < a.experiments.size(); ++i)
+        if (detail::calculation_values(a.structures, *a.experiments[i]) != detail::calculation_values(b.structures, *b.experiments[i]) ||
+            reflection_selection(*a.experiments[i]) != reflection_selection(*b.experiments[i]) ||
+            measured_values(*a.experiments[i]) != measured_values(*b.experiments[i]))
+            return false;
+    for (std::size_t i = 0; i < a.structures.size(); ++i)
+        if (detail::conversion_text(*a.structures[i]) != detail::conversion_text(*b.structures[i])) return false;
+    return true;
+}
+}  // namespace
+
+bool FitJob::rebase_sequence(const std::vector<std::pair<std::string, bool>>& flags, bool relations) {
+    if (state_->ticket != 0 || !state_->steps) return false;
+    // The project the sequence began from, with the caller's own writes made the way it made them.
+    Project expected = *state_->steps->start;
+    try {
+        if (!flags.empty()) Edit::set_free(expected, flags)();
+        if (relations) {
+            const Project& accepted = state_->steps->run->accepted();
+            for (const auto& alias : accepted.aliases)
+                if (std::none_of(expected.aliases.begin(), expected.aliases.end(),
+                                 [&](const auto& row) { return row->id.value() == alias->id.value(); }))
+                    Edit::append_alias(expected, *alias)();
+            for (const auto& rule : accepted.constraints) {
+                const auto row = std::find_if(expected.constraints.begin(), expected.constraints.end(),
+                                              [&](const auto& item) { return item->id.value() == rule->id.value(); });
+                if (row == expected.constraints.end()) Edit::constraint_append(expected, *rule)();
+                else if ((*row)->enabled.get() != rule->enabled.get()) (*row)->enabled = rule->enabled.get();  // a tie released
+            }
+        }
+        complete_relations(expected);
+        // The shown stages wrote the accepted values on the live project: they are the sequence's own.
+        if (state_->steps->shown) {
+            Project accepted(state_->steps->run->accepted());
+            if (!copy_values(expected, accepted)) return false;
+        }
+    } catch (const std::exception&) {
+        return false;
+    }
+    if (!same_fit_values(expected, state_->live)) return false;
+    *state_->steps->inputs = inputs_of(state_->live);
+    state_->steps->snapshot->stamps = work_stamps(state_->live);
+    return true;
+}
+
+bool FitJob::abandon_sequence() {
+    if (state_->ticket != 0 || !state_->steps) return false;
+    if (state_->steps->shown) {
+        // The shown values go back to the start's; the caller calculates the pattern again.
+        Project start(*state_->steps->start);
+        copy_values(state_->live, start);
+    }
+    state_->steps.reset();
+    return true;
+}
+
+bool FitJob::show_sequence_stage() {
+    if (state_->ticket != 0 || !state_->steps || !state_->steps->calculated) return false;
+    Project& live = state_->live;
+    const auto calculated = std::exchange(state_->steps->calculated, nullptr);
+    if (!copy_values(live, *calculated)) return false;
+    publish(live, stage_computed(*calculated, work_stamps(live)));
+    state_->steps->shown = true;
+    state_->steps->snapshot->stamps = work_stamps(live);
+    return true;
+}
+
+bool FitJob::sequence_shown() const noexcept { return state_->steps && state_->steps->shown; }
+
+const Project* FitJob::sequence_accepted() const {
+    if (!state_->steps || state_->ticket != 0) return nullptr;
+    return &state_->steps->run->accepted();
+}
+
+const std::set<std::string>* FitJob::sequence_free() const {
+    if (!state_->steps || state_->ticket != 0) return nullptr;
+    return &state_->steps->run->accepted_free();
+}
+
+bool FitJob::sequence_begun() const noexcept { return state_->steps.has_value(); }
+
+bool FitJob::sequence_stopped() const noexcept {
+    // Finished, stopped, or with every stage already run (the run skips what it finds nothing to fit in).
+    return state_->steps &&
+           (state_->steps->run->finished() || state_->steps->run->next_stage() >= state_->steps->run->plan().stages.size());
 }
 
 void FitJob::cancel() {

@@ -129,6 +129,8 @@
 #include "background_input.hpp"
 #include "assistant_native_create.hpp"
 #include "category_list_model.hpp"
+#include "run_log.hpp"
+#include "edi/display.hpp"
 #include "connection_services.hpp"
 #include "assistant_skill_import.hpp"
 #endif
@@ -4499,6 +4501,20 @@ struct AssistantViewModel::State {
     std::shared_ptr<NativeReceipt> native_receipt;
     QMap<QString, std::shared_ptr<NativeRecord>> native_records;
     std::optional<NativeCall> native_call;
+    // run_fit_sequence with Show actions: each stage played as a user would run it (tick, Fit, untick), one at a time.
+    struct VisibleSequence {
+        std::shared_ptr<NativeRecord> record;
+        QPointer<FitViewModel> fit;
+        const edi::FitSequencePlan* plan = nullptr;
+        std::size_t index = 0;
+        enum class Phase { Tick, Press, Untick, Relations, Final } phase = Phase::Tick;
+        std::vector<std::string> release;  // what the last stage tried and did not keep
+        QJsonArray stages;                 // one row per stage, for the result
+        int waits = 0;  // tries of a stage start while the project was still busy
+        int relation_steps = 0;  // the relation steps played for the last stage
+        QPointer<ProjectViewModel> project;  // holds Save until the sequence's last cleanup; notes its writes
+    };
+    std::shared_ptr<VisibleSequence> visible_sequence;
     QPointer<FitViewModel> native_fit;
     struct NativeCreateWidget;
     struct NativeWidget {
@@ -4531,6 +4547,7 @@ struct AssistantViewModel::State {
             tab = to != nullptr && *to->page ? QStringLiteral("appBar.tab.") + QLatin1StringView(to->page) : QString();
         }
         QPointer<QTimer> page_wait;
+        bool stage_page = false;  // a staged fit's Fit press opens the Analysis page first
         std::weak_ptr<NativeCreateWidget> create_parent;
         bool create_counted = false;
         QString save_intent;
@@ -9276,14 +9293,14 @@ struct AssistantViewModel::State {
     void widget_click_tab(const std::shared_ptr<NativeWidget>& run) {
         const auto* entry=widget_parameter_entry(run);
         if (!widget_entry_current(run, entry) || !widget_input) { control_failure(run,ControlCause::Superseded); widget_refuse(run, QObject::tr("The visible action owner changed")); return; }
-        if(run->tool=="run_fit"){widget_reach_parameter(run);return;}
+        if(run->tool=="run_fit" && !run->stage_page){widget_reach_parameter(run);return;}
         const QPointer<QQuickItem> target(widget_workflow_tab(run->tab));
         if (!target) { control_failure(run,ControlCause::WorkflowPage); widget_refuse(run, QObject::tr("The actual workflow tab is unavailable")); return; }
         auto refuse=[this,run](const QString& message,ControlCause cause=ControlCause::WorkflowPage){if(widget_owned(run)){control_failure(run,cause);widget_refuse(run,message);}};
         if(widget_wait_workflow_page(run,target,[this,run,entry,target]{return target && widget_entry_current(run,entry) && widget_workflow_tab(run->tab)==target;},
             [this,run,refuse]{try{widget_click_tab(run);}catch(...){refuse(widget_caught());}},refuse))return;
         if (target->property("checked").toBool() && !widget_page_selected(run)) {refuse(QObject::tr("The original checked workflow tab does not own the current page"));return;}
-        if (target->property("checked").toBool()) { widget_click_side(run); return; }
+        if (target->property("checked").toBool()) { if (run->stage_page) widget_reach_parameter(run); else widget_click_side(run); return; }
         AssistantWidgetInput::Request request;
         request.kind = AssistantWidgetInput::Kind::Navigate; request.target = target;
         request.current = [this, run, entry] { return widget_entry_current(run, entry); };
@@ -9300,7 +9317,8 @@ struct AssistantViewModel::State {
                         if (!target || widget_workflow_tab(run->tab) != target || !widget_page_selected(run)) {
                             control_failure(run,ControlCause::WorkflowPage); widget_refuse(run, QObject::tr("The genuine workflow click did not select the expected page; no parameter input was sent")); return;
                         }
-                        widget_click_side(run);
+                        if (run->stage_page) widget_reach_parameter(run);
+                        else widget_click_side(run);
                     } catch (...) { if (widget_entry_owned(run, entry)) widget_refuse(run, widget_caught()); }
                 });
             } catch (...) { if (widget_entry_owned(run, entry)) widget_refuse(run, widget_caught()); }
@@ -9392,7 +9410,10 @@ struct AssistantViewModel::State {
             }
             run->valueText.clear();
             }
-        } else run->go(control_route(u"statusBar.fit.button"));
+        } else {
+            run->go(control_route(u"statusBar.fit.button"));
+            if (args.value("stage_page").toBool()) { run->tab = QStringLiteral("appBar.tab.analysis"); run->stage_page = true; }
+        }
         if (run->parameter && parameter_table(run->route)) {
             run->parameterFilter.clear();
 
@@ -9916,6 +9937,9 @@ struct AssistantViewModel::State {
         }
         native_cancel_creation();
         native_cancel_save();
+        // A stage the playback started without a press is the call's fit too: it is stopped and waited for the same way.
+        if (!native_fit && visible_sequence && visible_sequence->fit && visible_sequence->fit->running())
+            native_fit = visible_sequence->fit;
         if (native_fit) {
             // Worker sets the real cancellation flag before its fallible trace
             // notification. Keep its real report/RPC owner if that trace fails.
@@ -10117,6 +10141,12 @@ struct AssistantViewModel::State {
         return typed ? NativeUndoFacts::Typed : NativeUndoFacts::Applied;
     }
     void native_finish(bool success, const Object& proposed_outcome) noexcept {
+        // A visible sequence's own steps (its ticks and Fit presses) settle into the sequence, not into the call.
+        if (visible_sequence && native_call && native_call->record == visible_sequence->record &&
+            visible_sequence->phase != VisibleSequence::Phase::Final && !native_call->finishing) {
+            visible_sequence_step(success, proposed_outcome);
+            return;
+        }
         // Every run_fit that ends without an accepted fit (refused, unavailable, not started, failed, stopped, or its
         // presentation failed) ends the trial: the accepted project comes back over the candidate before the result
         // is answered, and the result says so beside the attempt's own facts (edi ADR-0055).
@@ -11103,6 +11133,20 @@ struct AssistantViewModel::State {
         for(const auto& member:target->assistantProject()->experiments)if(member.get()==inspection->data_member)return true;
         return false;
     }
+    // Show actions: a standard fit stage that tied parameters (a mixed site's shared displacement) adds those relations
+    // to the live project the way add_relations shows them, on the Aliases and Constraints pages. `accepted` is the
+    // sequence's accepted state; only what it holds and the live project lacks is added, and the step settles through
+    // native_finish like any other visible step. Returns the constraint expressions being added, for the chat; empty,
+    // and nothing starts, when the live project already has every relation.
+    QStringList visible_sequence_add_relations(const edi::Project& accepted) {
+        if (!project || !show_actions) return {};
+        const auto batch = assistant_sequence_relations(accepted, *project->assistantProject());
+        if (batch.value("aliases").toArray().isEmpty() && batch.value("constraints").toArray().isEmpty()) return {};
+        QStringList added;
+        for (const auto& row : batch.value("constraints").toArray()) added.append(row.toObject().value("expression").toString());
+        native_start_widget(QStringLiteral("add_relations"), batch);
+        return added;
+    }
     // Scans use the app's scan worker and template, including Continue and Refit.
     // Why the fit cannot run, as the assistant is told it. A project without measured data has nothing to fit, but
     // edi calculates its pattern: the reply says so and how to read it, so the assistant offers that instead.
@@ -11115,6 +11159,525 @@ struct AssistantViewModel::State {
                 "it (the calculated column).")}};
         const QString reason = fit->unavailableReason();
         return {{"status", "unavailable"}, {"message", reason.isEmpty() ? fallback : reason + QStringLiteral(".")}};
+    }
+    void native_start_visible_sequence(edi::FitSequenceOptions options) {
+        auto* fit = project->fit();
+        if (!native_call) return;
+        // Linked data still to fetch come first, before readiness, which needs measured data in memory: the sequence
+        // is planned from the project as it holds them, as a plain fit is.
+        if (project->needsCollectionData()) {
+            const QPointer<AssistantViewModel> receiver(&owner);
+            const auto record = native_call->record;
+            project->fetchCollectionData([this, receiver, record, options = std::move(options)](const QString& error) mutable {
+                if (!receiver || receiver->state_.get() != this || !native_call || native_call->record != record) return;
+                if (error.isEmpty() && project && !project->needsCollectionData()) {
+                    native_start_visible_sequence(std::move(options));
+                    return;
+                }
+                native_finish(false, {{"status", "refused"}, {"message", error.isEmpty()
+                    ? QStringLiteral("The project's linked data could not be prepared; the standard fit did not start.") : error}});
+            });
+            return;
+        }
+        if (!fit->stagedReady() && !fit->available()) {
+            native_finish(false, fit_unavailable(QStringLiteral("This action requires an available single or joint fit.")));
+            return;
+        }
+        auto run = std::make_shared<VisibleSequence>();
+        run->record = native_call->record; run->fit = fit;
+        const QPointer<AssistantViewModel> receiver(&owner);
+        run->plan = fit->beginStagedSequence(std::move(options), native_call->fit_attempt,
+            [this, receiver, fit = QPointer<FitViewModel>(fit), weak = std::weak_ptr<VisibleSequence>(run)](const edi::FitSequenceStageOutcome& outcome) {
+                const auto held = weak.lock();
+                if (!receiver || receiver->state_.get() != this || !held || visible_sequence != held) {
+                    // No playback goes on from this stage: the sequence closes, so the user's next Fit is their own.
+                    if (fit) fit->abandonStagedSequence();
+                    return;
+                }
+                visible_sequence_stage_ended(held, outcome);
+            });
+        if (!run->plan) {
+            native_finish(false, {{"status", "refused"}, {"message", "The fit is busy; the standard fit did not start."}});
+            return;
+        }
+        visible_sequence = run;
+        run->project = project;
+        project->staged_fit_hold_ = true;
+        project->staged_writes_.clear();
+        project->staged_history_from_ = project->undo_history_.size();
+        native_call->may_have_written = true;
+        try { visible_sequence_next(run); }
+        catch (const std::exception& error) { visible_sequence_fail(run, QString::fromUtf8(error.what())); }
+    }
+    // The paths of `paths` whose free flag on the live project is not `free`, as set_free rows.
+    QJsonArray visible_sequence_flags(const std::vector<std::string>& paths, bool free) {
+        QJsonArray rows;
+        const auto entries = edi::parameter_entries(*project->assistantProject());
+        for (const auto& path : paths) {
+            const auto found = std::find_if(entries.begin(), entries.end(), [&](const auto& entry) { return entry.path == path; });
+            if (found == entries.end() || !found->parameter || found->parameter->free.get() == free) continue;
+            rows.append(QJsonObject{{"path", QString::fromStdString(path)}, {"free", free}});
+        }
+        return rows;
+    }
+    // The boxes to change so the project shows exactly what the stage fits: what the accepted stages keep free and
+    // the stage's own paths ticked, every other box clear (a box free before the sequence included).
+    QJsonArray visible_sequence_stage_flags(const FitViewModel& fit, const edi::FitSequenceStage& stage) {
+        std::set<std::string> fitted(stage.paths.begin(), stage.paths.end());
+        if (const auto* kept = fit.stagedFree()) fitted.insert(kept->begin(), kept->end());
+        QJsonArray rows;
+        if (!stage.skipped.empty() || stage.paths.empty()) return rows;
+        for (const auto& entry : edi::parameter_entries(*project->assistantProject())) {
+            if (!entry.parameter) continue;
+            const bool free = fitted.count(entry.path) != 0;
+            if (entry.parameter->free.get() != free) rows.append(QJsonObject{{"path", QString::fromStdString(entry.path)}, {"free", free}});
+        }
+        return rows;
+    }
+    // Starts a visible set_free step of the playback; the project notes what it writes (staged_writes_).
+    void visible_sequence_set_free(const QJsonArray& rows) {
+        native_start_widget("set_free", {{"flags", rows}});
+    }
+    static bool visible_same_state(const edi::RelationsUndo::ParameterState& a, const edi::RelationsUndo::ParameterState& b) {
+        return a.value == b.value && a.uncertainty == b.uncertainty && a.free == b.free && a.placeholder == b.placeholder;
+    }
+    // A parameter's three written fields: 0 the value (with whether it is still to be supplied), 1 its uncertainty,
+    // 2 its Free flag.
+    static bool visible_same_field(const edi::RelationsUndo::ParameterState& a, const edi::RelationsUndo::ParameterState& b, int field) {
+        if (field == 0) return a.value == b.value && a.placeholder == b.placeholder;
+        if (field == 1) return a.uncertainty == b.uncertainty;
+        return a.free == b.free;
+    }
+    static void visible_copy_field(edi::RelationsUndo::ParameterState& to, const edi::RelationsUndo::ParameterState& from, int field) {
+        if (field == 0) { to.value = from.value; to.placeholder = from.placeholder; }
+        else if (field == 1) to.uncertainty = from.uncertainty;
+        else to.free = from.free;
+    }
+    template <class Rows, class Id>
+    static bool visible_holds_id(const Rows& rows, const Id& id) {
+        return std::any_of(rows.begin(), rows.end(), [&](const auto& row) { return row.id.value() == id; });
+    }
+    // Whether a write added aliases or constraints, which makes it a relation step rather than a flag step.
+    static bool visible_adds_relations(const ProjectViewModel::StagedWrite& write) {
+        for (const auto& row : write.after.aliases) if (!visible_holds_id(write.before.aliases, row.id.value())) return true;
+        for (const auto& row : write.after.constraints) {
+            if (!visible_holds_id(write.before.constraints, row.id.value())) return true;
+            // A tie the release stage disabled: the row stays, its flag changes.
+            const auto before = std::find_if(write.before.constraints.begin(), write.before.constraints.end(),
+                                             [&](const auto& item) { return item.id.value() == row.id.value(); });
+            if (before != write.before.constraints.end() && before->enabled.get() != row.enabled.get()) return true;
+        }
+        return false;
+    }
+    // The alias and constraint ids the playback's own rows hold after its last write, in order: an id a write brings
+    // in is its own, and one of its own a later write of its renames away is no longer (an alias is appended under a
+    // default id, then renamed and pointed in separate edits; a row of the user's may take that default id later).
+    static std::pair<std::set<std::string>, std::set<std::string>> visible_created(const std::vector<ProjectViewModel::StagedWrite>& writes) {
+        std::pair<std::set<std::string>, std::set<std::string>> ids;
+        const auto follow = [](std::set<std::string>& own, const auto& before, const auto& after) {
+            for (const auto& row : before)
+                if (!visible_holds_id(after, row.id.value())) own.erase(std::string(row.id.value()));
+            for (const auto& row : after)
+                if (!visible_holds_id(before, row.id.value())) own.insert(std::string(row.id.value()));
+        };
+        for (const auto& write : writes) {
+            follow(ids.first, write.before.aliases, write.after.aliases);
+            follow(ids.second, write.before.constraints, write.after.constraints);
+        }
+        return ids;
+    }
+    static const edi::RelationsUndo::ParameterState* visible_state(const edi::RelationsUndo& rows, const std::string& name) {
+        const auto found = std::find_if(rows.parameters.begin(), rows.parameters.end(), [&](const auto& s) { return s.unique_name == name; });
+        return found == rows.parameters.end() ? nullptr : &*found;
+    }
+    // The free flags the playback's flag steps left set, by unique name, for the fit to check against what it read.
+    std::vector<std::pair<std::string, bool>> visible_sequence_written() const {
+        std::vector<std::pair<std::string, bool>> out;
+        if (!project) return out;
+        for (const auto& write : project->staged_writes_) {
+            if (visible_adds_relations(write)) continue;
+            for (const auto& first : write.before.parameters) {
+                const auto* then = visible_state(write.after, first.unique_name);
+                if (!then || then->free == first.free) continue;
+                const auto found = std::find_if(out.begin(), out.end(), [&](const auto& row) { return row.first == first.unique_name; });
+                if (found != out.end()) found->second = then->free;
+                else out.emplace_back(first.unique_name, then->free);
+            }
+        }
+        return out;
+    }
+    bool visible_sequence_related() const {
+        return project && std::any_of(project->staged_writes_.begin(), project->staged_writes_.end(),
+                                      [](const auto& write) { return visible_adds_relations(write); });
+    }
+    // An Undo step still as the playback's write left it: not undone and replaced by another since.
+    static bool visible_same_undo(const edi::RelationsUndo& a, const edi::RelationsUndo& b) {
+        if (a.aliases.size() != b.aliases.size() || a.constraints.size() != b.constraints.size() ||
+            a.parameters.size() != b.parameters.size() || a.shared != b.shared || a.starts.size() != b.starts.size())
+            return false;
+        for (std::size_t i = 0; i < a.aliases.size(); ++i)
+            if (a.aliases[i].id.value() != b.aliases[i].id.value() ||
+                a.aliases[i].parameter_unique_name.value() != b.aliases[i].parameter_unique_name.value())
+                return false;
+        for (std::size_t i = 0; i < a.constraints.size(); ++i)
+            if (a.constraints[i].id.value() != b.constraints[i].id.value() ||
+                a.constraints[i].expression.value() != b.constraints[i].expression.value() ||
+                a.constraints[i].enabled.get() != b.constraints[i].enabled.get())
+                return false;
+        for (std::size_t i = 0; i < a.parameters.size(); ++i)
+            if (a.parameters[i].unique_name != b.parameters[i].unique_name || !visible_same_state(a.parameters[i], b.parameters[i]))
+                return false;
+        for (std::size_t i = 0; i < a.starts.size(); ++i)
+            if (a.starts[i].point != b.starts[i].point || a.starts[i].unique_name != b.starts[i].unique_name ||
+                a.starts[i].value != b.starts[i].value)
+                return false;
+        return true;
+    }
+    // The playback's own steps leave Undo: its entries go, and an entry of the user's taken after one no longer
+    // brings back what the playback wrote (a flag it ticked, a relation it added and what that relation set).
+    void visible_sequence_retire_undo() {
+        auto& writes = project->staged_writes_;
+        if (writes.empty()) return;
+        auto& history = project->undo_history_;
+        const auto [alias_ids, constraint_ids] = visible_created(writes);
+        // Per parameter field, the playback's writes in order: where each sat in the history, what the field held
+        // before the playback first wrote it, and what each write left.
+        struct FieldWrite { std::size_t index; edi::RelationsUndo::ParameterState after; };
+        std::map<std::pair<std::string, int>, std::pair<edi::RelationsUndo::ParameterState, std::vector<FieldWrite>>> fields;
+        std::vector<std::size_t> own;
+        for (const auto& write : writes) {
+            for (const auto& first : write.before.parameters) {
+                const auto* then = visible_state(write.after, first.unique_name);
+                if (!then) continue;
+                for (int field = 0; field < 3; ++field) {
+                    if (visible_same_field(*then, first, field)) continue;
+                    auto [at, added] = fields.try_emplace({first.unique_name, field}, first, std::vector<FieldWrite>{});
+                    at->second.second.push_back({write.index, *then});
+                }
+            }
+            if (write.index >= history.size()) continue;
+            if (const auto* entry = std::get_if<edi::RelationsUndo>(&history[write.index]); entry && visible_same_undo(*entry, write.before))
+                own.push_back(write.index);
+        }
+        // A surviving entry is rebased on the state at its own edit: a field it recorded as the playback had just
+        // written it goes back to what the field held before the playback.
+        const auto rebase = [&](std::size_t index, const std::string& name, int field, auto&& recorded, auto&& set) {
+            const auto found = fields.find({name, field});
+            if (found == fields.end()) return;
+            const FieldWrite* last = nullptr;
+            for (const auto& write : found->second.second)
+                if (write.index < index) last = &write;
+            if (last && recorded(last->after)) set(found->second.first);
+        };
+        for (std::size_t i = 0; i < history.size(); ++i) {
+            if (std::find(own.begin(), own.end(), i) != own.end()) continue;
+            if (auto* entry = std::get_if<edi::RelationsUndo>(&history[i])) {
+                if (i > writes.front().index) {
+                    std::erase_if(entry->aliases, [&](const auto& row) { return alias_ids.count(std::string(row.id.value())) != 0; });
+                    std::erase_if(entry->constraints, [&](const auto& row) { return constraint_ids.count(std::string(row.id.value())) != 0; });
+                }
+                for (auto& state : entry->parameters)
+                    for (int field = 0; field < 3; ++field)
+                        rebase(i, state.unique_name, field,
+                               [&](const auto& then) { return visible_same_field(state, then, field); },
+                               [&](const auto& before) { visible_copy_field(state, before, field); });
+            } else if (auto* flags = std::get_if<ProjectViewModel::FreeFlags>(&history[i])) {
+                for (auto& [name, free] : flags->before)
+                    rebase(i, name, 2, [&](const auto& then) { return free == then.free; },
+                           [&](const auto& before) { free = before.free; });
+            }
+        }
+        std::sort(own.begin(), own.end(), std::greater<>());
+        own.erase(std::unique(own.begin(), own.end()), own.end());
+        for (const auto index : own) history.erase(history.begin() + static_cast<std::ptrdiff_t>(index));
+        writes.clear();
+        project->syncUndo();
+    }
+    // Takes back the playback's own writes, newest first. A value someone else changed since is theirs and stays:
+    // only what is still as the playback's write left it goes back. Returns false when the edit was refused.
+    bool visible_sequence_rollback(const std::shared_ptr<VisibleSequence>& run) noexcept {
+        if (!project || run->project != project) {
+            // Another project is open now: the writes were on the one that closed, nothing here to take back.
+            if (run->project) { run->project->staged_fit_hold_ = false; run->project->staged_writes_.clear(); run->project->staged_history_from_.reset(); }
+            return false;
+        }
+        bool complete = true;
+        try {
+            // The rollback is the assistant's own edit, which its open trial admits.
+            const auto scope = begin_own_edit();
+            const auto ended = qScopeGuard([this, scope] { end_own_edit(scope); });
+            auto& live = *project->assistantProject();
+            auto now = edi::capture_relations(live);
+            // A parameter goes back only while nobody has written it since the playback's newest write of it, an
+            // equal value included (its write identities are unchanged); then to what it held before an unbroken run
+            // of the playback's own writes of it.
+            std::map<std::string, const edi::Parameter*> by_name;
+            for (const auto& slot : edi::named_slots(live)) by_name.emplace(slot.unique_name, slot.parameter);
+            std::set<std::pair<std::string, int>> kept, restored;  // kept: written by someone else since, or the run broke
+            std::set<std::string> restored_names;
+            bool changed = false;
+            const auto& writes = project->staged_writes_;
+            // Rows the playback created (an alias is appended, renamed and pointed in separate edits) go when they
+            // are still as its newest write of them left them.
+            const auto created = visible_created(writes);
+            for (auto write = writes.rbegin(); write != writes.rend(); ++write) {
+                for (const auto& row : write->after.constraints) {
+                    if (!created.second.count(std::string(row.id.value()))) continue;
+                    const auto at = std::find_if(now.constraints.begin(), now.constraints.end(), [&](const auto& r) {
+                        return r.id.value() == row.id.value() && r.expression.value() == row.expression.value() && r.enabled.get() == row.enabled.get();
+                    });
+                    if (at != now.constraints.end()) { now.constraints.erase(at); changed = true; }
+                }
+                for (const auto& row : write->after.aliases) {
+                    if (!created.first.count(std::string(row.id.value()))) continue;
+                    const auto at = std::find_if(now.aliases.begin(), now.aliases.end(), [&](const auto& r) {
+                        return r.id.value() == row.id.value() && r.parameter_unique_name.value() == row.parameter_unique_name.value();
+                    });
+                    if (at != now.aliases.end()) { now.aliases.erase(at); changed = true; }
+                }
+                for (const auto& first : write->before.parameters) {
+                    const auto& name = first.unique_name;
+                    const auto* then = visible_state(write->after, name);
+                    const auto state = std::find_if(now.parameters.begin(), now.parameters.end(),
+                                                    [&](const auto& s) { return s.unique_name == name; });
+                    const auto ids = write->written.find(name);
+                    const auto slot = by_name.find(name);
+                    if (!then || state == now.parameters.end() || ids == write->written.end() || slot == by_name.end()) continue;
+                    const auto* parameter = slot->second;
+                    const std::array<std::uint64_t, 3> live_ids{parameter->value.written(), parameter->uncertainty.written(),
+                                                                parameter->free.written()};
+                    // Each field on its own: a user's new value does not keep the playback's tick of the same parameter.
+                    for (int field = 0; field < 3; ++field) {
+                        const auto key = std::pair{name, field};
+                        if (visible_same_field(*then, first, field) || kept.count(key)) continue;
+                        if (!restored.count(key)) {
+                            if (live_ids[static_cast<std::size_t>(field)] != ids->second[static_cast<std::size_t>(field)]) {
+                                // Someone wrote it since. Holding what the playback wrote, it cannot be told whose it is.
+                                if (visible_same_field(*state, *then, field)) complete = false;
+                                kept.insert(key);
+                                continue;
+                            }
+                        } else if (!visible_same_field(*state, *then, field)) {
+                            kept.insert(key);  // an earlier write of the playback's, then someone else's, then its own
+                            continue;
+                        }
+                        visible_copy_field(*state, first, field);
+                        restored.insert(key);
+                        restored_names.insert(name);
+                        changed = true;
+                    }
+                }
+            }
+            if (changed) {
+                // Only what goes back is written.
+                std::erase_if(now.parameters, [&](const auto& state) { return !restored_names.count(state.unique_name); });
+                const auto done = project->applyEdit(edi::Edit::restore_relations(live, std::move(now)), true);
+                if (!done.applied) { complete = false; qCInfo(lcApp, "fit sequence: not restored: %s", qPrintable(done.message)); }
+            }
+        } catch (...) {
+            complete = false;
+        }
+        try { visible_sequence_retire_undo(); } catch (...) { complete = false; }
+        project->staged_writes_.clear();
+        project->staged_history_from_.reset();
+        project->staged_fit_hold_ = false;
+        qCInfo(lcApp, "fit sequence: rolled back%s", complete ? "" : " in part");
+        return complete;
+    }
+    // Rolls the playback's writes back once the project takes edits again (a step's change may still be being
+    // published), then tells `then` whether all of them went back.
+    void visible_sequence_restore_then(const std::shared_ptr<VisibleSequence>& run, std::function<void(bool)> then, int tries = 100) {
+        const QPointer<AssistantViewModel> receiver(&owner);
+        QTimer::singleShot(tries == 100 ? 0 : 20, &owner, [this, receiver, run, then = std::move(then), tries]() mutable {
+            if (!receiver || receiver->state_.get() != this) return;
+            if (project && tries > 0 && !project->criticalEditRefusal(false, true).isEmpty()) {
+                visible_sequence_restore_then(run, std::move(then), tries - 1);
+                return;
+            }
+            const bool restored = visible_sequence_rollback(run);
+            then(restored);
+        });
+    }
+    void visible_sequence_later(const std::shared_ptr<VisibleSequence>& run, std::function<void()> step) {
+        const QPointer<AssistantViewModel> receiver(&owner);
+        QTimer::singleShot(shown_settle_ms, &owner, [this, receiver, run, step = std::move(step)] {
+            if (!receiver || receiver->state_.get() != this || visible_sequence != run) return;
+            if (!native_call || native_call->record != run->record) {
+                // The call retired between steps: the open sequence goes with it, and so do its writes.
+                if (run->fit) run->fit->abandonStagedSequence();
+                visible_sequence.reset();
+                // Once the project takes edits again, as every other ending's cleanup.
+                try { visible_sequence_restore_then(run, [](bool) {}); } catch (...) { (void)visible_sequence_rollback(run); }
+                return;
+            }
+            try {
+                // The steps before this one edited the project: this call's receipt follows them, as a single
+                // visible tool's own steps do.
+                const auto call = *native_call;
+                native_refresh(call);
+                if (visible_sequence != run || !native_call || native_call->record != run->record) return;
+                step();
+            } catch (const std::exception& error) {
+                visible_sequence_fail(run, QString::fromUtf8(error.what()));
+            }
+        });
+    }
+    void visible_sequence_fail(const std::shared_ptr<VisibleSequence>& run, const QString& reason) noexcept {
+        try {
+            qCInfo(lcApp, "fit sequence: failed: %s", qPrintable(reason));
+            run->phase = VisibleSequence::Phase::Final;
+            if (run->fit) run->fit->abandonStagedSequence();
+            if (visible_sequence == run) visible_sequence.reset();
+            if (native_fit == run->fit) native_fit.clear();  // its last step may have failed to start
+            const auto record = run->record;
+            visible_sequence_restore_then(run, [this, run, record, reason](bool restored) {
+                if (!native_call || native_call->record != record) return;
+                try {
+                    native_finish(false, {{"status", "refused"}, {"stages", run->stages}, {"restored", restored},
+                        {"message", bounded_error(reason.isEmpty() ? QStringLiteral("A visible step of the standard fit did not complete") : reason)}});
+                } catch (...) {}
+            });
+        } catch (...) {}
+    }
+    // Ticks the next stage's boxes, or, with every stage run or the run stopped, finishes and adopts the sequence.
+    void visible_sequence_next(const std::shared_ptr<VisibleSequence>& run) {
+        auto* fit = run->fit.data();
+        if (!fit || !native_call) throw std::runtime_error("The fit of the standard sequence is no longer current");
+        qCInfo(lcApp, "fit sequence: stage %d of %d%s", int(run->index) + 1, int(run->plan->stages.size()),
+               fit->stagedSequenceStopped() ? " (stopped)" : "");
+        if (fit->stagedSequenceStopped() || run->index >= run->plan->stages.size()) {
+            run->phase = VisibleSequence::Phase::Final;
+            native_fit = fit;
+            // Nothing adopted (stopped, refused, a changed project): the playback's writes go back before the result
+            // is told, so the result describes the project as it is left.
+            auto told = native_fit_callback(run->fit, *native_call);
+            const QPointer<AssistantViewModel> receiver(&owner);
+            auto completion = [this, receiver, run, told = std::move(told)](const edi::FitReport& report, bool presented) noexcept {
+                // A stopped sequence ends cancelled, which counts as adopted for a single fit; its own report says
+                // whether it wrote anything.
+                const bool kept = report.adopted() && report.sequence && !report.sequence->project_restored;
+                if (!receiver || receiver->state_.get() != this || kept) {
+                    if (run->project) { run->project->staged_fit_hold_ = false; run->project->staged_writes_.clear(); run->project->staged_history_from_.reset(); }
+                    told(report, presented);
+                    return;
+                }
+                try {
+                    visible_sequence_restore_then(run, [told, report, presented](bool restored) {
+                        // The project is said to be restored only when the shown edits went back too.
+                        if (restored || !report.sequence) { told(report, presented); return; }
+                        auto said = report;
+                        auto sequence = std::make_shared<edi::FitSequenceReport>(*report.sequence);
+                        sequence->project_restored = false;
+                        said.sequence = std::move(sequence);
+                        told(said, presented);
+                    });
+                } catch (...) { told(report, presented); }
+            };
+            fit->finishStagedSequence(std::move(completion), native_call->fit_attempt, visible_sequence_written(), visible_sequence_related());
+            return;
+        }
+        const auto& stage = run->plan->stages[run->index];
+        const auto flags = visible_sequence_stage_flags(*fit, stage);
+        if (!stage.skipped.empty() || stage.paths.empty() || flags.isEmpty()) {
+            // Nothing to tick: the stage still runs, and a stage that frees nothing new is fitted without a press.
+            run->phase = VisibleSequence::Phase::Press;
+            if (flags.isEmpty() && stage.skipped.empty() && !stage.paths.empty()) { visible_sequence_press(run); return; }
+            if (!fit->startStagedStage(native_call->fit_attempt)) {
+                // The last step's change may still be being published: try again shortly, then give up.
+                if (project && (!project->criticalEditRefusal(false, true).isEmpty() || !project->editReadinessRefusal(false, true).isEmpty()) &&
+                    run->waits++ < 40) {
+                    visible_sequence_later(run, [this, run] { visible_sequence_next(run); });
+                    return;
+                }
+                throw std::runtime_error("The standard fit's next stage did not start");
+            }
+            run->waits = 0;
+            return;
+        }
+        run->phase = VisibleSequence::Phase::Tick;
+        visible_sequence_set_free(flags);
+    }
+    // Presses Fit for the next stage, first opening the Analysis page as a user would when it is not the one shown.
+    void visible_sequence_press(const std::shared_ptr<VisibleSequence>& run) {
+        run->phase = VisibleSequence::Phase::Press;
+        native_start_widget("run_fit", {{"stage_page", true}});
+    }
+    // A visible step (ticks or unticks) settled: on to the stage's Fit press, or to the next stage.
+    void visible_sequence_step(bool success, const Object& outcome) noexcept {
+        const auto run = visible_sequence;
+        qCInfo(lcApp, "fit sequence: step %d settled %s: %s", int(run->phase), success ? "ok" : "failed",
+               qPrintable(outcome.value("message").toString()));
+        if (native_widget && native_widget->call.record == run->record) { const auto widget = native_widget; widget_end(widget); }
+        if (!success) {
+            const auto said = outcome.value("message").toString();
+            visible_sequence_fail(run, said);
+            return;
+        }
+        if (run->phase == VisibleSequence::Phase::Tick) {
+            visible_sequence_later(run, [this, run] { visible_sequence_press(run); });
+        } else if (run->phase == VisibleSequence::Phase::Untick) {
+            visible_sequence_later(run, [this, run] { visible_sequence_relations(run); });
+        } else if (run->phase == VisibleSequence::Phase::Relations) {
+            // The next relation step of this stage, or the next stage once the project holds its relations.
+            visible_sequence_later(run, [this, run] { visible_sequence_relations(run); });
+        } else visible_sequence_fail(run, outcome.value("message").toString());
+    }
+    // Adds, on the Aliases and Constraints pages, the relations the last stage tied; then the next stage.
+    void visible_sequence_relations(const std::shared_ptr<VisibleSequence>& run) {
+        const auto* accepted = run->fit ? run->fit->stagedAccepted() : nullptr;
+        run->phase = VisibleSequence::Phase::Relations;
+        if (accepted && show_actions && project) {
+            // A step that left the project as it was would play again for ever: a few are enough for any stage.
+            if (++run->relation_steps > 8) { visible_sequence_fail(run, QObject::tr("The standard fit's relations could not be shown")); return; }
+            if (!visible_sequence_add_relations(*accepted).isEmpty()) return;  // settles in visible_sequence_step
+            const auto edits = assistant_sequence_relation_edits(*accepted, *project->assistantProject());
+            if (!edits.isEmpty()) {
+                try { native_start_relation_edit(edits.first().toObject()); }
+                catch (const std::exception& error) { visible_sequence_fail(run, QString::fromUtf8(error.what())); }
+                return;  // settles in visible_sequence_step
+            }
+        }
+        run->relation_steps = 0;
+        ++run->index;
+        visible_sequence_next(run);
+    }
+    void visible_sequence_stage_ended(const std::shared_ptr<VisibleSequence>& run, const edi::FitSequenceStageOutcome& outcome) {
+        qCInfo(lcApp, "fit sequence: stage %s ended %s (%s)", outcome.name.c_str(), outcome.status.c_str(), outcome.reason.c_str());
+        if (native_widget && native_widget->call.record == run->record) { const auto widget = native_widget; widget_end(widget); }
+        if (native_fit == run->fit) native_fit.clear();
+        QJsonArray tried, kept;
+        for (const auto& path : outcome.tried) tried.append(QString::fromStdString(path));
+        for (const auto& path : outcome.accepted) kept.append(QString::fromStdString(path));
+        const auto number = [](double value) { return std::isfinite(value) ? QJsonValue(value) : QJsonValue(); };
+        const QJsonObject row{{"stage", QString::fromStdString(outcome.name)}, {"status", QString::fromStdString(outcome.status)},
+            {"chi_square_before", number(outcome.chi_square_before)}, {"chi_square_after", number(outcome.chi_square_after)},
+            {"tried", tried}, {"accepted", kept}};
+        run->stages.append(row);
+        // One chat step per played stage, as the user saw it run.
+        const auto chi = [](double value) {
+            return std::isfinite(value) ? QString::fromStdString(edi::shown_text("fit_result.reduced_chi_square", value)) : QStringLiteral("—");
+        };
+        auto payload = row; payload["type"] = QStringLiteral("fitSequenceStage");
+        // A skipped stage frees nothing and is not played, so it has no step of its own.
+        if (outcome.status != "skipped") (void)generic_present(public_row(QStringLiteral("activity"),
+            QObject::tr("Stage %1: χ² %2 → %3 (%4)").arg(QString::fromStdString(outcome.name), chi(outcome.chi_square_before),
+                chi(outcome.chi_square_after), QString::fromStdString(outcome.status)),
+            payload, outcome.status == "handed_back" || outcome.status == "error" ? QStringLiteral("failed") : QStringLiteral("completed")));
+        run->release.clear();
+        for (const auto& path : outcome.tried)
+            if (std::find(outcome.accepted.begin(), outcome.accepted.end(), path) == outcome.accepted.end()) run->release.push_back(path);
+        const auto flags = visible_sequence_flags(run->release, false);
+        if (run->fit && run->fit->stagedSequenceStopped()) {
+            ++run->index;
+            visible_sequence_later(run, [this, run] { visible_sequence_next(run); });
+            return;
+        }
+        if (flags.isEmpty()) {
+            visible_sequence_later(run, [this, run] { visible_sequence_relations(run); });
+            return;
+        }
+        run->phase = VisibleSequence::Phase::Untick;
+        visible_sequence_later(run, [this, flags] { visible_sequence_set_free(flags); });
     }
     void native_start_fit_normal(std::optional<edi::FitSequenceOptions> sequence = std::nullopt) {
         const auto& fit_project = *project->assistantProject();
@@ -11377,7 +11940,11 @@ struct AssistantViewModel::State {
             native_call->fit_attempt = fit_attempt;
             native_call->fit_data_projection = project->hasOnlineLinks();
         }
-        if (name == "run_fit_sequence") { native_start_fit_normal(assistant_fit_sequence_options(args)); return; }
+        if (name == "run_fit_sequence") {
+            if (show_actions && !edi::fits_a_scan(*project->assistantProject())) native_start_visible_sequence(assistant_fit_sequence_options(args));
+            else native_start_fit_normal(assistant_fit_sequence_options(args));
+            return;
+        }
         if (name == "run_fit" && edi::fits_a_scan(*project->assistantProject())) { native_start_fit_normal(); return; }
         if (!native_follow_page(name, args)) return;
         if (show_actions) {
@@ -18949,6 +19516,12 @@ struct AssistantViewModel::State {
         },Qt::QueuedConnection);
     }
     ~State() {
+        // An open shown fit goes with this state: its timers stop here, so its sequence closes and its writes go
+        // back now, as far as the project takes them, and Save is released either way.
+        if (const auto run = std::exchange(visible_sequence, nullptr)) {
+            try { if (run->fit) run->fit->abandonStagedSequence(); } catch (...) {}
+            (void)visible_sequence_rollback(run);
+        }
 #ifndef __EMSCRIPTEN__
         keep_waiting_text_on_exit();
         remember_current_session();remember_session_draft();

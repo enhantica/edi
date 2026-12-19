@@ -1844,6 +1844,7 @@ std::size_t FitSequenceRun::next_stage() const { return state_->next; }
 bool FitSequenceRun::finished() const { return state_->finished; }
 const FitSequenceReport& FitSequenceRun::report() const { return state_->report; }
 const Project& FitSequenceRun::accepted() const { return *state_->accepted; }
+const std::set<std::string>& FitSequenceRun::accepted_free() const { return state_->accepted_free; }
 
 FitSequenceStageOutcome FitSequenceRun::run_stage(Project& project, std::size_t index,
                                                   const FitSequenceCallbacks& callbacks) {
