@@ -246,7 +246,10 @@ Item {
             if (data.count > 1) {
                 const choice = dialog("datasets.choice");
                 const add = findChild(choice.contentItem, "datasets.separate");
-                compare(add.text, "One dataset of this experiment per file",
+                const label = add.text;
+                if (label !== "One dataset of this experiment per file")
+                    choice.reject();
+                compare(label, "One dataset of this experiment per file",
                         "The browser folder retains its original Add organization");
                 choice.accept();
             }

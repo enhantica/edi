@@ -14,6 +14,13 @@ OnlineLoadSession {
     function cleanup() {
         if (renderedLoadMenu?.visible)
             renderedLoadMenu.close();
+        for (const name of ["datasets.choice", "datasets.replaceScan"])
+            for (const question of Probe.objectsNamed(app, name))
+                if (question.visible)
+                    question.reject();
+        for (const folder of [false, true])
+            for (const chooser of SettingsProof.projectFileDialogs(app, folder))
+                chooser.reject();
         cleanupOnlineControls();
     }
 
@@ -188,10 +195,20 @@ OnlineLoadSession {
 
     function chooseMany(chooser, selection) {
         chooser.currentFolder = selection.folder;
+        tryVerify(() => {
+            const folder = findChild(app, "fileDialogListView");
+            return folder && selection.files.every(file => folder.model.indexOf(file) >= 0);
+        }, 5000, "The chooser has finished listing both authored measurements");
         chooser.currentFiles = selection.files.map(file => Qt.resolvedUrl(file));
         compare(Array.from(chooser.currentFiles, String).sort(), selection.files.slice().sort(),
                 "The chooser has both authored measurements selected");
-        chooser.accept();
+        let open;
+        tryVerify(() => {
+            open = Probe.objectsWithProperty(app, "text").find(item =>
+                item.visible && item.enabled && item.text === "Open" && typeof item.clicked === "function");
+            return open !== undefined;
+        }, 3000, "The platform chooser enables the actual Open action for both files");
+        click(open);
     }
 
     function check_add_intent_data() {

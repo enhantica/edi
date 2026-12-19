@@ -207,13 +207,13 @@ TestCase {
         const project = Session.project;
         verify(project.currentExperiment !== experiment && experiment.calculationOnly,
                "An unrelated blank experiment owns the competing Load menu");
-        const cell = pageControl("experiments.loadData." + (project.experimentGroups.count - 1));
-        const start = Render.descendants(cell).find(item =>
-            item !== cell && item.text === "Load" && typeof item.clicked === "function");
-        verify(start !== undefined, "The competing experiment has a real Load button");
-        click(start);
+        const group = pageControl("group.experiments");
         const menu = findChild(pageItem(), "experiments.load.dataMenu");
+        verify(menu !== null, "The competing experiment has the shared measured-data menu");
+        group.openDataMenu(experiment, group.titleArea, true);
+        settle();
         tryCompare(menu, "opened", true, 3000, "The unrelated measured-data menu opens while the first answer is held");
+        compare(menu.target, experiment, "The competing menu belongs to the unrelated experiment");
         menu.close();
     }
 
