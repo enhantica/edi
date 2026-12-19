@@ -1435,9 +1435,13 @@ def agreement(rows: list[dict], cases: list[str], modes: list[str], *, release: 
             pairs[case] = '—'
         else:
             on, off = results
+            same_inputs = on['fit_inputs'] == off['fit_inputs']
             if calculation_only(case):
-                # Nothing to fit: both runs leave the fit alone.
+                # Nothing to fit: both runs leave the fit alone, whether one asked for the standard
+                # fit and was told there is no measured data or found that out first and never
+                # asked. Either way no fit started, so the asked arguments are not a result.
                 same_fit = not on['fit_report'] and not off['fit_report']
+                same_inputs = True
             elif 'scan' in on or 'scan' in off:
                 # A scan has no fit report: the two runs agree on the scan's own counts.
                 same_fit = bool(on.get('scan')) and on.get('scan') == off.get('scan')
@@ -1445,11 +1449,7 @@ def agreement(rows: list[dict], cases: list[str], modes: list[str], *, release: 
                 same_fit = bool(on['fit_report']) and same_report(
                     on['fit_report'], off['fit_report']
                 )
-            same = (
-                on['outcome'] == off['outcome'] == 'ended'
-                and on['fit_inputs'] == off['fit_inputs']
-                and same_fit
-            )
+            same = on['outcome'] == off['outcome'] == 'ended' and same_inputs and same_fit
             pairs[case] = 'yes' if same else 'no'
     return pairs
 
