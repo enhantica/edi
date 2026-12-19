@@ -2,7 +2,7 @@
 
 - **Status:** Accepted
 - **Date:** 2026-12-18
-- **Implementation:** 🟡 Partially implemented — the shared export steps, GSAS-II, TOPAS and MAUD are in; Jana2020 is pending
+- **Implementation:** 🟡 Partially implemented — the five exports are in; the profile and scale of a Jana2020 job are unchecked
 - **Priority:** High
 
 ## Context
@@ -37,8 +37,11 @@ is a run of Python pickles, but edi already reads those records as plain data, s
   with the sites that carry a moment. Equivalences tie the cell, positions, occupancies, Uiso, scale and widths of the
   two. The table also holds GSAS-II's magnetic groups of each setting (spin flips and names) and the ions it has a
   magnetic form factor for. A group GSAS-II cannot write, such as a grey group or a black-white lattice, is refused.
-- **Phases that take part.** A structure counts when an enabled link of an exported pattern uses it. TOPAS and MAUD
-  leave out the others, with their flags and constraints, and never refuse because of them; GSAS-II holds every
+- **Values at the start.** The written copy is what the next calculation would use: constrained values are brought up to
+  date and a due automatic background is estimated again. Otherwise a constrained value that no calculation has touched
+  since loading would be written as an offset of its constraint.
+- **Phases that take part.** A structure counts when an enabled link of an exported pattern uses it. TOPAS, MAUD
+  and Jana2020 leave out the others, with their flags and constraints, and never refuse because of them; GSAS-II holds every
   structure, so it checks them all. A phase with fixed peak coefficients of its own is refused, as each export writes
   one instrument profile for a pattern.
 - **TOPAS** (`project.inp` and one `.xye` per pattern). Every value has a TOPAS name, and a value that follows another
@@ -48,10 +51,17 @@ is a run of Python pickles, but edi already reads those records as plain data, s
   has calculated the written job; the notes say so.
 - **MAUD** (`project.par`, with the points inside). The file is the analysis MAUD 3.06 saves: nested objects, a free
   value with its error in brackets, and a tied value bound with `#equalTo`. MAUD holds one scale for a phase, so one
-  pattern is written. The scale is edi's times the cell volume squared, and a Lorentzian 1/cos θ width and a Gaussian
-  strain width become MAUD's crystallite size and microstrain. Fixed line segments become MAUD's polynomial, of at most
-  24 terms, when it stays within 0.5 σ rms and 3 σ at every point. MAUD itself, run without a window, reads the file and
-  calculates its profile; a refinement in MAUD has not been run.
+  pattern is written. The scale is edi's times V²/4 for a cell volume V, as MAUD calculates it in the Bragg-Brentano
+  geometry the file names; a Lorentzian 1/cos θ width L becomes the crystallite size 2λ·180/(π^1.5 L), and a Gaussian
+  strain width the microstrain. The importer (ADR-0142) uses the same two laws from one header, `maud_laws.hpp`. Fixed
+  line segments become MAUD's polynomial, of at most 24 terms, when it stays within 0.5 σ rms and 3 σ at every point.
+  MAUD itself, run without a window, reads the file and calculates its profile; a refinement in MAUD has not been run.
+- **Jana2020** (`project.m50`, `.m40`, `.m41`, `.m90`). One phase and one constant-wavelength neutron pattern, in the
+  records and columns of the jobs in Jana's own Cookbook. The background is Jana's Legendre series, changed from edi's
+  Chebyshev one by the code the importer uses the other way (`jana_laws.hpp`). Jana keeps symmetry's ties itself, so only
+  the independent value is marked free; of the project's own ties only an equal Uiso is written. No source gives the
+  relation of Jana's scale to edi's, so the scale is written as 1 and free, and a fixed scale or a fixed export is
+  refused. The structure is read back with GSAS-II's Jana reader. No program has calculated the job, and the notes say so.
 
 ## Consequences
 

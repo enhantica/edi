@@ -52,6 +52,7 @@ roadmap stays authoritative for milestone status.
 | TOPAS `.inp` project import (ADR-0142) | ☑ | ☑ | ☑ | ➖ | E04 |
 | GSAS-II `.gpx` project export (ADR-0146) | ☑ | ☑ | ☑ | ➖ | E04 |
 | MAUD `.par` project export (ADR-0146) | ☑ | ☑ | ☑ | ➖ | E04 |
+| Jana2020 `.m50` project export (ADR-0146) | ☑ | ☑ | ☑ | ➖ | E04 |
 | TOPAS `.inp` project export (ADR-0146) | ☑ | ☑ | ☑ | ➖ | E04 |
 | Size and strain import from FullProf and GSAS-II, export to FullProf | 🚧 | 🚧 | 🚧 | 🚧 | E04 |
 

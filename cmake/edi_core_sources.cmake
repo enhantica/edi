@@ -32,6 +32,7 @@ function(edi_core_sources root out)
         ${root}/core/src/program_export.cpp
         ${root}/core/src/gpx_writer.cpp
         ${root}/core/src/gsas_export.cpp
+        ${root}/core/src/jana_export.cpp
         ${root}/core/src/maud_export.cpp
         ${root}/core/src/topas_export.cpp
         ${root}/core/src/cryspy_project.cpp
