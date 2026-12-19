@@ -98,8 +98,9 @@ delegate sampling is retained; replacing that sizing machinery throughout the ap
 ## Folder loading and template-first workflow
 
 The measured-data Load menu accepts a whole local folder. It lists supported data filenames on a worker,
-then uses the existing linked `loadDatasets` route: one scan declaration and only the first file loaded as the
-template. It copies and hashes no data files. Several selected files continue to use the same route.
+then asks how the files become experiments, as for several selected files (ADR-0017 §4), and uses the existing
+`loadDatasets` route: for a scan, one scan declaration and only the first file loaded as the template. Linked, it
+copies and hashes no data files. Several selected files continue to use the same route.
 
 A loaded scan stays in Single mode for the template fit until the user chooses Sequential or Independent.
 Option-list replacement publishes a revision, and every type selector observes it when locating its stored token;

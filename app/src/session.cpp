@@ -2746,6 +2746,7 @@ void Session::syncCalculationMessages() {
     if (project_ != nullptr) {
         for (ExperimentViewModel* experiment : project_->experimentModels()) {
             if (lacks_measured_data(project_->project(), *experiment->experiment())) continue;  // named once, below
+            if (awaits_download(*experiment->experiment())) continue;  // its chart says so
             const QString error = experiment->pattern()->calculationError();
             if (!error.isEmpty() && !refusals.contains(error)) {
                 refusals.append(error);
@@ -2760,6 +2761,8 @@ void Session::syncCalculationMessages() {
     }
     const QString waiting = project_ != nullptr ? uncalculated_notice(project_->project()) : QString();
     for (const QString& refusal : refusals) {
+        if (refusal == waiting && unmeasured_experiments(project_->project()).isEmpty())
+            continue;  // waits for a download, as the Datasets cell and the empty chart say
         if (refusal == waiting)
             warnings_->post(prefix + refusal, refusal, QStringLiteral("warning"));
         else

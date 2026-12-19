@@ -4855,7 +4855,7 @@ void ApplicationInfo::acceptDatasetFolder(QObject* picker, QObject* currentProje
     dataset_folder_picker_.clear();
     if (owner && owner == currentProject && target) {
         auto* project = qobject_cast<edi_app::ProjectViewModel*>(owner.data());
-        if (project) project->loadDatasetFolder(qobject_cast<edi_app::ExperimentViewModel*>(target.data()), folder);
+        if (project) project->listDatasetFolder(qobject_cast<edi_app::ExperimentViewModel*>(target.data()), folder);
     }
 }
 void ApplicationInfo::chooseExperimentData(const QJSValue& experiment, const QJSValue& families) const {
@@ -4891,7 +4891,7 @@ void ApplicationInfo::formDatasetFolderOpened(const QJSValue& request, const QJS
     const auto current = assistantContextField(f, "group", "project");
     if (current.isNull() || target.isNull() || !current.strictlyEquals(owner)
         || !current.strictlyEquals(assistantContextField(f, "Session", "project"))) return;
-    panelUsageMemberCall(f, current, "loadDatasetFolder", {target, folder, QJSValue(true)});
+    panelUsageMemberCall(f, current, "listDatasetFolder", {target, folder});
 }
 void ApplicationInfo::formFilesOpened(const QJSValue& request, const QJSValue& files, bool experiments) const {
     const auto f = panelUsageEngine(this);
@@ -12149,10 +12149,13 @@ void ApplicationInfo::windowWebDownloaded(const QJSValue& name, const QJSValue& 
     projectInvoke(f, "webNotice", "show", {text});
 }
 void ApplicationInfo::windowFailure(int kind, const QJSValue& message) const {
-    const auto f = panelUsageEngine(this); const char* popup = kind == 0 ? "webFilesError" : kind == 3 || kind == 4 ? "fitError" : "refusal";
+    const auto f = panelUsageEngine(this); const char* popup = kind == 0 || kind == 5 ? "webFilesError" : kind == 3 || kind == 4 ? "fitError" : "refusal";
     // A fit refused before it ran, or one that ran and whose results could not be read back: the title names which.
     if (kind == 3 || kind == 4) { const auto target = panelUsageContextRead(f, popup); assistantMemberWrite(f, target, "title", mainText(f, kind == 3 ? QT_TRANSLATE_NOOP("Main", "The fit did not run") : QT_TRANSLATE_NOOP("Main", "The fit ran, but its results could not be read"))); }
+    if (kind == 0 || kind == 5) { const auto target = panelUsageContextRead(f, popup); assistantMemberWrite(f, target, "title", mainText(f, kind == 0 ? QT_TRANSLATE_NOOP("Main", "The browser could not use the file") : QT_TRANSLATE_NOOP("Main", "The project was not saved"))); }
     if (kind == 1 || kind == 2) { const auto target = panelUsageContextRead(f, popup); assistantMemberWrite(f, target, "title", mainText(f, kind == 1 ? QT_TRANSLATE_NOOP("Main", "The project was not opened") : QT_TRANSLATE_NOOP("Main", "The change was not made"))); }
+    // A reader's own reason goes behind Details, under this sentence.
+    projectWrite(f, popup, "summary", kind == 0 || kind == 1 ? mainText(f, QT_TRANSLATE_NOOP("Main", "EasyDiffraction could not read it.")) : QJSValue(QString()));
     projectWrite(f, popup, "message", message); projectInvoke(f, popup, "open");
 }
 void ApplicationInfo::windowBrowserWarningReady() const {

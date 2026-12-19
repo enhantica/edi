@@ -147,7 +147,7 @@ AppDialog {
 
     Column {
         id: column
-        width: dialog.contentWidth
+        width: dialog.availableWidth
         spacing: EaStyle.Sizes.fontPixelSize * 0.5
 
         // The values the files cannot supply, first (ADR-0126 §1), for the experiments that lack them: one row of the
@@ -282,8 +282,8 @@ AppDialog {
             text: qsTr("Matches the calculated peak heights to the data. You can re-estimate or adjust it in the sidebar's Linked structures group.")
         }
 
-        // The storage choice for one measured-data file, local or from a data collection or a web address, or for a folder (ADR-0130): Load N datasets as's box,
-        // its wording and preset (ADR-0069), as the last row.
+        // The storage choice for one measured-data file, local or from a data collection or a web address (ADR-0130): Load N datasets as's
+        // box, its wording and preset (ADR-0069), as the last row.
         EaElements.CheckBox {
             id: copyBox
             objectName: "dataLoad.copy"
@@ -298,7 +298,7 @@ AppDialog {
             visible: dialog.question.linkable
             box: copyBox
             objectName: "dataLoad.copy.note"
-            text: dialog.question.folder ? (copyBox.checked ? qsTr("The folder's files are copied into the project.") : qsTr("The scan reads the files where they are; the project keeps their folder's location.")) : copyBox.checked ? qsTr("The experiment holds its data in the project.") : dialog.question.online ? qsTr("The project keeps where the data comes from and its checksum, and downloads the data again when a fit needs it.") : qsTr("The experiment reads its file where it is; the project keeps the file's location.")
+            text: copyBox.checked ? qsTr("The experiment holds its data in the project.") : dialog.question.online ? qsTr("The project keeps where the data comes from and its checksum, and downloads the data again when a fit needs it.") : qsTr("The experiment reads its file where it is; the project keeps the file's location.")
         }
     }
 }

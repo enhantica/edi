@@ -280,13 +280,29 @@ disabled** rather than left out, so the layout is final:
   buttons only (Background's Append and Reset, the block lists' Load and Define) are all one height already;
   the cutoff row is the only field-and-button row.
 
-**Load menus name the program (2026-12).** A menu that loads measured data or an instrument file has one line for each
-program or kind of file, with every file type it takes at the right, as Load project lists its importers. The file
-chooser then shows that line's types, with *All files* as its second choice. The line only narrows what the chooser
-shows: the file itself says which reader opens it, so a file picked through *All files* loads as before. A line
-this build has no reader for is shown, disabled, with the reason in its tool tip. GSAS and GSAS-II share one line,
-*GSAS / GSAS-II…*, in the measured-data and the instrument file menus (the owner, 2026-12-18): both programs read the same
-data files, and a user knows the program, not which of its instrument file types they have.
+**Load menus name the source (the owner, 2026-12-19).** The measured-data menu has one line per source: *From files on
+this computer…*, *From a folder on this computer…*, *From EasyDiffraction database…* and *From web address…*. The
+instrument file menu has *From a file on this computer…* and, once a file is loaded, *Save instrument file as…*. No line
+has a hint. The formats are the file dialog's type list: *All supported files* first, then one entry for each program or
+kind of file with its file types, then *All files*. The entry only narrows what the dialog shows: the file itself says
+which reader opens it. GSAS and GSAS-II share one entry, *GSAS / GSAS-II* (the owner, 2026-12-18): both programs read the
+same data files, and a user knows the program, not which of its instrument file types they have.
+
+**One dialog for several datasets (the owner, 2026-12-19).** Whenever several datasets arrive, from any source, *Load N
+datasets as* asks how the files become experiments: *One experiment per file*, *One experiment, the files as a scan* or
+*One experiment per file name pattern, each a scan*. One dataset loads without it. The choices name no fit.
+
+**Data not downloaded yet (the owner, 2026-12-19)** looks like the other empty states: the Pattern tab says *Data not
+downloaded yet* with a *Download* button, and the experiment's Datasets chip shows the download icon with the address in
+its tool tip. Messages does not repeat it.
+
+**An error is a title and one sentence (the owner, 2026-12-19).** `ErrorDialog` shows the first sentence of a message;
+*Details* shows the rest. Where a project or a file cannot be opened, the reader's own reason (a path, a line, a token)
+goes behind *Details* under *EasyDiffraction could not read it.*
+
+**One radio button (the owner, 2026-12-19).** Every radio button is the base's `RadioButton`, which edi replaces with its
+own file: a ring on whole pixels and a centred dot half its size, grey as a whole when disabled.
+`tools/checks/radio_buttons.py` refuses another drawing of it.
 
 **"…" means it asks first (the owner, 2026-12-19).** A menu item or button ends with "…" only when it asks for more input
 before it acts: it opens a file chooser or a dialog. One that acts at once has none. This is the rule of Apple's Human
@@ -1300,7 +1316,7 @@ are required; source repair is not final browser or scientific acceptance.
 - **Load ▾** (the owner, 2026-10-06; its one word 2026-12-10) is in the Datasets cell of an experiment made with Create
   experiment; once data is loaded the button shows the file's name and loads another file in its place. An
   experiment loaded from `.edi` shows its file, or a disabled Load ▾ when it is a simulation. It
-  opens the Measured data menu, whose lines open the file dialog for their own file types (§4) or *All files*, or the browser's
+  opens the Measured data menu, whose first line opens the file dialog (§4), or the browser's
   file chooser in the web app, and reads a text file with crysta's plain-data reader: two or three
   columns `x y [σ]`, x in the experiment's unit (2θ in degrees, TOF in µs). The rows replace the simulation's
   grid; the range fields stay, disabled, showing the data's start, end and step, and the type selectors lock.

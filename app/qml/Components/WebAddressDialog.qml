@@ -137,7 +137,7 @@ AppDialog {
 
     Column {
         id: column
-        width: dialog.contentWidth
+        width: dialog.availableWidth
         spacing: EaStyle.Sizes.fontPixelSize * 0.5
 
         EaElements.TextField {

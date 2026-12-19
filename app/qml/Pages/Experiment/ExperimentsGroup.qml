@@ -248,6 +248,8 @@ SideBarGroup {
                 required property var datasetsTag
                 required property int firstDataset
                 required property int fittedCount
+                // Where its data not downloaded yet comes from; its Datasets chip then shows the download icon.
+                required property string pendingData
                 readonly property bool loadsData: !group.scan && row.experiment !== null && row.experiment.calculationOnly
                 // Without the scan's folder its saved fit cannot be read: the Fitted cell says what the data's status says.
                 readonly property string missingFolder: row.fitOutcome === "" && group.project !== null ? group.project.missingDataFolder : ""
@@ -319,7 +321,7 @@ SideBarGroup {
                         visible: !row.loadsData
                         tags: [row.datasetsTag]
                         editable: row.experiment !== null && row.experiment.canLoadData
-                        toolTip: row.datasetCount === 1 && !group.scan ? qsTr("Replace the measured data") : qsTr("Load more measured data")
+                        toolTip: row.pendingData !== "" ? qsTr("Not downloaded yet: %1").arg(row.pendingData) : row.datasetCount === 1 && !group.scan ? qsTr("Replace the measured data") : qsTr("Load more measured data")
                         onClicked: {
                             let experiment = row.experiment;
                             if (row.bankCount > 1) {
@@ -496,16 +498,16 @@ SideBarGroup {
         kind: LoadFileMenu.InstrumentFile
         namePrefix: "experiments.instrument"
         canLoad: target !== null && target.canLoadInstrument
-        onFamilyChosen: family => {
+        onFilesChosen: families => {
             instrumentDialog.experiment = target;
             instrumentDialog.blocks = blocks;
             // In a browser the page's own file chooser copies the file into memory (WebFiles).
             if (WebFiles.available) {
-                group.instrumentRequest = WebFiles.openFiles(family.extensions.join(","), false);
+                group.instrumentRequest = WebFiles.openFiles(group.fileTypes(families).join(","), false);
                 group.instrumentRequestProject = group.project;
             } else {
-                instrumentDialog.family = family;
-                // The family's own filter, also when All files was chosen for it last time.
+                instrumentDialog.families = families;
+                // Every supported type first, whichever was chosen last time.
                 instrumentDialog.selectedNameFilter.index = 0;
                 instrumentDialog.open();
             }
@@ -515,12 +517,9 @@ SideBarGroup {
             objectName: "experiments.instrument.export"
             enabled: instrumentMenu.target !== null && instrumentMenu.target.holdsInstrument
             labelWidth: instrumentMenu.labelWidth
-            hintRight: true
             rightPadding: leftPadding
             fontIcon: "ed:save"
             text: qsTr("Save instrument file as…")
-            // "FullProf (*.irf)": the suffix of each program edi writes.
-            hint: instrumentMenu.target ? instrumentMenu.target.instrumentExportFilters.map(filter => group.filterSuffix(filter)).join(" ") : ""
             toolTip: qsTr("Write the instrument resolution as a FullProf, GSAS-II or CIF file")
             onTriggered: {
                 exportInstrumentDialog.experiment = instrumentMenu.target;
@@ -534,6 +533,14 @@ SideBarGroup {
                 }
             }
         }
+    }
+    // A file chooser's type list for the menu's families (LoadFileMenu): all of them together, then each alone.
+    function fileTypes(families: var): var {
+        return families.reduce((types, family) => types.concat(family.extensions.filter(type => !types.includes(type))), []);
+    }
+    function typeFilters(families: var): var {
+        const together = families.length > 1 ? [qsTr("All supported files (%1)").arg(group.fileTypes(families).map(type => "*" + type).join(" "))] : [];
+        return together.concat(families.map(family => family.nameFilter), [qsTr("All files (*)")]);
     }
     // The first suffix of a chooser's name filter: ".irf" of "FullProf (*.irf)".
     function filterSuffix(filter: string): string {
@@ -590,10 +597,9 @@ SideBarGroup {
         id: instrumentDialog
         property ExperimentViewModel experiment: null
         property var blocks: []
-        // The file family the menu's line chose (LoadFileMenu).
-        property var family: null
-        title: family ? qsTr("Load an instrument file: %1").arg(family.name) : qsTr("Load an instrument file")
-        nameFilters: (family ? [family.nameFilter] : []).concat([qsTr("All files (*)")])
+        property var families: []
+        title: qsTr("Load an instrument file")
+        nameFilters: group.typeFilters(families)
         fileMode: FileDialog.OpenFile
         currentFolder: DialogFolders.folder("loadInstrument", "")
         onAccepted: {
@@ -641,11 +647,10 @@ SideBarGroup {
     }
     // Added datasets join the experiment; any other route replaces the dataset's data. The intent is the menu's, and
     // goes to the project only when an item starts a load of files or a download: a menu, picker or dialog closed
-    // without a choice leaves none behind, and a folder or series is always its own route.
+    // without a choice leaves none behind.
     function openDataMenu(experiment: ExperimentViewModel, anchor: Item, replacing: bool, adding = false): void {
         if (group.project)
             group.project.setDataJoin(null);
-        group.seriesWanted = false;
         dataMenu.target = experiment;
         dataMenu.replacing = replacing;
         dataMenu.adding = adding;
@@ -668,24 +673,19 @@ SideBarGroup {
         canLoadFolder: group.project !== null && !group.project.listingDatasetFolder
         // The answer goes to the experiment the menu opened for wherever its row is by then, and is refused if it has
         // gone.
-        onFamilyChosen: family => {
+        onFilesChosen: families => {
             const experiment = target;
             group.confirmScanReplacement(() => {
                 dataMenu.join(experiment);
-                ApplicationInfo.chooseExperimentData(experiment, [family]);
-            });
-        }
-        onSeriesChosen: families => {
-            const experiment = target;
-            // Asked as a series only once the scan replacement is confirmed: a declined one leaves no intent.
-            group.confirmScanReplacement(() => {
-                group.seriesWanted = true;
                 ApplicationInfo.chooseExperimentData(experiment, families);
             });
         }
         onFolderChosen: {
             const experiment = target;
-            group.confirmScanReplacement(() => ApplicationInfo.chooseDatasetFolder(dataFolderDialog, group.project, experiment));
+            group.confirmScanReplacement(() => {
+                dataMenu.join(experiment);
+                ApplicationInfo.chooseDatasetFolder(dataFolderDialog, group.project, experiment);
+            });
         }
         onOnlineChosen: {
             const experiment = target;
@@ -741,7 +741,6 @@ SideBarGroup {
         onDatasetsReady: (files, experiment, origins, joining) => {
             if (experiment === null || group.project === null)
                 return;
-            group.seriesWanted = false;
             group.project.setDataJoin(joining ? experiment : null);
             group.askDatasets(experiment, files, origins);
         }
@@ -756,7 +755,6 @@ SideBarGroup {
         onDatasetsReady: (files, experiment, origins, joining, copy) => {
             if (experiment === null || group.project === null)
                 return;
-            group.seriesWanted = false;
             group.project.setDataJoin(joining ? experiment : null);
             group.askDatasets(experiment, files, origins, copy);
         }
@@ -788,10 +786,10 @@ SideBarGroup {
         }
     }
 
-    // The file families the data chooser offers, as the menu's line gave them (LoadFileMenu): one, or all of them for a
-    // series. `dataFilter` is the browser chooser's form of them.
+    // The file families the data chooser offers, as the menu gave them (LoadFileMenu). `dataFilter` is the browser
+    // chooser's form of them.
     property var dataFamilies: []
-    readonly property string dataFilter: group.dataFamilies.map(family => family.extensions.join(",")).join(",")
+    readonly property string dataFilter: group.fileTypes(group.dataFamilies).join(",")
 
     // This page's browser file request and the project it was made for: only its own answer is used, and only
     // while that project is still open. `webDataExperiment`: the experiment a Load data… request is for, or null
@@ -821,14 +819,12 @@ SideBarGroup {
                 group.instrumentRequest = 0;
             ApplicationInfo.formFilesCancelled(request, true);
             group.project?.setDataJoin(null);
-            group.seriesWanted = false;
         }
         function onCancelled(request) {
             if (request === group.instrumentRequest)
                 group.instrumentRequest = 0;
             ApplicationInfo.formFilesCancelled(request, true);
             group.project?.setDataJoin(null);
-            group.seriesWanted = false;
         }
     }
 
@@ -849,14 +845,13 @@ SideBarGroup {
     FileDialog {
         id: dataDialog
         readonly property var families: group.dataFamilies
-        // The chosen line's filter shows first each time.
+        // Every supported type first each time.
         onFamiliesChanged: selectedNameFilter.index = 0
         property var intent: null
         property var experiment: null
         property var project: null
         title: dataDialog.experiment && dataDialog.experiment.sampleForm === ExperimentViewModel.SingleCrystal ? qsTr("Load measured reflections from FullProf's .int or a plain h k l F² su file (.hkl, .dat or any other)") : qsTr("Load measured data")
-        // A series offers every family together, then each alone.
-        nameFilters: (families.length > 1 ? [qsTr("Measured data (%1)").arg(families.map(family => family.extensions.map(extension => "*" + extension).join(" ")).join(" "))] : []).concat(families.map(family => family.nameFilter), [qsTr("All files (*)")])
+        nameFilters: group.typeFilters(families)
         // Several files at once (the owner, 2026-11-04): more than one asks how to load them.
         fileMode: FileDialog.OpenFiles
         currentFolder: DialogFolders.folder("loadData", "")
@@ -869,13 +864,11 @@ SideBarGroup {
                 group.askDatasets(experiment, files);
                 return;
             }
-            group.seriesWanted = false;  // one file is no series
             ApplicationInfo.acceptExperimentDataFile();
         }
         onRejected: {
             ApplicationInfo.rejectExperimentDataFile();
             group.project?.setDataJoin(null);
-            group.seriesWanted = false;
         }
     }
 
@@ -940,38 +933,37 @@ SideBarGroup {
 
     FolderDialog {
         id: dataFolderDialog
-        title: qsTr("Choose a folder of sequential-fit datasets")
+        title: qsTr("Choose a folder of data files")
         acceptLabel: qsTr("Use folder")
         currentFolder: DialogFolders.folder("loadData", "")
         onAccepted: {
             DialogFolders.remember("loadData", selectedFolder);
             ApplicationInfo.acceptDatasetFolder(dataFolderDialog, group.project, selectedFolder);
         }
+        onRejected: group.project?.setDataJoin(null)
+    }
+    // A folder's data files, listed on a worker: one loads as one chosen file does, several are asked about.
+    Connections {
+        target: group.project
+        function onDatasetFolderListed(experiment: ExperimentViewModel, files: list<url>) {
+            if (files.length > 1)
+                group.askDatasets(experiment, files);
+            else
+                group.loadDataFile(experiment, files[0]);
+        }
     }
 
-    // Load N datasets as (the owner, 2026-11-04): separate experiments, each a copy of the selected experiment's setup
-    // named after its file, or one experiment with a scan, the selected experiment its template and the files its
-    // datasets. Up to five files default to separate experiments, more to a scan.
-    // Set by Several files as a series…: the next choice of several files is asked with that answer first.
-    property bool seriesWanted: false
-    // The datasets dialog for `files` (URLs) as a series, as Several files as a series… then a choice of files opens it.
-    function askSeries(files) {
-        if (group.project === null || group.project.currentExperiment === null)
-            return;
-        group.seriesWanted = true;
-        group.askDatasets(group.project.currentExperiment, files);
-    }
+    // Load N datasets as (the owner, 2026-12-19): how several files become experiments, asked the same way wherever they
+    // come from. Up to five files default to separate experiments, more to a scan.
     // Every choice of several files comes here, from the desktop's or the browser's chooser or the web. They are checked on
     // a worker first: a NeXus file holding a series is refused, as these choices take one pattern per file, and GSAS files
     // are always copied.
     property var checkedFiles: null
     function askDatasets(experiment, files, origins = [], copy = null) {
-        const series = group.seriesWanted;
-        group.seriesWanted = false;
         group.dropWaitingChoice();
         const request = group.project.checkFilesTogether(files, copy !== null);
         if (request === 0) {
-            group.openDatasets(experiment, files, origins, series, copy, false);
+            group.openDatasets(experiment, files, origins, copy, false);
             return;
         }
         group.waitingExperiment = experiment;
@@ -980,7 +972,6 @@ SideBarGroup {
             project: group.project,
             files: files,
             origins: origins,
-            series: series,
             copy: copy,
             gsas: false
         };
@@ -1001,10 +992,10 @@ SideBarGroup {
                 return;
             group.checkedFiles = null;
             if (accepted && checked.project === group.project && group.waitingExperiment !== null)
-                group.openDatasets(group.waitingExperiment, checked.files, checked.origins, checked.series, checked.copy, checked.gsas);
+                group.openDatasets(group.waitingExperiment, checked.files, checked.origins, checked.copy, checked.gsas);
         }
     }
-    function openDatasets(experiment, files, origins, series, copy, gsas) {
+    function openDatasets(experiment, files, origins, copy, gsas) {
         // Copied by default for a small set, linked above 20 files or 50 MB (the owner, 2026-11-04). Files from a data
         // collection carry their entry and digest (`origins`): linked, they are downloaded again when a fit needs them.
         // Several experiments take many files as a series: a scan has one.
@@ -1014,9 +1005,9 @@ SideBarGroup {
             experiment: experiment,
             files: files,
             origins: origins,
-            joining: !series && joins,
-            asScan: !series && !joins && !banks && files.length > 5,
-            asSeries: series || (banks && !joins),
+            joining: joins,
+            asScan: !joins && !banks && files.length > 5,
+            asSeries: banks && !joins,
             fromAddress: copy !== null,
             copyAsked: group.storageSettled(files, copy),
             gsas: gsas,
@@ -1041,7 +1032,7 @@ SideBarGroup {
                 scanReplace.proceed()
 
             EaElements.Label {
-                width: scanReplace.contentWidth
+                width: scanReplace.availableWidth
                 wrapMode: Text.Wrap
                 text: qsTr("This project is a scan. Loading measured data replaces its scan; Undo brings it back.")
             }
@@ -1082,7 +1073,7 @@ SideBarGroup {
 
             Column {
                 id: fileSeriesColumn
-                width: fileSeries.contentWidth
+                width: fileSeries.availableWidth
                 spacing: EaStyle.Sizes.fontPixelSize * 0.5
 
                 ChoiceRadioButton {
@@ -1090,14 +1081,14 @@ SideBarGroup {
                     objectName: "datasets.fileSeries.all"
                     width: fileSeriesColumn.width
                     enabled: fileSeries.scanPossible
-                    text: qsTr("Sequential fit: one experiment for all patterns")
+                    text: qsTr("One experiment, the patterns as a scan")
                     checked: fileSeries.asScan
                     onClicked: fileSeries.firstOnly = false
                 }
                 ChoiceNote {
                     objectName: "datasets.fileSeries.all.note"
                     box: allPatterns
-                    text: fileSeries.scanPossible ? qsTr("First fit the first pattern in Single mode. When it is ready, choose Sequential in Analysis to fit them all. Evolution is available as soon as the scan is loaded.") : qsTr("A sequential fit takes one experiment. To load all patterns, keep only the template experiment in the project.")
+                    text: fileSeries.scanPossible ? qsTr("For a sequential fit: each pattern is a point of the scan.") : qsTr("A scan takes one experiment. To load all patterns, keep only the template experiment in the project.")
                 }
                 ChoiceRadioButton {
                     id: firstPattern
@@ -1209,15 +1200,15 @@ SideBarGroup {
 
             Column {
                 id: datasetsColumn
-                width: datasetsChoice.contentWidth
+                width: datasetsChoice.availableWidth
                 spacing: EaStyle.Sizes.fontPixelSize * 0.5
 
                 ChoiceRadioButton {
                     id: jointChoice
                     objectName: "datasets.separate"
                     width: datasetsColumn.width
-                    // Named by the fit each choice is for (the owner, 2026-11-04).
-                    text: datasetsChoice.joining ? qsTr("Datasets of this experiment: one per file, fitted together") : qsTr("Joint fit: one experiment per file, fitted together")
+                    // Named by how the files become experiments (the owner, 2026-12-19).
+                    text: datasetsChoice.joining ? qsTr("One dataset of this experiment per file") : qsTr("One experiment per file")
                     checked: !datasetsChoice.asScan && !datasetsChoice.asSeries
                     onClicked: {
                         datasetsChoice.asScan = false;
@@ -1227,14 +1218,14 @@ SideBarGroup {
                 ChoiceNote {
                     objectName: "datasets.separate.note"
                     box: jointChoice
-                    text: datasetsChoice.joining ? qsTr("Each file is added to this experiment as a dataset of its own.") : qsTr("Each file becomes an experiment of its own, and Analysis is set to Joint.")
+                    text: datasetsChoice.joining ? qsTr("Each file is added to this experiment as a dataset of its own.") : qsTr("For fitting the files together or one by one.")
                 }
                 ChoiceRadioButton {
                     id: scanChoice
                     objectName: "datasets.scan"
                     visible: !datasetsChoice.joining
                     width: datasetsColumn.width
-                    text: qsTr("Sequential fit: one experiment for all datasets")
+                    text: qsTr("One experiment, the files as a scan")
                     checked: datasetsChoice.asScan && !datasetsChoice.asSeries
                     onClicked: {
                         datasetsChoice.asScan = true;
@@ -1245,14 +1236,14 @@ SideBarGroup {
                     objectName: "datasets.scan.note"
                     visible: !datasetsChoice.joining
                     box: scanChoice
-                    text: qsTr("First fit the template dataset in Single mode. When it is ready, choose Sequential in Analysis to fit the folder. Evolution is available as soon as the scan is loaded.")
+                    text: qsTr("For a sequential fit: each file is a point of the scan.")
                 }
                 ChoiceRadioButton {
                     id: seriesChoice
                     objectName: "datasets.series"
                     visible: !datasetsChoice.joining
                     width: datasetsColumn.width
-                    text: qsTr("Series of joint fits: one experiment per file name pattern, each point fitted jointly")
+                    text: qsTr("One experiment per file name pattern, each a scan")
                     checked: datasetsChoice.asSeries
                     onClicked: {
                         datasetsChoice.asSeries = true;
@@ -1263,7 +1254,7 @@ SideBarGroup {
                     objectName: "datasets.series.note"
                     visible: !datasetsChoice.joining
                     box: seriesChoice
-                    text: qsTr("Each experiment shows its first point. Choose Sequential in Analysis to fit the points one after another.")
+                    text: qsTr("For a sequential fit of several banks or detectors together.")
                 }
                 // The groups found, or why the files make none; its room stays while another choice is taken.
                 ChoiceNote {
@@ -1285,7 +1276,7 @@ SideBarGroup {
                     // Chosen already, it shows only where these files are copied although Link was chosen.
                     visible: !datasetsChoice.copyAsked || (datasetsChoice.mustCopy && !datasetsChoice.copy)
                     // What the choice means is its tool tip (the owner, 2026-11-04).
-                    ToolTip.text: datasetsChoice.asSeries ? (copyBox.checked ? qsTr("The files are copied into the project's folder, a folder of the series' own.") : qsTr("The series reads the files where they are; the project keeps their folder's location.")) : datasetsChoice.asScan ? (copyBox.checked ? qsTr("The files are copied into the project's folder; the project must be saved and hold this one experiment.") : datasetsChoice.oneEntry ? qsTr("The scan keeps its collection entry and the checksum of its file list; the files stay in the data cache and are downloaded again when a fit needs them.") : qsTr("The scan reads the files where they are; the project keeps their folder's location.")) : (copyBox.checked ? qsTr("Each experiment holds its data in the project.") : datasetsChoice.origins.length > 0 ? qsTr("Each experiment keeps its collection entry and downloads the file again when a fit needs it.") : qsTr("Each experiment reads its file where it is; the project keeps the file's location."))
+                    ToolTip.text: datasetsChoice.asSeries ? (copyBox.checked ? qsTr("The files are copied into the project's folder, a folder of their own.") : qsTr("The scans read the files where they are; the project keeps their folder's location.")) : datasetsChoice.asScan ? (copyBox.checked ? qsTr("The files are copied into the project's folder; the project must be saved and hold this one experiment.") : datasetsChoice.oneEntry ? qsTr("The scan keeps its collection entry and the checksum of its file list; the files stay in the data cache and are downloaded again when a fit needs them.") : qsTr("The scan reads the files where they are; the project keeps their folder's location.")) : (copyBox.checked ? qsTr("Each experiment holds its data in the project.") : datasetsChoice.origins.length > 0 ? qsTr("Each experiment keeps its collection entry and downloads the file again when a fit needs it.") : qsTr("Each experiment reads its file where it is; the project keeps the file's location."))
                     // The same spacing as between the two choices.
                     height: jointChoice.height
                     text: qsTr("Copy data into the project")
@@ -1299,7 +1290,7 @@ SideBarGroup {
                     visible: datasetsChoice.mustCopy && copyBox.visible
                     box: copyBox
                     width: datasetsColumn.width - indent
-                    text: datasetsChoice.gsas ? qsTr("GSAS data files are converted when they are loaded, so they are always copied.") : datasetsChoice.asScan ? qsTr("Files from several entries or addresses are always copied for a sequential fit.") : datasetsChoice.origins.length > 0 ? qsTr("Online files are always copied for a series of joint fits.") : qsTr("A series is always copied when the project has several experiments.")
+                    text: datasetsChoice.gsas ? qsTr("GSAS data files are converted when they are loaded, so they are always copied.") : datasetsChoice.asScan ? qsTr("Files from several entries or addresses are always copied for a scan.") : datasetsChoice.origins.length > 0 ? qsTr("Online files are always copied for scans by file name pattern.") : qsTr("The files are always copied when the project has several experiments.")
                 }
             }
         }

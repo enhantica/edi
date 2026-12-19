@@ -6,6 +6,7 @@ import QtQuick.Controls
 
 import EasyApplication.Gui.Style as EaStyle
 import EasyApplication.Gui.Components as EaComponents
+import EasyApplication.Gui.Elements as EaElements
 
 import edi.app
 
@@ -58,6 +59,8 @@ EaComponents.MainContent {
 
     readonly property ProjectViewModel project: Session.project
     readonly property bool hasStructures: project !== null && project.structures.count > 0
+    // The shown experiment's data is linked online and not downloaded: its charts give way to the empty state below.
+    readonly property bool dataPending: project !== null && project.pendingCollectionData !== ""
     readonly property bool hasExperiments: project !== null && project.experiments.count > 0
     // The Stacked and Map tabs: a scan, or a joint fit of several experiments.
     readonly property bool patternViews: project !== null && (project.scan || project.scanViews.joint)
@@ -282,7 +285,7 @@ EaComponents.MainContent {
             axisProject: view.project
             settingsPage: "pattern"
             findKPage: view.pageKey === "experiment"
-            visible: view.hasExperiments
+            visible: view.hasExperiments && !view.dataPending
             shown: view.shown && SwipeView.isCurrentItem
         },
         Item {
@@ -293,7 +296,7 @@ EaComponents.MainContent {
             readonly property ExperimentViewModel experiment: view.project ? view.project.currentExperiment : null
             readonly property bool singleCrystal: experiment !== null && experiment.sampleForm === ExperimentViewModel.SingleCrystal
             readonly property var reflections: singleCrystal ? experiment.singleCrystalReflections : null
-            readonly property bool available: experiment !== null && (singleCrystal ? reflections !== null && !reflections.simulated && reflections.calculated.length > 0 : !experiment.calculationOnly)
+            readonly property bool available: experiment !== null && !view.dataPending && (singleCrystal ? reflections !== null && !reflections.simulated && reflections.calculated.length > 0 : !experiment.calculationOnly)
             readonly property real toolbarRightInset: singleCrystal ? measCalcCrystal.toolbarRightInset : measCalcPowder.toolbarRightInset
 
             SingleCrystalChart {
@@ -480,7 +483,7 @@ EaComponents.MainContent {
 
         readonly property var source: ({
                 "structure": view.hasStructures ? structureView.imageItem : null,
-                "pattern": view.hasExperiments ? chartView.imageItem : null,
+                "pattern": view.hasExperiments && !view.dataPending ? chartView.imageItem : null,
                 "meascalc": measCalcTab.available ? (measCalcTab.singleCrystal ? measCalcCrystal.imageItem : measCalcPowder.imageItem) : null,
                 "evolution": evolutionChart.imageItem,
                 "stacked": view.singleCrystals ? stackedCrystals.imageItem : stackedChart.imageItem,
@@ -507,5 +510,32 @@ EaComponents.MainContent {
         anchors.centerIn: parent
         visible: (view.currentKey === "structure" && !view.hasStructures) || (view.currentKey === "pattern" && !view.hasExperiments)
         text: view.currentKey === "structure" ? qsTr("No structure yet") : qsTr("No pattern yet")
+    }
+    // The same look for a linked file that is not here yet, with the button that fetches it.
+    Column {
+        objectName: "mainArea.dataPending"
+        // In the middle of the room below the tabs and the selector.
+        anchors.horizontalCenter: parent.horizontalCenter
+        anchors.verticalCenter: parent.verticalCenter
+        anchors.verticalCenterOffset: ((view.bar ? view.bar.height : 0) + blockSelector.reservedHeight) / 2
+        width: parent.width - 2 * EaStyle.Sizes.fontPixelSize
+        spacing: EaStyle.Sizes.fontPixelSize
+        visible: view.currentKey === "pattern" && view.dataPending
+
+        EmptyStateLabel {
+            width: parent.width
+            // One line, smaller in a narrow window, so the button below it stays in view.
+            wrapMode: Text.NoWrap
+            fontSizeMode: Text.HorizontalFit
+            minimumPixelSize: EaStyle.Sizes.fontPixelSize
+            text: qsTr("Data not downloaded yet")
+        }
+        EaElements.Button {
+            objectName: "mainArea.downloadData"
+            anchors.horizontalCenter: parent.horizontalCenter
+            fontIcon: "ed:updates"
+            text: qsTr("Download")
+            onClicked: view.project.downloadCollectionData()
+        }
     }
 }

@@ -23,13 +23,13 @@ load several files at once and to keep large data where it is. crysta now lets a
 
 ## Decision
 
-1. Load measured data From file…, From online database… and From web address… take several files. For more than one, "Load N datasets as" offers
-   separate experiments, each a copy of the selected experiment's setup named after its file, or one experiment with a
+1. Load measured data From files…, From a folder…, From EasyDiffraction database… and From web address… take several files.
+   For more than one, "Load N datasets as" offers separate experiments, each a copy of the selected experiment's setup named after its file, or one experiment with a
    scan, the selected experiment its template. Up to five files default to separate experiments, more to a scan.
 2. A scan's files are copied into `scans/<name>` in the saved project, or linked: the scan reads their own folder.
    Separate experiments hold their data, or link it: each reads its own file where it is (`_data_source.path`). Linked
    files from a data collection keep the entry and the file's digest instead (`_data_source.collection_id`,
-   `_data_source.digest`): the app downloads the file when a fit starts (or on Download), checks the digest, and keeps
+   `_data_source.digest`): the app downloads the file when a fit starts (or on Download, shown where the chart would be), checks the digest, and keeps
    it in its cache, which serves the next opening. The rule is the same for every kind of data: a powder pattern
    and a single crystal's reflection file are copied or linked alike, a collection's file by entry and digest, and a
    scan's files are copied or linked as a folder. A scan of collection files is copied until a scan can name its

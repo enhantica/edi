@@ -39,13 +39,25 @@ inline QStringList unmeasured_experiments(const edi::Project& project) {
     return names;
 }
 
+// An experiment whose measured data is linked online and not downloaded yet.
+inline bool awaits_download(const edi::ExperimentBase& experiment) {
+    return !experiment.data && (!experiment.reflections || experiment.reflections->size() == 0) &&
+           !experiment.calculation_only && (!experiment.data_url.empty() || !experiment.collection_id.empty());
+}
+
 // Why the experiments with measured data are not calculated while others lack theirs. Empty when none does, and beside
 // a single crystal, whose own refusal the missing data would hide.
 inline QString uncalculated_notice(const edi::Project& project) {
     for (const auto& experiment : project.experiments)
         if (experiment->reflections) return {};
     const QStringList names = unmeasured_experiments(project);
-    if (names.isEmpty()) return {};
+    if (names.isEmpty()) {
+        QStringList awaited;
+        for (const auto& experiment : project.experiments)
+            if (awaits_download(*experiment)) awaited.append(QString::fromStdString(experiment->name.value()));
+        if (awaited.isEmpty()) return {};
+        return QObject::tr("Not calculated until the data of %1 is downloaded").arg(awaited.join(QStringLiteral(", ")));
+    }
     return (names.size() == 1 ? QObject::tr("Not calculated until %1 has measured data")
                               : QObject::tr("Not calculated until %1 have measured data"))
         .arg(names.join(QStringLiteral(", ")));

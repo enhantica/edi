@@ -208,8 +208,8 @@ class ExperimentListModel : public RowTableModel {
 // edi ADR-0134: the project's experiments, each a group of datasets: roles `name`, `experiment` (the first dataset's
 // ExperimentViewModel), `fitOutcome`, `datasetCount`, `typeTags` (the experiment type's chips, each a map of label, icon,
 // light, dark and outlined), `colorIndex` (its first dataset's), `fittingMode` (single, joint or sequential: how its datasets are fitted), `firstDataset`
-// (the index of its first dataset among the project's experiment blocks, or a scan's datasets) and `datasetsTag`, the
-// Datasets cell's ×N chip.
+// (the index of its first dataset among the project's experiment blocks, or a scan's datasets) `datasetsTag`, the
+// Datasets cell's ×N chip, and `pendingData`, where data not downloaded yet comes from.
 class ExperimentGroupListModel : public RowTableModel {
     Q_OBJECT
     QML_ELEMENT
@@ -232,6 +232,7 @@ class ExperimentGroupListModel : public RowTableModel {
         int fitted_count = 0;
         int bank_count = 0;  // the single dataset's bank count, when it has several
         bool banked = false;  // a dataset of it is a bank group, even one left with a single bank
+        QString pending_data{};  // where data not downloaded yet comes from; empty when it is here
     };
     void setGroups(const QList<Group>& groups);
 };
@@ -966,8 +967,8 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     // Notes whether the aliases and constraints hold for the project as opened, so a later edit announces a problem
     // only when it changes.
     void noteOpenedRelations();
-    /// List a local folder off the GUI thread, then link its datasets through the normal scan loader.
-    Q_INVOKABLE void loadDatasetFolder(edi_app::ExperimentViewModel* experiment, const QUrl& folder, bool copy = false);
+    /// Lists a local folder's data files off the GUI thread; datasetFolderListed answers, or `refused` when it has none.
+    Q_INVOKABLE void listDatasetFolder(edi_app::ExperimentViewModel* experiment, const QUrl& folder);
     Q_PROPERTY(bool listingDatasetFolder READ listingDatasetFolder NOTIFY listingDatasetFolderChanged)
     bool listingDatasetFolder() const { return listing_dataset_folder_; }
     QString includeDataOnSave() const;
@@ -1298,6 +1299,8 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     void propagationVectorsRefused(const QString& message, qint64 snapshot);
     // A grouping previewSeriesGroups worked out: what it found, and whether the files make a series.
     void seriesGroupsPreviewed(int request, const QString& text, bool valid);
+    // listDatasetFolder's answer: the folder's data files in name order, at least one.
+    void datasetFolderListed(edi_app::ExperimentViewModel* experiment, const QList<QUrl>& files);
     // countFilePatterns' answer: the patterns, 1 for a file that is no series or cannot be read (its load says why).
     void filePatternsCounted(int request, int patterns);
     // readDownloads' answer: what could be read is held for the loaders.
@@ -1971,6 +1974,7 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     int view_wanted_ = -1;       // the dataset of the newest request
     int projected_dataset_ = -1;  // the dataset the model holds now (a failed read leaves the one before)
     bool listing_dataset_folder_ = false;
+    QList<QUrl> listed_folder_files_;  // the last listDatasetFolder answer
     bool view_reading_ = false;  // a read is in flight
     // A followed file's pattern from the scan's fit (its dataset and the frame), until its dataset is shown.
     std::optional<std::pair<int, edi::FitFrame>> follow_frame_;
@@ -2220,10 +2224,6 @@ class ProjectViewModel : public QObject, public ProjectEditor {
         std::vector<DataReadOrder> reads;
         std::optional<PreparedScan> scan;
         std::function<bool()> second;
-        // A folder whose storage is not chosen yet: the same load with its files copied, for a popup answered with Copy,
-        // and whether the popup offers that (ADR-0069's preset over every file).
-        std::function<bool()> copied;
-        bool copy_preset = false;
         // Copy or link, when it was chosen already: the popup does not ask it again.
         std::optional<bool> stored_copy;
         bool links = false;  // the route links the files itself
@@ -2296,9 +2296,6 @@ class ProjectViewModel : public QObject, public ProjectEditor {
         // size of the bytes received.
         CollectionOrigin origin;
         qint64 origin_bytes = -1;
-        std::function<bool()> copied;        // DataLoadOrder::copied
-        bool copy_preset = false;            // DataLoadOrder::copy_preset
-        std::optional<LoadAnswer> answered;  // the popup was answered before this read: it is not asked again
         std::optional<bool> stored_copy;     // DataLoadOrder::stored_copy, or stored_copy_
         bool links = false;                  // DataLoadOrder::links
     };
@@ -2327,10 +2324,7 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     // The banks a series' files go to by detector angle; none unless every experiment is one, of two or more.
     std::vector<edi::SeriesBank> seriesBanks() const;
     bool startDataLoad(DataLoadOrder order);
-    // Starts the answered load again as a copy, under its own number and with its answer.
-    void restartCopied(const PendingLoad& pending, const LoadAnswer& answer);
     static LoadChoices choicesFrom(const PendingLoad& pending, const LoadAnswer& answer);
-    std::optional<std::pair<int, LoadAnswer>> restarted_;  // restartCopied's, until startDataLoad takes it
     void finishDataLoad(int id, std::map<std::string, ReadOutcome> outcomes, const QString& copy_error);
     // After the reads (edi ADR-0126): the popup when the previews ask for it, else straight on.
     void askOrProceed(PendingLoad pending, std::map<std::string, ReadOutcome> outcomes);

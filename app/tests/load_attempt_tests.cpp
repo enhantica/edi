@@ -330,6 +330,14 @@ class LoadAttemptTests : public QObject {
         QString last() const { return files.isEmpty() ? QStringLiteral("<no refusal>") : files.last(); }
     };
 
+    // A folder's files loaded as one scan: the datasets dialog's scan choice, answered for the files the folder lists.
+    static void loadFolderAsScan(ProjectViewModel* project, const QString& folder, bool copy) {
+        QObject::connect(project, &ProjectViewModel::datasetFolderListed, project,
+                         [project, copy](ExperimentViewModel* experiment, const QList<QUrl>& files) {
+                             project->loadDatasets(experiment, files, true, copy);
+                         }, Qt::SingleShotConnection);
+        project->listDatasetFolder(project->experimentModels().constFirst(), QUrl::fromLocalFile(folder));
+    }
     static ProjectViewModel* freshProject(Session& session) {
         if (!session.createProject(QStringLiteral("attempts"), {})) return nullptr;
         return session.project();
@@ -2180,7 +2188,7 @@ private slots:
         QVERIFY(project);
         QVERIFY(project->createExperiment());
         QSignalSpy refused(project, &ProjectViewModel::refused);
-        project->loadDatasetFolder(project->experimentModels().constFirst(), QUrl::fromLocalFile(root.path()), false);
+        loadFolderAsScan(project, root.path(), false);
         // The load starts once the folder is listed, so its question may be up before this call could wait for it.
         const auto loaded = [project] { return project->project().sequential_fit.declared(); };
         QTRY_VERIFY_WITH_TIMEOUT(project->dataLoadQuestion().active || loaded() || refused.size() > 0, 15000);
@@ -2225,12 +2233,22 @@ private slots:
         ProjectViewModel* project = session.project();
         QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
         const std::size_t background = project->project().experiments.front()->background.size();
-        project->loadDatasetFolder(project->experimentModels().constFirst(), QUrl::fromLocalFile(source));
+        if (fileGone) {
+            QSignalSpy refused(project, &ProjectViewModel::refused);
+            QObject::connect(project, &ProjectViewModel::datasetFolderListed, project, [&file] { QFile::remove(file(9)); },
+                             Qt::SingleShotConnection);
+            loadFolderAsScan(project, source, copy);
+            QTRY_VERIFY_WITH_TIMEOUT(!refused.isEmpty(), 60000);
+            QVERIFY2(project->lastError().contains(QStringLiteral("t09.xye")), qPrintable(project->lastError()));
+            QVERIFY(!project->loadingData());
+            QVERIFY(!project->project().sequential_fit.declared());
+            QVERIFY(QDir(folder + QStringLiteral("/scans")).entryList(QDir::AllEntries | QDir::NoDotAndDotDot).isEmpty());
+            return;
+        }
+        loadFolderAsScan(project, source, copy);
         QTRY_VERIFY_WITH_TIMEOUT(project->dataLoadQuestion().active, 15000);
         const int load = project->startedDataLoad();
-        QVERIFY(project->dataLoadQuestion().linkable);
-        QVERIFY(!project->dataLoadQuestion().copy);  // more files than the preset copies
-        if (fileGone) QVERIFY(QFile::remove(file(9)));
+        QVERIFY(!project->dataLoadQuestion().linkable);  // the datasets dialog asked it
         // The background step off shows that the answer reaches the copied load.
         QSignalSpy settled(project, &ProjectViewModel::dataLoadSettled);
         QVERIFY(project->applyDataLoad({}, false, false, false, copy));
@@ -2239,13 +2257,6 @@ private slots:
         const bool loaded = settled.constFirst().at(1).toBool();
         QVERIFY(!project->loadingData());
         QCOMPARE(project->startedDataLoad(), load);
-        if (fileGone) {
-            QVERIFY(!loaded);
-            QVERIFY2(project->lastError().contains(QStringLiteral("t09.xye")), qPrintable(project->lastError()));
-            QVERIFY(!project->project().sequential_fit.declared());
-            QVERIFY(QDir(folder + QStringLiteral("/scans")).entryList(QDir::AllEntries | QDir::NoDotAndDotDot).isEmpty());
-            return;
-        }
         QVERIFY2(loaded, qPrintable(project->lastError()));
         QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
         QCOMPARE(project->project().experiments.front()->background.size(), background);
@@ -2430,7 +2441,7 @@ private slots:
         QVERIFY2(project, qPrintable(session.lastError()));
         QSignalSpy settled(project, &ProjectViewModel::dataLoadSettled);
         if (as == QStringLiteral("folder"))
-            project->loadDatasetFolder(project->experimentModels().constFirst(), QUrl::fromLocalFile(picked.path));
+            loadFolderAsScan(project, picked.path, false);
         else
             QVERIFY2(startStorageLoad(*project, source, as, false, {}), qPrintable(project->lastError()));
         QTRY_VERIFY_WITH_TIMEOUT(project->dataLoadQuestion().active || !settled.isEmpty(), 60000);
@@ -2504,7 +2515,7 @@ private slots:
                                               Q_ARG(QVariant, 3), Q_ARG(QVariant, chosen)));
         else
             QVERIFY(QMetaObject::invokeMethod(group, "openDatasets", Q_ARG(QVariant, experiment), Q_ARG(QVariant, QVariant(files)),
-                                              Q_ARG(QVariant, QVariant(origins)), Q_ARG(QVariant, false), Q_ARG(QVariant, chosen),
+                                              Q_ARG(QVariant, QVariant(origins)), Q_ARG(QVariant, chosen),
                                               Q_ARG(QVariant, false)));
         auto* window = qobject_cast<QQuickWindow*>(holder.data());
         QVERIFY(window);
@@ -2529,36 +2540,32 @@ private slots:
         QVERIFY(why->isVisible());
         QVERIFY2(why->property("text").toString().contains(QStringLiteral("several entries or addresses")), qPrintable(why->property("text").toString()));
         QVERIFY(QMetaObject::invokeMethod(item(QStringLiteral("datasets.series")), "clicked"));
-        QTRY_VERIFY_WITH_TIMEOUT(why->property("text").toString().contains(QStringLiteral("series of joint fits")), 5000);
+        QTRY_VERIFY_WITH_TIMEOUT(why->property("text").toString().contains(QStringLiteral("scans by file name pattern")), 5000);
         QVERIFY(why->isVisible());
     }
 
-    // The load window's storage line speaks of a folder for a folder, and of the one file for a file.
-    void theStorageLineNamesAFolder() {
+    // The load window's storage line speaks of the one file the experiment reads.
+    void theStorageLineNamesTheFile() {
         QTemporaryDir root;
         QVERIFY(root.isValid());
         const StorageSource source = storageSource(root.filePath(QStringLiteral("source")), QStringLiteral("scan"));
         QVERIFY(!source.files.isEmpty());
-        for (const bool folder : {true, false}) {
-            LoadWindow shown;
-            QVERIFY2(shown.dialog, qPrintable(shown.error));
-            ProjectViewModel* project = savedExample(*shown.session, root.filePath(folder ? QStringLiteral("a") : QStringLiteral("b")));
-            QVERIFY2(project, qPrintable(shown.session->lastError()));
-            ExperimentViewModel* experiment = project->experimentModels().constFirst();
-            if (folder) project->loadDatasetFolder(experiment, QUrl::fromLocalFile(root.filePath(QStringLiteral("source"))));
-            else QVERIFY(project->loadDataInto(experiment, source.files.constFirst(), {}));
-            QTRY_VERIFY_WITH_TIMEOUT(shown.dialog->property("opened").toBool(), 15000);
-            const auto* window = qobject_cast<QQuickWindow*>(shown.root.data());
-            for (const bool copy : {true, false}) {
-                QVERIFY(shown.set(QStringLiteral("dataLoad.copy"), "checked", copy));
-                const QQuickItem* line = item_named(window, QStringLiteral("dataLoad.copy.note"));
-                QVERIFY(line);
-                const QString text = line->property("text").toString();
-                QVERIFY2(text.contains(QStringLiteral("folder")) == folder, qPrintable(text));
-                QVERIFY2(text.contains(QStringLiteral("experiment")) != folder, qPrintable(text));
-            }
-            project->cancelDataLoad();
+        LoadWindow shown;
+        QVERIFY2(shown.dialog, qPrintable(shown.error));
+        ProjectViewModel* project = savedExample(*shown.session, root.filePath(QStringLiteral("a")));
+        QVERIFY2(project, qPrintable(shown.session->lastError()));
+        QVERIFY(project->loadDataInto(project->experimentModels().constFirst(), source.files.constFirst(), {}));
+        QTRY_VERIFY_WITH_TIMEOUT(shown.dialog->property("opened").toBool(), 15000);
+        const auto* window = qobject_cast<QQuickWindow*>(shown.root.data());
+        for (const bool copy : {true, false}) {
+            QVERIFY(shown.set(QStringLiteral("dataLoad.copy"), "checked", copy));
+            const QQuickItem* line = item_named(window, QStringLiteral("dataLoad.copy.note"));
+            QVERIFY(line);
+            const QString text = line->property("text").toString();
+            QVERIFY2(!text.contains(QStringLiteral("folder")), qPrintable(text));
+            QVERIFY2(text.contains(QStringLiteral("experiment")), qPrintable(text));
         }
+        project->cancelDataLoad();
     }
 
     // A linked folder, small enough to be copied by default, is read from where it is after Save and after a Save as at
@@ -2577,7 +2584,7 @@ private slots:
             Session session(nullptr);
             ProjectViewModel* project = savedExample(session, first);
             QVERIFY2(project, qPrintable(session.lastError()));
-            project->loadDatasetFolder(project->experimentModels().constFirst(), QUrl::fromLocalFile(source));
+            loadFolderAsScan(project, source, false);
             QTRY_VERIFY_WITH_TIMEOUT(project->dataLoadQuestion().active, 15000);
             const int load = project->startedDataLoad();
             QVERIFY(project->applyDataLoad({}, false, false, false, false));
@@ -2713,8 +2720,18 @@ private slots:
         };
         QCOMPARE(linked().size(), expected.size());
         for (const auto* experiment : linked()) QVERIFY(!edi::holds_measured_data(*experiment));
+        // The Datasets chips say which experiments wait for their download.
+        const auto waiting = [project] {
+            const ExperimentGroupListModel* groups = project->experimentGroups();
+            std::size_t count = 0;
+            for (int row = 0; row < groups->rowCount(); ++row)
+                if (!groups->text(row, QStringLiteral("pendingData")).isEmpty()) ++count;
+            return count;
+        };
+        QCOMPARE(waiting(), expected.size());
         project->downloadCollectionData();
         QTRY_VERIFY_WITH_TIMEOUT(std::ranges::all_of(linked(), [](const auto* each) { return edi::holds_measured_data(*each); }), 15000);
+        QTRY_COMPARE(waiting(), std::size_t{0});
         std::set<std::string> seen;
         for (const auto* experiment : linked()) {
             const auto found = expected.find(experiment->data_file);
@@ -2965,7 +2982,7 @@ private slots:
                  qPrintable(session.lastError()));
         ProjectViewModel* project = session.project();
         QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
-        project->loadDatasetFolder(project->experimentModels().constFirst(), QUrl::fromLocalFile(root.path()), true);
+        loadFolderAsScan(project, root.path(), true);
         QTRY_VERIFY_WITH_TIMEOUT(project->dataLoadQuestion().active || project->project().sequential_fit.declared(), 15000);
         if (project->dataLoadQuestion().active) {
             QVERIFY(!project->dataLoadQuestion().linkable);
@@ -3008,24 +3025,28 @@ private slots:
         QVERIFY2(session.saveProjectAs(QUrl::fromLocalFile(folder), false, false), qPrintable(session.lastError()));
         ProjectViewModel* project = session.project();
         QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
-        project->loadDatasetFolder(project->experimentModels().constFirst(), QUrl::fromLocalFile(source));
-        QTRY_VERIFY_WITH_TIMEOUT(project->dataLoadQuestion().active, 15000);
+        QSignalSpy listed(project, &ProjectViewModel::datasetFolderListed);
+        project->listDatasetFolder(project->experimentModels().constFirst(), QUrl::fromLocalFile(source));
+        QTRY_COMPARE_WITH_TIMEOUT(listed.size(), 1, 15000);
         QSignalSpy settled(project, &ProjectViewModel::dataLoadSettled);
-        QVERIFY(project->applyDataLoad({}, true, false, false, true));
+        QVERIFY(project->loadDatasets(project->experimentModels().constFirst(), listed.constFirst().at(1).value<QList<QUrl>>(), true, true));
         // Its copy is whole once the next file's is begun. No events run meanwhile, so the change is in time.
         const QDir scans(folder + QStringLiteral("/scans"));
-        const QStringList copies = scans.entryList(QDir::Dirs | QDir::NoDotAndDotDot);
-        QCOMPARE(copies.size(), 1);
-        const std::string second = scans.filePath(copies.constFirst() + QStringLiteral("/t02.xye")).toStdString();
+        const auto second_begun = [&scans] {
+            const QStringList copies = scans.entryList(QDir::Dirs | QDir::NoDotAndDotDot);
+            return !copies.isEmpty() && QFileInfo::exists(scans.filePath(copies.constFirst() + QStringLiteral("/t02.xye")));
+        };
         bool changed = false;
         QElapsedTimer waited;
         waited.start();
         while (!changed && waited.elapsed() < 60000) {
-            if (!std::filesystem::exists(second)) continue;
+            if (!second_begun()) continue;
             QVERIFY(write(first, changed_rows));
             changed = true;
         }
         QVERIFY(changed);
+        QTRY_VERIFY_WITH_TIMEOUT(project->dataLoadQuestion().active, 60000);
+        QVERIFY(project->applyDataLoad({}, true, false, false, true));
         QTRY_COMPARE_WITH_TIMEOUT(settled.size(), 1, 60000);
         QVERIFY2(settled.constFirst().at(1).toBool(), qPrintable(project->lastError()));
         const edi::ScanDatasets datasets = edi::scan_datasets(project->project());
@@ -3057,7 +3078,7 @@ private slots:
             QVERIFY2(session.saveProjectAs(QUrl::fromLocalFile(folder), false, false), qPrintable(session.lastError()));
             ProjectViewModel* project = session.project();
             QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
-            project->loadDatasetFolder(project->experimentModels().constFirst(), QUrl::fromLocalFile(source));
+            loadFolderAsScan(project, source, false);
             QTRY_VERIFY_WITH_TIMEOUT(project->dataLoadQuestion().active, 15000);
             const int load = project->startedDataLoad();
             QVERIFY(project->applyDataLoad({}, false, false, false, false));
@@ -3169,7 +3190,7 @@ private slots:
             ProjectViewModel* project = session.project();
             QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
             auto* experiment = project->experimentModels().constFirst();
-            if (scan) project->loadDatasetFolder(experiment, QUrl::fromLocalFile(data()));
+            if (scan) loadFolderAsScan(project, data(), false);
             else QVERIFY(project->loadDataStored(experiment, QUrl::fromLocalFile(data() + QStringLiteral("/a.xye")), {}, false));
             QTRY_VERIFY_WITH_TIMEOUT(project->dataLoadQuestion().active, 15000);
             const int load = project->startedDataLoad();
@@ -3466,7 +3487,7 @@ private slots:
             QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
             auto* experiment = project->experimentModels().constFirst();
             if (folder) {
-                project->loadDatasetFolder(experiment, QUrl::fromLocalFile(source));
+                loadFolderAsScan(project, source, false);
                 QTRY_VERIFY_WITH_TIMEOUT(project->dataLoadQuestion().active, 15000);
                 const int load = project->startedDataLoad();
                 QVERIFY(project->applyDataLoad({}, false, false, false, false));
@@ -4524,7 +4545,7 @@ private slots:
         QVERIFY_THROWS_EXCEPTION(std::exception, read("128"));
     }
 
-    // A folder of GSAS files is copied without being asked to, as the folder chooser starts it; a project never links one.
+    // A folder of GSAS files loads as a scan of copies, as the datasets dialog asks for them; a project never links one.
     void aGsasFolderIsCopiedAsAScan() {
         QTemporaryDir root;
         QVERIFY(root.isValid());
@@ -4541,7 +4562,7 @@ private slots:
         QVERIFY(project->setNewExperimentType(QStringLiteral("beamMode"), QStringLiteral("time-of-flight")));
         QVERIFY(project->createExperiment());
         QSignalSpy refused(project, &ProjectViewModel::refused);
-        project->loadDatasetFolder(project->experimentModels().constFirst(), QUrl::fromLocalFile(root.path()));
+        loadFolderAsScan(project, root.path(), true);
         const auto loaded = [project] { return project->project().sequential_fit.declared(); };
         QTRY_VERIFY_WITH_TIMEOUT(project->dataLoadQuestion().active || loaded() || refused.size() > 0, 15000);
         QVERIFY2(refused.isEmpty(), qPrintable(project->lastError()));
@@ -4645,7 +4666,7 @@ private slots:
             QVERIFY2(session.saveProjectAs(QUrl::fromLocalFile(saved), false, false), qPrintable(session.lastError()));
             project = session.project();
             QSignalSpy refused(project, &ProjectViewModel::refused);
-            project->loadDatasetFolder(project->experimentModels().constFirst(), QUrl::fromLocalFile(data.path()), copy);
+            loadFolderAsScan(project, data.path(), copy);
             const auto loaded = [project] { return project->project().sequential_fit.declared(); };
             QTRY_VERIFY_WITH_TIMEOUT(project->dataLoadQuestion().active || loaded() || refused.size() > 0, 15000);
             QVERIFY2(refused.isEmpty(), qPrintable(project->lastError()));

@@ -105,12 +105,12 @@ into the cache, checks each one and the list, and fits from there. The example
 [LATP on BM01](../cli/pd-xray-cwl_latp-bm01_scan/index.md) links its 73 patterns that way.
 
 The app links such an entry when it loads it. Search the collection, load the entry's row, and in **Load N datasets
-as** choose **Sequential fit: one experiment for all datasets** and clear **Copy data into the project**. The files go
+as** choose **One experiment, the files as a scan** and clear **Copy data into the project**. The files go
 into the data cache, and the template experiment saves the link. A folder's row from a web address links the same
 way, by the folder's address (`_data_source.url`): edi lists the folder again when it needs the files, and checks them
 against the saved file list. Files from several entries or web addresses are always copied for a scan.
 
-Loaded as a joint fit, one experiment per file, the files of an entry can be linked too. Each experiment then saves the
+Loaded as one experiment per file, the files of an entry can be linked too. Each experiment then saves the
 entry's id, its file's name and that file's checksum, and edi downloads that file again when it needs it.
 
 Select the row of such an entry on its own. Several selected rows load every file of each, so two entries of several

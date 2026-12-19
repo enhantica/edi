@@ -294,17 +294,17 @@ data_source.member	Data member
 data_source.path	Data path		
 data_source.url	Data address		
 datasets.copy	Copy data into the project		
-datasets.fileSeries.all	Sequential fit: one experiment for all patterns		
+datasets.fileSeries.all	One experiment, the patterns as a scan		
 datasets.fileSeries.copy	Copy data into the project		
 datasets.fileSeries.first	First pattern only		
 datasets.fileSeries.first.note	The experiment gets the first pattern in the file. The others are not loaded.		
 datasets.header.fitted	Fitted		
 datasets.load	Load data		ed:upload
 datasets.replaceScan	Replace the scan		
-datasets.scan	Sequential fit: one experiment for all datasets		
-datasets.scan.note	First fit the template dataset in Single mode. When it is ready, choose Sequential in Analysis to fit the folder. Evolution is available as soon as the scan is loaded.		
-datasets.series	Series of joint fits: one experiment per file name pattern, each point fitted jointly		
-datasets.series.note	Each experiment shows its first point. Choose Sequential in Analysis to fit the points one after another.		
+datasets.scan	One experiment, the files as a scan		
+datasets.scan.note	For a sequential fit: each file is a point of the scan.		
+datasets.series	One experiment per file name pattern, each a scan		
+datasets.series.note	For a sequential fit of several banks or detectors together.		
 diagnostics	Diagnostics		
 edi	File header		file-code
 edi.schema_version	Schema version		
@@ -379,7 +379,6 @@ experiment_type.scattering_type=total	Total
 experiments.create	Create experiment	Create	plus-circle
 experiments.createDialog.loadData	Load data		ed:upload
 experiments.createDialog.loadResolution	Load instrument file		ed:upload
-experiments.downloadData	Download		
 experiments.duplicate	Duplicate experiment	Duplicate	clone
 experiments.header.datasets	Datasets		
 experiments.header.fitted	Fitted		
@@ -772,6 +771,7 @@ magnetic_form_factor.j2_coefficient	C₂
 magnetic_form_factor.j4_coefficient	C₄		
 magnetic_form_factor.j6_coefficient	C₆		
 magnetic_form_factor.type_symbol	Type		
+mainArea.downloadData	Download		ed:updates
 mainArea.project.tab.description	Project		archive
 mainArea.report.tab.report	Report		clipboard-list
 mainArea.tab.correlations	Correlations		th

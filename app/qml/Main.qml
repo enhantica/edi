@@ -1315,7 +1315,7 @@ EaComponents.ApplicationWindow {
             ApplicationInfo.windowWebDownloaded(name, fromFile);
         }
         function onWebSaveFailed(message) {
-            ApplicationInfo.windowFailure(0, message);
+            ApplicationInfo.windowFailure(5, message);
         }
     }
     // Where a save into the browser's storage leaves the project: kept there, which the browser may clear, or, where it
