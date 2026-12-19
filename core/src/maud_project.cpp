@@ -6,7 +6,6 @@
 #include <algorithm>
 #include <cmath>
 #include <map>
-#include <numbers>
 #include <optional>
 #include <regex>
 #include <set>
@@ -19,6 +18,7 @@
 #include "edi/symmetry.hpp"
 #include "import_symmetry.hpp"
 #include "instrument_text.hpp"
+#include "maud_laws.hpp"
 #include "maud_objects.hpp"
 
 namespace edi {
@@ -185,8 +185,8 @@ Structure structure_model(const Maud& maud, std::size_t phase, std::vector<Track
 }
 
 // The Delft model (MAUD SizeStrainDelf): a Lorentzian integral breadth d²/D for the size D in Å and a Gaussian one
-// 2 √(π/2) ε d for the r.m.s. microstrain ε. Their full widths are edi's isotropic size πD/2 and microstrain
-// √(8 ln 2) ε (crysta's isotropic terms are full widths).
+// 2 √(π/2) ε d for the r.m.s. microstrain ε. The size's full width is the one MAUD calculates (maud_laws.hpp); the
+// strain's is edi's microstrain √(8 ln 2) ε (crysta's isotropic terms are full widths).
 void phase_broadening(const Maud& maud, std::size_t phase, const Structure& structure, BraggPdExperiment& experiment) {
     const auto models = maud.holding(phase, "_riet_size_strain_model");
     const std::string model = models.empty() ? "none" : maud.text(models.front(), "_riet_size_strain_model");
@@ -204,10 +204,9 @@ void phase_broadening(const Maud& maud, std::size_t phase, const Structure& stru
     const double wavelength = experiment.instrument.setup_wavelength ? experiment.instrument.setup_wavelength->value.get() : 0.;
     const double d = maud.number(size);
     if (d > 0.) {
-        const auto terms = detail::isotropic_size_terms(std::numbers::pi * d / 2 / 1e4, 1., false, 0., wavelength);
         row->size_model = "isotropic";
-        row->broad_gauss_size.value = terms[0];
-        row->broad_lorentz_size.value = terms[1];
+        row->broad_gauss_size.value = 0.;
+        row->broad_lorentz_size.value = maud::width_from_size(wavelength, d);
         row->broad_lorentz_size.free = Maud::free(size);
     } else if (Maud::free(size)) {
         maud.file.fail("a refined crystallite size of 0 is not read", size.line);
@@ -439,7 +438,8 @@ Project convert(const std::string& path, const WarningSink& warn) {
         const auto [first, last] = measured_data(maud, files.front(), experiment);
         background(maud, dataset, experiment, 0.5 * (first + last));
 
-        // MAUD's intensity is the incident intensity × phase scale × layer quantity / V² (MAUD Sample, Instrument).
+        // MAUD's intensity is the incident intensity × phase scale × layer quantity / V² (MAUD Sample, Instrument),
+        // times the geometry's constant (maud_laws.hpp).
         const auto incident_at = maud.holding(dataset, "_pd_proc_intensity_incident");
         if (incident_at.empty()) file.fail("the data set " + id + " has no incident intensity", maud.objects[dataset].first);
         const MaudItem& incident = maud.at(incident_at.front(), "_pd_proc_intensity_incident");
@@ -454,15 +454,15 @@ Project convert(const std::string& path, const WarningSink& warn) {
             link.structure_id = phase.structure.name.value();
             const MaudItem& scale = maud.at(phase.node, "_riet_par_phase_scale_factor");
             const MaudItem* quantity = quantities[phase.index];
-            const double volume = detail::cell_volume(phase.structure);
+            const double per_scale = maud::scale_factor(detail::cell_volume(phase.structure));
             const double fraction = quantity ? maud.number(*quantity) : 1.;
-            link.scale.value = intensity * maud.number(scale) * fraction / (volume * volume);
+            link.scale.value = intensity * maud.number(scale) * fraction / per_scale;
             link.scale.free = Maud::free(scale) || (quantity && Maud::free(*quantity)) || Maud::free(incident);
             if (Maud::free(incident) && (Maud::free(scale) || (quantity && Maud::free(*quantity)))) {
                 file.fail("the incident intensity is refined with a phase quantity; edi has one scale for each phase", incident.line);
             }
             experiment.linked_structures.push_back(link);
-            const double factor = intensity * fraction / (volume * volume);
+            const double factor = intensity * fraction / per_scale;
             const bool quantity_free = quantity && Maud::free(*quantity);
             tracked.push_back({&scale, phase.structure.name.value(), {}, "scale", name, factor,
                                !quantity_free && !Maud::free(incident), Maud::free(scale) || quantity_free});

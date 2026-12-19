@@ -124,6 +124,19 @@ std::vector<double> chebyshev_fit(const std::vector<double>& x, const std::vecto
                                   const std::vector<double>& sigma, const std::vector<bool>& kept, double a, double b,
                                   std::size_t terms);
 
+// A fixed line-segment background as the Chebyshev series on [x.front(), x.back()] with the fewest terms, at most 24,
+// that stays within 0.5 σ rms and 3 σ at every kept point. `as_written` gives the curve of a series as the program will
+// evaluate what the file holds. Free heights are refused: a polynomial would refine along other directions.
+struct SegmentSeries {
+    std::vector<double> coefficients;
+    std::string difference;  // "0.12 σ rms and at most 0.8 σ", for the notes
+};
+using Curve = std::function<double(double x)>;
+SegmentSeries segment_series(const BraggPdExperiment& experiment, const std::vector<double>& x,
+                             const std::vector<double>& sigma, const std::vector<bool>& kept, const Ties& ties,
+                             const std::string& program, bool fixed_export,
+                             const std::function<Curve(const std::vector<double>& coefficients)>& as_written);
+
 // An ion as GSAS-II and TOPAS name it: Pb2+ is Pb+2.
 std::string ion_name(const std::string& symbol);
 

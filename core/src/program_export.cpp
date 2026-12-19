@@ -434,6 +434,50 @@ std::vector<double> chebyshev_fit(const std::vector<double>& x, const std::vecto
     return c;
 }
 
+SegmentSeries segment_series(const BraggPdExperiment& experiment, const std::vector<double>& x,
+                             const std::vector<double>& sigma, const std::vector<bool>& kept, const Ties& ties,
+                             const std::string& program, bool fixed_export,
+                             const std::function<Curve(const std::vector<double>&)>& as_written) {
+    constexpr std::size_t most_terms = 24;
+    constexpr double rms_limit = 0.5, point_limit = 3.;
+    const auto refuse = [&](const std::string& what) {
+        throw IoError(program + " export: " + experiment.name.value() + ": " + what);
+    };
+    for (const auto& point : experiment.background) {
+        if (ties.tied(point->intensity)) {
+            refuse("a background height that follows or leads another value is not written to " + program);
+        }
+    }
+    for (const auto& point : experiment.background) {
+        if (point->intensity.free.get()) {
+            refuse("free line-segment heights are not written to " + program + ", whose polynomial would refine along "
+                   "other directions; fix the background first" + (fixed_export ? ", or export with --fixed" : ""));
+        }
+    }
+    const auto curve = segment_curve(experiment, x, program);
+    for (std::size_t terms = 1; terms <= most_terms; ++terms) {
+        auto coefficients = chebyshev_fit(x, curve, sigma, kept, x.front(), x.back(), terms);
+        if (coefficients.empty()) break;
+        const auto written = as_written(coefficients);
+        double squares = 0., worst = 0.;
+        std::size_t count = 0;
+        for (std::size_t i = 0; i < x.size(); ++i) {
+            if (!kept[i]) continue;
+            const double d = std::abs(written(x[i]) - curve[i]) / sigma[i];
+            squares += d * d;
+            worst = std::max(worst, d);
+            ++count;
+        }
+        const double rms = std::sqrt(squares / static_cast<double>(count));
+        if (std::isfinite(rms) && rms <= rms_limit && worst <= point_limit) {
+            return {std::move(coefficients), std::format("{} σ rms and at most {} σ", rms, worst)};
+        }
+    }
+    refuse("the fixed line-segment background has no " + program + " polynomial of up to " +
+           std::to_string(most_terms) + " terms within 0.5 σ rms and 3 σ at every point");
+    return {};
+}
+
 std::string ion_name(const std::string& symbol) {
     const auto charge = symbol.find_first_of("0123456789+-");
     if (charge == std::string::npos) return symbol;

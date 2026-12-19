@@ -21,6 +21,7 @@
 #include "edi/parameter_walk.hpp"
 #include "edi/project_import.hpp"
 #include "fullprof_project_io.hpp"
+#include "maud_laws.hpp"
 #include "program_export.hpp"
 
 namespace edi {
@@ -235,7 +236,8 @@ void check_experiment(const BraggPdExperiment& experiment, const Values& values)
 
 // The phase's Delft crystallite size in Å and r.m.s. microstrain, from EasyDiffraction's Lorentzian 1/cos θ width
 // (the phase's own and the instrument's Y, added) and Gaussian tan θ strain width, both full widths in degrees:
-// D = 2λ·180/(π²L), ε = √G_e·π/(360 √(8 ln 2)). A size width of 0 is a D of 0, which MAUD reads as no broadening.
+// D = 2λ·180/(π^1.5 L) (maud_laws.hpp), ε = √G_e·π/(360 √(8 ln 2)). A size width of 0 is a D of 0, which MAUD reads
+// as no broadening.
 struct Delft {
     std::string size = "0.0";
     std::string strain = "0.0";
@@ -302,7 +304,7 @@ Delft delft(const BraggPdExperiment& experiment, const Structure& structure, std
                            "no broadening");
     }
     if (width > 0.) {
-        out.size = number(2 * lambda * 180. / (std::numbers::pi * std::numbers::pi * width)) + (size_free ? "(0)" : "");
+        out.size = number(maud::size_from_width(lambda, width)) + (size_free ? "(0)" : "");
     }
     if (own_size && own_free) values.cover(*own_size);
     if (instrument_size && instrument_free) values.cover(*instrument_size);
@@ -319,11 +321,6 @@ Delft delft(const BraggPdExperiment& experiment, const Structure& structure, std
     return out;
 }
 
-// The criteria a fixed line-segment background meets as MAUD's polynomial.
-constexpr std::size_t kMostTerms = 24;
-constexpr double kRmsLimit = 0.5;
-constexpr double kPointLimit = 3.;
-
 struct Background {
     std::vector<double> power;  // Σ aₖ (2θ)ᵏ
     bool free = false;
@@ -338,12 +335,6 @@ double power_at(const std::vector<double>& power, double x) {
 
 Background background(const BraggPdExperiment& experiment, const std::vector<double>& x,
                       const std::vector<double>& sigma, const std::vector<bool>& kept, Values& values) {
-    const auto name = experiment.name.value() + ": ";
-    for (const auto& point : experiment.background) {
-        if (values.tied(point->intensity)) {
-            unsupported(name + "a background height that follows or leads another value is not written to MAUD");
-        }
-    }
     const double a = x.front(), b = x.back();
     if (experiment.background_type != "line-segment") {
         const auto series = program_export::chebyshev_background(experiment, a, b, values, "MAUD");
@@ -352,37 +343,15 @@ Background background(const BraggPdExperiment& experiment, const std::vector<dou
         }
         return {program_export::chebyshev_as_power(series.coefficients, a, b), series.free, {}};
     }
-    for (const auto& point : experiment.background) {
-        if (point->intensity.free.get()) {
-            unsupported(name + "free line-segment heights are not written to MAUD, whose polynomial would refine "
-                               "along other directions; fix the background first, or export with --fixed");
-        }
-    }
-    const auto curve = program_export::segment_curve(experiment, x, "MAUD");
-    for (std::size_t terms = 1; terms <= kMostTerms; ++terms) {
-        const auto c = program_export::chebyshev_fit(x, curve, sigma, kept, a, b, terms);
-        if (c.empty()) break;
-        // Checked as MAUD evaluates it, the power series in 2θ.
-        const auto power = program_export::chebyshev_as_power(c, a, b);
-        double squares = 0., worst = 0.;
-        std::size_t count = 0;
-        for (std::size_t i = 0; i < x.size(); ++i) {
-            if (!kept[i]) continue;
-            const double d = std::abs(power_at(power, x[i]) - curve[i]) / sigma[i];
-            squares += d * d;
-            worst = std::max(worst, d);
-            ++count;
-        }
-        const double rms = std::sqrt(squares / static_cast<double>(count));
-        if (std::isfinite(rms) && rms <= kRmsLimit && worst <= kPointLimit) {
-            return {power, false,
-                    "The fixed line-segment background is MAUD's polynomial with " + std::to_string(terms) +
-                        " terms, fitted by least squares on the fitted points: it differs by " + number(rms) +
-                        " σ rms and at most " + number(worst) + " σ."};
-        }
-    }
-    unsupported(name + "the fixed line-segment background has no MAUD polynomial of up to " +
-                std::to_string(kMostTerms) + " terms within 0.5 σ rms and 3 σ at every point");
+    // Checked as MAUD evaluates it, the power series in 2θ.
+    const auto series = program_export::segment_series(
+        experiment, x, sigma, kept, values, "MAUD", true, [&](const std::vector<double>& c) -> program_export::Curve {
+            return [power = program_export::chebyshev_as_power(c, a, b)](double at) { return power_at(power, at); };
+        });
+    return {program_export::chebyshev_as_power(series.coefficients, a, b), false,
+            "The fixed line-segment background is MAUD's polynomial with " +
+                std::to_string(series.coefficients.size()) +
+                " terms, fitted by least squares on the fitted points: it differs by " + series.difference + "."};
 }
 
 // The excluded runs of points as MAUD regions, each written with its ends halfway to the kept points beside it, as
@@ -442,7 +411,7 @@ std::string phase_text(const BraggPdExperiment& experiment, const Structure& str
     for (const auto& [tag, parameter] : lengths) {
         out += std::string(tag) + " " + values.add(*parameter, 1., name + " " + (tag + 1)) + "\n";
     }
-    out += "_riet_par_phase_scale_factor " + values.add(link.scale, volume * volume, name + " scale") + "\n\n";
+    out += "_riet_par_phase_scale_factor " + values.add(link.scale, maud::scale_factor(volume), name + " scale") + "\n\n";
     const auto sizes = delft(experiment, structure, phases, values);
     out += object("Delft", "_riet_size_strain_model 'Delft'\n");
     out += object("Isotropic", "_riet_sizestrain_sym_model 'Isotropic'\n_riet_par_cryst_size " + sizes.size +
@@ -638,16 +607,16 @@ Analysis build(Project& project, program_export::Notes& notes) {
     notes.converted.push_back("The pattern's points are inside project.par, each with its weight 1/σ, which MAUD's "
                               "default weighting uses. Each excluded run of points is a MAUD region whose ends lie "
                               "halfway to the kept points beside it.");
-    notes.converted.push_back("The scale is MAUD's phase scale, EasyDiffraction's times the cell volume squared, with "
-                              "the incident intensity and each phase's quantity 1 and fixed.");
+    notes.converted.push_back("The scale is MAUD's phase scale, EasyDiffraction's times V²/4 for the cell volume V, "
+                              "with the incident intensity and each phase's quantity 1 and fixed.");
     notes.converted.push_back("The zero is MAUD's 2θ offset with the opposite sign. Displacements are written as B, "
                               "B = 8π²U.");
     notes.converted.push_back(bkg.note.empty() ? "The background is MAUD's polynomial Σ aₖ(2θ)ᵏ, the same curve as "
                                                  "EasyDiffraction's."
                                                : bkg.note);
     notes.converted.push_back("The instrument's U, V and W are MAUD's Caglioti terms. Each phase's Lorentzian 1/cos θ "
-                              "width, with the instrument's Y, is MAUD's Delft crystallite size D = 2λ·180/(π²L), and "
-                              "its Gaussian strain width the microstrain ε = √G·π/(360 √(8 ln 2)).");
+                              "width, with the instrument's Y, is MAUD's Delft crystallite size D = 2λ·180/(π^1.5 L), "
+                              "and its Gaussian strain width the microstrain ε = √G·π/(360 √(8 ln 2)).");
     notes.converted.push_back("A value that follows another, through symmetry or the project's constraints, is bound "
                               "to it with #equalTo.");
     notes.differences.push_back("MAUD combines the instrument's pseudo-Voigt and each phase's Delft size and strain "
