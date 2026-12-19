@@ -574,17 +574,17 @@ jobs:
     env: *python-full-env
     steps:
       - *checkout
+      # First: the machine check imports edi's tools, which need a newer Python than this runner's.
+      - name: Set up Python for edi's tools
+        uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
       - id: machine
         name: Whether this machine has AVX-512 and is the first
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
         run: python3 tools/ci/crysta_pin.py machine --sha "$CRYSTA_SHA" >> "$GITHUB_OUTPUT"
-      - name: Set up Python for edi's tools
-        if: steps.machine.outputs.run == 'true'
-        uses: actions/setup-python@v6
-        with:
-          python-version: '3.12'
       - name: crysta's source, whose lines no later step prints or stores
         if: steps.machine.outputs.run == 'true'
         uses: ./.github/actions/crysta-source
