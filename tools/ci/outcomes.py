@@ -42,9 +42,11 @@ GRACE = 3
 TEST_MINUTES = 10
 SETUP_MINUTES = 10
 # A test listed as a known red on this platform is expected to fail, so it gets less time before
-# that: a hang in it would otherwise cost its part ten minutes. Its setup gets the shorter limit
-# only when its entry says the setup fails, since a long first setup may be shared with others.
+# that: a hang in it would otherwise cost its part ten minutes. A setup may be shared by a whole
+# file, and its failure then fails every test there, so the setup gets the shorter limit only when
+# every collected test of its file is listed with a setup error here.
 KNOWN_RED_MINUTES = 2
+SHORT_SETUP: set[str] = set()
 CHECKS = Path(__file__).with_name('browser-checks.json')
 DURATIONS = Path(__file__).with_name('app-durations.json')
 RUNTIMES = Path(__file__).resolve().parents[2] / 'tests/per-pr-runtimes.tsv'
@@ -222,7 +224,7 @@ def test_minutes(nodeid: str) -> float:
 def setup_minutes(nodeid: str) -> float:
     """How long one test's setup may run."""
     minutes = float(os.environ.get('EDI_SETUP_MINUTES', SETUP_MINUTES))
-    if known_here().get(nodeid) is not None:
+    if nodeid.partition('::')[0] in SHORT_SETUP:
         minutes = min(minutes, KNOWN_RED_MINUTES)
     return max(minutes, 2 * recorded().get(nodeid, 0.0) / 60)
 
@@ -292,6 +294,12 @@ class Recorder:
             self.timers.append(timer)
 
     def pytest_collection_modifyitems(self, config, items: list) -> None:
+        files: dict[str, bool] = {}
+        for item in items:
+            path = item.nodeid.partition('::')[0]
+            files[path] = files.get(path, True) and known_here().get(item.nodeid) is not None
+        SHORT_SETUP.clear()
+        SHORT_SETUP.update(path for path, every in files.items() if every)
         if self.late and items:
             config.hook.pytest_deselected(items=list(items))
             print(f'outcomes: the job is out of time; {len(items)} tests not started')
