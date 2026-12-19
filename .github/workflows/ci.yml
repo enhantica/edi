@@ -1624,6 +1624,9 @@ jobs:
       - *crysta-source
       - name: Build the native code
         run: pixi run core-build
+      # The restored build carries no fetched sources; the locked dependency check configures again from them.
+      - name: Fetch the pinned HDF5, zlib and HighFive sources
+        run: pixi run --skip-deps python tools/ci/fetch_deps_sources.py
       - *machine-after
       - name: Fetch this run's app executable set
         id: app-artifact

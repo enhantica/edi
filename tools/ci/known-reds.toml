@@ -48173,7 +48173,7 @@ nodeid = "tests/system/py/test_e09_t75_round3_pins.py::test_effective_pin_admiss
 platforms = ["Linux"]
 owner = "slot B"
 reason = "The setup stops on the public release upload check, which dev already fails."
-issue = "pending-public-release-checks"
+issue = "515"
 expires = 2027-01-15
 
 [[test]]
@@ -48181,7 +48181,7 @@ nodeid = "tests/system/py/test_e09_t75_round3_pins.py::test_effective_pin_admiss
 platforms = ["Linux"]
 owner = "slot B"
 reason = "The setup stops on the public release upload check, which dev already fails."
-issue = "pending-public-release-checks"
+issue = "515"
 expires = 2027-01-15
 
 [[test]]
@@ -48189,7 +48189,7 @@ nodeid = "tests/system/py/test_e09_t75_round3_pins.py::test_effective_pin_admiss
 platforms = ["Linux"]
 owner = "slot B"
 reason = "The setup stops on the public release upload check, which dev already fails."
-issue = "pending-public-release-checks"
+issue = "515"
 expires = 2027-01-15
 
 [[test]]
@@ -48197,7 +48197,7 @@ nodeid = "tests/system/py/test_e09_t75_round3_pins.py::test_effective_pin_admiss
 platforms = ["Linux"]
 owner = "slot B"
 reason = "The setup stops on the public release upload check, which dev already fails."
-issue = "pending-public-release-checks"
+issue = "515"
 expires = 2027-01-15
 
 [[test]]
@@ -48205,7 +48205,7 @@ nodeid = "tests/system/py/test_e11_t5_dev_native_integration.py::test_native_cle
 platforms = ["Linux"]
 owner = "slot B"
 reason = "A native case misses its blocked free parameter or its final capture never settles."
-issue = "pending-native-draft-notices"
+issue = "517"
 expires = 2027-01-15
 
 [[test]]
@@ -48213,7 +48213,7 @@ nodeid = "tests/system/py/test_e11_t5_dev_native_integration.py::test_native_cle
 platforms = ["Linux"]
 owner = "slot B"
 reason = "A native case misses its blocked free parameter or its final capture never settles."
-issue = "pending-native-draft-notices"
+issue = "517"
 expires = 2027-01-15
 
 [[test]]
@@ -48221,7 +48221,7 @@ nodeid = "tests/system/py/test_e11_t5_dev_native_integration.py::test_busy_retir
 platforms = ["Linux"]
 owner = "slot B"
 reason = "A native case misses its blocked free parameter or its final capture never settles."
-issue = "pending-native-draft-notices"
+issue = "517"
 expires = 2027-01-15
 
 [[test]]
@@ -48229,7 +48229,7 @@ nodeid = "tests/system/py/test_c34_t28_pairing.py::test_pairing_reports_unlanded
 platforms = ["Linux"]
 owner = "slot B"
 reason = "The crysta pin currency check no longer names the stale pin and producer head."
-issue = "pending-sdk-update-workflow"
+issue = "518"
 expires = 2027-01-15
 
 [[test]]
@@ -48237,7 +48237,7 @@ nodeid = "tests/system/py/test_e09_t75_native_boundaries.py::test_job_dependency
 platforms = ["Linux"]
 owner = "slot B"
 reason = "The setup stops on the public release upload check, which dev already fails."
-issue = "pending-public-release-checks"
+issue = "515"
 setup_error = "AssertionError"
 expires = 2027-01-15
 
@@ -48246,7 +48246,7 @@ nodeid = "tests/system/py/test_e09_t75_native_boundaries.py::test_job_dependency
 platforms = ["Linux"]
 owner = "slot B"
 reason = "The setup stops on the public release upload check, which dev already fails."
-issue = "pending-public-release-checks"
+issue = "515"
 setup_error = "AssertionError"
 expires = 2027-01-15
 
@@ -48255,7 +48255,7 @@ nodeid = "tests/system/py/test_e09_t75_native_boundaries.py::test_native_restore
 platforms = ["Linux"]
 owner = "slot B"
 reason = "The setup stops on the public release upload check, which dev already fails."
-issue = "pending-public-release-checks"
+issue = "515"
 setup_error = "AssertionError"
 expires = 2027-01-15
 
@@ -48264,7 +48264,7 @@ nodeid = "tests/system/py/test_e09_t75_native_boundaries.py::test_native_restore
 platforms = ["Linux"]
 owner = "slot B"
 reason = "The setup stops on the public release upload check, which dev already fails."
-issue = "pending-public-release-checks"
+issue = "515"
 setup_error = "AssertionError"
 expires = 2027-01-15
 
@@ -48273,7 +48273,7 @@ nodeid = "tests/system/py/test_e04_t12_public_release.py::test_production_source
 platforms = ["Linux"]
 owner = "slot B"
 reason = "The public release checks find workflow uploads, licence markers, a frozen API witness and a scan time that dev already fails."
-issue = "pending-public-release-checks"
+issue = "515"
 expires = 2027-01-15
 
 [[test]]
@@ -48281,7 +48281,7 @@ nodeid = "tests/system/py/test_e04_t12_public_release.py::test_public_artifacts_
 platforms = ["Linux"]
 owner = "slot B"
 reason = "The public release checks find workflow uploads, licence markers, a frozen API witness and a scan time that dev already fails."
-issue = "pending-public-release-checks"
+issue = "515"
 expires = 2027-01-15
 
 [[test]]
@@ -48289,7 +48289,7 @@ nodeid = "tests/system/py/test_e04_t12_public_release.py::test_frozen_api_gate_s
 platforms = ["Linux"]
 owner = "slot B"
 reason = "The public release checks find workflow uploads, licence markers, a frozen API witness and a scan time that dev already fails."
-issue = "pending-public-release-checks"
+issue = "515"
 expires = 2027-01-15
 
 [[test]]
@@ -48297,7 +48297,7 @@ nodeid = "tests/system/py/test_e04_t12_public_release.py::test_secret_scanner_ch
 platforms = ["Linux"]
 owner = "slot B"
 reason = "The public release checks find workflow uploads, licence markers, a frozen API witness and a scan time that dev already fails."
-issue = "pending-public-release-checks"
+issue = "515"
 expires = 2027-01-15
 
 [[test]]
@@ -48305,7 +48305,7 @@ nodeid = "tests/system/py/test_docs_image_reference.py::test_every_content_image
 platforms = ["Linux"]
 owner = "slot B"
 reason = "The image check needs Playwright in the default environment, which it has never had."
-issue = "pending-docs-image-browser"
+issue = "516"
 setup_error = "AssertionError"
 expires = 2027-01-15
 
@@ -48314,7 +48314,7 @@ nodeid = "tests/system/py/test_docs_image_reference.py::test_every_image_border_
 platforms = ["Linux"]
 owner = "slot B"
 reason = "The image check needs Playwright in the default environment, which it has never had."
-issue = "pending-docs-image-browser"
+issue = "516"
 setup_error = "AssertionError"
 expires = 2027-01-15
 
@@ -48323,7 +48323,7 @@ nodeid = "tests/system/py/test_docs_image_reference.py::test_capture_command_man
 platforms = ["Linux"]
 owner = "slot B"
 reason = "The image check needs Playwright in the default environment, which it has never had."
-issue = "pending-docs-image-browser"
+issue = "516"
 setup_error = "AssertionError"
 expires = 2027-01-15
 
@@ -48332,7 +48332,7 @@ nodeid = "tests/system/py/test_docs_image_reference.py::test_declared_capture_co
 platforms = ["Linux"]
 owner = "slot B"
 reason = "The image check needs Playwright in the default environment, which it has never had."
-issue = "pending-docs-image-browser"
+issue = "516"
 setup_error = "AssertionError"
 expires = 2027-01-15
 
@@ -48341,7 +48341,7 @@ nodeid = "tests/system/py/test_docs_image_reference.py::test_required_image_slot
 platforms = ["Linux"]
 owner = "slot B"
 reason = "The image check needs Playwright in the default environment, which it has never had."
-issue = "pending-docs-image-browser"
+issue = "516"
 expires = 2027-01-15
 
 [[test]]
@@ -48349,7 +48349,7 @@ nodeid = "tests/system/py/test_docs_image_reference.py::test_required_image_slot
 platforms = ["Linux"]
 owner = "slot B"
 reason = "The image check needs Playwright in the default environment, which it has never had."
-issue = "pending-docs-image-browser"
+issue = "516"
 expires = 2027-01-15
 
 [[test]]
@@ -48357,7 +48357,7 @@ nodeid = "tests/system/py/test_docs_image_reference.py::test_required_image_slot
 platforms = ["Linux"]
 owner = "slot B"
 reason = "The image check needs Playwright in the default environment, which it has never had."
-issue = "pending-docs-image-browser"
+issue = "516"
 expires = 2027-01-15
 
 [[test]]
@@ -48365,7 +48365,7 @@ nodeid = "tests/system/py/test_e11_t5_notification_reentry.py::test_genuine_rest
 platforms = ["Linux"]
 owner = "slot B"
 reason = "Restored draft and consent notices do not retire after the owner answers."
-issue = "pending-native-draft-notices"
+issue = "517"
 expires = 2027-01-15
 
 [[test]]
@@ -48373,7 +48373,7 @@ nodeid = "tests/system/py/test_e11_t5_notification_reentry.py::test_genuine_rest
 platforms = ["Linux"]
 owner = "slot B"
 reason = "Restored draft and consent notices do not retire after the owner answers."
-issue = "pending-native-draft-notices"
+issue = "517"
 expires = 2027-01-15
 
 [[test]]
@@ -48381,7 +48381,7 @@ nodeid = "tests/system/py/test_e11_t5_notification_reentry.py::test_connected_co
 platforms = ["Linux"]
 owner = "slot B"
 reason = "Restored draft and consent notices do not retire after the owner answers."
-issue = "pending-native-draft-notices"
+issue = "517"
 expires = 2027-01-15
 
 [[test]]
@@ -48389,7 +48389,7 @@ nodeid = "tests/system/py/test_e09_t75_sdk_update.py::test_d3_incomplete_pr_inve
 platforms = ["Linux"]
 owner = "slot B"
 reason = "The SDK update workflow these cases run is not in the repository."
-issue = "pending-sdk-update-workflow"
+issue = "518"
 expires = 2027-01-15
 
 [[test]]
@@ -48397,7 +48397,7 @@ nodeid = "tests/system/py/test_e09_t75_sdk_update.py::test_d3_incomplete_pr_inve
 platforms = ["Linux"]
 owner = "slot B"
 reason = "The SDK update workflow these cases run is not in the repository."
-issue = "pending-sdk-update-workflow"
+issue = "518"
 expires = 2027-01-15
 
 [[test]]
@@ -48405,7 +48405,7 @@ nodeid = "tests/integration/app/test_c13_t2_gui.py::test_gui_owner_decisions_pas
 platforms = ["Linux"]
 owner = "slot B"
 reason = "The owner-decision QML file needs about 84 s on CI against the 90 s limit of its host."
-issue = "pending-c13-gui-time"
+issue = "519"
 expires = 2027-01-15
 
 [[test]]
@@ -48413,7 +48413,7 @@ nodeid = "tests/integration/app/test_c13_t2_gui.py::test_each_gui_boundary_actua
 platforms = ["Linux"]
 owner = "slot B"
 reason = "The owner-decision QML file needs about 84 s on CI against the 90 s limit of its host."
-issue = "pending-c13-gui-time"
+issue = "519"
 expires = 2027-01-15
 
 [[test]]
@@ -48421,7 +48421,7 @@ nodeid = "tests/integration/app/test_c13_t2_gui.py::test_each_gui_boundary_actua
 platforms = ["Linux"]
 owner = "slot B"
 reason = "The owner-decision QML file needs about 84 s on CI against the 90 s limit of its host."
-issue = "pending-c13-gui-time"
+issue = "519"
 expires = 2027-01-15
 
 [[test]]
@@ -48429,7 +48429,7 @@ nodeid = "tests/integration/app/test_c13_t2_gui.py::test_each_gui_boundary_actua
 platforms = ["Linux"]
 owner = "slot B"
 reason = "The owner-decision QML file needs about 84 s on CI against the 90 s limit of its host."
-issue = "pending-c13-gui-time"
+issue = "519"
 expires = 2027-01-15
 
 [[test]]
@@ -48437,7 +48437,7 @@ nodeid = "tests/integration/app/test_c13_t2_gui.py::test_each_gui_boundary_actua
 platforms = ["Linux"]
 owner = "slot B"
 reason = "The owner-decision QML file needs about 84 s on CI against the 90 s limit of its host."
-issue = "pending-c13-gui-time"
+issue = "519"
 expires = 2027-01-15
 
 [[test]]
@@ -48445,7 +48445,7 @@ nodeid = "tests/integration/app/test_c13_t2_gui.py::test_each_gui_boundary_actua
 platforms = ["Linux"]
 owner = "slot B"
 reason = "The owner-decision QML file needs about 84 s on CI against the 90 s limit of its host."
-issue = "pending-c13-gui-time"
+issue = "519"
 expires = 2027-01-15
 
 [[test]]
@@ -48453,7 +48453,7 @@ nodeid = "tests/integration/app/test_c13_t2_gui.py::test_each_gui_boundary_actua
 platforms = ["Linux"]
 owner = "slot B"
 reason = "The owner-decision QML file needs about 84 s on CI against the 90 s limit of its host."
-issue = "pending-c13-gui-time"
+issue = "519"
 expires = 2027-01-15
 
 [[test]]
@@ -48461,7 +48461,7 @@ nodeid = "tests/integration/app/test_c13_t2_gui.py::test_each_gui_boundary_actua
 platforms = ["Linux"]
 owner = "slot B"
 reason = "The owner-decision QML file needs about 84 s on CI against the 90 s limit of its host."
-issue = "pending-c13-gui-time"
+issue = "519"
 expires = 2027-01-15
 
 [[test]]
@@ -48469,7 +48469,7 @@ nodeid = "tests/integration/app/test_c13_t2_gui.py::test_each_gui_boundary_actua
 platforms = ["Linux"]
 owner = "slot B"
 reason = "The owner-decision QML file needs about 84 s on CI against the 90 s limit of its host."
-issue = "pending-c13-gui-time"
+issue = "519"
 expires = 2027-01-15
 
 [[test]]
@@ -48477,7 +48477,7 @@ nodeid = "tests/integration/app/test_c13_t2_gui.py::test_each_gui_boundary_actua
 platforms = ["Linux"]
 owner = "slot B"
 reason = "The owner-decision QML file needs about 84 s on CI against the 90 s limit of its host."
-issue = "pending-c13-gui-time"
+issue = "519"
 expires = 2027-01-15
 
 [[test]]
@@ -48789,7 +48789,7 @@ nodeid = "tests/system/py/test_structure_component_curves.py::test_two_structure
 platforms = ["Linux"]
 owner = "slot B"
 reason = "Structure component curves differ from the reference past the 2e-11 tolerance."
-issue = "pending-structure-curve-tolerance"
+issue = "520"
 expires = 2027-01-15
 
 [[test]]
@@ -48797,7 +48797,7 @@ nodeid = "tests/system/py/test_structure_component_curves.py::test_two_structure
 platforms = ["Linux"]
 owner = "slot B"
 reason = "Structure component curves differ from the reference past the 2e-11 tolerance."
-issue = "pending-structure-curve-tolerance"
+issue = "520"
 expires = 2027-01-15
 
 [[test]]
@@ -49092,7 +49092,7 @@ nodeid = "tests/integration/py/test_windows_ninja_packaging.py::test_every_insta
 platforms = ["Windows"]
 owner = "slot B"
 reason = "The installer packaging case times out after 10 seconds on the Windows runner."
-issue = "pending-windows-packaging-time"
+issue = "521"
 expires = 2027-01-15
 
 [[test]]
@@ -49100,7 +49100,7 @@ nodeid = "tests/system/py/test_e09_t75_round2_artifacts.py::test_native_cache_re
 platforms = ["Linux"]
 owner = "slot B"
 reason = "The setup stops on the public release upload check, which dev already fails."
-issue = "pending-public-release-checks"
+issue = "515"
 setup_error = "AssertionError"
 expires = 2027-01-15
 
@@ -49109,7 +49109,7 @@ nodeid = "tests/system/py/test_e09_t75_round2_artifacts.py::test_native_cache_re
 platforms = ["Linux"]
 owner = "slot B"
 reason = "The setup stops on the public release upload check, which dev already fails."
-issue = "pending-public-release-checks"
+issue = "515"
 setup_error = "AssertionError"
 expires = 2027-01-15
 
@@ -49118,7 +49118,7 @@ nodeid = "tests/system/py/test_e09_t75_round2_artifacts.py::test_native_cache_re
 platforms = ["Linux"]
 owner = "slot B"
 reason = "The setup stops on the public release upload check, which dev already fails."
-issue = "pending-public-release-checks"
+issue = "515"
 setup_error = "AssertionError"
 expires = 2027-01-15
 
@@ -49127,7 +49127,7 @@ nodeid = "tests/system/py/test_e09_t75_round2_artifacts.py::test_native_cache_re
 platforms = ["Linux"]
 owner = "slot B"
 reason = "The setup stops on the public release upload check, which dev already fails."
-issue = "pending-public-release-checks"
+issue = "515"
 setup_error = "AssertionError"
 expires = 2027-01-15
 
@@ -49136,7 +49136,7 @@ nodeid = "tests/system/py/test_e09_t75_round2_pins.py::test_semantic_pin_readers
 platforms = ["Linux"]
 owner = "slot B"
 reason = "The setup stops on the public release upload check, which dev already fails."
-issue = "pending-public-release-checks"
+issue = "515"
 expires = 2027-01-15
 
 [[test]]
@@ -49144,5 +49144,5 @@ nodeid = "tests/system/py/test_e09_t75_round2_pins.py::test_semantic_pin_readers
 platforms = ["Linux"]
 owner = "slot B"
 reason = "The setup stops on the public release upload check, which dev already fails."
-issue = "pending-public-release-checks"
+issue = "515"
 expires = 2027-01-15
