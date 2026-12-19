@@ -58,6 +58,8 @@ def pr_paths(root):
 def strings(node, bindings, seen=frozenset()):
     if isinstance(node, ast.Name) and node.id in bindings and node.id not in seen:
         return strings(bindings[node.id], bindings, seen | {node.id})
+    if isinstance(node, ast.Compare):
+        return []
     if isinstance(node, ast.Constant) and isinstance(node.value, str):
         return [node.value]
     return [

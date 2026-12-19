@@ -23,7 +23,27 @@ ROOT = Path(__file__).resolve().parents[3]
 CONTRACT = json.loads((ROOT / 'tests/fixtures/fast_ci/interface.json').read_text())
 
 
-def test_no_pr_fixture_has_an_app_compiler_entry_point():
+def test_no_pr_fixture_has_an_app_compiler_entry_point(tmp_path):
+    helper = tmp_path / 'tools' / 'installer.py'
+    helper.parent.mkdir()
+    helper.write_text('import subprocess\nsubprocess.run(["cmake", "--build", "app"])\n')
+    probe = tmp_path / 'tests' / 'test_probe.py'
+    probe.parent.mkdir()
+    probe.write_text(
+        'import subprocess\n'
+        'def execute(step):\n'
+        '    subprocess.run(["bash", "-ec", step["command"]])\n'
+        'steps = [{"command": "echo ready", "name": "local"}]\n'
+        'selected = [step for step in steps if "tools/installer.py" not in step["name"]]\n'
+        'execute(selected[0])\n'
+    )
+    assert not app_build_sites(tmp_path, [probe]), (
+        'A workflow step filter can mention a compiler path without executing it'
+    )
+    probe.write_text('import subprocess\nsubprocess.run(["python", "tools/installer.py"])\n')
+    assert app_build_sites(tmp_path, [probe]), (
+        'An actual command to the same installer still reaches its app compiler'
+    )
     sites = app_build_sites(ROOT)
     assert not sites, (
         'PR fixtures must reuse the CI-built app, never compile an app: ' + ', '.join(sites)
