@@ -66,10 +66,15 @@ FOREIGN_DIALECT_SOURCES = {
     'core/src/cryspy_project.cpp': "cryspy's .rcif tags (ADR-0099)",
     'core/src/cryspy_export.cpp': "cryspy's .rcif tags (ADR-0099)",
     'core/src/gpx_records.cpp': "Python pickle names in GSAS-II's .gpx (ADR-0097)",
+    'core/src/gpx_writer.cpp': "Python pickle names in GSAS-II's .gpx (ADR-0097)",
+    'core/src/gsas_export.cpp': "GSAS-II's .gpx record names (ADR-0097)",
     'core/src/gsas_exp_project.cpp': "GSAS's .EXP record keys (ADR-0142)",
+    'core/src/jana_export.cpp': "Jana's job records in its exports (ADR-0146)",
+    'core/src/maud_export.cpp': "MAUD's .par analysis tags in its exports (ADR-0146)",
     'core/src/maud_instrument.cpp': "MAUD's .par and instrument tags (ADR-0129)",
     'core/src/maud_project.cpp': "MAUD's .par analysis tags (ADR-0142)",
     'core/src/nexus_read.cpp': 'NeXus dataset names in HDF5 files (ADR-0130)',
+    'core/src/topas_export.cpp': "TOPAS's parameter names in its .inp jobs (ADR-0146)",
 }
 # External CIF names the instrument reader accepts without storing their categories (ADR-0129).
 INSTRUMENT_SOURCE_TAGS = {

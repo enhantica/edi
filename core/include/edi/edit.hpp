@@ -897,6 +897,10 @@ class Edit {
         if (count < 1 || count > 1024) throw std::invalid_argument("parallel fits must be a whole number from 1 to 1024");
         return Edit([&project, count] { project.sequential_fit.parallel_fits = count; });
     }
+    // Whether the next fit of the scan saves each fitted pattern as CSV (ADR-0145).
+    static Edit save_patterns(Project& project, bool on) {
+        return Edit([&project, on] { project.sequential_fit.save_patterns = on; });
+    }
     // A value entered while a scan has results is the shown point's own start for the next Fit: the shown value and
     // the point's pending start for the name; the template keeps
     // its value. A shared parameter's start is the whole series' one start: the group takes the value, and a start for

@@ -80,6 +80,65 @@ project.save_as('kept.h5')                  # a NeXus file (or kept.zip, a zip);
 project.export_zip('handed-on.zip')
 ```
 
+## Exporting to other programs
+
+The **Save** menu's **As GSAS-II…**, **As MAUD…**, **As Jana2020…** and **As TOPAS…** (desktop app),
+`project.export(program, directory, fixed=False)` in Python and `export PROGRAM PROJECT DIRECTORY [--fixed]` on both
+command lines write a copy of the project as that program's own job, in a new folder (`<project>-<program>` in the
+app). The open project does not change. Free values stay free in the job, a value that follows another follows it there
+too, and `--fixed` writes everything fixed.
+
+```sh
+python -m edi export GSAS-II path/to/project lbco-gsas-ii
+python -m edi export TOPAS path/to/project lbco-topas --fixed
+```
+
+| Program | Writes | Takes | Refuses, for example |
+|---|---|---|---|
+| GSAS-II | `project.gpx` | constant-wavelength neutron and X-ray, time-of-flight neutron; several phases and patterns; a magnetic structure on constant-wavelength neutrons, as GSAS-II's nuclear and magnetic phase pair | other peak shapes than the TCH pseudo-Voigt (CW) or Jorgensen–Von Dreele (TOF); anisotropic size or strain; free line-segment background heights; single-crystal data |
+| MAUD | `project.par`, with the pattern's points inside | constant-wavelength X-ray; several phases in one pattern | several patterns; neutrons and time of flight; peak asymmetry; Uij; a polarised tube; a fixed scale whose cell is free; a doublet with size or strain broadening; single-crystal data |
+| Jana2020 | `project.m50`, `.m40`, `.m41` and `.m90` | constant-wavelength neutron; one phase and one pattern, with a free scale | a fixed scale and `--fixed`; X-rays and time of flight; several phases; excluded regions; peak asymmetry; constraints other than an equal Uiso; rhombohedral axes, origin 1 of a group with two origins, and a monoclinic unique axis other than b; free line-segment background heights; single-crystal data |
+| TOPAS | `project.inp`, one `.xye` per pattern | constant-wavelength neutron and X-ray; several phases and patterns | time of flight; other peak shapes than the TCH pseudo-Voigt; magnetic structures; anisotropic size or strain; a free wavelength; single-crystal data |
+
+Anything a program cannot hold is refused by name before a file is written. Each export adds `export_notes.txt`: what
+was converted, what the program calculates differently, and what was not checked. A fitted project also gets
+`fit_results.txt` with the fit's values and s.u.s. GSAS-II's and MAUD's files are checked with those programs
+themselves. TOPAS has not run the job edi writes: its statements are checked, and the peak and scale laws behind them
+against the rietx engine. Jana2020 has not run a job either: its profile and scale are unchecked. Its scale is written
+as 1, so fit the scale first, alone.
+
+### An example
+
+The La₀.₅Ba₀.₅CoO₃ example goes to TOPAS as it is, with one command:
+
+```sh
+python -m edi export TOPAS docs/user/cli/pd-neut-cwl_lbco-hrpt/project lbco-topas
+```
+
+`lbco-topas` then holds `project.inp`, `hrpt.xye` and `export_notes.txt`. GSAS-II refuses the same project and says what
+to change:
+
+```text
+edi export: GSAS-II export: hrpt: GSAS-II cannot fit a line-segment background; fix its heights, or export with --fixed
+```
+
+`--fixed` fixes every other value as well. To keep them free, fix only the background heights, here in Python on the
+loaded project, which leaves the saved one as it is:
+
+```python
+import edi
+
+project = edi.Project.load('docs/user/cli/pd-neut-cwl_lbco-hrpt/project')
+for point in project.experiments['hrpt'].background:
+    point.intensity.free = False
+project.export('GSAS-II', 'lbco-gsas-ii')
+```
+
+Other refusals are settled the same way. What the message names is fixed, removed or changed in the project, and the
+export is run again. A refusal of the radiation, such as neutrons for MAUD, has no such change: choose another program.
+
+Read `export_notes.txt` next, then open the job in the other program and calculate once before fitting.
+
 ## What a save writes
 
 Values are rounded when they are saved: each value with an uncertainty to the uncertainty's last digit, the

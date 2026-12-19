@@ -3026,6 +3026,22 @@
      "reason": "C",
      "verdict": "public"
     },
+    "patterns_problem": {
+     "need": {
+      "by": "owner",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "patterns_saved": {
+     "need": {
+      "by": "owner",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
     "reduced_chi_square": {
      "need": {
       "by": "deviation",
@@ -3459,6 +3475,22 @@
      "need": {
       "by": "deviation",
       "ref": "D47",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "patterns_problem": {
+     "need": {
+      "by": "owner",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "patterns_saved": {
+     "need": {
+      "by": "owner",
       "verdict": "keep"
      },
      "reason": "C",
@@ -5861,6 +5893,15 @@
      "reason": "C",
      "verdict": "public"
     },
+    "export": {
+     "need": {
+      "by": "deviation",
+      "ref": "D115",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
     "export_zip": {
      "need": {
       "by": "deviation",
@@ -6591,6 +6632,14 @@
      "need": {
       "by": "counterpart",
       "ref": "SequentialFit.reverse",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "save_patterns": {
+     "need": {
+      "by": "owner",
       "verdict": "keep"
      },
      "reason": "C",
@@ -9698,6 +9747,8 @@
     "fitting_time",
     "iterations",
     "last_shift_su",
+    "patterns_problem",
+    "patterns_saved",
     "reduced_chi_square",
     "result_kind",
     "rwp",
@@ -9786,6 +9837,8 @@
     "fitting_time",
     "iterations",
     "last_shift_su",
+    "patterns_problem",
+    "patterns_saved",
     "reduced_chi_square",
     "result_kind",
     "rwp",
@@ -10173,6 +10226,7 @@
     "experiment",
     "experiment_sets",
     "experiments",
+    "export",
     "export_zip",
     "fit",
     "fit_independent",
@@ -10312,7 +10366,8 @@
     "data_dir",
     "file_pattern",
     "parallel_fits",
-    "reverse"
+    "reverse",
+    "save_patterns"
    ]
   },
   "SequentialFitExtract": {

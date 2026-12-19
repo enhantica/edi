@@ -26,6 +26,10 @@ INSTRUMENT_TABLE = 'core/src/instrument_file.cpp'
 # A family's name is written out, or is the dictionary's title of a category.
 FAMILY = re.compile(r'\{"([\w-]+)", ("[^"]+"|category_label\("\w+"\)), \{((?:"\.\w+"(?:, )?)+)\}')
 OTHER_ROUTES = {
+    'app/qml/Components/SaveDataButton.qml': {  # files the app writes
+        'CIF files (*.cif)',
+        'CSV files (*.csv)',
+    },
     'app/qml/Main.qml': {
         'edi project archives (*.zip *.h5)',
         'NeXus projects (*.h5)',

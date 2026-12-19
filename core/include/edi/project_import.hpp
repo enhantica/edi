@@ -38,18 +38,20 @@ bool is_imported_project_path(const std::string& path);
 Project import_project(const std::string& path, const WarningSink& on_warning = {});
 
 // Exporting a copy of a project for another program (ADR-0098): the program's name, the hint the Save project as
-// menu shows, and a writer that creates `directory` and returns the main file it wrote there.
+// menu shows, and a writer that creates `directory` and returns the main file it wrote there. With `fixed`, nothing is
+// free in the written file.
 struct ProjectExporter {
     std::string program;  // as users see it: "FullProf"
     std::string hint;     // ".pcr"
-    std::function<std::string(const Project& project, const std::string& directory)> write;
+    std::function<std::string(const Project& project, const std::string& directory, bool fixed)> write;
 };
 
-// The exporters in the order the Save project as menu lists them. GSAS-II has none yet (ADR-0097).
+// The exporters in the order the Save project as menu lists them.
 std::vector<ProjectExporter> project_exporters();
-// Writes a copy of the project with the named program's exporter into the new `directory`. Throws IoError when no
-// exporter has that name, and whatever the writer refuses.
-std::string export_project(const std::string& program, const Project& project, const std::string& directory);
+// Writes a copy of the project with the named program's exporter into the new `directory`; the name is matched without
+// regard to case. Throws IoError when no exporter has that name, and whatever the writer refuses.
+std::string export_project(const std::string& program, const Project& project, const std::string& directory,
+                           bool fixed = false);
 
 // Saves an imported project to `directory`, opens it again and compares every parameter's value (to the six
 // significant digits a value without an s.u. is saved with), free flag and metadata. Throws IoError naming the

@@ -3,6 +3,7 @@
 // file, and the steps every conversion goes through.
 
 #include "edi/ascii_text.hpp"
+#include "edi/background_estimate.hpp"
 #include "edi/project_import.hpp"
 
 #include <algorithm>
@@ -29,7 +30,12 @@
 #include "cryspy_project.hpp"
 #include "edi/fullprof.hpp"
 #include "fullprof_project_io.hpp"
+#include "gsas_export.hpp"
+#include "maud_export.hpp"
+#include "topas_export.hpp"
+#include "program_export.hpp"
 #include "gsas_project.hpp"
+#include "jana_export.hpp"
 #include "jana_project.hpp"
 #include "maud_objects.hpp"
 #include "topas_project.hpp"
@@ -188,18 +194,33 @@ Project import_project(const std::string& path, const WarningSink& on_warning) {
 
 std::vector<ProjectExporter> project_exporters() {
     return {
-        {"cryspy", ".rcif", [](const Project& project, const std::string& directory) {
-             return export_cryspy_project(project, directory);
+        {"cryspy", ".rcif", [](const Project& project, const std::string& directory, bool fixed) {
+             return fixed ? export_cryspy_project(program_export::all_fixed(project), directory)
+                          : export_cryspy_project(project, directory);
          }},
-        {"FullProf", ".pcr", [](const Project& project, const std::string& directory) {
-             return export_fullprof_project(project, directory);
+        {"FullProf", ".pcr", [](const Project& project, const std::string& directory, bool fixed) {
+             return export_fullprof_project(project, directory, fixed);
+         }},
+        {"GSAS-II", ".gpx", [](const Project& project, const std::string& directory, bool fixed) {
+             return export_gsas_ii_project(project, directory, fixed);
+         }},
+        {"MAUD", ".par", [](const Project& project, const std::string& directory, bool fixed) {
+             return export_maud_project(project, directory, fixed);
+         }},
+        {"Jana2020", ".m50", [](const Project& project, const std::string& directory, bool fixed) {
+             return export_jana_project(project, directory, fixed);
+         }},
+        {"TOPAS", ".inp", [](const Project& project, const std::string& directory, bool fixed) {
+             return export_topas_project(project, directory, fixed);
          }},
     };
 }
 
-std::string export_project(const std::string& program, const Project& project, const std::string& directory) {
+std::string export_project(const std::string& program, const Project& project, const std::string& directory,
+                           bool fixed) {
     for (const auto& exporter : project_exporters()) {
-        if (exporter.program == program) return exporter.write(project, directory);
+        if (ascii_lower(exporter.program) != ascii_lower(program)) continue;
+        return exporter.write(project, directory, fixed);
     }
     throw IoError("No exporter writes " + program + " projects");
 }

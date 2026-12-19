@@ -6,7 +6,6 @@
 #include <algorithm>
 #include <cmath>
 #include <map>
-#include <numbers>
 #include <optional>
 #include <regex>
 #include <set>
@@ -19,6 +18,7 @@
 #include "edi/symmetry.hpp"
 #include "import_symmetry.hpp"
 #include "instrument_text.hpp"
+#include "maud_laws.hpp"
 #include "maud_objects.hpp"
 
 namespace edi {
@@ -143,13 +143,16 @@ Structure structure_model(const Maud& maud, std::size_t phase, std::vector<Track
         AtomSite site;
         site.id = detail::imported_name(maud.at(atom, "_atom_site_label").value.text, "atom_");
         const auto scatterers = maud.holding(atom, "_atom_type_symbol");
-        if (scatterers.size() != 1) {
-            maud.file.fail("atom " + site.id.value() + " holds " + std::to_string(scatterers.size()) +
+        // A site may name its one scatterer itself, which MAUD turns into the scatterer as it reads (AtomSite).
+        const MaudItem* own = maud.item(atom, "_atom_site_type_symbol");
+        const bool named = own && !lower(own->value.text).starts_with("dum");
+        if (scatterers.size() + (named ? 1 : 0) != 1) {
+            maud.file.fail("atom " + site.id.value() + " holds " + std::to_string(scatterers.size() + (named ? 1 : 0)) +
                                " scatterers; one is read", maud.objects[atom].first);
         }
-        std::string type = maud.at(scatterers.front(), "_atom_type_symbol").value.text;
+        std::string type = named ? own->value.text : maud.at(scatterers.front(), "_atom_type_symbol").value.text;
         site.type_symbol = type;
-        const MaudItem* share = maud.item(scatterers.front(), "_atom_site_occupancy");
+        const MaudItem* share = named ? nullptr : maud.item(scatterers.front(), "_atom_site_occupancy");
         const double fraction = share ? maud.number(*share) : 1.;
         if (share && Maud::free(*share)) maud.file.fail("a refined scatterer share is not read", share->line);
         const auto set = [&](Parameter& parameter, const char* tag, const char* field, double factor) {
@@ -182,8 +185,8 @@ Structure structure_model(const Maud& maud, std::size_t phase, std::vector<Track
 }
 
 // The Delft model (MAUD SizeStrainDelf): a Lorentzian integral breadth d²/D for the size D in Å and a Gaussian one
-// 2 √(π/2) ε d for the r.m.s. microstrain ε. Their full widths are edi's isotropic size πD/2 and microstrain
-// √(8 ln 2) ε (crysta's isotropic terms are full widths).
+// 2 √(π/2) ε d for the r.m.s. microstrain ε. The size's full width is the one MAUD calculates (maud_laws.hpp); the
+// strain's is edi's microstrain √(8 ln 2) ε (crysta's isotropic terms are full widths).
 void phase_broadening(const Maud& maud, std::size_t phase, const Structure& structure, BraggPdExperiment& experiment) {
     const auto models = maud.holding(phase, "_riet_size_strain_model");
     const std::string model = models.empty() ? "none" : maud.text(models.front(), "_riet_size_strain_model");
@@ -201,10 +204,9 @@ void phase_broadening(const Maud& maud, std::size_t phase, const Structure& stru
     const double wavelength = experiment.instrument.setup_wavelength ? experiment.instrument.setup_wavelength->value.get() : 0.;
     const double d = maud.number(size);
     if (d > 0.) {
-        const auto terms = detail::isotropic_size_terms(std::numbers::pi * d / 2 / 1e4, 1., false, 0., wavelength);
         row->size_model = "isotropic";
-        row->broad_gauss_size.value = terms[0];
-        row->broad_lorentz_size.value = terms[1];
+        row->broad_gauss_size.value = 0.;
+        row->broad_lorentz_size.value = maud::width_from_size(wavelength, d);
         row->broad_lorentz_size.free = Maud::free(size);
     } else if (Maud::free(size)) {
         maud.file.fail("a refined crystallite size of 0 is not read", size.line);
@@ -415,6 +417,19 @@ Project convert(const std::string& path, const WarningSink& warn) {
         if (kind.find("x-ray") == std::string::npos && kind.find("synchrotron") == std::string::npos) {
             file.fail("the data set " + id + " uses '" + kind + "' radiation; X-ray analyses are read", maud.objects[dataset].first);
         }
+        // The scale's conversion holds for one geometry, and another's intensity changes differently with the angle.
+        const auto geometries = maud.holding(dataset, "_pd_instr_geometry");
+        if (geometries.empty()) {
+            file.fail("the data set " + id + " names no instrument geometry; Bragg-Brentano is read",
+                      maud.objects[dataset].first);
+        }
+        for (const std::size_t at : geometries) {
+            if (maud.text(at, "_pd_instr_geometry") != "bragg-brentano") {
+                file.fail("the data set " + id + " uses the geometry '" + maud.at(at, "_pd_instr_geometry").value.text +
+                              "'; Bragg-Brentano is read",
+                          maud.at(at, "_pd_instr_geometry").line);
+            }
+        }
         const auto calibration = maud.holding(dataset, "_inst_intensity_calibration");
         if (!calibration.empty() && maud.text(calibration.front(), "_inst_intensity_calibration") != "none cal") {
             file.fail("an intensity calibration is not read", maud.at(calibration.front(), "_inst_intensity_calibration").line);
@@ -436,7 +451,8 @@ Project convert(const std::string& path, const WarningSink& warn) {
         const auto [first, last] = measured_data(maud, files.front(), experiment);
         background(maud, dataset, experiment, 0.5 * (first + last));
 
-        // MAUD's intensity is the incident intensity × phase scale × layer quantity / V² (MAUD Sample, Instrument).
+        // MAUD's intensity is the incident intensity × phase scale × layer quantity / V² (MAUD Sample, Instrument),
+        // times the geometry's constant (maud_laws.hpp).
         const auto incident_at = maud.holding(dataset, "_pd_proc_intensity_incident");
         if (incident_at.empty()) file.fail("the data set " + id + " has no incident intensity", maud.objects[dataset].first);
         const MaudItem& incident = maud.at(incident_at.front(), "_pd_proc_intensity_incident");
@@ -451,15 +467,15 @@ Project convert(const std::string& path, const WarningSink& warn) {
             link.structure_id = phase.structure.name.value();
             const MaudItem& scale = maud.at(phase.node, "_riet_par_phase_scale_factor");
             const MaudItem* quantity = quantities[phase.index];
-            const double volume = detail::cell_volume(phase.structure);
+            const double per_scale = maud::scale_factor(detail::cell_volume(phase.structure));
             const double fraction = quantity ? maud.number(*quantity) : 1.;
-            link.scale.value = intensity * maud.number(scale) * fraction / (volume * volume);
+            link.scale.value = intensity * maud.number(scale) * fraction / per_scale;
             link.scale.free = Maud::free(scale) || (quantity && Maud::free(*quantity)) || Maud::free(incident);
             if (Maud::free(incident) && (Maud::free(scale) || (quantity && Maud::free(*quantity)))) {
                 file.fail("the incident intensity is refined with a phase quantity; edi has one scale for each phase", incident.line);
             }
             experiment.linked_structures.push_back(link);
-            const double factor = intensity * fraction / (volume * volume);
+            const double factor = intensity * fraction / per_scale;
             const bool quantity_free = quantity && Maud::free(*quantity);
             tracked.push_back({&scale, phase.structure.name.value(), {}, "scale", name, factor,
                                !quantity_free && !Maud::free(incident), Maud::free(scale) || quantity_free});
@@ -528,7 +544,7 @@ Project convert(const std::string& path, const WarningSink& warn) {
 
     // `#ref<n>` names a value; `#equalTo c + r * #ref<n>` makes another follow it (MAUD Parameter).
     static const std::regex ref(R"(#ref(\d+))");
-    static const std::regex equal(R"(#equalTo\s+(?:([-+]?[0-9.]+(?:[eE][-+]?\d+)?)\s*([-+])\s*)?(?:([0-9.]+(?:[eE][-+]?\d+)?)\s*\*\s*)?#ref(\d+)\s*(?:#|$))");
+    static const std::regex equal(R"(#equalTo\s+(?:([-+]?[0-9.]+(?:[eE][-+]?\d+)?)\s*([-+])\s*)?(?:([-+]?[0-9.]+(?:[eE][-+]?\d+)?)\s*\*\s*)?#ref(\d+)\s*(?:#|$))");
     std::map<std::string, std::pair<Parameter*, const Tracked*>> leaders;
     struct Follower {
         Parameter* parameter;

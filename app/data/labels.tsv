@@ -777,6 +777,9 @@ magnetic_form_factor.j6_coefficient	C₆
 magnetic_form_factor.type_symbol	Type		
 mainArea.project.tab.description	Project		archive
 mainArea.report.tab.report	Report		clipboard-list
+mainArea.saveData.all	All datasets…		ed:stacked
+mainArea.saveData.progress	Saving patterns		
+mainArea.saveData.this	This dataset		ed:pattern
 mainArea.tab.correlations	Correlations		th
 mainArea.tab.evolution	Evolution		chart-line
 mainArea.tab.map	Map		th-large
