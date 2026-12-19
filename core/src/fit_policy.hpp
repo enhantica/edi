@@ -56,6 +56,7 @@ struct RefinedValue {
     ResolvedParameter resolved;
     double value;
     double uncertainty;
+    std::string label;  // crysta's label for the value, the key the machine record uses
 };
 
 // Write the refined value/esd back onto the edi model Parameters (every label already resolved).

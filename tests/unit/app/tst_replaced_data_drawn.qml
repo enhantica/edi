@@ -6,6 +6,7 @@ import edi.app
 import EdiAcceptance 1.0
 import ReportAcceptance 1.0
 import EdiFitReference 1.0
+import EdiChartReference 1.0
 import ChartBackendAcceptance 1.0
 import TooltipAcceptance 1.0
 import "UiInteraction.js" as Ui
@@ -29,8 +30,10 @@ TestCase {
             height: 900,
             visible: true
         });
-        verify(app && waitForRendering(app.contentItem), "Replacement uses a real rendered application window");
+        verify(app !== null, "Replacement opens a real application window");
         app.requestActivate();
+        app.update();
+        verify(waitForRendering(app.contentItem), "Replacement observes the application's rendered window");
     }
     function cleanup() {
         Session.closeProject();
@@ -38,12 +41,12 @@ TestCase {
             app.destroy();
         app = null;
     }
-    function press(item) {
+    function press(item, inputDelay = 0) {
         app.update();
         verify(waitForRendering(app.contentItem), "Actual input follows a rendered frame");
         const point = Ui.clickPoint(item);
         verify(point && item.enabled, "The real action is exposed and enabled");
-        mouseClick(item, point.x, point.y);
+        mouseClick(item, point.x, point.y, undefined, undefined, inputDelay);
     }
     function open(kind) {
         verify(Session.openProject(SettingsProof.copyProject(Probe.referenceUrl(kind))), "The regression opens its independently authored " + kind + " input");
@@ -109,18 +112,29 @@ TestCase {
                    load && load.enabled;
         }, 3000, "The laid-out Experiments table exposes the new row's first-load action");
         Ui.scrollIntoView(load);
-        press(load);
+        verify(waitForPolish(app.contentItem), "The data cell finishes layout before clicking Load");
+        // A press on the cell beside the Load button selects the row.
+        const button = Render.descendants(load).find(item =>
+            item !== load && item.text === load.text && typeof item.clicked === "function");
+        verify(button && button.enabled && Ui.exposed(button), "The fresh row exposes its enabled Load button");
+        let inputDelay = 0;
+        for (let parent = button.parent; parent; parent = parent.parent)
+            if (typeof parent.pressDelay === "number")
+                inputDelay = Math.max(inputDelay, parent.pressDelay + 1);
+        press(button, inputDelay);
+        const family = kind === "single" ? "reflections" : "text";
+        const actionName = "experiments.load.data." + family;
         let action;
         tryVerify(() => {
-            action = Probe.objectsWithProperty(app, "objectName").find(item => item.objectName === "experiments.load.dataFile" && Ui.exposed(item));
+            action = Probe.objectsWithProperty(app, "objectName").find(item => item.objectName === actionName && item.enabled && Ui.exposed(item));
             return !!action;
-        }, 2000, "The actual fresh row opens its From file action");
+        }, 2000, "The fresh row opens the enabled file-family action for " + kind + " data");
         press(action);
         let dialogs;
         tryVerify(() => {
             dialogs = Array.from(SettingsProof.projectFileDialogs(app, false));
             return dialogs.length === 1;
-        }, 2000, "The row File action opens exactly one real system chooser");
+        }, 2000, "The selected file-family action opens exactly one real system chooser");
         const file = Probe.referenceUrl(kind === "powder" ? "replacement.xye" : "replacement.dat");
         MeasuredLoad.run(this, app, Session.project, () => {
             verify(SettingsProof.chooseProjectLocation(dialogs[0], file, false), "The real chooser delivers the independently authored measurement file");
@@ -214,6 +228,61 @@ TestCase {
         compare(Array.from(e.measCalcPoints().meas), [23, 29, 19, 31, 17, 37], "The live measured series equals the independently supplied observation rows");
         verify(!e.pattern.stale && e.pattern.calculationError === "", "The new pattern is current and reports no calculation failure");
         verify(FitOracle.freshCalculated(Session.project), "The displayed calculation after first load equals a fresh calculation of the new data state");
+    }
+    function experimentBeforeStructure() {
+        verify(Session.startUntitledProject(), "The file-based workflow starts an untitled project");
+        const project = Session.project;
+        verify(project.createExperiment(), "The experiment is added before any structure");
+        const experiment = project.currentExperiment;
+        experiment.instrument.parameterNamed("setup_wavelength").value = 1.54;
+        compare(experiment.linkedStructureId, "", "The new experiment starts without a linked structure");
+        tryCompare(project, "calculating", false, 15000, "The original empty calculation settles");
+        verify(project.loadStructure(Probe.referenceUrl("powder/structures/phase.edi")),
+               "The ordinary structure reader adds the authored Ni phase");
+        tryCompare(project, "calculating", false, 15000, "Loading the phase settles before the chart is inspected");
+        return project;
+    }
+    function calculatedRange(chart) {
+        const points = ChartOracle.points(ChartOracle.object(chart, "chart.series.calc"));
+        const intensities = points.map(point => point.y).filter(Number.isFinite);
+        return intensities.length > 1 ? Math.max(...intensities) - Math.min(...intensities) : 0;
+    }
+    function test_d_linking_first_structure_refreshes_the_visible_curve() {
+        const project = experimentBeforeStructure();
+        const chart = chartPage("experiment");
+        const links = project.currentExperiment.linkedStructures;
+        if (links.count === 0) {
+            compare(calculatedRange(chart), 0, "The unlinked experiment begins with no diffraction peaks");
+            verify(links.canAppend, "The newly loaded structure is available in the link table");
+            links.append();
+        }
+        compare(project.currentExperiment.linkedStructureId, "phase",
+                "The experiment is linked to the new Ni phase");
+        tryCompare(project, "calculating", false, 15000, "The link's calculation settles");
+        tryVerify(() => calculatedRange(chart) > 0, 5000,
+                  "Linking the first phase draws a varying calculated series without another edit");
+    }
+    function test_e_first_measured_file_rescales_the_visible_chart() {
+        const project = experimentBeforeStructure();
+        const links = project.currentExperiment.linkedStructures;
+        if (links.count > 0) {
+            verify(links.setEnabled(0, false), "The range witness begins with the phase disabled");
+            tryCompare(project, "calculating", false, 15000, "The old flat pattern settles");
+        }
+        const chart = chartPage("experiment");
+        const axis = ChartOracle.object(chart, "chart.axis.y");
+        verify(axis && axis.max < 41000, "The old flat pattern does not cover the new measurement range");
+
+        project.askDataLoadOptions = true;
+        MeasuredLoad.run(this, app, project, () =>
+            verify(project.loadDataInto(project.currentExperiment, Probe.referenceUrl("wide-intensity.xye")),
+                   "The ordinary loader takes the new experiment's first measured file"));
+        tryCompare(project, "calculating", false, 15000, "Loading the measured file settles");
+        compare(Array.from(project.currentExperiment.measCalcPoints().meas),
+                [23000, 29000, 19000, 31000, 17000, 41000],
+                "The experiment receives all the independently authored intensities");
+        tryVerify(() => axis.min <= 17000 && axis.max >= 41000, 5000,
+                  "First measured data fit the visible y-axis without a manual chart reset");
     }
     function test_c_replacement_retires_old_quality_and_status() {
         open("powder");

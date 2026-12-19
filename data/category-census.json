@@ -7736,6 +7736,11 @@
       ]
     },
     {
+      "member": "ExperimentBase::extracted_intensities_before_fit",
+      "type": "std::optional<std::vector<ExtractedIntensity>>",
+      "not_storage": "the rows the last fit replaced, for undo; never saved"
+    },
+    {
       "member": "ExperimentBase::special_reflections",
       "type": "ItemVec<SpecialReflection>",
       "holds": [
@@ -8249,6 +8254,11 @@
     {
       "member": "FitResultBase::engine_uncertainty",
       "type": "std::map<std::string, double>",
+      "not_storage": "a fit report"
+    },
+    {
+      "member": "FitResultBase::engine_labels",
+      "type": "std::map<std::string, std::string>",
       "not_storage": "a fit report"
     },
     {

@@ -37,6 +37,7 @@
 #include "identity_bridge.hpp"  // Crysta's identity rules, via the adapter
 #include "import_symmetry.hpp"
 #include "number_token.hpp"
+#include "whole_file.hpp"
 
 #include <algorithm>
 #include <stdexcept>
@@ -276,13 +277,9 @@ std::optional<std::size_t> first_invalid_utf8_offset(const std::string& text) {
 }
 
 std::string read_file(const std::string& path) {
-    std::ifstream stream(path, std::ios::binary);
-    if (!stream) {
-        throw IoError("cannot open " + path);
-    }
-    std::ostringstream buffer;
-    buffer << stream.rdbuf();
-    return buffer.str();
+    std::optional<std::string> bytes = detail::whole_file(path);
+    if (!bytes) throw IoError("cannot open " + path);
+    return std::move(*bytes);
 }
 
 bool is_space(char character) {
@@ -440,7 +437,7 @@ Token list_token(const std::string& text, std::size_t& index, bool cif2, const s
 }
 }  // namespace
 
-std::size_t utf8_bom_size(const std::string& text) noexcept {
+std::size_t utf8_bom_size(std::string_view text) noexcept {
     constexpr char bom[] = {'\xEF', '\xBB', '\xBF'};
     return text.starts_with(std::string_view(bom, sizeof bom)) ? sizeof bom : 0;
 }
@@ -6325,7 +6322,18 @@ static Project load_project_folder(const std::string& directory, const WarningSi
             // (declaring both already refused inside the parser). A linked data file is read here; a missing one leaves
             // the experiment without data and the project still opens.
             if (!experiment.data_path.empty()) {
-                const std::string linked = linked_data_file(directory, experiment.data_path);
+                std::string linked = linked_data_file(directory, experiment.data_path);
+                // An outside file an archive recorded is read as its checked copy, and only while it is the recorded
+                // one (ADR-0069).
+                if (!experiment.data_digest.empty() && experiment.collection_id.empty() && experiment.data_url.empty() &&
+                    experiment.data_member.empty()) {
+                    try {
+                        linked = checked_linked_file(linked, experiment.data_digest);
+                    } catch (const std::exception& refusal) {
+                        warn("experiment '" + experiment.name + "': its data was not read: " + refusal.what());
+                        linked.clear();
+                    }
+                }
                 std::string refusal;
                 if (std::filesystem::is_regular_file(linked)) refusal = linked_data_refusal(experiment, linked);
                 if (!refusal.empty()) {
@@ -7869,6 +7877,32 @@ UndoFitOutcome restore_fit_start(Project& project) {
         restored.insert(parameter);
         outcome.restored_parameters.push_back(id);
     }
+    // The extracted intensities are fit state of their rows, outside the slot walk (edi ADR-0114 §1): rows the fit
+    // replaced come back whole, fitted values come back from their starts.
+    for (const auto& experiment : project.experiments) {
+        ExperimentBase& bank = *experiment;
+        const std::string prefix = bank.name.value() + ".extracted_intensity.";
+        if (bank.extracted_intensities_before_fit) {
+            copy_extracted_intensities(bank, *bank.extracted_intensities_before_fit);
+            bank.extracted_intensities_before_fit.reset();
+            outcome.restored_parameters.push_back(prefix + "rows");
+            continue;
+        }
+        for (const auto& row : bank.extracted_intensities) {
+            Parameter& intensity = row->f_squared;
+            if (!intensity.start_value.has_value()) {
+                continue;
+            }
+            intensity.value = *intensity.start_value;
+            intensity.uncertainty = intensity.start_uncertainty;
+            intensity.start_value.reset();
+            intensity.start_uncertainty.reset();
+            outcome.restored_parameters.push_back(prefix + row->structure_id.value() + "." +
+                                                  std::to_string(row->index_h.get()) + "." +
+                                                  std::to_string(row->index_k.get()) + "." +
+                                                  std::to_string(row->index_l.get()));
+        }
+    }
     outcome.was_no_op = outcome.restored_parameters.empty();
     if (!outcome.was_no_op) {
         // Review-7 F1 (edi half): a restored representative pulls its symmetry-tied dependents
@@ -8242,6 +8276,18 @@ bool adopt_values(Project& project, const Project& saved) {
                  result.prof_cwr_factor, result.reduced_chi_square, result.objective_value, result.n_data_points,
                  result.degrees_of_freedom) = pooled_kept;
         changed = true;
+    }
+    // A checksum the saved copy recorded for a linked file (an archive's, ADR-0069) is taken too: the project's text
+    // holds one only for a collection's file, so the next archive write keeps the file first written.
+    for (const auto& experiment : project.experiments) {
+        if (!experiment->data_digest.empty() || !experiment->collection_id.empty() || experiment->data_path.empty())
+            continue;
+        for (const auto& other : saved.experiments) {
+            if (other->name == experiment->name && !other->data_digest.empty()) {
+                experiment->data_digest = std::string(other->data_digest);
+                break;
+            }
+        }
     }
     return changed;
 }

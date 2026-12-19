@@ -5084,6 +5084,9 @@ struct ExperimentBase : std::enable_shared_from_this<ExperimentBase> {
     // orbit (`_extracted_intensity`, edi ADR-0114). Fit state, saved only when there are rows; empty for a project
     // whose structures are all Rietveld.
     ItemVec<ExtractedIntensity> extracted_intensities;
+    // The rows the last fit replaced, when it did (edi ADR-0114 §1): a Le Bail or Pawley fit after a change of the
+    // cell or the structures makes new orbits, and undoing it gives these back. Held in memory only, never saved.
+    std::optional<std::vector<ExtractedIntensity>> extracted_intensities_before_fit;
     // FullProf's special reflections of a time-of-flight powder experiment; empty when none.
     ItemVec<SpecialReflection> special_reflections;
     // A data-free constant-wavelength single crystal's resolution limit (`_data_range.sin_theta_over_lambda_max`,
@@ -5588,6 +5591,9 @@ struct FitResultBase {
     // `values`/`uncertainty`/`start` and are what the HUMAN format shows.
     std::map<std::string, double> engine_values;
     std::map<std::string, double> engine_uncertainty;
+    // The same crysta label for each edi identity path in `values`, so a report can name a value as the machine
+    // record does (param.<label>) without re-deriving crysta's grammar.
+    std::map<std::string, std::string> engine_labels;
     // The Pawley intensity columns the fit varied beside `engine_values`, those not held at 0, as crysta counts them
     // in the degrees of freedom; 0 for Rietveld and Le Bail.
     std::size_t intensity_columns = 0;

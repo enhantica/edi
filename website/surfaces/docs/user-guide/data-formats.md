@@ -121,15 +121,15 @@ JSON suits structured data in programming, but for crystallographic data it is m
 
 ## Projects from other programs {#other-programs}
 
-In the desktop app, on the Project page, **Project > Load project** lists **Import cryspy...**, **Import FullProf...**
-and **Import GSAS-II...** under *Import from another program*. The web app cannot import these files: import and save
-the project in the desktop app or in Python, then open the saved EasyDiffraction project in the web app. The import creates a new, unsaved
+On the Project page, **Project > Load project** lists **Import cryspy...**, **Import FullProf...**,
+**Import GSAS-II...**, **Import GSAS...**, **Import MAUD...** and **Import TOPAS...** under *Import from another
+program*. In the web app, choose a FullProf `.pcr` file together with the data files it names: the browser gives the app only the files you choose. Import GSAS, MAUD and TOPAS projects in the desktop app or in Python, then open the saved EasyDiffraction project in the web app. The import creates a new, unsaved
 project named after the file. Its description says where it came from. Save it with **Save project
 as**. The original files are not changed. If the open project has unsaved changes, you are asked
 to save them first. When the source uses something EasyDiffraction does not have, the import stops
 and names it. Where EasyDiffraction calculates an item differently from the source program, the
 import says so in a warning. Each program's design record lists what is not supported.
-Python's `edi.Project.load` and both command lines read the same `.rcif`, `.pcr` and `.gpx` files through the same
+Python's `edi.Project.load` and both command lines read the same `.rcif`, `.pcr`, `.EXP`, `.par`, `.inp` and `.gpx` files through the same
 importers; there too the imported project is saved only when you save it, as the FullProf example below shows.
 
 ### cryspy
@@ -196,6 +196,31 @@ edi fit input.pcr --dry                               # a trial fit that writes 
 `python -m edi fit --dry` needs a saved project: for a trial fit with the Python package, first convert the file once
 (`python -m edi fit input.pcr --output converted-project`, or `save_as` in Python) and run
 `python -m edi fit converted-project --dry`. The same holds for `.rcif` and `.gpx` files.
+
+### GSAS
+
+Select the `.EXP` file, with the data files it names beside it. The import reads version 6 projects, as GSAS with
+EXPGUI writes them: nuclear phases with isotropic or anisotropic atoms, and constant-wavelength X-ray and neutron or
+time-of-flight neutron powder histograms. Each phase becomes a structure and each histogram an experiment with its data,
+instrument, profile, background and excluded regions. The refinement flags become free parameters. GSAS background
+functions 1, 7 and 8 are read; the others, constraints, absorption and extinction stop the import, which names them.
+
+### MAUD
+
+Select the analysis's `.par` file, saved with its data. The import reads X-ray powder analyses: each phase with its
+cell, space group and atoms, each data set with its instrument, the points MAUD fitted, the polynomial background, the
+excluded regions and the isotropic Delft size and strain. Values MAUD refines become free parameters, and its
+`#equalTo` ties become constraints. Texture, planar defects, several layers, anisotropic displacements and the other
+models EasyDiffraction does not have stop the import, which names them.
+
+### TOPAS
+
+Select the `.inp` file, with the pattern file its `xdd` names beside it. The import reads the TOPAS keywords and macros of
+one X-ray pattern refined with `TCHZ_Peak_Type`: the emission lines, `LP_Factor`, `Zero_Error`,
+`Specimen_Displacement`, the `bkg` background, the phases and their sites, and the `CS_L`, `CS_G`, `Strain_L` and
+`Strain_G` size and strain. Values TOPAS refines become free parameters, and a name used in several places becomes one
+value. A preprocessor line, an equation, a fundamental-parameter model or any other keyword stops the import, which
+names it.
 
 ### GSAS-II
 
@@ -291,8 +316,8 @@ Any other layout is refused, and so is a truncated bank or a file that does not 
 A NeXus file gives the pattern of its entry's default `NXdata` group: the signal, the x axis its `axes` attribute names, and the errors when there are any. The axis may be 2θ in degrees, time of flight in µs, or Q in Å⁻¹, which becomes 2θ through the wavelength the file gives. The file's wavelength, and for time-of-flight data each bank's d-to-TOF calibration and 2θ, preset the experiment's values, which stay editable. MAX IV DanMAX azimuthal integration files are read too.
 
 - A time-of-flight file of several banks loads as one experiment per bank in the app, or with `ExperimentFactory.banks_from_data_path` in Python, named after `bank<k>` or the NXdata group.
-- A signal with two dimensions is a series, one pattern per row. When you choose such a file with **From file…**, the app asks whether to load all its patterns for a sequential fit, which needs a project with one experiment and turns it into a scan, or the first pattern only. Choose the file on its own; together with other files it is refused. Several files of one pattern each load as separate experiments, not as a scan. After loading all patterns, choose Sequential fitting to fit every row. Python's `ExperimentFactory.from_data_path` gives the first pattern only. A project whose scan already declares the file reads only the rows it shows or fits, and `Project.load` followed by `project.analysis.fit()` fits it from Python when its fitting mode is sequential or independent. A first load from a web address reads the whole file; a project that already links it can read a larger file in checked blocks where the host allows it.
-- The desktop app opens NeXus files from your computer. The web app's file chooser lists text formats only, so load NeXus data there from the collection or a web address, or open a project that holds it.
+- A signal with two dimensions is a series, one pattern per row. When you choose such a file with **NeXus / HDF5…**, the app asks whether to load all its patterns for a sequential fit, which needs a project with one experiment and turns it into a scan, or the first pattern only. Choose the file on its own; together with other files it is refused. Several files of one pattern each load as separate experiments, not as a scan. After loading all patterns, choose Sequential fitting to fit every row. Python's `ExperimentFactory.from_data_path` gives the first pattern only. A project whose scan already declares the file reads only the rows it shows or fits, and `Project.load` followed by `project.analysis.fit()` fits it from Python when its fitting mode is sequential or independent. A first load from a web address reads the whole file; a project that already links it can read a larger file in checked blocks where the host allows it.
+- The app opens NeXus files from your computer with **NeXus / HDF5…**. The web app reads a chosen file whole, up to 50 MB; load a larger one there from the collection or a web address, or open a project that holds it.
 - `python -m edi` and the standalone `edi fit` fit a project prepared this way.
 
 The documentation's guide *A project from scratch in the app* gives the full reading rules.

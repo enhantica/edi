@@ -754,7 +754,7 @@ jobs:
         run: python3 tools/ci/crysta_sdk.py receipt --sha "$CRYSTA_SHA" --platform linux-64
       - *source
       - *subject
-      # This job runs edi's pixi and crysta's, and the A/B also crysta main's: the launcher runs the
+      # This job runs edi's pixi and crysta's, and the A/B also its base's: the launcher runs the
       # version each manifest pins.
       - &launcher
         name: Put the pixi launcher on PATH
@@ -1037,15 +1037,14 @@ jobs:
       CMAKE_GENERATOR: ${{ matrix.platform == 'macOS' && 'Ninja' || 'Unix Makefiles' }}
     steps:
       - *checkout
-      # The A/B compares with the pin of edi 26.18, the last before the calculation slowed down; once that is fixed the
-      # base is the last release's pin (ADR-0145). The source step lists it and checks it out beside.
+      # The A/B compares with the engine of edi 26.18, which the source step lists and checks out beside.
       - name: crysta's source, whose lines no later step prints or stores
         uses: ./.github/actions/crysta-source
         with:
           sha: ${{ inputs.crysta-sha }}
           app-id: ${{ vars.ENHANTICA_APP_ID }}
           private-key: ${{ secrets.CRYSTA_READ_KEY }}
-          base: 529a7f3c82dffac07bfd57a11b08dc0cadff924f
+          base: ${{ matrix.part == '' && '529a7f3c82dffac07bfd57a11b08dc0cadff924f' || '' }}
       - *subject
       # The pinned setup every job starts with; the launcher then serves crysta main's manifest too.
       - *pixi-cpp
@@ -1072,7 +1071,7 @@ jobs:
           work="$RUNNER_TEMP/ab"
           mkdir -p "$work"
           cp build/crysta "$work/dev-crysta"
-          echo "base: crysta at $CRYSTA_BASE_SHA"
+          echo "base: the engine of edi 26.18 at $CRYSTA_BASE_SHA"
           (cd "$CRYSTA_BASE_SRC" && export CCACHE_DIR="$RUNNER_TEMP/crysta-base-ccache" \
             && python3 "$GITHUB_WORKSPACE/tools/ci/crysta_findings.py" --root "$CRYSTA_BASE_SRC" run build "$RUNNER_TEMP/findings/base-build.log" -- \
               pixi run -e cpp-ci cpp-build \

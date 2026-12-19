@@ -202,13 +202,13 @@ steps:
     text: Click **Load** in the **Instrument file** cell of the sample's row.
     page: experiment
     target: experiments.loadInstrument.0
-    check: menu:experiments.instrument.fromFile
+    check: menu:experiments.instrument.fullprof-irf
     tab: basic
   - title: Load the instrument file
-    text: Choose **Load instrument file…** and open `lemans.irf`.
+    text: Choose **FullProf…** and open `lemans.irf`.
     page: experiment
-    target: experiments.instrument.fromFile
-    check: menu-closed:experiments.instrument.fromFile;instrument-file:lemans.irf
+    target: experiments.instrument.fullprof-irf
+    check: menu-closed:experiments.instrument.fullprof-irf;instrument-file:lemans.irf
     tab: basic
   - title: Set the peak window
     text: On the **Extra** tab, set **Cutoff widths** to **30**, as in the standard.

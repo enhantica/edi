@@ -68,7 +68,9 @@ edi::research::Response get_from_peer(const QUrl& address, const QHostAddress& p
     });
     QObject::connect(reply, &QNetworkReply::readyRead, &loop, [&] {
         body += reply->read(static_cast<qint64>(limits.body_bytes) + 1 - body.size());
-        if (body.size() > static_cast<qsizetype>(limits.body_bytes)) reply->abort();
+        // Stopped after this read has returned: aborting inside it leaves Qt's socket to read from a closed device.
+        if (body.size() > static_cast<qsizetype>(limits.body_bytes))
+            QMetaObject::invokeMethod(reply, &QNetworkReply::abort, Qt::QueuedConnection);
     });
     QObject::connect(reply, &QNetworkReply::finished, &loop, &QEventLoop::quit);
     if (!reply->isFinished()) {
@@ -76,7 +78,7 @@ edi::research::Response get_from_peer(const QUrl& address, const QHostAddress& p
         loop.exec();
     }
     timed_out = timed_out || budget.hasExpired();
-    if (body.size() <= static_cast<qsizetype>(limits.body_bytes) && !timed_out)
+    if (body.size() <= static_cast<qsizetype>(limits.body_bytes) && !timed_out && reply->isOpen())
         body += reply->read(static_cast<qint64>(limits.body_bytes) + 1 - body.size());
     out.status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
     out.location = reply->header(QNetworkRequest::LocationHeader).toUrl().toString().toStdString();

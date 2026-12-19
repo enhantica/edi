@@ -386,11 +386,19 @@ experiments.header.fitted	Fitted
 experiments.header.instrument	Instrument file		
 experiments.header.name	Name		
 experiments.header.type	Type		
+experiments.instrument.cif	CIF…		ed:data-source
 experiments.instrument.export	Save instrument file as…		ed:save
-experiments.instrument.fromFile	Load instrument file…		ed:settings-file
+experiments.instrument.fullprof-irf	FullProf…		ed:data-source
+experiments.instrument.gsas-ii-instprm	GSAS-II…		ed:data-source
+experiments.instrument.gsas-prm	GSAS…		ed:data-source
+experiments.instrument.maud	MAUD…		ed:data-source
 experiments.load	Load experiment	Load	upload
+experiments.load.data.gsas	GSAS…		ed:data-source
+experiments.load.data.nexus	NeXus / HDF5…		ed:data-source
+experiments.load.data.raw	Instrument raw…		ed:data-source
+experiments.load.data.reflections	Reflections…		ed:data-source
+experiments.load.data.text	Text columns…		ed:data-source
 experiments.load.dataAddress	From web address…		globe
-experiments.load.dataFile	From file…		file
 experiments.load.dataFolder	Folder as a series…		folder-open
 experiments.load.dataSeries	Several files as a series…		clone
 experiments.load.dataWeb	From online database…		globe

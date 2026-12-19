@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 #pragma once
 
+#include <map>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -14,6 +15,8 @@
 // The desktop app, the web app, the command line and Python all use these functions.
 
 namespace edi {
+
+class Project;
 
 /// Whether a stored copy of a project leaves out `relative` (a path inside it, '/'-separated): any part named with
 /// a leading dot, `__pycache__` or `build`, and `.pyc` and `.edi-staged` files (ADR-0052). A .zip, a browser place
@@ -29,7 +32,9 @@ std::vector<std::string> project_archive_members(const std::string& directory);
 
 // The archive of the project folder `directory`, as bytes. Each member is deflated and carries its
 // file's modification time. Throws IoError when a file cannot be read.
+// A member in `replaced` is stored as the text given there.
 std::string project_archive_bytes(const std::string& directory);
+std::string project_archive_bytes(const std::string& directory, const std::map<std::string, std::string>& replaced);
 
 // An archive of the given members (name, bytes), in that order, each deflated: what the browser
 // downloads when it hands over several files at once. Throws IoError.
@@ -38,6 +43,9 @@ std::string archive_bytes(const std::vector<std::pair<std::string, std::string>>
 // Write the archive of the project folder `directory` to `archive`, replacing it: a .zip, or an HDF5 project
 // when `archive` ends in `.h5` (ADR-0130). Refuses an archive inside the folder. Throws IoError.
 void write_project_archive(const std::string& directory, const std::string& archive);
+// The same for the open `project`, whose checksums of its linked files are kept where the folder's text records none
+// (ADR-0069).
+void write_project_archive(const std::string& directory, const std::string& archive, const Project& project);
 
 // Unpack an archive's bytes into `target` (created when absent) and return the project folder in
 // it: `target` when `project.edi` is at the archive's top, or its one top folder holding
@@ -57,6 +65,10 @@ bool is_project_archive(const std::string& path);
 // `.zip`'s members, or the files an HDF5 project holds in `/entry/edi_project`. Throws IoError.
 std::string unpack_project_file(const std::string& path, const std::string& target);
 
+// The links of the copied project folder `folder`, which still read as they did in the folder `from`, made to read
+// the same from `folder`. Throws IoError.
+void relink_project_folder(const std::string& folder, const std::string& from);
+
 // A new, empty directory under the system's temporary directory for an unpacked archive; `kind`
 // starts its name, which also carries this process's id. Each one this process makes is removed
 // when the process ends normally.
@@ -72,6 +84,7 @@ namespace detail {
 std::string fresh_archive_directory_at(const std::string& kind, const std::string& parent);
 /// Same native encoder with an exclusively owned temporary and no-replace final.
 void write_project_archive_fresh(const std::string& directory, const std::string& archive);
+void write_project_archive_fresh(const std::string& directory, const std::string& archive, const Project& project);
 /// Publish a child of an existing recorded temporary root atomically to a fresh
 /// final name. Refuses any final collision; owns no user destination reservation.
 void publish_fresh_project_path(const std::string& staged, const std::string& target);

@@ -605,6 +605,30 @@ UNMEASURED:failed-in-this-run	tests/integration/app/test_linux_number_format.py:
 UNMEASURED:failed-in-this-run	tests/integration/app/test_linux_number_format.py::test_native_number_and_date_formats[nio_magnetic_bragg_peak-german]
 0.000	tests/integration/app/test_linux_number_format.py::test_native_number_and_date_formats[report_and_table_use_decimal_point-english]
 0.000	tests/integration/app/test_linux_number_format.py::test_native_number_and_date_formats[report_and_table_use_decimal_point-german]
+UNMEASURED:not-completed-in-this-run	tests/integration/app/test_load_file_families.py::test_datasets_add_opens_the_shared_measured_menu
+UNMEASURED:not-completed-in-this-run	tests/integration/app/test_load_file_families.py::test_family_and_all_files_use_the_same_reader[cif]
+UNMEASURED:not-completed-in-this-run	tests/integration/app/test_load_file_families.py::test_family_and_all_files_use_the_same_reader[foreign-instrument-suffix]
+UNMEASURED:not-completed-in-this-run	tests/integration/app/test_load_file_families.py::test_family_and_all_files_use_the_same_reader[gsas-under-text]
+UNMEASURED:not-completed-in-this-run	tests/integration/app/test_load_file_families.py::test_family_and_all_files_use_the_same_reader[gsas]
+UNMEASURED:not-completed-in-this-run	tests/integration/app/test_load_file_families.py::test_family_and_all_files_use_the_same_reader[instprm]
+UNMEASURED:not-completed-in-this-run	tests/integration/app/test_load_file_families.py::test_family_and_all_files_use_the_same_reader[irf]
+UNMEASURED:not-completed-in-this-run	tests/integration/app/test_load_file_families.py::test_family_and_all_files_use_the_same_reader[maud-under-cif]
+UNMEASURED:not-completed-in-this-run	tests/integration/app/test_load_file_families.py::test_family_and_all_files_use_the_same_reader[maud]
+UNMEASURED:not-completed-in-this-run	tests/integration/app/test_load_file_families.py::test_family_and_all_files_use_the_same_reader[nexus-under-text]
+UNMEASURED:not-completed-in-this-run	tests/integration/app/test_load_file_families.py::test_family_and_all_files_use_the_same_reader[nexus]
+UNMEASURED:not-completed-in-this-run	tests/integration/app/test_load_file_families.py::test_family_and_all_files_use_the_same_reader[prm]
+UNMEASURED:not-completed-in-this-run	tests/integration/app/test_load_file_families.py::test_family_and_all_files_use_the_same_reader[raw]
+UNMEASURED:not-completed-in-this-run	tests/integration/app/test_load_file_families.py::test_family_and_all_files_use_the_same_reader[reflections]
+UNMEASURED:not-completed-in-this-run	tests/integration/app/test_load_file_families.py::test_family_and_all_files_use_the_same_reader[text]
+UNMEASURED:not-completed-in-this-run	tests/integration/app/test_load_file_families.py::test_family_choices_limit_the_real_file_dialog[instrument]
+UNMEASURED:not-completed-in-this-run	tests/integration/app/test_load_file_families.py::test_family_choices_limit_the_real_file_dialog[powder]
+UNMEASURED:not-completed-in-this-run	tests/integration/app/test_load_file_families.py::test_family_choices_limit_the_real_file_dialog[single crystal]
+UNMEASURED:not-completed-in-this-run	tests/integration/app/test_load_file_families.py::test_load_file_entry_points_show_shared_family_rows[create-data]
+UNMEASURED:not-completed-in-this-run	tests/integration/app/test_load_file_families.py::test_load_file_entry_points_show_shared_family_rows[create-instrument]
+UNMEASURED:not-completed-in-this-run	tests/integration/app/test_load_file_families.py::test_load_file_entry_points_show_shared_family_rows[instrument-cell]
+UNMEASURED:not-completed-in-this-run	tests/integration/app/test_load_file_families.py::test_load_file_entry_points_show_shared_family_rows[reflections]
+UNMEASURED:not-completed-in-this-run	tests/integration/app/test_load_file_families.py::test_load_file_entry_points_show_shared_family_rows[table-load]
+UNMEASURED:not-completed-in-this-run	tests/integration/app/test_load_file_families.py::test_load_file_entry_points_show_shared_family_rows[table-replace]
 0.000	tests/integration/app/test_magnetic_preview.py::test_both_magnetic_starts_reach_the_independent_fullprof_interval[baseline]
 0.000	tests/integration/app/test_magnetic_preview.py::test_both_magnetic_starts_reach_the_independent_fullprof_interval[fromZero]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_magnetic_preview.py::test_magnetic_preview_uses_rendered_production_controls[analysis_contains_only_independent_magnetic_components]
@@ -1980,16 +2004,19 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_anisotropic_shipment.py:
 0.000	tests/integration/py/test_assistant_matrix.py::test_judge_requires_a_successful_process_and_boolean[0-{"pass": false}-fail]
 0.000	tests/integration/py/test_assistant_matrix.py::test_judge_requires_a_successful_process_and_boolean[0-{"pass": true}-pass]
 0.000	tests/integration/py/test_assistant_matrix.py::test_judge_requires_a_successful_process_and_boolean[1-{"pass": true}-unavailable]
+0.010	tests/integration/py/test_assistant_matrix.py::test_lab6_reference_accounts_for_the_held_wavelength
 0.280	tests/integration/py/test_assistant_matrix.py::test_lower_comparable_objective_waives_only_present_fitted_values
 0.000	tests/integration/py/test_assistant_matrix.py::test_main_enforces_release_pair_and_judge[extra0-pass-False-0]
 0.000	tests/integration/py/test_assistant_matrix.py::test_main_enforces_release_pair_and_judge[extra1-not run-False-1]
 0.000	tests/integration/py/test_assistant_matrix.py::test_main_enforces_release_pair_and_judge[extra2-pass-True-1]
 0.000	tests/integration/py/test_assistant_matrix.py::test_main_enforces_release_pair_and_judge[extra3-not run-False-0]
 0.000	tests/integration/py/test_assistant_matrix.py::test_objective_change_uses_the_reported_destination
+UNMEASURED:failed-in-this-run	tests/integration/py/test_assistant_matrix.py::test_one_fit_can_replace_a_validated_hand_back
 0.000	tests/integration/py/test_assistant_matrix.py::test_pair_requires_both_modes_and_canonical_parity
 0.000	tests/integration/py/test_assistant_matrix.py::test_process_exit_is_part_of_each_row_verdict
 0.000	tests/integration/py/test_assistant_matrix.py::test_recordings_require_the_approved_model
 0.000	tests/integration/py/test_assistant_matrix.py::test_release_cannot_request_only_one_mode
+UNMEASURED:failed-in-this-run	tests/integration/py/test_assistant_matrix.py::test_scan_pair_compares_the_published_file_counts
 0.000	tests/integration/py/test_assistant_matrix.py::test_stale_app_is_refused_before_capture
 0.010	tests/integration/py/test_assistant_matrix.py::test_standard_fit_requires_order_and_a_real_correlation_retry
 0.010	tests/integration/py/test_assistant_voice_installer.py::test_core_installer_prepares_without_a_voice_model[linux]
@@ -2238,6 +2265,41 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_background_term_ids.py::
 0.000	tests/integration/py/test_browser_warning_confirmation.py::test_warning_confirmation_uses_supported_visual_observers[popup-hidden]
 0.000	tests/integration/py/test_browser_warning_confirmation.py::test_warning_confirmation_uses_supported_visual_observers[popup-native]
 0.000	tests/integration/py/test_browser_warning_confirmation.py::test_warning_confirmation_uses_supported_visual_observers[visual-observations]
+0.000	tests/integration/py/test_bruker_measured_data.py::test_brml_counting_time_that_changes_gives_counts_per_second
+0.000	tests/integration/py/test_bruker_measured_data.py::test_brml_counts_with_absorber_and_constant_time
+0.000	tests/integration/py/test_bruker_measured_data.py::test_brml_counts_without_counting_time
+0.000	tests/integration/py/test_bruker_measured_data.py::test_brml_missing_its_data_part_is_refused[listed-member-missing]
+0.000	tests/integration/py/test_bruker_measured_data.py::test_brml_missing_its_data_part_is_refused[no-data-container]
+0.000	tests/integration/py/test_bruker_measured_data.py::test_brml_reads_only_the_measured_route_and_the_tube_doublet
+0.000	tests/integration/py/test_bruker_measured_data.py::test_brml_scans_that_cannot_be_read_are_refused[detector-frame]
+0.000	tests/integration/py/test_bruker_measured_data.py::test_brml_scans_that_cannot_be_read_are_refused[no-two-theta]
+0.000	tests/integration/py/test_bruker_measured_data.py::test_brml_scans_that_cannot_be_read_are_refused[not-whole-counts]
+0.000	tests/integration/py/test_bruker_measured_data.py::test_brml_scans_that_cannot_be_read_are_refused[truncated]
+0.000	tests/integration/py/test_bruker_measured_data.py::test_brml_two_scans_are_two_datasets_of_one_experiment
+0.140	tests/integration/py/test_bruker_measured_data.py::test_bruker_data_are_copied_into_the_project[brml]
+0.290	tests/integration/py/test_bruker_measured_data.py::test_bruker_data_are_copied_into_the_project[raw]
+0.000	tests/integration/py/test_bruker_measured_data.py::test_bruker_raw_is_recognised_by_its_contents_not_its_name
+0.000	tests/integration/py/test_bruker_measured_data.py::test_raw_holding_processed_values_is_refused
+0.000	tests/integration/py/test_bruker_measured_data.py::test_raw_that_no_known_reader_recognises_stays_refused[another-vendor]
+0.000	tests/integration/py/test_bruker_measured_data.py::test_raw_that_no_known_reader_recognises_stays_refused[binary]
+0.010	tests/integration/py/test_bruker_measured_data.py::test_raw_v1_step_scan_keeps_counts
+0.000	tests/integration/py/test_bruker_measured_data.py::test_raw_v1_two_ranges_are_two_datasets_of_one_experiment[diffrac-at]
+0.000	tests/integration/py/test_bruker_measured_data.py::test_raw_v1_two_ranges_are_two_datasets_of_one_experiment[repeated-magic]
+0.000	tests/integration/py/test_bruker_measured_data.py::test_raw_v2_doublet_and_two_ranges
+0.000	tests/integration/py/test_bruker_measured_data.py::test_raw_v3_constant_step_doublet
+0.000	tests/integration/py/test_bruker_measured_data.py::test_raw_v3_record_size_disagreeing_with_its_mask_is_refused
+0.000	tests/integration/py/test_bruker_measured_data.py::test_raw_v3_three_ranges_with_their_own_times
+0.000	tests/integration/py/test_bruker_measured_data.py::test_raw_v3_variable_step_takes_each_measured_position
+0.000	tests/integration/py/test_bruker_measured_data.py::test_raw_v4_doublet_and_two_ranges
+0.000	tests/integration/py/test_bruker_measured_data.py::test_raw_v4_single_wavelength
+0.000	tests/integration/py/test_bruker_measured_data.py::test_raw_with_an_unknown_version_names_it
+0.000	tests/integration/py/test_bruker_measured_data.py::test_refused_bruker_file_leaves_the_project_unchanged
+0.000	tests/integration/py/test_bruker_measured_data.py::test_scan_that_does_not_move_two_theta_is_refused[v3]
+0.000	tests/integration/py/test_bruker_measured_data.py::test_scan_that_does_not_move_two_theta_is_refused[v4]
+0.000	tests/integration/py/test_bruker_measured_data.py::test_truncated_raw_is_refused[v1]
+0.000	tests/integration/py/test_bruker_measured_data.py::test_truncated_raw_is_refused[v2]
+0.000	tests/integration/py/test_bruker_measured_data.py::test_truncated_raw_is_refused[v3]
+0.000	tests/integration/py/test_bruker_measured_data.py::test_truncated_raw_is_refused[v4]
 0.000	tests/integration/py/test_bundled_display_fonts.py::test_chart_icons_use_the_pattern_axis_outline[ed-light]
 0.000	tests/integration/py/test_bundled_display_fonts.py::test_chart_icons_use_the_pattern_axis_outline[ed-solid]
 0.000	tests/integration/py/test_bundled_display_fonts.py::test_chart_icons_use_the_pattern_axis_outline[ed-tech]
@@ -235483,8 +235545,8 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_example_catalogue.py::te
 0.030	tests/integration/py/test_example_catalogue.py::test_old_projects_keep_their_files_pins_and_execution[pd-neut-cwl_lbco-hrpt_start-4]
 0.020	tests/integration/py/test_example_catalogue.py::test_old_projects_keep_their_files_pins_and_execution[pd-neut-cwl_pbso4_beba-asymmetry]
 0.020	tests/integration/py/test_example_catalogue.py::test_old_projects_keep_their_files_pins_and_execution[pd-neut-cwl_y2o3_beta-adp]
-0.020	tests/integration/py/test_example_catalogue.py::test_old_projects_keep_their_files_pins_and_execution[pd-neut-cwl_yap-spodi_3k]
-0.030	tests/integration/py/test_example_catalogue.py::test_old_projects_keep_their_files_pins_and_execution[pd-neut-tof_cecoal-polaris_chebyshev]
+0.070	tests/integration/py/test_example_catalogue.py::test_old_projects_keep_their_files_pins_and_execution[pd-neut-cwl_yap-spodi_3k]
+0.050	tests/integration/py/test_example_catalogue.py::test_old_projects_keep_their_files_pins_and_execution[pd-neut-tof_cecoal-polaris_chebyshev]
 0.030	tests/integration/py/test_example_catalogue.py::test_old_projects_keep_their_files_pins_and_execution[pd-neut-tof_ceo2-pearl_polynomial]
 0.020	tests/integration/py/test_example_catalogue.py::test_old_projects_keep_their_files_pins_and_execution[pd-neut-tof_diamond-dream_basic]
 0.030	tests/integration/py/test_example_catalogue.py::test_old_projects_keep_their_files_pins_and_execution[pd-neut-tof_fe_pseudo-voigt]
@@ -237224,6 +237286,13 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_issue_forms.py::test_iss
 0.340	tests/integration/py/test_known_red_cadence.py::test_registry_normalizes_only_exact_known_call_failures[nodes3-test_setup-True-1-False-Linux]
 0.270	tests/integration/py/test_known_red_cadence.py::test_registry_normalizes_only_exact_known_call_failures[nodes4-test_calls[old]-False-1-False-Linux]
 0.280	tests/integration/py/test_known_red_cadence.py::test_registry_normalizes_only_exact_known_call_failures[nodes5-test_calls[old]-True-1-False-macOS]
+0.020	tests/integration/py/test_known_red_cadence.py::test_strict_release_and_main_do_not_load_the_registry[pull_request-dev-None-inputs2-True]
+0.020	tests/integration/py/test_known_red_cadence.py::test_strict_release_and_main_do_not_load_the_registry[pull_request-main-None-inputs3-False]
+0.020	tests/integration/py/test_known_red_cadence.py::test_strict_release_and_main_do_not_load_the_registry[push--refs/heads/dev-inputs0-True]
+0.020	tests/integration/py/test_known_red_cadence.py::test_strict_release_and_main_do_not_load_the_registry[push--refs/heads/main-inputs1-False]
+0.020	tests/integration/py/test_known_red_cadence.py::test_strict_release_and_main_do_not_load_the_registry[workflow_dispatch--refs/heads/dev-inputs4-True]
+0.020	tests/integration/py/test_known_red_cadence.py::test_strict_release_and_main_do_not_load_the_registry[workflow_dispatch--refs/heads/dev-inputs5-True]
+0.020	tests/integration/py/test_known_red_cadence.py::test_strict_release_and_main_do_not_load_the_registry[workflow_dispatch--refs/heads/dev-inputs6-False]
 0.030	tests/integration/py/test_known_red_cadence.py::test_trusted_ci_routes_load_the_registry_except_focused_replay[pull_request-dev-None-inputs2-True]
 0.030	tests/integration/py/test_known_red_cadence.py::test_trusted_ci_routes_load_the_registry_except_focused_replay[pull_request-main-None-inputs3-True]
 0.030	tests/integration/py/test_known_red_cadence.py::test_trusted_ci_routes_load_the_registry_except_focused_replay[push--refs/heads/dev-inputs0-True]
@@ -237232,9 +237301,124 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_issue_forms.py::test_iss
 0.020	tests/integration/py/test_known_red_cadence.py::test_trusted_ci_routes_load_the_registry_except_focused_replay[workflow_dispatch--refs/heads/dev-inputs5-True]
 0.020	tests/integration/py/test_known_red_cadence.py::test_trusted_ci_routes_load_the_registry_except_focused_replay[workflow_dispatch--refs/heads/dev-inputs7-False]
 0.030	tests/integration/py/test_known_red_cadence.py::test_trusted_ci_routes_load_the_registry_except_focused_replay[workflow_dispatch--refs/heads/next-release-inputs6-True]
+0.000	tests/integration/py/test_lab_measured_data.py::test_column_dat_file_loads_as_before
+0.000	tests/integration/py/test_lab_measured_data.py::test_damaged_rasx_is_refused
+0.000	tests/integration/py/test_lab_measured_data.py::test_damaged_xrdml_is_refused
+0.000	tests/integration/py/test_lab_measured_data.py::test_ill_ins3_missing_points_is_refused
+0.000	tests/integration/py/test_lab_measured_data.py::test_ill_ins3_weighted_counts
+0.000	tests/integration/py/test_lab_measured_data.py::test_ill_ins5_listed_uncertainties
+0.000	tests/integration/py/test_lab_measured_data.py::test_ill_ins5_unequal_monitors_scale_the_uncertainty_by_their_ratio
+0.000	tests/integration/py/test_lab_measured_data.py::test_ill_ins5_values_with_equal_monitors
+0.000	tests/integration/py/test_lab_measured_data.py::test_ill_ins6_unequal_monitors_scale_the_uncertainty_by_their_ratio
+0.000	tests/integration/py/test_lab_measured_data.py::test_ill_ins6_weighted_counts
+0.070	tests/integration/py/test_lab_measured_data.py::test_lab_data_are_copied_into_the_project[dat]
+0.170	tests/integration/py/test_lab_measured_data.py::test_lab_data_are_copied_into_the_project[ras]
+0.150	tests/integration/py/test_lab_measured_data.py::test_lab_data_are_copied_into_the_project[rasx]
+0.060	tests/integration/py/test_lab_measured_data.py::test_lab_data_are_copied_into_the_project[raw]
+0.220	tests/integration/py/test_lab_measured_data.py::test_lab_data_are_copied_into_the_project[xrdml]
+0.000	tests/integration/py/test_lab_measured_data.py::test_ras_attenuator_column_other_than_one_is_refused
+0.000	tests/integration/py/test_lab_measured_data.py::test_ras_counts_and_tube_lines
+0.000	tests/integration/py/test_lab_measured_data.py::test_ras_cps_of_a_continuous_scan_uses_the_time_per_step
+0.000	tests/integration/py/test_lab_measured_data.py::test_ras_cps_of_a_step_scan_uses_the_dwell_time
+0.000	tests/integration/py/test_lab_measured_data.py::test_ras_map_with_internal_axis_keys_is_refused
+0.000	tests/integration/py/test_lab_measured_data.py::test_ras_scans_at_the_same_fixed_axes_stay_datasets
+0.000	tests/integration/py/test_lab_measured_data.py::test_ras_scans_that_cannot_be_read_are_refused[not-degrees]
+0.000	tests/integration/py/test_lab_measured_data.py::test_ras_scans_that_cannot_be_read_are_refused[omega-axis]
+0.000	tests/integration/py/test_lab_measured_data.py::test_ras_scans_that_cannot_be_read_are_refused[truncated]
+0.000	tests/integration/py/test_lab_measured_data.py::test_ras_two_scans_are_two_datasets
+0.000	tests/integration/py/test_lab_measured_data.py::test_ras_without_its_first_line_is_refused
+0.000	tests/integration/py/test_lab_measured_data.py::test_rasx_counts_and_tube_lines
+0.000	tests/integration/py/test_lab_measured_data.py::test_rasx_cps_uses_the_time_per_step
+0.000	tests/integration/py/test_lab_measured_data.py::test_rasx_data_parts_are_datasets_in_numeric_order
+0.000	tests/integration/py/test_lab_measured_data.py::test_rasx_missing_its_profile_is_refused
+0.000	tests/integration/py/test_lab_measured_data.py::test_rasx_omega_scan_is_refused
+0.000	tests/integration/py/test_lab_measured_data.py::test_rigaku_values_that_are_not_whole_keep_the_square_root_estimate[ras]
+0.000	tests/integration/py/test_lab_measured_data.py::test_rigaku_values_that_are_not_whole_keep_the_square_root_estimate[rasx]
+0.000	tests/integration/py/test_lab_measured_data.py::test_rigaku_wave_type_decides_the_second_line[Ka-ras]
+0.000	tests/integration/py/test_lab_measured_data.py::test_rigaku_wave_type_decides_the_second_line[Ka-rasx]
+0.000	tests/integration/py/test_lab_measured_data.py::test_rigaku_wave_type_decides_the_second_line[Ka1-ras]
+0.000	tests/integration/py/test_lab_measured_data.py::test_rigaku_wave_type_decides_the_second_line[Ka1-rasx]
+0.000	tests/integration/py/test_lab_measured_data.py::test_stoe_raw_is_recognised_by_its_contents[measured.any]
+0.000	tests/integration/py/test_lab_measured_data.py::test_stoe_raw_is_recognised_by_its_contents[scan.raw]
+0.000	tests/integration/py/test_lab_measured_data.py::test_stoe_raw_of_another_version_names_it
+0.000	tests/integration/py/test_lab_measured_data.py::test_stoe_raw_whose_end_disagrees_is_refused
+0.000	tests/integration/py/test_lab_measured_data.py::test_truncated_stoe_raw_is_refused
+0.000	tests/integration/py/test_lab_measured_data.py::test_xrdml_1x_common_attenuation_widens_the_uncertainty
+0.000	tests/integration/py/test_lab_measured_data.py::test_xrdml_1x_per_point_attenuation
+0.000	tests/integration/py/test_lab_measured_data.py::test_xrdml_1x_step_scan_keeps_counts_and_reads_the_tube_lines[1.0]
+0.000	tests/integration/py/test_lab_measured_data.py::test_xrdml_1x_step_scan_keeps_counts_and_reads_the_tube_lines[1.5]
+0.000	tests/integration/py/test_lab_measured_data.py::test_xrdml_1x_step_scan_keeps_counts_and_reads_the_tube_lines[1.7]
+0.000	tests/integration/py/test_lab_measured_data.py::test_xrdml_2x_counts_are_multiplied_by_the_attenuation[common]
+0.000	tests/integration/py/test_lab_measured_data.py::test_xrdml_2x_counts_are_multiplied_by_the_attenuation[per-point]
+0.000	tests/integration/py/test_lab_measured_data.py::test_xrdml_2x_counts_without_attenuation_are_the_intensities[2.0]
+0.000	tests/integration/py/test_lab_measured_data.py::test_xrdml_2x_counts_without_attenuation_are_the_intensities[2.1]
+0.000	tests/integration/py/test_lab_measured_data.py::test_xrdml_2x_counts_without_attenuation_are_the_intensities[2.3]
+0.000	tests/integration/py/test_lab_measured_data.py::test_xrdml_2x_divergence_correction_is_refused
+0.000	tests/integration/py/test_lab_measured_data.py::test_xrdml_area_measurement_is_refused
+0.000	tests/integration/py/test_lab_measured_data.py::test_xrdml_counting_times_that_change_give_counts_per_second
+0.000	tests/integration/py/test_lab_measured_data.py::test_xrdml_equal_per_point_times_keep_counts
+0.000	tests/integration/py/test_lab_measured_data.py::test_xrdml_every_scan_of_every_measurement_is_a_dataset
+0.000	tests/integration/py/test_lab_measured_data.py::test_xrdml_list_that_does_not_match_the_intensities_is_refused[factors]
+0.000	tests/integration/py/test_lab_measured_data.py::test_xrdml_list_that_does_not_match_the_intensities_is_refused[positions]
+0.000	tests/integration/py/test_lab_measured_data.py::test_xrdml_list_that_does_not_match_the_intensities_is_refused[times]
+0.000	tests/integration/py/test_lab_measured_data.py::test_xrdml_listed_positions_give_a_variable_step
+0.000	tests/integration/py/test_lab_measured_data.py::test_xrdml_of_another_root_is_refused
+0.000	tests/integration/py/test_lab_measured_data.py::test_xrdml_scan_of_another_axis_is_refused_by_name[Chi]
+0.000	tests/integration/py/test_lab_measured_data.py::test_xrdml_scan_of_another_axis_is_refused_by_name[Omega]
+0.000	tests/integration/py/test_lab_measured_data.py::test_xrdml_scan_of_another_axis_is_refused_by_name[Phi]
+0.000	tests/integration/py/test_lab_measured_data.py::test_xrdml_scans_that_move_two_theta_load[2Theta-Omega]
+0.000	tests/integration/py/test_lab_measured_data.py::test_xrdml_scans_that_move_two_theta_load[2Theta]
+0.000	tests/integration/py/test_lab_measured_data.py::test_xrdml_scans_that_move_two_theta_load[Gonio]
+0.000	tests/integration/py/test_lab_measured_data.py::test_xrdml_scans_that_move_two_theta_load[Omega-2Theta]
+0.000	tests/integration/py/test_lab_measured_data.py::test_xrdml_unknown_version_names_it
 0.000	tests/integration/py/test_latp_reference.py::test_latp_reference_quantities_are_fullprof_values_not_scan_regression_pins
 UNMEASURED:failed-in-this-run	tests/integration/py/test_learning_path_ci.py::test_notebook_execution_is_a_required_step_of_notebook_ci
 UNMEASURED:failed-in-this-run	tests/integration/py/test_learning_path_ci.py::test_sidebar_tab_order_in_the_workflow_page
+0.050	tests/integration/py/test_legacy_powder_projects.py::test_equal_fixed_second_phase_width_does_not_follow_first_phase[gsas]
+0.030	tests/integration/py/test_legacy_powder_projects.py::test_equal_fixed_second_phase_width_does_not_follow_first_phase[topas]
+0.010	tests/integration/py/test_legacy_powder_projects.py::test_equal_phase_widths_do_not_share_independent_fit_variables[gsas]
+0.000	tests/integration/py/test_legacy_powder_projects.py::test_equal_phase_widths_do_not_share_independent_fit_variables[topas]
+UNMEASURED:failed-in-this-run	tests/integration/py/test_legacy_powder_projects.py::test_gsas_end_exclusion_keeps_last_fitted_source_index
+0.180	tests/integration/py/test_legacy_powder_projects.py::test_jana_nonconstant_legendre_background_after_import_and_reopen
+0.000	tests/integration/py/test_legacy_powder_projects.py::test_jana_project_names_unsupported_polarization_setting
+0.000	tests/integration/py/test_legacy_powder_projects.py::test_legacy_instrument_controls_have_nonzero_gaussian_u[gsas-prm-0.0011090354888959124]
+0.200	tests/integration/py/test_legacy_powder_projects.py::test_legacy_instrument_controls_have_nonzero_gaussian_u[maud-par-0.002312246]
+0.000	tests/integration/py/test_legacy_powder_projects.py::test_legacy_powder_project_keeps_instrument_values[gsas]
+UNMEASURED:failed-in-this-run	tests/integration/py/test_legacy_powder_projects.py::test_legacy_powder_project_keeps_instrument_values[jana]
+0.020	tests/integration/py/test_legacy_powder_projects.py::test_legacy_powder_project_keeps_instrument_values[maud]
+0.000	tests/integration/py/test_legacy_powder_projects.py::test_legacy_powder_project_keeps_instrument_values[topas]
+0.000	tests/integration/py/test_legacy_powder_projects.py::test_legacy_powder_project_matches_paired_instrument_reader[gsas-prm]
+0.200	tests/integration/py/test_legacy_powder_projects.py::test_legacy_powder_project_matches_paired_instrument_reader[maud-par]
+0.000	tests/integration/py/test_legacy_powder_projects.py::test_legacy_powder_project_names_missing_observations[gsas-observed.fxye]
+0.000	tests/integration/py/test_legacy_powder_projects.py::test_legacy_powder_project_names_missing_observations[jana-one.m90]
+0.000	tests/integration/py/test_legacy_powder_projects.py::test_legacy_powder_project_names_missing_observations[topas-observed.xye]
+0.000	tests/integration/py/test_legacy_powder_projects.py::test_legacy_powder_project_names_unrepresentable_feature[gsas]
+0.000	tests/integration/py/test_legacy_powder_projects.py::test_legacy_powder_project_names_unrepresentable_feature[jana]
+0.020	tests/integration/py/test_legacy_powder_projects.py::test_legacy_powder_project_names_unrepresentable_feature[maud]
+0.000	tests/integration/py/test_legacy_powder_projects.py::test_legacy_powder_project_names_unrepresentable_feature[topas]
+0.240	tests/integration/py/test_legacy_powder_projects.py::test_legacy_powder_project_preserves_the_constraint[gsas]
+UNMEASURED:failed-in-this-run	tests/integration/py/test_legacy_powder_projects.py::test_legacy_powder_project_preserves_the_constraint[jana]
+0.310	tests/integration/py/test_legacy_powder_projects.py::test_legacy_powder_project_preserves_the_constraint[maud]
+0.180	tests/integration/py/test_legacy_powder_projects.py::test_legacy_powder_project_preserves_the_constraint[topas]
+0.140	tests/integration/py/test_legacy_powder_projects.py::test_legacy_powder_project_values_and_measured_rows[gsas]
+UNMEASURED:failed-in-this-run	tests/integration/py/test_legacy_powder_projects.py::test_legacy_powder_project_values_and_measured_rows[jana]
+0.330	tests/integration/py/test_legacy_powder_projects.py::test_legacy_powder_project_values_and_measured_rows[maud]
+0.130	tests/integration/py/test_legacy_powder_projects.py::test_legacy_powder_project_values_and_measured_rows[topas]
+0.020	tests/integration/py/test_legacy_powder_projects.py::test_maud_datafile_shift_is_applied_to_mask_or_named
+0.190	tests/integration/py/test_legacy_powder_projects.py::test_maud_dataset_range_and_region_limit_calculated_residuals
+0.570	tests/integration/py/test_legacy_powder_projects.py::test_maud_delft_term_is_one_variable_for_one_phase[size]
+0.420	tests/integration/py/test_legacy_powder_projects.py::test_maud_delft_term_is_one_variable_for_one_phase[strain]
+UNMEASURED:failed-in-this-run	tests/integration/py/test_legacy_powder_projects.py::test_maud_mask_preserves_source_index_boundaries[range-on-lower-row]
+UNMEASURED:failed-in-this-run	tests/integration/py/test_legacy_powder_projects.py::test_maud_mask_preserves_source_index_boundaries[region-on-rows]
+0.600	tests/integration/py/test_legacy_powder_projects.py::test_maud_no_ang_masks_on_instrument_corrected_axis
+0.740	tests/integration/py/test_legacy_powder_projects.py::test_maud_phase_scale_tie_has_one_fit_variable_across_datasets
+0.040	tests/integration/py/test_legacy_powder_projects.py::test_maud_scale_equality_tracks_bound_factor_or_names_it[incident]
+0.040	tests/integration/py/test_legacy_powder_projects.py::test_maud_scale_equality_tracks_bound_factor_or_names_it[quantity]
+UNMEASURED:failed-in-this-run	tests/integration/py/test_legacy_powder_projects.py::test_maud_scale_tie_names_or_preserves_a_moving_cell_factor
+0.370	tests/integration/py/test_legacy_powder_projects.py::test_maud_ties_preserve_chemical_occupancy_and_phase_scale
+UNMEASURED:failed-in-this-run	tests/integration/py/test_legacy_powder_projects.py::test_topas_mask_preserves_source_index_boundaries[limits-on-rows]
+UNMEASURED:failed-in-this-run	tests/integration/py/test_legacy_powder_projects.py::test_topas_mask_preserves_source_index_boundaries[single-row-end-exclusion]
+0.340	tests/integration/py/test_legacy_powder_projects.py::test_topas_repeated_names_keep_one_parameter_in_source_units
 0.000	tests/integration/py/test_legacy_project_load.py::test_old_engine_start_state_is_refused_with_its_name[chebyshev]
 0.000	tests/integration/py/test_legacy_project_load.py::test_old_engine_start_state_is_refused_with_its_name[line-segment]
 0.000	tests/integration/py/test_legacy_project_load.py::test_old_engine_start_state_is_refused_with_its_name[polynomial]
@@ -237251,6 +237435,12 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_learning_path_ci.py::tes
 0.210	tests/integration/py/test_likes_timing.py::test_prompt_eligibility_uses_sessions_age_and_activity[changes7-100-False]
 0.120	tests/integration/py/test_likes_timing.py::test_prompt_eligibility_uses_sessions_age_and_activity[changes8-8-False]
 0.140	tests/integration/py/test_likes_timing.py::test_prompt_eligibility_uses_sessions_age_and_activity[changes9-50-False]
+0.000	tests/integration/py/test_load_menu_ownership.py::test_experiment_choosers_use_the_shared_menu_component
+0.140	tests/integration/py/test_load_menu_ownership.py::test_lint_refuses_a_second_file_loading_menu[chooser-outside-shared-menu]
+0.118	tests/integration/py/test_load_menu_ownership.py::test_lint_refuses_a_second_file_loading_menu[literal-suffixes]
+0.130	tests/integration/py/test_load_menu_ownership.py::test_lint_refuses_a_second_file_loading_menu[second-menu-using-core-table]
+0.010	tests/integration/py/test_load_menu_ownership.py::test_menu_family_inventory_covers_existing_reader_aliases
+0.680	tests/integration/py/test_load_menu_ownership.py::test_shipped_qml_passes_the_shared_menu_lint
 0.000	tests/integration/py/test_load_project_controls.py::test_get_started_declares_exactly_the_three_project_actions
 0.000	tests/integration/py/test_load_project_controls.py::test_load_popup_declares_the_native_and_program_choices_in_order
 0.010	tests/integration/py/test_load_project_controls.py::test_save_as_popup_declares_the_five_destination_choices_in_order
@@ -243840,11 +244030,31 @@ UNMEASURED:failed-in-this-run	tests/system/app/test_app_crystallite_shape_freedo
 0.004	tests/system/app/test_app_crystallite_shape_freedom.py::test_app_uniaxial_axis_admission[axis-zero]
 UNMEASURED:failed-in-this-run	tests/system/app/test_app_crystallite_shape_freedom.py::test_app_uniaxial_offers_all_three_physical_forms[cw--orthorhombic--2--size--catalogue]
 UNMEASURED:failed-in-this-run	tests/system/app/test_app_crystallite_shape_freedom.py::test_app_uniaxial_offers_all_three_physical_forms[tof--orthorhombic--2--size--catalogue]
+UNMEASURED:failed-in-this-run	tests/system/app/test_archive_linked_data.py::test_linked_archive_open_and_locate[beside-h5-powder]
+UNMEASURED:failed-in-this-run	tests/system/app/test_archive_linked_data.py::test_linked_archive_open_and_locate[beside-h5-scan]
+UNMEASURED:failed-in-this-run	tests/system/app/test_archive_linked_data.py::test_linked_archive_open_and_locate[beside-zip-powder]
+UNMEASURED:failed-in-this-run	tests/system/app/test_archive_linked_data.py::test_linked_archive_open_and_locate[beside-zip-scan]
+UNMEASURED:failed-in-this-run	tests/system/app/test_archive_linked_data.py::test_linked_archive_open_and_locate[elsewhere-h5-powder]
+UNMEASURED:failed-in-this-run	tests/system/app/test_archive_linked_data.py::test_linked_archive_open_and_locate[elsewhere-h5-scan]
+UNMEASURED:failed-in-this-run	tests/system/app/test_archive_linked_data.py::test_linked_archive_open_and_locate[elsewhere-zip-powder]
+UNMEASURED:failed-in-this-run	tests/system/app/test_archive_linked_data.py::test_linked_archive_open_and_locate[elsewhere-zip-scan]
+UNMEASURED:failed-in-this-run	tests/system/app/test_archive_linked_data.py::test_linked_archive_open_and_locate[moved-h5-powder]
+4.640	tests/system/app/test_archive_linked_data.py::test_linked_archive_open_and_locate[moved-h5-scan]
+UNMEASURED:failed-in-this-run	tests/system/app/test_archive_linked_data.py::test_linked_archive_open_and_locate[moved-zip-powder]
+4.960	tests/system/app/test_archive_linked_data.py::test_linked_archive_open_and_locate[moved-zip-scan]
+UNMEASURED:failed-in-this-run	tests/system/app/test_archive_linked_data.py::test_moved_26_20_archive_ignores_different_data_with_the_same_name
+4.990	tests/system/app/test_archive_linked_data.py::test_moved_26_20_scan_archive_ignores_a_same_inventory_decoy
+UNMEASURED:failed-in-this-run	tests/system/app/test_archive_linked_data.py::test_release_linked_archive_open_and_locate[h5-26.19]
+UNMEASURED:failed-in-this-run	tests/system/app/test_archive_linked_data.py::test_release_linked_archive_open_and_locate[h5-26.20]
+UNMEASURED:failed-in-this-run	tests/system/app/test_archive_linked_data.py::test_release_linked_archive_open_and_locate[zip-26.19]
+UNMEASURED:failed-in-this-run	tests/system/app/test_archive_linked_data.py::test_release_linked_archive_open_and_locate[zip-26.20]
 UNMEASURED:failed-in-this-run	tests/system/app/test_assistant_cif_attachment.py::test_assistant_reads_the_selected_cif[iso-8859-1]
 0.005	tests/system/app/test_assistant_cif_attachment.py::test_assistant_reads_the_selected_cif[utf-8]
 UNMEASURED:not-completed-in-this-run	tests/system/app/test_assistant_cif_attachment.py::test_binary_cif_refusal_explains_why_it_is_unreadable
-UNMEASURED:failed-in-this-run	tests/system/app/test_assistant_project_replacement.py::test_saved_project_awaits_user_confirmation[quiet]
-UNMEASURED:failed-in-this-run	tests/system/app/test_assistant_project_replacement.py::test_saved_project_awaits_user_confirmation[shown]
+0.000	tests/system/app/test_assistant_project_replacement.py::test_assistant_answers_project_replacement_dialog[quiet-never_saved]
+0.007	tests/system/app/test_assistant_project_replacement.py::test_assistant_answers_project_replacement_dialog[quiet-saved]
+0.000	tests/system/app/test_assistant_project_replacement.py::test_assistant_answers_project_replacement_dialog[shown-never_saved]
+0.000	tests/system/app/test_assistant_project_replacement.py::test_assistant_answers_project_replacement_dialog[shown-saved]
 0.000	tests/system/app/test_assistant_save_as_collision.py::test_assistant_save_as_preserves_an_external_destination[empty]
 0.000	tests/system/app/test_assistant_save_as_collision.py::test_assistant_save_as_preserves_an_external_destination[new]
 0.009	tests/system/app/test_assistant_save_as_collision.py::test_assistant_save_as_preserves_an_external_destination[notes]
@@ -244114,6 +244324,7 @@ UNMEASURED:failed-in-this-run	tests/system/app/test_instrument_source_banks_app.
 0.000	tests/system/app/test_instrument_source_banks_app.py::test_desktop_native_table_requires_all_columns[native-tof-missing-d_spacing]
 UNMEASURED:failed-in-this-run	tests/system/app/test_instrument_source_banks_app.py::test_desktop_native_table_requires_all_columns[native-tof-missing-decay_beta]
 UNMEASURED:failed-in-this-run	tests/system/app/test_instrument_source_banks_app.py::test_desktop_native_table_requires_all_columns[native-tof-missing-rise_alpha]
+UNMEASURED:not-completed-in-this-run	tests/system/app/test_joint_fit_from_analysis.py::test_joint_fit_from_analysis_keeps_the_app_alive
 UNMEASURED:not-completed-in-this-run	tests/system/app/test_large_collection_open.py::test_collection_first_open[large_offline]
 UNMEASURED:not-completed-in-this-run	tests/system/app/test_large_collection_open.py::test_collection_first_open[large_online]
 UNMEASURED:not-completed-in-this-run	tests/system/app/test_large_collection_open.py::test_collection_first_open[small_offline]
@@ -244409,10 +244620,12 @@ UNMEASURED:failed-in-this-run	tests/system/app/test_rendered_caption_capitalisat
 UNMEASURED:failed-in-this-run	tests/system/app/test_rendered_caption_capitalisation.py::test_actual_rendered_captions_follow_the_capitalisation_rule[structure-extras-2]
 UNMEASURED:failed-in-this-run	tests/system/app/test_rendered_caption_capitalisation.py::test_actual_rendered_captions_follow_the_capitalisation_rule[tof]
 UNMEASURED:failed-in-this-run	tests/system/app/test_rendered_caption_capitalisation.py::test_rendered_probe_reaches_each_runtime_caption_escape
-0.000	tests/system/app/test_replaced_data_drawn.py::test_replaced_data[a_hover_all_chart_panes:powder]
+0.001	tests/system/app/test_replaced_data_drawn.py::test_replaced_data[a_hover_all_chart_panes:powder]
 0.000	tests/system/app/test_replaced_data_drawn.py::test_replaced_data[a_hover_all_chart_panes:single]
 0.000	tests/system/app/test_replaced_data_drawn.py::test_replaced_data[b_first_load_recalculates_on_the_measured_grid]
 UNMEASURED:failed-in-this-run	tests/system/app/test_replaced_data_drawn.py::test_replaced_data[c_replacement_retires_old_quality_and_status]
+UNMEASURED:baseline-native-replay-pending	tests/system/app/test_replaced_data_drawn.py::test_replaced_data[d_linking_first_structure_refreshes_the_visible_curve]
+UNMEASURED:baseline-native-replay-pending	tests/system/app/test_replaced_data_drawn.py::test_replaced_data[e_first_measured_file_rescales_the_visible_chart]
 UNMEASURED:failed-in-this-run	tests/system/app/test_shown_assistant_create_draft.py::test_shown_create_leaves_previous_project_draft_behind
 UNMEASURED:failed-in-this-run	tests/system/app/test_shown_press_hits.py::test_shown_press[context-cover]
 UNMEASURED:failed-in-this-run	tests/system/app/test_shown_press_hits.py::test_shown_press[context-decoration]
@@ -244738,6 +244951,9 @@ UNMEASURED:not-completed-in-this-run	tests/system/py/test_app_collection_referen
 0.010	tests/system/py/test_approved_palettes.py::test_actual_role_colours_match_approved_light_and_dark[Main]
 0.011	tests/system/py/test_approved_palettes.py::test_exact_catalogue_order_and_natural_default
 0.000	tests/system/py/test_approved_palettes.py::test_independent_oklab_observer_reaches_neutral_and_nonidentity_controls
+2.100	tests/system/py/test_assistant_fit_fullprof.py::test_standard_fit_adopts_fullprof_parameter_population[pd-neut-cwl_cosio-d20]
+1.470	tests/system/py/test_assistant_fit_fullprof.py::test_standard_fit_adopts_fullprof_parameter_population[pd-neut-cwl_lab6-11b-echidna_tch-fcj]
+2.490	tests/system/py/test_assistant_fit_fullprof.py::test_standard_fit_adopts_fullprof_parameter_population[pd-neut-cwl_lmo-echidna]
 0.700	tests/system/py/test_assistant_fit_sequence.py::test_held_cell_stays_fixed_and_reuses_the_mixed_site_relation
 0.270	tests/system/py/test_assistant_fit_sequence.py::test_invalid_scope_leaves_the_project_untouched
 4.940	tests/system/py/test_assistant_fit_sequence.py::test_joint_beer_sequence_preserves_fullprof_values_and_uses_weights_as_written
@@ -247900,6 +248116,81 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_case_regression_pins.py::test
 UNMEASURED:failed-in-this-run	tests/system/py/test_case_regression_pins.py::test_each_interface_matches_its_committed_regression_pin[python-sc-neut-cwl_tb2ti2o7-heidi]
 UNMEASURED:failed-in-this-run	tests/system/py/test_case_regression_pins.py::test_each_interface_matches_its_committed_regression_pin[python-sc-neut-cwl_tb2ti2o7-heidi_simulation]
 UNMEASURED:failed-in-this-run	tests/system/py/test_case_regression_pins.py::test_each_interface_matches_its_committed_regression_pin[python-sc-neut-tof_taurine-senju]
+0.840	tests/system/py/test_catalogue_calculation_patterns.py::test_cli_calculates_the_frozen_pattern[pd-neut-cwl_ceb6-d20]
+0.030	tests/system/py/test_catalogue_calculation_patterns.py::test_cli_calculates_the_frozen_pattern[pd-neut-cwl_cosio-d20]
+0.100	tests/system/py/test_catalogue_calculation_patterns.py::test_cli_calculates_the_frozen_pattern[pd-neut-cwl_cosio-d20_2k]
+0.030	tests/system/py/test_catalogue_calculation_patterns.py::test_cli_calculates_the_frozen_pattern[pd-neut-cwl_cosio-d20_scan-162f]
+0.040	tests/system/py/test_catalogue_calculation_patterns.py::test_cli_calculates_the_frozen_pattern[pd-neut-cwl_cosio-d20_scan-213f]
+0.030	tests/system/py/test_catalogue_calculation_patterns.py::test_cli_calculates_the_frozen_pattern[pd-neut-cwl_cosio-d20_scan-324f]
+0.050	tests/system/py/test_catalogue_calculation_patterns.py::test_cli_calculates_the_frozen_pattern[pd-neut-cwl_cosio-d20_scan-3f]
+0.030	tests/system/py/test_catalogue_calculation_patterns.py::test_cli_calculates_the_frozen_pattern[pd-neut-cwl_cosio-d20_scan]
+0.110	tests/system/py/test_catalogue_calculation_patterns.py::test_cli_calculates_the_frozen_pattern[pd-neut-cwl_cosio-d20_start-1]
+0.030	tests/system/py/test_catalogue_calculation_patterns.py::test_cli_calculates_the_frozen_pattern[pd-neut-cwl_cosio-d20_start-4]
+0.130	tests/system/py/test_catalogue_calculation_patterns.py::test_cli_calculates_the_frozen_pattern[pd-neut-cwl_ho2banio5-d1b]
+0.030	tests/system/py/test_catalogue_calculation_patterns.py::test_cli_calculates_the_frozen_pattern[pd-neut-cwl_hs-hrpt]
+0.030	tests/system/py/test_catalogue_calculation_patterns.py::test_cli_calculates_the_frozen_pattern[pd-neut-cwl_lab6-11b-echidna_basic]
+0.030	tests/system/py/test_catalogue_calculation_patterns.py::test_cli_calculates_the_frozen_pattern[pd-neut-cwl_lab6-11b-echidna_tch-fcj]
+0.050	tests/system/py/test_catalogue_calculation_patterns.py::test_cli_calculates_the_frozen_pattern[pd-neut-cwl_lamn-3t2]
+0.030	tests/system/py/test_catalogue_calculation_patterns.py::test_cli_calculates_the_frozen_pattern[pd-neut-cwl_lbco-hrpt]
+0.050	tests/system/py/test_catalogue_calculation_patterns.py::test_cli_calculates_the_frozen_pattern[pd-neut-cwl_lbco-hrpt_h5]
+0.030	tests/system/py/test_catalogue_calculation_patterns.py::test_cli_calculates_the_frozen_pattern[pd-neut-cwl_lbco-hrpt_le-bail]
+0.090	tests/system/py/test_catalogue_calculation_patterns.py::test_cli_calculates_the_frozen_pattern[pd-neut-cwl_lbco-hrpt_nexus]
+0.030	tests/system/py/test_catalogue_calculation_patterns.py::test_cli_calculates_the_frozen_pattern[pd-neut-cwl_lbco-hrpt_start-2]
+0.030	tests/system/py/test_catalogue_calculation_patterns.py::test_cli_calculates_the_frozen_pattern[pd-neut-cwl_lbco-hrpt_start-4]
+0.030	tests/system/py/test_catalogue_calculation_patterns.py::test_cli_calculates_the_frozen_pattern[pd-neut-cwl_lbco-hrpt_web]
+0.020	tests/system/py/test_catalogue_calculation_patterns.py::test_cli_calculates_the_frozen_pattern[pd-neut-cwl_lbco_simulation]
+0.040	tests/system/py/test_catalogue_calculation_patterns.py::test_cli_calculates_the_frozen_pattern[pd-neut-cwl_lmo-echidna]
+0.250	tests/system/py/test_catalogue_calculation_patterns.py::test_cli_calculates_the_frozen_pattern[pd-neut-cwl_nio-d20_synthetic]
+0.050	tests/system/py/test_catalogue_calculation_patterns.py::test_cli_calculates_the_frozen_pattern[pd-neut-cwl_y2o3-spodi]
+0.040	tests/system/py/test_catalogue_calculation_patterns.py::test_cli_calculates_the_frozen_pattern[pd-neut-cwl_y2o3_beta-adp]
+0.050	tests/system/py/test_catalogue_calculation_patterns.py::test_cli_calculates_the_frozen_pattern[pd-neut-cwl_yalo3-al2o3-spodi]
+0.040	tests/system/py/test_catalogue_calculation_patterns.py::test_cli_calculates_the_frozen_pattern[pd-neut-cwl_yap-spodi_3k]
+0.140	tests/system/py/test_catalogue_calculation_patterns.py::test_cli_calculates_the_frozen_pattern[pd-neut-tof_cecoal-polaris]
+0.130	tests/system/py/test_catalogue_calculation_patterns.py::test_cli_calculates_the_frozen_pattern[pd-neut-tof_cecoal-polaris_chebyshev]
+0.060	tests/system/py/test_catalogue_calculation_patterns.py::test_cli_calculates_the_frozen_pattern[pd-neut-tof_ceo2-pearl]
+0.050	tests/system/py/test_catalogue_calculation_patterns.py::test_cli_calculates_the_frozen_pattern[pd-neut-tof_ceo2-pearl_polynomial]
+0.030	tests/system/py/test_catalogue_calculation_patterns.py::test_cli_calculates_the_frozen_pattern[pd-neut-tof_diamond-dream_basic]
+0.030	tests/system/py/test_catalogue_calculation_patterns.py::test_cli_calculates_the_frozen_pattern[pd-neut-tof_diamond-dream_mcstas]
+0.080	tests/system/py/test_catalogue_calculation_patterns.py::test_cli_calculates_the_frozen_pattern[pd-neut-tof_ferrite-austenite-beer]
+0.070	tests/system/py/test_catalogue_calculation_patterns.py::test_cli_calculates_the_frozen_pattern[pd-neut-tof_ferrite-austenite-beer_joint]
+2.550	tests/system/py/test_catalogue_calculation_patterns.py::test_cli_calculates_the_frozen_pattern[pd-neut-tof_ho2bacuo5-wish]
+0.130	tests/system/py/test_catalogue_calculation_patterns.py::test_cli_calculates_the_frozen_pattern[pd-neut-tof_lamn-pol-str]
+0.050	tests/system/py/test_catalogue_calculation_patterns.py::test_cli_calculates_the_frozen_pattern[pd-neut-tof_lbco-si-mcstas]
+0.200	tests/system/py/test_catalogue_calculation_patterns.py::test_cli_calculates_the_frozen_pattern[pd-neut-tof_ncaf-wish-2bank_start-3]
+0.240	tests/system/py/test_catalogue_calculation_patterns.py::test_cli_calculates_the_frozen_pattern[pd-neut-tof_ncaf-wish-3bank_start-5]
+0.330	tests/system/py/test_catalogue_calculation_patterns.py::test_cli_calculates_the_frozen_pattern[pd-neut-tof_ncaf-wish-5bank_scan-6p]
+0.340	tests/system/py/test_catalogue_calculation_patterns.py::test_cli_calculates_the_frozen_pattern[pd-neut-tof_ncaf-wish-5bank_start-5]
+0.400	tests/system/py/test_catalogue_calculation_patterns.py::test_cli_calculates_the_frozen_pattern[pd-neut-tof_ncaf-wish-5bank_start-fullprof]
+0.390	tests/system/py/test_catalogue_calculation_patterns.py::test_cli_calculates_the_frozen_pattern[pd-neut-tof_ncaf-wish-5bank_synthetic-100p]
+0.350	tests/system/py/test_catalogue_calculation_patterns.py::test_cli_calculates_the_frozen_pattern[pd-neut-tof_ncaf-wish]
+0.060	tests/system/py/test_catalogue_calculation_patterns.py::test_cli_calculates_the_frozen_pattern[pd-neut-tof_si-sepd]
+0.070	tests/system/py/test_catalogue_calculation_patterns.py::test_cli_calculates_the_frozen_pattern[pd-neut-tof_si-sepd_ikeda-carpenter]
+0.070	tests/system/py/test_catalogue_calculation_patterns.py::test_cli_calculates_the_frozen_pattern[pd-neut-tof_si-sepd_start-2]
+0.070	tests/system/py/test_catalogue_calculation_patterns.py::test_cli_calculates_the_frozen_pattern[pd-neut-tof_si-sepd_start-5]
+2.250	tests/system/py/test_catalogue_calculation_patterns.py::test_cli_calculates_the_frozen_pattern[pd-neut-tof_y2cugamn4o12-wish_scan-32p]
+0.070	tests/system/py/test_catalogue_calculation_patterns.py::test_cli_calculates_the_frozen_pattern[pd-neut-xray-cwl_pbso4-d1a-lab]
+0.070	tests/system/py/test_catalogue_calculation_patterns.py::test_cli_calculates_the_frozen_pattern[pd-xray-cwl_ceo2-round-robin]
+0.070	tests/system/py/test_catalogue_calculation_patterns.py::test_cli_calculates_the_frozen_pattern[pd-xray-cwl_ceo2-round-robin_sample]
+0.050	tests/system/py/test_catalogue_calculation_patterns.py::test_cli_calculates_the_frozen_pattern[pd-xray-cwl_lam7o3-p021]
+0.280	tests/system/py/test_catalogue_calculation_patterns.py::test_cli_calculates_the_frozen_pattern[pd-xray-cwl_latp-bm01_scan]
+0.160	tests/system/py/test_catalogue_calculation_patterns.py::test_cli_calculates_the_frozen_pattern[pd-xray-cwl_latp_scan-4f]
+0.040	tests/system/py/test_catalogue_calculation_patterns.py::test_cli_calculates_the_frozen_pattern[pd-xray-cwl_lif_single]
+0.060	tests/system/py/test_catalogue_calculation_patterns.py::test_cli_calculates_the_frozen_pattern[pd-xray-cwl_pbso4-lab]
+0.250	tests/system/py/test_catalogue_calculation_patterns.py::test_cli_calculates_the_frozen_pattern[pd-xray-cwl_pbso4-lab_pawley]
+0.070	tests/system/py/test_catalogue_calculation_patterns.py::test_cli_calculates_the_frozen_pattern[pd-xray-cwl_pbso4-lab_round-robin]
+0.210	tests/system/py/test_catalogue_calculation_patterns.py::test_cli_calculates_the_frozen_pattern[pd-xray-cwl_sucrose-11bm]
+0.100	tests/system/py/test_catalogue_calculation_patterns.py::test_cli_calculates_the_frozen_pattern[sc-neut-cwl_cosio-heidi]
+0.030	tests/system/py/test_catalogue_calculation_patterns.py::test_cli_calculates_the_frozen_pattern[sc-neut-cwl_pr2nio4-5c2]
+0.030	tests/system/py/test_catalogue_calculation_patterns.py::test_cli_calculates_the_frozen_pattern[sc-neut-cwl_pr2nio4-5c2_basic]
+0.040	tests/system/py/test_catalogue_calculation_patterns.py::test_cli_calculates_the_frozen_pattern[sc-neut-cwl_tb2ti2o7-heidi]
+0.040	tests/system/py/test_catalogue_calculation_patterns.py::test_cli_calculates_the_frozen_pattern[sc-neut-cwl_tb2ti2o7-heidi_anisotropic-adp]
+0.020	tests/system/py/test_catalogue_calculation_patterns.py::test_cli_calculates_the_frozen_pattern[sc-neut-cwl_tb2ti2o7-heidi_basic]
+0.030	tests/system/py/test_catalogue_calculation_patterns.py::test_cli_calculates_the_frozen_pattern[sc-neut-cwl_tb2ti2o7-heidi_exclusions]
+0.020	tests/system/py/test_catalogue_calculation_patterns.py::test_cli_calculates_the_frozen_pattern[sc-neut-cwl_tb2ti2o7-heidi_isotropic-extinction]
+0.040	tests/system/py/test_catalogue_calculation_patterns.py::test_cli_calculates_the_frozen_pattern[sc-neut-cwl_tb2ti2o7-heidi_simulation]
+0.090	tests/system/py/test_catalogue_calculation_patterns.py::test_cli_calculates_the_frozen_pattern[sc-neut-tof_taurine-senju]
+0.030	tests/system/py/test_catalogue_calculation_patterns.py::test_cli_calculates_the_frozen_pattern[sc-neut-tof_taurine-unknown_basic]
+0.020	tests/system/py/test_catalogue_calculation_patterns.py::test_frozen_calculations_cover_the_executing_catalogue
 0.050	tests/system/py/test_catalogue_check_escapes.py::test_actual_cmake_configuration_emits_the_owner_selected_index
 UNMEASURED:failed-in-this-run	tests/system/py/test_catalogue_check_escapes.py::test_check_refuses_each_broken_catalogue_form[double-load]
 UNMEASURED:failed-in-this-run	tests/system/py/test_catalogue_check_escapes.py::test_check_refuses_each_broken_catalogue_form[missing-exclusion]
@@ -330074,7 +330365,7 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_linked_input_publication_cont
 0.390	tests/system/py/test_linked_input_publication_contract.py::test_every_save_validates_linked_raw_bytes_before_any_user_publication[fresh-copy-folder-copy-directory-plain]
 0.420	tests/system/py/test_linked_input_publication_contract.py::test_every_save_validates_linked_raw_bytes_before_any_user_publication[fresh-copy-folder-copy-remove-plain]
 0.550	tests/system/py/test_linked_input_publication_contract.py::test_every_save_validates_linked_raw_bytes_before_any_user_publication[fresh-copy-folder-copy-rename-plain]
-0.450	tests/system/py/test_linked_input_publication_contract.py::test_every_save_validates_linked_raw_bytes_before_any_user_publication[fresh-copy-folder-copy-same-size-plain]
+UNMEASURED:failed-in-this-run	tests/system/py/test_linked_input_publication_contract.py::test_every_save_validates_linked_raw_bytes_before_any_user_publication[fresh-copy-folder-copy-same-size-plain]
 0.520	tests/system/py/test_linked_input_publication_contract.py::test_every_save_validates_linked_raw_bytes_before_any_user_publication[fresh-copy-folder-copy-symlink-plain]
 0.580	tests/system/py/test_linked_input_publication_contract.py::test_every_save_validates_linked_raw_bytes_before_any_user_publication[fresh-copy-folder-copy-unchanged-plain]
 0.420	tests/system/py/test_linked_input_publication_contract.py::test_every_save_validates_linked_raw_bytes_before_any_user_publication[fresh-copy-folder-copy-unreadable-plain]
@@ -330102,7 +330393,7 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_linked_input_publication_cont
 0.470	tests/system/py/test_linked_input_publication_contract.py::test_every_save_validates_linked_raw_bytes_before_any_user_publication[fresh-folder-copy-directory-plain]
 0.460	tests/system/py/test_linked_input_publication_contract.py::test_every_save_validates_linked_raw_bytes_before_any_user_publication[fresh-folder-copy-remove-plain]
 0.450	tests/system/py/test_linked_input_publication_contract.py::test_every_save_validates_linked_raw_bytes_before_any_user_publication[fresh-folder-copy-rename-plain]
-0.530	tests/system/py/test_linked_input_publication_contract.py::test_every_save_validates_linked_raw_bytes_before_any_user_publication[fresh-folder-copy-same-size-plain]
+UNMEASURED:failed-in-this-run	tests/system/py/test_linked_input_publication_contract.py::test_every_save_validates_linked_raw_bytes_before_any_user_publication[fresh-folder-copy-same-size-plain]
 0.520	tests/system/py/test_linked_input_publication_contract.py::test_every_save_validates_linked_raw_bytes_before_any_user_publication[fresh-folder-copy-symlink-plain]
 0.910	tests/system/py/test_linked_input_publication_contract.py::test_every_save_validates_linked_raw_bytes_before_any_user_publication[fresh-folder-copy-unchanged-plain]
 0.480	tests/system/py/test_linked_input_publication_contract.py::test_every_save_validates_linked_raw_bytes_before_any_user_publication[fresh-folder-copy-unreadable-plain]
@@ -330405,6 +330696,10 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_linked_input_publication_cont
 1.390	tests/system/py/test_linked_input_publication_contract.py::test_every_save_validates_linked_raw_bytes_before_any_user_publication[web-zip-pre-core-unchanged-plain]
 1.780	tests/system/py/test_linked_input_publication_contract.py::test_every_save_validates_linked_raw_bytes_before_any_user_publication[web-zip-pre-core-unchanged-unicode]
 0.910	tests/system/py/test_linked_input_publication_contract.py::test_every_save_validates_linked_raw_bytes_before_any_user_publication[web-zip-pre-core-unreadable-plain]
+0.586	tests/system/py/test_linked_input_publication_contract.py::test_folder_copy_rejects_replaced_series_with_same_size_and_mtime
+UNMEASURED:failed-in-this-run	tests/system/py/test_linked_input_publication_contract.py::test_save_refuses_frame_rewritten_before_its_final_staging_check[carried-browser-save-as]
+UNMEASURED:failed-in-this-run	tests/system/py/test_linked_input_publication_contract.py::test_save_refuses_frame_rewritten_before_its_final_staging_check[carried-desktop-save-as]
+UNMEASURED:failed-in-this-run	tests/system/py/test_linked_input_publication_contract.py::test_save_refuses_frame_rewritten_before_its_final_staging_check[copy-data]
 UNMEASURED:failed-in-this-run	tests/system/py/test_linked_save_inventory.py::test_one_linked_inventory_controls_save_default_and_plan[existing-all-bytes-above-mixed]
 0.270	tests/system/py/test_linked_save_inventory.py::test_one_linked_inventory_controls_save_default_and_plan[existing-all-bytes-above-scan]
 UNMEASURED:failed-in-this-run	tests/system/py/test_linked_save_inventory.py::test_one_linked_inventory_controls_save_default_and_plan[existing-all-bytes-above-separate-powder]
@@ -330642,6 +330937,9 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_magnetic_token_consumer_inven
 0.280	tests/system/py/test_maintenance_update_macos.py::test_success_removes_maintenance_tool_update_debris[protected-current]
 0.280	tests/system/py/test_maintenance_update_macos.py::test_success_removes_maintenance_tool_update_debris[writable-2026.11.27]
 0.280	tests/system/py/test_maintenance_update_macos.py::test_success_removes_maintenance_tool_update_debris[writable-current]
+1.370	tests/system/py/test_maud_joint_fit.py::test_maud_normal_fit_includes_both_datasets_after_reopen[native-cli]
+2.280	tests/system/py/test_maud_joint_fit.py::test_maud_normal_fit_includes_both_datasets_after_reopen[python-cli]
+1.860	tests/system/py/test_maud_joint_fit.py::test_maud_normal_fit_includes_both_datasets_after_reopen[python]
 0.030	tests/system/py/test_metadata_build_policy.py::test_an_innocently_named_target_cannot_hide_app_compilation[cmake]
 0.020	tests/system/py/test_metadata_build_policy.py::test_an_innocently_named_target_cannot_hide_app_compilation[ninja]
 0.090	tests/system/py/test_metadata_build_policy.py::test_metadata_permission_follows_commands_even_with_an_app_target_name[cmake-edi_app]
@@ -340412,10 +340710,19 @@ UNMEASURED:not-completed-in-this-run	tests/system/slow/test_fullprof_magnetic_ph
 UNMEASURED:not-completed-in-this-run	tests/system/slow/test_fullprof_magnetic_phase.py::test_what_the_phase_cannot_hold_is_refused[   0.0000000   0.0000000   0.0000000 -   0.5000000   0.0000000   0.0000000 -vector]
 UNMEASURED:not-completed-in-this-run	tests/system/slow/test_fullprof_magnetic_phase.py::test_what_the_phase_cannot_hold_is_refused[MSYM u,v,w,0.0-MSYM u,v,w,0.5-operator phase]
 UNMEASURED:not-completed-in-this-run	tests/system/slow/test_fullprof_magnetic_phase.py::test_what_the_phase_cannot_hold_is_refused[Mn1    MMN3  1 -Mn1    MMN3  2 -magnetic operator]
+0.270	tests/test_archive_export_checksum.py::test_export_zip_after_save_as_keeps_the_linked_checksum
 UNMEASURED:not-completed-in-this-run	tests/test_assistant_matrix_examples.py::test_a_started_fit_or_no_offer_fails
 UNMEASURED:not-completed-in-this-run	tests/test_assistant_matrix_examples.py::test_calculation_only_examples_stay_in_the_matrix
+0.000	tests/test_assistant_matrix_examples.py::test_calculation_only_modes_agree_on_an_unstarted_or_absent_fit
+0.000	tests/test_assistant_matrix_examples.py::test_fitted_and_scanned_examples_still_need_equal_results
 UNMEASURED:not-completed-in-this-run	tests/test_assistant_matrix_examples.py::test_no_fit_and_an_offer_to_calculate_passes
 UNMEASURED:not-completed-in-this-run	tests/test_assistant_matrix_examples.py::test_the_no_data_refusal_with_an_offer_passes
+0.000	tests/test_assistant_matrix_physical_retry.py::test_a_completed_sequence_lists_the_direction_as_held_or_freed_again
+0.010	tests/test_assistant_matrix_physical_retry.py::test_a_hand_back_after_a_physical_retry_lists_no_holds
+0.000	tests/test_assistant_matrix_physical_retry.py::test_a_hold_in_a_case_without_an_independent_reference_is_noted_not_failed
+0.000	tests/test_assistant_matrix_physical_retry.py::test_a_hold_in_a_fitted_reference_case_without_a_count_needs_its_value
+0.000	tests/test_assistant_matrix_physical_retry.py::test_an_adopted_one_fit_accounts_for_the_direction_it_frees_again
+0.000	tests/test_assistant_matrix_physical_retry.py::test_the_retry_receipt_and_origin_are_checked_in_every_outcome
 UNMEASURED:not-completed-in-this-run	tests/test_bond_rules.py::test_a_refused_bond_rule_leaves_the_rules_unchanged[rule0]
 UNMEASURED:not-completed-in-this-run	tests/test_bond_rules.py::test_a_refused_bond_rule_leaves_the_rules_unchanged[rule1]
 UNMEASURED:not-completed-in-this-run	tests/test_bond_rules.py::test_a_refused_bond_rule_leaves_the_rules_unchanged[rule2]
@@ -340424,6 +340731,26 @@ UNMEASURED:not-completed-in-this-run	tests/test_bond_rules.py::test_bonds_comman
 UNMEASURED:not-completed-in-this-run	tests/test_bond_rules.py::test_bonds_command_refuses_a_bad_range[python]
 UNMEASURED:not-completed-in-this-run	tests/test_bond_rules.py::test_bonds_command_sets_resets_and_lists_pairs[native]
 UNMEASURED:not-completed-in-this-run	tests/test_bond_rules.py::test_bonds_command_sets_resets_and_lists_pairs[python]
+0.000	tests/test_bruker_data.py::test_a_brml_file_takes_counts_times_the_absorber_factor_and_the_time_of_each_point
+0.000	tests/test_bruker_data.py::test_a_brml_file_that_cannot_be_decided_is_refused[<lambda>-Bruker BRML\\).*detector frame]
+0.000	tests/test_bruker_data.py::test_a_brml_file_that_cannot_be_decided_is_refused[<lambda>-Bruker BRML\\).*incomplete]
+0.000	tests/test_bruker_data.py::test_a_brml_file_that_cannot_be_decided_is_refused[<lambda>-Bruker BRML\\).*not a number of counts]
+0.000	tests/test_bruker_data.py::test_a_brml_scan_missing_points_is_refused
+0.000	tests/test_bruker_data.py::test_a_brml_scan_without_a_counting_time_keeps_its_counts
+0.000	tests/test_bruker_data.py::test_a_raw_file_of_another_maker_is_not_read_as_bruker
+0.000	tests/test_bruker_data.py::test_a_raw_file_that_cannot_be_decided_is_refused[RAW1.01\x00\x00\x00\x00\x00\x01\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00sample\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\xf8?\x00\x00\x00\x00\x00\x00\xfc?ffffff\xf6?\x00\x00\x00\x00\x00\x00\xe0?\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x000\x01\x00\x00\x02\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x14@\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x9a\x99\x99\x99\x99\x99\xb9?\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x80?\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x80\x93C\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x04\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x80@\x00\x00-Bruker RAW version 3\\).*truncated]
+0.000	tests/test_bruker_data.py::test_a_raw_file_that_cannot_be_decided_is_refused[RAW1.01\x00\x00\x00\x00\x00\x01\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00sample\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\xf8?\x00\x00\x00\x00\x00\x00\xfc?ffffff\xf6?\x00\x00\x00\x00\x00\x00\xe0?\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x000\x01\x00\x00\x02\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x14@\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x9a\x99\x99\x99\x99\x99\xb9?\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x80?\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x80\x93C\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x04\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x80@\x00\x00\x18A-Bruker RAW version 3\\).*not a number of counts]
+0.000	tests/test_bruker_data.py::test_a_raw_file_that_cannot_be_decided_is_refused[RAW1.01\x00\x00\x00\x00\x00\x01\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00sample\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\xf8?\x00\x00\x00\x00\x00\x00\xfc?ffffff\xf6?\x00\x00\x00\x00\x00\x00\xe0?\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x000\x01\x00\x00\x02\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x14@\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x9a\x99\x99\x99\x99\x99\xb9?\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x80?\x03\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x80\x93C\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x04\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x80@\x00\x00\x10A-Bruker RAW version 3\\).*does not move 2\u03b8]
+0.000	tests/test_bruker_data.py::test_a_raw_file_that_cannot_be_decided_is_refused[RAW3.00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00-Bruker RAW file of version 'RAW3.00']
+0.000	tests/test_bruker_data.py::test_a_raw_file_that_cannot_be_decided_is_refused[RAW4.00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\n\x00\x00\x00,\x00\x00\x00\x00\x00\x00\x00SAMPLEID\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00quartz\x00\x00\x1e\x00\x00\x00x\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\xf8?\x00\x00\x00\x00\x00\x00\xf8?\x00\x00\x00\x00\x00\x00\xfc?ffffff\xf6?\x00\x00\x00\x00\x00\x00\xe0?\x00\x00\x00\x00Cu\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00Locked Coupled\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00.@\x00\x00\x00\x00\x00\x00\xe0?\x01\x00\x00\x00\x00\x00\x80?\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x08\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x80@\x00\x00\x00\x00-Bruker RAW version 4\\).*records of 8 bytes]
+0.000	tests/test_bruker_data.py::test_a_time_of_flight_experiment_refuses_a_bruker_file
+0.000	tests/test_bruker_data.py::test_a_version_1_file_gives_its_steps_counts_and_first_wavelength
+0.000	tests/test_bruker_data.py::test_a_version_1_file_of_two_ranges_with_the_repeated_magic_gives_two_scans
+0.000	tests/test_bruker_data.py::test_a_version_2_file_gives_both_tube_lines_and_its_ranges
+0.000	tests/test_bruker_data.py::test_a_version_3_file_with_a_constant_step
+0.000	tests/test_bruker_data.py::test_a_version_3_file_with_the_measured_angle_at_each_point
+0.000	tests/test_bruker_data.py::test_a_version_4_file_of_one_wavelength_sets_no_second_line
+0.000	tests/test_bruker_data.py::test_a_version_4_file_of_two_lines
 0.000	tests/test_c34_t1a_selector_arity.py::test_direct_file_and_glob_selectors_reach_the_notebook
 0.000	tests/test_c34_t1a_selector_arity.py::test_glob_exclusion_subtracts_while_the_sibling_stays_in
 0.000	tests/test_c34_t1a_selector_arity.py::test_separated_color_value_is_consumed_not_a_selector
@@ -340877,6 +341204,12 @@ UNMEASURED:not-completed-in-this-run	tests/test_save_as_folder_guard.py::test_tw
 0.160	tests/test_saved_magnetic_results.py::test_saves_keep_the_calculated_results[True]
 0.670	tests/test_threaded_project_lock.py::test_a_thread_waiting_for_a_held_project_lets_the_holder_finish[load]
 UNMEASURED:not-completed-in-this-run	tests/test_threaded_project_lock.py::test_a_thread_waiting_for_a_held_project_lets_the_holder_finish[save]
+1.110	tests/test_threaded_project_lock.py::test_a_thread_waiting_for_a_held_project_lets_the_holder_finish[save_as]
+4.580	tests/test_undo_fit_restores_intensities.py::test_undo_restores_the_fitted_intensities
+8.260	tests/test_undo_sequence_restores_replaced_rows.py::test_undo_after_a_kept_stage_result_restores_the_rows_before_the_sequence
+5.350	tests/test_undo_sequence_restores_replaced_rows.py::test_undo_after_a_replacement_following_a_prior_fit_stops_at_that_fit
+0.530	tests/test_undo_sequence_restores_replaced_rows.py::test_undo_restores_the_replaced_rows[independent]
+3.970	tests/test_undo_sequence_restores_replaced_rows.py::test_undo_restores_the_replaced_rows[sequence]
 0.000	tests/unit/cpp/test_assistant_sequence_rules.cpp::Assistant report converts factors and formats present and missing uncertainties
 0.000	tests/unit/cpp/test_assistant_sequence_rules.cpp::Assistant sequence applies the signed correlation boundary and priority
 UNMEASURED:scoped-native-replay-without-runner-timing	tests/unit/cpp/test_e04_t9_presentation.cpp::E04-T9 gate 1 every CLI presentation equals crysta's independently loaded categories
@@ -343523,6 +343856,7 @@ UNMEASURED:not-completed-in-this-run	tests/unit/py/test_project_save_owned_alias
 0.000	tests/unit/py/test_publication_transport_mapping.py::test_native_atomic_publication_requires_its_actual_platform_import[missing-linux-syscall-publication_syscall]
 0.000	tests/unit/py/test_release_presentation.py::test_generated_notes_start_at_the_first_change_section_without_an_inner_title
 0.000	tests/unit/py/test_release_presentation.py::test_interface_pills_and_legend_use_short_labels_and_the_public_label_descriptions
+0.000	tests/unit/py/test_release_presentation.py::test_release_authoring_still_refuses_unrecognized_sections
 0.000	tests/unit/py/test_release_presentation.py::test_release_title_shows_the_tag_and_full_date[2026.11.14-2026-11-13-v2026.11.14 \xb7 13 Nov 2026-False]
 0.000	tests/unit/py/test_release_presentation.py::test_release_title_shows_the_tag_and_full_date[2026.11.14-2026-11-13-v2026.11.14 \xb7 13 Nov 2026-True]
 0.000	tests/unit/py/test_release_presentation.py::test_release_title_shows_the_tag_and_full_date[2026.12.4-2027-01-03-v2026.12.4 \xb7 3 Jan 2027-False]
@@ -343532,14 +343866,23 @@ UNMEASURED:not-completed-in-this-run	tests/unit/py/test_project_save_owned_alias
 0.000	tests/unit/py/test_release_presentation.py::test_release_title_shows_the_tag_and_full_date[2028.02.9-2028-02-29-v2028.02.9 \xb7 29 Feb 2028-False]
 0.000	tests/unit/py/test_release_presentation.py::test_release_title_shows_the_tag_and_full_date[2028.02.9-2028-02-29-v2028.02.9 \xb7 29 Feb 2028-True]
 0.000	tests/unit/py/test_release_presentation.py::test_unrecognized_sections_are_refused
+0.000	tests/unit/py/test_release_presentation.py::test_whats_new_excludes_prereleases_and_drafts[draft-only]
+0.020	tests/unit/py/test_release_presentation.py::test_whats_new_excludes_prereleases_and_drafts[recorded]
 0.000	tests/unit/py/test_release_presentation.py::test_whats_new_links_the_release_title_directly_to_its_change_sections[False-False-False]
 0.000	tests/unit/py/test_release_presentation.py::test_whats_new_links_the_release_title_directly_to_its_change_sections[False-False-True]
+0.000	tests/unit/py/test_release_presentation.py::test_whats_new_links_the_release_title_directly_to_its_change_sections[False-False]
 0.001	tests/unit/py/test_release_presentation.py::test_whats_new_links_the_release_title_directly_to_its_change_sections[False-True-False]
 0.000	tests/unit/py/test_release_presentation.py::test_whats_new_links_the_release_title_directly_to_its_change_sections[False-True-True]
+0.000	tests/unit/py/test_release_presentation.py::test_whats_new_links_the_release_title_directly_to_its_change_sections[False-True]
 0.001	tests/unit/py/test_release_presentation.py::test_whats_new_links_the_release_title_directly_to_its_change_sections[True-False-False]
 0.001	tests/unit/py/test_release_presentation.py::test_whats_new_links_the_release_title_directly_to_its_change_sections[True-False-True]
+0.000	tests/unit/py/test_release_presentation.py::test_whats_new_links_the_release_title_directly_to_its_change_sections[True-False]
 0.001	tests/unit/py/test_release_presentation.py::test_whats_new_links_the_release_title_directly_to_its_change_sections[True-True-False]
 0.000	tests/unit/py/test_release_presentation.py::test_whats_new_links_the_release_title_directly_to_its_change_sections[True-True-True]
+0.000	tests/unit/py/test_release_presentation.py::test_whats_new_links_the_release_title_directly_to_its_change_sections[True-True]
+0.000	tests/unit/py/test_release_presentation.py::test_whats_new_orders_published_releases_by_version
+0.000	tests/unit/py/test_release_presentation.py::test_whats_new_preserves_handwritten_sections_from_published_notes
+0.000	tests/unit/py/test_release_presentation.py::test_whats_new_renders_separate_list_items_with_their_own_chips
 0.000	tests/unit/py/test_release_promotion.py::test_cli_delivery_requires_the_executed_identity_and_unchanged_zip
 0.010	tests/unit/py/test_release_promotion.py::test_component_archive_keeps_the_repository_paths_and_is_verified
 UNMEASURED:not-completed-in-this-run	tests/unit/py/test_release_promotion.py::test_component_identity_and_original_checksums_are_verified[archive]
@@ -344319,6 +344662,7 @@ UNMEASURED:not-completed-in-this-run	tests/unit/py/test_web_science_identity.py:
 # module-cost: 0.146	tests/integration/py/test_e09_t75_sdk_consumer.py
 # module-cost: 4.867	tests/integration/py/test_example_variants.py
 # module-cost: 0.574	tests/integration/py/test_independent_experiments.py
+# module-cost: 0.012	tests/integration/py/test_load_menu_ownership.py
 # module-cost: 30.446	tests/integration/py/test_loaded_correlation_cache.py
 # module-cost: 0.191	tests/integration/py/test_native_serialized_source_admission.py
 # module-cost: 14.337	tests/integration/py/test_parameter_table_notation.py
@@ -344335,7 +344679,9 @@ UNMEASURED:not-completed-in-this-run	tests/unit/py/test_web_science_identity.py:
 # module-cost: 1.020	tests/integration/py/test_tutorial_fit_stages.py
 # module-cost: 6.489	tests/integration/py/test_tutorial_strategy.py
 # module-cost: 2.933	tests/integration/py/test_weight_fraction_app.py
+# module-cost: 15.223	tests/system/app/test_archive_linked_data.py
 # module-cost: 4.815	tests/system/app/test_assistant_cif_attachment.py
+# module-cost: 101.383	tests/system/app/test_assistant_project_replacement.py
 # module-cost: 41.084	tests/system/app/test_assistant_save_as_collision.py
 # module-cost: 183.858	tests/system/app/test_assistant_sequence_capture_replay.py
 # module-cost: 6.696	tests/system/app/test_assistant_sequence_models.py
@@ -344428,7 +344774,7 @@ UNMEASURED:not-completed-in-this-run	tests/unit/py/test_web_science_identity.py:
 # module-cost: 216.560	tests/system/py/test_legend_visibility.py
 # module-cost: 12.618	tests/system/py/test_linear_row_admission.py
 # module-cost: 1.895	tests/system/py/test_linked_experiment_payloads.py
-# module-cost: 2.844	tests/system/py/test_linked_input_publication_contract.py
+# module-cost: 5.914	tests/system/py/test_linked_input_publication_contract.py
 # module-cost: 1.692	tests/system/py/test_linked_save_inventory.py
 # module-cost: 15.301	tests/system/py/test_load_project_native_controls.py
 # module-cost: 1.504	tests/system/py/test_magnetic_token_consumer_inventory.py

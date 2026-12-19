@@ -2915,20 +2915,20 @@ TestCase {
 
     function test_required_data_menu_observer_tracks_the_unmeasured_experiment() {
         prepareLessonProject("pd-neut-cwl_lbco_simulation");
-        verify(!Session.project.fit.measured, "The From file witness starts before any measured observations exist");
+        verify(!Session.project.fit.measured, "The Text columns witness starts before any measured observations exist");
         AppState.open(AppState.Page.Experiment);
         finishPages();
         Ui.expandGroup(test, Probe, app, "group.experiments");
-        compare(requiredTargetItems("experiments.load.dataFile").length, 0, "The closed measured-data menu contributes no visible From file action");
+        compare(requiredTargetItems("experiments.load.data.text").length, 0, "The closed measured-data menu contributes no visible Text columns action");
         const row = Session.project.currentExperimentGroup;
         press(Ui.control(Probe, app, "experiments.loadData." + row), "The experiment row's measured-data menu");
-        tryVerify(() => requiredTargetItems("experiments.load.dataFile").length === 1, 2000, "The actual open menu offers From file before measured data exists");
-        const action = requiredTargetItems("experiments.load.dataFile")[0];
+        tryVerify(() => requiredTargetItems("experiments.load.data.text").length === 1, 2000, "The actual open menu offers Text columns before measured data exists");
+        const action = requiredTargetItems("experiments.load.data.text")[0];
         const menus = Array.from(Probe.visiblePopups(app)).filter(menu => Render.descendants(menu.contentItem).includes(action));
-        compare(menus.length, 1, "The offered From file action belongs to one actual original popup");
+        compare(menus.length, 1, "The offered Text columns action belongs to one actual original popup");
         SettingsProof.key(menus[0].contentItem, Qt.Key_Escape);
         settleTour();
-        tryVerify(() => requiredTargetItems("experiments.load.dataFile").length === 0, 2000, "Genuine Escape retires the actual From file menu action");
+        tryVerify(() => requiredTargetItems("experiments.load.data.text").length === 0, 2000, "Genuine Escape retires the actual Text columns menu action");
         console.info('TUTORIAL_DATA_MENU_CONTROL ' + JSON.stringify({closed: 0, opened: 1, closed_after: 0}));
     }
     function requiredFitStep(step) {
@@ -2953,7 +2953,7 @@ TestCase {
         const recipeTargets = [];
         function observeRecipeMenu() {
             if (data.recipe && Session.project && Session.project.currentExperiment)
-                recipeFileSeen = recipeFileSeen || requiredTargetItems("experiments.load.dataFile").length === 1;
+                recipeFileSeen = recipeFileSeen || requiredTargetItems("experiments.load.data.text").length === 1;
         }
         verify(steps.length > 1, "Every required tutorial has a nonempty written journey");
         const authored = scripts().find(entry => entry.id === data.tutorial);
@@ -3106,7 +3106,7 @@ TestCase {
                 compare(targets.filter(target => target === "background.estimate").length, expected.estimate_calls, "Every initial or residual background estimate has its own taught action");
             }
             if (expected.file_required)
-                verify(fileSeen, "The measured-data From file alternative is visibly taught before fitting");
+                verify(fileSeen, "The measured-data Text columns alternative is visibly taught before fitting");
         }
     }
     function test_required_recipe_observer_positive_control() {

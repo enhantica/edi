@@ -70,10 +70,15 @@ Item {
                 const named = actions.filter(item => item && item.objectName.startsWith(
                     "experiments.instrument.")).map(item => item.objectName).sort();
                 compare(named,
-                        ["experiments.instrument.export", "experiments.instrument.fromFile"],
+                        [
+                            "experiments.instrument.cif", "experiments.instrument.export",
+                            "experiments.instrument.fullprof-irf",
+                            "experiments.instrument.gsas-ii-instprm",
+                            "experiments.instrument.gsas-prm", "experiments.instrument.maud"
+                        ],
                         "Both rows offer the same instrument load and save actions");
                 const load = actions.find(
-                    item => item && item.objectName === "experiments.instrument.fromFile");
+                    item => item && item.objectName === "experiments.instrument.fullprof-irf");
                 verify(load !== undefined, "Find the instrument-file action");
                 verify(load.visible && load.enabled,
                        "Instrument loading stays enabled on a measured row with a loaded file");

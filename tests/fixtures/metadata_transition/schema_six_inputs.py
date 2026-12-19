@@ -15,6 +15,7 @@ from tests.fixtures.metadata_transition import (
     example_starts,
     latp_scan,
     microstructure_inputs,
+    scan_links,
 )
 from tests.fixtures.path_keys import repository_key
 
@@ -298,7 +299,12 @@ def previous_peak_width_bytes(relative, data):
 def previous_bytes(relative, data, *, require_current=False):
     key = repository_key(relative)
     data = previous_peak_width_bytes(key, example_starts.previous_bytes(key, data))
-    data = latp_scan.previous_bytes(key, data)
+    previous = latp_scan.previous_bytes(key, data)
+    if previous != data:
+        assert previous == scan_links.previous_bytes(key, data), (
+            'The archived observations and the held LATP template restore the same source bytes'
+        )
+    data = previous
     row = rows().get(key)
     if key in _CERIA_INPUTS:
         retake = receipt()['ceria_calibration_retake']['files'][key]
@@ -352,6 +358,8 @@ def previous_content(data):
     if changed is not None:
         data = microstructure_inputs.restore(data, changed)
     data = descent_sources.previous_content(data)
+    if scan_links.previous_content(data) != data:
+        return previous_bytes(latp_scan.EXPERIMENT, data)
     name = by_content().get(digest(data))
     return previous_bytes(name, data) if name is not None else data
 
