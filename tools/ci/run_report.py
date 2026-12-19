@@ -33,6 +33,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
+import ci_shard
 import known_reds
 import outcomes
 
@@ -451,7 +452,9 @@ def main() -> int:
         return 1 if why else 0
     allowed_skips = None
     if args.platform:
-        allowed_skips = {'static'} if args.mode == 'core' else set()
+        # A platform with no static parts (Windows, macOS) always skips its static job.
+        no_static = not ci_shard.static_count(ci_shard.table(), args.platform)
+        allowed_skips = {'static'} if args.mode == 'core' or no_static else set()
     return summarize(
         found,
         advisory=set(args.advisory),
