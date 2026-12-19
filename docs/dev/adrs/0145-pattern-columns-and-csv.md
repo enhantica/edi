@@ -45,11 +45,13 @@ join three places to know what a number is.
 
    ```text
    two_theta,intensity_meas,intensity_meas_su,intensity_calc,intensity_bkg,intensity_calc_nuclear[cosio],intensity_calc_nuclear[si],intensity_calc_magnetic[cosio]
-   18.4,530,23,512.3,40.1,310.2,95.6,66.4
+   18.4,530,23,512.30,40.10,310.20,95.60,66.40
    ```
 
-   There is one header row. Numbers have as many digits as needed to read back the same value. A value that is not
-   there, as the calculated intensity of an excluded point, is an empty cell. A single crystal's CSV lists its
+   There is one header row. The axis and the measured columns have as many digits as needed to read back the same
+   value. The calculated, background and per-structure intensities have as many decimals as the measured intensities of
+   that file, at least two (decision of 2026-12-19); where nothing was measured they keep every digit. A value that is
+   not there, as the calculated intensity of an excluded point, is an empty cell. A single crystal's CSV lists its
    reflections instead.
 4. A file is named as the app names the dataset, without its extension. Characters a file name cannot hold become `_`,
    and a repeated name gets `_2`, `_3`. A joint series adds the experiment's name.

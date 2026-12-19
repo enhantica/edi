@@ -17,8 +17,9 @@
 #include "edi/presentation.hpp"
 #include "edi/scan.hpp"
 
-// A pattern's numbers as CSV (ADR-0145): one header row, then one row per measured point, every number in the fewest
-// digits that read back as the same value. The columns are the `_data` items of an .edi file without their category,
+// A pattern's numbers as CSV (ADR-0145): one header row, then one row per measured point. The axis and the measured
+// columns have the fewest digits that read back as the same value, the calculated intensities as many decimals as the
+// file's measured ones, at least two. The columns are the `_data` items of an .edi file without their category,
 // a structure's calculated contribution in a column of its own: `intensity_calc_nuclear[si]`,
 // `intensity_calc_magnetic[cosio]`. A value that is not there (an excluded point's calculated one) is an empty cell.
 

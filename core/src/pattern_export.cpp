@@ -40,6 +40,36 @@ void append_number(std::string& out, double value) {
     out.append(buffer.data(), result.ptr);
 }
 
+std::size_t decimals_of(std::string_view number) {
+    const std::size_t dot = number.find('.');
+    return dot == std::string_view::npos ? 0 : number.size() - dot - 1;
+}
+
+// The digits that read back as `value`, without an exponent; empty when there is no value.
+std::string plain_number(double value) {
+    if (!std::isfinite(value)) return {};
+    std::array<char, 1100> buffer{};
+    const auto result = std::to_chars(buffer.data(), buffer.data() + buffer.size(), value, std::chars_format::fixed);
+    return {buffer.data(), result.ptr};
+}
+
+// A calculated value with `decimals` decimals, filled up with zeros where it has fewer.
+void append_rounded(std::string& out, double value, std::size_t decimals) {
+    std::string text = plain_number(value);
+    if (text.empty()) return;
+    if (decimals_of(text) > decimals) {
+        std::array<char, 1100> buffer{};
+        const auto result = std::to_chars(buffer.data(), buffer.data() + buffer.size(), value, std::chars_format::fixed,
+                                          static_cast<int>(decimals));
+        text.assign(buffer.data(), result.ptr);
+    }
+    const std::size_t held = decimals_of(text);
+    if (held == 0 && decimals > 0) text += '.';
+    text.append(decimals - held, '0');
+    if (text.front() == '-' && text.find_first_not_of("-0.") == std::string::npos) text.erase(0, 1);
+    out += text;
+}
+
 // A header cell, quoted when a structure's name would break the row.
 std::string header_cell(const std::string& name) {
     if (name.find_first_of(",\"\r\n") == std::string::npos) return name;
@@ -54,9 +84,27 @@ std::string header_cell(const std::string& name) {
 struct CsvColumn {
     std::string name;
     const std::vector<double>* values = nullptr;
+    bool calculated = false;  // written with the measured intensities' decimals
 };
 
+// The decimals of the calculated columns: the most any measured intensity of the table has, at least two. Without
+// measured intensities there is nothing to follow and every digit is kept.
+std::optional<std::size_t> calculated_decimals(const std::vector<CsvColumn>& columns) {
+    const auto measured = std::find_if(columns.begin(), columns.end(),
+                                       [](const CsvColumn& column) { return column.name == "intensity_meas"; });
+    if (measured == columns.end()) return std::nullopt;
+    std::size_t decimals = 2;
+    bool any = false;
+    for (const double value : *measured->values) {
+        if (!std::isfinite(value)) continue;
+        any = true;
+        decimals = std::max(decimals, decimals_of(plain_number(value)));
+    }
+    return any ? std::optional(decimals) : std::nullopt;
+}
+
 std::string table_csv(const std::vector<CsvColumn>& columns, std::size_t rows) {
+    const std::optional<std::size_t> decimals = calculated_decimals(columns);
     std::string out;
     out.reserve((rows + 1) * columns.size() * 16);
     for (std::size_t c = 0; c < columns.size(); ++c) {
@@ -67,7 +115,9 @@ std::string table_csv(const std::vector<CsvColumn>& columns, std::size_t rows) {
     for (std::size_t row = 0; row < rows; ++row) {
         for (std::size_t c = 0; c < columns.size(); ++c) {
             if (c != 0) out += ',';
-            append_number(out, (*columns[c].values)[row]);
+            const double value = (*columns[c].values)[row];
+            if (columns[c].calculated && decimals) append_rounded(out, value, *decimals);
+            else append_number(out, value);
         }
         out += '\n';
     }
@@ -105,7 +155,7 @@ std::string reflections_csv(const Project& project, std::size_t index, const std
     std::vector<double> nuclear;
     std::vector<double> magnetic;
     if (current && calc.size() == rows) {
-        columns.push_back({"intensity_calc", &calc});
+        columns.push_back({"intensity_calc", &calc, true});
         const std::vector<double> share =
             frame != nullptr ? std::vector<double>() : single_crystal_nuclear_share(project, index);
         if (share.size() == rows && !experiment.linked_structures.empty()) {
@@ -116,8 +166,8 @@ std::string reflections_csv(const Project& project, std::size_t index, const std
                 magnetic[i] = calc[i] - nuclear[i];
             }
             const std::string structure = "[" + experiment.linked_structures[0]->structure_id.value() + "]";
-            columns.push_back({"intensity_calc_nuclear" + structure, &nuclear});
-            columns.push_back({"intensity_calc_magnetic" + structure, &magnetic});
+            columns.push_back({"intensity_calc_nuclear" + structure, &nuclear, true});
+            columns.push_back({"intensity_calc_magnetic" + structure, &magnetic, true});
         }
     }
     return table_csv(columns, rows);
@@ -171,21 +221,21 @@ std::string pattern_csv(const PatternSource& source, std::string_view axis) {
     if (!source.x || source.x->empty()) return {};
     const std::size_t rows = source.x->size();
     std::vector<CsvColumn> columns;
-    const auto add = [&](std::string name, const PatternSource::Column& values) {
-        if (values && values->size() == rows) columns.push_back({std::move(name), values.get()});
+    const auto add = [&](std::string name, const PatternSource::Column& values, bool calculated = false) {
+        if (values && values->size() == rows) columns.push_back({std::move(name), values.get(), calculated});
     };
     add(std::string(axis), source.x);
     add("intensity_meas", source.meas);
     add("intensity_meas_su", source.su);
-    add("intensity_calc", source.calc);
-    add("intensity_bkg", source.bkg);
+    add("intensity_calc", source.calc, true);
+    add("intensity_bkg", source.bkg, true);
     // The same parts as the .edi lists: every structure's nuclear part, then the magnetic part of each that has one,
     // zeros included.
     const PatternSource::Contributions& parts = source.contributions;
     for (std::size_t k = 0; k < parts.structures.size(); ++k)
-        add("intensity_calc_nuclear[" + parts.structures[k] + "]", parts.nuclear[k]);
+        add("intensity_calc_nuclear[" + parts.structures[k] + "]", parts.nuclear[k], true);
     for (std::size_t k = 0; k < parts.structures.size(); ++k)
-        add("intensity_calc_magnetic[" + parts.structures[k] + "]", parts.magnetic[k]);
+        add("intensity_calc_magnetic[" + parts.structures[k] + "]", parts.magnetic[k], true);
     return table_csv(columns, rows);
 }
 
@@ -227,8 +277,8 @@ std::vector<std::vector<std::string>> pattern_file_names(const std::vector<std::
 }
 
 PatternOutput estimate_scan_patterns(const Project& scan, std::size_t datasets) {
-    // Digits a cell takes with its separator: a position or a count a few, a calculated number or an s.u. almost all a
-    // double has.
+    // Digits a cell takes with its separator: a position, a count or a calculated number beside measured ones a few,
+    // an s.u. or a calculated number on its own almost all a double has.
     constexpr std::uint64_t kShort = 9;
     constexpr std::uint64_t kLong = 18;
     PatternOutput out;
@@ -246,7 +296,8 @@ PatternOutput estimate_scan_patterns(const Project& scan, std::size_t datasets) 
                     structure->calc_method.empty())
                     ++contributions;
         }
-        const std::uint64_t row = (2 * kShort) + kLong + (kLong * (2 + contributions));
+        const std::uint64_t calculated = experiment.data->intensity_meas.get().empty() ? kLong : kShort;
+        const std::uint64_t row = (2 * kShort) + kLong + (calculated * (2 + contributions));
         out.bytes += datasets * experiment.data->axis().size() * row;
     }
     return out;
