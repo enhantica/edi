@@ -291,10 +291,11 @@ void CategoryListModel::setCategories(const std::vector<edi::Category>& categori
     // (the structure lists `geom`). Nor what another group shows (shown_elsewhere). The magnetic form factors have
     // their own group, which the core lists for a magnetic structure. The parent group gets a group in Extra with both
     // its transforms, the one to the magnetic cell included; Main shows it only when it differs from the space group.
-    // A structure's calculation method is chosen in the Structures table (edi ADR-0114).
+    // A structure's calculation method is chosen in the Structures table (edi ADR-0114). The core lists the joint-fit
+    // weights where there is something to weigh; the file holds them for every joint fit.
     static const char* const kNotGenerated[] = {"geom", "edi", "calculator", "atom_sites_cartn_transform",
                                                 "pd_calc_overall", "pd_block", "fit_parameter_correlation",
-                                                "magnetic_form_factor", "geom_bond", "structure"};
+                                                "magnetic_form_factor", "geom_bond", "structure", "joint_fit"};
     const auto generates = [this](const std::string& id) {
         return !shown_elsewhere(id) &&
                std::find(std::begin(kNotGenerated), std::end(kNotGenerated), id) == std::end(kNotGenerated) &&
