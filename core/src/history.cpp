@@ -13,6 +13,7 @@
 #include <unordered_map>
 #include <utility>
 
+#include "edi/categories.hpp"
 #include "edi/io.hpp"
 #include "edi/scan.hpp"
 
@@ -728,8 +729,8 @@ std::vector<Slot> changed_slots(const Capture& before, const Capture& after) {
 
 namespace {
 
-// A scan linked online names a folder that is not in the project (check_linked_scan_declaration), and a save can have put
-// copies in the one the step names.
+// A scan linked online names a folder that is not in the project (check_linked_scan_declaration), and a save can have
+// put copies in the one the step names.
 void free_linked_folder(Project& project) {
     if (project.path.empty() || linked_scan_experiment(project) == nullptr) return;
     const std::string named = project.sequential_fit.data_dir;
@@ -790,6 +791,33 @@ void prepare_slot(const SectionState& state, Section section, Owner& owner, cons
     parts.push_back(static_cast<const PartState<Owner>&>(state).prepare(owner, from, to));
 }
 
+// An alias the step brings back names its parameter by path: one renamed or removed since is no longer there to name.
+// A step that also puts rows or names back brings the parameter with them.
+void check_aliases(Project& project, const std::vector<Slot>& changes, Side side) {
+    const Whole<Section::Relations, Project>* relations = nullptr;
+    for (const Slot& slot : changes) {
+        const auto& state = side == Side::Before ? slot.before : slot.after;
+        if (slot.section == Section::Relations) {
+            relations = dynamic_cast<const Whole<Section::Relations, Project>*>(state.get());
+        } else if (slot.section == Section::Order ||
+                   (slot.entity != 0 && dynamic_cast<const Values*>(state.get()) == nullptr)) {
+            return;
+        }
+    }
+    if (relations == nullptr) return;
+    std::set<std::string> held;
+    for (const auto& alias : project.aliases) held.insert(alias->parameter_unique_name.value());
+    std::set<std::string> named;
+    for (const auto& alias : std::get<0>(relations->held)) {
+        const std::string& name = alias->parameter_unique_name.value();
+        if (held.contains(name)) continue;
+        if (named.empty())
+            for (const NamedSlot& slot : named_slots(project)) named.insert(slot.unique_name);
+        if (!named.contains(name))
+            throw std::invalid_argument("undo: the parameter '" + name + "' is no longer in the project");
+    }
+}
+
 }  // namespace
 
 void restore_slots(Project& project, const std::vector<Slot>& changes, Side side, const std::string& folder) {
@@ -800,6 +828,8 @@ void restore_slots(Project& project, const std::vector<Slot>& changes, Side side
     const auto present = [side](const Slot& slot) -> const std::shared_ptr<const SectionState>& {
         return side == Side::Before ? slot.after : slot.before;
     };
+
+    check_aliases(project, changes, side);
 
     // 1. Which objects there will be. Each is there now exactly when the step's other side had it.
     const std::vector<std::shared_ptr<Structure>> structures_before = listed(project.structures);
