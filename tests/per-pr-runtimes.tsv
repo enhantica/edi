@@ -10,10 +10,10 @@
 #
 # measurement_platform = linux
 # measurement_source = local
-# measured_utc = 2026-12-20T07:57:51Z
+# measured_utc = 2026-12-20T08:02:24Z
 #
-# Recorded from: scoped serial editor history unit gates
-# Collected tests: 316758; with a reported duration: 117385
+# Recorded from: scoped serial calibrated angle system gates
+# Collected tests: 316760; with a reported duration: 117386
 # Module-scoped fixture costs recorded: 265
 #
 # Breaches are decided PER TIER against the table
@@ -29,12 +29,12 @@
 # so the header cannot disagree with the rows beneath it. Holes now SURVIVE a
 # regeneration: they used to be rewritten as 0.000, which is a
 # measurement nobody took and which passes every tier threshold.
-# inventory_python = 316679
+# inventory_python = 316681
 # inventory_cpp = 79
-# inventory_measured = 222874
-# inventory_unmeasured = 93884
+# inventory_measured = 222875
+# inventory_unmeasured = 93885
 # Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
-# inventory_pr_python = 120598
+# inventory_pr_python = 120600
 
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:dark]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:light]
@@ -215001,6 +215001,8 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_calc_output_snapshot.py::test
 0.010	tests/system/py/test_calc_output_snapshot.py::test_output_refuses_an_existing_destination[project-calc]
 0.010	tests/system/py/test_calc_output_snapshot.py::test_output_refuses_an_existing_destination[project-fit]
 0.150	tests/system/py/test_calc_output_snapshot.py::test_two_concurrent_calcs_publish_exactly_one_complete_output
+0.480	tests/system/py/test_calibrated_angle_roundtrip.py::test_calibrated_angle_survives_the_python_save_and_reopen[explicit-zero]
+UNMEASURED:failed-in-this-run	tests/system/py/test_calibrated_angle_roundtrip.py::test_calibrated_angle_survives_the_python_save_and_reopen[omitted]
 0.000	tests/system/py/test_case_examples.py::test_actual_badge_text_matches_the_model_tags_without_title_or_origin[case-only]
 0.000	tests/system/py/test_case_examples.py::test_actual_badge_text_matches_the_model_tags_without_title_or_origin[collection-extras]
 1.760	tests/system/py/test_case_examples.py::test_app_example_calculation_chips_and_filter[test_fit_method_chips]
