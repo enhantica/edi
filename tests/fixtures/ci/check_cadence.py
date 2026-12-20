@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: BSD-3-Clause
 """Exercise the CI route, dependencies and pytest verdict with public inputs."""
 
+import dataclasses
 import os
 import subprocess
 import sys
@@ -125,16 +126,20 @@ def planned(*, macos_only: bool = False, cif: bool = False, **inputs) -> dict:
         (
             planned(release=True, cif=True),
             EVERYWHERE | SINGLE | {'cif'},
-            {'system-macos', 'fast-gate'},
+            {'system-macos', 'cif-macos', 'fast-gate'},
         ),
-        (planned(scheduled=True), EVERYWHERE | SINGLE, {'cif', 'system-macos', 'fast-gate'}),
-        (planned(), EVERYWHERE | SINGLE, {'cif', 'system-macos', 'fast-gate'}),
+        (
+            planned(scheduled=True),
+            EVERYWHERE | SINGLE,
+            {'cif', 'system-macos', 'cif-macos', 'fast-gate'},
+        ),
+        (planned(), EVERYWHERE | SINGLE, {'cif', 'system-macos', 'cif-macos', 'fast-gate'}),
+        # The weekly macOS full run carries the macOS system and CIF tiers.
         (
             planned(macos_full=True, macos_only=True),
-            {'build-macos', 'test-macos', 'report-macos'},
+            {'build-macos', 'test-macos', 'report-macos', 'system-macos', 'cif-macos'},
             {name for name in EVERYWHERE if not name.endswith('macos')}
-            | {'audit', 'docs', 'notebooks', 'system', 'cif', 'motif-check', 'fast-gate'}
-            | {'system-macos'},
+            | {'audit', 'docs', 'notebooks', 'system', 'cif', 'motif-check', 'fast-gate'},
         ),
     ],
     ids=['candidate', 'nightly', 'by hand', 'macOS full'],
@@ -211,7 +216,11 @@ def test_known_red_executes_and_is_reported(tmp_path, monkeypatch):
     sample.write_text('def test_known():\n    assert False\n\ndef test_new():\n    assert False\n')
     nodeid = 'test_sample.py::test_known'
     entry = known_reds.KnownRed(
-        'maintainer', 'comparison falls outside its bound', known_reds.date(2099, 1, 1), ('Linux',)
+        'maintainer',
+        'comparison falls outside its bound',
+        known_reds.date(2099, 1, 1),
+        ('Linux',),
+        error='AssertionError test_sample.py:2',
     )
     summary = tmp_path / 'summary.md'
     monkeypatch.setenv('GITHUB_STEP_SUMMARY', str(summary))
@@ -222,6 +231,11 @@ def test_known_red_executes_and_is_reported(tmp_path, monkeypatch):
     selected = [*options, str(sample) + '::test_known']
     assert pytest.main(selected, plugins=[known_reds]) == 0
     assert 'KNOWN RED' in summary.read_text()
+    # An entry naming another failure of the same test does not cover this one.
+    elsewhere = dataclasses.replace(entry, error='AssertionError test_sample.py:5')
+    monkeypatch.setattr(known_reds, 'read', lambda: {nodeid: elsewhere})
+    assert pytest.main(selected, plugins=[known_reds]) == 1
+    monkeypatch.setattr(known_reds, 'read', lambda: {nodeid: entry})
     monkeypatch.setenv('RUNNER_OS', 'macOS')
     assert pytest.main(selected, plugins=[known_reds]) == 1
     monkeypatch.setenv('RUNNER_OS', 'Linux')
