@@ -1,7 +1,8 @@
 # SPDX-License-Identifier: BSD-3-Clause
 """Archive the web app the Pages workflow built from the release commit, for the release.
 
-Run as ``python tools/release/webapp_archive.py --repo <repo> --publication publication``.
+Run as ``python tools/release/webapp_archive.py --repo <repo> --publication publication
+--artifact <id> --digest sha256:<hex>``, with the artifact the release command proved.
 
 A rerun after the release was published takes the archive that release already carries: a Pages
 artifact rebuilt at the same commit can hold other bytes, and an older one may have expired.
@@ -10,7 +11,6 @@ artifact rebuilt at the same commit can hold other bytes, and an older one may h
 import argparse
 import hashlib
 import json
-import operator
 import subprocess
 import tempfile
 import zipfile
@@ -22,28 +22,22 @@ from publish_assets import optional_api
 ARTIFACT = 'pages-webapp'
 
 
-def find_artifact(repo: str, commit: str) -> int:
-    """The newest retained web app artifact built on main at this commit."""
-    pages = json.loads(
-        subprocess.check_output([
-            'gh',
-            'api',
-            '--paginate',
-            '--slurp',
-            f'repos/{repo}/actions/artifacts?name={ARTIFACT}&per_page=100',
-        ])
+def proven_artifact(repo: str, commit: str, artifact: str, digest: str) -> int:
+    """The web app artifact the release command proved, checked as a main build at this commit."""
+    item = json.loads(
+        subprocess.check_output(['gh', 'api', f'repos/{repo}/actions/artifacts/{artifact}'])
     )
-    matches = [
-        item
-        for page in pages
-        for item in page['artifacts']
-        if not item['expired']
-        and item['workflow_run']['head_sha'] == commit
-        and item['workflow_run']['head_branch'] == 'main'
-    ]
-    if not matches:
-        raise RuntimeError(f'No web app was built on main at {commit}; let Pages build it first')
-    return max(matches, key=operator.itemgetter('created_at'))['id']
+    run = item.get('workflow_run') or {}
+    if (
+        item.get('name') != ARTIFACT
+        or item.get('expired')
+        or run.get('head_sha') != commit
+        or run.get('head_branch') != 'main'
+    ):
+        raise RuntimeError(f'Artifact {artifact} is not a {ARTIFACT} built on main at {commit}')
+    if not digest.startswith('sha256:') or item.get('digest') != digest:
+        raise RuntimeError(f'Artifact {artifact} is not the one proven ({digest})')
+    return int(item['id'])
 
 
 def write_archive(site: Path, archive: Path) -> None:
@@ -93,21 +87,24 @@ def recover_published(repo: str, release: dict, target: Path) -> bool:
     return True
 
 
-def attach(repo: str, publication: Path) -> str:
+def attach(repo: str, publication: Path, artifact: str, digest: str) -> str:
     """Put the release's web app archive into the publication's assets; returns its name."""
     release = json.loads((publication / 'release.json').read_text(encoding='utf-8'))
     name = f'EasyDiffraction-{release["version"]}-webapp.zip'
     if recover_published(repo, release, publication / 'assets' / name):
         return name
-    artifact = find_artifact(repo, release['commit'])
+    number = proven_artifact(repo, release['commit'], artifact, digest)
     with tempfile.TemporaryDirectory() as scratch:
         download = Path(scratch) / 'webapp.zip'
         with download.open('wb') as stream:
             subprocess.run(
-                ['gh', 'api', f'repos/{repo}/actions/artifacts/{artifact}/zip'],
+                ['gh', 'api', f'repos/{repo}/actions/artifacts/{number}/zip'],
                 stdout=stream,
                 check=True,
             )
+        with download.open('rb') as stream:
+            if 'sha256:' + hashlib.file_digest(stream, 'sha256').hexdigest() != digest:
+                raise RuntimeError(f'The downloaded artifact {number} differs from the proven one')
         extract(download, Path(scratch) / 'site')
         if not (Path(scratch) / 'site/index.html').is_file():
             raise RuntimeError('The web app artifact has no start page')
@@ -124,8 +121,10 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument('--repo', required=True)
     parser.add_argument('--publication', required=True, type=Path)
+    parser.add_argument('--artifact', required=True, help='the proven pages-webapp artifact ID')
+    parser.add_argument('--digest', required=True, help='its digest, sha256:...')
     args = parser.parse_args()
-    print(attach(args.repo, args.publication))
+    print(attach(args.repo, args.publication, args.artifact, args.digest))
 
 
 if __name__ == '__main__':
