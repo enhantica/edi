@@ -41,6 +41,8 @@ def test_saved_byte_comparison_ignores_only_declared_timestamps(tmp_path):
     assert saved_bytes(tmp_path) != expected, 'Another category timestamp is a material byte'
     project.write_bytes(original.replace(b'1.494(2)', b'1.494'))
     assert saved_bytes(tmp_path) != expected, 'A vanished uncertainty is a material byte'
+    project.write_bytes(original.replace(b'\n', b'\r\n'))
+    assert saved_bytes(tmp_path) != expected, 'Non-timestamp line endings stay exact'
     project.write_bytes(original)
     opaque.write_bytes(b'1 2 0.1\n')
     assert saved_bytes(tmp_path) != expected, 'Opaque measured file bytes remain exact'

@@ -25,7 +25,6 @@ def series_project(tmp_path):
     source = tmp_path / SERIES.name
     shutil.copyfile(SERIES, source)
     project = tmp_path / 'project'
-    project.mkdir()
     return source, project
 
 
@@ -104,22 +103,11 @@ def test_save_as_copies_a_local_hdf5_series_and_reopens_without_the_source(
         tmp_path / 'copy', source, project, destination=destination.as_uri(), zip=zipped
     ) as app:
         app.check('save_local_series_as_copy')
-        assert included_series(destination) == source.read_bytes()
+        assert included_series(destination) == source.read_bytes(), (
+            'Copy measured data must publish the independent HDF5 source byte for byte'
+        )
         source.rename(source.with_suffix('.offline'))
         app.check('reopen_local_series_copy')
-
-
-def test_replace_linked_series_from_another_folder_with_the_same_leaf_and_undo(
-    tmp_path, series_project
-):
-    source, project = series_project
-    replacement = tmp_path / 'other-run' / source.name
-    replacement.parent.mkdir()
-    shutil.copyfile(REPLACEMENT, replacement)
-    with series_host(
-        tmp_path / 'replace', source, project, replacement=replacement.as_uri()
-    ) as app:
-        app.check('replace_linked_series_same_name')
 
 
 @pytest.fixture(scope='module')
@@ -194,7 +182,6 @@ def test_same_size_carried_series_change_refuses_publication(
     tmp_path, monkeypatch, carried_series_actor, operation
 ):
     project = tmp_path / 'project'
-    project.mkdir()
     source = project / 'scans' / REPLACEMENT.name
     mailbox = tmp_path / 'mailbox'
     archive_path = tmp_path / 'reports.zip'

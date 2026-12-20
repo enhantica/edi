@@ -1,5 +1,13 @@
 """Untitled autosave and recovery through the real Session storage boundaries."""
 
+import os
+import subprocess
+import sys
+from pathlib import Path
+from queue import Empty, Queue
+from threading import Thread
+from time import monotonic
+
 import pytest
 
 from tests.system.py import test_project_transactions as transactions
@@ -40,3 +48,86 @@ def test_untitled_recovery_restores_science_and_save_state(recovery):
     assert recovery['modified'] and recovery['stillUntitled'], (
         'Recovering untitled work keeps dirty state and still asks for its first named Save'
     )
+
+
+def desktop_child(observer, mode, root):
+    return subprocess.Popen(
+        [observer['binary'], str(root), f'desktop-recovery/{mode}'],
+        env={
+            **os.environ,
+            'XDG_CONFIG_HOME': str(root / 'config'),
+            'XDG_DATA_HOME': str(root / 'data'),
+            'XDG_CACHE_HOME': str(root / 'cache'),
+        },
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        text=True,
+    )
+
+
+def desktop_exit(observer, mode, root):
+    with desktop_child(observer, mode, root) as process:
+        try:
+            output, _ = process.communicate(timeout=10)
+        finally:
+            if process.poll() is None:
+                process.kill()
+                process.communicate()
+    assert process.returncode == 0, f'The desktop recovery action {mode} must finish:\n{output}'
+    return output
+
+
+@pytest.mark.skipif(sys.platform != 'linux', reason='Uses isolated XDG desktop storage')
+@pytest.mark.parametrize('startup_action', ['open', 'discard', 'save'])
+def test_desktop_offer_requires_the_lock_and_recovers_after_a_kill(
+    source_qualified_observer, tmp_path, startup_action
+):
+    observer = source_qualified_observer
+    with desktop_child(observer, 'write', tmp_path) as writer:
+        output = Queue()
+
+        def capture():
+            for line in writer.stdout:
+                output.put(line)
+            output.put(None)
+
+        reader = Thread(target=capture, daemon=True)
+        reader.start()
+        deadline = monotonic() + 10
+        receipt = None
+        lines = []
+        try:
+            while not receipt and (remaining := deadline - monotonic()) > 0:
+                try:
+                    line = output.get(timeout=remaining)
+                except Empty:
+                    break
+                if line is None:
+                    break
+                lines.append(line)
+                if line.startswith('DESKTOP_RECOVERY '):
+                    receipt = Path(line.removeprefix('DESKTOP_RECOVERY ').strip())
+            assert receipt and (receipt / 'project.edi').is_file(), (
+                'The live desktop app must publish a complete recovery project:\n' + ''.join(lines)
+            )
+            assert writer.poll() is None, 'The process that wrote the copy still owns its lock'
+            assert receipt.parent.with_suffix('.lock').is_file(), (
+                'The published project has a lock file beside its entry'
+            )
+            if startup_action == 'open':
+                assert 'DESKTOP_OFFER no' in desktop_exit(observer, 'locked', tmp_path), (
+                    'A simultaneous app sharing the data directory cannot offer the held copy'
+                )
+        finally:
+            if writer.poll() is None:
+                writer.kill()
+            writer.wait(timeout=5)
+            reader.join(timeout=5)
+    assert 'DESKTOP_OFFER yes' in desktop_exit(observer, startup_action, tmp_path), (
+        'A new process must offer the whole project after the first process was killed'
+    )
+    if startup_action in {'discard', 'save'}:
+        assert not receipt.exists(), 'Discard or named Save removes the desktop entry'
+        assert not receipt.parent.with_suffix('.lock').exists(), (
+            'Closing the entry releases its lock file as well as removing the recovered project'
+        )

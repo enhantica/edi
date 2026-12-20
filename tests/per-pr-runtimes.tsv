@@ -10,11 +10,200 @@
 #
 # measurement_platform = linux
 # measurement_source = local
-# measured_utc = 2026-12-20T08:02:24Z
+# measured_utc = 2026-12-20T08:40:42Z
 #
-# Recorded from: scoped serial calibrated angle system gates
-# Collected tests: 316760; with a reported duration: 117386
+# Recorded from: scoped serial pre-fix project history, series, trial and recovery gates
+# Collected tests: 316704; with a reported duration: 117391
+# Module-scoped fixture costs recorded: 267
+#
+# Recorded from: measured test run (1 node(s) measured once, 222851 banked, 0 stale row(s) dropped)
+# Collected tests: 316471; with a reported duration: 117367
 # Module-scoped fixture costs recorded: 265
+#
+# Recorded from: median of three serial Linux doctest duration runs for the publication refusal gate.
+# Recorded from: scoped serial pytest measurement of Save publication and pattern CSV gates.
+# Recorded from: scoped serial pytest measurement of the Save registry and display-source gates.
+# Recorded from: scoped serial pytest measurement of the Linux decimal-comma and Save menu source gates.
+# Recorded from: scoped serial pytest measurement of the project export adaptation gates.
+# Recorded from: focused serial pytest --durations=0 of the decimal comma export case (1 new node).
+# Recorded from: scoped TOPAS, GSAS-II, Jana2020 and MAUD gate measurement (12 new nodes and 1 previously unmeasured node).
+# Recorded from: scoped MAUD import and Jana2020 gate verification
+# Recorded from: independent TOPAS and MAUD readback collection
+# Recorded from: APS published GSAS-II powder import collection
+# Recorded from: expanded GSAS-II acceptance receipt collection
+# Recorded from: focused GSAS-II magnetic gate adaptation
+# Recorded from: focused Width and fit limits gate collection; exporter pending
+# Recorded from: focused Supplemental powder gate collection; exporter pending
+# Recorded from: focused Jana2020 gate collection; exporter pending
+# Recorded from: focused MAUD gate collection; exporter pending
+# Recorded from: focused TOPAS gate collection; exporter pending
+# Recorded from: focused GSAS-II export gate collection; exporter pending
+# Recorded from: two focused serial Linux pytest duration records for CSV and CIF
+#
+# Recorded from: focused serial pytest --durations=0 of the file menu lint cases
+# 6 measured structural cases. 24 GUI cases await the matching Qt runner.
+# Recorded from: isolated serial pytest replay of the release presentation cases
+# Focused collection: 10 cases measured, 0 stale row(s) dropped
+# Then merged with development rows (measured_utc 2026-12-17T12:54:03Z).
+#
+# Recorded from: identity-final.log over b7965cd57 (36 focused nodes)
+# Recorded from: cli-path-geometry.log over b7965cd57 (1 focused nodes)
+# Recorded from: clean-bank.log over b7965cd57 (110 focused nodes)
+# Recorded from: parity.log over b7965cd57 (1 focused nodes)
+# Recorded from: aliases-final.log over b7965cd57 (12 focused nodes)
+# Recorded from: cadence.log over b7965cd57 (1 focused nodes)
+# Collected tests: 316147; with a reported duration: 117218
+# Module-scoped fixture costs recorded: 259
+#
+# Recorded from: measured test run (11 node(s) measured once, 222504 banked, 0 stale row(s) dropped)
+# Collected tests: 316059; with a reported duration: 117159
+# Module-scoped fixture costs recorded: 260
+#
+# Previous measurement receipts
+# Recorded from: measured test run (2 node(s) measured once, 222510 banked, 0 stale row(s) dropped)
+# Collected tests: 316057; with a reported duration: 117156
+# Module-scoped fixture costs recorded: 260
+#
+# Recorded from: measured test run (27 node(s) measured once, 222485 banked, 2 stale row(s) dropped)
+# Collected tests: 316057; with a reported duration: 117155
+# Module-scoped fixture costs recorded: 260
+#
+# Recorded from: measured test run (5 node(s) measured once, 222492 banked, 0 stale row(s) dropped)
+# Collected tests: 316044; with a reported duration: 117154
+# Module-scoped fixture costs recorded: 260
+#
+# Recorded from: measured test run (11 node(s) measured once, 222486 banked, 0 stale row(s) dropped)
+# Collected tests: 316044; with a reported duration: 117154
+# Module-scoped fixture costs recorded: 260
+#
+# Recorded from: measured test run (13 node(s) measured once, 222483 banked, 0 stale row(s) dropped)
+# Collected tests: 316044; with a reported duration: 117153
+# Module-scoped fixture costs recorded: 260
+#
+# Recorded from: measured test run (9 node(s) measured once, 222482 banked, 11 stale row(s) dropped)
+# Collected tests: 316040; with a reported duration: 117150
+# Module-scoped fixture costs recorded: 259
+#
+# Recorded from: measured test run (48 node(s) measured once, 222448 banked, 0 stale row(s) dropped)
+# Collected tests: 316043; with a reported duration: 117146
+# Module-scoped fixture costs recorded: 258
+#
+# Recorded from: focused native test run locale-base-final.log
+# Collected tests: 316079; with a reported duration: 117143
+# Module-scoped fixture costs recorded: 258
+# Recorded from: seq5-final.log on edi 883aad2c0 (three scoped cases, four OpenMP threads)
+# Recorded from: seq4-verified.log on edi 9c80a9ea9 (11 scoped cases, four OpenMP threads)
+# Recorded from: BEER serial durations on edi 4b92adaee with the live-path repairs (one OpenMP thread)
+# Recorded from: tests-seq28 BEER serial durations on edi 116525492 (3 BEER nodes)
+# Recorded from: tests-seq79-final-measure.log on edi 0b68397b3 with crysta 09e0b0dee (2 verified release gate measurements)
+# Recorded from: tests-seq78-release-rebase.log on edi 29b581ea0 with crysta 47566c4b (58 release gate nodes)
+# Recorded from: tests-seq20-tiered.log (CW width mode, focused serial replay)
+# Recorded from: m239-durations.txt on edi 7bea5e879 with crysta 6738e1fd0 (5 new top-level calc, fit and results-file nodes)
+# Recorded from: tests-seq77-system.log on release branch 25d524121 (LBCO fit/save)
+# Recorded from: focused fast-descent release gates (tests-seq75-measure.log, seq75-schema-measure.log)
+# Collected tests: 316047; with a reported duration: 117118
+# Module-scoped fixture costs recorded: 255
+# Recorded from: seq73-evidence/scoped.log on edi 2fe74aa16 with crysta 47566c4b
+# Recorded from: tests-seq70/final.log on edi daed2fcb5 and crysta 375eebde (publication witnesses and controls)
+# Recorded from: tests-seq70/interruption.log on edi daed2fcb5 and crysta 375eebde (interrupted folder Save)
+# Recorded from: tests-seq69/final.log on edi daed2fcb5 and crysta 375eebde (15 project lock nodes)
+# Recorded from: tests-seq66/exact.log on edi 55b586c88 and crysta 464bebe2
+# Recorded from: tests-seq66/prebuilt.log (scoped product publication replay)
+# Recorded from: seq65-final-baseline.log on edi 1c3c27c8b (publication gates)
+# Collected tests: 316011; with a reported duration: 117089
+# Module-scoped fixture costs recorded: 253
+# Recorded from: seq65-cpp-final.log on edi 1c3c27c8b (scoped linked-scan replay)
+# Recorded from: tests-seq64/publication-final.log on edi 70a4e7a09 (3 changed fit nodes)
+# Collected tests: 315969; with a reported duration: 117086
+# Module-scoped fixture costs recorded: 253
+# Recorded from: tests-seq63/example-membership-qt.log (four reclassified nodes unmeasured)
+# Collected tests: 315966; with a reported duration: 117083
+# Module-scoped fixture costs recorded: 253
+# Recorded from: tests-seq63/candidate-final-python.log and output-final.log
+# Collected tests: 315966; with a reported duration: 117084
+# Module-scoped fixture costs recorded: 253
+# Recorded from: tests-seq62/after-smoke-final.log on edi dfa6b7098 (31 changed output nodes)
+# Collected tests: 315931; with a reported duration: 117054
+# Module-scoped fixture costs recorded: 252
+# Recorded from: tests-seq61/after-bank.log on edi 2a0c9b2a4 (34 scoped output nodes)
+# Collected tests: 315932; with a reported duration: 117026
+# Module-scoped fixture costs recorded: 252
+# Recorded from: tests-seq60/focused.log on edi c1418a169 (renamed calc output node)
+# Collected tests: 315911; with a reported duration: 117006
+# Module-scoped fixture costs recorded: 252
+# Recorded from: candidate-green.log on edi 4dbcba8ba (14 scoped calc output nodes)
+# Collected tests: 315911; with a reported duration: 117005
+# Module-scoped fixture costs recorded: 252
+# Recorded from: picker-durations.log on edi a8a833f0e (one new scoped picker node)
+# Recorded from: final.log (20 scoped catalogue fixed-point nodes; previous bank retained)
+# Recorded from: edi-timings.txt at f5d62ac7b (26 scoped nodes; prior bank retained)
+# Merged task and development runtime inventories by node and fixture key without remeasurement.
+# Task bank rendered 2026-12-10T04:46:15Z.
+# Task bank rendered 2026-12-10T04:31:40Z.
+# Task bank rendered 2026-12-09T21:56:26Z.
+# Task bank rendered 2026-12-09T16:21:46Z.
+# Rows merged by node id from two records, both kept:
+# Recorded from: scoped linked-scan red-first replay
+#   Collected tests: 287554; with a reported duration: 95817; Module-scoped fixture costs recorded: 247
+# Recorded from: focused Linux deferred NeXus and retained collection replay (final-edi-native.log, final-existing-collection.log)
+#   Collected tests: 288075; with a reported duration: 96030; Module-scoped fixture costs recorded: 248
+# Then merged with development rows (measured_utc 2026-12-09T05:03:03Z, "Merged task and development runtime inventories").
+# Magnetic structure actor rows reconciled to the merged native cases.
+# Development bank rendered 2026-12-09T06:37:29Z.
+# Combined bank from dd1976d3a and 3cb809d6b by node and fixture key, without remeasurement.
+# On overlapping measurements keep the newer bank, using dev on a date tie.
+# Development bank rendered 2026-12-09T23:23:30Z.
+# Recorded from: focused plain-data picker remeasurement, existing inventory carried
+# Collected tests: 288065; with a reported duration: 103737
+# Development bank rendered 2026-12-10T02:51:23Z.
+# Recorded from: focused NeXus chooser replay, existing inventory carried
+# Collected tests: 288065; with a reported duration: 103740
+# Module-scoped fixture costs recorded: 250
+# Development bank rendered 2026-12-10T04:02:44Z.
+# Recorded from: banked rows (nothing added; 9 stale row(s) dropped)
+# Collected tests: 295585; with a reported duration: 108770
+# Module-scoped fixture costs recorded: 251
+# The two overlapping magnetic actor holes retain the development failure reasons.
+# Join of this branch and Edi dev 5cbbb1d43: rows from both sides; both sides' receipts kept.
+# Three-way bank join of Edi 27bc79283 and 2fa68b3cb using 3cb809d6b as the base.
+# Retain the higher observed fixture cost when both parents changed the same key.
+# Keep existing measurement receipts and declared holes from both branches.
+# Recorded from: build/seq45-lamn-tests.log
+# Recorded from: focused seq49 fixed Edi Python replay (E04-T76-seq49-green.log)
+# D1B high-temperature scoped replay exceeded the integration timing bound.
+# Both parent inventories retained by case identity; overlapping timings use an observed parent value.
+# Three focused From web regression nodes failed on the pre-fix app; runtime stays unmeasured until green.
+# Banked join records and focused schema, profile and FullProf pytest receipts.
+# Final release train union by node and fixture key, keeping banked measurements and declared holes.
+# Joined test collection. Existing measurements were retained by identity.
+# Collected cases without a measurement are explicitly declared unmeasured.
+# Final release train union by node and fixture key, keeping banked measurements and declared holes.
+# Three HDF5 lifecycle cases were collected and left unmeasured during the static-only train join.
+# Review 31 HDF5 gates failed on 6642aef46; runtimes await a passing replay.
+# Recorded from: focused ADR-0134 grouped WISH calculator round-trip at Edi f165758f4.
+# Recorded from: six scoped Edi CLI cases on a535553ac using the 6f60fd0b9 extension; five expected-red rows await green measurements.
+# Three focused instrument Banks App gates failed on the pre-fix route and remain unmeasured.
+# Recorded from: focused Qt linked-scan progress replay with pytest --durations=0
+# Recorded from: one serial doctest --duration=true run of the four fit sequence stepper cases
+# Recorded from: one serial doctest --duration=true run of the three background estimate bound cases
+# Recorded from: one serial pytest --durations=0 run of each renderer of the table values after a fit
+# Recorded from: CoSiO expected-red release Qt host; no pytest duration credited
+#
+# Recorded from: focused frozen CLI catalogue replay
+# Collected tests: 344417; with a reported duration: 117354
+# Recorded from: measured test run (125 node(s) measured once, 222631 banked, 0 stale row(s) dropped)
+# Collected tests: 316372; with a reported duration: 117279
+# Module-scoped fixture costs recorded: 264
+# Recorded from: focused serial pytest --durations=0 of the undo test (1 node, 2026-12-18)
+# Recorded from: focused serial pytest --durations=0 of the replaced-rows undo test (2 nodes, 2026-12-18)
+# Recorded from: focused serial pytest --durations=0 of the kept-result and prior-fit undo tests (2 nodes, 2026-12-18)
+# Recorded from: focused serial pytest --durations=0 of the physical-retry checker tests (4 nodes, 2026-12-18)
+# Recorded from: focused serial pytest --durations=0 of the independent-reference hold checker tests (2 nodes, 2026-12-18)
+# Recorded from: focused serial pytest --durations=0 of the calculation-only pair agreement tests (2 nodes, 2026-12-19)
+#
+# Recorded from: isolated FullProf population checks with edi a1eb6ba90
+#
+# Recorded from: isolated FullProf catalogue provenance checks over edi ecbf3b236
 #
 # Breaches are decided PER TIER against the table
 # below, which the loader validates against the code constants - a manifest must state
@@ -29,12 +218,12 @@
 # so the header cannot disagree with the rows beneath it. Holes now SURVIVE a
 # regeneration: they used to be rewritten as 0.000, which is a
 # measurement nobody took and which passes every tier threshold.
-# inventory_python = 316681
+# inventory_python = 316704
 # inventory_cpp = 79
-# inventory_measured = 222875
-# inventory_unmeasured = 93885
+# inventory_measured = 222879
+# inventory_unmeasured = 93904
 # Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
-# inventory_pr_python = 120600
+# inventory_pr_python = 120623
 
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:dark]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:light]
@@ -737,14 +926,13 @@ UNMEASURED:failed-in-this-run	tests/integration/app/test_magnetic_preview.py::te
 0.640	tests/integration/app/test_nexus_from_file.py::test_from_file_loads_the_requested_nexus_patterns[single]
 0.031	tests/integration/app/test_nexus_project_archive.py::test_native_hdf5_save_has_lossless_project
 0.020	tests/integration/app/test_nexus_project_archive.py::test_native_hdf5_save_has_plottable_data
-UNMEASURED:failed-in-this-run	tests/integration/app/test_nexus_series_lifecycle.py::test_replace_linked_series_from_another_folder_with_the_same_leaf_and_undo
 UNMEASURED:failed-in-this-run	tests/integration/app/test_nexus_series_lifecycle.py::test_same_size_carried_series_change_refuses_publication[report-write-back]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_nexus_series_lifecycle.py::test_same_size_carried_series_change_refuses_publication[save-as]
-UNMEASURED:failed-in-this-run	tests/integration/app/test_nexus_series_lifecycle.py::test_save_as_copies_a_local_hdf5_series_and_reopens_without_the_source[archive]
-UNMEASURED:failed-in-this-run	tests/integration/app/test_nexus_series_lifecycle.py::test_save_as_copies_a_local_hdf5_series_and_reopens_without_the_source[folder]
+UNMEASURED:baseline-replay-exceeds-tier-bound	tests/integration/app/test_nexus_series_lifecycle.py::test_save_as_copies_a_local_hdf5_series_and_reopens_without_the_source[archive]
+UNMEASURED:baseline-replay-exceeds-tier-bound	tests/integration/app/test_nexus_series_lifecycle.py::test_save_as_copies_a_local_hdf5_series_and_reopens_without_the_source[folder]
 UNMEASURED:not-completed-in-this-run	tests/integration/app/test_nexus_series_lifecycle.py::test_save_does_not_read_all_bytes_of_a_linked_hdf5_series
 UNMEASURED:not-completed-in-this-run	tests/integration/app/test_nexus_series_lifecycle.py::test_saved_web_hdf5_reopens_as_a_series_from_its_warm_cache
-UNMEASURED:not-completed-in-this-run	tests/integration/app/test_nexus_series_lifecycle.py::test_undo_first_twelve_pattern_load_restores_an_empty_experiment
+UNMEASURED:baseline-replay-exceeds-tier-bound	tests/integration/app/test_nexus_series_lifecycle.py::test_undo_first_twelve_pattern_load_restores_an_empty_experiment
 UNMEASURED:not-completed-in-this-run	tests/integration/app/test_onboarding_capture.py::test_native_capture_is_accepted_by_the_preview_consumer
 0.000	tests/integration/app/test_onboarding_capture.py::test_popup_commit_refuses_wrong_order_and_uncommitted_values[inline-open the popup]
 0.000	tests/integration/app/test_onboarding_capture.py::test_popup_commit_refuses_wrong_order_and_uncommitted_values[missing-open-open the popup]
@@ -211164,6 +211352,19 @@ UNMEASURED:failed-in-this-run	tests/system/app/test_claude_account_journey.py::t
 0.700	tests/system/app/test_claude_account_journey.py::test_first_turn_reaches_the_connected_runtime_after_attaching_files[copilot]
 0.790	tests/system/app/test_claude_account_journey.py::test_refused_conversation_open_keeps_the_account_connected
 0.005	tests/system/app/test_disabled_phase_projection.py::test_active_phase_projection_reaches_every_scientific_consumer
+UNMEASURED:failed-in-this-run	tests/system/app/test_edit_history.py::test_fit_undo_clears_the_status_and_redo_restores_the_accepted_fit
+UNMEASURED:failed-in-this-run	tests/system/app/test_edit_history.py::test_history_matches_the_revision_model_across_saves_and_branches
+UNMEASURED:failed-in-this-run	tests/system/app/test_edit_history.py::test_keyboard_undo_stays_local_to_text_until_focus_leaves_it
+UNMEASURED:failed-in-this-run	tests/system/app/test_edit_history.py::test_refused_text_edit_preserves_the_saved_state_and_redo_branch
+4.340	tests/system/app/test_edit_history.py::test_reopen_keeps_a_deliberate_zero_for_a_listed_angle
+UNMEASURED:failed-in-this-run	tests/system/app/test_edit_history.py::test_reopen_repairs_an_omitted_legacy_calibrated_angle
+3.300	tests/system/app/test_edit_history.py::test_save_as_and_reopen_migrate_a_legacy_experiment_archive
+UNMEASURED:failed-in-this-run	tests/system/app/test_edit_history.py::test_text_edit_refuses_deleting_a_listed_angle
+UNMEASURED:failed-in-this-run	tests/system/app/test_edit_history.py::test_text_edit_undo_and_redo_preserve_saved_bytes[editable]
+UNMEASURED:failed-in-this-run	tests/system/app/test_edit_history.py::test_text_edit_undo_and_redo_preserve_saved_bytes[joint]
+UNMEASURED:baseline-replay-exceeds-tier-bound	tests/system/app/test_edit_history.py::test_tutorial_keyboard_navigation_is_warning_free_offscreen
+UNMEASURED:failed-in-this-run	tests/system/app/test_edit_history.py::test_undo_restores_the_original_position_and_id_of_a_removed_row
+UNMEASURED:failed-in-this-run	tests/system/app/test_edit_history.py::test_undoing_report_text_keeps_the_later_published_report
 UNMEASURED:not-completed-in-this-run	tests/system/app/test_feedback_attachment_typing.py::test_typing_with_a_real_attachment_stays_responsive
 UNMEASURED:awaiting-candidate-run	tests/system/app/test_gsas_measured_refusal.py::test_app_gsas_copies_refusals_and_plain_headers[test_copies_folder_scan_and_joint_series]
 UNMEASURED:awaiting-candidate-run	tests/system/app/test_gsas_measured_refusal.py::test_app_gsas_copies_refusals_and_plain_headers[test_copies_gsas]
@@ -211669,6 +211870,12 @@ UNMEASURED:failed-in-this-run	tests/system/app/test_rendered_caption_capitalisat
 UNMEASURED:failed-in-this-run	tests/system/app/test_replaced_data_drawn.py::test_replaced_data[c_replacement_retires_old_quality_and_status]
 UNMEASURED:baseline-native-replay-pending	tests/system/app/test_replaced_data_drawn.py::test_replaced_data[d_linking_first_structure_refreshes_the_visible_curve]
 UNMEASURED:baseline-native-replay-pending	tests/system/app/test_replaced_data_drawn.py::test_replaced_data[e_first_measured_file_rescales_the_visible_chart]
+UNMEASURED:failed-in-this-run	tests/system/app/test_series_edit_history.py::test_moved_linked_series_keeps_the_link_after_template_undo
+UNMEASURED:failed-in-this-run	tests/system/app/test_series_edit_history.py::test_redo_first_series_requires_the_original_source_bytes
+UNMEASURED:failed-in-this-run	tests/system/app/test_series_edit_history.py::test_replacing_same_named_measured_series_is_one_way
+3.720	tests/system/app/test_series_edit_history.py::test_save_as_copies_every_joint_series_member[archive]
+4.510	tests/system/app/test_series_edit_history.py::test_save_as_copies_every_joint_series_member[folder]
+2.810	tests/system/app/test_series_edit_history.py::test_save_as_missing_joint_series_member_leaves_no_partial_copy
 UNMEASURED:failed-in-this-run	tests/system/app/test_shown_assistant_create_draft.py::test_shown_create_leaves_previous_project_draft_behind
 UNMEASURED:failed-in-this-run	tests/system/app/test_shown_press_hits.py::test_shown_press[context-cover]
 UNMEASURED:failed-in-this-run	tests/system/app/test_shown_press_hits.py::test_shown_press[context-decoration]
@@ -211695,6 +211902,8 @@ UNMEASURED:not-completed-in-this-run	tests/system/app/test_stability_feedback.py
 0.000	tests/system/app/test_table_values_after_fit.py::test_table_draws_the_fitted_value[opengl-table-kept-open]
 0.000	tests/system/app/test_table_values_after_fit.py::test_table_draws_the_fitted_value[software-fit-on-the-extra-tab]
 0.000	tests/system/app/test_table_values_after_fit.py::test_table_draws_the_fitted_value[software-table-kept-open]
+UNMEASURED:failed-in-this-run	tests/system/app/test_trial_edit_history.py::test_taking_over_a_trial_preserves_the_reachable_revision_chain[trimmed]
+UNMEASURED:failed-in-this-run	tests/system/app/test_trial_edit_history.py::test_taking_over_a_trial_preserves_the_reachable_revision_chain[whole]
 UNMEASURED:failed-in-this-run	tests/system/app/test_ui_responsiveness.py::test_actual_watchdog_and_blocking_control[e58-banks]
 UNMEASURED:failed-in-this-run	tests/system/app/test_ui_responsiveness.py::test_actual_watchdog_and_blocking_control[e58-pages]
 UNMEASURED:failed-in-this-run	tests/system/app/test_ui_responsiveness.py::test_actual_watchdog_and_blocking_control[e58-pattern]
@@ -309671,7 +309880,7 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_single_crystal_pattern.py::te
 0.730	tests/system/py/test_single_crystal_taurine_converged.py::test_actual_taurine_fit_matches_all_fullprof_parameters_and_uncertainties
 0.040	tests/system/py/test_single_crystal_taurine_converged.py::test_converged_artifacts_and_parameter_conventions_are_independent
 1.420	tests/system/py/test_single_crystal_taurine_converged.py::test_shared_taurine_matches_the_prior_explicit_equalities
-3.905	tests/system/py/test_slider_pointer_release.py::test_real_analysis_slider_has_one_release_and_one_undo
+UNMEASURED:failed-in-this-run	tests/system/py/test_slider_pointer_release.py::test_real_analysis_slider_has_one_release_and_one_undo
 UNMEASURED:failed-in-this-run	tests/system/py/test_slider_release_contract.py::test_held_adjustment_defers_text_context_and_one_undo[cell]
 UNMEASURED:failed-in-this-run	tests/system/py/test_slider_release_contract.py::test_held_adjustment_defers_text_context_and_one_undo[profile]
 UNMEASURED:failed-in-this-run	tests/system/py/test_slider_release_contract.py::test_held_adjustment_defers_text_context_and_one_undo[wavelength]
@@ -312693,6 +312902,9 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_uniaxial_axis_admission.py::t
 UNMEASURED:failed-in-this-run	tests/system/py/test_uniaxial_axis_admission.py::test_uniaxial_entrances_refuse_invalid_axes_before_use[zero-fullprof]
 UNMEASURED:failed-in-this-run	tests/system/py/test_uniaxial_axis_admission.py::test_uniaxial_entrances_refuse_invalid_axes_before_use[zero-gsas]
 0.020	tests/system/py/test_uniaxial_axis_admission.py::test_uniaxial_entrances_refuse_invalid_axes_before_use[zero-live]
+UNMEASURED:failed-in-this-run	tests/system/py/test_untitled_recovery.py::test_desktop_offer_requires_the_lock_and_recovers_after_a_kill[discard]
+UNMEASURED:failed-in-this-run	tests/system/py/test_untitled_recovery.py::test_desktop_offer_requires_the_lock_and_recovers_after_a_kill[open]
+UNMEASURED:failed-in-this-run	tests/system/py/test_untitled_recovery.py::test_desktop_offer_requires_the_lock_and_recovers_after_a_kill[save]
 UNMEASURED:failed-in-this-run	tests/system/py/test_untitled_recovery.py::test_untitled_edits_reach_autosave
 UNMEASURED:failed-in-this-run	tests/system/py/test_untitled_recovery.py::test_untitled_recovery_restores_science_and_save_state
 0.000	tests/system/py/test_user_action_logging.py::test_real_user_action_receipts[shared_control_has_one_private_info_receipt:affiliation]
@@ -315859,7 +316071,7 @@ UNMEASURED:not-completed-in-this-run	tests/unit/py/test_e11_t5_runtime_publicati
 UNMEASURED:not-completed-in-this-run	tests/unit/py/test_e11_t5_runtime_publication.py::test_reuse_fully_revalidates_original_source_before_any_blocking_read[wrong_metadata]
 UNMEASURED:not-completed-in-this-run	tests/unit/py/test_e11_t5_runtime_publication.py::test_reuse_fully_revalidates_original_source_before_any_blocking_read[wrong_target]
 UNMEASURED:failed-in-this-run	tests/unit/py/test_edit_history_contract.py::test_app_call_sites_do_not_maintain_the_legacy_undo_stack
-0.000	tests/unit/py/test_edit_history_contract.py::test_saved_byte_comparison_ignores_only_declared_timestamps
+0.010	tests/unit/py/test_edit_history_contract.py::test_saved_byte_comparison_ignores_only_declared_timestamps
 0.000	tests/unit/py/test_frozen_stamp_projection.py::test_frozen_codec_projection_refuses_unrelated_source_or_field_changes[active-field]
 0.000	tests/unit/py/test_frozen_stamp_projection.py::test_frozen_codec_projection_refuses_unrelated_source_or_field_changes[reintroduced-slot]
 0.000	tests/unit/py/test_frozen_stamp_projection.py::test_frozen_codec_projection_refuses_unrelated_source_or_field_changes[source-hash]
@@ -316895,6 +317107,7 @@ UNMEASURED:not-completed-in-this-run	tests/unit/py/test_web_science_identity.py:
 # module-cost: 1.215	tests/system/app/test_shown_press_hits.py
 # module-cost: 0.603	tests/system/app/test_stability_feedback.py
 # module-cost: 76.143	tests/system/app/test_table_values_after_fit.py
+# module-cost: 56.142	tests/system/app/test_trial_edit_history.py
 # module-cost: 0.781	tests/system/app/test_untitled_work.py
 # module-cost: 39.055	tests/system/app/test_work_report_export.py
 # module-cost: 2.769	tests/system/py/test_adoption_listener_boundaries.py
@@ -317024,7 +317237,7 @@ UNMEASURED:not-completed-in-this-run	tests/unit/py/test_web_science_identity.py:
 # module-cost: 71.426	tests/system/py/test_sidebar_defaults.py
 # module-cost: 13.305	tests/system/py/test_simulation_parameter_filters.py
 # module-cost: 0.734	tests/system/py/test_single_crystal_pattern.py
-# module-cost: 12.615	tests/system/py/test_slider_pointer_release.py
+# module-cost: 14.538	tests/system/py/test_slider_pointer_release.py
 # module-cost: 5.110	tests/system/py/test_slider_release_contract.py
 # module-cost: 28.755	tests/system/py/test_stacked_line_quality.py
 # module-cost: 8.957	tests/system/py/test_staging_cleanup.py
@@ -317057,6 +317270,7 @@ UNMEASURED:not-completed-in-this-run	tests/unit/py/test_web_science_identity.py:
 # module-cost: 85.543	tests/system/py/test_tutorial_screenshot_pages.py
 # module-cost: 23.062	tests/system/py/test_tutorial_structure_toolbars.py
 # module-cost: 77.682	tests/system/py/test_tutorial_subset_catalogue.py
+# module-cost: 19.139	tests/system/py/test_untitled_recovery.py
 # module-cost: 14.812	tests/system/py/test_user_action_logging.py
 # module-cost: 3.795	tests/system/py/test_visible_web_controls.py
 # module-cost: 0.020	tests/system/py/test_web_archive_permissions.py

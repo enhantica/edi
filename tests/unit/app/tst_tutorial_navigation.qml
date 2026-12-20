@@ -86,7 +86,6 @@ TestCase {
         verify(app !== null, "Tutorial navigation uses the real application window");
         app.width = 1200;
         app.height = 800;
-        app.raise();
         app.requestActivate();
         tryVerify(() => app.active, 2000, "The original tutorial window is active before user input");
         AppState.open(AppState.Page.Home);
@@ -122,7 +121,6 @@ TestCase {
         app.height = viewport ? Number(viewport[2]) : 800;
         if ((!geometryRow() || geometryIndex < 0) && !placementRow())
             AppState.open(AppState.Page.Home);
-        app.raise();
         app.requestActivate();
         tryVerify(() => app.active, 2000, "Each row receives the same original active tutorial window");
     }

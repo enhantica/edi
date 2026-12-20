@@ -41,9 +41,7 @@ def saved_bytes(directory):
     """Fingerprint every project file, projecting only the three timestamp fields."""
     return {
         file.relative_to(directory).as_posix(): hashlib.sha256(
-            TIME_FIELDS.sub(b'', file.read_bytes().replace(b'\r\n', b'\n'))
-            if file.suffix == '.edi'
-            else file.read_bytes()
+            TIME_FIELDS.sub(b'', file.read_bytes()) if file.suffix == '.edi' else file.read_bytes()
         ).hexdigest()
         for file in sorted(directory.rglob('*'))
         if file.is_file()
