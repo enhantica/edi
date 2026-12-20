@@ -12359,7 +12359,7 @@ void ProjectViewModel::undo() {
             return std::any_of(step.changes.begin(), step.changes.end(),
                                [section](const edi::Slot& slot) { return slot.section == section; });
         };
-        const bool fit_record = holds(edi::Section::FitRecord) || holds(edi::Section::FitShare);
+        bool fit_record = holds(edi::Section::FitRecord) || holds(edi::Section::FitShare);
         const bool data = holds(edi::Section::Data) || holds(edi::Section::Scan);
         const edi::Edit edit = edi::Edit::restore_step(*project_, step.changes, edi::Side::Before, step.folder);
         // What changed again in the project's own record since a text was applied stays.
@@ -12405,6 +12405,11 @@ void ProjectViewModel::undo() {
         // The project put back shows the run of the change; the chosen one's view is made again.
         if (undone && scan_template && scan_ && current_dataset_ >= 0) viewDatasetNow(current_dataset_, true);
         if (!self || retired_) return;
+        // A load clears the fit: none recorded means none before it, and one held now describes the loaded data.
+        if (undone && extra != nullptr && extra->loaded && !fit_record && project_->fit_result.held()) {
+            edi::clear_fit_result(*project_);
+            fit_record = true;
+        }
         if (undone && fit_record) {
             if (scan_template_) scan_template_->fit_result.scan_results = project_->fit_result.scan_results;
             if (fit_ != nullptr) {
