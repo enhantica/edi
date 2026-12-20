@@ -98,6 +98,9 @@ def row_matches(entry: KnownRed | None, row: dict) -> bool:
 
 # The CI checks a [[check]] entry may name, each read by its own check.
 CHECKS = ('per-pr-audit',)
+# Checks whose entries each list one finding, by the line the check reports for it, with its
+# issue; any other finding of the check stays red (crysta's cppcheck and SIMD witness).
+FINDING_CHECKS = ('cppcheck', 'browser-simd')
 
 
 @dataclass(frozen=True)
@@ -134,6 +137,7 @@ def read(path: Path = LIST, *, today: date | None = None) -> dict[str, KnownRed]
     if document.keys() - {'test', 'check'} or not isinstance(document.get('test', []), list):
         raise ValueError('expected a list of test entries')
     read_checks(path, today=today)
+    read_findings(path, today=today)
     rows = document.get('test', [])
     found = read_rows(rows, today=today)
     # Every listed red is owned by an issue, so none stays listed with nobody tracking it.
@@ -207,6 +211,8 @@ def read_checks(path: Path = LIST, *, today: date | None = None) -> dict[str, Kn
         raise ValueError('expected a list of check entries')  # noqa: TRY004 - callers catch ValueError
     found = {}
     for row in rows:
+        if isinstance(row, dict) and row.get('check') in FINDING_CHECKS:
+            continue  # read_findings
         if not isinstance(row, dict) or set(row) != {
             'check',
             'owner',
@@ -224,6 +230,37 @@ def read_checks(path: Path = LIST, *, today: date | None = None) -> dict[str, Kn
         }
         found[name] = read_rows([test], today=today)[f'tests/{name}::check']
     return found
+
+
+def read_findings(path: Path = LIST, *, today: date | None = None) -> dict:
+    """The [[check]] entries of FINDING_CHECKS: (check, finding) -> its entry, issue required."""
+    document = tomllib.loads(path.read_text(encoding='utf-8'))
+    found = {}
+    for row in document.get('check', []):
+        if not isinstance(row, dict) or row.get('check') not in FINDING_CHECKS:
+            continue
+        keys = {'check', 'owner', 'reason', 'expires', 'platforms', 'error', 'issue'}
+        if set(row) != keys:
+            raise ValueError(f'each {row["check"]} entry needs {", ".join(sorted(keys))}')
+        key = (row['check'], row['error'])
+        if not isinstance(row['error'], str) or not IDENTITY.fullmatch(row['error']):
+            raise ValueError(f'{row["check"]}: error must be one line the check reports')
+        if key in found:
+            raise ValueError(f'duplicate {row["check"]} finding: {row["error"]!r}')
+        test = {k: row[k] for k in ('owner', 'reason', 'expires', 'platforms', 'issue')}
+        test['nodeid'] = f'tests/{row["check"]}::finding'
+        found[key] = read_rows([test], today=today)[test['nodeid']]
+    return found
+
+
+def listed_findings(check: str, path: Path = LIST) -> dict:
+    """The listed findings of one check on this runner: the line it reports -> its entry."""
+    platform = os.environ.get('RUNNER_OS')
+    return {
+        error: entry
+        for (name, error), entry in read_findings(path).items()
+        if name == check and platform in entry.platforms
+    }
 
 
 class Reporter:
@@ -340,8 +377,21 @@ def pytest_configure(config) -> None:
         raise pytest.UsageError(f'known reds: {exc}') from exc
 
 
+def finding(argv: list[str]) -> int:
+    """`finding LIST CHECK LINE`: 0 when LINE is a listed finding of CHECK on this runner."""
+    path, check, line = Path(argv[0]), argv[1], argv[2]
+    entry = listed_findings(check, path).get(line)
+    if entry is None:
+        print(f'NOT LISTED: {check}: {line}')
+        return 1
+    print(f'KNOWN RED: {check}: {line} — {entry.owner}, expires {entry.expires}: {entry.reason}')
+    return 0
+
+
 if __name__ == '__main__':
     try:
+        if sys.argv[1:2] == ['finding'] and len(sys.argv) == 5:
+            sys.exit(finding(sys.argv[2:]))
         print(f'known reds: {len(read())} active entries')
     except (ValueError, OSError) as error:
         sys.exit(f'known reds: {error}')

@@ -21,9 +21,10 @@ KIND is
     quiet       nothing but the exit code
 
 --root makes the paths printed relative to DIR. `run` prints the findings and exits with the
-command's own code, with exceptions for registered pytest failures and a post-summary crash
-after coverage has been saved. Doctest reports older than the command are left out. Failed
-commands show the end of their output, which the step's filter still checks line by line.
+command's own code, with exceptions for registered pytest failures, cppcheck findings that are all
+listed (crysta-known-reds.toml) and a post-summary crash after coverage has been saved. Doctest
+reports older than the command are left out. Failed commands show the end of their output, which
+the step's filter still checks line by line.
 """
 
 from __future__ import annotations
@@ -40,6 +41,9 @@ from collections import Counter
 from pathlib import Path
 
 TAIL = 40
+KNOWN_REDS = Path(__file__).with_name('crysta-known-reds.toml')
+# Checks whose findings crysta-known-reds.toml may list (known_reds.FINDING_CHECKS).
+LISTABLE = {'cppcheck'}
 
 # clang-tidy and cppcheck end a finding's first line with the check's name in brackets.
 CHECKER = re.compile(
@@ -256,6 +260,12 @@ def show(
             found = doctest_console(console_log)
     elif kind in {'clang-tidy', 'cppcheck'}:
         found = checker(report, root) if report.is_file() else []
+        listed = known_findings(kind, found)
+        for line in sorted(listed):
+            entry = listed[line]
+            print(f'{kind}: KNOWN RED {line} — {entry.owner}, expires {entry.expires}: ', end='')
+            print(entry.reason)
+        found = [line for line in found if line not in listed]
     elif kind in OUTPUT_KINDS:
         found = output(kind, report, root, name)
     else:
@@ -322,6 +332,16 @@ def pytest_exit(status: int, report: Path, findings: int) -> int:
     return status
 
 
+def known_findings(kind: str, found: list[str]) -> dict:
+    """The findings crysta-known-reds.toml lists for this check on this runner."""
+    if kind not in LISTABLE:
+        return {}
+    import known_reds  # noqa: PLC0415 - a sibling module that needs Python 3.11's tomllib
+
+    listed = known_reds.listed_findings(kind, KNOWN_REDS)
+    return {line: listed[line] for line in found if line in listed}
+
+
 def run(kind: str, report: Path, command: list[str], root: Path | None) -> int:
     """Run the command with its output kept on the runner, then report."""
     kept = Path(os.environ.get('RUNNER_TEMP', report.parent)) / 'findings'
@@ -339,6 +359,15 @@ def run(kind: str, report: Path, command: list[str], root: Path | None) -> int:
     )
     if kind == 'pytest':
         status = pytest_exit(status, report, findings)
+    # Every finding is listed; a run that found none and still failed stays red.
+    elif (
+        status == 1
+        and not findings
+        and report.is_file()
+        and known_findings(kind, checker(report, root))
+    ):
+        print(f'{kind}: completed with only listed findings (command exit 1)')
+        status = 0
     if status:
         print(f'{kind}: the command ended with exit {status}; the end of its output:')
         lines = log.read_text(encoding='utf-8', errors='replace').splitlines()
