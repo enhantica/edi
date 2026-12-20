@@ -1275,8 +1275,8 @@ def native_reusers_wait_for_producer(data):
         assert ancestors & set(APP_JOBS.values()) == expected_app, (
             'An artifact reuser waits for its own app producer only when it consumes that app'
         )
-        native = data[NATIVE_JOBS[platform]]
-        assert native['name'] == f'native · {SDK_OS[platform]}', (
+        native = data.get(NATIVE_JOBS[platform], {})
+        assert native.get('name') == f'native · {SDK_OS[platform]}', (
             'Every native download addresses a separately named same-platform producer'
         )
         assert SDK_JOB in ancestors, (
@@ -1332,6 +1332,7 @@ def test_native_artifact_scheduling_accepts_real_transitive_edges_and_refuses_gr
     data = {
         'changes': {},
         SDK_JOB: {'needs': 'changes'},
+        'native-linux': {'name': 'native · Linux', 'needs': ['changes', SDK_JOB]},
         'build-linux': {'needs': ['changes', SDK_JOB]},
         'build-macos': {'needs': ['changes']},
         'diagnostic-ready': {'needs': 'build-linux'},
@@ -1342,8 +1343,12 @@ def test_native_artifact_scheduling_accepts_real_transitive_edges_and_refuses_gr
         },
     }
     assert native_reusers_wait_for_producer(data) == {'reader'}, (
-        'Transitive dependencies still prove the platform producer and SDK precede allocation'
+        'The app and SDK remain transitive prerequisites beside the named native producer'
     )
+    changed = copy.deepcopy(data)
+    del changed['native-linux']
+    with pytest.raises(AssertionError, match='separately named same-platform producer'):
+        native_reusers_wait_for_producer(changed)
     for escape in ('absent-job', 'reader', 'build-macos', 'changes'):
         changed = copy.deepcopy(data)
         changed['diagnostic-ready']['needs'] = escape
