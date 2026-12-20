@@ -241,8 +241,18 @@
    "workflow": "pages.yml",
    "jobs": [
     "pin",
+    "crysta-sdk / resolve",
     "build documentation",
     "publish documentation"
+   ]
+  },
+  "web app · release": {
+   "workflow": "pages.yml",
+   "jobs": [
+    "pin",
+    "crysta-sdk / resolve",
+    "build WebAssembly",
+    "publish WebAssembly"
    ]
   }
  },
@@ -1383,7 +1393,8 @@
      "Check contributor docs": {},
      "Run the tutorial and lesson notebooks": {},
      "Build the public site": {},
-     "Check and stamp the public site": {}
+     "Check and stamp the public site": {},
+     "Upload documentation": {}
     }
    },
    "build WebAssembly": {
@@ -1394,7 +1405,8 @@
     ],
     "steps": {
      "Install the WebAssembly toolchain": {},
-     "Build the multithread kit and pack the web app": {}
+     "Build the multithread kit and pack the web app": {},
+     "Upload WebAssembly": {}
     }
    },
    "publish documentation": {
