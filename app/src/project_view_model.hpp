@@ -1965,6 +1965,7 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     bool applying_view_ = false;
     bool locating_missing_ = false;  // Locate repairing a series that went missing: a failed dataset read waits on it
     bool applying_setting_ = false;
+    bool restoring_whole_ = false;  // an Undo puts an earlier project back as it was
     // The newest dataset view asked for, and the last request shown or refused.
     std::uint64_t view_request_ = 0, view_applied_ = 0;
 #if EDI_UI_INSTRUMENTATION

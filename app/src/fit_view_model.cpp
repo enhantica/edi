@@ -676,6 +676,7 @@ void FitViewModel::close() {
     invalidateFitUndo();
     accepted_fit_.reset();
     starting_ = undo_target_ = {};
+    replaced_backgrounds_.clear();
     candidate_ = stop_rollback_ = manual_since_accepted_ = false;
     trial_files_.clear();
     pending_accept_.reset();
@@ -1043,6 +1044,36 @@ void FitViewModel::setWaitingForData(bool waiting) {
     if (self) emit waitingForDataChanged();
 }
 
+namespace {
+// Whether a fit estimated the background anew: other rows, or other values in rows it did not refine.
+bool estimated_again(const edi::ExperimentBase& before, const edi::ExperimentBase& now) {
+    const auto held = [](const edi::Parameter& a, const edi::Parameter& b) { return a.free.get() || a.value.get() == b.value.get(); };
+    return before.background_type != now.background_type || before.background_estimate_inputs != now.background_estimate_inputs ||
+           before.background_origin != now.background_origin || before.background_x_min != now.background_x_min ||
+           before.background_x_max != now.background_x_max ||
+           !std::equal(before.background.begin(), before.background.end(), now.background.begin(), now.background.end(),
+                       [&held](const auto& a, const auto& b) {
+                           return a->id.value() == b->id.value() && a->position.get() == b->position.get() && held(a->intensity, b->intensity);
+                       }) ||
+           !std::equal(before.background_terms.begin(), before.background_terms.end(), now.background_terms.begin(),
+                       now.background_terms.end(), [&held](const auto& a, const auto& b) {
+                           return a->id.value() == b->id.value() && a->order.get() == b->order.get() && held(a->coef, b->coef);
+                       });
+}
+
+// The background with no fit start of its own: an undone fit leaves none.
+edi::BackgroundState earlier_background(const edi::ExperimentBase& experiment) {
+    edi::BackgroundState state = edi::capture_background(experiment);
+    const auto forget = [](edi::Parameter& parameter) {
+        parameter.start_value.reset();
+        parameter.start_uncertainty.reset();
+    };
+    for (auto& point : state.points) forget(point.intensity);
+    for (auto& term : state.terms) forget(term.coef);
+    return state;
+}
+}  // namespace
+
 bool FitViewModel::undo() {
     const ProjectViewModel::PublicationScope publication(owner_);
     const auto input = owner_.fit_undo_input_;
@@ -1068,12 +1099,28 @@ bool FitViewModel::undo() {
         back.emplace(*target.accepted);
         owner_.keepSavedPlace(*back);
     }
-    auto edit = whole ? edi::Edit::replace_project(project, std::move(*back))
+    std::vector<std::pair<edi::ExperimentBase*, const edi::BackgroundState*>> backgrounds;
+    for (const auto& replaced : replaced_backgrounds_)
+        for (const auto& experiment : project.experiments)
+            if (experiment->name.value() == replaced.experiment && edi::background_estimate_basis(*experiment) == replaced.fitted)
+                backgrounds.emplace_back(experiment.get(), &replaced.before);
+    // The parameters of other rows cannot be matched one by one: nothing was edited since this attempt, so the project
+    // as the undone fit started comes back whole.
+    const bool started = input && !whole && target.before && !backgrounds.empty();
+    if (started) {
+        back.emplace(*target.before);
+        owner_.keepSavedPlace(*back);
+        back->report_files = project.report_files;
+    }
+    auto edit = whole || started ? edi::Edit::replace_project(project, std::move(*back))
                 : input ? edi::Edit::undo_fit_to(project, target.before, nullptr) : edi::Edit::undo_fit(project);
+    if (!whole && !started)
+        for (const auto& [experiment, before] : backgrounds)
+            edit = edi::Edit::then(std::move(edit), edi::Edit::restore_background(*experiment, *before));
     const QPointer<FitViewModel> self(this);
     restoring_ = true;
     const auto restoration = qScopeGuard([self] { if (self) self->restoring_ = false; });
-    const bool undone = owner_.applyUndo(edit, whole).isEmpty();
+    const bool undone = owner_.applyUndo(edit, whole || !backgrounds.empty()).isEmpty();
     if (!self) return undone;
     restoring_ = false;
     if (undone && whole) {
@@ -1087,6 +1134,7 @@ bool FitViewModel::undo() {
         // What the Undo left is the accepted baseline now, with its own history depth and no disarm to carry over.
         accepted_fit_ = target.attempt ? std::make_shared<const edi::Project>(project_) : nullptr;
         undo_target_ = {};
+        replaced_backgrounds_.clear();
         candidate_ = manual_since_accepted_ = false;
         trial_files_.clear();
         showRestoredRecord();
@@ -1986,6 +2034,14 @@ void FitViewModel::presentEnded(const edi::FitReport& report, bool automatic_res
         if (owner_.retired_) return;
         if (submitted_single_joint_) {
             undo_target_ = starting_.attempt == attempt ? starting_ : UndoTarget{};
+            replaced_backgrounds_.clear();
+            if (undo_target_.before) {
+                for (const auto& before : undo_target_.before->experiments)
+                    for (const auto& now : project_.experiments)
+                        if (now->name.value() == before->name.value() && estimated_again(*before, *now))
+                            replaced_backgrounds_.push_back({now->name.value(), earlier_background(*before),
+                                                             edi::background_estimate_basis(*now)});
+            }
             // A fit stopped part way is not accepted: a candidate it ends goes back to the accepted state.
             if (report.status != edi::FitStatus::CANCELLED) pending_accept_ = std::make_shared<const edi::Project>(project_);
         }

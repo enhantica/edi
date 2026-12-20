@@ -23,6 +23,7 @@
 #include <utility>
 #include <vector>
 
+#include "edi/background_estimate.hpp"
 #include "edi/fit_job.hpp"
 #include "edi/model.hpp"
 #include "edi/scan.hpp"
@@ -489,6 +490,14 @@ class FitViewModel : public QObject {
     };
     std::shared_ptr<const edi::Project> accepted_fit_;
     UndoTarget starting_, undo_target_;
+    // A background the last adopted fit estimated again: as it was before, and what the fit left, so its Undo puts the
+    // earlier one back unless it was changed since.
+    struct ReplacedBackground {
+        std::string experiment;
+        edi::BackgroundState before;
+        std::uint64_t fitted = 0;
+    };
+    std::vector<ReplacedBackground> replaced_backgrounds_;
     // Whether the assistant changed the project since the accepted fit (markCandidate), and which session did.
     bool candidate_ = false, stop_rollback_ = false, manual_since_accepted_ = false, restoring_ = false;
     int fit_writing_ = 0;

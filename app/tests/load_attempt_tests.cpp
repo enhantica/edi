@@ -1033,6 +1033,171 @@ private slots:
         }
     }
 
+    // A fit estimates its experiment's background first. The project takes a new Chebyshev series with the fit: its terms,
+    // its domain and the estimate's record, also with as many terms as before; Undo and a save keep them together.
+    void fitTakesItsNewSeries_data() {
+        QTest::addColumn<bool>("staged");
+        QTest::addColumn<bool>("same_count");
+        for (const bool staged : {false, true})
+            for (const bool same : {false, true})
+                QTest::addRow("%s %s", staged ? "staged" : "ordinary", same ? "same count" : "new count") << staged << same;
+    }
+    void fitTakesItsNewSeries() {
+        QFETCH(bool, staged);
+        QFETCH(bool, same_count);
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        auto project = edi::load_project(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_lbco-hrpt/project");
+        project.path = directory.path().toStdString();
+        project.metadata.path = project.path;
+        project.fitting_mode = "single";
+        auto other = project.experiment();
+        other.name = "other";
+        project.experiments.push_back(other);
+        project.adopt_experiments();
+        for (auto& slot : edi::named_slots(project)) slot.parameter->free = false;
+        auto& scale = project.experiments[0]->linked_structure().scale;
+        scale.value = 0.9 * scale.value.get();
+        scale.free = true;
+        edi::FitSequenceOptions options;
+        for (auto& slot : edi::named_slots(project))
+            if (slot.parameter == &scale) options.subset.push_back(slot.unique_name);
+        ProjectViewModel model(std::move(project), nullptr);
+        QTRY_VERIFY_WITH_TIMEOUT(!model.calculating(), 15000);
+        for (const auto& experiment : model.project().experiments) {
+            edi::select_background_type(*experiment, "chebyshev");
+            edi::set_background_estimate_mode(*experiment, "auto");
+            edi::set_background_estimate_use_model(*experiment, "ignore");
+            if (same_count) edi::set_background_estimate_max_terms(*experiment, 3);
+            const auto settings = edi::background_estimate_options(*experiment);
+            edi::apply_background_estimate(*experiment, edi::estimate_background(*experiment, settings), settings);
+        }
+        // Both become due: a range is left out at the end, and a setting may change the number of terms.
+        for (const auto& experiment : model.project().experiments) {
+            edi::ExcludedRegion left_out(120.0, 170.0);
+            left_out.id = "due";
+            experiment->excluded_regions.push_back(left_out);
+            if (!same_count) edi::set_background_estimate_max_terms(*experiment, 3);
+            QVERIFY(edi::background_estimate_due(*experiment));
+        }
+        const auto basis = [](const edi::ExperimentBase& experiment) {
+            const edi::BackgroundState state = edi::capture_background(experiment);
+            std::vector<std::tuple<std::string, double>> rows;
+            for (const auto& term : state.terms) rows.emplace_back(term.id.value(), term.order.get());
+            return std::tuple{state.type, rows, state.origin, state.x_min, state.x_max, state.mode};
+        };
+        const auto whole = [&basis](const edi::ExperimentBase& experiment) {
+            const edi::BackgroundState state = edi::capture_background(experiment);
+            std::vector<double> values;
+            for (const auto& term : state.terms) values.push_back(term.coef.value.get());
+            return std::tuple{basis(experiment), values, state.inputs, state.written};
+        };
+        // What the estimate alone gives, on a copy.
+        auto expected = model.project();
+        auto& wanted = *expected.experiments[0];
+        const auto settings = edi::background_estimate_options(wanted);
+        edi::apply_background_estimate(wanted, edi::estimate_background(wanted, settings), settings);
+        const auto before = basis(*model.project().experiments[0]);
+        const auto earlier = whole(*model.project().experiments[0]);
+        const auto held = whole(*model.project().experiments[1]);
+        QVERIFY(whole(wanted) != earlier);
+        QCOMPARE(basis(wanted) == before, same_count);  // the same series, its coefficients new
+
+        const double start = model.project().experiments[0]->linked_structure().scale.value.get();
+        int completions = 0;
+        std::string refusal;
+        bool adopted = false;
+        const auto done = [&](const edi::FitReport& report, bool) {
+            ++completions;
+            adopted = report.adopted();
+            refusal = report.sequence ? report.sequence->reason : report.refusal;
+        };
+        if (staged) model.fit()->startNativeSequence(options, done);
+        else model.fit()->startNative(done);
+        QTRY_COMPARE_WITH_TIMEOUT(completions, 1, 60000);
+        QVERIFY2(adopted, refusal.c_str());
+        const auto& fitted = *model.project().experiments[0];
+        QVERIFY(basis(fitted) == basis(wanted));
+        QVERIFY2(!edi::background_estimate_due(fitted), "The estimate the fit made is not due again");
+        QVERIFY2(whole(*model.project().experiments[1]) == held, "The other experiment keeps its background and its record");
+        QVERIFY(fitted.linked_structure().scale.value.get() != start);
+        QVERIFY(fitted.computed_current());
+        QTRY_VERIFY_WITH_TIMEOUT(QFile::exists(directory.filePath(QStringLiteral("analysis/results.csv"))), 10000);
+
+        QTemporaryDir saved;
+        QVERIFY(saved.isValid());
+        edi::save_project(model.project(), saved.filePath(QStringLiteral("project")).toStdString());
+        const auto reopened = edi::load_project(saved.filePath(QStringLiteral("project")).toStdString());
+        const auto& read = *reopened.experiments[0];
+        QCOMPARE(read.background_terms.size(), fitted.background_terms.size());
+        for (std::size_t i = 0; i < read.background_terms.size(); ++i)
+            QCOMPARE(read.background_terms[i]->order.get(), fitted.background_terms[i]->order.get());
+        QCOMPARE(read.background_x_min.has_value(), fitted.background_x_min.has_value());
+        QCOMPARE(read.background_x_max.has_value(), fitted.background_x_max.has_value());
+        if (read.background_x_max) QVERIFY(std::abs(*read.background_x_max - *fitted.background_x_max) < 1e-3);
+        QCOMPARE(read.background_estimate_inputs != 0, fitted.background_estimate_inputs != 0);
+
+        QTRY_VERIFY_WITH_TIMEOUT(model.canUndo(), 10000);
+        model.undo();
+        QTRY_VERIFY_WITH_TIMEOUT(!model.calculating(), 15000);
+        QCOMPARE(model.project().experiments[0]->linked_structure().scale.value.get(), start);
+        QVERIFY2(whole(*model.project().experiments[0]) == earlier, "Undo puts the earlier background back");
+        QVERIFY2(whole(*model.project().experiments[1]) == held, "Undo leaves the other experiment's background");
+    }
+
+    // The results files are the last adopted fit's: a fit stopped, or one an edit made out of date, leaves them.
+    void onlyAnAdoptedFitWritesItsResults_data() {
+        QTest::addColumn<bool>("staged");
+        QTest::addColumn<bool>("cancelled");
+        for (const bool staged : {false, true})
+            for (const bool cancelled : {false, true})
+                QTest::addRow("%s %s", staged ? "staged" : "ordinary", cancelled ? "cancelled" : "edited") << staged << cancelled;
+    }
+    void onlyAnAdoptedFitWritesItsResults() {
+        QFETCH(bool, staged);
+        QFETCH(bool, cancelled);
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        auto project = edi::load_project(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_lbco-hrpt/project");
+        project.path = directory.path().toStdString();
+        project.metadata.path = project.path;
+        for (auto& slot : edi::named_slots(project)) slot.parameter->free = false;
+        auto& scale = project.experiment().linked_structure().scale;
+        scale.value = 0.9 * scale.value.get();
+        scale.free = true;
+        edi::FitSequenceOptions options;
+        for (auto& slot : edi::named_slots(project))
+            if (slot.parameter == &scale) options.subset.push_back(slot.unique_name);
+        ProjectViewModel model(std::move(project), nullptr);
+        QTRY_VERIFY_WITH_TIMEOUT(!model.calculating(), 15000);
+        std::optional<edi::FitStatus> ended;
+        const auto done = [&](const edi::FitReport& report, bool) { ended = report.status; };
+        model.fit()->startNative(done);
+        QTRY_VERIFY_WITH_TIMEOUT(ended.has_value(), 60000);
+        QVERIFY(*ended != edi::FitStatus::SUPERSEDED && *ended != edi::FitStatus::ERROR);
+        QTRY_VERIFY_WITH_TIMEOUT(!model.fit()->finishing(), 10000);
+        const auto files = [&directory] {
+            return std::pair{bytes(directory.filePath(QStringLiteral("analysis/results.csv"))),
+                             bytes(directory.filePath(QStringLiteral("analysis/results_experiments.csv")))};
+        };
+        const auto kept = files();
+        QVERIFY(!kept.first.isEmpty());
+
+        auto& live = model.project().experiments[0]->linked_structure().scale;
+        live.value = 1.3 * live.value.get();
+        ended.reset();
+        if (staged) model.fit()->startNativeSequence(options, done);
+        else model.fit()->startNative(done);
+        const double edited = 1.1 * live.value.get();
+        if (cancelled) model.fit()->cancel();
+        else live.value = edited;
+        QTRY_VERIFY_WITH_TIMEOUT(ended.has_value(), 60000);
+        QCOMPARE(*ended, cancelled ? edi::FitStatus::CANCELLED : edi::FitStatus::SUPERSEDED);
+        if (!cancelled) QCOMPARE(live.value.get(), edited);
+        QTRY_VERIFY_WITH_TIMEOUT(!model.calculating() && !model.fit()->finishing(), 15000);
+        QVERIFY2(files() == kept, "The results files stay the adopted fit's");
+    }
+
     // Fit with nothing free frees nothing (the owner, 2026-12-14): it offers the fit in auto mode, and until that is asked
     // for nothing runs and nothing changes. Asked for, the standard fit sequence runs as the user's fit and moves the
     // values; with a parameter free there is no offer, and Fit fits the free parameters only.

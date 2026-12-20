@@ -179,6 +179,8 @@ attachment the model has or will have. No caller in the product needs it: each a
   `analysis.edi` takes no schema step.
 - **Undo** is an `Edit` (`Edit::undo_fit`): `restore_fit_start`, which is `undo_fit` without its calculation, runs on
   a copy, and the restored parameters are written onto the project; the door's calculation follows on the worker.
+  A background the fit estimated anew has other rows: the one before it goes back whole, unless it was edited since, and
+  Undo starts no estimate.
 
 The app does not edit the project while a fit runs: the door refuses an edit then.
 

@@ -14109,7 +14109,7 @@ CalculationResult calculate(WorkSnapshot& snapshot, const work::CancelToken& tok
     }
     std::string refusal;
     try {
-        snapshot.project.calculate();
+        snapshot.project.calculate(snapshot.estimates);
     } catch (const std::exception& error) {
         refusal = type_symbol_refusal(error.what());
     } catch (...) {

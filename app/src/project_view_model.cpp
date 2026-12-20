@@ -11719,8 +11719,11 @@ ProjectViewModel::EditOutcome ProjectViewModel::applyEdit(const edi::Edit& chang
     // The load whose publication this edit is, taken before the edit runs: a load its notifications start publishes
     // under its own id and never under this one.
     const int load = publishing_load_;
+    // The Undo of a fit, or one that puts an earlier project back: an estimate due then is due again.
+    const bool restores = restoring_whole_ || (fit_ && fit_->restoring_);
     try {
-        preview_->apply(change, applied, applied_result);
+        if (restores) preview_->restore(change, applied, applied_result);
+        else preview_->apply(change, applied, applied_result);
         result.applied = *applied;
         // A change the user made to a project that calculates, data loaded into it included: its calculation decides
         // whether it stays. Opening a project adds no undo step, so a project that cannot be calculated keeps it.
@@ -11749,7 +11752,7 @@ ProjectViewModel::EditOutcome ProjectViewModel::applyEdit(const edi::Edit& chang
     // ADR-0040: an experiment in auto background mode re-estimates its points once an edit changed its data or
     // settings, so the calculation the edit starts reads them; a hand edit of a point makes it manual. The edit
     // stands whatever the estimate does; a refusal is reported.
-    if (edi::background_estimates_due(*project_)) {
+    if (!restores && edi::background_estimates_due(*project_)) {
         pending_structural_ = true;
         // An experiment whose background a fit refined (a free point or term) loses those values to the new
         // estimate; it is said in the messages (the owner, 2026-10-21).
@@ -12533,8 +12536,10 @@ void ProjectViewModel::undo() {
             scan_template->report_files = project_->report_files;
             template_change_ = [scan_template](edi::Project& project) { project = *scan_template; };
         }
+        restoring_whole_ = true;
         undone = apply(edi::Edit::replace_project(*project_, std::move(before)), true).isEmpty();
         if (!self) return;
+        restoring_whole_ = false;
         template_change_ = nullptr;
         // The project put back shows the run of the change; the chosen one's view is made again.
         if (undone && scan_template && scan_ && current_dataset_ >= 0) viewDatasetNow(current_dataset_, true);
