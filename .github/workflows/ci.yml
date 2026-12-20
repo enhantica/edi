@@ -1796,14 +1796,18 @@ jobs:
       EDI_OUTCOMES: ${{ github.workspace }}/build/outcomes
       EDI_OUTCOME_PART: selector
       JOB_MINUTES: 30
-      EDI_THREAD_SELECTOR_DESKTOP_RECEIPT: ${{ runner.temp }}/selector-desktop/receipt.json
-      EDI_THREAD_SELECTOR_BROWSER_RECEIPT: ${{ runner.temp }}/selector-browser/receipt.json
     defaults:
       run:
         shell: python3 tools/ci/public_log.py {0}
     runs-on: *linux
     steps:
       - *machine
+      # The runner's temporary folder is known only inside the job, so the receipts' paths are set here.
+      - name: Name the selector receipts
+        shell: bash
+        run: |
+          echo "EDI_THREAD_SELECTOR_DESKTOP_RECEIPT=$RUNNER_TEMP/selector-desktop/receipt.json" >> "$GITHUB_ENV"
+          echo "EDI_THREAD_SELECTOR_BROWSER_RECEIPT=$RUNNER_TEMP/selector-browser/receipt.json" >> "$GITHUB_ENV"
       - uses: actions/checkout@v5
         with:
           fetch-depth: 0
