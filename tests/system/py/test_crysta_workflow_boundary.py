@@ -48,7 +48,7 @@ def _check_full_pin_performance_baseline(jobs):
         selected = (
             expression_value(base, event, bindings=context) if base.startswith('${{') else base
         )
-        assert selected == '529a7f3c82dffac07bfd57a11b08dc0cadff924f', (
+        assert selected == '31d0f0950d764af3b774997b8c664409941e3f6a', (
             f'{row["platform"]} must use the exact Crysta 26.18 source for this comparison'
         )
     assert 'tools/bench/ab_perf.py' in gate['run'] and '$CRYSTA_BASE_SRC' in gate['run'], (
