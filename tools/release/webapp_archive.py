@@ -62,10 +62,27 @@ def download_asset(repo: str, tag: str, name: str, folder: Path) -> None:
     )
 
 
-def recover_published(repo: str, release: dict, target: Path) -> bool:
+def source_name(version: str) -> str:
+    """The release asset that names the Pages artifact its web app archive was made from."""
+    return f'EasyDiffraction-{version}-webapp-source.json'
+
+
+def source_record(artifact: int | str, digest: str, archive: Path) -> str:
+    """The receipt binding the archive's bytes to the artifact the release command proved."""
+    with archive.open('rb') as stream:
+        made = 'sha256:' + hashlib.file_digest(stream, 'sha256').hexdigest()
+    record = {'artifact': str(artifact), 'digest': digest, 'archive': archive.name, 'sha256': made}
+    return json.dumps(record, indent=2, sort_keys=True) + '\n'
+
+
+def recover_published(
+    repo: str, release: dict, target: Path, artifact: str = '', digest: str = ''
+) -> bool:
     """Take the archive this version's published release carries; False when it is not published.
 
-    The bytes must match the digest GitHub records for that asset, else the retry stops.
+    The bytes must match the digest GitHub records for that asset, and the release's source receipt
+    must name the artifact and digest this run was given, else the retry stops: a release another
+    publication left behind is never taken as this one's.
     """
     tag = 'v' + release['version']
     published = optional_api(repo, f'releases/tags/{tag}')  # published releases only
@@ -84,6 +101,16 @@ def recover_published(repo: str, release: dict, target: Path) -> bool:
     if 'sha256:' + actual != assets[0]['digest']:
         target.unlink()
         raise ValueError(f'The downloaded {target.name} differs from the one {tag} published')
+    receipt = target.parent / source_name(release['version'])
+    names = {asset['name'] for asset in published.get('assets', [])}
+    if receipt.name not in names:
+        target.unlink()
+        raise ValueError(f'{tag} carries no {receipt.name}; its web app source is unknown')
+    download_asset(repo, tag, receipt.name, target.parent)
+    if receipt.read_text(encoding='utf-8') != source_record(artifact, digest, target):
+        target.unlink()
+        receipt.unlink()
+        raise ValueError(f'{tag} published a web app made from another artifact than {artifact}')
     return True
 
 
@@ -91,7 +118,7 @@ def attach(repo: str, publication: Path, artifact: str, digest: str) -> str:
     """Put the release's web app archive into the publication's assets; returns its name."""
     release = json.loads((publication / 'release.json').read_text(encoding='utf-8'))
     name = f'EasyDiffraction-{release["version"]}-webapp.zip'
-    if recover_published(repo, release, publication / 'assets' / name):
+    if recover_published(repo, release, publication / 'assets' / name, artifact, digest):
         return name
     number = proven_artifact(repo, release['commit'], artifact, digest)
     with tempfile.TemporaryDirectory() as scratch:
@@ -114,6 +141,10 @@ def attach(repo: str, publication: Path, artifact: str, digest: str) -> str:
         folders['release'] = {'version': release['version'], 'commit': release['commit']}
         build.write_text(json.dumps(folders, indent=2) + '\n', encoding='utf-8')
         write_archive(Path(scratch) / 'site', publication / 'assets' / name)
+    receipt = publication / 'assets' / source_name(release['version'])
+    receipt.write_text(
+        source_record(number, digest, publication / 'assets' / name), encoding='utf-8'
+    )
     return name
 
 
