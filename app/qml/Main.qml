@@ -708,10 +708,13 @@ EaComponents.ApplicationWindow {
 
         roomWidth: window.width
     }
-    // The run log's line for each page opened (edi ADR-0062).
+    // Opening Structure by its tab starts untitled work (edi ADR-0017 §13); then the run log's line for each page opened
+    // (edi ADR-0062).
     Connections {
         target: EaGlobals.Vars
         function onAppBarCurrentIndexChanged() {
+            // After the click: the started work disables the tab while its page is built.
+            Qt.callLater(() => ApplicationInfo.startUntitledOnProjectPage(EaGlobals.Vars.appBarCurrentIndex));
             RunLog.note(`page: ${["home", "project", "structure", "experiment", "analysis", "report"][EaGlobals.Vars.appBarCurrentIndex] ?? EaGlobals.Vars.appBarCurrentIndex}`);
         }
     }

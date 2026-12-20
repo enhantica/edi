@@ -118,7 +118,8 @@ EaElements.StatusBar {
         room: !bar.onHome && bar.items.indexOf(projectItem) < bar.roomFor
         keyIcon: "ed:project"
         keyText: Session.categoryTitle("metadata")
-        valueText: bar.project && !Session.untitled ? bar.project.name : qsTr("Undefined")
+        // Hidden until the project has a name.
+        valueText: bar.project && !Session.untitled ? bar.project.name : ""
         ToolTip.text: qsTr("Current project")
     }
     StatusBarItem {

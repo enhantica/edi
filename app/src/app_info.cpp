@@ -12104,6 +12104,8 @@ QJSValue ApplicationInfo::workflowPageTurn(const QJSValue& loader) const {
 }
 void ApplicationInfo::workflowProjectChanging() const {
     const auto f = panelUsageEngine(this); projectWrite(f, "window", "pagesStarted", QJSValue(false));
+    // With no project to let go, the page stays: untitled work starts on Structure (ADR-0017 §13).
+    if (assistantContextField(f, "Session", "project").isNull()) return;
     if (assistantRelation(f, panelUsageRead(f, assistantContextField(f, "window", "appBarCentralTabs"), "currentIndex"), QJSValue(1), 1)) panelUsageMemberCall(f, assistantContextField(f, "window", "appBarCentralTabs"), "setCurrentIndex", {QJSValue(1)});
 }
 QJSValue ApplicationInfo::workflowPreparingTab() const {

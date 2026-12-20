@@ -645,14 +645,15 @@ Saving is active:
 - **Fit ownership after loading data.** A first measured load clears the project's saved fit result and bank
   shares. Undo restores the previous experiment and fit state. Measurement swaps on measured experiments,
   instrument replacement and cross-project calibration transfer are left to a later change.
-- **Work before Create** (the owner, 2026-11-19). Once the Project page is open the app holds an untitled project
-  in memory (`Session.untitled`), so Structure can be used without creating a project first. This is a work buffer,
-  not a created project: it has no default Title and writes nothing until the user confirms Create or names it on
+- **Work before Create** (the owner, 2026-11-19). Start enables Project and Structure together, and opening Structure
+  starts an untitled project in memory (`Session.untitled`), so Structure can be used without creating a project first.
+  The status bar shows no Project item until the project has a name. This is a work buffer, not a created project: it
+  has no default Title and writes nothing until the user confirms Create or names it on
   first Save, as one operation ([ADR-0100](0100-untitled-operation.md)). Title is optional; leaving it empty stores no title text. The assistant's `create_project` uses the
   same Create popup and OK with Show actions enabled. Its navigation to Project keeps the original session owner
   until OK, without starting another work buffer or asking about unsaved work when there are no edits.
   The app bar's Clear closes the project and restores the startup Home page and page access, with no project.
-  Opening Project afterwards starts a new untitled project.
+  Opening Structure afterwards starts a new untitled project.
   Experiment requires at least one structure, for both untitled and named projects; Analysis and Report
   still require their scientific inputs. Its
   first Save opens Create project, which names that project and saves it with its work. Create on the Project page

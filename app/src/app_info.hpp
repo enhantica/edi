@@ -409,7 +409,7 @@ class ApplicationInfo : public QObject {
     Q_INVOKABLE void openWorkflowPage(const QJSValue& page) const;
     Q_INVOKABLE void resetWorkflow() const;
     // The Structure page opened with no project: an untitled one starts (Session::startUntitledProject).
-    void startUntitledOnProjectPage(const QJSValue& page) const;
+    Q_INVOKABLE void startUntitledOnProjectPage(const QJSValue& page) const;
     Q_INVOKABLE void saveCurrentProject() const;
     Q_INVOKABLE void saveCurrentProjectAs(const QJSValue& intent) const;
     Q_INVOKABLE QJSValue finishProjectSaveAs(const QJSValue& target, const QJSValue& zip, const QJSValue& copy) const;
