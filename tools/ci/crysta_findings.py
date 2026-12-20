@@ -305,25 +305,15 @@ def pytest_tail(lines: list[str], report: Path) -> list[str]:
 
 
 def pytest_exit(status: int, report: Path, findings: int) -> int:
-    """Preserve pytest's verdict after a segfault following a completed coverage save."""
+    """Pass a completed run whose only failures are listed; any other exit keeps its status.
+
+    A crash stays red even after pytest's summary and the coverage save: the records say what
+    the tests did, not how the command ended.
+    """
     rows = records(report)
     known_only = bool(rows and rows[-1] == {'session': 'complete-known-reds'})
     if status == -signal.SIGSEGV:
-        receipt = next(
-            (row for row in reversed(rows) if row.get('session') == 'coverage-saved'), {}
-        )
-        saved_status, data_file = receipt.get('status'), receipt.get('data_file')
-        if (
-            type(saved_status) is int
-            and saved_status in {0, 1}
-            and isinstance(data_file, str)
-            and Path(data_file).is_file()
-        ):
-            status = saved_status
-            known_only = receipt.get('known_only') is True
-            print(f'pytest: SIGSEGV after saving coverage; using completed pytest exit {status}')
-        else:
-            print('pytest: SIGSEGV without a completed summary and saved coverage')
+        print('pytest: SIGSEGV; a crash stays red whatever the records say')
     if findings:
         return status or 1
     if status == 1 and known_only:
