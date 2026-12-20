@@ -160,7 +160,8 @@ jobs:
           if [ "$MODE" = full ] && [ "$PR_CADENCE" != true ]; then test_cadence=night; fi
           # Every full run, the macOS full run included, runs the app tests of the macos-platform group on macOS
           # and no other app test: a test runs on one platform unless it tests that platform (ADR-0145).
-          # The nightly and the candidate run only what tests macOS; the macOS full run runs everything (ADR-0145).
+          # The nightly and the candidate run only what tests macOS; the macOS full run runs every cohort tools/ci/test-cohorts.json
+          # does not keep to Linux (ADR-0145).
           macos_cadence=pr
           if [ "$MODE" = full ]; then macos_cadence=platform; fi
           if [ "$MODE" = full ] && [ "$MACOS_FULL" = true ]; then macos_cadence=push; fi
@@ -1654,19 +1655,19 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         # A producer that passed keeps its earlier attempt when failed jobs run again.
-        run: gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --name "$(python3 tools/ci/run_artifact.py tutorial-wheel-)" --dir build/tutorial-wheel
+        run: gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --name "$(python3 tools/ci/run_artifact.py tutorial-wheel- 'wheel · Linux')" --dir build/tutorial-wheel
       - name: Fetch the wheels the offline lesson run installs
         if: ${{ env.SYSTEM_TIER == 'system' && runner.os == 'Linux' && needs.wheelhouse-linux.result == 'success' }}
         env:
           GH_TOKEN: ${{ github.token }}
         # A producer that passed keeps its earlier attempt when failed jobs run again.
-        run: gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --name "$(python3 tools/ci/run_artifact.py tutorial-wheelhouse-)" --dir build/tutorial-wheel/wheelhouse
+        run: gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --name "$(python3 tools/ci/run_artifact.py tutorial-wheelhouse- 'wheelhouse · Linux')" --dir build/tutorial-wheel/wheelhouse
       - name: Fetch the built site
         if: ${{ env.SYSTEM_TIER == 'system' && runner.os == 'Linux' && needs.docs.result == 'success' }}
         env:
           GH_TOKEN: ${{ github.token }}
         # A producer that passed keeps its earlier attempt when failed jobs run again.
-        run: gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --name "$(python3 tools/ci/run_artifact.py docs-site-)" --dir website/_build
+        run: gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --name "$(python3 tools/ci/run_artifact.py docs-site- 'docs')" --dir website/_build
       - name: Name the tutorial inputs
         if: ${{ env.SYSTEM_TIER == 'system' && runner.os == 'Linux' }}
         run: |
@@ -1832,12 +1833,12 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         # A producer that passed keeps its earlier attempt when failed jobs run again.
-        run: gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --name "$(python3 tools/ci/run_artifact.py selector-desktop-)" --dir ${{ runner.temp }}/selector-desktop
+        run: gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --name "$(python3 tools/ci/run_artifact.py selector-desktop- 'selector receipt · Linux · desktop')" --dir ${{ runner.temp }}/selector-desktop
       - name: Fetch the browser receipt
         env:
           GH_TOKEN: ${{ github.token }}
         # A producer that passed keeps its earlier attempt when failed jobs run again.
-        run: gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --name "$(python3 tools/ci/run_artifact.py selector-browser-)" --dir ${{ runner.temp }}/selector-browser
+        run: gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --name "$(python3 tools/ci/run_artifact.py selector-browser- 'selector receipt · Linux · browser')" --dir ${{ runner.temp }}/selector-browser
       - name: The selector checks
         timeout-minutes: 25
         run: pixi run selector-tests
@@ -1852,7 +1853,7 @@ jobs:
           if-no-files-found: ignore
 
   # The two CIF matrices: about 215,000 short cases that read files and need no screen. The candidate runs them on
-  # Linux; the macOS full run has them among its system parts (ADR-0145).
+  # Linux only, as tools/ci/test-cohorts.json keeps them (ADR-0145).
   cif:
     timeout-minutes: 90
     name: CIF · Linux · ${{ matrix.part }}/8
@@ -3253,7 +3254,10 @@ jobs:
             last=$(gh api "repos/$REPO/actions/workflows/ci.yml/runs?branch=dev&event=workflow_dispatch&status=success&per_page=50" \
               --jq "[.workflow_runs[] | select(.display_title == \"$TITLE\")][0].id // empty")
           fi
-          if [ -n "$last" ]; then gh run download "$last" --repo "$REPO" --name run-outcomes --dir previous; fi
+          if [ -n "$last" ]; then
+            name="$(python3 tools/ci/run_artifact.py run-outcomes Report "$last")"
+            gh run download "$last" --repo "$REPO" --name "$name" --dir previous
+          fi
           python3 tools/ci/run_report.py --outcomes outcomes --save outcomes.json \
             ${last:+--previous previous/outcomes.json} $ROUTE
       - name: Keep every outcome of this run

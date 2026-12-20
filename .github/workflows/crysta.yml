@@ -689,6 +689,9 @@ jobs:
               'cpu_flags': sorted(flags),
               'run': os.environ['GITHUB_RUN_ID'],
               'attempt': os.environ['GITHUB_RUN_ATTEMPT'],
+              # The runner and the time name the job execution that wrote it, for the release to check.
+              'runner': os.environ.get('RUNNER_NAME'),
+              'written': __import__('time').strftime('%Y-%m-%dT%H:%M:%SZ', __import__('time').gmtime()),
           }
           pathlib.Path(sys.argv[1]).write_text(json.dumps(record) + '\n', encoding='utf-8')
           PYTHON

@@ -138,7 +138,8 @@ jobs:
   qualification:
     needs: [pin, crysta-sdk, crysta]
     if: ${{ !cancelled() && needs.pin.outputs.run == 'true' }}
-    name: qualification
+    # The set and commit in the name tell the release which run qualified which pin, also when the job failed.
+    name: qualification · ${{ needs.pin.outputs.set }} · ${{ needs.pin.outputs.sha }}
     environment: crysta-sdk
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -186,7 +187,7 @@ jobs:
           path: qualification.json
           retention-days: 90
           if-no-files-found: error
-          # A rerun's record replaces the earlier attempt's, whose name it keeps.
+          # A rerun's record replaces the earlier one; the release takes it only from the job's latest execution.
           overwrite: 'true'
 
   # The daily comparison with the ISODISTORT web service, which alone needs to write (its day's counter is a reference).
