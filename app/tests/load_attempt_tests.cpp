@@ -6,6 +6,7 @@
 #include "crysta/analysis.hpp"
 
 #include <QCryptographicHash>
+#include <QDeadlineTimer>
 #include <QDir>
 #include <QRegularExpression>
 #include <QScopeGuard>
@@ -24,6 +25,7 @@
 #include <QTcpServer>
 #include <QTcpSocket>
 #include <QTemporaryDir>
+#include <QThread>
 #include <QTimer>
 #include <QUuid>
 #include <QtTest/QtTest>
@@ -698,6 +700,147 @@ private slots:
         QVERIFY(!session.openProject(fixture(QStringLiteral("bad_structure"))));
         // The nested failure is announced inside the first one, so the spy, connected first, sees the first first.
         QCOMPARE(loadFailures(failed), (QStringList{"phase.edi", "bank.edi"}));
+    }
+
+    void retiredFitCannotTakeTheNextCalculation_data() {
+        QTest::addColumn<bool>("linked");
+        QTest::addColumn<bool>("staged");
+        QTest::newRow("ordinary-linked") << true << false;
+        QTest::newRow("staged-linked") << true << true;
+        QTest::newRow("ordinary-local-estimate") << false << false;
+        QTest::newRow("staged-local-estimate") << false << true;
+    }
+
+    void retiredFitCannotTakeTheNextCalculation() {
+        QFETCH(bool, linked);
+        QFETCH(bool, staged);
+        QTemporaryDir directory, cache;
+        QVERIFY(directory.isValid() && cache.isValid());
+        edi::online::set_cache_root(cache.path().toStdString());
+        const auto reset = qScopeGuard([] { edi::online::set_cache_root({}); });
+        const auto input = bytes(QStringLiteral(EDI_SOURCE_DIR "/tests/fixtures/online_sources/easydiffraction/data/lbco_hrpt.xye"));
+        QVERIFY(!input.isEmpty());
+        RangeServer host(input);
+        host.serves_whole = true;
+        auto project = edi::load_project(linked ? EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_lbco-hrpt_web/project"
+                                                : EDI_SOURCE_DIR "/tests/fixtures/background_estimate/projects/fitted-auto-line-segment");
+        project.path = directory.path().toStdString();
+        project.metadata.path = project.path;
+        project.fitting_mode = "single";
+        project.minimizer_max_iterations = staged ? 100 : 3;
+        auto& experiment = project.experiment();
+        if (linked) {
+            experiment.data_url = host.url(QStringLiteral("pattern.xye")).toStdString();
+            experiment.data_digest = QCryptographicHash::hash(input, QCryptographicHash::Sha256).toHex().toStdString();
+            experiment.data_bytes = static_cast<std::uint64_t>(input.size());
+        }
+        auto& scale = experiment.linked_structure().scale;
+        edi::FitSequenceOptions sequence;
+        for (auto& slot : edi::named_slots(project)) {
+            slot.parameter->free = false;
+            if (slot.parameter == &scale) sequence.subset.push_back(slot.unique_name);
+        }
+        QCOMPARE(sequence.subset.size(), std::size_t{1});
+        scale.value = 0.8 * scale.value.get();
+        scale.free = true;
+
+        ProjectViewModel model(std::move(project), nullptr);
+        auto* fit = model.fit();
+        QTRY_VERIFY_WITH_TIMEOUT(!model.calculating(), 15000);
+        const auto holdWorker = [&](const std::shared_ptr<std::binary_semaphore>& release,
+                                    const std::shared_ptr<std::atomic_bool>& entered) {
+            model.assistantWorker().submit("hold calculation for the test", [release, entered](const auto&, const auto&) {
+                entered->store(true);
+                (void)release->try_acquire_for(std::chrono::seconds(20));
+                return edi::work::Delivery{};
+            });
+        };
+        auto first = std::make_shared<std::binary_semaphore>(0), second = std::make_shared<std::binary_semaphore>(0);
+        auto holdingFirst = std::make_shared<std::atomic_bool>(false), holdingSecond = std::make_shared<std::atomic_bool>(false);
+        auto releaseFirst = qScopeGuard([first] { first->release(); });
+        auto releaseSecond = qScopeGuard([second] { second->release(); });
+        holdWorker(first, holdingFirst);
+        QTRY_VERIFY_WITH_TIMEOUT(holdingFirst->load(), 5000);
+
+        auto& background = *model.project().experiments.front();
+        edi::set_background_estimate_mode(background, "auto");
+        edi::set_background_estimate_use_model(background, "ignore");
+        if (linked)
+            edi::set_background_estimate_n_points(background, 7);
+        else
+            model.currentExperiment()->setBackgroundEstimatePoints(7);
+        if (!linked)
+            QVERIFY2(edi::background_estimate_due(*model.project().experiments.front()),
+                     "The local estimate is due while its calculation worker is held");
+        const auto start = [&](auto done) {
+            if (staged) fit->startNativeSequence(sequence, std::move(done));
+            else fit->startNative(std::move(done));
+        };
+        int retiredReports = 0, currentReports = 0;
+        bool cancelled = false, adopted = false;
+        QString refusal;
+        const auto stopWaiting = qScopeGuard([fit] {
+            if (fit->waitingForData()) fit->cancel();
+        });
+        start([&](const edi::FitReport& report, bool presented) {
+            ++retiredReports;
+            cancelled = report.status == edi::FitStatus::CANCELLED && !presented;
+        });
+        QVERIFY2(fit->waitingForData(), "The first fit is waiting for its actual data or estimate");
+        if (linked)
+            QTRY_VERIFY_WITH_TIMEOUT(!model.needsCollectionData(), 8000);
+        QVERIFY(model.calculating());
+        QVERIFY2(edi::background_estimate_due(*model.project().experiments.front()),
+                 "The first fit waits while the selected experiment's automatic estimate is due");
+
+        bool handedOff = false, waitingForSecond = false, pendingCollection = false;
+        QString collectionError;
+        const auto watched = connect(&model, &ProjectViewModel::calculatingChanged, this, [&] {
+            if (model.calculating() || handedOff) return;
+            handedOff = true;
+            // Fit's earlier observer has already queued its retry. Stop it and start the next fit in this signal.
+            fit->cancel();
+            holdWorker(second, holdingSecond);
+            model.currentExperiment()->setBackgroundEstimatePoints(9);
+            start([&](const edi::FitReport& report, bool presented) {
+                ++currentReports;
+                adopted = presented && report.adopted() && report.result && report.result->n_points_fitted > 0;
+                refusal = QString::fromStdString(report.sequence ? report.sequence->reason : report.refusal);
+            });
+            if (linked) {
+                // Both waiters share this read. Deliver its application callbacks while Fit's queued retry is still
+                // waiting on its own receiver, so the new Fit has subscribed to the second calculation first.
+                pendingCollection = true;
+                model.fetchCollectionData([&](const QString& error) {
+                    collectionError = error;
+                    pendingCollection = false;
+                });
+                QDeadlineTimer deadline(6000);
+                while (pendingCollection && !deadline.hasExpired()) {
+                    QCoreApplication::sendPostedEvents(QCoreApplication::instance(), QEvent::MetaCall);
+                    if (pendingCollection) QThread::msleep(1);
+                }
+            }
+            waitingForSecond = model.calculating() && fit->waitingForData() && !fit->running();
+        });
+        const auto unwatch = qScopeGuard([watched] { QObject::disconnect(watched); });
+        releaseFirst.dismiss();
+        first->release();
+        QTRY_VERIFY_WITH_TIMEOUT(handedOff && holdingSecond->load(), 15000);
+        QCOMPARE(retiredReports, 1);
+        QVERIFY(cancelled);
+        QVERIFY2(!pendingCollection && collectionError.isEmpty(), qPrintable(collectionError));
+        QVERIFY2(waitingForSecond, "The next fit is waiting for its own calculation before the old callback drains");
+        QCOMPARE(currentReports, 0);
+        QCoreApplication::sendPostedEvents(fit, QEvent::MetaCall);
+        releaseSecond.dismiss();
+        second->release();
+        QTRY_VERIFY2_WITH_TIMEOUT(currentReports == 1, "The retired callback must leave the new fit's subscription intact", 15000);
+        QVERIFY2(adopted, qPrintable(refusal));
+        QTRY_VERIFY_WITH_TIMEOUT(!model.calculating() && !fit->running() && !fit->waitingForData(), 15000);
+        QCoreApplication::sendPostedEvents(nullptr, QEvent::MetaCall);
+        QCOMPARE(retiredReports, 1);
+        QCOMPARE(currentReports, 1);
     }
 
     void nativeFitPreparesDeclaredWebData_data() {
@@ -5184,6 +5327,59 @@ private slots:
 
     // A web folder with one file edi can read loads as that file alone, the others named in Messages; with none it is
     // refused, naming them.
+    void folderRefusalDetailsStayWithTheFinishedRequest() {
+        FolderServer server;
+        const QString good = QStringLiteral("/replacement.xye");
+        server.files = {{QStringLiteral("/bad/first.raw"), QByteArray("\0broken RAW", 11)},
+                        {QStringLiteral("/bad/second.raw"), QByteArray("\0short RAW", 10)},
+                        {good, "20 25 5\n35 36 6\n50 49 7\n"}};
+        QPointer<QTcpSocket> held;
+        QByteArray response;
+        server.hold = [&](const QString& path, QTcpSocket* socket, const QByteArray& header, const QByteArray& body) {
+            if (path != good) return false;
+            held = socket;
+            response = header + body;
+            return true;
+        };
+
+        Session session(nullptr);
+        auto* project = freshProject(session);
+        QVERIFY(project && project->createExperiment());
+        auto* target = project->currentExperiment();
+        auto* search = session.onlineSearch();
+        search->setKind(QStringLiteral("data"));
+        QSignalSpy files(search, &OnlineSearch::fileReady);
+        const auto namesOldFiles = [](const QString& detail) {
+            return detail.contains(QStringLiteral("first.raw")) && detail.contains(QStringLiteral("second.raw"));
+        };
+        bool startedNext = false;
+        QString oldDetails;
+        QStringList newDetails;
+        connect(search, &OnlineSearch::detailChanged, search, [&] {
+            if (startedNext && !search->detail().isEmpty()) newDetails.append(search->detail());
+        });
+        connect(search, &OnlineSearch::busyChanged, search, [&] {
+            if (startedNext || search->busy() || search->message().isEmpty()) return;
+            oldDetails = search->detail();
+            startedNext = true;
+            search->loadAddress(server.url(good), project, target);
+        });
+
+        search->loadAddress(server.url(QStringLiteral("/bad/")), project, target);
+        QTRY_VERIFY_WITH_TIMEOUT(startedNext && held, 15000);
+        QVERIFY(search->busy());
+        QCOMPARE(files.size(), 0);
+        QVERIFY2(newDetails.isEmpty() && search->detail().isEmpty(),
+                 "A rejected folder must not publish its Details into a replacement address request");
+        QVERIFY2(namesOldFiles(oldDetails), "The unreadable files belong to the folder refusal when it reports idle");
+        held->write(response);
+        held->disconnectFromHost();
+        QTRY_COMPARE_WITH_TIMEOUT(files.size(), 1, 15000);
+        QTRY_VERIFY_WITH_TIMEOUT(!search->busy(), 10000);
+        QVERIFY(search->detail().isEmpty());
+        QVERIFY(newDetails.isEmpty());
+    }
+
     void aWebFolderLoadsWhatCanBeRead() {
         FolderServer host;
         const QByteArray gsas = "title\n# Total flight path 42.0m, tth 60.0deg, DIFC 2000.0\nBANK 1 3 1 CONST 1000 2 0 0 ESD\n"
@@ -6785,6 +6981,68 @@ private slots:
         QVERIFY(two_theta->size() == 31);
         QVERIFY(std::abs((*two_theta)[10] - 28.386610072324036) < 1e-9);
         QVERIFY(std::abs(two_theta->front() - 14.084019367344904) < 1e-9);
+    }
+
+    void singleFileReplacementChangesModeOnlyOnAdmission_data() {
+        QTest::addColumn<QString>("answer");
+        for (const char* answer : {"admit", "cancel", "refuse"})
+            QTest::newRow(answer) << QString::fromLatin1(answer);
+    }
+
+    void singleFileReplacementChangesModeOnlyOnAdmission() {
+        QFETCH(QString, answer);
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        const bool refused = answer == "refuse";
+        const bool admitted = answer == "admit";
+        const QString path = directory.filePath(QStringLiteral("replacement.xye"));
+        QVERIFY(write(path, refused ? QByteArray("# no measurements\n") : QByteArray("20 25 5\n35 36 6\n50 49 7\n")));
+        Session session(nullptr);
+        QVERIFY2(session.openProject(QUrl::fromLocalFile(QStringLiteral(
+                     EDI_SOURCE_DIR "/docs/user/cli/pd-neut-xray-cwl_pbso4-d1a-lab/project"))), qPrintable(session.lastError()));
+        auto* project = session.project();
+        QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
+        QCOMPARE(project->project().experiments.size(), std::size_t{2});
+        project->setCurrentExperimentIndex(0);
+        project->analysis()->setFittingMode(QStringLiteral("joint"));
+        QCOMPARE(project->analysis()->fittingMode(), QStringLiteral("joint"));
+        const auto intensities = [&] {
+            std::vector<std::vector<double>> result;
+            for (const auto& bank : project->project().experiments)
+                result.push_back(bank->data ? bank->data->intensity_meas.get() : std::vector<double>{});
+            return result;
+        };
+        const auto before = intensities();
+        QVERIFY(!before[0].empty() && !before[1].empty());
+        const bool undoBefore = project->canUndo();
+        QSignalSpy settlement(project, &ProjectViewModel::dataLoadSettled);
+        QSignalSpy refusal(project, &ProjectViewModel::refused);
+        const bool begun = project->loadDataInto(project->currentExperiment(), QUrl::fromLocalFile(path));
+        const auto waited = wait_for_load_question(*project, begun);
+        if (refused) {
+            QCOMPARE(waited, LoadWait::refused);
+            QVERIFY(!refusal.isEmpty());
+        } else {
+            QCOMPARE(waited, LoadWait::asking);
+            QCOMPARE(project->analysis()->fittingMode(), QStringLiteral("joint"));
+            if (admitted)
+                QVERIFY(project->applyDataLoadDefaults(false));
+            else
+                project->cancelDataLoad();
+            QTRY_COMPARE_WITH_TIMEOUT(settlement.size(), 1, 15000);
+            QCOMPARE(settlement.first().at(1).toBool(), admitted);
+        }
+        QTRY_VERIFY_WITH_TIMEOUT(!project->loadingData() && project->readyForEdit(), 15000);
+        if (admitted) {
+            QCOMPARE(intensities(), (std::vector<std::vector<double>>{{25.0, 36.0, 49.0}, before[1]}));
+            QCOMPARE(project->analysis()->fittingMode(), QStringLiteral("single"));
+            QVERIFY(project->canUndo());
+            project->undo();
+            QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
+        }
+        QCOMPARE(intensities(), before);
+        QCOMPARE(project->analysis()->fittingMode(), QStringLiteral("joint"));
+        QCOMPARE(project->canUndo(), undoBefore);
     }
 
     void replacesTheDatasetOfTheSelectedBank() {
