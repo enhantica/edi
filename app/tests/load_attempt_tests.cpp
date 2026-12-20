@@ -1987,6 +1987,42 @@ private slots:
         QCOMPARE(edi::columns_digest(edi::read_again(*wanted.front().source)), loaded);
     }
 
+    // Files loaded as a scan or as datasets keep where their data can be read again, each place giving the data held.
+    void datasetLoadsKeepWhereTheirDataCanBeRead() {
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        QList<QUrl> files;
+        for (const int run : {1, 2}) {
+            const QString path = root.filePath(QStringLiteral("run_%1.xye").arg(run));
+            QVERIFY(write(path, run == 1 ? "10.0 100 10\n10.5 120 11\n11.0 90 9\n"
+                                         : "10.0 101 10\n10.5 122 11\n11.0 93 9\n"));
+            files.append(QUrl::fromLocalFile(path));
+        }
+        for (const bool asScan : {false, true}) {
+            Session session(nullptr);
+            ProjectViewModel* project = freshProject(session);
+            QVERIFY(project);
+            QVERIFY(project->createExperiment());
+            QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
+            ExperimentViewModel* experiment = project->experimentModels().constFirst();
+            QVERIFY2(wait_for_load_answered(*project, project->loadDatasets(experiment, files, asScan)),
+                     qPrintable(project->lastError()));
+            QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
+            const std::vector<edi::DataToRead> wanted =
+                edi::data_to_read(project->history_.next_undo()->changes, edi::Side::After);
+            QVERIFY2(!wanted.empty(), asScan ? "as a scan" : "as datasets");
+            for (const edi::DataToRead& each : wanted) {
+                const auto& all = project->project().experiments;
+                const auto held = std::find_if(all.begin(), all.end(), [&each](const auto& item) {
+                    return item->entity.value() == each.entity;
+                });
+                QVERIFY(held != all.end());
+                QCOMPARE(edi::columns_digest(edi::read_again(*each.source)),
+                         edi::columns_digest(edi::measured_columns(**held)));
+            }
+        }
+    }
+
     // A file of several banks makes an experiment of each. Undo after a save elsewhere takes them back and leaves the project
     // there.
     void undoOfGsasBanksKeepsTheSavedPlace() {

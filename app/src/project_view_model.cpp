@@ -4723,7 +4723,7 @@ bool ProjectViewModel::loadDatasetsNow(ExperimentViewModel* experiment, const QL
     // `after` runs once it is published; `on_refused` when it is not (a copied scan's folder goes).
     GsasNotes gsas;  // of the files read so far
     gsas.experiment = QString::fromStdString(source.name.value());
-    const auto stage = [this, self, refuse, &gsas, copy](edi::Project next, std::vector<std::size_t> produced,
+    const auto stage = [this, self, refuse, &gsas, copy, &source](edi::Project next, std::vector<std::size_t> produced,
                                                          std::vector<std::string> sources, std::function<void()> after,
                                                          std::function<void()> on_refused) {
         LoadPlan plan;
@@ -4731,6 +4731,8 @@ bool ProjectViewModel::loadDatasetsNow(ExperimentViewModel* experiment, const QL
         plan.next = std::make_shared<edi::Project>(std::move(next));
         plan.produced = std::move(produced);
         plan.files = std::move(sources);
+        // Read as the routes below read their first file; a place that does not give the data back is not kept.
+        plan.rereads.assign(plan.produced.size(), fileReread(source, false, {}));
         plan.gsas = gsas;
         plan.linked = !copy;
         plan.publish = [this, self, refuse, after = std::move(after), on_refused = std::move(on_refused)](
@@ -6685,13 +6687,20 @@ void ProjectViewModel::prepareLoadPlan(PendingLoad pending, LoadPlan plan, std::
     std::shared_ptr<edi::Project> next = plan.next;
     std::vector<std::size_t> produced = plan.produced;
     std::vector<PatternKey> patterns = plannedPatterns(plan);
+    // Where each experiment's data can be read again, found here off the GUI thread: the files are hashed and read
+    // once.
+    plan.places = std::make_shared<std::vector<std::optional<edi::DataPlace>>>(produced.size());
+    auto places = plan.places;
+    std::vector<Reread> rereads = plan.rereads;
+    std::vector<std::string> files = plan.files;
     pending.plan = std::move(plan);
     pending_load_ = std::move(pending);
     // Preparing is named after a second of its own; reading, when named, stays until then.
     load_timer_.start();
     const QPointer<ProjectViewModel> self(this);
     run_in_background([self, id, cancelled, next, produced = std::move(produced), patterns = std::move(patterns),
-                       choices = std::move(choices), linked, origin] {
+                       choices = std::move(choices), linked, origin, places, rereads = std::move(rereads),
+                       files = std::move(files)] {
         LoadNotes notes;
         QString error;
         try {
@@ -6721,6 +6730,11 @@ void ProjectViewModel::prepareLoadPlan(PendingLoad pending, LoadPlan plan, std::
             }
         } catch (const std::exception& refusal) {
             error = QString::fromUtf8(refusal.what());
+        }
+        for (std::size_t k = 0; error.isEmpty() && !cancelled->load() && k < produced.size(); ++k) {
+            if (k < rereads.size() && rereads[k] && !files.empty() && produced[k] < next->experiments.size())
+                (*places)[k] = checkedPlace(*next->experiments[produced[k]], files[std::min(k, files.size() - 1)],
+                                            rereads[k]);
         }
         QMetaObject::invokeMethod(
             QCoreApplication::instance(),
@@ -6824,10 +6838,16 @@ bool ProjectViewModel::completePlanNow(const LoadPlan& plan) {
 
 bool ProjectViewModel::publishPlan(const LoadPlan& plan, const LoadNotes& notes) {
     const QPointer<ProjectViewModel> self(this);
-    // Before the edit is recorded, so its step keeps the places instead of the data.
-    for (std::size_t i = 0; i < plan.produced.size() && i < plan.rereads.size() && i < plan.files.size(); ++i) {
-        if (plan.rereads[i] && plan.produced[i] < plan.next->experiments.size())
-            noteDataPlace(*plan.next->experiments[plan.produced[i]], plan.files[i], plan.rereads[i]);
+    // Before the edit is recorded, so its step keeps the places instead of the data. A plan completed in this call
+    // finds them here.
+    for (std::size_t i = 0; i < plan.produced.size() && plan.produced[i] < plan.next->experiments.size(); ++i) {
+        const edi::BraggPdExperiment& loaded = *plan.next->experiments[plan.produced[i]];
+        if (plan.places) {
+            if (i < plan.places->size() && (*plan.places)[i]) noteDataPlace(loaded, *(*plan.places)[i]);
+        } else if (i < plan.rereads.size() && plan.rereads[i] && !plan.files.empty()) {
+            if (auto place = checkedPlace(loaded, plan.files[std::min(i, plan.files.size() - 1)], plan.rereads[i]))
+                noteDataPlace(loaded, std::move(*place));
+        }
     }
     if (!plan.publish || !plan.publish(plan, notes)) return false;
     if (self && !retired_ && plan.linked) keepLinkedOnSave();
@@ -12050,7 +12070,7 @@ ProjectViewModel::Reread ProjectViewModel::fileReread(const edi::BraggPdExperime
     };
 }
 
-void ProjectViewModel::noteDataPlace(const edi::BraggPdExperiment& loaded, const std::string& path, Reread reread) {
+edi::DataPlace ProjectViewModel::placeOf(const edi::BraggPdExperiment& loaded, const std::string& path, Reread reread) {
     const auto shell = std::make_shared<const edi::BraggPdExperiment>(edi::without_columns(loaded));
     const std::string wanted = edi::columns_digest(edi::measured_columns(loaded));
     const auto read = [reread = std::move(reread), shell, wanted](const std::string& from) {
@@ -12071,8 +12091,26 @@ void ProjectViewModel::noteDataPlace(const edi::BraggPdExperiment& loaded, const
         }
         return first;
     };
+    return edi::data_place(path, edi::measured_columns(loaded), read);
+}
+
+std::optional<edi::DataPlace> ProjectViewModel::checkedPlace(const edi::BraggPdExperiment& loaded,
+                                                             const std::string& path, Reread reread) {
+    // Kept only if reading it now gives the data again: a route that cannot, keeps the data in the step instead.
     try {
-        noteDataPlace(loaded, edi::data_place(path, edi::measured_columns(loaded), read));
+        edi::DataSource one;
+        one.places.push_back(placeOf(loaded, path, std::move(reread)));
+        if (edi::columns_digest(edi::read_again(one)) != one.places.front().columns) return std::nullopt;
+        return std::move(one.places.front());
+    } catch (const std::exception&) {
+        return std::nullopt;
+    }
+}
+
+void ProjectViewModel::noteDataPlace(const edi::BraggPdExperiment& loaded, const std::string& path, Reread reread) {
+    // The file was just read or written for this data: hashed, not read again.
+    try {
+        noteDataPlace(loaded, placeOf(loaded, path, std::move(reread)));
     } catch (const std::exception&) {  // NOLINT(bugprone-empty-catch): with no place the step keeps the data
     }
 }

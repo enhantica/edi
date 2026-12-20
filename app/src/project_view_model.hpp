@@ -1839,7 +1839,11 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     // How a load's file is read again: the experiments it gives, before their axis is converted.
     using Reread = std::function<std::vector<edi::BraggPdExperiment>(const std::string& path)>;
     static Reread fileReread(const edi::BraggPdExperiment& base, bool take_file_name, const edi::DatasetBanks& banks);
-    // The place of `path` for the data `loaded` holds.
+    // The place of `path` for the data `loaded` holds; checkedPlace reads it once and gives it only if it gives that
+    // data.
+    static edi::DataPlace placeOf(const edi::BraggPdExperiment& loaded, const std::string& path, Reread reread);
+    static std::optional<edi::DataPlace> checkedPlace(const edi::BraggPdExperiment& loaded, const std::string& path,
+                                                      Reread reread);
     void noteDataPlace(const edi::BraggPdExperiment& loaded, const std::string& path, Reread reread);
     // The experiments from `from` on, added from experiment files.
     void noteExperimentFilePlaces(std::size_t from, const std::vector<std::string>& paths);
@@ -2229,6 +2233,8 @@ class ProjectViewModel : public QObject, public ProjectEditor {
         GsasNotes gsas;
         bool linked = false;  // the user chose to link the files: the next save keeps them so (publishPlan)
         std::vector<Reread> rereads;  // by `produced`: how its file is read again; empty, not known
+        // By `produced`, found off the GUI thread before publishPlan; null for a plan completed in its own call.
+        std::shared_ptr<std::vector<std::optional<edi::DataPlace>>> places;
         std::function<bool(const LoadPlan&, const LoadNotes&)> publish;
     };
     struct PreparedScan {  // a copied scan's folder, made by the first phase and filled by the job
