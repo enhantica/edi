@@ -240,16 +240,19 @@ Item {
             const missed = ["90-aborted.xye", "91-unreadable.dat"];
             const leaves = missed.concat(["01-powder.raw", "02-observed.xye"].slice(0, data.count));
             const chosen = leaves.map(name => Qt.resolvedUrl("measured_folder/" + name));
-            const ask = () => findChild(root.Overlay.overlay, "datasets.choice");
+            const ask = () => Probe.objectsWithProperty(root.Overlay.overlay, "objectName").find(item =>
+                item.objectName === "datasets.choice" && item.experiment === target && item.opened);
             const folder = TestUploads.deliver(expectData(), chosen, true);
             verify(kept(folder), "The browser uploads a folder, including its unreadable files");
-            tryVerify(() => ask()?.opened || project.dataLoadQuestion.active ||
+            tryVerify(() => ask() || project.dataLoadQuestion.active ||
                             refusals.count > 0 || settled.count > 0, 12000,
                       "The upload presents an outcome based on readable measurements");
             const question = ask();
-            const organized = question?.opened ?? false;
-            if (data.count < 2 && organized)
+            const organized = !!question;
+            if (data.count < 2 && organized) {
                 question.reject();
+                tryVerify(() => !kept(folder), 10000, "Dismissing an unexpected question releases its upload");
+            }
             // Extension matches alone used to count as datasets. All sources now count readable observations.
             if (data.count === 0) {
                 verify(!organized && !project.dataLoadQuestion.active && settled.count === 0,
