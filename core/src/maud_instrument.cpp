@@ -9,7 +9,7 @@
 #include <cctype>
 #include <cmath>
 #include <cstddef>
-#include <cstdio>
+#include <format>
 #include <iterator>
 #include <map>
 #include <optional>
@@ -584,9 +584,7 @@ FcjConversion convert_to_fcj(const MaudAsymmetry& asymmetry, const std::function
 }
 
 std::string fixed(double value, int digits) {
-    char buffer[64];
-    std::snprintf(buffer, sizeof buffer, "%.*f", digits, value);
-    return buffer;
+    return std::format("{:.{}f}", value, digits);
 }
 
 // The 2θ range and step of the data the instrument was used with: the processing range the file sets before the

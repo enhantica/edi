@@ -577,13 +577,13 @@ def test_topas_mask_preserves_source_index_boundaries(controls, indices, tmp_pat
 
 
 def _maud_scales(bank, phases, incident=80.50761048226708):
-    # Triclinic volume, with incident intensity and one unit of default layer quantity.
+    # S10 and the MAUD 3.06 calculation give 4 * intensity / V² for unit layer quantity.
     ca, cb, cg = np.cos(np.radians([86, 92, 95]))
     metric = 1 + 2 * ca * cb * cg - ca**2 - cb**2 - cg**2
     return [
         (
             bank.linked_structures[phase.name].scale,
-            incident / (phase.cell.length_a.value * 6.1 * 7.2 * np.sqrt(metric)) ** 2,
+            4 * incident / (phase.cell.length_a.value * 6.1 * 7.2 * np.sqrt(metric)) ** 2,
         )
         for phase in phases
     ]
@@ -684,6 +684,25 @@ def test_maud_phase_scale_tie_has_one_fit_variable_across_datasets(tmp_path):
             atol=3e-6,
             err_msg='One source-scale move must reach all phase links in both MAUD datasets.',
         )
+
+
+@pytest.mark.parametrize(
+    'geometry', ['Debye-Scherrer', 'Transmission', ''], ids=['capillary', 'plate', 'missing']
+)
+def test_maud_refuses_a_second_dataset_without_bragg_brentano(tmp_path, geometry):
+    source = _edited_source(
+        tmp_path, 'maud', 'two', [('_cell_length_a 5.4(1)', '_cell_length_a 5.4')]
+    )
+    dataset, repeat = joint_fit.repeated_dataset(source.read_text(encoding='ascii'))
+    record = "_pd_instr_geometry 'Bragg-Brentano'\n"
+    assert repeat.count(record) == 1, 'The geometry case changes only the second instrument.'
+    replacement = f"_pd_instr_geometry '{geometry}'\n" if geometry else ''
+    _edit_records(source, [(dataset, dataset + repeat.replace(record, replacement))])
+    _maud_scale_tie(source)
+
+    reason = re.escape(geometry) if geometry else 'no instrument geometry'
+    with pytest.raises(edi.IoError, match=rf'(?i)repeat.*{reason}.*Bragg-Brentano'):
+        edi.Project.load(source)
 
 
 def test_maud_scale_tie_names_or_preserves_a_moving_cell_factor(tmp_path):

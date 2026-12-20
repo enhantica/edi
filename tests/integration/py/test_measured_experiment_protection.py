@@ -505,7 +505,7 @@ def test_cli_experiment_command_inventory(surface):
     if surface == 'native':
         actions = set(re.findall(r'(?m)^\s*(?:Usage: )?edi ([\w-]+)', root))
         subcommands = set(re.findall(r'(?m)^\s*(?:Usage: )?edi instrument ([\w-]+)', instrument))
-        expected = {'fit', 'export-fullprof', 'instrument'}
+        expected = {'fit', 'export', 'export-fullprof', 'instrument'}
     else:
         actions = set(re.search(r'\{(fit,[^}]+)\}', root)[1].split(','))
         subcommands = set(re.findall(r'^ {4}([\w-]+)\s{2,}', instrument, re.MULTILINE))

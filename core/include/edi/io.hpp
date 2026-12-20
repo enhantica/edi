@@ -552,6 +552,8 @@ void refresh_agreement_records(Project& project);
 // The project's report as a CIF, written by crysta from the project a save would write: every item under its default
 // CIF name, values with their s.u. Throws std::invalid_argument when crysta cannot convert the project.
 std::string cif_report_text(const Project& project);
+// Structure `index` alone, as that report writes it: no experiment, fit or relation of the project goes with it.
+std::string cif_structure_text(const Project& project, std::size_t index);
 
 // Save report's write (ADR-0036 §7): `reports/report.edi` of `directory` alone, from the project's report settings and
 // saved-report rows, when its text changes, through crysta's writer; whether it wrote.
