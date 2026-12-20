@@ -70,7 +70,10 @@ REVIEW_FOLDERS = {
         **REFLECTION_LISTS,
     },
     'joint-runs': JOINT_FILES,
-    'joint-header-only': {**JOINT_FILES, 'run02.bank2.xye': HEADER_ONLY},
+    # Screening leaves one bank. The explicit local selection keeps one bad member.
+    'joint-header-only': dict.fromkeys(JOINT_FILES, HEADER_ONLY)
+    | {name: rows for name, rows in JOINT_FILES.items() if '.bank1.' in name},
+    'joint-explicit-header-only': {**JOINT_FILES, 'run02.bank2.xye': HEADER_ONLY},
     'partial-structures': {
         '01-good.cif': cubic_lbco(3.88),
         '02-truncated.cif': b'data_truncated\n_cell_length_a\n',
@@ -155,8 +158,12 @@ def online_project(tmp_path, monkeypatch):
             case = f'readable-{count}'
             contents = folders[case] = measured_folder(count)
             payloads[f'/index-{case}/index.json'] = measured_index(contents)
+            payloads[f'/missing-{case}/'] = ''.join(
+                f'<a href="{leaf}">{leaf}</a>' for leaf in ('00-gone.xye', *contents)
+            ).encode()
             for leaf, body in contents.items():
                 payloads[f'/index-{case}/{leaf}'] = body
+                payloads[f'/missing-{case}/{leaf}'] = body
         for case, contents in folders.items():
             folder = tmp_path / case
             folder.mkdir()
@@ -283,7 +290,7 @@ def test_header_only_later_pattern_refuses_without_publication(online_project, r
     if route == 'web-linked':
         assert {'/header-only/run01.xye', '/header-only/run02.xye'} <= {
             path for path, _ in requests
-        }, 'Both same-extension patterns reach the web scan, including the header-only file'
+        }, 'Both file bodies are fetched; the dialog admits only the one with observations'
 
 
 @pytest.mark.parametrize('storage', ['copied', 'linked'])
@@ -298,7 +305,7 @@ def test_web_folder_as_joint_series(online_project, variant):
     qt.check('web_joint_series', variant)
     folder = 'joint-runs' if variant == 'good' else 'joint-header-only'
     assert {f'/{folder}/{file}' for file in JOINT_FILES} <= {path for path, _ in requests}, (
-        'The web joint-series route receives every bank of every authored run'
+        'Screening checks every listed bank file before the dialog counts measurements'
     )
 
 
@@ -432,3 +439,12 @@ def test_folder_counts_readable_measurements(online_project, source, count):
         assert root + 'index.json' in paths, 'The same candidates come from the web index'
     else:
         assert root in paths, 'The same candidates come from the HTML listing'
+
+        # A listed member returning 404 used to refuse the entire HTML folder.
+        missing_root = f'/missing-readable-{count}/'
+        start = len(requests)
+        qt.check('folder_readability', f'html-missing-{count}')
+        missing_paths = {path for path, _ in requests[start:]}
+        listed = (missing_root, missing_root + '00-gone.xye')
+        expected = {*listed, *(missing_root + leaf for leaf in measured_folder(count))}
+        assert expected <= missing_paths, 'Screening continues after the listed 404'

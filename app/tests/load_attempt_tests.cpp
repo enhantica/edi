@@ -5328,6 +5328,62 @@ private slots:
         if (!delivers) QVERIFY2(host.requests.size() <= 1, qPrintable(host.requests.join(u' ')));
     }
 
+    void aMissingHtmlMemberCannotAnswerTheNextAddress() {
+        FolderServer host;
+        const QString first = QStringLiteral("/stale/01-readable.xye");
+        const QString missing = QStringLiteral("/stale/02-gone.xye");
+        const QString last = QStringLiteral("/stale/03-readable.xye");
+        const QString replacement = QStringLiteral("/replacement.xye");
+        const QByteArray rows = "20 25 5\n35 36 6\n50 49 7\n";
+        host.files = {{first, rows}, {missing, rows}, {last, rows}, {replacement, rows}};
+        host.unreadable.append(missing);
+        QPointer<QTcpSocket> held;
+        QByteArray answer;
+        bool answered = false;
+        host.hold = [&](const QString& path, QTcpSocket* socket, const QByteArray& header, const QByteArray& body) {
+            if (path != missing) return false;
+            held = socket;
+            answer = header + body;
+            connect(socket, &QTcpSocket::disconnected, &host, [&] { answered = true; });
+            return true;
+        };
+
+        Session session(nullptr);
+        ProjectViewModel* project = freshProject(session);
+        QVERIFY(project && project->createExperiment());
+        auto* target = project->currentExperiment();
+        auto* search = session.onlineSearch();
+        search->setKind(QStringLiteral("data"));
+        QSignalSpy single(search, &OnlineSearch::fileReady), many(search, &OnlineSearch::filesReady);
+        QSignalSpy notices(project, &ProjectViewModel::message);
+        QStringList errors;
+        connect(search, &OnlineSearch::messageChanged, search, [&] {
+            if (!search->message().isEmpty()) errors.append(search->message());
+        });
+        connect(search, &OnlineSearch::detailChanged, search, [&] {
+            if (!search->detail().isEmpty()) errors.append(search->detail());
+        });
+
+        search->loadAddress(host.url(QStringLiteral("/stale/")), project, target);
+        QTRY_VERIFY2_WITH_TIMEOUT(held, "The original request reaches its listed member's held 404", 15000);
+        QVERIFY(host.requests.contains(first));
+        QVERIFY(!host.requests.contains(last));
+        QVERIFY(answer.startsWith("HTTP/1.1 404"));
+        search->loadAddress(host.url(replacement), project, target);
+        if (held) {
+            held->write(answer);
+            held->disconnectFromHost();
+        }
+        QTRY_VERIFY_WITH_TIMEOUT(answered && !search->busy(), 15000);
+        QTRY_COMPARE_WITH_TIMEOUT(single.size(), 1, 15000);
+        QCOMPARE(single.first().at(1).toUrl().fileName(), QStringLiteral("replacement.xye"));
+        QCOMPARE(single.first().at(2).value<OnlineEntry>().origin.url, host.url(replacement));
+        QCOMPARE(single.first().at(4).value<QObject*>(), target);
+        QCOMPARE(many.size(), 0);
+        QVERIFY2(!host.requests.contains(last), "The retired listing must not request the next measurement");
+        QVERIFY2(errors.isEmpty() && notices.isEmpty(), "The retired member cannot publish an error or skipped-file Details");
+    }
+
     // A web folder with one file edi can read loads as that file alone, the others named in Messages; with none it is
     // refused, naming them.
     void folderRefusalDetailsStayWithTheFinishedRequest() {
@@ -6287,39 +6343,79 @@ private slots:
         QCOMPARE(refused.size(), 0);
     }
 
-    // A web folder's files are downloaded into one folder, so they load as a series of joint fits; a file refused once
-    // the load runs is told to the window that asked, and the project's dialog stays away.
+    void aWebFolderLoadsAsASeries_data() {
+        QTest::addColumn<QString>("state");
+        for (const char* state : {"readable", "screened-out-bank", "truncated-after-screening"})
+            QTest::newRow(state) << QString::fromLatin1(state);
+    }
+
     void aWebFolderLoadsAsASeries() {
+        QFETCH(QString, state);
         const QByteArray rows = "10 10 1\n20 20 2\n30 30 3\n40 20 2\n";
-        for (const bool good : {true, false}) {
-            FolderServer host;
-            for (const char* name : {"a_1.xye", "a_2.xye", "b_1.xye", "b_2.xye"}) host.files.insert(QStringLiteral("/run/") + QString::fromLatin1(name), rows);
-            if (!good) host.files[QStringLiteral("/run/b_2.xye")] = "# x y s.u.\n";
-            Session session(nullptr);
-            ProjectViewModel* project = freshProject(session);
-            QVERIFY(project);
-            QVERIFY(project->createExperiment());
-            ExperimentViewModel* experiment = project->experimentModels().constFirst();
-            const WebAnswer answer = web_answer(session, QStringLiteral("data"), host.url(QStringLiteral("/run/")), experiment);
-            QVERIFY2(answer.files.size() == 4, qPrintable(session.onlineSearch()->message()));
-            QSignalSpy refused(project, &ProjectViewModel::refused);
-            QSignalSpy told(project, &ProjectViewModel::storedLoadRefused);
-            project->holdRefusals();
-            const bool started = project->loadSeriesOfJointFits(experiment, answer.files, true);
-            QCOMPARE(project->releaseRefusals(started), QString());
-            QVERIFY(started);
-            const int load = project->refuseStartedLoadInWindow();
-            QCOMPARE(wait_for_load_answered(*project, started), good);
-            QCOMPARE(project->project().sequential_fit.declared(), good);
-            QCOMPARE(refused.size(), 0);
-            QCOMPARE(told.size(), good ? 0 : 1);
-            if (good) {
-                QCOMPARE(project->project().experiments.size(), std::size_t{2});
-                continue;
-            }
-            QCOMPARE(told.constFirst().at(0).toInt(), load);
-            QVERIFY(told.constFirst().at(1).toString().startsWith(QStringLiteral("b_2.xye")));
+        const QByteArray header = "# x y s.u.\n";
+        const bool good = state == "readable";
+        const bool screened = state == "screened-out-bank";
+        FolderServer host;
+        for (const char* name : {"a_1.xye", "a_2.xye", "b_1.xye", "b_2.xye"})
+            host.files.insert(QStringLiteral("/run/") + QString::fromLatin1(name), rows);
+        if (screened) {
+            host.files[QStringLiteral("/run/b_1.xye")] = header;
+            host.files[QStringLiteral("/run/b_2.xye")] = header;
         }
+        Session session(nullptr);
+        ProjectViewModel* project = freshProject(session);
+        QVERIFY(project && project->createExperiment());
+        ExperimentViewModel* experiment = project->experimentModels().constFirst();
+        const QString mode = project->analysis()->fittingMode();
+        const bool undo = project->canUndo();
+        const bool modified = project->modified();
+        QSignalSpy noted(project, &ProjectViewModel::message);
+        const WebAnswer answer = web_answer(session, QStringLiteral("data"), host.url(QStringLiteral("/run/")), experiment);
+        // The old folder test expected four files with an invalid body. The folder now delivers only readable files.
+        QCOMPARE(answer.files.size(), screened ? 2 : 4);
+        QStringList names;
+        for (const auto& file : answer.files) names.append(file.fileName());
+        if (screened) {
+            QCOMPARE(names, (QStringList{"a_1.xye", "a_2.xye"}));
+            QCOMPARE(noted.size(), 1);
+            const QString details = noted.first().first().toString().section(u'\n', 1);
+            QVERIFY2(details.contains(QStringLiteral("b_1.xye")) && details.contains(QStringLiteral("b_2.xye")),
+                     qPrintable(details));
+        } else {
+            QCOMPARE(names, (QStringList{"a_1.xye", "a_2.xye", "b_1.xye", "b_2.xye"}));
+            if (!good)
+                QVERIFY(write(answer.files.constLast().toLocalFile(), header));
+        }
+
+        // Truncating after screening still drives the window's late read refusal and its numbered receipt.
+        QSignalSpy refused(project, &ProjectViewModel::refused);
+        QSignalSpy told(project, &ProjectViewModel::storedLoadRefused);
+        QSignalSpy settled(project, &ProjectViewModel::dataLoadSettled);
+        project->holdRefusals();
+        const bool started = project->loadSeriesOfJointFits(experiment, answer.files, true);
+        QCOMPARE(project->releaseRefusals(started), QString());
+        QVERIFY(started);
+        const int load = project->refuseStartedLoadInWindow();
+        QVERIFY(load > 0);
+        QCOMPARE(wait_for_load_answered(*project, started), good);
+        QCOMPARE(project->project().sequential_fit.declared(), good);
+        QCOMPARE(refused.size(), 0);
+        QCOMPARE(told.size(), good ? 0 : 1);
+        QTRY_COMPARE_WITH_TIMEOUT(settled.size(), 1, 15000);
+        QCOMPARE(settled.first(), (QVariantList{load, good}));
+        if (good) {
+            QCOMPARE(project->project().experiments.size(), std::size_t{2});
+            return;
+        }
+        QCOMPARE(told.first().at(0).toInt(), load);
+        const QString reason = told.first().at(1).toString();
+        QVERIFY2(screened ? reason.contains(QStringLiteral("do not split into one pattern per experiment"))
+                          : reason.startsWith(QStringLiteral("b_2.xye")), qPrintable(reason));
+        QCOMPARE(project->project().experiments.size(), std::size_t{1});
+        QCOMPARE(project->currentExperiment(), experiment);
+        QCOMPARE(project->analysis()->fittingMode(), mode);
+        QCOMPARE(project->canUndo(), undo);
+        QCOMPARE(project->modified(), modified);
     }
 
     // A series refused by the worker itself (names that make no groups) is told to the window too.

@@ -233,7 +233,7 @@ WebAddressSession {
 
     function check_folder_readability_data() {
         const cases = [];
-        for (const source of ["desktop", "html", "indexed"])
+        for (const source of ["desktop", "html", "indexed", "html-missing"])
             for (const count of [0, 1, 2])
                 cases.push({tag: source + "-" + count, source, count});
         return cases;
@@ -246,7 +246,10 @@ WebAddressSession {
         const desktop = data.source === "desktop";
         const folder = "readable-" + data.count;
         const missed = ["90-aborted.xye", "91-unreadable.dat"];
-        const namesBoth = text => missed.every(name => String(text).includes(name));
+        const missing = data.source === "html-missing";
+        if (missing)
+            missed.push("00-gone.xye");
+        const namesSkipped = text => missed.every(name => String(text).includes(name));
         const options = findChild(app, "dataLoad.options");
         let address;
         let refusal = "";
@@ -259,7 +262,8 @@ WebAddressSession {
             if (desktop)
                 chooseLocalFolder(folderPath(folder));
             else
-                address = submitFolder(origin() + "/" + (data.source === "indexed" ? "index-" : "") + folder + "/", true);
+                address = submitFolder(origin() + "/" +
+                                       (data.source === "indexed" ? "index-" : missing ? "missing-" : "") + folder + "/", true);
             tryVerify(() => {
                 settle();
                 return datasetQuestion() || options?.opened || refusal !== "" ||
@@ -272,10 +276,10 @@ WebAddressSession {
                        "Zero readable measurements are refused without asking a question or starting a load");
                 if (desktop) {
                     verify(refusal !== "", "The desktop folder reports its refusal");
-                    verify(namesBoth(refusal.split("\n").slice(1).join("\n")), refusal);
+                    verify(namesSkipped(refusal.split("\n").slice(1).join("\n")), refusal);
                 } else {
                     verify(address.opened && address.error !== "", "The address reports its own folder refusal");
-                    verify(namesBoth(address.search.detail), address.search.detail);
+                    verify(namesSkipped(address.search.detail), address.search.detail);
                     address.reject();
                 }
                 compare(snapshot(project), before, "A refusal keeps the project and Undo unchanged");
@@ -294,7 +298,7 @@ WebAddressSession {
                 compare(project.experiments.count, before[0]);
             } else {
                 verify(!!question, "Two readable files of different formats offer the shared organization question");
-                compare(question.title, "Load 2 datasets as", "Both invalid files are excluded from the count");
+                compare(question.title, "Load 2 datasets as", "All skipped files are excluded from the count");
                 MeasuredLoad.run(this, app, project, () => chooseOrganization(question, "separate"));
                 checkLoadedFolder(project, before[0], ["01-powder.xye", "02-observed.xye"], false);
             }
@@ -302,11 +306,7 @@ WebAddressSession {
             verify(settlements[0][1], "One load publishes the readable folder's data");
             verify(!project.scan && !project.series);
             compare(project.analysis.fittingMode, "single");
-            tryVerify(() => {
-                settle();
-                return Probe.rows(Session.loadWarnings).some(row =>
-                    namesBoth(row.details ?? String(row.message).split("\n").slice(1).join("\n")));
-            }, 5000, "One Details entry names both skipped files");
+            skippedMeasurements(missed);
         } finally {
             project.dataLoadSettled.disconnect(record);
             project.refused.disconnect(recordRefusal);
@@ -408,43 +408,85 @@ WebAddressSession {
         return ["local-copied", "local-linked", "web-linked", "joint-local"].map(tag => ({tag}));
     }
 
+    function skippedMeasurements(names) {
+        tryVerify(() => {
+            settle();
+            return Probe.rows(Session.loadWarnings).some(row => {
+                const details = String(row.details ?? String(row.message).split("\n").slice(1).join("\n"));
+                return names.every(name => details.includes(name));
+            });
+        }, 5000, "One Details entry names the discarded measurements");
+    }
+
     function check_header_only_pattern(data) {
         prepareMeasured();
         const project = Session.project;
         const before = snapshot(project);
-        const joint = data.tag === "joint-local";
-        const leaf = joint ? "run02.bank2.xye" : "run02.xye";
-        const specific = text => namesEmptyPattern(text, leaf);
-        if (data.tag === "web-linked") {
-            const url = origin() + "/header-only/";
-            const address = submitFolder(url, false);
-            const question = openChoice("datasets.choice", "Load 2 datasets as");
-            tryCompare(address, "opened", false, 3000, "The address window gives way to the linked scan choice");
-            chooseOrganization(question, "scan", false);
-            addressRefusal(address, url, specific);
-            address.reject();
-        } else {
+        if (data.tag === "joint-local") {
+            // Explicitly selecting all four files still sends the header-only file to the joint-series reader.
             let refusal = "";
             const record = message => refusal = message;
             project.refused.connect(record);
             try {
-                if (joint) {
-                    project.loadSeriesOfJointFits(project.currentExperiment,
-                                                  jointFiles(folderPath("joint-header-only")), true);
-                } else {
-                    // A folder used to try a scan immediately. Choose Scan in the shared dialog.
-                    chooseLocalFolder(folderPath("header-only"));
-                    const question = openChoice("datasets.choice", "Load 2 datasets as");
-                    chooseOrganization(question, "scan", data.tag === "local-copied");
-                }
+                project.loadSeriesOfJointFits(project.currentExperiment,
+                                              jointFiles(folderPath("joint-explicit-header-only")), true);
                 finishOptionsIfOffered(() => refusal !== "");
-                tryVerify(() => specific(refusal), 10000,
-                          "The local refusal names the last same-extension file and says it has no measurements");
+                tryVerify(() => namesEmptyPattern(refusal, "run02.bank2.xye"), 10000,
+                          "The explicit joint-series selection still names the header-only file");
+                compare(snapshot(project), before, "Refusing an explicit joint series leaves the project and Undo intact");
             } finally {
                 project.refused.disconnect(record);
             }
+            return;
         }
-        compare(snapshot(project), before, "An empty later pattern cannot publish a scan, series, or Undo entry");
+
+        // These folder actors formerly expected two datasets and a refused scan.
+        // The readable file now reaches the ordinary options and loads alone with the chosen storage.
+        const web = data.tag === "web-linked";
+        const copy = data.tag === "local-copied";
+        const options = findChild(app, "dataLoad.options");
+        let address;
+        let settlements = [];
+        const record = (id, loaded) => settlements.push([id, loaded]);
+        project.dataLoadSettled.connect(record);
+        try {
+            if (web)
+                address = submitFolder(origin() + "/header-only/", false);
+            else
+                chooseLocalFolder(folderPath("header-only"));
+            tryVerify(() => {
+                settle();
+                return options?.opened || datasetQuestion() || (address?.opened && address.error !== "");
+            }, 12000, "The folder delivers the one readable pattern to the measured-data options");
+            verify(options?.opened && !datasetQuestion(), "One readable pattern skips the organization question");
+            const storage = findChild(options.contentItem, "dataLoad.copy");
+            if (!web) {
+                verify(storage?.visible && storage.enabled, "The local measurement offers Copy or Link");
+                if (storage.checked !== copy)
+                    click(storage);
+                compare(storage.checked, copy);
+            }
+            MeasuredLoad.confirm(this, app);
+            const expected = [[20, 25, 5], [35, 36, 6], [50, 49, 7]];
+            tryVerify(() => {
+                settle();
+                return settlements.length === 1 && !project.loadingData &&
+                       JSON.stringify(measured()) === JSON.stringify(expected);
+            }, 12000, "The single experiment receives the exact readable observations");
+            compare(settlements, [[project.startedDataLoad(), true]]);
+            compare(project.experiments.count, before[0]);
+            verify(!project.scan && !project.series, "One readable measurement creates no scan or joint series");
+            compare(project.analysis.fittingMode, "single");
+            compare(project.hasLinkedData(), !copy, "The admitted file keeps the chosen storage");
+            skippedMeasurements(["run02.xye"]);
+            project.undo();
+            tryVerify(() => {
+                settle();
+                return JSON.stringify(snapshot(project)) === JSON.stringify(before);
+            }, 8000, "One Undo restores the prior data, fitting mode, and Undo position");
+        } finally {
+            project.dataLoadSettled.disconnect(record);
+        }
     }
 
     function check_mixed_case_reopen_data() {
@@ -515,24 +557,23 @@ WebAddressSession {
         const before = snapshot(project);
         const url = origin() + (data.refuses ? "/joint-header-only/" : "/joint-runs/");
         const address = submitFolder(url, true);
-        const question = openChoice("datasets.choice", "Load 4 datasets as");
-        tryCompare(address, "opened", false, 3000, "The web folder hands its four files to the joint-series choice");
+        // Previously all four named files went to the series worker. The two unusable bank files are now screened out.
+        const question = openChoice("datasets.choice", data.refuses ? "Load 2 datasets as" : "Load 4 datasets as");
+        tryCompare(address, "opened", false, 3000, "The web folder hands only its readable files to organization");
         if (data.refuses) {
-            const settled = [];
-            const record = (id, loaded) => settled.push([id, loaded]);
-            project.dataLoadSettled.connect(record);
-            try {
-                chooseOrganization(question, "series");
-                const load = project.startedDataLoad();
-                verify(load > 0, "The late series refusal starts a numbered worker load");
-                addressRefusal(address, url, text => namesEmptyPattern(text, "run02.bank2.xye"));
-                tryVerify(() => settled.some(outcome => outcome[0] === load && outcome[1] === false),
-                          3000, "The same series worker ends with a refused settlement");
-                compare(snapshot(project), before, "The refused joint series leaves the original project and Undo intact");
-                address.reject();
-            } finally {
-                project.dataLoadSettled.disconnect(record);
-            }
+            compare(Array.from(question.files, file => String(file).split("/").pop()).sort(),
+                    ["run01.bank1.xye", "run02.bank1.xye"], "Only the first bank's measurements reach the dialog");
+            const series = findChild(question.contentItem, "datasets.series");
+            verify(series?.enabled, "The series organization can explain why the remaining files do not group");
+            click(series);
+            const explanation = findChild(question.contentItem, "datasets.series.groups");
+            tryVerify(() => explanation?.visible && explanation.opacity > 0 &&
+                           /file names do not split into one pattern per experiment/i.test(explanation.text),
+                      5000, "The remaining files form a single bank and cannot make a joint series");
+            compare(question.standardButton(Dialog.Ok).enabled, false, "The invalid grouping cannot start a series load");
+            skippedMeasurements(["run01.bank2.xye", "run02.bank2.xye"]);
+            question.reject();
+            compare(snapshot(project), before, "The incomplete groups leave the original project and Undo intact");
             return;
         }
         MeasuredLoad.run(this, app, project, () => chooseOrganization(question, "series"),
