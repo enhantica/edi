@@ -155,6 +155,9 @@ attachment the model has or will have. No caller in the product needs it: each a
   frame. A slow owner sees fewer frames; the fit's own copy is touched by the fit alone, so its numbers do not move.
 - **Cancel** sets the job's token, which the fit reads through crysta's `should_cancel` between iterations. A cancelled
   fit ends with its partial result, as crysta returns it.
+- **A fit waits for a background on its way.** A calculation that can estimate a background, such as the one linked
+  data asks for once it has arrived, is published before the fit takes its snapshot: its new rows would otherwise
+  count as a write during the fit.
 - **The end writes once.** On the owner thread, a fit that returned a result other than `ERROR` is taken only if
   nothing it depends on was written since the snapshot: the calculation stamps (`unchanged_since`, the comparison
   `publish` makes) and the fit's own inputs, which those stamps do not carry — every parameter's value, uncertainty,

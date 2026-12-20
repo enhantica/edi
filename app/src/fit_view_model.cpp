@@ -17,6 +17,7 @@
 #include <string_view>
 
 #include "analysis_view_model.hpp"
+#include "edi/background_estimate.hpp"
 #include "edi/display.hpp"
 #include "edi/duration_text.hpp"
 #include "edi/edit.hpp"
@@ -777,7 +778,8 @@ void FitViewModel::startWithData(std::uint64_t attempt, std::optional<edi::FitSe
         setElapsed(duration(0.0));
         clock_timer_.start();
     }
-    if (!owner_.hasOnlineLinks()) {
+    const bool linked = owner_.hasOnlineLinks();
+    if (!linked && !backgroundOnItsWay()) {
         startPrepared(attempt, std::move(sequence));
         return;
     }
@@ -787,7 +789,7 @@ void FitViewModel::startWithData(std::uint64_t attempt, std::optional<edi::FitSe
     const quint64 revision = owner_.revision();
     noteShownExperiment();
     const std::string target = project_.single_fit_experiment;
-    qCInfo(lcApp, "fit waits for collection data to download");
+    if (linked) qCInfo(lcApp, "fit waits for collection data to download");
     auto ready = [self, waiting, revision, attempt, target, sequence = std::move(sequence)](const QString& error) mutable {
         if (!self || self->collection_wait_ != waiting) return;
         if (self->owner_.retired_) return;
@@ -838,11 +840,44 @@ void FitViewModel::startWithData(std::uint64_t attempt, std::optional<edi::FitSe
     };
     try {
         setWaitingForData(true);
-        if (self && !owner_.retired_ && collection_wait_ == waiting) owner_.fetchCollectionData(std::move(ready));
+        if (!self || owner_.retired_ || collection_wait_ != waiting) return;
+        // Arriving data is calculated, and that can estimate a background: the fit starts from the project as it is
+        // after that calculation, or the calculation would count as a change made during the fit.
+        auto settled = [self, waiting, ready = std::move(ready)](const QString& error) mutable {
+            if (!self || self->owner_.retired_ || self->collection_wait_ != waiting) return;
+            // A failed download ends here, and a scan reads its files itself.
+            if (!error.isEmpty() || edi::fits_a_scan(self->project_)) return ready(error);
+            self->onceCalculated([ready = std::move(ready), error]() mutable { ready(error); });
+        };
+        if (linked) owner_.fetchCollectionData(std::move(settled));
+        else settled({});
     } catch (...) {
         if (self && collection_wait_ == waiting) setWaitingForData(false);
         throw;
     }
+}
+
+bool FitViewModel::backgroundOnItsWay() const {
+    return owner_.preview_ && owner_.preview_->busy() &&
+           std::ranges::any_of(project_.experiments, [](const auto& experiment) { return edi::background_estimate_due(*experiment); });
+}
+
+void FitViewModel::onceCalculated(std::function<void()> then) {
+    const QPointer<FitViewModel> self(this);
+    owner_.publishCalculating();
+    if (!self || owner_.retired_) return;
+    if (!owner_.calculating()) {
+        then();
+        return;
+    }
+    disconnect(settling_);
+    settling_ = connect(&owner_, &ProjectViewModel::calculatingChanged, this, [this, then = std::move(then)] {
+        if (owner_.calculating()) return;
+        const auto next = then;  // the connection holds what it calls
+        disconnect(settling_);
+        // Asked again once the calculation's own publication is over: that can ask for another.
+        QMetaObject::invokeMethod(this, [this, next] { onceCalculated(next); }, Qt::QueuedConnection);
+    });
 }
 
 // The assistant's fit is refused back to the assistant, with the reason; the user's own fit says it in a dialog.
@@ -991,7 +1026,8 @@ void FitViewModel::cancel() {
         const auto token = native_completion_serial_;
         setWaitingForData(false);
         if (self && native_completion_serial_ == token)
-            finishDataWait(edi::FitStatus::CANCELLED, tr("The fit was stopped while waiting for linked data"));
+            finishDataWait(edi::FitStatus::CANCELLED, owner_.hasOnlineLinks() ? tr("The fit was stopped while waiting for linked data")
+                                                                             : tr("The fit was stopped before it started"));
         return;
     }
     if (job_ && job_->running()) {
