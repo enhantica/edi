@@ -716,13 +716,17 @@ ProjectViewModel::ProjectViewModel(edi::Project project, QObject* parent, const 
     // second fit in a row is the same entry.
     const auto note_fit = [this] {
         if (auto before = fit_->takeSequenceStart()) {
-            undo_history_.emplace_back(AppliedText{std::move(before), {}});
+            recordSince(*before);
             syncUndo();
             return;
         }
-        if (fit_->canUndo() &&
-            (undo_history_.empty() || !std::holds_alternative<std::monostate>(undo_history_.back()))) {
-            undo_history_.emplace_back(std::monostate{});
+        const StepExtra* last = extraOf(history_.next_undo());
+        if (fit_->canUndo() && (last == nullptr || !last->fit)) {
+            edi::History::Step step;
+            auto extra = std::make_shared<StepExtra>();
+            extra->fit = true;
+            step.extra = std::move(extra);
+            history_.commit(std::move(step));
         }
         syncUndo();
     };
@@ -1618,23 +1622,17 @@ QString ProjectViewModel::apply_creation_control(const edi::Edit& change, bool s
             actual.kind==Kind::ExclusionStart?region && region->first.get()==actual.number:
             actual.kind==Kind::ExclusionEnd?region && region->second.get()==actual.number:false;
         if(equal)return {};
-        auto before=phase_control?edi::capture_experiment_links(*project_,*experiment):scalar_control?edi::capture_experiment_scalar(*project_,*experiment,
-            actual.kind==Kind::AbsorptionType?edi::ExperimentScalarControl::Absorption:
-            actual.kind==Kind::ExtinctionType || actual.kind==Kind::MosaicDistribution?edi::ExperimentScalarControl::Extinction:
-            actual.kind==Kind::CutoffFwhm?edi::ExperimentScalarControl::CutoffFwhm:edi::ExperimentScalarControl::DatasetWeight):
-            edi::capture_experiment_controls(*project_,*experiment,actual.kind==Kind::PeakProfile);
-        undo_history_.reserve(undo_history_.size()+1);undo_history_.emplace_back(std::move(before));
         EditOutcome result;
         // Membership edits request one preview. Rescaling is the explicit Estimate action (ADR-0094):
         // its forward calculation must not run inside every link edit on the GUI thread.
         const bool rescale = actual.kind == Kind::PhaseScale;
         const auto scaled=std::make_shared<edi::CommonScaleOutcome>();
-        try {result=applyEdit(rescale?edi::Edit::rescaled(*project_,*experiment,change,scaled):change,structural);}
-        catch(...){if(self)undo_history_.pop_back();throw;}
+        const edi::Edit edit=rescale?edi::Edit::rescaled(*project_,*experiment,change,scaled):change;
+        const StepRecorder step(*this,edit.footprint());
+        result=applyEdit(edit,structural);
         if(self && rescale && result.applied)noteUnscaled(*experiment,*scaled);
         if(input)input->outcome=result;
         if(!self)return result.applied?QString{}:result.message;
-        if(!result.applied)undo_history_.pop_back();
         if(!retired_) {
             const bool publishing_before=editing_;editing_=true;
             const auto restore=qScopeGuard([self,publishing_before]{if(self)self->editing_=publishing_before;});
@@ -1676,15 +1674,10 @@ QString ProjectViewModel::apply_creation_control(const edi::Edit& change, bool s
     if(equal)return {}; // No setter/write/history or publication for stored no-op.
     if(const auto pending=editReadinessRefusal(false);!pending.isEmpty())return refuse(pending);
     const auto warning=tr("The structure edit was applied and Undo retained, but its presentation could not be completed");
-    auto before=edi::capture_structure_edit(*project_);
-    undo_history_.reserve(undo_history_.size()+1);
-    undo_history_.emplace_back(std::move(before)); // Same original history, BEFORE live Edit/observers.
-    EditOutcome result;
-    try {result=applyEdit(change,structural);}
-    catch(...) {if(self)undo_history_.pop_back();throw;} // applyEdit contains post-write failures.
+    const StepRecorder step(*this,change.footprint());
+    EditOutcome result=applyEdit(change,structural);
     if(input)input->outcome=result;
     if(!self)return result.applied?QString{}:result.message;
-    if(!result.applied)undo_history_.pop_back();
     if(retired_)return result.applied?QString{}:result.message;
     const bool publishing_before=editing_;editing_=true;
     const auto publish_release=qScopeGuard([self,publishing_before]{if(self)self->editing_=publishing_before;});
@@ -1739,7 +1732,6 @@ bool ProjectViewModel::loadStructure(const QUrl& file) {
     const auto input = widget_file_input_;
     const bool previous = widget_input_executing_;
     const auto release = qScopeGuard([self, previous] { if (self) self->widget_input_executing_ = previous; });
-    bool reserved_undo = false;
     try {
         if (input) {
             if (input->kind != WidgetFileInput::Kind::Structure || input->consumed || input->path != file || !input->source)
@@ -1774,13 +1766,11 @@ bool ProjectViewModel::loadStructure(const QUrl& file) {
             if(!self || retired_ || widget_file_input_!=input)return false;
             if(!sourceCurrent) { input->source_changed=true;throw std::invalid_argument("The original attached structure changed or is unavailable"); }
         }
-        auto before = edi::capture_structures(*project_);
-        undo_history_.reserve(undo_history_.size() + 1);
-        undo_history_.emplace_back(std::move(before)); reserved_undo = true;
-        result = applyEdit(edi::Edit::add_structure(*project_, structure), true);
+        const edi::Edit edit = edi::Edit::add_structure(*project_, structure);
+        const StepRecorder step(*this, edit.footprint());
+        result = applyEdit(edit, true);
         if (input) input->outcome = result;
         if (!self || retired_) return result.applied;
-        if (!result.applied) { undo_history_.pop_back(); reserved_undo = false; }
         if (result.applied) {
             syncUndo();
             if (!self || retired_) return true;
@@ -1791,7 +1781,6 @@ bool ProjectViewModel::loadStructure(const QUrl& file) {
     } catch (const std::exception& refusal) {
         if (!self || retired_) return result.applied;
         if (input && input->outcome.applied) result = input->outcome;
-        if (reserved_undo && !result.applied) undo_history_.pop_back();
         if (result.applied) {
             result.published = false;
             result.message = tr("The structure and its Undo were retained; final presentation was incomplete");
@@ -1822,14 +1811,15 @@ bool ProjectViewModel::loadExperiments(const QList<QUrl>& files) {
     }
     edi::Project& project = *project_;
     // The files are read and checked as a batch first: a refused file adds nothing, and the batch is one edit.
+    auto added_extra = std::make_shared<StepExtra>();
+    added_extra->shown_experiment = currentExperimentIndex();
+    const StepRecorder step(*this, edi::Footprint::loaded(), std::move(added_extra));
     QString error;
-    std::size_t added = 0;
     try {
         const auto show = [this](const std::string& note) { emit message(QString::fromStdString(note)); };
         // A file of several datasets brings them all, as one experiment (ADR-0134).
         std::vector<edi::ExperimentDataset> members;
         auto loaded = readExperiments(project, paths, show, &members);
-        added = loaded.size();
         error = apply(edi::Edit::add_experiments(project, std::move(loaded), std::move(members)), true);
     } catch (const std::exception& refusal) {
         error = QString::fromUtf8(refusal.what());
@@ -1848,7 +1838,7 @@ bool ProjectViewModel::loadExperiments(const QList<QUrl>& files) {
         announceRefused(error);
         return false;
     }
-    noteAddedExperiments(project.experiments.size() - added);
+    syncUndo();
     setCurrentExperimentIndex(static_cast<int>(experiment_models_.size()) - 1);
     return true;
 }
@@ -1942,8 +1932,8 @@ bool ProjectViewModel::loadExperimentWithStructures(const QUrl& file, const QLis
                           });
         if (!held) missing.push_back(std::move(structure));
     }
-    AddedExperimentsWithStructures record;
-    record.structures = edi::capture_structures(project);
+    const edi::StructuresUndo structures_before = edi::capture_structures(project);
+    const StepRecorder step(*this, edi::Footprint::loaded());
     const std::size_t structuresBefore = project.structures.size(), experimentsBefore = project.experiments.size();
     QString error;
     try {
@@ -1966,13 +1956,12 @@ bool ProjectViewModel::loadExperimentWithStructures(const QUrl& file, const QLis
     if (!self || retired_) return false;
     if (!error.isEmpty()) {
         // The structures added before the refusal go again: nothing of the entry stays.
-        if (project.structures.size() > structuresBefore) applyEdit(edi::Edit::restore_structures(project, record.structures), true, true);
+        if (project.structures.size() > structuresBefore)
+            applyEdit(edi::Edit::restore_structures(project, structures_before), true, true);
         if (!self || retired_) return false;
         const QString elsewhere = wrong_place(file.toLocalFile(), LoadPlace::Experiments, FileAt::Disk, readKind(file.toLocalFile())).text;
         return refuse(elsewhere.isEmpty() ? tr("%1 could not be loaded: %2").arg(entry, plain(error, file.toLocalFile())) : elsewhere);
     }
-    for (std::size_t i = experimentsBefore; i < project.experiments.size(); ++i) record.experiments.push_back(project.experiments[i].get());
-    undo_history_.emplace_back(std::move(record));
     syncUndo();
     if (!self || retired_) return true;
     if (project.structures.size() > structuresBefore) setCurrentStructureIndex(static_cast<int>(structure_models_.size()) - 1);
@@ -3157,7 +3146,7 @@ void ProjectViewModel::adoptIncludedData(const edi::Project& linkedState, const 
     const bool seriesMoved = seriesFile(*project_) != seriesFile(linkedState);
     if (!changed && !seriesMoved) return;
     if (changed) {
-        undo_history_.emplace_back(AppliedText{std::move(before), {}});
+        recordSince(*before);
         syncUndo();
         if (retired_) return;
     }
@@ -3223,7 +3212,7 @@ bool ProjectViewModel::useAsTemplate(int dataset) {
         if (stashed) scan_template_ = *before;  // refused before it wrote: the old template is still the one saved
         return refuse(error);
     }
-    undo_history_.emplace_back(AppliedText{std::move(before), {}});
+    recordSince(*before);
     syncUndo();
     // A dataset read still in flight was of the old template: it is dropped, and the new template's row is selected.
     // The model is that row now, the template with its file's data, so it is what the selection shows.
@@ -3365,14 +3354,13 @@ QString ProjectViewModel::declareScan(edi::Project next, bool holds_template) {
         setLastError(error);
         return error;
     }
-    auto before = std::make_shared<const edi::Project>(*project_);
+    const StepRecorder step(*this, edi::Footprint::loaded());
     QString error = apply(edi::Edit::replace_project(*project_, std::move(next)), true);
     if (!self || retired_) return error;
     if (!error.isEmpty()) {
         setLastError(error);
         return error;
     }
-    undo_history_.emplace_back(AppliedText{std::move(before), {}});
     syncUndo();
     emit missingDataFolderChanged();
     return {};
@@ -3460,7 +3448,7 @@ bool ProjectViewModel::locateDataFile(ExperimentViewModel* experiment, const QUr
     } catch (const std::exception& problem) {
         return refuse(tr("%1 could not be read: %2").arg(path, QString::fromUtf8(problem.what())));
     }
-    auto before = std::make_shared<const edi::Project>(*project_);
+    const StepRecorder step(*this, edi::Footprint::loaded());
     QString error;
     {
         const bool was = std::exchange(locating_missing_, unproven);
@@ -3469,7 +3457,6 @@ bool ProjectViewModel::locateDataFile(ExperimentViewModel* experiment, const QUr
     }
     if (!self || retired_) return false;
     if (!error.isEmpty()) return refuse(error);
-    undo_history_.emplace_back(AppliedText{std::move(before), {}});
     syncUndo();
     emit missingDataFolderChanged();
     return true;
@@ -4667,7 +4654,7 @@ bool ProjectViewModel::loadSeriesOfJointFits(ExperimentViewModel* experiment, co
                             if (self && !self->retired_) self->announceRefused(failed);
                             return false;
                         }
-                        self->undo_history_.emplace_back(AppliedText{base, {}});
+                        self->recordSince(*base);
                         self->syncUndo();
                         if (!self || self->retired_) return true;
                         self->syncLoadState();
@@ -4773,14 +4760,13 @@ bool ProjectViewModel::loadDatasetsNow(ExperimentViewModel* experiment, const QL
         plan.publish = [this, self, refuse, after = std::move(after), on_refused = std::move(on_refused)](
                            const LoadPlan& done, const LoadNotes& notes) {
             edi::Project& live = *project_;
-            auto before = std::make_shared<const edi::Project>(live);
+            const StepRecorder step(*this, edi::Footprint::loaded());
             const QString error = apply(edi::Edit::replace_project(live, edi::Project(*done.next)), true);
             if (!self || retired_) return false;
             if (!error.isEmpty()) {
                 if (on_refused) on_refused();
                 return refuse(error);
             }
-            undo_history_.emplace_back(AppliedText{std::move(before), {}});
             syncUndo();
             if (!self || retired_) return true;
             syncLoadState();
@@ -5093,7 +5079,9 @@ bool ProjectViewModel::loadDatasetsNow(ExperimentViewModel* experiment, const QL
             std::vector<edi::BraggPdExperiment> prepared;
             for (const std::size_t at : done.produced)
                 if (at < done.next->experiments.size()) prepared.emplace_back(*done.next->experiments[at]);
-            const std::size_t before = live.experiments.size();
+            auto added_extra = std::make_shared<StepExtra>();
+            added_extra->shown_experiment = currentExperimentIndex();
+            const StepRecorder step(*this, edi::Footprint::loaded(), std::move(added_extra));
             QString error;
             try {
                 error = apply(edi::Edit::add_experiments(live, std::move(prepared), members), true);
@@ -5103,10 +5091,10 @@ bool ProjectViewModel::loadDatasetsNow(ExperimentViewModel* experiment, const QL
             if (!self || retired_) return false;
             if (!error.isEmpty()) return refuse(error);
             syncLoadState();
-            // A joint fit's experiments: Analysis switches to joint by itself (the owner, 2026-11-04), so this
-            // record is the one that carries the mode back.
+            // A joint fit's experiments: Analysis switches to joint by itself (the owner, 2026-11-04) while the step is
+            // open, so one Undo gives both back.
             const bool joins = analysis_ != nullptr && live.experiments.size() > 1;
-            noteAddedExperiments(before, joins);
+            syncUndo();
             noteLoaded(notes, done.gsas);
             if (!self || retired_) return true;
             setCurrentExperimentIndex(static_cast<int>(experiment_models_.size()) - 1);
@@ -5514,7 +5502,9 @@ bool ProjectViewModel::loadDataIntoNewExperimentNow(const QUrl& file, const QStr
         std::vector<edi::BraggPdExperiment> prepared;
         for (const std::size_t at : done.produced)
             if (at < done.next->experiments.size()) prepared.emplace_back(*done.next->experiments[at]);
-        const auto before = live.experiments.size();
+        auto added_extra = std::make_shared<StepExtra>();
+        added_extra->shown_experiment = currentExperimentIndex();
+        const StepRecorder step(*this, edi::Footprint::loaded(), std::move(added_extra));
         QString error;
         try {
             error = apply(edi::Edit::add_experiments(live, std::move(prepared), members), true);
@@ -5523,7 +5513,7 @@ bool ProjectViewModel::loadDataIntoNewExperimentNow(const QUrl& file, const QStr
         }
         if (!self || retired_) return false;
         if (!error.isEmpty()) return refuse(error);
-        noteAddedExperiments(before);
+        syncUndo();
         noteLoaded(notes, done.gsas);
         if (!self || retired_) return true;
         if (patterns > 1) noteFirstPattern(name, patterns, loaded);
@@ -5554,12 +5544,7 @@ bool ProjectViewModel::createExperiment() {
         if (self && !retired_) announceRefused(message);
         return false;
     }
-    AddedExperiments added;
-    added.experiments.push_back(nullptr); // exact one new member, no post-write vector growth
-    undo_history_.reserve(undo_history_.size()+1);
-    undo_history_.emplace_back(std::move(added));
-    const auto historyIndex=undo_history_.size()-1;
-    const auto before=project.experiments.size();
+    const StepRecorder step(*this, edi::Footprint::loaded());
     QString error;
     try {
         // Of the type Create experiment chose (the defaults until it chooses).
@@ -5569,9 +5554,6 @@ bool ProjectViewModel::createExperiment() {
         error = input ? original_input_error(refusal.what()) : QString::fromUtf8(refusal.what());
     }
     if (!self || retired_) return input && input->outcome.applied;
-    if (project.experiments.size()==before+1 && error.isEmpty())
-        std::get<AddedExperiments>(undo_history_[historyIndex]).experiments[0]=project.experiments.back().get();
-    else undo_history_.pop_back();
     if (!error.isEmpty()) {
         setLastError(error);
         if (self && !retired_) announceRefused(error);
@@ -5593,6 +5575,9 @@ bool ProjectViewModel::duplicateExperiment() {
     }
     QString error;
     std::size_t copied = 1;
+    auto added_extra = std::make_shared<StepExtra>();
+    added_extra->shown_experiment = currentExperimentIndex();
+    const StepRecorder step(*this, edi::Footprint::loaded(), std::move(added_extra));
     try {
         // The whole experiment the dataset belongs to, every dataset of it (ADR-0134).
         const std::vector<edi::ExperimentGroup> groups = edi::experiment_groups(project);
@@ -5615,7 +5600,7 @@ bool ProjectViewModel::duplicateExperiment() {
         return false;
     }
     syncLoadState();
-    noteAddedExperiments(project.experiments.size() - copied);
+    syncUndo();
     setCurrentExperimentIndex(static_cast<int>(experiment_models_.size()) - static_cast<int>(copied));
     return true;
 }
@@ -5680,8 +5665,7 @@ bool ProjectViewModel::setExperimentType(int index, const QString& axis, const Q
             {CreationAction::Kind::ExperimentType, &experiment, axis, token});
         if (!self || retired_) return input && input->outcome.applied;
         if (error.isEmpty()) {
-            // Undo of the experiment's creation removes it in its new type.
-            experimentReplaced(before, project.experiments[static_cast<std::size_t>(index)].get());
+            syncLoadState();
             if (!self || retired_) return true;
             syncDatasets();
         }
@@ -5789,26 +5773,6 @@ void ProjectViewModel::keepUntilModelGone(const edi::ExperimentBase* experiment,
     }
 }
 
-void ProjectViewModel::experimentReplaced(const edi::ExperimentBase* before, const edi::ExperimentBase* after) {
-    for (UndoRecord& record : undo_history_) {
-        if (auto* added = std::get_if<AddedExperiments>(&record)) {
-            std::replace(added->experiments.begin(), added->experiments.end(), before, after);
-        } else if (auto* brought = std::get_if<AddedExperimentsWithStructures>(&record)) {
-            std::replace(brought->experiments.begin(), brought->experiments.end(), before, after);
-            for (auto& rows : brought->structures.experiments) rows.experiment = rows.experiment == before ? after : rows.experiment;
-        } else if (auto* loaded = std::get_if<LoadedData>(&record)) {
-            loaded->experiment = loaded->experiment == before ? after : loaded->experiment;
-        } else if (auto* control = std::get_if<edi::ExperimentControlsUndo>(&record)) {
-            if(control->experiment==before)control->experiment=after;
-        } else if (auto* structures = std::get_if<edi::StructuresUndo>(&record)) {
-            for (auto& rows : structures->experiments) {
-                rows.experiment = rows.experiment == before ? after : rows.experiment;
-            }
-        }
-    }
-    syncLoadState();
-}
-
 void ProjectViewModel::syncLoadState() {
     // Load data is available on measured experiments too. Loading into a scan can replace the scan.
     for (ExperimentViewModel* model : experiment_models_) {
@@ -5816,7 +5780,7 @@ void ProjectViewModel::syncLoadState() {
     }
 }
 
-QString ProjectViewModel::replaceData(int index, edi::BraggPdExperiment replacement, bool restoring) {
+QString ProjectViewModel::replaceData(int index, edi::BraggPdExperiment replacement) {
     const PublicationScope publication(*this);
     const QPointer<ProjectViewModel> self(this);
     const auto input = widget_file_input_;
@@ -5828,8 +5792,8 @@ QString ProjectViewModel::replaceData(int index, edi::BraggPdExperiment replacem
     QString error;
     try {
         // The replacement arrives prepared (edi ADR-0126: its data, excluded regions, background and scales worked out
-        // on a copy), so the one edit only swaps it in; an undo restores the experiment as it was.
-        const EditOutcome result = applyEdit(edi::Edit::load_data(project, *before, std::move(replacement)), true, restoring);
+        // on a copy), so the one edit only swaps it in.
+        const EditOutcome result = applyEdit(edi::Edit::load_data(project, *before, std::move(replacement)), true);
         if (input && input->consumed) input->outcome = result;
         error = result.applied ? QString{} : result.message;
         if (!self || retired_) return error;
@@ -5841,12 +5805,11 @@ QString ProjectViewModel::replaceData(int index, edi::BraggPdExperiment replacem
         return error;
     }
     if (!self || retired_) return error;
-    const edi::ExperimentBase* after = project.experiments[static_cast<std::size_t>(index)].get();
-    experimentReplaced(before, after);
+    syncLoadState();
     // New data after a fit: the fit's results describe the old data, so they go, in the project itself (saved and
-    // reloaded alike); the load's undo record keeps them and Undo puts them back with that data (the owner,
+    // reloaded alike); the load's step keeps them and Undo puts them back with that data (the owner,
     // 2026-11-19).
-    if (!restoring && !project.fit_result.result_kind.empty()) {
+    if (!project.fit_result.result_kind.empty()) {
         edi::clear_fit_result(project);
         if (fit_ != nullptr) {
             fit_->sync();
@@ -6023,17 +5986,14 @@ bool ProjectViewModel::loadDataNow(int index, const QUrl& file) {
         if (replace_project) {
             for (const auto block : done.produced)
                 if (done.next->experiments[block]->name.value() == name) showing = block;
-            auto before = std::make_shared<const edi::Project>(live);
+            const StepRecorder step(*this, edi::Footprint::loaded());
             QString error;
             try {
                 const EditOutcome result =
                     applyEdit(edi::Edit::replace_project(live, edi::Project(*done.next), done.produced), true);
                 if (input && input->consumed) input->outcome = result;
                 error = result.applied ? QString{} : result.message;
-                if (self && !retired_ && error.isEmpty()) {
-                    undo_history_.emplace_back(AppliedText{std::move(before), {}});
-                    syncUndo();
-                }
+                if (self && !retired_ && error.isEmpty()) syncUndo();
             } catch (const std::exception& refusal) {
                 error = QString::fromUtf8(refusal.what());
             }
@@ -6041,23 +6001,16 @@ bool ProjectViewModel::loadDataNow(int index, const QUrl& file) {
             if (!error.isEmpty()) return refuse(error);
             syncLoadState();
         } else {
-            const edi::BraggPdExperiment& target = *live.experiments[static_cast<std::size_t>(index)];
-            LoadedData record{&target, std::make_shared<const edi::BraggPdExperiment>(target),
-                              live.fit_result.result_kind.empty() ? nullptr : std::make_shared<const edi::Project>(live),
-                              live.path.empty() ? live.scan_data_root : live.path};
-            // Own the original experiment snapshot/history node before core publication.
-            // experimentReplaced updates this same record with the actual new member. The action starts before the
-            // step, so a refused first calculation of the data finds the load's one step and takes it back.
+            // The action starts before the step, so a refused first calculation of the data finds the load's one step
+            // and takes it back.
             const PublicationScope load_action(*this);
-            undo_history_.reserve(undo_history_.size() + 1);
-            undo_history_.emplace_back(std::move(record));
+            auto extra = std::make_shared<StepExtra>();
+            extra->loaded = true;
+            const StepRecorder step(*this, edi::Footprint::loaded(), std::move(extra));
             const QString error =
                 replaceData(index, edi::BraggPdExperiment(*done.next->experiments[static_cast<std::size_t>(index)]));
             if (!self || retired_) return input && input->outcome.applied;
-            if (!error.isEmpty()) {
-                if (!input || !input->outcome.applied) undo_history_.pop_back();
-                return refuse(error);
-            }
+            if (!error.isEmpty()) return refuse(error);
             syncUndo();
             if (!self || retired_) return true;
         }
@@ -7170,7 +7123,7 @@ bool ProjectViewModel::createStructure() {
                              "loop_\n_atom_site.id\n_atom_site.type_symbol\n_atom_site.fract_x\n_atom_site.fract_y\n"
                              "_atom_site.fract_z\n_atom_site.wyckoff_letter\n_atom_site.occupancy\n_atom_site.adp_type\n"
                              "_atom_site.adp_iso\nO O 0. 0. 0. a 1. Biso 0.\n";
-    bool reserved = false;
+    const StepRecorder step(*this, edi::Footprint::document());
     QString error;
     try {
         auto structure = edi::structure_from_edi_text(text);
@@ -7179,15 +7132,11 @@ bool ProjectViewModel::createStructure() {
             input->outcome.message = tr("The generated structure identity exceeds the assistant result limit; no edit was made");
             return false;
         }
-        auto before = edi::capture_structures(project);
-        undo_history_.reserve(undo_history_.size()+1);
-        undo_history_.emplace_back(std::move(before)); reserved = true;
         error = apply_creation_control(edi::Edit::add_structure(project, structure), true, actual);
     } catch (const std::exception& refusal) {
         error = input ? original_input_error(refusal.what()) : QString::fromUtf8(refusal.what());
     }
     const bool applied = input ? input->outcome.applied : error.isEmpty();
-    if (self && reserved && !applied) undo_history_.pop_back();
     if (!self || retired_) return applied;
     if (!error.isEmpty()) { setLastError(error); if (self && !retired_) announceRefused(error); return applied; }
     {
@@ -7209,20 +7158,17 @@ bool ProjectViewModel::nameTermsByOrder() {
         return false;
     }
     edi::ExperimentBase& experiment = *project_->experiments[static_cast<std::size_t>(current_experiment_)];
-    PointIds record{&experiment, {}, true};
-    for (const auto& term : experiment.background_terms) {
-        record.before.push_back(term->id.value());
-    }
     std::vector<std::string> ids = edi::order_term_ids(experiment);
-    if (ids == record.before) {
+    if (std::equal(ids.begin(), ids.end(), experiment.background_terms.begin(), experiment.background_terms.end(),
+                   [](const std::string& id, const auto& term) { return id == term->id.value(); })) {
         return true;
     }
+    const StepRecorder step(*this, edi::Footprint::experiment(experiment));
     const QString error = apply_background_edit(experiment, edi::Edit::background_term_ids(experiment, std::move(ids)), true);
     if (!error.isEmpty()) {
         announceRefused(error);
         return false;
     }
-    undo_history_.emplace_back(std::move(record));
     syncUndo();
     return true;
 }
@@ -7243,24 +7189,17 @@ bool ProjectViewModel::namePointsByPosition() {
             if (input->members[i] != experiment.background[i].get()) return false;
         input->consumed = true; widget_input_executing_ = true;
     }
-    PointIds record{&experiment, {}};
-    for (const auto& point : experiment.background) {
-        record.before.push_back(point->id.value());
-    }
     std::vector<std::string> ids = edi::position_point_ids(experiment);
-    if (ids == record.before) {
+    if (std::equal(ids.begin(), ids.end(), experiment.background.begin(), experiment.background.end(),
+                   [](const std::string& id, const auto& point) { return id == point->id.value(); })) {
         return true;
     }
     if(const auto refusal=estimated_background_refusal(experiment);!refusal.isEmpty()){announceRefused(refusal);return false;}
     const auto edit = edi::Edit::background_point_ids(experiment, std::move(ids));
-    undo_history_.reserve(undo_history_.size()+1);
-    undo_history_.emplace_back(std::move(record)); // Actual Undo owner precedes the live edit.
-    EditOutcome result;
-    try { result = applyEdit(edit, true); }
-    catch (...) { if(self)undo_history_.pop_back(); throw; }
+    const StepRecorder step(*this, edit.footprint());
+    EditOutcome result = applyEdit(edit, true);
     if (input) input->outcome=result;
     if (!self || retired_) return result.applied;
-    if (!result.applied) undo_history_.pop_back();
     try { syncUndo(); }
     catch (...) {
         if (!result.applied) throw;
@@ -7286,7 +7225,6 @@ ProjectViewModel::EditOutcome ProjectViewModel::estimateBackgroundFor(const edi:
     const auto original_receipt=estimate_receipt_;
     estimate_receipt_=&result;
     const auto release=qScopeGuard([self,original_receipt]{if(self)self->estimate_receipt_=original_receipt;});
-    bool history_owned=false;
     try {
         if(const auto refusal=editReadinessRefusal(false);!refusal.isEmpty()){result.message=refusal;return result;}
         if(fit_ && fit_->running()){result.message=tr("The project cannot be edited while a fit is running");return result;}
@@ -7304,15 +7242,13 @@ ProjectViewModel::EditOutcome ProjectViewModel::estimateBackgroundFor(const edi:
         const auto reason=options.use_model=="auto"?estimate.model_reason:std::string();
         for(const auto& warning:estimate.warnings){emit message(QString::fromStdString(warning));if(!current())return result;}
         if(estimate.points.empty() && estimate.terms.empty())return result;
-        BackgroundPoints record{member.get(),edi::capture_background(*member)};
         const auto edit=edi::Edit::background_estimate(*member,std::move(estimate),options);
-        undo_history_.reserve(undo_history_.size()+1);
         if(!current())return result;
-        undo_history_.emplace_back(std::move(record));history_owned=true;
+        const StepRecorder step(*this,edit.footprint());
         // LivePreview pins result.applied before any scientific publication callback.
         const auto applied=applyEdit(edit,true);
         result=applied;
-        if(!result.applied){if(self)undo_history_.pop_back();history_owned=false;return result;}
+        if(!result.applied)return result;
         if(!selected()){result.published=false;result.message=applied_warning;return result;}
         syncUndo();
         if(!selected()){result.published=false;result.message=applied_warning;return result;}
@@ -7324,7 +7260,6 @@ ProjectViewModel::EditOutcome ProjectViewModel::estimateBackgroundFor(const edi:
     } catch(...) {
         if(result.applied){result.published=false;result.message=applied_warning;}
         else {
-            if(self && history_owned)undo_history_.pop_back();
             try{throw;}catch(const std::exception& error){try{result.message=QString::fromUtf8(error.what());}catch(...) {}}catch(...) {}
         }
         if(self && !retired_)try{if(result.applied)holdPublicationFailure(result.message);else announceRefused(result.message);}catch(...) {}
@@ -7424,7 +7359,7 @@ bool ProjectViewModel::duplicateStructure() {
     if (current_structure_ < 0 || current_structure_ >= static_cast<int>(project.structures.size())) {
         return false;
     }
-    edi::StructuresUndo before = edi::capture_structures(project);
+    const StepRecorder step(*this, edi::Footprint::document());
     QString error;
     try {
         const edi::Structure& source = *project.structures[static_cast<std::size_t>(current_structure_)];
@@ -7437,7 +7372,6 @@ bool ProjectViewModel::duplicateStructure() {
         announceRefused(error);
         return false;
     }
-    undo_history_.emplace_back(std::move(before));
     syncUndo();
     setCurrentStructureIndex(static_cast<int>(structure_models_.size()) - 1);
     return true;
@@ -7812,8 +7746,7 @@ void ProjectViewModel::validateMagneticAdd(int graph) const {
 bool ProjectViewModel::publishMagneticAdd(qint64 snapshot,
                                          const std::shared_ptr<const edi::PreparedMagneticCandidates>& prepared,
                                          const std::vector<std::string>& withoutIntensity, bool select, const edi::Edit& change) {
-    edi::Project& project = *project_;
-    edi::StructuresUndo before = edi::capture_structure_edit(project);
+    const StepRecorder step(*this, change.footprint());
     QString error;
     try {
         adding_k_ = snapshot != 0;
@@ -7828,7 +7761,6 @@ bool ProjectViewModel::publishMagneticAdd(qint64 snapshot,
         return false;
     }
 
-    undo_history_.emplace_back(std::move(before));
     syncUndo();
     QStringList quiet;
     for (const std::string& name : withoutIntensity) {
@@ -10507,7 +10439,8 @@ QString ProjectViewModel::prepareScan(bool fresh, bool refit) {
     previous_run_.reset();
     // A record an earlier run left undecided (it ended before the scan decided) holds nothing to undo.
     if (provisional_run_) {
-        if (!undo_history_.empty() && std::holds_alternative<ScanRun>(undo_history_.back())) undo_history_.pop_back();
+        if (const StepExtra* last = extraOf(history_.next_undo()); last != nullptr && last->run)
+            history_.drop(newestStep());
         provisional_run_ = false;
     }
     // Whether a run over retained rows continues them or fits every file anew is the scan's own decision (crysta's
@@ -10517,36 +10450,22 @@ QString ProjectViewModel::prepareScan(bool fresh, bool refit) {
         previous_run_ = scan_session_->run();
         const auto& rows = scan_session_->index().rows;
         if (std::none_of(rows.begin(), rows.end(), [](const auto& row) { return row.offset >= 0; })) return {};
-        undo_history_.reserve(undo_history_.size() + 1);
-        undo_history_.emplace_back(ScanRun{});
-        auto& provisional = std::get<ScanRun>(undo_history_.back());
+        ScanRun provisional;
         provisional.starts = project_->sequential_fit.starts;
-        QString refusal;
-        try {
-            refusal = scan_session_->copyFiles(*project_, provisional.files);
-        } catch (...) {
-            undo_history_.pop_back();
-            throw;
-        }
-        if (!refusal.isEmpty()) {
-            undo_history_.pop_back();
+        if (const QString refusal = scan_session_->copyFiles(*project_, provisional.files); !refusal.isEmpty())
             return refusal;
-        }
+        recordRun(std::move(provisional));
         provisional_run_ = true;
         return {};
     }
-    undo_history_.reserve(undo_history_.size() + 1);
-    undo_history_.emplace_back(ScanRun{});
-    auto& record = std::get<ScanRun>(undo_history_.back());
+    ScanRun record;
     // The edits pending before this run, which it may use: its Undo puts them back with the earlier rows.
     record.starts = project_->sequential_fit.starts;
-    QString refusal;
-    try {
-        refusal = refit && !fresh ? scan_session_->copyFiles(*project_, record.files)
-                                  : scan_session_->takeFiles(*project_, record.files);
-    }
-    catch (...) { undo_history_.pop_back(); throw; } // takeFiles is the existing all-or-none file door.
-    if (!refusal.isEmpty()) { undo_history_.pop_back(); return refusal; }
+    // takeFiles clears all of the files or none.
+    const QString refusal = refit && !fresh ? scan_session_->copyFiles(*project_, record.files)
+                                            : scan_session_->takeFiles(*project_, record.files);
+    if (!refusal.isEmpty()) return refusal;
+    recordRun(std::move(record));
     try {
         syncUndo();
         if (retired_) return tr("The scan preparation owner was replaced");
@@ -10561,9 +10480,9 @@ QString ProjectViewModel::prepareScan(bool fresh, bool refit) {
 void ProjectViewModel::scanPassDecided(bool new_pass) {
     if (!provisional_run_) return;
     provisional_run_ = false;
-    if (undo_history_.empty() || !std::holds_alternative<ScanRun>(undo_history_.back())) return;
+    if (const StepExtra* last = extraOf(history_.next_undo()); last == nullptr || !last->run) return;
     if (!new_pass) {
-        undo_history_.pop_back();  // the run continues the rows: nothing of them is replaced
+        history_.drop(newestStep());  // the run continues the rows: nothing of them is replaced
         return;
     }
     // A new pass replaces the rows: the copy taken before it is this run's Undo record.
@@ -10572,6 +10491,14 @@ void ProjectViewModel::scanPassDecided(bool new_pass) {
     syncUndo();
     if (retired_) return;
     setModified(true);
+}
+
+void ProjectViewModel::recordRun(ScanRun run) {
+    edi::History::Step step;
+    auto extra = std::make_shared<StepExtra>();
+    extra->run = std::move(run);
+    step.extra = std::move(extra);
+    history_.commit(std::move(step));
 }
 
 QString ProjectViewModel::resetScan() {
@@ -10586,15 +10513,13 @@ QString ProjectViewModel::resetScan() {
     for (const edi::NamedSlot& slot : edi::named_slots(*project_))
         run.shown_values.push_back({slot.unique_name, slot.parameter->value.get(), slot.parameter->uncertainty.get(), std::nullopt});
     run.starts = project_->sequential_fit.starts;
-    undo_history_.reserve(undo_history_.size() + 1);
     editing_ = true;
     const auto release = qScopeGuard([this] { editing_ = false; });
-    undo_history_.emplace_back(std::move(run));
-    auto& record = std::get<ScanRun>(undo_history_.back());
-    QString refusal;
-    try { refusal = scan_session_->takeFiles(*project_, record.files); }
-    catch (...) { undo_history_.pop_back(); throw; }
-    if (!refusal.isEmpty()) { undo_history_.pop_back(); setLastError(refusal); return refusal; }
+    if (const QString refusal = scan_session_->takeFiles(*project_, run.files); !refusal.isEmpty()) {
+        setLastError(refusal);
+        return refusal;
+    }
+    recordRun(std::move(run));
     try {
         project_->fit_result = {};
         if (scan_template_) scan_template_->fit_result = {};
@@ -11245,19 +11170,6 @@ void ProjectViewModel::scanCaughtUp() {
     viewDataset(std::max(0, current_dataset_), true);
 }
 
-void ProjectViewModel::noteAddedExperiments(std::size_t before, bool changes_fitting_mode) {
-    AddedExperiments added;
-    if (changes_fitting_mode) added.fitting_mode = project_->fitting_mode;  // still the mode before the switch
-    added.current = currentExperimentIndex();
-    for (std::size_t i = before; i < project_->experiments.size(); ++i) {
-        added.experiments.push_back(project_->experiments[i].get());
-    }
-    if (!added.experiments.empty()) {
-        undo_history_.emplace_back(std::move(added));
-        syncUndo();
-    }
-}
-
 void ProjectViewModel::removeStructure(int index) {
     if (index < 0 || index >= structure_models_.size()) {
         return;
@@ -11276,13 +11188,12 @@ void ProjectViewModel::removeStructure(int index) {
             }
         }
     }
-    edi::StructuresUndo before = edi::capture_structures(project);
+    const StepRecorder step(*this, edi::Footprint::document());
     const QString error = apply(edi::Edit::remove_structure(project, static_cast<std::size_t>(index)), true);
     if (!error.isEmpty()) {
         announceRefused(error);
         return;
     }
-    undo_history_.emplace_back(std::move(before));
     syncUndo();
     if (!linking.isEmpty()) {
         emit information(tr("Structure '%1' removed, with its link from %n experiment(s): %2", nullptr,
@@ -11632,16 +11543,18 @@ QString ProjectViewModel::apply(const edi::Edit& change, bool structural) {
 
 QString ProjectViewModel::apply_undoable(const edi::Edit& change, const std::function<void(edi::Project&)>& to_template) {
     const QPointer<ProjectViewModel> self(this);
-    auto before = std::make_shared<const edi::Project>(*project_);
-    std::shared_ptr<const edi::Project> scan_template;
-    if (to_template && scan_template_) scan_template = std::make_shared<const edi::Project>(*scan_template_);
+    std::shared_ptr<StepExtra> extra;
+    if (to_template && scan_template_) {
+        extra = std::make_shared<StepExtra>();
+        extra->scan_template = std::make_shared<const edi::Project>(*scan_template_);
+    }
+    const StepRecorder step(*this, change.footprint(), std::move(extra));
     template_change_ = to_template;
     const auto changed = qScopeGuard([self] {
         if (self) self->template_change_ = nullptr;
     });
     QString error = apply(change, true);
     if (!self || retired_ || !error.isEmpty()) return error;
-    undo_history_.emplace_back(AppliedText{std::move(before), {}, std::move(scan_template)});
     syncUndo();
     return {};
 }
@@ -11652,16 +11565,9 @@ QString ProjectViewModel::apply_mode_edit(const edi::Edit& change, const QString
     if (const QString pending = editReadinessRefusal(false); !pending.isEmpty()) return pending;
     const auto warning =
         tr("The mode edit was applied and Undo retained, but its presentation was incomplete");
-    undo_history_.emplace_back(edi::capture_structure_edit(*project_));
-    EditOutcome result;
-    try {
-        result = applyEdit(change, true);
-    } catch (...) {
-        if (self) undo_history_.pop_back();
-        throw;
-    }
+    const StepRecorder step(*this, change.footprint());
+    EditOutcome result = applyEdit(change, true);
     if (!self || retired_) return result.applied ? QString{} : result.message;
-    if (!result.applied) undo_history_.pop_back();
     const bool publishing_before = std::exchange(editing_, true);
     const auto release = qScopeGuard([self, publishing_before] {
         if (self) self->editing_ = publishing_before;
@@ -11743,8 +11649,8 @@ ProjectViewModel::EditOutcome ProjectViewModel::applyEdit(const edi::Edit& chang
         // whether it stays. Opening a project adds no undo step, so a project that cannot be calculated keeps it.
         if (result.applied && !restoring && !applying_view_ && !scan_projection && !calculation_refused_) {
             // A later edit of the same action, such as the switch to Joint after a load, keeps what the load holds.
-            EditCalculation next{action_undo_base_, preview_->newest_request(), load != 0, nullptr, {}};
-            if (edit_calculation_ && edit_calculation_->undo_base == action_undo_base_) {
+            EditCalculation next{action_from_, preview_->newest_request(), load != 0, nullptr, {}};
+            if (edit_calculation_ && edit_calculation_->from == action_from_) {
                 next.load = next.load || edit_calculation_->load;
                 next.copy = std::move(edit_calculation_->copy);
                 next.loads = std::move(edit_calculation_->loads);
@@ -11925,16 +11831,11 @@ QString ProjectViewModel::apply_setting(const edi::Edit& change) {
 QString ProjectViewModel::apply_extract_rules(const edi::Edit& change) {
     const PublicationScope publication(*this);
     const QPointer<ProjectViewModel> self(this);
-    ExtractRules rules;
-    rules.before.reserve(project_->sequential_fit.extract.size());
-    for (const auto& rule : project_->sequential_fit.extract) rules.before.push_back(*rule);
-    undo_history_.reserve(undo_history_.size() + 1);
-    undo_history_.emplace_back(std::move(rules));
-    QString refusal;
-    try { refusal = apply_setting(change); }
-    catch (...) { if (self) undo_history_.pop_back(); throw; }
+    auto extra = std::make_shared<StepExtra>();
+    extra->setting = true;
+    const StepRecorder step(*this, change.footprint(), std::move(extra));
+    QString refusal = apply_setting(change);
     if (!self || retired_) return refusal;
-    if (!refusal.isEmpty()) undo_history_.pop_back();
     syncUndo();
     return refusal;
 }
@@ -11994,14 +11895,12 @@ QString ProjectViewModel::apply_report_setting(const edi::Edit& change, bool dur
     const PublicationScope publication(*this);
     if (const QString critical = criticalEditRefusal(); !critical.isEmpty()) return critical;
     const QString warning = tr("The report setting was applied and Undo retained, but its presentation failed");
-    edi::ReportSettingsState before = edi::report_settings_state(*project_);
-    undo_history_.reserve(undo_history_.size() + 1);
-    undo_history_.emplace_back(std::move(before)); // own normal Undo before the report setting writes
-    QString refusal;
-    try { refusal = write_report_settings(change, false, during_fit); }
-    catch (...) { undo_history_.pop_back(); throw; } // Only pre-write setup can escape.
-    if (retired_) return refusal;
-    if (!refusal.isEmpty()) { undo_history_.pop_back(); return refusal; }
+    auto extra = std::make_shared<StepExtra>();
+    extra->report = true;
+    StepRecorder step(*this, change.footprint(), std::move(extra));
+    const QString refusal = write_report_settings(change, false, during_fit);
+    if (retired_ || !refusal.isEmpty()) return refusal;
+    step.written();
     try { syncUndo(); }
     catch (...) { holdPublicationFailure(warning); }
     return refusal;
@@ -12049,40 +11948,69 @@ QString ProjectViewModel::write_report_settings(const edi::Edit& change, bool re
     }
 }
 
-namespace {
-// An edit's Undo keeps only the parameters it changed. Shrinks only; strings move, no map, traversal or allocation.
-// NOLINTNEXTLINE(bugprone-exception-escape): only libc++'s container growth past max_size() raises length_error here
-void keep_changed(auto& states, const std::vector<const edi::Parameter*>& targets) noexcept {
-    std::size_t kept = 0;
-    for (std::size_t i = 0; i < states.size(); ++i) {
-        const edi::Parameter& now = *targets[i];
-        const auto& before = states[i];
-        if (now.value.get() != before.value || now.uncertainty.get() != before.uncertainty || now.free.get() != before.free ||
-            now.placeholder != before.placeholder) {
-            if (kept != i) states[kept] = std::move(states[i]);
-            ++kept;
-        }
-    }
-    states.resize(kept);
+ProjectViewModel::StepRecorder::StepRecorder(ProjectViewModel& owner, const edi::Footprint& changes,
+                                             std::shared_ptr<StepExtra> extra)
+    // An edit sets more than it names: the relations and the symmetry carry one value to others, and an automatic
+    // background is estimated again.
+    : owner_(&owner), changes_(changes | edi::Footprint::parameters()), extra_(std::move(extra)),
+      from_(owner.history_.revision()) {
+    outer_ = owner.recording_;
+    joined_ = outer_ != nullptr;
+    if (joined_) return;
+    owner.closeDragUndo();  // this change is not the drag's
+    before_ = edi::capture(*owner.project_, changes_);
+    folder_ = edi::link_folder(*owner.project_);
+    owner.recording_ = this;
 }
-}  // namespace
+
+ProjectViewModel::StepRecorder::~StepRecorder() {
+    if (owner_.isNull() || owner_->retired_ || joined_) return;
+    written();
+    detach();
+}
+
+void ProjectViewModel::StepRecorder::detach() noexcept {
+    if (!owner_.isNull() && owner_->recording_ == this) owner_->recording_ = nullptr;
+}
+
+void ProjectViewModel::StepRecorder::written() noexcept {
+    if (owner_.isNull() || joined_) return;
+    edi::History& history = owner_->history_;
+    try {
+        std::vector<edi::Slot> changes = edi::changed_slots(before_, edi::capture(*owner_->project_, changes_));
+        if (step_ != 0) {
+            (void)history.amend(step_, std::move(changes));
+            return;
+        }
+        // Another step came first, so this change is no longer the newest.
+        if (changes.empty() || history.revision() != from_) return;
+        edi::History::Step step;
+        step.changes = std::move(changes);
+        step.folder = folder_;
+        step.extra = extra_;
+        step_ = history.commit(std::move(step));
+    } catch (...) {
+        // Without this step the older ones would be undone on a state they did not make.
+        qCWarning(lcApp, "an edit could not be recorded, so Undo starts again from here");
+        history.clear();
+    }
+}
+
+void ProjectViewModel::recordSince(const edi::Project& before) {
+    edi::Project earlier(before);
+    edi::History::Step step;
+    step.changes = edi::changed_slots(edi::capture(earlier, edi::Footprint::loaded()),
+                                    edi::capture(*project_, edi::Footprint::loaded()));
+    step.folder = edi::link_folder(*project_);
+    history_.commit(std::move(step));
+}
 
 void ProjectViewModel::finishRecordedEdit() noexcept {
-    RecordedEdit* record = recording_;
-    if (record == nullptr) return;
-    recording_ = nullptr; // no UI observer can reuse this stack receipt
-    auto* relations = std::get_if<edi::RelationsUndo>(&undo_history_[record->index]);
-    if (relations == nullptr) return;
-    keep_changed(relations->parameters, record->targets);
+    if (recording_ != nullptr) recording_->written();
 }
 
 void ProjectViewModel::closeDragUndo() noexcept {
-    const std::optional<DragUndo> drag = std::exchange(drag_undo_, std::nullopt);
-    if (!drag || drag->index + 1 != undo_history_.size()) return;  // an Undo during the drag took its step
-    auto* relations = std::get_if<edi::RelationsUndo>(&undo_history_[drag->index]);
-    if (relations == nullptr) return;
-    keep_changed(relations->parameters, drag->targets);
-    if (relations->parameters.empty()) undo_history_.pop_back();  // let go where it started: nothing to undo
+    drag_undo_.reset();  // let go where it started: the step goes
 }
 
 ProjectViewModel::EditOutcome ProjectViewModel::applyRecordedEdit(const edi::Edit& change, bool structural) {
@@ -12094,45 +12022,20 @@ ProjectViewModel::EditOutcome ProjectViewModel::applyRecordedEdit(const edi::Edi
     // One drag is one Undo step (edi ADR-0070): its first step records the project as the drag found it, the rest add
     // nothing, and the release trims that record to what the whole drag changed.
     const bool dragging = adjusting_ && !structural;
-    if (dragging && drag_undo_ && drag_undo_->index + 1 == undo_history_.size()) {
+    if (dragging && drag_undo_ && drag_undo_->step() != 0 && drag_undo_->step() == newestStep()) {
         // A later move adds no step of its own: its change is the drag's, counted from before the drag's step, so a
         // refused calculation at the release undoes the whole drag.
-        action_undo_base_ = drag_undo_->index;
+        action_from_ = history_.next_undo()->from;
         return applyEdit(change, false);
     }
-    edi::RelationsUndo before = edi::capture_relations(*project_);
-    // These closed relation/value/free operations preserve parameter membership/names.
-    // Resolve the exact before-state pointers BEFORE writing, not after publication.
-    std::map<std::string, const edi::Parameter*> named;
-    for (const edi::NamedSlot& slot : edi::named_slots(*project_)) named.emplace(slot.unique_name, slot.parameter);
-    RecordedEdit record;
-    record.index = undo_history_.size();
-    record.targets.reserve(before.parameters.size());
-    for (const auto& state : before.parameters) record.targets.push_back(named.at(state.unique_name));
-    undo_history_.reserve(record.index + 1);
-    const auto detach = qScopeGuard([self, &record] {
-        if (self && self->recording_ == &record) self->recording_ = nullptr;
-    });
-    undo_history_.emplace_back(std::move(before)); // complete owner exists before the first live write
-    recording_ = dragging ? nullptr : &record;
-    EditOutcome result;
-    try { result = applyEdit(change, structural); }
-    catch (...) {
-        // applyEdit contains every post-write failure; only its pre-write setup
-        // can escape. The prepared but unadmitted Undo must not become a step.
-        if (self) {
-            recording_ = nullptr;
-            undo_history_.pop_back();
-        }
-        throw;
-    }
+    auto step = std::make_unique<StepRecorder>(*this, change.footprint());
+    EditOutcome result = applyEdit(change, structural);
     if (!self || retired_) return result;
-    if (!result.applied) {
-        recording_ = nullptr;
-        undo_history_.pop_back();
-    } else if (dragging) {
-        drag_undo_ = DragUndo{record.index, std::move(record.targets)};
-    } else finishRecordedEdit();
+    if (result.applied && dragging) {
+        step->detach();
+        drag_undo_ = std::move(step);
+    }
+    step.reset();
     try { syncUndo(); }
     catch (...) {
         if (result.applied) {
@@ -12152,13 +12055,9 @@ ProjectViewModel::EditOutcome ProjectViewModel::populateEmptyProject(const std::
     const auto edit = edi::Edit::populate_empty_project(*project_, prepared);
     const QPointer<ProjectViewModel> self(this);
     const QString warning = tr("The scientific graph was added and Undo retained, but its presentation was incomplete");
-    undo_history_.reserve(undo_history_.size() + 1);
-    undo_history_.emplace_back(EmptyPopulationUndo{prepared}); // before the first live write
-    EditOutcome result;
-    try { result = applyEdit(edit, true); }
-    catch (...) { if (self && !prepared->committed()) undo_history_.pop_back(); throw; }
+    const StepRecorder step(*this, edit.footprint());
+    EditOutcome result = applyEdit(edit, true);
     if (!self || retired_) return result;
-    if (!prepared->committed()) undo_history_.pop_back();
     try {
         if (prepared->committed()) {
             // Same explicit selection as the ordinary separate block imports.
@@ -12251,13 +12150,10 @@ ProjectViewModel::EditOutcome ProjectViewModel::changeBackgroundPoint(
             input->result_row = row->get(); // Exact preowned replacement, before any model callback.
         }
         const auto edit = edi::Edit::background_point(*project_, prepared);
-        const auto index = undo_history_.size(); undo_history_.reserve(index + 1);
-        undo_history_.emplace_back(BackgroundPointUndo{prepared});
-        try { result = applyEdit(edit, true); }
-        catch (...) { if (self && !prepared->committed) undo_history_.pop_back(); throw; }
+        const StepRecorder step(*this, edit.footprint());
+        result = applyEdit(edit, true);
         if (input) input->outcome = result; // Actual committed/applied latch before presentation/readback.
         if (!self || retired_) return result;
-        if (!prepared->committed) undo_history_.pop_back();
         try { syncUndo(); }
         catch (...) {
             if (!result.applied) throw;
@@ -12295,20 +12191,17 @@ QString ProjectViewModel::rename_background_point(edi::ExperimentBase& experimen
     if (!currentExperiment() || currentExperiment()->experiment() != &experiment ||
         std::none_of(project_->experiments.begin(), project_->experiments.end(), [&](const auto& bank) { return bank.get() == &experiment; }))
         return tr("The background experiment was replaced or is not selected");
-    PointIds before{&experiment, {}}; before.before.reserve(experiment.background.size());
     bool found = false;
     for (const auto& row : experiment.background) {
-        before.before.push_back(row->id.value()); found = found || row.get() == &point;
+        found = found || row.get() == &point;
     }
     if (!found) return tr("The exact background row was replaced");
-    undo_history_.reserve(undo_history_.size() + 1); undo_history_.emplace_back(std::move(before));
     const QPointer<ProjectViewModel> self(this);
-    EditOutcome result;
-    try { result = applyEdit(edi::Edit::background_id(point, id), true); }
-    catch (...) { if (self) undo_history_.pop_back(); throw; }
+    const edi::Edit edit = edi::Edit::background_id(point, id);
+    const StepRecorder step(*this, edit.footprint());
+    EditOutcome result = applyEdit(edit, true);
     if (input) input->outcome = result;
     if (!self || retired_) return result.applied ? QString{} : result.message;
-    if (!result.applied) undo_history_.pop_back();
     try { syncUndo(); } catch (...) { if (!result.applied) throw; holdPublicationFailure(tr("The background rename and Undo are retained")); }
     return result.applied ? QString{} : result.message;
 }
@@ -12353,16 +12246,11 @@ QString ProjectViewModel::apply_relation_edit(const edi::Edit& change) {
 QString ProjectViewModel::rename_structure(edi::Structure& structure, const std::string& name) {
     const PublicationScope publication(*this);
     const QPointer<ProjectViewModel> self(this);
-    BlockName record{true, {}, structure.name.value(), project_->fit_result.scan_results, {}};
+    const StepRecorder step(*this, edi::Footprint::document());
     const QString refusal = apply_creation_control(edi::Edit::structure_name(structure, name), true,
         {CreationAction::Kind::StructureName,&structure,{},QString::fromStdString(name)});
     if (!self || retired_) return refusal;
-    if (refusal.isEmpty() && structure.name.value() != record.before) {
-        record.name = structure.name.value();
-        record.results_after = project_->fit_result.scan_results;
-        undo_history_.emplace_back(std::move(record));
-        syncUndo();
-    }
+    if (refusal.isEmpty()) syncUndo();
     return refusal;
 }
 
@@ -12371,12 +12259,11 @@ QString ProjectViewModel::apply_calc_method(edi::Structure& structure, const std
     const QPointer<ProjectViewModel> self(this);
     // The switch and the scale starts it gives are one Undo step (edi ADR-0114 §2), which puts back the structures, the
     // links with their scales and the extracted intensities as they were.
-    edi::StructuresUndo before = edi::capture_structure_edit(*project_);
+    const StepRecorder step(*this, edi::Footprint::document());
     auto outcome = std::make_shared<edi::CalcMethodOutcome>();
     const QString refusal = apply(edi::Edit::calc_method(*project_, structure, token, outcome), true);
     if (!self || retired_) return refusal;
     if (refusal.isEmpty()) {
-        undo_history_.emplace_back(std::move(before));
         syncUndo();
         for (const std::string& experiment : outcome->unscaled) {
             emit message(tr("%1: no scale start could be worked out for the structure %2 after the switch to "
@@ -12391,16 +12278,11 @@ QString ProjectViewModel::rename_experiment(edi::Project& project, edi::Experime
                                             const std::string& name) {
     const PublicationScope publication(*this);
     const QPointer<ProjectViewModel> self(this);
-    BlockName record{false, {}, experiment.name.value(), project_->fit_result.scan_results, {}};
+    const StepRecorder step(*this, edi::Footprint::document());
     const QString refusal = apply_creation_control(edi::Edit::rename_experiment(project, experiment, name), true,
         {CreationAction::Kind::ExperimentName, &experiment, {}, QString::fromStdString(name)});
     if (!self || retired_) return refusal;
-    if (refusal.isEmpty() && experiment.name.value() != record.before) {
-        record.name = experiment.name.value();
-        record.results_after = project_->fit_result.scan_results;
-        undo_history_.emplace_back(std::move(record));
-        syncUndo();
-    }
+    if (refusal.isEmpty()) syncUndo();
     return refusal;
 }
 
@@ -12408,7 +12290,7 @@ bool ProjectViewModel::fitUndoAvailable() const {
     return !retired_ && !editing_ && !calculating() && fit_ && !fit_->running() && !fit_->nativeRunning() &&
         !fit_->presenting_ && fit_->undo_attempt_ && fit_->undo_attempt_ == fit_->latest_attempt_ &&
         !edi::fits_a_scan(*project_) && can_undo_ && fit_->canUndo() &&
-        !undo_history_.empty() && std::holds_alternative<std::monostate>(undo_history_.back()) &&
+        extraOf(history_.next_undo()) != nullptr && extraOf(history_.next_undo())->fit &&
         criticalEditRefusal(true).isEmpty() && editReadinessRefusal(true).isEmpty();
 }
 std::shared_ptr<ProjectViewModel::FitUndoInput> ProjectViewModel::prepareFitUndo() {
@@ -12424,7 +12306,7 @@ void ProjectViewModel::finishFitUndo(const std::shared_ptr<FitUndoInput>& input)
 void ProjectViewModel::undo() {
     const PublicationScope publication(*this);
     if (fit_undo_invoking_) return; // A completed/retired prearm never becomes a nested manual Undo.
-    drag_undo_.reset();
+    closeDragUndo();
     const auto input = fit_undo_input_;
     if (input) {
         if (input->consumed || fit_undo_invoking_ || !fitUndoAvailable() || input->attempt != fit_->undo_attempt_) return;
@@ -12444,14 +12326,16 @@ void ProjectViewModel::undo() {
     // The newest record is kept until its reversal succeeds: a refused restore (a parameter it names was
     // removed or renamed since) leaves it in place, with the refusal as the message. A fit's undo can drop
     // its own entry on the way (its start state is gone once restored), so only a record still there goes.
-    const std::size_t depth = undo_history_.size();
+    const edi::History::Id going = newestStep();
+    const std::shared_ptr<edi::History::Extra> step_extra = history_.next_undo()->extra;  // kept while it is put back
+    const auto* extra = static_cast<const StepExtra*>(step_extra.get());
     // The change whose calculation is still due is the step going back: set aside, so the edit that puts the step
     // back does not count it as an earlier action's, which would end its loads as loaded.
     std::optional<EditCalculation> due;
     bool refused = false;  // its calculation refused, and its reversal is queued
-    if (edit_calculation_ && depth == edit_calculation_->undo_base + 1) {
+    if (edit_calculation_ && oneStepFrom(edit_calculation_->from)) {
         due = std::exchange(edit_calculation_, std::nullopt);
-    } else if (refused_edit_ && depth == refused_edit_->undo_base + 1) {
+    } else if (refused_edit_ && oneStepFrom(refused_edit_->from)) {
         due = std::exchange(refused_edit_, std::nullopt);
         refused = true;
     }
@@ -12467,156 +12351,78 @@ void ProjectViewModel::undo() {
     const auto restore = [this](const edi::Edit& edit, bool structural) {
         return applyEdit(edit, structural, true).applied;
     };
-    if (const auto* relations = std::get_if<edi::RelationsUndo>(&undo_history_.back())) {
-        undone = restore(edi::Edit::restore_relations(*project_, *relations), true);
-    } else if (const auto* population = std::get_if<EmptyPopulationUndo>(&undo_history_.back())) {
-        undone = restore(edi::Edit::undo_empty_population(*project_, population->prepared), true);
-    } else if (const auto* added = std::get_if<AddedExperiments>(&undo_history_.back())) {
-        const AddedExperiments record = *added;
-        // The one footprint, as one edit: the experiments go and the fitting mode a batch switched comes back (an
-        // undeclared mode as undeclared); then the experiment shown before is shown again.
-        edi::Edit reversal = edi::Edit::erase_experiments(*project_, record.experiments);
-        if (record.fitting_mode && *record.fitting_mode != project_->fitting_mode)
-            reversal = edi::Edit::then(std::move(reversal), edi::Edit::fitting_mode(*project_, *record.fitting_mode));
-        undone = restore(reversal, true);
-        if (undone && record.current >= 0 && record.current < experiment_models_.size())
-            setCurrentExperimentIndex(record.current);
-    } else if (const auto* brought = std::get_if<AddedExperimentsWithStructures>(&undo_history_.back())) {
-        // The experiment goes first (it links the structures), then the structures it brought.
-        const AddedExperimentsWithStructures copy = *brought;
-        undone = restore(edi::Edit::erase_experiments(*project_, copy.experiments), true) &&
-                 restore(edi::Edit::restore_structures(*project_, copy.structures), true);
-    } else if (const auto* run = std::get_if<ScanRun>(&undo_history_.back())) {
-        undone = restoreScanRun(*run, true);
-    } else if (const auto* loaded = std::get_if<LoadedData>(&undo_history_.back())) {
-        // The experiment as it was before the load: its simulation with its range and type, or the earlier data.
-        const auto found = std::find_if(project_->experiments.begin(), project_->experiments.end(),
-                                        [loaded](const auto& held) { return held.get() == loaded->experiment; });
-        if (found == project_->experiments.end()) {
-            setLastError(tr("undo: the loaded experiment is no longer in the project"));
-        } else {
-            const LoadedData record = *loaded;
-            edi::BraggPdExperiment earlier(*record.before);
-            // Saved elsewhere since: the same linked file, seen from the folder the project is in now.
-            if (!earlier.data_path.empty() && !project_->path.empty() && record.root != project_->path) {
-                const QString file = QString::fromStdString(edi::linked_data_file(record.root, earlier.data_path));
-                if (outside_project(record.root, file)) earlier.data_path = declared_folder(project_->path, file).toStdString();
-            }
-            const QString error = replaceData(static_cast<int>(found - project_->experiments.begin()), std::move(earlier), true);
-            undone = error.isEmpty();
-            // The fit result the load cleared comes back with the data it described.
-            if (undone) {
-                edi::clear_fit_result(*project_);
-                if (record.fit_state) {
-                    project_->fit_result = record.fit_state->fit_result;
-                    for (const auto& experiment : project_->experiments) {
-                        for (const auto& before : record.fit_state->experiments) {
-                            if (experiment->name.value() == before->name.value()) {
-                                edi::copy_fit_share(*experiment, *before);
-                                break;
-                            }
-                        }
-                    }
-                }
-                if (fit_ != nullptr) {
-                    fit_->sync();
-                    if (!self || retired_) return;
-                    if (record.fit_state) fit_->showRestoredRecord();
-                }
-                if (!self || retired_) return;
-                syncDatasets();
-            }
-        }
-    } else if (const auto* controls = std::get_if<edi::ExperimentControlsUndo>(&undo_history_.back())) {
-        undone=restore(edi::Edit::restore_experiment_controls(*project_,*controls),true);
-    } else if (const auto* structures = std::get_if<edi::StructuresUndo>(&undo_history_.back())) {
-        undone = restore(edi::Edit::restore_structures(*project_, *structures), true);
-    } else if (const auto* text = std::get_if<AppliedText>(&undo_history_.back())) {
-        edited = text->file;
-        edi::Project before(*text->before);
-        keepSavedPlace(before);
-        // The reports saved since are still in the project.
-        if (edited != QLatin1String("reports/report.edi")) before.report_files = project_->report_files;
-        if (text->applied) {
-            // What the text changed in the project's own record goes back, unless it was changed again since.
+    if (extra != nullptr && extra->run) {
+        undone = restoreScanRun(*extra->run, true);
+    } else if (extra == nullptr || !extra->fit) {
+        const edi::History::Step& step = *history_.next_undo();
+        const auto holds = [&step](edi::Section section) {
+            return std::any_of(step.changes.begin(), step.changes.end(),
+                               [section](const edi::Slot& slot) { return slot.section == section; });
+        };
+        const bool fit_record = holds(edi::Section::FitRecord) || holds(edi::Section::FitShare);
+        const bool data = holds(edi::Section::Data) || holds(edi::Section::Scan);
+        const edi::Edit edit = edi::Edit::restore_step(*project_, step.changes, edi::Side::Before, step.folder);
+        // What changed again in the project's own record since a text was applied stays.
+        std::vector<std::pair<std::string edi::ProjectMetadata::*, std::string>> newer;
+        if (extra != nullptr && extra->metadata) {
             for (const auto field : {&edi::ProjectMetadata::name, &edi::ProjectMetadata::title,
                                      &edi::ProjectMetadata::description, &edi::ProjectMetadata::authors}) {
-                if (project_->metadata.*field == (*text->applied).*field) before.metadata.*field = text->before->metadata.*field;
+                if (project_->metadata.*field != (*extra->metadata).*field)
+                    newer.emplace_back(field, project_->metadata.*field);
             }
         }
         std::shared_ptr<edi::Project> scan_template;
-        if (text->scan_template) {
-            scan_template = std::make_shared<edi::Project>(*text->scan_template);
-            keepSavedPlace(*scan_template);
-            scan_template->report_files = project_->report_files;
-            template_change_ = [scan_template](edi::Project& project) { project = *scan_template; };
+        if (extra != nullptr) {
+            edited = extra->file;
+            if (extra->scan_template) {
+                scan_template = std::make_shared<edi::Project>(*extra->scan_template);
+                keepSavedPlace(*scan_template);
+                scan_template->report_files = project_->report_files;
+                template_change_ = [scan_template](edi::Project& project) { project = *scan_template; };
+            }
         }
-        undone = apply(edi::Edit::replace_project(*project_, std::move(before)), true).isEmpty();
+        if (extra != nullptr && extra->report) {
+            undone = write_report_settings(edit, true).isEmpty();
+        } else {
+            // As the edit went in: a setting leaves a shown dataset out of the template.
+            const bool setting = std::exchange(applying_setting_, extra != nullptr && extra->setting);
+            undone = restore(edit, !applying_setting_);
+            if (!self) return;
+            applying_setting_ = setting;
+        }
         if (!self) return;
         template_change_ = nullptr;
+        // cppcheck-suppress identicalConditionAfterEarlyExit ; the calls above can delete it
+        if (retired_) return;
+        if (undone && !newer.empty()) {
+            for (auto& [field, value] : newer) {
+                if (scan_template_) scan_template_->metadata.*field = value;
+                project_->metadata.*field = std::move(value);
+            }
+            publishMetadata();
+            if (!self || retired_) return;
+        }
         // The project put back shows the run of the change; the chosen one's view is made again.
         if (undone && scan_template && scan_ && current_dataset_ >= 0) viewDatasetNow(current_dataset_, true);
-        // cppcheck-suppress identicalConditionAfterEarlyExit ; the call above can delete it
         if (!self || retired_) return;
-    } else if (const auto* report = std::get_if<edi::ReportSettingsState>(&undo_history_.back())) {
-        undone = write_report_settings(edi::Edit::report_settings(*project_, *report)).isEmpty();
-    } else if (const auto* rules = std::get_if<ExtractRules>(&undo_history_.back())) {
-        // As the edit went in: a setting, which leaves a shown dataset out of the template.
-        applying_setting_ = true;
-        undone = restore(edi::Edit::restore_extract_rules(*project_, rules->before), false);
-        if (!self) return;
-        applying_setting_ = false;
-    } else if (const auto* flags = std::get_if<FreeFlags>(&undo_history_.back())) {
-        undone = apply(edi::Edit::set_free(*project_, flags->before), false).isEmpty();
-    } else if (const auto* block = std::get_if<BlockName>(&undo_history_.back())) {
-        // The block by the name the rename gave it, named back through the same edit, so its references follow.
-        const BlockName record = *block;
-        const bool results_unchanged = project_->fit_result.scan_results == record.results_after;
-        const auto named = [&record](const auto& held) { return held->name.value() == record.name; };
-        if (record.structure) {
-            const auto found = std::find_if(project_->structures.begin(), project_->structures.end(), named);
-            if (found == project_->structures.end()) {
-                setLastError(tr("undo: the structure is no longer in the project"));
-            } else {
-                undone = restore(edi::Edit::structure_name(**found, record.before), true);
-            }
-        } else {
-            const auto found = std::find_if(project_->experiments.begin(), project_->experiments.end(), named);
-            if (found == project_->experiments.end()) {
-                setLastError(tr("undo: the experiment is no longer in the project"));
-            } else {
-                undone = restore(edi::Edit::rename_experiment(*project_, **found, record.before), true);
-            }
-        }
-        // The results the rename replaced come back as they were, unless something changed them since.
-        if (undone && results_unchanged) {
-            project_->fit_result.scan_results = record.results_before;
-            if (scan_template_) {
-                scan_template_->fit_result.scan_results = record.results_before;
+        if (undone && fit_record) {
+            if (scan_template_) scan_template_->fit_result.scan_results = project_->fit_result.scan_results;
+            if (fit_ != nullptr) {
+                fit_->sync();
+                if (!self || retired_) return;
+                fit_->showRestoredRecord();
+                if (!self || retired_) return;
             }
             syncCorrelations();
         }
-    } else if (const auto* points = std::get_if<BackgroundPoints>(&undo_history_.back())) {
-        const auto found = std::find_if(project_->experiments.begin(), project_->experiments.end(),
-                                        [points](const auto& held) { return held.get() == points->experiment; });
-        if (found == project_->experiments.end()) {
-            setLastError(tr("undo: the experiment is no longer in the project"));
-        } else {
-            undone = apply(edi::Edit::restore_background(**found, points->before), true).isEmpty();
+        if (undone && data) {
+            syncLoadState();
+            syncDatasets();
         }
-    } else if (const auto* point = std::get_if<BackgroundPointUndo>(&undo_history_.back())) {
-        undone = restore(edi::Edit::background_point(*project_, point->prepared, true), true);
-    } else if (const auto* ids = std::get_if<PointIds>(&undo_history_.back())) {
-        const auto found = std::find_if(project_->experiments.begin(), project_->experiments.end(),
-                                        [ids](const auto& held) { return held.get() == ids->experiment; });
-        if (found == project_->experiments.end()) {
-            setLastError(tr("undo: the experiment is no longer in the project"));
-        } else {
-            undone = apply(ids->terms ? edi::Edit::background_term_ids(**found, ids->before)
-                                      : edi::Edit::background_point_ids(**found, ids->before),
-                           true)
-                         .isEmpty();
-        }
+        if (undone && extra != nullptr && extra->shown_experiment >= 0 &&
+            extra->shown_experiment < static_cast<int>(experiment_models_.size()))
+            setCurrentExperimentIndex(extra->shown_experiment);
+        if (!self) return;
     } else {
         // A single fit on a scan dataset made it the template and the last fit. Its Undo is refused, with nothing
         // changed, while the model's dataset is still being read, and when the run record is there but cannot be
@@ -12684,12 +12490,13 @@ void ProjectViewModel::undo() {
         }
     }
     if (retired_) return;
-    if (undone && undo_history_.size() == depth) {
-        undo_history_.pop_back();
+    // A fit's own Undo can have dropped its step on the way.
+    if (undone && newestStep() == going) {
+        history_.undone(going);
     }
     // That change went back: its loads end here, not loaded, and a copied folder goes with them, so the calculation
     // of the project put back answers none of them.
-    if (due && undone && undo_history_.size() < depth) {
+    if (due && undone && newestStep() != going) {
         if (due->copy) due->copy->copy.release();
         QMetaObject::invokeMethod(
             this, [self, loads = due->loads] { if (self) self->settleLoads(loads, false); }, Qt::QueuedConnection);
@@ -12846,13 +12653,14 @@ QString ProjectViewModel::applyText(const QString& file, const QString& text) {
                 .arg(QString::fromStdString(held.name.value()));
         }
     }
-    auto before = std::make_shared<const edi::Project>(*project_);
+    auto extra = std::make_shared<StepExtra>();
+    extra->file = file;
+    const StepRecorder step(*this, edi::Footprint::loaded(), extra);
     QString error = apply(edi::Edit::replace_project(*project_, std::move(*read)), true);
     if (!error.isEmpty()) {
         return error;
     }
-    undo_history_.emplace_back(AppliedText{std::move(before), file});
-    if (file == QLatin1String("project.edi")) std::get<AppliedText>(undo_history_.back()).applied = project_->metadata;
+    if (file == QLatin1String("project.edi")) extra->metadata = project_->metadata;
     syncUndo();
     if (retired_) return {};
     // Messages follow the state the project took, never a refused one.
@@ -12908,13 +12716,12 @@ QString ProjectViewModel::restoreProject(const edi::Project& accepted) {
     const PublicationScope publication(*this);
     // Automatic rollback must leave a failed publication for Undo to recover.
     if (const QString pending = editReadinessRefusal(false, true); !pending.isEmpty()) return pending;
-    auto before = std::make_shared<const edi::Project>(*project_);
+    const StepRecorder step(*this, edi::Footprint::loaded());
     edi::Project restored(accepted);
     keepSavedPlace(restored);
     const auto result = applyEdit(edi::Edit::replace_project(*project_, std::move(restored)), true, true);
     QString error = result.applied ? QString{} : result.message;
     if (!error.isEmpty()) return error;
-    undo_history_.emplace_back(AppliedText{std::move(before), {}});
     syncUndo();
     return {};
 }
@@ -12925,11 +12732,12 @@ void ProjectViewModel::syncUndo() {
     // (undone, or replaced by a load) is no longer undoable; while a fit runs its start state only reads as
     // unavailable, so the entry stays, and a refused fit leaves it as it was.
     const bool running = fit_ != nullptr && fit_->running();
-    while (!running && !undo_history_.empty() && std::holds_alternative<std::monostate>(undo_history_.back()) &&
-           (fit_ == nullptr || !fit_->canUndo())) {
-        undo_history_.pop_back();
+    while (!running && (fit_ == nullptr || !fit_->canUndo())) {
+        const StepExtra* last = extraOf(history_.next_undo());
+        if (last == nullptr || !last->fit) break;
+        history_.drop(newestStep());
     }
-    const bool can_undo = !running && !undo_history_.empty();
+    const bool can_undo = !running && history_.next_undo() != nullptr;
     if (can_undo != can_undo_) {
         can_undo_ = can_undo;
         emit canUndoChanged();
@@ -13730,15 +13538,16 @@ void ProjectViewModel::undoRefusedEdit(const EditCalculation& edit, const QStrin
             if (self->refused_serial_ == serial && !self->refused_edit_) return;
             if (self->refused_serial_ == serial) self->refused_edit_.reset();
             // The project changed since, so the load stays: its data are in the project.
-            if (self->revision_ != revision || self->undo_history_.size() != edit.undo_base + 1) {
+            if (self->revision_ != revision || !self->oneStepFrom(edit.from)) {
                 self->settleLoads(edit.loads, true);
                 return;
             }
-            const bool loaded = edit.load || std::holds_alternative<LoadedData>(self->undo_history_.back());
+            const StepExtra* last = extraOf(self->history_.next_undo());
+            const bool loaded = edit.load || (last != nullptr && last->loaded);
             // cppcheck-suppress nullPointerRedundantCheck ; checked again below, after calls that can delete it
             self->undo();
             if (!self || self->retired_) return;
-            if (self->undo_history_.size() != edit.undo_base) {
+            if (self->history_.revision() != edit.from) {
                 self->settleLoads(edit.loads, true);
                 return;
             }

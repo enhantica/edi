@@ -952,7 +952,7 @@ void FitViewModel::startImpl(std::uint64_t attempt, std::optional<edi::FitSequen
     trace_scan_completion_ = {};
 #endif
     if (!scan) starting_ = {attempt, std::make_shared<const edi::Project>(project_), accepted_fit_, !manual_since_accepted_,
-                            accepted_history_depth_};
+                            accepted_step_};
     bool admitted = false;
     if (sequence) {
         if (scan) {
@@ -1067,10 +1067,10 @@ bool FitViewModel::undo() {
     restoring_ = false;
     if (undone && whole) {
         // The undone fit's entry is gone; the trial's setup entries above the accepted fit go with it.
-        accepted_history_depth_ = target.depth;
+        accepted_step_ = target.step;
         dropTrialHistory();
     }
-    if (undone) accepted_history_depth_ = owner_.undo_history_.size();
+    if (undone) accepted_step_ = owner_.newestStep();
     if (undone) {
         if (owner_.retired_) return true;
         // What the Undo left is the accepted baseline now, with its own history depth and no disarm to carry over.
@@ -1129,7 +1129,7 @@ void FitViewModel::showRestoredRecord() {
 void FitViewModel::saved() {
     if (!accepted_fit_) return;
     accepted_fit_ = std::make_shared<const edi::Project>(project_);
-    accepted_history_depth_ = owner_.undo_history_.size();
+    accepted_step_ = owner_.newestStep();
     candidate_ = stop_rollback_ = manual_since_accepted_ = false;
     trial_files_.clear();
 }
@@ -1174,9 +1174,8 @@ void FitViewModel::restoreTrialFiles(const std::vector<std::string>& trial_repor
 }
 
 void FitViewModel::dropTrialHistory() noexcept {
-    auto& history = owner_.undo_history_;
-    if (accepted_history_depth_ < history.size()) {
-        history.erase(history.begin() + static_cast<std::ptrdiff_t>(accepted_history_depth_), history.end());
+    if (owner_.newestStep() > accepted_step_) {
+        owner_.history_.drop_after(accepted_step_);
         try { owner_.syncUndo(); } catch (...) {}
     }
 }
@@ -1922,7 +1921,7 @@ void FitViewModel::ended(const edi::FitReport& report) {
     // ends is still open and a failed presentation settles like any other unaccepted ending.
     if (auto accepted = std::exchange(pending_accept_, nullptr); accepted && !failure && !stop_rollback_ && visible && !owner_.retired_) {
         accepted_fit_ = std::make_shared<const edi::Project>(project_);
-        accepted_history_depth_ = owner_.undo_history_.size();
+        accepted_step_ = owner_.newestStep();
         owner_.recordFitAdoption();  // Find k reads which experiments this kept fit covers (edi ADR-0078)
         candidate_ = stop_rollback_ = manual_since_accepted_ = false;
         trial_files_.clear();

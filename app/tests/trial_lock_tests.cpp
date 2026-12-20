@@ -468,7 +468,7 @@ private slots:
         edi::BraggPdExperiment& experiment = *project.project().experiments[0];
         QVERIFY(experiment.peak.broad_gauss_w);
         const double width = experiment.peak.broad_gauss_w->value.get();
-        const std::size_t steps = project.undo_history_.size();
+        const std::size_t steps = project.history_.undo_steps().size();
         QSignalSpy refused(&project, &ProjectViewModel::refused);
         // A negative Caglioti W is inside the field's range, so the edit is made; the calculation then refuses the
         // negative Gaussian variance it gives.
@@ -480,7 +480,7 @@ private slots:
         QTRY_VERIFY_WITH_TIMEOUT(!project.calculating(), 60000);
         QCOMPARE(project.project().experiments[0]->peak.broad_gauss_w->value.get(), width);
         QVERIFY2(model->pattern()->calculationError().isEmpty(), qPrintable(model->pattern()->calculationError()));
-        QCOMPARE(project.undo_history_.size(), steps);
+        QCOMPARE(project.history_.undo_steps().size(), steps);
         QCOMPARE(refused.size(), 1);
     }
     // A drag is one change: several moves, the last one stopping the calculation, go back together at the release,
@@ -500,7 +500,7 @@ private slots:
             if (slot.unique_name.ends_with("broad_gauss_w")) item = project.parameterNamed(QString::fromStdString(slot.unique_name));
         if (!item) QFAIL("No broad_gauss_w parameter");
         const double width = item->value();
-        const std::size_t steps = project.undo_history_.size();
+        const std::size_t steps = project.history_.undo_steps().size();
         QSignalSpy refused(&project, &ProjectViewModel::refused);
         project.setAdjusting(true);
         item->setValue(width + 0.05);
@@ -513,7 +513,7 @@ private slots:
         QTRY_VERIFY_WITH_TIMEOUT(!project.calculating(), 60000);
         QCOMPARE(project.project().experiments[0]->peak.broad_gauss_w->value.get(), width);
         QVERIFY2(model->pattern()->calculationError().isEmpty(), qPrintable(model->pattern()->calculationError()));
-        QCOMPARE(project.undo_history_.size(), steps);
+        QCOMPARE(project.history_.undo_steps().size(), steps);
     }
     // Measured data loaded into an open project count as a change: when their first calculation refuses, the load goes
     // back with the message (before, a load's publication was left out of the rule and the data stayed). The project
@@ -565,7 +565,7 @@ private slots:
         QVERIFY(model);
         QVERIFY2(model->pattern()->calculationError().isEmpty(), qPrintable(model->pattern()->calculationError()));
         QVERIFY(project.project().experiments[0]->calculation_only);
-        const std::size_t steps = project.undo_history_.size();
+        const std::size_t steps = project.history_.undo_steps().size();
         QSignalSpy refused(&project, &ProjectViewModel::refused);
         QSignalSpy settled(&project, &ProjectViewModel::dataLoadSettled);
         const QUrl data = QUrl::fromLocalFile(QString::fromUtf8(EDI_SOURCE_DIR) + "/app/tutorials/files/hrpt.xye");
@@ -574,7 +574,7 @@ private slots:
         QCOMPARE(settled.size(), 1);
         QCOMPARE(settled.at(0).at(1).toBool(), false);
         QCOMPARE(refused.size(), 1);
-        QCOMPARE(project.undo_history_.size(), steps);
+        QCOMPARE(project.history_.undo_steps().size(), steps);
         QVERIFY2(refused.at(0).at(0).toString().contains(QStringLiteral("The data were not loaded")),
                  qPrintable(refused.at(0).at(0).toString()));
         QTRY_VERIFY_WITH_TIMEOUT(!project.calculating(), 60000);
@@ -583,7 +583,7 @@ private slots:
         model = project.experimentModels().value(0);
         QVERIFY(model);
         QVERIFY2(model->pattern()->calculationError().isEmpty(), qPrintable(model->pattern()->calculationError()));
-        QCOMPARE(project.undo_history_.size(), steps);
+        QCOMPARE(project.history_.undo_steps().size(), steps);
     }
     // Several files loaded as separate experiments into a Single-mode project switch Analysis to Joint: a refused
     // first calculation takes back the experiments and the switch together.
@@ -602,7 +602,7 @@ private slots:
         QTRY_VERIFY_WITH_TIMEOUT(!project.calculating(), 60000);
         QCOMPARE(edi::effective_fitting_mode(project.project()), std::string("single"));
         QCOMPARE(project.project().experiments.size(), std::size_t(1));
-        const std::size_t steps = project.undo_history_.size();
+        const std::size_t steps = project.history_.undo_steps().size();
         QSignalSpy refused(&project, &ProjectViewModel::refused);
         QSignalSpy settled(&project, &ProjectViewModel::dataLoadSettled);
         QVERIFY(!wait_for_load_answered(project, project.loadDatasets(project.experimentModels().value(0),
@@ -619,7 +619,7 @@ private slots:
         QTRY_VERIFY_WITH_TIMEOUT(!project.calculating(), 60000);
         QCOMPARE(project.project().experiments.size(), std::size_t(1));
         QCOMPARE(edi::effective_fitting_mode(project.project()), std::string("single"));
-        QCOMPARE(project.undo_history_.size(), steps);
+        QCOMPARE(project.history_.undo_steps().size(), steps);
     }
     // A scan copied into the project whose first calculation refuses: the load is taken back and its folder removed.
     void copiedScanThatStopsTheCalculationIsRemoved() {
@@ -636,7 +636,7 @@ private slots:
         ProjectViewModel& project = *session.project();
         QTRY_VERIFY_WITH_TIMEOUT(!project.calculating(), 60000);
         const QStringList before = filesUnder(dir.path());
-        const std::size_t steps = project.undo_history_.size();
+        const std::size_t steps = project.history_.undo_steps().size();
         QSignalSpy refused(&project, &ProjectViewModel::refused);
         QSignalSpy settled(&project, &ProjectViewModel::dataLoadSettled);
         QVERIFY(!wait_for_load_answered(project, project.loadDatasets(project.experimentModels().value(0),
@@ -650,20 +650,20 @@ private slots:
         QVERIFY2(refused.at(0).at(0).toString().contains(QStringLiteral("The data were not loaded")),
                  qPrintable(refused.at(0).at(0).toString()));
         QTRY_VERIFY_WITH_TIMEOUT(!project.calculating(), 60000);
-        QCOMPARE(project.undo_history_.size(), steps);
+        QCOMPARE(project.history_.undo_steps().size(), steps);
         QTRY_COMPARE_WITH_TIMEOUT(filesUnder(dir.path()), before, 10000);
     }
     // Undo pressed once the load's step is there, and again while it is refused (a scan's first dataset is still
     // being read), until it goes back or the load has ended.
     static void undoUntilTakenBack(ProjectViewModel& project, std::size_t steps, const QSignalSpy& settled) {
-        if (project.undo_history_.size() != steps + 1 || !settled.isEmpty()) return;
+        if (project.history_.undo_steps().size() != steps + 1 || !settled.isEmpty()) return;
         project.undo();
-        if (project.undo_history_.size() == steps + 1 && settled.isEmpty())
+        if (project.history_.undo_steps().size() == steps + 1 && settled.isEmpty())
             QTimer::singleShot(1, &project, [&project, steps, &settled] { undoUntilTakenBack(project, steps, settled); });
     }
     static QMetaObject::Connection undoOnceLoaded(ProjectViewModel& project, std::size_t steps, const QSignalSpy& settled) {
         return QObject::connect(&project, &ProjectViewModel::canUndoChanged, &project, [&project, steps, &settled] {
-            if (project.undo_history_.size() == steps + 1)
+            if (project.history_.undo_steps().size() == steps + 1)
                 QMetaObject::invokeMethod(&project, [&project, steps, &settled] { undoUntilTakenBack(project, steps, settled); },
                                           Qt::QueuedConnection);
         });
@@ -692,7 +692,7 @@ private slots:
         QTRY_VERIFY_WITH_TIMEOUT(!project.calculating(), 60000);
         QVERIFY(project.project().experiments[0]->calculation_only);
         const QStringList before = filesUnder(dir.path());
-        const std::size_t steps = project.undo_history_.size();
+        const std::size_t steps = project.history_.undo_steps().size();
         QSignalSpy settled(&project, &ProjectViewModel::dataLoadSettled);
         const QMetaObject::Connection undo = undoOnceLoaded(project, steps, settled);
         const QList<QUrl> files{QUrl::fromLocalFile(data.filePath(QStringLiteral("a.xye"))),
@@ -705,7 +705,7 @@ private slots:
         QCoreApplication::processEvents();
         QCOMPARE(settled.size(), 1);
         QCOMPARE(settled.at(0).at(1).toBool(), false);
-        QCOMPARE(project.undo_history_.size(), steps);
+        QCOMPARE(project.history_.undo_steps().size(), steps);
         QCOMPARE(project.project().experiments.size(), std::size_t(1));
         QVERIFY(project.project().experiments[0]->calculation_only);
         QTRY_COMPARE_WITH_TIMEOUT(filesUnder(dir.path()), before, 10000);
@@ -731,7 +731,7 @@ private slots:
         QTRY_VERIFY_WITH_TIMEOUT(!project.calculating(), 60000);
         const QStringList before = filesUnder(dir.path());
         const auto mode = edi::effective_fitting_mode(project.project());
-        const std::size_t steps = project.undo_history_.size();
+        const std::size_t steps = project.history_.undo_steps().size();
         QSignalSpy settled(&project, &ProjectViewModel::dataLoadSettled);
         bool queued = false;
         bool tookBackLoad = false;
@@ -739,14 +739,14 @@ private slots:
         const QMetaObject::Connection undo = QObject::connect(&project, &ProjectViewModel::recalculated, &project, [&] {
             const auto* model = project.experimentModels().value(0);
             if (queued || !model || model->pattern()->calculationError().isEmpty() ||
-                project.undo_history_.size() != steps + 1) return;
+                project.history_.undo_steps().size() != steps + 1) return;
             queued = true;
             // The UI can queue Undo on the published result before the automatic reversal is queued.
             QMetaObject::invokeMethod(&project, [&] {
-                if (!settled.isEmpty() || project.undo_history_.size() != steps + 1) return;
+                if (!settled.isEmpty() || project.history_.undo_steps().size() != steps + 1) return;
                 sawOwnedCopy = filesUnder(dir.path()) != before;
                 project.undo();
-                tookBackLoad = project.undo_history_.size() == steps;
+                tookBackLoad = project.history_.undo_steps().size() == steps;
             }, Qt::QueuedConnection);
         });
         const QList<QUrl> files{QUrl::fromLocalFile(first), QUrl::fromLocalFile(second)};
@@ -764,7 +764,7 @@ private slots:
         QCOMPARE(settled.at(0).at(0).toInt(), load);
         QVERIFY2(!reportedLoaded && !settled.at(0).at(1).toBool(),
                  "Undo of a refused load must settle that receipt as not loaded");
-        QCOMPARE(project.undo_history_.size(), steps);
+        QCOMPARE(project.history_.undo_steps().size(), steps);
         QCOMPARE(project.project().experiments.size(), std::size_t(1));
         QCOMPARE(edi::effective_fitting_mode(project.project()), mode);
         QVERIFY2(project.project().experiments[0]->calculation_only, "Undo must restore the simulation");
@@ -1073,7 +1073,7 @@ private slots:
             QVERIFY2(outcome.applied && outcome.published, qPrintable(outcome.message));
         }
         QCOMPARE(value(), edited);
-        const auto undo_depth = project.undo_history_.size();
+        const auto undo_depth = project.history_.undo_steps().size();
         QVERIFY(project.canUndo());
         project.holdPublicationFailure(QStringLiteral("The trial edit could not be shown"));
         QVERIFY(project.editRefusalPersistent());
@@ -1089,14 +1089,14 @@ private slots:
         }
 
         QCOMPARE(value(), edited);
-        QCOMPARE(project.undo_history_.size(), undo_depth);
+        QCOMPARE(project.history_.undo_steps().size(), undo_depth);
         QVERIFY(fit->candidate_);
         QVERIFY(project.editRefusalPersistent());
         fit->setAssistantBusy(false);
         QVERIFY(project.editRefusal().contains(QStringLiteral("Undo or reopen")));
         project.undo();
         QCOMPARE(value(), before);
-        QCOMPARE(project.undo_history_.size(), undo_depth - 1);
+        QCOMPARE(project.history_.undo_steps().size(), undo_depth - 1);
         QVERIFY(!project.editRefusalPersistent());
     }
     void viewSettingsRefusedDuringTrial() {

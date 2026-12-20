@@ -24,6 +24,7 @@
 #include <vector>
 
 #include "edi/fit_job.hpp"
+#include "edi/history.hpp"
 #include "edi/model.hpp"
 #include "edi/scan.hpp"
 #include "edi/worker.hpp"
@@ -492,7 +493,7 @@ class FitViewModel : public QObject {
         std::uint64_t attempt = 0;
         std::shared_ptr<const edi::Project> before, accepted;
         bool owned = false;  // no manual edit since the accepted fit: Undo may put the whole accepted project back
-        std::size_t depth = 0;  // the Undo depth when that accepted fit was taken
+        edi::History::Id step = 0;  // the newest undo step when that accepted fit was taken
     };
     std::shared_ptr<const edi::Project> accepted_fit_;
     UndoTarget starting_, undo_target_;
@@ -506,7 +507,7 @@ class FitViewModel : public QObject {
     quint64 candidate_owner_ = 0, stop_owner_ = 0;
     // The project's Undo depth when the accepted fit was taken: a whole-project restore drops the trial's own Undo
     // entries above it, so a later ordinary Undo cannot bring back a fragment of the trial.
-    std::size_t accepted_history_depth_ = 0;
+    edi::History::Id accepted_step_ = 0;
     // The files the open trial wrote (noteTrialFile): each path with its bytes before the trial, or none when the
     // trial created it. Rolling back restores or removes them; any other end of the trial keeps them as they are.
     std::map<QString, std::optional<QByteArray>> trial_files_;

@@ -45,6 +45,7 @@
 #include "block_text.hpp"
 #include "category_list_model.hpp"
 #include "edi/edit.hpp"
+#include "edi/history.hpp"
 #include "edi/data_load.hpp"
 #include "edi/live_preview.hpp"
 #include "edi/background_estimate.hpp"
@@ -1677,7 +1678,7 @@ class ProjectViewModel : public QObject, public ProjectEditor {
         ProjectViewModel& owner;
         // A user action starts at the outermost scope: the undo steps it adds are counted from here.
         explicit PublicationScope(ProjectViewModel& value) noexcept : owner(value) {
-            if (owner.publication_depth_++ == 0) owner.action_undo_base_ = owner.undo_history_.size();
+            if (owner.publication_depth_++ == 0) owner.action_from_ = owner.history_.revision();
         }
         ~PublicationScope() {
             if (--owner.publication_depth_ == 0 && owner.retired_) owner.deleteLater();
@@ -1763,20 +1764,6 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     ParameterTableModel* parameters_;
     AnalysisViewModel* analysis_;
     FitViewModel* fit_ = nullptr;
-    // The undo history, oldest first: a fit (none: the fit's own start state is what undo_fit restores), an
-    // edit of the relations (its RelationsUndo), or experiments added by Create or Load experiment.
-    struct AddedExperiments {
-        std::vector<const edi::ExperimentBase*> experiments;
-        // The shown experiment before the addition, and, for the batch that switches to joint, the fitting mode it
-        // found: the one Undo gives both back (edi ADR-0126). An addition that leaves the mode alone records none.
-        std::optional<std::string> fitting_mode;
-        int current = -1;
-    };
-    // A full experiment loaded from the web with the structures it brought: undone together.
-    struct AddedExperimentsWithStructures {
-        edi::StructuresUndo structures;
-        std::vector<const edi::ExperimentBase*> experiments;
-    };
     // A fresh scan run: the result files it replaced, as they were (absent: there was none, also recorded).
     // The fit records Reset fits clears: the model's and, while a dataset is shown, the template's.
     struct FitRecords {
@@ -1792,61 +1779,60 @@ class ProjectViewModel : public QObject, public ProjectEditor {
         // Undo puts them back with the earlier rows.
         std::optional<edi::ItemVec<edi::ParametricFitStart>> starts;
     };
-    // Load data: the experiment as it was before (a simulation, or its earlier data, with its file name).
-    struct LoadedData {
-        const edi::ExperimentBase* experiment = nullptr;
-        std::shared_ptr<const edi::BraggPdExperiment> before;
-        // The fit result and every bank's share before the load. Undo restores them with their data, or restores
-        // their absence, even if the replacement data were fitted meanwhile.
-        std::shared_ptr<const edi::Project> fit_state;
-        std::string root;  // the folder its linked file's path was relative to
+    // What the Undo of a step needs beyond the project itself (edi ADR-0147).
+    struct StepExtra final : edi::History::Extra {
+        bool fit = false;            // the last fit: the model holds its start, and FitViewModel takes it back
+        std::optional<ScanRun> run;  // the result files a scan run or a reset replaced
+        QString file;                // the Text tab's file, when the step was its apply
+        std::shared_ptr<const edi::Project> scan_template;  // the scan's, when the change was made there too
+        int shown_experiment = -1;   // the experiment shown before others were added
+        std::optional<edi::ProjectMetadata> metadata;  // the project's own record as that file's text left it
+        bool setting = false;        // it leaves a shown dataset out of the template
+        bool report = false;         // a setting no calculation reads
+        bool loaded = false;         // measured data was loaded
     };
-    // The table header's free or fixed: each parameter's flag as it was, by unique name.
-    struct FreeFlags {
-        std::vector<std::pair<std::string, bool>> before;
+    static const StepExtra* extraOf(const edi::History::Step* step) {
+        return step == nullptr ? nullptr : static_cast<const StepExtra*>(step->extra.get());
+    }
+    // One undo step around an edit (edi ADR-0147). It copies what the edit may change, adds the step as soon as the edit
+    // has written, and adds none when the edit is refused. What else is written while it lives joins the step.
+    class StepRecorder {
+       public:
+        StepRecorder(ProjectViewModel& owner, const edi::Footprint& changes, std::shared_ptr<StepExtra> extra = nullptr);
+        ~StepRecorder();
+        StepRecorder(const StepRecorder&) = delete;
+        StepRecorder& operator=(const StepRecorder&) = delete;
+        void written() noexcept;
+        // Later edits are no longer this step's until it ends: a drag's, which its release adds at once.
+        void detach() noexcept;
+        edi::History::Id step() const noexcept { return step_; }
+
+       private:
+        QPointer<ProjectViewModel> owner_;
+        edi::Footprint changes_;
+        edi::Capture before_;
+        std::string folder_;
+        std::shared_ptr<StepExtra> extra_;
+        StepRecorder* outer_ = nullptr;
+        edi::History::Id step_ = 0;
+        edi::History::Revision from_ = 0;
+        bool joined_ = false;  // inside another step, which records it
     };
-    // Id from position or Id from order: the experiment's background point or term ids as they were, in order.
-    struct BackgroundPointUndo { std::shared_ptr<edi::BackgroundPointChange> prepared; };
-    struct PointIds {
-        const edi::ExperimentBase* experiment = nullptr;
-        std::vector<std::string> before;
-        bool terms = false;
-    };
-    // Estimate: the experiment's line-segment points, mode and their record as they were.
-    struct BackgroundPoints {
-        const edi::ExperimentBase* experiment = nullptr;
-        edi::BackgroundState before;
-    };
-    // A structure's or an experiment's rename: the block by its new name, and the name it had. The scan's results
-    // before and after it, so its Undo puts back the same shared results rather than renamed copies.
-    struct BlockName {
-        bool structure = true;
-        std::string name;
-        std::string before;
-        decltype(edi::FitResultRecord::scan_results) results_before;
-        decltype(edi::FitResultRecord::scan_results) results_after;
-    };
-    // An edit of a scan's extraction rules: the rules as they were.
-    struct ExtractRules {
-        std::vector<edi::SequentialExtractRule> before;
-    };
-    // A Text tab's apply: the project as it was.
-    struct AppliedText {
-        std::shared_ptr<const edi::Project> before;
-        QString file;  // the Text tab's file, when the change was its apply
-        std::shared_ptr<const edi::Project> scan_template = nullptr;  // the scan's, when the change was made there too
-        std::optional<edi::ProjectMetadata> applied{};  // the metadata the apply of project.edi left
-    };
-    struct EmptyPopulationUndo { std::shared_ptr<edi::EmptyProjectPopulation> prepared; };
-    using UndoRecord = std::variant<std::monostate, edi::RelationsUndo, AddedExperiments, AddedExperimentsWithStructures, ScanRun, LoadedData,
-                                    edi::StructuresUndo, edi::ExperimentControlsUndo, EmptyPopulationUndo, FreeFlags, PointIds, BackgroundPointUndo, BackgroundPoints, BlockName,
-                                    edi::ReportSettingsState, ExtractRules, AppliedText>;
-    // An experiment replaced by Load data, a type change or their undo: the undo records follow it.
-    void experimentReplaced(const edi::ExperimentBase* before, const edi::ExperimentBase* after);
+    // A step from `before` to the project as it is, for a change made without an edit.
+    void recordSince(const edi::Project& before);
+    edi::History::Id newestStep() const noexcept {
+        const edi::History::Step* step = history_.next_undo();
+        return step == nullptr ? 0 : step->id;
+    }
+    // Whether the project is one step past `from`.
+    bool oneStepFrom(edi::History::Revision from) const noexcept {
+        const edi::History::Step* step = history_.next_undo();
+        return step != nullptr && step->from == from && step->to == history_.revision();
+    }
     // Each experiment view's Load data… state: every experiment but a scan's.
     void syncLoadState();
-    // Applies an experiment's replacement by Load data or its undo; the refusal, if any.
-    QString replaceData(int index, edi::BraggPdExperiment replacement, bool restoring = false);
+    // Applies an experiment's replacement by Load data; the refusal, if any.
+    QString replaceData(int index, edi::BraggPdExperiment replacement);
     // Keeps a replaced experiment alive until its view model is gone: the old model and its pattern hold it by
     // reference, and they are rebuilt only when the edit publishes (the owner's crash of 2026-11-19).
     void keepUntilModelGone(const edi::ExperimentBase* experiment, const std::shared_ptr<const edi::ExperimentBase>& held);
@@ -1857,6 +1843,7 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     // One undoable change of the scan's declaration to `next`'s, refused when its files are not a scan's or, with
     // `holds_template`, when its template file is not among them.
     QString declareScan(edi::Project next, bool holds_template);
+    void recordRun(ScanRun run);
     bool restoreScanRun(const ScanRun& run, bool restoring = false);
     // The results read again from disk (after a run, an undo or a load), with every view of them.
     void reloadScanResults();
@@ -1880,9 +1867,8 @@ class ProjectViewModel : public QObject, public ProjectEditor {
         ScanSession::Run run{};
     };
     std::optional<TemplateState> fit_template_before_, fit_template_undo_;
-    std::vector<UndoRecord> undo_history_;
+    edi::History history_;
     QPointer<ExperimentViewModel> data_join_;
-    void noteAddedExperiments(std::size_t before, bool changes_fitting_mode = false);
     /// The first free name of the form experiment1, experiment2, …
     std::string freeExperimentName() const;
     void ensureNewExperimentOptions();
@@ -1902,7 +1888,7 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     // be calculated when it opens keeps the text over its chart (the owner, 2026-12-10).
     struct HeldCopy;
     struct EditCalculation {
-        std::size_t undo_base = 0;     // the undo history's length before the action that made the change
+        edi::History::Revision from = 0;  // the project's revision before the action that made the change
         std::uint64_t generation = 0;  // the calculation the change asked for
         bool load = false;             // the change loaded data
         // The folder a copying load made: removed when the refusal takes the load back, the project's otherwise.
@@ -1914,7 +1900,7 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     // A change whose calculation refused, until its queued reversal runs or the user's Undo takes it back first.
     std::optional<EditCalculation> refused_edit_;
     std::uint64_t refused_serial_ = 0;
-    std::size_t action_undo_base_ = 0;
+    edi::History::Revision action_from_ = 0;
     bool calculation_refused_ = false;
     void undoRefusedEdit(const EditCalculation& edit, const QString& reason);
     void settleLoads(const std::vector<int>& loads, bool loaded);
@@ -2452,18 +2438,10 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     bool pending_structural_ = false;
     bool editing_ = false;
     bool edit_publication_failed_ = false;
-    struct RecordedEdit {
-        std::size_t index = 0;
-        std::vector<const edi::Parameter*> targets;
-    };
-    RecordedEdit* recording_ = nullptr; // stack owner, detached before any UI observer
+    StepRecorder* recording_ = nullptr;  // the step the next write belongs to
     void finishRecordedEdit() noexcept;
     // The Undo step a slider drag is making, trimmed to what the drag changed when it is let go (edi ADR-0070).
-    struct DragUndo {
-        std::size_t index = 0;
-        std::vector<const edi::Parameter*> targets;
-    };
-    std::optional<DragUndo> drag_undo_;
+    std::unique_ptr<StepRecorder> drag_undo_;
     void closeDragUndo() noexcept;
     EditOutcome estimateBackgroundFor(const edi::ExperimentBase* expected,EditOutcome* receipt);
     EditOutcome* estimate_receipt_ = nullptr;
