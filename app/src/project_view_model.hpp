@@ -1836,6 +1836,13 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     // columns. A place is noted only when it gives the experiment's data as it is now.
     void sealData(std::vector<edi::Slot>& changes) const;
     void noteDataPlace(const edi::ExperimentBase& experiment, edi::DataPlace place);
+    // How a load's file is read again: the experiments it gives, before their axis is converted.
+    using Reread = std::function<std::vector<edi::BraggPdExperiment>(const std::string& path)>;
+    static Reread fileReread(const edi::BraggPdExperiment& base, bool take_file_name, const edi::DatasetBanks& banks);
+    // The place of `path` for the data `loaded` holds.
+    void noteDataPlace(const edi::BraggPdExperiment& loaded, const std::string& path, Reread reread);
+    // The experiments from `from` on, added from experiment files.
+    void noteExperimentFilePlaces(std::size_t from, const std::vector<std::string>& paths);
     std::map<std::string, std::shared_ptr<const edi::DataSource>> data_sources_;
     edi::History::Id newestStep() const noexcept {
         const edi::History::Step* step = history_.next_undo();
@@ -2218,6 +2225,7 @@ class ProjectViewModel : public QObject, public ProjectEditor {
         std::string path;  // the project's save location the plan was built against
         GsasNotes gsas;
         bool linked = false;  // the user chose to link the files: the next save keeps them so (publishPlan)
+        std::vector<Reread> rereads;  // by `produced`: how its file is read again; empty, not known
         std::function<bool(const LoadPlan&, const LoadNotes&)> publish;
     };
     struct PreparedScan {  // a copied scan's folder, made by the first phase and filled by the job

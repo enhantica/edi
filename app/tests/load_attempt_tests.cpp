@@ -1922,6 +1922,46 @@ private slots:
         }
     }
 
+    // Experiments added from a data file or from an experiment file keep in their step the file they can be read
+    // again from (edi ADR-0147), which gives the data each holds.
+    void addedExperimentsKeepWhereTheirDataCanBeRead() {
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        const QString pattern = root.filePath(QStringLiteral("pattern.xye"));
+        QVERIFY(write(pattern, "10.0 100 10\n10.5 120 11\n11.0 90 9\n11.5 95 10\n"));
+        const QString experiment = root.filePath(QStringLiteral("hrpt.edi"));
+        const QString example = QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_lbco-hrpt/project/");
+        QVERIFY(QFile::copy(example + QStringLiteral("experiments/hrpt.edi"), experiment));
+        Session session(nullptr);
+        ProjectViewModel* project = freshProject(session);
+        QVERIFY(project);
+        const auto newest = [&](std::size_t count) {
+            const edi::History::Step& step = *project->history_.next_undo();
+            const std::vector<edi::DataToRead> wanted = edi::data_to_read(step.changes, edi::Side::After);
+            QCOMPARE(wanted.size(), count);
+            for (const edi::DataToRead& each : wanted) {
+                const auto& all = project->project().experiments;
+                const auto held = std::find_if(all.begin(), all.end(), [&each](const auto& item) {
+                    return item->entity.value() == each.entity;
+                });
+                QVERIFY(held != all.end());
+                QCOMPARE(edi::columns_digest(edi::read_again(*each.source)),
+                         edi::columns_digest(edi::measured_columns(**held)));
+            }
+        };
+        QVERIFY2(wait_for_load_answered(*project, project->loadDataIntoNewExperiment(QUrl::fromLocalFile(pattern))),
+                 qPrintable(project->lastError()));
+        QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
+        newest(1);
+        QVERIFY2(project->loadStructure(QUrl::fromLocalFile(example + QStringLiteral("structures/lbco.edi"))),
+                 qPrintable(project->lastError()));
+        QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
+        QVERIFY2(project->loadExperiments({QUrl::fromLocalFile(experiment)}), qPrintable(project->lastError()));
+        QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
+        QCOMPARE(project->project().experiments.size(), std::size_t{2});
+        newest(1);
+    }
+
     // A file of several banks makes an experiment of each. Undo after a save elsewhere takes them back and leaves the project
     // there.
     void undoOfGsasBanksKeepsTheSavedPlace() {
