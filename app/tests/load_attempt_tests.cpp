@@ -5415,6 +5415,102 @@ private slots:
         QVERIFY(search->detail().contains(QStringLiteral("b.raw, c.raw")));
     }
 
+    // A web folder can list a file that is gone: the others still decide, and it is named. A file an index lists, and one
+    // asked for by its own address, must be there.
+    void aListedFileThatIsGoneIsLeftOut_data() {
+        QTest::addColumn<QStringList>("held");
+        QTest::addColumn<QStringList>("gone");
+        const QString a = QStringLiteral("a.xye"), b = QStringLiteral("b.xye"), c = QStringLiteral("c.xye");
+        QTest::newRow("one left") << QStringList{b} << QStringList{a};
+        QTest::newRow("several left") << QStringList{a, c} << QStringList{b};
+        QTest::newRow("none left") << QStringList{} << QStringList{a, b};
+        QTest::newRow("the only one") << QStringList{} << QStringList{a};
+    }
+    void aListedFileThatIsGoneIsLeftOut() {
+        QFETCH(const QStringList, held);
+        QFETCH(const QStringList, gone);
+        FolderServer host;
+        const QString root = QStringLiteral("/runs/");
+        for (const QString& name : held + gone) host.files.insert(root + name, "20 10 1\n30 12 1\n40 11 1\n");
+        for (const QString& name : gone) host.unreadable.append(root + name);
+        Session session(nullptr);
+        ProjectViewModel* project = freshProject(session);
+        QVERIFY(project && project->createExperiment());
+        ExperimentViewModel* target = project->experimentModels().constFirst();
+        OnlineSearch* search = session.onlineSearch();
+        QSignalSpy one(search, &OnlineSearch::fileReady), several(search, &OnlineSearch::filesReady), said(project, &ProjectViewModel::message);
+        search->setKind(QStringLiteral("data"));
+        const auto load = [&](const QString& path) {
+            search->loadAddress(host.url(path), project, target);
+            QTRY_VERIFY_WITH_TIMEOUT(!search->busy(), 15000);
+        };
+        load(root);
+        QCOMPARE(one.size(), held.size() == 1 ? 1 : 0);
+        QCOMPARE(several.size(), held.size() > 1 ? 1 : 0);
+        if (!one.isEmpty()) QCOMPARE(one.constFirst().at(2).value<OnlineEntry>().origin.url, host.url(root + held.constFirst()));
+        if (!several.isEmpty()) {
+            const auto files = several.constFirst().at(0).value<QList<QUrl>>();
+            const auto origins = several.constFirst().at(3).value<QList<CollectionOrigin>>();
+            QCOMPARE(files.size(), held.size());
+            QCOMPARE(origins.size(), held.size());
+            for (qsizetype i = 0; i < held.size(); ++i) {
+                QCOMPARE(files.at(i).fileName(), held.at(i));
+                QCOMPARE(origins.at(i).url, host.url(root + held.at(i)));
+                QVERIFY(origins.at(i).partial);  // a link would list the gone file again
+            }
+        }
+        QCOMPARE(said.size(), held.isEmpty() ? 0 : 1);
+        const QString details = held.isEmpty() ? search->detail() : said.constFirst().constFirst().toString();
+        for (const QString& name : gone) QVERIFY2(details.contains(name), qPrintable(details));
+        if (held.isEmpty()) QVERIFY(search->message().contains(QStringLiteral("no data files")));
+
+        one.clear();
+        several.clear();
+        load(root + gone.constFirst());
+        QCOMPARE(one.size() + several.size(), 0);
+        QVERIFY2(search->message().contains(QStringLiteral("No file or folder was found")), qPrintable(search->message()));
+        if (held.isEmpty()) return;
+        host.files.insert(root + QStringLiteral("index.json"), folderIndex({{held.constFirst(), host.files.value(root + held.constFirst())},
+                                                                            {gone.constFirst(), host.files.value(root + gone.constFirst())}}));
+        load(root);
+        QCOMPARE(one.size() + several.size(), 0);
+        QVERIFY(!search->message().isEmpty());
+    }
+
+    // Cancel while a gone file is asked for ends the request: nothing more is fetched, delivered or said.
+    void aCancelledListingSkipsNothingFurther() {
+        FolderServer host;
+        for (const char* name : {"a.xye", "b.xye"}) host.files.insert(QStringLiteral("/runs/") + QLatin1String(name), "20 10 1\n30 12 1\n40 11 1\n");
+        const QString first = QStringLiteral("/runs/a.xye");
+        host.unreadable.append(first);
+        QPointer<QTcpSocket> held;
+        QByteArray answer;
+        host.hold = [&](const QString& path, QTcpSocket* socket, const QByteArray& header, const QByteArray& body) {
+            if (path != first) return false;
+            held = socket;
+            answer = header + body;
+            return true;
+        };
+        Session session(nullptr);
+        ProjectViewModel* project = freshProject(session);
+        QVERIFY(project && project->createExperiment());
+        OnlineSearch* search = session.onlineSearch();
+        QSignalSpy one(search, &OnlineSearch::fileReady), several(search, &OnlineSearch::filesReady), said(project, &ProjectViewModel::message);
+        search->setKind(QStringLiteral("data"));
+        search->loadAddress(host.url(QStringLiteral("/runs/")), project, project->experimentModels().constFirst());
+        QTRY_VERIFY_WITH_TIMEOUT(!held.isNull(), 15000);
+        search->cancelLoads();
+        if (held) {
+            held->write(answer);
+            held->disconnectFromHost();
+        }
+        QTest::qWait(300);
+        QVERIFY(!search->busy());
+        QVERIFY(!host.requests.contains(QStringLiteral("/runs/b.xye")));
+        QCOMPARE(one.size() + several.size() + said.size(), 0);
+        QVERIFY2(search->message().isEmpty(), qPrintable(search->message()));
+    }
+
     // How many of a folder's files load decides what it does, the same for a folder on this computer, one a web server
     // lists and one with an index: none is refused, one loads as a single file does, several are asked about.
     void aFolderIsDecidedByWhatLoads_data() {

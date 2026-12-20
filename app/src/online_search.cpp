@@ -651,6 +651,19 @@ void OnlineSearch::useAlternative() {
 }
 
 namespace {
+// The 4xx status a site answered, from a download's message; empty for any other failure.
+QString refused_status(const QString& message) {
+    static const QRegularExpression answered(QStringLiteral(" answered (4\\d\\d)$"));
+    return answered.match(message).captured(1);
+}
+// The site knows no such file (any more).
+bool gone_status(const QString& status) { return status == QStringLiteral("404") || status == QStringLiteral("410"); }
+// A file its folder still lists and the site no longer has joins those that cannot be read.
+void leave_out_gone(FolderLeftOut& left, const QString& name) {
+    left.names.append(name);
+    if (left.why.isEmpty()) left.why = QCoreApplication::translate("OnlineSearch", "%1 is listed but no longer at the address").arg(name);
+}
+
 // Where one request's file `name` is written: beside the request's others, as a series of joint fits reads one folder.
 // Two entries with one file name never overwrite each other: the second goes into a folder of its own.
 QString download_path(QTemporaryDir& downloads, const QString& name) {
@@ -768,10 +781,14 @@ void OnlineSearch::load(int row, QObject* project, QObject* target) {
             const Wanted next = wanted->takeFirst();
             startFile(generation, next.name, count - static_cast<int>(wanted->size()), count);
             fetchToFile(bases, next.entry, next.path, next.bytes, next.digest, next.name, folder,
-                        [this, generation, fields, next, files, origin, running](const QString& written, const QString& problem, bool unreachable, const Relisted& now) {
+                        [this, generation, fields, next, files, origin, running, listed](const QString& written, const QString& problem, bool unreachable, const Relisted& now) {
                 if (ended(generation)) return;
                 if (!problem.isEmpty()) {
-                    if (!next.structure.isEmpty())
+                    if (listed && !unreachable && gone_status(refused_status(problem))) {
+                        FolderLeftOut left;
+                        leave_out_gone(left, next.name);
+                        failFolder(left);
+                    } else if (!next.structure.isEmpty())
                         fail(tr("%1 needs the structure %2, which could not be loaded: %3").arg(fields.name.isEmpty() ? fields.id : fields.name, next.structure, problem), false);
                     else
                         fail(problem, unreachable);
@@ -924,6 +941,7 @@ void OnlineSearch::downloadFiles(const std::vector<edi::online::File>& chosen, c
     const int generation = generation_;
     auto files = std::make_shared<QList<QUrl>>();
     const auto changed = std::make_shared<bool>(false);  // a file was accepted as a newer index records it
+    const auto gone_files = std::make_shared<QStringList>();  // listed by a web folder, and no longer there
     auto step = std::make_shared<std::function<void()>>();
     const std::weak_ptr<std::function<void()>> itself = step;
     const auto folder = std::make_shared<QTemporaryDir>();
@@ -931,7 +949,7 @@ void OnlineSearch::downloadFiles(const std::vector<edi::online::File>& chosen, c
     if (!web) indexed = true;  // a collection's entry
     setBusy(true);
     const bool measurements = whole && kind_ == QStringLiteral("data");
-    *step = [this, generation, bases, wanted, files, itself, requestProject, requestTarget, folder, origins, changed, measurements, indexed, count] {
+    *step = [this, generation, bases, wanted, files, itself, requestProject, requestTarget, folder, origins, changed, gone_files, measurements, indexed, count] {
         const std::shared_ptr<std::function<void()>> running = itself.lock();
         if (!running || ended(generation)) return;
         if (wanted->isEmpty()) {
@@ -943,10 +961,11 @@ void OnlineSearch::downloadFiles(const std::vector<edi::online::File>& chosen, c
             };
             // A folder's or an entry's files are chosen by what they hold now that they are here, as those of a folder on
             // this computer.
-            const auto sort = [this, generation, files, origins, ready, requestProject, requestTarget, folder, indexed] {
-                run_in_background([self = QPointer<OnlineSearch>(this), generation, files, origins, ready, requestProject, requestTarget, folder,
+            const auto sort = [this, generation, files, origins, gone_files, ready, requestProject, requestTarget, folder, indexed] {
+                run_in_background([self = QPointer<OnlineSearch>(this), generation, files, origins, gone_names = *gone_files, ready, requestProject, requestTarget, folder,
                                    kinds = kinds_for(requestTarget), indexed] {
-                    const FolderLeftOut left = keep_folder_measurements(kinds, *files, *origins);
+                    FolderLeftOut left = keep_folder_measurements(kinds, *files, *origins);
+                    for (const QString& name : gone_names) leave_out_gone(left, name);
                     QMetaObject::invokeMethod(QCoreApplication::instance(), [self, generation, files, origins, left, ready, requestProject, requestTarget, folder, indexed] {
                         if (!self || self->ended(generation)) return;
                         if (files->isEmpty()) {
@@ -988,8 +1007,15 @@ void OnlineSearch::downloadFiles(const std::vector<edi::online::File>& chosen, c
         const Wanted next = wanted->takeFirst();
         startFile(generation, next.name, count - static_cast<int>(wanted->size()), count);
         fetchToFile(bases, origins->at(files->size()).id, next.path, next.bytes, next.digest, next.name, folder,
-                    [this, generation, files, origins, changed, running](const QString& written, const QString& problem, bool unreachable, const Relisted& now) {
+                    [this, generation, files, origins, changed, gone_files, running, name = next.name, listed = measurements && !indexed](const QString& written, const QString& problem, bool unreachable, const Relisted& now) {
             if (ended(generation)) return;
+            // A listing can name a file that is gone: the rest of the folder still loads. An index vouches for its files.
+            if (listed && !unreachable && gone_status(refused_status(problem))) {
+                gone_files->append(name);
+                origins->removeAt(files->size());
+                (*running)();
+                return;
+            }
             if (!problem.isEmpty()) {
                 fail(problem, unreachable);
                 return;
@@ -1197,17 +1223,15 @@ void OnlineSearch::fail(const QString& message, bool unreachable, bool named, co
     const QString unreached = tr("The address cannot be reached");
 #endif
     // What a site answers for a web address, in words; its status code stays in the tool tip.
-    static const QRegularExpression answered(QStringLiteral(" answered (4\\d\\d)$"));
-    const QRegularExpressionMatch refused = web && !unreachable ? answered.match(message) : QRegularExpressionMatch();
-    const QString status = refused.captured(1);
+    const QString status = web && !unreachable ? refused_status(message) : QString();
     // A page that lists no files (a site's start page, a release page) is no folder to the user either.
     const bool unlisted = web && message.startsWith(QStringLiteral("the address serves neither"));
-    const bool missing = unlisted || status == QStringLiteral("404") || status == QStringLiteral("410");
+    const bool missing = unlisted || gone_status(status);
     if (unreachable) message_ = web ? unreached : tr("%1 cannot be reached").arg(sourceName());
     else if (missing) message_ = tr("No file or folder was found at this address");
     else if (!status.isEmpty()) message_ = tr("The site does not let this address be read");
     else message_ = web && !named && !message.isEmpty() ? message.left(1).toUpper() + message.mid(1) : message;
-    detail_ = unreachable || unlisted || refused.hasMatch() ? message : detail;
+    detail_ = unreachable || unlisted || !status.isEmpty() ? message : detail;
     unreachable_ = unreachable;
     alternative_id_.clear();
     if (unreachable && sources_ && !web) {

@@ -30,7 +30,8 @@ no database server.
   (`edi::is_folder_measurement`: the text, NeXus and HDF5, and GSAS types, and for a single crystal `.int` and `.hkl`,
   which FullProf also writes beside powder patterns). The reader that loads them says which are readable
   (`edi::folder_measurement_refusal`): with none the load is refused, one loads as a single file does, and several are
-  asked about. The others are left out and named in the details. As separate experiments every readable one is loaded,
+  asked about. The others are left out and named in the details, and so is a file a web folder lists and no longer has
+  (404 or 410); one an index lists refuses the load. As separate experiments every readable one is loaded,
   as a scan they must be one kind of text or GSAS file. One that serves an `index.json` is a
   collection, to be added as a source. A file given in the wrong place, here, From file… or dropped on the window, is refused with what it
   holds and where it loads, worded once in `app/src/file_places.cpp`; a CIF given for a structure or an experiment, which it
