@@ -27,6 +27,7 @@ import subprocess
 import sys
 import threading
 import time
+import types
 from pathlib import Path
 
 # A failed test's text is cut to its end, where the error is.
@@ -80,7 +81,10 @@ class Writer:
         path.parent.mkdir(parents=True, exist_ok=True)
         self.file = path.open('w', encoding='utf-8', newline='\n')
         attempt = int(os.environ.get('GITHUB_RUN_ATTEMPT', '1'))
-        self.write({'platform': platform(), 'part': part, 'attempt': attempt})
+        # The runner and the time name the job execution that wrote the record (run_report.bind).
+        written = time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime())
+        head = {'platform': platform(), 'part': part, 'attempt': attempt, 'written': written}
+        self.write({**head, 'runner': os.environ.get('RUNNER_NAME')})
 
     def shown(self, message: str) -> str:
         """The text without crysta source lines. One of them would cost the whole record."""
@@ -135,6 +139,7 @@ def read(path: Path) -> dict:
             break
         if part is None:
             part = {key: row[key] for key in ('platform', 'part', 'attempt')}
+            part |= {key: row.get(key) for key in ('runner', 'written')}
         elif 'start' in row:
             test = row['start']
             outcomes[test] = {
@@ -214,15 +219,20 @@ def known_here() -> dict[str, str | None]:
     return {test: red.setup_error for test, red in known_entries().items()}
 
 
+def registry() -> types.ModuleType:
+    """The known_reds module, from the repository or beside this script."""
+    try:
+        from tools.ci import known_reds  # noqa: PLC0415 - only for runs that record outcomes
+    except ImportError:
+        import known_reds  # noqa: PLC0415 - run as a script beside it
+    return known_reds
+
+
 @functools.cache
 def known_entries() -> dict:
     """The known reds of this platform, whole."""
     try:
-        from tools.ci import known_reds  # noqa: PLC0415 - only for runs with a time limit
-    except ImportError:
-        import known_reds  # noqa: PLC0415 - run as a script beside it
-    try:
-        entries = known_reds.read()
+        entries = registry().read()
     except (OSError, ValueError):
         return {}
     here = platform()
@@ -296,6 +306,10 @@ def younger(seconds: float) -> set[int]:
     return found
 
 
+class OutOfTime(Exception):  # noqa: N818 - its name is how a known red tells it apart
+    """A test or its setup ran past its limit; known_reds never lists this failure."""
+
+
 def limit(minutes: float, what: str) -> None:
     """Fail a test or its setup past its limit; only POSIX's main thread can take the alarm."""
     left = seconds_left()
@@ -306,14 +320,12 @@ def limit(minutes: float, what: str) -> None:
     started = time.monotonic()
 
     def over(_signum, _frame) -> None:
-        import pytest  # noqa: PLC0415
-
         # A build or app the test started would keep running beside the next tests. Processes
         # started before the test, such as a shared fixture's, stay.
         for pid in younger(time.monotonic() - started + 1):
             with contextlib.suppress(OSError):
                 os.kill(pid, signal.SIGKILL)
-        pytest.fail(f'outcomes: {what} ran past its {minutes:g}-minute limit')
+        raise OutOfTime(f'outcomes: {what} ran past its {minutes:g}-minute limit')
 
     signal.signal(signal.SIGALRM, over)
     signal.setitimer(signal.ITIMER_REAL, max(min(minutes * 60, left + GRACE * 60), 1))
@@ -331,7 +343,7 @@ class Recorder:
 
     def pytest_runtest_makereport(self, item, call) -> None:
         if call.excinfo is not None:
-            self.errors[item.nodeid, call.when] = call.excinfo.typename
+            self.errors[item.nodeid, call.when] = registry().call_identity(call.excinfo, item)
 
     def pytest_sessionstart(self, session) -> None:
         left = seconds_left()
@@ -410,11 +422,7 @@ class Recorder:
         outcome, message = verdict(reports)
         first = next((r for r in reports if r.failed), None)
         phase = first.when if first else ''
-        error = (
-            (getattr(first, 'crysta_error', None) or self.errors.get((nodeid, phase), ''))
-            if first
-            else ''
-        )
+        error = self.errors.get((nodeid, phase), '') if first else ''
         for key in [key for key in self.errors if key[0] == nodeid]:
             del self.errors[key]
         seconds = sum(r.duration for r in reports)

@@ -45,10 +45,12 @@ if [ "$#" -ne 1 ] || [ "$1" != --project-open-click-only ]; then
   # A reference that cannot be written fails the run, but the checks that do not read it still run; those that
   # do find the folder empty and refuse.
   REFERENCE="$(mktemp -d "$OUT/native-written.XXXXXX")"
+  reference=made
   if ! bash "$ROOT/tools/ci/wasm-written-reference.sh" "$REFERENCE"; then
     echo "wasm-check: the native-written reference could not be made; checks that need it will refuse" >&2
     find "$REFERENCE" -mindepth 1 -delete
     status=1
+    reference=missing
   fi
   export EDI_WASM_WRITTEN_REFERENCE="$REFERENCE"
 
@@ -59,6 +61,9 @@ if [ "$#" -ne 1 ] || [ "$1" != --project-open-click-only ]; then
     result=0
     node --experimental-websocket "$DRIVER" "$SITE" "$mode" "$OUT/$mode" "$CHROME" --written-reference="$REFERENCE" \
       || result=$?
+    # A site check that failed without its reference is recorded as status 3, never as its own failure, so a
+    # known red of the check (tools/ci/known-reds.toml) cannot stand for it.
+    if [ "$result" -ne 0 ] && [ "$reference" = missing ]; then result=3; fi
     # With outcomes recorded, a check listed as a known red here does not fail the step.
     if [ -n "${EDI_OUTCOMES:-}" ]; then
       python3 tools/ci/outcomes.py result "site-$mode" "$result" "$((SECONDS - began))" || status=1

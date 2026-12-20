@@ -21,16 +21,71 @@ ISSUE = re.compile(r'https?://|\b[A-Z]+\d*-T\d+\b|#\d+|\bI-\d+\b', re.IGNORECASE
 # The edi issue that owns a red: its number, or a placeholder until the issue is filed.
 ISSUE_KEY = re.compile(r'[1-9]\d*|pending-[a-z0-9-]+')
 PLATFORMS = ('Linux', 'macOS', 'Windows', 'WebAssembly')
-# How a listed failure looked: an exception class, a Qt Quick file(line), or a browser exit.
-IDENTITY = re.compile(r'[A-Za-z_][\w.]*|(?:tests|docs)/[^()\s]+\(\d+\)|exit \d+')
+# How a listed failure looked (see KnownRed): one line of plain text, never a time limit.
+IDENTITY = re.compile(r'[^\n]{1,300}')
+# A test stopped at its time limit; such a failure is never a known red.
+OUT_OF_TIME = 'OutOfTime'
+# The browser checks whose runner records a missing or broken prerequisite as status 3 and the
+# check's own failure otherwise (wasm-check.sh, wasm-parallel-check.sh); only these may list one.
+REASONED_CHECKS = ('site-multithread', 'site-shim', 'parallel-fits', 'one-worker-fits')
 # Where a Qt Quick test function failed, as its message says.
 QML_LOCATION = re.compile(r'Loc: \[(?:.*?/)?((?:tests|docs)/[^()\]]+\(\d+\))\]')
+# The value lines of a failed Qt Quick comparison.
+COMPARED = re.compile(r'\s*(?:Actual|Expected)\s*\(')
+# A frame of a pytest traceback as the report prints it.
+FRAME = re.compile(r'(?m)^(\S+\.py):(\d+): ')
 
 
-def qml_location(message: str) -> str | None:
-    """The last file(line) a Qt Quick failure message names, relative to the repository."""
-    found = QML_LOCATION.findall(message or '')
-    return found[-1] if found else None
+def frame(frames: list[tuple[str, int]], test_file: str) -> str:
+    """Where a test failed: its own file's last frame, else a conftest's, else the deepest."""
+    for wanted in (lambda path: path == test_file, lambda path: Path(path).name == 'conftest.py'):
+        found = [f'{path}:{line}' for path, line in frames if wanted(path)]
+        if found:
+            return found[-1]
+    if not frames:
+        return ''
+    path, line = frames[-1]
+    if Path(path).is_absolute():  # outside the repository: its folder and file, same everywhere
+        path = '/'.join(Path(path).parts[-2:])
+    return f'{path}:{line}'
+
+
+def call_identity(excinfo, item) -> str:
+    """A pytest failure's exception class and the frame it failed at, from the test root."""
+    root = Path(str(item.config.rootpath))
+    test_file = item.nodeid.partition('::')[0]
+    frames = []
+    for entry in excinfo.traceback:
+        path = Path(str(entry.path))
+        shown = path.relative_to(root).as_posix() if path.is_relative_to(root) else path.as_posix()
+        frames.append((shown, entry.lineno + 1))
+    return f'{excinfo.typename} {frame(frames, test_file)}'.strip()
+
+
+def message_identity(test: str, message: str, error_class: str) -> str:
+    """The identity call_identity gives, read back from a recorded failure message."""
+    frames = [(path, int(line)) for path, line in FRAME.findall(message or '')]
+    where = frame(frames, test.partition('::')[0])
+    return f'{error_class} {where}'.strip() if where else ''
+
+
+def qml_identity(message: str) -> str | None:
+    """A Qt Quick failure's last file(line) and what the line before it says failed.
+
+    That is the check's own wording up to its first value: digits become #, absolute paths
+    <path>, and the text stops at the first `=`, `;`, `{` or `[`, so values that vary from run
+    to run do not count.
+    """
+    lines = (message or '').splitlines()
+    for index in range(len(lines) - 1, -1, -1):
+        found = QML_LOCATION.search(lines[index])
+        if found:
+            # A comparison prints its Actual and Expected values between what failed and Loc.
+            above = [line.strip() for line in lines[:index] if not COMPARED.match(line)]
+            said = re.split(r'[=;{\[]', above[-1] if above else '')[0]
+            said = re.sub(r'(?<![\w.])/[^\s\'"]+', '<path>', said)  # a runner's own folders vary
+            return f'{found[1]} {re.sub(r"[0-9]+", "#", said)[:160].strip()}'.strip()
+    return None
 
 
 def row_matches(entry: KnownRed | None, row: dict) -> bool:
@@ -38,7 +93,7 @@ def row_matches(entry: KnownRed | None, row: dict) -> bool:
     if entry is None or row.get('outcome') != 'failed':
         return False
     if '.qml::' in row.get('id', ''):
-        return entry.matches('call', qml_location(row.get('message', '')))
+        return entry.matches('call', qml_identity(row.get('message', '')))
     return entry.matches(row.get('phase', 'call'), row.get('error'))
 
 
@@ -50,10 +105,12 @@ CHECKS = ('per-pr-audit',)
 class KnownRed:
     """One exact, time-limited test failure, and how it fails.
 
-    `error` is what the failure looked like when it was listed: the exception class of a pytest
-    call, the `file(line)` a Qt Quick function failed at, or `exit N` for a browser check. An entry
-    matches only a failure that looks the same, so another failure of a listed test stays red; an
-    entry without it matches none.
+    `error` (a call) or `setup_error` (a setup) is what the failure looked like when it was listed:
+    for pytest the exception class and the frame it failed at (the test file's last, else a
+    conftest's, else the deepest), as `AssertionError tests/x.py:12`; for a Qt Quick function its
+    `file(line)` and the message line before it, digits as `#`; for a browser check `exit N`. An
+    entry matches only a failure that looks the same, so another failure of a listed test stays
+    red; an entry without one matches none, and a time limit is never listed.
     """
 
     owner: str
@@ -65,6 +122,8 @@ class KnownRed:
 
     def matches(self, phase: str, error: str | None) -> bool:
         """Whether a failure of this phase with this identity is the listed one."""
+        if not error or error.startswith(OUT_OF_TIME):
+            return False
         if self.setup_error is not None:
             return phase == 'setup' and error == self.setup_error
         return phase == 'call' and self.error is not None and error == self.error
@@ -127,13 +186,19 @@ def read_rows(rows: list, *, today: date | None = None) -> dict[str, KnownRed]:
         if issue is not None and not (isinstance(issue, str) and ISSUE_KEY.fullmatch(issue)):
             raise ValueError(f'{nodeid}: issue must be an edi issue number or pending-<name>')
         setup_error = row.get('setup_error')
-        if setup_error is not None and (
-            not isinstance(setup_error, str) or not setup_error.isidentifier()
-        ):
-            raise ValueError(f'{nodeid}: setup_error must be an exception class name')
         error = row.get('error')
-        if error is not None and not (isinstance(error, str) and IDENTITY.fullmatch(error)):
-            raise ValueError(f'{nodeid}: error must be an exception class, a file(line) or exit N')
+        for field, value in (('setup_error', setup_error), ('error', error)):
+            if value is not None and not (isinstance(value, str) and IDENTITY.fullmatch(value)):
+                raise ValueError(f'{nodeid}: {field} must be one line of how the test failed')
+            if isinstance(value, str) and value.startswith(OUT_OF_TIME):
+                raise ValueError(
+                    f'{nodeid}: a test stopped at its time limit is never a known red'
+                )
+        check = nodeid.removeprefix('browser::')
+        if check != nodeid and error is not None and check not in REASONED_CHECKS:
+            raise ValueError(
+                f'{nodeid}: only {", ".join(REASONED_CHECKS)} tell their own failure apart'
+            )
         found[nodeid] = KnownRed(owner, reason, expires, tuple(platforms), setup_error, error)
     return found
 
@@ -176,26 +241,22 @@ class Reporter:
         self.unlisted: list[str] = []
         self.finished = 0
         self.called = False
-        # The exception class of each failed phase; crysta's own plugin puts it on the report.
+        # How each failed phase failed (call_identity), which an entry must name.
         self.errors: dict[tuple[str, str], str] = {}
 
     def pytest_runtest_makereport(self, item, call) -> None:
-        """Note the exception class of a failed phase, which an entry must name."""
+        """Note how a failed phase failed."""
         if call.excinfo is not None:
-            self.errors[item.nodeid, call.when] = call.excinfo.typename
+            self.errors[item.nodeid, call.when] = call_identity(call.excinfo, item)
 
     def matches(self, report) -> bool:
-        """Match a failure whose phase and exception class are the entry's."""
+        """Match a failure whose phase and identity are the entry's."""
         entry = self.entries.get(report.nodeid)
         if entry is None or not report.failed:
             return False
         if str(report.longrepr).startswith('[XPASS(strict)]'):
             return False
-        error = getattr(report, 'crysta_error', None) or self.errors.get((
-            report.nodeid,
-            report.when,
-        ))
-        return entry.matches(report.when, error)
+        return entry.matches(report.when, self.errors.get((report.nodeid, report.when)))
 
     def pytest_runtest_logreport(self, report) -> None:
         """Record failures and check that every selected case reached teardown."""

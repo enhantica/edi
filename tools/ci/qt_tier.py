@@ -230,7 +230,7 @@ def run(runner: str, unit: Unit, target: outcomes.Writer | None, known: dict) ->
         for function, (outcome, message, each) in done.items():
             own = function.rpartition('::')[2] in OWN
             if target and (not own or outcome == 'failed'):
-                where = known_reds.qml_location(message) if outcome == 'failed' else None
+                where = known_reds.qml_identity(message) if outcome == 'failed' else None
                 target.end(
                     name(case, function),
                     outcome,
@@ -251,7 +251,7 @@ def run(runner: str, unit: Unit, target: outcomes.Writer | None, known: dict) ->
         if outcome == 'failed'
         and not (
             (entry := known.get(name(case, function)))
-            and entry.matches('call', known_reds.qml_location(message))
+            and entry.matches('call', known_reds.qml_identity(message))
         )
     ]
     return len(found), well and not missing and not unknown
