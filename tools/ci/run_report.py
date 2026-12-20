@@ -29,6 +29,7 @@ import json
 import os
 import sys
 import urllib.request
+from datetime import UTC, datetime
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -168,6 +169,72 @@ def ran(found: list[dict], step: str, *, app: bool, test_shards: tuple[str, ...]
     if 'success' in seen:
         return ''
     return f'{step!r} ran green on no shard ({", ".join(seen) or "absent"})'
+
+
+def stamp(text: str | None) -> float | None:
+    """Seconds since the epoch of a UTC time as GitHub and the records write it."""
+    try:
+        return datetime.strptime(str(text), '%Y-%m-%dT%H:%M:%SZ').replace(tzinfo=UTC).timestamp()
+    except ValueError:
+        return None
+
+
+def bind(
+    parts: list[dict], executions: list[dict], latest: list[dict]
+) -> tuple[list[dict], list[str]]:
+    """The records written by each job's latest execution, and what keeps a record from counting.
+
+    A record names its runner and when it was written; the one execution of that attempt on that
+    runner whose span holds the time wrote it. A job that ran again and kept no new record has no
+    outcomes: its earlier attempt's records are not its latest execution's.
+    """
+    now, current = datetime.now(UTC).timestamp(), {job['id'] for job in latest}
+    kept, problems, wrote = [], [], {}
+    for part in parts:
+        name = f'{part["platform"]} {part["part"]} attempt {part["attempt"]}'
+        at = stamp(part.get('written'))
+        mine = [
+            job
+            for job in executions
+            if part.get('runner')
+            and at is not None
+            and job.get('runner_name') == part['runner']
+            and int(job.get('run_attempt') or 1) == part['attempt']
+            and (stamp(job.get('started_at')) or now) - 5 <= at
+            and at <= (stamp(job.get('completed_at')) or now) + 5
+        ]
+        if len(mine) != 1:
+            problems.append(
+                f'{name}: the record names no single job execution ({len(mine)} match)'
+            )
+            continue
+        wrote.setdefault(mine[0].get('name', ''), set()).add(mine[0]['id'])
+        if mine[0]['id'] in current:
+            kept.append(part)
+    problems += [
+        f"{job}: its latest execution kept no outcomes; an earlier attempt's are not its"
+        for job, ids in sorted(wrote.items())
+        if not ids & current
+    ]
+    return kept, problems
+
+
+def lists_problems(folder: Path, latest: list[dict]) -> list[str]:
+    """Each platform's newest test list is the one its build job's latest execution kept."""
+    attempts = {
+        job['name'].removeprefix('build · '): int(job.get('run_attempt') or 1)
+        for job in latest
+        if job.get('name', '').startswith('build · ')
+    }
+    newest_list: dict[str, int] = {}
+    for path in folder.glob('tests-*/*.jsonl'):
+        attempt = int(path.parent.name.rpartition('-')[2])
+        newest_list[path.stem] = max(newest_list.get(path.stem, 0), attempt)
+    return [
+        f'{platform}: its build ran attempt {attempts[platform]}, its newest list is of {got}'
+        for platform, got in sorted(newest_list.items())
+        if platform in attempts and attempts[platform] != got
+    ]
 
 
 def newest(parts: list[dict]) -> tuple[list[dict], list[str]]:
@@ -317,10 +384,12 @@ def gather(folder: Path) -> tuple[list[dict], list[dict]]:
     return expand_files(expected), parts
 
 
-def report_outcomes(args: argparse.Namespace, found: list[dict]) -> int:
+def report_outcomes(args: argparse.Namespace, found: list[dict], executions: list[dict]) -> int:
     """Compare the lists with the records, save every outcome, and show what does not add up."""
     folder, head = Path(args.outcomes), os.environ.get('GITHUB_SHA', '')
     expected, parts = gather(folder)
+    parts, unbound = bind(parts, executions, found)
+    unbound += lists_problems(folder, found)
     previous = json.loads(Path(args.previous).read_text(encoding='utf-8')) if args.previous else []
     if args.one_platform:
         problems = account(expected, parts)[0]
@@ -335,6 +404,7 @@ def report_outcomes(args: argparse.Namespace, found: list[dict]) -> int:
     }
     lists = {path.stem for path in folder.glob('tests-*/*.jsonl')}
     problems[:0] = [f'{name}: the build listed no tests' for name in sorted(built - lists)]
+    problems[:0] = unbound
     rows = [
         {**row, 'platform': part['platform'], 'part': part['part'], 'head': head}
         for part in newest(parts)[0]
@@ -458,7 +528,7 @@ def main() -> int:
         return 2
     found = jobs(repo, args.run, args.attempt, token)
     if args.outcomes:
-        return report_outcomes(args, found)
+        return report_outcomes(args, found, every_job(repo, args.run, token))
     if args.platform:
         found = [job for job in found if on_platform(job.get('name', ''), args.platform)]
     if args.ran:

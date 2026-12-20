@@ -186,6 +186,8 @@ jobs:
           path: qualification.json
           retention-days: 90
           if-no-files-found: error
+          # A rerun's record replaces the earlier attempt's, whose name it keeps.
+          overwrite: 'true'
 
   # The daily comparison with the ISODISTORT web service, which alone needs to write (its day's counter is a reference).
   isodistort:
