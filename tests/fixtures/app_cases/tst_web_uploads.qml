@@ -224,6 +224,90 @@ Item {
             compare(refusals.count, 0, "Both valid folder inputs load without refusal");
             compare(Session.project.analysis.fittingMode, "single", "Loading a folder does not select a fitting mode");
         }
+        function test_folder_counts_readable_measurements_data() {
+            return [0, 1, 2].map(count => ({tag: String(count), count}));
+        }
+        function test_folder_counts_readable_measurements(data) {
+            const project = Session.project;
+            const count = project.experiments.count;
+            const undo = project.canUndo;
+            const target = project.currentExperiment;
+            const observations = experiment => Probe.rows(experiment.pattern)
+                .filter(row => Number.isFinite(row.intensityMeas))
+                .map(row => [row.x, row.intensityMeas, row.intensityMeasSu]);
+            const original = observations(target);
+            verify(original.length > 0, "The initial experiment holds measured data");
+            const missed = ["90-aborted.xye", "91-unreadable.dat"];
+            const leaves = missed.concat(["01-powder.raw", "02-observed.xye"].slice(0, data.count));
+            const chosen = leaves.map(name => Qt.resolvedUrl("measured_folder/" + name));
+            const ask = () => findChild(root.Overlay.overlay, "datasets.choice");
+            const folder = TestUploads.deliver(expectData(), chosen, true);
+            verify(kept(folder), "The browser uploads a folder, including its unreadable files");
+            tryVerify(() => ask()?.opened || project.dataLoadQuestion.active ||
+                            refusals.count > 0 || settled.count > 0, 12000,
+                      "The upload presents an outcome based on readable measurements");
+            const question = ask();
+            const organized = question?.opened ?? false;
+            if (data.count < 2 && organized)
+                question.reject();
+            // Extension matches alone used to count as datasets. All sources now count readable observations.
+            if (data.count === 0) {
+                verify(!organized && !project.dataLoadQuestion.active && settled.count === 0,
+                       "The empty measurement folder is refused before a load is started");
+                compare(refusals.count, 1);
+                verify(missed.every(name => String(refusals.signalArguments[0][0]).includes(name)),
+                       String(refusals.signalArguments[0][0]));
+                compare(project.experiments.count, count);
+                compare(project.canUndo, undo);
+                compare(observations(target), original);
+                tryVerify(() => !kept(folder), 10000);
+                return;
+            }
+            if (data.count === 1) {
+                verify(!organized, "A single readable RAW file bypasses organization");
+            } else {
+                verify(organized, "The two readable files offer organization");
+                compare(question.title, "Load 2 datasets as");
+                const separate = findChild(question.contentItem, "datasets.separate");
+                verify(separate.enabled);
+                separate.click();
+                const ok = question.standardButton(Dialog.Ok);
+                tryCompare(ok, "enabled", true, 4000, "The browser folder can be admitted as separate experiments");
+                mouseClick(ok, ok.width / 2, ok.height / 2);
+            }
+            finishLoad();
+            compare(settled.count, 1);
+            compare(settled.signalArguments[0][1], true);
+            compare(refusals.count, 0);
+            tryVerify(() => !project.calculating, 15000);
+            compare(project.analysis.fittingMode, "single");
+            const raw = [[12.5, 20, 2], [15, 48, 4], [17.5, 128, 8]];
+            if (data.count === 1) {
+                compare(project.experiments.count, count);
+                tryVerify(() => JSON.stringify(observations(project.currentExperiment)) === JSON.stringify(raw), 8000,
+                          "The RAW pattern is read with its exact uncertainties");
+            } else {
+                compare(project.experiments.count, count + 2);
+                const expected = new Map([
+                    ["01-powder.xye", raw],
+                    ["02-observed.xye", [[20, 25, 5], [35, 36, 6], [50, 49, 7]]]
+                ]);
+                for (let index = count; index < count + 2; ++index) {
+                    project.currentExperimentIndex = index;
+                    const experiment = project.currentExperiment;
+                    verify(expected.has(experiment.dataFile), experiment.dataFile);
+                    tryVerify(() => JSON.stringify(observations(experiment)) === JSON.stringify(expected.get(experiment.dataFile)),
+                              8000, "Each experiment holds the original data of its own file");
+                    expected.delete(experiment.dataFile);
+                }
+                compare(expected.size, 0);
+            }
+            tryVerify(() => Probe.rows(Session.loadWarnings).some(row => missed.every(name =>
+                String(row.details ?? String(row.message).split("\n").slice(1).join("\n")).includes(name))),
+                5000, "Details name both skipped files");
+            tryVerify(() => !kept(folder), 10000);
+        }
+
         function test_folder_keeps_add_intent_data() {
             return [{tag: "one", count: 1}, {tag: "many", count: 2}];
         }

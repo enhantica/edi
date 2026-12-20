@@ -2,6 +2,7 @@
 
 import importlib
 import json
+from pathlib import Path
 
 import pytest
 
@@ -77,6 +78,32 @@ REVIEW_FOLDERS = {
 }
 
 
+MEASURED_FOLDER = Path(__file__).resolve().parents[2] / 'fixtures/app_cases/measured_folder'
+UNREADABLE_MEASUREMENTS = ('90-aborted.xye', '91-unreadable.dat')
+READABLE_MEASUREMENTS = ('01-powder.raw', '02-observed.xye')
+
+
+def measured_folder(count):
+    return {
+        leaf: (MEASURED_FOLDER / leaf).read_bytes()
+        for leaf in UNREADABLE_MEASUREMENTS + READABLE_MEASUREMENTS[:count]
+    }
+
+
+def measured_index(contents):
+    files = [
+        {
+            'path': leaf,
+            'format': Path(leaf).suffix[1:],
+            'bytes': len(payload),
+            'sha256': digest(payload),
+        }
+        for leaf, payload in sorted(contents.items())
+    ]
+    entries = [{'id': 'measurement-folder', 'kind': 'data', 'files': files}]
+    return json.dumps({'schema': 'edi-data-index/1', 'entries': entries}).encode()
+
+
 @pytest.fixture
 def online_project(tmp_path, monkeypatch):
     with serve_online_files() as (origin, payloads, requests, _, _):
@@ -124,6 +151,12 @@ def online_project(tmp_path, monkeypatch):
             for case, extra in FOLDER_CASES.items()
         }
         folders.update(REVIEW_FOLDERS)
+        for count in range(3):
+            case = f'readable-{count}'
+            contents = folders[case] = measured_folder(count)
+            payloads[f'/index-{case}/index.json'] = measured_index(contents)
+            for leaf, body in contents.items():
+                payloads[f'/index-{case}/{leaf}'] = body
         for case, contents in folders.items():
             folder = tmp_path / case
             folder.mkdir()
@@ -379,3 +412,23 @@ def test_web_folder_with_one_listed_raw_is_still_a_folder(online_project, kind):
     assert folder in paths and folder + leaf in paths, (
         'The web folder requests its only RAW candidate before deciding what it holds'
     )
+
+
+@pytest.mark.parametrize('source', ['desktop', 'html', 'indexed'])
+@pytest.mark.parametrize('count', [0, 1, 2])
+def test_folder_counts_readable_measurements(online_project, source, count):
+    qt, requests, _ = online_project
+    start = len(requests)
+    qt.check('folder_readability', f'{source}-{count}')
+    if source == 'desktop':
+        return
+    prefix = 'index-' if source == 'indexed' else ''
+    root = f'/{prefix}readable-{count}/'
+    paths = {path for path, _ in requests[start:]}
+    assert {root + leaf for leaf in measured_folder(count)} <= paths, (
+        'The loader checks the contents of every listed candidate on this route'
+    )
+    if source == 'indexed':
+        assert root + 'index.json' in paths, 'The same candidates come from the web index'
+    else:
+        assert root in paths, 'The same candidates come from the HTML listing'

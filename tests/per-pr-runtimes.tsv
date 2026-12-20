@@ -10,7 +10,7 @@
 #
 # measurement_platform = linux
 # measurement_source = local
-# measured_utc = 2026-12-19T18:23:49Z
+# measured_utc = 2026-12-20T03:02:45Z
 #
 # Recorded from: scoped serial measurement of fourteen browser omitted input cases
 # Recorded from: median of three serial Linux doctest duration runs for the publication refusal gate.
@@ -222,12 +222,12 @@
 # so the header cannot disagree with the rows beneath it. Holes now SURVIVE a
 # regeneration: they used to be rewritten as 0.000, which is a
 # measurement nobody took and which passes every tier threshold.
-# inventory_python = 316736
+# inventory_python = 316745
 # inventory_cpp = 79
 # inventory_measured = 222935
-# inventory_unmeasured = 93880
+# inventory_unmeasured = 93889
 # Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
-# inventory_pr_python = 120609
+# inventory_pr_python = 120618
 
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:dark]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:light]
@@ -211786,6 +211786,15 @@ UNMEASURED:awaiting-candidate-run	tests/system/app/test_online_load_refusal.py::
 UNMEASURED:awaiting-candidate-run	tests/system/app/test_online_load_refusal.py::test_downloaded_mixed_folder_copies_separately_and_refuses_a_scan[copied-separate]
 UNMEASURED:awaiting-candidate-run	tests/system/app/test_online_load_refusal.py::test_downloaded_mixed_folder_copies_separately_and_refuses_a_scan[copied]
 UNMEASURED:awaiting-candidate-run	tests/system/app/test_online_load_refusal.py::test_downloaded_mixed_folder_copies_separately_and_refuses_a_scan[linked]
+UNMEASURED:failed-in-this-run	tests/system/app/test_online_load_refusal.py::test_folder_counts_readable_measurements[0-desktop]
+UNMEASURED:failed-in-this-run	tests/system/app/test_online_load_refusal.py::test_folder_counts_readable_measurements[0-html]
+UNMEASURED:failed-in-this-run	tests/system/app/test_online_load_refusal.py::test_folder_counts_readable_measurements[0-indexed]
+UNMEASURED:failed-in-this-run	tests/system/app/test_online_load_refusal.py::test_folder_counts_readable_measurements[1-desktop]
+UNMEASURED:failed-in-this-run	tests/system/app/test_online_load_refusal.py::test_folder_counts_readable_measurements[1-html]
+UNMEASURED:failed-in-this-run	tests/system/app/test_online_load_refusal.py::test_folder_counts_readable_measurements[1-indexed]
+UNMEASURED:failed-in-this-run	tests/system/app/test_online_load_refusal.py::test_folder_counts_readable_measurements[2-desktop]
+UNMEASURED:failed-in-this-run	tests/system/app/test_online_load_refusal.py::test_folder_counts_readable_measurements[2-html]
+UNMEASURED:failed-in-this-run	tests/system/app/test_online_load_refusal.py::test_folder_counts_readable_measurements[2-indexed]
 UNMEASURED:awaiting-candidate-run	tests/system/app/test_online_load_refusal.py::test_gsas_folder_defaults_to_native_copies[local]
 UNMEASURED:awaiting-candidate-run	tests/system/app/test_online_load_refusal.py::test_gsas_folder_defaults_to_native_copies[web-raw]
 UNMEASURED:awaiting-candidate-run	tests/system/app/test_online_load_refusal.py::test_gsas_folder_defaults_to_native_copies[web]

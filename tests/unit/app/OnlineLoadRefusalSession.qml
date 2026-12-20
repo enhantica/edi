@@ -231,12 +231,95 @@ WebAddressSession {
         }
     }
 
+    function check_folder_readability_data() {
+        const cases = [];
+        for (const source of ["desktop", "html", "indexed"])
+            for (const count of [0, 1, 2])
+                cases.push({tag: source + "-" + count, source, count});
+        return cases;
+    }
+
+    function check_folder_readability(data) {
+        prepareMeasured();
+        const project = Session.project;
+        const before = snapshot(project);
+        const desktop = data.source === "desktop";
+        const folder = "readable-" + data.count;
+        const missed = ["90-aborted.xye", "91-unreadable.dat"];
+        const namesBoth = text => missed.every(name => String(text).includes(name));
+        const options = findChild(app, "dataLoad.options");
+        let address;
+        let refusal = "";
+        const recordRefusal = message => refusal = message;
+        const settlements = [];
+        const record = (id, loaded) => settlements.push([id, loaded]);
+        project.dataLoadSettled.connect(record);
+        project.refused.connect(recordRefusal);
+        try {
+            if (desktop)
+                chooseLocalFolder(folderPath(folder));
+            else
+                address = submitFolder(origin() + "/" + (data.source === "indexed" ? "index-" : "") + folder + "/", true);
+            tryVerify(() => {
+                settle();
+                return datasetQuestion() || options?.opened || refusal !== "" ||
+                       (address?.opened && address.error !== "") || settlements.length > 0;
+            }, 12000, "The folder presents its outcome based on the number of readable measurements");
+            const question = datasetQuestion();
+            // The old paths could count named files. Only readable measurements now count on any source.
+            if (data.count === 0) {
+                verify(!question && !options?.opened && settlements.length === 0,
+                       "Zero readable measurements are refused without asking a question or starting a load");
+                if (desktop) {
+                    verify(refusal !== "", "The desktop folder reports its refusal");
+                    verify(namesBoth(refusal.split("\n").slice(1).join("\n")), refusal);
+                } else {
+                    verify(address.opened && address.error !== "", "The address reports its own folder refusal");
+                    verify(namesBoth(address.search.detail), address.search.detail);
+                    address.reject();
+                }
+                compare(snapshot(project), before, "A refusal keeps the project and Undo unchanged");
+                return;
+            }
+
+            verify(refusal === "" && !(address?.opened && address.error !== ""), "Readable data are not refused");
+            if (data.count === 1) {
+                verify(!question, "One readable RAW file skips the organization question even beside unreadable files");
+                MeasuredLoad.confirm(this, app);
+                tryVerify(() => {
+                    settle();
+                    return settlements.length === 1 && !project.loadingData &&
+                           JSON.stringify(measured()) === JSON.stringify([[12.5, 20, 2], [15, 48, 4], [17.5, 128, 8]]);
+                }, 10000, "The single experiment receives the exact GSAS observations");
+                compare(project.experiments.count, before[0]);
+            } else {
+                verify(!!question, "Two readable files of different formats offer the shared organization question");
+                compare(question.title, "Load 2 datasets as", "Both invalid files are excluded from the count");
+                MeasuredLoad.run(this, app, project, () => chooseOrganization(question, "separate"));
+                checkLoadedFolder(project, before[0], ["01-powder.xye", "02-observed.xye"], false);
+            }
+            compare(settlements.length, 1);
+            verify(settlements[0][1], "One load publishes the readable folder's data");
+            verify(!project.scan && !project.series);
+            compare(project.analysis.fittingMode, "single");
+            tryVerify(() => {
+                settle();
+                return Probe.rows(Session.loadWarnings).some(row =>
+                    namesBoth(row.details ?? String(row.message).split("\n").slice(1).join("\n")));
+            }, 5000, "One Details entry names both skipped files");
+        } finally {
+            project.dataLoadSettled.disconnect(record);
+            project.refused.disconnect(recordRefusal);
+        }
+    }
+
     function checkLoadedFolder(project, originalCount, files, scan) {
         compare(project.scan, scan, "The selected organization creates the requested scan or separate experiments");
         const start = scan ? 0 : originalCount;
         compare(project.experiments.count, start + files.length,
                 "The folder contributes exactly one row for each powder measurement");
         const expected = {
+            "02-observed.xye": [[20, 25, 5], [35, 36, 6], [50, 49, 7]],
             "01-first.dat": [[20, 25, 5], [35, 36, 6], [50, 49, 7]],
             "02-second.dat": [[25, 9, 3], [40, 16, 4], [55, 25, 5]],
             "03-different.xy": [[30, 100, 10], [45, 121, 11], [60, 144, 12]],
