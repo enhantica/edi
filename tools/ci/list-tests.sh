@@ -19,6 +19,8 @@ unset EDI_TEST_SHARD
 : > "$EDI_TEST_LIST"
 if [ "$CADENCE" = night ]; then export EDI_RUN_NIGHTLY_ONLY=true; fi
 run() { pixi run --skip-deps "$@"; }
+# A cohort listed here runs on this platform (tools/ci/test-cohorts.json).
+cohort() { python3 tools/ci/test_cohorts.py "$APP_PLATFORM" "$1"; }
 
 if [ "$APP_PLATFORM" = WebAssembly ]; then
   files=(tests/system/py/test_survey_events.py)
@@ -41,16 +43,18 @@ else
     done
     run core-tests
   fi
-  if [ "$APP_PLATFORM" = Linux ] && { [ "$MODE" = full ] || [ "${FAST_LESSONS:-}" = true ]; }; then
+  if cohort lessons && { [ "$MODE" = full ] || [ "${FAST_LESSONS:-}" = true ]; }; then
     run python tools/docs/lesson_cli.py "$work" --list "$EDI_TEST_LIST"
   fi
   if [ "$MODE" = full ] && [ "$APP_PLATFORM" = Windows ]; then
     python3 tools/ci/windows_app_cases.py --cases tests/windows-app-cases.txt --list "$EDI_TEST_LIST"
   elif [ "$MODE" = full ]; then
-    if [ "${SYSTEM_TIERS:-system}" != none ]; then run bash tools/ci/system-tests-part.sh 1 1 "${SYSTEM_TIERS:-system}"; fi
+    if [ "${SYSTEM_TIERS:-system}" != none ] && cohort system; then
+      run bash tools/ci/system-tests-part.sh 1 1 "${SYSTEM_TIERS:-system}"
+    fi
   fi
   # The files the selector job runs with its own app builds; every other route and part leaves them out.
-  if [ "$MODE" = full ] && [ "$APP_PLATFORM" = Linux ]; then
+  if [ "$MODE" = full ] && cohort selector; then
     mapfile -t selector < <(python3 tools/ci/selector_files.py | tr -d '\r')
     EDI_OUTCOME_PART=selector run python -m pytest -p tools.ci.outcomes "${selector[@]}" -q --collect-only
   fi

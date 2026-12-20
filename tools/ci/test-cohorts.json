@@ -1,0 +1,9 @@
+{
+ "about": "The test cohorts that run on one platform only, by the first word of their part name (ADR-0145). The build jobs list a cohort only on its platforms (tools/ci/list-tests.sh asks tools/ci/test_cohorts.py), and the release guard owes no other platform its tests; every other cohort runs on each platform that builds it.",
+ "only": {
+  "lessons": ["Linux"],
+  "selector": ["Linux"],
+  "system": ["Linux"],
+  "cif": ["Linux"]
+ }
+}

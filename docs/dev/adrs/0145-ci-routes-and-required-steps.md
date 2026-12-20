@@ -36,6 +36,12 @@ and two nightlies a day waited for each other.
 - The pull request from `dev` to `main` runs the content check alone, and a push to `main` runs no tests: `main` receives
   the tree the candidate tested.
 - A release needs a macOS full run at the same commit, so it is started the evening before.
+- `tools/ci/test-cohorts.json` names the cohorts that run on one platform only: lessons, the selector, the system
+  tier and the CIF matrices, all on Linux. The build jobs list a cohort only on its platforms, and a release owes
+  macOS every other test of the candidate's Linux list. A test whose own skip mark rules macOS out counts only where
+  it passed on another platform.
+- Each handoff between jobs (test lists, outcomes, built wheels and sites, selector builds, crysta's qualification)
+  counts only as kept by its producer job's latest execution, in its name's attempt or in that execution's time.
 - The fast route builds Linux only; the macOS and Windows apps are built in the full routes. Its app build leaves QML
   to be compiled when it loads (`EDI_QML_CACHEGEN=OFF`), which saves the ahead-of-time compile. A full route compiles
   QML ahead of time, as the published app does, and only a full route keeps its app for reuse.
