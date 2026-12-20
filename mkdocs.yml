@@ -182,6 +182,7 @@ nav:
           - "ADR-0142 Projects from GSAS, MAUD, TOPAS and Jana2020": dev/adrs/0142-projects-from-gsas-maud-topas-jana.md
           - "ADR-0143 Peak width model: combined or separate": dev/adrs/0143-peak-width-model.md
           - "ADR-0146 Project exports to other programs": dev/adrs/0146-project-exports-to-other-programs.md
+          - "ADR-0147 Undo and redo: one history in the core": dev/adrs/0147-undo-and-redo.md
           - dev/adrs/template.md
       - Design:
           - dev/design/api-types.md

@@ -1,0 +1,78 @@
+# 0147. Undo and redo: one history in the core
+
+- **Status:** Accepted
+- **Date:** 2026-12-20
+- **Implementation:** 🟡 In progress
+- **Priority:** High
+- **Forward constraint (binding on new features):** a new `Edit` factory names the parts of the project it may change
+  (its footprint), a new saved category joins a section of the history, and no page records an undo step of its own.
+
+## Context
+
+The app's Undo was a list of sixteen kinds of record in one view model. Each kind knew how to take back one sort of
+edit, and each place that edited the project chose a kind and filled it. Sixty edits filled none, so they could not be
+undone, and an Undo after one of them could put back a state that mixed two. Every record held only the state before
+the edit, so there was no Redo.
+
+A step also has to stay small. The measured patterns of a project can take tens of megabytes, and a fit of 248
+parameters records 30 628 correlations, which take 26 MB as rows.
+
+## Decision
+
+1. **One history, in the core.** `edi::History` (`core/include/edi/history.hpp`) holds the undo steps, the redo steps
+   and the revisions they lead between. It knows no Qt and calculates nothing. A step is named by its id, never by its
+   place, which shifts when old steps go.
+2. **A step holds both sides of what changed.** A project is kept in sections: its settings, its relations, its fit
+   record, a structure's cell or sites, an experiment's background, and so on. Before an edit the sections it may change
+   are copied. After it, those that did change are kept with both sides. Where only values changed in a section, the
+   step holds those values and not the section. An edit that changed nothing makes no step.
+3. **An edit names its footprint.** `Edit` cannot be made without one. It is an upper bound: naming too much costs a
+   copy of at most a few milliseconds, naming too little would lose a change. An edit that takes a bare value or row
+   names the whole document, as the row does not know its owner.
+4. **Structures and experiments have an identity.** It stays through a rename, a replaced content, a removal and a
+   return, and is the same in every copy of the project. Two objects of one project never share it. It is not saved.
+5. **Restoring refuses first, then writes.** A structure or an experiment must be there or not, as the step's other side
+   says. Values are not compared, since a save rounds them. Everything that can fail is made before the first write.
+6. **Undo never moves the project.** Its folder, its archive and its saved times are in no section, and a linked file is
+   found from the folder the project is in now.
+7. **Measured data is not kept for good.** Loading a first pattern can be undone, and Redo reads the file again, after
+   checking that it is the same file. An edit that takes measured data out of the project, or replaces a scan's results,
+   cannot be undone. The app asks first. The older steps stay, without what that edit changed.
+8. **A fit is a step like any other.** Undo puts back the values before it, Redo the accepted result. Neither fits. The
+   correlations are held packed, each name once and a pair as its numbers: 1 MB instead of 26.5 MB for the largest
+   example.
+9. **The assistant's trial stays apart** until it is accepted, and then joins the history in one go. Rejecting it brings
+   back the redo steps it set aside.
+10. **Modified means not at the saved revision.** Undoing back to the saved state clears the mark. The number of a state
+    is never given to another one.
+11. **Bounds.** 20 steps or 200 MB on the desktop, and 20 steps or 50 MB in the browser, over both stacks. The oldest
+    undo steps go first. Measured over the 77 example projects, a copy of the whole document without data takes at most
+    2.5 MB and 3 ms, so on the desktop the count decides.
+
+## Consequences
+
+- Every edit can be undone without its page doing anything, and a forgotten footprint does not compile.
+- A new saved item that no section lists would not come back on Undo. It is added where its category is declared in
+  `core/src/history.cpp`.
+- The command line's `undo` is another thing and stays as it is: it puts back the start values saved with the last fit.
+
+## Alternatives considered
+
+| Alternative | Why not |
+| --- | --- |
+| A copy of the whole project per step | Simple, but a step would hold the measured data and the fit record again |
+| An inverse for every edit | 181 edits, so 181 inverses to keep right, and each would be a new place to forget something |
+| Keeping loaded data in memory for Redo | Tens of megabytes per step in a browser that has few |
+| Keeping replaced data on disk | A second store next to the project, to clean up and to explain |
+| crysta's parameter commands | They cover parameter values only |
+
+## Amends
+
+- ADR-0003 and ADR-0005: the undo stack is the core's.
+- ADR-0017 (app GUI design) §17 and the app bar: Undo takes back any edit, and Redo is enabled when there is a step.
+- ADR-0024 decision 8: the record of a relation edit is a step of the history.
+- ADR-0026: what happens to older steps when a scan's results are replaced or reset.
+- ADR-0055: the assistant's trial.
+- ADR-0069: a save adds no step.
+- ADR-0126: loading over measured data asks first and cannot be undone.
+- ADR-0129 (crystallite size and strain): a calibrated instrument term set to zero stays zero.
