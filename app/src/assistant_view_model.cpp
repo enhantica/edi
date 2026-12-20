@@ -10566,7 +10566,9 @@ struct AssistantViewModel::State {
             step->total+=passed;
             // A change since the last look is as old as that look, up to 1 s.
             // In a busy window one look comes late: its time counts, up to 2 s, so a longer freeze alone ends no step.
-            step->still=step_look(*step)?std::min(passed,qint64{2}*step_look_ms):step->still+std::min(passed,qint64{4}*step_look_ms);
+            // In its first second the window is still getting to the step: what moves then starts no new wait.
+            const bool changed=step_look(*step) && step->total>qint64{2}*step_look_ms;
+            step->still=changed?std::min(passed,qint64{2}*step_look_ms):step->still+std::min(passed,qint64{4}*step_look_ms);
             // The last look is at the limit itself.
             gui_wait.timer->setInterval(static_cast<int>(std::clamp(std::min(shown_step_ms-step->still,shown_total_ms-step->total),qint64{20},qint64{step_look_ms})));
             if(step->still<shown_step_ms && step->total<shown_total_ms)return;
