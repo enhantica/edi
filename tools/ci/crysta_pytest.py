@@ -258,14 +258,15 @@ def append_record(row: dict) -> None:
 
 @pytest.hookimpl(hookwrapper=True)
 def pytest_runtest_makereport(item, call) -> Generator[None, Any, None]:
-    """Keep the class of a failure's exception; its message can quote crysta's source.
+    """Keep a failure's exception class and the file and line it failed at, as known reds name it.
 
-    A missing file also keeps its path, which names the file and quotes nothing.
+    Its message can quote crysta's source, so it is left out. A missing file also keeps its path,
+    which names the file and quotes nothing.
     """
     outcome = yield
     report = outcome.get_result()
     reporter = item.config.pluginmanager.get_plugin('crysta-known-reds')
-    report.crysta_error = call.excinfo.typename if call.excinfo else None
+    report.crysta_error = known_reds.call_identity(call.excinfo, item) if call.excinfo else None
     report.crysta_known_red = reporter is not None and reporter.matches(report)
     error = call.excinfo.value if call.excinfo else None
     report.crysta_missing = str(error.filename) if isinstance(error, FileNotFoundError) else None
