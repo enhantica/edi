@@ -156,9 +156,20 @@ jobs:
         env:
           SDK: ${{ needs.crysta-sdk.result }}
           SUITE: ${{ needs.crysta.result }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           echo "archives: $SDK, suite: $SUITE"
-          test "$SDK" = success && test "$SUITE" = success
+          test "$SDK" = success
+          if [ "$SUITE" != success ]; then
+            # On the Linux set, crysta's nightly tier never holds a merge (the long-test rule); every other job must pass.
+            test "$SET" = linux
+            jobs=$(gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT/jobs" \
+              --jq '.jobs[] | select(.name | startswith("crysta / ")) | select(.conclusion != "success" and .conclusion != "skipped") | .name')
+            test -n "$jobs"  # a failed suite names at least one job
+            red=$(printf '%s\n' "$jobs" | grep -v -e '^$' -e '^crysta / python full · Linux · nightly [0-9]*/[0-9]*$' || true)
+            if [ -n "$red" ]; then printf '%s\n' "$red"; exit 1; fi
+            echo "only nightly-tier jobs failed"
+          fi
       - name: crysta's source, whose lines no later step prints or stores
         uses: ./.github/actions/crysta-source
         with:
@@ -180,7 +191,8 @@ jobs:
           out="$PWD"
           cd "$RUNNER_TEMP/crysta"
           python3 tools/ci/qualification.py --commit "$SHA" --set "$SET" --records "$out/outcomes" \
-            --capable "$out/capable" --out "$out/qualification.json" --run "$GITHUB_RUN_ID"
+            --capable "$out/capable" --out "$out/qualification.json" --run "$GITHUB_RUN_ID" \
+            ${{ needs.pin.outputs.set == 'linux' && '--long nightly' || '' }}
       - uses: ./.github/actions/store
         with:
           artifact: crysta-qualification-${{ needs.pin.outputs.set }}-${{ needs.pin.outputs.sha }}

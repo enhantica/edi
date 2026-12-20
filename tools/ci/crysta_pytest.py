@@ -181,6 +181,7 @@ def pytest_collection_modifyitems(config, items) -> None:
         'collected': collected,
         'kept': len(kept),
         AVX512: sorted(marked),
+        'group': ASKED['CRYSTA_PYTEST_GROUP'],  # qualification.py's --long reads it
     })
 
 
