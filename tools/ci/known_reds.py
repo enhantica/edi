@@ -25,9 +25,8 @@ PLATFORMS = ('Linux', 'macOS', 'Windows', 'WebAssembly')
 IDENTITY = re.compile(r'[^\n]{1,300}')
 # A test stopped at its time limit; such a failure is never a known red.
 OUT_OF_TIME = 'OutOfTime'
-# The browser checks whose runner records a missing or broken prerequisite as status 3 and the
-# check's own failure otherwise (wasm-check.sh, wasm-parallel-check.sh); only these may list one.
-REASONED_CHECKS = ('site-multithread', 'site-shim', 'parallel-fits', 'one-worker-fits')
+# A browser check ends in one exit status, which cannot tell its own failure from a timeout, a
+# crash or a missing prerequisite inside its driver; so no browser check is ever a known red.
 # Where a Qt Quick test function failed, as its message says.
 QML_LOCATION = re.compile(r'Loc: \[(?:.*?/)?((?:tests|docs)/[^()\]]+\(\d+\))\]')
 # The value lines of a failed Qt Quick comparison.
@@ -108,7 +107,7 @@ class KnownRed:
     `error` (a call) or `setup_error` (a setup) is what the failure looked like when it was listed:
     for pytest the exception class and the frame it failed at (the test file's last, else a
     conftest's, else the deepest), as `AssertionError tests/x.py:12`; for a Qt Quick function its
-    `file(line)` and the message line before it, digits as `#`; for a browser check `exit N`. An
+    `file(line)` and the message line before it, digits as `#`; a browser check has none. An
     entry matches only a failure that looks the same, so another failure of a listed test stays
     red; an entry without one matches none, and a time limit is never listed.
     """
@@ -194,11 +193,8 @@ def read_rows(rows: list, *, today: date | None = None) -> dict[str, KnownRed]:
                 raise ValueError(
                     f'{nodeid}: a test stopped at its time limit is never a known red'
                 )
-        check = nodeid.removeprefix('browser::')
-        if check != nodeid and error is not None and check not in REASONED_CHECKS:
-            raise ValueError(
-                f'{nodeid}: only {", ".join(REASONED_CHECKS)} tell their own failure apart'
-            )
+        if nodeid.startswith('browser::') and (error or setup_error) is not None:
+            raise ValueError(f'{nodeid}: a browser check cannot tell its own failure apart')
         found[nodeid] = KnownRed(owner, reason, expires, tuple(platforms), setup_error, error)
     return found
 

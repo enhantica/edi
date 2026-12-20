@@ -9,8 +9,7 @@
 # The matrix (tests/system/manual/web_parallel.mjs) fits the corpus projects on both isolation routes of the packed site
 # and compares one worker with the parallel thread policy on the same multithread kit. crysta's own suite witnesses its
 # threads and its vector kernels. Needs wasm-build's output, wasm-toolchain's Chrome, and the environment's Node.
-# Exit status 41 is the matrix's own failure and nothing else; a missing or broken prerequisite exits 3, and any other
-# error its own status, so a known red of the matrix (tools/ci/known-reds.toml) never stands for one.
+# A missing or broken prerequisite exits 3, the matrix's failure 1.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 cd "$ROOT"
@@ -88,7 +87,7 @@ if [[ "$phase" = all || "$phase" = ci-*-only ]]; then
     if [[ "$phase" != all && "$phase" != ci-timing-only ]] || [ "$hosted_advisory" != true ] ||
       [ "${matrix_status[0]}" -ne 1 ] || [ "${matrix_status[1]}" -ne 0 ] ||
       ! python "$ROOT/tools/ci/wasm-timing-advisory.py" "$matrix_log" "$ROOT/tests/fixtures/web_parallel/contract.json"; then
-      status=41
+      status=1
     fi
   fi
   if [ "$phase" != all ] && ! grep -Fxq "wasm parallel: $phase" "$matrix_log"; then

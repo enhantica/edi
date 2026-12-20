@@ -4,7 +4,7 @@
 # `issue`: the edi issue that owns the red, as its number in quotes, or "pending-<name>" until it is filed. The
 # release candidate reads this list too, so a red that is not on it stops the release. `error` is how the listed red
 # fails, as CI recorded it (KnownRed in known_reds.py): for pytest the exception class and the frame it fails at, for
-# a Qt Quick function its file(line) and wording, for a browser check "exit N". Only that failure is the known red; any
+# a Qt Quick function its file(line) and wording; a browser check has none. Only that failure is the known red; any
 # other failure of the test is red, and an entry without `error` (or a `setup_error`) matches no failure. Fill them from
 # a run's saved outcomes, whose failed rows carry the identity CI saw (`phase` and `error`).
 
@@ -53042,7 +53042,6 @@ owner = "slot B"
 reason = "The site check in the multithreaded build: the short LBCO fit shows no live progress. Dev's own night run of 2026-12-17 fails the same way."
 issue = "524"
 expires = 2027-01-15
-error = "exit 1"
 
 [[test]]
 nodeid = "browser::site-shim"
@@ -53051,7 +53050,6 @@ owner = "slot B"
 reason = "The site check in the shim build: the Project control never becomes enabled. Dev's own night run of 2026-12-17 fails the same way."
 issue = "524"
 expires = 2027-01-15
-error = "exit 1"
 
 [[test]]
 nodeid = "browser::parallel-fits"
@@ -53060,7 +53058,6 @@ owner = "slot B"
 reason = "The parallel worker fits: the LBCO multithread route does not complete. Dev's own night run of 2026-12-17 fails the same way."
 issue = "524"
 expires = 2027-01-15
-error = "exit 41"
 
 [[test]]
 nodeid = "browser::one-worker-fits"
@@ -53069,7 +53066,6 @@ owner = "slot B"
 reason = "The one-worker fits: the LBCO one-worker route does not complete. Dev's own night run of 2026-12-17 fails the same way."
 issue = "524"
 expires = 2027-01-15
-error = "exit 41"
 
 [[test]]
 nodeid = "tests/integration/app/test_e04_t1_projects.py::test_each_registered_example_executes_in_the_production_host[pd-neut-cwl_ceb6-d20]"

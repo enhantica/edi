@@ -61,8 +61,7 @@ if [ "$#" -ne 1 ] || [ "$1" != --project-open-click-only ]; then
     result=0
     node --experimental-websocket "$DRIVER" "$SITE" "$mode" "$OUT/$mode" "$CHROME" --written-reference="$REFERENCE" \
       || result=$?
-    # A site check that failed without its reference is recorded as status 3, never as its own failure, so a
-    # known red of the check (tools/ci/known-reds.toml) cannot stand for it.
+    # A site check that failed without its reference is recorded as status 3, a setup failure.
     if [ "$result" -ne 0 ] && [ "$reference" = missing ]; then result=3; fi
     # With outcomes recorded, a check listed as a known red here does not fail the step.
     if [ -n "${EDI_OUTCOMES:-}" ]; then
