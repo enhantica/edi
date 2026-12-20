@@ -166,9 +166,9 @@ jobs:
             jobs=$(gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT/jobs" \
               --jq '.jobs[] | select(.name | startswith("crysta / ")) | select(.conclusion != "success" and .conclusion != "skipped") | .name')
             test -n "$jobs"  # a failed suite names at least one job
-            red=$(printf '%s\n' "$jobs" | grep -v -e '^$' -e '^crysta / python full · Linux · nightly [0-9]*/[0-9]*$' || true)
+            red=$(printf '%s\n' "$jobs" | grep -v -e '^$' -e '^crysta / python full · Linux · nightly [1-9][0-9]*/[1-9][0-9]*$' || true)
             if [ -n "$red" ]; then printf '%s\n' "$red"; exit 1; fi
-            echo "only nightly-tier jobs failed"
+            printf 'long-test shard, does not hold the merge: %s\n' "$jobs"
           fi
       - name: crysta's source, whose lines no later step prints or stores
         uses: ./.github/actions/crysta-source
