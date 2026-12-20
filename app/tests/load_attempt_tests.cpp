@@ -1145,6 +1145,73 @@ private slots:
         QVERIFY2(whole(*model.project().experiments[1]) == held, "Undo leaves the other experiment's background");
     }
 
+    // Stop and Fit again while the first fit still waits for a calculation: the stopped one's queued retry leaves the next
+    // fit its own wait, and each ends once.
+    void aStoppedWaitLeavesTheNextFitItsOwn_data() {
+        QTest::addColumn<bool>("staged");
+        QTest::newRow("ordinary") << false;
+        QTest::newRow("staged") << true;
+    }
+    void aStoppedWaitLeavesTheNextFitItsOwn() {
+        QFETCH(bool, staged);
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        auto project = edi::load_project(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_lbco-hrpt/project");
+        project.path = directory.path().toStdString();
+        project.metadata.path = project.path;
+        for (auto& slot : edi::named_slots(project)) slot.parameter->free = false;
+        auto& scale = project.experiment().linked_structure().scale;
+        scale.value = 0.9 * scale.value.get();
+        scale.free = true;
+        edi::FitSequenceOptions options;
+        for (auto& slot : edi::named_slots(project))
+            if (slot.parameter == &scale) options.subset.push_back(slot.unique_name);
+        ProjectViewModel model(std::move(project), nullptr);
+        QTRY_VERIFY_WITH_TIMEOUT(!model.calculating(), 15000);
+        auto& experiment = *model.project().experiments.front();
+        edi::set_background_estimate_mode(experiment, "auto");
+        edi::set_background_estimate_use_model(experiment, "ignore");
+        // A calculation that estimates the background, held on the worker until `gate` opens.
+        const auto calculate = [&](const std::shared_ptr<std::binary_semaphore>& gate, int points) {
+            model.assistantWorker().submit("hold the calculation", [gate](const auto&, const auto&) {
+                (void)gate->try_acquire_for(std::chrono::seconds(20));
+                return edi::work::Delivery{};
+            });
+            edi::set_background_estimate_n_points(experiment, points);
+            model.experimentModels().constFirst()->excludedRegions()->append();
+        };
+        const auto first = std::make_shared<std::binary_semaphore>(0), second = std::make_shared<std::binary_semaphore>(0);
+        const auto release = qScopeGuard([first, second] { first->release(); second->release(); });
+        std::vector<edi::FitStatus> ended[2];
+        const auto fit = [&](int at) {
+            const auto done = [&ended, at](const edi::FitReport& report, bool) { ended[at].push_back(report.status); };
+            if (staged) model.fit()->startNativeSequence(options, done);
+            else model.fit()->startNative(done);
+        };
+        calculate(first, 11);
+        fit(0);
+        QVERIFY(model.fit()->waitingForData());
+        bool again = false;
+        connect(&model, &ProjectViewModel::calculatingChanged, this, [&] {
+            if (again || model.calculating()) return;
+            again = true;  // the first fit has just queued its retry
+            model.fit()->cancel();
+            calculate(second, 7);
+            fit(1);
+            QVERIFY(model.fit()->waitingForData());
+        });
+        first->release();
+        QTRY_VERIFY_WITH_TIMEOUT(again, 20000);
+        QCOMPARE(ended[0], std::vector{edi::FitStatus::CANCELLED});
+        QCoreApplication::processEvents();  // the first fit's retry runs while the second calculation is held
+        QVERIFY(ended[1].empty());
+        second->release();
+        QTRY_COMPARE_WITH_TIMEOUT(ended[1].size(), std::size_t{1}, 60000);
+        QVERIFY(ended[1].front() != edi::FitStatus::CANCELLED && ended[1].front() != edi::FitStatus::SUPERSEDED &&
+                ended[1].front() != edi::FitStatus::ERROR);
+        QCOMPARE(ended[0].size(), std::size_t{1});
+    }
+
     // The results files are the last adopted fit's: a fit stopped, or one an edit made out of date, leaves them.
     void onlyAnAdoptedFitWritesItsResults_data() {
         QTest::addColumn<bool>("staged");

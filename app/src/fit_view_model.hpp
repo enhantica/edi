@@ -483,7 +483,8 @@ class FitViewModel : public QObject {
     /// Whether a calculation on its way can estimate a background.
     bool backgroundOnItsWay() const;
     /// Calls `then` once no calculation is on its way: at once, or from the event loop.
-    void onceCalculated(std::function<void()> then);
+    void onceCalculated(std::uint64_t waiting, std::function<void()> then);
+    std::uint64_t nextWait();
     friend class ProjectViewModel;
     // Fixed correlation only: never a history of attempts or a scientific snapshot.
     std::uint64_t beginAttempt() noexcept;
@@ -589,7 +590,7 @@ class FitViewModel : public QObject {
     edi::Project& project_;
     std::optional<std::string> fit_target_;  // the experiment a fit that waited for a download was asked for
     std::uint64_t collection_wait_ = 0;  // the newest fit waiting for collection data
-    QMetaObject::Connection settling_;   // and for the calculation on its way
+    QMetaObject::Connection settling_;   // its listener for the calculation on its way
     bool waiting_for_data_ = false;
     void setWaitingForData(bool waiting);
     ProjectViewModel& owner_;

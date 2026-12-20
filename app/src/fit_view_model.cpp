@@ -834,7 +834,7 @@ void FitViewModel::startWithData(std::uint64_t attempt, std::optional<edi::FitSe
     }
     // Recheck the cache even when a linked file has already been read (ADR-0130).
     const QPointer<FitViewModel> self(this);
-    const auto waiting = ++collection_wait_;
+    const auto waiting = nextWait();
     const quint64 revision = owner_.revision();
     noteShownExperiment();
     const std::string target = project_.single_fit_experiment;
@@ -898,7 +898,7 @@ void FitViewModel::startWithData(std::uint64_t attempt, std::optional<edi::FitSe
             if (!self || self->owner_.retired_ || self->collection_wait_ != waiting) return;
             // A failed download ends here, and a scan reads its files itself.
             if (!error.isEmpty() || edi::fits_a_scan(self->project_)) return ready(error);
-            self->onceCalculated([ready = std::move(ready), error]() mutable { ready(error); });
+            self->onceCalculated(waiting, [ready = std::move(ready), error]() mutable { ready(error); });
         };
         if (linked) owner_.fetchCollectionData(std::move(settled));
         else settled({});
@@ -913,21 +913,29 @@ bool FitViewModel::backgroundOnItsWay() const {
            std::ranges::any_of(project_.experiments, [](const auto& experiment) { return edi::background_estimate_due(*experiment); });
 }
 
-void FitViewModel::onceCalculated(std::function<void()> then) {
+// A new wait, or none after Stop: the one before it no longer listens.
+std::uint64_t FitViewModel::nextWait() {
+    disconnect(settling_);
+    return ++collection_wait_;
+}
+
+// Only the wait still under way listens or asks again: a stopped one never takes the next fit's listener away.
+void FitViewModel::onceCalculated(std::uint64_t waiting, std::function<void()> then) {
+    if (collection_wait_ != waiting) return;
     const QPointer<FitViewModel> self(this);
     owner_.publishCalculating();
-    if (!self || owner_.retired_) return;
+    if (!self || owner_.retired_ || collection_wait_ != waiting) return;
     if (!owner_.calculating()) {
         then();
         return;
     }
     disconnect(settling_);
-    settling_ = connect(&owner_, &ProjectViewModel::calculatingChanged, this, [this, then = std::move(then)] {
-        if (owner_.calculating()) return;
+    settling_ = connect(&owner_, &ProjectViewModel::calculatingChanged, this, [this, waiting, then = std::move(then)] {
+        if (collection_wait_ != waiting || owner_.calculating()) return;
         const auto next = then;  // the connection holds what it calls
         disconnect(settling_);
         // Asked again once the calculation's own publication is over: that can ask for another.
-        QMetaObject::invokeMethod(this, [this, next] { onceCalculated(next); }, Qt::QueuedConnection);
+        QMetaObject::invokeMethod(this, [this, waiting, next] { onceCalculated(waiting, next); }, Qt::QueuedConnection);
     });
 }
 
@@ -1073,7 +1081,7 @@ void FitViewModel::startImpl(std::uint64_t attempt, std::optional<edi::FitSequen
 
 void FitViewModel::cancel() {
     if (waiting_for_data_) {
-        ++collection_wait_;  // the download may go on, but this fit no longer starts after it
+        nextWait();  // the download may go on, but this fit no longer starts after it
         const QPointer<FitViewModel> self(this);
         const auto token = native_completion_serial_;
         setWaitingForData(false);
