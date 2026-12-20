@@ -34,7 +34,8 @@ parameters records 30 628 correlations, which take 26 MB as rows.
 5. **Restoring refuses first, then writes.** A structure or an experiment must be there or not, as the step's other side
    says. Values are not compared, since a save rounds them. Everything that can fail is made before the first write.
 6. **Undo never moves the project.** Its folder, its archive and its saved times are in no section, and a linked file is
-   found from the folder the project is in now.
+   found from the folder the project is in now. Where a save copied a linked file, or wrote its data into the project,
+   every step names the copy or the project too. Saving makes no step.
 7. **Measured data is not kept for good.** Loading a first pattern can be undone, and Redo reads the file again, after
    checking that it is the same file. An edit that takes measured data out of the project, or replaces a scan's results,
    cannot be undone. The app asks first. The older steps stay, without what that edit changed.

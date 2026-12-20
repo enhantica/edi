@@ -3100,57 +3100,27 @@ void ProjectViewModel::pointAtIncluded(const edi::Project& written) {
     }
 }
 
-void ProjectViewModel::adoptIncludedData(const edi::Project& linkedState, const QString& linkedScan) {
+void ProjectViewModel::adoptIncludedData(edi::Project& linkedState, const QString& linkedScan) {
     const PublicationScope publication(*this);
     if (retired_) return;
-    // The save included the linked data and the open project now reads what it wrote, and stays saved; one Undo
-    // links it again, as Locate folder and Locate file would (edi ADR-0069).
-    auto before = std::make_shared<edi::Project>(*project_);
-    const std::string& old_base = linkedState.scan_data_root.empty() ? linkedState.path : linkedState.scan_data_root;
-    bool changed = false;
-    for (std::size_t i = 0; i < before->experiments.size() && i < linkedState.experiments.size(); ++i) {
-        // The whole link as it was: a file outside the project by its place seen from the saved folder, one inside it
-        // where the save carried it.
-        edi::BraggPdExperiment linked(*linkedState.experiments[i]);
-        edi::BraggPdExperiment& now = *before->experiments[i];
-        if (!linked.data_path.empty()) {
-            const QString file = QString::fromStdString(edi::linked_data_file(old_base, linked.data_path));
-            if (outside_project(old_base, file)) linked.data_path = declared_folder(project_->path, file).toStdString();
-            // The same file, however its place is written.
-            if (!now.data_path.empty() && edi::linked_data_file(project_->path, linked.data_path) ==
-                                              edi::linked_data_file(project_->path, now.data_path))
-                linked.data_path = now.data_path;
-        }
-        std::apply(
-            [&](const auto&... field) {
-                if (((now.*field == linked.*field) && ...)) return;
-                ((now.*field = linked.*field), ...);
-                changed = true;
-            },
-            edi::DataSourceCategory::columns);
-    }
-    if (edi::linked_scan_experiment(linkedState) != nullptr && edi::linked_scan_experiment(*project_) == nullptr) {
-        before->sequential_fit.data_dir = linkedState.sequential_fit.data_dir;  // keepSavedPlace finds it a free name
-        changed = true;
-    } else if (!linkedScan.isEmpty()) {
-        before->sequential_fit.data_dir = declared_folder(project_->path, linkedScan).toStdString();
-        changed = true;
-    }
-    // The downloaded files the links read, which the open project let go of for its copies.
-    before->linked_scan_folder = linkedState.linked_scan_folder;
-    before->linked_scan_folder_hold = linkedState.linked_scan_folder_hold;
-    before->linked_scan_demand = linkedState.linked_scan_demand;
-    before->linked_series_file = linkedState.linked_series_file;
-    before->linked_series_file_hold = linkedState.linked_series_file_hold;
-    before->linked_series_serving = linkedState.linked_series_serving;
+    // The save included the linked data and the open project now reads what it wrote. That is no edit: every earlier
+    // state the app holds names the same copies (edi ADR-0147).
+    const edi::LinkMoves moves = edi::moved_links(linkedState, *project_);
+    history_.rebase(moves);
+    const auto follow = [&moves](std::shared_ptr<const edi::Project>& held) {
+        if (!held) return;
+        auto moved = std::make_shared<edi::Project>(*held);
+        edi::rebase_links(*moved, moves);
+        held = std::move(moved);
+    };
+    history_.revise([&follow](edi::History::Step& step) {
+        if (auto* extra = static_cast<StepExtra*>(step.extra.get())) follow(extra->scan_template);
+        return true;
+    });
+    for (std::optional<TemplateState>* held : {&fit_template_before_, &fit_template_undo_})
+        if (*held && (*held)->stash) edi::rebase_links(*(*held)->stash, moves);
+    if (fit_ != nullptr) fit_->followLinks(follow);
     const bool seriesMoved = seriesFile(*project_) != seriesFile(linkedState);
-    if (!changed && !seriesMoved) return;
-    if (changed) {
-        recordSince(*before);
-        history_.mark_saved();
-        syncUndo();
-        if (retired_) return;
-    }
     // The scan's files are the same, but a read in flight was of the linked folder or file: the listing and the shown
     // dataset are read again from the copies.
     if (!linkedScan.isEmpty() || seriesMoved) followScanDeclaration();

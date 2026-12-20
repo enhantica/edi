@@ -79,6 +79,18 @@ bool takes_data_out(const std::vector<Slot>& changes);
 // Two changes in a row as one: each part from where the first found it to where the second left it.
 std::vector<Slot> joined_slots(std::vector<Slot> first, const std::vector<Slot>& then);
 
+// What a save did with the files a project links: each link as it was, seen from the folder `from`, and as it is, seen
+// from `to`. Made of the project before and after.
+struct LinkMoves {
+    std::string from;
+    std::string to;
+    std::vector<Slot> links;
+};
+LinkMoves moved_links(Project& before, Project& after);
+// An earlier state of the project held beside it (the same identities), moved to the folder the save wrote: it names the
+// copy, or no file, where the save made one, and any other file at the place it has.
+void rebase_links(Project& held, const LinkMoves& moves);
+
 class History {
    public:
     using Id = std::uint64_t;
@@ -178,6 +190,9 @@ class History {
     void set_limits(Limits limits);
     // What the steps hold, a part two steps share counted once.
     std::size_t bytes() const;
+
+    // A save copied linked data or wrote it into the project: every step follows (rebase_links).
+    void rebase(const struct LinkMoves& moves);
 
    private:
     struct Trial {

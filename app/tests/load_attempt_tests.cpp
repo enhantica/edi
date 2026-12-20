@@ -1430,16 +1430,16 @@ private slots:
         QCOMPARE(without.project()->missingDataFile(), series);
     }
 
-    void undoOfACopyingSaveRestoresTheLink_data() {
+    void aCopyingSaveMakesNoStep_data() {
         QTest::addColumn<QString>("kind");
         for (const char* kind : {"web series", "web folder", "web file", "database series", "database folder", "database file", "local series",
                                  "local folder", "local file"})
             QTest::newRow(kind) << QString::fromLatin1(kind);
     }
 
-    // A save that copies linked data in is one step: Undo brings back the whole link with the scan it reads, and the edit
-    // made before the save stays until the next Undo.
-    void undoOfACopyingSaveRestoresTheLink() {
+    // A save that copies linked data in is no step (edi ADR-0147): Undo takes back the edit made before it, and the
+    // project reads the copies with the original files gone.
+    void aCopyingSaveMakesNoStep() {
         QFETCH(QString, kind);
         QTemporaryDir cache;
         QTemporaryDir root;
@@ -1504,7 +1504,6 @@ private slots:
                  qPrintable(project->lastError()));
         QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
         const QStringList linked = links(project->project());
-        const QString read = place(project->project());
         const int rows = project->datasets()->rowCount();
 
         const QString saved = root.filePath(QStringLiteral("copied"));
@@ -1516,25 +1515,26 @@ private slots:
         if (scan) QVERIFY2(place(project->project()).startsWith(QFileInfo(saved).canonicalFilePath() + u'/'), qPrintable(place(project->project())));
         if (kind != QStringLiteral("local folder")) QVERIFY(links(project->project()) != linked);
 
+        const QStringList copies = links(project->project());
+        const QString copied = place(project->project());
+        QVERIFY(!project->modified());
+        for (const QString& each : std::as_const(names)) QVERIFY(QFile::remove(source.filePath(each)));
+
         QVERIFY(project->canUndo());
         project->undo();
         QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
-        QCOMPARE(links(project->project()), linked);
-        QCOMPARE(place(project->project()), read);
+        QCOMPARE(project->project().structures.size(), structures);
+        QCOMPARE(links(project->project()), copies);
+        QCOMPARE(place(project->project()), copied);
         QCOMPARE(project->datasets()->rowCount(), rows);
         QCOMPARE(project->path(), saved);
+        QVERIFY(project->modified());
         QVERIFY(!project->needsCollectionData());
-        QCOMPARE(project->project().structures.size(), structures + 1);
-        project->undo();
-        QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
-        QCOMPARE(project->project().structures.size(), structures);
-        QCOMPARE(links(project->project()), linked);
-        // The link that came back is saved and read again, beside the copies.
         session.setNextSaveData(QStringLiteral("linked"));
         QVERIFY2(session.save(), qPrintable(session.lastError()));
         // A reopened project lists its experiments by file name, so the links compare as a set.
         QStringList reopened = links(edi::load_project(saved.toStdString()));
-        QStringList expected = linked;
+        QStringList expected = copies;
         reopened.sort();
         expected.sort();
         QCOMPARE(reopened, expected);
@@ -1654,8 +1654,10 @@ private slots:
         QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
         QCOMPARE(project->title(), title);
         if (load && !copied) QCOMPARE(links(project->project()), changed);
-        if (load && scan) {
-            // It took the data of the scan before it out, so it stays (edi ADR-0147).
+        if (!load || scan) {
+            // The load took the data before it out, and a save that copies them in is no step (edi ADR-0147).
+            // Copies in the project went with it to the last place; files outside it stay where they are.
+            if (!zip) QCOMPARE(links(project->project()), QStringList(changed).replaceInStrings(before, last));
             QVERIFY(!project->canUndo());
             QCOMPARE(session.projectLocation(), last);
             QCOMPARE(project->path(), folder);

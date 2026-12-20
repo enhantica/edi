@@ -76,10 +76,10 @@ load several files at once and to keep large data where it is. crysta now lets a
    relative to the project, and one that is no folder is refused at the field.
 5. Data on save (Project page, Extras) says what a save does with a scan's linked files: include them, keep them
    linked, or ask on every save. Included files are copied into the saved project's `scans/<name>` and the written
-   project reads them there; the open project points there only once the save succeeded, one undoable change, and a
-   copy (Save a copy) leaves the open project as it was. No Undo moves the project: one that brings back an earlier
-   state leaves the folder, archive or browser place, the times and the names of the last save, and finds linked files
-   from there. The choice is kept by the app for the project's folder, as the last
+   project reads them there; the open project points there only once the save succeeded, and a copy (Save a copy)
+   leaves the open project as it was. Saving makes no Undo step: an earlier state names the copies too (ADR-0147).
+   No Undo moves the project: one that brings back an earlier state leaves the folder, archive or browser place, the
+   times and the names of the last save, and finds linked files from there. The choice is kept by the app for the project's folder, as the last
    selection is (ADR-0031), not in the project's files; until chosen it includes the data up to 20 files and 50 MB
    and keeps it linked above. Choosing to link when loading keeps linked data linked until the app closes the
    project, unless the project has a choice of its own. Each save is an operation made at its start (Save, Save as to

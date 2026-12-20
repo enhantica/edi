@@ -1126,6 +1126,13 @@ void FitViewModel::showRestoredRecord() {
     results_->setRecord(project_);
 }
 
+void FitViewModel::followLinks(const std::function<void(std::shared_ptr<const edi::Project>&)>& follow) {
+    for (UndoTarget* held : {&starting_, &undo_target_}) {
+        follow(held->before);
+        follow(held->accepted);
+    }
+}
+
 void FitViewModel::saved() {
     if (!accepted_fit_) return;
     accepted_fit_ = std::make_shared<const edi::Project>(project_);

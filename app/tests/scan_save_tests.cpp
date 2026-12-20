@@ -52,6 +52,7 @@
 #include "edi/assistant.hpp"
 #include "edi/assistant_limits.hpp"
 #include "edi/duration_text.hpp"
+#include "edi/history.hpp"
 #include "edi/io.hpp"
 #include "edi/edit.hpp"
 #include "edi/parameter_walk.hpp"
@@ -3254,6 +3255,53 @@ private:
     }
 
 private slots:
+    // A save that copied a linked file: an earlier state names the copy, with the member it has there, and any other
+    // file where it was (edi ADR-0147).
+    void earlierStatesNameTheCopyASaveMade() {
+        edi::Project project;
+        project.path = "/old/project";
+        auto& experiment = project.experiment();
+        edi::History history;
+        const auto link = [&](const char* path, const char* member) {
+            const edi::Capture before = edi::capture(project, edi::Footprint::loaded());
+            experiment.data_path = path;
+            experiment.data_member = member;
+            edi::History::Step step;
+            step.changes = edi::changed_slots(before, edi::capture(project, edi::Footprint::loaded()));
+            step.folder = edi::link_folder(project);
+            history.commit(std::move(step));
+        };
+        link("/data/other.h5", "/entry/1");
+        link("../../data/run.h5", "/entry/7");
+        link("/data/last.h5", "/entry/2");
+        link("/data/run.h5", "/entry/7");
+        edi::Project linked = project;
+        edi::Project earlier = project;
+        edi::adopt_save_location(project, "/new/deep/project");
+        experiment.data_path = "scans/run.h5";
+        experiment.data_member = "/entry/1";
+        const edi::LinkMoves moves = edi::moved_links(linked, project);
+        history.rebase(moves);
+        edi::rebase_links(earlier, moves);
+        QCOMPARE(earlier.path, project.path);
+        QCOMPARE(earlier.experiments.front()->data_path, std::string("scans/run.h5"));
+        QCOMPARE(earlier.experiments.front()->data_member, std::string("/entry/1"));
+
+        const auto back = [&] {
+            const edi::History::Step& step = *history.next_undo();
+            edi::restore_slots(project, step.changes, edi::Side::Before, step.folder);
+            history.undone(step.id);
+            return std::pair(edi::linked_data_file(project, experiment.data_path), std::string(experiment.data_member));
+        };
+        using Link = std::pair<std::string, std::string>;
+        QVERIFY(back() == Link("/data/last.h5", "/entry/2"));
+        QVERIFY(back() == Link("/new/deep/project/scans/run.h5", "/entry/1"));  // written another way, the same file
+        QVERIFY(back() == Link("/data/other.h5", "/entry/1"));
+        const edi::History::Step& step = *history.next_redo();
+        edi::restore_slots(project, step.changes, edi::Side::After, step.folder);
+        QCOMPARE(experiment.data_path, std::string("scans/run.h5"));
+    }
+
     void saveCopiesALinkedSeriesIntoTheProject() {
         QTemporaryDir root;
         QVERIFY(root.isValid());
@@ -3262,20 +3310,23 @@ private slots:
         edi_app::Session session(nullptr);
         QCOMPARE(openWithSeries(session, source, false), QString());
         session.project()->setIncludeDataOnSave(QStringLiteral("all"));
+        const bool could_undo = session.project()->canUndo();
         const QString saved = root.filePath(QStringLiteral("saved"));
         QVERIFY2(session.saveAs(QUrl::fromLocalFile(saved)), qPrintable(session.lastError()));
-        // The open project reads the copy now; one Undo links the original again.
+        // The open project reads the copy now, and saving made no step: Undo takes the link itself back.
         auto* open = session.project();
         QTRY_VERIFY_WITH_TIMEOUT(open->readyForEdit(), 10000);
         QVERIFY(QString::fromStdString(open->project().experiments.front()->data_path).startsWith(QStringLiteral("scans/")));
         QCOMPARE(open->datasets()->rowCount(), 3);
-        QVERIFY(open->canUndo());
+        QVERIFY(!open->modified());
+        QCOMPARE(open->canUndo(), could_undo);
+        const QString title = open->title();
+        open->setTitle(QStringLiteral("After the save"));
         open->undo();
         QTRY_VERIFY_WITH_TIMEOUT(open->readyForEdit(), 10000);
-        QCOMPARE(QFileInfo(QString::fromStdString(edi::linked_data_file(
-                               open->project().path, open->project().experiments.front()->data_path))).canonicalFilePath(),
-                 QFileInfo(source).canonicalFilePath());
-        QCOMPARE(open->datasets()->rowCount(), 3);
+        QCOMPARE(open->title(), title);
+        QVERIFY(!open->modified());
+        QVERIFY(QString::fromStdString(open->project().experiments.front()->data_path).startsWith(QStringLiteral("scans/")));
         QVERIFY(QFile::remove(source));
         edi_app::Session reopened(nullptr);
         QVERIFY2(reopened.openProject(QUrl::fromLocalFile(saved)), qPrintable(reopened.lastError()));

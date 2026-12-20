@@ -1339,6 +1339,130 @@ void History::drop_after(Id id) {
     unsettled_.reset();
 }
 
+namespace {
+
+// A link's full place; a name that is no path stays as it is.
+std::string full_place(const std::string& folder, const std::string& path) {
+    if (path.empty() || folder.empty()) return path;
+    return (std::filesystem::path(folder) / path).lexically_normal().generic_string();
+}
+
+// Whether two links, each seen from its folder, name the same data. Neither does when there is none.
+template <typename A, typename B>
+bool same_link(Part<Section::DataSource> /*part*/, const A& a, const std::string& in, const B& b, const std::string& from) {
+    const auto& [file_a, path_a, collection_a, digest_a, url_a, bytes_a, blocks_a, count_a, member_a, files_a, axis_a] = a;
+    const auto& [file_b, path_b, collection_b, digest_b, url_b, bytes_b, blocks_b, count_b, member_b, files_b, axis_b] = b;
+    if (path_a.empty() && collection_a.empty() && url_a.empty()) return false;
+    return full_place(in, path_a) == full_place(from, path_b) && collection_a == collection_b && url_a == url_b &&
+           member_a == member_b;
+}
+template <typename A, typename B>
+bool same_link(Part<Section::Scan> /*part*/, const A& a, const std::string& in, const B& b, const std::string& from) {
+    const std::string& folder = std::get<0>(a);
+    const std::string& cached = std::get<8>(a);
+    const std::string& series = std::get<10>(a);
+    if (folder.empty() && cached.empty() && series.empty()) return false;
+    return full_place(in, folder) == full_place(from, std::get<0>(b)) && cached == std::get<8>(b) && series == std::get<10>(b);
+}
+
+// Takes the link alone: the data's name, the scan's other settings stay.
+template <typename A, typename B>
+void take_link(Part<Section::DataSource> /*part*/, A&& into, const B& is) {
+    [&]<std::size_t... I>(std::index_sequence<I...>) {
+        ((std::get<I + 1>(into) = std::get<I + 1>(is)), ...);
+    }(std::make_index_sequence<9>());
+}
+template <typename A, typename B>
+void take_link(Part<Section::Scan> /*part*/, A&& into, const B& is) {
+    std::get<0>(into) = std::get<0>(is);
+    [&]<std::size_t... I>(std::index_sequence<I...>) {
+        ((std::get<I + 8>(into) = std::get<I + 8>(is)), ...);
+    }(std::make_index_sequence<7>());
+}
+
+// The link the save left in place of the one `held` is, or null. Data written into an experiment is that one's alone;
+// a copied file is the same for every experiment.
+template <Section S, typename Owner, typename Held>
+const typename Whole<S, Owner>::Held* moved_to(const Held& held, std::uint64_t entity, const std::string& folder,
+                                               const LinkMoves& moves) {
+    const typename Whole<S, Owner>::Held* found = nullptr;
+    for (const Slot& link : moves.links) {
+        if (link.section != S) continue;
+        const auto& was = static_cast<const Whole<S, Owner>&>(*link.before).held;
+        const auto& is = static_cast<const Whole<S, Owner>&>(*link.after).held;
+        if (!same_link(Part<S>{}, held, folder, was, moves.from)) continue;
+        if (link.entity == entity) return &is;
+        if (found == nullptr && !std::get<1>(is).empty()) found = &is;
+    }
+    return found;
+}
+
+template <Section S, typename Owner>
+std::shared_ptr<const SectionState> rebased(const SectionState& state, std::uint64_t entity, const std::string& folder,
+                                            const LinkMoves& moves) {
+    auto held = static_cast<const Whole<S, Owner>&>(state).held;
+    if (const auto* is = moved_to<S, Owner>(held, entity, folder, moves)) {
+        take_link(Part<S>{}, held, *is);
+    } else {
+        std::string& path = std::get<S == Section::Scan ? 0 : 1>(held);
+        path = moved_link(path, folder, moves.to);
+    }
+    return std::make_shared<const Whole<S, Owner>>(held, nullptr);
+}
+
+}  // namespace
+
+LinkMoves moved_links(Project& before, Project& after) {
+    LinkMoves out{link_folder(before), link_folder(after), {}};
+    out.links.push_back({0, Section::Scan, whole(before, Section::Scan), whole(after, Section::Scan)});
+    for (const auto& experiment : before.experiments) {
+        const std::uint64_t entity = experiment->entity.value();
+        const auto now = std::find_if(after.experiments.begin(), after.experiments.end(),
+                                      [entity](const auto& item) { return item->entity.value() == entity; });
+        if (now == after.experiments.end()) continue;
+        ExperimentBase& was = *experiment;
+        ExperimentBase& is = **now;
+        out.links.push_back({entity, Section::DataSource, whole(was, Section::DataSource), whole(is, Section::DataSource)});
+    }
+    return out;
+}
+
+void rebase_links(Project& held, const LinkMoves& moves) {
+    const std::string folder = link_folder(held);
+    const auto scan = moved_to<Section::Scan, Project>(members(held, Part<Section::Scan>{}), 0, folder, moves);
+    std::vector<std::pair<ExperimentBase*, const Whole<Section::DataSource, ExperimentBase>::Held*>> data;
+    for (const auto& experiment : held.experiments) {
+        ExperimentBase& owner = *experiment;
+        if (const auto* is = moved_to<Section::DataSource, ExperimentBase>(
+                members(owner, Part<Section::DataSource>{}), experiment->entity.value(), folder, moves))
+            data.emplace_back(&owner, is);
+    }
+    adopt_save_location(held, moves.to);
+    if (scan != nullptr) take_link(Part<Section::Scan>{}, members(held, Part<Section::Scan>{}), *scan);
+    for (const auto& [owner, is] : data) take_link(Part<Section::DataSource>{}, members(*owner, Part<Section::DataSource>{}), *is);
+}
+
+void History::rebase(const LinkMoves& moves) {
+    const auto move = [&moves](Step& step) {
+        for (Slot& slot : step.changes) {
+            for (auto* side : {&slot.before, &slot.after}) {
+                if (!*side || dynamic_cast<const Values*>(side->get()) != nullptr) continue;
+                if (slot.section == Section::Scan)
+                    *side = rebased<Section::Scan, Project>(**side, 0, step.folder, moves);
+                else if (slot.section == Section::DataSource)
+                    *side = rebased<Section::DataSource, ExperimentBase>(**side, slot.entity, step.folder, moves);
+            }
+        }
+        step.folder = moves.to;
+        return true;
+    };
+    revise(move);
+    for (auto* set_aside : {trial_ ? &trial_->redo : nullptr, unsettled_ ? &unsettled_->redo : nullptr}) {
+        if (set_aside == nullptr) continue;
+        for (Step& step : *set_aside) move(step);
+    }
+}
+
 void History::revise(const std::function<bool(Step&)>& keep) {
     for (auto* stack : {&undo_, &redo_}) std::erase_if(*stack, [&keep](Step& step) { return !keep(step); });
 }

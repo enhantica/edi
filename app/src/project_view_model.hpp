@@ -1043,8 +1043,9 @@ class ProjectViewModel : public QObject, public ProjectEditor {
                             bool* changed = nullptr, const QJsonObject* frames = nullptr) const;
     /// After a save that included the data: the open project reads what `written` declares.
     void pointAtIncluded(const edi::Project& written);
-    /// And one Undo links it again as `linkedState` did (`linkedScan` the scan folder, if it was copied).
-    void adoptIncludedData(const edi::Project& linkedState, const QString& linkedScan);
+    /// And so do the earlier states the app holds, which named what `linkedState` links (`linkedScan` the scan folder, if
+    /// it was copied). Saving makes no Undo step.
+    void adoptIncludedData(edi::Project& linkedState, const QString& linkedScan);
     /// Makes a scan's dataset its template (the owner, 2026-11-04): the template mark moves to its row, one undoable
     /// change. A shown dataset becomes the template as shown; otherwise the template experiment takes that file's data.
     /// A dataset still being read, or not shown, gives the template its file's data.

@@ -375,6 +375,8 @@ class FitViewModel : public QObject {
     bool restoreAccepted(quint64 owner);
     // A Save ends the trial: what was saved is the new accepted baseline, and nothing before it is rolled back.
     void saved();
+    // A save moved the files the project links: the states an assistant's Undo of a fit returns to follow.
+    void followLinks(const std::function<void(std::shared_ptr<const edi::Project>&)>& follow);
     void restoreAcceptedOnStop(quint64 owner);
     // Whether an assistant trial is open: there is an accepted fit to go back to, and a candidate, an assistant fit,
     // its pending acceptance or a stopped rollback is outstanding. The project refuses every other edit and every
