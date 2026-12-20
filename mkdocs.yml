@@ -181,6 +181,7 @@ nav:
           - "ADR-0141 Bruker measured data files": dev/adrs/0141-bruker-measured-data-files.md
           - "ADR-0142 Projects from GSAS, MAUD, TOPAS and Jana2020": dev/adrs/0142-projects-from-gsas-maud-topas-jana.md
           - "ADR-0143 Peak width model: combined or separate": dev/adrs/0143-peak-width-model.md
+          - "ADR-0146 Project exports to other programs": dev/adrs/0146-project-exports-to-other-programs.md
           - dev/adrs/template.md
       - Design:
           - dev/design/api-types.md

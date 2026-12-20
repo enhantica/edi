@@ -378,10 +378,21 @@ def build_parser() -> argparse.ArgumentParser:
         'there; a .zip project is written back only this way',
     )
     export = subcommands.add_parser(
-        'export', help='write a project folder as one .zip archive (edi ADR-0052)'
+        'export',
+        help='write a copy for another program: export PROGRAM PROJECT DIRECTORY [--fixed]; '
+        'or a project folder as one .zip archive: export PROJECT -o FILE (edi ADR-0052)',
     )
-    export.add_argument('project', help='project directory, its project.edi, or a .zip')
-    export.add_argument('-o', '--output', required=True, metavar='FILE', help='the .zip to write')
+    export.add_argument(
+        'arguments',
+        nargs='+',
+        metavar='ARGUMENT',
+        help='PROGRAM PROJECT DIRECTORY, or PROJECT with -o; PROJECT is a project directory, '
+        'its project.edi, or a .zip',
+    )
+    export.add_argument('-o', '--output', metavar='FILE', help='the .zip to write')
+    export.add_argument(
+        '--fixed', action='store_true', help='with PROGRAM: nothing is free in the copy'
+    )
     undo = subcommands.add_parser('undo', help='undo the last fit of a project directory')
     undo.add_argument('project', help='project directory previously fitted (and saved)')
     undo.add_argument(
@@ -842,13 +853,22 @@ def human_fit(
         if state['measured'] == 0 or tty:
             final = _row(tally.last_chi2, tally.last_file, state['measured'], final_row=True)
             put(final + '\n')
-        skipped = _skipped_line(project)
-        if skipped:
-            put(skipped + '\n')
+        for line in (_skipped_line(project), *_pattern_lines(outcome)):
+            put(line + '\n' if line else '')
         sys.stdout.flush()
         return outcome
 
     return _single_fit(project, verbosity, project_name, cancel, put)
+
+
+def _pattern_lines(outcome: edi.FitResultBase) -> list[str]:
+    """Where a scan's fit saved its patterns, and why it could not save them all."""
+    lines = []
+    if outcome.patterns_saved:
+        lines.append(f'Patterns saved in analysis/patterns: {outcome.patterns_saved}')
+    if outcome.patterns_problem:
+        lines.append(f'The patterns were not all saved: {outcome.patterns_problem}')
+    return lines
 
 
 def _skipped_line(project: edi.Project) -> str:
@@ -1015,13 +1035,25 @@ def _open(args: argparse.Namespace, *, save_output: bool = True) -> edi.Project:
 
 
 def run_export(args: argparse.Namespace) -> int:
-    """Write the project's folder as one .zip archive, the same archive every surface writes."""
+    """Write a copy for another program, or the project's folder as one .zip archive.
+
+    The copy is the native `edi export`'s; the archive is the one every surface writes.
+    """
+    if args.output is None:
+        if len(args.arguments) != 3:
+            raise ValueError('export needs PROGRAM PROJECT DIRECTORY, or PROJECT -o FILE')
+        program, project, directory = args.arguments
+        print(edi.Project.load(project).export(program, directory, fixed=args.fixed))
+        return 0
+    if len(args.arguments) != 1 or args.fixed:
+        raise ValueError('export -o FILE takes one PROJECT and no --fixed')
+    project = args.arguments[0]
     found = Path(args.output).absolute().resolve()
-    for given in {Path(args.project).absolute(), Path(_project_folder(args.project)).absolute()}:
+    for given in {Path(project).absolute(), Path(_project_folder(project)).absolute()}:
         item = given.resolve()
         if found == item or item in found.parents:
             raise ValueError(f'--output {args.output} is the input project or lies inside it')
-    edi.Project.load(args.project).export_zip(args.output)
+    edi.Project.load(project).export_zip(args.output)
     return 0
 
 

@@ -53,10 +53,12 @@ one of them lost parameter metadata by replacing whole parameters during convers
    missing feature is listed in the importer's ADR under "What EasyDiffraction does not have". If it is needed
    later, it is added to crysta as a general feature that every project can use.
 
-7. **Export.** The same header lists the exporters, `project_exporters()`: a program's name, the menu's hint and a
-   writer that creates a new directory holding a copy. Save project as offers them, always as a copy, in the order
-   cryspy, FullProf; `export_project` picks one by name. A writer refuses by name what the other program cannot
-   hold rather than writing it approximately. GSAS-II has no writer yet, so its entry stays disabled.
+7. **Export.** The same header lists the exporters, `project_exporters()`: a program's name, the kinds of
+   file its exports can hold, which the menu shows, and a writer that creates a new directory holding a copy. Every
+   writer fills a private folder first. An export with a file of another kind is refused there, before it is moved to
+   the chosen place, so an existing folder is never touched. Save project as offers the exporters, always as a copy,
+   in the order of the list; `export_project` picks one by name. A writer refuses by name what the other program cannot
+   hold rather than writing it approximately.
 
 ## Consequences
 

@@ -66,6 +66,16 @@ struct PatternSource {
         Column base;
     };
     std::vector<Component> components;
+    // What a CSV and an .edi file write for each enabled linked structure, in link order (ADR-0145): its nuclear part,
+    // and its magnetic part when it has one (a magnetic Rietveld structure seen by neutrons). A structure without one,
+    // a Le Bail or Pawley one included, has its whole curve as the nuclear part. The chart's `components` mark
+    // structures for display and are not this. Native axis only.
+    struct Contributions {
+        std::vector<std::string> structures;
+        std::vector<Column> nuclear;
+        std::vector<Column> magnetic;  // null: the structure has no magnetic part
+    };
+    Contributions contributions;
     std::vector<ExcludedBand> excluded;
     // A single crystal's calculated F², one per measured reflection in its order (it has no pattern).
     Column refln_calc;
@@ -132,6 +142,14 @@ std::vector<double> single_crystal_nuclear_share(const Project& project, std::si
 // nuclear reflections (F² above zero) and its magnetic ones (|M⊥|² above zero), the magnetic phase
 // marked `magnetic` and placed after every structure, at its structure's place among them. A row whose F² and |M⊥|² are
 // both not a number (a Le Bail or Pawley structure, which calculates neither part) is one tick of its structure.
+// The contributions of one powder experiment, from its computed component columns (structure_components' inputs). A
+// structure has a magnetic part when the split columns are there and it is a magnetic Rietveld structure of
+// `project`. Without component columns, a single enabled linked structure's curve is `calc` less `bkg`.
+PatternSource::Contributions pattern_contributions(const Project& project, const ExperimentBase& experiment,
+                                                   std::span<const std::string> order, std::span<const double> net,
+                                                   std::span<const double> magnetic, std::span<const double> nuclear,
+                                                   const PatternSource::Column& calc, const PatternSource::Column& bkg);
+
 std::vector<PatternSource::Phase> group_reflections(std::span<const std::string> structure_id,
                                                     std::span<const double> position,
                                                     std::span<const std::int32_t> index_h,

@@ -23,6 +23,7 @@
 #include "identity_bridge.hpp"
 #include "import_symmetry.hpp"
 #include "instrument_text.hpp"
+#include "jana_laws.hpp"
 #include "jana_project.hpp"
 
 namespace edi {
@@ -228,8 +229,8 @@ Model atoms(const Source& file, Job& job) {
         // The ai, x, y, z keys sit on the atom line, or ahead of the ADP keys on the next one (Jana2020).
         std::string position_keys = line.size() > 60 && !words(line.substr(60)).empty() ? words(line.substr(60)).front() : std::string();
         std::string adp_keys = adp.keys;
-        const std::size_t adps = order == 1 ? 1 : 6;
-        if (position_keys.empty() && adp_keys.size() == adps + 4) {
+        // The line has room for six ADP keys whatever the order, so an isotropic atom's may be one or six.
+        if (position_keys.empty() && (adp_keys.size() == 10 || (order == 1 && adp_keys.size() == 5))) {
             position_keys = adp_keys.substr(0, 4);
             adp_keys = adp_keys.substr(4);
         }
@@ -414,32 +415,7 @@ void background(const Source& m41, const Profile& prof, const Pattern& data, Bra
     for (std::size_t i = 0; i < n; ++i) refined += terms.free(i) ? 1U : 0U;
     // A Chebyshev term mixes every Legendre term of its degree and above, so only all or none can be refined.
     if (refined != 0 && refined != n) m41.fail("some background terms are refined and others fixed; edi refines all or none", terms.line);
-    // Power-series coefficients of P_k and T_k, by their recurrences; T_k's leading term turns P's into T's from the top.
-    std::vector<std::vector<double>> legendre{{1.}, {0., 1.}}, chebyshev{{1.}, {0., 1.}};
-    for (std::size_t k = 1; k + 1 < n; ++k) {
-        std::vector<double> p(k + 2, 0.), t(k + 2, 0.);
-        const auto d = static_cast<double>(k);
-        for (std::size_t i = 0; i <= k; ++i) {
-            p[i + 1] += (2. * d + 1.) * legendre[k][i] / (d + 1.);
-            t[i + 1] += 2. * chebyshev[k][i];
-        }
-        for (std::size_t i = 0; i < k; ++i) {
-            p[i] -= d * legendre[k - 1][i] / (d + 1.);
-            t[i] -= chebyshev[k - 1][i];
-        }
-        legendre.push_back(p);
-        chebyshev.push_back(t);
-    }
-    std::vector<double> power(n, 0.);
-    for (std::size_t k = 0; k < n; ++k) {
-        const double scale = std::sqrt((2. * static_cast<double>(k) + 1.) / 2.);
-        for (std::size_t i = 0; i <= k; ++i) power[i] += terms.values[k] * scale * legendre[k][i];
-    }
-    std::vector<double> coefficients(n, 0.);
-    for (std::size_t k = n; k-- > 0;) {
-        coefficients[k] = power[k] / chebyshev[k][k];
-        for (std::size_t i = 0; i <= k; ++i) power[i] -= coefficients[k] * chebyshev[k][i];
-    }
+    const auto coefficients = jana::chebyshev_from_jana({terms.values.begin(), terms.values.begin() + static_cast<std::ptrdiff_t>(n)});
     experiment.background_type = "chebyshev";
     experiment.background_x_min = *std::min_element(data.x.begin(), data.x.end());
     experiment.background_x_max = *std::max_element(data.x.begin(), data.x.end());
