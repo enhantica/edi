@@ -10,207 +10,11 @@
 #
 # measurement_platform = linux
 # measurement_source = local
-# measured_utc = 2026-12-20T02:27:15Z
+# measured_utc = 2026-12-20T07:57:51Z
 #
-# Recorded from: measured test run (1 node(s) measured once, 222851 banked, 0 stale row(s) dropped)
-# Collected tests: 316471; with a reported duration: 117367
+# Recorded from: scoped serial editor history unit gates
+# Collected tests: 316758; with a reported duration: 117385
 # Module-scoped fixture costs recorded: 265
-#
-# Recorded from: median of three serial Linux doctest duration runs for the publication refusal gate.
-# Recorded from: scoped serial pytest measurement of Save publication and pattern CSV gates.
-# Recorded from: scoped serial pytest measurement of the Save registry and display-source gates.
-# Recorded from: scoped serial pytest measurement of the Linux decimal-comma and Save menu source gates.
-# Recorded from: scoped serial pytest measurement of the project export adaptation gates.
-# Recorded from: focused serial pytest --durations=0 of the decimal comma export case (1 new node).
-# Recorded from: scoped TOPAS, GSAS-II, Jana2020 and MAUD gate measurement (12 new nodes and 1 previously unmeasured node).
-# Recorded from: scoped MAUD import and Jana2020 gate verification
-# Recorded from: independent TOPAS and MAUD readback collection
-# Recorded from: APS published GSAS-II powder import collection
-# Recorded from: expanded GSAS-II acceptance receipt collection
-# Recorded from: focused GSAS-II magnetic gate adaptation
-# Recorded from: focused Width and fit limits gate collection; exporter pending
-# Recorded from: focused Supplemental powder gate collection; exporter pending
-# Recorded from: focused Jana2020 gate collection; exporter pending
-# Recorded from: focused MAUD gate collection; exporter pending
-# Recorded from: focused TOPAS gate collection; exporter pending
-# Recorded from: focused GSAS-II export gate collection; exporter pending
-# Recorded from: two focused serial Linux pytest duration records for CSV and CIF
-#
-# Recorded from: focused serial pytest --durations=0 of the file menu lint cases
-# 6 measured structural cases. 24 GUI cases await the matching Qt runner.
-# Recorded from: isolated serial pytest replay of the release presentation cases
-# Focused collection: 10 cases measured, 0 stale row(s) dropped
-# Then merged with development rows (measured_utc 2026-12-17T12:54:03Z).
-#
-# Recorded from: identity-final.log over b7965cd57 (36 focused nodes)
-# Recorded from: cli-path-geometry.log over b7965cd57 (1 focused nodes)
-# Recorded from: clean-bank.log over b7965cd57 (110 focused nodes)
-# Recorded from: parity.log over b7965cd57 (1 focused nodes)
-# Recorded from: aliases-final.log over b7965cd57 (12 focused nodes)
-# Recorded from: cadence.log over b7965cd57 (1 focused nodes)
-# Collected tests: 316147; with a reported duration: 117218
-# Module-scoped fixture costs recorded: 259
-#
-# Recorded from: measured test run (11 node(s) measured once, 222504 banked, 0 stale row(s) dropped)
-# Collected tests: 316059; with a reported duration: 117159
-# Module-scoped fixture costs recorded: 260
-#
-# Previous measurement receipts
-# Recorded from: measured test run (2 node(s) measured once, 222510 banked, 0 stale row(s) dropped)
-# Collected tests: 316057; with a reported duration: 117156
-# Module-scoped fixture costs recorded: 260
-#
-# Recorded from: measured test run (27 node(s) measured once, 222485 banked, 2 stale row(s) dropped)
-# Collected tests: 316057; with a reported duration: 117155
-# Module-scoped fixture costs recorded: 260
-#
-# Recorded from: measured test run (5 node(s) measured once, 222492 banked, 0 stale row(s) dropped)
-# Collected tests: 316044; with a reported duration: 117154
-# Module-scoped fixture costs recorded: 260
-#
-# Recorded from: measured test run (11 node(s) measured once, 222486 banked, 0 stale row(s) dropped)
-# Collected tests: 316044; with a reported duration: 117154
-# Module-scoped fixture costs recorded: 260
-#
-# Recorded from: measured test run (13 node(s) measured once, 222483 banked, 0 stale row(s) dropped)
-# Collected tests: 316044; with a reported duration: 117153
-# Module-scoped fixture costs recorded: 260
-#
-# Recorded from: measured test run (9 node(s) measured once, 222482 banked, 11 stale row(s) dropped)
-# Collected tests: 316040; with a reported duration: 117150
-# Module-scoped fixture costs recorded: 259
-#
-# Recorded from: measured test run (48 node(s) measured once, 222448 banked, 0 stale row(s) dropped)
-# Collected tests: 316043; with a reported duration: 117146
-# Module-scoped fixture costs recorded: 258
-#
-# Recorded from: focused native test run locale-base-final.log
-# Collected tests: 316079; with a reported duration: 117143
-# Module-scoped fixture costs recorded: 258
-# Recorded from: seq5-final.log on edi 883aad2c0 (three scoped cases, four OpenMP threads)
-# Recorded from: seq4-verified.log on edi 9c80a9ea9 (11 scoped cases, four OpenMP threads)
-# Recorded from: BEER serial durations on edi 4b92adaee with the live-path repairs (one OpenMP thread)
-# Recorded from: tests-seq28 BEER serial durations on edi 116525492 (3 BEER nodes)
-# Recorded from: tests-seq79-final-measure.log on edi 0b68397b3 with crysta 09e0b0dee (2 verified release gate measurements)
-# Recorded from: tests-seq78-release-rebase.log on edi 29b581ea0 with crysta 47566c4b (58 release gate nodes)
-# Recorded from: tests-seq20-tiered.log (CW width mode, focused serial replay)
-# Recorded from: m239-durations.txt on edi 7bea5e879 with crysta 6738e1fd0 (5 new top-level calc, fit and results-file nodes)
-# Recorded from: tests-seq77-system.log on release branch 25d524121 (LBCO fit/save)
-# Recorded from: focused fast-descent release gates (tests-seq75-measure.log, seq75-schema-measure.log)
-# Collected tests: 316047; with a reported duration: 117118
-# Module-scoped fixture costs recorded: 255
-# Recorded from: seq73-evidence/scoped.log on edi 2fe74aa16 with crysta 47566c4b
-# Recorded from: tests-seq70/final.log on edi daed2fcb5 and crysta 375eebde (publication witnesses and controls)
-# Recorded from: tests-seq70/interruption.log on edi daed2fcb5 and crysta 375eebde (interrupted folder Save)
-# Recorded from: tests-seq69/final.log on edi daed2fcb5 and crysta 375eebde (15 project lock nodes)
-# Recorded from: tests-seq66/exact.log on edi 55b586c88 and crysta 464bebe2
-# Recorded from: tests-seq66/prebuilt.log (scoped product publication replay)
-# Recorded from: seq65-final-baseline.log on edi 1c3c27c8b (publication gates)
-# Collected tests: 316011; with a reported duration: 117089
-# Module-scoped fixture costs recorded: 253
-# Recorded from: seq65-cpp-final.log on edi 1c3c27c8b (scoped linked-scan replay)
-# Recorded from: tests-seq64/publication-final.log on edi 70a4e7a09 (3 changed fit nodes)
-# Collected tests: 315969; with a reported duration: 117086
-# Module-scoped fixture costs recorded: 253
-# Recorded from: tests-seq63/example-membership-qt.log (four reclassified nodes unmeasured)
-# Collected tests: 315966; with a reported duration: 117083
-# Module-scoped fixture costs recorded: 253
-# Recorded from: tests-seq63/candidate-final-python.log and output-final.log
-# Collected tests: 315966; with a reported duration: 117084
-# Module-scoped fixture costs recorded: 253
-# Recorded from: tests-seq62/after-smoke-final.log on edi dfa6b7098 (31 changed output nodes)
-# Collected tests: 315931; with a reported duration: 117054
-# Module-scoped fixture costs recorded: 252
-# Recorded from: tests-seq61/after-bank.log on edi 2a0c9b2a4 (34 scoped output nodes)
-# Collected tests: 315932; with a reported duration: 117026
-# Module-scoped fixture costs recorded: 252
-# Recorded from: tests-seq60/focused.log on edi c1418a169 (renamed calc output node)
-# Collected tests: 315911; with a reported duration: 117006
-# Module-scoped fixture costs recorded: 252
-# Recorded from: candidate-green.log on edi 4dbcba8ba (14 scoped calc output nodes)
-# Collected tests: 315911; with a reported duration: 117005
-# Module-scoped fixture costs recorded: 252
-# Recorded from: picker-durations.log on edi a8a833f0e (one new scoped picker node)
-# Recorded from: final.log (20 scoped catalogue fixed-point nodes; previous bank retained)
-# Recorded from: edi-timings.txt at f5d62ac7b (26 scoped nodes; prior bank retained)
-# Merged task and development runtime inventories by node and fixture key without remeasurement.
-# Task bank rendered 2026-12-10T04:46:15Z.
-# Task bank rendered 2026-12-10T04:31:40Z.
-# Task bank rendered 2026-12-09T21:56:26Z.
-# Task bank rendered 2026-12-09T16:21:46Z.
-# Rows merged by node id from two records, both kept:
-# Recorded from: scoped linked-scan red-first replay
-#   Collected tests: 287554; with a reported duration: 95817; Module-scoped fixture costs recorded: 247
-# Recorded from: focused Linux deferred NeXus and retained collection replay (final-edi-native.log, final-existing-collection.log)
-#   Collected tests: 288075; with a reported duration: 96030; Module-scoped fixture costs recorded: 248
-# Then merged with development rows (measured_utc 2026-12-09T05:03:03Z, "Merged task and development runtime inventories").
-# Magnetic structure actor rows reconciled to the merged native cases.
-# Development bank rendered 2026-12-09T06:37:29Z.
-# Combined bank from dd1976d3a and 3cb809d6b by node and fixture key, without remeasurement.
-# On overlapping measurements keep the newer bank, using dev on a date tie.
-# Development bank rendered 2026-12-09T23:23:30Z.
-# Recorded from: focused plain-data picker remeasurement, existing inventory carried
-# Collected tests: 288065; with a reported duration: 103737
-# Development bank rendered 2026-12-10T02:51:23Z.
-# Recorded from: focused NeXus chooser replay, existing inventory carried
-# Collected tests: 288065; with a reported duration: 103740
-# Module-scoped fixture costs recorded: 250
-# Development bank rendered 2026-12-10T04:02:44Z.
-# Recorded from: banked rows (nothing added; 9 stale row(s) dropped)
-# Collected tests: 295585; with a reported duration: 108770
-# Module-scoped fixture costs recorded: 251
-# The two overlapping magnetic actor holes retain the development failure reasons.
-# Join of this branch and Edi dev 5cbbb1d43: rows from both sides; both sides' receipts kept.
-# Three-way bank join of Edi 27bc79283 and 2fa68b3cb using 3cb809d6b as the base.
-# Retain the higher observed fixture cost when both parents changed the same key.
-# Keep existing measurement receipts and declared holes from both branches.
-# Recorded from: build/seq45-lamn-tests.log
-# Recorded from: focused seq49 fixed Edi Python replay (E04-T76-seq49-green.log)
-# D1B high-temperature scoped replay exceeded the integration timing bound.
-# Both parent inventories retained by case identity; overlapping timings use an observed parent value.
-# Three focused From web regression nodes failed on the pre-fix app; runtime stays unmeasured until green.
-# Banked join records and focused schema, profile and FullProf pytest receipts.
-# Final release train union by node and fixture key, keeping banked measurements and declared holes.
-# Joined test collection. Existing measurements were retained by identity.
-# Collected cases without a measurement are explicitly declared unmeasured.
-# Final release train union by node and fixture key, keeping banked measurements and declared holes.
-# Three HDF5 lifecycle cases were collected and left unmeasured during the static-only train join.
-# Review 31 HDF5 gates failed on 6642aef46; runtimes await a passing replay.
-# Recorded from: focused ADR-0134 grouped WISH calculator round-trip at Edi f165758f4.
-# Recorded from: six scoped Edi CLI cases on a535553ac using the 6f60fd0b9 extension; five expected-red rows await green measurements.
-# Three focused instrument Banks App gates failed on the pre-fix route and remain unmeasured.
-# Recorded from: focused Qt linked-scan progress replay with pytest --durations=0
-# Recorded from: one serial doctest --duration=true run of the four fit sequence stepper cases
-# Recorded from: one serial doctest --duration=true run of the three background estimate bound cases
-# Recorded from: one serial pytest --durations=0 run of each renderer of the table values after a fit
-# Recorded from: CoSiO expected-red release Qt host; no pytest duration credited
-#
-# Recorded from: focused frozen CLI catalogue replay
-# Collected tests: 344417; with a reported duration: 117354
-# Recorded from: measured test run (125 node(s) measured once, 222631 banked, 0 stale row(s) dropped)
-# Collected tests: 316372; with a reported duration: 117279
-# Module-scoped fixture costs recorded: 264
-# Recorded from: focused serial pytest --durations=0 of the undo test (1 node, 2026-12-18)
-# Recorded from: focused serial pytest --durations=0 of the replaced-rows undo test (2 nodes, 2026-12-18)
-# Recorded from: focused serial pytest --durations=0 of the kept-result and prior-fit undo tests (2 nodes, 2026-12-18)
-# Recorded from: focused serial pytest --durations=0 of the physical-retry checker tests (4 nodes, 2026-12-18)
-# Recorded from: focused serial pytest --durations=0 of the independent-reference hold checker tests (2 nodes, 2026-12-18)
-# Recorded from: focused serial pytest --durations=0 of the calculation-only pair agreement tests (2 nodes, 2026-12-19)
-#
-# Recorded from: isolated FullProf population checks with edi a1eb6ba90
-#
-# Recorded from: isolated FullProf catalogue provenance checks over edi ecbf3b236
-#
-#
-#
-#
-#
-#
-#
-#
-#
-#
-#
 #
 # Breaches are decided PER TIER against the table
 # below, which the loader validates against the code constants - a manifest must state
@@ -225,12 +29,12 @@
 # so the header cannot disagree with the rows beneath it. Holes now SURVIVE a
 # regeneration: they used to be rewritten as 0.000, which is a
 # measurement nobody took and which passes every tier threshold.
-# inventory_python = 316677
+# inventory_python = 316679
 # inventory_cpp = 79
-# inventory_measured = 222873
-# inventory_unmeasured = 93883
+# inventory_measured = 222874
+# inventory_unmeasured = 93884
 # Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
-# inventory_pr_python = 120596
+# inventory_pr_python = 120598
 
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:dark]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:light]
@@ -316052,6 +315856,8 @@ UNMEASURED:not-completed-in-this-run	tests/unit/py/test_e11_t5_runtime_publicati
 UNMEASURED:not-completed-in-this-run	tests/unit/py/test_e11_t5_runtime_publication.py::test_reuse_fully_revalidates_original_source_before_any_blocking_read[wrong_flavour]
 UNMEASURED:not-completed-in-this-run	tests/unit/py/test_e11_t5_runtime_publication.py::test_reuse_fully_revalidates_original_source_before_any_blocking_read[wrong_metadata]
 UNMEASURED:not-completed-in-this-run	tests/unit/py/test_e11_t5_runtime_publication.py::test_reuse_fully_revalidates_original_source_before_any_blocking_read[wrong_target]
+UNMEASURED:failed-in-this-run	tests/unit/py/test_edit_history_contract.py::test_app_call_sites_do_not_maintain_the_legacy_undo_stack
+0.000	tests/unit/py/test_edit_history_contract.py::test_saved_byte_comparison_ignores_only_declared_timestamps
 0.000	tests/unit/py/test_frozen_stamp_projection.py::test_frozen_codec_projection_refuses_unrelated_source_or_field_changes[active-field]
 0.000	tests/unit/py/test_frozen_stamp_projection.py::test_frozen_codec_projection_refuses_unrelated_source_or_field_changes[reintroduced-slot]
 0.000	tests/unit/py/test_frozen_stamp_projection.py::test_frozen_codec_projection_refuses_unrelated_source_or_field_changes[source-hash]
