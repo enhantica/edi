@@ -1806,6 +1806,7 @@ class ProjectViewModel : public QObject, public ProjectEditor {
         // their absence, even if the replacement data were fitted meanwhile.
         std::shared_ptr<const edi::Project> fit_state;
         std::string root;  // the folder its linked file's path was relative to
+        std::optional<std::string> fitting_mode{};  // the mode the load switched to single (empty: undeclared)
     };
     // The table header's free or fixed: each parameter's flag as it was, by unique name.
     struct FreeFlags {
@@ -1852,7 +1853,7 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     // Each experiment view's Load data… state: every experiment but a scan's.
     void syncLoadState();
     // Applies an experiment's replacement by Load data or its undo; the refusal, if any.
-    QString replaceData(int index, edi::BraggPdExperiment replacement, bool restoring = false);
+    QString replaceData(int index, edi::BraggPdExperiment replacement, std::optional<std::string> mode, bool restoring = false);
     // Keeps a replaced experiment alive until its view model is gone: the old model and its pattern hold it by
     // reference, and they are rebuilt only when the edit publishes (the owner's crash of 2026-11-19).
     void keepUntilModelGone(const edi::ExperimentBase* experiment, const std::shared_ptr<const edi::ExperimentBase>& held);

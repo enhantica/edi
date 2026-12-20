@@ -5554,12 +5554,15 @@ bool ProjectViewModel::loadDataIntoNewExperimentNow(const QUrl& file, const QStr
         }
         if (!self || retired_) return false;
         if (!error.isEmpty()) return refuse(error);
-        noteAddedExperiments(before);
+        // Analysis starts in Single after a load, as for several files.
+        const bool switches = analysis_ != nullptr && edi::effective_fitting_mode(live) != "single";
+        noteAddedExperiments(before, switches);
         noteLoaded(notes, done.gsas);
         if (!self || retired_) return true;
         if (patterns > 1) noteFirstPattern(name, patterns, loaded);
         if (!self || retired_) return true;
         setCurrentExperimentIndex(static_cast<int>(experiment_models_.size()) - 1);
+        if (switches) analysis_->setFittingMode(QStringLiteral("single"));
         return true;
     };
     return stageLoadPlan(std::move(plan));
@@ -5847,7 +5850,7 @@ void ProjectViewModel::syncLoadState() {
     }
 }
 
-QString ProjectViewModel::replaceData(int index, edi::BraggPdExperiment replacement, bool restoring) {
+QString ProjectViewModel::replaceData(int index, edi::BraggPdExperiment replacement, std::optional<std::string> mode, bool restoring) {
     const PublicationScope publication(*this);
     const QPointer<ProjectViewModel> self(this);
     const auto input = widget_file_input_;
@@ -5860,7 +5863,7 @@ QString ProjectViewModel::replaceData(int index, edi::BraggPdExperiment replacem
     try {
         // The replacement arrives prepared (edi ADR-0126: its data, excluded regions, background and scales worked out
         // on a copy), so the one edit only swaps it in; an undo restores the experiment as it was.
-        const EditOutcome result = applyEdit(edi::Edit::load_data(project, *before, std::move(replacement)), true, restoring);
+        const EditOutcome result = applyEdit(edi::Edit::load_data(project, *before, std::move(replacement), std::move(mode)), true, restoring);
         if (input && input->consumed) input->outcome = result;
         error = result.applied ? QString{} : result.message;
         if (!self || retired_) return error;
@@ -6040,12 +6043,15 @@ bool ProjectViewModel::loadDataNow(int index, const QUrl& file) {
             return refuse(tr("%1 is not known for this experiment: set it first, then load the data").arg(labels.join(", ")));
         }
     }
+    // Analysis starts in Single after a load (the owner, 2026-12-19).
+    const bool switches = edi::effective_fitting_mode(*plan.next) != "single";
+    if (switches) plan.next->fitting_mode = "single";
     plan.files.assign(plan.produced.size(), file.toLocalFile().toStdString());
     const QString summary = load_summary(load, reflection_rows, datasets).arg(file_name, loaded_name);
     plan.gsas.experiment = QString::fromStdString(name);
     plan.gsas.add(load, file_name);
     const std::size_t patterns = series && !replace_project ? series->points() : 1;
-    plan.publish = [this, self, refuse, input, index, name, replace_project, summary, patterns, file_name,
+    plan.publish = [this, self, refuse, input, index, name, replace_project, switches, summary, patterns, file_name,
                     loaded_name](const LoadPlan& done, const LoadNotes& notes) {
         edi::Project& live = *project_;
         if (static_cast<std::size_t>(index) >= live.experiments.size())
@@ -6075,7 +6081,8 @@ bool ProjectViewModel::loadDataNow(int index, const QUrl& file) {
             const edi::BraggPdExperiment& target = *live.experiments[static_cast<std::size_t>(index)];
             LoadedData record{&target, std::make_shared<const edi::BraggPdExperiment>(target),
                               live.fit_result.result_kind.empty() ? nullptr : std::make_shared<const edi::Project>(live),
-                              live.path.empty() ? live.scan_data_root : live.path};
+                              live.path.empty() ? live.scan_data_root : live.path,
+                              switches ? std::optional<std::string>(live.fitting_mode) : std::nullopt};
             // Own the original experiment snapshot/history node before core publication.
             // experimentReplaced updates this same record with the actual new member. The action starts before the
             // step, so a refused first calculation of the data finds the load's one step and takes it back.
@@ -6083,7 +6090,8 @@ bool ProjectViewModel::loadDataNow(int index, const QUrl& file) {
             undo_history_.reserve(undo_history_.size() + 1);
             undo_history_.emplace_back(std::move(record));
             const QString error =
-                replaceData(index, edi::BraggPdExperiment(*done.next->experiments[static_cast<std::size_t>(index)]));
+                replaceData(index, edi::BraggPdExperiment(*done.next->experiments[static_cast<std::size_t>(index)]),
+                            switches ? std::optional<std::string>("single") : std::nullopt);
             if (!self || retired_) return input && input->outcome.applied;
             if (!error.isEmpty()) {
                 if (!input || !input->outcome.applied) undo_history_.pop_back();
@@ -12531,7 +12539,7 @@ void ProjectViewModel::undo() {
                 const QString file = QString::fromStdString(edi::linked_data_file(record.root, earlier.data_path));
                 if (outside_project(record.root, file)) earlier.data_path = declared_folder(project_->path, file).toStdString();
             }
-            const QString error = replaceData(static_cast<int>(found - project_->experiments.begin()), std::move(earlier), true);
+            const QString error = replaceData(static_cast<int>(found - project_->experiments.begin()), std::move(earlier), record.fitting_mode, true);
             undone = error.isEmpty();
             // The fit result the load cleared comes back with the data it described.
             if (undone) {
