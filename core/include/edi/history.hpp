@@ -1,0 +1,185 @@
+// SPDX-License-Identifier: BSD-3-Clause
+// Undo and redo (edi ADR-0147): what a step keeps of the project, and the history the steps are in.
+//
+// `capture` copies the parts of a project an edit may change, `changed_slots` keeps the ones it did change, with
+// both sides, and `restore_slots` puts one side back. `History` holds the steps, the revisions they lead between and
+// the bounds. Nothing here knows Qt, and nothing here calculates or fits.
+#pragma once
+
+#include <cstddef>
+#include <cstdint>
+#include <functional>
+#include <memory>
+#include <optional>
+#include <string>
+#include <vector>
+
+#include "edi/footprint.hpp"
+#include "edi/model.hpp"
+
+namespace edi {
+
+// One side of one part of the project, as it was. Made once and never changed, so steps share it.
+class SectionState {
+   public:
+    SectionState() = default;
+    SectionState(const SectionState&) = delete;
+    SectionState& operator=(const SectionState&) = delete;
+    virtual ~SectionState() = default;
+    // What it holds, in bytes: the values, texts and rows, not the allocator's own cost.
+    virtual std::size_t bytes() const noexcept = 0;
+};
+
+// One part of the project an edit changed, before and after. The entity is 0 for the project's own parts. A side is
+// null when the project had no such structure or experiment then.
+struct Slot {
+    std::uint64_t entity = 0;
+    Section section = Section::Settings;
+    std::shared_ptr<const SectionState> before;
+    std::shared_ptr<const SectionState> after;
+};
+
+// The parts of a project a footprint names, as they are now.
+class Capture {
+   public:
+    struct Part {
+        std::uint64_t entity = 0;
+        Section section = Section::Settings;
+        std::shared_ptr<const SectionState> state;
+    };
+    const std::vector<Part>& parts() const noexcept { return parts_; }
+
+   private:
+    friend Capture capture(Project& project, const Footprint& footprint);
+    std::vector<Part> parts_;
+};
+
+Capture capture(Project& project, const Footprint& footprint);
+
+// What differs between two captures of one footprint, in the order it is put back. Where only values changed in a part,
+// its two sides hold those values and not the part.
+std::vector<Slot> changed_slots(const Capture& before, const Capture& after);
+
+enum class Side { Before, After };
+// Puts one side of `changes` into `project`, or throws std::invalid_argument with nothing changed: a structure or an
+// experiment has to be there or not, as the other side says. Values are not compared, as a save rounds them. The
+// project's folder, archive and saved times stay. `folder` is the one the changes were taken in (`link_folder`): a
+// linked file is found from the present one when a save moved the project since.
+void restore_slots(Project& project, const std::vector<Slot>& changes, Side side, const std::string& folder);
+// The folder the project's links are relative to.
+const std::string& link_folder(const Project& project) noexcept;
+
+class History {
+   public:
+    using Id = std::uint64_t;
+    using Revision = std::uint64_t;
+
+    struct Limits {
+        std::size_t steps = 20;
+        std::size_t bytes = 200'000'000;
+    };
+
+    // What a step needs beyond the project, such as a scan's result files. The app's own.
+    struct Extra {
+        Extra() = default;
+        Extra(const Extra&) = delete;
+        Extra& operator=(const Extra&) = delete;
+        virtual ~Extra() = default;
+        virtual std::size_t bytes() const noexcept { return 0; }
+    };
+
+    struct Step {
+        Id id = 0;
+        std::string label;       // the name Undo shows, a key the app translates
+        bool assistant = false;  // the assistant's own action
+        Revision from = 0;       // the project's revision the step leads from, and the one it leads to
+        Revision to = 0;
+        std::vector<Slot> changes;
+        std::string folder;  // link_folder() as the changes were taken
+        std::shared_ptr<Extra> extra;
+
+        bool empty() const noexcept { return changes.empty() && extra == nullptr; }
+    };
+
+    History() = default;
+    explicit History(Limits limits) : limits_(limits) {}
+
+    // --- The stacks, oldest step first. Refer to a step by its id: a position shifts when old steps go. ---
+    const std::vector<Step>& undo_steps() const noexcept { return undo_; }
+    const std::vector<Step>& redo_steps() const noexcept { return redo_; }
+    const Step* next_undo() const noexcept { return undo_.empty() ? nullptr : &undo_.back(); }
+    const Step* next_redo() const noexcept { return redo_.empty() ? nullptr : &redo_.back(); }
+    const Step* find(Id id) const noexcept;
+    Step* find(Id id) noexcept;
+
+    // --- Revisions ---
+    Revision revision() const noexcept { return revision_; }
+    Revision saved_revision() const noexcept { return saved_; }
+    bool modified() const noexcept { return revision_ != saved_; }
+    void mark_saved() noexcept { saved_ = revision_; }
+    // A change no step takes back: a new revision that no step leads to.
+    void mark_changed() noexcept;
+
+    // Adds a step from the present revision to a new one and returns its id. The redo steps go, and the oldest steps
+    // beyond the bounds. A step that changed nothing is not added and returns 0.
+    Id commit(Step step);
+    // Gives the newest step other parts, as more was written since it was added; with none left it goes. False when
+    // another step or revision followed it.
+    bool amend(Id id, std::vector<Slot> changes);
+    // Takes back the newest step, whose edit was refused after all, with the redo steps its commit dropped. False when
+    // another step or revision followed it.
+    bool take_back(Id id);
+    // Lets go of what `take_back` would need: the edit stands.
+    void settle(Id id) noexcept;
+    // The step went back, or forward again: it moves to the other stack. Called once the project holds that side.
+    void undone(Id id);
+    void redone(Id id);
+    // Drops a step without putting anything back; the project stays at its revision.
+    void drop(Id id);
+    // Drops every undo step newer than `id`, which are a trial's that its own restore took back.
+    void drop_after(Id id);
+    // Runs `keep` on every step; a step it returns false for goes. `keep` may change the step's parts.
+    void revise(const std::function<bool(Step&)>& keep);
+
+    // --- The assistant's trial: its steps stay apart until it is accepted ---
+    bool trial_open() const noexcept { return trial_.has_value(); }
+    void open_trial();
+    // The trial's steps join the undo steps. When some of its first ones went for the bounds, every step older than
+    // the trial goes too, as it would be undone on a state it did not make.
+    void accept_trial();
+    // The trial's steps go, and the redo steps it set aside return, at the revision it opened at.
+    void reject_trial() noexcept;
+
+    void clear() noexcept;
+
+    const Limits& limits() const noexcept { return limits_; }
+    void set_limits(Limits limits);
+    // What the steps hold, a part two steps share counted once.
+    std::size_t bytes() const;
+
+   private:
+    struct Trial {
+        Revision opened_at = 0;
+        std::size_t older = 0;  // the undo steps below it
+        bool trimmed = false;
+        std::vector<Step> redo;
+    };
+    struct Unsettled {
+        Id id = 0;
+        std::vector<Step> redo;
+    };
+
+    void trim();
+
+    Limits limits_{};
+    std::vector<Step> undo_;
+    std::vector<Step> redo_;
+    std::optional<Trial> trial_;
+    std::optional<Unsettled> unsettled_;
+    Id next_id_ = 1;
+    Revision next_revision_ = 1;
+    Revision revision_ = 0;
+    Revision saved_ = 0;
+};
+
+}  // namespace edi

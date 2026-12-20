@@ -4670,6 +4670,11 @@
       "not_storage": "a stamp: the identity of a write"
     },
     {
+      "member": "EntityId::value_",
+      "type": "std::uint64_t",
+      "not_storage": "the identity undo and redo follow a structure or an experiment by"
+    },
+    {
       "member": "CategoryRow::token_",
       "type": "crysta::RowToken",
       "not_storage": "the row token of a non-loop category"
@@ -5613,6 +5618,11 @@
       "member": "StructureGeometry::window",
       "type": "ViewWindow",
       "not_storage": "the computed structure categories, published whole"
+    },
+    {
+      "member": "Structure::entity",
+      "type": "detail::EntityId",
+      "part": "the object's identity in the undo history"
     },
     {
       "member": "Structure::name",
@@ -7396,6 +7406,11 @@
       "member": "ComputedSource::relations",
       "type": "std::string",
       "not_storage": "what an experiment's computed categories were computed from"
+    },
+    {
+      "member": "ExperimentBase::entity",
+      "type": "detail::EntityId",
+      "part": "the object's identity in the undo history"
     },
     {
       "member": "ExperimentBase::name",
