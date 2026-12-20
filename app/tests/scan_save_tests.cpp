@@ -2401,11 +2401,17 @@ private slots:
         QCOMPARE(startup, QStringLiteral("[0,0,false,false,false,false,false,false,false]"));
         click("home.start");
         QTRY_COMPARE_WITH_TIMEOUT(state.evaluate().toString(),
-                                  QStringLiteral("[1,1,false,false,true,false,false,false,false]"), 20000);
-        openStructure.evaluate();
-        QVERIFY(!openStructure.hasError());
+                                  QStringLiteral("[1,1,false,false,true,true,false,false,false]"), 20000);
+        // The tab itself starts the work, and its page stays open.
+        const auto projectItem = [&] { return named("statusBar.project") && named("statusBar.project")->isVisible(); };
+        QVERIFY(!projectItem());
+        click("appBar.tab.structure");
         QTRY_VERIFY_WITH_TIMEOUT(session->hasProject() && session->untitled(), 20000);
+        QTRY_VERIFY_WITH_TIMEOUT(named("structures.create"), 20000);
+        QTRY_COMPARE_WITH_TIMEOUT(state.evaluate().toString(),
+                                  QStringLiteral("[2,1,true,true,true,true,false,false,false]"), 20000);
         QVERIFY(session->needsSaveAs());
+        QVERIFY(!projectItem());
         auto* before = session->project();
         QVERIFY(before->createStructure());
         QCOMPARE(before->project().structures.size(), std::size_t{1});
@@ -2437,19 +2443,39 @@ private slots:
         QVERIFY(!session->needsSaveAs());
         QCOMPARE(session->project()->project().structures.size(), std::size_t{1});
         QVERIFY(QFileInfo::exists(location + QStringLiteral("/project.edi")));
+        QTRY_VERIFY_WITH_TIMEOUT(projectItem(), 20000);
         click("appBar.button.reset");
         QTRY_VERIFY(!session->hasProject());
         QTRY_COMPARE(state.evaluate().toString(), startup);
         QVERIFY(!state.hasError());
         click("home.start");
         QTRY_COMPARE_WITH_TIMEOUT(state.evaluate().toString(),
-                                  QStringLiteral("[1,1,false,false,true,false,false,false,false]"), 20000);
+                                  QStringLiteral("[1,1,false,false,true,true,false,false,false]"), 20000);
         openStructure.evaluate();
         QVERIFY(!openStructure.hasError());
         QTRY_VERIFY_WITH_TIMEOUT(session->hasProject() && session->untitled(), 20000);
         QVERIFY(session->needsSaveAs());
         QVERIFY(session->project()->project().structures.empty());
         QVERIFY(session->project()->project().experiments.empty());
+        // Save on untitled work asks for its name first, and writes it with its structure.
+        click("structures.create");
+        click("structures.createDialog.create");
+        QTRY_COMPARE_WITH_TIMEOUT(session->project()->project().structures.size(), std::size_t{1}, 20000);
+        // The closing dialog still takes the clicks.
+        QTRY_VERIFY_WITH_TIMEOUT(!named("structures.createDialog.create") ||
+                                 !named("structures.createDialog.create")->isVisible(), 20000);
+        click("appBar.button.save");
+        QTRY_VERIFY_WITH_TIMEOUT(named("createProject.name") && named("createProject.name")->isVisible(), 20000);
+        QVERIFY(session->untitled());
+        QVERIFY(!projectItem());
+        QVERIFY(named("createProject.name")->setProperty("text", QStringLiteral("from_save")));
+        QVERIFY(named("createProject.location")->setProperty("text", folder.path()));
+        click("createProject.accept");
+        QTRY_VERIFY_WITH_TIMEOUT(!session->untitled() && !session->needsSaveAs(), 20000);
+        QVERIFY(QFileInfo::exists(folder.path() + QStringLiteral("/from_save/project.edi")));
+        QCOMPARE(session->project()->project().structures.size(), std::size_t{1});
+        QTRY_VERIFY_WITH_TIMEOUT(projectItem(), 20000);
+        QCOMPARE(named("statusBar.project")->property("valueText").toString(), QStringLiteral("from_save"));
         click("appBar.button.reset");
         QTRY_VERIFY(!session->hasProject());
         QTRY_COMPARE(state.evaluate().toString(), startup);
