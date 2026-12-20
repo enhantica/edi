@@ -190,6 +190,9 @@ experiment's own `.edi` file. The record is never read back: the fitted values a
 scan readers treat such a record as no results, and a scan fit removes it before it starts. A dry run, from `edi fit`
 or Python, writes the record into its scratch folder, as it writes a scan's results.
 
+The files are always the last fit the project took (2026-12-20): a fit that is stopped, refused or made out of date by an
+edit leaves them, and a staged fit writes those of its accepted fit only, never of a stage it tried and dropped.
+
 ## Amendment, 2026-12: a scan is one experiment (ADR-0134)
 
 A scan, and a series of joint fits, is one experiment whose datasets are its files or runs: one row in the Experiments

@@ -517,10 +517,12 @@ struct FitOutcome {
     FitResultBase result;
     double wss = std::numeric_limits<double>::quiet_NaN();
     std::size_t parameter_count = 0;
+    std::function<void()> write_record;  // its results files, written once the project takes it
 };
 
 FitOutcome fit_once(Project& candidate, const FitSequenceCallbacks& callbacks, bool joint) {
     FitOutcome outcome;
+    detail::FitRecordLater record_later;
     // The project's own fitting mode picks the entry: a single-crystal project with several datasets fits jointly too.
     candidate.fitting_mode = joint ? "joint" : "single";
     // Native fit eligibility inspects all free flags, including those outside the selected experiments.
@@ -534,6 +536,7 @@ FitOutcome fit_once(Project& candidate, const FitSequenceCallbacks& callbacks, b
     outcome.result = joint
                          ? candidate.fit_joint(callbacks.on_iteration, callbacks.on_start, callbacks.should_cancel)
                          : candidate.fit(callbacks.on_iteration, callbacks.on_start, callbacks.should_cancel);
+    outcome.write_record = record_later.take();
     if (!held_outside_scope.empty())
         for (auto& entry : parameter_entries(candidate))
             if (held_outside_scope.contains(entry.path)) entry.parameter->free = true;
@@ -947,14 +950,48 @@ std::vector<std::string> tie_mixed_sites(Project& trial, const FitSequenceOption
     return added;
 }
 
+// Whether two backgrounds are one model whose values alone may differ: the type, its domain, and the points' positions
+// or the terms' orders.
+bool same_background_basis(const ExperimentBase& a, const ExperimentBase& b) {
+    const auto same_point = [](const auto& x, const auto& y) {
+        return x->id.value() == y->id.value() && x->position.get() == y->position.get();
+    };
+    const auto same_term = [](const auto& x, const auto& y) {
+        return x->id.value() == y->id.value() && x->order.get() == y->order.get();
+    };
+    return a.background_type == b.background_type && a.background_origin == b.background_origin &&
+           a.background_x_min == b.background_x_min && a.background_x_max == b.background_x_max &&
+           std::equal(a.background.begin(), a.background.end(), b.background.begin(), b.background.end(), same_point) &&
+           std::equal(a.background_terms.begin(), a.background_terms.end(), b.background_terms.begin(),
+                      b.background_terms.end(), same_term);
+}
+
+bool same_background_values(const ExperimentBase& a, const ExperimentBase& b) {
+    return same_background_basis(a, b) &&
+           std::equal(a.background.begin(), a.background.end(), b.background.begin(),
+                      [](const auto& x, const auto& y) { return x->intensity.value.get() == y->intensity.value.get(); }) &&
+           std::equal(a.background_terms.begin(), a.background_terms.end(), b.background_terms.begin(),
+                      [](const auto& x, const auto& y) { return x->coef.value.get() == y->coef.value.get(); });
+}
+
+bool same_relations(const Project& a, const Project& b) {
+    return std::equal(a.aliases.begin(), a.aliases.end(), b.aliases.begin(), b.aliases.end(),
+                      [](const auto& x, const auto& y) {
+                          return x->id.value() == y->id.value() && x->parameter_unique_name == y->parameter_unique_name;
+                      }) &&
+           std::equal(a.constraints.begin(), a.constraints.end(), b.constraints.begin(), b.constraints.end(),
+                      [](const auto& x, const auto& y) {
+                          return x->id.value() == y->id.value() && x->expression == y->expression &&
+                                 x->enabled.get() == y->enabled.get();
+                      });
+}
+
 void publish_backgrounds(Project& to, const Project& from) {
     for (std::size_t i = 0; i < to.experiments.size(); ++i) {
         auto& target = *to.experiments[i];
         const auto& source = *from.experiments[i];
         if (target.name.value() != source.name.value()) throw std::logic_error("The fitted experiments do not match");
-        if (target.background.size() != source.background.size()) target.background = source.background;
-        if (target.background_terms.size() != source.background_terms.size())
-            target.background_terms = source.background_terms;
+        if (!same_background_basis(target, source)) restore_background(target, capture_background(source));
     }
 }
 
@@ -990,13 +1027,13 @@ struct SequenceAdoption {
     Project image;
     Project& live;
     std::vector<std::pair<Parameter*, Parameter*>> parameters;
-    std::vector<std::size_t> background_points, background_terms, extracted;
+    std::vector<std::size_t> backgrounds, extracted;
+    std::vector<std::size_t> mode_families;
     bool relations;
 
     SequenceAdoption(Project& target, Project& source)
         : image(target), live(target),
-          relations(detail::relation_inputs(target.aliases, target.constraints) !=
-                    detail::relation_inputs(source.aliases, source.constraints)) {
+          relations(!same_relations(target, source)) {
         if (image.experiments.size() != source.experiments.size())
             throw std::logic_error("The fitted experiments do not match");
         publish_backgrounds(image, source);
@@ -1015,22 +1052,14 @@ struct SequenceAdoption {
         for (std::size_t i = 0; i < image.experiments.size(); ++i) {
             if (source.experiments[i]->calculation_only) clear_fit_share(*image.experiments[i]);
             else copy_fit_share(*image.experiments[i], *source.experiments[i]);
-            if (live.experiments[i]->background.size() != image.experiments[i]->background.size())
-                background_points.push_back(i);
-            if (live.experiments[i]->background_terms.size() != image.experiments[i]->background_terms.size())
-                background_terms.push_back(i);
-            if (!live.experiments[i]->extracted_intensities.empty() || !image.experiments[i]->extracted_intensities.empty())
-                extracted.push_back(i);
+            if (!same_background_basis(*live.experiments[i], *image.experiments[i])) backgrounds.push_back(i);
+            take_extracted(i);
         }
         for (std::size_t i = 0; i < image_entries.size(); ++i) {
             const auto& entry = image_entries[i];
             entry.parameter->free = source_entries[i].parameter->free.get();
             if (entry.category == "background" &&
-                std::any_of(background_points.begin(), background_points.end(), [&](std::size_t index) {
-                    return image.experiments[index]->name.value() == entry.block_name;
-                })) continue;
-            if (entry.category == "background" &&
-                std::any_of(background_terms.begin(), background_terms.end(), [&](std::size_t index) {
+                std::any_of(backgrounds.begin(), backgrounds.end(), [&](std::size_t index) {
                     return image.experiments[index]->name.value() == entry.block_name;
                 })) continue;
             const auto found = live_paths.find(entry.path);
@@ -1038,10 +1067,48 @@ struct SequenceAdoption {
                 throw std::logic_error("The fit image has a parameter outside its prepared rows");
             parameters.emplace_back(found->second, entry.parameter);
         }
-        // An auto-mode background the fit refined is the background now (ADR-0040), as after a single fit: the record
-        // is taken on the adopted points and flags, or the next calculation reads them as edited by hand.
-        for (std::size_t i = 0; i < image.experiments.size(); ++i)
-            if (!source.experiments[i]->calculation_only) record_fitted_background(*image.experiments[i]);
+        // What the fitted copy's estimate came from goes with its rows. An auto-mode background the fit refined is the
+        // background now (ADR-0040), as after a single fit: the record is taken on the adopted points and flags, or the
+        // next calculation reads them as edited by hand. A background the fit left alone keeps its own record.
+        for (std::size_t i = 0; i < image.experiments.size(); ++i) {
+            auto& bank = *image.experiments[i];
+            const auto& fitted = *source.experiments[i];
+            bank.background_estimate_mode = fitted.background_estimate_mode;
+            bank.background_estimate_inputs = fitted.background_estimate_inputs;
+            bank.background_estimate_points = fitted.background_estimate_points;
+            if (!same_background_values(*live.experiments[i], bank)) record_fitted_background(bank);
+        }
+        // A moment's components follow its spherical form, and a symmetry-mode family its amplitudes.
+        for (std::size_t i = 0; i < image.structures.size(); ++i) {
+            auto& staged = *image.structures[i];
+            for (std::size_t row = 0; row < staged.atom_site_moment.size(); ++row) {
+                auto& to = *target.structures[i]->atom_site_moment[row];
+                auto& from = *staged.atom_site_moment[row];
+                for (const auto member : {&AtomSiteMoment::crystalaxis_x, &AtomSiteMoment::crystalaxis_y,
+                                          &AtomSiteMoment::crystalaxis_z})
+                    if (std::none_of(parameters.begin(), parameters.end(),
+                                     [&](const auto& pair) { return pair.first == &(to.*member); }))
+                        parameters.emplace_back(&(to.*member), &(from.*member));
+            }
+            if (!staged.mode_amplitudes.empty() && staged.magnetic.get() != target.structures[i]->magnetic.get())
+                mode_families.push_back(i);
+        }
+    }
+
+    // The rows of a Le Bail or Pawley fit: one by one while they are the same reflections, else all at once.
+    void take_extracted(std::size_t index) {
+        auto& held = live.experiments[index]->extracted_intensities;
+        auto& wanted = image.experiments[index]->extracted_intensities;
+        const bool same = std::equal(held.begin(), held.end(), wanted.begin(), wanted.end(), [](const auto& x, const auto& y) {
+            return x->structure_id.value() == y->structure_id.value() && x->index_h.get() == y->index_h.get() &&
+                   x->index_k.get() == y->index_k.get() && x->index_l.get() == y->index_l.get();
+        });
+        if (!same) {
+            extracted.push_back(index);
+            return;
+        }
+        for (std::size_t row = 0; row < held.size(); ++row)
+            parameters.emplace_back(&held[row]->f_squared, &wanted[row]->f_squared);
     }
 
     void exchange() noexcept {
@@ -1062,8 +1129,17 @@ struct SequenceAdoption {
             exchange_written(target->free, source->free);
             std::swap(target->dependence, source->dependence);
         }
-        for (const auto i : background_points) std::swap(live.experiments[i]->background, image.experiments[i]->background);
-        for (const auto i : background_terms) std::swap(live.experiments[i]->background_terms, image.experiments[i]->background_terms);
+        for (const auto i : backgrounds) {
+            auto& target = *live.experiments[i];
+            auto& staged = *image.experiments[i];
+            std::swap(target.background_type, staged.background_type);
+            std::swap(target.background, staged.background);
+            std::swap(target.background_terms, staged.background_terms);
+            std::swap(target.background_origin, staged.background_origin);
+            std::swap(target.background_x_min, staged.background_x_min);
+            std::swap(target.background_x_max, staged.background_x_max);
+        }
+        for (const auto i : mode_families) std::swap(live.structures[i]->magnetic, image.structures[i]->magnetic);
         for (const auto i : extracted) std::swap(live.experiments[i]->extracted_intensities, image.experiments[i]->extracted_intensities);
         if (relations) {
             std::swap(live.aliases, image.aliases);
@@ -1077,6 +1153,8 @@ struct SequenceAdoption {
             auto& staged = *image.experiments[i];
             exchange_columns(target, staged, FitResultBankCategory::columns);
             std::swap(target.admission, staged.admission);
+            std::swap(target.background_estimate_mode, staged.background_estimate_mode);
+            std::swap(target.background_estimate_inputs, staged.background_estimate_inputs);
             std::swap(target.background_estimate_points, staged.background_estimate_points);
             // The prepared image keeps the live phase links in the same order.
             for (std::size_t phase = 0; phase < staged.linked_structures.size(); ++phase)
@@ -1112,6 +1190,7 @@ struct FitSequenceRun::State {
     std::map<std::string, double> starts;
     std::set<std::string> accepted_free;
     std::optional<FitResultBase> accepted_result;
+    std::function<void()> write_record;  // the accepted fit's results files
     std::set<std::string> accepted_population;
     double accepted_wss = std::numeric_limits<double>::infinity();
     std::map<std::string, std::string> released_in;
@@ -1273,6 +1352,14 @@ FitSequenceRun::State::State(Project& project, const FitSequenceOptions& given)
             report.reduced_chi_square = std::numeric_limits<double>::quiet_NaN();
             return restore("refused", std::string("internal_error: ") + error.what());
         }
+        if (detail::FitRecordLater::active()) {
+            detail::FitRecordLater::keep(std::move(write_record));
+        } else if (write_record) {
+            try {
+                write_record();
+            } catch (const std::exception&) {  // NOLINT(bugprone-empty-catch): the record never undoes the fit
+            }
+        }
         return report;
     };
 
@@ -1289,6 +1376,7 @@ FitSequenceRun::State::State(Project& project, const FitSequenceOptions& given)
         accepted_population = std::move(covariance.population);
         accepted_wss = fit.wss;
         accepted_result = std::move(fit.result);
+        write_record = std::move(fit.write_record);
         accepted = std::move(candidate);
         any_accepted = true;
     };
@@ -1730,14 +1818,14 @@ json::Value strings(const std::vector<std::string>& list) {
 
 }  // namespace
 
-void adopt_fit_sequence(Project& live, Project& fitted, bool publish_patterns) {
+void adopt_fit_sequence(Project& live, Project& fitted, bool publish_patterns, bool pattern_required) {
     SequenceAdoption prepared(live, fitted);
     if (!publish_patterns) {
         prepared.exchange();
         return;
     }
     auto calculated = stage_computed(fitted, {});
-    if (!calculated.refusal.empty())
+    if (pattern_required && !calculated.refusal.empty())
         throw std::logic_error("The fitted pattern is unavailable");
     auto previous = stage_computed(live, {});
     prepared.exchange();

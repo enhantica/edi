@@ -15172,7 +15172,8 @@ void require_auto_background_for(const ExperimentBase& experiment, const std::ve
 // the record goes there, where its Save reads the project from.
 void write_engine_fit_record(const Project& model, crysta::Project& engine, const crysta::FitResultBase& result) {
     const std::string& root = model.path.empty() ? model.scan_data_root : model.path;
-    if (root.empty() || model.sequential_fit.declared() || detail::WithoutFitRecord::active()) {
+    if (root.empty() || model.sequential_fit.declared() || detail::WithoutFitRecord::active() ||
+        crysta::classify_fit_status(result) == crysta::FitStatus::Cancelled) {  // the last finished fit's files stay
         return;
     }
     engine.path = root;

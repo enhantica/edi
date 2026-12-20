@@ -14,6 +14,7 @@
 #include <cstddef>
 #include <functional>
 #include <optional>
+#include <utility>
 #include <vector>
 
 #include "crysta/model.hpp"
@@ -79,9 +80,8 @@ class WithoutFitRecord {
     bool before_;
 };
 
-// While one lives, a fit on this thread keeps the writing of the project's results files here instead of doing it: the
-// app shows the fit first and writes its record after, on the same worker. What is kept and not written by then is
-// written when it ends.
+// While one lives, a fit on this thread keeps the writing of the project's results files here instead of doing it, so
+// the files are written only once the project has taken the fit. What nobody takes is dropped.
 class FitRecordLater {
    public:
     FitRecordLater();
@@ -91,8 +91,7 @@ class FitRecordLater {
     static bool active();
     // Into the innermost live one; the latest kept replaces an earlier one.
     static void keep(std::function<void()> write);
-    bool pending() const { return static_cast<bool>(write_); }
-    void write();
+    std::function<void()> take() { return std::exchange(write_, {}); }
 
    private:
     FitRecordLater* before_;

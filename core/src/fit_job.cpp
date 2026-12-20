@@ -79,6 +79,7 @@ struct Outcome {
     bool scan = false;
     std::vector<std::uint64_t> used_starts;  // a scan's, by each edit's own number, however it ended
     std::shared_ptr<FitSequenceReport> sequence;  // a standard fitting sequence's report
+    std::function<void()> write_record;           // its results files, written only once the project takes the fit
 };
 
 // Worker thread: the project's own fit entry for its mode, as the CLI's fit takes it (edi.Analysis.fit).
@@ -237,6 +238,53 @@ struct FitJob::State {
         });
     }
 
+    // Owner thread: the live project takes the fitted copy whole (its values, backgrounds, record and pattern) if nothing
+    // the fit depends on was written since the snapshot, and the fit's results files are then written. False leaves the
+    // project and the files of the fit before as they are.
+    static bool adopt(const std::shared_ptr<State>& self, Outcome& outcome) {
+        if (!unchanged_since(self->live, outcome.stamps) || inputs_of(self->live) != outcome.inputs) return false;
+        try {
+            // A single or joint fit may leave an experiment that cannot be calculated yet, such as one without its data.
+            adopt_fit_sequence(self->live, *outcome.fitted, true, outcome.sequence != nullptr);
+        } catch (const std::exception&) {
+            return false;
+        }
+        if (outcome.write_record) write_record(self, std::move(outcome.write_record));
+        return true;
+    }
+
+    // Owner thread: the results files are written on the worker, so the next job waits for them and two records never
+    // cross. One the worker never reaches, as it is closed first, is written when its job is dropped.
+    static void write_record(const std::shared_ptr<State>& self, std::function<void()> write) {
+        struct Files {
+            explicit Files(std::function<void()> writing) : write(std::move(writing)) {}
+            ~Files() { run(); }
+            Files(const Files&) = delete;
+            Files& operator=(const Files&) = delete;
+            void run() noexcept {
+                try {
+                    if (const auto pending = std::exchange(write, {})) pending();
+                } catch (...) {  // NOLINT(bugprone-empty-catch): files that cannot be written never undo the fit
+                }
+            }
+            std::function<void()> write;
+        };
+        const auto files = std::make_shared<Files>(std::move(write));
+        if (self->hooks.record_writing) self->hooks.record_writing();
+        const auto written = [self] {
+            if (self->open && self->hooks.record_written) self->hooks.record_written();
+        };
+        try {
+            self->worker.submit(kChannel, [files, written](const work::CancelToken&, const work::Emit&) -> work::Delivery {
+                files->run();
+                return written;
+            });
+        } catch (const std::exception&) {
+            files->run();
+            written();
+        }
+    }
+
     // Owner thread: the fit has ended. The live project takes its result only if nothing it depends on
     // was written since the snapshot; then the fitted parameters and the fitted pattern, together.
     static void finish(const std::shared_ptr<State>& self, Outcome& outcome) {
@@ -265,16 +313,8 @@ struct FitJob::State {
         } else if (outcome.scan) {
             // The scan's results are the rows on disk; the template is left as it was.
             report.status = report.result->status;
-        } else if (!unchanged_since(self->live, outcome.stamps) ||
-                   inputs_of(self->live) != outcome.inputs ||
-                   !copy_parameter_states(self->live, *outcome.fitted)) {
-            report.status = FitStatus::SUPERSEDED;
         } else {
-            // The fitted copy's pattern is the fit's own last calculation, at the values just written: it
-            // is published under the stamps the live project has now. The fit's result record goes with it.
-            copy_fit_result(self->live, *outcome.fitted);
-            publish(self->live, stage_computed(*outcome.fitted, work_stamps(self->live)));
-            report.status = report.result->status;
+            report.status = adopt(self, outcome) ? report.result->status : FitStatus::SUPERSEDED;
         }
         self->completed = std::move(report);
         if (self->hooks.finished) {
@@ -292,17 +332,11 @@ struct FitJob::State {
             report.refusal = sequence.reason.starts_with("internal_error:")
                                  ? "the standard fit could not finish; the project is unchanged"
                                  : sequence.reason.empty() ? sequence.status : sequence.reason;
-        } else if (!unchanged_since(self->live, outcome.stamps) || inputs_of(self->live) != outcome.inputs) {
-            report.status = FitStatus::SUPERSEDED;
+        } else if (adopt(self, outcome)) {
+            report.result = sequence.result;
+            report.status = FitStatus::DONE;
         } else {
-            try {
-                auto result = sequence.result;
-                adopt_fit_sequence(self->live, *outcome.fitted, true);
-                report.result = std::move(result);
-                report.status = FitStatus::DONE;
-            } catch (const std::exception&) {
-                report.status = FitStatus::SUPERSEDED;
-            }
+            report.status = FitStatus::SUPERSEDED;
         }
         if (report.status == FitStatus::SUPERSEDED) {
             auto superseded = std::make_shared<FitSequenceReport>();
@@ -597,6 +631,7 @@ bool FitJob::start(const Project* scan_template) {
                     send_iterate(std::move(*held_iterate));
                 }
                 outcome->fitted = std::shared_ptr<Project>(snapshot, &snapshot->project);
+                outcome->write_record = record_later.take();
             } catch (const std::exception& refusal) {
                 outcome->refusal = refusal.what();
             } catch (...) {
@@ -611,28 +646,7 @@ bool FitJob::start(const Project* scan_template) {
                     if (!left.contains(start)) outcome->used_starts.push_back(start);
                 }
             }
-            auto deliver = [self, outcome] { State::finish(self, *outcome); };
-            if (!record_later.pending()) return deliver;
-            // The fit is shown first; its record (crysta's results files) is written after, still on this worker, so
-            // the next job waits for it and two records never cross.
-            emit([self] {
-                if (self->open && self->hooks.record_writing) self->hooks.record_writing();
-            });
-            emit(deliver);
-            // Written or refused, the hold ends: a record that cannot be written is reported by the writer.
-            const auto written = [self, &emit] {
-                emit([self] {
-                    if (self->open && self->hooks.record_written) self->hooks.record_written();
-                });
-            };
-            try {
-                record_later.write();
-            } catch (...) {
-                written();
-                throw;
-            }
-            written();
-            return {};
+            return [self, outcome] { State::finish(self, *outcome); };
         });
     return true;
 }
@@ -680,6 +694,7 @@ bool FitJob::start_sequence(FitSequenceOptions options, std::function<void(const
             bool finishing = false;
             const FitWorkScope fit_work([&self](const FitWorkProgress& progress) { self->note_work(progress); },
                                         [&self] { self->end_work(); });
+            detail::FitRecordLater record_later;
             try {
                 const ScopedCores cores(budget);
                 outcome->sequence = std::make_shared<FitSequenceReport>(
@@ -690,6 +705,7 @@ bool FitJob::start_sequence(FitSequenceOptions options, std::function<void(const
                 // experiment outside the fit keeps its background.
                 if (!outcome->sequence->project_restored) snapshot->project.calculate(DueEstimates::Defer);
                 outcome->fitted = std::shared_ptr<Project>(snapshot, &snapshot->project);
+                outcome->write_record = record_later.take();
             } catch (const std::exception& error) {
                 outcome->sequence = std::make_shared<FitSequenceReport>();
                 outcome->sequence->reason = std::string("internal_error: ") + error.what();

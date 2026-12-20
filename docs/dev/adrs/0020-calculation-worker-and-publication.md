@@ -160,8 +160,8 @@ attachment the model has or will have. No caller in the product needs it: each a
   `publish` makes) and the fit's own inputs, which those stamps do not carry — every parameter's value, uncertainty,
   free flag and fit start write identities (an equal-value write included), the fitting mode, the minimizer settings
   and the banks' joint weights. Then
-  `copy_parameter_states` writes every parameter's value, uncertainty and fit start from the fitted copy, and
-  `publish` writes the pattern the fit's own last calculation left, staged under the stamps the live project now has
+  `adopt_fit_sequence` writes every parameter's value, uncertainty and fit start from the fitted copy, with the rows,
+  domain and record of a background the fit estimated, and `publish` writes the pattern the fit's own last calculation left, staged under the stamps the live project now has
   (`stage_computed`). The live project is then in the state a direct fit would have left. Otherwise nothing is
   written: a refusal or a failed fit reports `ERROR` with its reason, a write during the fit `SUPERSEDED`.
 - **The result is recorded** (the owner, 2026-10-02): `Project::fit` and `Project::fit_joint` record the fit's
