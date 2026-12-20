@@ -16,6 +16,7 @@
 #include "example_list_model.hpp"
 
 #include "online_fetch.hpp"
+#include "data_file_types.hpp"
 #include "range_fetch.hpp"
 #include "web_data_cache.hpp"
 #include "run_log.hpp"
@@ -4101,19 +4102,27 @@ void ProjectViewModel::listDatasetFolder(ExperimentViewModel* experiment, const 
         const auto form = sample == QLatin1String("powder") ? edi::SampleFormEnum::POWDER : edi::SampleFormEnum::SINGLE_CRYSTAL;
         const QDir directory(folder.toLocalFile());
         QList<QUrl> files;
-        for (const QString& name : directory.entryList(QDir::Files, QDir::Name))
+        QStringList left;  // a data file by its name that edi cannot read
+        for (const QString& name : directory.entryList(QDir::Files, QDir::Name)) {
+            const edi::MeasuredFileType type = edi::measured_file_type(name.toStdString());
             if (edi::is_folder_measurement_file(directory.filePath(name).toStdString(), form))
                 files.append(QUrl::fromLocalFile(directory.filePath(name)));
-        QMetaObject::invokeMethod(QCoreApplication::instance(), [self, target, joining, files = std::move(files), uploads] {
+            else if (type != edi::MeasuredFileType::None && type != edi::MeasuredFileType::Reflections)
+                left.append(name);
+        }
+        QMetaObject::invokeMethod(QCoreApplication::instance(), [self, target, joining, files = std::move(files), left = std::move(left), uploads] {
             if (!self || self->retired_) return;
             self->listing_dataset_folder_ = false;
             emit self->listingDatasetFolderChanged();
             if (!self || self->retired_ || !target) return;
             if (files.isEmpty()) {
-                self->setLastError(tr("The folder holds no data files edi can read"));
+                const QString refusal = tr("The folder holds no data files edi can read");
+                self->setLastError(left.isEmpty() ? refusal : refusal + u'\n' + unread_folder_files(left));
                 if (self && !self->retired_) self->announceRefused(self->last_error_);
                 return;
             }
+            if (!left.isEmpty()) emit self->message(left_out_of_folder(left));
+            if (!self || self->retired_ || !target) return;
             self->listed_folder_files_ = files;
             emit self->datasetFolderListed(target, files, joining);
         }, Qt::QueuedConnection);

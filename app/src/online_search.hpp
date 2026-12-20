@@ -269,6 +269,8 @@ private:
     void pagingChanged();
     /// `named` keeps the message as it is: it begins with a file name, never capitalised.
     void fail(const QString& message, bool unreachable, bool named = false);
+    // A folder without a file edi can read; its files are named in `detail`.
+    void failFolder(const QStringList& files);
     void setBusy(bool busy);
     /// The journal abbreviations, once per session, from the EasyDiffraction source when it is enabled.
     void loadJournals();
@@ -339,6 +341,6 @@ private:
 
 // Leaves out the files of a downloaded folder that hold no measured data: a .raw file without a BANK record is an
 // instrument's own (ADR-0136). Each file's origin goes with it.
-void keep_folder_measurements(QList<QUrl>& files, QList<CollectionOrigin>& origins);
+QStringList keep_folder_measurements(QList<QUrl>& files, QList<CollectionOrigin>& origins);
 
 }  // namespace edi_app

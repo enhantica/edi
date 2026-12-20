@@ -78,8 +78,9 @@ multiplied by the bin width and mixes its banks into one pattern. The sources fo
     also holds the patterns in another type is refused as a scan by name. What a file holds counts: a GSAS `.txt` beside
     plain `.txt` files is refused too. A `.raw` file counts when it has a `BANK` record, because diffractometers write
     binary files of that name. A web folder's `.raw` files can be read only after their download, so they are fetched
-    when the folder has no other data, and then chosen by the same rule. If the folder lists only one, a GSAS file is
-    loaded as one experiment. A folder with an edi index keeps all the files of its entry. In a series of joint fits the groups stay as
+    when the folder has no other data, and then chosen by the same rule. A folder with one file edi can read, on this
+    computer or the web, is loaded as one experiment without the datasets dialog; the `.raw` files left out are named in
+    Messages, and a folder with none is refused, its details naming them. A folder with an edi index keeps all the files of its entry. In a series of joint fits the groups stay as
     the dialog showed them: files of several extensions are stored as `<name>.xye` with their extension kept in the
     name.
 12. **FullProf import.** It takes the records from the same reader and keeps FullProf's own units and normalisation (ADR-0096).

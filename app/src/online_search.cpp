@@ -751,11 +751,11 @@ void OnlineSearch::load(int row, QObject* project, QObject* target) {
                 }
                 run_in_background([self = QPointer<OnlineSearch>(this), generation, files, ready] {
                     QList<CollectionOrigin> none;
-                    keep_folder_measurements(*files, none);
-                    QMetaObject::invokeMethod(QCoreApplication::instance(), [self, generation, files, ready] {
+                    const QStringList left = keep_folder_measurements(*files, none);
+                    QMetaObject::invokeMethod(QCoreApplication::instance(), [self, generation, files, left, ready] {
                         if (!self || self->ended(generation)) return;
                         if (files->isEmpty())
-                            self->fail(tr("The folder has no data file to load: its .raw file is not a GSAS or Bruker data file"), false);
+                            self->failFolder(left);
                         else
                             ready();
                     }, Qt::QueuedConnection);
@@ -872,13 +872,16 @@ QStringList OnlineSearch::locations() const {
     return sources_->urlsOf(source_id_);
 }
 
-void keep_folder_measurements(QList<QUrl>& files, QList<CollectionOrigin>& origins) {
+QStringList keep_folder_measurements(QList<QUrl>& files, QList<CollectionOrigin>& origins) {
+    QStringList left;
     for (qsizetype i = files.size() - 1; i >= 0; --i) {
         // Its name chose every other file before the download, for a powder or a single crystal.
         if (edi::is_folder_measurement_file(files.at(i).toLocalFile().toStdString(), edi::SampleFormEnum::SINGLE_CRYSTAL)) continue;
+        left.prepend(files.at(i).fileName());
         files.removeAt(i);
         if (i < origins.size()) origins.removeAt(i);
     }
+    return left;
 }
 
 void OnlineSearch::downloadFiles(const std::vector<edi::online::File>& chosen, const QStringList& ids, const QString& folder_url,
@@ -930,14 +933,31 @@ void OnlineSearch::downloadFiles(const std::vector<edi::online::File>& chosen, c
                 return;
             }
             // A folder's files are chosen by what they hold now that they are here, as those of a folder on this computer.
-            run_in_background([self = QPointer<OnlineSearch>(this), generation, files, origins, ready] {
-                keep_folder_measurements(*files, *origins);
-                QMetaObject::invokeMethod(QCoreApplication::instance(), [self, generation, files, ready] {
+            run_in_background([self = QPointer<OnlineSearch>(this), generation, files, origins, ready, requestProject, requestTarget, folder] {
+                const QStringList left = keep_folder_measurements(*files, *origins);
+                QMetaObject::invokeMethod(QCoreApplication::instance(), [self, generation, files, origins, left, ready, requestProject, requestTarget, folder] {
                     if (!self || self->ended(generation)) return;
-                    if (files->size() < 2)
-                        self->fail(tr("The folder must contain at least two dataset files: a .raw file counts only if it is a GSAS data file"), false);
-                    else
+                    if (files->isEmpty()) {
+                        self->failFolder(left);
+                        return;
+                    }
+                    if (auto* const to = qobject_cast<ProjectViewModel*>(requestProject.data()); to != nullptr && !left.isEmpty())
+                        emit to->message(left_out_of_folder(left));
+                    if (!self || self->ended(generation)) return;
+                    if (files->size() > 1) {
                         ready();
+                        return;
+                    }
+                    // One readable file loads as a single file does, with no question about datasets.
+                    OnlineEntry only;
+                    only.kind = QStringLiteral("data");
+                    only.id = only.name = files->front().fileName();
+                    only.origin = origins->front();
+                    only.origin.folder.clear();
+                    self->setBusy(false);
+                    if (!self || self->ended(generation)) return;
+                    self->delivered_folders_.push_back(folder);
+                    emit self->fileReady(only.kind, files->front(), only, requestProject.data(), requestTarget.data(), false);
                 }, Qt::QueuedConnection);
             });
             return;
@@ -1138,6 +1158,12 @@ void OnlineSearch::loadJournals() {
         qCInfo(lcSearch, "journal abbreviations: %lld", static_cast<long long>(byName.size()));
         results_->setJournalAbbreviations(std::move(byName));
     });
+}
+
+void OnlineSearch::failFolder(const QStringList& files) {
+    fail(tr("The folder holds no data files edi can read"), false);
+    detail_ = unread_folder_files(files);
+    emit detailChanged();
 }
 
 void OnlineSearch::fail(const QString& message, bool unreachable, bool named) {

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 #pragma once
 
+#include <QCoreApplication>
 #include <QString>
 #include <QStringList>
 
@@ -30,6 +31,14 @@ inline QStringList hdf5_data_types() {
         if (family.key == "nexus")
             for (const std::string& extension : family.extensions) types.append(QString::fromStdString(extension));
     return types;
+}
+// The files a folder's load left out, named: the details of its message or of its refusal.
+inline QString unread_folder_files(const QStringList& names) {
+    return QCoreApplication::translate("DataFiles", "Files edi cannot read: %1").arg(names.join(QStringLiteral(", ")));
+}
+// The message of a folder loaded without them: one sentence, then its details.
+inline QString left_out_of_folder(const QStringList& names) {
+    return QCoreApplication::translate("DataFiles", "Some files of the folder were left out") + QLatin1Char('\n') + unread_folder_files(names);
 }
 
 }  // namespace edi_app

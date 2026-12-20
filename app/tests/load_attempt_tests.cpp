@@ -5182,6 +5182,40 @@ private slots:
         if (!delivers) QVERIFY2(host.requests.size() <= 1, qPrintable(host.requests.join(u' ')));
     }
 
+    // A web folder with one file edi can read loads as that file alone, the others named in Messages; with none it is
+    // refused, naming them.
+    void aWebFolderLoadsWhatCanBeRead() {
+        FolderServer host;
+        const QByteArray gsas = "title\n# Total flight path 42.0m, tth 60.0deg, DIFC 2000.0\nBANK 1 3 1 CONST 1000 2 0 0 ESD\n"
+                                "    10.0     1.0    20.0     2.0    30.0     3.0\n";
+        const QByteArray own("RAW_1.06STADI\0\1\2", 16);
+        host.files = {{QStringLiteral("/one/a.raw"), gsas}, {QStringLiteral("/one/b.raw"), own}, {QStringLiteral("/one/c.raw"), own},
+                      {QStringLiteral("/none/b.raw"), own}, {QStringLiteral("/none/c.raw"), own}};
+        Session session(nullptr);
+        ProjectViewModel* project = freshProject(session);
+        QVERIFY(project);
+        QVERIFY(project->createExperiment());
+        OnlineSearch* search = session.onlineSearch();
+        QSignalSpy one(search, &OnlineSearch::fileReady);
+        QSignalSpy several(search, &OnlineSearch::filesReady);
+        QSignalSpy said(project, &ProjectViewModel::message);
+        search->setKind(QStringLiteral("data"));
+        search->loadAddress(host.url(QStringLiteral("/one/")), project, project->experimentModels().constFirst());
+        QTRY_VERIFY_WITH_TIMEOUT(!search->busy(), 15000);
+        QVERIFY2(search->message().isEmpty(), qPrintable(search->message()));
+        QCOMPARE(one.size(), 1);
+        QCOMPARE(several.size(), 0);
+        QVERIFY(one.first().at(1).toUrl().fileName() == QStringLiteral("a.raw"));
+        QCOMPARE(one.first().at(2).value<OnlineEntry>().origin.url, host.url(QStringLiteral("/one/a.raw")));
+        QCOMPARE(said.size(), 1);
+        QVERIFY(said.first().first().toString().contains(QStringLiteral("b.raw, c.raw")));
+        search->loadAddress(host.url(QStringLiteral("/none/")), project, project->experimentModels().constFirst());
+        QTRY_VERIFY_WITH_TIMEOUT(!search->busy(), 15000);
+        QCOMPARE(one.size() + several.size(), 1);
+        QVERIFY(!search->message().isEmpty());
+        QVERIFY(search->detail().contains(QStringLiteral("b.raw, c.raw")));
+    }
+
     // An example's archive is read in two steps, its index and the file; neither goes on for a request that has ended.
     void anEndedExampleIsNotReadFurther() {
         OnlineSourcesModel sources;
@@ -5376,7 +5410,8 @@ private slots:
             search->loadAddress(host.url(QString::fromLatin1(address)), project, project->experimentModels().constFirst());
             QTRY_VERIFY_WITH_TIMEOUT(!search->busy(), 15000);
             QCOMPARE(ready.size(), taken ? 1 : 0);
-            QCOMPARE(search->message().contains(QStringLiteral("not a GSAS or Bruker data file")), !taken);
+            QCOMPARE(search->message().contains(QStringLiteral("no data files edi can read")), !taken);
+            QCOMPARE(search->detail().contains(QStringLiteral("run.raw")), !taken);
         }
     }
 
