@@ -545,7 +545,19 @@ EaElements.StatusBar {
                 keyIcon: "ed:eraser"
                 valueText: qsTr("Reset")
                 ToolTip.text: qsTr("Clear every dataset's fit result")
-                onClicked: bar.fit.reset()
+                onClicked: {
+                    const fit = bar.fit;
+                    const dialog = noWayBackComponent.createObject(Overlay.overlay, {
+                        objectName: "statusBar.fit.resetDialog",
+                        title: qsTr("Reset fits"),
+                        consequence: qsTr("The fit results of every dataset are removed."),
+                        proceed: () => {
+                            if (fit === bar.fit)
+                                fit.reset();
+                        }
+                    }) as NoWayBackDialog;
+                    dialog.open();
+                }
             }
             StatusBarButton {
                 id: followButton
@@ -643,6 +655,10 @@ EaElements.StatusBar {
             patternOutputDialog.size = size;
             patternOutputDialog.open();
         }
+    }
+    Component {
+        id: noWayBackComponent
+        NoWayBackDialog {}
     }
     AppDialog {
         id: patternOutputDialog

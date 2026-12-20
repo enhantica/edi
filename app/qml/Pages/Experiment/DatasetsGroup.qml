@@ -435,7 +435,7 @@ SideBarGroup {
                     fontIcon: "ed:fit-skipped-or-superseded"
                     background: Item {}
                     ToolTip.text: qsTr("Remove this dataset")
-                    onClicked: group.project.removeDataset(row.index)
+                    onClicked: group.removeDataset(row.index)
                 }
             }
         }
@@ -463,5 +463,27 @@ SideBarGroup {
             // More datasets for the experiment (ADR-0134): a scan's files join its scan as before.
             onClicked: group.dataMenuRequested(group.project.currentExperiment, loadData, false, !group.scan)
         }
+    }
+
+    function removeDataset(index) {
+        const project = group.project;
+        if (!project.datasetHoldsMeasuredData(index)) {
+            project.removeDataset(index);
+            return;
+        }
+        const dialog = noWayBackComponent.createObject(Overlay.overlay, {
+            objectName: "datasets.removeData",
+            title: qsTr("Remove the dataset"),
+            consequence: qsTr("Its measured data are removed with it."),
+            proceed: () => {
+                if (project === group.project)
+                    project.removeDataset(index);
+            }
+        }) as NoWayBackDialog;
+        dialog.open();
+    }
+    Component {
+        id: noWayBackComponent
+        NoWayBackDialog {}
     }
 }

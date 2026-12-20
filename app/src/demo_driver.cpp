@@ -812,7 +812,7 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
     steps_.push_back({"t17-21-experiment-type", QStringList{"key:Escape"} + start + open_example("pd-neut-cwl_cosio-d20")
                                                     + QStringList{experiment, basic, "expand:group.experiments"}});
     // 5 and 6: without an experiment Analysis and Summary are disabled; without a structure Experiment too.
-    steps_.push_back({"t17-22-no-experiment", {"experiments.remove.0"}});
+    steps_.push_back({"t17-22-no-experiment", {"experiments.remove.0", "key:Return"}});
     steps_.push_back({"t17-23-no-structure", {"appBar.tab.structure", basic, "expand:group.structures", "structures.remove.0"}});
     // 1: Create project's location, one separator between the folder and the name (not accepted: the demo writes
     // no project into the user's documents).

@@ -360,7 +360,7 @@ SideBarGroup {
                     visible: !group.scan
                     fontIcon: "ed:fit-skipped-or-superseded"
                     toolTip: row.datasetCount > 1 ? qsTr("Remove this experiment and its datasets") : qsTr("Remove this experiment")
-                    onClicked: group.project.removeExperimentGroup(row.index)
+                    onClicked: group.removeExperiments(row.index)
                 }
             }
         }
@@ -670,7 +670,7 @@ SideBarGroup {
         // gone.
         onFamilyChosen: family => {
             const experiment = target;
-            group.confirmScanReplacement(() => {
+            group.confirmDataReplacement(experiment, dataMenu.adding, () => {
                 dataMenu.join(experiment);
                 ApplicationInfo.chooseExperimentData(experiment, [family]);
             });
@@ -678,24 +678,24 @@ SideBarGroup {
         onSeriesChosen: families => {
             const experiment = target;
             // Asked as a series only once the scan replacement is confirmed: a declined one leaves no intent.
-            group.confirmScanReplacement(() => {
+            group.confirmDataReplacement(experiment, dataMenu.adding, () => {
                 group.seriesWanted = true;
                 ApplicationInfo.chooseExperimentData(experiment, families);
             });
         }
         onFolderChosen: {
             const experiment = target;
-            group.confirmScanReplacement(() => ApplicationInfo.chooseDatasetFolder(dataFolderDialog, group.project, experiment));
+            group.confirmDataReplacement(experiment, dataMenu.adding, () => ApplicationInfo.chooseDatasetFolder(dataFolderDialog, group.project, experiment));
         }
         onOnlineChosen: {
             const experiment = target;
             const joining = adding;
-            group.confirmScanReplacement(() => onlineLoad.openFor("data", experiment, joining));
+            group.confirmDataReplacement(experiment, dataMenu.adding, () => onlineLoad.openFor("data", experiment, joining));
         }
         onAddressChosen: {
             const experiment = target;
             const joining = adding;
-            group.confirmScanReplacement(() => webAddress.openFor("data", experiment, joining));
+            group.confirmDataReplacement(experiment, dataMenu.adding, () => webAddress.openFor("data", experiment, joining));
         }
     }
 
@@ -764,27 +764,48 @@ SideBarGroup {
     }
 
     // Measured data goes into the selected experiment (the owner, 2026-11-04); the menu offers it only then.
-    // Measured data loaded into a scan project replaces its scan (the owner, 2026-11-04): asked first, then `proceed`.
-    function confirmScanReplacement(proceed) {
-        if (!group.scan) {
+    // Asked before measured data goes, as no Undo brings it back (edi ADR-0147): a load that replaces it, the whole
+    // scan in a scan project, or the removal of its experiment.
+    function askNoWayBack(name, title, consequence, proceed) {
+        const dialog = noWayBackComponent.createObject(Overlay.overlay, {
+            objectName: name,
+            title: title,
+            consequence: consequence,
+            proceed: proceed
+        }) as NoWayBackDialog;
+        dialog.open();
+    }
+    function confirmDataReplacement(experiment, adding, proceed) {
+        if (group.scan)
+            group.askNoWayBack("datasets.replaceScan", qsTr("Replace the scan"), qsTr("This project is a scan. Loading measured data replaces its scan."), proceed);
+        else if (experiment !== null && !adding && group.project.holdsMeasuredData(experiment))
+            group.askNoWayBack("datasets.replaceData", qsTr("Replace measured data"), qsTr("Loading measured data replaces the data of this experiment."), proceed);
+        else
             proceed();
+    }
+    function removeExperiments(index) {
+        const project = group.project;
+        if (!project.groupHoldsMeasuredData(index)) {
+            project.removeExperimentGroup(index);
             return;
         }
-        const dialog = scanReplaceComponent.createObject(Overlay.overlay, {
-            proceed: proceed
-        }) as AppDialog;
-        dialog.open();
+        group.askNoWayBack("experiments.removeData", qsTr("Remove the experiment"), qsTr("Its measured data are removed with it."), () => {
+            if (project === group.project)
+                project.removeExperimentGroup(index);
+        });
     }
 
     // Measured data for the selected experiment from a folder of datasets or from the web.
     function chooseFolderForSelected() {
-        if (project !== null && project.currentExperiment !== null)
-            ApplicationInfo.chooseDatasetFolder(dataFolderDialog, project, project.currentExperiment);
+        if (project !== null && project.currentExperiment !== null) {
+            const target = project.currentExperiment;
+            confirmDataReplacement(target, false, () => ApplicationInfo.chooseDatasetFolder(dataFolderDialog, project, target));
+        }
     }
     function chooseWebDataForSelected() {
         if (project !== null && project.currentExperiment !== null) {
             const target = project.currentExperiment;
-            confirmScanReplacement(() => onlineLoad.openFor("data", target));
+            confirmDataReplacement(target, false, () => onlineLoad.openFor("data", target));
         }
     }
 
@@ -1028,24 +1049,8 @@ SideBarGroup {
     // Made only while it is asked and destroyed once closed. A Component is no item of the group: the group sizes to
     // its one content column, and a second item (a Loader) left it an empty strip.
     Component {
-        id: scanReplaceComponent
-        AppDialog {
-            id: scanReplace
-            objectName: "datasets.replaceScan"
-            property var proceed: null
-            title: qsTr("Replace the scan")
-            standardButtons: Dialog.Ok | Dialog.Cancel
-            contentWidth: AppSizes.messagesDialogContentWidth
-            onClosed: destroy()
-            onAccepted: if (scanReplace.proceed)
-                scanReplace.proceed()
-
-            EaElements.Label {
-                width: scanReplace.contentWidth
-                wrapMode: Text.Wrap
-                text: qsTr("This project is a scan. Loading measured data replaces its scan; Undo brings it back.")
-            }
-        }
+        id: noWayBackComponent
+        NoWayBackDialog {}
     }
     // One file holding a series of patterns: all of them as a scan, by the route several files take, or the first.
     Component {
