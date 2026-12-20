@@ -541,7 +541,9 @@ struct FitOutcome {
     std::function<void()> write_record;  // its results files, written once the project takes it
 };
 
-FitOutcome fit_once(Project& candidate, const FitSequenceCallbacks& callbacks, const std::string& mode) {
+// `start_only` asks for the fit's starting record alone, over the whole scope, and takes no descent step.
+FitOutcome fit_once(Project& candidate, const FitSequenceCallbacks& callbacks, const std::string& mode,
+                    bool start_only = false) {
     FitOutcome outcome;
     detail::FitRecordLater record_later;
     // The mode picks the entry: several datasets fit jointly, or each alone with its own structures when the project
@@ -555,10 +557,16 @@ FitOutcome fit_once(Project& candidate, const FitSequenceCallbacks& callbacks, c
         held_outside_scope.insert(entry.path);
         entry.parameter->free = false;
     }
-    outcome.result = mode == "joint" ? candidate.fit_joint(callbacks.on_iteration, callbacks.on_start, callbacks.should_cancel)
-                     : mode == "independent"
-                         ? candidate.fit_independent(callbacks.on_iteration, callbacks.on_start, {}, {}, callbacks.should_cancel, {})
-                         : candidate.fit(callbacks.on_iteration, callbacks.on_start, callbacks.should_cancel);
+    const CancelCallback should_cancel = start_only ? CancelCallback([] { return true; }) : callbacks.should_cancel;
+    if (mode == "independent") {
+        require_fittable_free(candidate);
+        outcome.result = detail::fit_experiments_independently(
+            candidate, callbacks.on_iteration, callbacks.on_start, should_cancel, {},
+            start_only ? detail::IndependentProgress::StartOnly : detail::IndependentProgress::Pooled);
+    } else {
+        outcome.result = mode == "joint" ? candidate.fit_joint(callbacks.on_iteration, callbacks.on_start, should_cancel)
+                                         : candidate.fit(callbacks.on_iteration, callbacks.on_start, should_cancel);
+    }
     outcome.write_record = record_later.take();
     if (!held_outside_scope.empty())
         for (auto& entry : parameter_entries(candidate))
@@ -1514,10 +1522,11 @@ FitSequenceRun::State::State(Project& project, const FitSequenceOptions& given)
         // cell seed, else the stage's fit): the same record as the first stage's chi_square_before. A one-bank seed
         // fit reports neither its start nor its iterations, whose chi-square is not the whole scope's.
         FitSequenceCallbacks pooled = *callbacks;
-        pooled.on_start = [this](const FitPreamble& preamble) {
-            if (std::exchange(started, true)) return;
-            if (callbacks->on_start) callbacks->on_start(preamble);
-        };
+        pooled.on_start = {};
+        if (!started && callbacks->on_start)
+            pooled.on_start = [this](const FitPreamble& preamble) {
+                if (!std::exchange(started, true)) callbacks->on_start(preamble);
+            };
         FitSequenceCallbacks seeding = *callbacks;
         seeding.on_start = {};
         seeding.on_iteration = {};
@@ -1525,7 +1534,7 @@ FitSequenceRun::State::State(Project& project, const FitSequenceOptions& given)
             if (!accepted_result && !stage.cell_anchors.empty()) {
                 Project baseline(*candidate);
                 // Ask the native provider for its exact starting mask and WSS without taking a descent step.
-                pre_seed = fit_once(baseline, {{}, [] { return true; }, {}, pooled.on_start}, mode).result;
+                pre_seed = fit_once(baseline, {{}, {}, {}, pooled.on_start}, mode, true).result;
                 if (cancelled()) return "cancelled";
             }
             for (const auto& anchor : stage.cell_anchors) {

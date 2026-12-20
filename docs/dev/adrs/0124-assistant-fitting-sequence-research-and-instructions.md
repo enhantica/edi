@@ -37,7 +37,8 @@ sequence.
 For a project with a sequential scan, the tool uses the app's Fit entry to run the declared scan from its template.
 The reply gives the published file counts. Scope and givens belong to staged single, joint and independent
 refinements; in independent mode (ADR-0081) every stage fit runs each experiment alone with its own structures and
-the pooled result is the stage's objective.
+the pooled result is the stage's objective. The start and every iteration the sequence reports are pooled the same way,
+an experiment not fitted yet standing at its start, so the status bar compares all the experiments on both sides.
 
 - **Stages per experiment family**, from the project's sample form, beam mode, probe and joint state:
   - powder, constant wavelength (neutron and X-ray): scale, zero and cell with the wavelength held; background;

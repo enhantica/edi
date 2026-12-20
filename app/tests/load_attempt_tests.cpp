@@ -88,6 +88,13 @@ namespace {
 
 const QString kFixtures = QStringLiteral(EDI_SOURCE_DIR "/tests/fixtures/app_cases/load_failure");
 
+// An experiment's weighted sum of squares of measured less calculated F², and how many reflections it has.
+struct Misfit {
+    std::string name;
+    double sum = 0.0;
+    std::size_t count = 0;
+};
+
 // A one-file HTTP server for range reads: it answers `Range: bytes=a-b` with 206 and those bytes, and anything else
 // with 404, so a whole-file read of the data cannot succeed. Every request line is kept for the test to read.
 class RangeServer : public QObject {
@@ -1370,6 +1377,32 @@ private slots:
         return starting;
     }
 
+    // Each crystal's misfit, summed here from its reflections.
+    static std::vector<Misfit> misfits(const edi::Project& project) {
+        std::vector<Misfit> out;
+        for (const auto& experiment : project.experiments) {
+            Misfit own{std::string(experiment->name.value())};
+            if (experiment->reflections) {
+                const auto& rows = *experiment->reflections;
+                const std::vector<double>& measured = rows.intensity_meas.get();
+                const std::vector<double>& su = rows.intensity_meas_su.get();
+                const std::vector<double>& calculated = rows.intensity_calc.values();
+                for (std::size_t i = 0; i < measured.size() && i < calculated.size(); ++i, ++own.count) {
+                    const double residual = (measured[i] - calculated[i]) / su[i];
+                    own.sum += residual * residual;
+                }
+            }
+            out.push_back(std::move(own));
+        }
+        return out;
+    }
+    // The reduced chi-square of all of them together, with `free` parameters fitted to each.
+    static double pooled(const std::vector<Misfit>& every, std::size_t free) {
+        double sum = 0.0, freedom = 0.0;
+        for (const Misfit& own : every) { sum += own.sum; freedom += double(own.count) - double(free); }
+        return sum / freedom;
+    }
+
     // Runs the auto fit and answers the left side of the first "before → current" the status bar showed, and of the
     // last one, the finished fit's summary.
     std::pair<QString, QString> shown_start(FitViewModel& fit) {
@@ -1789,7 +1822,8 @@ private slots:
         }
 
         // Independent fitting without a scan (the shipped HEiDi example): the sequence fits each experiment alone
-        // (ADR-0124), so it is offered, and starts from what the experiments show together.
+        // (ADR-0124), so it is offered, and its before and current are pooled over all of them. The start expected is
+        // summed here from the reflections shown before the fit, the first stage fitting each crystal's scale alone.
         auto heidi = edi::load_project(EDI_SOURCE_DIR "/docs/user/cli/sc-neut-cwl_cosio-heidi/project");
         QTemporaryDir heidi_dir;
         QVERIFY(heidi_dir.isValid());
@@ -1802,11 +1836,58 @@ private slots:
         QVERIFY(!independent.fit()->available());
         QVERIFY(independent.fit()->nothingSelected());
         QVERIFY(independent.fit()->autoFitOffered());
-        const double independent_starting = sequence_start(independent.project());
-        QVERIFY(independent_starting > 0.0);
-        const QString independent_text =
-            QString::fromStdString(edi::shown_text("fit_result.reduced_chi_square", independent_starting));
+        const auto chi_text = [](double value) {
+            return QString::fromStdString(edi::shown_text("fit_result.reduced_chi_square", value));
+        };
+        const std::vector<Misfit> crystals = misfits(independent.project());
+        QCOMPARE(crystals.size(), std::size_t{3});
+        for (const Misfit& own : crystals) QVERIFY(own.count > 1);
+        const double pooled_start = pooled(crystals, 1);
+        const QString independent_text = chi_text(pooled_start);
+        // Every crystal's own start reads differently, so none of them can pass for the pooled one.
+        for (const Misfit& own : crystals) QVERIFY(chi_text(pooled({own}, 1)) != independent_text);
+        edi::Project traced = independent.project();
         QCOMPARE(shown_start(*independent.fit()), std::make_pair(independent_text, independent_text));
+        // The finished fit's current is the pooled result of the reflections it leaves.
+        const edi::Project& fitted = independent.project();
+        double sum = 0.0;
+        for (const Misfit& own : misfits(fitted)) sum += own.sum;
+        QCOMPARE(independent.fit()->goodnessOfFit().section(QStringLiteral(" → "), 1, 1),
+                 chi_text(sum / fitted.fit_result.degrees_of_freedom));
+        // The same sequence traced: one start, the first stage's own; the iterations go down from it over all three
+        // crystals, the last of them to the sequence's result.
+        {
+            int starts = 0;
+            std::vector<edi::IterationRecord> steps;
+            edi::FitSequenceCallbacks callbacks;
+            callbacks.on_start = [&](const edi::FitPreamble& preamble) {
+                ++starts;
+                QCOMPARE(preamble.banks.size(), std::size_t{3});
+                QVERIFY(std::abs(preamble.pre_fit.reduced_chi_square - pooled_start) <= 1e-6 * pooled_start);
+            };
+            std::optional<double> first_stage;
+            double last_stage = 0.0, last_shown = 0.0;
+            callbacks.on_iteration = [&](const edi::IterationRecord& record) { steps.push_back(record); };
+            callbacks.on_stage = [&](const edi::FitSequenceStageOutcome& stage) {
+                if (stage.status != "accepted" || steps.empty()) return;
+                if (!first_stage) {
+                    first_stage = stage.chi_square_before;
+                    double previous = pooled_start;
+                    for (const auto& step : steps) {
+                        QVERIFY(step.reduced_chi_square <= previous * (1.0 + 1e-9));
+                        previous = step.reduced_chi_square;
+                    }
+                }
+                last_stage = stage.chi_square_after;
+                last_shown = steps.back().reduced_chi_square;
+                steps.clear();
+            };
+            edi::run_fit_sequence(traced, edi::FitSequenceOptions{}, callbacks);
+            QCOMPARE(starts, 1);
+            QVERIFY(first_stage.has_value());
+            QVERIFY(std::abs(*first_stage - pooled_start) <= 1e-6 * pooled_start);
+            QVERIFY(std::abs(last_shown - last_stage) <= 1e-3 * last_stage);
+        }
 
         // A scan is fitted from its template, never by stages: the popup says nothing is selected without offering the
         // auto fit, and asking for one anyway starts nothing.
