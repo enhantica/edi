@@ -160,39 +160,22 @@ jobs:
         run: |
           echo "archives: $SDK, suite: $SUITE"
           test "$SDK" = success
-          if [ "$SUITE" != success ]; then
-            # On the Linux set, crysta's nightly tier never holds a merge (the long-test rule); every other job must pass.
-            test "$SET" = linux
-            jobs=$(gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT/jobs" \
-              --jq '.jobs[] | select(.name | startswith("crysta / ")) | select(.conclusion != "success" and .conclusion != "skipped") | .name')
-            test -n "$jobs"  # a failed suite names at least one job
-            red=$(printf '%s\n' "$jobs" | grep -v -e '^$' -e '^crysta / python full · Linux · nightly [1-9][0-9]*/[1-9][0-9]*$' || true)
-            if [ -n "$red" ]; then printf '%s\n' "$red"; exit 1; fi
-            printf 'long-test shard, does not hold the merge: %s\n' "$jobs"
-          fi
+          # Each crysta job by its latest execution, each record from the execution that stored it. On the Linux
+          # set a red nightly part is set aside by its job (the long-test rule); the full set needs every job.
+          test "$SET" = linux || test "$SUITE" = success
+          python3 tools/ci/crysta_parts.py --set "$SET" --out "$RUNNER_TEMP/parts"
       - name: crysta's source, whose lines no later step prints or stores
         uses: ./.github/actions/crysta-source
         with:
           sha: ${{ needs.pin.outputs.sha }}
           app-id: ${{ vars.ENHANTICA_APP_ID }}
           private-key: ${{ secrets.CRYSTA_READ_KEY }}
-      - uses: actions/download-artifact@v4
-        with:
-          pattern: crysta-python-outcomes-*
-          path: outcomes
-      - uses: actions/download-artifact@v4
-        with:
-          pattern: crysta-avx512-*
-          path: capable
-          merge-multiple: true
       - name: Every test has one outcome
         run: |
-          mkdir -p capable
-          out="$PWD"
+          out="$PWD" parts="$RUNNER_TEMP/parts"
           cd "$RUNNER_TEMP/crysta"
-          python3 tools/ci/qualification.py --commit "$SHA" --set "$SET" --records "$out/outcomes" \
-            --capable "$out/capable" --out "$out/qualification.json" --run "$GITHUB_RUN_ID" \
-            ${{ needs.pin.outputs.set == 'linux' && '--long nightly' || '' }}
+          python3 tools/ci/qualification.py --commit "$SHA" --set "$SET" --records "$parts/records" \
+            --capable "$parts/capable" --out "$out/qualification.json" --run "$GITHUB_RUN_ID" --aside "$parts/parts.json"
       - uses: ./.github/actions/store
         with:
           artifact: crysta-qualification-${{ needs.pin.outputs.set }}-${{ needs.pin.outputs.sha }}
