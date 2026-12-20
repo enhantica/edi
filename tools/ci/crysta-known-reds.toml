@@ -1277,15 +1277,6 @@ error = "AssertionError tests/system/py/test_e05_t1_cli_joint_fit_save.py:37"
 issue = "364"
 
 [[test]]
-nodeid = "tests/system/py/test_e09_t75_ci_scratch.py::test_pack_worktree_and_staging_obey_the_job_boundary[kill]"
-owner = "slot C"
-reason = "A nightly contract no longer matches the current code."
-expires = 2027-01-19
-platforms = ["Linux"]
-error = "TimeoutExpired tests/system/py/test_e09_t75_ci_scratch.py:179"
-issue = "356"
-
-[[test]]
 nodeid = "tests/system/py/test_fit_participants.py::test_mixed_beam_families_remain_refused_for_joint_fit"
 owner = "slot C"
 reason = "A fit or structure result differs from the expected one in the nightly suite."

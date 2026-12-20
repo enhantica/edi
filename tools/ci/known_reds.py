@@ -25,6 +25,14 @@ PLATFORMS = ('Linux', 'macOS', 'Windows', 'WebAssembly')
 IDENTITY = re.compile(r'[^\n]{1,300}')
 # A test stopped at its time limit; such a failure is never a known red.
 OUT_OF_TIME = 'OutOfTime'
+
+
+def timed_out(error: str) -> bool:
+    """Whether a failure is a time limit: OutOfTime or any exception named for a timeout."""
+    kind = error.partition(' ')[0]
+    return kind == OUT_OF_TIME or 'Timeout' in kind
+
+
 # A browser check ends in one exit status, which cannot tell its own failure from a timeout, a
 # crash or a missing prerequisite inside its driver; so no browser check is ever a known red.
 # Where a Qt Quick test function failed, as its message says.
@@ -124,7 +132,7 @@ class KnownRed:
 
     def matches(self, phase: str, error: str | None) -> bool:
         """Whether a failure of this phase with this identity is the listed one."""
-        if not error or error.startswith(OUT_OF_TIME):
+        if not error or timed_out(error):
             return False
         if self.setup_error is not None:
             return phase == 'setup' and error == self.setup_error
@@ -193,7 +201,7 @@ def read_rows(rows: list, *, today: date | None = None) -> dict[str, KnownRed]:
         for field, value in (('setup_error', setup_error), ('error', error)):
             if value is not None and not (isinstance(value, str) and IDENTITY.fullmatch(value)):
                 raise ValueError(f'{nodeid}: {field} must be one line of how the test failed')
-            if isinstance(value, str) and value.startswith(OUT_OF_TIME):
+            if isinstance(value, str) and timed_out(value):
                 raise ValueError(
                     f'{nodeid}: a test stopped at its time limit is never a known red'
                 )

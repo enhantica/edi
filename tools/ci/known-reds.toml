@@ -40207,15 +40207,6 @@ error = "AssertionError tests/system/py/test_save_policy_continuations.py:164"
 issue = "498"
 
 [[test]]
-nodeid = "tests/system/py/test_save_policy_continuations.py::test_late_save_answer_cannot_act_on_a_successor_owner[source]"
-platforms = ["Linux"]
-owner = "slot A"
-reason = "Saving, reopening and migrating projects: linked experiments, save inventory, archives, legacy saves, schema history and Undo around writes."
-expires = 2027-01-15
-error = "TimeoutExpired tests/system/py/test_save_policy_continuations.py:43"
-issue = "498"
-
-[[test]]
 nodeid = "tests/system/py/test_save_policy_continuations.py::test_reordered_save_answers_complete_only_their_own_request[new-first]"
 platforms = ["Linux"]
 owner = "slot A"
