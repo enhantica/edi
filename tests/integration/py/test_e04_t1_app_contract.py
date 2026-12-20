@@ -922,6 +922,7 @@ def test_local_and_ci_gates_reach_app_tests():
         assert_nightly_app_steps(shards)
         shard_bindings = {
             'runner.os': platform,
+            'env.APP_PLATFORM': platform,
             'steps.shard.outputs.app_tiers': 'true',
             'steps.shard.outputs.app_nightly': 'true',
             'steps.shard.outputs.qml': 'true',
@@ -933,16 +934,21 @@ def test_local_and_ci_gates_reach_app_tests():
         assert build.get('env', {}).get('REUSED') == (
             "${{ steps.previous-app-verify.outcome == 'success' }}"
         ), f'gate 6/7: {name} reuses only a verified earlier app artifact'
-        commands = build.get('run', '').splitlines()
-        assert [line.strip() for line in commands[:4]] == [
+        commands = [
+            line.strip()
+            for line in build.get('run', '').splitlines()
+            if line.strip() and not line.lstrip().startswith('#')
+        ]
+        assert commands[:4] == [
             'if [ "$REUSED" = true ]; then',
             'echo "Using the verified app and test executables from the same commit."',
             'exit 0',
             'fi',
         ], f'gate 6/7: {name} exits on a verified reuse before either build'
-        assert [line.strip() for line in commands[4:10]] == [
+        assert commands[4:10] == [
             'if [ "$FAST" = true ]; then',
             (
+                'EDI_QML_CACHEGEN=OFF '
                 "EDI_APP_TARGETS='edi_app edi_app_tests edi_assistant_ui_tests' "
                 'pixi run -e app app-build'
             ),
@@ -950,7 +956,7 @@ def test_local_and_ci_gates_reach_app_tests():
             'fi',
             'app_targets="$(python3 tools/ci/app_test_artifact.py targets)"',
             'EDI_APP_TARGETS="$app_targets" pixi run -e app app-build',
-        ], f'gate 6/7: {name} uses the scoped fast targets and the complete full targets'
+        ], f'gate 6/7: {name} skips QML cache generation only for the scoped fast targets'
         full_titles = {
             APP_GROUP_TITLE,
             APP_IMAGE_UPLOAD_TITLE,

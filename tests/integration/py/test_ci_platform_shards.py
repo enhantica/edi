@@ -391,8 +391,8 @@ def _run_report(step, row, environment, jobs, summary, monkeypatch):
     assert arguments[:1] == [REPORT], 'The workflow must run the real reporter'
 
     def api(request, timeout):
-        assert '/attempts/2/jobs?' in request.full_url, (
-            'The active attempt is the source of report results'
+        assert '/runs/81/jobs?filter=all&' in request.full_url, (
+            'The report requests every attempt so successful earlier shards remain visible'
         )
         assert timeout > 0, 'The report API request must be bounded'
         return io.BytesIO(json.dumps({'total_count': len(jobs), 'jobs': jobs}).encode())
@@ -462,12 +462,16 @@ def test_edi_reports_receive_every_shard_and_static_failure(platform, tmp_path, 
         {
             'name': name,
             'conclusion': 'failure',
+            'run_attempt': 2 if index % 2 else 1,
             'steps': [{'name': f'diagnostic {index}', 'conclusion': 'failure'}],
         }
         for index, name in enumerate(names)
     ]
     foreign = 'test · other-platform · 1/1'
     api_jobs.append({'name': foreign, 'conclusion': 'failure', 'steps': []})
+    api_jobs.extend(
+        {'name': name, 'run_attempt': 3, 'conclusion': 'success', 'steps': []} for name in names
+    )
     summary = tmp_path / f'{platform}.md'
     environment = report.get('env', {}) | step.get('env', {})
     assert _run_report(step, row, environment, api_jobs, summary, monkeypatch) == 1, (

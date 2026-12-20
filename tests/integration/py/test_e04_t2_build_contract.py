@@ -259,8 +259,9 @@ def test_ci_job_names_state_area_and_platform_and_share_matrices():
     if public_profile(jobs()):
         desktop_platforms = ('Linux', 'macOS', 'Windows')
         required |= {f'native · {platform}' for platform in desktop_platforms}
-        required |= {f'system · Linux · {part}/24' for part in range(1, 25)}
-        required |= {f'CIF · Linux · {part}/8' for part in range(1, 9)}
+        for platform in ('Linux', 'macOS'):
+            required |= {f'system · {platform} · {part}/24' for part in range(1, 25)}
+            required |= {f'CIF · {platform} · {part}/8' for part in range(1, 9)}
         required |= {
             'system time',
             'system durations · Linux',
@@ -272,6 +273,9 @@ def test_ci_job_names_state_area_and_platform_and_share_matrices():
             'older caches',
             'wheel · Linux',
             'wheelhouse · Linux',
+            'selector · Linux',
+            'selector receipt · Linux · desktop',
+            'selector receipt · Linux · browser',
         }
         replay_names = {f'replay · {platform}' for platform in desktop_platforms}
         required |= replay_names | {'Qualify App cases · Linux'}
@@ -510,6 +514,8 @@ def assert_app_group_prerequisites(steps):
         and command('app-configure') == 'EDI_APP_CONFIGURE_ONLY=1 bash tools/ci/app-build.sh'
     ), 'The consumer configures the app without building its own test executables'
     bindings = {
+        'env.APP_PLATFORM': 'Linux',
+        'runner.os': 'Linux',
         'steps.shard.outputs.voice': 'false',
         'steps.shard.outputs.assistant': 'false',
     }
@@ -535,11 +541,18 @@ def assert_app_group_prerequisites(steps):
             ) is (not selected or outcome == 'success'), (
                 'Only the app-group restore requires successful configuration'
             )
-            assert active(
-                voice, 'push', outputs={('apphost', 'outcome'): outcome}, bindings=bindings
-            ) is (selected and outcome == 'success'), (
-                'The app group gets voice fixtures even when no standalone voice check is assigned'
-            )
+            for assistant_ui in (False, True):
+                assert active(
+                    voice,
+                    'push',
+                    outputs={('apphost', 'outcome'): outcome},
+                    bindings={
+                        **bindings,
+                        'steps.shard.outputs.assistant_ui': str(assistant_ui).lower(),
+                    },
+                ) is ((selected or assistant_ui) and outcome == 'success'), (
+                    'Both the app group and the separate assistant UI shard stage voice fixtures'
+                )
 
 
 def test_crysta_build_and_prefix_are_isolated_by_environment(tmp_path):

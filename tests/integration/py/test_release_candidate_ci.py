@@ -353,7 +353,10 @@ def test_candidate_does_not_inherit_the_full_nightly_workflow_schedule(monkeypat
     event = 'workflow_dispatch'
     candidate = ci_route(jobs, event, bindings={'inputs.release': True})
     full = ci_route(jobs, event, bindings={'inputs.macos_full': True})
-    assert 'system-macos' not in jobs, 'The generic system suite runs on Linux'
+    for name in ('system-macos', 'cif-macos'):
+        assert not active(jobs[name], event, **candidate) and active(jobs[name], event, **full), (
+            f'{name} runs on the separate macOS full route only'
+        )
     assert active(jobs['system'], event, **candidate), (
         'The release candidate runs Linux system tests'
     )

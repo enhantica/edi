@@ -257,6 +257,8 @@ def test_c11_t41_edi_uses_only_the_ruled_category_language_layout() -> None:
         'edi is a corpus consumer only; fitting-shaped examples must move to crysta or retire'
     )
 
+    groups = json.loads((TESTS / 'test-groups.json').read_text())['groups']
+    nightly = set(groups['nightly-only']['paths'])
     misplaced = [
         path
         for path in _tracked('tests/**/test*.py')
@@ -267,6 +269,7 @@ def test_c11_t41_edi_uses_only_the_ruled_category_language_layout() -> None:
             'tests/system/py/',
             'tests/system/app/',
         ))
+        and not (path.startswith('tests/system/slow/') and path in nightly)
     ]
     assert not misplaced, f'test modules outside repo/category/language layout: {misplaced}'
 
@@ -326,12 +329,16 @@ def _partition_transport(groups, omitted, *, core=False, tier='system'):
         replay = Path(scratch)
         (replay / 'tests').mkdir()
         (replay / 'tests/test-groups.json').write_text(json.dumps({'groups': groups}))
+        selector = replay / 'tools/ci/selector_files.py'
+        selector.parent.mkdir(parents=True)
+        shutil.copyfile(ROOT / 'tools/ci/selector_files.py', selector)
+        shutil.copyfile(ROOT / 'tools/ci/ci-shards.json', selector.with_name('ci-shards.json'))
         bindir = replay / 'bin'
         bindir.mkdir()
         shim = bindir / 'python'
         shim.write_text(
             '#!' + sys.executable + '\nimport json, os, sys\n'
-            'if sys.argv[1] == "-c":\n'
+            'if sys.argv[1] in ("-c", "tools/ci/selector_files.py"):\n'
             '    os.execv(sys.executable, [sys.executable, *sys.argv[1:]])\n'
             'print(json.dumps(sys.argv[1:]))\n',
             newline='\n',
@@ -585,6 +592,8 @@ def _assert_platform_nightly_partition(groups, tasks, jobs, active):
                 },
             ), 'The CIF check never repeats the slow seeded series'
     weekly_paths = groups['weekly-only']['paths']
+    selector_files = json.loads((ROOT / 'tools/ci/ci-shards.json').read_text())['selector']
+    selector_ignores = [f'--ignore={path}' for path in selector_files]
     for omitted in (False, True):
         result = _partition_transport(groups, omitted)
         ignores = ['--ignore=' + path for path in nightly_paths] if omitted else []
@@ -609,6 +618,7 @@ def _assert_platform_nightly_partition(groups, tasks, jobs, active):
             'tests/test_crysta_results_file.py',
             *ignores,
             *weekly_ignores,
+            *selector_ignores,
             '--collect-only',
         ], 'The core runner keeps its ordinary selections and delegates both CIF matrices'
         for tier, selections in (
@@ -626,6 +636,7 @@ def _assert_platform_nightly_partition(groups, tasks, jobs, active):
                 '-q',
                 *selections,
                 *ignores,
+                *selector_ignores,
                 '--ignore=tests/system/app',
                 '--ignore=' + LICENCE_MODULE,
                 '--ignore=tests/system/py/test_survey_events.py',
@@ -670,7 +681,16 @@ def _assert_core_and_system_scopes(jobs, triggers, active):
         triggers['workflow_dispatch']['inputs']['release']['default'] is False
     ), 'The full release matrix requires an explicit Boolean dispatch input'
     app, sdk = 'build-linux', 'linux-64'
-    assert 'system-macos' not in jobs, 'The generic system tier runs on Linux'
+    full_macos = ci_route(jobs, 'workflow_dispatch', bindings={'inputs.macos_full': True})
+    candidate = ci_route(jobs, 'workflow_dispatch', bindings={'inputs.release': True})
+    for name, count in (('system-macos', 24), ('cif-macos', 8)):
+        job = jobs[name]
+        assert job['strategy']['matrix'] == {'part': list(range(1, count + 1))}, (
+            f'{name} runs every part on the full macOS route'
+        )
+        assert active(job, 'workflow_dispatch', **full_macos) and not active(
+            job, 'workflow_dispatch', **candidate
+        ), f'{name} belongs exclusively to the full macOS route'
     for name, count in (('system', 24), ('cif', 8)):
         job = jobs[name]
         assert_core_failure_reporting(job)
@@ -920,13 +940,19 @@ def test_fast_app_witness_retains_the_required_app_checks_and_full_assistant_sui
         f'{task} || status=1' in fast['run'] for task in required
     ), 'The fast App verdict still requires format, display glyph and wiring checks'
     for platform in ('linux', 'macos'):
+        steps = jobs[f'test-{platform}']['steps']
         checked = next(
             step
-            for step in jobs[f'test-{platform}']['steps']
+            for step in steps
             if step.get('name') == 'Check assistant edits, controls and runtime lifetime'
         )
-        assert 'pixi run -e app --skip-deps app-test-assistant-ui || status=1' in checked[
-            'run'
-        ] and not checked.get('continue-on-error'), (
-            f'{platform} retains the required full assistant UI suite after artifact restore'
-        )
+        ui = next(step for step in steps if step.get('name') == "Check the assistant's interface")
+        assert ui['run'] == 'pixi run -e app --skip-deps app-test-assistant-ui' and not ui.get(
+            'continue-on-error'
+        ), f'{platform} retains the required full assistant UI suite in its own shard'
+        assert 'app-test-assistant-lifetime || status=1' in checked['run'] and not checked.get(
+            'continue-on-error'
+        ), f'{platform} retains the required assistant lifetime checks in the other shard'
+        assert 'steps.shard.outputs.assistant_ui' in ui['if'] and (
+            "steps.apphost.outcome == 'success'" in ui['if']
+        ), f'{platform} runs the UI suite after restoring its app executable'

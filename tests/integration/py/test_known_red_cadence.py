@@ -58,7 +58,11 @@ def test_registry_normalizes_only_exact_known_call_failures(
     (tmp_path / 'known_reds.py').write_text(registry.read_text())
     expiry = datetime.now(UTC).date() + timedelta(days=10)
     (tmp_path / 'known-reds.toml').write_text(
-        ''.join(entry(f'tests/test_control.py::{node}', expiry) for node in nodes)
+        ''.join(
+            entry(f'tests/test_control.py::{node}', expiry)
+            + 'error="AssertionError tests/test_control.py:9"\n'
+            for node in nodes
+        )
     )
     summary = tmp_path / 'summary'
     env = {
