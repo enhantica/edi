@@ -1,4 +1,63 @@
-# Exact Crysta failures with earlier run evidence or identical production across pins.
-# Linux nightly Python only. UTC expiries are exclusive.
+# Exact Crysta failures with earlier run evidence or identical production across pins, read as edi's
+# known-reds.toml is (tools/ci/known_reds.py); here `issue` is the crysta issue that owns the red.
+# [[test]]: a pytest node of crysta's Python suite. `error` is how CI recorded the failure: the exception
+# class and the file and line it failed at, as crysta's outcomes save it.
+# [[check]]: one finding of a crysta check, by the line the job prints for it: `cppcheck` as
+# "<file>:<line> <check id>", `browser-simd` as "<mode>: <assertion message>".
+# A failing job turns green only when every failure in it is listed. UTC expiries are exclusive.
 
 test = []
+
+[[check]]
+check = "cppcheck"
+error = "src/core/pattern.cpp:1267 uninitMemberVarNoCtor"
+owner = "crysta"
+reason = "A member of the reflection window struct is left uninitialised; fixed on crysta's next merge."
+expires = 2027-01-19
+platforms = ["Linux"]
+issue = "pending-cppcheck-window-members"
+
+[[check]]
+check = "cppcheck"
+error = "src/core/pattern.cpp:1268 uninitMemberVarNoCtor"
+owner = "crysta"
+reason = "A member of the reflection window struct is left uninitialised; fixed on crysta's next merge."
+expires = 2027-01-19
+platforms = ["Linux"]
+issue = "pending-cppcheck-window-members"
+
+[[check]]
+check = "cppcheck"
+error = "src/core/pattern.cpp:1269 uninitMemberVarNoCtor"
+owner = "crysta"
+reason = "A member of the reflection window struct is left uninitialised; fixed on crysta's next merge."
+expires = 2027-01-19
+platforms = ["Linux"]
+issue = "pending-cppcheck-window-members"
+
+[[check]]
+check = "cppcheck"
+error = "src/core/residual.cpp:4070 passedByValue"
+owner = "crysta"
+reason = "A residual helper takes a vector by value since the derivative hand-over change."
+expires = 2027-01-19
+platforms = ["Linux"]
+issue = "pending-cppcheck-passed-by-value"
+
+[[check]]
+check = "browser-simd"
+error = "enabled: Every registry family retains its independent derivative directions"
+owner = "crysta"
+reason = "The registry family fixtures still name the Berar-Baldinozzi coefficients by their old names."
+expires = 2027-01-19
+platforms = ["Linux"]
+issue = "363"
+
+[[check]]
+check = "browser-simd"
+error = "scalar: I6: current web scalar calculations and analytic directions preserve the immutable wasm fork bytes"
+owner = "crysta"
+reason = "The scalar fork reference predates later engine changes."
+expires = 2027-01-19
+platforms = ["Linux"]
+issue = "363"
