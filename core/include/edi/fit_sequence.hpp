@@ -12,7 +12,6 @@
 #include <limits>
 #include <memory>
 #include <optional>
-#include <set>
 #include <string>
 #include <vector>
 
@@ -142,13 +141,20 @@ struct FitSequenceReport {
     std::optional<FitResultBase> result;  ///< the last accepted fit's own result, when one was accepted
 };
 
+/// The parameters of one stage fit, counted on the copy it runs on, so with the rows and relations the sequence added:
+/// the ones it varies and the ones it could vary but holds.
+struct FitSequenceCounts {
+    int free = 0;
+    int fixed = 0;
+};
+
 struct FitSequenceCallbacks {
     IterationCallback on_iteration;
     CancelCallback should_cancel;
     std::function<void(const FitSequenceStageOutcome&)> on_stage;
     PreambleCallback on_start;  ///< once per run: the starting record of its first fit over the whole scope
-    /// Before each fit over the whole scope: the paths of the parameters it frees.
-    std::function<void(const std::set<std::string>&)> on_free;
+    /// Before each fit over the whole scope: how many parameters it frees and holds.
+    std::function<void(const FitSequenceCounts&)> on_counts;
 };
 
 /// Whether the sequence can fit the project's fitting mode: a single or joint fit, with no scan declared. Checked

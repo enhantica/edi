@@ -2022,6 +2022,100 @@ private slots:
         QCOMPARE(scan_running.count(), 0);
     }
 
+    // A background emptied on the Experiment page is estimated by the auto fit on its own copy. The status bar counts
+    // its terms while they are held and while they are fitted, before the project has them, and reads the project
+    // again once the fit ends or is cancelled. The time recorded covers that estimate and leaves out a caller's own
+    // work between two stages.
+    void autoFitCountsAGeneratedBackground() {
+        auto project = edi::load_project(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_lbco-hrpt/project");
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        project.path = dir.path().toStdString();
+        project.metadata.path = project.path;
+        project.fitting_mode.clear();
+        for (edi::NamedSlot& slot : edi::named_slots(project)) slot.parameter->free = false;
+        ProjectViewModel model(std::move(project), nullptr);
+        QTRY_VERIFY_WITH_TIMEOUT(!model.calculating(), 10000);
+        model.currentExperiment()->setBackgroundType(QStringLiteral("chebyshev"));
+        QTRY_VERIFY_WITH_TIMEOUT(!model.calculating(), 10000);
+        QVERIFY(model.project().experiments[0]->background_terms.empty());
+        edi::Project stepped = model.project();
+        const ParameterTableModel& rows = *model.parameters();
+        QCOMPARE(rows.freeCount(), 0);
+        const int held = rows.fixedCount();
+
+        struct Counts {
+            int free, fixed;
+        };
+        std::vector<Counts> seen;
+        bool cancel = true, terms_early = false;
+        QObject watcher;
+        const auto note = [&] {
+            if (!model.fit()->running() || rows.freeCount() == 0) return;
+            if (!seen.empty() && seen.back().free == rows.freeCount()) return;
+            seen.push_back({rows.freeCount(), rows.fixedCount()});
+            terms_early = terms_early || !model.project().experiments[0]->background_terms.empty();
+            if (cancel) QMetaObject::invokeMethod(&watcher, [&] { model.fit()->cancel(); }, Qt::QueuedConnection);
+        };
+        // The fixed count changes last, with every stage but one that frees a row and adds another.
+        connect(&rows, &ParameterTableModel::fixedCountChanged, &watcher, note);
+        const auto run = [&] {
+            QSignalSpy running(model.fit(), &FitViewModel::runningChanged);
+            model.fit()->startAuto();
+            return QTest::qWaitFor([&] { return running.count() >= 2 && !model.fit()->running(); }, 120000);
+        };
+        QVERIFY(run());
+        QCOMPARE(seen.size(), std::size_t{1});
+        QVERIFY(model.project().experiments[0]->background_terms.empty());
+        QCOMPARE(rows.freeCount(), 0);
+        QCOMPARE(rows.fixedCount(), held);
+
+        cancel = false;
+        seen.clear();
+        QVERIFY(run());
+        const int terms = static_cast<int>(model.project().experiments[0]->background_terms.size());
+        QVERIFY(terms > 0);
+        QVERIFY(!terms_early);
+        QVERIFY(seen.size() > 1);
+        // Held with the rest at first, then freed together by the background stage.
+        QCOMPARE(seen.front().free + seen.front().fixed, held + terms);
+        bool freed = false;
+        for (std::size_t at = 1; at < seen.size(); ++at)
+            freed = freed || (seen[at].free - seen[at - 1].free == terms && seen[at - 1].fixed - seen[at].fixed == terms);
+        QVERIFY(freed);
+        QCOMPARE(rows.freeCount() + rows.fixedCount(), held + terms);
+        QCOMPARE(rows.freeCount(), seen.back().free);
+
+        // Every call of a stepped run timed from outside, the plan's first.
+        stepped.path.clear();
+        stepped.metadata.path.clear();
+        edi::Project other(stepped);
+        QElapsedTimer clock;
+        const auto seconds = [&clock] { return static_cast<double>(clock.nsecsElapsed()) * 1e-9; };
+        clock.start();
+        edi::FitSequenceRun stages(stepped, edi::FitSequenceOptions{});
+        const double planning = seconds();
+        double calls = planning, between = 0.0;
+        while (!stages.finished() && stages.next_stage() < stages.plan().stages.size()) {
+            clock.restart();
+            stages.run_stage(stepped, stages.next_stage());
+            calls += seconds();
+            clock.restart();
+            const edi::FitSequenceRun caller(other, edi::FitSequenceOptions{});
+            between += seconds();
+        }
+        clock.restart();
+        stages.finish(stepped);
+        calls += seconds();
+        QVERIFY(stages.report().result.has_value());
+        const double recorded = stepped.fit_result.fitting_time;
+        QCOMPARE(stages.report().result->elapsed_ms / 1000.0, recorded);
+        // Without the plan, or with the caller's own work, the time would fall outside.
+        QVERIFY2(between > planning && recorded <= calls && recorded > calls - 0.5 * planning,
+                 qPrintable(QStringLiteral("%1 s recorded of %2 s in calls, %3 s planning, %4 s between")
+                                .arg(recorded).arg(calls).arg(planning).arg(between)));
+    }
+
     // A staged fit's givens take a parameter's unique name, as list_parameters shows it, as well as its path; and a
     // refused staged fit answers the assistant only: the user sees no "The fit did not run" dialog.
     void stagedFitGivensAndRefusals() {

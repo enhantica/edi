@@ -1248,16 +1248,17 @@ struct FitSequenceRun::State {
     State(const State&) = delete;
     State& operator=(const State&) = delete;
 
+    // What the run has taken so far: the time spent in its calls, the plan's included, without a caller's own between
+    // two of them, and the iterations of the fits it reports. First, so that the clock starts before the plan.
+    std::chrono::steady_clock::time_point entered = std::chrono::steady_clock::now();
+    std::chrono::steady_clock::duration spent{};
+    int iterations = 0, probe_iterations = 0;
+
     Project* live = nullptr;                          // the caller's project, written when the run finishes
     const FitSequenceCallbacks* callbacks = nullptr;  // the callbacks of the current call
     std::size_t next = 0;
     bool finished = false;
     bool started = false;  // the sequence's starting record has been reported
-    // What the run has taken so far: the time spent in its calls, without a caller's own between two stages, and the
-    // iterations of the fits it reports.
-    std::chrono::steady_clock::duration spent{};
-    std::chrono::steady_clock::time_point entered = std::chrono::steady_clock::now();
-    int iterations = 0, probe_iterations = 0;
 
     const FitSequenceOptions options;
     FitSequenceReport report;
@@ -1289,7 +1290,7 @@ struct FitSequenceRun::State {
                        const std::string&)>
         adopt;
     std::function<FitSequenceReport(const std::string&, FitSequenceStageOutcome&)> fell_back;
-    std::function<void(Project&)> report_free;  // tells the caller what the next fit frees
+    std::function<void(Project&)> report_counts;  // tells the caller what the next fit frees and holds
     std::function<void(const FitResultBase&)> count_iterations;
     std::function<bool()> cancelled;
     std::function<std::string(const FitSequenceStage&, const std::vector<std::string>&, FitOutcome&, Covariance&,
@@ -1357,13 +1358,10 @@ FitSequenceRun::State::State(Project& project, const FitSequenceOptions& given)
                     report.held.push_back({path, rule, value == held_values.end() ? std::numeric_limits<double>::quiet_NaN() : value->second});
                 }
         }
-        // The record is the last accepted fit's; its time and iterations are the whole run's.
+        // The record is the last accepted fit's; its iterations are the whole run's, and so is its time, set at the end.
         if (accepted_result) {
-            accepted_result->elapsed_ms =
-                std::chrono::duration<double, std::milli>(spent + (std::chrono::steady_clock::now() - entered)).count();
             accepted_result->iterations = iterations;
             accepted_result->multistart_probe_iterations = probe_iterations;
-            accepted->fit_result.fitting_time = accepted_result->elapsed_ms / 1000.0;
             accepted->fit_result.iterations = iterations;
         }
         report.result = accepted_result;
@@ -1472,6 +1470,12 @@ FitSequenceRun::State::State(Project& project, const FitSequenceOptions& given)
             report.reduced_chi_square = std::numeric_limits<double>::quiet_NaN();
             return restore("refused", std::string("internal_error: ") + error.what());
         }
+        // Taken after the project has the result, so that the time covers everything the run did for it.
+        if (report.result) {
+            report.result->elapsed_ms =
+                std::chrono::duration<double, std::milli>(spent + (std::chrono::steady_clock::now() - entered)).count();
+            accepted->fit_result.fitting_time = live->fit_result.fitting_time = report.result->elapsed_ms / 1000.0;
+        }
         if (detail::FitRecordLater::active()) {
             detail::FitRecordLater::keep(std::move(write_record));
         } else if (write_record) {
@@ -1506,13 +1510,20 @@ FitSequenceRun::State::State(Project& project, const FitSequenceOptions& given)
         record(outcome);
         return finish("handed_back", outcome.reason);
     };
-    report_free = [this](Project& candidate) {
-        if (!callbacks->on_free) return;
+    report_counts = [this](Project& candidate) {
+        if (!callbacks->on_counts) return;
+        refresh_fittability(candidate);  // a relation the stage added makes its target a dependent
         const auto experiments = fitted_experiments(candidate);
-        std::set<std::string> free;
-        for (const auto& entry : parameter_entries(candidate))
-            if (entry.parameter && entry.parameter->free && in_scope(candidate, entry, experiments)) free.insert(entry.path);
-        callbacks->on_free(free);
+        const auto hidden = candidate.hidden_parameters();
+        FitSequenceCounts counts;
+        for (const auto& entry : parameter_entries(candidate)) {
+            if (!entry.parameter || entry.parameter->fit_blocker != FitBlocker::None || entry.parameter->fit_method_idle ||
+                !in_scope(candidate, entry, experiments) ||
+                std::find(hidden.begin(), hidden.end(), entry.parameter) != hidden.end())
+                continue;
+            ++(entry.parameter->free ? counts.free : counts.fixed);
+        }
+        callbacks->on_counts(counts);
     };
     count_iterations = [this](const FitResultBase& result) {
         iterations += result.iterations;
@@ -1545,7 +1556,7 @@ FitSequenceRun::State::State(Project& project, const FitSequenceOptions& given)
                 return "mixed_site_relation_refused";
             }
         }
-        report_free(*candidate);
+        report_counts(*candidate);
         std::optional<FitResultBase> pre_seed;
         outcome.cell_anchors.clear();
         // The sequence's start is reported once, from its first fit over the whole scope (the pooled probe before a
@@ -1886,7 +1897,7 @@ FitSequenceRun::State::State(Project& project, const FitSequenceOptions& given)
             FitSequenceCallbacks quiet = *callbacks;
             quiet.on_start = {};
             quiet.on_iteration = {};
-            report_free(*candidate);
+            report_counts(*candidate);
             try {
                 fitted = fit_once(*candidate, quiet, mode);
             } catch (const std::exception& error) {
@@ -1954,7 +1965,9 @@ FitSequenceRun::State::State(Project& project, const FitSequenceOptions& given)
 }
 
 FitSequenceRun::FitSequenceRun(Project& project, const FitSequenceOptions& options)
-    : state_(std::make_unique<State>(project, options)) {}
+    : state_(std::make_unique<State>(project, options)) {
+    state_->spent = std::chrono::steady_clock::now() - state_->entered;
+}
 FitSequenceRun::~FitSequenceRun() = default;
 FitSequenceRun::FitSequenceRun(FitSequenceRun&&) noexcept = default;
 FitSequenceRun& FitSequenceRun::operator=(FitSequenceRun&&) noexcept = default;

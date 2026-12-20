@@ -682,10 +682,10 @@ bool FitJob::start_sequence(FitSequenceOptions options, std::function<void(const
                     if (self->open && self->hooks.started) self->hooks.started(preamble);
                 });
             };
-            callbacks.on_free = [&self, &emit](const std::set<std::string>& free) {
+            callbacks.on_counts = [&self, &emit](const FitSequenceCounts& counts) {
                 // NOLINTNEXTLINE(bugprone-exception-escape): only libc++'s container growth past max_size() raises length_error here
-                emit([self, free] {
-                    if (self->open && self->hooks.sequence_freed) self->hooks.sequence_freed(free);
+                emit([self, counts] {
+                    if (self->open && self->hooks.sequence_counted) self->hooks.sequence_counted(counts);
                 });
             };
             callbacks.should_cancel = [&self, &token] { return token.cancelled() || (self->checkpoint && self->checkpoint()); };

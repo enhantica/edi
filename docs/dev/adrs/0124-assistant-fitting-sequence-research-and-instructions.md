@@ -164,8 +164,10 @@ an estimate is due; it is never fitted to be measured.
   the starts a fit before the sequence had left on them (ADR-0114; 2026-12-18).
 - **Effect on the project.** A completed sequence or a hand-back publishes the last accepted state as one Undo step.
   The values, relations, pooled fit record, dataset and phase shares, and computed curves belong to that same fit;
-  the record's fitting time and iterations are the whole sequence's, every stage and its retries included.
-  While it runs, the free and fixed counts are the current stage fit's.
+  the record's iterations are the whole sequence's, retries included, and so is its fitting time: from choosing the
+  scope, estimating a missing background and planning the stages until the project holds the result, without a caller's
+  own work between two stages. While it runs, the free and fixed counts are the current stage fit's, with the
+  background terms and relations the sequence added to its copy.
   A dataset outside the accepted fit has no share. A cancellation, an early refusal or an error restores the project
   as it was before.
 

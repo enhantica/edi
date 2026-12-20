@@ -9,7 +9,6 @@
 #include <memory>
 #include <mutex>
 #include <optional>
-#include <set>
 #include <string>
 #include <tuple>
 #include <vector>
@@ -179,8 +178,8 @@ class FitJob {
         // model with an earlier fit's files.
         std::function<void()> record_writing;
         std::function<void()> record_written;
-        // A standard fitting sequence: the paths of the parameters its next fit frees, before that fit.
-        std::function<void(const std::set<std::string>&)> sequence_freed;
+        // A standard fitting sequence: how many parameters its next fit frees and holds, before that fit.
+        std::function<void(const FitSequenceCounts&)> sequence_counted;
     };
     // Test instrumentation: production constructs a FitJob without it.
     struct Seams {

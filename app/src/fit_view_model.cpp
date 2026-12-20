@@ -593,11 +593,8 @@ FitViewModel::FitViewModel(edi::Project& project, edi::work::Worker& worker, Pro
     hooks.record_written = [this] {
         if (std::exchange(record_writing_, false)) --finishing_;
     };
-    hooks.sequence_freed = [this](const std::set<std::string>& free) {
-        if (owner_.retired_ || !running_) return;
-        QSet<QString> paths;
-        for (const std::string& path : free) paths.insert(QString::fromStdString(path));
-        owner_.parameters()->setFitFree(std::move(paths));
+    hooks.sequence_counted = [this](const edi::FitSequenceCounts& counts) {
+        if (!owner_.retired_ && running_) owner_.parameters()->setFitCounts(std::make_pair(counts.free, counts.fixed));
     };
     preview_worker_ = std::make_unique<edi::work::Worker>([this](edi::work::Delivery delivery) {
         QMetaObject::invokeMethod(this, std::move(delivery), Qt::QueuedConnection);
@@ -2177,7 +2174,7 @@ void FitViewModel::setRunning(bool running) {
         running_ = running;
         if (!running) {
             qCInfo(lcApp, "fit finished");
-            owner_.parameters()->setFitFree(std::nullopt);
+            owner_.parameters()->setFitCounts(std::nullopt);
             if (owner_.retired_) return;
         } else if (scanning_) {
             setProgress(QString(), QString(), tr("Running"));
