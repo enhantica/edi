@@ -99,6 +99,15 @@ class FitRecordLater {
     std::function<void()> write_;
 };
 
+// How an experiment agrees with its model as it stands, over the points a fit of it would use: calculated, never
+// fitted, with its own background points even when an estimate is due. `chi_square` is absent when there is none.
+struct PresentAgreement {
+    std::optional<double> chi_square;
+    double observation_weight = 0.0;  // sum of w yobs^2, the Rwp denominator
+    std::size_t n_points = 0;
+};
+PresentAgreement present_agreement(const Project& alone);
+
 // edi ADR-0081: the independent mode without a scan fits each experiment alone against the structures it links,
 // all from the project's current values, and writes every result back only when every fit has succeeded. `only` fits
 // that one experiment, as the single mode does in a project of several.

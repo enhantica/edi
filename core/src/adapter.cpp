@@ -14522,6 +14522,19 @@ edi::FitStatus to_edi(crysta::FitStatus status) {
     return edi::FitStatus::ERROR;
 }
 
+// Sum of w·yobs² over the rows the provider uses at its present state, as crysta's own records sum it for Rwp.
+template <typename Provider>
+double observation_weight(Provider& provider) {
+    const std::vector<double>& weights = provider.weights();
+    const std::vector<double>& observed = provider.observed();
+    std::vector<char> outside;
+    if constexpr (requires(const Provider& p) { p.outside_domain(); }) outside = std::as_const(provider).outside_domain();
+    double sum = 0.0;
+    for (std::size_t i = 0; i < weights.size(); ++i)
+        if (i >= outside.size() || outside[i] == 0) sum += weights[i] * observed[i] * observed[i];
+    return sum;
+}
+
 // Wrap an edi-typed subscriber as the engine's callback. An ABSENT subscriber yields an EMPTY engine
 // callback, so the engine's own `if (on_iteration)` guard means no crossing at all — that is the
 // zero-overhead guarantee, and it is a call-count property rather than a timing one.
@@ -14530,11 +14543,12 @@ edi::FitStatus to_edi(crysta::FitStatus status) {
 crysta::IterationCallback to_engine_callback(const IterationCallback& subscriber,
                                              double dof,
                                              std::chrono::steady_clock::time_point started,
-                                             std::vector<std::string> paths) {
+                                             std::vector<std::string> paths,
+                                             std::function<double()> weight) {
     if (!subscriber) {
         return {};
     }
-    return [subscriber, dof, started, paths = std::move(paths)](const crysta::IterationRecord& progress) {
+    return [subscriber, dof, started, paths = std::move(paths), weight = std::move(weight)](const crysta::IterationRecord& progress) {
         // The engine's raw progress carries chi_square; a subscriber sees the SAME derived values
         // the history and the machine record carry, so the streaming and after-the-fact views of
         // one iteration never disagree.
@@ -14547,7 +14561,7 @@ crysta::IterationCallback to_engine_callback(const IterationCallback& subscriber
         IterationRecord record{progress.iteration, progress.rwp, reduced, elapsed_ms,
                                progress.unevaluable_trials, {},
                                std::isfinite(progress.chi_square) ? std::optional<double>(progress.chi_square) : std::nullopt,
-                               progress.dof > 0.0 ? progress.dof : dof};
+                               progress.dof > 0.0 ? progress.dof : dof, weight()};
         if (progress.parameters.size() == paths.size()) {
             for (std::size_t index = 0; index < paths.size(); ++index) {
                 if (!paths[index].empty()) {
@@ -15383,7 +15397,8 @@ FitResultBase Project::fit(const std::vector<double>& grid, const std::vector<do
                                           crysta_pre_fit.reduced_chi_square, crysta_pre_fit.elapsed_ms,
                                           crysta_pre_fit.unevaluable_trials, {},
                                           std::isfinite(crysta_pre_fit.chi_square) ? std::optional<double>(crysta_pre_fit.chi_square) : std::nullopt,
-                                          crysta_pre_fit.dof > 0.0 ? crysta_pre_fit.dof : dof};
+                                          crysta_pre_fit.dof > 0.0 ? crysta_pre_fit.dof : dof,
+                                          observation_weight(provider)};
             // Preamble: fired ONCE here — after the provider is built (so the counts are
             // known) and the pre-fit is evaluated, BEFORE the LM loop. Empty callback => no host
             // crossing. Single-bank path: `banks` empty, mode single (mirrors crysta).
@@ -15410,10 +15425,12 @@ FitResultBase Project::fit(const std::vector<double>& grid, const std::vector<do
                 declared_request(*this);
             crysta::FitResultBase result = [&] {
                 request.on_iteration =
-                    collector.callback(to_engine_callback(on_iteration, dof, fit_start, paths));
+                    collector.callback(to_engine_callback(on_iteration, dof, fit_start, paths,
+                                                          [&provider] { return observation_weight(provider); }));
                 request.should_cancel = should_cancel;
                 return crysta::fit_problem(provider, request);
             }();
+            const double weight = observation_weight(provider);
             tell_fit_work_ended();
             // The fit keeps every site's symmetry from its start: crysta writes the values and names any type
             // IV site that reached a special position; nothing is re-classified.
@@ -15447,6 +15464,7 @@ FitResultBase Project::fit(const std::vector<double>& grid, const std::vector<do
 
             FitResultBase outcome;
             outcome.rwp = result.rwp;
+            outcome.observation_weight = weight;
             outcome.reduced_chi_square = result.reduced_chi_square;
             outcome.iterations = result.iterations;
             outcome.converged = result.converged;
@@ -15567,6 +15585,23 @@ FitResultBase Project::fit(const std::vector<double>& grid, const std::vector<do
         // Any other engine/model failure on the fit path fails closed as a structured ValueError.
         throw std::invalid_argument(std::string("edi fit failed: ") + error.what());
     }
+}
+
+detail::PresentAgreement detail::present_agreement(const Project& alone) {
+    const BuiltExperiments banks = calculation_banks(alone.experiments);
+    crysta::Project engine(to_crysta_structures(alone), experiment_list(banks));
+    fill_crysta_relations(alone, engine);
+    engine.refine_ls_threshold_sigma = alone.refine_ls_threshold_sigma;  // the reflections a fit would use
+    crysta::calculate_project(engine, crysta::DueEstimates::Defer);
+    const crysta::FitQuality quality = crysta::fit_quality(engine, 0);
+    PresentAgreement out;
+    if (quality.experiments.size() != 1) return out;
+    const crysta::ProfileFactors& own = quality.experiments.front();
+    out.n_points = own.n_points;
+    out.chi_square = finite_factor(own.chi_square);
+    // With no parameter fitted, rexp² is the number of points over the sum of w·yobs².
+    if (own.rexp > 0.0) out.observation_weight = static_cast<double>(own.n_points) / (own.rexp * own.rexp);
+    return out;
 }
 
 FitResultBase Project::fit_independent(const IterationCallback& on_iteration,
@@ -16613,7 +16648,8 @@ FitResultBase Project::fit_joint(const std::vector<PdDataBase>& patterns,
                                           crysta_pre_fit.reduced_chi_square, crysta_pre_fit.elapsed_ms,
                                           crysta_pre_fit.unevaluable_trials, {},
                                           std::isfinite(crysta_pre_fit.chi_square) ? std::optional<double>(crysta_pre_fit.chi_square) : std::nullopt,
-                                          crysta_pre_fit.dof > 0.0 ? crysta_pre_fit.dof : dof};
+                                          crysta_pre_fit.dof > 0.0 ? crysta_pre_fit.dof : dof,
+                                          observation_weight(provider)};
             // Preamble: fired ONCE before the loop with the joint bank names + counts.
             if (on_start) {
                 std::vector<std::string> bank_names;
@@ -16638,10 +16674,12 @@ FitResultBase Project::fit_joint(const std::vector<PdDataBase>& patterns,
                 declared_request(*this);
             crysta::FitResultBase result = [&] {
                 request.on_iteration =
-                    collector.callback(to_engine_callback(on_iteration, dof, fit_start, paths));
+                    collector.callback(to_engine_callback(on_iteration, dof, fit_start, paths,
+                                                          [&provider] { return observation_weight(provider); }));
                 request.should_cancel = should_cancel;
                 return crysta::fit_problem(provider, request);
             }();
+            const double weight = observation_weight(provider);
             tell_fit_work_ended();
             // The fit keeps every site's symmetry from its start: crysta writes the values and names any type
             // IV site that reached a special position; nothing is re-classified.
@@ -16675,6 +16713,7 @@ FitResultBase Project::fit_joint(const std::vector<PdDataBase>& patterns,
 
             FitResultBase outcome;
             outcome.rwp = result.rwp;
+            outcome.observation_weight = weight;
             outcome.reduced_chi_square = result.reduced_chi_square;
             outcome.iterations = result.iterations;
             outcome.converged = result.converged;

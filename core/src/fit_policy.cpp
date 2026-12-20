@@ -429,41 +429,41 @@ namespace {
 struct FitFigures {
     std::optional<double> residual;  // the weighted sum of squares
     double dof = 0.0;                // its degrees of freedom
-    double rwp = 0.0;
+    double weight = 0.0;             // sum of w yobs^2 over the same points, the Rwp denominator
 };
 
+double rwp_of(double residual, double weight) { return weight > 0.0 ? std::sqrt(residual / weight) : 0.0; }
+
 FitFigures figures_of(const IterationRecord& record) {
-    return {record.objective_value, record.degrees_of_freedom, record.rwp};
+    return {record.objective_value, record.degrees_of_freedom, record.observation_weight};
 }
 
 // Of a finished fit, whose last state the engine may settle after its last iteration.
 FitFigures figures_of(const FitResultBase& result, const FitResultRecord& record) {
-    return {record.objective_value, static_cast<double>(std::max(0, record.degrees_of_freedom)), result.rwp};
+    return {record.objective_value, static_cast<double>(std::max(0, record.degrees_of_freedom)),
+            result.observation_weight};
 }
 
-// Several experiments' figures as one: the residuals and the degrees of freedom add up over every one of them, and
-// one without a residual leaves the whole without.
+// Several experiments' figures as one: the residuals, the degrees of freedom and the observation weights add up over
+// every one of them, and one without a residual leaves the whole without.
 struct PooledFigures {
     double chi_square = 0.0;
     double dof = 0.0;
-    double weight = 0.0;  // sum of w F2obs^2, from chi2 / wR^2
+    double weight = 0.0;
     bool complete = true;
-    bool has_rwp = true;
 
     void add(const FitFigures& own) {
         complete = complete && own.residual.has_value();
-        const double residual = own.residual.value_or(0.0);
-        chi_square += residual;
+        chi_square += own.residual.value_or(0.0);
         dof += own.dof;
-        if (own.rwp > 0.0 && residual > 0.0) weight += residual / (own.rwp * own.rwp);
-        else has_rwp = false;
+        weight += own.weight;
     }
     std::optional<double> objective() const { return complete ? std::optional<double>(chi_square) : std::nullopt; }
     double reduced() const {
         if (!complete) return std::numeric_limits<double>::quiet_NaN();
         return dof > 0.0 ? chi_square / dof : 0.0;
     }
-    double rwp() const { return has_rwp && weight > 0.0 ? std::sqrt(chi_square / weight) : 0.0; }
+    double rwp() const { return complete ? rwp_of(chi_square, weight) : std::numeric_limits<double>::quiet_NaN(); }
 };
 
 // A record of one experiment's fit, its figures replaced by the pooled ones.
@@ -474,35 +474,8 @@ IterationRecord pooled_record(IterationRecord record, const std::vector<FitFigur
     record.reduced_chi_square = pooled.reduced();
     record.objective_value = pooled.objective();
     record.degrees_of_freedom = pooled.dof;
+    record.observation_weight = pooled.weight;
     return record;
-}
-
-// An experiment a stage holds: what it measures against its model as it stands. The engine reports that only before a
-// fit, so a copy frees one scale and stops there; none of its points pays for that scale.
-struct HeldFigures {
-    FitFigures figures;
-    std::size_t n_points_loaded = 0;
-    std::size_t n_points = 0;
-};
-
-HeldFigures held_figures(Project& alone) {
-    HeldFigures held;
-    const std::size_t count = parameter_entries(alone).size();
-    for (std::size_t at = 0; at < count; ++at) {
-        Project probe(alone);
-        const ParameterEntry entry = parameter_entries(probe)[at];
-        if (entry.category != "linked_structure" || entry.name != "scale" || !entry.parameter) continue;
-        entry.parameter->free = true;
-        try {
-            probe.fit({}, [&](const FitPreamble& own) {
-                held = {figures_of(own.pre_fit), own.n_points_loaded, own.n_points_fitted};
-                held.figures.dof = static_cast<double>(own.n_points_fitted);
-            }, [] { return true; });
-            break;
-        } catch (const std::invalid_argument&) {  // a relation sets this scale; the next one may be free
-        }
-    }
-    return held;
 }
 
 }  // namespace
@@ -621,14 +594,15 @@ FitResultBase fit_experiments_independently(Project& project, const IterationCal
         }
     };
     read_targets(project);
-    std::optional<BackgroundState> estimated;  // of the one fitted experiment, the project's only once its fit is
     struct One {
-        One(const Project& project, std::size_t index) : copy(experiment_alone(project, index)) {}
+        One(const Project& project, std::size_t index) : index(index), copy(experiment_alone(project, index)) {}
+        std::size_t index;  // its place in the project
         Project copy;
+        std::optional<BackgroundState> estimated;  // the project's only once the fits are
         std::map<std::string, std::string> paths;  // the copy's path -> the project's
         FitResultBase result;
         bool fitted = false;  // an experiment with nothing free is left as it is
-        std::optional<HeldFigures> held;  // and, in a staged fit, still counts in the pooled figures
+        std::optional<PresentAgreement> held;  // and, in a staged fit, still counts in the pooled figures
     };
     std::deque<One> fits;  // each copy built in place, never moved
     for (std::size_t e = 0; e < project.experiments.size(); ++e) {
@@ -650,42 +624,75 @@ FitResultBase fit_experiments_independently(Project& project, const IterationCal
             }
         }
         copy.constraints.assign(std::move(own_constraints));
-        // ADR-0040: an auto background is estimated first, here for the fitted experiment alone. The parameters are
-        // named as the project will hold them; a fit refused or stopped leaves the project's own rows.
-        if (only && refresh_background_estimates(copy)) {
-            estimated = capture_background(copy.experiment());
-            Project planned(project);
-            restore_background(*planned.experiments[e], *estimated);
-            read_targets(planned);
-        }
-        for (const ParameterEntry& entry : parameter_entries(copy)) {
-            if (const auto found = by_key.find(key_of(entry)); found != by_key.end()) {
-                one.paths.emplace(entry.path, found->second->path);
-            }
-        }
     }
+    // ADR-0040: an auto background is estimated first, for the fitted experiments alone; one left as it is keeps its
+    // points, and its estimate stays due. A fit refused or stopped leaves the project's own rows.
+    const auto estimate = [](One& one) {
+        if (refresh_background_estimates(one.copy)) one.estimated = capture_background(one.copy.experiment());
+    };
     // An experiment takes part when its own fit has something to vary, by crysta's rule: Pawley intensities, always
     // fitted (edi ADR-0114 §5), count; idle flags do not. One the rule cannot read takes part, so its own
     // fit says why.
     for (One& one : fits) {
+        if (only) estimate(one);
         try {
             one.fitted = one.copy.anything_to_fit();
         } catch (const std::exception&) {
             one.fitted = true;
+        }
+        if (!only && one.fitted) {
+            try {
+                estimate(one);
+            } catch (const std::invalid_argument& error) {
+                throw std::invalid_argument(surface + ", experiment '" + one.copy.experiment().name.value() +
+                                            "': " + error.what());
+            }
         }
     }
     if (std::none_of(fits.begin(), fits.end(), [](const One& one) { return one.fitted; })) {
         throw std::invalid_argument(surface + ": no free parameters (mark parameters refinable via their free flags)");
     }
     const bool pooled = progress != IndependentProgress::PerExperiment;
-    if (pooled) {
-        const WithoutFitRecord unrecorded;
-        for (One& one : fits) {
-            const BraggPdExperiment& experiment = one.copy.experiment();
-            if (!one.fitted && !experiment.calculation_only && has_measured_data(experiment))
-                one.held = held_figures(one.copy);
+    const bool estimated = std::any_of(fits.begin(), fits.end(), [](const One& one) { return one.estimated.has_value(); });
+    const auto take_estimates = [&fits](Project& to) {
+        for (const One& one : fits)
+            if (one.estimated) restore_background(*to.experiments[one.index], *one.estimated);
+    };
+    if (estimated) {  // the parameters are named as the project will hold them
+        Project planned(project);
+        take_estimates(planned);
+        read_targets(planned);
+    }
+    for (One& one : fits) {
+        for (const ParameterEntry& entry : parameter_entries(one.copy)) {
+            if (const auto found = by_key.find(key_of(entry)); found != by_key.end()) {
+                one.paths.emplace(entry.path, found->second->path);
+            }
         }
     }
+    if (pooled) {
+        for (One& one : fits) {
+            const BraggPdExperiment& experiment = one.copy.experiment();
+            if (one.fitted || experiment.calculation_only || !has_measured_data(experiment)) continue;
+            try {
+                one.held = present_agreement(one.copy);
+            } catch (const std::invalid_argument& error) {
+                throw std::invalid_argument(surface + ", experiment '" + experiment.name.value() + "': " + error.what());
+            }
+        }
+    }
+    const auto held_figures = [](const PresentAgreement& held) {
+        return FitFigures{held.chi_square, static_cast<double>(held.n_points), held.observation_weight};
+    };
+    const auto held_bank = [](const One& one) {
+        return BankMetric{one.copy.experiment().name.value(), one.held->n_points,
+                          rwp_of(one.held->chi_square.value_or(0.0), one.held->observation_weight),
+                          one.held->chi_square.value_or(0.0)};
+    };
+    const auto loaded_points = [](const One& one) {
+        const BraggPdExperiment& experiment = one.copy.experiment();
+        return experiment.reflections ? experiment.reflections->size() : experiment.data ? experiment.data->axis().size() : 0;
+    };
     std::vector<FitFigures> figures;  // pooled progress: each experiment's latest, its start at first
     FitPreamble start;
     std::vector<BankMetric> start_banks;
@@ -694,12 +701,10 @@ FitResultBase fit_experiments_independently(Project& project, const IterationCal
             const std::string name = one.copy.experiment().name.value();
             if (one.held) {
                 start.banks.push_back(name);
-                start.n_points_loaded += one.held->n_points_loaded;
+                start.n_points_loaded += loaded_points(one);
                 start.n_points_fitted += one.held->n_points;
-                figures.push_back(one.held->figures);
-                if (one.held->figures.residual)
-                    start_banks.push_back(
-                        {name, one.held->n_points, one.held->figures.rwp, *one.held->figures.residual});
+                figures.push_back(held_figures(*one.held));
+                if (one.held->chi_square) start_banks.push_back(held_bank(one));
             }
             if (!one.fitted) continue;
             // The engine's own starting record, before any descent step.
@@ -769,7 +774,7 @@ FitResultBase fit_experiments_independently(Project& project, const IterationCal
         ++at;
     }
     if (estimated) {
-        restore_background(*project.experiments[*only], *estimated);
+        take_estimates(project);
         read_targets(project);
     }
     FitResultBase combined;
@@ -784,16 +789,15 @@ FitResultBase fit_experiments_independently(Project& project, const IterationCal
     std::string message;
     for (One& one : fits) {
         if (one.held) {
-            const FitFigures& own = one.held->figures;
+            const FitFigures own = held_figures(*one.held);
             const int points = static_cast<int>(one.held->n_points);
             started.push_back(own);
             ended.add(own);
             if (own.residual) {
-                const BankMetric bank{one.copy.experiment().name.value(), one.held->n_points, own.rwp, *own.residual};
-                combined.pre_fit_banks.push_back(bank);
-                combined.banks.push_back(bank);
+                combined.pre_fit_banks.push_back(held_bank(one));
+                combined.banks.push_back(held_bank(one));
             }
-            combined.n_points_loaded += one.held->n_points_loaded;
+            combined.n_points_loaded += loaded_points(one);
             combined.n_points_fitted += one.held->n_points;
             record.n_data_points += points;
             dof += points;
@@ -923,6 +927,7 @@ FitResultBase fit_experiments_independently(Project& project, const IterationCal
     combined.mode = "independent";
     combined.pre_fit = pooled_record({}, started);
     combined.rwp = ended.rwp();
+    combined.observation_weight = ended.weight;
     combined.reduced_chi_square = ended.reduced();
     record.result_kind = "deterministic";
     record.success = combined.status == FitStatus::DONE;
@@ -939,11 +944,11 @@ FitResultBase fit_experiments_independently(Project& project, const IterationCal
     record.objective_name = "chi_square";
     record.objective_value = ended.objective();
     record.degrees_of_freedom = dof;
-    if (combined.rwp > 0.0) {
+    if (std::isfinite(combined.rwp)) {
         record.prof_wr_factor = combined.rwp;
     }
     project.fit_result = std::move(record);
-    project.refresh_calculated_pattern();
+    project.refresh_calculated_pattern(DueEstimates::Defer);  // the model the record describes
     return combined;
 }
 

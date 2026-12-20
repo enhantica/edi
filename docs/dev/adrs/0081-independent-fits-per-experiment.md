@@ -22,8 +22,10 @@ are independent in every respect, each with its own goodness of fit, s.u. and re
    The copies' values, s.u. and fit starts, each experiment's own share of the fit (`_fit_result_bank`) and its fitted
    background are written back only once every fit has succeeded; a refused or cancelled fit leaves the project as it
    was. A structure linked by two experiments is refused by name, since it cannot hold two results; joint mode fits
-   it. An experiment with nothing free is not fitted and keeps its values, so a staged tutorial can fit one
-   experiment at a time; a run with nothing free anywhere is refused. Each copy keeps only its own aliases and
+   it. An experiment with nothing free is not fitted and keeps its values, its background with them: a due automatic
+   background (ADR-0040) is estimated for the fitted experiments only, before their fits, and the calculation after them
+   estimates none, so the pattern beside the record is the fitted one. A staged tutorial can
+   fit one experiment at a time; a run with nothing free anywhere is refused. Each copy keeps only its own aliases and
    constraints: an alias goes with the experiment whose structures or data hold its parameter, and an enabled
    constraint with the experiment of the aliases crysta's constraint parser finds in it (its left-hand alias and the
    references on its right, so a number such as `1e-3` names no alias). A constraint naming aliases of two

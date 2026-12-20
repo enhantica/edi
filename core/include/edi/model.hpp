@@ -5313,6 +5313,8 @@ struct IterationRecord {
     std::optional<double> objective_value{};
     /// The degrees of freedom `reduced_chi_square` divides by, at the state the record shows; 0 when not given.
     double degrees_of_freedom = 0.0;
+    /// Sum of w·yobs² over the points used then, the denominator of `rwp`; 0 when not given.
+    double observation_weight = 0.0;
 };
 
 
@@ -5539,6 +5541,8 @@ struct FitResultBase {
     std::size_t patterns_saved = 0;
     std::string patterns_problem;
     double rwp = 0.0;                 // weighted-profile R-factor (global)
+    /// Sum of w·yobs² over the points the fit used, the denominator of `rwp`; 0 when not given.
+    double observation_weight = 0.0;
     double reduced_chi_square = 0.0;  // reduced chi-square (goodness-of-fit)
     int iterations = 0;
     bool converged = false;

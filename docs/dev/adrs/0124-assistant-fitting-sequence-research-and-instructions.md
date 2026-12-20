@@ -41,7 +41,9 @@ the pooled result is the stage's objective. The start and every iteration the se
 an experiment not fitted yet standing at its start, a finished one at its final values and one with nothing free in the
 stage at its present ones, so the status bar and the acceptance of a stage compare the same experiments on both sides.
 Pooled means the sum of the weighted residuals over the sum of the degrees of freedom; an experiment that fits exactly
-keeps its degrees of freedom in the sum.
+keeps its degrees of freedom in the sum. The pooled Rwp divides by the sum of every experiment's w·yobs², an exact one's
+included. An experiment with nothing free is calculated at its present values, with its own background points even when
+an estimate is due; it is never fitted to be measured.
 
 - **Stages per experiment family**, from the project's sample form, beam mode, probe and joint state:
   - powder, constant wavelength (neutron and X-ray): scale, zero and cell with the wavelength held; background;

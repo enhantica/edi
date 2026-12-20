@@ -34,6 +34,7 @@
 #include <array>
 #include <atomic>
 #include <map>
+#include <numeric>
 #include <semaphore>
 #include <set>
 
@@ -1724,6 +1725,78 @@ private slots:
         // The table and what can be fitted are the shown experiment's again.
         QCOMPARE(model.project().single_fit_experiment, model.project().experiments[1]->name.value());
         QCOMPARE(model.parameters()->freeCount(), 1);
+    }
+
+    // Two patterns whose peaks lie outside them, each fitting its own constant from five: one measures five throughout,
+    // so it agrees exactly from the start. Its measured squares still divide the Rwp of both, at the start, in every
+    // iteration and in the result and its report.
+    void stagedFitWithAnExactPattern() {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const auto write = [&](const QString& name, const QString& text) {
+            const QFileInfo at(dir.filePath(name));
+            QVERIFY(QDir().mkpath(at.absolutePath()));
+            QFile file(at.filePath());
+            QVERIFY(file.open(QIODevice::WriteOnly));
+            file.write(text.toUtf8());
+        };
+        const std::map<QString, std::vector<double>> patterns{{"flat", {5, 5, 5, 5}}, {"rough", {8, 8, 12, 12}}};
+        write("project.edi", "_edi.schema_version 3\n");
+        write("analysis/analysis.edi", "_edi.schema_version 3\n_fitting_mode.type independent\n");
+        double start = 0.0, end = 0.0, squares = 0.0;
+        for (const auto& [name, measured] : patterns) {
+            write("structures/" + name + "_crystal.edi",
+                  "data_" + name + "_crystal\n_edi.schema_version 3\n_cell.length_a 3\n_cell.length_b 3\n_cell.length_c 3\n"
+                  "_cell.angle_alpha 90\n_cell.angle_beta 90\n_cell.angle_gamma 90\n_space_group.name_h_m 'P 1'\n"
+                  "loop_\n_atom_site.id\n_atom_site.type_symbol\n_atom_site.fract_x\n_atom_site.fract_y\n_atom_site.fract_z\n"
+                  "_atom_site.wyckoff_letter\n_atom_site.occupancy\n_atom_site.adp_iso\n_atom_site.adp_type\n"
+                  "Si1 Si 0 0 0 a 1 0 Biso\n");
+            QString text = "data_" + name +
+                           "\n_edi.schema_version 3\n_experiment_type.sample_form powder\n"
+                           "_experiment_type.radiation_probe neutron\n_experiment_type.scattering_type bragg\n"
+                           "_experiment_type.beam_mode 'time-of-flight'\n_peak.type tof-pseudo-voigt\n"
+                           "_peak.broad_gauss_sigma_0 1\n_peak.broad_gauss_sigma_1 0\n_peak.broad_gauss_sigma_2 1\n"
+                           "_peak.broad_lorentz_gamma_0 1\n_peak.broad_lorentz_gamma_1 0\n_peak.broad_lorentz_gamma_2 0\n"
+                           "_peak.cutoff_fwhm 5\n_instrument.calib_d_to_tof_offset 0\n"
+                           "_instrument.calib_d_to_tof_linear 1000\n_instrument.calib_d_to_tof_quadratic 0\n"
+                           "_instrument.setup_twotheta_bank 90\n_background.type polynomial\n_background.origin 5001\n"
+                           "loop_\n_background.id\n_background.order\n_background.coef\nc0 0 5\n"
+                           "loop_\n_linked_structure.structure_id\n_linked_structure.scale\n" + name + "_crystal 1\n"
+                           "loop_\n_data.time_of_flight\n_data.intensity_meas\n_data.intensity_meas_su\n";
+            const double mean = std::accumulate(measured.begin(), measured.end(), 0.0) / double(measured.size());
+            for (std::size_t i = 0; i < measured.size(); ++i) {
+                text += QStringLiteral("%1 %2 1\n").arg(5001 + i).arg(measured[i]);
+                start += (measured[i] - 5) * (measured[i] - 5);
+                end += (measured[i] - mean) * (measured[i] - mean);
+                squares += measured[i] * measured[i];
+            }
+            write("experiments/" + name + ".edi", text);
+        }
+        auto project = edi::load_project(dir.path().toStdString());
+        QCOMPARE(project.experiments.size(), std::size_t{2});
+        const auto near = [](double value, double expected) { return std::abs(value - expected) <= 1e-9 * expected; };
+        const double rwp_start = std::sqrt(start / squares), rwp_end = std::sqrt(end / squares);
+        int starts = 0;
+        std::vector<edi::IterationRecord> steps;
+        edi::FitSequenceCallbacks callbacks;
+        callbacks.on_start = [&](const edi::FitPreamble& preamble) {
+            ++starts;
+            QVERIFY(near(preamble.pre_fit.rwp, rwp_start));
+            QVERIFY(near(preamble.pre_fit.reduced_chi_square, start / (8 - 1)));
+        };
+        callbacks.on_iteration = [&](const edi::IterationRecord& record) { steps.push_back(record); };
+        const edi::FitSequenceReport report = edi::run_fit_sequence(project, edi::FitSequenceOptions{}, callbacks);
+        QCOMPARE(starts, 1);
+        QVERIFY(!steps.empty());
+        // The first stage fits the exact pattern alone, so both still stand at the start.
+        QVERIFY(near(steps.front().rwp, rwp_start));
+        QVERIFY(near(steps.back().rwp, rwp_end));
+        QVERIFY(report.rwp.has_value() && near(*report.rwp, rwp_end));
+        QVERIFY(project.fit_result.prof_wr_factor.has_value() && near(*project.fit_result.prof_wr_factor, rwp_end));
+        const QJsonObject json = QJsonDocument::fromJson(QByteArray::fromStdString(edi::fit_sequence_report_json(report))).object();
+        QVERIFY(near(json.value("rwp").toDouble(), rwp_end));
+        QVERIFY(QString::fromStdString(edi::fit_sequence_report_text(report))
+                    .contains(QStringLiteral("Rwp %1 %").arg(100.0 * rwp_end, 0, 'f', 2)));
     }
 
     void autoFitWithNothingFree() {
