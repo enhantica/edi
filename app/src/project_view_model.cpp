@@ -3147,6 +3147,7 @@ void ProjectViewModel::adoptIncludedData(const edi::Project& linkedState, const 
     if (!changed && !seriesMoved) return;
     if (changed) {
         recordSince(*before);
+        history_.mark_saved();
         syncUndo();
         if (retired_) return;
     }
@@ -10314,7 +10315,7 @@ void ProjectViewModel::applyDatasetView(std::uint64_t request, int index, Datase
                                                  std::move(view.intensities)),
                           false);
     applying_view_ = false;
-    setModified(modified);
+    setModified(modified, true);
     if (!error.isEmpty()) {
         refuseDatasetView(request, index, error);
         return;
@@ -10411,7 +10412,7 @@ void ProjectViewModel::settleHeld() {
     if (std::exchange(template_change_held_, false)) markTemplateChanged();
     if (std::exchange(modified_held_, false)) {
         --revision_;  // setModified counts it again: the drag's edits are announced as one change
-        setModified(true);
+        setModified(true, true);
     }
 }
 
@@ -11271,7 +11272,7 @@ void ProjectViewModel::pinTimestamps(const QString& timestamp) {
     const bool modified = modified_;
     edi::Project& project = *project_;
     apply(edi::Edit::timestamps(project, timestamp.toStdString()), false);
-    setModified(modified);
+    setModified(modified, true);
 }
 
 void ProjectViewModel::captureWidgetEditProof(WidgetEditProof& proof,const edi::Edit::AppliedResult& applied) noexcept {
@@ -11593,7 +11594,7 @@ void ProjectViewModel::announce_mode_reference_change(const QStringList& familie
     }
 }
 
-ProjectViewModel::EditOutcome ProjectViewModel::applyEdit(const edi::Edit& change, bool structural, bool restoring) {
+ProjectViewModel::EditOutcome ProjectViewModel::writeEdit(const edi::Edit& change, bool structural, bool restoring) {
     const PublicationScope publication(*this);
     EditOutcome result;
     // Own the post-write warning before the write, including if exception formatting fails.
@@ -11766,7 +11767,7 @@ ProjectViewModel::EditOutcome ProjectViewModel::applyEdit(const edi::Edit& chang
             ++revision_;
             modified_held_ = true;
         } else {
-            setModified(true);
+            setModified(true, true);
         }
         if (!self || retired_) { result.message = applied_warning; return result; }
         publishCalculating();
@@ -11793,7 +11794,7 @@ ProjectViewModel::EditOutcome ProjectViewModel::applyEdit(const edi::Edit& chang
             finishRecordedEdit();
             edit_publication_failed_ = true;
             result.message = applied_warning;
-            try { setModified(true); } catch (...) { /* actual edit/Undo stay owned */ }
+            try { setModified(true, true); } catch (...) { /* actual edit/Undo stay owned */ }
             if (self && !retired_) try { notifyProjectEdited(); } catch (...) { /* fence remains authoritative */ }
         } else {
             try { throw; }
@@ -11831,9 +11832,6 @@ QString ProjectViewModel::apply_setting(const edi::Edit& change) {
 QString ProjectViewModel::apply_extract_rules(const edi::Edit& change) {
     const PublicationScope publication(*this);
     const QPointer<ProjectViewModel> self(this);
-    auto extra = std::make_shared<StepExtra>();
-    extra->setting = true;
-    const StepRecorder step(*this, change.footprint(), std::move(extra));
     QString refusal = apply_setting(change);
     if (!self || retired_) return refusal;
     syncUndo();
@@ -11854,6 +11852,7 @@ QString ProjectViewModel::apply_unread(const edi::Edit& change) {
         setLastError(pending);
         return pending;
     }
+    StepRecorder step(*this, change.footprint());
     try {
         preview_->apply_setting(change);
     } catch (const std::exception& refusal) {
@@ -11861,8 +11860,10 @@ QString ProjectViewModel::apply_unread(const edi::Edit& change) {
         setLastError(message);
         return message;
     }
+    step.written();
+    syncUndo();
     setLastError({});
-    setModified(true);
+    setModified(true, true);
     publish(false);
     return {};
 }
@@ -11924,7 +11925,7 @@ QString ProjectViewModel::write_report_settings(const edi::Edit& change, bool re
         if (scan_template_) edi::Edit::report_settings(*scan_template_, edi::report_settings_state(*project_))();
         setLastError({});
         if (retired_) return {};
-        setModified(true);
+        setModified(true, true);
         if (retired_) return {};
         publishMetadata();
         if (retired_) return {};
@@ -11956,17 +11957,37 @@ ProjectViewModel::StepRecorder::StepRecorder(ProjectViewModel& owner, const edi:
       from_(owner.history_.revision()) {
     outer_ = owner.recording_;
     joined_ = outer_ != nullptr;
-    if (joined_) return;
+    if (joined_) {
+        outer_->widen(changes);
+        return;
+    }
     owner.closeDragUndo();  // this change is not the drag's
     before_ = edi::capture(*owner.project_, changes_);
     folder_ = edi::link_folder(*owner.project_);
     owner.recording_ = this;
+    if (const edi::History::Step* cause = owner.history_.next_undo();
+        owner.follow_up_ && cause != nullptr && cause->to == from_ && cause->folder == folder_) {
+        // What follows from a step goes back with it.
+        follows_ = true;
+        cause_ = cause->changes;
+        step_ = cause->id;
+        owner.action_from_ = cause->from;
+    }
 }
 
 ProjectViewModel::StepRecorder::~StepRecorder() {
     if (owner_.isNull() || owner_->retired_ || joined_) return;
     written();
     detach();
+}
+
+void ProjectViewModel::StepRecorder::widen(const edi::Footprint& changes) {
+    if (joined_) {
+        outer_->widen(changes);
+        return;
+    }
+    before_.widen(edi::capture(*owner_->project_, changes));
+    changes_ = changes_ | changes;
 }
 
 void ProjectViewModel::StepRecorder::detach() noexcept {
@@ -11978,6 +11999,13 @@ void ProjectViewModel::StepRecorder::written() noexcept {
     edi::History& history = owner_->history_;
     try {
         std::vector<edi::Slot> changes = edi::changed_slots(before_, edi::capture(*owner_->project_, changes_));
+        if (follows_) {
+            if (changes.empty() && history.revision() == from_) return;
+            std::vector<edi::Slot> all = edi::joined_slots(cause_, changes);
+            if (history.revision() == from_) (void)history.extend(step_, std::move(all));
+            else (void)history.amend(step_, std::move(all));
+            return;
+        }
         if (step_ != 0) {
             (void)history.amend(step_, std::move(changes));
             return;
@@ -12014,9 +12042,19 @@ void ProjectViewModel::closeDragUndo() noexcept {
 }
 
 ProjectViewModel::EditOutcome ProjectViewModel::applyRecordedEdit(const edi::Edit& change, bool structural) {
-    const PublicationScope publication(*this);
     if (const QString pending = editReadinessRefusal(false); !pending.isEmpty())
         return {false, false, pending};
+    return applyEdit(change, structural);
+}
+
+ProjectViewModel::EditOutcome ProjectViewModel::applyEdit(const edi::Edit& change, bool structural, bool restoring) {
+    // Undo puts a step back, and a view or an edit with no footprint changes nothing that is saved.
+    if (restoring || applying_view_ || change.footprint().empty()) return writeEdit(change, structural, restoring);
+    if (recording_ != nullptr) {
+        recording_->widen(change.footprint());
+        return writeEdit(change, structural, false);
+    }
+    const PublicationScope publication(*this);
     const QPointer<ProjectViewModel> self(this);
     const QString warning = tr("The edit was applied and Undo retained, but its presentation could not be completed");
     // One drag is one Undo step (edi ADR-0070): its first step records the project as the drag found it, the rest add
@@ -12026,10 +12064,15 @@ ProjectViewModel::EditOutcome ProjectViewModel::applyRecordedEdit(const edi::Edi
         // A later move adds no step of its own: its change is the drag's, counted from before the drag's step, so a
         // refused calculation at the release undoes the whole drag.
         action_from_ = history_.next_undo()->from;
-        return applyEdit(change, false);
+        return writeEdit(change, false, false);
     }
-    auto step = std::make_unique<StepRecorder>(*this, change.footprint());
-    EditOutcome result = applyEdit(change, structural);
+    std::shared_ptr<StepExtra> extra;
+    if (applying_setting_) {
+        extra = std::make_shared<StepExtra>();
+        extra->setting = true;
+    }
+    auto step = std::make_unique<StepRecorder>(*this, change.footprint(), std::move(extra));
+    EditOutcome result = writeEdit(change, structural, false);
     if (!self || retired_) return result;
     if (result.applied && dragging) {
         step->detach();
@@ -12499,6 +12542,12 @@ void ProjectViewModel::undo() {
     if (undone && newestStep() == going) {
         history_.undone(going);
     }
+    // Back at what was last saved, the project has nothing left to save.
+    if (undone && modified_ && !unrecorded_change_ && !history_.modified()) {
+        modified_ = false;
+        emit modifiedChanged();
+        if (!self || retired_) return;
+    }
     // That change went back: its loads end here, not loaded, and a copied folder goes with them, so the calculation
     // of the project put back answers none of them.
     if (due && undone && newestStep() != going) {
@@ -12749,8 +12798,9 @@ void ProjectViewModel::syncUndo() {
     }
 }
 
-void ProjectViewModel::setModified(bool modified) {
+void ProjectViewModel::setModified(bool modified, bool recorded) {
     if(retired_)return;
+    if (modified && !recorded) unrecorded_change_ = true;
     // The state is committed before anything is announced: an observer of `edited` reads it as it now is.
     const bool changed = modified != modified_;
     modified_ = modified;
@@ -12890,10 +12940,9 @@ void ProjectViewModel::takeStaged(const QString& directory, const edi::Project& 
     saved.metadata = staged.metadata;
     edi::adopt_save_location(saved, directory.toStdString());
     if (scan_template_) {
-        project_->path = scan_template_->path;
+        // The shown dataset's project moves as the template does, its linked files included.
+        edi::adopt_save_location(*project_, directory.toStdString());
         project_->metadata = scan_template_->metadata;
-        project_->scan_data_root = scan_template_->scan_data_root;
-        project_->sequential_fit.data_dir = scan_template_->sequential_fit.data_dir;
     }
     if (linkedState) pointAtIncluded(staged);
     const bool changed = edi::adopt_values(saved, staged);
@@ -12934,6 +12983,8 @@ void ProjectViewModel::takeStaged(const QString& directory, const edi::Project& 
     discovered_files_.reset();
     invalidateTexts();
     report_->refresh();
+    unrecorded_change_ = false;
+    history_.mark_saved();
     setModified(false);
     // edi wrote the results files with the project: they are the set it knows now, also after a Save As.
     if (scan_session_ != nullptr) scan_session_->adoptWrittenSet(*project_);

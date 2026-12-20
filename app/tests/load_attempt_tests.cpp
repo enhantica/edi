@@ -1638,6 +1638,8 @@ private slots:
         QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
         const QMap<QString, QByteArray> kept = contents(before);
         QVERIFY(!kept.isEmpty());
+        const QString title = project->title();
+        const QStringList changed = links(project->project());
         project->setTitle(QStringLiteral("Named after the change"));
         QVERIFY2(saveAs(last, QStringLiteral("linked")), qPrintable(session.lastError()));
         QCOMPARE(session.project(), project);
@@ -1646,12 +1648,18 @@ private slots:
         const QString modified = project->lastModified();
         QVERIFY(!project->modified());
 
+        // The title is the newest change, so it goes back first.
+        QVERIFY(project->canUndo());
+        project->undo();
+        QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
+        QCOMPARE(project->title(), title);
+        if (load && !copied) QCOMPARE(links(project->project()), changed);
         QVERIFY(project->canUndo());
         project->undo();
         QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
         QCOMPARE(session.projectLocation(), last);
         QCOMPARE(project->path(), folder);
-        QCOMPARE(project->title(), QStringLiteral("Named after the change"));
+        QCOMPARE(project->title(), title);
         QCOMPARE(project->lastModified(), modified);
         QVERIFY(project->modified());
         if (!copied) QCOMPARE(links(project->project()), linked);
@@ -1665,7 +1673,7 @@ private slots:
         const QString reopened = zip ? QString::fromStdString(edi::unpack_project_file(last.toStdString(), root.filePath(QStringLiteral("unpacked")).toStdString()))
                                      : last;
         const edi::Project read = edi::load_project(reopened.toStdString());
-        QCOMPARE(QString::fromStdString(read.metadata.title), QStringLiteral("Named after the change"));
+        QCOMPARE(QString::fromStdString(read.metadata.title), title);
         if (!zip) {
             // Read back, the experiments come in file name order: the links compare as a set.
             QStringList reopenedLinks = links(read);
@@ -1682,8 +1690,8 @@ private slots:
         QCOMPARE(static_cast<const std::vector<double>&>(data.intensity_meas), (std::vector<double>{10, 20, 30, 20}));
     }
 
-    // The Text tab's change of the project's own record goes back after a save elsewhere; the place and a name given since
-    // stay.
+    // The Text tab's change of the project's own record goes back after a save elsewhere, after the edit made since; the
+    // place stays.
     void undoOfTheProjectTextKeepsTheSavedPlace() {
         QTemporaryDir root;
         QVERIFY(root.isValid());
@@ -1710,8 +1718,13 @@ private slots:
         project->undo();
         QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
         QCOMPARE(project->path(), last);
+        QCOMPARE(project->title(), QStringLiteral("TextTitle"));
+        QCOMPARE(project->description(), QStringLiteral("TextDescription"));
+        project->undo();
+        QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
+        QCOMPARE(project->path(), last);
         QCOMPARE(project->title(), QStringLiteral("OldTitle"));
-        QCOMPARE(project->description(), QStringLiteral("LaterDescription"));
+        QCOMPARE(project->description(), QStringLiteral("OldDescription"));
     }
 
     void undoAfterASaveKeepsAGsasScanInTheSavedProject_data() {
@@ -1787,6 +1800,69 @@ private slots:
         QVERIFY(!project->project().sequential_fit.declared());
     }
 
+    // The project has changes to save whenever it differs from what was saved last, whichever way it got there.
+    void modifiedFollowsTheLastSave() {
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        Session session(nullptr);
+        QVERIFY2(session.openProject(QUrl::fromLocalFile(QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_y2o3-spodi/project"))),
+                 qPrintable(session.lastError()));
+        QTRY_VERIFY_WITH_TIMEOUT(session.project()->readyForEdit(), 15000);
+        QVERIFY2(session.saveProjectAs(QUrl::fromLocalFile(root.filePath(QStringLiteral("saved"))), false, false),
+                 qPrintable(session.lastError()));
+        ProjectViewModel* project = session.project();
+        QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
+        QVERIFY(!project->modified());
+
+        project->setTitle(QStringLiteral("First"));
+        QVERIFY(project->modified());
+        project->undo();
+        QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
+        QVERIFY(!project->modified());
+
+        project->setTitle(QStringLiteral("Second"));
+        QVERIFY2(session.save(), qPrintable(session.lastError()));
+        QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
+        QVERIFY(!project->modified());
+        project->undo();
+        QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
+        QVERIFY(project->modified());
+    }
+
+    // A save elsewhere moves the shown dataset's links with its template's, so both still name the linked files.
+    void saveElsewhereMovesTheShownDataset() {
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        for (const char* folder : {"source", "one", "two/more"}) QVERIFY(QDir(root.path()).mkpath(QString::fromLatin1(folder)));
+        const QString series = root.filePath(QStringLiteral("source/series.h5"));
+        QVERIFY(QFile::copy(QStringLiteral(EDI_SOURCE_DIR "/tests/fixtures/online_links/series_two_theta.h5"), series));
+        Session session(nullptr);
+        QVERIFY2(session.openProject(QUrl::fromLocalFile(QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_y2o3-spodi/project"))),
+                 qPrintable(session.lastError()));
+        QTRY_VERIFY_WITH_TIMEOUT(session.project()->readyForEdit(), 15000);
+        const auto saveAs = [&](const char* place) {
+            session.setNextSaveData(QStringLiteral("linked"));
+            return session.saveProjectAs(QUrl::fromLocalFile(root.filePath(QString::fromLatin1(place))), false, false);
+        };
+        QVERIFY2(saveAs("one/first"), qPrintable(session.lastError()));
+        ProjectViewModel* project = session.project();
+        QVERIFY2(wait_for_load_answered(*project, project->loadDatasets(project->experimentModels().constFirst(), {QUrl::fromLocalFile(series)}, true, false)),
+                 qPrintable(project->lastError()));
+        QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
+        project->setCurrentExperimentIndex(1);
+        QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit() && project->scanTemplate() != nullptr, 15000);
+        QVERIFY2(saveAs("two/more/last"), qPrintable(session.lastError()));
+        QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
+
+        const QString source = QFileInfo(series).canonicalFilePath();
+        for (const edi::Project* held : {&project->project(), project->scanTemplate()}) {
+            QVERIFY(held != nullptr);
+            const std::string& link = held->experiments.front()->data_path;
+            QVERIFY(!link.empty());
+            QCOMPARE(QFileInfo(QString::fromStdString(edi::linked_data_file(held->path, link))).canonicalFilePath(), source);
+        }
+    }
+
     // A file of several banks makes an experiment of each. Undo after a save elsewhere takes them back and leaves the project
     // there.
     void undoOfGsasBanksKeepsTheSavedPlace() {
@@ -1809,6 +1885,8 @@ private slots:
                  qPrintable(project->lastError()));
         QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
         QCOMPARE(project->project().experiments.size(), std::size_t{2});
+        // Two experiments are fitted together: the change of mode goes back with the load that made it.
+        QTRY_COMPARE(edi::effective_fitting_mode(project->project()), std::string("joint"));
         QVERIFY2(session.saveProjectAs(QUrl::fromLocalFile(moved), false, false), qPrintable(session.lastError()));
         QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
         QVERIFY(QDir(first).removeRecursively());
@@ -1817,6 +1895,7 @@ private slots:
         QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
         QCOMPARE(project->path(), moved);
         QCOMPARE(project->project().experiments.size(), std::size_t{1});
+        QCOMPARE(edi::effective_fitting_mode(project->project()), std::string("single"));
         QVERIFY2(session.save(), qPrintable(session.lastError()));
         QVERIFY(!QFileInfo::exists(first));
         // Read as Open reads it: the project has no structure yet, which only a complete model needs.

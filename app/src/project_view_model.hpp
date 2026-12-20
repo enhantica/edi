@@ -1736,7 +1736,7 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     bool follow_up_ = false;
     QString applyUndo(const edi::Edit& change, bool structural);
     void holdPublicationFailure(const QString& warning) noexcept;
-    void setModified(bool modified);
+    void setModified(bool modified, bool recorded = false);
 
     std::unique_ptr<edi::Project> project_;
     ParameterRegistry* registry_;
@@ -1803,6 +1803,8 @@ class ProjectViewModel : public QObject, public ProjectEditor {
         StepRecorder(const StepRecorder&) = delete;
         StepRecorder& operator=(const StepRecorder&) = delete;
         void written() noexcept;
+        // An edit made inside the step may change more than the step named.
+        void widen(const edi::Footprint& changes);
         // Later edits are no longer this step's until it ends: a drag's, which its release adds at once.
         void detach() noexcept;
         edi::History::Id step() const noexcept { return step_; }
@@ -1817,6 +1819,8 @@ class ProjectViewModel : public QObject, public ProjectEditor {
         edi::History::Id step_ = 0;
         edi::History::Revision from_ = 0;
         bool joined_ = false;  // inside another step, which records it
+        std::vector<edi::Slot> cause_;  // the parts of the step a follow-up joins, as that step left them
+        bool follows_ = false;
     };
     // A step from `before` to the project as it is, for a change made without an edit.
     void recordSince(const edi::Project& before);
@@ -2445,7 +2449,10 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     void closeDragUndo() noexcept;
     EditOutcome estimateBackgroundFor(const edi::ExperimentBase* expected,EditOutcome* receipt);
     EditOutcome* estimate_receipt_ = nullptr;
+    // Every edit goes through here, and one that changes the project is a step of its own, or part of the open one.
     EditOutcome applyEdit(const edi::Edit& change, bool structural, bool restoring = false);
+    // The edit itself, with what follows it, and no step.
+    EditOutcome writeEdit(const edi::Edit& change, bool structural, bool restoring);
     QString editReadinessRefusal(bool restoring, bool trial = false) const;
     bool calculating_ = false;
     bool adjusting_ = false;
@@ -2563,6 +2570,7 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     void publishRegistry();
     void refreshTextsAndReport();
     bool modified_ = false;
+    bool unrecorded_change_ = false;  // a change since the last save that no undo step takes back
     quint64 revision_ = 0;
     QString last_error_;
     void announceRefused(const QString& message);  // every `refused`, with the file it attaches
