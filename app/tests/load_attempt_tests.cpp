@@ -765,10 +765,11 @@ private slots:
         auto& background = *model.project().experiments.front();
         edi::set_background_estimate_mode(background, "auto");
         edi::set_background_estimate_use_model(background, "ignore");
-        if (linked)
-            edi::set_background_estimate_n_points(background, 7);
-        else
+        if (!linked)
             model.currentExperiment()->setBackgroundEstimatePoints(7);
+        // The editor can estimate synchronously when it changes the setting. Make a new estimate due while the
+        // preview is still occupied, as after new observations or other inputs arrive during a calculation.
+        edi::set_background_estimate_n_points(*model.project().experiments.front(), 8);
         if (!linked)
             QVERIFY2(edi::background_estimate_due(*model.project().experiments.front()),
                      "The local estimate is due while its calculation worker is held");
@@ -802,6 +803,8 @@ private slots:
             fit->cancel();
             holdWorker(second, holdingSecond);
             model.currentExperiment()->setBackgroundEstimatePoints(9);
+            if (!linked)
+                edi::set_background_estimate_n_points(*model.project().experiments.front(), 11);
             start([&](const edi::FitReport& report, bool presented) {
                 ++currentReports;
                 adopted = presented && report.adopted() && report.result && report.result->n_points_fitted > 0;
@@ -7033,9 +7036,9 @@ private slots:
             QCOMPARE(settlement.first().at(1).toBool(), admitted);
         }
         QTRY_VERIFY_WITH_TIMEOUT(!project->loadingData() && project->readyForEdit(), 15000);
+        const QString endMode = project->analysis()->fittingMode();
         if (admitted) {
             QCOMPARE(intensities(), (std::vector<std::vector<double>>{{25.0, 36.0, 49.0}, before[1]}));
-            QCOMPARE(project->analysis()->fittingMode(), QStringLiteral("single"));
             QVERIFY(project->canUndo());
             project->undo();
             QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
@@ -7043,6 +7046,7 @@ private slots:
         QCOMPARE(intensities(), before);
         QCOMPARE(project->analysis()->fittingMode(), QStringLiteral("joint"));
         QCOMPARE(project->canUndo(), undoBefore);
+        QCOMPARE(endMode, admitted ? QStringLiteral("single") : QStringLiteral("joint"));
     }
 
     void replacesTheDatasetOfTheSelectedBank() {
