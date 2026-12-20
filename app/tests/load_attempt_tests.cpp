@@ -7020,7 +7020,19 @@ private slots:
         const bool undoBefore = project->canUndo();
         QSignalSpy settlement(project, &ProjectViewModel::dataLoadSettled);
         QSignalSpy refusal(project, &ProjectViewModel::refused);
-        const bool begun = project->loadDataInto(project->currentExperiment(), QUrl::fromLocalFile(path));
+        auto* target = project->currentExperiment();
+        QUrl replacement = QUrl::fromLocalFile(path);
+        if (!refused) {
+            QSignalSpy listed(project, &ProjectViewModel::datasetFolderListed);
+            project->listDatasetFolder(target, QUrl::fromLocalFile(directory.path()));
+            QTRY_COMPARE_WITH_TIMEOUT(listed.size(), 1, 15000);
+            QCOMPARE(listed.first().at(0).value<ExperimentViewModel*>(), target);
+            const auto files = listed.first().at(1).value<QList<QUrl>>();
+            QCOMPARE(files, (QList<QUrl>{replacement}));
+            replacement = files.constFirst();
+        }
+        // The folder chooser sends its sole measurement through the ordinary one-file replacement.
+        const bool begun = project->loadDataInto(target, replacement);
         const auto waited = wait_for_load_question(*project, begun);
         if (refused) {
             QCOMPARE(waited, LoadWait::refused);
