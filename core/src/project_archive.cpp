@@ -917,6 +917,7 @@ void move_to_new_name(const fs::path& from,const fs::path& to) {
         throw IoError("cannot publish "+to.string()+": "+std::generic_category().message(code));
     }
 #else
+    (void)from;(void)to;
     throw IoError("atomic folder publication is unavailable on this platform");
 #endif
 }
