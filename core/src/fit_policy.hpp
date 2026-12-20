@@ -62,6 +62,9 @@ struct RefinedValue {
 // Write the refined value/esd back onto the edi model Parameters (every label already resolved).
 void write_back(const std::vector<RefinedValue>& refined);
 
+// Whether the experiment's pattern takes the structure: an enabled link names it, or leaves the lone one unnamed.
+bool takes_structure(const Project& project, const ExperimentBase& experiment, const std::string& name);
+
 // While one lives, a fit on this thread leaves the project's results files alone: the fit of one experiment for the
 // independent mode is not the project's fit.
 class WithoutFitRecord {

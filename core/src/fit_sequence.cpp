@@ -24,6 +24,7 @@
 #include "edi/su_text.hpp"
 #include "assistant_relation_edits.hpp"
 #include "canonical_encoding.hpp"
+#include "fit_policy.hpp"
 #include "json.hpp"
 
 namespace edi {
@@ -223,20 +224,10 @@ void select_scope(Project& project, const FitSequenceOptions& options) {
             if (!contains(scope, experiment->name.value())) experiment->calculation_only = true;
 }
 
-bool links(const Project& project, const BraggPdExperiment& experiment, const std::string& structure) {
-    return std::any_of(experiment.linked_structures.begin(), experiment.linked_structures.end(),
-                       [&](const auto& link) {
-                           const auto& name = link->structure_id.value();
-                           return link->enabled.get() && (name == structure ||
-                               (name.empty() && project.structures.size() == 1 &&
-                                project.structures.front()->name.value() == structure));
-                       });
-}
-
 bool in_scope(const Project& project, const ParameterEntry& entry, const std::vector<const BraggPdExperiment*>& experiments) {
     return std::any_of(experiments.begin(), experiments.end(), [&](const auto* experiment) {
         return entry.block_kind == "experiment" ? experiment->name.value() == entry.block_name
-                                                : links(project, *experiment, entry.block_name);
+                                                : detail::takes_structure(project, *experiment, entry.block_name);
     });
 }
 
@@ -399,7 +390,7 @@ FitSequencePlan plan_selected(Project& project, const FitSequenceOptions& option
     const auto calibration_anchor = [&](const BraggPdExperiment& bank) {
         for (const auto& phase : project.structures) {
             const std::string structure(phase->name.value());
-            if (!links(project, bank, structure)) continue;
+            if (!detail::takes_structure(project, bank, structure)) continue;
             bool present = false, fixed_cell = true;
             for (const auto& entry : entries) {
                 if (entry.walk.block_kind != "structure" || entry.walk.block_name != structure ||
@@ -409,7 +400,7 @@ FitSequencePlan plan_selected(Project& project, const FitSequenceOptions& option
             }
             if (present && fixed_cell) return true;
             for (const auto* other : experiments)
-                if (other != &bank && links(project, *other, structure) && anchored_axis(*other, false)) return true;
+                if (other != &bank && detail::takes_structure(project, *other, structure) && anchored_axis(*other, false)) return true;
         }
         return false;
     };
@@ -463,7 +454,7 @@ FitSequencePlan plan_selected(Project& project, const FitSequenceOptions& option
                             cell.push_back(entry.walk.path);
                     if (cell.empty()) continue;
                     const auto anchor = std::find_if(experiments.begin(), experiments.end(), [&](const auto* linked) {
-                        return links(project, *linked, structure->name.value()) && anchored_axis(*linked, true);
+                        return detail::takes_structure(project, *linked, structure->name.value()) && anchored_axis(*linked, true);
                     });
                     if (anchor == experiments.end()) unanchored.push_back({"cell", {}, {}, "no_anchor"});
                     else {

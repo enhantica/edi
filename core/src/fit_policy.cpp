@@ -309,22 +309,38 @@ std::string linked_name(const Project& project, const LinkedStructure& link) {
     return id.empty() && project.structures.size() == 1 ? project.structures.front()->name.value() : id;
 }
 
-// A copy of the project holding one experiment and the structures it links: what a fit of it alone works on.
+}  // namespace
+
+bool detail::takes_structure(const Project& project, const ExperimentBase& experiment, const std::string& name) {
+    const auto& links = experiment.linked_structures;
+    return std::any_of(links.begin(), links.end(), [&](const auto& link) {
+        return link->enabled.get() && linked_name(project, *link) == name;
+    });
+}
+
+namespace {
+// A copy of the project holding one experiment and the structures it links: what a fit of it alone works on. A
+// structure only a disabled link names stays, as a link may not name a missing one, with nothing free in it.
 Project experiment_alone(const Project& project, std::size_t index) {
     Project copy(project);
     std::vector<ItemVec<BraggPdExperiment>::Ptr> experiment{copy.experiments[index]};
     std::vector<ItemVec<Structure>::Ptr> structures;
     for (const auto& structure : copy.structures) {
         const auto& links = copy.experiments[index]->linked_structures;
-        if (std::any_of(links.begin(), links.end(), [&](const auto& link) {
-                return link->enabled.get() && linked_name(project, *link) == structure->name.value();
-            })) {
+        if (std::any_of(links.begin(), links.end(),
+                        [&](const auto& link) { return linked_name(project, *link) == structure->name.value(); })) {
             structures.push_back(structure);
         }
     }
     copy.experiments.assign(std::move(experiment));
     copy.structures.assign(std::move(structures));
     copy.fitting_mode = "single";
+    for (const ParameterEntry& entry : parameter_entries(copy)) {
+        if (entry.block_kind != "experiment" && entry.parameter != nullptr && entry.parameter->free.get() &&
+            !detail::takes_structure(copy, copy.experiment(), entry.block_name)) {
+            entry.parameter->free = false;
+        }
+    }
     return copy;
 }
 }  // namespace
@@ -337,11 +353,7 @@ bool fit_has_free(Project& project) {
     for (const ParameterEntry& entry : parameter_entries(project)) {
         if (std::find(free.begin(), free.end(), entry.parameter) == free.end()) continue;
         if (entry.block_kind == "experiment" ? entry.block_name == experiment.name.value()
-                                             : std::any_of(experiment.linked_structures.begin(),
-                                                           experiment.linked_structures.end(), [&](const auto& link) {
-                                                               return link->enabled.get() &&
-                                                                      linked_name(project, *link) == entry.block_name;
-                                                           })) {
+                                             : detail::takes_structure(project, experiment, entry.block_name)) {
             return true;
         }
     }
@@ -629,6 +641,10 @@ FitResultBase fit_experiments_independently(Project& project, const IterationCal
             continue;
         }
         for (const ParameterEntry& entry : parameter_entries(one.copy)) {
+            if (entry.block_kind != "experiment" &&
+                !takes_structure(one.copy, one.copy.experiment(), entry.block_name)) {
+                continue;
+            }
             const auto found = by_key.find(key_of(entry));
             if (found == by_key.end() || found->second->parameter == nullptr || entry.parameter == nullptr) {
                 continue;
