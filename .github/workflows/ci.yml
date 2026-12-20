@@ -535,7 +535,7 @@ jobs:
           CADENCE: ${{ needs.changes.outputs.test_cadence }}
           APP_TIERS: ${{ needs.changes.outputs.mode == 'full' && (runner.os == 'macOS' || needs.changes.outputs.test_cadence == 'night') }}
           # The system tier and the CIF matrices, where this route runs them.
-          SYSTEM_TIERS: ${{ runner.os == 'macOS' && 'none' || needs.changes.outputs.cif == 'true' && 'all' || 'system' }}
+          SYSTEM_TIERS: ${{ runner.os == 'macOS' && (needs.changes.outputs.macos_only == 'true' && 'all' || 'none') || needs.changes.outputs.cif == 'true' && 'all' || 'system' }}
           EDI_APP_GROUP: &app-group ${{ runner.os == 'macOS' && needs.changes.outputs.macos_cadence == 'platform' && 'macos-platform' || '' }}
           EDI_CORE_GROUP: ${{ runner.os == 'macOS' && needs.changes.outputs.macos_cadence == 'platform' && 'macos-platform' || '' }}
           FAST_CORE: ${{ needs.changes.outputs.fast_core }}
@@ -1680,7 +1680,7 @@ jobs:
           fi
           if [ -d website/_build ]; then echo "EDI_DOCS_SITE=$GITHUB_WORKSPACE/website/_build" >>"$GITHUB_ENV"; fi
       - name: Tests (declared group, system part)
-        timeout-minutes: ${{ runner.os == 'macOS' && 345 || 25 }}
+        timeout-minutes: ${{ env.SYSTEM_TIER == 'cif' && 85 || 25 }}
         run: pixi run system-tests-part ${{ matrix.part }} "$SYSTEM_PARTS" "$SYSTEM_TIER"
         env:
           # Name every test over a second, so a slow one shows in the log.
@@ -1852,8 +1852,59 @@ jobs:
           path: build/outcomes/*.jsonl
           if-no-files-found: ignore
 
+  # The system tier on macOS, in the weekly macOS full run only: the candidate and the nightly run it on Linux, and a
+  # release needs this run's outcomes for every system test (ADR-0145).
+  system-macos:
+    timeout-minutes: 30
+    name: system · macOS · ${{ matrix.part }}/24
+    if: ${{ !cancelled() && needs.build-macos.result == 'success' && needs.changes.outputs.mode == 'full' && needs.changes.outputs.macos_only == 'true' && github.repository == 'enhantica/edi' && github.event_name == 'workflow_dispatch' }}
+    environment: crysta-sdk
+    needs: [changes, build-macos]
+    env:
+      APP_ATTEMPT: ${{ needs.build-macos.outputs.app_attempt }}
+      APP_PLATFORM: macOS
+      CRYSTA_SOURCE_SHA: ${{ needs.changes.outputs.crysta_sha }}
+      SYSTEM_PARTS: 24
+      SYSTEM_TIER: system
+      EDI_OUTCOMES: ${{ github.workspace }}/build/outcomes
+      JOB_MINUTES: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24]
+    defaults:
+      run:
+        shell: python3 tools/ci/public_log.py {0}
+    runs-on: *macos
+    steps: *system-steps
+
+  # The CIF matrices on macOS, in the weekly macOS full run only, split like the Linux ones.
+  cif-macos:
+    timeout-minutes: 90
+    name: CIF · macOS · ${{ matrix.part }}/8
+    if: ${{ !cancelled() && needs.build-macos.result == 'success' && needs.changes.outputs.mode == 'full' && needs.changes.outputs.macos_only == 'true' && github.repository == 'enhantica/edi' && github.event_name == 'workflow_dispatch' }}
+    environment: crysta-sdk
+    needs: [changes, build-macos]
+    env:
+      APP_ATTEMPT: ${{ needs.build-macos.outputs.app_attempt }}
+      APP_PLATFORM: macOS
+      CRYSTA_SOURCE_SHA: ${{ needs.changes.outputs.crysta_sha }}
+      SYSTEM_PARTS: 8
+      SYSTEM_TIER: cif
+      EDI_OUTCOMES: ${{ github.workspace }}/build/outcomes
+      JOB_MINUTES: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3, 4, 5, 6, 7, 8]
+    defaults:
+      run:
+        shell: python3 tools/ci/public_log.py {0}
+    runs-on: *macos
+    steps: *system-steps
+
   # The two CIF matrices: about 215,000 short cases that read files and need no screen. The candidate runs them on
-  # Linux only, as tools/ci/test-cohorts.json keeps them (ADR-0145).
+  # Linux; the weekly macOS full run runs them on macOS too (ADR-0145).
   cif:
     timeout-minutes: 90
     name: CIF · Linux · ${{ matrix.part }}/8
@@ -3219,7 +3270,7 @@ jobs:
   report:
     timeout-minutes: 5
     name: Report
-    needs: [changes, crysta-sdk, lint, motif-check, native-linux, build-linux, app-inputs-linux, test-linux, static-linux, report-linux, native-macos, build-macos, test-macos, static-macos, report-macos, audit, system, selector-receipt, selector, cif, system-time, system-durations, notebooks, cli-native, docs, native-windows, build-windows, test-windows, static-windows, report-windows, build-webassembly, test-webassembly, static-webassembly, report-webassembly, replay-app, qualify-app-linux, fast-gate, prune-caches]
+    needs: [changes, crysta-sdk, lint, motif-check, native-linux, build-linux, app-inputs-linux, test-linux, static-linux, report-linux, native-macos, build-macos, test-macos, static-macos, report-macos, audit, system, system-macos, cif-macos, selector-receipt, selector, cif, system-time, system-durations, notebooks, cli-native, docs, native-windows, build-windows, test-windows, static-windows, report-windows, build-webassembly, test-webassembly, static-webassembly, report-webassembly, replay-app, qualify-app-linux, fast-gate, prune-caches]
     if: always()
     runs-on: ubuntu-24.04
     steps:

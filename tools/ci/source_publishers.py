@@ -143,6 +143,12 @@ CACHES = {
     **dict.fromkeys([f'ci.yml/native-{job}' for job in ('linux', 'macos', 'windows')], CORE),
     'ci.yml/build-windows': {'${{ runner.temp }}/edi-ccache': 'ccache2-app-windows-'},
     'ci.yml/cif': {**CORE, **DURATIONS},
+    'ci.yml/cif-macos': {**CORE, **DURATIONS},
+    'ci.yml/system-macos': {
+        **CORE,
+        **DURATIONS,
+        **{path: key for path, key in APP.items() if not key.startswith('ccache2-')},
+    },
     'ci.yml/system': {
         **CORE,
         **DURATIONS,

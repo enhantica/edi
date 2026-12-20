@@ -98,7 +98,9 @@
     "build · macOS",
     "test · macOS",
     "report · macOS",
-    "Report"
+    "Report",
+    "system · macOS",
+    "CIF · macOS"
    ],
    "selected": []
   },
@@ -1176,6 +1178,37 @@
        "always()"
       ]
      }
+    }
+   },
+   "system · macOS": {
+    "if": [
+     [
+      "!cancelled() && needs.build-macos.result == 'success' && needs.changes.outputs.mode == 'full' && needs.changes.outputs.macos_only == 'true' && github.repository == 'enhantica/edi' && github.event_name == 'workflow_dispatch'"
+     ]
+    ],
+    "steps": {
+     "Build the native code": {},
+     "Verify the restored app executable set": {},
+     "Restore the recorded test durations": {},
+     "Tests (declared group, system part)": {},
+     "Seeded series (slow cadence)": {
+      "if": [
+       "!cancelled() && matrix.part == 1 && env.SYSTEM_TIER != 'cif' && needs.changes.outputs.test_cadence == 'night'"
+      ]
+     }
+    }
+   },
+   "CIF · macOS": {
+    "if": [
+     [
+      "!cancelled() && needs.build-macos.result == 'success' && needs.changes.outputs.mode == 'full' && needs.changes.outputs.macos_only == 'true' && github.repository == 'enhantica/edi' && github.event_name == 'workflow_dispatch'"
+     ]
+    ],
+    "steps": {
+     "Build the native code": {},
+     "Verify the restored app executable set": {},
+     "Restore the recorded test durations": {},
+     "Tests (declared group, system part)": {}
     }
    }
   },

@@ -31,14 +31,15 @@ and two nightlies a day waited for each other.
 | fast | a pull request into `dev`, a push to `dev` | Linux build, lint and the selected tests (ADR-0128) |
 | candidate | by hand on `dev` with `release=true` | Linux: every test, both CIF matrices included. Windows: build, C++, command line, app cases and the Python tests of the `windows-platform` group. macOS: build and only what tests macOS: the C++ tests, the crysta consumer, the surface checks and the app tests of the `macos-platform` group, in two parts. The browser build and its checks |
 | nightly | 05:00 UTC on `dev` | the candidate without the CIF matrices |
-| macOS full | Sunday after the nightly starts, and by hand with `macos_full=true` | every macOS test: core, C++, command line, assistant and all the app tests, and no other platform. It runs outside the nightly's two hours, and its reds are routed like any other |
+| macOS full | Sunday after the nightly starts, and by hand with `macos_full=true` | every macOS test: core, C++, command line, assistant, all the app tests, the system tier and the CIF matrices, and no other platform. It runs outside the nightly's two hours, and its reds are routed like any other |
 
 - The pull request from `dev` to `main` runs the content check alone, and a push to `main` runs no tests: `main` receives
   the tree the candidate tested.
 - A release needs a macOS full run at the same commit, so it is started the evening before.
-- `tools/ci/test-cohorts.json` names the cohorts that run on one platform only: lessons, the selector, the system
-  tier and the CIF matrices, all on Linux. The build jobs list a cohort only on its platforms, and a release owes
-  macOS every other test of the candidate's Linux list. A test whose own skip mark rules macOS out counts only where
+- `tools/ci/test-cohorts.json` names the cohorts that run on one platform only: lessons and the selector, on Linux.
+  The build jobs list a cohort only on its platforms, and a release owes macOS every other test of the candidate's
+  Linux list. The system tier and the CIF matrices run on macOS in the macOS full run (`system · macOS`,
+  `CIF · macOS`), listed and recorded under the same part names as on Linux. A test whose own skip mark rules macOS out counts only where
   it passed on another platform.
 - Each handoff between jobs (test lists, outcomes, built wheels and sites, selector builds, crysta's qualification)
   counts only as kept by its producer job's latest execution, in its name's attempt or in that execution's time.

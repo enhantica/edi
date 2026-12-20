@@ -49,9 +49,13 @@ else
   if [ "$MODE" = full ] && [ "$APP_PLATFORM" = Windows ]; then
     python3 tools/ci/windows_app_cases.py --cases tests/windows-app-cases.txt --list "$EDI_TEST_LIST"
   elif [ "$MODE" = full ]; then
-    if [ "${SYSTEM_TIERS:-system}" != none ] && cohort system; then
-      run bash tools/ci/system-tests-part.sh 1 1 "${SYSTEM_TIERS:-system}"
-    fi
+    # Listed under the names the system and CIF jobs record: `all` is both.
+    tiers="${SYSTEM_TIERS:-system}"
+    if [ "$tiers" = all ]; then tiers='system cif'; fi
+    if [ "$tiers" = none ]; then tiers=''; fi
+    for tier in $tiers; do
+      if cohort "$tier"; then run bash tools/ci/system-tests-part.sh 1 1 "$tier"; fi
+    done
   fi
   # The files the selector job runs with its own app builds; every other route and part leaves them out.
   if [ "$MODE" = full ] && cohort selector; then
