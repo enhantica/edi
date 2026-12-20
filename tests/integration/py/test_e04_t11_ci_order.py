@@ -330,13 +330,21 @@ def test_later_jobs_report_after_core_and_native_results(event, upstream):
                     full if not desktop else full or (name == 'build-linux' and base != 'main')
                 )
                 if name in SYSTEM_JOBS.values():
-                    expected = full and upstream == 'success'
+                    expected = name == SYSTEM_JOBS['linux-64'] and full and upstream == 'success'
                 assert active(jobs[name], event, states=states, **route) == expected, (
-                    'The route selects each due build; system requires the Linux build'
+                    'Ordinary full runs select each due build and use the Linux system job'
                 )
                 assert not jobs[name].get('continue-on-error'), (
                     'Later reporting retains each job failure in the overall conclusion'
                 )
+    if event == 'workflow_dispatch':
+        macos_full = ci_route(jobs, event, bindings={'inputs.macos_full': True})
+        for platform, name in SYSTEM_JOBS.items():
+            assert active(
+                jobs[name], event, states={APP_JOBS[platform]: upstream}, **macos_full
+            ) is (platform == 'osx-arm64' and upstream == 'success'), (
+                'The macOS full dispatch starts system tests only after its own successful build'
+            )
 
 
 @pytest.mark.parametrize('event', ['pull_request', 'push', 'schedule', 'workflow_dispatch'])
