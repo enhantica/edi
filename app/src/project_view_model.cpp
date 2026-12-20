@@ -867,6 +867,7 @@ ProjectViewModel::ProjectViewModel(edi::Project project, QObject* parent, const 
     // An open project holds the cache entries its links name from the start, a cold one too, so upkeep and Clear
     // keep what it will read.
     holdCacheEntries();
+    noteProjectPlaces();
     // A linked scan still to be listed has no pattern to calculate yet; its prepared data asks for the first one.
     if (!(edi::linked_scans_on_demand() && linkedScanPending())) preview_->recalculate();
     publishCalculating();
@@ -12003,19 +12004,35 @@ void ProjectViewModel::sealData(std::vector<edi::Slot>& changes) const {
     });
 }
 
-void ProjectViewModel::noteExperimentFilePlaces(std::size_t from, const std::vector<std::string>& paths) {
-    // Read again beside the structures the project has now, which the files' experiments link.
+ProjectViewModel::Reread ProjectViewModel::experimentFileReread() const {
+    // Read beside the structures the project has now, which the files' experiments link.
     auto beside = std::make_shared<edi::Project>();
     std::vector<edi::ItemVec<edi::Structure>::Ptr> structures;
     for (const auto& structure : project_->structures)
         structures.push_back(std::make_shared<edi::Structure>(*structure));
     beside->structures.assign(std::move(structures));
-    const Reread read = [beside](const std::string& path) {
-        return edi::load_experiment_edi_files(*beside, {path});
-    };
+    return [beside](const std::string& path) { return edi::load_experiment_edi_files(*beside, {path}); };
+}
+
+void ProjectViewModel::noteExperimentFilePlaces(std::size_t from, const std::vector<std::string>& paths) {
+    const Reread read = experimentFileReread();
     // Each file is a place for each experiment: Redo takes only the one whose data are the same.
     for (std::size_t at = from; at < project_->experiments.size(); ++at)
         for (const std::string& path : paths) noteDataPlace(*project_->experiments[at], path, read);
+}
+
+void ProjectViewModel::noteProjectPlaces() {
+    // Just read or just written, the project's own experiment files give the data each experiment holds. A scan's
+    // datasets are read from its folder by the scan itself.
+    const edi::Project& project = *project_;
+    if (project.path.empty() || scan_template_ || project.sequential_fit.declared()) return;
+    const Reread read = experimentFileReread();
+    for (const auto& experiment : project.experiments) {
+        const std::filesystem::path file =
+            std::filesystem::path(project.path) / edi::experiment_file(project, experiment->name.value());
+        std::error_code missing;
+        if (std::filesystem::is_regular_file(file, missing)) noteDataPlace(*experiment, file.string(), read);
+    }
 }
 
 ProjectViewModel::Reread ProjectViewModel::fileReread(const edi::BraggPdExperiment& base, bool take_file_name,
@@ -12063,11 +12080,12 @@ void ProjectViewModel::noteDataPlace(const edi::BraggPdExperiment& loaded, const
 void ProjectViewModel::noteDataPlace(const edi::ExperimentBase& experiment, edi::DataPlace place) {
     const edi::MeasuredColumns columns = edi::measured_columns(experiment);
     if (columns.empty() || place.columns != edi::columns_digest(columns)) return;
+    // One source for the same data, which the steps share: a place found later (a save) serves the steps recorded
+    // before it too. Changed only here, on the GUI thread.
     auto& source = data_sources_[place.columns];
-    auto next = std::make_shared<edi::DataSource>(source ? *source : edi::DataSource{});
-    std::erase_if(next->places, [&place](const edi::DataPlace& each) { return each.path == place.path; });
-    next->places.insert(next->places.begin(), std::move(place));
-    source = std::move(next);
+    if (!source) source = std::make_shared<edi::DataSource>();
+    std::erase_if(source->places, [&place](const edi::DataPlace& each) { return each.path == place.path; });
+    source->places.insert(source->places.begin(), std::move(place));
 }
 
 void ProjectViewModel::recordSince(const edi::Project& before) {
@@ -13035,6 +13053,7 @@ void ProjectViewModel::takeStaged(const QString& directory, const edi::Project& 
     report_->refresh();
     unrecorded_change_ = false;
     history_.mark_saved();
+    noteProjectPlaces();
     setModified(false);
     // edi wrote the results files with the project: they are the set it knows now, also after a Save As.
     if (scan_session_ != nullptr) scan_session_->adoptWrittenSet(*project_);

@@ -103,8 +103,8 @@ std::string columns_digest(const MeasuredColumns& columns) {
         hash.column(columns.reflections->intensity_meas_su.get());
         hash.column(columns.reflections->wavelength.get());
     }
+    // Not whether a calculation came with the file: a calculation clears that, the data stay the same.
     add_loop(hash, columns.carried_reflections);
-    hash.flag(columns.carried_calculation);
     return hash.hex();
 }
 

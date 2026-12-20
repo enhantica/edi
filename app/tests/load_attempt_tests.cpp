@@ -1962,6 +1962,31 @@ private slots:
         newest(1);
     }
 
+    // A save makes the experiment file a place too, for the steps already recorded: with the loaded file gone, the data
+    // of a load before the save are read from the project.
+    void aSaveKeepsWhereEarlierLoadsCanBeRead() {
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        const QString pattern = root.filePath(QStringLiteral("pattern.xye"));
+        QVERIFY(write(pattern, "10.0 100 10\n10.5 120 11\n11.0 90 9\n11.5 95 10\n"));
+        Session session(nullptr);
+        ProjectViewModel* project = freshProject(session);
+        QVERIFY(project);
+        QVERIFY2(wait_for_load_answered(*project, project->loadDataIntoNewExperiment(QUrl::fromLocalFile(pattern))),
+                 qPrintable(project->lastError()));
+        QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
+        const std::string loaded = edi::columns_digest(edi::measured_columns(*project->project().experiments.front()));
+        const std::vector<edi::DataToRead> wanted =
+            edi::data_to_read(project->history_.next_undo()->changes, edi::Side::After);
+        QCOMPARE(wanted.size(), std::size_t{1});
+        QVERIFY2(session.saveProjectAs(QUrl::fromLocalFile(root.filePath(QStringLiteral("saved"))), false, false),
+                 qPrintable(session.lastError()));
+        QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
+        QVERIFY(QFile::remove(pattern));
+        QCOMPARE(wanted.front().source->places.size(), std::size_t{2});
+        QCOMPARE(edi::columns_digest(edi::read_again(*wanted.front().source)), loaded);
+    }
+
     // A file of several banks makes an experiment of each. Undo after a save elsewhere takes them back and leaves the project
     // there.
     void undoOfGsasBanksKeepsTheSavedPlace() {

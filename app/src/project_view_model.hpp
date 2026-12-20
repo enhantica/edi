@@ -1843,7 +1843,10 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     void noteDataPlace(const edi::BraggPdExperiment& loaded, const std::string& path, Reread reread);
     // The experiments from `from` on, added from experiment files.
     void noteExperimentFilePlaces(std::size_t from, const std::vector<std::string>& paths);
-    std::map<std::string, std::shared_ptr<const edi::DataSource>> data_sources_;
+    Reread experimentFileReread() const;
+    // The project's own experiment files, after an open or a save.
+    void noteProjectPlaces();
+    std::map<std::string, std::shared_ptr<edi::DataSource>> data_sources_;  // by columns digest
     edi::History::Id newestStep() const noexcept {
         const edi::History::Step* step = history_.next_undo();
         return step == nullptr ? 0 : step->id;

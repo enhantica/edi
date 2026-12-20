@@ -19,7 +19,7 @@ struct MeasuredColumns {
     std::optional<PdDataBase> data;
     std::optional<ReflnDataBase> reflections;
     std::optional<CarriedLoop> carried_reflections;
-    bool carried_calculation = false;  // the carried reflections are calculated ones
+    bool carried_calculation = false;  // the file held a calculation; not in the digest, a step keeps its own
 
     bool empty() const noexcept { return !data && !reflections; }
 };
