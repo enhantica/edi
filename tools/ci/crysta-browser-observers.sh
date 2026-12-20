@@ -70,12 +70,15 @@ if [ "$phase" = simd ]; then
       if [ "$hosted_advisory" = true ] && [ "$mode" = scalar ]; then
         i6_follow_up=876
       fi
-      # A failed witness stays red unless its one assertion is listed for this mode in crysta-known-reds.toml.
-      if ! (cd "$SRC" && CRYSTA_WASM_I6_FOLLOW_UP="$i6_follow_up" \
+      # A failed witness stays red unless it exited 1 on one assertion listed for this mode in crysta-known-reds.toml;
+      # a timeout, a signal or any other exit stays red whatever it printed first.
+      witness=0
+      (cd "$SRC" && CRYSTA_WASM_I6_FOLLOW_UP="$i6_follow_up" \
         node --experimental-websocket tests/system/manual/web_simd_witness.mjs wasm "$SCRATCH/simd-$mode" "$mode" \
-        "$OUT/simd-witness-$mode" "$CHROME") 2>&1 | tee "$SCRATCH/simd-$mode.log"; then
+        "$OUT/simd-witness-$mode" "$CHROME") 2>&1 | tee "$SCRATCH/simd-$mode.log" || witness=${PIPESTATUS[0]}
+      if [ "$witness" != 0 ]; then
         said=$(sed -n 's/^AssertionError \[ERR_ASSERTION\]: //p' "$SCRATCH/simd-$mode.log")
-        if [ "$(printf '%s\n' "$said" | grep -c .)" != 1 ] ||
+        if [ "$witness" != 1 ] || [ "$(printf '%s\n' "$said" | grep -c .)" != 1 ] ||
           ! python "$ROOT/tools/ci/known_reds.py" finding "$ROOT/tools/ci/crysta-known-reds.toml" browser-simd "$mode: $said"; then
           status=1
         fi
