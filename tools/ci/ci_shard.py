@@ -18,7 +18,7 @@ On push and night, Linux and macOS also give each shard a slice of the app Pytho
 
 CADENCE is pr, push or night: a unit declared for push runs on push and night, one declared for
 night only at night, so the plan balances the units that actually run. The release candidate gives
-macOS the push cadence, every other full run gives night (ADR-0145).
+macOS the push cadence, every other full run gives night (ADR-0147).
 """
 
 from __future__ import annotations
@@ -33,7 +33,7 @@ sys.path.insert(0, str(TABLE.parent))
 import qt_tier  # noqa: E402 - beside this script
 
 CADENCES = ('pr', 'push', 'night')
-# A platform's nightly and candidate parts: only what tests that platform's behaviour (ADR-0145).
+# A platform's nightly and candidate parts: only what tests that platform's behaviour (ADR-0147).
 PLATFORM = 'platform'
 
 

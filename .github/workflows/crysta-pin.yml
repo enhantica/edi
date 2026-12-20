@@ -1,4 +1,4 @@
-# The one workflow that builds or tests crysta (edi ADR-0145). It starts with every pull request and dev push, reads the
+# The one workflow that builds or tests crysta (edi ADR-0147). It starts with every pull request and dev push, reads the
 # crysta commit edi pins, and stops there when that commit's archives exist and its tests have passed. Otherwise it
 # builds the archives (crysta-sdk.yml), runs crysta's own suite (crysta.yml) and stores `qualification.json`.
 #

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: BSD-3-Clause
-# The build job's list of the tests this run must report on its platform (ADR-0145), one JSON line a test:
+# The build job's list of the tests this run must report on its platform (ADR-0147), one JSON line a test:
 #
 #   list-tests.sh <file>
 #

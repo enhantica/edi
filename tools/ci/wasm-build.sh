@@ -5,7 +5,7 @@
 #   pixi run -e app wasm-build                 # the multithread build and zip
 #   pixi run -e app wasm-build multithread     # the build without packing
 #
-# crysta comes compiled for wasm, as the pinned commit's `wasm32` archive (ADR-0145): in CI from the crysta-pin
+# crysta comes compiled for wasm, as the pinned commit's `wasm32` archive (ADR-0147): in CI from the crysta-pin
 # run, at a desk from `pixi run -e app crysta-compile wasm32`. Nothing here compiles it.
 #
 # Trees: build/wasm/<kit>/{crysta-prefix,app}. The app configures incrementally per kit.

@@ -11,7 +11,7 @@ if [ "${RUNNER_OS:-}" != Windows ]; then
   command+=(tests/test_calc_and_fit_records.py tests/test_crysta_results_file.py)
 fi
 # A platform's group (EDI_CORE_GROUP) keeps only its Python files: a test runs on one platform unless it tests that
-# platform's behaviour (ADR-0145).
+# platform's behaviour (ADR-0147).
 if [ -n "${EDI_CORE_GROUP:-}" ]; then
   mapfile -t files < <(python -c 'import json, sys; sys.stdout.reconfigure(newline="\n"); print("\n".join(p for p in json.load(open("tests/test-groups.json"))["groups"][sys.argv[1]]["paths"] if p.endswith(".py") and "/app/" not in p))' "$EDI_CORE_GROUP" | tr -d '\r' | sed '/^$/d')
   # The group's app tests run in the app environment's own step.

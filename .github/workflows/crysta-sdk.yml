@@ -1,6 +1,6 @@
 name: Build crysta
 
-# The archives of one crysta commit (edi ADR-0083, ADR-0145), called by crysta-pin.yml alone: the SDK of each desktop
+# The archives of one crysta commit (edi ADR-0083, ADR-0147), called by crysta-pin.yml alone: the SDK of each desktop
 # platform, built and tested here, and the same commit compiled for the browser and with ThreadSanitizer. Every other
 # workflow takes them by commit and recipe (crysta-archives.yml). A job that needs crysta's source fetches it itself
 # with the app's read-only token (.github/actions/crysta-source); none stores or prints it. Each job prints the record

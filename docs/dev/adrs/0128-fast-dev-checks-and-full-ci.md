@@ -12,7 +12,7 @@ This updates [ADR-0115](0115-long-lived-dev-and-stable-main.md) and keeps the sh
 | Event | Checks |
 | --- | --- |
 | Push to `dev` or an ordinary same-repository pull request | Build on Linux and run lint and the selected Linux test groups. Aim for about 20 minutes. |
-| `dev` schedule at 05:00 UTC, ordinary manual dispatch, or a release or macOS dispatch | Run the route [ADR-0145](0145-ci-routes-and-required-steps.md) gives it. |
+| `dev` schedule at 05:00 UTC, ordinary manual dispatch, or a release or macOS dispatch | Run the route [ADR-0147](0147-ci-routes-and-required-steps.md) gives it. |
 | Release pull request from `dev` to `main` | Run the content check. The release guard still checks the exact candidate. |
 | Manual `pr_cadence=true` dispatch on `dev` or a `next-*` branch | Run the pull request route with every fast group selected, to time the longest pull request. It proves nothing for promotion. |
 
@@ -25,7 +25,7 @@ can rehearse those plans.
 
 A newer push to `dev` can supersede an older push to `dev`. Full dispatches queue separately from pushes and each other is allowed to finish. GitHub starts the schedule from the default branch and dispatches the Tests workflow on `dev`, where the branch's own code runs.
 
-In dev CI, a verified pre-existing pytest failure may have an exact node ID in `tools/ci/known-reds.toml`. Record the affected platforms, who will fix it, why it fails and a UTC expiry date. Tests run as usual and the report labels listed failures on the recorded platforms. An expired entry, a new failure, or a setup, collection or runner error fails CI. Remove entries when the tests recover. An entry expires after at most 30 days, and the release candidate reads the list too (ADR-0145).
+In dev CI, a verified pre-existing pytest failure may have an exact node ID in `tools/ci/known-reds.toml`. Record the affected platforms, who will fix it, why it fails and a UTC expiry date. Tests run as usual and the report labels listed failures on the recorded platforms. An expired entry, a new failure, or a setup, collection or runner error fails CI. Remove entries when the tests recover. An entry expires after at most 30 days, and the release candidate reads the list too (ADR-0147).
 
 ## Consequences
 

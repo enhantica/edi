@@ -56,7 +56,7 @@ endif()
 # (`pixi run -e app app-build`, tools/ci/app-build.sh). A C++ host only.
 option(EDI_BUILD_APP "Build the Qt/QML app host; needs Qt6" OFF)
 # A pull request's build leaves QML to be compiled when it loads, which saves the ahead-of-time compile; the nightly
-# and release builds keep it (ADR-0145).
+# and release builds keep it (ADR-0147).
 option(EDI_QML_CACHEGEN "Compile the app's QML ahead of time" ON)
 set(EDI_QML_NO_CACHEGEN "")
 if(NOT EDI_QML_CACHEGEN)

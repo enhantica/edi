@@ -1,4 +1,4 @@
-# The crysta archives a run builds and tests against (edi ADR-0145): downloaded from the crysta-pin run that built and
+# The crysta archives a run builds and tests against (edi ADR-0147): downloaded from the crysta-pin run that built and
 # tested them, checked as ADR-0083 asks, and handed to this run's jobs (.github/actions/crysta-sdk). Nothing is built
 # here: a commit without its archives is refused by name before any job configures anything.
 name: Take crysta archives

@@ -118,7 +118,7 @@ jobs:
             echo 'runners={}' >> "$GITHUB_OUTPUT"
           fi
 
-  # The pinned crysta commit's archives, from the crysta-pin run that built them (ADR-0145).
+  # The pinned crysta commit's archives, from the crysta-pin run that built them (ADR-0147).
   crysta-sdk:
     if: github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false))
     needs: pin

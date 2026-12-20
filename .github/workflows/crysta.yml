@@ -1,6 +1,6 @@
 name: crysta
 
-# crysta's own checks and tests on one crysta commit (edi ADR-0083), called by crysta-pin.yml alone (ADR-0145). Each job
+# crysta's own checks and tests on one crysta commit (edi ADR-0083), called by crysta-pin.yml alone (ADR-0147). Each job
 # fetches crysta itself through .github/actions/crysta-source; from then on every script runs under
 # tools/ci/public_log.py, and each crysta command prints only its findings, by file, line and check name
 # (tools/ci/crysta_findings.py). Nothing a job stores holds the source (.github/actions/store).

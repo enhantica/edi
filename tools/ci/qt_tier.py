@@ -9,7 +9,7 @@ runs in pieces, each a share of its functions, in different parts. EDI_APP_GROUP
 group of tests/test-groups.json when a run takes only that group's files (the candidate on macOS).
 
 A process for each file means a crash or a hang costs that file alone. Qt Test's own report gives
-the outcome of each data row; a function has the worst outcome of its rows (ADR-0145).
+the outcome of each data row; a function has the worst outcome of its rows (ADR-0147).
 """
 
 from __future__ import annotations

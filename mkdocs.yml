@@ -182,7 +182,9 @@ nav:
           - "ADR-0142 Projects from GSAS, MAUD, TOPAS and Jana2020": dev/adrs/0142-projects-from-gsas-maud-topas-jana.md
           - "ADR-0143 Peak width model: combined or separate": dev/adrs/0143-peak-width-model.md
           - "ADR-0144 Numbers and dates without the user's language": dev/adrs/0144-neutral-number-and-date-formats.md
-          - "ADR-0145 CI routes and required steps": dev/adrs/0145-ci-routes-and-required-steps.md
+          - "ADR-0145 Pattern columns in .edi files and patterns as CSV": dev/adrs/0145-pattern-columns-and-csv.md
+          - "ADR-0146 Project exports to other programs": dev/adrs/0146-project-exports-to-other-programs.md
+          - "ADR-0147 CI routes and required steps": dev/adrs/0147-ci-routes-and-required-steps.md
           - dev/adrs/template.md
       - Design:
           - dev/design/api-types.md

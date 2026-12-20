@@ -25,7 +25,7 @@ PYTHONUTF8 = "1"
 # The crysta commit edi builds (edi ADR-0083): its CI packs that commit's SDK once per platform
 # (.github/workflows/crysta-sdk.yml) and every job and product uses it. `pixi run crysta-sdk-pin <sha>`
 # moves it.
-CRYSTA_COMMIT = "f8a54f0d4bec481901699dcccaaf5f69fbb5bfb3"
+CRYSTA_COMMIT = "b2691a9f982152cdfface83e23ae55366ce07899"
 # ONE ruff cache, outside every source and test tree. Same class as crysta's: ruff writes
 # `.ruff_cache` into the directory it is invoked from, and a stray cache can keep a RETIRED
 # directory alive after its tracked files are gone, tripping a layout gate on a folder that
@@ -332,7 +332,7 @@ app-build-recovery = { cmd = ["bash", "tools/ci/app-build-recovery.sh"], depends
 # (~/.cache/edi-wasm); `wasm-build` builds the app and packs the site zip into
 # build/wasm (`wasm-build multithread` builds without packing).
 wasm-toolchain = { cmd = ["bash", "tools/ci/wasm-toolchain.sh"] }
-# crysta compiled for the browser or with ThreadSanitizer, packed for wasm-build and tsan-worker (ADR-0145):
+# crysta compiled for the browser or with ThreadSanitizer, packed for wasm-build and tsan-worker (ADR-0147):
 # `CRYSTA_SRC=<crysta checkout> pixi run -e app crysta-compile wasm32`.
 crysta-compile = { cmd = ["bash", "tools/ci/crysta-compile.sh"] }
 crysta-browser-observers = { cmd = ["bash", "tools/ci/crysta-browser-observers.sh"] }

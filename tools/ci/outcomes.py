@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: BSD-3-Clause
-"""Record what happened to every test, so that a part which is cut short still reports (ADR-0145).
+"""Record what happened to every test, so that a part which is cut short still reports (ADR-0147).
 
     python3 tools/ci/outcomes.py clock MINUTES            EDI_JOB_DEADLINE=... for $GITHUB_ENV
     python3 tools/ci/outcomes.py checks CADENCE FILE      list the browser checks for a build job

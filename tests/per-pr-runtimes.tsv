@@ -16,6 +16,204 @@
 # Collected tests: 344144; with a reported duration: 117317
 # Module-scoped fixture costs recorded: 263
 #
+# measured_utc = 2026-12-19T18:23:49Z
+#
+# Recorded from: median of three serial Linux doctest duration runs for the publication refusal gate.
+# Recorded from: scoped serial pytest measurement of Save publication and pattern CSV gates.
+# Recorded from: scoped serial pytest measurement of the Save registry and display-source gates.
+# Recorded from: scoped serial pytest measurement of the Linux decimal-comma and Save menu source gates.
+# Recorded from: scoped serial pytest measurement of the project export adaptation gates.
+# Recorded from: focused serial pytest --durations=0 of the decimal comma export case (1 new node).
+# Recorded from: scoped TOPAS, GSAS-II, Jana2020 and MAUD gate measurement (12 new nodes and 1 previously unmeasured node).
+# Recorded from: scoped MAUD import and Jana2020 gate verification
+# Recorded from: independent TOPAS and MAUD readback collection
+# Recorded from: APS published GSAS-II powder import collection
+# Recorded from: expanded GSAS-II acceptance receipt collection
+# Recorded from: focused GSAS-II magnetic gate adaptation
+# Recorded from: focused Width and fit limits gate collection; exporter pending
+# Recorded from: focused Supplemental powder gate collection; exporter pending
+# Recorded from: focused Jana2020 gate collection; exporter pending
+# Recorded from: focused MAUD gate collection; exporter pending
+# Recorded from: focused TOPAS gate collection; exporter pending
+# Recorded from: focused GSAS-II export gate collection; exporter pending
+# Recorded from: two focused serial Linux pytest duration records for CSV and CIF
+#
+# Recorded from: focused serial pytest --durations=0 of the file menu lint cases
+# 6 measured structural cases. 24 GUI cases await the matching Qt runner.
+# Recorded from: isolated serial pytest replay of the release presentation cases
+# Focused collection: 10 cases measured, 0 stale row(s) dropped
+# Then merged with development rows (measured_utc 2026-12-17T12:54:03Z).
+#
+# Recorded from: identity-final.log over b7965cd57 (36 focused nodes)
+# Recorded from: cli-path-geometry.log over b7965cd57 (1 focused nodes)
+# Recorded from: clean-bank.log over b7965cd57 (110 focused nodes)
+# Recorded from: parity.log over b7965cd57 (1 focused nodes)
+# Recorded from: aliases-final.log over b7965cd57 (12 focused nodes)
+# Recorded from: cadence.log over b7965cd57 (1 focused nodes)
+# Collected tests: 316147; with a reported duration: 117218
+# Module-scoped fixture costs recorded: 259
+#
+# Recorded from: measured test run (11 node(s) measured once, 222504 banked, 0 stale row(s) dropped)
+# Collected tests: 316059; with a reported duration: 117159
+# Module-scoped fixture costs recorded: 260
+#
+# Previous measurement receipts
+# Recorded from: measured test run (2 node(s) measured once, 222510 banked, 0 stale row(s) dropped)
+# Collected tests: 316057; with a reported duration: 117156
+# Module-scoped fixture costs recorded: 260
+#
+# Recorded from: measured test run (27 node(s) measured once, 222485 banked, 2 stale row(s) dropped)
+# Collected tests: 316057; with a reported duration: 117155
+# Module-scoped fixture costs recorded: 260
+#
+# Recorded from: measured test run (5 node(s) measured once, 222492 banked, 0 stale row(s) dropped)
+# Collected tests: 316044; with a reported duration: 117154
+# Module-scoped fixture costs recorded: 260
+#
+# Recorded from: measured test run (11 node(s) measured once, 222486 banked, 0 stale row(s) dropped)
+# Collected tests: 316044; with a reported duration: 117154
+# Module-scoped fixture costs recorded: 260
+#
+# Recorded from: measured test run (13 node(s) measured once, 222483 banked, 0 stale row(s) dropped)
+# Collected tests: 316044; with a reported duration: 117153
+# Module-scoped fixture costs recorded: 260
+#
+# Recorded from: measured test run (9 node(s) measured once, 222482 banked, 11 stale row(s) dropped)
+# Collected tests: 316040; with a reported duration: 117150
+# Module-scoped fixture costs recorded: 259
+#
+# Recorded from: measured test run (48 node(s) measured once, 222448 banked, 0 stale row(s) dropped)
+# Collected tests: 316043; with a reported duration: 117146
+# Module-scoped fixture costs recorded: 258
+#
+# Recorded from: focused native test run locale-base-final.log
+# Collected tests: 316079; with a reported duration: 117143
+# Module-scoped fixture costs recorded: 258
+# Recorded from: seq5-final.log on edi 883aad2c0 (three scoped cases, four OpenMP threads)
+# Recorded from: seq4-verified.log on edi 9c80a9ea9 (11 scoped cases, four OpenMP threads)
+# Recorded from: BEER serial durations on edi 4b92adaee with the live-path repairs (one OpenMP thread)
+# Recorded from: tests-seq28 BEER serial durations on edi 116525492 (3 BEER nodes)
+# Recorded from: tests-seq79-final-measure.log on edi 0b68397b3 with crysta 09e0b0dee (2 verified release gate measurements)
+# Recorded from: tests-seq78-release-rebase.log on edi 29b581ea0 with crysta 47566c4b (58 release gate nodes)
+# Recorded from: tests-seq20-tiered.log (CW width mode, focused serial replay)
+# Recorded from: m239-durations.txt on edi 7bea5e879 with crysta 6738e1fd0 (5 new top-level calc, fit and results-file nodes)
+# Recorded from: tests-seq77-system.log on release branch 25d524121 (LBCO fit/save)
+# Recorded from: focused fast-descent release gates (tests-seq75-measure.log, seq75-schema-measure.log)
+# Collected tests: 316047; with a reported duration: 117118
+# Module-scoped fixture costs recorded: 255
+# Recorded from: seq73-evidence/scoped.log on edi 2fe74aa16 with crysta 47566c4b
+# Recorded from: tests-seq70/final.log on edi daed2fcb5 and crysta 375eebde (publication witnesses and controls)
+# Recorded from: tests-seq70/interruption.log on edi daed2fcb5 and crysta 375eebde (interrupted folder Save)
+# Recorded from: tests-seq69/final.log on edi daed2fcb5 and crysta 375eebde (15 project lock nodes)
+# Recorded from: tests-seq66/exact.log on edi 55b586c88 and crysta 464bebe2
+# Recorded from: tests-seq66/prebuilt.log (scoped product publication replay)
+# Recorded from: seq65-final-baseline.log on edi 1c3c27c8b (publication gates)
+# Collected tests: 316011; with a reported duration: 117089
+# Module-scoped fixture costs recorded: 253
+# Recorded from: seq65-cpp-final.log on edi 1c3c27c8b (scoped linked-scan replay)
+# Recorded from: tests-seq64/publication-final.log on edi 70a4e7a09 (3 changed fit nodes)
+# Collected tests: 315969; with a reported duration: 117086
+# Module-scoped fixture costs recorded: 253
+# Recorded from: tests-seq63/example-membership-qt.log (four reclassified nodes unmeasured)
+# Collected tests: 315966; with a reported duration: 117083
+# Module-scoped fixture costs recorded: 253
+# Recorded from: tests-seq63/candidate-final-python.log and output-final.log
+# Collected tests: 315966; with a reported duration: 117084
+# Module-scoped fixture costs recorded: 253
+# Recorded from: tests-seq62/after-smoke-final.log on edi dfa6b7098 (31 changed output nodes)
+# Collected tests: 315931; with a reported duration: 117054
+# Module-scoped fixture costs recorded: 252
+# Recorded from: tests-seq61/after-bank.log on edi 2a0c9b2a4 (34 scoped output nodes)
+# Collected tests: 315932; with a reported duration: 117026
+# Module-scoped fixture costs recorded: 252
+# Recorded from: tests-seq60/focused.log on edi c1418a169 (renamed calc output node)
+# Collected tests: 315911; with a reported duration: 117006
+# Module-scoped fixture costs recorded: 252
+# Recorded from: candidate-green.log on edi 4dbcba8ba (14 scoped calc output nodes)
+# Collected tests: 315911; with a reported duration: 117005
+# Module-scoped fixture costs recorded: 252
+# Recorded from: picker-durations.log on edi a8a833f0e (one new scoped picker node)
+# Recorded from: final.log (20 scoped catalogue fixed-point nodes; previous bank retained)
+# Recorded from: edi-timings.txt at f5d62ac7b (26 scoped nodes; prior bank retained)
+# Merged task and development runtime inventories by node and fixture key without remeasurement.
+# Task bank rendered 2026-12-10T04:46:15Z.
+# Task bank rendered 2026-12-10T04:31:40Z.
+# Task bank rendered 2026-12-09T21:56:26Z.
+# Task bank rendered 2026-12-09T16:21:46Z.
+# Rows merged by node id from two records, both kept:
+# Recorded from: scoped linked-scan red-first replay
+#   Collected tests: 287554; with a reported duration: 95817; Module-scoped fixture costs recorded: 247
+# Recorded from: focused Linux deferred NeXus and retained collection replay (final-edi-native.log, final-existing-collection.log)
+#   Collected tests: 288075; with a reported duration: 96030; Module-scoped fixture costs recorded: 248
+# Then merged with development rows (measured_utc 2026-12-09T05:03:03Z, "Merged task and development runtime inventories").
+# Magnetic structure actor rows reconciled to the merged native cases.
+# Development bank rendered 2026-12-09T06:37:29Z.
+# Combined bank from dd1976d3a and 3cb809d6b by node and fixture key, without remeasurement.
+# On overlapping measurements keep the newer bank, using dev on a date tie.
+# Development bank rendered 2026-12-09T23:23:30Z.
+# Recorded from: focused plain-data picker remeasurement, existing inventory carried
+# Collected tests: 288065; with a reported duration: 103737
+# Development bank rendered 2026-12-10T02:51:23Z.
+# Recorded from: focused NeXus chooser replay, existing inventory carried
+# Collected tests: 288065; with a reported duration: 103740
+# Module-scoped fixture costs recorded: 250
+# Development bank rendered 2026-12-10T04:02:44Z.
+# Recorded from: banked rows (nothing added; 9 stale row(s) dropped)
+# Collected tests: 295585; with a reported duration: 108770
+# Module-scoped fixture costs recorded: 251
+# The two overlapping magnetic actor holes retain the development failure reasons.
+# Join of this branch and Edi dev 5cbbb1d43: rows from both sides; both sides' receipts kept.
+# Three-way bank join of Edi 27bc79283 and 2fa68b3cb using 3cb809d6b as the base.
+# Retain the higher observed fixture cost when both parents changed the same key.
+# Keep existing measurement receipts and declared holes from both branches.
+# Recorded from: build/seq45-lamn-tests.log
+# Recorded from: focused seq49 fixed Edi Python replay (E04-T76-seq49-green.log)
+# D1B high-temperature scoped replay exceeded the integration timing bound.
+# Both parent inventories retained by case identity; overlapping timings use an observed parent value.
+# Three focused From web regression nodes failed on the pre-fix app; runtime stays unmeasured until green.
+# Banked join records and focused schema, profile and FullProf pytest receipts.
+# Final release train union by node and fixture key, keeping banked measurements and declared holes.
+# Joined test collection. Existing measurements were retained by identity.
+# Collected cases without a measurement are explicitly declared unmeasured.
+# Final release train union by node and fixture key, keeping banked measurements and declared holes.
+# Three HDF5 lifecycle cases were collected and left unmeasured during the static-only train join.
+# Review 31 HDF5 gates failed on 6642aef46; runtimes await a passing replay.
+# Recorded from: focused ADR-0134 grouped WISH calculator round-trip at Edi f165758f4.
+# Recorded from: six scoped Edi CLI cases on a535553ac using the 6f60fd0b9 extension; five expected-red rows await green measurements.
+# Three focused instrument Banks App gates failed on the pre-fix route and remain unmeasured.
+# Recorded from: focused Qt linked-scan progress replay with pytest --durations=0
+# Recorded from: one serial doctest --duration=true run of the four fit sequence stepper cases
+# Recorded from: one serial doctest --duration=true run of the three background estimate bound cases
+# Recorded from: one serial pytest --durations=0 run of each renderer of the table values after a fit
+# Recorded from: CoSiO expected-red release Qt host; no pytest duration credited
+#
+# Recorded from: focused frozen CLI catalogue replay
+# Collected tests: 344417; with a reported duration: 117354
+# Recorded from: measured test run (125 node(s) measured once, 222631 banked, 0 stale row(s) dropped)
+# Collected tests: 316372; with a reported duration: 117279
+# Module-scoped fixture costs recorded: 264
+# Recorded from: focused serial pytest --durations=0 of the undo test (1 node, 2026-12-18)
+# Recorded from: focused serial pytest --durations=0 of the replaced-rows undo test (2 nodes, 2026-12-18)
+# Recorded from: focused serial pytest --durations=0 of the kept-result and prior-fit undo tests (2 nodes, 2026-12-18)
+# Recorded from: focused serial pytest --durations=0 of the physical-retry checker tests (4 nodes, 2026-12-18)
+# Recorded from: focused serial pytest --durations=0 of the independent-reference hold checker tests (2 nodes, 2026-12-18)
+# Recorded from: focused serial pytest --durations=0 of the calculation-only pair agreement tests (2 nodes, 2026-12-19)
+#
+# Recorded from: isolated FullProf population checks with edi a1eb6ba90
+#
+# Recorded from: isolated FullProf catalogue provenance checks over edi ecbf3b236
+#
+#
+#
+#
+#
+#
+#
+#
+#
+#
+#
+#
 # Breaches are decided PER TIER against the table
 # below, which the loader validates against the code constants - a manifest must state
 # the contract it is actually governed by, not a number that governs nothing.
@@ -29,12 +227,12 @@
 # so the header cannot disagree with the rows beneath it. Holes now SURVIVE a
 # regeneration: they used to be rewritten as 0.000, which is a
 # measurement nobody took and which passes every tier threshold.
-# inventory_python = 344487
-# inventory_cpp = 78
-# inventory_measured = 222812
-# inventory_unmeasured = 121753
+# inventory_python = 344693
+# inventory_cpp = 79
+# inventory_measured = 222833
+# inventory_unmeasured = 121939
 # Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
-# inventory_pr_python = 39799
+# inventory_pr_python = 40005
 
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:dark]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:light]
@@ -235790,6 +235988,7 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_experiment_descriptions.
 UNMEASURED:failed-in-this-run	tests/integration/py/test_experiment_descriptions.py::test_legacy_selectors_refuse_unadmitted_values_atomically[polarisation-polarised]
 UNMEASURED:failed-in-this-run	tests/integration/py/test_experiment_descriptions.py::test_migration_ledger_covers_exactly_the_frozen_pre_move_population
 UNMEASURED:failed-in-this-run	tests/integration/py/test_experiment_descriptions.py::test_registry_keeps_verification_as_a_declared_catalogue_flag
+0.900	tests/integration/py/test_export_decimal_comma.py::test_exports_are_the_same_where_the_decimal_sign_is_a_comma
 0.000	tests/integration/py/test_fast_chart_timing.py::test_a_fast_tab_cannot_hide_the_other_tabs_overhead[pattern]
 0.000	tests/integration/py/test_fast_chart_timing.py::test_a_fast_tab_cannot_hide_the_other_tabs_overhead[stacked]
 0.000	tests/integration/py/test_fast_chart_timing.py::test_both_every_pattern_choices_have_distinct_live_receipts[display_catches_up_ms]
@@ -237412,6 +237611,9 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_legacy_powder_projects.p
 UNMEASURED:failed-in-this-run	tests/integration/py/test_legacy_powder_projects.py::test_maud_mask_preserves_source_index_boundaries[region-on-rows]
 0.600	tests/integration/py/test_legacy_powder_projects.py::test_maud_no_ang_masks_on_instrument_corrected_axis
 0.740	tests/integration/py/test_legacy_powder_projects.py::test_maud_phase_scale_tie_has_one_fit_variable_across_datasets
+0.040	tests/integration/py/test_legacy_powder_projects.py::test_maud_refuses_a_second_dataset_without_bragg_brentano[capillary]
+0.040	tests/integration/py/test_legacy_powder_projects.py::test_maud_refuses_a_second_dataset_without_bragg_brentano[missing]
+0.040	tests/integration/py/test_legacy_powder_projects.py::test_maud_refuses_a_second_dataset_without_bragg_brentano[plate]
 0.040	tests/integration/py/test_legacy_powder_projects.py::test_maud_scale_equality_tracks_bound_factor_or_names_it[incident]
 0.040	tests/integration/py/test_legacy_powder_projects.py::test_maud_scale_equality_tracks_bound_factor_or_names_it[quantity]
 UNMEASURED:failed-in-this-run	tests/integration/py/test_legacy_powder_projects.py::test_maud_scale_tie_names_or_preserves_a_moving_cell_factor
@@ -237443,7 +237645,8 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_legacy_powder_projects.p
 0.680	tests/integration/py/test_load_menu_ownership.py::test_shipped_qml_passes_the_shared_menu_lint
 0.000	tests/integration/py/test_load_project_controls.py::test_get_started_declares_exactly_the_three_project_actions
 0.000	tests/integration/py/test_load_project_controls.py::test_load_popup_declares_the_native_and_program_choices_in_order
-0.010	tests/integration/py/test_load_project_controls.py::test_save_as_popup_declares_the_five_destination_choices_in_order
+0.010	tests/integration/py/test_load_project_controls.py::test_save_as_popup_keeps_native_choices_and_orders_registered_exporters
+0.030	tests/integration/py/test_load_project_controls.py::test_shared_export_returns_the_published_copy
 0.010	tests/integration/py/test_loaded_correlation_cache.py::test_loaded_numeric_cache_tracks_current_rows_and_recorded_coefficient_writes[alias-reorder-record]
 0.010	tests/integration/py/test_loaded_correlation_cache.py::test_loaded_numeric_cache_tracks_current_rows_and_recorded_coefficient_writes[alias-reorder-rows]
 0.010	tests/integration/py/test_loaded_correlation_cache.py::test_loaded_numeric_cache_tracks_current_rows_and_recorded_coefficient_writes[alias-replace-record]
@@ -326370,7 +326573,7 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_dictionary_display_sources.py
 UNMEASURED:failed-in-this-run	tests/system/py/test_dictionary_display_sources.py::test_display_source_guard_reaches_new_surface_files[qml-fixed]
 UNMEASURED:failed-in-this-run	tests/system/py/test_dictionary_display_sources.py::test_display_source_guard_reaches_new_surface_files[raw-name]
 UNMEASURED:failed-in-this-run	tests/system/py/test_dictionary_display_sources.py::test_display_source_guard_reaches_new_surface_files[raw-token]
-UNMEASURED:failed-in-this-run	tests/system/py/test_dictionary_display_sources.py::test_surfaces_call_the_dictionary_bridge_instead_of_their_own_tables
+0.000	tests/system/py/test_dictionary_display_sources.py::test_surfaces_call_the_dictionary_bridge_instead_of_their_own_tables
 UNMEASURED:failed-in-this-run	tests/system/py/test_distribution_licences.py::test_delivered_surface_lists_only_its_bundled_components[cli-EDI_CLI_BUNDLE]
 UNMEASURED:failed-in-this-run	tests/system/py/test_distribution_licences.py::test_delivered_surface_lists_only_its_bundled_components[desktop-EDI_DESKTOP_BUNDLE]
 UNMEASURED:failed-in-this-run	tests/system/py/test_distribution_licences.py::test_delivered_surface_lists_only_its_bundled_components[python-EDI_PYTHON_BUNDLE]
@@ -329408,6 +329611,92 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_fullprof_export_cli.py::test_
 0.510	tests/system/py/test_fullprof_powder_factors.py::test_fitted_lbco_factors_agree_with_the_committed_fullprof_summary
 1.260	tests/system/py/test_generated_correlation_saved_output.py::test_real_fit_emits_every_pinned_single_or_template_correlation_row[scan]
 0.580	tests/system/py/test_generated_correlation_saved_output.py::test_real_fit_emits_every_pinned_single_or_template_correlation_row[single]
+UNMEASURED:Scoped independent GSAS-II receipt verified; canonical runtime unmeasured	tests/system/py/test_gsas_acceptance_receipt.py::test_gsas_expanded_receipt_has_every_independent_check
+UNMEASURED:Scoped independent GSAS-II receipt verified; canonical runtime unmeasured	tests/system/py/test_gsas_acceptance_receipt.py::test_gsas_export_notes_cover_conversions_differences_and_limits[magnetic-conversion1]
+UNMEASURED:Scoped independent GSAS-II receipt verified; canonical runtime unmeasured	tests/system/py/test_gsas_acceptance_receipt.py::test_gsas_export_notes_cover_conversions_differences_and_limits[segments-conversion0]
+UNMEASURED:Scoped independent GSAS-II receipt verified; canonical runtime unmeasured	tests/system/py/test_gsas_acceptance_receipt.py::test_gsas_export_notes_cover_conversions_differences_and_limits[xray-geometry-conversion2]
+UNMEASURED:Supplemental powder exporter pending; scoped red-first collection	tests/system/py/test_gsas_project_export.py::test_a_nonzero_adp_tie_offset_is_refused[GSAS-II]
+UNMEASURED:Supplemental powder exporter pending; scoped red-first collection	tests/system/py/test_gsas_project_export.py::test_a_nonzero_adp_tie_offset_is_refused[Jana2020]
+UNMEASURED:GSAS-II exporter pending; scoped red-first collection	tests/system/py/test_gsas_project_export.py::test_gsas_both_cli_routes_make_the_same_project[native]
+UNMEASURED:GSAS-II exporter pending; scoped red-first collection	tests/system/py/test_gsas_project_export.py::test_gsas_both_cli_routes_make_the_same_project[python]
+UNMEASURED:GSAS-II exporter pending; scoped red-first collection	tests/system/py/test_gsas_project_export.py::test_gsas_cw_size_mix_uses_wavelength_and_not_fwhm_squared
+UNMEASURED:Width and fit limits exporter pending; scoped red-first collection	tests/system/py/test_gsas_project_export.py::test_gsas_cw_strain_is_independent_of_a_free_wavelength
+UNMEASURED:GSAS-II exporter pending; scoped red-first collection	tests/system/py/test_gsas_project_export.py::test_gsas_cw_uses_distinct_link_scales_for_two_phases
+UNMEASURED:GSAS-II exporter pending; scoped red-first collection	tests/system/py/test_gsas_project_export.py::test_gsas_declines_apertures_with_an_unrepresentable_direction[one-free]
+UNMEASURED:GSAS-II exporter pending; scoped red-first collection	tests/system/py/test_gsas_project_export.py::test_gsas_declines_apertures_with_an_unrepresentable_direction[two-untied]
+UNMEASURED:GSAS-II exporter pending; scoped red-first collection	tests/system/py/test_gsas_project_export.py::test_gsas_declines_apertures_with_an_unrepresentable_direction[unequal]
+UNMEASURED:GSAS-II exporter pending; scoped red-first collection	tests/system/py/test_gsas_project_export.py::test_gsas_declines_fixed_scale_with_a_moving_cell
+UNMEASURED:GSAS-II exporter pending; scoped red-first collection	tests/system/py/test_gsas_project_export.py::test_gsas_export_is_a_copy_and_refuses_an_existing_destination
+UNMEASURED:Width and fit limits exporter pending; scoped red-first collection	tests/system/py/test_gsas_project_export.py::test_gsas_fixed_segments_are_a_pointwise_fixed_background
+UNMEASURED:Supplemental powder exporter pending; scoped red-first collection	tests/system/py/test_gsas_project_export.py::test_gsas_free_equal_aperture_tie_preserves_one_direction[below-floor]
+UNMEASURED:Supplemental powder exporter pending; scoped red-first collection	tests/system/py/test_gsas_project_export.py::test_gsas_free_equal_aperture_tie_preserves_one_direction[within-floor]
+UNMEASURED:GSAS-II exporter pending; scoped red-first collection	tests/system/py/test_gsas_project_export.py::test_gsas_independent_zero_cycle_profile_matches_native_model[neutron]
+UNMEASURED:GSAS-II exporter pending; scoped red-first collection	tests/system/py/test_gsas_project_export.py::test_gsas_independent_zero_cycle_profile_matches_native_model[tof]
+UNMEASURED:GSAS-II exporter pending; scoped red-first collection	tests/system/py/test_gsas_project_export.py::test_gsas_instrument_only_uses_the_hand_job_fields[fixed-neutron]
+UNMEASURED:GSAS-II exporter pending; scoped red-first collection	tests/system/py/test_gsas_project_export.py::test_gsas_instrument_only_uses_the_hand_job_fields[fixed-tof]
+UNMEASURED:GSAS-II exporter pending; scoped red-first collection	tests/system/py/test_gsas_project_export.py::test_gsas_instrument_only_uses_the_hand_job_fields[free-scale-neutron]
+UNMEASURED:GSAS-II exporter pending; scoped red-first collection	tests/system/py/test_gsas_project_export.py::test_gsas_instrument_only_uses_the_hand_job_fields[free-scale-tof]
+UNMEASURED:Supplemental powder exporter pending; scoped red-first collection	tests/system/py/test_gsas_project_export.py::test_gsas_keeps_a_free_beam_factor_with_no_sample_broadening[neutron]
+UNMEASURED:Supplemental powder exporter pending; scoped red-first collection	tests/system/py/test_gsas_project_export.py::test_gsas_keeps_a_free_beam_factor_with_no_sample_broadening[tof]
+UNMEASURED:Supplemental powder exporter pending; scoped red-first collection	tests/system/py/test_gsas_project_export.py::test_gsas_keeps_moving_beam_factor_separate_from_sample_widths[free-neutron-size]
+UNMEASURED:Supplemental powder exporter pending; scoped red-first collection	tests/system/py/test_gsas_project_export.py::test_gsas_keeps_moving_beam_factor_separate_from_sample_widths[free-tof-size]
+UNMEASURED:Supplemental powder exporter pending; scoped red-first collection	tests/system/py/test_gsas_project_export.py::test_gsas_keeps_moving_beam_factor_separate_from_sample_widths[free-tof-strain]
+UNMEASURED:GSAS-II exporter pending; scoped red-first collection	tests/system/py/test_gsas_project_export.py::test_gsas_keeps_moving_beam_factor_separate_from_sample_widths[neutron-size]
+UNMEASURED:GSAS-II exporter pending; scoped red-first collection	tests/system/py/test_gsas_project_export.py::test_gsas_keeps_moving_beam_factor_separate_from_sample_widths[tof-size]
+UNMEASURED:GSAS-II exporter pending; scoped red-first collection	tests/system/py/test_gsas_project_export.py::test_gsas_keeps_moving_beam_factor_separate_from_sample_widths[tof-strain]
+UNMEASURED:Width and fit limits exporter pending; scoped red-first collection	tests/system/py/test_gsas_project_export.py::test_gsas_keeps_zero_size_local_to_the_unbroadened_phase[neutron]
+UNMEASURED:Width and fit limits exporter pending; scoped red-first collection	tests/system/py/test_gsas_project_export.py::test_gsas_keeps_zero_size_local_to_the_unbroadened_phase[tof]
+UNMEASURED:GSAS-II exporter pending; scoped red-first collection	tests/system/py/test_gsas_project_export.py::test_gsas_lorentz_size_and_strain_follow_the_beam_conversion
+UNMEASURED:Supplemental powder exporter pending; scoped red-first collection	tests/system/py/test_gsas_project_export.py::test_gsas_names_a_width_with_a_tied_beam_factor[free-width-neutron-size]
+UNMEASURED:Supplemental powder exporter pending; scoped red-first collection	tests/system/py/test_gsas_project_export.py::test_gsas_names_a_width_with_a_tied_beam_factor[free-width-tof-size]
+UNMEASURED:Supplemental powder exporter pending; scoped red-first collection	tests/system/py/test_gsas_project_export.py::test_gsas_names_a_width_with_a_tied_beam_factor[free-width-tof-strain]
+UNMEASURED:Supplemental powder exporter pending; scoped red-first collection	tests/system/py/test_gsas_project_export.py::test_gsas_names_a_width_with_a_tied_beam_factor[held-width-neutron-size]
+UNMEASURED:Supplemental powder exporter pending; scoped red-first collection	tests/system/py/test_gsas_project_export.py::test_gsas_names_a_width_with_a_tied_beam_factor[held-width-tof-size]
+UNMEASURED:Supplemental powder exporter pending; scoped red-first collection	tests/system/py/test_gsas_project_export.py::test_gsas_names_a_width_with_a_tied_beam_factor[held-width-tof-strain]
+UNMEASURED:GSAS-II exporter pending; scoped red-first collection	tests/system/py/test_gsas_project_export.py::test_gsas_names_anisotropic_sample_widths[size]
+UNMEASURED:GSAS-II exporter pending; scoped red-first collection	tests/system/py/test_gsas_project_export.py::test_gsas_names_anisotropic_sample_widths[strain]
+UNMEASURED:GSAS-II exporter pending; scoped red-first collection	tests/system/py/test_gsas_project_export.py::test_gsas_names_extracted_intensity_models_in_the_refusal[le_bail]
+UNMEASURED:GSAS-II exporter pending; scoped red-first collection	tests/system/py/test_gsas_project_export.py::test_gsas_names_extracted_intensity_models_in_the_refusal[pawley]
+UNMEASURED:Scoped magnetic refusal verified; canonical runtime unmeasured	tests/system/py/test_gsas_project_export.py::test_gsas_refuses_a_free_magnetic_j2_coefficient
+UNMEASURED:GSAS-II exporter pending; scoped red-first collection	tests/system/py/test_gsas_project_export.py::test_gsas_refuses_a_free_zero_size[neutron]
+UNMEASURED:GSAS-II exporter pending; scoped red-first collection	tests/system/py/test_gsas_project_export.py::test_gsas_refuses_a_free_zero_size[tof]
+UNMEASURED:Supplemental powder exporter pending; scoped red-first collection	tests/system/py/test_gsas_project_export.py::test_gsas_refuses_a_grey_magnetic_group
+UNMEASURED:Width and fit limits exporter pending; scoped red-first collection	tests/system/py/test_gsas_project_export.py::test_gsas_refuses_a_half_free_size_conversion
+UNMEASURED:Supplemental powder exporter pending; scoped red-first collection	tests/system/py/test_gsas_project_export.py::test_gsas_refuses_a_tof_crossover_calibration
+UNMEASURED:Supplemental powder exporter pending; scoped red-first collection	tests/system/py/test_gsas_project_export.py::test_gsas_refuses_an_instrument_width_table
+UNMEASURED:GSAS-II exporter pending; scoped red-first collection	tests/system/py/test_gsas_project_export.py::test_gsas_refuses_an_unrepresentable_instrument[absorption]
+UNMEASURED:GSAS-II exporter pending; scoped red-first collection	tests/system/py/test_gsas_project_export.py::test_gsas_refuses_an_unrepresentable_instrument[alpha-zero]
+UNMEASURED:GSAS-II exporter pending; scoped red-first collection	tests/system/py/test_gsas_project_export.py::test_gsas_refuses_an_unrepresentable_instrument[angle-width]
+UNMEASURED:GSAS-II exporter pending; scoped red-first collection	tests/system/py/test_gsas_project_export.py::test_gsas_refuses_an_unrepresentable_instrument[cw-profile]
+UNMEASURED:GSAS-II exporter pending; scoped red-first collection	tests/system/py/test_gsas_project_export.py::test_gsas_refuses_an_unrepresentable_instrument[difb]
+UNMEASURED:GSAS-II exporter pending; scoped red-first collection	tests/system/py/test_gsas_project_export.py::test_gsas_refuses_an_unrepresentable_instrument[free-monochromator]
+UNMEASURED:GSAS-II exporter pending; scoped red-first collection	tests/system/py/test_gsas_project_export.py::test_gsas_refuses_an_unrepresentable_instrument[mixed-polarisation]
+UNMEASURED:GSAS-II exporter pending; scoped red-first collection	tests/system/py/test_gsas_project_export.py::test_gsas_refuses_an_unrepresentable_instrument[tof-profile]
+UNMEASURED:Supplemental powder exporter pending; scoped red-first collection	tests/system/py/test_gsas_project_export.py::test_gsas_refuses_antitranslation_magnetic_symmetry
+UNMEASURED:GSAS-II exporter pending; scoped red-first collection	tests/system/py/test_gsas_project_export.py::test_gsas_refuses_free_background_segments[1 20 15()\n2 50 30()\n3 90 40()-(?i)background|line.segment]
+UNMEASURED:GSAS-II exporter pending; scoped red-first collection	tests/system/py/test_gsas_project_export.py::test_gsas_refuses_free_background_segments[1 20 15\n2 50 30()\n3 90 40-(?i)background|line.segment]
+UNMEASURED:Supplemental powder exporter pending; scoped red-first collection	tests/system/py/test_gsas_project_export.py::test_gsas_refuses_the_unsupported_diamond_origin
+UNMEASURED:GSAS-II exporter pending; scoped red-first collection	tests/system/py/test_gsas_project_export.py::test_gsas_rejects_cw_size_with_moving_wavelength[0.01()]
+UNMEASURED:GSAS-II exporter pending; scoped red-first collection	tests/system/py/test_gsas_project_export.py::test_gsas_rejects_cw_size_with_moving_wavelength[0.01]
+UNMEASURED:Supplemental powder exporter pending; scoped red-first collection	tests/system/py/test_gsas_project_export.py::test_gsas_retains_the_lead_ion_in_its_table_spelling
+UNMEASURED:Supplemental powder exporter pending; scoped red-first collection	tests/system/py/test_gsas_project_export.py::test_gsas_uses_paired_phases_for_cw_magnetic_scattering
+0.030	tests/system/py/test_gsas_project_export.py::test_gsas_writes_the_full_beta_tensor_as_u
+UNMEASURED:GSAS-II exporter pending; scoped red-first collection	tests/system/py/test_gsas_project_export.py::test_gsas_xray_doublet_fcj_polarisation_and_mask
+UNMEASURED:Scoped publisher GPX readback verified; canonical runtime unmeasured	tests/system/py/test_gsas_published_powder_import.py::test_gsas_published_powder_job_reads_back[Magnetic-I/data/LaCaMnO3 base.gpx]
+UNMEASURED:Scoped publisher GPX readback verified; canonical runtime unmeasured	tests/system/py/test_gsas_published_powder_import.py::test_gsas_published_powder_job_reads_back[Magnetic-I/data/LaMnO3 base.gpx]
+UNMEASURED:Scoped publisher GPX readback verified; canonical runtime unmeasured	tests/system/py/test_gsas_published_powder_import.py::test_gsas_published_powder_job_reads_back[Magnetic-III/data/Ba6Co6.gpx]
+UNMEASURED:Scoped publisher GPX readback verified; canonical runtime unmeasured	tests/system/py/test_gsas_published_powder_import.py::test_gsas_published_powder_job_reads_back[Magnetic-IV/data/PrSrMnO3 - Copy.gpx]
+UNMEASURED:Scoped publisher GPX readback verified; canonical runtime unmeasured	tests/system/py/test_gsas_published_powder_import.py::test_gsas_published_powder_job_reads_back[Magnetic-IV/data/PrSrMnO3.gpx]
+UNMEASURED:Scoped publisher GPX readback verified; canonical runtime unmeasured	tests/system/py/test_gsas_published_powder_import.py::test_gsas_published_powder_job_reads_back[Magnetic-IV/data/RT PrSrMnO3.gpx]
+UNMEASURED:Scoped publisher GPX readback verified; canonical runtime unmeasured	tests/system/py/test_gsas_published_powder_import.py::test_gsas_published_powder_job_reads_back[Magnetic-V/data/Mn3O4 10K.gpx]
+UNMEASURED:Scoped publisher GPX readback verified; canonical runtime unmeasured	tests/system/py/test_gsas_published_powder_import.py::test_gsas_published_powder_job_reads_back[RigidBody/data/distort1.gpx]
+UNMEASURED:Scoped publisher GPX readback verified; canonical runtime unmeasured	tests/system/py/test_gsas_published_powder_import.py::test_gsas_published_powder_job_reads_back[SimpleMagnetic/data/LaCaMnO3 bbb.gpx]
+UNMEASURED:Scoped publisher GPX readback verified; canonical runtime unmeasured	tests/system/py/test_gsas_published_powder_import.py::test_gsas_published_powder_job_reads_back[SimpleMagnetic/data/LaCaMnO3 brr.gpx]
+UNMEASURED:Scoped publisher GPX readback verified; canonical runtime unmeasured	tests/system/py/test_gsas_published_powder_import.py::test_gsas_published_powder_job_reads_back[SimpleMagnetic/data/LaCaMnO3 rbr.gpx]
+UNMEASURED:Scoped publisher GPX readback verified; canonical runtime unmeasured	tests/system/py/test_gsas_published_powder_import.py::test_gsas_published_powder_job_reads_back[SimpleMagnetic/data/LaCaMnO3 rrb.gpx]
+UNMEASURED:Scoped publisher GPX readback verified; canonical runtime unmeasured	tests/system/py/test_gsas_published_powder_import.py::test_gsas_published_powder_job_reads_back[SimpleMagnetic/data/LaCaMnO3.gpx]
+UNMEASURED:Scoped publisher GPX readback verified; canonical runtime unmeasured	tests/system/py/test_gsas_published_powder_import.py::test_gsas_published_powder_job_reads_back[SimpleMagnetic/data/LaMnO3-try1.gpx]
+UNMEASURED:Scoped publisher GPX readback verified; canonical runtime unmeasured	tests/system/py/test_gsas_published_powder_import.py::test_gsas_published_powder_job_reads_back[references/pbso4-cw/starting.gpx]
 UNMEASURED:failed-in-this-run	tests/system/py/test_held_edit_loss_guards.py::test_held_edit_stays_visible_to_every_native_guard_query[aside-powder]
 UNMEASURED:failed-in-this-run	tests/system/py/test_held_edit_loss_guards.py::test_held_edit_stays_visible_to_every_native_guard_query[aside-scan]
 UNMEASURED:failed-in-this-run	tests/system/py/test_held_edit_loss_guards.py::test_held_edit_stays_visible_to_every_native_guard_query[aside-single-crystal]
@@ -329875,6 +330164,37 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_instrument_source_banks_cli.p
 UNMEASURED:failed-in-this-run	tests/system/py/test_instrument_source_banks_cli.py::test_cli_native_table_requires_all_columns[native-tof-missing-decay_beta-python]
 UNMEASURED:failed-in-this-run	tests/system/py/test_instrument_source_banks_cli.py::test_cli_native_table_requires_all_columns[native-tof-missing-rise_alpha-native]
 UNMEASURED:failed-in-this-run	tests/system/py/test_instrument_source_banks_cli.py::test_cli_native_table_requires_all_columns[native-tof-missing-rise_alpha-python]
+UNMEASURED:Jana2020 exporter pending; scoped red-first collection	tests/system/py/test_jana_project_export.py::test_jana_cannot_hold_excluded_powder_points
+UNMEASURED:Jana2020 exporter pending; scoped red-first collection	tests/system/py/test_jana_project_export.py::test_jana_cli_writes_the_same_four_files[native]
+UNMEASURED:Jana2020 exporter pending; scoped red-first collection	tests/system/py/test_jana_project_export.py::test_jana_cli_writes_the_same_four_files[python]
+0.020	tests/system/py/test_jana_project_export.py::test_jana_diamond_uses_the_second_origin_operators_and_multiplicity
+UNMEASURED:Scoped Jana2020 calculation and structure checks; canonical runtime unmeasured	tests/system/py/test_jana_project_export.py::test_jana_equal_uiso_keeps_one_free_displacement
+UNMEASURED:Scoped Jana2020 calculation and structure checks; canonical runtime unmeasured	tests/system/py/test_jana_project_export.py::test_jana_fixed_line_background_uses_the_minimum_number_of_terms
+UNMEASURED:Jana2020 exporter pending; scoped red-first collection	tests/system/py/test_jana_project_export.py::test_jana_m41_keeps_width_bases_flags_and_profile_header
+UNMEASURED:Jana2020 exporter pending; scoped red-first collection	tests/system/py/test_jana_project_export.py::test_jana_m50_operators_and_m40_atom_cells
+UNMEASURED:Jana2020 exporter pending; scoped red-first collection	tests/system/py/test_jana_project_export.py::test_jana_m90_neutron_head_and_data_follow_the_cookbook_layout
+UNMEASURED:Jana2020 exporter pending; scoped red-first collection	tests/system/py/test_jana_project_export.py::test_jana_names_the_unsupported_extracted_intensity_mode[le_bail]
+UNMEASURED:Jana2020 exporter pending; scoped red-first collection	tests/system/py/test_jana_project_export.py::test_jana_names_the_unsupported_extracted_intensity_mode[pawley]
+UNMEASURED:Jana2020 exporter pending; scoped red-first collection	tests/system/py/test_jana_project_export.py::test_jana_needs_a_free_scale[fixed-request]
+UNMEASURED:Jana2020 exporter pending; scoped red-first collection	tests/system/py/test_jana_project_export.py::test_jana_needs_a_free_scale[fixed-source]
+UNMEASURED:Jana2020 exporter pending; scoped red-first collection	tests/system/py/test_jana_project_export.py::test_jana_needs_one_phase_and_one_pattern[two-patterns]
+UNMEASURED:Jana2020 exporter pending; scoped red-first collection	tests/system/py/test_jana_project_export.py::test_jana_needs_one_phase_and_one_pattern[two-phases]
+UNMEASURED:Jana2020 exporter pending; scoped red-first collection	tests/system/py/test_jana_project_export.py::test_jana_refusals_name_the_unsupported_instrument_item[absorption]
+UNMEASURED:Jana2020 exporter pending; scoped red-first collection	tests/system/py/test_jana_project_export.py::test_jana_refusals_name_the_unsupported_instrument_item[displacement]
+UNMEASURED:Jana2020 exporter pending; scoped red-first collection	tests/system/py/test_jana_project_export.py::test_jana_refusals_name_the_unsupported_instrument_item[fcj]
+UNMEASURED:Jana2020 exporter pending; scoped red-first collection	tests/system/py/test_jana_project_export.py::test_jana_refusals_name_the_unsupported_instrument_item[free-wavelength]
+UNMEASURED:Scoped neutron schema load refusal; canonical runtime unmeasured	tests/system/py/test_jana_project_export.py::test_jana_refusals_name_the_unsupported_instrument_item[polarised]
+UNMEASURED:Scoped neutron schema load refusal; canonical runtime unmeasured	tests/system/py/test_jana_project_export.py::test_jana_refusals_name_the_unsupported_instrument_item[second-wavelength]
+UNMEASURED:Jana2020 exporter pending; scoped red-first collection	tests/system/py/test_jana_project_export.py::test_jana_refusals_name_the_unsupported_instrument_item[x-rays]
+UNMEASURED:Jana2020 exporter pending; scoped red-first collection	tests/system/py/test_jana_project_export.py::test_jana_refuses_a_polynomial_outside_the_background_bound
+0.010	tests/system/py/test_jana_project_export.py::test_jana_refuses_a_setting_its_reference_reader_cannot_preserve[ambiguous-reader-symbol]
+0.010	tests/system/py/test_jana_project_export.py::test_jana_refuses_a_setting_its_reference_reader_cannot_preserve[first-origin]
+0.010	tests/system/py/test_jana_project_export.py::test_jana_refuses_a_setting_its_reference_reader_cannot_preserve[rhombohedral]
+0.010	tests/system/py/test_jana_project_export.py::test_jana_refuses_a_setting_its_reference_reader_cannot_preserve[unique-c]
+UNMEASURED:Jana2020 exporter pending; scoped red-first collection	tests/system/py/test_jana_project_export.py::test_jana_refuses_free_line_background[1 10 15()\n2 110 30()]
+UNMEASURED:Jana2020 exporter pending; scoped red-first collection	tests/system/py/test_jana_project_export.py::test_jana_refuses_free_line_background[1 10 15\n2 110 30()]
+UNMEASURED:Jana2020 exporter pending; scoped red-first collection	tests/system/py/test_jana_project_export.py::test_jana_refuses_time_of_flight
+0.020	tests/system/py/test_jana_project_export.py::test_jana_writes_beta_as_u_with_the_source_keys
 1.170	tests/system/py/test_joint_bank_ties.py::test_two_bank_powder_ties_remove_one_joint_column_each[0]
 1.230	tests/system/py/test_joint_bank_ties.py::test_two_bank_powder_ties_remove_one_joint_column_each[1]
 1.180	tests/system/py/test_joint_bank_ties.py::test_two_bank_powder_ties_remove_one_joint_column_each[2]
@@ -330940,6 +331260,35 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_magnetic_token_consumer_inven
 1.370	tests/system/py/test_maud_joint_fit.py::test_maud_normal_fit_includes_both_datasets_after_reopen[native-cli]
 2.280	tests/system/py/test_maud_joint_fit.py::test_maud_normal_fit_includes_both_datasets_after_reopen[python-cli]
 1.860	tests/system/py/test_maud_joint_fit.py::test_maud_normal_fit_includes_both_datasets_after_reopen[python]
+UNMEASURED:MAUD exporter pending; scoped red-first collection	tests/system/py/test_maud_project_export.py::test_maud_background_segments_have_the_expected_fixed_projection[False]
+UNMEASURED:MAUD exporter pending; scoped red-first collection	tests/system/py/test_maud_project_export.py::test_maud_background_segments_have_the_expected_fixed_projection[True]
+UNMEASURED:MAUD exporter pending; scoped red-first collection	tests/system/py/test_maud_project_export.py::test_maud_doublet_and_the_three_measured_exclusion_regions
+UNMEASURED:MAUD exporter pending; scoped red-first collection	tests/system/py/test_maud_project_export.py::test_maud_fixed_cli_matches_the_python_copy[native]
+UNMEASURED:MAUD exporter pending; scoped red-first collection	tests/system/py/test_maud_project_export.py::test_maud_fixed_cli_matches_the_python_copy[python]
+UNMEASURED:MAUD exporter pending; scoped red-first collection	tests/system/py/test_maud_project_export.py::test_maud_names_unsupported_beam_modes[neutron]
+UNMEASURED:MAUD exporter pending; scoped red-first collection	tests/system/py/test_maud_project_export.py::test_maud_names_unsupported_beam_modes[tof]
+UNMEASURED:Supplemental powder exporter pending; scoped red-first collection	tests/system/py/test_maud_project_export.py::test_maud_names_unsupported_crystallite_size_directions[free-zero-size]
+UNMEASURED:Supplemental powder exporter pending; scoped red-first collection	tests/system/py/test_maud_project_export.py::test_maud_names_unsupported_crystallite_size_directions[gaussian-size]
+UNMEASURED:MAUD exporter pending; scoped red-first collection	tests/system/py/test_maud_project_export.py::test_maud_points_scales_size_strain_zero_and_background
+UNMEASURED:MAUD exporter pending; scoped red-first collection	tests/system/py/test_maud_project_export.py::test_maud_preserves_distinct_phase_scales_and_flags
+UNMEASURED:MAUD exporter pending; scoped red-first collection	tests/system/py/test_maud_project_export.py::test_maud_refuses_a_doublet_with_wavelength_dependent_widths[instrument]
+UNMEASURED:MAUD exporter pending; scoped red-first collection	tests/system/py/test_maud_project_export.py::test_maud_refuses_a_doublet_with_wavelength_dependent_widths[size]
+UNMEASURED:MAUD exporter pending; scoped red-first collection	tests/system/py/test_maud_project_export.py::test_maud_refuses_a_doublet_with_wavelength_dependent_widths[strain]
+UNMEASURED:Supplemental powder exporter pending; scoped red-first collection	tests/system/py/test_maud_project_export.py::test_maud_refuses_a_fixed_scale_with_a_moving_cell
+UNMEASURED:MAUD exporter pending; scoped red-first collection	tests/system/py/test_maud_project_export.py::test_maud_refuses_background_projection_over_the_error_bound
+UNMEASURED:MAUD exporter pending; scoped red-first collection	tests/system/py/test_maud_project_export.py::test_maud_refuses_calibrated_zero_with_a_measured_mask[free]
+UNMEASURED:MAUD exporter pending; scoped red-first collection	tests/system/py/test_maud_project_export.py::test_maud_refuses_calibrated_zero_with_a_measured_mask[nonzero]
+UNMEASURED:MAUD exporter pending; scoped red-first collection	tests/system/py/test_maud_project_export.py::test_maud_refuses_terms_its_instrument_cannot_represent[absorption]
+UNMEASURED:MAUD exporter pending; scoped red-first collection	tests/system/py/test_maud_project_export.py::test_maud_refuses_terms_its_instrument_cannot_represent[displacement]
+UNMEASURED:MAUD exporter pending; scoped red-first collection	tests/system/py/test_maud_project_export.py::test_maud_refuses_terms_its_instrument_cannot_represent[fcj]
+UNMEASURED:MAUD exporter pending; scoped red-first collection	tests/system/py/test_maud_project_export.py::test_maud_refuses_terms_its_instrument_cannot_represent[lorentz-tan]
+UNMEASURED:MAUD exporter pending; scoped red-first collection	tests/system/py/test_maud_project_export.py::test_maud_refuses_terms_its_instrument_cannot_represent[polarisation]
+UNMEASURED:MAUD exporter pending; scoped red-first collection	tests/system/py/test_maud_project_export.py::test_maud_refuses_two_pattern_scales_for_one_phase
+UNMEASURED:Supplemental powder exporter pending; scoped red-first collection	tests/system/py/test_maud_project_export.py::test_maud_retains_the_lead_ion_in_its_table_spelling
+UNMEASURED:Scoped independent TOPAS/MAUD readback verified; canonical runtime unmeasured	tests/system/py/test_maud_project_export.py::test_maud_zero_cycle_readback_and_conversion[broadened]
+UNMEASURED:Scoped independent TOPAS/MAUD readback verified; canonical runtime unmeasured	tests/system/py/test_maud_project_export.py::test_maud_zero_cycle_readback_and_conversion[doublet]
+UNMEASURED:Scoped independent TOPAS/MAUD readback verified; canonical runtime unmeasured	tests/system/py/test_maud_project_export.py::test_maud_zero_cycle_readback_and_conversion[plain]
+UNMEASURED:Scoped independent TOPAS/MAUD readback verified; canonical runtime unmeasured	tests/system/py/test_maud_project_export.py::test_maud_zero_cycle_readback_and_conversion[two-phases]
 0.030	tests/system/py/test_metadata_build_policy.py::test_an_innocently_named_target_cannot_hide_app_compilation[cmake]
 0.020	tests/system/py/test_metadata_build_policy.py::test_an_innocently_named_target_cannot_hide_app_compilation[ninja]
 0.090	tests/system/py/test_metadata_build_policy.py::test_metadata_permission_follows_commands_even_with_an_app_target_name[cmake-edi_app]
@@ -332550,6 +332899,10 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_parametric_sharing_controls.p
 1.030	tests/system/py/test_parametric_sharing_controls.py::test_sharing_controls[column_follows_fitting_mode]
 1.990	tests/system/py/test_parametric_sharing_controls.py::test_sharing_controls[group_edits_and_undo]
 0.800	tests/system/py/test_parametric_sharing_controls.py::test_sharing_controls[unshareable_rows_explain_why]
+0.110	tests/system/py/test_pattern_csv_export.py::test_calculated_csv_precision_follows_measured_intensities[104-2]
+0.060	tests/system/py/test_pattern_csv_export.py::test_calculated_csv_precision_follows_measured_intensities[104.125-3]
+0.220	tests/system/py/test_pattern_csv_export.py::test_mixed_pattern_csv_has_the_owner_example_columns
+0.030	tests/system/py/test_pattern_csv_export.py::test_structure_cif_matches_the_report_structure_block
 UNMEASURED:failed-in-this-run	tests/system/py/test_pattern_owner_styles.py::test_pattern_owner_style[test_background_and_legend_dashed:analysis-dark]
 UNMEASURED:failed-in-this-run	tests/system/py/test_pattern_owner_styles.py::test_pattern_owner_style[test_background_and_legend_dashed:analysis-light]
 UNMEASURED:failed-in-this-run	tests/system/py/test_pattern_owner_styles.py::test_pattern_owner_style[test_background_and_legend_dashed:experiment-dark]
@@ -333515,6 +333868,34 @@ UNMEASURED:not-completed-in-this-run	tests/system/py/test_project_creation_overw
 0.000	tests/system/py/test_project_dialog_lifecycle.py::test_web_zip_opens_from_real_controls_without_destroying_a_signal_handler[empty-recent]
 0.000	tests/system/py/test_project_dialog_lifecycle.py::test_web_zip_opens_from_real_controls_without_destroying_a_signal_handler[replace-open]
 0.000	tests/system/py/test_project_dialog_lifecycle.py::test_web_zip_opens_from_real_controls_without_destroying_a_signal_handler[replace-recent]
+UNMEASURED:Supplemental powder exporter pending; scoped red-first collection	tests/system/py/test_project_export_refusals.py::test_maud_names_anisotropic_adps
+UNMEASURED:Supplemental powder exporter pending; scoped red-first collection	tests/system/py/test_project_export_refusals.py::test_maud_names_extracted_intensities[le_bail]
+UNMEASURED:Supplemental powder exporter pending; scoped red-first collection	tests/system/py/test_project_export_refusals.py::test_maud_names_extracted_intensities[pawley]
+UNMEASURED:Supplemental powder exporter pending; scoped red-first collection	tests/system/py/test_project_export_refusals.py::test_maud_refuses_a_free_instrument_size_width_shared_by_two_phases
+UNMEASURED:Supplemental powder exporter pending; scoped red-first collection	tests/system/py/test_project_export_refusals.py::test_maud_refuses_nontrivial_peak_asymmetry[free-zero]
+UNMEASURED:Supplemental powder exporter pending; scoped red-first collection	tests/system/py/test_project_export_refusals.py::test_maud_refuses_nontrivial_peak_asymmetry[held-nonzero]
+UNMEASURED:Supplemental powder exporter pending; scoped red-first collection	tests/system/py/test_project_export_refusals.py::test_neutron_export_names_custom_scattering_lengths[GSAS-II]
+UNMEASURED:Supplemental powder exporter pending; scoped red-first collection	tests/system/py/test_project_export_refusals.py::test_neutron_export_names_custom_scattering_lengths[Jana2020]
+UNMEASURED:Supplemental powder exporter pending; scoped red-first collection	tests/system/py/test_project_export_refusals.py::test_neutron_export_names_custom_scattering_lengths[TOPAS]
+UNMEASURED:Supplemental powder exporter pending; scoped red-first collection	tests/system/py/test_project_export_refusals.py::test_powder_export_names_preferred_orientation[GSAS-II]
+UNMEASURED:Supplemental powder exporter pending; scoped red-first collection	tests/system/py/test_project_export_refusals.py::test_powder_export_names_preferred_orientation[Jana2020]
+UNMEASURED:Supplemental powder exporter pending; scoped red-first collection	tests/system/py/test_project_export_refusals.py::test_powder_export_names_preferred_orientation[MAUD]
+UNMEASURED:Supplemental powder exporter pending; scoped red-first collection	tests/system/py/test_project_export_refusals.py::test_powder_export_names_preferred_orientation[TOPAS]
+UNMEASURED:Supplemental powder exporter pending; scoped red-first collection	tests/system/py/test_project_export_refusals.py::test_powder_export_refuses_single_crystal_models[single-crystal-GSAS-II]
+UNMEASURED:Supplemental powder exporter pending; scoped red-first collection	tests/system/py/test_project_export_refusals.py::test_powder_export_refuses_single_crystal_models[single-crystal-Jana2020]
+UNMEASURED:Supplemental powder exporter pending; scoped red-first collection	tests/system/py/test_project_export_refusals.py::test_powder_export_refuses_single_crystal_models[single-crystal-MAUD]
+UNMEASURED:Supplemental powder exporter pending; scoped red-first collection	tests/system/py/test_project_export_refusals.py::test_powder_export_refuses_single_crystal_models[single-crystal-TOPAS]
+UNMEASURED:Supplemental powder exporter pending; scoped red-first collection	tests/system/py/test_project_export_refusals.py::test_powder_export_refuses_single_crystal_models[single-crystal-with-extinction-GSAS-II]
+UNMEASURED:Supplemental powder exporter pending; scoped red-first collection	tests/system/py/test_project_export_refusals.py::test_powder_export_refuses_single_crystal_models[single-crystal-with-extinction-Jana2020]
+UNMEASURED:Supplemental powder exporter pending; scoped red-first collection	tests/system/py/test_project_export_refusals.py::test_powder_export_refuses_single_crystal_models[single-crystal-with-extinction-MAUD]
+UNMEASURED:Supplemental powder exporter pending; scoped red-first collection	tests/system/py/test_project_export_refusals.py::test_powder_export_refuses_single_crystal_models[single-crystal-with-extinction-TOPAS]
+UNMEASURED:Width and fit limits exporter pending; scoped red-first collection	tests/system/py/test_project_export_refusals.py::test_text_export_refuses_an_adjustable_wavelength[MAUD]
+UNMEASURED:Width and fit limits exporter pending; scoped red-first collection	tests/system/py/test_project_export_refusals.py::test_text_export_refuses_an_adjustable_wavelength[TOPAS]
+UNMEASURED:Width and fit limits exporter pending; scoped red-first collection	tests/system/py/test_project_export_refusals.py::test_text_export_refuses_sample_transparency[Jana2020]
+UNMEASURED:Width and fit limits exporter pending; scoped red-first collection	tests/system/py/test_project_export_refusals.py::test_text_export_refuses_sample_transparency[MAUD]
+UNMEASURED:Width and fit limits exporter pending; scoped red-first collection	tests/system/py/test_project_export_refusals.py::test_text_export_refuses_sample_transparency[TOPAS]
+UNMEASURED:Supplemental powder exporter pending; scoped red-first collection	tests/system/py/test_project_export_refusals.py::test_volume_scaled_exports_refuse_a_tie_to_a_moving_scale[GSAS-II-neutron]
+UNMEASURED:Supplemental powder exporter pending; scoped red-first collection	tests/system/py/test_project_export_refusals.py::test_volume_scaled_exports_refuse_a_tie_to_a_moving_scale[MAUD-xray]
 0.230	tests/system/py/test_project_file_text_contract.py::test_every_saved_file_obeys_dictionary_order_and_reopen_fixed_point[pd-neut-cwl_cosio-d20_scan-3f]
 0.090	tests/system/py/test_project_file_text_contract.py::test_every_saved_file_obeys_dictionary_order_and_reopen_fixed_point[pd-neut-cwl_lbco-hrpt]
 0.290	tests/system/py/test_project_file_text_contract.py::test_every_saved_file_obeys_dictionary_order_and_reopen_fixed_point[pd-neut-tof_ferrite-austenite-beer]
@@ -337510,6 +337891,29 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_thread_selector.py::test_sele
 0.000	tests/system/py/test_thread_selector.py::test_selector_contract_refuses_actual_engine_and_persistence_escapes[serial-fill-desktop]
 0.000	tests/system/py/test_thread_selector.py::test_selector_contract_refuses_actual_engine_and_persistence_escapes[thread-local-browser]
 0.000	tests/system/py/test_thread_selector.py::test_selector_contract_refuses_actual_engine_and_persistence_escapes[thread-local-desktop]
+UNMEASURED:TOPAS exporter pending; scoped red-first collection	tests/system/py/test_topas_project_export.py::test_published_topas_neutron_peak_agrees_with_the_closed_form
+UNMEASURED:Supplemental powder exporter pending; scoped red-first collection	tests/system/py/test_topas_project_export.py::test_rietx_hand_job_matches_the_native_pattern
+UNMEASURED:TOPAS exporter pending; scoped red-first collection	tests/system/py/test_topas_project_export.py::test_topas_fixed_cli_matches_the_python_copy[native]
+UNMEASURED:TOPAS exporter pending; scoped red-first collection	tests/system/py/test_topas_project_export.py::test_topas_fixed_cli_matches_the_python_copy[python]
+0.000	tests/system/py/test_topas_project_export.py::test_topas_independent_readback_receipt_has_both_banks_and_published_profiles
+UNMEASURED:TOPAS exporter pending; scoped red-first collection	tests/system/py/test_topas_project_export.py::test_topas_nacl_neutron_scale_fields_and_width_laws
+UNMEASURED:TOPAS exporter pending; scoped red-first collection	tests/system/py/test_topas_project_export.py::test_topas_names_anisotropic_sample_widths_in_its_refusal[size-uniaxial]
+UNMEASURED:TOPAS exporter pending; scoped red-first collection	tests/system/py/test_topas_project_export.py::test_topas_names_anisotropic_sample_widths_in_its_refusal[strain-stephens]
+UNMEASURED:TOPAS exporter pending; scoped red-first collection	tests/system/py/test_topas_project_export.py::test_topas_names_magnetic_scattering_in_its_refusal
+UNMEASURED:TOPAS exporter pending; scoped red-first collection	tests/system/py/test_topas_project_export.py::test_topas_names_unsupported_instrument_terms[absorption]
+UNMEASURED:TOPAS exporter pending; scoped red-first collection	tests/system/py/test_topas_project_export.py::test_topas_names_unsupported_instrument_terms[non-tch]
+UNMEASURED:TOPAS exporter pending; scoped red-first collection	tests/system/py/test_topas_project_export.py::test_topas_names_unsupported_instrument_terms[polarisation]
+UNMEASURED:TOPAS exporter pending; scoped red-first collection	tests/system/py/test_topas_project_export.py::test_topas_names_unsupported_instrument_terms[tof]
+0.030	tests/system/py/test_topas_project_export.py::test_topas_ordinary_export_matches_the_hand_calibration_and_background
+UNMEASURED:TOPAS exporter pending; scoped red-first collection	tests/system/py/test_topas_project_export.py::test_topas_refuses_extracted_intensities[le_bail]
+UNMEASURED:TOPAS exporter pending; scoped red-first collection	tests/system/py/test_topas_project_export.py::test_topas_refuses_extracted_intensities[pawley]
+UNMEASURED:Supplemental powder exporter pending; scoped red-first collection	tests/system/py/test_topas_project_export.py::test_topas_retains_the_lead_ion_in_its_table_spelling
+UNMEASURED:TOPAS exporter pending; scoped red-first collection	tests/system/py/test_topas_project_export.py::test_topas_segments_keep_their_end_height_and_independent_directions[first]
+UNMEASURED:TOPAS exporter pending; scoped red-first collection	tests/system/py/test_topas_project_export.py::test_topas_segments_keep_their_end_height_and_independent_directions[last]
+UNMEASURED:TOPAS exporter pending; scoped red-first collection	tests/system/py/test_topas_project_export.py::test_topas_segments_keep_their_end_height_and_independent_directions[middle]
+UNMEASURED:Scoped independent TOPAS/MAUD readback verified; canonical runtime unmeasured	tests/system/py/test_topas_project_export.py::test_topas_shared_phase_with_independent_bank_widths
+0.010	tests/system/py/test_topas_project_export.py::test_topas_writes_beta_as_u_and_keeps_free_tensor_directions
+UNMEASURED:Supplemental powder exporter pending; scoped red-first collection	tests/system/py/test_topas_project_export.py::test_topas_xray_doublet_fcj_and_polarisation
 UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_app_lifecycle.py::test_tutorial_accident_preserves_the_real_user_project[home_reentry_cannot_replace_the_user_project:pd-neut-cwl_lbco-hrpt-then-interface]
 UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_app_lifecycle.py::test_tutorial_accident_preserves_the_real_user_project[home_reentry_cannot_replace_the_user_project:pd-neut-cwl_lbco-hrpt-then-pd-neut-cwl_lbco-hrpt]
 UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_app_lifecycle.py::test_tutorial_accident_preserves_the_real_user_project[home_reentry_cannot_replace_the_user_project:pd-neut-cwl_lbco-hrpt-then-pd-neut-cwl_lbco_simulation]
@@ -341221,6 +341625,7 @@ UNMEASURED:scoped-native-replay-without-runner-timing	tests/unit/cpp/test_e04_t9
 0.004	tests/unit/cpp/test_online_link_protocol.cpp::Online cache eviction keeps an open project and the newest unused data
 0.001	tests/unit/cpp/test_online_link_protocol.cpp::Online file list binds lexical member names and digests
 0.000	tests/unit/cpp/test_online_link_protocol.cpp::Online ranges align interior and cross-block reads
+0.006	tests/unit/cpp/test_program_export_publication.cpp::Project export refuses unlisted files before publication
 0.000	tests/unit/py/test_assistant_sequence_peer.py::test_claude_peer_retains_prompt_bytes_and_delivering_flag[--append-system-prompt-file]
 0.000	tests/unit/py/test_assistant_sequence_peer.py::test_claude_peer_retains_prompt_bytes_and_delivering_flag[--system-prompt-file]
 0.000	tests/unit/py/test_assistant_sequence_peer.py::test_exact_instruction_framing_keeps_only_registered_tools_and_skill_bodies
@@ -343555,7 +343960,7 @@ UNMEASURED:not-completed-in-this-run	tests/unit/py/test_e05_t1_input_declaration
 0.030	tests/unit/py/test_e09_t58_project_only_inputs.py::test_declared_grid_is_the_grid_that_is_calculated
 0.030	tests/unit/py/test_e09_t58_project_only_inputs.py::test_declared_scattering_map_and_default_lookup_both_reach_calculation
 0.010	tests/unit/py/test_e09_t58_project_only_inputs.py::test_project_calculation_accepts_no_second_source_of_truth
-0.010	tests/unit/py/test_e09_t58_project_only_inputs.py::test_survey_is_complete_and_model_state_cannot_reenter_signatures
+0.000	tests/unit/py/test_e09_t58_project_only_inputs.py::test_survey_is_complete_and_model_state_cannot_reenter_signatures
 0.020	tests/unit/py/test_e09_t58_start_state_roundtrip.py::test_start_value_and_uncertainty_round_trip_through_the_single_loader
 0.010	tests/unit/py/test_e09_t58_writer_delegation.py::test_e09_t58_edi_project_save_has_one_delegating_writer_and_no_local_serializer
 0.030	tests/unit/py/test_e09_t74_ci_source_wiring.py::test_crysta_app_tokens_request_only_contents_read

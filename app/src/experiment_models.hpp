@@ -250,6 +250,8 @@ class SingleCrystalReflectionModel : public RowTableModel {
     QVariant fileValue(qsizetype row, const QString& role) const;
     /// Whether calculated cells currently display a running fit frame.
     bool showingFrame() const noexcept { return bool(frame_); }
+    /// The running fit's F²calc the table and chart show; null when they show the model's own.
+    std::shared_ptr<const std::vector<double>> shownFrame() const noexcept { return frame_; }
     // The hover read-out of one reflection: h k l, the measured value with its su by the project's IUCr rule and the
     // calculated value to the same decimals, in F² or F; rich text, one line each.
     Q_INVOKABLE QString hoverText(int row, bool squared) const;

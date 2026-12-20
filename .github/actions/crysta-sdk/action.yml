@@ -1,7 +1,7 @@
 name: crysta SDK
 description: >-
   Wait for and download this run's crysta archive of one platform, from .github/workflows/crysta-archives.yml
-  or, in crysta-pin.yml, crysta-sdk.yml (edi ADR-0083, ADR-0145), and point the build at it. A job using it
+  or, in crysta-pin.yml, crysta-sdk.yml (edi ADR-0083, ADR-0147), and point the build at it. A job using it
   needs `actions: read`, not the crysta-sdk job.
 inputs:
   platform:

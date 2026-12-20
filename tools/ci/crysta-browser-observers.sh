@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: BSD-3-Clause
-# crysta's thread and vector witnesses in the browser (edi ADR-0145): observer builds of crysta's source for wasm, run in
+# crysta's thread and vector witnesses in the browser (edi ADR-0147): observer builds of crysta's source for wasm, run in
 # wasm-toolchain's Chrome by crysta's own drivers. Only crysta.yml runs it in CI. At a desk, with CRYSTA_SRC a clean
 # crysta checkout:
 #

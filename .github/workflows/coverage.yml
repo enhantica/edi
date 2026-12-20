@@ -24,7 +24,7 @@ jobs:
       - id: pin
         run: bash tools/ci/crysta-source.sh
 
-  # The pinned crysta commit's Linux archive, from the crysta-pin run that built it (ADR-0145).
+  # The pinned crysta commit's Linux archive, from the crysta-pin run that built it (ADR-0147).
   crysta-sdk:
     needs: pin
     uses: ./.github/workflows/crysta-archives.yml

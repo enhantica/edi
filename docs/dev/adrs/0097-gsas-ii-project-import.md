@@ -135,11 +135,9 @@ future work for crysta as a general feature, never a GSAS-II-only option.
 
 ### Export
 
-- **No export from the app.** Save project as > As GSAS-II... stays disabled: a GPX is a
-  pickled GSAS-II tree that only GSAS-II's own code writes safely, and the app has no
-  writer of its own. Instrument parameters and fit results reach GSAS-II only through the
-  developer workflow below. An in-app writer (for example GSAS-II's `.instprm` instrument
-  file and a results table) is future work.
+- **Amended by [ADR-0146](0146-project-exports-to-other-programs.md).** Save project as > As GSAS-II… writes a
+  `project.gpx` copy with edi's own writer, which emits the record subset this import reads. The developer workflow
+  below stays as a comparison tool.
 
 ## Run the PbSO₄ verification
 

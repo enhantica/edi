@@ -1,11 +1,11 @@
 # edi's public CI uses GitHub-hosted runners. It neither builds nor tests crysta: `crysta-sdk` takes the pinned commit's
-# archives from the crysta-pin run that did (ADR-0145), and every native build starts after it.
+# archives from the crysta-pin run that did (ADR-0147), and every native build starts after it.
 #
 # Each platform builds the native code once, and its checks and tests run on that build. A job starts only once its
 # inputs exist: one that started first would hold its runner while it waited, and the hosted macOS runners are few.
 #
 # Dev pushes and pull requests use the fast Linux gate (ADR-0128). The full runs are dispatched on dev: the release
-# candidate, the nightly and the macOS full run (ADR-0145). The release pull request and main run no tests: main
+# candidate, the nightly and the macOS full run (ADR-0147). The release pull request and main run no tests: main
 # receives the candidate's own tree.
 # Fork pull requests only run checks that need no private SDK.
 # Compatible native consumers share this run's validated Edi artifacts and qualified SDK.
@@ -91,7 +91,7 @@ jobs:
     outputs:
       mode: ${{ steps.cadence.outputs.mode }}
       test_cadence: ${{ steps.cadence.outputs.test_cadence }}
-      # What each full route adds or leaves out (ADR-0145).
+      # What each full route adds or leaves out (ADR-0147).
       macos_only: ${{ steps.cadence.outputs.macos_only }}
       macos_cadence: ${{ steps.cadence.outputs.macos_cadence }}
       cif: ${{ steps.cadence.outputs.cif }}
@@ -159,9 +159,9 @@ jobs:
           test_cadence=pr
           if [ "$MODE" = full ] && [ "$PR_CADENCE" != true ]; then test_cadence=night; fi
           # Every full run, the macOS full run included, runs the app tests of the macos-platform group on macOS
-          # and no other app test: a test runs on one platform unless it tests that platform (ADR-0145).
+          # and no other app test: a test runs on one platform unless it tests that platform (ADR-0147).
           # The nightly and the candidate run only what tests macOS; the macOS full run runs every cohort tools/ci/test-cohorts.json
-          # does not keep to Linux (ADR-0145).
+          # does not keep to Linux (ADR-0147).
           macos_cadence=pr
           if [ "$MODE" = full ]; then macos_cadence=platform; fi
           if [ "$MODE" = full ] && [ "$MACOS_FULL" = true ]; then macos_cadence=push; fi
@@ -216,7 +216,7 @@ jobs:
           filters: |
             app_build: ['tools/ci/app-build.sh']
 
-  # The archives of the crysta commit `changes` read, from the crysta-pin run that built and tested them (ADR-0145).
+  # The archives of the crysta commit `changes` read, from the crysta-pin run that built and tested them (ADR-0147).
   crysta-sdk:
     if: ${{ needs.changes.outputs.mode != 'replay' && needs.changes.outputs.mode != 'content' && github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false)) }}
     needs: changes
@@ -460,7 +460,7 @@ jobs:
             exit 0
           fi
           if [ "$FAST" = true ]; then
-            # A pull request's app is never kept for reuse, so it skips the ahead-of-time QML compile (ADR-0145).
+            # A pull request's app is never kept for reuse, so it skips the ahead-of-time QML compile (ADR-0147).
             EDI_QML_CACHEGEN=OFF EDI_APP_TARGETS='edi_app edi_app_tests edi_assistant_ui_tests' pixi run -e app app-build
             exit 0
           fi
@@ -523,7 +523,7 @@ jobs:
       - name: The app producer passed QML lint
         if: ${{ !cancelled() && steps.app-lint.outcome == 'success' }}
         run: echo "The app producer's QML check passed."
-      # The tests this run must report, listed from this build before any part starts (ADR-0145). Without the list
+      # The tests this run must report, listed from this build before any part starts (ADR-0147). Without the list
       # Report fails, so a failure here holds no test back.
       - name: List this platform's tests
         id: tests
@@ -1476,7 +1476,7 @@ jobs:
       EDI_WERROR: 'ON'
       SHARD: ${{ matrix.shard }}
       CI_CADENCE: ${{ needs.changes.outputs.macos_cadence }}
-      # Only the macOS platform files in the nightly and the candidate (tests/test-groups.json, ADR-0145).
+      # Only the macOS platform files in the nightly and the candidate (tests/test-groups.json, ADR-0147).
       EDI_CORE_GROUP: ${{ needs.changes.outputs.macos_cadence == 'platform' && 'macos-platform' || '' }}
       EDI_OUTCOMES: ${{ github.workspace }}/build/outcomes
       JOB_MINUTES: 30
@@ -1853,7 +1853,7 @@ jobs:
           if-no-files-found: ignore
 
   # The system tier on macOS, in the weekly macOS full run only: the candidate and the nightly run it on Linux, and a
-  # release needs this run's outcomes for every system test (ADR-0145).
+  # release needs this run's outcomes for every system test (ADR-0147).
   system-macos:
     timeout-minutes: 30
     name: system · macOS · ${{ matrix.part }}/24
@@ -1904,7 +1904,7 @@ jobs:
     steps: *system-steps
 
   # The two CIF matrices: about 215,000 short cases that read files and need no screen. The candidate runs them on
-  # Linux; the weekly macOS full run runs them on macOS too (ADR-0145).
+  # Linux; the weekly macOS full run runs them on macOS too (ADR-0147).
   cif:
     timeout-minutes: 90
     name: CIF · Linux · ${{ matrix.part }}/8
@@ -2481,7 +2481,7 @@ jobs:
           path: build/moc-artifact
           retention-days: 7
           if-no-files-found: error
-      # The tests this run must report, listed from this build before any part starts (ADR-0145). Without the list
+      # The tests this run must report, listed from this build before any part starts (ADR-0147). Without the list
       # Report fails, so a failure here holds no test back.
       - name: List this platform's tests
         id: tests
@@ -2520,7 +2520,7 @@ jobs:
       EDI_WERROR: 'ON'
       SHARD: ${{ matrix.shard }}
       CI_CADENCE: ${{ needs.changes.outputs.mode == 'full' && 'night' || 'pr' }}
-      # Only the Windows platform files (tests/test-groups.json, ADR-0145).
+      # Only the Windows platform files (tests/test-groups.json, ADR-0147).
       EDI_CORE_GROUP: windows-platform
       EDI_OUTCOMES: ${{ github.workspace }}/build/outcomes
       JOB_MINUTES: 30
@@ -2861,7 +2861,7 @@ jobs:
           include-hidden-files: true
           retention-days: 7
           if-no-files-found: error
-      # The tests this run must report, listed from this build before any part starts (ADR-0145). Without the list
+      # The tests this run must report, listed from this build before any part starts (ADR-0147). Without the list
       # Report fails, so a failure here holds no test back.
       - name: List this platform's tests
         id: tests
@@ -3245,7 +3245,7 @@ jobs:
         run: |
           test "$LINT" = success && test "$BUILD" = success && test "$TESTS" = "$EXPECTED"
 
-  # Each dev run replaces the caches it read, so the platforms only the night builds keep theirs (ADR-0145).
+  # Each dev run replaces the caches it read, so the platforms only the night builds keep theirs (ADR-0147).
   prune-caches:
     name: older caches
     timeout-minutes: 5
@@ -3283,7 +3283,7 @@ jobs:
         # The night's shard-time comparison only reports a slow night, and a failed cache prune fails no run.
         run: python3 tools/ci/run_report.py --advisory 'system time' 'older caches'
       # The tests every build job listed against what the parts recorded: 3 of 4 parts, a test that started and never
-      # ended, or a skip nothing else covers is a red here (ADR-0145).
+      # ended, or a skip nothing else covers is a red here (ADR-0147).
       - name: Fetch the test lists and outcomes
         if: ${{ always() && needs.changes.outputs.mode != 'replay' && needs.changes.outputs.mode != 'content' }}
         uses: actions/download-artifact@v4

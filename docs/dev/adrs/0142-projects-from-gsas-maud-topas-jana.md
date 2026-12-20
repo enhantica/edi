@@ -95,9 +95,12 @@ points.
    refined one counts as refined. A phase scale held in several data sets follows its leader in each, the leader
    being its first data set's. Another `#equalTo` and a `#boundEquation` are refused.
 5. **Scale.** MAUD's intensity is the incident intensity times the phase scale times the layer's phase quantity over
-   the cell volume squared (`Sample`, `Instrument`), so that product is edi's phase scale. As with GSAS's histogram
-   scale (item 7), the volume stays in the relations, squared: a refined incident intensity makes every other phase's
-   scale follow the first's as `first × c × (V_first / V)²`, and a fixed phase scale whose cell moves follows it as
+   V²/4 for the cell volume V (`Sample`, `Instrument`), so that product is edi's phase scale. The 4 is MAUD's
+   Bragg-Brentano factor, which holds neither the ½ of the polarisation nor that of the Lorentz factor, measured by
+   running MAUD 3.06. Its other geometries' intensities differ from edi's with the angle, which no
+   scale can hold, so a data set with one of them, or with none named, is refused. As with
+   GSAS's histogram scale (item 7), the volume stays in the relations, squared: a refined incident intensity makes every
+   other phase's scale follow the first's as `first × c × (V_first / V)²`, and a fixed phase scale whose cell moves follows it as
    `c / V²`. A cell moves when one of its values is refined or follows another. An incident intensity refined with a
    phase quantity is refused.
    A sample of several layers is refused. A refined phase scale or quantity is one value however many data sets MAUD
@@ -105,7 +108,8 @@ points.
    a quantity bound to another value is refused by name, since the scale holds it at its starting value. MAUD refines
    every computed data set in one fit, so an analysis of several is a joint fit.
 6. **Size and strain.** The isotropic Delft model gives a Lorentzian integral breadth d²/D and a Gaussian one
-   2 √(π/2) ε d. As full widths these are edi's isotropic size πD/2 and microstrain √(8 ln 2) ε. A refined size or
+   2 √(π/2) ε d. MAUD turns the first into a half width with √π, not π, so its full
+   width is 2λ·180/(π^1.5 D) degrees over cos θ; the second is edi's microstrain √(8 ln 2) ε. A refined size or
    strain is one value in every data set, each row following the first; a size refined across data sets whose
    wavelengths make edi's values differ is refused.
 7. **Background.** MAUD's polynomial Σ aₖ (2θ)ᵏ becomes edi's polynomial about the middle of the data, each term the

@@ -131,6 +131,7 @@
 #include "edi/model.hpp"
 #include "edi/online_fetch.hpp"
 #include "edi/parameter_walk.hpp"
+#include "edi/pattern_export.hpp"
 #include "edi/selectors.hpp"
 #include "edi/sharing.hpp"
 #include "edi/data_load.hpp"
@@ -4950,8 +4951,17 @@ std::vector<crysta::BraggPdExperiment> experiment_list(const BuiltExperiments& b
 // The declared `_sequential_fit.*` block crosses the boundary field-for-field — the two structs
 // mirror each other by construction, and the loop/CSV consumers are crysta's alone. Filled in
 // place: the engine's block holds a keyed collection, so it never moves.
+namespace {
+// The engine carries the setting to the project file and back; an engine older than it has no such item.
+template <class Engine>
+void carry_save_patterns(bool on, Engine& engine) {
+    if constexpr (requires { engine.save_patterns = on; }) engine.save_patterns = on;
+}
+}  // namespace
+
 void fill_crysta_sequential(const SequentialFitConfig& config,
                             crysta::SequentialFitConfig& converted) {
+    carry_save_patterns(config.save_patterns, converted);
     converted.data_dir = config.data_dir;
     converted.file_pattern = config.file_pattern;
     converted.reverse = config.reverse;
@@ -9543,6 +9553,15 @@ std::string cif_report_text(const Project& model) {
 #endif
 }
 
+std::string cif_structure_text(const Project& model, std::size_t index) {
+    Project bare;
+    bare.metadata = model.metadata;
+    bare.structures.clear();
+    bare.structures.push_back(std::make_shared<Structure>(*model.structures[index]));
+    bare.experiments.clear();
+    return cif_report_text(bare);
+}
+
 namespace detail {
 
 // crysta's one token decoder and its kept `_iso_` declarations, for the loader (identity_bridge.hpp).
@@ -12286,9 +12305,11 @@ void complete_relations(Project& project) {
     }
 }
 
-std::vector<detail::FullProfRelationDirection> detail::fullprof_relation_directions(Project& model) {
-    if (std::none_of(model.constraints.begin(), model.constraints.end(),
-                     [](const auto& constraint) { return constraint->enabled.get(); })) {
+std::vector<detail::RelationDirection> detail::relation_directions(Project& model, const std::string& program,
+                                                                   bool symmetry,
+                                                                   const std::set<const Parameter*>& idle) {
+    if (!symmetry && std::none_of(model.constraints.begin(), model.constraints.end(),
+                                  [](const auto& constraint) { return constraint->enabled.get(); })) {
         return {};
     }
     RelationProject converted = relation_project(model);
@@ -12313,8 +12334,17 @@ std::vector<detail::FullProfRelationDirection> detail::fullprof_relation_directi
     for (const auto* seed : seeds) {
         known.emplace(seed, Order::Linear);
     }
+    // An anisotropic site's isotropic value is its tensor's equivalent, worked out from the tensor: no tie for a
+    // program to hold, as every program works it out itself.
+    std::set<const Parameter*> equivalent_iso;
+    for (const auto& structure : model.structures) {
+        for (const auto& site : structure->atom_sites) {
+            const auto kind = site->adp_type.value();
+            if (kind != "Uiso" && kind != "Biso") equivalent_iso.insert(&site->adp_iso);
+        }
+    }
     const auto derivatives = graph.derivatives(seeds);
-    std::vector<FullProfRelationDirection> result;
+    std::vector<RelationDirection> result;
     for (std::size_t r = 0; r < graph.relations().size(); ++r) {
         const auto& relation = graph.relations()[r];
         std::vector<Order> nodes;
@@ -12359,11 +12389,17 @@ std::vector<detail::FullProfRelationDirection> detail::fullprof_relation_directi
         }
         const auto order = nodes.at(nodes.size() - 1);
         known.emplace(relation.target, order);
-        if (relation.source != crysta::Dependence::Constrained || order == Order::Constant) {
+        if (const auto target = native.find(relation.target_name);
+            target != native.end() && (equivalent_iso.contains(target->second) || idle.contains(target->second))) {
+            continue;
+        }
+        const bool tie = relation.source == crysta::Dependence::Constrained ||
+                         (symmetry && relation.source == crysta::Dependence::SymmetryTied);
+        if (!tie || order == Order::Constant) {
             continue;
         }
         if (order == Order::Nonlinear) {
-            throw IoError("FullProf export: nonlinear constraint " + relation.target_name + " requires fixed export");
+            throw IoError(program + " export: nonlinear constraint " + relation.target_name + " requires fixed export");
         }
         std::optional<std::size_t> active;
         for (std::size_t k = 0; k < seeds.size(); ++k) {
@@ -12371,7 +12407,7 @@ std::vector<detail::FullProfRelationDirection> detail::fullprof_relation_directi
                 continue;
             }
             if (active) {
-                throw IoError("FullProf export: constraint " + relation.target_name +
+                throw IoError(program + " export: constraint " + relation.target_name +
                               " combines multiple free parameters; use fixed export");
             }
             active = k;
@@ -15802,6 +15838,10 @@ PatternSource fitted_scan_pattern(const Project& model, const crysta::Project& f
                                              view.data.axis.size(), names, computed.component_intensities_magnetic.values(),
                                              computed.component_intensities_nuclear.values());
     mark_undivided_magnetic(source, model);
+    source.contributions = pattern_contributions(
+        model, experiment, computed.component_order.values(), computed.component_intensities_net.values(),
+        computed.component_intensities_magnetic.values(), computed.component_intensities_nuclear.values(), source.calc,
+        source.bkg);
     return source;
 }
 
@@ -16142,17 +16182,26 @@ FitResultBase Project::fit_scan(const IterationCallback& on_iteration,
                     on_file_complete(*record);
                 }
             };
+        // ADR-0145: each fitted pattern of a sequential fit saved as CSV, here, so the app, Python and the command line
+        // save the same files, each from the fit's own result. A parametric fit saves none: its patterns are saved with
+        // Save data after it.
+        const bool parametric = fit_kind(*this) == "parametric";
+        std::optional<FittedPatternFiles> pattern_files;
+        if (sequential_fit.save_patterns && !parametric) pattern_files.emplace(*this, working_root);
         crysta::FileFittedCallback engine_file_fitted;
-        if (on_file_fitted) {
-            engine_file_fitted = [this, &on_file_fitted](const std::vector<std::string>& row,
-                                                         const crysta::Project& fitted) {
+        if (on_file_fitted || pattern_files) {
+            engine_file_fitted = [this, &on_file_fitted, &pattern_files, parametric](
+                                     const std::vector<std::string>& row, const crysta::Project& fitted) {
                 if (row.empty()) {
                     return;
                 }
                 // The name the file's completion event carries, which the followed pattern is
                 // matched to.
-                on_file_fitted(scan_file_name(row[0]),
-                               [this, &fitted] { return fitted_scan_patterns(*this, fitted); });
+                const std::string file = scan_file_name(row[0]);
+                if (pattern_files) pattern_files->fitted(file, fitted_scan_patterns(*this, fitted));
+                // A parametric fit's points are shown from its iterations; its solved patterns are only saved.
+                if (on_file_fitted && !parametric)
+                    on_file_fitted(file, [this, &fitted] { return fitted_scan_patterns(*this, fitted); });
             };
         }
         // The one Fit entry of a scan (app, Python and CLI alike): crysta's drivers use each point's pending starts and
@@ -16202,6 +16251,7 @@ FitResultBase Project::fit_scan(const IterationCallback& on_iteration,
         const double elapsed_ms = std::chrono::duration<double, std::milli>(
                                       std::chrono::steady_clock::now() - fit_start)
                                       .count();
+        // A stopped run keeps the files it wrote.
         // crysta has committed the run by now: its rows are on disk and are the fit's. The outcome's own transfer
         // below (labels, history, the record) never turns that into a failed fit: if it fails, the outcome says what
         // crysta's result says, and the values are read from the results files.
@@ -16270,6 +16320,10 @@ FitResultBase Project::fit_scan(const IterationCallback& on_iteration,
         outcome.multistart_survivor = result.multistart_survivor;
         outcome.fast_descent = result.fast_descent;
         outcome.elapsed_ms = solved ? elapsed_ms : 0.0;
+        if (pattern_files) {
+            outcome.patterns_saved = pattern_files->files();
+            outcome.patterns_problem = pattern_files->problem();
+        }
         outcome.status = to_edi(crysta::classify_fit_status(result));
         outcome.unevaluable_trials = result.unevaluable_trials;
         outcome.terminal_unevaluable_trials = result.terminal_unevaluable_trials;

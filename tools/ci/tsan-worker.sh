@@ -6,7 +6,7 @@
 # instrumented, and requires that nothing is reported.
 #
 # The ordinary SDK is not instrumented, so a race inside crysta would go unseen. crysta comes as the
-# pinned commit's `linux-64-tsan` archive (ADR-0145): in CI from the crysta-pin run, at a desk from
+# pinned commit's `linux-64-tsan` archive (ADR-0147): in CI from the crysta-pin run, at a desk from
 # `pixi run -e app crysta-compile linux-64-tsan`. Nothing here compiles it.
 #
 # Linux only: one platform witnesses the sharing, and macOS's sanitizer runtime is not in the pinned

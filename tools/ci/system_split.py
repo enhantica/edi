@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: BSD-3-Clause
-"""Give each system part whole test files, so a costly fixture is built once per run (ADR-0145).
+"""Give each system part whole test files, so a costly fixture is built once per run (ADR-0147).
 
     EDI_SYSTEM_PART=3/16 EDI_SYSTEM_SECONDS=FILE python -m pytest -p tools.ci.system_split ...
 

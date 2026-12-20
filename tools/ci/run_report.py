@@ -18,7 +18,7 @@ one of the platform's jobs and red in none. A shard runs the step only when ci_s
 it the step. An --app step may be skipped everywhere when the build job says no app input
 changed. --test-shards requires green in every planned test shard.
 Repeat --require-step to require successful test-shard steps in the platform summary.
---outcomes compares the tests each build job listed with what the parts recorded (ADR-0145).
+--outcomes compares the tests each build job listed with what the parts recorded (ADR-0147).
 --one-platform leaves out the rule for skipped tests, which needs the other platforms.
 """
 

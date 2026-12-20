@@ -29,6 +29,8 @@ def generated(tmp_path_factory):
     inputs = {
         'data/elements/element-styles.tsv': PAYLOAD + b'elements',
         'data/report/report.js': PAYLOAD + b'report )edi_report_js"',
+        # The GSAS-II table is gzip, so it holds zero bytes and bytes above 0x7f.
+        'data/gsas-ii/tables.json.gz': b'\x1f\x8b\x08\x00\xff\x00' + PAYLOAD + b'gsas',
         'data/assistant/openai-capabilities.json': PAYLOAD + b'capabilities',
         **{f'data/palettes/{name}.tsv': PAYLOAD + name.encode() for name in PALETTES},
         **{f'data/colormaps/{name}.tsv': PAYLOAD + name.encode() for name in MAPS},
@@ -77,6 +79,7 @@ def generated(tmp_path_factory):
     expressions = [
         'edi::detail::kElementStylesTsv',
         'edi::detail::kReportJs',
+        'std::string_view(edi::detail::kGsasIiTables, edi::detail::kGsasIiTablesSize)',
         *[f'edi::detail::kPaletteTsv[{i}]' for i in range(len(PALETTES))],
         *[f'edi::detail::kColourMapTsvs[{i}]' for i in range(len(MAPS))],
         'edi::assistant::detail::openai_capabilities_data()',
@@ -96,6 +99,7 @@ def generated(tmp_path_factory):
     expected = [
         inputs['data/elements/element-styles.tsv'],
         inputs['data/report/report.js'],
+        inputs['data/gsas-ii/tables.json.gz'],
         *[inputs[f'data/palettes/{name}.tsv'] for name in PALETTES],
         *[inputs[f'data/colormaps/{name}.tsv'] for name in MAPS],
         inputs['data/assistant/openai-capabilities.json'],
@@ -115,10 +119,11 @@ def generated(tmp_path_factory):
     cases = '\n'.join(f'case {i}: value = {value}; break;' for i, value in enumerate(expressions))
     (source / 'main.cpp').write_text(
         '#include "assistant_skill_resources.hpp"\n#include "research_data.hpp"\n'
-        '#include <iostream>\n#include <cstdlib>\n'
+        '#include <cstddef>\n#include <iostream>\n#include <cstdlib>\n#include <string_view>\n'
         '#ifdef _WIN32\n#include <fcntl.h>\n#include <io.h>\n#endif\n'
         'namespace edi::detail {\nextern const char* const kElementStylesTsv;\n'
-        'extern const char* const kReportJs;\nextern const char* const kPaletteTsv[];\n'
+        'extern const char* const kReportJs;\nextern const char* const kGsasIiTables;\n'
+        'extern const std::size_t kGsasIiTablesSize;\nextern const char* const kPaletteTsv[];\n'
         'extern const char* const kColourMapTsvs[];\n}\n'
         'namespace edi::assistant::detail { std::string_view openai_capabilities_data(); '
         'std::string_view instructions_data(); std::string_view model_defaults_data(); }\n'

@@ -6604,6 +6604,9 @@ static Project load_project_folder(const std::string& directory, const WarningSi
             }
             project.sequential_fit.parallel_fits = static_cast<int>(count);
         }
+        if (const std::string* save = block.find("_sequential_fit.save_patterns")) {
+            project.sequential_fit.save_patterns = strict_bool(*save, "_sequential_fit.save_patterns");
+        }
         if (const std::string* file = block.find("_sequential_fit.template_file")) {
             project.sequential_fit.template_file = *file;
         }

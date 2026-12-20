@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: BSD-3-Clause
-"""Take a crysta commit's archives from the crysta-pin run that built them (edi ADR-0145).
+"""Take a crysta commit's archives from the crysta-pin run that built them (edi ADR-0147).
 
     python3 tools/ci/crysta_archives.py recipe
         the digest of the files that decide how an archive is built

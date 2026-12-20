@@ -256,6 +256,28 @@ when `--fixed` is given:
 easydiffraction export-fullprof path/to/project path/to/fullprof-copy --fixed
 ```
 
+### Export to GSAS-II
+
+**Save project as > As GSAS-II...** writes a copy and leaves the open project as it is. Choose a parent folder.
+EasyDiffraction creates a new `<project-name>-gsas-ii` folder with `project.gpx`, which GSAS-II opens as its own
+project. The export takes constant-wavelength neutron and X-ray patterns and time-of-flight neutron patterns, with
+several phases and patterns. Free parameters stay free, and a parameter that follows another through symmetry or a
+constraint follows it in GSAS-II too; what GSAS-II cannot hold stops the export and is named, for example a line-segment
+background with free heights, extinction or preferred orientation. `export_notes.txt` beside the file says what was
+converted, what GSAS-II calculates differently and what was not checked, and `fit_results.txt` keeps the last fit's
+values and uncertainties. The file is checked against GSAS-II revision `46b3d7b5`; another GSAS-II may read it
+differently.
+
+The same copy from Python and from the command line, here with every parameter fixed:
+
+```python
+project.export('GSAS-II', 'path/to/gsas-ii-copy', fixed=True)
+```
+
+```sh
+easydiffraction export GSAS-II path/to/project path/to/gsas-ii-copy --fixed
+```
+
 ## Importing a CIF {#cif-files}
 
 A CIF file can bring in a structure or an experiment wherever a `.edi` file can. EasyDiffraction reads both CIF 1.1 and CIF 2.0, and goes by the names inside the file rather than by its suffix.
@@ -329,6 +351,29 @@ The documentation's guide *A project from scratch in the app* gives the full rea
 ## Observations and calculation ranges
 
 A fit-ready experiment declares its observations and uncertainties; a simulation experiment declares a calculation range instead. A project may contain both kinds: calculation covers all of its experiments, while fitting uses those with observations.
+
+## Saving a pattern or a structure {#pattern-csv}
+
+The buttons in the bottom-left corner of the main view save what is shown: the image, and beside it the pattern's numbers as CSV, or the structure as CIF. For a scan, the CSV button saves the shown dataset or all of them, calculated with the parameters stored for each dataset. The web app downloads the files, several as one `.zip`.
+
+A pattern's CSV has one header row and one row per measured point:
+
+```text
+two_theta,intensity_meas,intensity_meas_su,intensity_calc,intensity_bkg,intensity_calc_nuclear[cosio],intensity_calc_magnetic[cosio]
+18.4,530,23,512.3,40.1,405.8,66.4
+```
+
+| Column | Meaning |
+| --- | --- |
+| `two_theta` or `time_of_flight` | The point's position, in degrees or µs |
+| `intensity_meas`, `intensity_meas_su` | The measured intensity and its standard uncertainty |
+| `intensity_calc` | The calculated intensity, the background included |
+| `intensity_bkg` | The background |
+| `intensity_calc_nuclear[…]`, `intensity_calc_magnetic[…]` | Each structure's nuclear and magnetic part, without the background |
+
+For a scan, `analysis/results.csv` keeps each parameter rounded to its uncertainty, so a pattern calculated later from those values differs a little from the one **Save patterns** writes during the fit, most at sharp peaks.
+
+An excluded point has empty calculated cells. A pattern without measured data has no measured columns, and a structure without magnetic scattering has no magnetic column. For a single crystal the file lists the reflections.
 
 ## Saving and sharing a project
 

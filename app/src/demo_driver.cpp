@@ -564,6 +564,17 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
         steps_.push_back({"fitgroups-3-bank-hover",
                           {"expand:group.fit_result_bank", "hover:generated.fit_result_bank.prof_r_factor.1"}});
     }
+    // Analysis Extra's groups in order, of a joint fit and of a scan, with the fitting mode's own groups open. Run only
+    // when asked (`--demo-only extras-`).
+    if (only.startsWith(QLatin1String("extras-"))) {
+        const QStringList tall{"resize:1280x1180", "preference:autoCollapse=false"};
+        steps_.push_back({"extras-1-joint", start + tall + open_cli_project("pd-neut-tof_ncaf-wish") +
+                                                QStringList{analysis, extras, "expand:group.fitting_mode", "expand:group.joint_fit"}});
+        steps_.push_back({"extras-2-sequential",
+                          start + tall + open_cli_project("pd-neut-cwl_cosio-d20_scan-3f") +
+                              QStringList{analysis, extras, "expand:group.fitting_mode", "expand:group.sequential_fit",
+                                          "expand:group.sequential_fit_extract"}});
+    }
     // The Examples list filtered by the structure tag: only the magnetic examples.
     steps_.push_back({"magnetic-02-examples-filter",
                       start + QStringList{"appBar.tab.project", "sideBar.tab.basic", "examples.property",

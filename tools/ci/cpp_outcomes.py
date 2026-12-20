@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: BSD-3-Clause
-"""The C++ test programs' case lists and outcomes, in the form every part uses (ADR-0145).
+"""The C++ test programs' case lists and outcomes, in the form every part uses (ADR-0147).
 
 python3 tools/ci/cpp_outcomes.py list BINARY PART FILE   add the program's cases to FILE
 python3 tools/ci/cpp_outcomes.py record RAW PART         RAW is what EDI_CPP_OUTCOMES wrote

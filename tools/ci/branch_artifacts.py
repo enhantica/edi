@@ -46,7 +46,7 @@ KEEP = re.compile(
     r'^(release-plan-|qualified-release-plan-|offsite-|smartscreen-submission$|installer-)'
 )
 # edi's crysta SDK artifact is the build its pin needs (named crysta-sdk- in older runs), and the
-# qualification beside it saves testing the commit again (ADR-0145).
+# qualification beside it saves testing the commit again (ADR-0147).
 SDK = re.compile(r'^(?:edi-)?crysta-(?:sdk|qualification)-')
 # GitHub lists at most this many of a pull request's commits, and this many filtered runs.
 PR_COMMITS_CAP = 250

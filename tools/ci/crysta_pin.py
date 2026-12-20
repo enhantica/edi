@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: BSD-3-Clause
-"""What crysta-pin.yml still has to build and test for a crysta commit (edi ADR-0145).
+"""What crysta-pin.yml still has to build and test for a crysta commit (edi ADR-0147).
 
 python3 tools/ci/crysta_pin.py state --sha SHA --set linux|full [--again]
     prints `run=` for $GITHUB_OUTPUT. A commit is tested once: a run that finds

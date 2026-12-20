@@ -194,6 +194,7 @@ qt_add_qml_module(edi_app_module
         src/fit_view_model.hpp src/fit_view_model.cpp
         src/parameter_table_model.hpp src/parameter_table_model.cpp
         src/report_view_model.hpp src/report_view_model.cpp
+        src/pattern_export_view_model.hpp src/pattern_export_view_model.cpp
         src/report_pdf.hpp src/report_pdf.cpp
         src/project_view_model.hpp src/project_view_model.cpp
         src/session.hpp src/session.cpp
@@ -265,6 +266,8 @@ qt_add_qml_module(edi_app_module
         qml/Components/AdaptiveLabel.qml
         qml/Components/HeaderLabel.qml
         qml/Components/ChartToolButton.qml
+        qml/Components/CheckRowBox.qml
+        qml/Components/SaveDataButton.qml
         qml/Components/SaveImageButton.qml
         qml/Components/CellLabel.qml
         qml/Components/ChartToolbar.qml

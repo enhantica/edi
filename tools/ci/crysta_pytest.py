@@ -13,7 +13,7 @@ as its mean, so the shards take about equal time. CRYSTA_PYTEST_MARK=avx512 inst
 test with that mark, whatever its group. CRYSTA_PYTEST_RECORD names a
 file that gets one JSON line per test phase: node id, line, phase, outcome and seconds. Its
 first line counts the tests collected and kept, and lists those marked `avx512`; a test skipped
-because the machine has no AVX-512 says so (ADR-0145). It never holds a test's message or
+because the machine has no AVX-512 says so (ADR-0147). It never holds a test's message or
 traceback, which can quote crysta's source (ADR-0083), only the class of a failure's exception.
 After the summary, a completed run records the pytest status if coverage has been saved. The
 wrapper can use that receipt if finalization segfaults.

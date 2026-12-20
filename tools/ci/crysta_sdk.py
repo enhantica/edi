@@ -14,7 +14,7 @@
 `fetch --key KEY` of those two refuses an archive made with another toolchain or other options.
 
 The pin is `CRYSTA_COMMIT` under `[activation.env]` in pixi.toml. crysta-pin.yml builds that
-commit's SDK once per platform (ADR-0145), and every other run hands it to its jobs as an archive
+commit's SDK once per platform (ADR-0147), and every other run hands it to its jobs as an archive
 in `CRYSTA_SDK_ARCHIVES` (default build/crysta-sdk-archives); a desk build packs it from a crysta
 checkout (crysta: `pixi run -e cpp-ci sdk-pack <sha> <platform> <dir>`) or points CRYSTA_SDK_DIR at
 one. Nothing is downloaded from crysta. Every refusal exits 1 naming its cause.

@@ -6,7 +6,7 @@
 
 The second form checks the workflows in the current directory against another commit's list of
 required jobs and steps. CI's lint job runs the base branch's copy of this file and of the list, so
-a pull request cannot drop a job, a step or the check itself together with its entry (ADR-0145).
+a pull request cannot drop a job, a step or the check itself together with its entry (ADR-0147).
 
 Each platform P has `build · P`, `test · P · <shard>` over the shards the `changes` job gives it,
 `static · P · <shard>` beside the build, and `report · P` after all of them. Each desktop platform
@@ -164,7 +164,7 @@ CRYSTA_WORKFLOWS = {'crysta-pin.yml', 'crysta-sdk.yml', 'crysta.yml', 'isodistor
 
 
 def crysta_path_problems(workflows: dict[str, dict]) -> list[str]:
-    """Only crysta-pin.yml reaches what builds or tests crysta (ADR-0145)."""
+    """Only crysta-pin.yml reaches what builds or tests crysta (ADR-0147)."""
     found = []
     for script in sorted((ROOT / 'tools/ci').glob('*.sh')):
         lines = script.read_text(encoding='utf-8').splitlines()
@@ -427,7 +427,7 @@ def problems(workflow: dict, table: dict) -> list[str]:  # noqa: PLR0915
     jobs = workflow.get('jobs') or {}
     outputs = (jobs.get('changes') or {}).get('outputs') or {}
     found = []
-    # The code is analysed once, on Linux (ADR-0145); the browser keeps its startup check.
+    # The code is analysed once, on Linux (ADR-0147); the browser keeps its startup check.
     if not {'Linux', 'WebAssembly'} <= set(table.get('static', [])) <= set(table['shards']):
         found.append('Linux and WebAssembly need static parts, and only listed platforms have any')
 

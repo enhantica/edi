@@ -23,7 +23,7 @@ unequal time, since a few files hold most of the run time.
    with the least time so far, a test without a time counted as the mean. crysta's shards read its
    `tests/per-pr-runtimes.tsv` (`tools/ci/crysta_pytest.py`).
 3. **The shard count comes from one committed table**, `tools/ci/ci-shards.json` (Linux 4,
-   Windows 2, macOS 4, WebAssembly 1). Static analysis runs on Linux alone (ADR-0145).
+   Windows 2, macOS 4, WebAssembly 1). Static analysis runs on Linux alone (ADR-0147).
 4. **Acceptance:** each platform's critical path, its build plus its slowest shard, is at most what it was before,
    measured on CI. The system tier stays nightly and release-only, in its own jobs.
 
@@ -70,7 +70,7 @@ unequal time, since a few files hold most of the run time.
   collection order. The weights use the logged setup, call and teardown times from
   [run 47481655802](https://github.com/enhantica/edi/actions/runs/47481655802) first, then the
   runtime bank for other tests. The platform report requires each slice to pass. The Qt Quick Test
-  files are split the same way. The image comparison still runs once per platform. ADR-0145 says
+  files are split the same way. The image comparison still runs once per platform. ADR-0147 says
   which route runs them on macOS.
 - Every desktop shard runs its pytest-split slice of the core suite. `tools/ci/core_durations.py`
   projects measured Python seconds from the committed `tests/per-pr-runtimes.tsv` through the same

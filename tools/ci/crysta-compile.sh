@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: BSD-3-Clause
 # Compile crysta for the browser or with ThreadSanitizer, and pack it as an archive edi's builds take
-# (edi ADR-0145). Only crysta-pin.yml runs it in CI. At a desk, in the app environment:
+# (edi ADR-0147). Only crysta-pin.yml runs it in CI. At a desk, in the app environment:
 #
 #   CRYSTA_SRC=<crysta checkout> pixi run -e app crysta-compile wasm32|linux-64-tsan
 #   crysta-compile.sh --key wasm32|linux-64-tsan    print what the archive has to be compiled as

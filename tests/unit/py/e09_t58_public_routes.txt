@@ -1020,3 +1020,11 @@ LinkedStructure.magnetic_d_min	other-public
 LinkedStructure.magnetic_d_min_mode	other-public
 # The reflection count is a read-only calculation result.
 LinkedStructure.magnetic_reflections	other-public
+
+# Project export and sequential pattern output do not add calculation or fit arguments.
+Project.export	other-public
+SequentialFit.save_patterns	other-public
+FitResultBase.patterns_problem	other-public
+FitResultBase.patterns_saved	other-public
+LeastSquaresFitResult.patterns_problem	other-public
+LeastSquaresFitResult.patterns_saved	other-public
