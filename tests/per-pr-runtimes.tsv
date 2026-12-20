@@ -183,6 +183,8 @@
 #
 # Recorded from: focused frozen CLI catalogue replay
 # Collected tests: 344417; with a reported duration: 117354
+# Recorded from: measured test run (125 node(s) measured once, 222631 banked, 0 stale row(s) dropped)
+# Collected tests: 316372; with a reported duration: 117279
 # Module-scoped fixture costs recorded: 264
 # Recorded from: focused serial pytest --durations=0 of the undo test (1 node, 2026-12-18)
 # Recorded from: focused serial pytest --durations=0 of the replaced-rows undo test (2 nodes, 2026-12-18)
