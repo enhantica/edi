@@ -10,7 +10,11 @@
 #
 # measurement_platform = linux
 # measurement_source = local
-# measured_utc = 2026-12-19T18:23:49Z
+# measured_utc = 2026-12-20T02:27:15Z
+#
+# Recorded from: measured test run (1 node(s) measured once, 222851 banked, 0 stale row(s) dropped)
+# Collected tests: 316471; with a reported duration: 117367
+# Module-scoped fixture costs recorded: 265
 #
 # Recorded from: median of three serial Linux doctest duration runs for the publication refusal gate.
 # Recorded from: scoped serial pytest measurement of Save publication and pattern CSV gates.
@@ -221,12 +225,12 @@
 # so the header cannot disagree with the rows beneath it. Holes now SURVIVE a
 # regeneration: they used to be rewritten as 0.000, which is a
 # measurement nobody took and which passes every tier threshold.
-# inventory_python = 316676
+# inventory_python = 316677
 # inventory_cpp = 79
-# inventory_measured = 222872
+# inventory_measured = 222873
 # inventory_unmeasured = 93883
 # Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
-# inventory_pr_python = 120595
+# inventory_pr_python = 120596
 
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:dark]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:light]
@@ -298058,6 +298062,7 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_cosio_heidi_case.py::test_pyt
 UNMEASURED:failed-in-this-run	tests/system/py/test_cosio_heidi_case.py::test_three_temperature_case_links_three_distinct_structures_and_datasets
 UNMEASURED:failed-in-this-run	tests/system/py/test_crysta_workflow_boundary.py::test_crysta_job_group_receives_subject_and_reports_it_in_each_job
 UNMEASURED:failed-in-this-run	tests/system/py/test_crysta_workflow_boundary.py::test_diagnostic_dispatch_is_a_distinct_non_pin_workflow
+0.290	tests/system/py/test_crysta_workflow_boundary.py::test_release_performance_compares_both_platforms_with_crysta_26_18
 UNMEASURED:failed-in-this-run	tests/system/py/test_crysta_workflow_boundary.py::test_sdk_producer_is_called_with_one_explicit_crysta_subject
 UNMEASURED:failed-in-this-run	tests/system/py/test_crysta_workflow_boundary.py::test_skip_input_covers_files_the_edi_verification_reads
 0.770	tests/system/py/test_crystallite_shape_freedom.py::test_cli_rejects_or_fixes_redundant_shape_flags[cubic-m3-ellipsoid-angle_1]

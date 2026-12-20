@@ -1099,7 +1099,7 @@ jobs:
           sha: ${{ inputs.crysta-sha }}
           app-id: ${{ vars.ENHANTICA_APP_ID }}
           private-key: ${{ secrets.CRYSTA_READ_KEY }}
-          base: ${{ matrix.part == '' && '529a7f3c82dffac07bfd57a11b08dc0cadff924f' || '' }}
+          base: ${{ matrix.part == '' && '31d0f0950d764af3b774997b8c664409941e3f6a' || '' }}
       - *subject
       - *launcher
       - *install-cpp

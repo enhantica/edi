@@ -61,6 +61,7 @@ def _workflow(name):
 
 
 def test_release_performance_compares_both_platforms_with_crysta_26_18():
+    release = '31d0f0950d764af3b774997b8c664409941e3f6a'
     jobs = _workflow('crysta.yml')['jobs']
     plan = crysta_plan(
         jobs['plan'],
@@ -88,12 +89,32 @@ def test_release_performance_compares_both_platforms_with_crysta_26_18():
         selected = (
             expression_value(base, 'push', bindings=context) if base.startswith('${{') else base
         )
-        assert selected == '529a7f3c82dffac07bfd57a11b08dc0cadff924f', (
+        assert selected == release, (
             f'{row["platform"]} must use the exact Crysta 26.18 source for this comparison'
         )
     assert 'tools/bench/ab_perf.py' in gate['run'] and '$CRYSTA_BASE_SRC' in gate['run'], (
         'The existing A/B harness must consume the workflow-selected baseline source'
     )
+    checkout = os.environ.get('CRYSTA_SRC')
+    if checkout and Path(checkout, '.git').exists():
+        git = ['git', '-C', checkout]
+        main = 'refs/remotes/origin/main'
+        shallow = subprocess.check_output(
+            [*git, 'rev-parse', '--is-shallow-repository'], text=True
+        ).strip()
+        if (
+            shallow == 'false'
+            and subprocess.run(
+                [*git, 'show-ref', '--verify', '--quiet', main], check=False
+            ).returncode
+            == 0
+        ):
+            ancestry = subprocess.run(
+                [*git, 'merge-base', '--is-ancestor', release, main], check=False
+            )
+            assert ancestry.returncode == 0, (
+                'The Crysta 26.18 performance baseline must be reachable from Crysta main'
+            )
 
 
 def test_sdk_producer_is_called_with_one_explicit_crysta_subject(tmp_path, monkeypatch):
