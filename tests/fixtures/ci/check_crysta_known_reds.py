@@ -4,6 +4,7 @@
 import json
 import os
 import shutil
+import signal
 import subprocess
 import sys
 from datetime import UTC, datetime, timedelta
@@ -304,12 +305,15 @@ def test_crysta_saves_coverage_before_interpreter_shutdown(
 
 @pytest.mark.skipif(sys.platform != 'linux', reason='CI coverage process uses POSIX signal exits')
 @pytest.mark.parametrize(
-    ('failed_test', 'delete_data', 'status'),
-    [(None, False, 0), ('test_known', False, 0), ('test_new', False, 1), (None, True, -11)],
+    ('failed_test', 'delete_data'),
+    [
+        pytest.param(None, False, id='passed'),
+        pytest.param('test_known', False, id='known-red'),
+        pytest.param('test_new', False, id='unlisted-red'),
+        pytest.param(None, True, id='coverage-removed'),
+    ],
 )
-def test_crysta_preserves_pytest_verdict_if_unconfigure_segfaults(
-    tmp_path, failed_test, delete_data, status
-):
+def test_crysta_unconfigure_segfault_stays_red_after_summary(tmp_path, failed_test, delete_data):
     source = (
         'import os, resource, signal\n'
         'class Cleanup:\n'
@@ -326,25 +330,42 @@ def test_crysta_preserves_pytest_verdict_if_unconfigure_segfaults(
     completed, rows = run_checks(
         tmp_path, source, 'tests/test_sample.py', error='AssertionError tests/test_sample.py:7'
     )
-    if status < 0:
-        assert completed.returncode != 0
-        assert 'pytest: exit -11' in completed.stdout
-        assert 'SIGSEGV after saving coverage' not in completed.stdout
-        return
-    assert completed.returncode == status, completed.stdout + completed.stderr
-    pytest_status = int(failed_test is not None)
-    assert (
-        f'pytest: SIGSEGV after saving coverage; using completed pytest exit {pytest_status}'
-        in completed.stdout
+    status = -signal.SIGSEGV
+    assert completed.returncode == status % 256 and f'pytest: exit {status}' in completed.stdout, (
+        'The wrapper keeps the SIGSEGV exit after the completed pytest summary'
     )
-    assert rows[KNOWN, 'call'] == ('known-red' if failed_test == 'test_known' else 'passed')
-    assert rows[NEW, 'call'] == ('failed' if failed_test == 'test_new' else 'passed')
-    measured = CoverageData(basename=str(tmp_path / 'coverage.data'))
+    assert rows[KNOWN, 'call'] == ('known-red' if failed_test == 'test_known' else 'passed'), (
+        'The crash preserves the recorded outcome for the known case'
+    )
+    assert rows[NEW, 'call'] == ('failed' if failed_test == 'test_new' else 'passed'), (
+        'The crash preserves the recorded outcome for the unlisted case'
+    )
+    record = (tmp_path / 'pytest.jsonl').read_text(encoding='utf-8')
+    saved = next(
+        (
+            row
+            for row in map(json.loads, record.splitlines())
+            if row.get('session') == 'coverage-saved'
+        ),
+        None,
+    )
+    assert saved is not None and saved['status'] == int(failed_test is not None), (
+        'The pre-crash receipt retains the completed pytest status even when the command crashes'
+    )
+    data_file = tmp_path / 'coverage.data'
+    assert data_file.is_file() is (not delete_data), (
+        'The crash control retains saved coverage unless teardown explicitly removes it'
+    )
+    if delete_data:
+        return
+    measured = CoverageData(basename=str(data_file))
     measured.read()
     executed_line = (
         source.splitlines().index('    pytestconfig.pluginmanager.register(Cleanup())') + 1
     )
-    assert executed_line in measured.lines(str(tmp_path / 'tests/test_sample.py'))
+    assert executed_line in measured.lines(str(tmp_path / 'tests/test_sample.py')), (
+        'The reported crash leaves coverage for the completed test intact'
+    )
 
 
 @pytest.mark.parametrize(
