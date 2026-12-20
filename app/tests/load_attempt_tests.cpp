@@ -1654,6 +1654,14 @@ private slots:
         QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
         QCOMPARE(project->title(), title);
         if (load && !copied) QCOMPARE(links(project->project()), changed);
+        if (load && scan) {
+            // It took the data of the scan before it out, so it stays (edi ADR-0147).
+            QVERIFY(!project->canUndo());
+            QCOMPARE(session.projectLocation(), last);
+            QCOMPARE(project->path(), folder);
+            QVERIFY(project->modified());
+            return;
+        }
         QVERIFY(project->canUndo());
         project->undo();
         QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
@@ -5862,16 +5870,8 @@ private slots:
         QCOMPARE(model.experiments.size(), std::size_t(2));
         QCOMPARE(model.experiments[0]->name.value(), std::string("wish_bank2"));
         QCOMPARE(edi::experiment_groups(model)[0].datasets[0].name, std::string("wish"));
-        project->undo();
-        QCOMPARE(model.experiments.size(), std::size_t(3));
-        const auto& restored = model.experiments[1]->data;
-        if (!restored) QFAIL("The second experiment has no data");
-        QCOMPARE(restored->intensity_meas.get(), (std::vector<double>{25.0, 81.0}));
-        project->undo();
-        QCOMPARE(model.experiments.size(), std::size_t(3));
-        QCOMPARE(model.experiments[0]->name.value(), std::string("wish_4_7"));
-        QCOMPARE(model.experiments[1]->name.value(), std::string("wish_5_6"));
-        QCOMPARE(model.experiments[2]->name.value(), std::string("tof_bank"));
+        // Each load took measured data out, and no step brings them back (edi ADR-0147).
+        QVERIFY(!project->canUndo());
     }
 
     // A joint scan's data replaced from a later bank: its five banks' blocks become the one the file gives, which the

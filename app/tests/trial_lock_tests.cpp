@@ -710,6 +710,98 @@ private slots:
         QVERIFY(project.project().experiments[0]->calculation_only);
         QTRY_COMPARE_WITH_TIMEOUT(filesUnder(dir.path()), before, 10000);
     }
+    // A project is built piece by piece: a single crystal chosen before its structure stays, with its own Undo.
+    void anIncompleteProjectKeepsTheEdit() {
+        Session session(nullptr);
+        QVERIFY(session.createProject(QStringLiteral("pieces"), {}));
+        ProjectViewModel& project = *session.project();
+        QVERIFY(project.createExperiment());
+        QTRY_VERIFY_WITH_TIMEOUT(!project.calculating() && project.readyForEdit(), 60000);
+        QCOMPARE(project.project().experiments[0]->experiment_type.effective_sample_form(), edi::SampleFormEnum::POWDER);
+        QSignalSpy refused(&project, &ProjectViewModel::refused);
+        QVERIFY2(project.setExperimentType(0, QStringLiteral("sampleForm"), QStringLiteral("single crystal")), qPrintable(project.lastError()));
+        QTRY_VERIFY_WITH_TIMEOUT(!project.calculating() && project.readyForEdit(), 60000);
+        QTest::qWait(50);  // a reversal is queued
+        QVERIFY2(refused.isEmpty(), refused.isEmpty() ? "" : qPrintable(refused.at(0).at(0).toString()));
+        QCOMPARE(project.project().experiments[0]->experiment_type.effective_sample_form(), edi::SampleFormEnum::SINGLE_CRYSTAL);
+        QVERIFY(project.canUndo());
+        project.undo();
+        QTRY_VERIFY_WITH_TIMEOUT(!project.calculating() && project.readyForEdit(), 60000);
+        QCOMPARE(project.project().experiments[0]->experiment_type.effective_sample_form(), edi::SampleFormEnum::POWDER);
+    }
+    // New data over measured data has no way back: the older steps stay without what it replaced, and a refused
+    // calculation brings everything back, the redo steps included (edi ADR-0147).
+    void dataOverDataHasNoWayBack_data() {
+        QTest::addColumn<bool>("refusing");
+        QTest::newRow("kept") << false;
+        QTest::newRow("refused") << true;
+    }
+    void dataOverDataHasNoWayBack() {
+        QFETCH(bool, refusing);
+        QTemporaryDir dir, data;
+        QVERIFY(dir.isValid() && data.isValid());
+        if (const QString failed = refusingSimulationCopy(dir.path(), refusing); !failed.isEmpty()) QFAIL(qPrintable(failed));
+        // The first file ends below the angles the refusing widths cannot give.
+        const QString whole = QString::fromUtf8(EDI_SOURCE_DIR) + "/app/tutorials/files/hrpt.xye";
+        const QString low = data.filePath(QStringLiteral("low.xye"));
+        QFile from(whole), to(low);
+        QVERIFY(from.open(QIODevice::ReadOnly) && to.open(QIODevice::WriteOnly));
+        while (!from.atEnd()) {
+            const QByteArray line = from.readLine();
+            bool number = false;
+            const double angle = line.simplified().split(' ').value(0).toDouble(&number);
+            if (!number || angle < 49) to.write(line);
+        }
+        to.close();
+        Session session(nullptr);
+        QVERIFY2(session.openProject(QUrl::fromLocalFile(dir.path())), qPrintable(session.lastError()));
+        ProjectViewModel& project = *session.project();
+        QTRY_VERIFY_WITH_TIMEOUT(!project.calculating(), 60000);
+        QVERIFY2(wait_for_load_answered(project, project.loadData(0, QUrl::fromLocalFile(low))), qPrintable(project.lastError()));
+        QTRY_VERIFY_WITH_TIMEOUT(!project.calculating() && project.readyForEdit(), 60000);
+        QVERIFY(!project.project().experiments[0]->calculation_only);
+        const QString title = project.title();
+        project.setTitle(QStringLiteral("First"));
+        project.setTitle(QStringLiteral("Second"));
+        project.undo();
+        QTRY_VERIFY_WITH_TIMEOUT(!project.calculating() && project.readyForEdit(), 60000);
+        QCOMPARE(project.title(), QStringLiteral("First"));
+        const std::size_t steps = project.history_.undo_steps().size();
+        QCOMPARE(project.history_.redo_steps().size(), std::size_t(1));
+        const auto revision = project.history_.revision();
+        const std::size_t points = project.project().experiments[0]->data->axis().size();
+
+        QSignalSpy settled(&project, &ProjectViewModel::dataLoadSettled);
+        const bool loaded = wait_for_load_answered(project, project.loadData(0, QUrl::fromLocalFile(whole)));
+        QTRY_VERIFY_WITH_TIMEOUT(!project.calculating(), 60000);
+        QTRY_COMPARE_WITH_TIMEOUT(settled.size(), 1, 60000);
+        QCoreApplication::processEvents();
+        QCOMPARE(settled.at(0).at(1).toBool(), !refusing);
+        const std::size_t after = project.project().experiments[0]->data->axis().size();
+        QVERIFY(!project.one_way_);
+        if (refusing) {
+            QCOMPARE(after, points);
+            QCOMPARE(project.history_.revision(), revision);
+            QCOMPARE(project.history_.undo_steps().size(), steps);
+            QCOMPARE(project.history_.redo_steps().size(), std::size_t(1));
+            return;
+        }
+        QVERIFY(loaded && after > points);
+        QVERIFY(project.history_.redo_steps().empty());
+        QVERIFY(project.modified());
+        // The title goes back beside the new data, and no step brings the earlier data.
+        QVERIFY(project.canUndo());
+        project.undo();
+        QTRY_VERIFY_WITH_TIMEOUT(!project.calculating() && project.readyForEdit(), 60000);
+        QCOMPARE(project.title(), title);
+        QCOMPARE(project.project().experiments[0]->data->axis().size(), after);
+        while (project.canUndo()) {
+            project.undo();
+            QTRY_VERIFY_WITH_TIMEOUT(!project.calculating() && project.readyForEdit(), 60000);
+        }
+        QCOMPARE(project.project().experiments[0]->data->axis().size(), after);
+        QVERIFY(project.modified());
+    }
     void undoBeforeTheRefusalIsTakenBackEndsTheLoad_data() {
         undoBeforeTheFirstCalculationEndsTheLoad_data();
     }

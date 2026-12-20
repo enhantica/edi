@@ -857,6 +857,10 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     Q_INVOKABLE void removeExperiment(int index);
     // edi ADR-0134: an experiment of the Experiments table removed with all its datasets, as one undoable step.
     Q_INVOKABLE void removeExperimentGroup(int group);
+    // Whether replacing or removing it takes measured data out, which no Undo brings back (edi ADR-0147).
+    Q_INVOKABLE bool holdsMeasuredData(const edi_app::ExperimentViewModel* experiment) const;
+    Q_INVOKABLE bool groupHoldsMeasuredData(int group) const;
+    Q_INVOKABLE bool datasetHoldsMeasuredData(int row) const;
     Q_INVOKABLE void removeDataset(int row);
     // A new experiment without data (edi::simulation_experiment), selected, of the pending new-experiment type
     // (setNewExperimentType; powder, constant wavelength, neutron, Bragg until chosen), linked to every structure. One
@@ -1734,6 +1738,8 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     };
     bool edit_notification_ = false;
     bool follow_up_ = false;
+    bool recorded_edit_ = false;     // inside applyRecordedEdit
+    bool stays_if_refused_ = false;  // the edit being written leaves the project incomplete rather than going back
     QString applyUndo(const edi::Edit& change, bool structural);
     void holdPublicationFailure(const QString& warning) noexcept;
     void setModified(bool modified, bool recorded = false);
@@ -1819,9 +1825,23 @@ class ProjectViewModel : public QObject, public ProjectEditor {
         edi::History::Id step_ = 0;
         edi::History::Revision from_ = 0;
         bool joined_ = false;  // inside another step, which records it
-        std::vector<edi::Slot> cause_;  // the parts of the step a follow-up joins, as that step left them
+        std::vector<edi::Slot> cause_;  // the parts of the change a follow-up joins, as that change left them
         bool follows_ = false;
+        bool one_way_ = false;  // no step: the edit has no way back
+        edi::History::Revision start_ = 0;  // the revision it was written on
+        std::optional<edi::History::Revision> one_way_to_;
     };
+    // An edit with no way back, kept until its calculation is accepted: a refusal takes it back with the steps and the
+    // redo steps there were.
+    struct OneWayEdit {
+        edi::History earlier;
+        edi::History::Step step;
+        edi::History::Revision from = 0;
+        edi::History::Revision to = 0;
+    };
+    std::optional<OneWayEdit> one_way_;
+    bool blocksHoldMeasuredData(const std::vector<std::size_t>& blocks) const;
+    void commitOneWay(edi::History::Step step, edi::History::Revision from);
     // A step from `before` to the project as it is, for a change made without an edit.
     void recordSince(const edi::Project& before);
     edi::History::Id newestStep() const noexcept {
@@ -1895,6 +1915,7 @@ class ProjectViewModel : public QObject, public ProjectEditor {
         edi::History::Revision from = 0;  // the project's revision before the action that made the change
         std::uint64_t generation = 0;  // the calculation the change asked for
         bool load = false;             // the change loaded data
+        bool stays = false;            // a refusal leaves the change in the project, and the chart says why
         // The folder a copying load made: removed when the refusal takes the load back, the project's otherwise.
         std::shared_ptr<HeldCopy> copy;
         // The loads whose edit this is: each ends with this calculation, loaded unless the refusal takes it back.

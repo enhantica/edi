@@ -73,6 +73,9 @@ void restore_slots(Project& project, const std::vector<Slot>& changes, Side side
 // The folder the project's links are relative to.
 const std::string& link_folder(const Project& project) noexcept;
 
+// Whether measured data or reflections the project had are gone or replaced after the changes.
+bool takes_data_out(const std::vector<Slot>& changes);
+
 // Two changes in a row as one: each part from where the first found it to where the second left it.
 std::vector<Slot> joined_slots(std::vector<Slot> first, const std::vector<Slot>& then);
 

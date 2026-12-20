@@ -11242,6 +11242,30 @@ void ProjectViewModel::removeExperiment(int index) {
     qCInfo(lcApp, "experiment removed");
 }
 
+bool ProjectViewModel::holdsMeasuredData(const ExperimentViewModel* experiment) const {
+    const edi::ExperimentBase* held = experiment == nullptr ? nullptr : experiment->experiment();
+    return held != nullptr && !held->calculation_only && (held->data || held->reflections);
+}
+
+bool ProjectViewModel::groupHoldsMeasuredData(int group) const {
+    return group >= 0 && group < static_cast<int>(groups_.size()) &&
+           blocksHoldMeasuredData(groups_[static_cast<std::size_t>(group)].blocks);
+}
+
+bool ProjectViewModel::datasetHoldsMeasuredData(int row) const {
+    const auto* group = selectedExperimentGroup();
+    return group != nullptr && row >= 0 && row < static_cast<int>(group->datasets.size()) &&
+           blocksHoldMeasuredData(group->datasets[static_cast<std::size_t>(row)].blocks);
+}
+
+bool ProjectViewModel::blocksHoldMeasuredData(const std::vector<std::size_t>& blocks) const {
+    return std::any_of(blocks.begin(), blocks.end(), [this](std::size_t block) {
+        if (block >= project_->experiments.size()) return false;
+        const edi::ExperimentBase& held = *project_->experiments[block];
+        return !held.calculation_only && (held.data || held.reflections);
+    });
+}
+
 void ProjectViewModel::removeExperimentGroup(int group) {
     if (scan_ || group < 0 || group >= static_cast<int>(groups_.size())) return;
     removeExperimentBlocks(groups_[static_cast<std::size_t>(group)].blocks);
@@ -11650,9 +11674,10 @@ ProjectViewModel::EditOutcome ProjectViewModel::writeEdit(const edi::Edit& chang
         // whether it stays. Opening a project adds no undo step, so a project that cannot be calculated keeps it.
         if (result.applied && !restoring && !applying_view_ && !scan_projection && !calculation_refused_) {
             // A later edit of the same action, such as the switch to Joint after a load, keeps what the load holds.
-            EditCalculation next{action_from_, preview_->newest_request(), load != 0, nullptr, {}};
+            EditCalculation next{action_from_, preview_->newest_request(), load != 0, stays_if_refused_, nullptr, {}};
             if (edit_calculation_ && edit_calculation_->from == action_from_) {
                 next.load = next.load || edit_calculation_->load;
+                next.stays = !next.load && (next.stays || edit_calculation_->stays || follow_up_);
                 next.copy = std::move(edit_calculation_->copy);
                 next.loads = std::move(edit_calculation_->loads);
             } else if (edit_calculation_ && !edit_calculation_->loads.empty()) {
@@ -11972,6 +11997,14 @@ ProjectViewModel::StepRecorder::StepRecorder(ProjectViewModel& owner, const edi:
         cause_ = cause->changes;
         step_ = cause->id;
         owner.action_from_ = cause->from;
+    } else if (owner.follow_up_ && (cause == nullptr || cause->to != from_)) {
+        // It follows from an edit no step holds.
+        one_way_ = true;
+        start_ = from_;
+        if (owner.one_way_ && owner.one_way_->to == from_) {
+            cause_ = owner.one_way_->step.changes;
+            owner.action_from_ = from_ = owner.one_way_->from;
+        }
     }
 }
 
@@ -12006,6 +12039,21 @@ void ProjectViewModel::StepRecorder::written() noexcept {
             else (void)history.amend(step_, std::move(all));
             return;
         }
+        if (one_way_ || edi::takes_data_out(changes)) {
+            if (step_ != 0 && !history.take_back(step_)) return;
+            step_ = 0;
+            const bool follows = !cause_.empty();
+            // Another change came first, so this one is no longer the newest.
+            if (changes.empty() || history.revision() != (one_way_to_ ? *one_way_to_ : one_way_ ? start_ : from_)) return;
+            one_way_ = true;
+            edi::History::Step step;
+            step.changes = follows ? edi::joined_slots(cause_, changes) : std::move(changes);
+            step.folder = folder_;
+            step.extra = extra_ || !follows || !owner_->one_way_ ? extra_ : owner_->one_way_->step.extra;
+            owner_->commitOneWay(std::move(step), from_);
+            one_way_to_ = history.revision();
+            return;
+        }
         if (step_ != 0) {
             (void)history.amend(step_, std::move(changes));
             return;
@@ -12017,11 +12065,31 @@ void ProjectViewModel::StepRecorder::written() noexcept {
         step.folder = folder_;
         step.extra = extra_;
         step_ = history.commit(std::move(step));
+        owner_->one_way_.reset();
     } catch (...) {
         // Without this step the older ones would be undone on a state they did not make.
         qCWarning(lcApp, "an edit could not be recorded, so Undo starts again from here");
         history.clear();
     }
+}
+
+void ProjectViewModel::commitOneWay(edi::History::Step step, edi::History::Revision from) {
+    // Written again as more of one edit is: counted from the same steps.
+    const bool again = one_way_ && one_way_->from == from && one_way_->to == history_.revision();
+    edi::History earlier = again ? std::move(one_way_->earlier) : history_;
+    edi::History next = earlier;
+    next.accept_trial();
+    std::vector<edi::History::Step> older = next.undo_steps();
+    // A step holding the scan's template, or a fit's start that only the model has, would bring the old data back.
+    const auto last = std::find_if(older.rbegin(), older.rend(), [](const edi::History::Step& each) {
+        const StepExtra* extra = extraOf(&each);
+        return extra != nullptr && (extra->scan_template || extra->fit || extra->run);
+    });
+    older.erase(older.begin(), last.base());
+    next.commit_one_way(edi::History::after_one_way(std::move(older), *project_, step.changes));
+    const edi::History::Revision to = next.revision();
+    history_ = std::move(next);
+    one_way_.emplace(OneWayEdit{std::move(earlier), std::move(step), from, to});
 }
 
 void ProjectViewModel::recordSince(const edi::Project& before) {
@@ -12044,6 +12112,9 @@ void ProjectViewModel::closeDragUndo() noexcept {
 ProjectViewModel::EditOutcome ProjectViewModel::applyRecordedEdit(const edi::Edit& change, bool structural) {
     if (const QString pending = editReadinessRefusal(false); !pending.isEmpty())
         return {false, false, pending};
+    const QPointer<ProjectViewModel> self(this);
+    const bool before = std::exchange(recorded_edit_, true);
+    const auto scope = qScopeGuard([self, before] { if (self) self->recorded_edit_ = before; });
     return applyEdit(change, structural);
 }
 
@@ -12072,6 +12143,8 @@ ProjectViewModel::EditOutcome ProjectViewModel::applyEdit(const edi::Edit& chang
         extra->setting = true;
     }
     auto step = std::make_unique<StepRecorder>(*this, change.footprint(), std::move(extra));
+    const bool stays = std::exchange(stays_if_refused_, !recorded_edit_ && !applying_setting_);
+    const auto stays_scope = qScopeGuard([self, stays] { if (self) self->stays_if_refused_ = stays; });
     EditOutcome result = writeEdit(change, structural, false);
     if (!self || retired_) return result;
     if (result.applied && dragging) {
@@ -12541,6 +12614,7 @@ void ProjectViewModel::undo() {
     // A fit's own Undo can have dropped its step on the way.
     if (undone && newestStep() == going) {
         history_.undone(going);
+        one_way_.reset();
     }
     // Back at what was last saved, the project has nothing left to save.
     if (undone && modified_ && !unrecorded_change_ && !history_.modified()) {
@@ -13534,6 +13608,7 @@ void ProjectViewModel::published(const edi::PreviewResult& result) {
             refused_edit = edit_calculation_;
         } else {
             calculated_loads = std::move(edit_calculation_->loads);
+            one_way_.reset();
         }
         edit_calculation_.reset();
     }
@@ -13593,8 +13668,24 @@ void ProjectViewModel::undoRefusedEdit(const EditCalculation& edit, const QStrin
             // The user's Undo took the change back first and ended its loads.
             if (self->refused_serial_ == serial && !self->refused_edit_) return;
             if (self->refused_serial_ == serial) self->refused_edit_.reset();
-            // The project changed since, so the load stays: its data are in the project.
-            if (self->revision_ != revision || !self->oneStepFrom(edit.from)) {
+            // An edit with no way back goes back as a step of the history there was before it.
+            std::optional<OneWayEdit> one_way;
+            edi::History adjusted;
+            if (self->one_way_ && self->one_way_->from == edit.from && self->one_way_->to == self->history_.revision()) {
+                one_way = std::exchange(self->one_way_, std::nullopt);
+                adjusted = std::exchange(self->history_, one_way->earlier);
+                self->history_.commit(one_way->step);
+            }
+            const auto settle_history = [&](bool taken_back) {
+                if (!one_way) return;
+                self->history_ = taken_back ? std::move(one_way->earlier) : std::move(adjusted);
+                self->syncUndo();
+            };
+            // The project changed since, so the load stays: its data are in the project. So does an edit that only
+            // leaves the project incomplete, such as a single crystal before its structure.
+            if (edit.stays || self->revision_ != revision || !self->oneStepFrom(edit.from)) {
+                settle_history(false);
+                if (!self || self->retired_) return;
                 self->settleLoads(edit.loads, true);
                 return;
             }
@@ -13603,7 +13694,10 @@ void ProjectViewModel::undoRefusedEdit(const EditCalculation& edit, const QStrin
             // cppcheck-suppress nullPointerRedundantCheck ; checked again below, after calls that can delete it
             self->undo();
             if (!self || self->retired_) return;
-            if (self->history_.revision() != edit.from) {
+            const bool taken_back = self->history_.revision() == edit.from;
+            settle_history(taken_back);
+            if (!self || self->retired_) return;
+            if (!taken_back) {
                 self->settleLoads(edit.loads, true);
                 return;
             }

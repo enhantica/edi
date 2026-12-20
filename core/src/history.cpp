@@ -746,6 +746,23 @@ std::vector<Slot> changed_slots(const Capture& before, const Capture& after) {
     return all;
 }
 
+bool takes_data_out(const std::vector<Slot>& changes) {
+    return std::any_of(changes.begin(), changes.end(), [](const Slot& slot) {
+        if (slot.section != Section::Data || !slot.before) return false;
+        using Measured = Whole<Section::Data, ExperimentBase>;
+        const auto& was = static_cast<const Measured&>(*slot.before);
+        // A simulation's points are its calculation's, not measured ones.
+        const auto measured = [](const Measured& part) {
+            return (std::get<0>(part.held) || std::get<1>(part.held)) && !std::get<4>(part.held);
+        };
+        if (!measured(was)) return false;
+        if (!slot.after) return true;
+        const auto& is = static_cast<const Measured&>(*slot.after);
+        return !measured(is) || !same_shape(std::get<0>(was.held), std::get<0>(is.held)) ||
+               !same_shape(std::get<1>(was.held), std::get<1>(is.held));
+    });
+}
+
 namespace {
 
 using State = std::shared_ptr<const SectionState>;
