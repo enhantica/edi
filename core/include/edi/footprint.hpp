@@ -88,6 +88,9 @@ inline constexpr Sections kParameterSections{Section::Cell,       Section::Sites
                                              Section::Absorption, Section::Extinction, Section::Background,
                                              Section::Reflections, Section::FitShare};
 
+// What names a parameter by its path: the relations, the extraction rules and the fit record.
+inline constexpr Sections kNamingSections{Section::Relations, Section::Scan, Section::FitRecord};
+
 class Footprint {
    public:
     // Nothing a step keeps: a view, or a change another step already holds.
@@ -108,13 +111,16 @@ class Footprint {
     static Footprint loaded() {
         return every(kProjectSections | kStructureSections | kExperimentSections | Sections{Section::Data});
     }
+    // What names a parameter by the ids of its rows comes along, as it follows an id that changes.
     static Footprint structure(const Structure& structure, Sections sections = kStructureSections) {
         Footprint out;
+        out.everywhere_ = kNamingSections;
         out.structures_.push_back({&structure, sections & kStructureSections});
         return out;
     }
     static Footprint experiment(const ExperimentBase& experiment, Sections sections = kExperimentSections) {
         Footprint out;
+        out.everywhere_ = kNamingSections;
         out.experiments_.push_back({&experiment, sections & kAnyExperimentSection});
         return out;
     }

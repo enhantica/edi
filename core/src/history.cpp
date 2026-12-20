@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <cstring>
+#include <filesystem>
 #include <map>
 #include <set>
 #include <stdexcept>
@@ -13,6 +14,7 @@
 #include <utility>
 
 #include "edi/io.hpp"
+#include "edi/scan.hpp"
 
 namespace edi {
 namespace {
@@ -726,6 +728,17 @@ std::vector<Slot> changed_slots(const Capture& before, const Capture& after) {
 
 namespace {
 
+// A scan linked online names a folder that is not in the project (check_linked_scan_declaration), and a save can have put
+// copies in the one the step names.
+void free_linked_folder(Project& project) {
+    if (project.path.empty() || linked_scan_experiment(project) == nullptr) return;
+    const std::string named = project.sequential_fit.data_dir;
+    std::error_code unread;
+    const std::filesystem::path root(project.path);
+    for (int n = 2; std::filesystem::exists(root / project.sequential_fit.data_dir, unread); ++n)
+        project.sequential_fit.data_dir = named + "_" + std::to_string(n);
+}
+
 // The objects `order` names, in its order: the ones the project holds, and new ones made from the changes.
 template <typename T, typename Owner>
 std::vector<std::shared_ptr<T>> arranged(const ItemVec<T>& live, const std::vector<std::uint64_t>& order,
@@ -890,6 +903,10 @@ void restore_slots(Project& project, const std::vector<Slot>& changes, Side side
     // them they are written as they were.
     for (const auto& part : parts) part->write();
     for (const auto& [parameter, value] : values) write_value(*parameter, *value);
+    if (std::any_of(changes.begin(), changes.end(), [](const Slot& slot) {
+            return slot.section == Section::Scan || slot.section == Section::DataSource;
+        }))
+        free_linked_folder(project);
 }
 
 // --- The history ---
