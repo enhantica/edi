@@ -294,23 +294,12 @@ jobs:
         env:
           GH_TOKEN: ${{ steps.download-token.outputs.token }}
           TAG: ${{ needs.publish.outputs.tag }}
-        # The step names the one run this dispatch started; the release command reads that run alone.
+        # The dispatch answers with the run it started; the step names that run, which the release command reads alone.
         run: |
-          since="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
-          gh workflow run publish.yml --repo enhantica/edi-download --ref main -f tag="$TAG"
-          runs="repos/enhantica/edi-download/actions/workflows/publish.yml/runs?event=workflow_dispatch"
-          for _ in $(seq 24); do
-            ids="$(gh api "$runs&created=%3E%3D$since" --jq '[.workflow_runs[].id | tostring] | join(" ")')"
-            read -r -a found <<< "$ids"
-            if [ "${#found[@]}" -eq 1 ]; then
-              echo "edi-download run ${found[0]} for $TAG"
-              exit 0
-            fi
-            if [ "${#found[@]}" -gt 1 ]; then
-              echo "runs $ids all started after this dispatch; none is known to be its own" >&2
-              exit 1
-            fi
-            sleep 5
-          done
-          echo 'edi-download lists no run of this dispatch' >&2
-          exit 1
+          id="$(gh api -X POST repos/enhantica/edi-download/actions/workflows/publish.yml/dispatches \
+            -f ref=main -f "inputs[tag]=$TAG" -F return_run_details=true --jq '.workflow_run_id // empty')"
+          if ! [[ "$id" =~ ^[0-9]+$ ]]; then
+            echo 'the dispatch did not name the run it started' >&2
+            exit 1
+          fi
+          echo "edi-download run $id for $TAG"
