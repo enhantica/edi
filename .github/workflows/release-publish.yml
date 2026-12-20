@@ -4,6 +4,9 @@ run-name: Publish release · installers ${{ inputs.installer_run }}
 on:
   workflow_dispatch:
     inputs:
+      commit:
+        description: The commit the release command proved; the run stops before any change when main is elsewhere
+        type: string
       installer_run:
         description: Desktop installers run ID qualified on main with release_plan_run
         required: true
@@ -27,6 +30,16 @@ jobs:
       run:
         shell: python3 tools/ci/public_log.py {0}
     steps:
+      - name: Check the commit the release asked for
+        if: inputs.commit != ''
+        shell: bash
+        env:
+          COMMIT: ${{ inputs.commit }}
+        run: |
+          if [ "$GITHUB_SHA" != "$COMMIT" ]; then
+            echo "asked for $COMMIT, and main is at $GITHUB_SHA: nothing is started for another commit" >&2
+            exit 1
+          fi
       - uses: actions/checkout@v5
         with:
           fetch-depth: 0
@@ -281,4 +294,23 @@ jobs:
         env:
           GH_TOKEN: ${{ steps.download-token.outputs.token }}
           TAG: ${{ needs.publish.outputs.tag }}
-        run: gh workflow run publish.yml --repo enhantica/edi-download --ref main -f tag="$TAG"
+        # The step names the one run this dispatch started; the release command reads that run alone.
+        run: |
+          since="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          gh workflow run publish.yml --repo enhantica/edi-download --ref main -f tag="$TAG"
+          runs="repos/enhantica/edi-download/actions/workflows/publish.yml/runs?event=workflow_dispatch"
+          for _ in $(seq 24); do
+            ids="$(gh api "$runs&created=%3E%3D$since" --jq '[.workflow_runs[].id | tostring] | join(" ")')"
+            read -r -a found <<< "$ids"
+            if [ "${#found[@]}" -eq 1 ]; then
+              echo "edi-download run ${found[0]} for $TAG"
+              exit 0
+            fi
+            if [ "${#found[@]}" -gt 1 ]; then
+              echo "runs $ids all started after this dispatch; none is known to be its own" >&2
+              exit 1
+            fi
+            sleep 5
+          done
+          echo 'edi-download lists no run of this dispatch' >&2
+          exit 1

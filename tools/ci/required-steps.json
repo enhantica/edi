@@ -211,6 +211,39 @@
     "crysta / coverage",
     "qualification"
    ]
+  },
+  "release plan · release": {
+   "workflow": "release-plan.yml",
+   "jobs": [
+    "plan"
+   ]
+  },
+  "installers · release": {
+   "workflow": "installers.yml",
+   "jobs": [
+    "pin",
+    "crysta-sdk / resolve",
+    "installer",
+    "record qualified release inputs",
+    "lessons on the planned wheel"
+   ]
+  },
+  "publish · release": {
+   "workflow": "release-publish.yml",
+   "jobs": [
+    "publish",
+    "publish-docs",
+    "publish-webapp",
+    "publish-downloads"
+   ]
+  },
+  "docs site · release": {
+   "workflow": "pages.yml",
+   "jobs": [
+    "pin",
+    "build documentation",
+    "publish documentation"
+   ]
   }
  },
  "workflows": {
@@ -1153,7 +1186,17 @@
       "inputs.verify_published_preview == '' && (github.event_name != 'pull_request' || (github.base_ref == 'main' && github.head_ref == 'dev' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false))"
      ]
     ],
-    "steps": {}
+    "steps": {
+     "Choose signing for this installer run": {},
+     "Check the commit the release asked for": {
+      "if": [
+       "inputs.commit != ''"
+      ],
+      "skipped_on": [
+       "installers"
+      ]
+     }
+    }
    },
    "preview-version": {
     "if": [
@@ -1224,7 +1267,9 @@
       "!cancelled() && needs.installers.result == 'success' && inputs.release_plan_run != '' && !inputs.windows_only && !inputs.prepare_preview_release && inputs.preview_run == ''"
      ]
     ],
-    "steps": {}
+    "steps": {
+     "Recover the exact prepared inputs": {}
+    }
    },
    "Create or update the prerelease draft": {
     "if": [
@@ -1304,6 +1349,16 @@
     ],
     "steps": {
      "Take the archives of the pinned commit": {}
+    }
+   },
+   "lessons on the planned wheel": {
+    "if": [
+     [
+      "!cancelled() && needs.installers.result == 'success' && inputs.release_plan_run != '' && !inputs.windows_only && !inputs.prepare_preview_release && inputs.preview_run == ''"
+     ]
+    ],
+    "steps": {
+     "Run the lesson notebooks on the planned wheel": {}
     }
    }
   },
@@ -1386,7 +1441,19 @@
       "github.event.pull_request.head.repo.fork == false"
      ]
     ],
-    "steps": {}
+    "steps": {
+     "Check that the download host applies its redirect rules": {},
+     "Prepare the source-bound identity and user notes": {},
+     "Upload the release inputs for review and qualification": {},
+     "Check the commit the release asked for": {
+      "if": [
+       "inputs.commit != ''"
+      ],
+      "skipped_on": [
+       "release plan"
+      ]
+     }
+    }
    }
   },
   "release-publish.yml": {
@@ -1411,7 +1478,16 @@
      "Prepare the release draft and verify its assets": {},
      "Publish the verified download assets": {},
      "The published release tag": {},
-     "Check the released web app": {}
+     "Check the released web app": {},
+     "Run the lesson notebooks on the qualified candidate wheel": {},
+     "Check the commit the release asked for": {
+      "if": [
+       "inputs.commit != ''"
+      ],
+      "skipped_on": [
+       "publish"
+      ]
+     }
     }
    },
    "publish-downloads": {
