@@ -682,6 +682,12 @@ bool FitJob::start_sequence(FitSequenceOptions options, std::function<void(const
                     if (self->open && self->hooks.started) self->hooks.started(preamble);
                 });
             };
+            callbacks.on_free = [&self, &emit](const std::set<std::string>& free) {
+                // NOLINTNEXTLINE(bugprone-exception-escape): only libc++'s container growth past max_size() raises length_error here
+                emit([self, free] {
+                    if (self->open && self->hooks.sequence_freed) self->hooks.sequence_freed(free);
+                });
+            };
             callbacks.should_cancel = [&self, &token] { return token.cancelled() || (self->checkpoint && self->checkpoint()); };
             callbacks.on_stage = [&self, &emit, &stage](const FitSequenceStageOutcome& done) {
                 self->end_work();  // what follows a stage's fit is not its last unit

@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <array>
+#include <chrono>
 #include <cmath>
 #include <functional>
 #include <map>
@@ -1252,6 +1253,11 @@ struct FitSequenceRun::State {
     std::size_t next = 0;
     bool finished = false;
     bool started = false;  // the sequence's starting record has been reported
+    // What the run has taken so far: the time spent in its calls, without a caller's own between two stages, and the
+    // iterations of the fits it reports.
+    std::chrono::steady_clock::duration spent{};
+    std::chrono::steady_clock::time_point entered = std::chrono::steady_clock::now();
+    int iterations = 0, probe_iterations = 0;
 
     const FitSequenceOptions options;
     FitSequenceReport report;
@@ -1283,6 +1289,8 @@ struct FitSequenceRun::State {
                        const std::string&)>
         adopt;
     std::function<FitSequenceReport(const std::string&, FitSequenceStageOutcome&)> fell_back;
+    std::function<void(Project&)> report_free;  // tells the caller what the next fit frees
+    std::function<void(const FitResultBase&)> count_iterations;
     std::function<bool()> cancelled;
     std::function<std::string(const FitSequenceStage&, const std::vector<std::string>&, FitOutcome&, Covariance&,
                               std::unique_ptr<Project>&, FitSequenceStageOutcome&, std::vector<std::string>&)>
@@ -1348,6 +1356,15 @@ FitSequenceRun::State::State(Project& project, const FitSequenceOptions& given)
                     const auto value = held_values.find(path);
                     report.held.push_back({path, rule, value == held_values.end() ? std::numeric_limits<double>::quiet_NaN() : value->second});
                 }
+        }
+        // The record is the last accepted fit's; its time and iterations are the whole run's.
+        if (accepted_result) {
+            accepted_result->elapsed_ms =
+                std::chrono::duration<double, std::milli>(spent + (std::chrono::steady_clock::now() - entered)).count();
+            accepted_result->iterations = iterations;
+            accepted_result->multistart_probe_iterations = probe_iterations;
+            accepted->fit_result.fitting_time = accepted_result->elapsed_ms / 1000.0;
+            accepted->fit_result.iterations = iterations;
         }
         report.result = accepted_result;
         report.status = status;
@@ -1489,6 +1506,18 @@ FitSequenceRun::State::State(Project& project, const FitSequenceOptions& given)
         record(outcome);
         return finish("handed_back", outcome.reason);
     };
+    report_free = [this](Project& candidate) {
+        if (!callbacks->on_free) return;
+        const auto experiments = fitted_experiments(candidate);
+        std::set<std::string> free;
+        for (const auto& entry : parameter_entries(candidate))
+            if (entry.parameter && entry.parameter->free && in_scope(candidate, entry, experiments)) free.insert(entry.path);
+        callbacks->on_free(free);
+    };
+    count_iterations = [this](const FitResultBase& result) {
+        iterations += result.iterations;
+        probe_iterations += result.multistart_probe_iterations;
+    };
     cancelled = [this] { return callbacks->should_cancel && callbacks->should_cancel(); };
     // Tried keeps every direction an attempt of this stage freed as its own parameter, in the stage's order; a
     // tied peer that a later attempt makes independent joins it, one dropped earlier stays in it.
@@ -1516,6 +1545,7 @@ FitSequenceRun::State::State(Project& project, const FitSequenceOptions& given)
                 return "mixed_site_relation_refused";
             }
         }
+        report_free(*candidate);
         std::optional<FitResultBase> pre_seed;
         outcome.cell_anchors.clear();
         // The sequence's start is reported once, from its first fit over the whole scope (the pooled probe before a
@@ -1534,7 +1564,7 @@ FitSequenceRun::State::State(Project& project, const FitSequenceOptions& given)
             if (!accepted_result && !stage.cell_anchors.empty()) {
                 Project baseline(*candidate);
                 // Ask the native provider for its exact starting mask and WSS without taking a descent step.
-                pre_seed = fit_once(baseline, {{}, {}, {}, pooled.on_start}, mode, true).result;
+                pre_seed = fit_once(baseline, {{}, {}, {}, pooled.on_start, {}}, mode, true).result;
                 if (cancelled()) return "cancelled";
             }
             for (const auto& anchor : stage.cell_anchors) {
@@ -1574,6 +1604,7 @@ FitSequenceRun::State::State(Project& project, const FitSequenceOptions& given)
                 outcome.cell_anchors.push_back(anchor);
             }
             fitted = fit_once(*candidate, pooled, mode);
+            count_iterations(fitted.result);
             // The project's iteration limit bounds one fit. A stage fit that reaches it while still lowering the
             // objective goes on from where it stopped, as a person pressing Fit again would, a bounded number of
             // times; the stage's start stays the first pass's record.
@@ -1582,6 +1613,7 @@ FitSequenceRun::State::State(Project& project, const FitSequenceOptions& given)
                  ++pass) {
                 const double before = fitted.wss;
                 const FitOutcome continued = fit_once(*candidate, pooled, mode);
+                count_iterations(continued.result);
                 if (!(std::isfinite(continued.wss) && continued.wss < before)) break;
                 fitted = continued;
             }
@@ -1854,6 +1886,7 @@ FitSequenceRun::State::State(Project& project, const FitSequenceOptions& given)
             FitSequenceCallbacks quiet = *callbacks;
             quiet.on_start = {};
             quiet.on_iteration = {};
+            report_free(*candidate);
             try {
                 fitted = fit_once(*candidate, quiet, mode);
             } catch (const std::exception& error) {
@@ -1893,6 +1926,7 @@ FitSequenceRun::State::State(Project& project, const FitSequenceOptions& given)
             accepted_free.clear();
             released_in.clear();
             report.relations_added = ties;
+            count_iterations(fitted.result);
             adopt(std::move(candidate), std::move(fitted), std::move(covariance), released, "one_fit");
         }
         report.one_fit = outcome;
@@ -1939,10 +1973,12 @@ FitSequenceStageOutcome FitSequenceRun::run_stage(Project& project, std::size_t 
         throw std::logic_error("Fit sequence stages run in order, one at a time");
     state.live = &project;
     state.callbacks = &callbacks;
+    state.entered = std::chrono::steady_clock::now();
     FitSequenceStageOutcome outcome;
     ++state.next;
     // A stopped stage has written the run's final report and, for a hand-back, the project.
     if (state.step(index, outcome)) state.finished = true;
+    state.spent += std::chrono::steady_clock::now() - state.entered;
     return outcome;
 }
 
@@ -1953,6 +1989,7 @@ const FitSequenceReport& FitSequenceRun::finish(Project& project, const FitSeque
     state.live = &project;
     state.callbacks = &callbacks;
     state.finished = true;
+    state.entered = std::chrono::steady_clock::now();
     state.close();
     return state.report;
 }

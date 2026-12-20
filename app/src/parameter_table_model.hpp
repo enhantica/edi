@@ -2,8 +2,11 @@
 #ifndef EDI_APP_PARAMETER_TABLE_MODEL_HPP
 #define EDI_APP_PARAMETER_TABLE_MODEL_HPP
 
+#include <QSet>
 #include <QSortFilterProxyModel>
 #include <QtQml/qqmlregistration.h>
+
+#include <optional>
 
 #include "row_table_model.hpp"
 
@@ -49,6 +52,9 @@ class ParameterTableModel : public RowTableModel {
     void setIntensityCounts(int pawley, int le_bail);
     // The structures the scoped experiment does not enable: their rows are not shown in its view.
     void setScopeHiddenStructures(const QSet<QString>& structures) { scope_hidden_structures_ = structures; }
+    // While a staged fit runs: the paths its current fit frees, which the counts follow; the rows keep the project's
+    // own flags until the fit is taken. Nothing once it has ended. Takes effect at once.
+    void setFitFree(std::optional<QSet<QString>> free);
     void sync();
     // A parameter's number in the table, from 1; 0 when it is not listed (ProjectViewModel::parameterNumber).
     int numberOf(const ParameterItem* parameter) const;
@@ -72,6 +78,7 @@ class ParameterTableModel : public RowTableModel {
     int pawley_ = 0;
     int le_bail_ = 0;
     QSet<QString> scope_hidden_structures_;
+    std::optional<QSet<QString>> fit_free_;
     int free_count_ = 0;
     int fixed_count_ = 0;
     bool any_uncertainty_ = false;

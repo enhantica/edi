@@ -20,6 +20,7 @@
 #include <QQmlComponent>
 #include <QQuickItem>
 #include <QQuickWindow>
+#include <QElapsedTimer>
 #include <QSignalSpy>
 #include <QStandardPaths>
 #include <QTcpServer>
@@ -1920,7 +1921,31 @@ private slots:
         // Every crystal's own start reads differently, so none of them can pass for the pooled one.
         for (const Misfit& own : crystals) QVERIFY(chi_text(pooled({own}, 1)) != independent_text);
         edi::Project traced = independent.project();
+        // While it runs the status bar counts what the current fit frees, not the project's own flags, which are all
+        // off: first each crystal's scale, at the end what the fit leaves free.
+        const ParameterTableModel& rows = *independent.parameters();
+        QCOMPARE(rows.freeCount(), 0);
+        const int all = rows.fixedCount();
+        std::vector<int> freed_counts;
+        bool partition = true;
+        const auto counting = connect(&rows, &ParameterTableModel::fixedCountChanged, this, [&] {
+            if (!independent.fit()->running()) return;
+            freed_counts.push_back(rows.freeCount());
+            partition = partition && rows.freeCount() + rows.fixedCount() == all;
+        });
         QCOMPARE(shown_start(*independent.fit()), std::make_pair(independent_text, independent_text));
+        disconnect(counting);
+        QVERIFY(partition);
+        QVERIFY(freed_counts.size() > 1);
+        QCOMPARE(freed_counts.front(), 3);
+        int left_free = 0;
+        {
+            edi::Project ended = independent.project();
+            for (const auto& entry : edi::parameter_entries(ended)) left_free += entry.parameter && entry.parameter->free ? 1 : 0;
+        }
+        QVERIFY(left_free > 3);
+        QCOMPARE(freed_counts.back(), left_free);
+        QCOMPARE(rows.freeCount(), left_free);
         // The finished fit's current is the pooled result of the reflections it leaves.
         const edi::Project& fitted = independent.project();
         double sum = 0.0;
@@ -1933,15 +1958,24 @@ private slots:
             int starts = 0;
             std::vector<edi::IterationRecord> steps;
             edi::FitSequenceCallbacks callbacks;
+            // The clock outside: from the sequence's start to its last stage, and around the whole call.
+            QElapsedTimer stages_clock, call_clock;
+            double stages_took = 0.0;
+            int reported = 0;
             callbacks.on_start = [&](const edi::FitPreamble& preamble) {
                 ++starts;
+                stages_clock.start();
                 QCOMPARE(preamble.banks.size(), std::size_t{3});
                 QVERIFY(std::abs(preamble.pre_fit.reduced_chi_square - pooled_start) <= 1e-6 * pooled_start);
             };
             std::optional<double> first_stage;
             double last_stage = 0.0, last_shown = 0.0;
-            callbacks.on_iteration = [&](const edi::IterationRecord& record) { steps.push_back(record); };
+            callbacks.on_iteration = [&](const edi::IterationRecord& record) {
+                ++reported;
+                steps.push_back(record);
+            };
             callbacks.on_stage = [&](const edi::FitSequenceStageOutcome& stage) {
+                stages_took = static_cast<double>(stages_clock.nsecsElapsed()) * 1e-9;
                 if (stage.status != "accepted" || steps.empty()) return;
                 if (!first_stage) {
                     first_stage = stage.chi_square_before;
@@ -1955,8 +1989,15 @@ private slots:
                 last_shown = steps.back().reduced_chi_square;
                 steps.clear();
             };
+            call_clock.start();
             edi::run_fit_sequence(traced, edi::FitSequenceOptions{}, callbacks);
+            const double call_took = static_cast<double>(call_clock.nsecsElapsed()) * 1e-9;
             QCOMPARE(starts, 1);
+            // The record's time and iterations are the whole sequence's, not its last fit's.
+            QVERIFY(stages_took > 0.0);
+            QVERIFY2(traced.fit_result.fitting_time >= stages_took && traced.fit_result.fitting_time <= call_took,
+                     qPrintable(QStringLiteral("%1 s recorded, %2 to %3 s taken").arg(traced.fit_result.fitting_time).arg(stages_took).arg(call_took)));
+            QCOMPARE(traced.fit_result.iterations, reported);
             QVERIFY(first_stage.has_value());
             QVERIFY(std::abs(*first_stage - pooled_start) <= 1e-6 * pooled_start);
             QVERIFY(std::abs(last_shown - last_stage) <= 1e-3 * last_stage);

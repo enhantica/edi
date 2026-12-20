@@ -163,7 +163,9 @@ an estimate is due; it is never fitted to be measured.
   its start, one it left alone carries none, and rows a Le Bail or Pawley sequence replaced come back whole, without
   the starts a fit before the sequence had left on them (ADR-0114; 2026-12-18).
 - **Effect on the project.** A completed sequence or a hand-back publishes the last accepted state as one Undo step.
-  The values, relations, pooled fit record, dataset and phase shares, and computed curves belong to that same fit.
+  The values, relations, pooled fit record, dataset and phase shares, and computed curves belong to that same fit;
+  the record's fitting time and iterations are the whole sequence's, every stage and its retries included.
+  While it runs, the free and fixed counts are the current stage fit's.
   A dataset outside the accepted fit has no share. A cancellation, an early refusal or an error restores the project
   as it was before.
 

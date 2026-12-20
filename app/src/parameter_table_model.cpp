@@ -63,6 +63,12 @@ void ParameterTableModel::setIntensityCounts(int pawley, int le_bail) {
     }
 }
 
+void ParameterTableModel::setFitFree(std::optional<QSet<QString>> free) {
+    if (free == fit_free_) return;
+    fit_free_ = std::move(free);
+    sync();
+}
+
 void ParameterTableModel::sync() {
     QList<Row> rows;
     int free_count = 0;
@@ -81,10 +87,11 @@ void ParameterTableModel::sync() {
         if (item->isHidden()) continue;
         if (item->blockKind() == QLatin1String("structure") && scope_hidden_structures_.contains(item->blockName()))
             continue;  // a structure the scoped experiment does not enable // a disabled linked structure's or link's
-        free_count += item->isFree() ? 1 : 0;
+        const bool free = fit_free_ ? fit_free_->contains(item->path()) : item->isFree();
+        free_count += free ? 1 : 0;
         // An s.u. the column would show: one read or fitted, above zero (an unset or zero one shows nothing).
         any_uncertainty = any_uncertainty || (item->hasUncertainty() && std::isfinite(item->uncertainty()) && item->uncertainty() > 0.0);
-        not_fittable_count += !item->isFree() && !item->isFittable() ? 1 : 0;
+        not_fittable_count += !free && !item->isFittable() ? 1 : 0;
         rows.append({item,
                      {QVariant::fromValue<QObject*>(item), item->path(), item->blockKind(), item->blockName(),
                       item->category(), item->rowLabel(), item->name(), item->displayName(), item->value(),

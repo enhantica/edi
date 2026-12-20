@@ -12,6 +12,7 @@
 #include <limits>
 #include <memory>
 #include <optional>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -146,6 +147,8 @@ struct FitSequenceCallbacks {
     CancelCallback should_cancel;
     std::function<void(const FitSequenceStageOutcome&)> on_stage;
     PreambleCallback on_start;  ///< once per run: the starting record of its first fit over the whole scope
+    /// Before each fit over the whole scope: the paths of the parameters it frees.
+    std::function<void(const std::set<std::string>&)> on_free;
 };
 
 /// Whether the sequence can fit the project's fitting mode: a single or joint fit, with no scan declared. Checked
