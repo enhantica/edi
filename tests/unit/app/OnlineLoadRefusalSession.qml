@@ -464,9 +464,16 @@ WebAddressSession {
             const storage = findChild(options.contentItem, "dataLoad.copy");
             if (!web) {
                 verify(storage?.visible && storage.enabled, "The local measurement offers Copy or Link");
-                if (storage.checked !== copy)
-                    click(storage);
-                compare(storage.checked, copy);
+                if (storage.checked !== copy) {
+                    // The early click could hit Scale while the single-file dialog was still laying out.
+                    verify(waitForPolish(options.contentItem), "The storage choice finishes layout before input");
+                    app.update();
+                    verify(waitForRendering(options.contentItem), "The storage indicator is rendered before input");
+                    const indicator = storage.indicator;
+                    const point = indicator.mapToItem(storage, indicator.width / 2, indicator.height / 2);
+                    mouseClick(storage, point.x, point.y);
+                }
+                compare(storage.checked, copy, "The single readable measurement uses the requested storage");
             }
             MeasuredLoad.confirm(this, app);
             const expected = [[20, 25, 5], [35, 36, 6], [50, 49, 7]];
