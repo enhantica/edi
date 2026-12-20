@@ -1,6 +1,7 @@
 """Check the pin owner and the archive-only workflow boundary."""
 
 import json
+import os
 import subprocess
 from pathlib import Path
 
@@ -25,6 +26,7 @@ def _workflow(name):
 
 
 def _check_full_pin_performance_baseline(jobs):
+    release = '31d0f0950d764af3b774997b8c664409941e3f6a'
     event = 'workflow_dispatch'
     scope = {'inputs.linux': True, 'inputs.macos': True}
     performance = resolve_runner_matrix(
@@ -48,12 +50,32 @@ def _check_full_pin_performance_baseline(jobs):
         selected = (
             expression_value(base, event, bindings=context) if base.startswith('${{') else base
         )
-        assert selected == '31d0f0950d764af3b774997b8c664409941e3f6a', (
+        assert selected == release, (
             f'{row["platform"]} must use the exact Crysta 26.18 source for this comparison'
         )
     assert 'tools/bench/ab_perf.py' in gate['run'] and '$CRYSTA_BASE_SRC' in gate['run'], (
         'The existing A/B harness must consume the workflow-selected baseline source'
     )
+    checkout = os.environ.get('CRYSTA_SRC')
+    if checkout and Path(checkout, '.git').exists():
+        git = ['git', '-C', checkout]
+        main = 'refs/remotes/origin/main'
+        shallow = subprocess.check_output(
+            [*git, 'rev-parse', '--is-shallow-repository'], text=True
+        ).strip()
+        if (
+            shallow == 'false'
+            and subprocess.run(
+                [*git, 'show-ref', '--verify', '--quiet', main], check=False
+            ).returncode
+            == 0
+        ):
+            ancestry = subprocess.run(
+                [*git, 'merge-base', '--is-ancestor', release, main], check=False
+            )
+            assert ancestry.returncode == 0, (
+                'The Crysta 26.18 performance baseline must be reachable from Crysta main'
+            )
 
 
 def test_sdk_producer_is_called_with_one_explicit_crysta_subject():
