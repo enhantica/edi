@@ -432,6 +432,7 @@ template <typename Owner>
 struct PartState : SectionState {
     virtual bool same(const PartState& other) const = 0;
     virtual std::vector<Parameter*> parameters() const = 0;
+    virtual std::shared_ptr<PartState> copy() const = 0;
     virtual std::unique_ptr<Prepared> prepare(Owner& into, const std::string& from, const std::string& to) const = 0;
     // Straight into an object nothing shows yet.
     virtual void fill(Owner& into, const std::string& from, const std::string& to) const = 0;
@@ -523,6 +524,8 @@ struct Whole final : PartState<Owner> {
     Held held;
     std::shared_ptr<const PackedCorrelations> correlations;  // the fit record's only
 
+    Whole(const Held& from, std::shared_ptr<const PackedCorrelations> rows)
+        : held(from), correlations(std::move(rows)) {}
     explicit Whole(Owner& owner) : held(members(owner, Part<S>{})) {
         if constexpr (S == Section::FitRecord) correlations = packed(owner.fit_result.correlations);
         if constexpr (S == Section::Data) strip();
@@ -542,6 +545,7 @@ struct Whole final : PartState<Owner> {
             return (same_shape(std::get<I>(held), std::get<I>(with.held)) && ...);
         }(std::make_index_sequence<std::tuple_size_v<Held>>());
     }
+    std::shared_ptr<PartState<Owner>> copy() const override { return std::make_shared<Whole>(held, correlations); }
     std::vector<Parameter*> parameters() const override {
         std::vector<Parameter*> out;
         // Only to list them: a state is never written.
@@ -641,12 +645,26 @@ const std::string& link_folder(const Project& project) noexcept {
 
 // --- Capture, compare, restore ---------------------------------------------------------------------------------------
 
+void Capture::widen(const Capture& wider) {
+    if (parts_.empty() && entities_.empty()) {
+        *this = wider;
+        return;
+    }
+    std::set<std::pair<std::uint64_t, Section>> held;
+    for (const Part& part : parts_) held.emplace(part.entity, part.section);
+    for (const Part& part : wider.parts_) {
+        const bool there = part.entity == 0 || std::binary_search(entities_.begin(), entities_.end(), part.entity);
+        if (there && held.emplace(part.entity, part.section).second) parts_.push_back(part);
+    }
+}
+
 Capture capture(Project& project, const Footprint& footprint) {
     Capture out;
     if (footprint.empty()) return out;
     std::set<std::uint64_t> seen{0};
     separate(project.structures, seen);
     separate(project.experiments, seen);
+    out.entities_.assign(std::next(seen.begin()), seen.end());  // without the project's 0
     const auto take = [&out](auto& owner, std::uint64_t entity, Sections sections) {
         for (unsigned at = 0; at < static_cast<unsigned>(Section::Count); ++at) {
             const auto section = static_cast<Section>(at);
@@ -699,6 +717,7 @@ bool compare(const SectionState& before, const SectionState& after, Slot& slot) 
 
 bool differs(Slot& slot) {
     if (!slot.before || !slot.after) return true;
+    if (dynamic_cast<const Values*>(slot.before.get()) != nullptr) return true;  // compared when they were made
     if (slot.section == Section::Order) {
         const auto& a = static_cast<const Order&>(*slot.before);
         const auto& b = static_cast<const Order&>(*slot.after);
@@ -725,6 +744,75 @@ std::vector<Slot> changed_slots(const Capture& before, const Capture& after) {
     }
     std::erase_if(all, [](Slot& slot) { return !differs(slot); });
     return all;
+}
+
+namespace {
+
+using State = std::shared_ptr<const SectionState>;
+
+const Values* only_values(const State& state) { return dynamic_cast<const Values*>(state.get()); }
+
+// The whole part `state` with `values` written over its own.
+template <typename Owner>
+State with_values(const SectionState& state, const Values& values) {
+    std::shared_ptr<PartState<Owner>> out = static_cast<const PartState<Owner>&>(state).copy();
+    const std::vector<Parameter*> held = out->parameters();
+    if (held.size() != values.parameters) throw std::logic_error("edi history: two changes of a part do not follow");
+    for (const Values::Value& value : values.values) write_value(*held[value.index], value);
+    return out;
+}
+State with_values(Section section, const SectionState& state, const Values& values) {
+    if (kProjectSections.has(section)) return with_values<Project>(state, values);
+    if (kStructureSections.has(section)) return with_values<Structure>(state, values);
+    return with_values<ExperimentBase>(state, values);
+}
+
+// `over` written over `under`, both values only.
+State merged(const Values& under, const Values& over) {
+    std::map<std::size_t, Values::Value> all;
+    for (const Values::Value& value : under.values) all.insert_or_assign(value.index, value);
+    for (const Values::Value& value : over.values) all.insert_or_assign(value.index, value);
+    auto out = std::make_shared<Values>();
+    out->parameters = under.parameters;
+    out->values.reserve(all.size());
+    for (const auto& [index, value] : all) out->values.push_back(value);
+    return out;
+}
+
+void join(Slot& first, const Slot& next) {
+    const Values* const was = only_values(first.before);
+    const Values* const then = only_values(next.after);
+    if (was != nullptr && then != nullptr) {
+        const auto before = std::static_pointer_cast<const Values>(merged(*only_values(next.before), *was));
+        const auto after = std::static_pointer_cast<const Values>(merged(*only_values(first.after), *then));
+        auto earlier = std::make_shared<Values>();
+        auto later = std::make_shared<Values>();
+        earlier->parameters = later->parameters = before->parameters;
+        for (std::size_t i = 0; i < before->values.size(); ++i) {
+            if (same_value(before->values[i], after->values[i])) continue;
+            earlier->values.push_back(before->values[i]);
+            later->values.push_back(after->values[i]);
+        }
+        first.before = earlier->values.empty() ? nullptr : State(std::move(earlier));
+        first.after = later->values.empty() ? nullptr : State(std::move(later));
+        return;
+    }
+    if (was != nullptr && next.before) first.before = with_values(first.section, *next.before, *was);
+    first.after = then != nullptr ? with_values(first.section, *first.after, *then) : next.after;
+}
+
+}  // namespace
+
+std::vector<Slot> joined_slots(std::vector<Slot> first, const std::vector<Slot>& then) {
+    for (const Slot& next : then) {
+        const auto held = std::find_if(first.begin(), first.end(), [&next](const Slot& slot) {
+            return slot.entity == next.entity && slot.section == next.section;
+        });
+        if (held == first.end()) first.push_back(next);
+        else join(*held, next);
+    }
+    std::erase_if(first, [](Slot& slot) { return (!slot.before && !slot.after) || !differs(slot); });
+    return first;
 }
 
 namespace {
@@ -790,6 +878,64 @@ void prepare_slot(const SectionState& state, Section section, Owner& owner, cons
     }
     parts.push_back(static_cast<const PartState<Owner>&>(state).prepare(owner, from, to));
 }
+
+// The saved reports go back row by row: a row the step changed returns unless a later save wrote that report again, and
+// every other row stays.
+struct ReportRows final : Prepared {
+    Project* into;
+    ItemVec<ReportFile> rows;
+
+    ReportRows(Project& project, const SectionState& from, const SectionState& to) : into(&project) {
+        using Rows = std::map<std::string, ReportFile>;
+        const auto listed_in = [](const SectionState& state) -> const ItemVec<ReportFile>& {
+            return std::get<0>(static_cast<const Whole<Section::ReportFiles, Project>&>(state).held);
+        };
+        const auto by_name = [](const ItemVec<ReportFile>& items) {
+            Rows out;
+            for (const auto& row : items) out.emplace(row->name.value(), *row);
+            return out;
+        };
+        const auto find = [](const Rows& in, const std::string& name) -> const ReportFile* {
+            const auto found = in.find(name);
+            return found == in.end() ? nullptr : &found->second;
+        };
+        const auto same = [](const ReportFile* a, const ReportFile* b) {
+            if (a == nullptr || b == nullptr) return a == b;
+            return a->format == b->format && a->saved == b->saved &&
+                   a->project_last_modified == b->project_last_modified && a->digest == b->digest;
+        };
+        const Rows was = by_name(listed_in(from));
+        const Rows wanted = by_name(listed_in(to));
+        const Rows now = by_name(project.report_files);
+        const auto returns = [&](const std::string& name) {
+            const ReportFile* left = find(was, name);
+            return !same(left, find(wanted, name)) && same(left, find(now, name));
+        };
+        std::vector<ItemVec<ReportFile>::Ptr> out;
+        for (const auto& row : project.report_files) {
+            const std::string& name = row->name.value();
+            const ReportFile* const back = returns(name) ? find(wanted, name) : find(now, name);
+            if (back != nullptr) out.push_back(std::make_shared<ReportFile>(*back));
+        }
+        // A row that comes back goes after the one it followed.
+        std::string previous;
+        for (const auto& row : listed_in(to)) {
+            const std::string name = row->name.value();
+            if (find(now, name) == nullptr && returns(name)) {
+                auto at = out.begin();
+                if (!previous.empty()) {
+                    at = std::find_if(out.begin(), out.end(),
+                                      [&previous](const auto& held) { return held->name.value() == previous; });
+                    if (at != out.end()) ++at;
+                }
+                out.insert(at, std::make_shared<ReportFile>(*row));
+            }
+            previous = name;
+        }
+        rows.assign(std::move(out));
+    }
+    void write() noexcept override { into->report_files = std::move(rows); }
+};
 
 // An alias the step brings back names its parameter by path: one renamed or removed since is no longer there to name.
 // A step that also puts rows or names back brings the parameter with them.
@@ -860,6 +1006,10 @@ void restore_slots(Project& project, const std::vector<Slot>& changes, Side side
     parts.reserve(changes.size());
     for (const Slot& slot : changes) {
         if (slot.section == Section::Order || !wanted(slot) || !present(slot)) continue;
+        if (slot.section == Section::ReportFiles) {
+            parts.push_back(std::make_unique<ReportRows>(project, *present(slot), *wanted(slot)));
+            continue;
+        }
         if (slot.entity == 0) {
             prepare_slot<Project>(*wanted(slot), slot.section, project, folder, to, parts, values);
             continue;
@@ -977,6 +1127,158 @@ bool History::amend(Id id, std::vector<Slot> changes) {
     if (undo_.back().empty()) return take_back(id);
     trim();
     return true;
+}
+
+bool History::extend(Id id, std::vector<Slot> changes) {
+    if (undo_.empty() || undo_.back().id != id || undo_.back().to != revision_) return false;
+    undo_.back().to = revision_ = next_revision_++;
+    return amend(id, std::move(changes));
+}
+
+namespace {
+
+// A row the edit changed, added or removed is in `rows` as the edit left it.
+template <typename T>
+void follow(ItemVec<T>& rows, const ItemVec<T>& was, const ItemVec<T>& is) {
+    if constexpr (requires(const T& row) { KeyTraits<T>::key(row); }) {
+        const auto place = [](const ItemVec<T>& in, const std::string& key) {
+            std::size_t at = 0;
+            while (at < in.size() && KeyTraits<T>::key(*in[at]).value() != key) ++at;
+            return at;
+        };
+        for (const auto& row : was) {
+            const std::string key = KeyTraits<T>::key(*row).value();
+            const std::size_t held = place(rows, key);
+            const std::size_t left = place(is, key);
+            if (held == rows.size()) continue;
+            if (left == is.size()) rows.erase_at(held);
+            else if (!same_shape(*row, *is[left])) rows.replace_at(held, std::make_shared<T>(*is[left]));
+        }
+        for (const auto& row : is) {
+            const std::string key = KeyTraits<T>::key(*row).value();
+            if (place(was, key) != was.size()) continue;
+            const std::size_t held = place(rows, key);
+            if (held == rows.size()) rows.push_back(std::make_shared<T>(*row));
+            else rows.replace_at(held, std::make_shared<T>(*row));
+        }
+    } else if (!same_shape(was, is)) {
+        rows = is;
+    }
+}
+
+template <Section S>
+State followed(const State& state, const Slot& edit) {
+    using Of = Whole<S, Project>;
+    auto out = std::static_pointer_cast<Of>(static_cast<const Of&>(*state).copy());
+    const auto& was = static_cast<const Of&>(*edit.before);
+    const auto& is = static_cast<const Of&>(*edit.after);
+    [&]<std::size_t... I>(std::index_sequence<I...>) {
+        (follow(std::get<I>(out->held), std::get<I>(was.held), std::get<I>(is.held)), ...);
+    }(std::make_index_sequence<std::tuple_size_v<typename Of::Held>>());
+    return out;
+}
+
+State without(const State& state, const std::set<std::uint64_t>& gone) {
+    auto out = std::make_shared<Order>();
+    const auto& from = static_cast<const Order&>(*state);
+    const auto stays = [&gone](std::uint64_t entity) { return !gone.contains(entity); };
+    std::copy_if(from.structures.begin(), from.structures.end(), std::back_inserter(out->structures), stays);
+    std::copy_if(from.experiments.begin(), from.experiments.end(), std::back_inserter(out->experiments), stays);
+    return out;
+}
+
+// Takes out of a step what the edit changed. Whether anything went.
+bool strip(std::vector<Slot>& changes, const std::vector<Slot>& edit) {
+    std::set<std::uint64_t> gone;  // brought or taken by the edit
+    bool data = false;
+    for (const Slot& slot : edit) {
+        if (slot.entity != 0 && (!slot.before || !slot.after)) gone.insert(slot.entity);
+        data = data || slot.section == Section::Data || slot.section == Section::FitRecord;
+    }
+    const std::size_t held = changes.size();
+    std::erase_if(changes, [&](Slot& slot) {
+        if (gone.contains(slot.entity)) return true;
+        if (data && (slot.section == Section::FitRecord || slot.section == Section::FitShare)) return true;
+        if (slot.section == Section::Order) {
+            slot.before = without(slot.before, gone);
+            slot.after = without(slot.after, gone);
+            return !differs(slot);
+        }
+        const auto changed = std::find_if(edit.begin(), edit.end(), [&slot](const Slot& each) {
+            return each.entity == slot.entity && each.section == slot.section;
+        });
+        if (changed == edit.end()) return false;
+        if (slot.section != Section::Relations && slot.section != Section::Sets) return true;
+        const auto rows = [&](const State& state) {
+            return slot.section == Section::Relations ? followed<Section::Relations>(state, *changed)
+                                                      : followed<Section::Sets>(state, *changed);
+        };
+        slot.before = rows(slot.before);
+        slot.after = rows(slot.after);
+        return !differs(slot);
+    });
+    return changes.size() != held;
+}
+
+// Whether every parameter a relation sets has the value the relation gives.
+bool relations_followed(const Project& project) {
+    Project completed(project);
+    if (!apply_relations(completed)) return true;  // none to follow, and a problem is counted apart
+    const std::vector<NamedSlot> is = named_slots(const_cast<Project&>(project));  // only read
+    const std::vector<NamedSlot> given = named_slots(completed);
+    return std::equal(is.begin(), is.end(), given.begin(), given.end(), [](const NamedSlot& a, const NamedSlot& b) {
+        const double x = a.parameter->value.get();
+        const double y = b.parameter->value.get();
+        return a.unique_name == b.unique_name && (same_shape(x, y) || std::abs(x - y) <= 1e-7 * std::abs(y));
+    });
+}
+
+}  // namespace
+
+std::vector<History::Step> History::after_one_way(std::vector<Step> steps, const Project& project,
+                                                  const std::vector<Slot>& changes) {
+    for (Step& step : steps) step.partly = strip(step.changes, changes) || step.partly;
+    std::erase_if(steps, [](const Step& step) { return step.changes.empty(); });
+    if (steps.empty()) return steps;
+
+    Project probe(project);
+    for (const auto& experiment : probe.experiments) {
+        experiment->data.reset();
+        experiment->reflections.reset();
+    }
+    const std::vector<std::string> known = relation_problems(probe);
+    const bool followed = relations_followed(probe);
+    Capture at = capture(probe, Footprint::document());
+    std::size_t first = steps.size();
+    while (first > 0) {
+        const Step& step = steps[first - 1];
+        try {
+            restore_slots(probe, step.changes, Side::Before, step.folder);
+            if (!added_problems(known, relation_problems(probe)).empty()) break;
+            if (followed && !relations_followed(probe)) break;
+            Capture earlier = capture(probe, Footprint::document());
+            restore_slots(probe, step.changes, Side::After, step.folder);
+            if (!changed_slots(at, capture(probe, Footprint::document())).empty()) break;
+            restore_slots(probe, step.changes, Side::Before, step.folder);
+            at = std::move(earlier);
+        } catch (const std::exception&) {
+            break;
+        }
+        --first;
+    }
+    steps.erase(steps.begin(), steps.begin() + static_cast<std::ptrdiff_t>(first));
+    return steps;
+}
+
+void History::commit_one_way(std::vector<Step> left) noexcept {
+    undo_ = std::move(left);
+    redo_.clear();
+    unsettled_.reset();
+    revision_ = next_revision_++;
+    for (Step& step : undo_) {
+        step.from = revision_;
+        step.to = revision_ = next_revision_++;
+    }
 }
 
 bool History::take_back(Id id) {

@@ -48,10 +48,14 @@ class Capture {
         std::shared_ptr<const SectionState> state;
     };
     const std::vector<Part>& parts() const noexcept { return parts_; }
+    // Adds the parts `wider` has beyond these, taken before anything wrote to them. A structure or an experiment that
+    // was not there at first is left out, as it has no earlier side.
+    void widen(const Capture& wider);
 
    private:
     friend Capture capture(Project& project, const Footprint& footprint);
     std::vector<Part> parts_;
+    std::vector<std::uint64_t> entities_;  // every structure and experiment there was, in rising order
 };
 
 Capture capture(Project& project, const Footprint& footprint);
@@ -68,6 +72,9 @@ enum class Side { Before, After };
 void restore_slots(Project& project, const std::vector<Slot>& changes, Side side, const std::string& folder);
 // The folder the project's links are relative to.
 const std::string& link_folder(const Project& project) noexcept;
+
+// Two changes in a row as one: each part from where the first found it to where the second left it.
+std::vector<Slot> joined_slots(std::vector<Slot> first, const std::vector<Slot>& then);
 
 class History {
    public:
@@ -92,6 +99,7 @@ class History {
         Id id = 0;
         std::string label;       // the name Undo shows, a key the app translates
         bool assistant = false;  // the assistant's own action
+        bool partly = false;     // an edit with no way back took some of its parts
         Revision from = 0;       // the project's revision the step leads from, and the one it leads to
         Revision to = 0;
         std::vector<Slot> changes;
@@ -126,6 +134,17 @@ class History {
     // Gives the newest step other parts, as more was written since it was added; with none left it goes. False when
     // another step or revision followed it.
     bool amend(Id id, std::vector<Slot> changes);
+    // What is left of `steps`, oldest first, once an edit with no way back made `changes` and left `project`. Every
+    // part it changed goes from both sides, and the fit record with any measured data; then each step is undone and
+    // redone on a copy, newest first, and at the first that does not hold it and the older ones go.
+    static std::vector<Step> after_one_way(std::vector<Step> steps, const Project& project,
+                                           const std::vector<Slot>& changes);
+    // The edit itself: what is left of the undo steps, led to a revision no step or save had before. No redo step
+    // stays.
+    void commit_one_way(std::vector<Step> left) noexcept;
+    // Adds what followed from the newest step to it, at a new revision. False when another step or revision followed
+    // it.
+    bool extend(Id id, std::vector<Slot> changes);
     // Takes back the newest step, whose edit was refused after all, with the redo steps its commit dropped. False when
     // another step or revision followed it.
     bool take_back(Id id);
