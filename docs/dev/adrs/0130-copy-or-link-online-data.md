@@ -38,8 +38,8 @@ they are needed.
 
 1. **One storage choice.** Linking stays ADR-0069's "Copy data into the project" check box, with its wording, its
    preset (on for at most 20 files and 50 MiB, off above) and its tool tips. A load of one measured data file shows it
-   as the last row of ADR-0126's popup; a load of several keeps it in Load N datasets as. **From folder…** on the
-   computer asks in the popup too: ticked, every file is copied into the project, whatever the number and size.
+   as the last row of ADR-0126's popup; a load of several keeps it in Load N datasets as. **From a folder on this
+   computer…** asks in the popup too: ticked, every file is copied into the project, whatever the number and size.
    Structures, experiments and projects from the web are always copied.
    The route decides where it is asked: for a web address, in the From web address… window, for every kind of data
    there, a NeXus series included, where the box starts ticked because the number of files and their size are not known

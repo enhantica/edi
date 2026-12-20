@@ -36,7 +36,7 @@ The choice is the box **Copy data into the project**. It is asked once, and wher
 | One file from your computer or the collection | The last row of **Load measured data** | Up to 50 MiB |
 | Several files from your computer, a collection entry of several files, or several chosen rows | **Load N datasets as** | Up to 20 files and 50 MiB |
 | A NeXus file of many patterns (a series) from your computer or the collection | **Load N patterns as** | Up to 50 MiB |
-| **From folder…** on your computer | The last row of **Load measured data** | Up to 20 files and 50 MiB |
+| **From a folder on this computer…** | The last row of **Load measured data** | Up to 20 files and 50 MiB |
 
 One GSAS file, a GSAS folder and a file that gives several datasets (several detector banks, for example) are always
 copied, and the box is not shown for them; for several GSAS files, **Load N datasets as** shows it ticked and disabled,
