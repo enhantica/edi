@@ -39,13 +39,6 @@ class ScanSession : public QObject {
         QString error{};
         std::string single_file{};  // the dataset the last single fit measured
     };
-    // The result files a fresh run replaces, as they were (absent: none): a series' bank rows and a Le Bail or Pawley
-    // scan's intensities among them.
-    struct Files {
-        std::optional<std::string> results, provenance, run, skipped, experiments, intensities, intensity_counts;
-        std::string kept;  // where the taken files wait on disk until they are put back
-    };
-
     explicit ScanSession(QObject* parent);
     ~ScanSession() override;
 
@@ -113,16 +106,12 @@ class ScanSession : public QObject {
     // templates.
     static std::string templateIdentity(const edi::Project& project);
 
-    // A fresh run's start or Reset fits: reads the three result files and sets them aside, all or none; the
-    // in-memory provenance goes with them. The refusal, if any; a refusal that could not put everything back says
-    // where the files were kept.
-    QString takeFiles(const edi::Project& project, Files& taken);
-    // A complete scan fitted again: reads the three result files for Undo and leaves them where they are, since the
-    // run starts each dataset from its own row. The refusal, if any.
-    QString copyFiles(const edi::Project& project, Files& copied);
-    // Prepared provenance and bounded rename ledgers precede file writes. committed
-    // latches actual reversal; later cleanup cannot turn it into an unperformed Undo.
-    QString putFiles(const edi::Project& project, const Files& files, bool* committed = nullptr);
+    // The size and digest of each of the seven result files, or that it is absent: a run that leaves them all the same
+    // changed nothing. The refusal, if any.
+    QString noteFiles(const edi::Project& project, QByteArray& note) const;
+    // A fresh run's start or Reset fits: removes the result files, all or none; the in-memory provenance goes with
+    // them. `cleared`: there was one. The refusal, if any.
+    QString clearFiles(const edi::Project& project, bool& cleared);
     // The provenance file alone, as it is now (a single fit's Undo restores it), and put back.
     // The provenance file's bytes (absent: none) in `bytes`; false when it is there but cannot be read.
     bool runFile(const edi::Project& project, std::optional<std::string>& bytes) const;

@@ -332,6 +332,8 @@ class FitViewModel : public QObject {
     // A scan that would save many patterns (Save patterns on, edi ADR-0145) asks first: patternOutputAsked, answered by
     // startAnswered, which fits with or without saving them.
     Q_INVOKABLE void start();
+    // Whether the next scan fit starts over earlier results, which no Undo brings back (edi ADR-0147).
+    Q_INVOKABLE bool replacesResults() const;
     Q_INVOKABLE void startAnswered(bool savePatterns);
     // The standard fit sequence for the project (edi ADR-0124), with the usual fit progress: it frees its own stages.
     Q_INVOKABLE void startAuto();

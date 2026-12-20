@@ -2,6 +2,7 @@
 #include "scan_session.hpp"
 #include "scan_view_model.hpp"
 
+#include <QCryptographicHash>
 #include <QCoreApplication>
 #include <QFuture>
 #include <QJsonDocument>
@@ -39,34 +40,13 @@ fs::path working_root(const edi::Project& project) {
 fs::path analysis_dir(const edi::Project& project) { return working_root(project) / "analysis"; }
 
 // A series of joint fits' bank rows are its results too (ADR-0132), and so are a Le Bail or Pawley scan's intensities:
-// taken, set aside and put back with the point rows, so every file always comes from the same run.
+// cleared with the point rows, so every file always comes from the same run.
 // The files one results generation is stamped by, the run record last (writeRun updates its entry alone).
 const char* const kStampedFiles[] = {"results.csv", "results_experiments.csv", "scan-notes.csv", "results-provenance.csv",
                                      "scan-run.json"};
 const char* const kResultFiles[] = {"results.csv",     "results-provenance.csv",  "scan-run.json",
                                     "scan-notes.csv",  "results_experiments.csv", "results_intensities.csv",
                                     "results_intensity_counts.csv"};
-constexpr int kResultFileCount = 7;
-
-std::optional<std::string>* slot(ScanSession::Files& files, int which) {
-    return which == 0   ? &files.results
-           : which == 1 ? &files.provenance
-           : which == 2 ? &files.run
-           : which == 3 ? &files.skipped
-           : which == 4 ? &files.experiments
-           : which == 5 ? &files.intensities
-                        : &files.intensity_counts;
-}
-
-const std::optional<std::string>* slot(const ScanSession::Files& files, int which) {
-    return which == 0   ? &files.results
-           : which == 1 ? &files.provenance
-           : which == 2 ? &files.run
-           : which == 3 ? &files.skipped
-           : which == 4 ? &files.experiments
-           : which == 5 ? &files.intensities
-                        : &files.intensity_counts;
-}
 
 // A file's bytes; nullopt when it does not exist; throws when it exists and cannot be read, or is not a regular
 // file (a directory would otherwise read as an empty file and be put back as one).
@@ -547,10 +527,8 @@ std::string ScanSession::templateIdentity(const edi::Project& project) {
 
 namespace {
 
-// The earlier result files wait here while they are replaced, so a failure can always put them back; a failure that
-// cannot leaves them here, and the refusal says so.
-// One directory per replacement, never reused: the files a fresh run or Reset fits took stay there until an Undo puts
-// them back, so they are on disk whatever fails later.
+// The run record waits here while the Undo of a single fit replaces it, so a failure can put it back; a failure that
+// cannot leaves it here, and the refusal says so. One directory per replacement, never reused.
 fs::path set_aside_dir(const edi::Project& project, const std::string& name) {
     return analysis_dir(project) / ".edi-set-aside" / name;
 }
@@ -569,9 +547,9 @@ void drop_set_aside(const fs::path& aside) {
     (void)crysta::output::remove_all(aside, error);
 }
 
-// A parametric fit publishes the result files as one set: one it interrupted is settled first, and copying the files
-// holds its publication lock shared, so no fit swaps the set meanwhile. Taking them away or putting them back (Reset
-// fits, its Undo) changes the set, so it holds the lock alone: no reader or second Reset meets it.
+// A parametric fit publishes the result files as one set: one it interrupted is settled first, and reading the files
+// holds its publication lock shared, so no fit swaps the set meanwhile. Clearing them (a fresh run, Reset fits)
+// changes the set, so it holds the lock alone: no reader or second Reset meets it.
 template <typename Lock>
 void hold_results(const edi::Project& project, std::optional<Lock>& held) {
     const fs::path directory = analysis_dir(project);
@@ -581,92 +559,47 @@ void hold_results(const edi::Project& project, std::optional<Lock>& held) {
 
 }  // namespace
 
-QString ScanSession::copyFiles(const edi::Project& project, Files& copied) {
+QString ScanSession::noteFiles(const edi::Project& project, QByteArray& note) const {
     const fs::path directory = analysis_dir(project);
-    copied = {};
+    note.clear();
     try {
         std::optional<crysta::PublicationReadLock> held;
         hold_results(project, held);
-        for (int which = 0; which < kResultFileCount; ++which) {
-            *slot(copied, which) = read_file(directory / kResultFiles[which]);
+        for (const char* name : kResultFiles) {
+            const std::optional<std::string> text = read_file(directory / name);
+            if (text) {
+                const QByteArrayView bytes(text->data(), qsizetype(text->size()));
+                note += QByteArray::number(bytes.size()) + ' ' +
+                        QCryptographicHash::hash(bytes, QCryptographicHash::Sha256).toHex();
+            }
+            note += '\n';
         }
-        migrateRunBytes(copied.run);
     } catch (const std::exception& refusal) {
         return QString::fromUtf8(refusal.what());
     }
     return {};
 }
 
-QString ScanSession::takeFiles(const edi::Project& project, Files& taken) {
+QString ScanSession::clearFiles(const edi::Project& project, bool& cleared) {
+    cleared = false;
     const fs::path directory = analysis_dir(project);
-    taken = {};
     std::optional<crysta::PublicationWriteLock> held;
-    // ADR-0137: one write set under the project's lock takes the result files away and keeps their copies in a
-    // set-aside folder, all of it or none: a stop at any point leaves what the next load settles, never part of a set.
+    // ADR-0137: one write set under the project's lock takes the result files away, all of them or none.
     std::optional<crysta::output::ProjectLock> locked;
-    const fs::path aside = set_aside_dir(project, fresh_name("taken"));
     try {
         locked.emplace(working_root(project));
         crysta::output::recover_project_writes(working_root(project));
         hold_results(project, held);
-        for (int which = 0; which < kResultFileCount; ++which) {
-            *slot(taken, which) = read_file(directory / kResultFiles[which]);
-        }
-        migrateRunBytes(taken.run);
-        std::vector<std::pair<std::string, std::string>> copies;
         std::vector<std::string> removed;
-        for (int which = 0; which < kResultFileCount; ++which) {
-            if (const std::optional<std::string>& text = *slot(taken, which)) {
-                copies.emplace_back((aside / kResultFiles[which]).string(), *text);
-                removed.push_back((directory / kResultFiles[which]).string());
-            }
+        for (const char* name : kResultFiles) {
+            if (read_file(directory / name)) removed.push_back((directory / name).string());
         }
-        if (!removed.empty()) edi::change_project_files(working_root(project).string(), copies, removed);
+        if (!removed.empty()) edi::change_project_files(working_root(project).string(), {}, removed);
+        cleared = !removed.empty();
     } catch (const std::exception& refusal) {
-        taken = {};
         return QString::fromUtf8(refusal.what());
     }
-    taken.kept = aside.string();
     run_ = {};
-    return {};
-}
-
-QString ScanSession::putFiles(const edi::Project& project, const Files& files, bool* committed) {
-    if (committed) *committed = false;
-    Run restored;
-    (void)decodeRun(files.run, restored);
-    const fs::path directory = analysis_dir(project);
-    const fs::path captured = files.kept.empty() ? fs::path{} : fs::path(files.kept);
-    std::optional<crysta::PublicationWriteLock> held;
-    // ADR-0137: the wanted files go in and the present ones that are not wanted go, with the copies kept when these
-    // were taken, as one write set under the project's lock: a stop leaves the set before or after it, never a mix.
-    std::optional<crysta::output::ProjectLock> locked;
-    try {
-        locked.emplace(working_root(project));
-        crysta::output::recover_project_writes(working_root(project));
-        hold_results(project, held);
-        std::vector<std::pair<std::string, std::string>> wanted;
-        std::vector<std::string> removed;
-        for (int which = 0; which < kResultFileCount; ++which) {
-            const fs::path path = directory / kResultFiles[which];
-            if (const std::optional<std::string>& text = *slot(files, which)) {
-                edi::SavedScanFile kind = edi::SavedScanFile::Other;
-                if (which == 0) kind = edi::SavedScanFile::PointResults;
-                if (which == 4) kind = edi::SavedScanFile::BankResults;
-                wanted.emplace_back(path.string(), edi::scan_file_text(project, *text, kind));
-            } else {
-                removed.push_back(path.string());
-            }
-            if (!captured.empty()) removed.push_back((captured / kResultFiles[which]).string());
-        }
-        edi::change_project_files(working_root(project).string(), wanted, removed);
-    } catch (const std::exception& refusal) {
-        return QString::fromUtf8(refusal.what());
-    }
-    if (committed) *committed = true;
-    static_assert(std::is_nothrow_move_assignable_v<Run>);
-    run_ = std::move(restored);
-    if (!captured.empty()) drop_set_aside(captured);  // now an empty folder
     return {};
 }
 

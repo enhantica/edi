@@ -2786,7 +2786,9 @@ private slots:
         QVERIFY(!project->project().experiments.front()->fit_share_held());
     }
 
-    void undoTwoReplacementsRestoresFittedObservations() {
+    // Data loaded over a fitted experiment's has no way back (edi ADR-0147): Undo offers neither the earlier data nor
+    // their fit.
+    void dataReplacedTwiceKeepsTheLast() {
         static QStringList bindingLoops;
         bindingLoops.clear();
         static QtMessageHandler previousHandler = nullptr;
@@ -2879,10 +2881,8 @@ private slots:
         fit->start();
         QTRY_COMPARE_WITH_TIMEOUT(finished.count(), 1, 900000);
         QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 60000);
-        const auto originalFit = project->project().fit_result;
-        const auto originalOutcome = project->currentExperiment()->fitOutcome();
-        QVERIFY(!originalFit.result_kind.empty());
-        QVERIFY(!originalOutcome.isEmpty());
+        QVERIFY(!project->project().fit_result.result_kind.empty());
+        QVERIFY(!project->currentExperiment()->fitOutcome().isEmpty());
         QVERIFY(!fit->outOfDate());
         QVERIFY(clickTab("appBar.tab.experiment"));
         QVERIFY(clickTab("mainArea.tab.measCalc"));
@@ -2922,23 +2922,13 @@ private slots:
         QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 60000);
         QVERIFY(project->project().experiments.front()->data.has_value());
         QVERIFY(observations() != intermediate && observations() != original);
+        const auto last = observations();
+        QVERIFY(!project->canUndo());
         project->undo();
         QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 60000);
-        QVERIFY(project->project().experiments.front()->data.has_value());
-        QVERIFY(observations() == intermediate);
+        QVERIFY(observations() == last);
         QVERIFY(project->project().fit_result.result_kind.empty());
         QVERIFY(project->currentExperiment()->fitOutcome().isEmpty());
-
-        project->undo();
-        QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 60000);
-        QVERIFY(project->project().experiments.front()->data.has_value());
-        QVERIFY(observations() == original);
-        const auto& restored = project->project().fit_result;
-        QCOMPARE(restored.result_kind, originalFit.result_kind);
-        QCOMPARE(restored.message, originalFit.message);
-        QCOMPARE(restored.iterations, originalFit.iterations);
-        QCOMPARE(restored.reduced_chi_square, originalFit.reduced_chi_square);
-        QCOMPARE(project->currentExperiment()->fitOutcome(), originalOutcome);
         QVERIFY2(bindingLoops.isEmpty(), qPrintable(bindingLoops.join(u'\n')));
     }
 
@@ -3474,8 +3464,9 @@ private slots:
         QCOMPARE(project->datasets()->rowCount(), 3);
         QCOMPARE(openWithSeries(session, second, false), QString());
         QCOMPARE(project->datasets()->rowCount(), 2);
-        project->undo();
-        QTRY_COMPARE_WITH_TIMEOUT(project->datasets()->rowCount(), 3, 60000);
+        QVERIFY(!project->canUndo());  // the second series replaced the first (edi ADR-0147)
+        QCOMPARE(openWithSeries(session, first, false), QString());
+        QCOMPARE(project->datasets()->rowCount(), 3);
         QCOMPARE(openWithSeries(session, second, false), QString());
         QCOMPARE(project->datasets()->rowCount(), 2);
         QVERIFY(QFile::remove(second) && QFile::copy(three, second));
@@ -4069,6 +4060,73 @@ private slots:
         QTRY_VERIFY_WITH_TIMEOUT(session.project()->readyForEdit() && !session.project()->calculating(), 60000);
         QCOMPARE(session.project()->missingDataFolder(), QString());
         QCOMPARE(session.project()->experiments()->rowCount(), points.size());
+    }
+
+    // A scan run and Reset fits have no way back: Undo takes the older edits back and leaves the result files as the
+    // run or the reset made them (edi ADR-0147).
+    void undoLeavesTheResultFilesOfAScan() {
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        const std::filesystem::path copy = std::filesystem::path(root.path().toStdString()) / "scan";
+        std::filesystem::copy(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_cosio-d20_scan-3f", copy, std::filesystem::copy_options::recursive);
+        const QString place = QString::fromStdString((copy / "project").string());
+        const auto results = [&place] {
+            QMap<QString, QByteArray> all;
+            for (const char* name : {"results.csv", "results-provenance.csv", "scan-run.json", "scan-notes.csv", "results_experiments.csv",
+                                     "results_intensities.csv", "results_intensity_counts.csv"}) {
+                QFile file(place + QStringLiteral("/analysis/") + QString::fromLatin1(name));
+                if (file.open(QIODevice::ReadOnly)) all.insert(QString::fromLatin1(name), file.readAll());
+            }
+            return all;
+        };
+        edi_app::Session session(nullptr);
+        QVERIFY2(session.openProject(QUrl::fromLocalFile(place)), qPrintable(session.lastError()));
+        auto* project = session.project();
+        auto* fit = project->fit();
+        const auto settled = [&] { return !fit->running() && !project->calculating() && project->readyForEdit(); };
+        QTRY_VERIFY_WITH_TIMEOUT(settled(), 60000);
+        if (fit->canReset()) fit->reset();
+        QTRY_VERIFY_WITH_TIMEOUT(settled(), 60000);
+        QVERIFY(results().isEmpty() && !project->canUndo() && !fit->replacesResults());
+        const QString title = project->title();
+        project->setTitle(QStringLiteral("First"));
+
+        QSignalSpy refused(fit, &edi_app::FitViewModel::refused);
+        fit->start();
+        QVERIFY2(fit->running(), refused.isEmpty() ? qPrintable(fit->unavailableReason()) : qPrintable(refused.at(0).at(0).toString()));
+        QTRY_VERIFY_WITH_TIMEOUT(settled(), 240000);
+        const auto fitted = results();
+        QVERIFY(fitted.contains(QStringLiteral("results.csv")));
+        QVERIFY(fit->replacesResults());  // a second run starts over them
+        QVERIFY(project->canUndo());
+        project->undo();
+        QTRY_VERIFY_WITH_TIMEOUT(settled(), 60000);
+        QCOMPARE(project->title(), title);
+        QCOMPARE(results(), fitted);
+        QVERIFY(!project->canUndo());
+
+        project->setTitle(QStringLiteral("Second"));
+        QVERIFY2(session.save(), qPrintable(session.lastError()));
+        QTRY_VERIFY_WITH_TIMEOUT(settled() && !project->modified(), 60000);
+        QVERIFY(fit->canReset());
+        fit->reset();
+        QTRY_VERIFY_WITH_TIMEOUT(settled(), 60000);
+        QVERIFY(results().isEmpty());
+        QVERIFY(project->modified());
+        QVERIFY(project->canUndo());
+        project->undo();
+        QTRY_VERIFY_WITH_TIMEOUT(settled(), 60000);
+        QCOMPARE(project->title(), title);
+        QVERIFY(results().isEmpty());
+        QVERIFY(project->modified());
+
+        // A run stopped at once modifies the project only when it changed a result file.
+        QVERIFY2(session.save(), qPrintable(session.lastError()));
+        QTRY_VERIFY_WITH_TIMEOUT(settled() && !project->modified(), 60000);
+        fit->start();
+        fit->cancel();
+        QTRY_VERIFY_WITH_TIMEOUT(settled(), 240000);
+        QCOMPARE(project->modified(), !results().isEmpty());
     }
 
     void linkedScanFitsAgainAfterAPointIsShown_data() {

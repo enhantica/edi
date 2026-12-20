@@ -472,6 +472,8 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     QString path() const { return QString::fromStdString(project_->path); }
     // Unsaved edits, a held drag's included: the guards against losing them read this while only the announcement waits.
     bool modified() const { return modified_ || modified_held_; }
+    // While a scan runs: marks the project modified when the run has already changed a result file.
+    void checkRunFiles();
     // A save is running: the project takes no change until it is done (edi ADR-0069).
     bool saving() const { return operation_holds_ != 0; }
     // Work in `folder` from now on: the folder an archive was unpacked into, whose archive is the project's location
@@ -1770,25 +1772,9 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     ParameterTableModel* parameters_;
     AnalysisViewModel* analysis_;
     FitViewModel* fit_ = nullptr;
-    // A fresh scan run: the result files it replaced, as they were (absent: there was none, also recorded).
-    // The fit records Reset fits clears: the model's and, while a dataset is shown, the template's.
-    struct FitRecords {
-        edi::FitResultRecord model;
-        std::optional<edi::FitResultRecord> stash;
-    };
-    struct ScanRun {
-        ScanSession::Files files;
-        std::optional<FitRecords> fit_records;  // Reset fits only
-        int shown_dataset = -1;                 // Reset fits only: the dataset the model showed, and its values
-        std::vector<edi::Edit::ScanValue> shown_values;
-        // Reset fits and a fresh or new-pass run: the pending edits as they were, which Reset clears and a run may use;
-        // Undo puts them back with the earlier rows.
-        std::optional<edi::ItemVec<edi::ParametricFitStart>> starts;
-    };
     // What the Undo of a step needs beyond the project itself (edi ADR-0147).
     struct StepExtra final : edi::History::Extra {
         bool fit = false;            // the last fit: the model holds its start, and FitViewModel takes it back
-        std::optional<ScanRun> run;  // the result files a scan run or a reset replaced
         QString file;                // the Text tab's file, when the step was its apply
         std::shared_ptr<const edi::Project> scan_template;  // the scan's, when the change was made there too
         int shown_experiment = -1;   // the experiment shown before others were added
@@ -1867,8 +1853,8 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     // One undoable change of the scan's declaration to `next`'s, refused when its files are not a scan's or, with
     // `holds_template`, when its template file is not among them.
     QString declareScan(edi::Project next, bool holds_template);
-    void recordRun(ScanRun run);
-    bool restoreScanRun(const ScanRun& run, bool restoring = false);
+    // A scan run or Reset fits replaced result files, which no Undo brings back (edi ADR-0147).
+    void commitRun(std::vector<edi::Slot> changes);
     // The results read again from disk (after a run, an undo or a load), with every view of them.
     void reloadScanResults();
     // The indexed results in the lists, Evolution, the fit summary and the outdated state.
@@ -2051,7 +2037,7 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     std::string run_identity_;
     // A Continue's earlier provenance (its rows stay), for the run's own at its end.
     std::optional<ScanSession::Run> previous_run_;
-    bool provisional_run_ = false;  // the last Undo record is prepareScan's copy, awaiting the scan's decision
+    std::optional<QByteArray> run_note_;  // the result files as the run found them, until it changes one
     void loadScan();
     // The scan declaration (_sequential_fit and its extraction rules) as one string, and the result columns it names.
     static std::string scanDeclaration(const edi::Project& project);
@@ -2494,9 +2480,11 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     // After a scan fit: the point starts it used go from the model and the template, exactly those (an edit made while
     // it ran is kept); the project is modified when that changed it.
     void dropUsedStarts(const std::vector<std::uint64_t>& used);
-    // The scan's own decision, reported before its first fit: keeps the Undo copy prepareScan took for a run over
-    // retained rows when the scan fits every file anew, drops it when it continues them.
+    // The scan's own decision, reported before its first fit: whether it fits every file anew over retained rows.
     void scanPassDecided(bool new_pass);
+    // Whether the run has changed a result file; its first change empties redo and adjusts the older steps. `certain`:
+    // it has reported a row.
+    bool runChangedFiles(bool certain);
     // Before a save: says how many pending scan edits it will not keep (they live in the running model only).
     void announceUnfittedEdits();
 

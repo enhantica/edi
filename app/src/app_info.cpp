@@ -3442,6 +3442,11 @@ QV4::ReturnedValue QV4::ApplicationProjectCallback::virtualCall(const FunctionOb
 }
 
 namespace {
+// Asked before the project goes: a scan still running may have changed its result files since the last event.
+bool hasUnsavedChanges(const PanelUsageFrame& frame, const QJSValue& project) {
+    if (auto* open = qobject_cast<edi_app::ProjectViewModel*>(project.toQObject())) open->checkRunFiles();
+    return panelUsageTruth(panelUsageRead(frame, project, "modified"));
+}
 bool projectHasContent(const QJSValue& project) {
     auto* const open = qobject_cast<edi_app::ProjectViewModel*>(project.toQObject());
     return open != nullptr && !edi::empty_for_population(*open->assistantProject());
@@ -3486,7 +3491,7 @@ void ApplicationInfo::afterProjectChanges(const QJSValue& action, const QJSValue
     if (!panelUsageReady(frame)) return;
     if (!project.isNull()) {
         const auto current = assistantContextField(frame, "Session", "project");
-        const bool modified = panelUsageTruth(panelUsageRead(frame, current, "modified"));
+        const bool modified = hasUnsavedChanges(frame, current);
         // The assistant closes a project only on the user's answer, a saved one too.
         if (!closing.isEmpty() && (modified || projectHasContent(current))) {
             panelUsageGlobalCall(frame, "closeQuestion", {action, abandoned, QJSValue(closing)});
@@ -3569,7 +3574,7 @@ void ApplicationInfo::projectWindowClosing(const QJSValue& close) const {
     if (!panelUsageTruth(assistantContextField(frame, "Session", "hasProjectSetAside"))) {
         if (assistantContextField(frame, "Session", "project").isNull()) return;
         const auto project = assistantContextField(frame, "Session", "project");
-        if (!panelUsageTruth(panelUsageRead(frame, project, "modified")) && assistantContextField(frame, "AppState", "textEdit").isNull()) return;
+        if (!hasUnsavedChanges(frame, project) && assistantContextField(frame, "AppState", "textEdit").isNull()) return;
     }
     if (!panelUsageReady(frame)) return;
     assistantMemberWrite(frame, close, "accepted", QJSValue(false));
@@ -3959,7 +3964,7 @@ QJSValue ApplicationInfo::createProjectFromIntent(const QJSValue& values, const 
         const auto project = assistantContextField(frame, "Session", "project");
         if (!project.isNull()) {
             const auto actual = assistantContextField(frame, "Session", "project");
-            blocked = panelUsageTruth(panelUsageRead(frame, actual, "modified"))
+            blocked = hasUnsavedChanges(frame, actual)
                 && !panelUsageTruth(panelUsageMemberCall(frame, owner, "nativeProjectCreateDiscards", {intent}));
         }
     }

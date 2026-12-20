@@ -917,7 +917,7 @@ void FitViewModel::startImpl(std::uint64_t attempt, std::optional<edi::FitSequen
         return;
     }
     // A scan runs from the template. With no dataset fitted, or with outdated results (Refit), it starts afresh (the
-    // previous result files, if any, go to Undo); otherwise it continues from the first dataset without a row (edi
+    // previous result files, if any, are cleared); otherwise it continues from the first dataset without a row (edi
     // ADR-0017 §17, §19).
     const bool scan = edi::fits_a_scan(project_);
     // Patterns of an earlier scan still waiting to be drawn are not, and its view is not shown again after them.
@@ -1283,6 +1283,8 @@ void FitViewModel::started(const edi::FitPreamble& preamble) {
         qCInfo(lcCrysta, "%s", message.c_str());  // a free parameter the fit starts away from 0, in the run log
     }
     if (!scanning_) clock_timer_.start();
+    owner_.checkRunFiles();  // datasets skipped before this one are noted on disk without an event of their own
+    if (owner_.retired_) return;
     if (fit_step_ == FitStep::Preparing) startFitStep(FitStep::Fitting);
     if (owner_.retired_) return;
     chi_before_ = preamble.pre_fit.reduced_chi_square;
@@ -1396,6 +1398,7 @@ void FitViewModel::filesCompleted(const std::vector<edi::ScanFileRecord>& record
 bool FitViewModel::takeFile(const edi::ScanFileRecord& record, ScanSummary& counts) {
     // The index holds this file's row and the notes of the files skipped before it (a skipped file sends no event
     // of its own), retained rows of an earlier run included: fitted and skipped are its counts.
+    (void)owner_.runChangedFiles(true);
     const int dataset = owner_.scanFileFitted(record);
     const ScanSession* session = owner_.scanSession();
     if (session != nullptr && (dataset < 0 || !session->index().error.empty())) {
@@ -1702,6 +1705,10 @@ void FitViewModel::setContinuable(bool continuable) {
         continuable_ = continuable;
         emit continuableChanged();
     }
+}
+
+bool FitViewModel::replacesResults() const {
+    return edi::fits_a_scan(project_) && scan_.processed() > 0 && (out_of_date_ || scan_.processed() >= scan_.files);
 }
 
 void FitViewModel::reset() {

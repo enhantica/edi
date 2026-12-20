@@ -547,16 +547,10 @@ EaElements.StatusBar {
                 ToolTip.text: qsTr("Clear every dataset's fit result")
                 onClicked: {
                     const fit = bar.fit;
-                    const dialog = noWayBackComponent.createObject(Overlay.overlay, {
-                        objectName: "statusBar.fit.resetDialog",
-                        title: qsTr("Reset fits"),
-                        consequence: qsTr("The fit results of every dataset are removed."),
-                        proceed: () => {
-                            if (fit === bar.fit)
-                                fit.reset();
-                        }
-                    }) as NoWayBackDialog;
-                    dialog.open();
+                    bar.askNoWayBack("statusBar.fit.resetDialog", qsTr("Reset fits"), qsTr("The fit results of every dataset are removed."), () => {
+                        if (fit === bar.fit)
+                            fit.reset();
+                    });
                 }
             }
             StatusBarButton {
@@ -583,6 +577,13 @@ EaElements.StatusBar {
                 loading: fitArea.loading
                 onStopLoad: bar.project.cancelDataLoad()
                 onAutoFitAsked: autoFitDialog.open()
+                onReplaceAsked: {
+                    const fit = bar.fit;
+                    bar.askNoWayBack("statusBar.fit.againDialog", qsTr("Fit every dataset again"), qsTr("The new results replace the earlier ones."), () => {
+                        if (fit === bar.fit)
+                            fit.start();
+                    });
+                }
             }
         }
     }
@@ -655,6 +656,15 @@ EaElements.StatusBar {
             patternOutputDialog.size = size;
             patternOutputDialog.open();
         }
+    }
+    function askNoWayBack(name, title, consequence, proceed) {
+        const dialog = noWayBackComponent.createObject(Overlay.overlay, {
+            objectName: name,
+            title: title,
+            consequence: consequence,
+            proceed: proceed
+        }) as NoWayBackDialog;
+        dialog.open();
     }
     Component {
         id: noWayBackComponent

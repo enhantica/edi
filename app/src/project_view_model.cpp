@@ -10430,7 +10430,7 @@ QString ProjectViewModel::prepareScan(bool fresh, bool refit) {
     if (const QString refusal = scanRefusal(); !refusal.isEmpty()) return refusal;
     if (project_->path.empty() && project_->scan_data_root.empty())
         return tr("The project has no working directory: load a project or save it first");
-    QString warning = tr("The scan preparation changed the project, but its presentation failed. Undo or reopen before further changes.");
+    QString warning = tr("The scan preparation changed the project, but its presentation failed. Reopen it before further changes.");
     editing_ = true;
     const auto release = qScopeGuard([this] { editing_ = false; });
     // The run's template is the copy the scan fits from, made now if no dataset was shown yet (viewDataset makes it
@@ -10438,39 +10438,28 @@ QString ProjectViewModel::prepareScan(bool fresh, bool refit) {
     if (scan_ && !scan_template_) copyModelToTemplate();
     run_identity_ = templateIdentityOf(scanTemplateOrModel());
     previous_run_.reset();
-    // A record an earlier run left undecided (it ended before the scan decided) holds nothing to undo.
-    if (provisional_run_) {
-        if (const StepExtra* last = extraOf(history_.next_undo()); last != nullptr && last->run)
-            history_.drop(newestStep());
-        provisional_run_ = false;
+    if (const QString refusal = scan_session_->noteFiles(*project_, run_note_.emplace()); !refusal.isEmpty()) {
+        run_note_.reset();
+        return refusal;
     }
     // Whether a run over retained rows continues them or fits every file anew is the scan's own decision (crysta's
-    // drivers report it before the first fit; scanPassDecided): the rows are copied for Undo now, before the run can
-    // replace them, and the copy is kept only if the scan takes a new pass.
-    if (!fresh && !refit) {
-        previous_run_ = scan_session_->run();
-        const auto& rows = scan_session_->index().rows;
-        if (std::none_of(rows.begin(), rows.end(), [](const auto& row) { return row.offset >= 0; })) return {};
-        ScanRun provisional;
-        provisional.starts = project_->sequential_fit.starts;
-        if (const QString refusal = scan_session_->copyFiles(*project_, provisional.files); !refusal.isEmpty())
-            return refusal;
-        recordRun(std::move(provisional));
-        provisional_run_ = true;
+    // drivers report it before the first fit; scanPassDecided).
+    if (!fresh) {
+        if (!refit) previous_run_ = scan_session_->run();
         return {};
     }
-    ScanRun record;
-    // The edits pending before this run, which it may use: its Undo puts them back with the earlier rows.
-    record.starts = project_->sequential_fit.starts;
-    // takeFiles clears all of the files or none.
-    const QString refusal = refit && !fresh ? scan_session_->copyFiles(*project_, record.files)
-                                            : scan_session_->takeFiles(*project_, record.files);
-    if (!refusal.isEmpty()) return refusal;
-    recordRun(std::move(record));
+    bool cleared = false;
+    if (const QString refusal = scan_session_->clearFiles(*project_, cleared); !refusal.isEmpty()) {
+        run_note_.reset();
+        return refusal;
+    }
+    if (!cleared) return {};
+    run_note_.reset();
+    commitRun({});
     try {
         syncUndo();
         if (retired_) return tr("The scan preparation owner was replaced");
-        setModified(true);
+        setModified(true, true);
         if (retired_) return tr("The scan preparation owner was replaced");
         reloadScanResults();
         if (retired_) return tr("The scan preparation owner was replaced");
@@ -10479,27 +10468,45 @@ QString ProjectViewModel::prepareScan(bool fresh, bool refit) {
 }
 
 void ProjectViewModel::scanPassDecided(bool new_pass) {
-    if (!provisional_run_) return;
-    provisional_run_ = false;
-    if (const StepExtra* last = extraOf(history_.next_undo()); last == nullptr || !last->run) return;
-    if (!new_pass) {
-        history_.drop(newestStep());  // the run continues the rows: nothing of them is replaced
-        return;
-    }
-    // A new pass replaces the rows: the copy taken before it is this run's Undo record.
+    if (!new_pass || !run_note_) return;
+    // Every row is fitted anew, so nothing of the earlier run counts.
     previous_run_.reset();
+    run_note_.reset();
+    commitRun({});
     const PublicationScope publication(*this);
     syncUndo();
     if (retired_) return;
-    setModified(true);
+    setModified(true, true);
 }
 
-void ProjectViewModel::recordRun(ScanRun run) {
+void ProjectViewModel::checkRunFiles() {
+    if (!retired_ && run_note_ && fit_ != nullptr && fit_->running()) (void)runChangedFiles(false);
+}
+
+bool ProjectViewModel::runChangedFiles(bool certain) {
+    if (!run_note_) return true;
+    if (!certain) {
+        QByteArray now;
+        if (scan_session_->noteFiles(*project_, now).isEmpty() && now == *run_note_) return false;
+    }
+    run_note_.reset();
+    commitRun({});
+    const PublicationScope publication(*this);
+    syncUndo();
+    // Not announced as an edit: the run that made it goes on.
+    if (!retired_ && !std::exchange(modified_, true)) emit modifiedChanged();
+    return true;
+}
+
+void ProjectViewModel::commitRun(std::vector<edi::Slot> changes) {
     edi::History::Step step;
-    auto extra = std::make_shared<StepExtra>();
-    extra->run = std::move(run);
-    step.extra = std::move(extra);
-    history_.commit(std::move(step));
+    step.changes = std::move(changes);
+    // The results it replaced go with every record of a fit, whether or not the model holds one now.
+    edi::Slot& record = step.changes.emplace_back();
+    record.section = edi::Section::FitRecord;
+    step.folder = edi::link_folder(*project_);
+    commitOneWay(std::move(step), history_.revision());
+    one_way_.reset();
 }
 
 QString ProjectViewModel::resetScan() {
@@ -10507,31 +10514,27 @@ QString ProjectViewModel::resetScan() {
     if (const QString critical = criticalEditRefusal(); !critical.isEmpty()) return critical;
     if (fit_ != nullptr && fit_->running()) return tr("A fit is running");
     if (scan_session_ == nullptr) return scanRefusal();
-    QString warning = tr("The scan reset changed the project, but its presentation failed. Undo or reopen before further changes.");
-    ScanRun run;
-    run.fit_records = FitRecords{project_->fit_result, scan_template_ ? std::optional(scan_template_->fit_result) : std::nullopt};
-    run.shown_dataset = projected_dataset_;
-    for (const edi::NamedSlot& slot : edi::named_slots(*project_))
-        run.shown_values.push_back({slot.unique_name, slot.parameter->value.get(), slot.parameter->uncertainty.get(), std::nullopt});
-    run.starts = project_->sequential_fit.starts;
+    QString warning = tr("The scan reset changed the project, but its presentation failed. Reopen it before further changes.");
+    const edi::Capture before = edi::capture(*project_, edi::Footprint::loaded());
+    bool cleared = false;
     editing_ = true;
     const auto release = qScopeGuard([this] { editing_ = false; });
-    if (const QString refusal = scan_session_->takeFiles(*project_, run.files); !refusal.isEmpty()) {
+    if (const QString refusal = scan_session_->clearFiles(*project_, cleared); !refusal.isEmpty()) {
         setLastError(refusal);
         return refusal;
     }
-    recordRun(std::move(run));
     try {
         project_->fit_result = {};
         if (scan_template_) scan_template_->fit_result = {};
         // Reset returns to the template: the points' starts go with the results.
         project_->sequential_fit.starts = {};
         if (scan_template_) scan_template_->sequential_fit.starts = {};
+        commitRun(edi::changed_slots(before, edi::capture(*project_, edi::Footprint::loaded())));
         syncCorrelations();
         if (retired_) return tr("The scan reset owner was replaced");
         syncUndo();
         if (retired_) return tr("The scan reset owner was replaced");
-        setModified(true);
+        setModified(true, true);
         if (retired_) return tr("The scan reset owner was replaced");
         reloadScanResults();
         if (retired_) return tr("The scan reset owner was replaced");
@@ -10544,95 +10547,6 @@ QString ProjectViewModel::resetScan() {
         }
     } catch (...) { holdPublicationFailure(warning); return warning; }
     return {};
-}
-
-bool ProjectViewModel::restoreScanRun(const ScanRun& run, bool restoring) {
-    const PublicationScope publication(*this);
-    if (const QString critical = criticalEditRefusal(restoring); !critical.isEmpty()) { setLastError(critical); return false; }
-    if (fit_ != nullptr && fit_->running()) return false;
-    const QString warning = tr("The scan Undo restored files and model, but its presentation failed. Reopen before further changes.");
-    const QString prepare_warning = tr("The previous scan results could not be prepared for Undo; nothing was restored.");
-    editing_ = true;
-    const auto release = qScopeGuard([this] { editing_ = false; });
-    std::optional<FitRecords> records;
-    std::optional<edi::detail::PreparedScanView> projection;
-    bool files_committed = false;
-    QString file_error;
-    try {
-        // Every owning copy, name resolution and projection allocation precedes
-        // file reversal. No callbacks or model changes intervene before commit.
-        records = run.fit_records;
-        // The experiment is read only when a dataset is shown: a project without one has no experiment.
-        if (run.shown_dataset >= 0 && run.shown_dataset == projected_dataset_ && view_applied_ == view_request_ &&
-            !project_->experiments.empty()) {
-            if (const auto& shown_data = project_->experiment().data; shown_data)
-                projection.emplace(edi::detail::prepare_scan_view(*project_, project_->experiment(),
-                    run.shown_values, *shown_data));
-        }
-        file_error = scan_session_->putFiles(*project_, run.files, &files_committed);
-    } catch (...) {
-        if (!files_committed) { setLastError(prepare_warning); return false; }
-        file_error = warning; // Genuine file commit still obliges model restoration below.
-    }
-    if (!files_committed) {
-        const QString message = tr("The previous scan results could not be put back: %1").arg(file_error);
-        setLastError(message);
-        if (!retired_) announceRefused(message);
-        return false; // The sole Undo remains; a kept-aside OS diagnostic is retained.
-    }
-    // Real model restoration, with prepared ownership and nonthrowing writes,
-    // completes BEFORE observers. Only now may the caller consume this Undo.
-    static_assert(std::is_nothrow_move_assignable_v<edi::FitResultRecord>);
-    if (records) {
-        project_->fit_result = std::move(records->model);
-        if (scan_template_ && records->stash) scan_template_->fit_result = std::move(*records->stash);
-    }
-    if (run.starts) {
-        project_->sequential_fit.starts = *run.starts;
-        if (scan_template_) scan_template_->sequential_fit.starts = *run.starts;
-    }
-    if (projection) { projection->commit(); project_->note_edit(); }
-    if ((records || projection) && fit_) fit_->invalidateFitUndo();
-    try {
-        if (records) { syncCorrelations(); if (retired_) return true; }
-        setModified(true);
-        if (retired_) return true;
-        scan_refusal_ = scan_session_->load(*project_);
-        reloadScanResults();
-        if (retired_) return true;
-        if (projection) {
-            // shown_values captured every original named slot, including its
-            // completed dependents. Publish that exact restored state; no new
-            // normalization or owning data copy is part of the file commit.
-            pending_structural_ = false;
-            publish(false);
-            if (retired_) return true;
-            for (ExperimentViewModel* experiment : experiment_models_) {
-                experiment->markPatternStale();
-                if (retired_) return true;
-            }
-            for (StructureViewModel* structure : structure_models_) {
-                if (!structure->structure()->geometry_current()) structure->markSceneStale();
-                if (retired_) return true;
-            }
-            preview_->recalculate();
-            if (retired_) return true;
-            publishCalculating();
-            if (retired_) return true;
-            publishCurrent();
-        } else if (current_dataset_ >= 0) {
-            const QPointer<ProjectViewModel> self(this);
-            const int index = current_dataset_;
-            QMetaObject::invokeMethod(this, [self, index] {
-                if (self && !self->retired_ && self->current_dataset_ == index) self->viewDataset(index, true);
-            }, Qt::QueuedConnection);
-        }
-        if (!retired_) {
-            if (file_error.isEmpty()) { edit_publication_failed_ = false; setLastError({}); }
-            else holdPublicationFailure(file_error);
-        }
-    } catch (...) { holdPublicationFailure(warning); }
-    return true;
 }
 
 void ProjectViewModel::reloadScanResults() {
@@ -11089,10 +11003,13 @@ bool ProjectViewModel::scanEnded(edi::FitStatus status, double seconds, const QS
         provenance.mixed = previous_run_->mixed || previous_run_->invalid || previous_run_->identity != run_identity_;
     }
     previous_run_.reset();
-    if (const QString refusal = scan_session_->writeRun(*project_, provenance); !refusal.isEmpty()) {
-        setLastError(refusal);
+    if (!runChangedFiles(false)) {
+        scan_session_->rememberRun(provenance);  // it wrote nothing, so the project stays as it was
+    } else {
+        if (const QString refusal = scan_session_->writeRun(*project_, provenance); !refusal.isEmpty())
+            setLastError(refusal);
+        setModified(true, true);
     }
-    setModified(true);
     if (!scan_session_->index().error.empty()) {
         // The results did not read whole: the datasets, the evolution and the counts stay as last accepted, and the
         // refusal is the state shown until a full read succeeds.
@@ -12083,7 +12000,7 @@ void ProjectViewModel::commitOneWay(edi::History::Step step, edi::History::Revis
     // A step holding the scan's template, or a fit's start that only the model has, would bring the old data back.
     const auto last = std::find_if(older.rbegin(), older.rend(), [](const edi::History::Step& each) {
         const StepExtra* extra = extraOf(&each);
-        return extra != nullptr && (extra->scan_template || extra->fit || extra->run);
+        return extra != nullptr && (extra->scan_template || extra->fit);
     });
     older.erase(older.begin(), last.base());
     next.commit_one_way(edi::History::after_one_way(std::move(older), *project_, step.changes));
@@ -12467,9 +12384,7 @@ void ProjectViewModel::undo() {
     const auto restore = [this](const edi::Edit& edit, bool structural) {
         return applyEdit(edit, structural, true).applied;
     };
-    if (extra != nullptr && extra->run) {
-        undone = restoreScanRun(*extra->run, true);
-    } else if (extra == nullptr || !extra->fit) {
+    if (extra == nullptr || !extra->fit) {
         const edi::History::Step& step = *history_.next_undo();
         const auto holds = [&step](edi::Section section) {
             return std::any_of(step.changes.begin(), step.changes.end(),
