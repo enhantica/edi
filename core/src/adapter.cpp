@@ -6350,6 +6350,22 @@ DataFileRead read_data_file(const DataKind& kind, const std::string& reader_path
     return read;
 }
 
+std::string folder_measurement_refusal(const DataKind& kind, const std::string& path) {
+    const std::filesystem::path file(path);
+    const std::string name = file.filename().string();
+    if (!is_folder_measurement_file(path, kind.reflections ? SampleFormEnum::SINGLE_CRYSTAL : SampleFormEnum::POWDER))
+        return name + " holds no measured data edi can read";
+    try {
+        (void)read_data_file(kind, path, path);
+        return {};
+    } catch (const std::exception& refusal) {
+        std::string why = refusal.what();
+        const std::string folder = file.parent_path().string() + "/";
+        for (auto at = why.find(folder); at != std::string::npos; at = why.find(folder, at)) why.erase(at, folder.size());
+        return why.empty() ? name + " could not be read" : why;
+    }
+}
+
 bool read_fits(const DataFileRead& read, const BraggPdExperiment& experiment) {
     const DataKind now = data_kind(experiment);
     if (read.kind.reflections != now.reflections) return false;

@@ -16,6 +16,7 @@
 #include "example_list_model.hpp"
 
 #include "online_fetch.hpp"
+#include "online_search.hpp"
 #include "data_file_types.hpp"
 #include "range_fetch.hpp"
 #include "web_data_cache.hpp"
@@ -4178,18 +4179,17 @@ void ProjectViewModel::listDatasetFolder(ExperimentViewModel* experiment, const 
     emit listingDatasetFolderChanged();
     if (!self || retired_ || !target) return;
     // A browser's copies are held by the job and by its answer, until the load that follows holds them.
-    run_in_background([self, target, folder, joining, sample = experiment->sampleFormToken(), uploads = WebFiles::heldBy({folder})] {
-        const auto form = sample == QLatin1String("powder") ? edi::SampleFormEnum::POWDER : edi::SampleFormEnum::SINGLE_CRYSTAL;
+    run_in_background([self, target, folder, joining, kinds = folder_data_kinds(experiment->experiment()), uploads = WebFiles::heldBy({folder})] {
         const QDir directory(folder.toLocalFile());
         QList<QUrl> files;
-        QStringList left;  // a data file by its name that edi cannot read
+        const bool crystal = kinds.front().reflections;
         for (const QString& name : directory.entryList(QDir::Files, QDir::Name)) {
             const edi::MeasuredFileType type = edi::measured_file_type(name.toStdString());
-            if (edi::is_folder_measurement_file(directory.filePath(name).toStdString(), form))
+            if (type != edi::MeasuredFileType::None && (crystal || type != edi::MeasuredFileType::Reflections))
                 files.append(QUrl::fromLocalFile(directory.filePath(name)));
-            else if (type != edi::MeasuredFileType::None && type != edi::MeasuredFileType::Reflections)
-                left.append(name);
         }
+        QList<CollectionOrigin> none;
+        FolderLeftOut left = keep_folder_measurements(kinds, files, none);
         QMetaObject::invokeMethod(QCoreApplication::instance(), [self, target, joining, files = std::move(files), left = std::move(left), uploads] {
             if (!self || self->retired_) return;
             self->listing_dataset_folder_ = false;
@@ -4197,11 +4197,11 @@ void ProjectViewModel::listDatasetFolder(ExperimentViewModel* experiment, const 
             if (!self || self->retired_ || !target) return;
             if (files.isEmpty()) {
                 const QString refusal = tr("The folder holds no data files edi can read");
-                self->setLastError(left.isEmpty() ? refusal : refusal + u'\n' + unread_folder_files(left));
+                self->setLastError(left.names.isEmpty() ? refusal : refusal + u'\n' + unread_folder(left));
                 if (self && !self->retired_) self->announceRefused(self->last_error_);
                 return;
             }
-            if (!left.isEmpty()) emit self->message(left_out_of_folder(left));
+            if (!left.names.isEmpty()) emit self->message(left_out_of_folder(left.names));
             if (!self || self->retired_ || !target) return;
             self->listed_folder_files_ = files;
             emit self->datasetFolderListed(target, files, joining);
@@ -5152,6 +5152,9 @@ bool ProjectViewModel::loadDatasetsNow(ExperimentViewModel* experiment, const QL
     if (base.experiments.size() != 1)
         return refuse(tr("A scan fits one experiment; this project holds %1.\nLoad the files as separate experiments, or "
                          "keep only the template experiment").arg(base.experiments.size()));
+    if (!copy && (oneEntry || oneFolder) && origins.front().partial)
+        return refuse(tr("%1 holds files that were left out, so a scan cannot link it: choose Copy data into the project")
+                          .arg(oneFolder ? webFolder : entry));
     if (!copy && (oneEntry || oneFolder)) {
         // One collection entry's files, linked whole (ADR-0130): the template experiment keeps the entry, the number
         // of files, their total size and the digest of their file list; the files stay in the data cache, the folder

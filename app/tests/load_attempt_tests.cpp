@@ -5216,6 +5216,109 @@ private slots:
         QVERIFY(search->detail().contains(QStringLiteral("b.raw, c.raw")));
     }
 
+    // How many of a folder's files load decides what it does, the same for a folder on this computer, one a web server
+    // lists and one with an index: none is refused, one loads as a single file does, several are asked about.
+    void aFolderIsDecidedByWhatLoads_data() {
+        QTest::addColumn<QString>("source");
+        QTest::addColumn<QStringList>("readable");
+        QTest::addColumn<QStringList>("others");
+        for (const QString& source : {QStringLiteral("local"), QStringLiteral("listing"), QStringLiteral("index")}) {
+            const auto row = [&source](const char* name, const QStringList& readable, const QStringList& others) {
+                QTest::newRow(qPrintable(source + u' ' + QLatin1String(name))) << source << readable << others;
+            };
+            row("none", {}, {QStringLiteral("empty.xye"), QStringLiteral("own.raw")});
+            row("raw beside an empty xye", {QStringLiteral("good.raw")}, {QStringLiteral("empty.xye")});
+            row("xye beside a read me", {QStringLiteral("good.xye")}, {QStringLiteral("notes.txt")});
+            row("raw and xye", {QStringLiteral("good.raw"), QStringLiteral("good.xye")}, {QStringLiteral("empty.xye")});
+        }
+    }
+    void aFolderIsDecidedByWhatLoads() {
+        QFETCH(const QString, source);
+        QFETCH(const QStringList, readable);
+        QFETCH(const QStringList, others);
+        const QMap<QString, QByteArray> held{
+            {QStringLiteral("good.raw"), "title\nBANK 1 3 1 CONST 1000 2 0 0 ESD\n    10.0     1.0    20.0     2.0    30.0     3.0\n"},
+            {QStringLiteral("good.xye"), "20 10 1\n30 12 1\n40 11 1\n"},
+            {QStringLiteral("empty.xye"), {}},
+            {QStringLiteral("notes.txt"), "Measured on a cold day.\n"},
+            {QStringLiteral("own.raw"), QByteArray("RAW_1.06STADI\0\1\2", 16)}};
+        QMap<QString, QByteArray> files;
+        for (const QString& name : readable + others) files.insert(name, held.value(name));
+        Session session(nullptr);
+        ProjectViewModel* project = freshProject(session);
+        QVERIFY(project && project->createExperiment());
+        ExperimentViewModel* target = project->experimentModels().constFirst();
+        QSignalSpy said(project, &ProjectViewModel::message);
+        QStringList taken;
+        QString details;
+        if (source == QStringLiteral("local")) {
+            QTemporaryDir root;
+            QVERIFY(root.isValid());
+            for (auto it = files.cbegin(); it != files.cend(); ++it) QVERIFY(write(root.filePath(it.key()), it.value()));
+            QSignalSpy listed(project, &ProjectViewModel::datasetFolderListed), refused(project, &ProjectViewModel::refused);
+            project->listDatasetFolder(target, QUrl::fromLocalFile(root.path()));
+            QTRY_COMPARE_WITH_TIMEOUT(listed.size() + refused.size(), 1, 15000);
+            if (!listed.isEmpty())
+                for (const QUrl& file : listed.constFirst().at(1).value<QList<QUrl>>()) taken.append(file.fileName());
+            else
+                details = project->lastError();
+        } else {
+            FolderServer host;
+            const QString root = QStringLiteral("/runs/");
+            for (auto it = files.cbegin(); it != files.cend(); ++it) host.files.insert(root + it.key(), it.value());
+            if (source == QStringLiteral("index")) host.files.insert(root + QStringLiteral("index.json"), folderIndex(files));
+            OnlineSearch* search = session.onlineSearch();
+            QSignalSpy one(search, &OnlineSearch::fileReady), several(search, &OnlineSearch::filesReady);
+            search->setKind(QStringLiteral("data"));
+            search->loadAddress(host.url(root), project, target);
+            QTRY_VERIFY_WITH_TIMEOUT(!search->busy(), 15000);
+            QCOMPARE(one.size(), readable.size() == 1 ? 1 : 0);
+            QCOMPARE(several.size(), readable.size() > 1 ? 1 : 0);
+            if (!one.isEmpty()) {
+                taken.append(one.constFirst().at(1).toUrl().fileName());
+                QCOMPARE(one.constFirst().at(2).value<OnlineEntry>().origin.url, host.url(root + readable.constFirst()));
+            }
+            if (!several.isEmpty())
+                for (const QUrl& file : several.constFirst().at(0).value<QList<QUrl>>()) taken.append(file.fileName());
+            if (readable.isEmpty()) details = search->detail();
+        }
+        QCOMPARE(taken, readable);
+        if (!readable.isEmpty()) {
+            QCOMPARE(said.size(), 1);
+            details = said.constFirst().constFirst().toString();
+        }
+        for (const QString& name : others) QVERIFY2(details.contains(name), qPrintable(details));
+        for (const QString& name : readable) QVERIFY2(!details.contains(name), qPrintable(details));
+    }
+
+    // A file loaded as one more experiment starts Analysis in Single, and the load's one Undo brings Joint back.
+    void aFileAsANewExperimentStartsInSingle() {
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        const QString file = root.filePath(QStringLiteral("good.xye"));
+        QVERIFY(write(file, "20 10 1\n30 12 1\n40 11 1\n50 10 1\n"));
+        Session session(nullptr);
+        QVERIFY2(session.openProject(QUrl::fromLocalFile(
+                     QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-xray-cwl_pbso4-d1a-lab/project"))),
+                 qPrintable(session.lastError()));
+        ProjectViewModel* project = session.project();
+        QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
+        project->analysis()->setFittingMode(QStringLiteral("joint"));
+        const std::size_t count = project->project().experiments.size();
+        QVERIFY(project->loadDataIntoNewExperiment(QUrl::fromLocalFile(file)));
+        QTRY_VERIFY_WITH_TIMEOUT(project->dataLoadQuestion().active, 15000);
+        QCOMPARE(project->analysis()->fittingMode(), QStringLiteral("joint"));
+        const int added = project->startedDataLoad();
+        QVERIFY(project->applyDataLoadDefaults(false));
+        QVERIFY2(wait_for_settled(*project, added), qPrintable(project->lastError()));
+        QCOMPARE(project->project().experiments.size(), count + 1);
+        QCOMPARE(project->analysis()->fittingMode(), QStringLiteral("single"));
+        QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
+        project->undo();
+        QCOMPARE(project->project().experiments.size(), count);
+        QCOMPARE(project->analysis()->fittingMode(), QStringLiteral("joint"));
+    }
+
     // An example's archive is read in two steps, its index and the file; neither goes on for a request that has ended.
     void anEndedExampleIsNotReadFurther() {
         OnlineSourcesModel sources;
@@ -5508,7 +5611,8 @@ private slots:
             origins.append(CollectionOrigin{{}, {}, QString::fromLatin1(name), QStringLiteral("https://example.org/runs")});
         }
         const QList<QUrl> kept{files.at(0), files.at(2)};
-        keep_folder_measurements(files, origins);
+        const FolderLeftOut left = keep_folder_measurements(folder_data_kinds(nullptr), files, origins);
+        QCOMPARE(left.names, QStringList{QStringLiteral("detector.raw")});
         QCOMPARE(files, kept);
         QCOMPARE(origins.size(), 2);
         QCOMPARE(origins.at(0).url, QStringLiteral("run_1.raw"));

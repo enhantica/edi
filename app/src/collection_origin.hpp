@@ -24,6 +24,8 @@ struct CollectionOrigin {
     // The web address of the folder a file was listed in, when it came as one of a folder's row: linked, those files
     // are one scan of that folder (P4, P5).
     QString folder;
+    // Files of its collection entry or web folder were left out that a link to the whole would list again.
+    bool partial = false;
     bool operator==(const CollectionOrigin&) const = default;
 };
 

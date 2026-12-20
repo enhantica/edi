@@ -28,8 +28,10 @@ no database server.
   status code alone; a load refused after the window closed, at once or later, brings it back with the address and the
   reason. A folder, here and on this computer, is judged by all its measurements
   (`edi::is_folder_measurement`: the text, NeXus and HDF5, and GSAS types, and for a single crystal `.int` and `.hkl`,
-  which FullProf also writes beside powder patterns): as separate experiments every one is loaded, as a scan they must be
-  one kind of text or GSAS file, and a file that cannot be used refuses the load by name. One that serves an `index.json` is a
+  which FullProf also writes beside powder patterns). The reader that loads them says which are readable
+  (`edi::folder_measurement_refusal`): with none the load is refused, one loads as a single file does, and several are
+  asked about. The others are left out and named in the details. As separate experiments every readable one is loaded,
+  as a scan they must be one kind of text or GSAS file. One that serves an `index.json` is a
   collection, to be added as a source. A file given in the wrong place, here, From file… or dropped on the window, is refused with what it
   holds and where it loads, worded once in `app/src/file_places.cpp`; a CIF given for a structure or an experiment, which it
   may hold, and a type edi does not know keep the loader's own refusal. Both windows hand their files on through `OnlineDelivery`.

@@ -423,7 +423,7 @@ MeasuredFileType measured_file_type(const std::string& name);
 /// The one rule for which files of a folder are its measurements, for a folder on this computer and at a web address,
 /// when it is loaded and when a linked one is listed again: every file but None. A folder loaded as powder data leaves out
 /// Reflections too: FullProf writes them beside the patterns. A .raw file is left out by its name, as diffractometers write
-/// binary files of that name beside their patterns.
+/// binary files of that name beside their patterns. Which of them load is the reader's answer (folder_measurement_refusal).
 bool is_folder_measurement(const std::string& name, SampleFormEnum sample);
 /// The same for a file that can be read: a .raw file with a GSAS BANK record or a Bruker magic is a measurement too.
 bool is_folder_measurement_file(const std::string& path, SampleFormEnum sample);
@@ -876,6 +876,10 @@ struct DataFileRead {
     bool instrument = false;  // a diffractometer data file's pattern (ADR-0141), read only at constant wavelength
 };
 DataFileRead read_data_file(const DataKind& kind, const std::string& reader_path, const std::string& source_path);
+/// Why the file at `path`, a measurement of a folder by its name, is not one: the reader's own refusal for this kind of
+/// experiment, without the file's folder. Empty when the file loads. How many files of a folder pass decides whether it
+/// is refused, loaded as one file or asked about, wherever it comes from.
+std::string folder_measurement_refusal(const DataKind& kind, const std::string& path);
 bool read_fits(const DataFileRead& read, const BraggPdExperiment& experiment);
 PlainDataLoad experiment_with_read(const BraggPdExperiment& experiment, DataFileRead read, bool take_file_name,
                                    const DatasetBanks& banks = {});
