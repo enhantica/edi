@@ -291,14 +291,16 @@ Item {
                           "The RAW pattern is read with its exact uncertainties");
             } else {
                 compare(project.experiments.count, count + 2);
+                // Separate experiments identify the source file. The converted scan copy would have an XYE name.
                 const expected = new Map([
-                    ["01-powder.xye", raw],
+                    ["01-powder.raw", raw],
                     ["02-observed.xye", [[20, 25, 5], [35, 36, 6], [50, 49, 7]]]
                 ]);
                 for (let index = count; index < count + 2; ++index) {
                     project.currentExperimentIndex = index;
                     const experiment = project.currentExperiment;
-                    verify(expected.has(experiment.dataFile), experiment.dataFile);
+                    verify(expected.has(experiment.dataFile),
+                           "The separate experiment keeps the input filename (" + experiment.dataFile + ")");
                     tryVerify(() => JSON.stringify(observations(experiment)) === JSON.stringify(expected.get(experiment.dataFile)),
                               8000, "Each experiment holds the original data of its own file");
                     expected.delete(experiment.dataFile);

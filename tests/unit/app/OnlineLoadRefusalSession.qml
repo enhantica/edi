@@ -300,7 +300,8 @@ WebAddressSession {
                 verify(!!question, "Two readable files of different formats offer the shared organization question");
                 compare(question.title, "Load 2 datasets as", "All skipped files are excluded from the count");
                 MeasuredLoad.run(this, app, project, () => chooseOrganization(question, "separate"));
-                checkLoadedFolder(project, before[0], ["01-powder.xye", "02-observed.xye"], false);
+                // These are source filenames for separate experiments. Copied scans use converted filenames.
+                checkLoadedFolder(project, before[0], ["01-powder.raw", "02-observed.xye"], false);
             }
             compare(settlements.length, 1);
             verify(settlements[0][1], "One load publishes the readable folder's data");
@@ -332,7 +333,8 @@ WebAddressSession {
             "run02.XYE": [[25, 9, 3], [40, 16, 4], [55, 25, 5]]
         };
         const gsas = [[12.5, 20, 2], [15, 48, 4], [17.5, 128, 8]];
-        for (const leaf of ["04-bank.gss", "03-bank.h5", "02-gsas.gss", "03-gsas.txt", "01-powder.xye", "02-powder.xye"])
+        for (const leaf of ["04-bank.gss", "03-bank.h5", "02-gsas.gss", "03-gsas.txt",
+                            "01-powder.raw", "01-powder.xye", "02-powder.xye"])
             expected[leaf] = gsas;
         const nativeAxis = [[10.04, 100, 10], [10.21, 400, 20]];
         const seen = [];
