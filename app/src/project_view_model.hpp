@@ -1579,6 +1579,7 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     friend class ReportViewModel;
     friend class AssistantViewModel;
     friend class TrialLockTests;
+    friend class LoadAttemptTests;
     // One-shot ordinary Save entry origin and stack-local emitted origin.
     // Manual edits/Save carry zero, including nested and early-error callbacks.
     std::uint64_t assistant_save_origin_=0, project_edit_origin_=0;
@@ -1831,6 +1832,11 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     void commitOneWay(edi::History::Step step, edi::History::Revision from);
     // A step from `before` to the project as it is, for a change made without an edit.
     void recordSince(const edi::Project& before);
+    // A load's data kept in a step as the places it can be read again from (edi ADR-0147), by the digest of its
+    // columns. A place is noted only when it gives the experiment's data as it is now.
+    void sealData(std::vector<edi::Slot>& changes) const;
+    void noteDataPlace(const edi::ExperimentBase& experiment, edi::DataPlace place);
+    std::map<std::string, std::shared_ptr<const edi::DataSource>> data_sources_;
     edi::History::Id newestStep() const noexcept {
         const edi::History::Step* step = history_.next_undo();
         return step == nullptr ? 0 : step->id;

@@ -5944,12 +5944,48 @@ bool ProjectViewModel::loadDataNow(int index, const QUrl& file) {
         }
     }
     plan.files.assign(plan.produced.size(), file.toLocalFile().toStdString());
+    // Where Redo reads the data again (edi ADR-0147): the file read, with the reader, the experiment and the banks it
+    // was read for.
+    const std::string read_path =
+        (input ? input->reader_path : file).toLocalFile().toStdString();
+    const auto read_base = std::make_shared<const edi::BraggPdExperiment>(edi::without_columns(experiment));
+    const auto note_place = [this, read_path, read_base, default_name, banks](const edi::BraggPdExperiment& loaded) {
+        const auto shell = std::make_shared<const edi::BraggPdExperiment>(edi::without_columns(loaded));
+        const std::string wanted = edi::columns_digest(edi::measured_columns(loaded));
+        const auto read = [read_base, default_name, banks, shell, wanted](const std::string& path) {
+            edi::DataKind kind = edi::data_kind(*read_base);
+            kind.defer_axis = true;
+            edi::PlainDataLoad again =
+                edi::experiment_with_read(*read_base, edi::read_data_file(kind, path, path), default_name, banks);
+            std::vector<edi::BraggPdExperiment*> all{&again.experiment};
+            for (auto& more : again.more) all.push_back(&more);
+            edi::MeasuredColumns first;
+            for (std::size_t at = 0; at < all.size(); ++at) {
+                // As the load left it: its axis converted with the experiment's own calibration.
+                edi::BraggPdExperiment one(*shell);
+                one.data = std::move(all[at]->data);
+                one.reflections = std::move(all[at]->reflections);
+                one.carried_reflections = std::move(all[at]->carried_reflections);
+                one.carried_calculation = all[at]->carried_calculation;
+                one.pending_axis = all[at]->pending_axis;
+                edi::convert_pending_axis(one);
+                edi::MeasuredColumns columns = edi::measured_columns(one);
+                if (edi::columns_digest(columns) == wanted) return columns;
+                if (at == 0) first = std::move(columns);
+            }
+            return first;
+        };
+        try {
+            noteDataPlace(loaded, edi::data_place(read_path, edi::measured_columns(loaded), read));
+        } catch (const std::exception&) {  // NOLINT(bugprone-empty-catch): with no place the step keeps the data
+        }
+    };
     const QString summary = load_summary(load, reflection_rows, datasets).arg(file_name, loaded_name);
     plan.gsas.experiment = QString::fromStdString(name);
     plan.gsas.add(load, file_name);
     const std::size_t patterns = series && !replace_project ? series->points() : 1;
     plan.publish = [this, self, refuse, input, index, name, replace_project, summary, patterns, file_name,
-                    loaded_name](const LoadPlan& done, const LoadNotes& notes) {
+                    loaded_name, note_place](const LoadPlan& done, const LoadNotes& notes) {
         edi::Project& live = *project_;
         if (static_cast<std::size_t>(index) >= live.experiments.size())
             return refuse(tr("The experiment the file was chosen for is no longer in the project"));
@@ -5964,7 +6000,11 @@ bool ProjectViewModel::loadDataNow(int index, const QUrl& file) {
                     applyEdit(edi::Edit::replace_project(live, edi::Project(*done.next), done.produced), true);
                 if (input && input->consumed) input->outcome = result;
                 error = result.applied ? QString{} : result.message;
-                if (self && !retired_ && error.isEmpty()) syncUndo();
+                if (self && !retired_ && error.isEmpty()) {
+                    for (const std::size_t block : done.produced)
+                        if (block < live.experiments.size()) note_place(*live.experiments[block]);
+                    syncUndo();
+                }
             } catch (const std::exception& refusal) {
                 error = QString::fromUtf8(refusal.what());
             }
@@ -5982,6 +6022,8 @@ bool ProjectViewModel::loadDataNow(int index, const QUrl& file) {
                 replaceData(index, edi::BraggPdExperiment(*done.next->experiments[static_cast<std::size_t>(index)]));
             if (!self || retired_) return input && input->outcome.applied;
             if (!error.isEmpty()) return refuse(error);
+            if (const auto at = static_cast<std::size_t>(index); at < live.experiments.size())
+                note_place(*live.experiments[at]);
             syncUndo();
             if (!self || retired_) return true;
         }
@@ -11922,6 +11964,7 @@ void ProjectViewModel::StepRecorder::written() noexcept {
         if (follows_) {
             if (changes.empty() && history.revision() == from_) return;
             std::vector<edi::Slot> all = edi::joined_slots(cause_, changes);
+            owner_->sealData(all);
             if (history.revision() == from_) (void)history.extend(step_, std::move(all));
             else (void)history.amend(step_, std::move(all));
             return;
@@ -11941,6 +11984,7 @@ void ProjectViewModel::StepRecorder::written() noexcept {
             one_way_to_ = history.revision();
             return;
         }
+        owner_->sealData(changes);
         if (step_ != 0) {
             (void)history.amend(step_, std::move(changes));
             return;
@@ -11977,6 +12021,24 @@ void ProjectViewModel::commitOneWay(edi::History::Step step, edi::History::Revis
     const edi::History::Revision to = next.revision();
     history_ = std::move(next);
     one_way_.emplace(OneWayEdit{std::move(earlier), std::move(step), from, to});
+}
+
+void ProjectViewModel::sealData(std::vector<edi::Slot>& changes) const {
+    // Data no place is known for stays in the step as it is, for now.
+    (void)edi::seal_data(changes, [this](const edi::MeasuredColumns& columns) {
+        const auto found = data_sources_.find(edi::columns_digest(columns));
+        return found != data_sources_.end() ? found->second : nullptr;
+    });
+}
+
+void ProjectViewModel::noteDataPlace(const edi::ExperimentBase& experiment, edi::DataPlace place) {
+    const edi::MeasuredColumns columns = edi::measured_columns(experiment);
+    if (columns.empty() || place.columns != edi::columns_digest(columns)) return;
+    auto& source = data_sources_[place.columns];
+    auto next = std::make_shared<edi::DataSource>(source ? *source : edi::DataSource{});
+    std::erase_if(next->places, [&place](const edi::DataPlace& each) { return each.path == place.path; });
+    next->places.insert(next->places.begin(), std::move(place));
+    source = std::move(next);
 }
 
 void ProjectViewModel::recordSince(const edi::Project& before) {

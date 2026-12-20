@@ -14,6 +14,7 @@
 #include <utility>
 
 #include "edi/categories.hpp"
+#include "edi/data_source.hpp"
 #include "edi/io.hpp"
 #include "edi/scan.hpp"
 
@@ -619,6 +620,46 @@ std::shared_ptr<const SectionState> whole(Owner& owner, Section section) {
     });
 }
 
+using Measured = Whole<Section::Data, ExperimentBase>;
+using State = std::shared_ptr<const SectionState>;
+
+// A load's data as a step keeps it: where it can be read again, never the columns (edi ADR-0147). It is put back only
+// once with_data() has given it what was read.
+struct SourcedData final : PartState<ExperimentBase> {
+    std::shared_ptr<const DataSource> source;
+
+    explicit SourcedData(std::shared_ptr<const DataSource> from) : source(std::move(from)) {}
+    std::size_t bytes() const noexcept override { return sizeof(*this) + source->bytes(); }
+    bool same(const PartState<ExperimentBase>& other) const override {
+        const auto* with = dynamic_cast<const SourcedData*>(&other);
+        return with != nullptr && with->source == source;
+    }
+    std::shared_ptr<PartState<ExperimentBase>> copy() const override { return std::make_shared<SourcedData>(source); }
+    std::vector<Parameter*> parameters() const override { return {}; }
+    std::unique_ptr<Prepared> prepare(ExperimentBase& /*into*/, const std::string& /*from*/,
+                                      const std::string& /*to*/) const override {
+        throw std::invalid_argument("the data have to be read again first");
+    }
+    void fill(ExperimentBase& into, const std::string& from, const std::string& to) const override {
+        (void)prepare(into, from, to);
+    }
+};
+
+const SourcedData* sourced(const State& state) { return dynamic_cast<const SourcedData*>(state.get()); }
+
+// Whether a side of the data part holds measured data: a pattern or reflections, not a simulation's grid.
+bool measured(const State& state) {
+    if (sourced(state) != nullptr) return true;
+    if (!state) return false;
+    const auto& part = static_cast<const Measured&>(*state);
+    return (std::get<0>(part.held) || std::get<1>(part.held)) && !std::get<4>(part.held);
+}
+
+MeasuredColumns columns_of(const Measured& part) {
+    MeasuredColumns out{std::get<0>(part.held), std::get<1>(part.held), std::get<2>(part.held), std::get<3>(part.held)};
+    return out;
+}
+
 template <typename Owner>
 std::vector<Parameter*> live_parameters(Owner& owner, Section section) {
     return with_part(section, [&owner]<Section S>(Part<S> /*part*/) -> std::vector<Parameter*> {
@@ -717,6 +758,9 @@ bool compare(const SectionState& before, const SectionState& after, Slot& slot) 
 
 bool differs(Slot& slot) {
     if (!slot.before || !slot.after) return true;
+    if (sourced(slot.before) != nullptr || sourced(slot.after) != nullptr)
+        return sourced(slot.before) == nullptr || sourced(slot.after) == nullptr ||
+               sourced(slot.before)->source != sourced(slot.after)->source;
     if (dynamic_cast<const Values*>(slot.before.get()) != nullptr) return true;  // compared when they were made
     if (slot.section == Section::Order) {
         const auto& a = static_cast<const Order&>(*slot.before);
@@ -748,24 +792,58 @@ std::vector<Slot> changed_slots(const Capture& before, const Capture& after) {
 
 bool takes_data_out(const std::vector<Slot>& changes) {
     return std::any_of(changes.begin(), changes.end(), [](const Slot& slot) {
-        if (slot.section != Section::Data || !slot.before) return false;
-        using Measured = Whole<Section::Data, ExperimentBase>;
-        const auto& was = static_cast<const Measured&>(*slot.before);
         // A simulation's points are its calculation's, not measured ones.
-        const auto measured = [](const Measured& part) {
-            return (std::get<0>(part.held) || std::get<1>(part.held)) && !std::get<4>(part.held);
-        };
-        if (!measured(was)) return false;
-        if (!slot.after) return true;
+        if (slot.section != Section::Data || !measured(slot.before)) return false;
+        if (!measured(slot.after)) return true;
+        if (sourced(slot.before) != nullptr || sourced(slot.after) != nullptr)
+            return sourced(slot.before) == nullptr || sourced(slot.after) == nullptr ||
+                   sourced(slot.before)->source != sourced(slot.after)->source;
+        const auto& was = static_cast<const Measured&>(*slot.before);
         const auto& is = static_cast<const Measured&>(*slot.after);
-        return !measured(is) || !same_shape(std::get<0>(was.held), std::get<0>(is.held)) ||
+        return !same_shape(std::get<0>(was.held), std::get<0>(is.held)) ||
                !same_shape(std::get<1>(was.held), std::get<1>(is.held));
     });
 }
 
-namespace {
+bool seal_data(std::vector<Slot>& changes,
+               const std::function<std::shared_ptr<const DataSource>(const MeasuredColumns& columns)>& source) {
+    std::vector<std::pair<Slot*, std::shared_ptr<const DataSource>>> sealed;
+    for (Slot& slot : changes) {
+        if (slot.section != Section::Data || !measured(slot.after) || sourced(slot.after) != nullptr) continue;
+        auto found = source(columns_of(static_cast<const Measured&>(*slot.after)));
+        if (!found) return false;
+        sealed.emplace_back(&slot, std::move(found));
+    }
+    for (auto& [slot, found] : sealed) slot->after = std::make_shared<const SourcedData>(std::move(found));
+    return true;
+}
 
-using State = std::shared_ptr<const SectionState>;
+std::vector<DataToRead> data_to_read(const std::vector<Slot>& changes, Side side) {
+    std::vector<DataToRead> out;
+    for (const Slot& slot : changes) {
+        if (const SourcedData* held = sourced(side == Side::Before ? slot.before : slot.after))
+            out.push_back({slot.entity, held->source});
+    }
+    return out;
+}
+
+std::vector<Slot> with_data(std::vector<Slot> changes, Side side, const std::vector<DataRead>& read) {
+    for (Slot& slot : changes) {
+        State& state = side == Side::Before ? slot.before : slot.after;
+        if (sourced(state) == nullptr) continue;
+        const auto found = std::find_if(read.begin(), read.end(),
+                                        [&slot](const DataRead& each) { return each.entity == slot.entity; });
+        if (found == read.end()) throw std::invalid_argument("the data have to be read again first");
+        const MeasuredColumns& columns = found->columns;
+        state = std::make_shared<const Measured>(
+            Measured::Held{columns.data, columns.reflections, columns.carried_reflections, columns.carried_calculation,
+                           false},
+            nullptr);
+    }
+    return changes;
+}
+
+namespace {
 
 const Values* only_values(const State& state) { return dynamic_cast<const Values*>(state.get()); }
 
@@ -1262,6 +1340,18 @@ std::vector<History::Step> History::after_one_way(std::vector<Step> steps, const
     for (const auto& experiment : probe.experiments) {
         experiment->data.reset();
         experiment->reflections.reset();
+        experiment->carried_reflections.reset();
+        experiment->carried_calculation = false;
+    }
+    // The probe holds no data, so a load's step is walked without it too.
+    std::vector<std::vector<Slot>> walked;
+    walked.reserve(steps.size());
+    for (Step& step : steps) {
+        std::vector<DataRead> none;
+        for (const Side side : {Side::Before, Side::After})
+            for (const DataToRead& each : data_to_read(step.changes, side)) none.push_back({each.entity, {}});
+        if (!none.empty()) walked.push_back(with_data(with_data(step.changes, Side::Before, none), Side::After, none));
+        else walked.push_back(step.changes);
     }
     const std::vector<std::string> known = relation_problems(probe);
     const bool followed = relations_followed(probe);
@@ -1269,14 +1359,15 @@ std::vector<History::Step> History::after_one_way(std::vector<Step> steps, const
     std::size_t first = steps.size();
     while (first > 0) {
         const Step& step = steps[first - 1];
+        const std::vector<Slot>& changes = walked[first - 1];
         try {
-            restore_slots(probe, step.changes, Side::Before, step.folder);
+            restore_slots(probe, changes, Side::Before, step.folder);
             if (!added_problems(known, relation_problems(probe)).empty()) break;
             if (followed && !relations_followed(probe)) break;
             Capture earlier = capture(probe, Footprint::document());
-            restore_slots(probe, step.changes, Side::After, step.folder);
+            restore_slots(probe, changes, Side::After, step.folder);
             if (!changed_slots(at, capture(probe, Footprint::document())).empty()) break;
-            restore_slots(probe, step.changes, Side::Before, step.folder);
+            restore_slots(probe, changes, Side::Before, step.folder);
             at = std::move(earlier);
         } catch (const std::exception&) {
             break;

@@ -14,6 +14,7 @@
 #include <string>
 #include <vector>
 
+#include "edi/data_source.hpp"
 #include "edi/footprint.hpp"
 #include "edi/model.hpp"
 
@@ -75,6 +76,22 @@ const std::string& link_folder(const Project& project) noexcept;
 
 // Whether measured data or reflections the project had are gone or replaced after the changes.
 bool takes_data_out(const std::vector<Slot>& changes);
+
+// A load's data in `changes`, newly there after them, kept as the place `source` gives for its columns instead
+// (edi ADR-0147). False, with nothing changed, when it gives none for some.
+bool seal_data(std::vector<Slot>& changes,
+               const std::function<std::shared_ptr<const DataSource>(const MeasuredColumns& columns)>& source);
+// The data one side of `changes` needs read again before it is put back, and the changes with what was read.
+struct DataToRead {
+    std::uint64_t entity = 0;
+    std::shared_ptr<const DataSource> source;
+};
+std::vector<DataToRead> data_to_read(const std::vector<Slot>& changes, Side side);
+struct DataRead {
+    std::uint64_t entity = 0;
+    MeasuredColumns columns;
+};
+std::vector<Slot> with_data(std::vector<Slot> changes, Side side, const std::vector<DataRead>& read);
 
 // Two changes in a row as one: each part from where the first found it to where the second left it.
 std::vector<Slot> joined_slots(std::vector<Slot> first, const std::vector<Slot>& then);

@@ -33,9 +33,11 @@
 #include <set>
 
 #include "edi/assistant.hpp"
+#include "edi/data_source.hpp"
 #include "edi/display.hpp"
 #include "edi/fit_sequence.hpp"
 #include "edi/gsas_data.hpp"
+#include "edi/history.hpp"
 #include "edi/io.hpp"
 #include "edi/parameter_walk.hpp"
 #include "edi/linked_data.hpp"
@@ -1870,6 +1872,53 @@ private slots:
             const std::string& link = held->experiments.front()->data_path;
             QVERIFY(!link.empty());
             QCOMPARE(QFileInfo(QString::fromStdString(edi::linked_data_file(held->path, link))).canonicalFilePath(), source);
+        }
+    }
+
+    // A load's step keeps where its data can be read again, not the data (edi ADR-0147). Read again, the file gives the
+    // columns the load gave, which put the step back after its Undo; with one byte changed it gives none, and says which file.
+    void aLoadStepKeepsWhereItsDataCanBeRead() {
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        const QString path = root.filePath(QStringLiteral("pattern.xye"));
+        QVERIFY(write(path, "10.0 100 10\n10.5 120 11\n11.0 90 9\n11.5 95 10\n"));
+        Session session(nullptr);
+        ProjectViewModel* project = freshProject(session);
+        QVERIFY(project);
+        QVERIFY(project->createExperiment());
+        QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
+        QVERIFY2(wait_for_load_answered(*project, project->loadDataInto(project->experimentModels().constFirst(), QUrl::fromLocalFile(path))),
+                 qPrintable(project->lastError()));
+        QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
+        const std::string loaded = edi::columns_digest(edi::measured_columns(*project->project().experiments.front()));
+        QCOMPARE(project->project().experiments.front()->data->intensity_meas.size(), std::size_t{4});
+
+        const edi::History::Step& step = *project->history_.next_undo();
+        const std::vector<edi::Slot> changes = step.changes;
+        const std::string folder = step.folder;
+        const std::vector<edi::DataToRead> wanted = edi::data_to_read(changes, edi::Side::After);
+        QCOMPARE(wanted.size(), std::size_t{1});
+        QVERIFY(edi::data_to_read(changes, edi::Side::Before).empty());
+        QCOMPARE(edi::columns_digest(edi::read_again(*wanted.front().source)), loaded);
+
+        project->undo();
+        QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
+        QVERIFY(edi::columns_digest(edi::measured_columns(*project->project().experiments.front())) != loaded);
+        edi::Project again = project->project();
+        // Not without what was read.
+        QVERIFY_THROWS_EXCEPTION(std::invalid_argument, edi::restore_slots(again, changes, edi::Side::After, folder));
+        QVERIFY(edi::columns_digest(edi::measured_columns(*again.experiments.front())) != loaded);
+        const std::vector<edi::DataRead> read{{wanted.front().entity, edi::read_again(*wanted.front().source)}};
+        edi::restore_slots(again, edi::with_data(changes, edi::Side::After, read), edi::Side::After, folder);
+        QCOMPARE(edi::columns_digest(edi::measured_columns(*again.experiments.front())), loaded);
+
+        QVERIFY(write(path, "10.0 100 10\n10.5 120 11\n11.0 90 9\n11.5 96 10\n"));
+        try {
+            (void)edi::read_again(*wanted.front().source);
+            QFAIL("a changed file was read again");
+        } catch (const std::invalid_argument& refusal) {
+            const QString reason = QString::fromUtf8(refusal.what());
+            QVERIFY2(reason.contains(QStringLiteral("pattern.xye")) && reason.contains(QStringLiteral("changed")), qPrintable(reason));
         }
     }
 
