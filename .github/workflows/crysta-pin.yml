@@ -172,10 +172,14 @@ jobs:
           private-key: ${{ secrets.CRYSTA_READ_KEY }}
       - name: Every test has one outcome
         run: |
-          out="$PWD" parts="$RUNNER_TEMP/parts"
+          out="$PWD" parts="$RUNNER_TEMP/parts" aside=""
+          # Only a part set aside needs the qualifier's --aside, so an explicit older pin's still runs otherwise.
+          if python3 -c 'import json, sys; sys.exit(not json.load(open(sys.argv[1]))["set_aside"])' "$parts/parts.json"; then
+            aside="--aside $parts/parts.json"
+          fi
           cd "$RUNNER_TEMP/crysta"
           python3 tools/ci/qualification.py --commit "$SHA" --set "$SET" --records "$parts/records" \
-            --capable "$parts/capable" --out "$out/qualification.json" --run "$GITHUB_RUN_ID" --aside "$parts/parts.json"
+            --capable "$parts/capable" --out "$out/qualification.json" --run "$GITHUB_RUN_ID" $aside
       - uses: ./.github/actions/store
         with:
           artifact: crysta-qualification-${{ needs.pin.outputs.set }}-${{ needs.pin.outputs.sha }}
