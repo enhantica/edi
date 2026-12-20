@@ -71,7 +71,7 @@ EDI_LINUX_TESTS = (os.environ.get('RUNNER_OS'), os.environ.get('GITHUB_WORKFLOW'
 
 
 def pytest_configure(config) -> None:
-    """Capture the coverage session and enable the registry for the nightly group."""
+    """Capture the coverage session and enable the registry on every recorded crysta test route."""
     if not EDI_LINUX_TESTS:
         return
     if (
@@ -83,7 +83,7 @@ def pytest_configure(config) -> None:
 
         if active := Coverage.current():
             config.stash[ACTIVE_COVERAGE] = active
-    if ASKED['CRYSTA_PYTEST_GROUP'] != 'nightly':
+    if not ASKED['CRYSTA_PYTEST_RECORD']:  # nightly, the other groups and the AVX-512 run alike
         return
     try:
         reporter = known_reds.for_runner(known_reds.read(KNOWN_REDS), adjust_exit=False)
