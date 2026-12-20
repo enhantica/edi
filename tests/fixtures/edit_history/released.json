@@ -1,0 +1,64 @@
+{
+  "release": "2026.11.30",
+  "editable": {
+    "before": {
+      "bytes": {
+        "analysis/analysis.edi": "ebb5ee37947fcfc916b5d73291fd0ab24d2dc83b93c36c9a29496bc71baa6f10",
+        "experiments/hrpt.edi": "c80b3fb133448a01d8aa7c25e2d4b534ca8c3349451e1294a7b2560bccb094ca",
+        "project.edi": "784d40218f263161894313e41966e16e2d66c852ea92ad36e684c286cfdcd295",
+        "structures/lbco.edi": "d479f2d07e28c975c12a928825348ec4484c333d8f9f152ed4be39d8af23d1dc"
+      },
+      "wavelength": "_instrument.setup_wavelength 1.494"
+    },
+    "after": {
+      "bytes": {
+        "analysis/analysis.edi": "ebb5ee37947fcfc916b5d73291fd0ab24d2dc83b93c36c9a29496bc71baa6f10",
+        "experiments/hrpt.edi": "7f0fc995d39258d4c1cc7ad754e21fa297aec6e0c3310b0c4adeac622758ebe6",
+        "project.edi": "784d40218f263161894313e41966e16e2d66c852ea92ad36e684c286cfdcd295",
+        "structures/lbco.edi": "d479f2d07e28c975c12a928825348ec4484c333d8f9f152ed4be39d8af23d1dc"
+      },
+      "wavelength": "_instrument.setup_wavelength 1.5"
+    }
+  },
+  "joint": {
+    "before": {
+      "bytes": {
+        "analysis/analysis.edi": "5b5057f12dcc77a47b2457ffcc00a6da3df44441d586cae20cf709f5646cd4bc",
+        "experiments/hrpt.edi": "5bbf9992ce175a802a90b5562e7d81fb70ac5cbc7dd8ad13ad5677ddd699a4df",
+        "experiments/second.edi": "009f3f2602d988e5c6581030f65d19a3aea2982143de2adb966e695ccf7a1fc1",
+        "project.edi": "d76e6834f386d83c7c29ba5d4fb091da83f5bba370edc21fee59fe0ed09b16f1",
+        "structures/lbco.edi": "d479f2d07e28c975c12a928825348ec4484c333d8f9f152ed4be39d8af23d1dc"
+      },
+      "wavelength": "_instrument.setup_wavelength 1.494"
+    },
+    "after": {
+      "bytes": {
+        "analysis/analysis.edi": "5b5057f12dcc77a47b2457ffcc00a6da3df44441d586cae20cf709f5646cd4bc",
+        "experiments/hrpt.edi": "645771527a50ae98ce3d2d5994ed56ce85dd737e7bad705c81438866f324cd40",
+        "experiments/second.edi": "009f3f2602d988e5c6581030f65d19a3aea2982143de2adb966e695ccf7a1fc1",
+        "project.edi": "d76e6834f386d83c7c29ba5d4fb091da83f5bba370edc21fee59fe0ed09b16f1",
+        "structures/lbco.edi": "d479f2d07e28c975c12a928825348ec4484c333d8f9f152ed4be39d8af23d1dc"
+      },
+      "wavelength": "_instrument.setup_wavelength 1.5"
+    }
+  },
+  "fit": {
+    "before": {
+      "lbco.edi/_cell.length_a": 3.88,
+      "lbco.edi/_cell.length_b": 3.88,
+      "lbco.edi/_cell.length_c": 3.88,
+      "lbco.edi/_cell.angle_alpha": 90.0,
+      "lbco.edi/_cell.angle_beta": 90.0,
+      "lbco.edi/_cell.angle_gamma": 90.0
+    },
+    "input": "v2026.11.30:docs/user/cli/pd-neut-cwl_lbco-hrpt/project",
+    "after": {
+      "lbco.edi/_cell.length_a": 3.89079,
+      "lbco.edi/_cell.length_b": 3.89079,
+      "lbco.edi/_cell.length_c": 3.89079,
+      "lbco.edi/_cell.angle_alpha": 90.0,
+      "lbco.edi/_cell.angle_beta": 90.0,
+      "lbco.edi/_cell.angle_gamma": 90.0
+    }
+  }
+}
