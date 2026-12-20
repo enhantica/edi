@@ -2804,7 +2804,11 @@ QJSValue ApplicationInfo::composerSubmit(const QJSValue& approved) const {
         if (panelUsageTruth(cancel)) waiting = !panelUsageTruth(panelUsageContextRead(f, "canSteer"));
     }
     if (!panelUsageReady(f)) return {};
-    if (waiting) return panelUsageTruth(approved) ? consentStatus(f, "waiting") : consentNull();
+    if (waiting) {
+        // Not connected yet: the draft stays, and the panel says so rather than taking the message in silence.
+        if (!panelUsageTruth(connected)) panelUsageMemberCall(f, original, "noteDraftWaitsForConnection", {});
+        return panelUsageTruth(approved) ? consentStatus(f, "waiting") : consentNull();
+    }
     const auto required = panelUsageRead(f, original, "contextConsentRequired");
     if (!consentOwner(f, component, original)) return {};
     const auto stillOwned = panelUsageMemberCall(f, component, "ownsConsentDraft", {requested});

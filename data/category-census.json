@@ -3801,6 +3801,13 @@
           ]
         },
         {
+          "member": "SequentialFitConfig::save_patterns",
+          "type": "bool",
+          "items": [
+            "save_patterns"
+          ]
+        },
+        {
           "member": "SequentialFitConfig::template_file",
           "type": "std::string",
           "items": [
@@ -7741,6 +7748,11 @@
       ]
     },
     {
+      "member": "ExperimentBase::extracted_intensities_before_fit",
+      "type": "std::optional<std::vector<ExtractedIntensity>>",
+      "not_storage": "the rows the last fit replaced, for undo; never saved"
+    },
+    {
       "member": "ExperimentBase::special_reflections",
       "type": "ItemVec<SpecialReflection>",
       "holds": [
@@ -8137,6 +8149,16 @@
       "not_storage": "a fit report"
     },
     {
+      "member": "FitResultBase::patterns_saved",
+      "type": "std::size_t",
+      "not_storage": "a fit report"
+    },
+    {
+      "member": "FitResultBase::patterns_problem",
+      "type": "std::string",
+      "not_storage": "a fit report"
+    },
+    {
       "member": "FitResultBase::rwp",
       "type": "double",
       "not_storage": "a fit report"
@@ -8254,6 +8276,11 @@
     {
       "member": "FitResultBase::engine_uncertainty",
       "type": "std::map<std::string, double>",
+      "not_storage": "a fit report"
+    },
+    {
+      "member": "FitResultBase::engine_labels",
+      "type": "std::map<std::string, std::string>",
       "not_storage": "a fit report"
     },
     {
@@ -8574,6 +8601,11 @@
     {
       "member": "SequentialFitConfig::parallel_fits",
       "type": "int",
+      "category": "_sequential_fit"
+    },
+    {
+      "member": "SequentialFitConfig::save_patterns",
+      "type": "bool",
       "category": "_sequential_fit"
     },
     {

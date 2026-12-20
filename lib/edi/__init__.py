@@ -533,8 +533,9 @@ class SequentialFit:
     """The scan a sequential fit runs over (diffraction-lib ``analysis.sequential_fit``).
 
     ``data_dir`` is the folder of scan files, relative to the project's folder or absolute;
-    ``file_pattern`` picks its files, ``*`` by default; ``reverse`` fits them from the last in
-    name order. Saved as ``_sequential_fit`` in analysis.edi.
+    ``file_pattern`` picks its files, ``*`` by default, and is refused for a series of joint fits,
+    whose experiments each pick theirs; ``reverse`` fits them from the last in name order. Saved
+    as ``_sequential_fit`` in analysis.edi.
     """
 
     def __init__(self, project: Project) -> None:
@@ -576,6 +577,19 @@ class SequentialFit:
     @parallel_fits.setter
     def parallel_fits(self, value: int) -> None:
         self._project._sequential_parallel_fits = value
+
+    @property
+    def save_patterns(self) -> bool:
+        """Whether a fit saves each file's measured and calculated pattern as CSV.
+
+        The files go to ``analysis/patterns`` in the project folder, one per scan file. Off by
+        default.
+        """
+        return self._project._sequential_save_patterns
+
+    @save_patterns.setter
+    def save_patterns(self, value: bool) -> None:
+        self._project._sequential_save_patterns = bool(value)
 
 
 class SequentialFitExtract:
@@ -1203,6 +1217,21 @@ def _report(self: Project) -> Report:
 
 
 Project.report = property(_report)
+
+
+def _export(
+    self: Project, program: str, directory: str | _os.PathLike, *, fixed: bool = False
+) -> str:
+    """Write a copy of the project for another program into the new folder ``directory``.
+
+    ``program`` is one of the Save project as programs (``'FullProf'``, ``'GSAS-II'``, ...), in
+    any case. Free parameters stay free in the copy unless ``fixed`` is true. What the program
+    cannot hold is refused before anything is written. Returns the program's main file.
+    """
+    return self._export_project(program, directory, fixed)
+
+
+Project.export = _export
 
 from edi import _display  # noqa: E402 - after the extension's resolution
 

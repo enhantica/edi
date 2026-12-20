@@ -24,6 +24,7 @@
 #include "edi/fit_sequence.hpp"
 #include "edi/fittability.hpp"
 #include "edi/io.hpp"
+#include "edi/pattern_export.hpp"
 #include "edi/selectors.hpp"
 #include "label_registry.hpp"
 #include "project_view_model.hpp"
@@ -480,6 +481,9 @@ void FitResultListModel::setScan(const ScanSummary& summary) {
         row(QStringLiteral("check-circle"), tr("Converged"), QString::number(summary.ok));
         row(QStringLiteral("times-circle"), tr("Failed"), QString::number(summary.failed));
     }
+    if (summary.patterns_saved > 0) {
+        row(QStringLiteral("save"), tr("Patterns saved in analysis/patterns"), QString::number(summary.patterns_saved));
+    }
     if (summary.skipped > 0) {
         row(QStringLiteral("minus-circle"), tr("Skipped (no intensity above zero)"), QString::number(summary.skipped));
     }
@@ -721,6 +725,7 @@ void FitViewModel::startNativeSequence(edi::FitSequenceOptions options,
 void FitViewModel::startNativeFit(std::optional<edi::FitSequenceOptions> sequence,
                                   std::function<void(const edi::FitReport&, bool)> completion, std::uint64_t attempt) {
     if (!attempt) attempt = beginAttempt();
+    save_patterns_ = true;
     const auto token = prepareNativeCompletion(std::move(completion), attempt);
     const QPointer<FitViewModel> self(this);
     try { startWithData(attempt, std::move(sequence)); }
@@ -746,6 +751,49 @@ void FitViewModel::start() {
         emit refused(tr("Select at least one free parameter"));
         return;
     }
+    ask_after_download_ = false;
+    if (!native_completion_ && !running_ && !waiting_for_data_ && available_ && askPatternOutput()) return;
+    startUserFit(true);
+}
+
+bool FitViewModel::askPatternOutput(bool downloaded) {
+    if (!edi::fits_a_scan(project_)) return false;
+    const edi::Project& scan = owner_.scanTemplateOrModel();
+    // A parametric fit saves no pattern files (ADR-0145).
+    if (!scan.sequential_fit.save_patterns || edi::fit_kind(scan) == "parametric") return false;
+    // Counts already held, the scan session's datasets and the fit's processed ones: nothing is listed or read here,
+    // on the GUI thread.
+    const ScanSession* session = owner_.scanSession();
+    const std::size_t files = std::max(static_cast<std::size_t>(std::max(0, scan_.files)),
+                                       session != nullptr ? session->datasets().files.size() : std::size_t{0});
+    if (files == 0) {
+        // Linked data not downloaded yet: asked once it is (startWithData). Its datasets are listed only by the fit
+        // itself, so then the question is asked without a count.
+        if (!downloaded) {
+            ask_after_download_ = owner_.hasOnlineLinks();
+            return false;
+        }
+        emit patternOutputAsked(-1, QString());
+        return true;
+    }
+    const std::size_t processed = static_cast<std::size_t>(std::max(0, scan_.processed()));
+    const edi::PatternOutput output =
+        edi::estimate_fit_patterns(scan, files, processed, processed == 0 || out_of_date_ || processed >= files);
+    if (!output.large()) return false;
+    emit patternOutputAsked(static_cast<int>(output.files), PatternExport::sizeText(output.bytes));
+    return true;
+}
+
+void FitViewModel::startAnswered(bool savePatterns) {
+    // The project may have changed while the question was open: what start() refuses is refused here too.
+    noteShownExperiment();
+    if (userFitLocked() || native_completion_ || running_ || !unfittable_shown_notice(project_).isEmpty() ||
+        !edi::fit_has_free(project_)) return;
+    startUserFit(savePatterns);
+}
+
+void FitViewModel::startUserFit(bool save_patterns) {
+    save_patterns_ = save_patterns;
     const QPointer<FitViewModel> self(this);
     try { startWithData(native_completion_ ? native_attempt_ : 0); }
     catch (...) {
@@ -819,6 +867,8 @@ void FitViewModel::startWithData(std::uint64_t attempt, std::optional<edi::FitSe
         // cppcheck-suppress nullPointerRedundantCheck ; checked again below, after calls that can delete it
         self->setWaitingForData(false);
         if (!self || self->owner_.retired_ || self->collection_wait_ != waiting) return;
+        // A user fit that could not count its pattern files before the download asks now, and starts once answered.
+        if (refusal.isEmpty() && std::exchange(self->ask_after_download_, false) && self->askPatternOutput(true)) return;
         if (refusal.isEmpty()) {
             try {
                 self->startPrepared(attempt, std::move(sequence));
@@ -974,7 +1024,8 @@ void FitViewModel::startImpl(std::uint64_t attempt, std::optional<edi::FitSequen
         chi_before_ = std::numeric_limits<double>::quiet_NaN();  // until the sequence reports its start
         admitted = job_->start_sequence(std::move(*sequence));
     } else {
-        admitted = job_->start(scan ? owner_.scanTemplate() : nullptr);
+        admitted = job_->start(scan ? owner_.scanTemplate() : nullptr, std::exchange(save_patterns_, true));
+        patterns_saved_ = 0;
     }
     if (!admitted && submitted_attempt_ == attempt) submitted_attempt_ = 0;
     if (owner_.retired_) return;
@@ -1436,6 +1487,7 @@ void FitViewModel::scanStarted(const edi::ScanPreamble& preamble) {
 ScanSummary FitViewModel::jointView(const ScanSummary& summary) const {
     ScanSummary view = summary;
     view.parametric = parametric_;
+    view.patterns_saved = patterns_saved_;
     if (parametric_) {
         view.iterations = iterations_;
         view.joint_chi = goodness_of_fit_;
@@ -1945,6 +1997,14 @@ void FitViewModel::ended(const edi::FitReport& report) {
     try { if (visible) presentEnded(report, automatic_results, attempt); } catch (...) { failure = std::current_exception(); }
     --fit_writing_;
     presenting_ = previous_presentation;
+    if (scan_completion && visible && report.result) {
+        patterns_saved_ = static_cast<int>(report.result->patterns_saved);
+        if (!report.result->patterns_problem.empty()) {
+            // The fit's results are whole; only its pattern files are not.
+            emit owner_.message(tr("The fitted patterns were not all saved in analysis/patterns: %1")
+                                    .arg(QString::fromStdString(report.result->patterns_problem)));
+        }
+    }
     if (scan_completion && visible && !owner_.retired_ && !failure) {
         ScanEnding ending{report.status, QString::fromStdString(report.refusal), static_cast<double>(run_clock_.elapsed()) / 1000.0,
                           automatic_results, -1, attempt, 0, {}};

@@ -504,6 +504,18 @@ EaComponents.MainContent {
         cropToolbar: source ? source.imageCropsToolbar : true
     }
 
+    // The shown pattern's numbers or the shown structure, beside Save image (edi ADR-0145).
+    SaveDataButton {
+        objectName: "mainArea.saveDataRow"
+        anchors.left: saveImage.right
+        anchors.bottom: saveImage.bottom
+        anchors.leftMargin: AppSizes.toolbarSpacing
+        z: 2
+        project: view.project
+        pattern: saveImage.source !== null && ["pattern", "meascalc", "stacked", "map"].includes(view.currentKey)
+        structure: saveImage.source !== null && view.currentKey === "structure"
+    }
+
     // The Structure and Pattern tabs' empty states, as the pages had them: on the shown tab, when it has nothing to draw.
     EmptyStateLabel {
         objectName: "mainArea.emptyState"

@@ -28,8 +28,8 @@ def project_digest(folder):
     return digest.hexdigest()
 
 
-def result_digest(path):
-    record = json.loads(path.read_text(encoding='utf-8'))
+def result_digest(data):
+    record = json.loads(data)
     return hashlib.sha256(json.dumps(record, sort_keys=True).encode()).hexdigest()
 
 
@@ -47,7 +47,7 @@ def freeze():
             folder = ROOT / REGISTRY.parent / case
             projects[case] = {
                 'project': project_digest(folder),
-                'expected': result_digest(folder / 'expected.json'),
+                'expected': result_digest((folder / 'expected.json').read_bytes()),
                 'executing': row['executing'],
                 'offline': row.get('offline', False),
             }

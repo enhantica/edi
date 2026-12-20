@@ -13439,6 +13439,14 @@ struct AssistantViewModel::State {
                 !(run->control_input && run->control_input->result_identity_refused)) {
                 result["action_error"]=run->file_input?"reader_refused":"unsupported_type";
                 result["action_field"]=run->file_input?"file_id":"token";
+                if(run->file_input && !run->file_input->missing.isEmpty()) {
+                    // The read lacked a value of the experiment: the assistant sets that parameter (its path in
+                    // path), then loads again. action_field keeps its closed vocabulary (edi ADR-0055).
+                    result["action_error"]="input_required";
+                    result["action_field"]="parameter";
+                    result["path"]=run->file_input->missing;
+                    result["message"]=bounded_error(run->file_input->outcome.message);
+                }
             }
             native_finish(false,result);return;
         }
@@ -13948,7 +13956,12 @@ struct AssistantViewModel::State {
                     !(run->file_input && run->file_input->source_changed) &&
                     !(run->file_input && run->file_input->result_identity_refused) &&
                     !(run->control_input && run->control_input->result_identity_refused)) {
-                    if(run->file_input && run->file_input->consumed) {outcome["action_error"]="reader_refused";outcome["action_field"]="file_id";}
+                    if(run->file_input && run->file_input->consumed) {
+                        const bool lacking=!run->file_input->missing.isEmpty();
+                        outcome["action_error"]=lacking?"input_required":"reader_refused";
+                        outcome["action_field"]=lacking?"parameter":"file_id";
+                        if(lacking)outcome["path"]=run->file_input->missing;  // the parameter to set first
+                    }
                     else if(run->control_input && run->control_input->consumed) {outcome["action_error"]="unsupported_type";outcome["action_field"]="token";}
                 }
                 native_finish(false,outcome);
@@ -21480,6 +21493,11 @@ bool AssistantViewModel::resultSettledReady() const {
 }
 void AssistantViewModel::send(const QString& text) {
     (void)submitDraft(text);
+}
+void AssistantViewModel::noteDraftWaitsForConnection() {
+    if (connected()) return;
+    state_->error = state_->input_refusal(tr("The assistant is still connecting. Your draft is kept; send it when the connection is ready."));
+    state_->notify();
 }
 QString AssistantViewModel::submitDraft(const QString& text) {
     // While a question card waits, the composer does not send: the card's own field takes a free answer, and a new

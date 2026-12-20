@@ -177,11 +177,11 @@ nav:
       - Minimizer: application/analysis/minimizer.md
       - Fitting mode: application/analysis/fitting-mode.md
       - Fitted reflections: application/analysis/fitted-reflections.md
-      - Aliases: application/analysis/aliases.md
-      - Constraints: application/analysis/constraints.md
       - Joint-fit weights: application/analysis/joint-fit-weights.md
       - Sequential fit: application/analysis/sequential-fit.md
       - Scan extraction rules: application/analysis/scan-extraction-rules.md
+      - Aliases: application/analysis/aliases.md
+      - Constraints: application/analysis/constraints.md
       - Fit start values: application/analysis/fit-start-values.md
       - Fit result: application/analysis/fit-result.md
       - Experiment fit result: application/analysis/experiment-fit-result.md

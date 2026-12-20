@@ -7,11 +7,10 @@
 #include "edi/fullprof_irf.hpp"
 #include "edi/io.hpp"
 #include "edi/parameter_walk.hpp"
-#include "edi/project_archive.hpp"
-#include "edi/su_text.hpp"
 #include "edi/symmetry.hpp"
 #include "fullprof_broadening.hpp"
 #include "fullprof_project_io.hpp"
+#include "program_export.hpp"
 #include "identity_bridge.hpp"
 #include "import_symmetry.hpp"
 #include "crysta/magnetic.hpp"
@@ -86,7 +85,7 @@ public:
                 directions_.emplace(entry.parameter, Direction{++count_, entry.path, 1.});
             }
         }
-        for (const auto& relation : detail::fullprof_relation_directions(project)) {
+        for (const auto& relation : detail::relation_directions(project)) {
             const auto seed = directions_.find(relation.source);
             if (seed == directions_.end()) {
                 // A relation between parameters the Le Bail fit leaves idle ties nothing FullProf fits.
@@ -1648,65 +1647,6 @@ void write_single_crystal(Project& project, const fs::path& folder, Codes& codes
     data.close();
 }
 
-// The last fit's results beside the PCR, for the user: FullProf reads only the PCR, which already holds the fitted
-// values, so the s.u.s and agreement factors would otherwise be lost (ADR-0096).
-void write_fit_results(Project& project, const fs::path& folder) {
-    const auto& fit = project.fit_result;
-    if (!fit.held()) {
-        return;
-    }
-    auto out = output_file(folder / "fit_results.txt");
-    const auto number = [](double x) { return std::format("{:.6g}", x); };
-    const auto percent = [](double x) { return std::format("{:.2f} %", 100. * x); };
-    out << "EasyDiffraction fit results: "
-        << (project.metadata.title.empty() ? project.metadata.name : project.metadata.title) << "\n"
-        << "The fitted values are in project.pcr; FullProf does not read this file.\n\n"
-        << "Fit: " << (fit.exit_reason.empty() ? std::string(fit.success ? "done" : "not converged") : fit.exit_reason)
-        << ", " << fit.iterations << " iterations, " << fit.n_free_parameters << " free parameters, "
-        << fit.n_data_points << " points\n";
-    if (fit.reduced_chi_square) {
-        out << "Reduced chi-square: " << number(*fit.reduced_chi_square) << "\n";
-    }
-    if (fit.prof_wr_factor) {
-        out << "Rwp: " << percent(*fit.prof_wr_factor) << "\n";
-    }
-    if (fit.prof_r_factor) {
-        out << "Rp: " << percent(*fit.prof_r_factor) << "\n";
-    }
-    if (fit.prof_wr_expected) {
-        out << "Rexp: " << percent(*fit.prof_wr_expected) << "\n";
-    }
-    for (const auto& experiment : project.experiments) {
-        if (!experiment->fit_share_held()) {
-            continue;
-        }
-        out << "Experiment " << experiment->name.value() << ":";
-        if (experiment->fit_prof_wr_factor) {
-            out << " Rwp " << percent(*experiment->fit_prof_wr_factor);
-        }
-        if (experiment->fit_prof_r_factor) {
-            out << ", Rp " << percent(*experiment->fit_prof_r_factor);
-        }
-        if (experiment->fit_n_data_points) {
-            out << ", " << *experiment->fit_n_data_points << " points";
-        }
-        out << "\n";
-    }
-    out << "\nFree parameters, value(s.u.):\n";
-    for (const auto& entry : parameter_entries(project)) {
-        const auto& parameter = *entry.parameter;
-        if (!parameter.free.get()) {
-            continue;
-        }
-        const auto su = parameter.uncertainty.get();
-        const double value = parameter.value.get();
-        out << entry.block_name << " " << entry.path << " "
-            << (su && std::isfinite(*su) && *su > 0. && std::isfinite(value) ? value_su_text(value, *su, project.su_rule)
-                                                                              : number(value))
-            << "\n";
-    }
-}
-
 void write_pcr(Project& project, const fs::path& folder, bool fixed) {
     if (project.experiments.empty() || project.structures.empty() || project.sequential_fit.declared()) {
         unsupported("expected a complete project with measured experiments");
@@ -1874,24 +1814,12 @@ void write_pcr(Project& project, const fs::path& folder, bool fixed) {
 }  // namespace
 
 std::string export_fullprof_project(const Project& source, const std::string& directory, bool fixed) {
-    const auto destination = fs::absolute(directory).lexically_normal();
-    if (destination.filename().empty() || fs::exists(destination)) {
-        unsupported("choose a new output directory");
-    }
-    const auto stage = detail::fresh_archive_directory_at("fullprof", destination.parent_path().string());
-    try {
-        const auto output = fs::path(stage) / "export";
-        fs::create_directory(output);
+    return program_export::publish("fullprof", directory, "project.pcr", [&](const fs::path& folder) {
         auto project = source;
-        write_pcr(project, output, fixed);
-        write_fit_results(project, output);
-        detail::publish_fresh_project_path(output.string(), destination.string());
-        remove_archive_directory(stage);
-    } catch (...) {
-        remove_archive_directory(stage);
-        throw;
-    }
-    return (destination / "project.pcr").string();
+        write_pcr(project, folder, fixed);
+        // FullProf reads only the PCR, which already holds the fitted values (ADR-0096).
+        program_export::write_fit_results(project, folder, "project.pcr", "FullProf");
+    });
 }
 
 }  // namespace edi

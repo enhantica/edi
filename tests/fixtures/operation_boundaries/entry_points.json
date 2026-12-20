@@ -675,6 +675,21 @@
           "proof": "tests/unit/app/tst_sequential_data_directory.qml",
           "overloads": 1
         },
+        "setScanFilePattern": {
+          "domain": "dataset-admission",
+          "proof": "tests/fixtures/app_cases/tst_sequential_data_directory.qml",
+          "overloads": 1
+        },
+        "setScanReverse": {
+          "domain": "dataset-admission",
+          "proof": "tests/fixtures/app_cases/tst_sequential_data_directory.qml",
+          "overloads": 1
+        },
+        "setScanBankPattern": {
+          "domain": "dataset-admission",
+          "proof": "tests/fixtures/app_cases/tst_series_bank_files.qml",
+          "overloads": 1
+        },
         "previewSeriesGroups": {
           "domain": "dataset-admission",
           "proof": "tests/integration/py/test_scan_app_contract.py",
@@ -1182,6 +1197,11 @@
         "start": {
           "domain": "fit-operation",
           "proof": "tests/system/py/test_fetch_operation_ownership.py",
+          "overloads": 1
+        },
+        "startAnswered": {
+          "domain": "fit-operation",
+          "proof": "tests/fixtures/app_cases/tst_pattern_export.qml",
           "overloads": 1
         },
         "startAuto": {

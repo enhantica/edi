@@ -60,6 +60,7 @@
 #include "edi/model.hpp"
 #include "edi/parameter_spec.hpp"
 #include "edi/parameter_walk.hpp"
+#include "edi/pattern_export.hpp"
 #if !defined(_WIN32)
 #include <sys/stat.h>
 #endif
@@ -6402,6 +6403,10 @@ NB_MODULE(_edi, m) {
         .def_ro("_structure_factor_evaluations",
                 &edi::FitResultBase::structure_factor_evaluations)
         .def_ro("converged", &edi::FitResultBase::converged)
+        .def_ro("patterns_saved", &edi::FitResultBase::patterns_saved,
+                "How many CSV files a scan's fit wrote in analysis/patterns (sequential_fit.save_patterns).")
+        .def_ro("patterns_problem", &edi::FitResultBase::patterns_problem,
+                "Why the rest of a scan's patterns could not be saved; empty when all were.")
         .def_ro("stopping_rule", &edi::FitResultBase::stopping_rule,
                 "What stopped the fit: chi_square_change, shift_su, max_iterations, or another stop.")
         .def_ro("stopping_value", &edi::FitResultBase::stopping_value,
@@ -6906,6 +6911,13 @@ NB_MODULE(_edi, m) {
                 if (pattern.empty()) {
                     throw std::invalid_argument("sequential_fit.file_pattern is empty");
                 }
+                // A series of joint fits picks each experiment's files by that experiment's own pattern; this one
+                // would select nothing.
+                if (self.sequential_fit.joint() && pattern != self.sequential_fit.file_pattern) {
+                    throw std::invalid_argument(
+                        "sequential_fit.file_pattern is not used by a series of joint fits: each experiment's files "
+                        "are picked by its sequential_fit_experiment.file_pattern");
+                }
                 self.sequential_fit.file_pattern = pattern;
             })
         .def_prop_rw(
@@ -6919,6 +6931,9 @@ NB_MODULE(_edi, m) {
         .def_prop_rw(
             "_sequential_reverse", [](const edi::Project& self) { return self.sequential_fit.reverse; },
             [](edi::Project& self, bool reverse) { self.sequential_fit.reverse = reverse; })
+        .def_prop_rw(
+            "_sequential_save_patterns", [](const edi::Project& self) { return self.sequential_fit.save_patterns; },
+            [](edi::Project& self, bool on) { self.sequential_fit.save_patterns = on; })
         .def(
             "_sequential_extract_create",
             [](edi::Project& self, const std::string& id, const std::string& target, const std::string& pattern,
@@ -7129,6 +7144,22 @@ NB_MODULE(_edi, m) {
             },
             "data_dir"_a, "offline"_a = nb::none(), "x_axis"_a = nb::none(), "correlation_threshold"_a = nb::none(),
             "excluded"_a = nb::none(), "colour_scheme"_a = nb::none(), "correlation_experiment"_a = nb::none())
+        // Save structure as CIF, Save data as CSV and the files a scan's export writes (ADR-0145), for the tests.
+        .def("_structure_cif_text",
+             [](edi::Project& self, std::size_t index) {
+                 return edi::cif_report_file(edi::cif_structure_text(self, index));
+             },
+             "index"_a)
+        .def("_experiment_csv", &edi::experiment_csv, "index"_a)
+        .def("_save_scan_patterns",
+             [](const edi::Project& self, const std::filesystem::path& folder) {
+                 const edi::PatternsWritten written = edi::export_scan_patterns(
+                     edi::ScanPatterns(self), [&folder](const std::string& name, const std::string& text) {
+                         edi::write_pattern_file(core_path(folder), {}, name, text);
+                     });
+                 return nb::make_tuple(written.files, written.failed);
+             },
+             "folder"_a)
         .def("_report_cif_text", [](edi::Project& self) { return edi::cif_report_file(edi::cif_report_text(self)); })
         .def(
             "_report_save",
@@ -7269,10 +7300,10 @@ NB_MODULE(_edi, m) {
             "directory"_a, "Internal: save_as without narration (the CLI's --output).")
         .def(
             "_export_project",
-            [](const edi::Project& self, const std::string& program, const std::filesystem::path& directory) {
-                return edi::export_project(program, self, core_path(directory));
-            },
-            "program"_a, "directory"_a, "Internal: write the project for another program, as the app's Export does.")
+            [](const edi::Project& self, const std::string& program, const std::filesystem::path& directory,
+               bool fixed) { return edi::export_project(program, self, core_path(directory), fixed); },
+            "program"_a, "directory"_a, "fixed"_a = false,
+            "Internal: write the project for another program, as the app's Export does.")
         .def(
             "export_zip",
             [](edi::Project& self, const std::filesystem::path& archive) {

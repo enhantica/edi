@@ -196,7 +196,8 @@ class FitJob {
     // Fits the live project as it is now. False, and nothing starts, while a fit is running. A scan resumes
     // from the rows results.csv holds (crysta's driver); the caller clears them for a fresh run.
     // `scan_template`, for a scan: the template to fit from when the live project shows one of its datasets.
-    bool start(const Project* scan_template = nullptr);
+    // `save_patterns` false fits a scan without saving its patterns, whatever its setting says (ADR-0145).
+    bool start(const Project* scan_template = nullptr, bool save_patterns = true);
     // Runs the standard fitting sequence (edi ADR-0124) on a snapshot of the live project and adopts its last accepted
     // state once, as a single fit. `stage` is called on the owner thread as each stage ends. False, and nothing starts,
     // while a fit is running or for a scan.

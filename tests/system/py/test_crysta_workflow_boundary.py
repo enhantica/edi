@@ -60,6 +60,42 @@ def _workflow(name):
     return yaml.load(path.read_text(encoding='utf-8'), Loader=yaml.BaseLoader)
 
 
+def test_release_performance_compares_both_platforms_with_crysta_26_18():
+    jobs = _workflow('crysta.yml')['jobs']
+    plan = crysta_plan(
+        jobs['plan'],
+        ROOT,
+        event='push',
+        ref='refs/heads/main',
+        inputs={'${{ inputs.set }}': 'release'},
+    )
+    performance = jobs['performance']
+    source = next(step for step in performance['steps'] if 'base' in step.get('with', {}))
+    gate = next(
+        step for step in performance['steps'] if step.get('name') == 'A/B performance gate'
+    )
+    pairs = [row for row in json.loads(plan['performance']) if not row['part']]
+    assert {row['platform'] for row in pairs} == {'Linux', 'macOS'}, (
+        'The release planner must run the same A/B comparison on Linux and macOS'
+    )
+    for row in pairs:
+        context = {'matrix.part': row['part'], 'needs.plan.outputs.skip': plan['skip']}
+        assert active(source, 'push', bindings=context), (
+            f'{row["platform"]} must fetch the comparison engine'
+        )
+        assert active(gate, 'push', bindings=context), f'{row["platform"]} must run the A/B step'
+        base = source['with']['base']
+        selected = (
+            expression_value(base, 'push', bindings=context) if base.startswith('${{') else base
+        )
+        assert selected == '529a7f3c82dffac07bfd57a11b08dc0cadff924f', (
+            f'{row["platform"]} must use the exact Crysta 26.18 source for this comparison'
+        )
+    assert 'tools/bench/ab_perf.py' in gate['run'] and '$CRYSTA_BASE_SRC' in gate['run'], (
+        'The existing A/B harness must consume the workflow-selected baseline source'
+    )
+
+
 def test_sdk_producer_is_called_with_one_explicit_crysta_subject(tmp_path, monkeypatch):
     workflow = _workflow('crysta-sdk.yml')
     call = workflow['on']['workflow_call']

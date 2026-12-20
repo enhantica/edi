@@ -131,6 +131,7 @@
 #include "edi/model.hpp"
 #include "edi/online_fetch.hpp"
 #include "edi/parameter_walk.hpp"
+#include "edi/pattern_export.hpp"
 #include "edi/selectors.hpp"
 #include "edi/sharing.hpp"
 #include "edi/data_load.hpp"
@@ -4950,8 +4951,17 @@ std::vector<crysta::BraggPdExperiment> experiment_list(const BuiltExperiments& b
 // The declared `_sequential_fit.*` block crosses the boundary field-for-field — the two structs
 // mirror each other by construction, and the loop/CSV consumers are crysta's alone. Filled in
 // place: the engine's block holds a keyed collection, so it never moves.
+namespace {
+// The engine carries the setting to the project file and back; an engine older than it has no such item.
+template <class Engine>
+void carry_save_patterns(bool on, Engine& engine) {
+    if constexpr (requires { engine.save_patterns = on; }) engine.save_patterns = on;
+}
+}  // namespace
+
 void fill_crysta_sequential(const SequentialFitConfig& config,
                             crysta::SequentialFitConfig& converted) {
+    carry_save_patterns(config.save_patterns, converted);
     converted.data_dir = config.data_dir;
     converted.file_pattern = config.file_pattern;
     converted.reverse = config.reverse;
@@ -9541,6 +9551,15 @@ std::string cif_report_text(const Project& model) {
 #endif
 }
 
+std::string cif_structure_text(const Project& model, std::size_t index) {
+    Project bare;
+    bare.metadata = model.metadata;
+    bare.structures.clear();
+    bare.structures.push_back(std::make_shared<Structure>(*model.structures[index]));
+    bare.experiments.clear();
+    return cif_report_text(bare);
+}
+
 namespace detail {
 
 // crysta's one token decoder and its kept `_iso_` declarations, for the loader (identity_bridge.hpp).
@@ -12284,9 +12303,11 @@ void complete_relations(Project& project) {
     }
 }
 
-std::vector<detail::FullProfRelationDirection> detail::fullprof_relation_directions(Project& model) {
-    if (std::none_of(model.constraints.begin(), model.constraints.end(),
-                     [](const auto& constraint) { return constraint->enabled.get(); })) {
+std::vector<detail::RelationDirection> detail::relation_directions(Project& model, const std::string& program,
+                                                                   bool symmetry,
+                                                                   const std::set<const Parameter*>& idle) {
+    if (!symmetry && std::none_of(model.constraints.begin(), model.constraints.end(),
+                                  [](const auto& constraint) { return constraint->enabled.get(); })) {
         return {};
     }
     RelationProject converted = relation_project(model);
@@ -12311,8 +12332,17 @@ std::vector<detail::FullProfRelationDirection> detail::fullprof_relation_directi
     for (const auto* seed : seeds) {
         known.emplace(seed, Order::Linear);
     }
+    // An anisotropic site's isotropic value is its tensor's equivalent, worked out from the tensor: no tie for a
+    // program to hold, as every program works it out itself.
+    std::set<const Parameter*> equivalent_iso;
+    for (const auto& structure : model.structures) {
+        for (const auto& site : structure->atom_sites) {
+            const auto kind = site->adp_type.value();
+            if (kind != "Uiso" && kind != "Biso") equivalent_iso.insert(&site->adp_iso);
+        }
+    }
     const auto derivatives = graph.derivatives(seeds);
-    std::vector<FullProfRelationDirection> result;
+    std::vector<RelationDirection> result;
     for (std::size_t r = 0; r < graph.relations().size(); ++r) {
         const auto& relation = graph.relations()[r];
         std::vector<Order> nodes;
@@ -12357,11 +12387,17 @@ std::vector<detail::FullProfRelationDirection> detail::fullprof_relation_directi
         }
         const auto order = nodes.at(nodes.size() - 1);
         known.emplace(relation.target, order);
-        if (relation.source != crysta::Dependence::Constrained || order == Order::Constant) {
+        if (const auto target = native.find(relation.target_name);
+            target != native.end() && (equivalent_iso.contains(target->second) || idle.contains(target->second))) {
+            continue;
+        }
+        const bool tie = relation.source == crysta::Dependence::Constrained ||
+                         (symmetry && relation.source == crysta::Dependence::SymmetryTied);
+        if (!tie || order == Order::Constant) {
             continue;
         }
         if (order == Order::Nonlinear) {
-            throw IoError("FullProf export: nonlinear constraint " + relation.target_name + " requires fixed export");
+            throw IoError(program + " export: nonlinear constraint " + relation.target_name + " requires fixed export");
         }
         std::optional<std::size_t> active;
         for (std::size_t k = 0; k < seeds.size(); ++k) {
@@ -12369,7 +12405,7 @@ std::vector<detail::FullProfRelationDirection> detail::fullprof_relation_directi
                 continue;
             }
             if (active) {
-                throw IoError("FullProf export: constraint " + relation.target_name +
+                throw IoError(program + " export: constraint " + relation.target_name +
                               " combines multiple free parameters; use fixed export");
             }
             active = k;
@@ -12763,7 +12799,8 @@ CommonScaleOutcome apply_common_scale(Project& project, std::size_t experiment, 
 }
 
 namespace {
-void adopt_extracted_intensities(Project& project, const crysta::Project& converted);
+void adopt_extracted_intensities(Project& project, const crysta::Project& converted, bool fitted = false);
+void forget_extracted_fit_starts(Project& project);
 
 // The structure's place in the project, which crysta's project keeps.
 std::optional<std::size_t> structure_place(const Project& project, const Structure& structure) {
@@ -14546,8 +14583,10 @@ std::vector<std::string> identity_paths(const IterationCallback& subscriber,
 // one function rather than three agreeing copies: a fourth entry point cannot forget a step it never spells.
 // The extracted rows a fit left in crysta's project, taken into each edi experiment of the same name (edi ADR-0114
 // §1): in place while they are the same rows, else replaced, so a walk of both projects names the same parameters and
-// a Pawley intensity's label names its row. Their values, free flags and s.u. are crysta's.
-void adopt_extracted_intensities(Project& project, const crysta::Project& converted) {
+// a Pawley intensity's label names its row. Their values, free flags and s.u. are crysta's. Taking a fit's rows
+// (`fitted`, after forget_extracted_fit_starts) a moved intensity keeps the value it started from, and replaced rows
+// are kept whole, so undo gives both back; a calculation leaves the starts as they are.
+void adopt_extracted_intensities(Project& project, const crysta::Project& converted, bool fitted) {
     for (const auto& item : project.experiments) {
         ExperimentBase& to = *item;
         const crysta::ExperimentBase* from = nullptr;
@@ -14584,9 +14623,27 @@ void adopt_extracted_intensities(Project& project, const crysta::Project& conver
         if (same) {
             index = 0;
             for (const crysta::ExtractedIntensity& row : from->extracted_intensities) {
-                take(to.extracted_intensities[index++]->f_squared, row.f_squared);
+                Parameter& held = to.extracted_intensities[index++]->f_squared;
+                const double was = held.value.get();
+                const std::optional<double> was_su = held.uncertainty.get();
+                take(held, row.f_squared);
+                // The fit's start is the state it moved the row from, recorded the first time the value or its
+                // uncertainty moves, so Undo returns both.
+                if (fitted && !held.start_value.has_value() &&
+                    (held.value.get() != was || held.uncertainty.get() != was_su)) {
+                    held.start_value = was;
+                    held.start_uncertainty = was_su;
+                }
             }
             continue;
+        }
+        if (fitted && !to.extracted_intensities_before_fit) {
+            std::vector<ExtractedIntensity> before;
+            before.reserve(to.extracted_intensities.size());
+            for (const auto& held : to.extracted_intensities) {
+                before.push_back(*held);
+            }
+            to.extracted_intensities_before_fit = std::move(before);
         }
         std::vector<std::shared_ptr<ExtractedIntensity>> rows;
         rows.reserve(from->extracted_intensities.size());
@@ -14600,6 +14657,17 @@ void adopt_extracted_intensities(Project& project, const crysta::Project& conver
             rows.push_back(std::move(made));
         }
         to.extracted_intensities.assign(std::move(rows));
+    }
+}
+
+// A fit begins: the rows' starts and the rows kept for undo belong to the fit before it.
+void forget_extracted_fit_starts(Project& project) {
+    for (const auto& experiment : project.experiments) {
+        experiment->extracted_intensities_before_fit.reset();
+        for (const auto& row : experiment->extracted_intensities) {
+            row->f_squared.start_value.reset();
+            row->f_squared.start_uncertainty.reset();
+        }
     }
 }
 
@@ -14618,7 +14686,7 @@ std::size_t fitted_columns(const FitResultBase& outcome) {
 void publish_fit_state(Project& project, crysta::Project& converted, const std::vector<detail::RefinedValue>& refined,
                        bool surface_refusal = false, const std::vector<PdDataBase>* supplied = nullptr) {
     // The extracted rows as the fit left them, with their s.u., before anything walks the model.
-    adopt_extracted_intensities(project, converted);
+    adopt_extracted_intensities(project, converted, true);
     // A shared size or strain term of an experiment's phases is one value again, idle phases included.
     equalize_phase_groups(project);
     for (const auto& structure : project.structures) {  // every structure (phase)
@@ -15336,7 +15404,8 @@ FitResultBase Project::fit(const std::vector<double>& grid, const std::vector<do
                                           std::chrono::steady_clock::now() - fit_start)
                                           .count();
             // The rows a Le Bail or Pawley fit made, first: a Pawley intensity's label names its row.
-            adopt_extracted_intensities(*this, project);
+            forget_extracted_fit_starts(*this);
+            adopt_extracted_intensities(*this, project, true);
 
             // Translate EVERY crysta result label to an edi-owned parameter (path + write-back target)
             // FIRST, total and fail-closed: an unmapped/unknown label is a structured error, never a
@@ -15355,7 +15424,7 @@ FitResultBase Project::fit(const std::vector<double>& grid, const std::vector<do
                 }
                 const auto found = result.uncertainty.find(label);
                 refined.push_back({std::move(*resolved), value,
-                                   found != result.uncertainty.end() ? found->second : 0.0});
+                                   found != result.uncertainty.end() ? found->second : 0.0, label});
             }
 
             FitResultBase outcome;
@@ -15395,6 +15464,7 @@ FitResultBase Project::fit(const std::vector<double>& grid, const std::vector<do
                 }
                 outcome.values[item.resolved.path] = item.value;
                 outcome.uncertainty[item.resolved.path] = item.uncertainty;
+                outcome.engine_labels[item.resolved.path] = item.label;
             }
             // The pre-fit values, translated through the SAME resolver so `start` is keyed identically
             // to `values`. A label that resolved above always resolves here (same model, same grammar).
@@ -15424,7 +15494,7 @@ FitResultBase Project::fit(const std::vector<double>& grid, const std::vector<do
                     if (!resolved) throw std::invalid_argument("edi fit: crysta result label '" + label + "' does not resolve");
                     const auto found = result.uncertainty.find(label);
                     staged.push_back({std::move(*resolved), value,
-                                      found != result.uncertainty.end() ? found->second : 0.0});
+                                      found != result.uncertainty.end() ? found->second : 0.0, label});
                 }
                 return staged;
             };
@@ -15767,6 +15837,10 @@ PatternSource fitted_scan_pattern(const Project& model, const crysta::Project& f
                                              view.data.axis.size(), names, computed.component_intensities_magnetic.values(),
                                              computed.component_intensities_nuclear.values());
     mark_undivided_magnetic(source, model);
+    source.contributions = pattern_contributions(
+        model, experiment, computed.component_order.values(), computed.component_intensities_net.values(),
+        computed.component_intensities_magnetic.values(), computed.component_intensities_nuclear.values(), source.calc,
+        source.bkg);
     return source;
 }
 
@@ -16107,17 +16181,26 @@ FitResultBase Project::fit_scan(const IterationCallback& on_iteration,
                     on_file_complete(*record);
                 }
             };
+        // ADR-0145: each fitted pattern of a sequential fit saved as CSV, here, so the app, Python and the command line
+        // save the same files, each from the fit's own result. A parametric fit saves none: its patterns are saved with
+        // Save data after it.
+        const bool parametric = fit_kind(*this) == "parametric";
+        std::optional<FittedPatternFiles> pattern_files;
+        if (sequential_fit.save_patterns && !parametric) pattern_files.emplace(*this, working_root);
         crysta::FileFittedCallback engine_file_fitted;
-        if (on_file_fitted) {
-            engine_file_fitted = [this, &on_file_fitted](const std::vector<std::string>& row,
-                                                         const crysta::Project& fitted) {
+        if (on_file_fitted || pattern_files) {
+            engine_file_fitted = [this, &on_file_fitted, &pattern_files, parametric](
+                                     const std::vector<std::string>& row, const crysta::Project& fitted) {
                 if (row.empty()) {
                     return;
                 }
                 // The name the file's completion event carries, which the followed pattern is
                 // matched to.
-                on_file_fitted(scan_file_name(row[0]),
-                               [this, &fitted] { return fitted_scan_patterns(*this, fitted); });
+                const std::string file = scan_file_name(row[0]);
+                if (pattern_files) pattern_files->fitted(file, fitted_scan_patterns(*this, fitted));
+                // A parametric fit's points are shown from its iterations; its solved patterns are only saved.
+                if (on_file_fitted && !parametric)
+                    on_file_fitted(file, [this, &fitted] { return fitted_scan_patterns(*this, fitted); });
             };
         }
         // The one Fit entry of a scan (app, Python and CLI alike): crysta's drivers use each point's pending starts and
@@ -16167,6 +16250,7 @@ FitResultBase Project::fit_scan(const IterationCallback& on_iteration,
         const double elapsed_ms = std::chrono::duration<double, std::milli>(
                                       std::chrono::steady_clock::now() - fit_start)
                                       .count();
+        // A stopped run keeps the files it wrote.
         // crysta has committed the run by now: its rows are on disk and are the fit's. The outcome's own transfer
         // below (labels, history, the record) never turns that into a failed fit: if it fails, the outcome says what
         // crysta's result says, and the values are read from the results files.
@@ -16175,7 +16259,8 @@ FitResultBase Project::fit_scan(const IterationCallback& on_iteration,
         // The rows the series' last point holds, first, unless the scan was cancelled: a Pawley intensity's
         // label names its row.
         if (!result.cancelled) {
-            adopt_extracted_intensities(*this, cproject);
+            forget_extracted_fit_starts(*this);
+            adopt_extracted_intensities(*this, cproject, true);
         }
 
         // Translate the terminal result exactly as fit does: every crysta label resolves to
@@ -16196,7 +16281,7 @@ FitResultBase Project::fit_scan(const IterationCallback& on_iteration,
             }
             const auto found = result.uncertainty.find(label);
             refined.push_back({std::move(*resolved), value,
-                               found != result.uncertainty.end() ? found->second : 0.0});
+                               found != result.uncertainty.end() ? found->second : 0.0, label});
         }
 
         // Review-1 F3 at this boundary: a completed-scan resume runs no solve. crysta marks that
@@ -16234,6 +16319,10 @@ FitResultBase Project::fit_scan(const IterationCallback& on_iteration,
         outcome.multistart_survivor = result.multistart_survivor;
         outcome.fast_descent = result.fast_descent;
         outcome.elapsed_ms = solved ? elapsed_ms : 0.0;
+        if (pattern_files) {
+            outcome.patterns_saved = pattern_files->files();
+            outcome.patterns_problem = pattern_files->problem();
+        }
         outcome.status = to_edi(crysta::classify_fit_status(result));
         outcome.unevaluable_trials = result.unevaluable_trials;
         outcome.terminal_unevaluable_trials = result.terminal_unevaluable_trials;
@@ -16249,6 +16338,7 @@ FitResultBase Project::fit_scan(const IterationCallback& on_iteration,
             }
             outcome.values[item.resolved.path] = item.value;
             outcome.uncertainty[item.resolved.path] = item.uncertainty;
+            outcome.engine_labels[item.resolved.path] = item.label;
         }
         // `banks`, `pre_fit` and the point counts stay at their defaults (a Joint fit's counts are set
         // below): they are per-single-fit facts, and the per-file fits that own them ran inside crysta.
@@ -16543,7 +16633,8 @@ FitResultBase Project::fit_joint(const std::vector<PdDataBase>& patterns,
                 std::chrono::duration<double, std::milli>(fit_end - fit_start).count();
 
             // The rows a Le Bail or Pawley fit made, first: a Pawley intensity's label names its row.
-            adopt_extracted_intensities(*this, project);
+            forget_extracted_fit_starts(*this);
+            adopt_extracted_intensities(*this, project, true);
 
             // Translate EVERY joint label to an edi-owned parameter FIRST — total and fail-closed. Only
             // once the whole result resolves is the outcome built and the model written, so no crysta
@@ -16560,7 +16651,7 @@ FitResultBase Project::fit_joint(const std::vector<PdDataBase>& patterns,
                 }
                 const auto found = result.uncertainty.find(label);
                 refined.push_back({std::move(*resolved), value,
-                                   found != result.uncertainty.end() ? found->second : 0.0});
+                                   found != result.uncertainty.end() ? found->second : 0.0, label});
             }
 
             FitResultBase outcome;
@@ -16598,6 +16689,7 @@ FitResultBase Project::fit_joint(const std::vector<PdDataBase>& patterns,
                 }
                 outcome.values[item.resolved.path] = item.value;
                 outcome.uncertainty[item.resolved.path] = item.uncertainty;
+                outcome.engine_labels[item.resolved.path] = item.label;
             }
             for (const auto& [label, value] : start_by_label) {
                 std::optional<detail::ResolvedParameter> resolved =
@@ -16623,7 +16715,7 @@ FitResultBase Project::fit_joint(const std::vector<PdDataBase>& patterns,
                     if (!resolved) throw std::invalid_argument("edi fit: crysta result label '" + label + "' does not resolve");
                     const auto found = result.uncertainty.find(label);
                     staged.push_back({std::move(*resolved), value,
-                                      found != result.uncertainty.end() ? found->second : 0.0});
+                                      found != result.uncertainty.end() ? found->second : 0.0, label});
                 }
                 return staged;
             };

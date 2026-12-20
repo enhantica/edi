@@ -39,6 +39,7 @@ const char* family_token(FitSequenceFamily family);
 struct FitSequenceCellAnchor {
     std::string bank;
     std::vector<std::string> paths;
+    std::string skipped{};  ///< why the seed did not run (relation_outside_bank): the joint fit started from the project
 };
 
 /// One planned stage: its name, the experiment it belongs to (empty: shared), and the parameters it frees.
@@ -53,7 +54,8 @@ struct FitSequenceStage {
 /// A parameter the project frees that the sequence leaves at its value, and the rule that holds it.
 struct FitSequenceHeld {
     std::string path;
-    std::string rule;  ///< occupancy_fixed, wavelength_held, or `<stage>:<skip reason>` such as calibration:no_anchor
+    std::string rule;  ///< `<stage>:<skip reason>`, such as calibration:no_anchor
+    double value = std::numeric_limits<double>::quiet_NaN();  ///< the value it was held at
 };
 
 struct FitSequencePlan {
@@ -212,6 +214,12 @@ std::vector<std::string> correlation_drops(const std::vector<std::string>& accep
 
 /// The order of a term within its family: lower terms are kept first (X before Y, W before V before U).
 int term_order(const std::string& path);
+
+/// The directions a stage tried, in the order of `initial`: those any of its attempts freed as a parameter of its
+/// own (`independents`, accumulated over the attempts). A mixed-site peer that follows its owner is left out until
+/// a retry makes it the independent one; a direction a retry dropped stays, since an attempt tried it.
+std::vector<std::string> tried_directions(const std::vector<std::string>& initial,
+                                          const std::vector<std::string>& independents);
 
 /// Whether a refit of the same free set has reached the plateau.
 bool plateau(double previous, double current, double relative = 1e-3);

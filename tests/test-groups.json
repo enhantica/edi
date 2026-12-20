@@ -59,7 +59,8 @@
         "tests/system/slow/seeded_series.py",
         "tests/system/slow/wish_mode_fullprof.py",
         "tests/system/slow/ho2banio5_cli_variants.py",
-        "tests/system/slow/fullprof_held_pawley.py"
+        "tests/system/slow/fullprof_held_pawley.py",
+        "tests/system/slow/assistant_fit_fullprof.py"
       ],
       "app_builders": [
         "tests/fixtures/plain_data/build_probe.py",
@@ -75,7 +76,8 @@
         "tests/system/slow/seeded_series.py",
         "tests/system/slow/wish_mode_fullprof.py",
         "tests/system/slow/ho2banio5_cli_variants.py",
-        "tests/system/slow/fullprof_held_pawley.py"
+        "tests/system/slow/fullprof_held_pawley.py",
+        "tests/system/slow/assistant_fit_fullprof.py"
       ],
       "slow_task": "slow-seeded-series",
       "report_only": {

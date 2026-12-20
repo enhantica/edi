@@ -66,6 +66,7 @@ struct ScanSummary {
     double rp_min = 0.0, rp_max = 0.0, rwp_min = 0.0, rwp_max = 0.0;
     double seconds = -1.0;
     QString outcome;
+    int patterns_saved = 0;  // CSV files the last fit wrote in analysis/patterns
 };
 
 // One column of the agreement factors: `factor` (its name in Qt rich text, with the subscript), `structure` (the
@@ -328,7 +329,10 @@ class FitViewModel : public QObject {
     // The scan results came from another template than the one held now (the owner compares their provenance).
     void setOutOfDate(bool out_of_date);
 
+    // A scan that would save many patterns (Save patterns on, edi ADR-0145) asks first: patternOutputAsked, answered by
+    // startAnswered, which fits with or without saving them.
     Q_INVOKABLE void start();
+    Q_INVOKABLE void startAnswered(bool savePatterns);
     // The standard fit sequence for the project (edi ADR-0124), with the usual fit progress: it frees its own stages.
     Q_INVOKABLE void startAuto();
     /// A fit asked for while its collection data downloads: Stop ends the wait, and an edit meanwhile makes it start
@@ -451,9 +455,18 @@ class FitViewModel : public QObject {
     void refused(const QString& message);
     // The fit ran, and the results it wrote could not be read back (the index refused them).
     void resultsUnreadable(const QString& message);
+    // The fit would write this many pattern files, of this size in words.
+    void patternOutputAsked(int files, const QString& size);
     void waitingForDataChanged();
 
    private:
+    void startUserFit(bool save_patterns);
+    // Asks about a large set of pattern files (patternOutputAsked) and says whether it did. `downloaded`: after a
+    // linked scan's download, when a count still unknown is asked about as -1.
+    bool askPatternOutput(bool downloaded = false);
+    bool ask_after_download_ = false;  // the listing needed the linked data: ask once it is downloaded
+    bool save_patterns_ = true;  // false: this fit saves no patterns, whatever the setting says
+    int patterns_saved_ = 0;
     void started(const edi::FitPreamble& preamble);
     void iterated(const edi::IterationRecord& record);
     void frame(const edi::FitFrame& frame);

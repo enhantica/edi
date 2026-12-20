@@ -63,7 +63,8 @@ not the project being read (measured with the app's software renderer, as on the
    process left (`remove_stale_archive_directories`).
 
 1. **Save as, and export.** The desktop app has one *Save project as…* (owner, 2026-10-25). A small dialog first asks
-   for the format, a folder or a zip archive, and whether to save a copy, keeping the project where it is; then the
+   for the format, a folder or a zip archive, and whether to save a copy, keeping the project where it is (the check box
+   *Stay in this project*, hint "save a copy", since 2026-12-19; *Save a copy* before and in this text); then the
    system's dialog asks where (the button is *Save*). A project saved as a zip keeps
    the archive as its location: it works in a folder of its own and every later Save rewrites the archive from it. A
    copy is the project as it stands, written there, its values and location unchanged.

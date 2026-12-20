@@ -1135,14 +1135,26 @@ EaComponents.ApplicationWindow {
                 width: 1
                 height: EaStyle.Sizes.fontPixelSize
             }
-            EaElements.CheckBox {
-                objectName: "saveAs.copy"
-                enabled: saveAsChoice.diskWritable
-                text: qsTr("Save a copy")
-                checked: saveAsChoice.copy
-                onToggled: saveAsChoice.copy = checked
-                // The check box draws the app's tooltip from this text itself.
-                ToolTip.text: qsTr("Write the project there and keep working where it is")
+            Row {
+                EaElements.CheckBox {
+                    objectName: "saveAs.copy"
+                    enabled: saveAsChoice.diskWritable
+                    text: qsTr("Stay in this project")
+                    checked: saveAsChoice.copy
+                    onToggled: saveAsChoice.copy = checked
+                    Accessible.description: saveAsCopyHint.text
+                    // The check box draws the app's tooltip from this text itself.
+                    ToolTip.text: qsTr("Write the project there and keep working where it is")
+                }
+                EaElements.Label {
+                    id: saveAsCopyHint
+                    objectName: "saveAs.copy.hint"
+                    Accessible.ignored: true
+                    anchors.verticalCenter: parent.verticalCenter
+                    font.pixelSize: EaStyle.Sizes.textMinorPixelSize
+                    color: EaStyle.Colors.textSecondary
+                    text: qsTr("save a copy")
+                }
             }
             Item {
                 width: 1
