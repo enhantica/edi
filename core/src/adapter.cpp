@@ -14490,7 +14490,7 @@ namespace {
 edi::IterationRecord to_edi(const crysta::IterationRecord& record) {
     return {record.iteration, record.rwp, record.reduced_chi_square, record.elapsed_ms,
             record.unevaluable_trials, {},
-            std::isfinite(record.chi_square) ? std::optional<double>(record.chi_square) : std::nullopt};
+            std::isfinite(record.chi_square) ? std::optional<double>(record.chi_square) : std::nullopt, record.dof};
 }
 
 std::vector<edi::IterationRecord> to_edi(const std::vector<crysta::IterationRecord>& history) {
@@ -14546,7 +14546,8 @@ crysta::IterationCallback to_engine_callback(const IterationCallback& subscriber
         const double reduced = progress.dof > 0.0 ? progress.reduced_chi_square : progress.chi_square / dof;
         IterationRecord record{progress.iteration, progress.rwp, reduced, elapsed_ms,
                                progress.unevaluable_trials, {},
-                               std::isfinite(progress.chi_square) ? std::optional<double>(progress.chi_square) : std::nullopt};
+                               std::isfinite(progress.chi_square) ? std::optional<double>(progress.chi_square) : std::nullopt,
+                               progress.dof > 0.0 ? progress.dof : dof};
         if (progress.parameters.size() == paths.size()) {
             for (std::size_t index = 0; index < paths.size(); ++index) {
                 if (!paths[index].empty()) {
@@ -15381,7 +15382,8 @@ FitResultBase Project::fit(const std::vector<double>& grid, const std::vector<do
             const IterationRecord pre_fit{crysta_pre_fit.iteration, crysta_pre_fit.rwp,
                                           crysta_pre_fit.reduced_chi_square, crysta_pre_fit.elapsed_ms,
                                           crysta_pre_fit.unevaluable_trials, {},
-                                          std::isfinite(crysta_pre_fit.chi_square) ? std::optional<double>(crysta_pre_fit.chi_square) : std::nullopt};
+                                          std::isfinite(crysta_pre_fit.chi_square) ? std::optional<double>(crysta_pre_fit.chi_square) : std::nullopt,
+                                          crysta_pre_fit.dof > 0.0 ? crysta_pre_fit.dof : dof};
             // Preamble: fired ONCE here — after the provider is built (so the counts are
             // known) and the pre-fit is evaluated, BEFORE the LM loop. Empty callback => no host
             // crossing. Single-bank path: `banks` empty, mode single (mirrors crysta).
@@ -16610,7 +16612,8 @@ FitResultBase Project::fit_joint(const std::vector<PdDataBase>& patterns,
             const IterationRecord pre_fit{crysta_pre_fit.iteration, crysta_pre_fit.rwp,
                                           crysta_pre_fit.reduced_chi_square, crysta_pre_fit.elapsed_ms,
                                           crysta_pre_fit.unevaluable_trials, {},
-                                          std::isfinite(crysta_pre_fit.chi_square) ? std::optional<double>(crysta_pre_fit.chi_square) : std::nullopt};
+                                          std::isfinite(crysta_pre_fit.chi_square) ? std::optional<double>(crysta_pre_fit.chi_square) : std::nullopt,
+                                          crysta_pre_fit.dof > 0.0 ? crysta_pre_fit.dof : dof};
             // Preamble: fired ONCE before the loop with the joint bank names + counts.
             if (on_start) {
                 std::vector<std::string> bank_names;

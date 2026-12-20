@@ -7879,6 +7879,11 @@
       "not_storage": "a fit report"
     },
     {
+      "member": "IterationRecord::degrees_of_freedom",
+      "type": "double",
+      "not_storage": "a fit report"
+    },
+    {
       "member": "ParametricIterate::iteration",
       "type": "int",
       "not_storage": "a fit report"

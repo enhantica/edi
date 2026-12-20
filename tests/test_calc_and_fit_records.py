@@ -727,3 +727,192 @@ def test_export_to_a_bare_file_name_writes_it_in_the_working_folder(tmp_path: Pa
     assert result.returncode == 0, result.stderr[-500:]
     assert edi.Project.load(tmp_path / 'one.zip').experiments['east'].data is not None
     assert sorted(path.name for path in tmp_path.iterdir()) == ['one', 'one.zip']
+
+
+# A staged fit of independent experiments reports one pooled figure from its start to its result.
+# Every expected value below is the sum of the experiments' own weighted residuals over the sum of
+# their own degrees of freedom: the points each one uses, less the parameters named here that its
+# fit varies.
+CASES = Path(__file__).resolve().parents[1] / 'docs/user/cli'
+
+
+def _all_fixed(root: Path) -> edi.Project:
+    project = edi.Project.load(str(root))
+    for parameter in project.free_parameters:
+        parameter.free = False
+    return project
+
+
+def _misfit(experiment) -> tuple[float, int]:
+    """The weighted sum of squares of measured less calculated, and how many points it has."""
+    data = experiment.data or experiment.refln
+    status = getattr(data, 'calc_status', None) or ['incl'] * len(data.intensity_meas)
+    rows = [
+        ((measured - calculated) / su) ** 2
+        for measured, su, calculated, used in zip(
+            data.intensity_meas, data.intensity_meas_su, data.intensity_calc, status, strict=True
+        )
+        if used == 'incl'
+    ]
+    return float(sum(rows)), len(rows)
+
+
+def _first_stage(report: dict) -> dict:
+    return next(stage for stage in report['stages'] if stage['status'] != 'skipped')
+
+
+def _runs(records: list[tuple[int, float]]) -> list[list[float]]:
+    """The reduced chi-squares of each fit in turn: every fit counts its iterations from one."""
+    runs: list[list[float]] = []
+    previous = None
+    for iteration, reduced in records:
+        if previous is None or iteration <= previous:
+            runs.append([])
+        runs[-1].append(reduced)
+        previous = iteration
+    return runs
+
+
+@pytest.fixture
+def powders(tmp_path: Path) -> edi.Project:
+    """The PbSO4 example, the laboratory pattern with a structure of its own: each fits alone."""
+    root = tmp_path / 'project'
+    shutil.copytree(CASES / 'pd-neut-xray-cwl_pbso4-d1a-lab/project', root)
+    structure = (root / 'structures/pbso4.edi').read_text(encoding='utf-8')
+    (root / 'structures/pbso4_lab.edi').write_text(
+        structure.replace('data_pbso4', 'data_pbso4_lab'), encoding='utf-8'
+    )
+    lab = root / 'experiments/lab.edi'
+    lab.write_text(
+        lab.read_text(encoding='utf-8').replace('\npbso4 ', '\npbso4_lab '), encoding='utf-8'
+    )
+    (root / 'analysis/analysis.edi').write_text(
+        '_edi.schema_version 3\n_fitting_mode.type independent\n', encoding='utf-8'
+    )
+    return _all_fixed(root)
+
+
+def test_a_cell_fitted_first_on_one_pattern_starts_from_all_of_them(powders):
+    for experiment in powders.experiments:
+        experiment.excluded_regions.create(id='cut', start=70, end=165)
+    powders.calculate()
+    misfits = [_misfit(experiment) for experiment in powders.experiments]
+    # Each pattern's scale and its structure's first cell length.
+    freed = [
+        'experiments[d1a].linked_structures[pbso4].scale',
+        'experiments[lab].linked_structures[pbso4_lab].scale',
+        'structures[pbso4].cell.length_a',
+        'structures[pbso4_lab].cell.length_a',
+    ]
+    report = powders.fit_sequence(givens={'subset': freed})
+    first = _first_stage(report)
+    assert first['cell_anchors'], 'A cell is fitted on one pattern before the stage'
+    assert first['status'] == 'accepted', first['reason']
+    assert sorted(first['accepted']) == freed
+    degrees = [points - 2 for _, points in misfits]
+    pooled = sum(residual for residual, _ in misfits) / sum(degrees)
+    alone = [residual / own for (residual, _), own in zip(misfits, degrees, strict=True)]
+    assert all(abs(one - pooled) > 0.01 * pooled for one in alone), 'The starts are told apart'
+    assert first['chi_square_before'] == pytest.approx(pooled, rel=1e-9)
+
+
+@pytest.mark.parametrize('flat', ['a_flat', 'z_flat'])
+def test_an_exact_bank_keeps_its_degrees_of_freedom(tmp_path: Path, flat: str) -> None:
+    # Each bank fits one constant, which starts at five, so its start and end are the squares about
+    # five and about its mean. A stage frees one bank's constant more: the banks after it stand at
+    # their start, with a degree of freedom for every point. The flat bank measures only fives.
+    observed = {**OBSERVED, flat: (5, 5, 5, 5)}
+    root = tmp_path / 'exact'
+    root.mkdir()
+    runpy.run_path(str(FIXTURE))['_write_project'](root, observed)
+    (root / 'analysis/analysis.edi').write_text(
+        '_edi.schema_version 3\n_fitting_mode.type independent\n'
+    )
+    crystal = root / 'structures/crystal.edi'
+    for bank in observed:
+        own = crystal.read_text().replace('data_crystal', f'data_{bank}_crystal')
+        (root / f'structures/{bank}_crystal.edi').write_text(own)
+        path = root / f'experiments/{bank}.edi'
+        path.write_text(path.read_text().replace('\ncrystal 1\n', f'\n{bank}_crystal 1\n'))
+    crystal.unlink()
+    project = edi.Project.load(str(root))
+    assert [one.name for one in project.experiments] == sorted(observed)
+    records = []
+    report = project.fit_sequence(on_iteration=lambda one: records.append(one.reduced_chi_square))
+    banks = sorted(observed)
+    starts = [sum((value - 5) ** 2 for value in observed[bank]) for bank in banks]
+    means = [sum(observed[bank]) / 4 for bank in banks]
+    ends = [
+        sum((value - mean) ** 2 for value in observed[bank])
+        for bank, mean in zip(banks, means, strict=True)
+    ]
+    assert 0.0 in starts
+    stages = [stage for stage in report['stages'] if stage['status'] != 'skipped']
+    assert [stage['status'] for stage in stages] == ['accepted'] * 3, stages
+    for done, stage in enumerate(stages, start=1):
+        pooled = (sum(ends[:done]) + sum(starts[done:])) / (3 * 4 - done)
+        assert stage['chi_square_after'] == pytest.approx(pooled, rel=1e-9)
+    assert stages[0]['chi_square_before'] == pytest.approx(sum(starts) / (3 * 4 - 1), rel=1e-9)
+    assert records[-1] == pytest.approx(sum(ends) / (3 * 4 - 3), rel=1e-9)
+
+
+@pytest.fixture
+def settled(tmp_path: Path) -> edi.Project:
+    """A Le Bail pattern whose fit settles intensities after its last iteration, then another."""
+    root = tmp_path / 'project'
+    shutil.copytree(CASES / 'pd-neut-cwl_lbco-hrpt_le-bail/project', root)
+    other = CASES / 'pd-neut-xray-cwl_pbso4-d1a-lab/project'
+    shutil.copy(other / 'structures/pbso4.edi', root / 'structures')
+    shutil.copy(other / 'experiments/lab.edi', root / 'experiments')
+    (root / 'analysis').mkdir(exist_ok=True)
+    (root / 'analysis/analysis.edi').write_text(
+        '_edi.schema_version 3\n_fitting_mode.type independent\n', encoding='utf-8'
+    )
+    project = _all_fixed(root)
+    first, second = project.experiments
+    assert (first.name, second.name) == ('hrpt', 'lab')
+    first.excluded_regions.create(id='cut', start=70.2, end=170)
+    second.excluded_regions.create(id='cut', start=40, end=165)
+    next(one for one in project.structures if one.name != 'pbso4').cell.length_a.value *= 1.003
+    first.instrument.calib_twotheta_offset.value = -0.05
+    return project
+
+
+def test_a_finished_pattern_counts_as_it_ended(settled, tmp_path):
+    freed = [
+        'experiments[hrpt].instrument.calib_twotheta_offset',
+        'experiments[lab].instrument.calib_twotheta_offset',
+    ]
+    settled.save_as(str(tmp_path / 'plain'))
+    records = []
+
+    def keep(record) -> None:
+        records.append((record.iteration, record.reduced_chi_square))
+
+    report = settled.fit_sequence(givens={'subset': freed}, on_iteration=keep)
+    assert _first_stage(report)['status'] == 'accepted', _first_stage(report)['reason']
+    staged = _runs(records)
+
+    # The same two fits apart from the sequence, each reporting its own figures.
+    plain = edi.Project.load(str(tmp_path / 'plain'))
+    for experiment in plain.experiments:
+        experiment.instrument.calib_twotheta_offset.free = True
+    records.clear()
+    starts = []
+    plain.fit_independent(
+        on_iteration=keep, on_start=lambda start: starts.append(start.pre_fit.reduced_chi_square)
+    )
+    plain.calculate()
+    first, second = _runs(records)
+    (ended, points), (_, others) = (_misfit(experiment) for experiment in plain.experiments)
+    one, two = points - 1, others - 1  # an offset each
+    assert abs(first[-1] - ended / one) > 1e-7 * first[-1], (
+        'The end differs from the last iteration'
+    )
+    assert [len(run) for run in staged[:2]] == [len(first), len(second)]
+    assert staged[0] == pytest.approx(
+        [(own * one + starts[1] * two) / (one + two) for own in first], rel=1e-10
+    ), 'The second pattern stands at its start while the first is fitted'
+    assert staged[1] == pytest.approx(
+        [(ended + own * two) / (one + two) for own in second], rel=1e-10
+    ), 'The first pattern stands at its end while the second is fitted'

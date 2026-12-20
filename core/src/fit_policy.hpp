@@ -104,8 +104,9 @@ class FitRecordLater {
 // that one experiment, as the single mode does in a project of several.
 //
 // What `on_start` and `on_iteration` report: each experiment's own fit in turn; or, for a staged fit, whose objective is
-// the pooled result (ADR-0124), one start and every iteration pooled over all the fitted experiments, those not fitted
-// yet standing at their start. StartOnly reports the pooled start and fits nothing: the cancelled result carries it.
+// the pooled result (ADR-0124), one start, every iteration and the result pooled over every measured experiment: one not
+// fitted yet stands at its start, a finished one at its end, one with nothing free where it is. StartOnly reports the
+// pooled start and fits nothing: the cancelled result carries it.
 enum class IndependentProgress { PerExperiment, Pooled, StartOnly };
 FitResultBase fit_experiments_independently(Project& project, const IterationCallback& on_iteration,
                                             const PreambleCallback& on_start, const CancelCallback& should_cancel,

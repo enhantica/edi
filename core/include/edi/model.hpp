@@ -5311,6 +5311,8 @@ struct IterationRecord {
     std::map<std::string, double> values{};
     /// Raw objective reported by the engine; absent when unavailable.
     std::optional<double> objective_value{};
+    /// The degrees of freedom `reduced_chi_square` divides by, at the state the record shows; 0 when not given.
+    double degrees_of_freedom = 0.0;
 };
 
 
