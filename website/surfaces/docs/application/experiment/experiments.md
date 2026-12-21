@@ -78,13 +78,13 @@ Untick it to link instead of copying the data: data from the collection or a web
 checksum and downloaded again when needed, and in the desktop app a file from your computer is saved as its location
 and read from there when the project opens. In the web app keep the box ticked for a file from your computer, which
 the page holds only while it is open. See the documentation's guide *Copy or link online data*. **OK** loads the data and applies the checked steps as one
-step, so **Undo** restores the experiment as it was; **Cancel** loads nothing. The popup can be skipped for loads that
+step. Where the experiment had no data, **Undo** restores it as it was; **Cancel** loads nothing. The popup can be skipped for loads that
 ask no value with **Preferences → Projects → Loading measured data: Apply the defaults**.
 
 Check the import message for skipped or adjusted rows and for what the automatic steps did. After loading, the measured
 points define the range and the experiment type is fixed. Instrument, profile, background and exclusions are retained
-unless a checked step replaced them. Use the same line of **Load ▾ → Measured data** to replace the data;
-**Undo** restores the preceding state.
+unless a checked step replaced them. Use the same line of **Load ▾ → Measured data** to replace the data.
+Replaced data cannot be brought back with **Undo**, so the application [asks first](../../user-guide/undo-and-redo.md#what-undo-cannot-bring-back).
 
 <!-- gui-guide:load-a-powder-pattern -->
 <div class="gui-viewer" markdown="1">
