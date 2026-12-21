@@ -22,8 +22,10 @@ from tests.integration.app.fit_report_view import (
     CARD_ROOTS,
     CHAT_ROOTS,
     EXPANDED_FIT_ROOTS,
+    assert_attempt_labels,
     assert_no_parameter_listing,
     assert_report_tables,
+    fit_stage_numbers,
     open_report_link,
     report_anchors,
     report_documents,
@@ -31,7 +33,7 @@ from tests.integration.app.fit_report_view import (
     report_tables,
     shown_stage,
     stage_cells,
-    stage_label,
+    stage_presentation,
     text_content,
 )
 from tests.integration.app.test_assistant_misfit_workflow import replies
@@ -39,13 +41,18 @@ from tests.system.py import test_e11_t5_dev_native_integration as native
 
 SCALE = 'experiment.linked_structures[lbco].scale'
 BACKGROUND = 'experiment.background[3].intensity'
-# The positive scale stays free when the background direction joins it.
+# The positive scale stays free when the background joins it. The heading names the addition.
 TWO_STAGE_NAMES = [
     (1, ('scale',)),
-    (2, ('background', 'scale')),
-    (3, ('background', 'scale')),
-    (4, ('background', 'scale')),
+    (2, ('background',)),
+    (3, ('all kept parameters',)),
+    (4, ('all parameters at once',)),
 ]
+CLOSING_NAMES = {
+    'plateau': 'All kept parameters',
+    'one_fit': 'All parameters at once',
+    'refit': 'All kept parameters, again',
+}
 CONSTANT = 'experiment.background[1].coef'
 LA_ADP = 'structure.atom_sites[La].adp_iso'
 PROFILE = [
@@ -245,6 +252,40 @@ CHAT_STEPS = """
 })
 """
 
+CHAT_STAGE_DETAILS = r"""
+(function (prefix, open) {
+    const step = testAppObjects.snapshot().find(o => o.visible && o.enabled
+        && o.objectName === 'assistant.activity.toggle' && o.text.startsWith(prefix));
+    if (!step)
+        return [];
+    if (open && !step.checked)
+        step.click();
+    let root = step;
+    while (root && !root.rowId)
+        root = root.parent;
+    if (!root)
+        return [];
+    while (root.parent && root.parent.rowId === root.rowId)
+        root = root.parent;
+    const items = [root], lines = [];
+    for (let i = 0; i < items.length; ++i) {
+        const row = items[i];
+        if (!row.visible || row === step)
+            continue;
+        items.push(...row.children);
+        const text = typeof row.getText === 'function' && row.length
+            ? row.getText(0, row.length) : row.text;
+        if (typeof text === 'string') {
+            for (const line of text.split(/\r?\n|\u2028|\u2029/)) {
+                if (line.trim().startsWith(prefix))
+                    lines.push(line.trim());
+            }
+        }
+    }
+    return lines;
+})
+"""
+
 CHAT_DOCUMENT_TEXT = """
 (function () {
     const chat = testAppObjects.snapshot().find(o => o.objectName === 'assistant.messages');
@@ -427,7 +468,7 @@ def observe_two_stages(tmp_path):
         actor.until(lambda row: not row['ui']['project']['calculating'])
         await_playback(actor, lambda host: host.command('messages_probe')['ui']['state'] == 'idle')
         trace = closing_trace(actor, outcome)
-        collect_stage_labels(actor, tmp_path, trace)
+        collect_stage_labels(actor, tmp_path, trace, report['fits'])
         current = actor.command('inspect')
         fitted = current['ui']['project']
         undo_button = native._unique_input_control(current, 'appBar.button.undo', fully=True)
@@ -518,14 +559,14 @@ def test_each_stage_clicks_fit_once_with_just_its_own_free_boxes(two_stage_playb
 
 
 def test_chat_shows_one_step_per_fitted_stage(two_stage_playback):
-    _, trace, _, _, _ = two_stage_playback
+    report, trace, _, _, _ = two_stage_playback
     chat = trace['chat']
     assert chat is not None, 'Read the displayed assistant conversation after the fit'
     stages = [shown_stage(caption) for caption in chat if caption.casefold().startswith('stage ')]
     assert sorted_stage_terms(stages) == TWO_STAGE_NAMES, (
-        f'The chat shows four numbered stages naming the directions each frees. Read {chat}'
+        f'The chat must name the stage additions and both closing comparisons. Read {chat}'
     )
-    check_stage_labels(trace)
+    check_stage_labels(trace, report['fits'])
     assert NO_ELIGIBLE_CHANGE.search(trace['chat_text']), (
         'The chat must say that no other eligible selection could be tried'
     )
@@ -535,7 +576,7 @@ def test_each_stage_updates_chi_square_and_the_pattern_before_the_next(two_stage
     _, trace, _, _, _ = two_stage_playback
     status_stages = [shown_stage(label) for label in trace['statusStages']]
     assert sorted_stage_terms(status_stages) == TWO_STAGE_NAMES, (
-        'The visible status bar must name the same numbered stages and released terms as the chat'
+        'The visible status bar must name the same stage additions as the chat'
     )
     shown = [trace['results'].get(str(stage)) for stage in (1, 2)]
     assert all(
@@ -929,9 +970,24 @@ def closing_trace(actor, outcome):
     return trace
 
 
-def collect_stage_labels(actor, folder, trace):
+def collect_stage_labels(actor, folder, trace, fits):
     native.qml(actor, CHAT_STEPS + '(true)')
     trace['chat'] = native.qml(actor, CHAT_STEPS + '(false)')
+    captions = [text for text in trace['chat'] if text.casefold().startswith('stage ')]
+    numbers = fit_stage_numbers(fits)
+    for number in dict.fromkeys(numbers):
+        prefix = f'Stage {number}:'
+        count = numbers.count(number)
+        matching = [i for i, caption in enumerate(captions) if caption.startswith(prefix)]
+        if count > 1 and len(matching) == 1:
+            quoted = json.dumps(prefix)
+            native.qml(actor, f'{CHAT_STAGE_DETAILS}({quoted}, true)')
+            details = native.qml(actor, f'{CHAT_STAGE_DETAILS}({quoted}, false)')
+            index = matching[0]
+            if len(details) == count - 1:
+                details = [captions[index], *details]
+            captions[index : index + 1] = details
+    trace['chat_attempts'] = captions
     documents = report_documents(actor, folder / 'stage-report', CHAT_ROOTS)
     trace['stage_tables'] = report_tables(documents)
 
@@ -940,16 +996,28 @@ def sorted_stage_terms(stages):
     return [(number, tuple(sorted(terms))) for number, terms in stages]
 
 
-def check_stage_labels(trace):
-    status = [stage_label(click['stageLabel']) for click in trace['clicks']]
-    captions = [text for text in trace['chat'] if text.casefold().startswith('stage ')]
-    chat = [stage_label(caption) for caption in captions]
-    report = stage_cells(trace['stage_tables'])
-    assert status and status == chat == report, (
-        'Each click must use the same full stage label in the status bar, chat step and report '
-        f'table. Status {status}, chat {chat}, report {report}'
+def check_stage_labels(trace, fits):
+    status = [stage_presentation(click['stageLabel']) for click in trace['clicks']]
+    chat = [stage_presentation(caption) for caption in trace['chat_attempts']]
+    cells = stage_cells(trace['stage_tables'])
+    report = [stage_presentation(cell) for cell in cells]
+    assert len(status) == len(chat) == len(report) == len(fits), (
+        'Each recorded Fit click needs its own status observation, chat entry and report row. '
+        f'Status {status}, chat {chat}, report {report}'
     )
-    return [shown_stage(label) for label in status]
+    assert chat == report and [title for title, _ in status] == [title for title, _ in report], (
+        'Each click must agree on its full stage heading and its chat and report note. '
+        f'Status {status}, chat {chat}, report {report}'
+    )
+    assert_attempt_labels(cells, fits)
+    for fit, (title, note), (_, status_note) in zip(fits, report, status, strict=True):
+        fragments = [part.strip() for part in re.split(r'…|\.{3}', status_note) if part.strip()]
+        assert status_note == note or (
+            fragments and re.search('.*'.join(map(re.escape, fragments)), note)
+        ), f'The shortened status note for {title} must agree with the chat and report note'
+        if name := CLOSING_NAMES.get(fit['stage']):
+            assert title.partition(': ')[2] == name, f'The closing click must be labelled {name}'
+    return report
 
 
 def control_name(event):
@@ -1167,7 +1235,7 @@ def observe_all_fit_clicks(tmp_path):
             "testAppObjects.snapshot().find(o => o.objectName === 'fitButtonObserver').events",
         )
         trace = closing_trace(actor, outcome)
-        collect_stage_labels(actor, tmp_path, trace)
+        collect_stage_labels(actor, tmp_path, trace, report['fits'])
         clicks = native.qml(
             actor,
             "testAppObjects.snapshot().find(o => o.objectName === 'fitButtonObserver').clicks",
@@ -1189,7 +1257,10 @@ def correlated_background_playback(tmp_path_factory):
         submit(actor)
         outcome = settle(actor)
         await_playback(actor, lambda host: host.command('messages_probe')['ui']['state'] == 'idle')
-        return fit_report(outcome), closing_trace(actor, outcome)
+        report = fit_report(outcome)
+        trace = closing_trace(actor, outcome)
+        collect_stage_labels(actor, folder, trace, report['fits'])
+        return report, trace
 
 
 def test_rejected_one_fit_with_a_changed_selection_visibly_refits(correlated_background_playback):
@@ -1233,6 +1304,7 @@ def test_rejected_one_fit_with_a_changed_selection_visibly_refits(correlated_bac
     assert not NO_ELIGIBLE_CHANGE.search(' '.join(trace['report_text'].split())), (
         'A report with an eligible recovery must explain the real fit it tried'
     )
+    check_stage_labels(trace, fits)
 
 
 def observe_cosio_fit(tmp_path):
@@ -1331,19 +1403,19 @@ def test_refits_the_rejected_profile_stage_with_lorentz_y_held(mixed_site_playba
     assert visible_selection_after_undo(gap, undo), (
         'The rejected width trial must visibly Undo and re-select before its Fit refit'
     )
-    labels = check_stage_labels(trace)
-    # X and Y are the ordinary HRPT parameter names. La uses the Biso form.
-    direction_labels = {'x': PROFILE[0], 'y': PROFILE[1], 'b iso': LA_ADP, 'la b iso': LA_ADP}
-    for (number, terms), click in zip(labels, trace['clicks'], strict=True):
-        assert len(terms) == len(click['independent']) and {
-            direction_labels.get(term) for term in terms
-        } == set(click['independent']), (
-            f'Stage {number} must name each independent parameter at its real Fit click. '
-            f'Read {terms} for {click["independent"]}'
-        )
-    assert labels[trial][1] != labels[retry][1], (
-        'The rejected trial and its held retry must display their different independent selections'
-    )
+    labels = check_stage_labels(trace, fits)
+    title, note = labels[retry]
+    assert labels[trial][0] == title and re.fullmatch(
+        r'Stage \d+: Peak broadening(?: Y)?', title
+    ), 'The rejected Y trial and its retry must share the same Peak broadening heading'
+    assert all(
+        re.fullmatch(r'Stage \d+: Peak broadening(?: [XY])?', label)
+        for fit, (label, _) in zip(fits, labels, strict=True)
+        if fit['stage'] == 'profile'
+    ), 'Every profile click must name the Peak broadening group'
+    assert re.search(r'\bY\b', note, re.IGNORECASE) and re.search(
+        r'\b(?:held|holding|hold)\b', note, re.IGNORECASE
+    ), 'The retry note must identify the held Lorentz-Y direction observed at the retry click'
 
 
 def test_closing_fit_does_not_release_the_physically_rejected_lorentz_y(mixed_site_playback):
@@ -1392,6 +1464,18 @@ def test_fit_report_lists_stages_and_parameters_as_chat_tables(lbco_report_chat,
     )
 
 
+def check_archived_lbco_stages(tables):
+    cells = stage_cells(tables)
+    labels = [shown_stage(cell) for cell in cells]
+    # The archived text has six actual fitted rows and two skipped rows.
+    assert [number for number, _ in labels] == list(range(1, 7)), (
+        f'The plaintext column heading must consume no stage number. Read {cells}'
+    )
+    assert 'scale' in labels[0][1] and all(terms != ('stage',) for _, terms in labels), (
+        f'The restored stage table must start with the scale fit and omit the header. Read {cells}'
+    )
+
+
 def test_reopened_plain_fit_report_omits_the_parameter_listing(tmp_path, monkeypatch):
     # The pre-task writer saved the plain tool report under nativeOutcome.report_table.
     # Use the fit text from the archived provider reply, inside that older row shape.
@@ -1399,8 +1483,11 @@ def test_reopened_plain_fit_report_omits_the_parameter_listing(tmp_path, monkeyp
     capture = json.loads(source.read_text(encoding='utf-8'))
     (call,) = [row for row in capture['tool_calls'] if row['tool'] == 'run_fit_sequence']
     plain = call['reply']['report_table']
-    assert 'Parameter | Start | Value | Unit | Stage' in plain, (
-        'The older history witness must contain a real fitted parameter-value listing'
+    assert {
+        'Parameter | Start | Value | Unit | Stage',
+        'Stage | Status | Chi-square before → after | Note',
+    } <= set(plain.splitlines()), (
+        'The older history witness must include the original stage and fitted-parameter headers'
     )
     history = tmp_path / 'history.json'
     history.write_text(
@@ -1433,4 +1520,6 @@ def test_reopened_plain_fit_report_omits_the_parameter_listing(tmp_path, monkeyp
     assert any(re.search(r'χ²|chi-square|Rwp', text_content(doc)) for doc in documents), (
         'The reopened fit step must still show its original result summary'
     )
-    assert_no_parameter_listing(documents, report_tables(documents))
+    tables = report_tables(documents)
+    check_archived_lbco_stages(tables)
+    assert_no_parameter_listing(documents, tables)

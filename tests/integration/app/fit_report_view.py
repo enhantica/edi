@@ -55,14 +55,20 @@ def tags(html, tag):
     return re.findall(rf'<{tag}\b[^>]*>(.*?)</{tag}>', html, re.IGNORECASE | re.DOTALL)
 
 
-def stage_label(text):
-    return text.partition(' · ')[0].partition(': χ² ')[0]
+def stage_presentation(text):
+    title, *details = text.partition(': χ² ')[0].split(' · ')
+    notes = []
+    for detail in details:
+        if re.match(r'^(χ²|(?:Joint )?Iteration\b|Preparing\b|Fitting\b|Finishing\b)', detail):
+            break
+        notes.append(detail)
+    return title, ' · '.join(notes)
 
 
 def shown_stage(text):
-    title = stage_label(text)
+    title, _ = stage_presentation(text)
     match = STAGE_TITLE.fullmatch(title)
-    assert match, f'Each visible fit stage must give its number and what it frees. Read {text!r}'
+    assert match, f'Each visible fit stage must give its number and what it adds. Read {text!r}'
     return int(match[1]), tuple(term.strip().casefold() for term in match[2].split(','))
 
 
@@ -106,6 +112,37 @@ def stage_cells(tables):
     return [row[0] for row in matches[0][1:]]
 
 
+def fit_stage_numbers(fits):
+    numbers = []
+    stage = None
+    for fit in fits:
+        current = (fit['stage'], fit['stage_index'])
+        previous = numbers[-1] if numbers else 0
+        numbers.append(previous + (current != stage))
+        stage = current
+    return numbers
+
+
+def assert_attempt_labels(cells, fits):
+    labels = [shown_stage(cell) for cell in cells]
+    numbers = fit_stage_numbers(fits)
+    assert [number for number, _ in labels] == numbers, (
+        'Each fit attempt must have a row, with the same stage number on every click of a stage'
+    )
+    titles = {}
+    for cell, fit, number in zip(cells, fits, numbers, strict=True):
+        title, note = stage_presentation(cell)
+        assert titles.setdefault(number, title) == title, (
+            f'Every click of stage {number} must retain the full heading {titles[number]}'
+        )
+        if fit['kind'] in {'retry', 'cell'}:
+            marker = r'\bretry\b' if fit['kind'] == 'retry' else r'\bcell[- ]first\b'
+            assert re.search(marker, note, re.IGNORECASE), (
+                f'{title} must explain its {fit["kind"]} click in the attempt note'
+            )
+    return labels
+
+
 def assert_no_parameter_listing(documents, tables):
     assert not any(
         re.search(r'\bParameter\s*\|\s*(?:Start\s*\|\s*)?Value\b', text_content(doc))
@@ -129,20 +166,15 @@ def assert_report_tables(documents, report):
     assert stages and {'iterations', 'outcome'} <= {cell.casefold() for cell in stages[0]}, (
         'The chat must keep the rendered stage table with its iterations and outcomes'
     )
-    listed = [shown_stage(cell) for cell in stage_cells(tables)]
-    numbers = [number for number, _ in listed]
+    cells = stage_cells(tables)
     if report.get('fits_indexed') is True:
-        indices = [fit['stage_index'] for fit in report['fits']]
-        assert len(numbers) == len(indices), 'The chat report must give each fit attempt a label'
-        assert numbers[:1] == [1] and all(
-            right == left + 1 or (right == left and indices[i] == indices[i + 1])
-            for i, (left, right) in enumerate(zip(numbers, numbers[1:], strict=False))
-        ), 'Fit labels must advance in order and may repeat the number only within one stage'
+        listed = assert_attempt_labels(cells, report['fits'])
     else:
+        listed = [shown_stage(cell) for cell in cells]
         expected_count = sum(stage['status'] != 'skipped' for stage in report['stages'])
         if report.get('one_fit') and report['one_fit']['status'] != 'skipped':
             expected_count += 1
-        assert numbers == list(range(1, expected_count + 1)), (
+        assert [number for number, _ in listed] == list(range(1, expected_count + 1)), (
             'The chat report must number each recorded stage in order'
         )
 

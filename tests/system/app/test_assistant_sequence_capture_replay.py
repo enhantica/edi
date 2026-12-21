@@ -46,8 +46,8 @@ def test_chatgpt_capture_reaches_the_real_adapter(case, native_capture_replays):
 
 @pytest.mark.parametrize('case', tuple(FAMILIES))
 def test_chatgpt_capture_displays_native_table(case, native_capture_replays):
-    expected, _, rendered = native_capture_replays[case]
-    stages = assert_displayed(expected, rendered)
+    _, observed, rendered = native_capture_replays[case]
+    stages = assert_displayed(observed, rendered)
     assert stages and set(stages[0][1]) == FIRST_STAGE_TERMS[case], (
         f'The first stage must name the directions actually freed for {case}'
     )

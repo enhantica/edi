@@ -59,6 +59,7 @@ def test_offline_fit_turn_reaches_each_real_adapter(offline_fit_replay):
 def test_offline_fit_card_displays_native_table(offline_fit_replay):
     expected, (_, rendered) = offline_fit_replay
     stages = assert_displayed(expected, rendered)
-    assert stages and all(
-        len(terms) == 1 and terms[0] in {'x', 'lorentz x', 'lorentzian x'} for _, terms in stages
-    ), 'The Lorentz-X-only replay must name that width in every fitted stage'
+    assert [terms for _, terms in stages] in (
+        [('peak broadening',), ('all kept parameters',), ('all parameters at once',)],
+        [('peak broadening x',), ('all kept parameters',), ('all parameters at once',)],
+    ), 'The Lorentz-X replay must name its Peak broadening stage and its two closing comparisons'
