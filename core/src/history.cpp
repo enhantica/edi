@@ -1403,15 +1403,15 @@ std::vector<History::Step> History::after_one_way(std::vector<Step> steps, const
     std::size_t first = steps.size();
     while (first > 0) {
         const Step& step = steps[first - 1];
-        const std::vector<Slot>& changes = walked[first - 1];
+        const std::vector<Slot>& moved = walked[first - 1];
         try {
-            restore_slots(probe, changes, Side::Before, step.folder);
+            restore_slots(probe, moved, Side::Before, step.folder);
             if (!added_problems(known, relation_problems(probe)).empty()) break;
             if (followed && !relations_followed(probe)) break;
             Capture earlier = capture(probe, Footprint::document());
-            restore_slots(probe, changes, Side::After, step.folder);
+            restore_slots(probe, moved, Side::After, step.folder);
             if (!changed_slots(at, capture(probe, Footprint::document())).empty()) break;
-            restore_slots(probe, changes, Side::Before, step.folder);
+            restore_slots(probe, moved, Side::Before, step.folder);
             at = std::move(earlier);
         } catch (const std::exception&) {
             break;
