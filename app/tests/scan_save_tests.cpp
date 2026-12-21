@@ -68,6 +68,7 @@
 #include "scan_files.hpp"
 #include "load_wait.hpp"
 #include "structure_view_model.hpp"
+#include "edi/data_source.hpp"
 #include "assistant_native_tools.hpp"
 #include "../../core/src/assistant_relation_edits.hpp"
 
@@ -1783,6 +1784,163 @@ private slots:
         QTRY_VERIFY_WITH_TIMEOUT(take(reflections, shown("reflections.list")) && reflections->property("count").toInt() > 0, 20000);
         QVERIFY(reflections->property("readOnly").toBool());
         QVERIFY(barFades(reflections));
+    }
+    // Every edit Undo cannot take back shows its question on screen, from the controls that start it: each line of the
+    // Replace measured data menu, an experiment's minus button, and any other asker of the project.
+    // No answer changes nothing; Yes goes on to the chooser the line opens.
+    void everyQuestionBeforeAnEditShows() {
+        QQmlApplicationEngine engine;
+        edi_app::configure_engine(engine);
+        engine.loadFromModule("edi.app", "Main");
+        QVERIFY(!engine.rootObjects().isEmpty());
+        auto* window = qobject_cast<QQuickWindow*>(engine.rootObjects().constFirst());
+        QVERIFY(window);
+        window->resize(1480, 900);
+        window->show();
+        QVERIFY(QTest::qWaitForWindowExposed(window));
+        auto* session = engine.singletonInstance<edi_app::Session*>("edi.app", "Session");
+        QVERIFY(session);
+        const auto shown = [window](const QString& name) -> QQuickItem* {
+            QQuickItem* found = nullptr;
+            std::function<void(QQuickItem*)> walk = [&](QQuickItem* parent) {
+                for (QQuickItem* child : parent->childItems()) {
+                    const QPointF at = child->mapToScene(QPointF(child->width() / 2, child->height() / 2));
+                    if (child->isVisible() && child->objectName() == name &&
+                        QRectF(0, 0, window->width(), window->height()).contains(at))
+                        found = child;
+                    walk(child);
+                }
+            };
+            walk(window->contentItem());
+            return found;
+        };
+        const auto question = [window](const QString& name) -> QObject* {
+            for (QObject* asked : window->findChildren<QObject*>(name))
+                if (asked->property("visible").toBool()) return asked;
+            return nullptr;
+        };
+        const auto click = [window](QQuickItem* item) {
+            const QPointF at = item->mapToScene(QPointF(item->width() / 2, item->height() / 2));
+            QVERIFY2(QRectF(0, 0, window->width(), window->height()).contains(at), qPrintable(item->objectName()));
+            QTest::mouseClick(window, Qt::LeftButton, {}, at.toPoint());
+        };
+        // The chooser of data files, which is told the experiment as it opens. The platform's choosers never show
+        // offscreen.
+        QObject* files = nullptr;
+        const QString hrpt = QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_lbco-hrpt/project");
+        QVERIFY2(session->openProject(QUrl::fromLocalFile(hrpt)), qPrintable(session->lastError()));
+        edi_app::ProjectViewModel* project = session->project();
+        QTRY_VERIFY_WITH_TIMEOUT(!project->calculating(), 30000);
+        QQuickItem* tab = nullptr;
+        QTRY_VERIFY_WITH_TIMEOUT(take(tab, shown("appBar.tab.experiment")) && tab->isEnabled(), 20000);
+        click(tab);
+        QQuickItem* group = nullptr;
+        QTRY_VERIFY_WITH_TIMEOUT(take(group, shown("group.experiments")), 20000);
+        QVERIFY(group->setProperty("collapsed", false));
+        for (QObject* child : group->findChildren<QObject*>())
+            if (child->property("families").isValid() && child->property("intent").isValid()) files = child;
+        QVERIFY(files);
+
+        // The menu's lines, as the experiment's data cell opens it to replace its one dataset.
+        const auto openMenu = [&]() -> QObject* {
+            QQuickItem* cell = nullptr;
+            if (!QTest::qWaitFor([&] { return take(cell, shown("experiments.datasets.0")); }, 20000)) return nullptr;
+            click(cell);
+            QObject* menu = group->findChild<QObject*>("experiments.load.dataMenu");
+            if (!QTest::qWaitFor([&] { return menu && menu->property("visible").toBool(); }, 5000)) return nullptr;
+            return menu->property("replacing").toBool() ? menu : nullptr;
+        };
+        QObject* menu = openMenu();
+        QVERIFY(menu);
+        QStringList lines;
+        QTRY_VERIFY(shown("experiments.load.dataAddress"));
+        std::function<void(QQuickItem*)> collect = [&](QQuickItem* parent) {
+            for (QQuickItem* line : parent->childItems()) {
+                const QString name = line->objectName();
+                if (name.startsWith("experiments.load.data") && name != "experiments.load.dataMenu" &&
+                    line->isVisible() && line->isEnabled() && !lines.contains(name))
+                    lines << name;
+                collect(line);
+            }
+        };
+        collect(window->contentItem());
+        QVERIFY(QMetaObject::invokeMethod(menu, "close"));
+        QVERIFY2(lines.size() >= 6 && lines.contains("experiments.load.data.text") &&
+                     lines.contains("experiments.load.dataSeries") && lines.contains("experiments.load.dataFolder") &&
+                     lines.contains("experiments.load.dataWeb"), qPrintable(lines.join(' ')));
+        const auto measured = [project] {
+            return edi::columns_digest(edi::measured_columns(*project->project().experiments[0]));
+        };
+        const std::string before = measured();
+        for (const QString& name : std::as_const(lines)) {
+            // Declined first: the data stay and no chooser opens.
+            for (const bool yes : {false, true}) {
+                QVERIFY(files->setProperty("experiment", QVariant::fromValue<QObject*>(nullptr)));
+                QVERIFY2(openMenu(), qPrintable(name));
+                QQuickItem* line = nullptr;
+                QTRY_VERIFY2(take(line, shown(name)), qPrintable(name));
+                click(line);
+                QObject* asked = nullptr;
+                QTRY_VERIFY2_WITH_TIMEOUT(take(asked, question("datasets.replaceData")), qPrintable(name), 5000);
+                QVERIFY(QMetaObject::invokeMethod(asked, yes ? "accept" : "reject"));
+                QTRY_VERIFY(!question("datasets.replaceData"));
+                QObject* opened = nullptr;
+                if (name == "experiments.load.dataWeb" || name == "experiments.load.dataAddress") {
+                    const QString dialog = name.endsWith("Web") ? "onlineLoad" : "webAddress";
+                    if (yes) {
+                        QTRY_VERIFY2(take(opened, question(dialog)), qPrintable(name));
+                        QVERIFY(QMetaObject::invokeMethod(opened, "close"));
+                        QTRY_VERIFY(!question(dialog));
+                    } else {
+                        QTest::qWait(50);
+                        QVERIFY2(!question(dialog), qPrintable(name));
+                    }
+                } else if (name.endsWith("Folder")) {
+                    // The folder's chooser has no such record: Yes makes it, on the next turn.
+                    const auto folder = [group]() -> QObject* {
+                        for (QObject* child : group->findChildren<QObject*>())
+                            if (QByteArray(child->metaObject()->className()).contains("FolderDialog")) return child;
+                        return nullptr;
+                    };
+                    QObject* chosen = nullptr;
+                    if (yes) {
+                        QTRY_VERIFY2(take(chosen, folder()), qPrintable(name));
+                        QVERIFY(QMetaObject::invokeMethod(chosen, "reject"));
+                    } else {
+                        QTest::qWait(50);
+                        QVERIFY2(!folder(), qPrintable(name));
+                    }
+                } else {
+                    QTRY_COMPARE(files->property("experiment").value<QObject*>() != nullptr, yes);
+                    if (yes) QVERIFY(QMetaObject::invokeMethod(files, "reject"));
+                    QVERIFY(files->setProperty("experiment", QVariant::fromValue<QObject*>(nullptr)));
+                }
+                QCOMPARE(measured(), before);
+            }
+        }
+
+        // Any other edit's question shows the same way, and an answer to it after the project changed does nothing.
+        emit project->oneWayAsked(1 << 20, QStringLiteral("statusBar.fit.resetDialog"), QStringLiteral("Reset fits"),
+                                  QStringLiteral("The fit results of every dataset are removed."));
+        QObject* reset = nullptr;
+        QTRY_VERIFY(take(reset, question("statusBar.fit.resetDialog")));
+        QVERIFY(QMetaObject::invokeMethod(reset, "reject"));
+        QTRY_VERIFY(!question("statusBar.fit.resetDialog"));
+
+        // The experiment's minus button asks, as a dataset's does through the same removal (shown with several
+        // datasets): No keeps it, Yes removes it.
+        QObject* asked = nullptr;
+        QVERIFY(group->setProperty("collapsed", false));
+        const std::size_t experiments = project->project().experiments.size();
+        for (const bool yes : {false, true}) {
+            QQuickItem* remove = nullptr;
+            QTRY_VERIFY_WITH_TIMEOUT(take(remove, shown("experiments.remove.0")), 20000);
+            click(remove);
+            QTRY_VERIFY_WITH_TIMEOUT(take(asked, question("experiments.removeData")), 5000);
+            QVERIFY(QMetaObject::invokeMethod(asked, yes ? "accept" : "reject"));
+            QTRY_VERIFY(!question("experiments.removeData"));
+            QTRY_COMPARE(project->project().experiments.size(), yes ? experiments - 1 : experiments);
+        }
     }
     // Controls moving between a toolbar's row and its ⋯ popup, chart tabs switching and the popup opening and closing
     // leave no QML warning (the owner's log: attached tooltips binding on controls being moved or destroyed).

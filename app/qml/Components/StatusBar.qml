@@ -645,12 +645,14 @@ EaElements.StatusBar {
             patternOutputDialog.open();
         }
     }
-    // Every edit Undo cannot take back asks here first (edi ADR-0147).
+    // Every edit Undo cannot take back asks here first (edi ADR-0147). The window's overlay is read on the bar: a
+    // Connections has no window, and a question made without a parent never showed.
+    readonly property Item questionLayer: Overlay.overlay
     Connections {
         target: bar.project
         function onOneWayAsked(question, name, title, consequence) {
             const project = bar.project;
-            const dialog = noWayBackComponent.createObject(Overlay.overlay, {
+            const dialog = noWayBackComponent.createObject(bar.questionLayer, {
                 objectName: name,
                 title: title,
                 consequence: consequence,
