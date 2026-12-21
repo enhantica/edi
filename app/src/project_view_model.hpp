@@ -1831,6 +1831,9 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     std::optional<OneWayEdit> one_way_;
     bool blocksHoldMeasuredData(const std::vector<std::size_t>& blocks) const;
     void commitOneWay(edi::History::Step step, edi::History::Revision from);
+    // The older steps a scan run or Reset leaves, each holding the template as it was before it.
+    std::vector<edi::History::Step> keptOverRun(std::vector<edi::History::Step> older,
+                                                const std::vector<edi::Slot>& changes) const;
     // A step from `before` to the project as it is, for a change made without an edit.
     void recordSince(const edi::Project& before);
     // A load's data kept in a step as the places it can be read again from (edi ADR-0147), by the digest of its

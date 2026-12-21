@@ -12015,16 +12015,81 @@ void ProjectViewModel::commitOneWay(edi::History::Step step, edi::History::Revis
     edi::History next = earlier;
     next.accept_trial();
     std::vector<edi::History::Step> older = next.undo_steps();
+    // A scan run or Reset changes only the fit record and the points' starts: the steps on the template before it
+    // stay (edi ADR-0147).
+    const bool record_only = std::all_of(step.changes.begin(), step.changes.end(), [](const edi::Slot& slot) {
+        return slot.section == edi::Section::FitRecord || slot.section == edi::Section::FitShare ||
+               slot.section == edi::Section::Relations;
+    });
     // A step holding the scan's template, or a fit's start that only the model has, would bring the old data back.
-    const auto last = std::find_if(older.rbegin(), older.rend(), [](const edi::History::Step& each) {
+    const auto last = std::find_if(older.rbegin(), older.rend(), [record_only](const edi::History::Step& each) {
         const StepExtra* extra = extraOf(&each);
-        return extra != nullptr && (extra->scan_template || extra->fit);
+        return extra != nullptr && ((extra->scan_template && !record_only) || extra->fit);
     });
     older.erase(older.begin(), last.base());
-    next.commit_one_way(edi::History::after_one_way(std::move(older), *project_, step.changes));
+    if (!record_only || !scan_template_) {
+        next.commit_one_way(edi::History::after_one_way(std::move(older), *project_, step.changes));
+    } else {
+        next.commit_one_way(keptOverRun(std::move(older), step.changes));
+    }
     const edi::History::Revision to = next.revision();
     history_ = std::move(next);
     one_way_.emplace(OneWayEdit{std::move(earlier), std::move(step), from, to});
+}
+
+std::vector<edi::History::Step> ProjectViewModel::keptOverRun(std::vector<edi::History::Step> older,
+                                                              const std::vector<edi::Slot>& changes) const {
+    const auto copied = [](const StepExtra* extra) {
+        auto kept = std::make_shared<StepExtra>();
+        if (extra != nullptr) {
+            kept->fit = extra->fit;
+            kept->file = extra->file;
+            kept->shown_experiment = extra->shown_experiment;
+            kept->metadata = extra->metadata;
+            kept->setting = extra->setting;
+            kept->report = extra->report;
+            kept->loaded = extra->loaded;
+        }
+        return kept;
+    };
+    // A step made while a point was shown holds the model; one made before the scan had a template holds the
+    // template, which the shown point's fitted values do not change. The walk that keeps more is the right one.
+    std::vector<edi::History::Step> on_model = edi::History::after_one_way(older, *project_, changes);
+    std::vector<edi::History::Step> on_template =
+        edi::History::after_one_way(std::move(older), *scan_template_, changes);
+    if (on_model.size() >= on_template.size()) {
+        // Each template copy takes the record and starts the run left, so its Undo brings no older record back.
+        for (edi::History::Step& each : on_model) {
+            const StepExtra* extra = extraOf(&each);
+            if (extra == nullptr || !extra->scan_template) continue;
+            auto kept = copied(extra);
+            auto copy = std::make_shared<edi::Project>(*extra->scan_template);
+            copy->fit_result = scan_template_->fit_result;
+            copy->sequential_fit.starts = scan_template_->sequential_fit.starts;
+            for (const auto& experiment : copy->experiments) {
+                const auto now = std::find_if(scan_template_->experiments.begin(), scan_template_->experiments.end(),
+                                              [&experiment](const auto& e) { return e->name == experiment->name; });
+                if (now != scan_template_->experiments.end()) edi::copy_fit_share(*experiment, **now);
+            }
+            kept->scan_template = std::move(copy);
+            each.extra = std::move(kept);
+        }
+        return on_model;
+    }
+    // Each keeps the template as it was before it, taken back from the template now.
+    edi::Project before(*scan_template_);
+    for (auto each = on_template.rbegin(); each != on_template.rend(); ++each) {
+        try {
+            edi::restore_slots(before, each->changes, edi::Side::Before, each->folder);
+        } catch (const std::exception&) {
+            on_template.erase(on_template.begin(), each.base());
+            break;
+        }
+        auto kept = copied(extraOf(&*each));
+        kept->scan_template = std::make_shared<const edi::Project>(before);
+        each->extra = std::move(kept);
+    }
+    return on_template;
 }
 
 bool ProjectViewModel::sealData(std::vector<edi::Slot>& changes) const {

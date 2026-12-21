@@ -4206,6 +4206,69 @@ private slots:
         QCOMPARE(project->modified(), !results().isEmpty());
     }
 
+    // A second run starts over the results and cannot be undone, but a step on the template made before it stays.
+    void aTemplateStepOutlivesASecondScanRun_data() {
+        QTest::addColumn<bool>("reset");
+        QTest::newRow("over results") << false;
+        QTest::newRow("after Reset") << true;
+    }
+
+    void aTemplateStepOutlivesASecondScanRun() {
+        QFETCH(bool, reset);
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        const std::filesystem::path copy = std::filesystem::path(root.path().toStdString()) / "scan";
+        std::filesystem::copy(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_cosio-d20_scan-3f", copy,
+                              std::filesystem::copy_options::recursive);
+        edi_app::Session session(nullptr);
+        const QUrl place = QUrl::fromLocalFile(QString::fromStdString((copy / "project").string()));
+        QVERIFY2(session.openProject(place), qPrintable(session.lastError()));
+        auto* project = session.project();
+        auto* fit = project->fit();
+        const auto settled = [&] { return !fit->running() && !project->calculating() && project->readyForEdit(); };
+        QTRY_VERIFY_WITH_TIMEOUT(settled(), 60000);
+        if (fit->canReset()) fit->reset();
+        QTRY_VERIFY_WITH_TIMEOUT(settled(), 60000);
+        const auto run = [&] {
+            QSignalSpy refused(fit, &edi_app::FitViewModel::refused);
+            fit->start();
+            const QString why = refused.isEmpty() ? fit->unavailableReason() : refused.at(0).at(0).toString();
+            QVERIFY2(fit->running(), qPrintable(why));
+            QTRY_VERIFY_WITH_TIMEOUT(settled(), 240000);
+        };
+        run();
+        QVERIFY(fit->replacesResults());
+        if (reset) {
+            fit->reset();
+            QTRY_VERIFY_WITH_TIMEOUT(settled(), 60000);
+            QVERIFY(!project->canUndo());
+        }
+        auto* parameters = project->parameters();
+        QString path;
+        const auto named = [&parameters](const QString& wanted) -> edi_app::ParameterItem* {
+            for (int row = 0; row < parameters->rowCount(); ++row)
+                if (parameters->text(row, QStringLiteral("path")) == wanted)
+                    return qobject_cast<edi_app::ParameterItem*>(parameters->item(row, QStringLiteral("parameter")));
+            return nullptr;
+        };
+        for (int row = 0; row < parameters->rowCount() && path.isEmpty(); ++row) {
+            auto* each = qobject_cast<edi_app::ParameterItem*>(parameters->item(row, QStringLiteral("parameter")));
+            if (each != nullptr && each->isFree()) path = parameters->text(row, QStringLiteral("path"));
+        }
+        QVERIFY(!path.isEmpty());
+        QVERIFY(project->setParametersFree({named(path)}, false));
+        QTRY_VERIFY_WITH_TIMEOUT(settled(), 60000);
+        QVERIFY(!named(path)->isFree());
+        QVERIFY(project->canUndo());
+
+        run();
+        QVERIFY(project->canUndo());
+        project->undo();
+        QTRY_VERIFY_WITH_TIMEOUT(settled(), 60000);
+        QVERIFY(named(path) != nullptr);
+        QVERIFY(named(path)->isFree());
+    }
+
     void linkedScanFitsAgainAfterAPointIsShown_data() {
         QTest::addColumn<bool>("cached");
         QTest::addColumn<bool>("edited");
