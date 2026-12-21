@@ -1091,6 +1091,11 @@ private slots:
             }
             QVERIFY(project.history_.undo_steps().size() <= project.history_.limits().steps);
             if (later == 3) QVERIFY2(session.save(), qPrintable(session.lastError()));
+            // Who hears of the refusal first cannot edit before the change is back.
+            if (later == 0 && refusing)
+                connect(&project, &ProjectViewModel::recalculated, &project, [&project] {
+                    if (project.calculation_refused_ && !project.reversing_) project.setTitle(QStringLiteral("Between"));
+                });
         };
         // The data are in the project and their calculation has not come back: the check the edit asks for goes before
         // whatever the calculation has queued by then.

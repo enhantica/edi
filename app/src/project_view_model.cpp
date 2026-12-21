@@ -14503,15 +14503,19 @@ void ProjectViewModel::published(const edi::PreviewResult& result) {
     // Refused only because other experiments have no measured data yet: their data are loaded one after another, so the
     // change stays.
     const QString waiting = uncalculated_notice(*project_, result.refusal);
-    // The calculation of a change the user just made, refused: the change goes back once this is published.
-    std::optional<EditCalculation> refused_edit;
+    // The calculation of a change the user just made, refused: the change goes back once this is published. Held as
+    // refused from here, so nothing told of the refusal can edit before that.
     std::optional<EditCalculation> kept;  // the changes this calculation keeps
+    bool refused = false;
     if (edit_calculation_ && result.generation >= edit_calculation_->generation) {
         // A project still being built, such as a single crystal before its structure, keeps the edit (edi ADR-0147).
         // So does an edit that added a part it lacked.
         if (!result.refusal.empty() && waiting.isEmpty() && !finishing_scan &&
             missing_parts(*project_) >= edit_calculation_->missing && !refused_as_incomplete(*project_)) {
-            refused_edit = std::exchange(edit_calculation_, std::nullopt);
+            // The reversal is queued once the refusal is announced: an Undo queued by a listener comes first.
+            edit_calculation_->reason = QString::fromStdString(result.refusal);
+            refused_edit_ = std::exchange(edit_calculation_, std::nullopt);
+            refused = true;
         } else {
             kept = std::exchange(edit_calculation_, std::nullopt);
             settleHistory();
@@ -14545,9 +14549,9 @@ void ProjectViewModel::published(const edi::PreviewResult& result) {
     if (retired_) return;
     emit recalculated();
     if (retired_) return;
+    if (refused && refused_edit_) queueReversal(0);
     if (finishing_scan)
         fit_->finishScanProjection(view_request, projected_dataset_, error.isEmpty(), error);
-    if (refused_edit) undoRefusedEdit(std::move(*refused_edit), error);
     if (kept) settleEdits(*kept, {});
 }
 
