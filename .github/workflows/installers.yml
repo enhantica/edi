@@ -137,6 +137,7 @@ jobs:
   credentials:
     timeout-minutes: 3
     if: github.repository == 'enhantica/edi' && github.event_name == 'workflow_dispatch' && inputs.prepare_preview_release
+    environment: crysta-source
     runs-on: ubuntu-24.04
     permissions: {}
     steps:
