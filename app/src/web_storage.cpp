@@ -1054,7 +1054,7 @@ void WebStorage::pickOpen(const QString& kind, const QString& root, Answer answe
     edi_storage_pick_open(begin(std::move(answer)), kind.toUtf8().constData(), root.toUtf8().constData());
 #else
     Q_UNUSED(kind);
-    Q_UNUSED(root);
+    if (opener_) return opener_(root, std::move(answer));
     answer(refused(QStringLiteral("opening through the browser is the browser build's")));
 #endif
 }

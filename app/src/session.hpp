@@ -386,6 +386,12 @@ class Session : public QObject {
     // Asks for a project "folder" or "zip" and opens it: from the disk where the browser can write it back, else as a
     // copy kept in the browser.
     Q_INVOKABLE void openWebProject(const QString& kind, const QJSValue& tutorialOwnsChooser = {});
+    // The same Open with unsaved changes: the browser allows its picker only on the click, so the project is picked
+    // first and `picked` gets a number for it. It opens with openPickedWebProject once the changes are saved or let
+    // go, or goes with dropPickedWebProject.
+    Q_INVOKABLE void pickWebProject(const QString& kind, const QJSValue& picked);
+    Q_INVOKABLE void openPickedWebProject(int pick);
+    Q_INVOKABLE void dropPickedWebProject(int pick);
     // The browser chooses a name and a memory copy, not a local canonical path. Both values are empty after a
     // different project opens or the chooser cannot identify the accepted copy.
     Q_INVOKABLE QString openedWebProjectName() const;
@@ -618,6 +624,14 @@ class Session : public QObject {
     QNetworkAccessManager* link_network_ = nullptr;
     bool opening_example_ = false;
     int web_opens_ = 0;  // browser opens whose answer has not yet been taken or dropped
+    // The project picked for an Open that waits for the unsaved changes, and its copy's folder.
+    struct PickedWebProject {
+        int pick = 0;
+        QString root;
+        WebStorageAnswer answer;
+    };
+    std::optional<PickedWebProject> picked_web_;
+    int web_picks_ = 0;
     // Held by a browser open's answer: counts it as opening until the answer has run or been dropped.
     std::shared_ptr<void> webOpening();
     static inline Session* current_ = nullptr;

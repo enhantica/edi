@@ -1245,6 +1245,77 @@ private slots:
     }
     // Save as in the browser while the last change is calculated: its picker opens on the click, once, as a later one
     // would be refused, and the place picked gets what the calculation leaves.
+    // Browser Open picks the next project on the click, before unsaved changes are saved or let go: the picker is
+    // asked at once, and what it picked waits, the open project untouched, until that question has settled. A pick
+    // let go opens nothing.
+    void aBrowserOpenPicksItsProjectAtOnce() {
+        QTemporaryDir dir, places;
+        QVERIFY(dir.isValid() && places.isValid());
+        const QString made = refusingSimulationCopy(dir.path(), false);
+        QVERIFY2(made.isEmpty(), qPrintable(made));
+        const QString next = places.filePath(QStringLiteral("next"));
+        const QString made_next = refusingSimulationCopy(next, false);
+        QVERIFY2(made_next.isEmpty(), qPrintable(made_next));
+        Session session(nullptr);
+        QVERIFY2(session.openProject(QUrl::fromLocalFile(dir.path())), qPrintable(session.lastError()));
+        const QPointer<ProjectViewModel> first(session.project());
+        QTRY_VERIFY_WITH_TIMEOUT(!first->calculating() && first->readyForEdit(), 60000);
+        const QString title = QStringLiteral("Changed before Open");
+        first->setTitle(title);
+        QVERIFY(first->modified());
+
+        int asked = 0;
+        QString staged;
+        WebStorage::Answer answer;
+        WebStorage& storage = *WebStorage::instance();
+        storage.opener_ = [&](const QString& root, WebStorage::Answer given) {
+            ++asked;
+            staged = root;
+            answer = std::move(given);
+        };
+        const auto cleared = qScopeGuard([&] { storage.opener_ = nullptr; });
+        QJSEngine engine;
+        engine.globalObject().setProperty(QStringLiteral("picks"), engine.newArray());
+        const QJSValue picked = engine.evaluate(QStringLiteral("(function (pick) { picks.push(pick); })"));
+        const auto last = [&] {
+            const QJSValue picks = engine.globalObject().property(QStringLiteral("picks"));
+            const int count = picks.property(QStringLiteral("length")).toInt();
+            return count == 0 ? 0 : picks.property(static_cast<quint32>(count - 1)).toInt();
+        };
+        for (const bool kept : {false, true}) {
+            session.pickWebProject(QStringLiteral("folder"), picked);
+            QCOMPARE(asked, kept ? 2 : 1);
+            QVERIFY(!staged.isEmpty() && answer);
+            QVERIFY(!session.picked_web_);
+            WebStorageAnswer chosen;
+            chosen.ok = true;
+            chosen.kind = QStringLiteral("folder");
+            chosen.key = QStringLiteral("next");
+            chosen.name = QStringLiteral("next");
+            chosen.path = next;
+            answer(chosen);
+            QVERIFY2(session.picked_web_, qPrintable(session.lastError()));
+            const int pick = last();
+            QCOMPARE(pick, session.picked_web_->pick);
+            QCOMPARE(session.project(), first.data());
+            QVERIFY(first->modified() && first->title() == title);
+            if (!kept) {
+                session.dropPickedWebProject(pick);
+                session.openPickedWebProject(pick);
+                QCOMPARE(session.project(), first.data());
+                continue;
+            }
+            QVERIFY2(session.save(), qPrintable(session.lastError()));
+            QVERIFY(!first->modified());
+            session.openPickedWebProject(pick);
+            QTRY_VERIFY_WITH_TIMEOUT(session.project() != nullptr && session.project() != first.data(), 30000);
+            QVERIFY2(session.lastError().isEmpty(), qPrintable(session.lastError()));
+        }
+        QFile saved(dir.filePath(QStringLiteral("project.edi")));
+        QVERIFY(saved.open(QIODevice::ReadOnly));
+        QVERIFY(saved.readAll().contains(title.toUtf8()));
+    }
+
     void aBrowserSaveAsPicksItsPlaceAtOnce_data() {
         QTest::addColumn<QString>("kind");
         QTest::addColumn<bool>("copy");

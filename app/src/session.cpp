@@ -3417,6 +3417,41 @@ void Session::openWebProject(const QString& kind, const QJSValue& tutorialOwnsCh
     WebStorage::instance()->pickOpen(kind, root, webOpenAnswer(root, true, false, tutorialOwnsChooser));
 }
 
+void Session::pickWebProject(const QString& kind, const QJSValue& picked) {
+    QString root;
+    try {
+        root = QString::fromStdString(edi::fresh_archive_directory("web"));
+    } catch (const std::exception& refusal) {
+        setLastError(QString::fromUtf8(refusal.what()));
+        emit loadFailed(last_error_, report(nullptr));
+        return;
+    }
+    if (picked_web_) dropPickedWebProject(picked_web_->pick);
+    const int pick = ++web_picks_;
+    const QPointer<Session> receiver(this);
+    WebStorage::instance()->pickOpen(kind, root, [this, receiver, root, pick, picked](const WebStorageAnswer& answer) {
+        if (!receiver || pick != web_picks_) return;
+        // A cancel or a refusal goes the way of any Open's.
+        if (!answer.ok) return webOpenAnswer(root, true, false, {})(answer);
+        picked_web_ = PickedWebProject{pick, root, answer};
+        QJSValue call = picked;
+        if (call.isCallable()) (void)call.call({QJSValue(pick)});
+    });
+}
+
+void Session::openPickedWebProject(int pick) {
+    if (!picked_web_ || picked_web_->pick != pick) return;
+    const PickedWebProject held = *std::exchange(picked_web_, std::nullopt);
+    webOpenAnswer(held.root, true, false, {})(held.answer);
+}
+
+void Session::dropPickedWebProject(int pick) {
+    if (!picked_web_ || picked_web_->pick != pick) return;
+    const QString root = std::exchange(picked_web_, std::nullopt)->root;
+    if (web_copy_ != root) QDir(root).removeRecursively();
+    releaseTemporaryRoots({root});
+}
+
 std::function<bool(const WebStorageAnswer&)> Session::openRequest(const QString& root) {
     // A stale/duplicate answer does nothing here: webOpenAnswer frees its root unless a project works in it.
     const QPointer<Session> receiver(this);

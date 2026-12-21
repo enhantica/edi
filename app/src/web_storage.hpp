@@ -174,6 +174,7 @@ class WebStorage : public QObject {
     friend class TrialLockTests;
     std::function<void(Answer)> picker_;
     std::function<void(const QString&, Answer)> writer_;
+    std::function<void(const QString&, Answer)> opener_;
 #endif
     QHash<int, Reply> jobs_;
     QHash<int, PublishCheck> checks_;

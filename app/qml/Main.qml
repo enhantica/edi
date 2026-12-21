@@ -888,6 +888,12 @@ EaComponents.ApplicationWindow {
         function onOpenProjectRequested(zip) {
             const tutorialRun = tutorialPanel.ownsProjectChooser(zip) ? tutorialPanel.run : -1;
             const browserGuard = WebFiles.available ? tutorialPanel.browserChooserGuard(zip) : null;
+            // In the browser the project is picked on this click, which its picker needs, and opens once the changes
+            // are dealt with.
+            if (WebFiles.available && browserGuard === null && tutorialRun < 0) {
+                Session.pickWebProject(zip ? "file" : "folder", pick => AppState.afterChanges(() => Session.openPickedWebProject(pick), () => Session.dropPickedWebProject(pick)));
+                return;
+            }
             const choose = () => {
                 if (WebFiles.available) {
                     const kind = zip ? "file" : "folder";
