@@ -1241,7 +1241,7 @@ History::Step* History::find(Id id) noexcept { return const_cast<Step*>(std::as_
 void History::mark_changed() noexcept {
     revision_ = next_revision_++;
     redo_.clear();
-    unsettled_.reset();
+    unsettled_.clear();
 }
 
 History::Id History::commit(Step step) {
@@ -1252,7 +1252,7 @@ History::Id History::commit(Step step) {
     const Id id = step.id;
     const Revision to = step.to;
     // Both stacks as they were, so a refused edit gives back the redo steps and any step the bounds take now.
-    unsettled_ = Unsettled{id, undo_, std::move(redo_)};
+    unsettled_.push_back({id, undo_, std::move(redo_)});
     redo_.clear();
     undo_.push_back(std::move(step));
     revision_ = to;
@@ -1425,7 +1425,7 @@ std::vector<History::Step> History::after_one_way(std::vector<Step> steps, const
 void History::commit_one_way(std::vector<Step> left) noexcept {
     undo_ = std::move(left);
     redo_.clear();
-    unsettled_.reset();
+    unsettled_.clear();
     revision_ = next_revision_++;
     for (Step& step : undo_) {
         step.from = revision_;
@@ -1437,16 +1437,17 @@ bool History::take_back(Id id) {
     if (undo_.empty() || undo_.back().id != id || undo_.back().to != revision_) return false;
     revision_ = undo_.back().from;
     undo_.pop_back();
-    if (unsettled_ && unsettled_->id == id) {
-        undo_ = std::move(unsettled_->undo);
-        redo_ = std::move(unsettled_->redo);
+    if (!unsettled_.empty() && unsettled_.back().id == id) {
+        undo_ = std::move(unsettled_.back().undo);
+        redo_ = std::move(unsettled_.back().redo);
+        unsettled_.pop_back();
     }
-    unsettled_.reset();
     return true;
 }
 
 void History::settle(Id id) noexcept {
-    if (unsettled_ && unsettled_->id == id) unsettled_.reset();
+    // The steps before it are settled with it: it was made on what they left.
+    std::erase_if(unsettled_, [id](const Unsettled& each) { return each.id <= id; });
 }
 
 void History::undone(Id id) {
@@ -1455,7 +1456,7 @@ void History::undone(Id id) {
     revision_ = undo_.back().from;
     redo_.push_back(std::move(undo_.back()));
     undo_.pop_back();
-    unsettled_.reset();
+    std::erase_if(unsettled_, [id](const Unsettled& each) { return each.id >= id; });
 }
 
 void History::redone(Id id) {
@@ -1464,7 +1465,6 @@ void History::redone(Id id) {
     revision_ = redo_.back().to;
     undo_.push_back(std::move(redo_.back()));
     redo_.pop_back();
-    unsettled_.reset();
 }
 
 void History::drop(Id id) {
@@ -1474,7 +1474,7 @@ void History::drop(Id id) {
 
 void History::drop_after(Id id) {
     std::erase_if(undo_, [id](const Step& step) { return step.id > id; });
-    unsettled_.reset();
+    unsettled_.clear();
 }
 
 namespace {
@@ -1602,10 +1602,9 @@ void History::rebase(const LinkMoves& moves) {
 }
 
 void History::revise(const std::function<bool(Step&)>& keep) {
-    std::vector<Step>* const held = unsettled_ ? &unsettled_->undo : nullptr;
-    std::vector<Step>* const set_aside = unsettled_ ? &unsettled_->redo : nullptr;
-    for (auto* stack : {&undo_, &redo_, held, set_aside})
-        if (stack != nullptr) std::erase_if(*stack, [&keep](Step& step) { return !keep(step); });
+    std::vector<std::vector<Step>*> stacks{&undo_, &redo_};
+    for (Unsettled& each : unsettled_) stacks.insert(stacks.end(), {&each.undo, &each.redo});
+    for (auto* stack : stacks) std::erase_if(*stack, [&keep](Step& step) { return !keep(step); });
 }
 
 void History::open_trial() {
@@ -1615,7 +1614,7 @@ void History::open_trial() {
     trial_->older = undo_.size();
     trial_->redo = std::move(redo_);
     redo_.clear();
-    unsettled_.reset();
+    unsettled_.clear();
 }
 
 void History::accept_trial() {
@@ -1633,14 +1632,14 @@ void History::reject_trial() noexcept {
     redo_ = std::move(trial_->redo);
     revision_ = trial_->opened_at;
     trial_.reset();
-    unsettled_.reset();
+    unsettled_.clear();
 }
 
 void History::clear() noexcept {
     undo_.clear();
     redo_.clear();
     trial_.reset();
-    unsettled_.reset();
+    unsettled_.clear();
 }
 
 void History::set_limits(Limits limits) {
@@ -1675,6 +1674,11 @@ std::size_t History::bytes() const {
     if (trial_) {
         for (const Step& step : trial_->redo) all.push_back(&step);
     }
+    // What a refused edit would give back, until the edit is settled.
+    for (const Unsettled& each : unsettled_)
+        for (const auto* stack : {&each.undo, &each.redo})
+            for (const Step& step : *stack)
+                if (find(step.id) == nullptr) all.push_back(&step);
     return stack_bytes(all);
 }
 

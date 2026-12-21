@@ -183,7 +183,7 @@ class History {
     // Takes back the newest step, whose edit was refused after all, with the redo steps its commit dropped. False when
     // another step or revision followed it.
     bool take_back(Id id);
-    // Lets go of what `take_back` would need: the edit stands.
+    // Lets go of what `take_back` would need for the step and those before it: the edits stand.
     void settle(Id id) noexcept;
     // The step went back, or forward again: it moves to the other stack. Called once the project holds that side.
     void undone(Id id);
@@ -210,6 +210,8 @@ class History {
     void set_limits(Limits limits);
     // What the steps hold, a part two steps share counted once.
     std::size_t bytes() const;
+    // Whether no edit's calculation is still due: nothing is kept for one to give back.
+    bool settled() const noexcept { return unsettled_.empty(); }
 
     // A save copied linked data or wrote it into the project: every step follows (rebase_links).
     void rebase(const struct LinkMoves& moves);
@@ -233,7 +235,7 @@ class History {
     std::vector<Step> undo_;
     std::vector<Step> redo_;
     std::optional<Trial> trial_;
-    std::optional<Unsettled> unsettled_;
+    std::vector<Unsettled> unsettled_;  // the edits whose calculation is still due, oldest first
     Id next_id_ = 1;
     Revision next_revision_ = 1;
     Revision revision_ = 0;
