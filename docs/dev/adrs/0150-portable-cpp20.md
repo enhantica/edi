@@ -1,0 +1,44 @@
+# 0150. Portable C++20
+
+- **Status:** Accepted
+- **Date:** 2026-12-21
+- **Implementation:** 🟡 Partially implemented — the standard, the constants and the lint are in place; the pull-request compile jobs are not yet.
+- **Priority:** High
+- **Forward constraint (binding on new features):** new C++ is standard C++20 that GCC, Clang and MSVC all accept, and a mathematical constant is spelled from `std::numbers`.
+
+## Context
+
+Pull requests build on Linux only. Code that only the Linux compilers accept was therefore found by the installer
+builds, one at a time: `M_PI`, which MSVC does not define, a pointer declared from a `std::array` iterator, and a
+conditional expression that copies a type without a copy constructor. crysta and edi also differed: edi was C++17 at its top level and spelled π four ways.
+
+## Decision
+
+1. **The standard.** Every target is C++20, set once in the top-level `CMakeLists.txt`. GCC and Clang keep their GNU
+   mode: in ISO mode GCC stops contracting multiply-add expressions, which would move computed numbers.
+2. **The constants.** π, e, √2, ln 2 and the like are written `std::numbers::pi` and so on where they are used. They are
+   not computed (`std::acos(-1.0)`, `std::sqrt(2.0)`), typed as digits or taken from the C library's macros. `core/include/edi/constants.hpp` names π and the two angle factors for code outside edi.
+3. **Platform code.** A header or function of one system, processor or compiler, and any compiler extension, stands in
+   a file named for its platform (`..._windows.cpp`, `..._avx2.cpp`, `web_...cpp`, `.mm`) or in a preprocessor branch on
+   a predefined platform or compiler macro.
+4. **The lint.** `tools/checks/cpp_portability.py` refuses what a pattern can catch: the constants above, compiler
+   builtins and extensions, escapes the standard does not define, and platform code outside its place. A site it must
+   accept is one reviewed line, with its reason, in `tools/checks/cpp_portability_allowlist.txt`, which starts empty.
+   crysta and edi hold the same lint.
+5. **The compile jobs.** What no pattern can catch, such as a copy of a non-movable type or a narrowing conversion, is
+   caught by a compiler: each pull request compiles its changed translation units with Clang and libc++ and with MSVC.
+
+## Consequences
+
+- A construct only one compiler accepts fails in the pull request, not in an installer build.
+- The values did not move: each constant from `std::numbers` equals the one it replaced to the last bit.
+- A platform branch that needs code of another platform cannot be compiled by the pull request's jobs. The full builds
+  of the release candidate still cover it.
+
+## Alternatives considered
+
+| Alternative | Verdict |
+| --- | --- |
+| Build everything on Windows and macOS in each pull request | Rejected: the hosted machines are few and slow, and the changed files are what can break. |
+| `CMAKE_CXX_EXTENSIONS OFF` | Rejected: it changes GCC's floating-point contraction, so results would move. |
+| The C library's macros with `_USE_MATH_DEFINES` | Rejected: a macro that depends on the order of the includes, for constants the standard library has. |

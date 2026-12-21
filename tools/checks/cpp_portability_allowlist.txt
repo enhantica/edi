@@ -1,0 +1,1 @@
+# Sites tools/checks/cpp_portability.py accepts, each reviewed: `path:line: kind: reason`.
