@@ -31,12 +31,21 @@ tests/fixtures/extraction_reference/failures.cpp:181: compiler-extension: Linux 
 tests/fixtures/extraction_reference/failures.cpp:191: compiler-extension: Linux extraction fixture binds the GNU ABI symbols used by the I/O probe.
 tests/fixtures/extraction_reference/failures.cpp:201: compiler-extension: Linux extraction fixture binds the GNU ABI symbols used by the I/O probe.
 tests/fixtures/extraction_reference/failures.cpp:211: compiler-extension: Linux extraction fixture binds the GNU ABI symbols used by the I/O probe.
+tests/fixtures/linear_admission/count.cpp:26: compiler-extension: Coverage fixture built with GCC or Clang only.
+tests/fixtures/project_output/fault_interpose.h:13: platform-function: Unix fixture reaches the C library function it replaces.
 tests/fixtures/project_transactions/native_publication.hpp:2: platform-header: Unix transaction fixture observes native atomic publication.
 tests/fixtures/project_transactions/native_publication.hpp:4: platform-header: Unix transaction fixture observes native atomic publication.
 tests/fixtures/project_transactions/probe.cpp:34: platform-header: Unix transaction probe observes native file operations.
 tests/fixtures/project_transactions/probe.cpp:35: platform-header: Unix transaction probe observes native file operations.
 tests/fixtures/project_transactions/probe.cpp:36: platform-header: Unix transaction probe observes native file operations.
+tests/fixtures/project_transactions/probe.cpp:1820: compiler-extension: Unix transaction probe names the symbols its observed library exports.
 tests/fixtures/scan_app/io_faults.cpp:1: platform-header: Unix scan fixture injects native I/O failures.
 tests/fixtures/scan_app/io_faults.cpp:3: platform-header: Unix scan fixture injects native I/O failures.
 tests/fixtures/scan_app/io_faults.cpp:5: platform-header: Unix scan fixture injects native I/O failures.
+tests/fixtures/scan_app/io_faults.cpp:61: platform-function: Unix scan fixture reaches the C library function it replaces.
+tests/fixtures/scan_app/io_faults.cpp:85: platform-function: Unix scan fixture reaches the C library function it replaces.
+tests/fixtures/scan_app/io_faults.cpp:95: platform-function: Unix scan fixture reaches the C library function it replaces.
+tests/fixtures/scan_app/io_faults.cpp:105: platform-function: Unix scan fixture reaches the C library function it replaces.
+tests/fixtures/scan_app/io_faults.cpp:115: platform-function: Unix scan fixture reaches the C library function it replaces.
+tests/fixtures/scan_app/io_faults.cpp:127: platform-function: Unix scan fixture reaches the C library function it replaces.
 tests/fixtures/scan_app/probe.cpp:2: platform-header: Unix scan probe observes native resource use.
