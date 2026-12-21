@@ -13,7 +13,8 @@ need it (`full_shards`), and the measured seconds of each test unit (one or more
 Every shard runs its slice of the core tests (pytest-split over the committed runtime bank), so
 each starts loaded with an equal share of their time. The units then go longest first, each to the
 shard whose load after taking it is least, the lowest shard on a tie. An app unit selects a shard
-that restores the producer's executable set.
+that restores the producer's executable set. On a pull request a platform may run one unit in the
+last part alone (`pr_apart`): that part runs no core tests, which split over the other parts.
 On push and night, Linux and macOS also give each shard a slice of the app Python group.
 
 CADENCE is pr, push or night: a unit declared for push runs on push and night, one declared for
@@ -92,7 +93,11 @@ def plan(data: dict, platform: str, cadence: str, *, qt: bool = True) -> list[di
     if cadence not in CADENCES:
         raise SystemExit(f'ci_shard: cadence {cadence!r} is not one of {", ".join(CADENCES)}')
     n = count(data, platform, cadence)
-    core = float(data.get('core_tests', {}).get(platform, 0)) / n
+    apart = data.get('pr_apart', {}).get(platform) if cadence == 'pr' else None
+    if apart and (n < 2 or platform not in data['units'].get(apart, {}).get('seconds', {})):
+        raise SystemExit(f'ci_shard: {platform} cannot run {apart!r} in a part of its own')
+    cores = n - 1 if apart else n
+    core = float(data.get('core_tests', {}).get(platform, 0)) / cores
     app_seconds = data.get('app_python', {}).get(platform, 0) if cadence != 'pr' else 0
     app_python = bool(app_seconds)
     shards = [
@@ -101,16 +106,27 @@ def plan(data: dict, platform: str, cadence: str, *, qt: bool = True) -> list[di
             'app': app_python,
             'app_python': app_python,
             'seconds': core + app_seconds / n,
+            'core_shard': f'{k}/{cores}',
         }
-        for _ in range(n)
+        for k in range(1, cores + 1)
     ]
+    if apart:
+        unit = data['units'][apart]
+        seconds = float(unit_seconds(unit, cadence)[platform])
+        shards.append({
+            'units': [apart],
+            'app': bool(unit.get('app')),
+            'app_python': False,
+            'seconds': seconds,
+            'core_shard': '',
+        })
     units = [
         (float(unit_seconds(unit, cadence)[platform]), name, unit)
         for name, unit in data['units'].items()
-        if platform in unit['seconds'] and runs(unit, cadence)
+        if platform in unit['seconds'] and runs(unit, cadence) and name != apart
     ]
     for seconds, name, unit in sorted(units, key=lambda item: (-item[0], item[1])):
-        best = min(range(n), key=lambda i: (shards[i]['seconds'], i))
+        best = min(range(cores), key=lambda i: (shards[i]['seconds'], i))
         shards[best]['seconds'] += seconds
         shards[best]['app'] = shards[best]['app'] or bool(unit.get('app'))
         shards[best]['units'].append(name)
@@ -196,9 +212,13 @@ def main(argv: list[str]) -> int:
             print(f'{unit}={"true" if unit in mine["units"] else "false"}')
         print(f'app={"true" if mine["app"] else "false"}')
         print(f'app_tiers={"true" if mine["app_python"] else "false"}')
+        # The core tests' own k/n, empty in a part that runs none.
+        print(f'core_shard={mine.get("core_shard", name)}')
         units = mine['units'] + (['app Python'] if mine['app_python'] else [])
+        if mine.get('core_shard', name):
+            units = [f'core {mine.get("core_shard", name)}', *units]
         print(
-            f'ci-shard: {platform} {name} runs {", ".join(units) or "core tests only"}, '
+            f'ci-shard: {platform} {name} runs {", ".join(units)}, '
             f'about {mine["seconds"] / 60:.0f} min',
             file=sys.stderr,
         )

@@ -76,6 +76,8 @@ unequal time, since a few files hold most of the run time.
   projects measured Python seconds from the committed `tests/per-pr-runtimes.tsv` through the same
   selectors the shard passes to pytest. It spreads module setup over that module's measured nodes.
   `tools/ci/ci_shard.py` balances the remaining steps using the platform timings in `tools/ci/ci-shards.json`.
+  On a pull request, Linux runs the CLI projects and lessons in a part of their own, without core tests, since
+  they alone take as long as a core slice.
 - `static · <platform> · k/N` starts after its platform's build on a desktop platform, and takes the native
   artifact and the moc sources that build made. The parts verify the generated sources against their app configuration
   before analyzing them (ADR-0093). Windows uses the MSVC packaging configuration.

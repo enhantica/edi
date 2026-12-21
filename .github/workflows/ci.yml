@@ -702,8 +702,8 @@ jobs:
         id: build
         run: pixi run core-build
       - *app-inputs
-      # This shard's units (tools/ci/ci_shard.py over tools/ci/ci-shards.json); every shard runs its slice of the core
-      # tests.
+      # This shard's units (tools/ci/ci_shard.py over tools/ci/ci-shards.json) and its slice of the core tests, none in
+      # a pull request's part that runs one long unit alone.
       - name: The steps this shard runs
         id: shard
         run: |
@@ -760,10 +760,10 @@ jobs:
       # The declared group runs as parallel jobs (owner, 2026-10-08): the C++ unit tests, unit and
       # integration here, and the system tier in the three `system` jobs below, which pull requests skip.
       - name: Tests (declared group, C++ unit, unit and integration)
-        if: ${{ (needs.changes.outputs.mode != 'fast' || needs.changes.outputs.fast_core == 'true') && !cancelled() && steps.build.outcome == 'success' }}
+        if: ${{ (needs.changes.outputs.mode != 'fast' || needs.changes.outputs.fast_core == 'true') && !cancelled() && steps.build.outcome == 'success' && steps.shard.outputs.core_shard != '' }}
         run: pixi run --skip-deps core-tests
         env:
-          EDI_TEST_SHARD: ${{ matrix.shard }}
+          EDI_TEST_SHARD: ${{ steps.shard.outputs.core_shard }}
           # Name every test over a second, so a slow one shows in the log.
           PYTEST_ADDOPTS: --durations=0 --durations-min=1
           EDI_RUN_NIGHTLY_ONLY: ${{ needs.changes.outputs.test_cadence == 'night' }}
