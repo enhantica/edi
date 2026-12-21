@@ -1849,6 +1849,91 @@ private slots:
         QVERIFY(!project->project().sequential_fit.declared());
     }
 
+    // A save that copies the measured data keeps every step's data: Undo and Redo read the copies, in a folder or an
+    // archive, once the files they came from are gone.
+    void stepsReadTheDataASaveCopied_data() {
+        QTest::addColumn<QString>("kind");
+        QTest::addColumn<bool>("zip");
+        for (const char* kind : {"folder", "series", "file"})
+            for (const bool zip : {false, true})
+                QTest::addRow("%s, %s", kind, zip ? "archive" : "folder") << QString::fromLatin1(kind) << zip;
+    }
+    void stepsReadTheDataASaveCopied() {
+        QFETCH(QString, kind);
+        QFETCH(bool, zip);
+        const bool scan = kind != QStringLiteral("file");
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        QVERIFY(QDir(root.path()).mkpath(QStringLiteral("source")));
+        const QDir source(root.filePath(QStringLiteral("source")));
+        QList<QUrl> files;
+        if (kind == QStringLiteral("series")) {
+            QVERIFY(QFile::copy(QStringLiteral(EDI_SOURCE_DIR "/tests/fixtures/online_links/series_two_theta.h5"),
+                                source.filePath(QStringLiteral("series.h5"))));
+            files.append(QUrl::fromLocalFile(source.filePath(QStringLiteral("series.h5"))));
+        } else {
+            for (int at = 1; at <= (scan ? 2 : 1); ++at) {
+                const QString path = source.filePath(QStringLiteral("a_%1.xye").arg(at));
+                QVERIFY(write(path, "10 10 1\n20 2" + QByteArray::number(at) + " 2\n30 30 3\n40 20 2\n"));
+                files.append(QUrl::fromLocalFile(path));
+            }
+        }
+        Session session(nullptr);
+        ProjectViewModel* project = nullptr;
+        if (scan) {
+            QVERIFY2(session.openProject(QUrl::fromLocalFile(
+                         QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_y2o3-spodi/project"))),
+                     qPrintable(session.lastError()));
+            project = session.project();
+        } else {
+            project = freshProject(session);
+            QVERIFY(project && project->createExperiment());
+        }
+        const auto settled = [&] { return !project->calculating() && project->readyForEdit(); };
+        QTRY_VERIFY_WITH_TIMEOUT(settled(), 60000);
+        const QString first = root.filePath(QStringLiteral("linked"));
+        session.setNextSaveData(QStringLiteral("linked"));
+        QVERIFY2(session.saveProjectAs(QUrl::fromLocalFile(first), false, false), qPrintable(session.lastError()));
+        project = session.project();
+        QTRY_VERIFY_WITH_TIMEOUT(settled(), 60000);
+        const auto data = [&] {
+            return edi::columns_digest(edi::measured_columns(*project->scanTemplateOrModel().experiments.front()));
+        };
+        std::string before = data();
+        ExperimentViewModel* into = project->experimentModels().constFirst();
+        const bool loading = scan ? project->loadDatasets(into, files, true, false) : project->loadDataInto(into, files.first());
+        QVERIFY2(wait_for_load_answered(*project, loading), qPrintable(project->lastError()));
+        QTRY_VERIFY_WITH_TIMEOUT(settled(), 60000);
+        if (scan) {
+            before = data();
+            QVERIFY2(project->useAsTemplate(project->templateIndex() == 0 ? 1 : 0), qPrintable(project->lastError()));
+            QTRY_VERIFY_WITH_TIMEOUT(settled(), 60000);
+        }
+        const std::string after = data();
+        QVERIFY(after != before);
+        const std::size_t steps = project->history_.undo_steps().size();
+
+        const QString copied = root.filePath(zip ? QStringLiteral("copied.zip") : QStringLiteral("copied"));
+        session.setNextSaveData(QStringLiteral("copy"));
+        QVERIFY2(session.saveProjectAs(QUrl::fromLocalFile(copied), zip, false), qPrintable(session.lastError()));
+        QCOMPARE(session.project(), project);
+        QTRY_VERIFY_WITH_TIMEOUT(settled(), 60000);
+        QVERIFY(QDir(source).removeRecursively() && QDir(first).removeRecursively());
+        QCOMPARE(project->history_.undo_steps().size(), steps);
+        QVERIFY(!project->modified());
+
+        for (int round = 0; round < 2; ++round) {
+            project->undo();
+            QTRY_VERIFY_WITH_TIMEOUT(settled(), 60000);
+            QVERIFY2(data() == before, qPrintable(project->lastError()));
+            QVERIFY(project->modified());
+            project->redo();
+            QTRY_VERIFY_WITH_TIMEOUT(settled(), 60000);
+            QVERIFY2(data() == after, qPrintable(project->lastError()));
+            QVERIFY(!project->modified());
+        }
+    }
+
     // The project has changes to save whenever it differs from what was saved last, whichever way it got there.
     void modifiedFollowsTheLastSave() {
         QTemporaryDir root;
@@ -1957,6 +2042,40 @@ private slots:
             const QString reason = QString::fromUtf8(refusal.what());
             QVERIFY2(reason.contains(QStringLiteral("pattern.xye")) && reason.contains(QStringLiteral("changed")), qPrintable(reason));
         }
+    }
+
+    // While a fit runs or a dataset is read, Undo and Redo wait and say why; afterwards they go on.
+    void undoSaysWhatItWaitsFor() {
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        Session session(nullptr);
+        QVERIFY2(session.openProject(QUrl::fromLocalFile(copiedScan(root))), qPrintable(session.lastError()));
+        ProjectViewModel* project = session.project();
+        const auto settled = [&] { return !project->calculating() && project->readyForEdit(); };
+        QTRY_VERIFY_WITH_TIMEOUT(settled(), 60000);
+        QVERIFY(project->undoBlocked().isEmpty());
+        project->setTitle(QStringLiteral("First"));
+        QVERIFY(project->canUndo());
+        QVERIFY(project->viewDataset(project->currentDataset() == 1 ? 0 : 1));
+        QVERIFY2(project->undoBlocked().contains(QStringLiteral("being read")), qPrintable(project->undoBlocked()));
+        QTRY_VERIFY_WITH_TIMEOUT(settled(), 60000);
+        QVERIFY2(project->undoBlocked().isEmpty(), qPrintable(project->undoBlocked()));
+
+        auto held = edi::load_project(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_lbco-hrpt/project");
+        QTemporaryDir folder;
+        QVERIFY(folder.isValid());
+        held.path = folder.path().toStdString();
+        held.metadata.path = held.path;
+        held.minimizer_max_iterations = 3;
+        ProjectViewModel model(std::move(held), nullptr);
+        QTRY_VERIFY_WITH_TIMEOUT(!model.calculating(), 20000);
+        QSignalSpy told(&model, &ProjectViewModel::undoBlockedChanged);
+        model.fit()->start();
+        QTRY_VERIFY_WITH_TIMEOUT(model.fit()->running(), 20000);
+        QVERIFY2(model.undoBlocked().contains(QStringLiteral("fit is running")), qPrintable(model.undoBlocked()));
+        QTRY_VERIFY_WITH_TIMEOUT(!model.fit()->running(), 60000);
+        QVERIFY(model.undoBlocked().isEmpty() && model.canUndo());
+        QVERIFY(told.count() >= 2);
     }
 
     // Redo puts an undone step back and names it as Undo did; a new edit drops it, and a fit is not redone
