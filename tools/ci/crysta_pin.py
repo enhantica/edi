@@ -1,16 +1,18 @@
 # SPDX-License-Identifier: BSD-3-Clause
 """What crysta-pin.yml still has to build and test for a crysta commit (edi ADR-0147).
 
-python3 tools/ci/crysta_pin.py state --sha SHA --set linux|full [--again] [--changed]
+python3 tools/ci/crysta_pin.py state --sha SHA --set linux|full [--again] [--changed [--base SHA]]
     prints `run=` for $GITHUB_OUTPUT. A commit is tested once: a run that finds
     its qualification names the run that made it, and one that finds another run testing the
     commit waits for that run. --again tests it whatever is found. --changed, for a pin this change
-    makes, takes a qualification only where both compile jobs checked the commit.
+    makes, takes a qualification only where both compile jobs checked the change from the crysta
+    commit --base names (the base's pin), or the whole commit.
 python3 tools/ci/crysta_pin.py machine --sha SHA
     prints `run=true` when this machine has AVX-512 and no earlier job of the run tested it
 python3 tools/ci/crysta_pin.py existing --sha SHA --event EVENT [--asked SHA] [--base COMMIT]
     prints `existing=true` when the commit was already pinned before this change, or named by hand:
-    such a commit can be older than a check crysta.yml has, which then says so and passes
+    such a commit can be older than a check crysta.yml has, which then says so and passes; and
+    `base=` the crysta commit the base pins, empty when none is
 
 Archives that are gone or were made by another recipe count as not tested, so the results always
 belong to the archives edi takes.
@@ -33,7 +35,8 @@ from crysta_sdk_reuse import index_name, newest, trusted
 QUALIFIED = 'crysta-qualification-{set}-{sha}'
 TESTING = 'crysta-testing-{set}-{sha}'
 MACHINE = 'crysta-avx512-{sha}'
-CHECKED = 'crysta-portable-checked-{compiler}-{sha}'
+# What crysta.yml's compile jobs store: the change they compiled, from a crysta commit or `all`.
+CHECKED = 'crysta-portable-checked-{compiler}-{sha}-from-{base}'
 COMPILERS = ('Clang', 'MSVC')
 FLAG = 'avx512f'  # what crysta's own dispatcher asks the CPU for
 
@@ -67,13 +70,21 @@ def testing(repo: str, sha: str, asked: str, own: int) -> int | None:
     return None
 
 
-def checked(repo: str, sha: str) -> bool:
-    """Whether both compile jobs checked the commit, rather than finding it older than they are."""
-    names = [CHECKED.format(compiler=compiler, sha=sha) for compiler in COMPILERS]
-    return all(newest(artifacts(repo, name), name) for name in names)
+def checked(repo: str, sha: str, base: str) -> bool:
+    """Whether both compile jobs compiled this change, from the same base or the whole commit."""
+    bases = [base, 'all'] if base else ['all']
+    return all(
+        any(
+            newest(artifacts(repo, name), name)
+            for name in (CHECKED.format(compiler=compiler, sha=sha, base=b) for b in bases)
+        )
+        for compiler in COMPILERS
+    )
 
 
-def state(repo: str, sha: str, asked: str, *, again: bool, changed: bool = False) -> str:
+def state(
+    repo: str, sha: str, asked: str, *, again: bool, changed: bool = False, base: str = ''
+) -> str:
     """Whether this run builds and tests the commit: `true` or `false`."""
     platforms = ('linux-64',) if asked == 'linux' else (*NATIVE, *COMPILED)
     own, started = int(os.environ['GITHUB_RUN_ID']), time.monotonic()
@@ -88,7 +99,7 @@ def state(repo: str, sha: str, asked: str, *, again: bool, changed: bool = False
     made = recipe()
     names = [index_name(platform, sha, made) for platform in platforms]
     missing = [name for name in names if not trusted(repo, artifacts(repo, name), name)[0]]
-    if done and changed and not checked(repo, sha):
+    if done and changed and not checked(repo, sha, base):
         print(
             f'crysta-pin: crysta {sha} was qualified without the compile checks', file=sys.stderr
         )
@@ -112,17 +123,24 @@ def machine(repo: str, sha: str, cpuinfo: Path = Path('/proc/cpuinfo')) -> bool:
     return FLAG in flags
 
 
-def existing(sha: str, event: str, asked: str, base: str) -> bool:
-    """Whether the commit is not this change's: named by hand, or pinned by the base already."""
-    if asked or event not in {'pull_request', 'push'}:
-        return True
+def base_pin(base: str) -> str:
+    """The crysta commit an edi commit pins, read as the SDK reads it; empty when none is."""
+    if not base:
+        return ''
     shown = subprocess.run(
         ['git', 'show', f'{base}:pixi.toml'], capture_output=True, text=True, check=False
     )
     try:
-        return bool(base) and pinned(shown.stdout) == sha
+        return pinned(shown.stdout)
     except (RefusedError, ValueError):
-        return False
+        return ''
+
+
+def existing(sha: str, event: str, asked: str, base: str) -> bool:
+    """Whether the commit is not this change's: named by hand, or pinned by the base already."""
+    if asked or event not in {'pull_request', 'push'}:
+        return True
+    return base_pin(base) == sha
 
 
 def main() -> int:
@@ -132,6 +150,9 @@ def main() -> int:
     asked.add_argument('--set', choices=('linux', 'full'), required=True)
     asked.add_argument('--again', action='store_true')
     asked.add_argument('--changed', action='store_true')
+    asked.add_argument(
+        '--base', default='', help='with --changed: the crysta commit the base pins'
+    )
     before = sub.add_parser('existing')
     before.add_argument('--event', required=True)
     before.add_argument('--asked', default='')
@@ -142,12 +163,14 @@ def main() -> int:
     if args.command == 'existing':
         found = existing(args.sha, args.event, args.asked, args.base)
         print(f'existing={str(found).lower()}')
+        print(f'base={base_pin(args.base)}')
         return 0
     repo = os.environ['GITHUB_REPOSITORY']
     if args.command == 'machine':
         print(f'run={str(machine(repo, args.sha)).lower()}')
         return 0
-    print(f'run={state(repo, args.sha, args.set, again=args.again, changed=args.changed)}')
+    run = state(repo, args.sha, args.set, again=args.again, changed=args.changed, base=args.base)
+    print(f'run={run}')
     return 0
 
 

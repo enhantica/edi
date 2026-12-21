@@ -56,20 +56,65 @@ def test_no_base_to_read_is_not():
     assert not existing(OLD, 'push', '', '')
 
 
-def test_a_changed_pin_needs_a_qualification_with_the_compile_checks(monkeypatch):
+@pytest.fixture
+def stored(monkeypatch):
+    """The artifacts a repository holds, by name, for a qualified OLD."""
     import crysta_pin  # noqa: PLC0415 - the module under test, patched below
 
-    stored = {'crysta-qualification-linux-' + OLD, 'crysta-portable-checked-Clang-' + OLD}
+    held = {'crysta-qualification-linux-' + OLD}
     monkeypatch.setenv('GITHUB_RUN_ID', '1')
     monkeypatch.setattr(crysta_pin, 'testing', lambda *_: None)
     monkeypatch.setattr(crysta_pin, 'of', lambda *_: (7, 1))
     monkeypatch.setattr(crysta_pin, 'recipe', lambda: 'r')
     monkeypatch.setattr(crysta_pin, 'trusted', lambda *_: ('7', 'p'))
     monkeypatch.setattr(
-        crysta_pin, 'artifacts', lambda _repo, name: [name] if name in stored else []
+        crysta_pin, 'artifacts', lambda _repo, name: [name] if name in held else []
     )
     monkeypatch.setattr(crysta_pin, 'newest', lambda found, _name: found[0] if found else None)
-    assert crysta_pin.state('r', OLD, 'linux', again=False) == 'false'
-    assert crysta_pin.state('r', OLD, 'linux', again=False, changed=True) == 'true'
-    stored.add('crysta-portable-checked-MSVC-' + OLD)
-    assert crysta_pin.state('r', OLD, 'linux', again=False, changed=True) == 'false'
+    return held
+
+
+def run(*, changed=False, base=''):
+    import crysta_pin  # noqa: PLC0415 - the module under test
+
+    return crysta_pin.state('r', OLD, 'linux', again=False, changed=changed, base=base)
+
+
+def checked(compiler, base):
+    return f'crysta-portable-checked-{compiler}-{OLD}-from-{base}'
+
+
+@pytest.mark.usefixtures('stored')
+def test_an_existing_pin_takes_any_qualification():
+    assert run() == 'false'
+
+
+def test_a_changed_pin_needs_both_compilers_on_its_change(stored):
+    stored.add(checked('Clang', NEW))
+    assert run(changed=True, base=NEW) == 'true'
+    stored.add(checked('MSVC', NEW))
+    assert run(changed=True, base=NEW) == 'false'
+
+
+def test_checks_of_another_change_do_not_count(stored):
+    stored.update({checked('Clang', 'c' * 40), checked('MSVC', 'c' * 40)})
+    assert run(changed=True, base=NEW) == 'true'
+    # The skipped record of a commit older than the checks counts for nothing.
+    stored.update({f'crysta-portable-skipped-{c}-{OLD}-from-{NEW}' for c in ('Clang', 'MSVC')})
+    assert run(changed=True, base=NEW) == 'true'
+
+
+def test_checks_of_the_whole_commit_count_for_any_change(stored):
+    stored.update({checked('Clang', 'all'), checked('MSVC', NEW)})
+    assert run(changed=True, base=NEW) == 'false'
+    # Without a base pin only the whole commit counts.
+    assert run(changed=True) == 'true'
+    stored.add(checked('MSVC', 'all'))
+    assert run(changed=True) == 'false'
+
+
+def test_the_base_pin_is_read_as_the_sdk_reads_it(base):
+    from crysta_pin import base_pin  # noqa: PLC0415 - the module under test
+
+    assert base_pin(base) == OLD
+    assert not base_pin('')
