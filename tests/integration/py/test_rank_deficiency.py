@@ -11,6 +11,7 @@ from bs4 import BeautifulSoup
 from tests.fixtures.rank_deficiency.project import materialize
 from tests.integration.py.test_dictionary_cif_contract import save_cif
 from tests.integration.py.test_parameter_table_notation import cells, project
+from tests.system.py.test_tutorial_display_tables import named_table
 
 
 def test_published_cif_keeps_values_without_finite_errors_for_dropped_columns(tmp_path):
@@ -34,7 +35,9 @@ def test_published_cif_keeps_values_without_finite_errors_for_dropped_columns(tm
 def test_degenerate_fit_exposes_undetermined_uncertainties(tmp_path, case):
     loaded = edi.Project.load(materialize(tmp_path / case, case))
     result = loaded.analysis.fit()
-    assert len(result.uncertainty) == 2, 'The linear witness fits both declared coefficients'
+    assert set(result.uncertainty) == {'background[0]', 'background[1]'}, (
+        'The linear witness names both declared coefficient slots'
+    )
     assert all(math.isnan(value) for value in result.uncertainty.values()), (
         'The consumer preserves undetermined uncertainty for both degenerate coefficients'
     )
@@ -62,7 +65,14 @@ def test_undetermined_uncertainty_is_spelled_out(tmp_path, surface):
             loaded.report.as_html(offline=False, excluded=['data', 'reflections']),
             'html.parser',
         )
-        shown = soup.get_text(' ', strip=True)
+        table = named_table(soup, ['2θ (deg)', 'intensity'])
+        rows = [
+            row
+            for row in table.select('tbody tr')
+            if row.find('td').get_text('', strip=True) == '10.011'
+        ]
+        assert len(rows) == 1, 'The report identifies the authored background point unambiguously'
+        shown = rows[0].get_text(' ', strip=True)
     else:
         _, shown, _ = cells(loaded, surface)
     assert 'undetermined' in shown.casefold(), (
