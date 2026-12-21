@@ -1,4 +1,4 @@
-"""The real application spells out undetermined fitted uncertainties."""
+"""The real application spells out undetermined fitted uncertainties in its table."""
 
 from tests.system.app.test_release_application_behavior import run_release_case
 
