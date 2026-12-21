@@ -291,6 +291,10 @@ QtObject {
     // text wraps; no room beyond the content (the owner, 2026-12-21). An item counts from its x, so a note under a
     // check box keeps its indent; a number is a width already worked out. A hidden or transparent item does not count.
     function fittedWidth(items: var): real {
+        return fittedWidthUpTo(items, messagesDialogContentWidth);
+    }
+    // The same for a window of tables or cards, which gives its own cap, where it wraps or scrolls instead.
+    function fittedWidthUpTo(items: var, cap: real): real {
         let widest = 0;
         for (const item of items) {
             if (typeof item === "number")
@@ -298,7 +302,7 @@ QtObject {
             else if (item && item.visible && item.opacity > 0)
                 widest = Math.max(widest, item.x + item.implicitWidth);
         }
-        return Math.min(messagesDialogContentWidth, Math.ceil(widest));
+        return Math.min(cap, Math.ceil(widest));
     }
     // The padding of a dialog's choice rows that read as one group (Save project as: Folder, Zip archive), closer
     // together than the usual rows (owner, 2026-10-25).

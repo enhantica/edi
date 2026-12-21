@@ -14,9 +14,9 @@ AppDialog {
     readonly property real viewportHeight: Math.max(0, parent.height - AppSizes.unit * 2)
     title: qsTr("Edi skills")
     property int inspectedIndex: 0
-    width: Math.min(AppSizes.unit * 44, Math.max(0, parent.width - AppSizes.unit * 2))
+    // As wide as its text, wrapped at the messages width; no input field or table, so no other minimum.
+    contentWidth: Math.min(AppSizes.fittedWidth([intro]), Math.max(0, parent.width - AppSizes.unit * 2 - leftPadding - rightPadding))
     height: Math.min(implicitHeight, viewportHeight)
-    contentWidth: Math.max(0, width - leftPadding - rightPadding)
     contentHeight: Math.min(content.implicitHeight, Math.max(0, viewportHeight - topPadding - bottomPadding - (implicitHeaderHeight > 0 ? implicitHeaderHeight + spacing : 0) - (implicitFooterHeight > 0 ? implicitFooterHeight + spacing : 0)))
     standardButtons: Dialog.Close
     ScrollView {
@@ -34,6 +34,7 @@ AppDialog {
             width: scroll.availableWidth
             spacing: AppSizes.unit
             EaElements.Label {
+                id: intro
                 width: parent.width
                 wrapMode: Text.Wrap
                 textFormat: Text.PlainText

@@ -222,6 +222,8 @@ Row {
             id: progressText
             objectName: "mainArea.saveData.progress.text"
             width: progressDialog.contentWidth
+            // The progress is a status line; a refusal reads as the message it is.
+            color: progressDialog.refusal === "" ? EaStyle.Colors.themeForegroundMinor : EaStyle.Colors.themeForeground
             text: !save.patterns ? "" : progressDialog.refusal !== "" ? progressDialog.refusal : save.patterns.finishing ? qsTr("Saving…") : qsTr("%1 of %2 datasets").arg(save.patterns.done).arg(save.patterns.total)
         }
         Connections {

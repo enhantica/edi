@@ -109,7 +109,8 @@ AppDialog {
     // Modeless in a tutorial, whose card and Next are outside it.
     modal: !AppState.tutorialRunning
     title: kind === "structure" ? qsTr("Load structure from web address") : kind === "experiment" ? qsTr("Load experiment from web address") : qsTr("Load measured data from web address")
-    contentWidth: AppSizes.messagesDialogContentWidth * 1.35
+    // As wide as its note or check box; at least 30 units, so the address field shows a whole ordinary link, not its start.
+    contentWidth: Math.max(AppSizes.unit * 30, AppSizes.fittedWidth([note, copyBox]))
     contentHeight: column.implicitHeight
     // Closed, a download in flight ends: it neither writes nor reports.
     onClosed: {

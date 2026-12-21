@@ -63,7 +63,8 @@ AppDialog {
     // A structure's table needs more: its ID and cell in full and a reference about half as wide again (the owner,
     // 2026-11-04).
     // At least that; then as much of the window as the results need, up to 100 em, so the table shows its columns in
-    // full at the default window size (owner record 2026-11-11, item 11).
+    // full at the default window size (owner record 2026-11-11, item 11). The table's measured width is short of its
+    // longest ids, so it cannot size the dialog.
     readonly property real fieldsWidth: (kind === "structure" ? 1.3 : 1) * (3 * fieldColumnWidth + 2 * EaStyle.Sizes.fontPixelSize)
     contentWidth: Math.max(fieldsWidth, Math.min(EaStyle.Sizes.fontPixelSize * 100, (parent ? parent.width * 0.9 : 0) - leftPadding - rightPadding))
     // From the content alone: the base also takes the title's and the buttons' widths, which follow the dialog's own.

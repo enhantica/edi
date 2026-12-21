@@ -1255,7 +1255,7 @@ SideBarGroup {
                     objectName: "datasets.series.groups"
                     visible: !datasetsChoice.joining && datasetsChoice.asSeries
                     box: seriesChoice
-                    color: datasetsChoice.previewValid || datasetsChoice.previewText === "" ? EaStyle.Colors.themeForeground : EaStyle.Colors.red
+                    color: datasetsChoice.previewValid || datasetsChoice.previewText === "" ? EaStyle.Colors.themeForegroundMinor : EaStyle.Colors.red
                     text: datasetsChoice.previewText === "" ? qsTr("Grouping the files by name") : datasetsChoice.previewText
                 }
                 Item {

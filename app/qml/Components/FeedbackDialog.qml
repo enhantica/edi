@@ -496,6 +496,8 @@ AppDialog {
             visible: dialog.sending || dialog.lastStatus >= 0
             width: parent.width
             wrapMode: Text.WordWrap
+            // Sending and sent are status lines, in the secondary colour; a failure reads as the message it is.
+            color: dialog.sending || dialog.sent ? EaStyle.Colors.themeForegroundMinor : EaStyle.Colors.themeForeground
             // A failed message keeps its text, to send again.
             // The service's or the network's own reason when one came; "no connection" only when nothing more is known.
             text: dialog.sending ? qsTr("Sending...") : dialog.sent ? qsTr("Your message was sent. Thank you!") + (dialog.lastDetail !== "" ? " " + qsTr("But %1.").arg(dialog.lastDetail) : "") : dialog.lastStatus === 429 ? qsTr("Too many messages were sent from here recently. Please try again later.") : dialog.lastStatus === 0 && dialog.lastDetail !== "" ? qsTr("The message was not sent: %1").arg(dialog.lastDetail) : dialog.lastStatus === 0 ? qsTr("No connection to the feedback service. Check your connection and try again.") : dialog.lastDetail !== "" ? qsTr("The feedback service did not take the message (%1): %2").arg(dialog.lastStatus).arg(dialog.lastDetail) : qsTr("Sending failed (%1). Please try again later.").arg(dialog.lastStatus)
