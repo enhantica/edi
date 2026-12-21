@@ -17,14 +17,10 @@ Prints each problem and exits 1.
 
 from __future__ import annotations
 
-import itertools
 import json
 import math
-import os
 import re
-import subprocess
 import sys
-import tempfile
 import tomllib
 from pathlib import Path
 
@@ -408,10 +404,10 @@ def app_replay_problems(jobs: dict) -> list[str]:
 
 
 def printed_rows(workflow: dict, job: dict, include: str) -> list | None:
-    """The rows the job named in `include` prints for its matrix, None when they cannot be told.
+    """The rows another job prints for this matrix, read from its script without running it.
 
-    The rows come from running the very step whose output the matrix reads, once for each value of
-    its yes/no inputs. A step that needs anything else is refused, not guessed.
+    The script may hold only `if [ "$NAME" = value ]; then`, `else`, `fi`, comments and lines that
+    write a quoted value to the step's outputs, so these rows are all the matrix can get.
     """
     asked = re.fullmatch(
         r'\$\{\{\s*fromJSON\(needs\.([\w-]+)\.outputs\.([\w-]+)\)\s*}}', include.strip()
@@ -425,53 +421,42 @@ def printed_rows(workflow: dict, job: dict, include: str) -> list | None:
         str((producer.get('outputs') or {}).get(asked[2])),
     )
     steps = [s for s in producer.get('steps', []) if source and s.get('id') == source[1]]
-    if len(steps) != 1 or 'run' not in steps[0] or '${{' in steps[0]['run']:
+    if len(steps) != 1 or steps[0].get('shell') != 'bash':
         return None
-    routes = {}
-    for name, value in (steps[0].get('env') or {}).items():
-        if re.fullmatch(r'\$\{\{\s*inputs\.[\w-]+\s*}}', str(value)):
-            routes[name] = ('true', 'false')
-        elif '${{' in str(value):
-            return None
-        else:
-            routes[name] = (str(value),)
     rows = []
-    for values in itertools.product(*routes.values()):
-        printed = step_output(steps[0]['run'], dict(zip(routes, values, strict=True)), source[2])
-        if not isinstance(printed, list):
+    for line in str(steps[0].get('run', '')).splitlines():
+        written = re.fullmatch(r"""\s*echo '([\w-]+)=([^']*)' >> "\$GITHUB_OUTPUT\"""", line)
+        if written and '${{' not in line:
+            if written[1] == source[2]:
+                try:
+                    rows += json.loads(written[2])
+                except (ValueError, TypeError):
+                    return None
+        elif not re.fullmatch(r'\s*(if \[ "\$\w+" = \w+ ]; then|else|fi|#.*|)', line):
             return None
-        rows += printed
     return rows
 
 
-def step_output(script: str, env: dict[str, str], name: str) -> object:
-    """The JSON a shell step writes to its output `name`, None when it writes none."""
-    with tempfile.TemporaryDirectory() as directory:
-        output = Path(directory) / 'output'
-        output.touch()
-        try:
-            subprocess.run(
-                ['bash', '-euo', 'pipefail', '-c', script],
-                cwd=directory,
-                env={'PATH': os.environ['PATH'], **env, 'GITHUB_OUTPUT': str(output)},
-                check=True,
-                capture_output=True,
-                timeout=10,
-            )
-            lines = output.read_text(encoding='utf-8').splitlines()
-            written = dict(line.split('=', 1) for line in lines if '=' in line)
-            return json.loads(written[name])
-        except (subprocess.SubprocessError, KeyError, ValueError):
-            return None
-
-
 def matrix_runners(workflow: dict, job: dict, key: str) -> list:
-    """The value of `key` in each matrix row, None for a row without one."""
+    """The value of `key` in each matrix row, [] when the rows cannot be read as data."""
     matrix = (job.get('strategy') or {}).get('matrix') or {}
-    rows = matrix_rows(job)
-    if not rows and isinstance(matrix, dict) and isinstance(matrix.get('include'), str):
-        rows = printed_rows(workflow, job, matrix['include']) or []
-    return [row.get(key) if isinstance(row, dict) else None for row in rows]
+    if not isinstance(matrix, dict):
+        return []
+    include, axis = matrix.get('include'), matrix.get(key, [])
+    if not isinstance(axis, list):
+        return []
+    rows = matrix_rows({'strategy': {'matrix': {'include': include}}}) if include else []
+    if isinstance(include, str):
+        # Every choice is rows written here; anything else could name a machine.
+        quoted = r"'\[[^']*\]'"
+        choice = rf"(?:[^'|]+&&\s*{quoted}\s*\|\|\s*)*{quoted}"
+        if not re.fullmatch(rf'\$\{{\{{\s*fromJSON\({choice}\)\s*}}}}', include.strip()):
+            rows = printed_rows(workflow, job, include)
+            if rows is None:
+                return []
+    named = [row.get(key) if isinstance(row, dict) else None for row in rows]
+    # A row beside a runner axis may leave the runner to the axis.
+    return axis + [name for name in named if not axis or name is not None]
 
 
 def runner_problems(filename: str, workflow: dict) -> list[str]:
@@ -484,10 +469,7 @@ def runner_problems(filename: str, workflow: dict) -> list[str]:
         labels = runner if isinstance(runner, list) and len(runner) == 1 else [runner]
         axis = re.fullmatch(r'\$\{\{\s*matrix\.([\w-]+)\s*}}', str(labels[0]))
         if axis:
-            matrix = (job.get('strategy') or {}).get('matrix')
-            # A repository variable anywhere in the matrix could choose the machine.
-            chosen = re.search(r'\bvars\b', str(matrix))
-            labels = [] if chosen else matrix_runners(workflow, job, axis[1])
+            labels = matrix_runners(workflow, job, axis[1])
         if not labels or not all(
             isinstance(label, str) and label in HOSTED_RUNNERS for label in labels
         ):
@@ -500,13 +482,13 @@ def runner_problems(filename: str, workflow: dict) -> list[str]:
 
 def job_cap(key: str, table: dict) -> int | None:
     """The longest limit a job may have, None for a job without an entry."""
-    for listed in ('waits', 'unmeasured'):
-        if key in table[listed]:
-            return table[listed][key]['limit']
-    if key not in table['measured']:
-        return None
-    # GitHub counts whole minutes; starting a runner and restoring a cache take a few of them.
-    return max(5, math.ceil(1.5 * table['measured'][key]['minutes']))
+    if key in table['waits']:
+        return table['waits'][key]['limit']
+    # The first measurement replaces the provisional limit, also while its entry is still there.
+    if key in table['measured']:
+        # GitHub counts whole minutes; starting a runner and restoring a cache take a few of them.
+        return max(5, math.ceil(1.5 * table['measured'][key]['minutes']))
+    return table['unmeasured'].get(key, {}).get('limit')
 
 
 def runner_timeouts(filename: str, workflow: dict) -> list[str]:
