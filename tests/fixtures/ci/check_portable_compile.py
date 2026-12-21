@@ -3,7 +3,6 @@
 
 from __future__ import annotations
 
-import json
 import subprocess
 import sys
 from pathlib import Path
@@ -210,34 +209,70 @@ def test_a_control_needs_its_own_error(project, monkeypatch, sample, expected):
         compiled(root, base)
 
 
-def macos_build(root: Path, *sources: str) -> Path:
-    """The compile_commands.json of a configured macOS build with these sources."""
-    build = root / 'build-mac'
-    build.mkdir(exist_ok=True)
-    entries = [{'directory': str(build), 'file': str(root / name)} for name in sources]
-    (build / 'compile_commands.json').write_text(json.dumps(entries))
-    return build / 'compile_commands.json'
+WEB_CMAKE = """\
+cmake_minimum_required(VERSION 3.24)
+project(web CXX)
+add_library(page OBJECT app/src/web_page.cpp)
+add_library(tool OBJECT EXCLUDE_FROM_ALL app/src/web_tool.cpp)
+"""
+WEB_FILES = {
+    'CMakeLists.txt': WEB_CMAKE,
+    'app/src/web_only.hpp': '#pragma once\ninline int only() { return 1; }\n',
+    'app/src/web_page.cpp': (
+        '#ifdef WITH_ONLY\n#include "web_only.hpp"\n#endif\nint page() { return 1; }\n'
+    ),
+    'app/src/web_tool.cpp': 'int tool() { return 1; }\n',
+}
 
 
-def test_the_macos_build_has_what_the_pull_request_left_it(project):
-    root, _ = project
-    commands = macos_build(root, 'core/one.cpp', 'app/mac_listed.mm')
-    assert portable_compile.handed('edi', root, commands, 'mac', 'arm') == []
-    assert portable_compile.handed('edi', root, commands, 'web', 'wasm') == []
+@pytest.fixture
+def web(tmp_path):
+    """A browser-only project, built for its `page` target alone."""
+    root = tmp_path / 'web'
+    root.mkdir()
+    subprocess.run(['git', 'init', '-q', str(root)], check=True)
+    commit(root, **WEB_FILES, _dot_gitignore='build/\n')
+
+    def build(*flags: str) -> set[str]:
+        tree = root / 'build'
+        subprocess.run(
+            ['cmake', '-S', root, '-B', tree, '-G', 'Ninja', '-DCMAKE_CXX_COMPILER=g++', *flags],
+            check=True,
+            stdout=subprocess.DEVNULL,
+        )
+        subprocess.run(['ninja', '-C', tree], check=True, stdout=subprocess.DEVNULL)
+        return portable_compile.built_read(root, tree)
+
+    return root, build
 
 
-def test_a_source_left_to_a_build_that_does_not_have_it_is_named(project):
-    # The target call is still in a CMake file, but the configured build left it out.
-    root, _ = project
-    commands = macos_build(root, 'core/one.cpp')
-    assert portable_compile.handed('edi', root, commands, 'mac', 'arm') == ['app/mac_listed.mm']
-    names = root / 'build-mac/sources.txt'
-    names.write_text('core/one.cpp\napp/mac_listed.mm\n')
-    assert portable_compile.handed('edi', root, names, 'mac', 'arm') == []
+def test_a_source_of_a_target_the_build_leaves_unbuilt_is_named(web):
+    root, build = web
+    read = build('-DCMAKE_CXX_FLAGS=-DWITH_ONLY')
+    assert portable_compile.handed('edi', root, read, 'web', 'wasm') == ['app/src/web_tool.cpp']
 
 
-def test_an_exported_tree_is_read_without_git(project, tmp_path):
-    root, _ = project
+def test_a_header_the_build_did_not_read_is_named(web):
+    # The include stands in the source, but this configuration leaves it out.
+    root, build = web
+    read = build()
+    assert portable_compile.handed('edi', root, read, 'web', 'wasm') == [
+        'app/src/web_only.hpp',
+        'app/src/web_tool.cpp',
+    ]
+    assert portable_compile.handed('edi', root, read, 'mac', 'arm') == []
+
+
+def test_a_list_of_read_files_serves_for_a_build(web, tmp_path):
+    root, _ = web
+    names = tmp_path / 'read.txt'
+    names.write_text('app/src/web_page.cpp\napp/src/web_only.hpp\napp/src/web_tool.cpp\n')
+    read = portable_compile.built_read(root, names)
+    assert portable_compile.handed('edi', root, read, 'web', 'wasm') == []
+
+
+def test_an_exported_tree_is_read_without_git(web, tmp_path):
+    root, _ = web
     exported = tmp_path / 'exported'
     exported.mkdir()
     archive = subprocess.run(
@@ -245,8 +280,8 @@ def test_an_exported_tree_is_read_without_git(project, tmp_path):
     )
     subprocess.run(['tar', '-x', '-C', str(exported)], input=archive.stdout, check=True)
     (exported / 'build').mkdir()
-    (exported / 'build/stray.mm').write_text('int stray();\n')
-    commands = macos_build(exported, 'core/one.cpp')
-    assert portable_compile.handed('edi', exported, commands, 'mac', 'arm') == [
-        'app/mac_listed.mm'
+    (exported / 'build/web_stray.cpp').write_text('int stray();\n')
+    read = {'app/src/web_page.cpp', 'app/src/web_only.hpp'}
+    assert portable_compile.handed('edi', exported, read, 'web', 'wasm') == [
+        'app/src/web_tool.cpp'
     ]

@@ -2,6 +2,7 @@
 """Compile a change's C++ with a compiler other than GCC (ADR-0150).
 
     python tools/ci/portable_compile.py --project edi|crysta [--root DIR] --work DIR [--base SHA]
+        [--record FILE]
 
 The compiler is MSVC on Windows and Clang with libc++ elsewhere. The project is configured and
 these sources compile, each in every target that has it: the ones that differ from SHA, those
@@ -13,12 +14,13 @@ compiles. A changed header that no source includes compiles on its own.
 A product file that did not compile here, by the compiler's own record of what it read, fails the
 job, unless a target of a CMake file has it, or includes it through a source it has, for another
 platform's build only, by the file's name or the branch around the include. The log names those
-files and builds, and each of those builds checks its own configuration has them:
+files and builds, and each of those builds checks that its built objects read them:
 
-    python tools/ci/portable_compile.py --project edi|crysta [--root DIR] --compiled FILE --on S/P
+    python tools/ci/portable_compile.py --project edi|crysta [--root DIR] --built DIR --on S/P
 
-fails when a source the pull request left to system S and processor P (mac/arm, web/wasm) is in no
-target of the build whose compile_commands.json (or list of source names) FILE is.
+fails when a file the pull request left to system S and processor P (mac/arm, web/wasm) is one no
+object of the Ninja build in DIR read (DIR may instead be a list of the files read). --record
+writes `checked` when the change compiled, `nothing` when it had nothing to compile.
 
 The same build then compiles standard C++20 and refuses code only GCC accepts, with the first
 source's own flags, each refusal for its expected error. Nothing is linked, so another platform's
@@ -583,7 +585,8 @@ def select(files: list[str], compiled: set[str], tree: Tree) -> tuple[set[str], 
     return chosen, alone
 
 
-def compile_change(project: str, root: Path, base: str, build: Path) -> None:
+def compile_change(project: str, root: Path, base: str, build: Path) -> str:
+    """Compile the change: `checked` when it compiled, `nothing` when there was nothing to."""
     everything = not base or git(root, 'rev-parse', base) == git(root, 'rev-parse', 'HEAD')
     altered = [] if everything else changed(root, base)
     files = [name for name in altered if Path(name).suffix in SUFFIXES]
@@ -594,7 +597,7 @@ def compile_change(project: str, root: Path, base: str, build: Path) -> None:
         everything = True
     if not everything and not files and not rebuilt and not engine:
         print('portable-compile: no C++, CMake file, crysta pin or compiler changed')
-        return
+        return 'nothing'
     configure(project, root, build)
     without_links(build)
     compiled = database(root, build)
@@ -628,37 +631,35 @@ def compile_change(project: str, root: Path, base: str, build: Path) -> None:
     if problems:
         raise SystemExit('\n'.join(f'portable-compile: {problem}' for problem in problems))
     print('portable-compile: every changed file compiles')
+    return 'checked'
 
 
 # What the pull request's two jobs compile; a source for none of these is a release build's.
 PULL_REQUEST = {('linux', 'clang', 'x86'), ('windows', 'msvc', 'x86')}
 
 
-def configured(root: Path, commands: Path) -> set[str]:
-    """The sources a configured build compiles: its compile_commands.json, or a list of names."""
-    if commands.suffix != '.json':
-        return set(commands.read_text(encoding='utf-8').split())
-    entries = json.loads(commands.read_text(encoding='utf-8'))
-    files = (Path(entry['directory'], entry['file']).resolve() for entry in entries)
-    return {file.relative_to(root).as_posix() for file in files if file.is_relative_to(root)}
+def built_read(root: Path, built: Path) -> set[str]:
+    """The files a build's objects read: a Ninja build's records, or a list of names."""
+    if built.is_dir():
+        return read_files(root, built)
+    return set(built.read_text(encoding='utf-8').split())
 
 
-def handed(project: str, root: Path, commands: Path, system: str, arch: str) -> list[str]:
-    """The product sources the pull request leaves to this platform that its build does not have.
+def handed(project: str, root: Path, read: set[str], system: str, arch: str) -> list[str]:
+    """The product files the pull request leaves to this platform that its build did not read.
 
-    The pull request's jobs pass a source listed for other platforms only; the build of those
-    platforms then shows, from its own configuration, that a target of it has the source.
+    The pull request's jobs pass a file listed for other platforms only; the build of those
+    platforms then shows, by what its built objects read, that it compiled the file.
     """
-    tree, compiled = Tree(root), configured(root, commands)
+    tree = Tree(root)
     return [
         name
         for name in sorted(tree.own)
         if name.startswith(PRODUCT[project])
-        and Path(name).suffix not in HEADERS
         and (platforms := tree.platforms(name))
         and not platforms & PULL_REQUEST
         and any(platform[0] == system and platform[2] == arch for platform in platforms)
-        and name not in compiled
+        and name not in read
     ]
 
 
@@ -679,23 +680,25 @@ def main() -> None:
     parser.add_argument('--root', type=Path, default=ROOT)
     parser.add_argument('--project', choices=('edi', 'crysta'), required=True)
     parser.add_argument('--work', type=Path, help='where the change compiles')
-    parser.add_argument('--compiled', type=Path, help="a release build's compile_commands.json")
-    parser.add_argument(
-        '--on', help="with --compiled: that build's system/processor, e.g. mac/arm"
-    )
+    parser.add_argument('--built', type=Path, help="a release's built Ninja tree, or what it read")
+    parser.add_argument('--on', help="with --built: that build's system/processor, e.g. mac/arm")
+    parser.add_argument('--record', type=Path, help='where to write `checked` or `nothing`')
     args = parser.parse_args()
-    if args.compiled:
+    root = args.root.resolve()
+    if args.built:
         system, arch = args.on.split('/')
-        missing = handed(args.project, args.root.resolve(), args.compiled.resolve(), system, arch)
+        missing = handed(args.project, root, built_read(root, args.built.resolve()), system, arch)
         for name in missing:
-            print(f'portable-compile: {name} is left to this build, and no target here has it')
+            print(f'portable-compile: {name} is left to this build, and it read no such file')
         if missing:
             raise SystemExit(1)
-        print(f'portable-compile: this build has every source left to {args.on}')
+        print(f'portable-compile: this build read every file left to {args.on}')
         return
     if not args.work:
-        parser.error('--work or --compiled is needed')
-    compile_change(args.project, args.root.resolve(), args.base, args.work.resolve())
+        parser.error('--work or --built is needed')
+    done = compile_change(args.project, root, args.base, args.work.resolve())
+    if args.record:
+        args.record.write_text(f'{done}\n', encoding='utf-8')
 
 
 if __name__ == '__main__':

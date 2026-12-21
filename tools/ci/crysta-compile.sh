@@ -76,9 +76,6 @@ if [ "$PLATFORM" = wasm32 ]; then
   configure emcmake cmake "${options[@]}" -DCMAKE_BUILD_TYPE=Release -DCRYSTA_WASM_THREADS=ON -DCRYSTA_WASM_SIMD=ON \
     -DCRYSTA_OPENMP=OFF -DCRYSTA_SLEEF=ON -DCRYSTA_REQUIRE_SIMD=ON -DCMAKE_DISABLE_FIND_PACKAGE_doctest=ON \
     -DCRYSTA_EIGEN_FETCH=ON
-  # The browser build has every source the pull request's compile jobs left to it (ADR-0150).
-  "$PYTHON" "$ROOT/tools/ci/portable_compile.py" --project crysta --root "$WORK/source" \
-    --compiled "$WORK/build/compile_commands.json" --on web/wasm
 else
   configure cmake "${options[@]}" -DCMAKE_BUILD_TYPE=RelWithDebInfo \
     -DCMAKE_CXX_FLAGS_RELWITHDEBINFO="-O2 -DNDEBUG" \
@@ -87,6 +84,11 @@ fi
 jobs=()
 [ -z "${CMAKE_BUILD_PARALLEL_LEVEL:-}" ] || jobs=(-j "$CMAKE_BUILD_PARALLEL_LEVEL")
 cmake --build "$WORK/build" "${jobs[@]}"
+if [ "$PLATFORM" = wasm32 ]; then
+  # The build read every file the pull request's compile jobs left to the browser (ADR-0150).
+  "$PYTHON" "$ROOT/tools/ci/portable_compile.py" --project crysta --root "$WORK/source" --built "$WORK/build" \
+    --on web/wasm
+fi
 cmake --install "$WORK/build" >/dev/null
 rm -rf "$WORK/build"  # the packed copy needs the space
 # The fetched Eigen installs itself too; the browser build has its own copy of that release (wasm-toolchain.sh).

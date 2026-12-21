@@ -470,10 +470,10 @@ jobs:
           if [ "$APP_PLATFORM" = Linux ]; then
             pixi run -e app --skip-deps cmake --install build/app --prefix "$GITHUB_WORKSPACE/build/edi-app-install"
           fi
-      # The macOS build has every source the pull request's compile jobs left to it (ADR-0150).
-      - name: Check the macOS build has the sources left to it
+      # The built app read every file the pull request's compile jobs left to macOS (ADR-0150).
+      - name: Check the macOS build read the files left to it
         if: ${{ !cancelled() && env.APP_PLATFORM == 'macOS' && steps.apphost.outcome == 'success' && steps.previous-app-verify.outcome != 'success' }}
-        run: pixi run --skip-deps python tools/ci/portable_compile.py --project edi --compiled build/app/compile_commands.json --on mac/arm
+        run: pixi run -e app --skip-deps python tools/ci/portable_compile.py --project edi --built build/app --on mac/arm
       - &machine-after
         name: Print the machine after the build
         if: ${{ !cancelled() }}

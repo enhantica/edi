@@ -33,10 +33,11 @@ conditional expression that copies a type without a copy constructor. crysta and
    header, and a change to the compiling environment's lock compiles everything. A header no source includes compiles
    alone. A changed product file the compiler did not read fails the job, unless a CMake target lists it for another
    platform's build only; the log names it. That build, which a release needs (macOS, WebAssembly, crysta's Apple SDK),
-   fails when its own configuration has no target with a source left to it. The same build, with the same flags, must also
-   compile a standard sample and refuse samples only GCC accepts, each with its expected error. Each job stores which
-   change it compiled, from which crysta commit or the whole commit, and a new crysta pin takes an earlier
-   qualification only when both jobs compiled the same change or the whole commit.
+   fails when its built objects read no such file, header or source, by the compiler's own record. The same build, with
+   the same flags, must also compile a standard sample and refuse samples only GCC accepts, each with its expected
+   error. Each job stores what it did with the change from the base's crysta commit, or with the whole commit: compiled
+   it, found nothing to compile, or skipped a commit older than the job. A new crysta pin takes an earlier qualification
+   only with both jobs' records from that same run, for the same change or the whole commit.
 
 ## Consequences
 
