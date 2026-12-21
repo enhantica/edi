@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import json
+import math
 import os
 from collections import defaultdict
 from pathlib import Path
@@ -11,7 +12,7 @@ from statistics import mean
 
 import pytest
 
-from tools.ci import ci_shard, core_durations
+from tools.ci import ci_shard, core_durations, qt_tier
 
 APP_GROUP = ['tests/integration/app', 'tests/system/app']
 CI = Path(__file__).resolve().parent
@@ -25,19 +26,44 @@ def app_weights(platform: str) -> dict[str, float]:
     return core_durations.weights(bank, APP_GROUP) | observed['seconds'][platform]
 
 
-def plan_files(nodes: list[str], weights: dict[str, float], count: int) -> list[set[str]]:
-    """Place the heaviest files first, estimating unmeasured nodes from the suite mean."""
+def chosen(node: str, group: set[str] | None) -> bool:
+    """Whether the run's app group, if it has one, names this test's file."""
+    return group is None or node.partition('::')[0] in group
+
+
+def plan_files(
+    nodes: list[str], weights: dict[str, float], count: int, start: list[float] | None = None
+) -> list[set[str]]:
+    """Place the heaviest files first, estimating unmeasured nodes from the suite mean.
+
+    `start` is what each shard already runs: its share of the Qt Quick files. A file longer than
+    qt_tier.PIECE goes in pieces, each every m-th of its tests, to different shards; a group then
+    names those tests instead of the file.
+    """
     known = [weights[node] for node in nodes if node in weights]
     estimate = mean(known) if known else 1.0
     seconds: dict[str, float] = defaultdict(float)
+    tests: dict[str, list[str]] = defaultdict(list)
     for node in nodes:
-        seconds[node.partition('::')[0]] += weights.get(node, estimate)
+        path = node.partition('::')[0]
+        seconds[path] += weights.get(node, estimate)
+        tests[path].append(node)
+    units: list[tuple[float, str, frozenset[str]]] = []
+    for path, took in seconds.items():
+        count_of = min(len(tests[path]), max(1, math.ceil(took / qt_tier.PIECE)))
+        if count_of == 1:
+            units.append((took, path, frozenset({path})))
+            continue
+        for piece in range(count_of):
+            chosen = tests[path][piece::count_of]
+            share = sum(weights.get(node, estimate) for node in chosen)
+            units.append((share, f'{path} {piece}', frozenset(chosen)))
     groups: list[set[str]] = [set() for _ in range(count)]
-    loads = [0.0] * count
-    for path in sorted(seconds, key=lambda path: (-seconds[path], path)):
+    loads = list(start or [0.0] * count)
+    for took, _, members in sorted(units, key=lambda unit: (-unit[0], unit[1])):
         index = loads.index(min(loads))
-        loads[index] += seconds[path]
-        groups[index].add(path)
+        loads[index] += took
+        groups[index] |= members
     return groups
 
 
@@ -49,16 +75,21 @@ def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item
     table = ci_shard.table()
     if platform not in table['app_python']:
         raise pytest.UsageError(f'app test shard: no app timings for platform {platform!r}')
-    count = ci_shard.count(table, platform)
+    cadence = os.environ.get('CI_CADENCE') or 'night'
+    count = ci_shard.count(table, platform, cadence)
     try:
         index = ci_shard.shard_index(name, count)
     except SystemExit as error:
         raise pytest.UsageError(str(error)) from error
-    weights = app_weights(platform)
-    selected = plan_files([item.nodeid for item in items], weights, count)[index]
+    group = qt_tier.group_paths()
+    nodes = [node for item in items if chosen(node := item.nodeid, group)]
+    # Each part already runs its Qt Quick files and its units (tools/ci/ci_shard.py).
+    start = [shard['seconds'] for shard in ci_shard.plan(table, platform, cadence)]
+    selected = plan_files(nodes, app_weights(platform), count, start)[index]
     kept, deselected = [], []
     for item in items:
-        target = kept if item.nodeid.partition('::')[0] in selected else deselected
+        mine = item.nodeid in selected or item.nodeid.partition('::')[0] in selected
+        target = kept if mine else deselected
         target.append(item)
     items[:] = kept
     config.hook.pytest_deselected(items=deselected)

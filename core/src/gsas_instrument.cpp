@@ -20,6 +20,7 @@
 #include <vector>
 
 #include "edi/io.hpp"
+#include "gsas_records.hpp"
 #include "instrument_text.hpp"
 
 namespace edi {
@@ -56,10 +57,13 @@ void tof_lines(Bank& bank, const std::string& peak_type) {
     bank.line("_peak_profile.function " + peak_type);
 }
 
+}  // namespace
+
+namespace detail {
 // A TCH bank: Gaussian variances (centidegrees²), Lorentzian X (1/cos θ) and Y (tan θ) and Z (centidegrees), the two
 // FCJ apertures.
 // A Z the file does not give is held at zero, never counted as given (`z_given`).
-void cw_widths(Bank& bank, double u, double v, double w, double x, double y, double z, double s_l, double h_l,
+void cw_widths(instrument_text::Bank& bank, double u, double v, double w, double x, double y, double z, double s_l, double h_l,
                bool z_given) {
     const bool fcj = s_l != 0. || h_l != 0.;
     bank.line(std::string("_peak_profile.function ") + (fcj ? "cwl_tch_pseudo_voigt_fcj" : "cwl_tch_pseudo_voigt"));
@@ -76,6 +80,10 @@ void cw_widths(Bank& bank, double u, double v, double w, double x, double y, dou
         bank.item("_instrument_profile.asym_fcj_dl", h_l);
     }
 }
+}  // namespace detail
+
+namespace {
+using detail::cw_widths;
 
 // ---- GSAS-II `.instprm` -----------------------------------------------------------------------------------------
 
@@ -380,7 +388,9 @@ double detector_azimuth(const Source& file, const Records& records, int index) {
     return read->value;
 }
 
-Bank prm_bank(const Source& file, const Records& records, const std::string& htype, int index) {
+// `sample_shifts` reads a CW profile's trns and shft as the sample's own line shifts, as a project (.EXP) holds them;
+// an instrument file has no place for them, so there each must be zero.
+Bank prm_bank(const Source& file, const Records& records, const std::string& htype, int index, bool sample_shifts = false) {
     const auto* icons = records.find(index, " ICONS");
     if (icons == nullptr) file.fail("bank " + std::to_string(index) + " has no ICONS record", 0);
     records.check(file, index);
@@ -444,7 +454,7 @@ Bank prm_bank(const Source& file, const Records& records, const std::string& hty
     }
     const std::size_t at = icons->second;
     Bank bank;
-    const auto [type, terms] = profile(file, records, index, at);
+    auto [type, terms] = profile(file, records, index, at);
     // A fixed-width field, decoded as every reader decodes a value: blank is absent, never 0.
     const auto decoded_at = [&](const std::string& text) {
         const auto value = decode(text, file.grammar);
@@ -507,6 +517,16 @@ Bank prm_bank(const Source& file, const Records& records, const std::string& hty
     const bool xray = htype[1] == 'X';
     if (type != 2 && type != 3) file.fail("CW profile function " + std::to_string(type) + " is not read (2 and 3 are)", at);
     cw_lines(bank, xray ? "xray" : "neutron");
+    // The GSAS manual's CW profile 2 moves each peak by Ss cos θ + Ts sin 2θ the other way (ΔT' = ΔT + Ss cos θ +
+    // Ts sin 2θ, centidegrees): edi's displacement and transparency with the sign turned.
+    if (sample_shifts) {
+        const std::size_t trns = type == 2 ? 5 : 8, shft = type == 2 ? 7 : 9;
+        if (terms.size() > shft) {
+            bank.item("_instrument.calib_sample_displacement", -terms[shft] / 100.);
+            bank.item("_instrument.calib_sample_transparency", -terms[trns] / 100.);
+            terms[shft] = terms[trns] = 0.;
+        }
+    }
     if (type == 2) {
         // GU GV GW LX LY trns asym shft GP stec ptec sfec L11 L22 L33 L12 L13 L23.
         if (terms.size() < 5) file.fail("profile 2 needs 5 terms", at);
@@ -695,8 +715,9 @@ InstrumentFile read_instprm(const std::string& path) {
     return instrument_file(path, "gsas-ii-instprm", banks);
 }
 
-InstrumentFile read_gsas_prm(const std::string& path) {
-    Source file(path);
+namespace {
+InstrumentFile prm_file(Source& file, bool sample_shifts) {
+    const std::string& path = file.path;
     file.grammar = Grammar::python;  // GSAS-II reads the records with float() and int()
     Records records;
     for (std::size_t i = 0; i < file.lines.size(); ++i) {
@@ -727,13 +748,26 @@ InstrumentFile read_gsas_prm(const std::string& path) {
     }
     std::vector<Bank> banks;
     for (int k = 1; k <= count; ++k) {
-        Bank bank = compose_bank(static_cast<std::size_t>(count), [&] { return prm_bank(file, records, type, k); });
+        Bank bank = compose_bank(static_cast<std::size_t>(count), [&] { return prm_bank(file, records, type, k, sample_shifts); });
         // A bank is named by its record number (`INS  1`), a lone one included.
         bank.name = std::to_string(k);
         banks.push_back(std::move(bank));
     }
     return instrument_file(path, "gsas-prm", banks);
 }
+}  // namespace
+
+InstrumentFile read_gsas_prm(const std::string& path) {
+    Source file(path);
+    return prm_file(file, false);
+}
+
+namespace detail {
+InstrumentFile read_gsas_prm_text(const std::string& path, const std::string& text) {
+    Source file(path, text);
+    return prm_file(file, true);
+}
+}  // namespace detail
 
 void write_instprm(const ExperimentBase& experiment, const std::string& path) {
     const PeakBase& peak = experiment.peak;

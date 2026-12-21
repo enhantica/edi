@@ -72,8 +72,8 @@ could reach a later request or another project.
 
 8. **Fenced handoffs.** Publications that can reenter go on only while the session and the project they belong to are
    still the open ones, checked before each: `Session::restoreProjectSetAside` after `replaceProject` and after each
-   state write and signal (a refused restore leaves the project set aside); Save As into an existing folder after
-   `takeStaged` and each location signal; Save As to a .zip after `publishArchive` and each location signal; and the
+   state write and signal (a refused restore leaves the project set aside); Save into the project's own folder and Save As after
+   `takeStaged` and each location signal; and the
    untitled operation's own write, `saved` steps, error messages and place changes, which also need the operation to
    be still open and current.
 

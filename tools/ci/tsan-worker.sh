@@ -2,12 +2,12 @@
 # SPDX-License-Identifier: BSD-3-Clause
 # ADR-0020 §3: the two-thread witness. The calculation worker calculates on a snapshot while the
 # owner thread uses the live project, with no global lock around crysta. This gate runs that
-# scenario — the tests lane's probe — under ThreadSanitizer, with crysta built from the pinned
-# source and edi's core both instrumented, and requires that nothing is reported.
+# scenario — the tests lane's probe — under ThreadSanitizer, with crysta and edi's core both
+# instrumented, and requires that nothing is reported.
 #
-# The prebuilt SDK cannot serve: it is not instrumented, so a race inside crysta would go unseen.
-# crysta is therefore compiled here, once per pinned source, into build/tsan — the one place edi
-# compiles crysta, and never part of the product build.
+# The ordinary SDK is not instrumented, so a race inside crysta would go unseen. crysta comes as the
+# pinned commit's `linux-64-tsan` archive (ADR-0147): in CI from the crysta-pin run, at a desk from
+# `pixi run -e app crysta-compile linux-64-tsan`. Nothing here compiles it.
 #
 # Linux only: one platform witnesses the sharing, and macOS's sanitizer runtime is not in the pinned
 # toolchain. OMP_NUM_THREADS=1: libgomp is not instrumented and would report its own team; the race
@@ -26,69 +26,22 @@ if [ ! -f "$PROBE" ]; then
     exit 1
 fi
 
-# The selected SDK's exact source, always from an export: the pin's, or the candidate commit's out of
-# CRYSTA_CONSUMER_SRC, whose checkout and untracked files are not read.
+if [ -n "${CRYSTA_SDK_DIR:-}" ]; then
+    echo "tsan-worker: it checks the pinned crysta alone; unset CRYSTA_SDK_DIR" >&2
+    exit 1
+fi
 TREE="$ROOT/build/tsan"
-if [ -n "${CRYSTA_SDK_DIR:-}" ]; then
-    env -u CRYSTA_CONSUMER_SRC bash tools/ci/build-crysta.sh
-    MANIFEST="$CRYSTA_SDK_DIR/share/crysta-sdk/manifest.json"
-    SHA="$(python -c 'import json,sys; print(json.load(open(sys.argv[1]))["source_sha"])' "$MANIFEST")"
-    if ! git -C "${CRYSTA_CONSUMER_SRC:-}" cat-file -e "${SHA}^{commit}" 2>/dev/null; then
-        echo "tsan-worker: the candidate SDK requires CRYSTA_CONSUMER_SRC, a crysta repository holding $SHA" >&2
-        exit 1
-    fi
-    # Exported beside the earlier one, which a refused candidate leaves as it is.
-    mkdir -p "$ROOT/build"
-    SRC="$(mktemp -d "$ROOT/build/tsan-source.XXXXXX")"
-    chmod 755 "$SRC"
-    EXPORTED="$SRC"
-    trap 'rm -rf "$EXPORTED"' EXIT
-    python tools/ci/crysta_source_export.py "$CRYSTA_CONSUMER_SRC" "$SHA" "$SRC"
-else
-    bash tools/ci/build-crysta.sh
-    bash tools/ci/crysta-src.sh
-    SRC="$ROOT/build/crysta-src"
-    MANIFEST="$ROOT/build/crysta-prefix/share/crysta-sdk/manifest.json"
-    SHA="$(python -c 'import json,sys; print(json.load(open(sys.argv[1]))["source_sha"])' "$MANIFEST")"
-fi
-if ! python tools/ci/crysta_source_tree.py check "$SRC" "$MANIFEST"; then
-    echo "tsan-worker: the source is not the tree the selected SDK ($SHA) was built from" >&2
-    exit 1
-fi
-if [ -n "${CRYSTA_SDK_DIR:-}" ]; then
-    rm -rf "$TREE/source"
-    mkdir -p "$TREE"
-    mv "$SRC" "$TREE/source"
-    SRC="$TREE/source"
-fi
+mkdir -p "$TREE"
 FLAGS="-fsanitize=thread -fno-omit-frame-pointer -g"
-
-# A configure failure shows where it failed, not the message, which may quote crysta's source.
-configure_failed() {
-    echo "tsan-worker: crysta's configure failed (exit $1); its log has $(wc -l <"$TREE.configure.log") lines" >&2
-    grep -aoE '^CMake Error at [^ ]+:[0-9]+ \([A-Za-z0-9_]+\):' "$TREE.configure.log" >&2 || true
-    exit 1
-}
-
-# crysta under the sanitizer: rebuilt only when the selected source tree moves.
-KEY="$(python tools/ci/crysta_source_tree.py id "$SRC") $SRC"
-if [ "$(cat "$TREE/prefix/.crysta-tree" 2>/dev/null)" != "$KEY" ]; then
-    rm -rf "$TREE/crysta" "$TREE/prefix"
-    status=0
-    # A compile error names its file, line and message without quoting the line.
-    cmake -S "$SRC" -B "$TREE/crysta" -G Ninja --no-warn-unused-cli -DCMAKE_BUILD_TYPE=RelWithDebInfo \
-        -DCRYSTA_CXX_PACKAGE=ON -DCMAKE_INSTALL_PREFIX="$TREE/prefix" \
-        -DCMAKE_CXX_FLAGS="$FLAGS -fno-diagnostics-show-caret" -DCMAKE_EXE_LINKER_FLAGS=-fsanitize=thread \
-        >"$TREE.configure.log" 2>&1 || status=$?
-    [ "$status" -eq 0 ] || configure_failed "$status"
-    cmake --build "$TREE/crysta" -j ${CMAKE_BUILD_PARALLEL_LEVEL:-}
-    cmake --install "$TREE/crysta" >/dev/null
-    printf '%s\n' "$KEY" >"$TREE/prefix/.crysta-tree"
-fi
+SHA="$(python tools/ci/crysta_sdk.py pins pixi.toml)"
+CRYSTA="$(python tools/ci/crysta_sdk.py fetch --platform linux-64-tsan \
+    --key "$(bash tools/ci/crysta-compile.sh --key linux-64-tsan)")"
+echo "${CRYSTA%%$'\n'*}"  # the archive's provenance line, then its folder
+PREFIX="${CRYSTA##*$'\n'}"
 
 # edi's core, the probe and the negative control, in the same instrumented tree.
 cmake -S tools/ci/tsan -B "$TREE/edi" -G Ninja --no-warn-unused-cli -DCMAKE_BUILD_TYPE=RelWithDebInfo \
-    -DCMAKE_PREFIX_PATH="$TREE/prefix" -DEDI_ROOT="$ROOT" \
+    -DCMAKE_PREFIX_PATH="$PREFIX" -DEDI_ROOT="$ROOT" \
     -DCMAKE_CXX_FLAGS="$FLAGS" -DCMAKE_EXE_LINKER_FLAGS=-fsanitize=thread >/dev/null
 cmake --build "$TREE/edi" -j ${CMAKE_BUILD_PARALLEL_LEVEL:-}
 

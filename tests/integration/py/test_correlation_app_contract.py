@@ -268,7 +268,8 @@ def test_experiment_data_header_and_link_are_declared():
     )
     experiments = text('Pages/Experiment/ExperimentsGroup.qml')
     assert_instrument_file_column(experiments)
-    menu_action = item(experiments, 'experiments.load.dataFile')
+    menu = object_id(experiments, 'dataMenu')
+    component = text('Components/LoadFileMenu.qml')
     menu_check = """
 const observed={file:[],web:[],address:[],series:[]};
 for (const [accepted,adding] of [[false,true],[true,false],[true,true]]) {
@@ -281,32 +282,37 @@ for (const [accepted,adding] of [[false,true],[true,false],[true,true]]) {
                 dataMenu.target={id:'replacement'};
                 if (accepted) proceed();
             },
-            chooseData:chosen=>calls.push(['choose',chosen.id]),
             set seriesWanted(value){calls.push(['series',value])}};
         const onlineLoad={
             openFor:(kind,target,joins)=>calls.push(['database',kind,target.id,joins])};
         const webAddress={
             openFor:(kind,target,joins)=>calls.push(['address',kind,target.id,joins])};
         dataMenu.join=function(target) { const {adding}=dataMenu; JOIN }
-        const handlers={file:()=>FILE,web:()=>WEB,address:()=>ADDRESS,series:()=>SERIES};
-        handlers[route]();
+        const target=dataMenu.target;
+        const family={key:'text'};
+        const ApplicationInfo={
+            chooseExperimentData:chosen=>calls.push(['choose',chosen.id])
+        };
+        const handlers={file:FILE,web:()=>WEB,address:()=>ADDRESS,series:SERIES};
+        handlers[route](route==='series'?[family]:family);
         observed[route].push(calls);
     }
 }
 return observed;
 """.replace('JOIN', function_body(object_id(experiments, 'dataMenu'), 'join'))
-    for route in ('file', 'web', 'address', 'series'):
-        control = item(experiments, 'experiments.load.data' + route.capitalize())
-        menu_check = menu_check.replace(route.upper(), property_value(control, 'onTriggered'))
-    assert 'several' in property_value(menu_action, 'toolTip').lower(), (
-        'The file action explains that several files invoke the grouping choice'
+    for route, signal in (
+        ('FILE', 'onFamilyChosen'),
+        ('WEB', 'onOnlineChosen'),
+        ('ADDRESS', 'onAddressChosen'),
+        ('SERIES', 'onSeriesChosen'),
+    ):
+        menu_check = menu_check.replace(route, property_value(menu, signal))
+    assert re.search(r'toolTip:.*several', component, re.IGNORECASE), (
+        'The shared file action explains that several files invoke the grouping choice'
     )
-    assert [
-        property_value(item(experiments, 'experiments.load.data' + route), 'text')
-        for route in ('Web', 'Address')
-    ] == ['qsTr("From online database…")', 'qsTr("From web address…")'], (
-        'The measured-data menu labels the database search and direct address separately'
-    )
+    assert all(
+        f'qsTr("{label}")' in component for label in ('From online database…', 'From web address…')
+    ), 'The shared menu labels database search and direct address separately'
 
     empty_check = (
         'const qsTr=text=>text;const anchor={};const results=[];'

@@ -802,6 +802,12 @@ PatternSource capture_pattern(const Project& project, std::size_t experiment_ind
                                               data.axis().size(), names, data.component_intensities_magnetic.values(),
                                               data.component_intensities_nuclear.values());
     mark_undivided_magnetic(source, project);
+    if (axis == PatternAxis::Native) {
+        source.contributions = pattern_contributions(
+            project, experiment, data.component_order.values(), data.component_intensities_net.values(),
+            data.component_intensities_magnetic.values(), data.component_intensities_nuclear.values(), source.calc,
+            source.bkg);
+    }
     // Computed rows cached before a link was disabled still name its structure: a disabled link shows no ticks or
     // component.
     const auto disabled = [&experiment](const std::string& key) {
@@ -883,6 +889,59 @@ std::vector<PatternSource::Component> structure_components(std::span<const std::
     components.insert(components.end(), std::make_move_iterator(magnetic_parts.begin()),
                       std::make_move_iterator(magnetic_parts.end()));
     return components;
+}
+
+PatternSource::Contributions pattern_contributions(const Project& project, const ExperimentBase& experiment,
+                                                   std::span<const std::string> order, std::span<const double> net,
+                                                   std::span<const double> magnetic, std::span<const double> nuclear,
+                                                   const PatternSource::Column& calc, const PatternSource::Column& bkg) {
+    PatternSource::Contributions out;
+    const auto enabled = [&experiment](const std::string& id) {
+        return std::any_of(experiment.linked_structures.begin(), experiment.linked_structures.end(), [&](const auto& link) {
+            return link->enabled.get() &&
+                   (link->structure_id.value() == id ||
+                    (link->structure_id.value().empty() && experiment.linked_structures.size() == 1));
+        });
+    };
+    if (order.empty() || net.empty()) {
+        // An .edi file holds no lists for a single structure without a magnetic part: its curve is calc less bkg.
+        const auto link = std::find_if(experiment.linked_structures.begin(), experiment.linked_structures.end(),
+                                       [](const auto& candidate) { return candidate->enabled.get(); });
+        const std::size_t links = static_cast<std::size_t>(std::count_if(
+            experiment.linked_structures.begin(), experiment.linked_structures.end(),
+            [](const auto& candidate) { return candidate->enabled.get(); }));
+        if (links != 1 || !calc || !bkg || calc->size() != bkg->size()) return out;
+        std::vector<double> curve(calc->size());
+        for (std::size_t i = 0; i < curve.size(); ++i) curve[i] = (*calc)[i] - (*bkg)[i];
+        out.structures.push_back((*link)->structure_id.value());
+        out.nuclear.push_back(std::make_shared<const std::vector<double>>(std::move(curve)));
+        out.magnetic.emplace_back();
+        return out;
+    }
+    if (net.size() % order.size() != 0) return out;
+    const std::size_t points = net.size() / order.size();
+    const bool split = magnetic.size() == net.size() && nuclear.size() == net.size();
+    const auto column = [&](std::span<const double> table, std::size_t k) {
+        std::vector<double> values(points);
+        for (std::size_t row = 0; row < points; ++row) values[row] = table[row * order.size() + k];
+        return std::make_shared<const std::vector<double>>(std::move(values));
+    };
+    for (std::size_t k = 0; k < order.size(); ++k) {
+        if (!enabled(order[k])) continue;
+        bool magnetic_part = false;
+        if (split) {
+            for (const auto& structure : project.structures) {
+                if (structure->name.value() == order[k]) {
+                    magnetic_part = structure_magnetic(*structure) && structure->calc_method.empty();
+                    break;
+                }
+            }
+        }
+        out.structures.push_back(order[k]);
+        out.nuclear.push_back(column(magnetic_part ? nuclear : net, k));
+        out.magnetic.push_back(magnetic_part ? column(magnetic, k) : nullptr);
+    }
+    return out;
 }
 
 std::string bragg_series_id(const PatternSource::Phase& phase) {

@@ -7,6 +7,7 @@ import re
 
 import pytest
 
+from tests.fixtures.load_file_families import POWDER, REFLECTIONS
 from tests.integration.py.test_scan_app_contract import (
     block,
     function_body,
@@ -31,20 +32,7 @@ def by_id(text, name):
     return text[begin:end]
 
 
-def picker_format_bindings(marker, existing_scope):
-    formats = '{\n' + marker + existing_scope.split('    function chooseData(', 1)[0] + '}'
-    data_types = block(formats, 'function dataTypes(')
-    return {
-        'DATA_FILTER': property_value(formats, 'dataFilter'),
-        'WEB_TYPES': property_value(formats, 'webTypes'),
-        'REFLECTION_TYPES': property_value(formats, 'reflectionTypes'),
-        'PATTERN_TYPES': property_value(formats, 'patternTypes'),
-        'DATA_TYPES': data_types[data_types.index('{') :],
-    }
-
-
-def require_picker(text, browser, scenario='accepted', *, sample_form='powder', grouped=False):
-    selected = block(text, 'function chooseDataForSelected(')
+def require_picker(text, browser, scenario='accepted', *, sample_form='powder', grouped=False):  # noqa: PLR0914 - the observer keeps the source seams explicit.
     dialog = by_id(text, 'dataDialog')
     entry = (
         item(text, 'experiments.datasets.${row.index}')
@@ -53,11 +41,20 @@ def require_picker(text, browser, scenario='accepted', *, sample_form='powder', 
     )
     # Keep the old empty-target vectors as refusal controls: Create now owns creation.
     no_target = scenario in {'create-target', 'empty-cancelled', 'empty-failed'}
-    _, marker, existing_scope = text.partition('    readonly property string dataFilter:')
+    existing_scope = text.partition('    readonly property string dataFilter:')[2]
+    selected = REFLECTIONS[0] if sample_form == 'single crystal' else POWDER[0]
+    if scenario == 'series':
+        selected = next(row for row in POWDER if row[0] == 'nexus')
+    key, label, hints = selected
+    extensions = hints.split()
+    name_filter = f'{label} ({" ".join("*" + ext for ext in extensions)})'
+    family = {'key': key, 'name': label, 'extensions': extensions, 'nameFilter': name_filter}
+    menu = by_id(text, 'dataMenu')
     program = """
 let calls=[];
 const ExperimentViewModel={SingleCrystal:'single crystal'};
 const pickedFile=PICKED_URL;
+const selectedFamily=SELECTED_FAMILY;
 const seriesRequest=73;
 const initiator={id:'initiator',canLoadData:true,calculationOnly:true,sampleForm:SAMPLE_FORM};
 const datasetsCell={height:24};
@@ -78,34 +75,29 @@ const foreign={currentExperimentIndex:7,
     loadDataInto:(experiment,file)=>calls.push(['loaded','foreign',experiment.id,file]),
     loadDataIntoNewExperiment:file=>calls.push(['loaded-new','foreign',file])};
 const group={project:original,webRequest:0,webRequestProject:null,webDataExperiment:null,
+    dataFamilies:[], get dataFilter() { return DATA_FILTER; },
     pickerLife:{alive:true},
     dropWaitingChoice:()=>{},
     askFileSeries:(experiment,file,patterns)=>calls.push(['asked',experiment.id,file,patterns]),
     confirmScanReplacement:proceed=>proceed()};
 const Session={get project(){return group.project}};
 const qsTr=text=>text;
+String.prototype.arg=function(value) { return this.replace('%1',value); };
 const DialogFolders={remember:()=>{}};
 const WebFiles={available:BROWSER,
     openFiles:(filter,multiple)=>{calls.push(['web',filter,multiple]);return 41;}};
 const dataDialog={intent:null,experiment:null,project:null,visible:false,
     selectedFile:pickedFile,selectedFiles:[pickedFile],
-    get patterns() { return DIALOG_PATTERNS; },
+    get families() { return group.dataFamilies; },
     open:()=>calls.push(['desktop',dataDialog.experiment.id])};
-group.dataFilter=DATA_FILTER;
-group.webTypes=WEB_TYPES;
-group.reflectionTypes=REFLECTION_TYPES;
-group.patternTypes=PATTERN_TYPES;
-group.dataTypes=function(experiment) DATA_TYPES;
 group.loadDataFile=LOAD_DATA_FILE;
-group.chooseData=CHOOSE;
-group.chooseDataForSelected=function() { with(group) SELECTED }
 group.openDataMenu=function(experiment,anchor,replacing,adding=false) OPEN_MENU
 dataMenu.join=function(target) { const {adding}=dataMenu; JOIN }
 function click() {
     const row={experiment:original.currentExperiment,datasetCount:DATASET_COUNT};
     if (ENABLED) {
         CLICK;
-        with(dataMenu) ACTION
+        with(dataMenu) (ACTION)(selectedFamily);
     }
 }
 function accept() { with(dataDialog) ACCEPTED }
@@ -119,7 +111,8 @@ function patternsCounted(request, patterns) COUNTED_BODY
 BEFORE
 click();
 const openingCalls=calls.length;
-let desktopFilters=FILTERS;
+let desktopFilters;
+with(dataDialog) desktopFilters=FILTERS;
 SCENARIO
 console.log(JSON.stringify({calls,openingCalls,desktopFilters}));
 """
@@ -151,11 +144,9 @@ console.log(JSON.stringify({calls,openingCalls,desktopFilters}));
         'BROWSER': json.dumps(browser),
         'PICKED_URL': json.dumps('chosen.nxs' if scenario == 'series' else 'chosen.dat'),
         'SAMPLE_FORM': json.dumps(sample_form),
-        **picker_format_bindings(marker, existing_scope),
-        'DIALOG_PATTERNS': property_value(dialog, 'patterns'),
+        'SELECTED_FAMILY': json.dumps(family),
+        'DATA_FILTER': property_value(text, 'dataFilter'),
         'LOAD_DATA_FILE': block(text, 'function loadDataFile('),
-        'CHOOSE': block(text, 'function chooseData('),
-        'SELECTED': selected[selected.index('{') :],
         'OPEN_MENU': function_body(text, 'openDataMenu'),
         'JOIN': function_body(by_id(text, 'dataMenu'), 'join'),
         'BEFORE': 'original.currentExperiment=null;' if no_target else '',
@@ -166,7 +157,7 @@ console.log(JSON.stringify({calls,openingCalls,desktopFilters}));
             if grouped
             else '(' + property_value(entry, 'onClicked') + ')(datasetsCell)'
         ),
-        'ACTION': property_value(item(text, 'experiments.load.dataFile'), 'onTriggered'),
+        'ACTION': property_value(menu, 'onFamilyChosen'),
         'ACCEPTED': property_value(dialog, 'onAccepted'),
         'RECEIVED': block(existing_scope, 'function onFilesOpened('),
         'FAILED': block(existing_scope, 'function onFailed('),
@@ -194,13 +185,10 @@ console.log(JSON.stringify({calls,openingCalls,desktopFilters}));
         assert chooser and chooser[0] == 'web', (
             'The real browser click must open its file chooser before routing a result'
         )
-        assert (
-            {'.xye', '.xy', '.dat', '.txt', '.csv', '.int'}
-            | ({'.hkl'} if sample_form == 'single crystal' else set())
-        ).issubset(set(chooser[1].split(','))), (
-            'The browser picker must admit every supported reflection extension, including hkl'
+        assert chooser == ['web', ','.join(extensions), True], (
+            'The real browser picker accepts exactly the chosen family and permits several files'
         )
-        expected = [['web', chooser[1], True]]
+        expected = [chooser]
     else:
         expected = [['desktop', 'initiator']]
     if not no_target:
@@ -223,18 +211,10 @@ console.log(JSON.stringify({calls,openingCalls,desktopFilters}));
         'a multi-pattern file asks the initiating row how to load before any load; '
         'foreign, failed, cancelled, duplicate and empty-target results are refused'
     )
-    assert (
-        len(observed['desktopFilters']) == 2
-        and all(
-            extension in observed['desktopFilters'][0]
-            for extension in (
-                ['*.int', '*.hkl', '*.dat', '*.txt']
-                if sample_form == 'single crystal' and not browser
-                else ['*.xye', '*.xy', '*.dat', '*.txt', '*.csv']
-            )
+    if not no_target:
+        assert observed['desktopFilters'] == [name_filter, 'All files (*)'], (
+            'The actual data dialog offers the chosen family followed by All files'
         )
-        and '(*)' in observed['desktopFilters'][1]
-    ), 'Load data filters: the actual data dialog admits every declared extension and all files'
 
 
 def test_load_data_availability_uses_ownership_after_first_load():
@@ -319,13 +299,23 @@ def picker_control():
     ('old', 'new', 'browser', 'scenario'),
     [
         (
-            'group.chooseData(target);',
+            'ApplicationInfo.chooseExperimentData(experiment, [family]);',
             'return;',
             True,
             'accepted',
         ),
-        ('group.chooseData(target)', 'group.chooseData(other)', False, 'accepted'),
-        ('ApplicationInfo.chooseExperimentData(experiment);', 'return;', False, 'accepted'),
+        (
+            'ApplicationInfo.chooseExperimentData(experiment, [family]);',
+            'ApplicationInfo.chooseExperimentData(other, [family]);',
+            False,
+            'accepted',
+        ),
+        (
+            'ApplicationInfo.chooseExperimentData(experiment, [family]);',
+            'return;',
+            False,
+            'accepted',
+        ),
         (
             'ApplicationInfo.acceptExperimentDataFile()',
             '{ return; }',
@@ -358,10 +348,10 @@ def picker_control():
         ),
         ('project-identity', '', True, 'foreign-project'),
         (
-            'ApplicationInfo.chooseExperimentData(experiment);',
+            'ApplicationInfo.chooseExperimentData(experiment, [family]);',
             (
                 'group.webRequestProject=group.project;group.webDataExperiment=experiment;'
-                'group.webRequest=WebFiles.openFiles(group.dataFilter,false);'
+                'group.webRequest=WebFiles.openFiles(family.extensions.join(","),false);'
             ),
             True,
             'accepted',

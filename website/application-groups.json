@@ -764,26 +764,6 @@
         }
       },
       {
-        "page": "application/analysis/aliases.md",
-        "title": "Aliases",
-        "tab": "Extra",
-        "icon": "ed:aliases",
-        "category": "alias",
-        "components": [
-          "AliasesGroup"
-        ]
-      },
-      {
-        "page": "application/analysis/constraints.md",
-        "title": "Constraints",
-        "tab": "Extra",
-        "icon": "ed:constraints",
-        "category": "constraint",
-        "components": [
-          "ConstraintsGroup"
-        ]
-      },
-      {
         "page": "application/analysis/joint-fit-weights.md",
         "title": "Joint-fit weights",
         "tab": "Extra",
@@ -841,6 +821,26 @@
             "independent"
           ]
         }
+      },
+      {
+        "page": "application/analysis/aliases.md",
+        "title": "Aliases",
+        "tab": "Extra",
+        "icon": "ed:aliases",
+        "category": "alias",
+        "components": [
+          "AliasesGroup"
+        ]
+      },
+      {
+        "page": "application/analysis/constraints.md",
+        "title": "Constraints",
+        "tab": "Extra",
+        "icon": "ed:constraints",
+        "category": "constraint",
+        "components": [
+          "ConstraintsGroup"
+        ]
       },
       {
         "page": "application/analysis/fit-start-values.md",

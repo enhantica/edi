@@ -29,7 +29,7 @@ SETUP_PIXI = './.github/actions/setup-pixi'
 # The steps of the actions everything here relies on, as reviewed: `--digests` prints them.
 REVIEWED = {
     SOURCE: '080fe142cc468648981e6ad58148d72b9eb8af40cd7549da4de0b637c75a10b0',
-    STORE: 'e7d76e7ad51e15df6d83c4089131e3a12e5c805a42b25e8e6806060c5c07276e',
+    STORE: '3a5f79da740f88e4bf413bd0669db82e786b2c3ff36b5b9c651b2ed5fce2d389',
     SETUP_PIXI: '3bdf6a55edec85f8bfb25d5d8216f92ad04760d075561885ba67c1135274eaad',
 }
 # Scripts that may run beside the source without the output filter: setup-pixi reads the pin of
@@ -37,12 +37,30 @@ REVIEWED = {
 QUIET = {(SETUP_PIXI, 'pin')}
 # What jobs without the source publish: how, the artifact or cache key itself, and its path.
 PUBLISHERS = {
+    # Failure texts. Each test job took crysta's lines out before it stored them (outcomes.py).
+    'ci.yml/report': {('artifact', 'run-outcomes', 'outcomes.json')},
     'ci.yml/system-time': {('artifact', 'system-time', '${{ runner.temp }}/system-time/')},
+    # Third-party wheels from the package index, fetched where crysta's source never is.
+    'ci.yml/wheelhouse-linux': {
+        ('artifact', 'tutorial-wheelhouse-${{ github.run_attempt }}', 'wheelhouse')
+    },
     'ci.yml/system-durations': {
         (
             'cache',
             'test-durations-${{ runner.os }}-${{ github.run_id }}',
             'build/test-durations.json',
+        )
+    },
+    # The archives as a crysta-pin run stored them, where the store action checked each one.
+    'crysta-archives.yml/resolve': {
+        ('artifact', f'edi-crysta-sdk-{platform}', f'archives/{platform}')
+        for platform in ('linux-64', 'osx-arm64', 'win-64', 'wasm32', 'linux-64-tsan')
+    },
+    'crysta-pin.yml/pin': {
+        (
+            'artifact',
+            'crysta-testing-${{ steps.commit.outputs.set }}-${{ steps.commit.outputs.sha }}',
+            'testing.txt',
         )
     },
     'installer-accessibility.yml/macos': {
@@ -85,6 +103,8 @@ PUBLISHERS = {
     'installers.yml/qualify-release': {
         ('artifact', 'qualified-release-plan-${{ github.run_attempt }}', 'release-plan')
     },
+    # The released archive, which the publish job checked before the release carried it.
+    'release-publish.yml/publish-webapp': {('site', 'released-webapp/webapp', '')},
     'release-plan.yml/plan': {
         ('artifact', 'release-plan-${{ github.run_attempt }}', 'release-plan')
     },
@@ -116,23 +136,26 @@ CRYSTA_PYTHON_FULL = {
 }
 CACHES = {
     **dict.fromkeys([f'ci.yml/{job}' for job in ('audit', 'notebooks', 'docs')], CORE),
+    # The docs build reads the native jobs' cache when no native build of its commit is kept.
+    'pages.yml/docs': CORE,
     'focused-replay.yml/replay': {'~/.cache/edi-ccache': APP['~/.cache/edi-ccache']},
-    # Windows keeps separate native and app compiler caches for the next build.
-    'ci.yml/build-windows': {
+    # The native jobs keep the native compiler cache, the build jobs the app's (ADR-0121).
+    **dict.fromkeys([f'ci.yml/native-{job}' for job in ('linux', 'macos', 'windows')], CORE),
+    'ci.yml/build-windows': {'${{ runner.temp }}/edi-ccache': 'ccache2-app-windows-'},
+    'ci.yml/cif': {**CORE, **DURATIONS},
+    'ci.yml/cif-macos': {**CORE, **DURATIONS},
+    'ci.yml/system-macos': {
         **CORE,
-        '${{ runner.temp }}/edi-ccache': 'ccache2-app-windows-',
+        **DURATIONS,
+        **{path: key for path, key in APP.items() if not key.startswith('ccache2-')},
     },
     'ci.yml/system': {
         **CORE,
         **DURATIONS,
         **{path: key for path, key in APP.items() if not key.startswith('ccache2-')},
     },
-    'ci.yml/system-macos': {
-        **CORE,
-        **DURATIONS,
-        **{path: key for path, key in APP.items() if not key.startswith('ccache2-')},
-    },
     'ci.yml/system-durations': DURATIONS,
+    'ci.yml/app-inputs-linux': APP | SCAN_ARCHIVE,
     # Each platform's build, its test shards and its static parts (ADR-0121).
     **dict.fromkeys(
         [
@@ -142,31 +165,43 @@ CACHES = {
         ],
         APP | SCAN_ARCHIVE,
     ),
-    **dict.fromkeys(('ci.yml/build-webassembly', 'ci.yml/test-webassembly'), WASM),
+    **dict.fromkeys(
+        (
+            'ci.yml/build-webassembly',
+            'ci.yml/test-webassembly',
+            'ci.yml/selector-receipt',
+            'ci.yml/selector',
+        ),
+        WASM,
+    ),
     'pages.yml/wasm': WASM,
     'crysta-sdk.yml/build': {
-        'crysta-sdk-archives': 'crysta-sdk-v5-',
         '${{ runner.temp }}/crysta-ccache': 'ccache2-crysta-sdk-',
     },
     'installers.yml/installers': {'${{ runner.temp }}/edi-ccache': 'ccache2-installer-'},
+    # The Tests nightly's wheel job reads the installers' cache; it never saves one.
+    'ci.yml/wheel-linux': {'${{ runner.temp }}/edi-ccache': 'ccache2-installer-'},
     **dict.fromkeys(
         [
             f'crysta.yml/{job}'
             for job in (
                 'checks',
                 'tidy',
-                'python',
                 'edi-verification',
                 'cpp-full',
                 'full-macos',
                 'asan',
-                'performance',
                 'coverage',
+                'cppcheck',
+                'release',
             )
         ],
         CRYSTA,
     ),
-    'crysta.yml/python-full-cache': CRYSTA_PYTHON_FULL,
+    # The A/B gate's base is one fixed commit with a cache of its own.
+    'crysta.yml/performance': CRYSTA
+    | {'${{ runner.temp }}/crysta-base-ccache': 'ccache2-crysta-perf-base-'},
+    **dict.fromkeys(('crysta.yml/python-full-cache', 'crysta.yml/avx512'), CRYSTA_PYTHON_FULL),
 }
 USES = {
     'actions/upload-artifact': 'artifact',

@@ -19,7 +19,7 @@ PROJECTS = (
 
 
 @pytest.fixture(scope='module')
-def app_result(request):
+def app_result():
     runner = Path(os.environ.get('EDI_APP_TEST_RUNNER', ROOT / 'build/app/app/edi_app_tests'))
     assert runner.is_file(), 'The single-crystal app gate requires the real production Qt runner'
     app_env = ROOT / '.pixi/envs/app'
@@ -63,40 +63,14 @@ def app_result(request):
         except subprocess.TimeoutExpired as error:
             return error
 
-    def result(function):
-        # Share the receipt among a function's data rows without making another
-        # function's timeout erase their results.
-        receipt = run(override or (f'SingleCrystalViews::{function}',))
+    def result(function, row=None):
+        selector = f'SingleCrystalViews::{function}'
+        if row is not None:
+            selector += f':{row}'
+        receipt = run(override or (selector,))
         if isinstance(receipt, subprocess.TimeoutExpired):
             raise receipt
         return receipt
-
-    native_functions = {
-        'test_real_single_crystal_chart_table_and_sidebar': 'test_chart_table_and_sidebar',
-        'test_real_powder_view_retains_the_regression_pin': 'test_powder_view_unchanged',
-        'test_real_compound_examples_are_independent_fitting_exercises': (
-            'test_two_compound_fitting_examples'
-        ),
-        'test_real_created_experiment_selects_type_before_loading': (
-            'test_create_single_crystal_then_load_reflections'
-        ),
-        'test_real_single_crystal_report_chart_html_and_pdf': (
-            'test_single_crystal_report_chart_and_outputs'
-        ),
-        'test_real_single_crystal_report_reflections': (
-            'test_single_crystal_report_reflection_list'
-        ),
-    }
-    for item in request.session.items:
-        if (
-            'app_result' not in getattr(item, 'fixturenames', ())
-            or item.module is not request.module
-        ):
-            continue
-        function = native_functions.get(item.originalname)
-        if function is None:
-            function = 'test_' + item.callspec.params['case']
-        run(override or (f'SingleCrystalViews::{function}',))
 
     return result
 
@@ -105,7 +79,7 @@ def app_result(request):
 @pytest.mark.parametrize('theme', ['light', 'dark'])
 @pytest.mark.parametrize('page', ['experiment', 'analysis'])
 def test_real_single_crystal_chart_table_and_sidebar(app_result, project, theme, page):
-    result = app_result('test_chart_table_and_sidebar')
+    result = app_result('test_chart_table_and_sidebar', f'{project}-{theme}-{page}')
     output = result.stdout + result.stderr
     assert result.returncode >= 0 and all(
         f'PASS   : edi_app::SingleCrystalViews::{phase}()' in output
@@ -123,7 +97,7 @@ def test_real_single_crystal_chart_table_and_sidebar(app_result, project, theme,
 @pytest.mark.parametrize('theme', ['light', 'dark'])
 @pytest.mark.parametrize('page', ['experiment', 'analysis'])
 def test_real_powder_view_retains_the_regression_pin(app_result, theme, page):
-    result = app_result('test_powder_view_unchanged')
+    result = app_result('test_powder_view_unchanged', f'{theme}-{page}')
     output = result.stdout + result.stderr
     assert result.returncode >= 0 and all(
         f'PASS   : edi_app::SingleCrystalViews::{phase}()' in output
@@ -146,7 +120,7 @@ def test_real_powder_view_retains_the_regression_pin(app_result, theme, page):
     ],
 )
 def test_real_chart_toolbar_conversion_memory_and_hover(app_result, theme, page, case):
-    result = app_result(f'test_{case}')
+    result = app_result(f'test_{case}', f'{theme}-{page}')
     output = result.stdout + result.stderr
     assert result.returncode >= 0 and all(
         f'PASS   : edi_app::SingleCrystalViews::{phase}()' in output
@@ -168,7 +142,7 @@ def test_real_chart_toolbar_conversion_memory_and_hover(app_result, theme, page,
     ],
 )
 def test_real_single_crystal_calculation_fit_and_results(app_result, theme, case):
-    result = app_result(f'test_{case}')
+    result = app_result(f'test_{case}', theme)
     output = result.stdout + result.stderr
     assert result.returncode >= 0 and all(
         f'PASS   : edi_app::SingleCrystalViews::{phase}()' in output
@@ -183,7 +157,7 @@ def test_real_single_crystal_calculation_fit_and_results(app_result, theme, case
 @pytest.mark.parametrize('compound', ['tb2ti2o7', 'pr2nio4'])
 @pytest.mark.parametrize('theme', ['light', 'dark'])
 def test_real_compound_examples_are_independent_fitting_exercises(app_result, compound, theme):
-    result = app_result('test_two_compound_fitting_examples')
+    result = app_result('test_two_compound_fitting_examples', f'{compound}-{theme}')
     output = result.stdout + result.stderr
     assert result.returncode >= 0, 'The real compound fitting host must not crash: ' + output
     assert (
@@ -195,7 +169,7 @@ def test_real_compound_examples_are_independent_fitting_exercises(app_result, co
 @pytest.mark.parametrize('extension', ['int', 'dat'])
 @pytest.mark.parametrize('theme', ['light', 'dark'])
 def test_real_created_experiment_selects_type_before_loading(app_result, extension, theme):
-    result = app_result('test_create_single_crystal_then_load_reflections')
+    result = app_result('test_create_single_crystal_then_load_reflections', f'{extension}-{theme}')
     output = result.stdout + result.stderr
     assert result.returncode >= 0, 'The created-experiment host must not crash: ' + output
     assert (
@@ -206,7 +180,7 @@ def test_real_created_experiment_selects_type_before_loading(app_result, extensi
 
 @pytest.mark.parametrize('theme', ['light', 'dark'])
 def test_real_single_crystal_report_chart_html_and_pdf(app_result, theme):
-    result = app_result('test_single_crystal_report_chart_and_outputs')
+    result = app_result('test_single_crystal_report_chart_and_outputs', theme)
     output = result.stdout + result.stderr
     assert result.returncode >= 0, 'The real report-output host must not crash: ' + output
     assert (
@@ -220,7 +194,7 @@ def test_real_single_crystal_report_chart_html_and_pdf(app_result, theme):
 
 @pytest.mark.parametrize('theme', ['light', 'dark'])
 def test_real_single_crystal_report_reflections(app_result, theme):
-    result = app_result('test_single_crystal_report_reflection_list')
+    result = app_result('test_single_crystal_report_reflection_list', theme)
     output = result.stdout + result.stderr
     assert result.returncode >= 0, 'The reflection-list report host must not crash: ' + output
     assert (

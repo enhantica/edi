@@ -40,6 +40,7 @@ def test_inventory_writer_keeps_unmeasured_rows_and_rejects_a_hand_edited_header
     monkeypatch.setattr(bank, 'load_manifest', lambda: (1.0, {ordinary: 0.012}))
     monkeypatch.setattr(bank, 'load_unmeasured', set)
     monkeypatch.setattr(bank, 'load_module_costs', dict)
+    monkeypatch.setattr(bank, '_known_missing', lambda: None)
     monkeypatch.setattr(bank, 'parse_breach_baseline', set)
     monkeypatch.setattr(bank, '_marker_deselection_errors', list)
     monkeypatch.setattr(

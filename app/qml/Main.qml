@@ -891,6 +891,10 @@ EaComponents.ApplicationWindow {
         }
         function onImportProjectRequested(importer) {
             AppState.afterChanges(() => {
+                if (WebFiles.available) {
+                    Session.expectImport(WebFiles.openFiles(importer.webAccept, importer.webSeveral), importer.program);
+                    return;
+                }
                 importDialog.importer = importer;
                 Qt.callLater(() => importDialog.open());
             });
@@ -1131,14 +1135,26 @@ EaComponents.ApplicationWindow {
                 width: 1
                 height: EaStyle.Sizes.fontPixelSize
             }
-            EaElements.CheckBox {
-                objectName: "saveAs.copy"
-                enabled: saveAsChoice.diskWritable
-                text: qsTr("Save a copy")
-                checked: saveAsChoice.copy
-                onToggled: saveAsChoice.copy = checked
-                // The check box draws the app's tooltip from this text itself.
-                ToolTip.text: qsTr("Write the project there and keep working where it is")
+            Row {
+                EaElements.CheckBox {
+                    objectName: "saveAs.copy"
+                    enabled: saveAsChoice.diskWritable
+                    text: qsTr("Stay in this project")
+                    checked: saveAsChoice.copy
+                    onToggled: saveAsChoice.copy = checked
+                    Accessible.description: saveAsCopyHint.text
+                    // The check box draws the app's tooltip from this text itself.
+                    ToolTip.text: qsTr("Write the project there and keep working where it is")
+                }
+                EaElements.Label {
+                    id: saveAsCopyHint
+                    objectName: "saveAs.copy.hint"
+                    Accessible.ignored: true
+                    anchors.verticalCenter: parent.verticalCenter
+                    font.pixelSize: EaStyle.Sizes.textMinorPixelSize
+                    color: EaStyle.Colors.textSecondary
+                    text: qsTr("save a copy")
+                }
             }
             Item {
                 width: 1
@@ -1230,6 +1246,8 @@ EaComponents.ApplicationWindow {
         }
         title: saveAsChoice.copy ? qsTr("Save a copy of the project as a folder") : qsTr("Save the project as a folder")
         fileMode: FileDialog.SaveFile
+        // An existing name is refused by edi (ADR-0052).
+        options: FileDialog.DontConfirmOverwrite
         acceptLabel: qsTr("Save")
         onAccepted: {
             if (!ApplicationInfo.takeProjectSavePicker())
@@ -1255,10 +1273,12 @@ EaComponents.ApplicationWindow {
             let place = window.assistantSaveIntent === "" ? DialogFolders.retarget("saveProject", target) : target;
             if (saveAsChoice.h5)
                 place = place.toString().replace(/\.zip$/, ".h5");
+            selectedNameFilter.index = 0;  // the format asked for, not the one last looked through
             ApplicationInfo.openProjectSavePicker(place);
         }
         title: saveAsChoice.copy ? qsTr("Save a copy of the project as one file") : qsTr("Save the project as one file")
         fileMode: FileDialog.SaveFile
+        options: FileDialog.DontConfirmOverwrite
         defaultSuffix: saveAsChoice.h5 ? "h5" : "zip"
         nameFilters: saveAsChoice.h5 ? [qsTr("NeXus projects (*.h5)"), qsTr("Zip archives (*.zip)")] : [qsTr("Zip archives (*.zip)"), qsTr("NeXus projects (*.h5)")]
         acceptLabel: qsTr("Save")
@@ -1285,6 +1305,9 @@ EaComponents.ApplicationWindow {
         target: WebFiles
         function onFailed(request, message) {
             ApplicationInfo.windowFailure(0, message);
+        }
+        function onFilesOpened(request, files) {
+            Session.importUploaded(request, files);
         }
     }
     // The web app's saves (edi ADR-0052 §9): where the project went, and what a failed write says.

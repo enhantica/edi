@@ -5,7 +5,7 @@ import QtTest
 import EasyApplication.Gui.Style as EaStyle
 import edi.app
 import "UiInteraction.js" as Ui
-import "../../fixtures/e04_t1/oracle.js" as Oracle
+import "../../fixtures/e04_t1/app_selection.js" as Selection
 
 Item {
     width: 1000
@@ -45,10 +45,7 @@ Item {
             Session.closeProject();
             resetFilters();
             sourceIds = ids();
-            const expected = Oracle.frozen.app_ids.slice();
-            const cosio = expected.indexOf("pd-neut-cwl_cosio-d20_2k");
-            verify(cosio >= 0, "The frozen catalogue retains the low-temperature magnetic example");
-            expected.splice(cosio + 1, 0, "pd-neut-cwl_nio-d20_synthetic");
+            const expected = Selection.live.ids;
             compare(JSON.stringify(sourceIds), JSON.stringify(expected),
                     "The app lists every approved catalogue case in order");
         }
@@ -141,8 +138,11 @@ Item {
                 verify(!sourceIds.includes(id), "A FullProf verification project is not relabelled as an app fitting or simulation example: " + id);
         }
         function test_properties_and_known_fitting_modes() {
-            sameIds(properties().map(p => p.value).filter(value => value !== "structure"), ["purpose", "fittingMode", "facilities", "instruments", "sampleForm", "beamMode", "probe", "scatteringType", "dimensionality", "polarisation"]);
-            for (const property of properties()) {
+            const options = properties();
+            sameIds(options.map(p => p.value), ["purpose", "fittingMode", "facilities", "instruments", "sampleForm", "beamMode", "probe", "scatteringType", "dimensionality", "polarisation", "structure", "calculation"]);
+            compare(options.find(p => p.value === "calculation").title, "Fit method",
+                "The calculation facet has its own Fit method filter");
+            for (const property of options) {
                 verify(property.title.length > 0);
                 verify(!/\(\d+\)/.test(property.title), "Property picker does not display counts");
             }

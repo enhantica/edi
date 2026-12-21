@@ -23,6 +23,10 @@ ARTIFACT_LIMIT = 2_000_000_000
 QUALIFICATION_LIMIT = 8192
 WHEEL_LIMIT = 128 * 1024 * 1024
 DIGEST = re.compile(r'sha256:([0-9a-f]{64})')
+# The publish run keeps the lessons it ran on the candidate wheel (release-publish.yml).
+PUBLISH_WORKFLOW = 'release-publish.yml'
+PUBLISH_LESSONS = 'release-lessons'
+LESSONS = ROOT / 'build/lessons'
 KERNEL_DEPENDENCIES = ('ipykernel', 'jupytext', 'nbclient', 'nbformat', 'pyyaml')
 SOURCE_SETTINGS = {
     'PYTHONPATH',
@@ -157,6 +161,37 @@ def installer_wheel(run_id: int, work: Path) -> tuple[dict, Path]:
     }, wheel
 
 
+def delivery_wheel(folder: Path, work: Path) -> tuple[dict, Path]:
+    """The wheel of this run's Linux delivery, as the release plan's qualification run holds it.
+
+    That run builds the wheel the release will publish, so the lessons run on it the day before.
+    """
+    from promote import validate_wheel  # noqa: PLC0415 - reuse installer package validation
+
+    head = checkout()
+    proof_path = folder / 'wheel-qualification.json'
+    if not proof_path.is_file() or proof_path.stat().st_size > QUALIFICATION_LIMIT:
+        raise ValueError('The Linux delivery has no bounded wheel qualification')
+    proof = proof_path.read_bytes()
+    qualification = json.loads(proof)
+    version = qualification['version']
+    if not versions.is_version(version):
+        raise ValueError('The qualified Linux wheel lacks a release version')
+    name = wheel_name(version)
+    source = folder / name
+    if not source.is_file() or not 1 <= source.stat().st_size <= WHEEL_LIMIT:
+        raise ValueError('The Linux delivery lacks the qualified wheel bytes')
+    (work / 'wheel-qualification.json').write_bytes(proof)
+    shutil.copyfile(source, work / name)
+    wheel = validate_wheel(work, version, head, 'linux-x86_64')
+    return {
+        'commit': head,
+        'mode': 'candidate-wheel',
+        'version': version,
+        'wheels': {name: qualification['sha256']},
+    }, wheel
+
+
 def published(listing: Path, folder: Path) -> tuple[dict, Path]:
     """Read the latest stable publication and verify its version and tag commit."""
     pages = json.loads(listing.read_text(encoding='utf-8'))
@@ -191,6 +226,80 @@ def published(listing: Path, folder: Path) -> tuple[dict, Path]:
         raise ValueError(f'The current stable release {tag} has no qualified Linux wheel')
     gh_download(tag, name, folder)
     return {**recorded, 'mode': 'released-wheel', 'wheels': wheels}, folder / name
+
+
+def publish_lessons(work: Path) -> int | None:
+    """Download the newest publish run's lessons; that run's id, or None when none keeps them."""
+    from promote import api  # noqa: PLC0415 - GitHub run evidence, not used by Pages
+
+    runs = api(REPOSITORY, f'actions/workflows/{PUBLISH_WORKFLOW}/runs?per_page=10')
+    for run in runs['workflow_runs']:
+        listing = api(REPOSITORY, f'actions/runs/{run["id"]}/artifacts?per_page=100')
+        if any(
+            item['name'] == PUBLISH_LESSONS and not item['expired']
+            for item in listing['artifacts']
+        ):
+            folder = work / 'publish-lessons'
+            subprocess.run(
+                ['gh', 'run', 'download', str(run['id']), '--repo', REPOSITORY,
+                 '--name', PUBLISH_LESSONS, '--dir', str(folder)],
+                check=True,
+                timeout=300,
+            )  # fmt: skip
+            return run['id']
+    return None
+
+
+def reuse(receipt: dict, folder: Path, run: int) -> str:
+    """Take the publish run's lessons as the released wheel's: why not, or '' once taken.
+
+    They count only when they ran at this commit on the very bytes the release published.
+    """
+    proof_path = folder / 'wheel-run.json'
+    if not proof_path.is_file():
+        return 'no lesson receipt'
+    proof = json.loads(proof_path.read_text(encoding='utf-8'))
+    lessons = proof.pop('lessons', [])
+    name = wheel_name(receipt['version'])
+    head = checkout()
+    digest = receipt['wheels'].get(name)
+    expected = ('candidate-wheel', receipt['version'], receipt['commit'], head, name, digest)
+    ran = (
+        proof.get('mode'),
+        proof.get('version'),
+        proof.get('commit'),
+        proof.get('lesson_commit'),
+        proof.get('wheel'),
+        (proof.get('wheels') or {}).get(name),
+    )
+    if not digest or ran != expected or not lessons:
+        return 'another wheel, version or commit'
+    notebooks = {}
+    for lesson in lessons:
+        path = folder / f'{lesson}.ipynb'
+        if not path.is_file():
+            return f'{lesson} has no notebook'
+        notebook = json.loads(path.read_text(encoding='utf-8'))
+        if notebook.get('metadata', {}).get('edi_execution') != proof:
+            return f'{lesson} ran under another record'
+        notebooks[lesson] = notebook
+    released = {
+        'mode': 'released-wheel',
+        'version': receipt['version'],
+        'commit': receipt['commit'],
+        'wheels': receipt['wheels'],
+        'wheel': name,
+        'lesson_commit': head,
+        'ran_in': run,
+    }
+    LESSONS.mkdir(parents=True, exist_ok=True)
+    for lesson, notebook in notebooks.items():
+        notebook['metadata']['edi_execution'] = released
+        text = json.dumps(notebook, ensure_ascii=False, indent=1) + '\n'
+        (LESSONS / f'{lesson}.ipynb').write_text(text, encoding='utf-8')
+    summary = json.dumps({**released, 'lessons': lessons}, indent=2) + '\n'
+    (LESSONS / 'wheel-run.json').write_text(summary, encoding='utf-8')
+    return ''
 
 
 def install_and_run(receipt: dict, wheel: Path, work: Path) -> None:
@@ -241,7 +350,13 @@ def main() -> None:
     source = parser.add_mutually_exclusive_group(required=True)
     source.add_argument('--installer-run', type=int, help='successful versioned dev installer run')
     source.add_argument('--staged', type=Path)
+    source.add_argument('--delivery', type=Path, help="this run's downloaded Linux delivery")
     source.add_argument('--published', type=Path)
+    parser.add_argument(
+        '--reuse',
+        action='store_true',
+        help="with --published: take the publish run's lessons when they ran on the same wheel",
+    )
     args = parser.parse_args()
     if args.installer_run is not None and args.installer_run < 1:
         parser.error('--installer-run requires a positive run ID')
@@ -251,8 +366,17 @@ def main() -> None:
             receipt, wheel = installer_wheel(args.installer_run, work)
         elif args.staged:
             receipt, wheel = staged(args.staged)
+        elif args.delivery:
+            receipt, wheel = delivery_wheel(args.delivery, work)
         else:
             receipt, wheel = published(args.published, work)
+            if args.reuse:
+                run = publish_lessons(work)
+                why = reuse(receipt, work / 'publish-lessons', run) if run else 'no publish run'
+                if not why:
+                    print(f'Lesson notebooks: the run of publish run {run} on the same wheel')
+                    return
+                print(f'Lesson notebooks: running them, the publish run is not reused: {why}')
         install_and_run(receipt, wheel, work)
 
 

@@ -37,13 +37,21 @@ security warning.
 
 === "Windows"
 
-    1. Open the downloaded installer `.exe`. Windows may show **Windows protected your PC** while our
-       signing certificate is still new: choose **More info**, check that the publisher reads
-       **European Spallation Source ERIC**, then choose **Run anyway**. The warning goes away as the
-       certificate gains reputation.
-    2. Follow the installer. The suggested folder is `%LOCALAPPDATA%\Programs\EasyDiffraction`, which needs no
+    1. Download the installer `.exe` from this page. Microsoft Edge may hold it and say that it
+       **isn't commonly downloaded**. Point at the file in the downloads list, choose **…** and **Keep**,
+       then **Show more** and **Keep anyway**.
+    2. Open the installer. Windows may show **Windows protected your PC** and call it an unrecognized app.
+       Choose **More info** and read the publisher. Only if it is **European Spallation Source ERIC**, choose
+       **Run anyway**.
+    3. Follow the installer. The suggested folder is `%LOCALAPPDATA%\Programs\EasyDiffraction`, which needs no
        administrator rights; run the installer as administrator to install into
        `C:\Program Files\EasyDiffraction` for every user.
+
+    These two messages say that Windows does not know the file or its publisher well enough yet. They do not
+    say that the file is safe, which is why the download page and the publisher matter.
+
+    Stop if a message says that the file is unsafe, harmful or blocked, or if the publisher is missing or
+    different. Do not run the file: delete it and [tell us](https://github.com/enhantica/edi/issues).
 
 === "Linux"
 
@@ -74,7 +82,7 @@ An archive opens as a temporary working copy. **Save** updates the archive when 
 
 ## Save and share
 
-**Save project as…** writes a folder or zip archive. Select **Save a copy** to write to another location while continuing in the original project.
+**Save project as…** writes a folder or zip archive. Select **Stay in this project** to write to another location while continuing in the original project.
 
 Use a folder to access individual model and result files, or a zip archive to move the complete project. Reports are saved in the project's `reports/` folder, inside the archive when the project is a zip. When the project cannot be written back, such as an example or a read-only archive, the app first asks where to save it.
 

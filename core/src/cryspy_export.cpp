@@ -13,9 +13,10 @@
 #include <sstream>
 
 #include "cryspy_project.hpp"
+#include "edi/ascii_text.hpp"
 #include "edi/display.hpp"
 #include "edi/model.hpp"
-#include "edi/project_archive.hpp"
+#include "program_export.hpp"
 
 namespace edi {
 namespace {
@@ -24,9 +25,7 @@ namespace fs = std::filesystem;
 [[noreturn]] void unsupported(const std::string& message) { throw IoError("cryspy export: " + message); }
 
 std::string lowercase(std::string text) {
-    std::transform(text.begin(), text.end(), text.begin(),
-                   [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
-    return text;
+    return ascii_lower(std::move(text));
 }
 
 // A number that is not a parameter (a measured point, a range limit): its shortest spelling that reads back as the
@@ -374,25 +373,12 @@ std::string export_cryspy_project(const Project& project, const std::string& dir
     for (const auto& structure : project.structures) write_crystal(text, *structure, number);
     for (const auto& experiment : project.experiments) write_powder(text, *experiment, number);
 
-    const auto destination = fs::absolute(directory).lexically_normal();
-    if (destination.filename().empty() || fs::exists(destination)) {
-        unsupported("choose a new output directory");
-    }
-    const auto stage = detail::fresh_archive_directory_at("cryspy", destination.parent_path().string());
-    try {
-        const auto output = fs::path(stage) / "export";
-        fs::create_directory(output);
-        std::ofstream out(output / "project.rcif", std::ios::binary);  // LF line ends on every platform
+    return program_export::publish("cryspy", directory, "project.rcif", [&](const fs::path& folder) {
+        std::ofstream out(folder / "project.rcif", std::ios::binary);  // LF line ends on every platform
         out << text.str();
         out.close();
         if (!out) unsupported("cannot write project.rcif");
-        detail::publish_fresh_project_path(output.string(), destination.string());
-        remove_archive_directory(stage);
-    } catch (...) {
-        remove_archive_directory(stage);
-        throw;
-    }
-    return (destination / "project.rcif").string();
+    });
 }
 
 }  // namespace edi

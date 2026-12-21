@@ -22,7 +22,7 @@ inputs:
     description: A site that keeps earlier content, whose commits are listed as well and recorded in it
     default: ''
   base:
-    description: A crysta branch whose head is listed too and checked out beside, for a comparison
+    description: A crysta commit, or a branch for its head, listed too and checked out beside, for a comparison
     default: ''
   full-history:
     description: Fetch every crysta commit and tag, for a job that reads the history

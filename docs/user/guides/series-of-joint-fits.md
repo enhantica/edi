@@ -8,8 +8,8 @@ scale, calibration, peak shape and background.
 ## Loading the files
 
 Create the first experiment as usual: its type, its instrument and its linked structures. Then, in the Experiment
-page's **Measured data** group, choose **Load measured data ▸ From file…** and select the files of every point, or
-**From folder…** for a whole folder. In **Load N datasets as**, choose **Series of joint fits**.
+page's **Measured data** group, choose **Load ▾ → Several files as a series…** and select the files of every point, or
+**Folder as a series…** for a whole folder. In **Load N datasets as**, choose **Series of joint fits**.
 
 The files are grouped by name. In each name, the first run of digits that changes between the files becomes the point;
 the rest of the name says which experiment the file belongs to. For example `p001_bank1.xye`, `p001_bank2.xye`,

@@ -1,8 +1,13 @@
 name: Desktop installers
+# The release command finds its run by this title; every other run keeps GitHub's own.
+run-name: ${{ inputs.release_plan_run && format('Release installers · plan {0}', inputs.release_plan_run) || '' }}
 
 on:
   workflow_dispatch:
     inputs:
+      commit:
+        description: The commit the release command proved; the run stops before any change when main is elsewhere
+        type: string
       prepare_preview_release:
         description: Build and test all three installers for a new prerelease draft
         default: false
@@ -74,6 +79,16 @@ jobs:
       signing: ${{ steps.signing.outputs.runners }}
       notarise_app: ${{ steps.signing.outputs.notarise_app }}
     steps:
+      - name: Check the commit the release asked for
+        if: inputs.commit != ''
+        shell: bash
+        env:
+          COMMIT: ${{ inputs.commit }}
+        run: |
+          if [ "$GITHUB_SHA" != "$COMMIT" ]; then
+            echo "asked for $COMMIT, and main is at $GITHUB_SHA: nothing is started for another commit" >&2
+            exit 1
+          fi
       - uses: actions/checkout@v5
       - id: pin
         run: bash tools/ci/crysta-source.sh
@@ -103,16 +118,14 @@ jobs:
             echo 'runners={}' >> "$GITHUB_OUTPUT"
           fi
 
-  # The crysta SDK, built once per crysta commit (edi ADR-0083).
+  # The pinned crysta commit's archives, from the crysta-pin run that built them (ADR-0147).
   crysta-sdk:
     if: github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false))
     needs: pin
-    uses: ./.github/workflows/crysta-sdk.yml
-    secrets: inherit
+    uses: ./.github/workflows/crysta-archives.yml
     with:
       crysta-sha: ${{ needs.pin.outputs.sha }}
-      # A Windows diagnostic builds and waits for the Windows SDK alone.
-      only: ${{ inputs.windows_only && 'win-64' || '' }}
+      platforms: ${{ inputs.windows_only && 'win-64' || 'linux-64 osx-arm64 win-64' }}
 
   preview-version:
     timeout-minutes: 3
@@ -325,7 +338,7 @@ jobs:
           SM_CLIENT_CERT_PASSWORD: ${{ env.EDI_CODESIGN == '1' && runner.os == 'Windows' && secrets.CODESIGN_WIN_CERT_P12_PASSWORD || '' }}
           EDI_CODESIGN_WIN_KEYPAIR_ALIAS: ${{ runner.os == 'Windows' && vars.CODESIGN_WIN_KEYLOCKER_KEYPAIR_ALIAS || '' }}
       - name: Save installer compiler objects
-        if: ${{ !cancelled() && steps.compiler-cache.outcome == 'success' }}
+        if: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/dev' && !cancelled() && steps.compiler-cache.outcome == 'success' }}
         uses: ./.github/actions/store
         with:
           ccache: pixi run --manifest-path tools/installer/pixi.toml python
@@ -606,6 +619,28 @@ jobs:
           path: release-plan
           if-no-files-found: error
           retention-days: 90
+
+  # The lessons on the wheel the release will publish, when the release is qualified: a lesson that fails only with the
+  # installed wheel shows up then, not during the publish.
+  qualify-lessons:
+    timeout-minutes: 30
+    name: lessons on the planned wheel
+    needs: installers
+    if: >-
+      !cancelled() && needs.installers.result == 'success' && inputs.release_plan_run != ''
+      && !inputs.windows_only && !inputs.prepare_preview_release && inputs.preview_run == ''
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.14'
+      - uses: actions/download-artifact@v4
+        with:
+          name: installer-Linux-${{ github.run_attempt }}
+          path: delivery
+      - name: Run the lesson notebooks on the planned wheel
+        run: python website/notebook_wheel.py --delivery delivery
 
   draft-preview-release:
     timeout-minutes: 15

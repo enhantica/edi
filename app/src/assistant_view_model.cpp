@@ -72,6 +72,7 @@
 #include <QDesktopServices>
 #include <QMap>
 #include <QSet>
+#include "edi/file_families.hpp"
 #include "edi/io.hpp"
 #include "edi/selectors.hpp"
 #include "edi/symmetry.hpp"
@@ -4426,11 +4427,20 @@ struct AssistantViewModel::State {
         const QVariant names=combo->property("searchNames");
         return names.isValid() ? names.toStringList() : canonical_options(combo);
     }
+    // The measured-data menu's lines (LoadFileMenu), and the one that offers a file: its family's, or the first when no
+    // family lists its type.
+    static constexpr QLatin1StringView data_lines{"experiments.load.data."};
+    static QString data_line(const std::string& name, bool crystal) {
+        const auto& families=edi::measured_file_families(crystal?edi::SampleFormEnum::SINGLE_CRYSTAL:edi::SampleFormEnum::POWDER);
+        const auto* family=edi::file_family_of(families,name);
+        return data_lines+QString::fromStdString((family?*family:families.front()).key);
+    }
     static QString input_reader_hint(const QString& name) {
         const auto suffix=QFileInfo(name).suffix().toLower();
         if(suffix=="cif" || suffix=="mcif" || suffix=="edi")return "structure";
         const auto type=edi::measured_file_type(name.toStdString());
-        if(type==edi::MeasuredFileType::Text || type==edi::MeasuredFileType::Gsas)return "measurement";
+        if(type==edi::MeasuredFileType::Text || type==edi::MeasuredFileType::Gsas || type==edi::MeasuredFileType::Bruker
+           || type==edi::MeasuredFileType::Panalytical || type==edi::MeasuredFileType::Rigaku)return "measurement";
         return "unknown";
     }
 
@@ -13425,6 +13435,14 @@ struct AssistantViewModel::State {
                 !(run->control_input && run->control_input->result_identity_refused)) {
                 result["action_error"]=run->file_input?"reader_refused":"unsupported_type";
                 result["action_field"]=run->file_input?"file_id":"token";
+                if(run->file_input && !run->file_input->missing.isEmpty()) {
+                    // The read lacked a value of the experiment: the assistant sets that parameter (its path in
+                    // path), then loads again. action_field keeps its closed vocabulary (edi ADR-0055).
+                    result["action_error"]="input_required";
+                    result["action_field"]="parameter";
+                    result["path"]=run->file_input->missing;
+                    result["message"]=bounded_error(run->file_input->outcome.message);
+                }
             }
             native_finish(false,result);return;
         }
@@ -13615,7 +13633,8 @@ struct AssistantViewModel::State {
             else if(name=="load_data") {
                 // Measured data load from the experiment's own Data file cell, not from Load ▾ (which loads experiments).
                 add({Kind::Navigate,QString("experiments.loadData.%1").arg(individual_member_index(run))});
-                add({Kind::Navigate,"experiments.load.dataFile"});
+                add({Kind::Navigate,data_line(run->measurement_source->relative_name,
+                    run->operation_view && run->operation_view->sampleFormToken()==QLatin1StringView("single crystal"))});
             }
             else if(name=="create_experiment") {
                 // Create experiment opens its dialog; the experiment is made by the dialog's Create.
@@ -13934,7 +13953,12 @@ struct AssistantViewModel::State {
                     !(run->file_input && run->file_input->source_changed) &&
                     !(run->file_input && run->file_input->result_identity_refused) &&
                     !(run->control_input && run->control_input->result_identity_refused)) {
-                    if(run->file_input && run->file_input->consumed) {outcome["action_error"]="reader_refused";outcome["action_field"]="file_id";}
+                    if(run->file_input && run->file_input->consumed) {
+                        const bool lacking=!run->file_input->missing.isEmpty();
+                        outcome["action_error"]=lacking?"input_required":"reader_refused";
+                        outcome["action_field"]=lacking?"parameter":"file_id";
+                        if(lacking)outcome["path"]=run->file_input->missing;  // the parameter to set first
+                    }
                     else if(run->control_input && run->control_input->consumed) {outcome["action_error"]="unsupported_type";outcome["action_field"]="token";}
                 }
                 native_finish(false,outcome);
@@ -13985,8 +14009,8 @@ struct AssistantViewModel::State {
         if (!originalCurrent || !run->ordinary || !run->project || !widget_input ||
             (!run->structure_source && !run->measurement_source))
             throw std::runtime_error("The admitted original file load is unavailable");
-        const bool measured=run->inputs.at(run->step).target=="experiments.load.dataFile";
-        const auto target_name=measured?QStringLiteral("experiments.load.dataFile"):QStringLiteral("structures.load.file");
+        const bool measured=run->inputs.at(run->step).target.startsWith(data_lines);
+        const auto target_name=measured?run->inputs.at(run->step).target:QStringLiteral("structures.load.file");
         const QPointer<QQuickItem> load(create_widget_named(run,target_name));
         if(!receiver || receiver->state_.get()!=this)return;
         if (measured && !run->individual_tool.isEmpty() && (!individual_member_current(run) || run->project->currentExperiment()!=run->operation_view))
@@ -14485,7 +14509,7 @@ struct AssistantViewModel::State {
         if (step.target.startsWith("$value.") || step.target.startsWith("$background.") || step.target=="$background_names") { create_widget_child(run, step); return; }
         if((structure_app_action(run->individual_tool) || run->individual_tool=="edit_experiment") && step.kind==AssistantWidgetInput::Kind::FileLoadCue) {structure_cue(run,step);return;}
         if (step.target.startsWith("appBar.tab.")) run->page = step.target.mid(11);
-        if (step.target == "structures.load.file" || step.target == "experiments.load.dataFile") { create_widget_load_structure(run); return; }
+        if (step.target == "structures.load.file" || step.target.startsWith(data_lines)) { create_widget_load_structure(run); return; }
         if (const auto* route=side_step(step) || step.target.startsWith("appBar.tab.")?nullptr:step.route; route && *route->group) {
             const QPointer<QQuickItem> group(sidebar_group(*route));
             if((!group || !sidebar_group_ready(group)) && create_widget_missing_target(run,step))return;
@@ -14740,6 +14764,7 @@ struct AssistantViewModel::State {
             add(Kind::Value,QStringLiteral("$value.")+QString::fromStdString(found->path),number(member->value.get()),-1,std::nullopt,{},
                 category_route(QString::fromStdString(found->category)));
         };
+        std::string data_name;  // of the chosen data file, which says the menu line to take
         const auto emit_plan=[&] {
             if(!project) {
                 add(Kind::Navigate,"project.create");
@@ -14783,7 +14808,7 @@ struct AssistantViewModel::State {
             add(Kind::Navigate,"experiments.type.0");
             add(Kind::Choose,"experiments.typeDialog.type.beamMode");add(Kind::Choose,"experiments.typeDialog.type.radiationProbe");
             add(Kind::Navigate,"experiments.typeDialog.ok");
-            add(Kind::Navigate,"experiments.loadData.0");add(Kind::Navigate,"experiments.load.dataFile");add(Kind::Text,"experiments.name.0",QString::fromStdString(experiment.name.value()));
+            add(Kind::Navigate,"experiments.loadData.0");add(Kind::Navigate,data_line(data_name,false));add(Kind::Text,"experiments.name.0",QString::fromStdString(experiment.name.value()));
             for(const auto tier:{CategoryListModel::Basic,CategoryListModel::Extras})for(const auto* category:experiment_order) {
                 if(category_presentation(QString::fromStdString(category->id)).tier!=tier)continue;
                 if(category->id=="background") {
@@ -14806,6 +14831,8 @@ struct AssistantViewModel::State {
             plan_visit(run->inputs,control_route(u"parameters."));
         };
         run->setup_sites.resize(structure.atom_sites.size(),nullptr);
+        for(const auto& file:creation->selected)
+            if(QString::fromStdString(file.id)==generic_id(args.value("data_file_id")))data_name=file.relative_name;
         emit_plan();
         if(!native_call)throw std::runtime_error("The original native request is no longer current");
         run->call=*native_call;run->fallback_outcome=run->call.record->outcome;run->fallback_response=run->call.record->response;run->fallback_row=run->call.record->terminal;run->fallback_ready=true;
@@ -21463,6 +21490,11 @@ bool AssistantViewModel::resultSettledReady() const {
 }
 void AssistantViewModel::send(const QString& text) {
     (void)submitDraft(text);
+}
+void AssistantViewModel::noteDraftWaitsForConnection() {
+    if (connected()) return;
+    state_->error = state_->input_refusal(tr("The assistant is still connecting. Your draft is kept; send it when the connection is ready."));
+    state_->notify();
 }
 QString AssistantViewModel::submitDraft(const QString& text) {
     // While a question card waits, the composer does not send: the card's own field takes a free answer, and a new

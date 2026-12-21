@@ -6,7 +6,7 @@ template: gui.html
 # <span class="ed-reference-icon" aria-hidden="true">&#57866;</span> Project
 
 <!-- group-tags -->
-<p class="ed-group-tags"><a class="ed-tag ed-tag--type" data-ed-tag="sampleForm" data-ed-token="powder" href="../../user-guide/glossary/#powder-diffraction" title="Powder diffraction">pd</a> <a class="ed-tag ed-tag--type" data-ed-tag="sampleForm" data-ed-token="single crystal" href="../../user-guide/glossary/#single-crystal-diffraction" title="Single-crystal diffraction">sc</a> <a class="ed-tag ed-tag--type" data-ed-tag="beamMode" data-ed-token="constant wavelength" href="../../user-guide/glossary/#constant-wavelength" title="Constant wavelength">cwl</a> <a class="ed-tag ed-tag--type" data-ed-tag="beamMode" data-ed-token="time-of-flight" href="../../user-guide/glossary/#time-of-flight" title="Time of flight">tof</a> <a class="ed-tag ed-tag--type" data-ed-tag="probe" data-ed-token="neutron" href="../../user-guide/glossary/#neutron-diffraction" title="Neutron diffraction">neut</a> <a class="ed-tag ed-tag--type" data-ed-tag="probe" data-ed-token="x-ray" href="../../user-guide/glossary/#x-ray-diffraction" title="X-ray diffraction">xray</a></p>
+<p class="ed-group-tags"><a class="ed-tag ed-tag--type" data-ed-tag="sampleForm" data-ed-token="powder" href="../../user-guide/glossary/#powder-diffraction" title="Powder diffraction">pd</a> <a class="ed-tag ed-tag--type ed-tag--outlined" data-ed-tag="sampleForm" data-ed-token="single crystal" href="../../user-guide/glossary/#single-crystal-diffraction" title="Single-crystal diffraction">sc</a> <a class="ed-tag ed-tag--type" data-ed-tag="beamMode" data-ed-token="constant wavelength" href="../../user-guide/glossary/#constant-wavelength" title="Constant wavelength">cwl</a> <a class="ed-tag ed-tag--type ed-tag--outlined" data-ed-tag="beamMode" data-ed-token="time-of-flight" href="../../user-guide/glossary/#time-of-flight" title="Time of flight">tof</a> <a class="ed-tag ed-tag--type" data-ed-tag="probe" data-ed-token="neutron" href="../../user-guide/glossary/#neutron-diffraction" title="Neutron diffraction">neut</a> <a class="ed-tag ed-tag--type ed-tag--outlined" data-ed-tag="probe" data-ed-token="x-ray" href="../../user-guide/glossary/#x-ray-diffraction" title="X-ray diffraction">xray</a></p>
 <!-- /group-tags -->
 
 ## Enter the project details
@@ -58,7 +58,7 @@ The project name identifies its folder; the title appears in the report. If anot
 
 Choose **Open project…**, then **Folder** or **Zip archive**; the archive can be a `.zip` or a NeXus `.h5` project file. In the desktop app you can also drop a project folder, its `project.edi`, or a zip archive onto the window.
 
-In the desktop app the same menu imports a project from cryspy, FullProf or GSAS-II as a new, unsaved project; see [projects from other programs](../../user-guide/data-formats.md#other-programs). The web app cannot import them, but opens such a project once it is saved.
+The same menu imports a project from cryspy, FullProf or GSAS-II as a new, unsaved project; see [projects from other programs](../../user-guide/data-formats.md#other-programs).
 
 When a project opens, the app prepares its pages in turn. The status bar shows progress and a top-bar page becomes available when it is ready.
 
@@ -80,7 +80,7 @@ If your current project has unsaved changes when you open another, create one or
 
 **Save** writes to the project's current location when that is writable. **Save project as…** lets you choose a different location or format.
 
-On the desktop, **Save project as…** offers **Folder**, **Zip archive**, and **Save a copy**. A copy records the current state without moving the project you continue to work on.
+On the desktop, **Save project as…** offers **Folder**, **Zip archive**, and **Stay in this project**, which saves a copy. A copy records the current state without moving the project you continue to work on.
 
 An archive opened on the desktop is unpacked into a working copy. Save writes the archive again. If it is not writable, or it is a bundled example, the application asks where to keep your work instead.
 

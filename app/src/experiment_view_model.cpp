@@ -1655,17 +1655,6 @@ QString suffix_globs(const edi::InstrumentFormat& format) {
 }
 }  // namespace
 
-QStringList ExperimentViewModel::instrumentFileFilters() {
-    QStringList filters;
-    QStringList every;
-    for (const edi::InstrumentFormat& format : edi::instrument_formats()) {
-        filters.append(QString::fromStdString(format.program) + QStringLiteral(" (") + suffix_globs(format) + QLatin1Char(')'));
-        every.append(suffix_globs(format));
-    }
-    filters.prepend(tr("Instrument files (%1)").arg(every.join(QLatin1Char(' '))));
-    return filters;
-}
-
 QStringList ExperimentViewModel::instrumentExportFilters() {
     QStringList filters;
     for (const edi::InstrumentFormat& format : edi::instrument_formats()) {

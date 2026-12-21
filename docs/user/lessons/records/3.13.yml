@@ -117,7 +117,7 @@ steps:
     check: menu-closed:project.saveAs.h5
   - title: Name the file lbco.h5
     text: In the file dialog that opens, save the file as `lbco.h5`. If a `lbco.h5` from an earlier run is there, choose another
-      folder or replace the old file.
+      folder.
     page: project
     tab: basic
     check: saved-as:lbco.h5

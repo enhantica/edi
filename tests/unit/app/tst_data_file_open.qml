@@ -87,16 +87,16 @@ TestCase {
         let menu;
         tryVerify(() => {
             menu = Probe.objectsWithProperty(app, "objectName")
-                .find(item => item.objectName === "experiments.load.dataFile" && Ui.exposed(item));
+                .find(item => item.objectName === "experiments.load.data.text" && Ui.exposed(item));
             return !!menu;
-        }, 2000, "The existing experiment's menu shows the From file action");
+        }, 2000, "The existing experiment's menu shows the Text columns action");
         const point = Ui.clickPoint(menu);
         mouseClick(menu, point.x, point.y);
         let dialogs;
         tryVerify(() => {
             dialogs = Array.from(SettingsProof.projectFileDialogs(app, false));
             return dialogs.length === 1;
-        }, 2000, "From file opens one native chooser");
+        }, 2000, "Text columns opens one native chooser");
 
         let between = null;
         let onReturn;
@@ -329,6 +329,24 @@ TestCase {
         Session.closeProject();
         verify(Session.openProject(directory), "The application reopens the saved directory");
         compare(Session.project.description, savedDescription, "Reopen reads the change saved by the GUI");
+    }
+
+    function test_save_as_keeps_carried_scan_frame() {
+        const input = SettingsProof.copyProject(Probe.repoUrl("tests/fixtures/report_context/long-scan"));
+        const frame = "scan/point00.dat";
+        const original = SettingsProof.fileFacts(input, frame);
+        verify(original.readable, "The starting folder already owns the scan frame");
+        verify(Session.openProject(input), "The application opens the folder project: " + Session.lastError);
+        tryVerify(() => Session.project.readyForEdit(), 8000, "The scan is ready before Save As");
+
+        const destination = SettingsProof.childUrl(SettingsProof.emptyDirectory(), "saved-scan");
+        verify(Session.saveProjectAs(destination, false, false),
+               "Save As publishes a fresh folder with the carried scan: " + Session.lastError);
+        const saved = SettingsProof.fileFacts(destination, frame);
+        verify(saved.readable, "The saved folder owns a readable scan frame");
+        compare(saved.sha256, original.sha256, "The saved scan frame has the original bytes");
+        Session.closeProject();
+        verify(Session.openProject(destination), "The application reopens the saved scan folder");
     }
 
     function test_recent_paths_at_start_data() {

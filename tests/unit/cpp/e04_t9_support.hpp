@@ -13,6 +13,7 @@
 #include <crysta/model.hpp>
 
 #include "../../fixtures/e04_t9/stress.hpp"
+#include "edi/online_link.hpp"
 
 namespace e04_t9 {
 inline constexpr auto linked_latp_scan = "docs/user/cli/pd-xray-cwl_latp-bm01_scan/project";
@@ -55,6 +56,16 @@ inline edi::Project load_calculation_input(const std::string& path) {
         if (!copied.experiment().data)
             throw std::runtime_error("The copied project must supply the independent measured pattern");
         project.experiment().data = copied.experiment().data;
+    }
+    if (path == linked_latp_scan || path == linked_wish_scan) {
+        // Each linked scan opens with its template's link and none of the template's points.
+        const auto& first = *project.experiments.front();
+        const auto link = edi::online::data_link(first);
+        const auto entry = std::filesystem::path(path).parent_path().filename().string() + "-scan-files";
+        if (first.data || link.collection_id != entry || link.file_count != (path == linked_latp_scan ? 73 : 128))
+            throw std::runtime_error("A linked scan must open without its template's points, linking its files");
+        if (path == linked_latp_scan && project.sequential_fit.template_file != "latp_312.dat")
+            throw std::runtime_error("The linked scan template must select latp_312.dat");
     }
     for (auto& experiment : project.experiments) {
         const auto observation = scan_observation(path, experiment->name.value());

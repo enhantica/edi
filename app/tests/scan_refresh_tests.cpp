@@ -24,6 +24,7 @@
 #include "edi/scan.hpp"
 #include "edi/scan_demand.hpp"
 #include "scan_session.hpp"
+#include "neutral_formats.hpp"
 #include "scan_view_model.hpp"
 
 class ScanRefreshTests : public QObject {
@@ -204,6 +205,7 @@ class ScanRefreshTests : public QObject {
 
 int main(int argc, char** argv) {
     QCoreApplication app(argc, argv);
+    edi_app::use_neutral_formats();
     ScanRefreshTests tests;
     return QTest::qExec(&tests, argc, argv);
 }

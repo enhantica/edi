@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
 #include "app_info.hpp"
-#include "data_file_types.hpp"
 #include "desktop_updates.hpp"
 #include "assistant_message_presentation.hpp"
 #include "assistant_panel_presentation.hpp"
@@ -390,10 +389,6 @@ QString shown_version() {
 QString ApplicationInfo::version() const {
     return g_demo_identity ? QStringLiteral("demo") : shown_version();
 }
-
-QStringList ApplicationInfo::textDataTypes() const { return edi_app::text_data_types(); }
-
-QStringList ApplicationInfo::hdf5DataTypes() const { return edi_app::hdf5_data_types(); }
 
 QString ApplicationInfo::releaseDate() const {
     return g_demo_identity ? QStringLiteral("demo build") : QString::fromUtf8(edi_app::app_date());
@@ -2809,7 +2804,11 @@ QJSValue ApplicationInfo::composerSubmit(const QJSValue& approved) const {
         if (panelUsageTruth(cancel)) waiting = !panelUsageTruth(panelUsageContextRead(f, "canSteer"));
     }
     if (!panelUsageReady(f)) return {};
-    if (waiting) return panelUsageTruth(approved) ? consentStatus(f, "waiting") : consentNull();
+    if (waiting) {
+        // Not connected yet: the draft stays, and the panel says so rather than taking the message in silence.
+        if (!panelUsageTruth(connected)) panelUsageMemberCall(f, original, "noteDraftWaitsForConnection", {});
+        return panelUsageTruth(approved) ? consentStatus(f, "waiting") : consentNull();
+    }
     const auto required = panelUsageRead(f, original, "contextConsentRequired");
     if (!consentOwner(f, component, original)) return {};
     const auto stillOwned = panelUsageMemberCall(f, component, "ownsConsentDraft", {requested});
@@ -4863,19 +4862,21 @@ void ApplicationInfo::acceptDatasetFolder(QObject* picker, QObject* currentProje
         if (project) project->loadDatasetFolder(qobject_cast<edi_app::ExperimentViewModel*>(target.data()), folder);
     }
 }
-void ApplicationInfo::chooseExperimentData(const QJSValue& experiment) const {
+void ApplicationInfo::chooseExperimentData(const QJSValue& experiment, const QJSValue& families) const {
     const auto f = panelUsageEngine(this);
     if (panelUsageTruth(assistantContextField(f, "WebFiles", "available"))) {
         projectWrite(f, "group", "webRequest", QJSValue(0));
         projectWrite(f, "group", "webRequestProject", assistantContextField(f, "group", "project"));
         projectWrite(f, "group", "webDataExperiment", experiment);
         const auto group = panelUsageContextRead(f, "group");
+        projectWrite(f, "group", "dataFamilies", families);
         const auto filter = assistantContextField(f, "group", "dataFilter");
         // Several files at once, as from the desktop chooser (the owner, 2026-11-04).
         const auto request = projectInvoke(f, "WebFiles", "openFiles", {filter, QJSValue(true)});
         assistantMemberWrite(f, group, "webRequest", request);
     } else {
         if (panelUsageTruth(assistantContextField(f, "dataDialog", "visible"))) return;
+        projectWrite(f, "group", "dataFamilies", families);
         const auto dialog = panelUsageContextRead(f, "dataDialog");
         const auto project = assistantContextField(f, "group", "project");
         assistantMemberWrite(f, dialog, "intent", pickerRecord(f, project, experiment, true));

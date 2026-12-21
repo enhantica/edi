@@ -18,19 +18,20 @@
 #include <string_view>
 #include <vector>
 
+#include "edi/ascii_text.hpp"
 #include "edi/instrument_file.hpp"
 #include "edi/io.hpp"
 #include "cif_lexer.hpp"
 #include "identity_bridge.hpp"
 #include "unicode_text.hpp"
+#include "whole_file.hpp"
 
 namespace edi::instrument_text {
 
 using Row = std::vector<double>;
 
 inline std::string lower(std::string text) {
-    std::transform(text.begin(), text.end(), text.begin(), [](unsigned char c) { return char(std::tolower(c)); });
-    return text;
+    return ascii_lower(std::move(text));
 }
 
 // The whitespace-separated words of a line, up to a `!` or `#` comment.
@@ -168,7 +169,7 @@ inline std::optional<Written> scan_number(std::string_view raw, Grammar grammar,
     std::string power;
     bool down = false;
     if (!integer && at < text.size()) {
-        const char letter = static_cast<char>(std::tolower(static_cast<unsigned char>(text[at])));
+        const char letter = ascii_lower(text[at]);
         const bool marker = letter == 'e' || (grammar == Grammar::fortran && letter == 'd');
         if (marker) {
             ++at;
@@ -305,11 +306,9 @@ struct Source {
     Grammar grammar = Grammar::cif;  // the format's number grammar, which every numeric field is read by
 
     explicit Source(std::string file) : path(std::move(file)) {
-        std::ifstream in(path, std::ios::binary);
-        if (!in) throw IoError("cannot read the instrument file " + path);
-        std::ostringstream text;
-        text << in.rdbuf();
-        split(text.str());
+        const std::optional<std::string> text = detail::whole_file(path);
+        if (!text) throw IoError("cannot read the instrument file " + path);
+        split(*text);
     }
 
     Source(std::string file, const std::string& text) : path(std::move(file)) { split(text); }

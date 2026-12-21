@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
+#include "edi/ascii_text.hpp"
 #include "edi/report_html.hpp"
 
 #include <algorithm>
@@ -18,6 +19,7 @@
 #include "edi/display.hpp"
 #include "edi/report.hpp"
 #include "report_json.hpp"
+#include "whole_file.hpp"
 
 // The HTML report (edi ADR-0036): the text sections written here from the model, set after the owner's reference
 // report (diffraction-lib's, 2026-10-13), and report.js drawing the charts from the model's JSON in the same file.
@@ -293,9 +295,7 @@ std::string script_text(std::string_view code) {
     for (std::size_t i = 0; i < code.size(); ++i) {
         out += code[i];
         if (code[i] == '<' && i + 7 < code.size() && code[i + 1] == '/') {
-            std::string tag(code.substr(i + 2, 6));
-            std::transform(tag.begin(), tag.end(), tag.begin(),
-                           [](char c) { return static_cast<char>(c >= 'A' && c <= 'Z' ? c - 'A' + 'a' : c); });
+            const std::string tag = ascii_lower(std::string(code.substr(i + 2, 6)));
             if (tag == "script") {
                 out += '\\';
             }
@@ -1215,14 +1215,9 @@ const std::array<const char*, 3>& report_library_files() {
 ReportLibraries read_report_libraries(const std::filesystem::path& data_dir) {
     const auto read = [&data_dir](const char* name) {
         const std::filesystem::path path = data_dir / name;
-        std::ifstream file(path, std::ios::binary);
-        if (!file) {
-            throw std::runtime_error("cannot read the report library " + path.string());
-        }
-        // Through rdbuf rather than istreambuf_iterator, which GCC 14 reports as a null dereference once inlined.
-        std::ostringstream text;
-        text << file.rdbuf();
-        return std::move(text).str();
+        std::optional<std::string> text = detail::whole_file(path);
+        if (!text) throw std::runtime_error("cannot read the report library " + path.string());
+        return std::move(*text);
     };
     const auto& files = report_library_files();
     return {read(files[0]), read(files[1]), read(files[2])};

@@ -14,7 +14,7 @@ OnlineLinkAddressSession {
         return JSON.parse(record.text);
     }
 
-    function acceptLinkedSeries(project) {
+    function acceptLinkedSeries(project, storageAnswered = false) {
         let dialog;
         tryVerify(() => {
             settle();
@@ -24,9 +24,13 @@ OnlineLinkAddressSession {
         compare(dialog.patterns, 12, "The choice counts all twelve authored patterns");
         verify(dialog.asScan, "The ordinary choice loads the file as a sequential scan");
         const copy = findChild(dialog.contentItem, "datasets.fileSeries.copy");
-        verify(copy !== null && copy.visible && copy.enabled, "The active series offers an explicit storage choice");
-        if (copy.checked)
-            click(copy);
+        if (storageAnswered) {
+            verify(!copy || !copy.visible, "The series keeps the storage answer from the address window");
+        } else {
+            verify(copy !== null && copy.visible && copy.enabled, "The active series offers an explicit storage choice");
+            if (copy.checked)
+                click(copy);
+        }
         compare(dialog.copy, false, "The data stays linked to its HDF5 source");
         MeasuredLoad.run(this, app, project, () => click(dialog.standardButton(Dialog.Ok)),
                          {uncheck: ["excludedRegions", "background", "scale"]});
@@ -189,15 +193,15 @@ OnlineLinkAddressSession {
 
     function check_load_web_series() {
         const input = seriesInput();
-        measuredAddressSource();
-        const address = onlineControl("field.address");
-        address.forceActiveFocus();
-        verify(SettingsProof.type(address, input.url), "The ordinary address field accepts the loopback HDF5 URL");
-        click(onlineControl("search"));
-        tryCompare(onlineDialog.search.results, "count", 1, 5000, "The web address offers the series file");
+        prepareMeasured();
+        const dialog = openAddress("data");
+        const [copy] = storageControls(dialog);
+        verify(copy.visible && copy.enabled && copy.checked, "A new web address defaults to copying the series");
+        click(copy);
+        verify(!copy.checked, "The address window accepts an explicit link choice");
         const project = Session.project;
-        loadResult(0);
-        acceptLinkedSeries(project);
+        submitAddress(dialog, input.url);
+        acceptLinkedSeries(project, true);
         Session.setNextSaveData("linked");
         verify(Session.saveAs(input.project), "Save As records the web link: " + Session.lastError);
         tryCompare(project, "modified", false, 5000, "The web series is saved before closing");

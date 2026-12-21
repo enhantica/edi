@@ -4,9 +4,10 @@ import QtTest
 
 import edi.app
 
-// A sequential fit's data directory has a row of its own with its browse button inside it: a typed path and a chosen
-// folder are the same edit with the same Undo, a path that is no folder is refused at the field, and where no folder
-// can be named (a browser) the field is read-only.
+// The Sequential fit group: the data directory with its browse button inside it and the file pattern share a row, Reverse
+// order and Save patterns the one under it, all in equal halves and all editable. A typed path and a chosen folder are
+// the same edit with the same Undo, and a path that is no folder, or a pattern that leaves the template out, is refused
+// at the field.
 Item {
     id: root
 
@@ -41,7 +42,6 @@ Item {
             wait(300);
         }
         function cleanup() {
-            group.folderEditable = true;
             Session.closeProject();
         }
         function type(text) {
@@ -55,10 +55,17 @@ Item {
             return decodeURIComponent(String(url).replace(/^file:\/\/(\/[A-Za-z]:)?/, "$1"));
         }
 
-        function test_a_its_own_row_with_the_button_inside() {
+        function test_a_two_rows_of_equal_halves_with_the_button_inside() {
             const pattern = findChild(group, "sequentialFit.filePattern");
-            verify(field.mapToItem(group, 0, field.height).y <= pattern.mapToItem(group, 0, 0).y);
-            verify(field.width > pattern.width * 1.5);
+            const reverse = findChild(group, "sequentialFit.reverse");
+            const save = findChild(group, "sequentialFit.savePatterns");
+            compare(field.mapToItem(group, 0, 0).y, pattern.mapToItem(group, 0, 0).y);
+            compare(field.width, pattern.width);
+            compare(reverse.width, save.width);
+            compare(reverse.width, field.width);
+            compare(reverse.mapToItem(group, 0, 0).y, save.mapToItem(group, 0, 0).y);
+            verify(reverse.mapToItem(group, 0, 0).y >= field.mapToItem(group, 0, field.height).y);
+            compare(save.mapToItem(group, 0, 0).x, pattern.mapToItem(group, 0, 0).x);
             verify(browse.visible);
             const corner = browse.mapToItem(field, browse.width, browse.height);
             verify(corner.x <= field.width + 0.5 && corner.y <= field.height + 0.5);
@@ -99,11 +106,51 @@ Item {
             compare(field.text, here);
             verify(!Session.project.canUndo);
         }
-        function test_e_read_only_without_folders() {
-            group.folderEditable = false;
-            verify(field.readOnly);
-            verify(!browse.visible);
-            compare(field.text, here);
+        function undoTo(item, value) {
+            tryVerify(() => {
+                if (Session.project.analysis.sequentialFit[item] !== value)
+                    Session.project.undo();
+                return Session.project.analysis.sequentialFit[item] === value;
+            }, 10000);
+        }
+        function test_e_the_file_pattern_and_its_undo() {
+            const pattern = findChild(group, "sequentialFit.filePattern");
+            const before = Session.project.analysis.sequentialFit.filePattern;
+            verify(!pattern.readOnly);
+            const type = text => {
+                pattern.forceActiveFocus();
+                pattern.selectAll();
+                pattern.remove(0, pattern.length);
+                pattern.insert(0, text);
+                keyClick(Qt.Key_Return);
+            };
+            type("*.nothing");
+            tryVerify(() => pattern.refusal !== "", 5000);
+            compare(Session.project.analysis.sequentialFit.filePattern, before);
+            type("*");
+            tryCompare(Session.project.analysis.sequentialFit, "filePattern", "*", 10000);
+            compare(pattern.refusal, "");
+            undoTo("filePattern", before);
+            tryCompare(pattern, "text", before);
+        }
+        function test_f_reverse_order_and_its_undo() {
+            const box = findChild(group, "sequentialFit.reverse.box");
+            const before = Session.project.analysis.sequentialFit.reverse;
+            compare(box.checked, before);
+            mouseClick(box);
+            tryCompare(Session.project.analysis.sequentialFit, "reverse", !before, 10000);
+            tryCompare(box, "checked", !before);
+            undoTo("reverse", before);
+            tryCompare(box, "checked", before);
+        }
+        function test_g_save_patterns_is_a_setting() {
+            const box = findChild(group, "sequentialFit.savePatterns.box");
+            compare(box.checked, false);
+            mouseClick(box);
+            tryCompare(Session.project.analysis.sequentialFit, "savePatterns", true);
+            tryCompare(box, "checked", true);
+            mouseClick(box);
+            tryCompare(Session.project.analysis.sequentialFit, "savePatterns", false);
         }
     }
 }
