@@ -401,7 +401,15 @@ TestCase {
                   "Pointer input selects Structure and starts untitled work without a saved location");
         verify(!Ui.control(Probe, app, "statusBar.project"), "The status bar hides Project while work is untitled");
         Ui.click(test, Probe, app, "structures.create");
+        const structureDialog = findChild(app, "structures.createDialog");
+        verify(structureDialog !== null, "The Structure page owns the structure type dialog");
+        tryCompare(structureDialog, "opened", true, 2000, "Create structure opens the type dialog");
+        const confirmStructure = structureDialog.standardButton(Dialog.Ok);
+        verify(confirmStructure !== null, "The structure type dialog offers its Create action");
+        press(confirmStructure);
+        tryCompare(structureDialog, "visible", false, 2000, "The structure type dialog releases the window before Save");
         tryCompare(Session.project.structures, "count", 1, 5000, "A real Structure edit makes the untitled work saveable");
+        const name = Session.project.currentStructure.name;
 
         Ui.click(test, Probe, app, "appBar.button.save");
         const dialog = creation();
@@ -409,7 +417,7 @@ TestCase {
         const folder = fill(dialog);
         verify(!Ui.control(Probe, app, "statusBar.project"), "An unconfirmed short name does not appear in the status bar");
         press(dialog.standardButton(Dialog.Ok));
-        tryVerify(() => !dialog?.opened && Session.project && !Session.untitled && !Session.needsSaveAs, 5000,
+        tryVerify(() => !dialog?.visible && Session.project && !Session.untitled && !Session.needsSaveAs, 5000,
                   "Confirming Create publishes a named project from the untitled work");
         verify(SettingsProof.fileObservation(folder, "project.edi").exists, "The named Save publishes the project document");
         compare(Session.project.structures.count, 1, "Naming preserves the structure created in the untitled work");
@@ -418,5 +426,9 @@ TestCase {
             const value = projectStatus && findChild(projectStatus, "statusBar.value");
             return Ui.rendered(value) && value.text === "lbco_hrpt-7";
         }, 5000, "After saving, the rendered Project status shows the short name entered in Create project");
+        Session.closeProject();
+        verify(Session.openProject(folder), "The newly named project reopens from its saved location");
+        compare(Session.project.structures.count, 1, "The saved project contains the structure made before naming");
+        compare(Session.project.currentStructure.name, name, "Reopening retains the structure that was created and saved");
     }
 }

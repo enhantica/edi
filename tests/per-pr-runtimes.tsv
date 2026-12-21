@@ -10,7 +10,9 @@
 #
 # measurement_platform = linux
 # measurement_source = local
-# measured_utc = 2026-12-20T19:07:13Z
+# measured_utc = 2026-12-21T05:17:57Z
+#
+# Recorded from: scoped serial GUI replay after confirming Create structure
 #
 # Recorded from: scoped serial edi dev GUI replay of the fresh-start untitled work gate
 #
@@ -211927,7 +211929,7 @@ UNMEASURED:failed-in-this-run	tests/system/app/test_untitled_work.py::test_untit
 UNMEASURED:failed-in-this-run	tests/system/app/test_untitled_work.py::test_untitled_work[f_dialog_hints:location]
 UNMEASURED:failed-in-this-run	tests/system/app/test_untitled_work.py::test_untitled_work[f_dialog_hints:name]
 UNMEASURED:failed-in-this-run	tests/system/app/test_untitled_work.py::test_untitled_work[f_dialog_hints:title]
-UNMEASURED:failed-in-this-run	tests/system/app/test_untitled_work.py::test_untitled_work[start_structure_and_save_without_a_named_project]
+UNMEASURED:scoped-replay-exceeds-tier-bound	tests/system/app/test_untitled_work.py::test_untitled_work[start_structure_and_save_without_a_named_project]
 0.025	tests/system/app/test_work_report_export.py::test_repeated_inspection_report_is_smaller_and_keeps_reader_evidence[2026.11.22]
 3.390	tests/system/app/test_work_report_export.py::test_repeated_inspection_report_is_smaller_and_keeps_reader_evidence[main]
 UNMEASURED:not-completed-in-this-run	tests/system/py/e11_t5_original_controls/test_current_original.py::test_current_original_ordinary[composer_ime_clear]
