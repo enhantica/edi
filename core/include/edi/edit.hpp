@@ -693,7 +693,7 @@ class Edit {
     }
     // Every report setting at once, as `state` holds them (an Undo of one of them).
     static Edit report_settings(Project& project, ReportSettingsState state) {
-        return Edit(Footprint::project({Section::Report}), [&project, state = std::move(state)] {
+        return Edit(Footprint::project({Section::Report, Section::Charts}), [&project, state = std::move(state)] {
             project.report_html = state.html;
             project.report_pdf = state.pdf;
             project.report_cif = state.cif;
