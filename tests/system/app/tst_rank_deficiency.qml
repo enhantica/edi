@@ -40,7 +40,11 @@ TestCase {
         compare(Session.project.fit.outcome, "success",
                 "The analytic fit succeeds before its uncertainty display is checked");
         Probe.visibleDialogs(window).forEach(dialog => dialog.close());
-        const table = Ui.find(window, "parameters.list", true);
+        Ui.expandGroup(test, Probe, window, "group.parameters");
+        const group = Ui.find(Ui.page(window), "group.parameters", true);
+        verify(group !== null && waitForPolish(group),
+               "The visible Analysis parameter group finishes layout");
+        const table = Ui.find(group, "parameters.list", true);
         verify(table !== null, "The real Analysis parameter table is present");
         table.sourceModel.categoryFilter = "background";
         table.sourceModel.variability = ParameterFilterModel.All;
