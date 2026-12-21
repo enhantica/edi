@@ -3201,6 +3201,10 @@ private slots:
             fit->start();
             return fit->running() && QTest::qWaitFor([&] { return settled(); }, 240000);
         };
+        const auto ends = [&] {  // a fit that is not applied leaves the project held
+            fit->start();
+            return fit->running() && QTest::qWaitFor([&] { return !fit->running() && !fit->finishing(); }, 240000);
+        };
         QTRY_VERIFY_WITH_TIMEOUT(settled(), 60000);
         fit->start();
         QTRY_VERIFY_WITH_TIMEOUT(settled() && fit->scanFitted() == 3, 240000);
@@ -3267,7 +3271,7 @@ private slots:
         QVERIFY(project->viewDataset(1));
         QTRY_VERIFY_WITH_TIMEOUT(settled(), 60000);
         const std::size_t steps = project->history_.undo_steps().size();
-        QVERIFY(run() || !fit->running());
+        QVERIFY(ends());
         QCOMPARE(waiting.count(), 1);
         QVERIFY(!project->unappliedFit().isEmpty());
         QCOMPARE(fit->status(), QStringLiteral("Fit not applied"));
@@ -3303,7 +3307,7 @@ private slots:
 
         // Discarded, the fit leaves nothing behind.
         QVERIFY(writable(false));
-        QVERIFY(run() || !fit->running());
+        QVERIFY(ends());
         QVERIFY(!project->unappliedFit().isEmpty());
         project->discardUnappliedFit();
         QVERIFY(project->unappliedFit().isEmpty() && project->undoBlocked().isEmpty() && project->canRedo());
