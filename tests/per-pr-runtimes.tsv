@@ -10,8 +10,12 @@
 #
 # measurement_platform = linux
 # measurement_source = local
-# measured_utc = 2026-12-21T11:57:18Z
+# measured_utc = 2026-12-21T13:21:33Z
 #
+# Job timeout boundaries measured in a standalone checkout against the committed rounding policy.
+# Recorded from: measured test run (13 node(s) measured once, 222842 banked, 3 stale row(s) dropped)
+# Collected tests: 344715; with a reported duration: 117483
+# Module-scoped fixture costs recorded: 266
 # Workflow policy tests measured in a standalone checkout against passing controls.
 # Recorded from: measured test run (11 node(s) measured once, 222448 banked, 0 stale row(s) dropped)
 # Collected tests: 316006; with a reported duration: 117152
@@ -240,12 +244,12 @@
 # so the header cannot disagree with the rows beneath it. Holes now SURVIVE a
 # regeneration: they used to be rewritten as 0.000, which is a
 # measurement nobody took and which passes every tier threshold.
-# inventory_python = 344705
+# inventory_python = 344715
 # inventory_cpp = 79
-# inventory_measured = 222845
+# inventory_measured = 222855
 # inventory_unmeasured = 121939
 # Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
-# inventory_pr_python = 40017
+# inventory_pr_python = 40027
 
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:dark]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:light]
@@ -4142,9 +4146,19 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_ci_source_runtime.py::te
 UNMEASURED:failed-in-this-run	tests/integration/py/test_ci_source_runtime.py::test_storage_check_reads_members_of_the_bytes_it_will_publish[.tar]
 UNMEASURED:failed-in-this-run	tests/integration/py/test_ci_source_runtime.py::test_storage_check_reads_members_of_the_bytes_it_will_publish[.whl]
 UNMEASURED:failed-in-this-run	tests/integration/py/test_ci_source_runtime.py::test_storage_check_reads_members_of_the_bytes_it_will_publish[.zip]
-0.390	tests/integration/py/test_ci_workflow_policy.py::test_measured_job_timeout_rejects_the_first_minute_over_the_cap[ci.yml-build-webassembly-45]
-0.470	tests/integration/py/test_ci_workflow_policy.py::test_measured_job_timeout_rejects_the_first_minute_over_the_cap[ci.yml-docs-30]
-0.110	tests/integration/py/test_ci_workflow_policy.py::test_measured_job_timeout_rejects_the_first_minute_over_the_cap[crysta.yml-python-full-cache-103]
+0.020	tests/integration/py/test_ci_workflow_policy.py::test_first_success_replaces_the_provisional_timeout
+0.000	tests/integration/py/test_ci_workflow_policy.py::test_job_timeout_accepts_the_cap_and_refuses_the_next_minute[docs-above-cap]
+0.000	tests/integration/py/test_ci_workflow_policy.py::test_job_timeout_accepts_the_cap_and_refuses_the_next_minute[docs-at-cap]
+0.000	tests/integration/py/test_ci_workflow_policy.py::test_job_timeout_accepts_the_cap_and_refuses_the_next_minute[floor-above-cap]
+0.000	tests/integration/py/test_ci_workflow_policy.py::test_job_timeout_accepts_the_cap_and_refuses_the_next_minute[floor-at-cap]
+0.000	tests/integration/py/test_ci_workflow_policy.py::test_job_timeout_accepts_the_cap_and_refuses_the_next_minute[python-cache-above-cap]
+0.000	tests/integration/py/test_ci_workflow_policy.py::test_job_timeout_accepts_the_cap_and_refuses_the_next_minute[python-cache-at-cap]
+0.000	tests/integration/py/test_ci_workflow_policy.py::test_job_timeout_accepts_the_cap_and_refuses_the_next_minute[unmeasured-above-cap]
+0.000	tests/integration/py/test_ci_workflow_policy.py::test_job_timeout_accepts_the_cap_and_refuses_the_next_minute[unmeasured-at-cap]
+0.000	tests/integration/py/test_ci_workflow_policy.py::test_job_timeout_accepts_the_cap_and_refuses_the_next_minute[waiting-above-cap]
+0.000	tests/integration/py/test_ci_workflow_policy.py::test_job_timeout_accepts_the_cap_and_refuses_the_next_minute[waiting-at-cap]
+0.000	tests/integration/py/test_ci_workflow_policy.py::test_job_timeout_accepts_the_cap_and_refuses_the_next_minute[webassembly-above-cap]
+0.000	tests/integration/py/test_ci_workflow_policy.py::test_job_timeout_accepts_the_cap_and_refuses_the_next_minute[webassembly-at-cap]
 0.100	tests/integration/py/test_ci_workflow_policy.py::test_python_cache_can_restore_objects_built_for_a_previous_pin
 0.000	tests/integration/py/test_ci_workflow_policy.py::test_timeout_lint_requires_a_successful_measurement_for_a_new_job
 0.630	tests/integration/py/test_ci_workflow_policy.py::test_workflow_lint_refuses_untrusted_runner[group]

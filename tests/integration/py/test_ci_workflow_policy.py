@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: BSD-3-Clause
 """Exercise the workflow checks used by the CI lint job."""
 
+import json
 import re
 import shutil
 from types import SimpleNamespace
@@ -54,29 +55,64 @@ def test_workflow_lint_refuses_untrusted_runner(tmp_path, monkeypatch, capsys, r
     )
 
 
-# Successful Actions job durations in minutes. The run IDs identify the maximum of the
-# four sampled runs, excluding failures and time spent in the queue.
+@pytest.mark.parametrize('over_cap', [False, True], ids=['at-cap', 'above-cap'])
 @pytest.mark.parametrize(
-    ('filename', 'job', 'maximum'),
+    ('filename', 'job', 'cap'),
     [
-        ('ci.yml', 'docs', 30),  # run 49655160939
-        ('ci.yml', 'build-webassembly', 45),  # run 49655160939
-        ('crysta.yml', 'python-full-cache', 103),  # run 49655160939
+        # Successful Actions jobs. Their 1.5x caps are 54.45, 113.88 and 154.95
+        # minutes respectively, before rounding up.
+        pytest.param('ci.yml', 'docs', 55, id='docs'),  # job 153066467617, 36.3 min
+        pytest.param(
+            'ci.yml', 'build-webassembly', 114, id='webassembly'
+        ),  # job 154270594486, 75.92 min
+        pytest.param(
+            'crysta.yml', 'python-full-cache', 155, id='python-cache'
+        ),  # job 152940167327, 103.3 min
+        pytest.param('ci.yml', 'cli-native', 5, id='floor'),  # job 155847065637, 0.08 min
+        # The wait step allows 21 minutes inside a 23-minute job.
+        pytest.param('installers.yml', 'wait-for-test-feed', 23, id='waiting'),
+        # The current release-candidate limit is provisional until the first success.
+        pytest.param('ci.yml', 'cif', 90, id='unmeasured'),
     ],
 )
-def test_measured_job_timeout_rejects_the_first_minute_over_the_cap(filename, job, maximum):
-    workflow = yaml.safe_load((ci_shape.WORKFLOWS / filename).read_text(encoding='utf-8'))
-    spec = workflow['jobs'][job]
+def test_job_timeout_accepts_the_cap_and_refuses_the_next_minute(filename, job, cap, over_cap):
+    limit = cap + int(over_cap)
+    spec = {'runs-on': 'ubuntu-24.04', 'timeout-minutes': limit}
     fixture = {'jobs': {job: spec}}
-    cap = 3 * maximum // 2
-    spec['timeout-minutes'] = cap
-    assert ci_shape.runner_timeouts(filename, fixture) == [], (
-        'The workflow lint must accept the largest whole minute within the measured cap'
-    )
-    spec['timeout-minutes'] = cap + 1
     problems = ci_shape.runner_timeouts(filename, fixture)
-    assert any(job in problem for problem in problems), (
-        f'The workflow lint must name {filename}:{job} at the first whole minute over its cap'
+    if over_cap:
+        assert any(f'{filename}/{job}' in problem for problem in problems), (
+            f'The workflow lint must name {filename}:{job} at the first whole minute over its cap'
+        )
+    else:
+        assert not problems, (
+            f'The workflow lint must accept {filename}:{job} at its policy limit of {cap} minutes'
+        )
+
+
+def test_first_success_replaces_the_provisional_timeout(tmp_path, monkeypatch):
+    path = tmp_path / 'job-durations.json'
+    monkeypatch.setattr(ci_shape, 'DURATIONS', path)
+    name = 'ci.yml/cif'
+    spec = {'runs-on': 'ubuntu-24.04', 'timeout-minutes': 90}
+    workflow = {'jobs': {'cif': spec}}
+    provisional = {'limit': 90, 'why': 'No successful release-candidate run yet'}
+    table = {'measured': {}, 'waits': {}, 'unmeasured': {name: provisional}}
+    path.write_text(json.dumps(table), encoding='utf-8')
+    assert ci_shape.runner_timeouts('ci.yml', workflow) == [], (
+        'The current limit must be allowed while there is no successful run'
+    )
+
+    del table['unmeasured'][name]
+    table['measured'][name] = {'minutes': 12, 'run': 1, 'job': 2}
+    path.write_text(json.dumps(table), encoding='utf-8')
+    spec['timeout-minutes'] = 18
+    assert ci_shape.runner_timeouts('ci.yml', workflow) == [], (
+        'The first successful 12-minute run must permit an 18-minute limit'
+    )
+    spec['timeout-minutes'] = 19
+    assert any(name in problem for problem in ci_shape.runner_timeouts('ci.yml', workflow)), (
+        'The first successful run must replace the provisional 90-minute allowance'
     )
 
 
