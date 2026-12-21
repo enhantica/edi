@@ -380,12 +380,12 @@ EaElements.StatusBar {
             iconColor: outdated ? EaStyle.Colors.orange : FitOutcomes.color(outcome, EaStyle.Colors.statusBarIconForeground)
             valueColor: outdated ? EaStyle.Colors.orange : FitOutcomes.textColor(outcome)
             // The last fit's results table, also for a project opened with one.
-            clickable: bar.fit !== null && bar.fit.results.count > 0
+            clickable: bar.fit !== null && (bar.fit.results.count > 0 || outcome === "notApplied")
             framed: clickable
             // A hand-back names its stage here; the word above stays short.
             readonly property string meaning: outcome === "handedBack" && bar.fit.status !== "" ? qsTr("%1; the stages before it are kept").arg(bar.fit.status) : FitOutcomes.meaning(outcome)
-            ToolTip.text: outdated ? qsTr("These results are from before your parameter changes: click to see them") : clickable ? qsTr("%1: click to see the results").arg(meaning) : meaning
-            onClicked: fitResultsDialog.open()
+            ToolTip.text: outdated ? qsTr("These results are from before your parameter changes: click to see them") : outcome === "notApplied" ? qsTr("%1: click to try again").arg(meaning) : clickable ? qsTr("%1: click to see the results").arg(meaning) : meaning
+            onClicked: outcome === "notApplied" ? unappliedFitDialog.open() : fitResultsDialog.open()
         }
         Row {
             objectName: "statusBar.fit.values"
@@ -665,6 +665,42 @@ EaElements.StatusBar {
     Component {
         id: noWayBackComponent
         NoWayBackDialog {}
+    }
+    // A fit whose run record could not be written waits here (edi ADR-0147). Closed, it opens again from the status.
+    Connections {
+        target: bar.project
+        function onUnappliedFitChanged() {
+            if (bar.project.unappliedFit !== "")
+                unappliedFitDialog.open();
+            else
+                unappliedFitDialog.close();
+        }
+    }
+    AppDialog {
+        id: unappliedFitDialog
+
+        objectName: "statusBar.fit.unappliedDialog"
+        parent: Overlay.overlay
+        modal: true
+        title: qsTr("The fit is not applied")
+        standardButtons: Dialog.Retry | Dialog.Discard
+        contentWidth: AppSizes.messagesDialogContentWidth
+        contentHeight: unappliedFitText.implicitHeight
+        onAboutToShow: standardButton(Dialog.Retry).text = qsTr("Try again")
+        onAccepted: if (bar.project !== null)
+            bar.project.applyUnappliedFit()
+        onDiscarded: {
+            close();
+            if (bar.project !== null)
+                bar.project.discardUnappliedFit();
+        }
+        EaElements.Label {
+            id: unappliedFitText
+            objectName: "statusBar.fit.unappliedDialog.text"
+            width: unappliedFitDialog.contentWidth
+            wrapMode: Text.Wrap
+            text: qsTr("The scan's run record, analysis/scan-run.json, could not be written: %1\n\nThe project is as it was before the fit, and the result is kept. Try again once the file can be written, or save the project to another folder first.").arg(bar.project !== null ? bar.project.unappliedFit : "")
+        }
     }
     AppDialog {
         id: patternOutputDialog

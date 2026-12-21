@@ -398,6 +398,7 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     Q_PROPERTY(QString lastError READ lastError NOTIFY lastErrorChanged)
     // The app bar's Undo and Redo (edi ADR-0147): the newest step either way, named by what it changed.
     Q_PROPERTY(bool canUndo READ canUndo NOTIFY canUndoChanged)
+    Q_PROPERTY(QString unappliedFit READ unappliedFit NOTIFY unappliedFitChanged)
     Q_PROPERTY(bool canRedo READ canRedo NOTIFY canRedoChanged)
     Q_PROPERTY(QString undoLabel READ undoLabel NOTIFY undoLabelChanged)
     Q_PROPERTY(QString redoLabel READ redoLabel NOTIFY redoLabelChanged)
@@ -1204,7 +1205,17 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     // , the fit's three owner-thread steps (FitViewModel): the project took a fit's result — every view
     // publishes it, the pattern included, in one step; a frame of a running fit is drawn; the patterns go back
     // to what the project holds (a fit that wrote nothing).
-    void publishFit();
+    // `recorded`: the history has the fit as a step.
+    void publishFit(bool recorded);
+    // A fit about to start, and one whose result the project took: one step, before anything shows it. The refusal of
+    // a fit that cannot be kept: the project is then as the fit found it.
+    void noteFitStart();
+    QString adoptFit(bool staged, bool accepted);
+    // Why the last fit is not applied, or empty. It is tried again, or let go.
+    QString unappliedFit() const { return unapplied_ ? unapplied_->why : QString(); }
+    QString unappliedRefusal() const;
+    Q_INVOKABLE void applyUnappliedFit();
+    Q_INVOKABLE void discardUnappliedFit();
     // A fit's or a shown dataset's patterns; a dataset's may bring the first experiment's d-spacing capture.
     // Each experiment's pattern of `frame`, and on d its `d_frames` entry where it has one.
     void showFitFrame(const edi::FitFrame& frame, std::vector<edi::PatternSource> d_frames = {},
@@ -1371,6 +1382,7 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     void modifiedChanged();
     // See answerOneWay.
     void oneWayAsked(int question, const QString& name, const QString& title, const QString& consequence);
+    void unappliedFitChanged();
     void savingChanged();
     // A calculation was published; each experiment's pattern holds its outcome (Session's message list).
     void recalculated();
@@ -1745,7 +1757,8 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     // `trial`: the assistant's own trial asks (its fit start). While an assistant trial is open nothing else may edit
     // the project (edi ADR-0055).
     // `ownSave`: the save operation holding the project asks for its own write, which its hold admits.
-    QString criticalEditRefusal(bool restoring = false, bool trial = false, bool ownSave = false) const;
+    QString criticalEditRefusal(bool restoring = false, bool trial = false, bool ownSave = false,
+                                bool saving = false) const;
     QString saveRefusal(bool admitted) const;
     // saveRefusal, after reading the scan's results again when they changed on disk (that refuses this save).
     QString prepareSave(bool admitted = false);
@@ -1801,7 +1814,20 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     FitViewModel* fit_ = nullptr;
     // What the Undo of a step needs beyond the project itself (edi ADR-0147).
     struct StepExtra final : edi::History::Extra {
-        bool fit = false;            // the last fit: the model holds its start, and FitViewModel takes it back
+        bool fit = false;            // a fit, which the assistant's Undo takes back through FitViewModel
+        bool staged = false;         // a staged fit, with its own flags and relations
+        int shown_dataset = -1;      // a fit only the shown model took: it can go back while that dataset is shown
+        // The scan's run record on both sides of a fit of one of its datasets. A save may write the record too, so
+        // Undo and Redo note what they replace.
+        struct RunRecord {
+            struct State {
+                std::optional<std::string> text;
+                ScanSession::Run run;
+            };
+            State before, after;
+            bool known = false;  // false: it could not be read, so it is left alone
+        };
+        std::optional<RunRecord> run;
         QString file;                // the Text tab's file, when the step was its apply
         bool fitted_values = false;  // a fit an edit with no way back left only the values of
         bool shown_only = false;     // the shown model took it, not the scan's template
@@ -1876,9 +1902,29 @@ class ProjectViewModel : public QObject, public ProjectEditor {
         return scan_template_.has_value() &&
                (extra == nullptr || (!extra->setting && !extra->shown_only && !extra->report));
     }
-    std::optional<edi::Capture> fit_start_;  // the project as the last fit found it
-    // A step from `before` to the project as it is, for a change made without an edit.
-    void recordSince(const edi::Project& before);
+    // The project as the running fit found it, and the shown model where a scan has no template for the fit to change.
+    std::optional<edi::Capture> fit_start_, fit_shown_start_;
+    bool template_refitted_ = false;  // the adopted fit gave the scan its template
+    // A fit whose run record could not be written: the project is as the fit found it, and the step waits here.
+    struct UnappliedFit {
+        edi::History::Step step;
+        QString why;
+        bool accepted = false;  // it ended by itself, not by Stop
+    };
+    std::optional<UnappliedFit> unapplied_;
+    bool applying_unapplied_ = false;
+    // Until a run record's write can be settled, the project is held.
+    QString record_unsettled_;
+    std::function<void(bool published, const QString& why)> record_settled_;
+    std::optional<std::string> record_wanted_;
+    void holdForRecord(const std::optional<std::string>& wanted, const QString& why,
+                       std::function<void(bool, const QString&)> settled);
+    void settleRecord();
+    // The run record as `side` of the step has it, before the project follows; false when it is not.
+    bool putRunRecord(StepExtra& extra, const std::vector<edi::Slot>& changes, edi::Side side,
+                      const std::string& folder);
+    void showRunRecord(const StepExtra& extra, edi::Side side);
+    void recordOpenedFit();
     // A load's data kept in a step as the places it can be read again from (edi ADR-0147), by the digest of its
     // columns. A place is noted only when it gives the experiment's data as it is now.
     // False, with `changes` as they were, when data the edit added has no place it can be read again from.
@@ -1936,10 +1982,10 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     void showScanResults();
     std::optional<QString> unwritten_outcome_;  // how the last run ended when it wrote nothing: shown, never recorded
     // After the template changed (a single fit's designation, its Undo): texts, tags and outdated state.
-    void publishTemplate();
+    void publishTemplate(bool recorded = false);
     // The run as a whole, from the indexed rows: `run_outcome` is the run's own end when it failed or was stopped.
     ScanSummary scanSummary(const QString& run_outcome, double seconds) const;
-    // The template designation a single fit on a dataset changes, as it was before the fit, for its Undo.
+    // The template designation a single fit on a dataset changes, as the fit found it.
     struct TemplateState {
         std::string template_file;
         std::optional<edi::Project> stash;
@@ -1952,7 +1998,7 @@ class ProjectViewModel : public QObject, public ProjectEditor {
         std::vector<edi::FitParameterCorrelation> rows;
         ScanSession::Run run{};
     };
-    std::optional<TemplateState> fit_template_before_, fit_template_undo_;
+    std::optional<TemplateState> fit_template_before_;
 #ifdef Q_OS_WASM
     edi::History history_{edi::History::Limits{20, 50'000'000}};  // a browser tab has less memory (edi ADR-0147)
 #else

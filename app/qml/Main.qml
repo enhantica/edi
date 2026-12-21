@@ -189,7 +189,7 @@ EaComponents.ApplicationWindow {
             visible: !window.compactAppBar
             enabled: window.undoBlocked === "" && Session.project !== null && Session.project.canRedo
             fontIcon: "ed:redo"
-            ToolTip.text: enabled ? qsTr("Redo: %1").arg(Session.project.redoLabel) : window.undoBlocked !== "" ? window.undoBlocked : qsTr("Nothing to redo: undo a change first; a fit is redone by fitting again")
+            ToolTip.text: enabled ? qsTr("Redo: %1").arg(Session.project.redoLabel) : window.undoBlocked !== "" ? window.undoBlocked : qsTr("Nothing to redo: undo a change first")
             Accessible.name: qsTr("Redo the last undone change")
             onClicked: Session.project.redo()
         },

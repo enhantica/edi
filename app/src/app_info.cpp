@@ -9845,13 +9845,13 @@ QJSValue ApplicationInfo::fitOutcomePresentation(FitOutcomeOperation operation, 
         if (is("maxIterations") || is("noStep") || is("bestState") || is("notConverged") || is("handedBack")) return QJSValue(QStringLiteral("ed:fit-reached-a-limit-or-did-not-converge"));
         if (is("stopped")) return QJSValue(QStringLiteral("ed:fit-stopped"));
         if (is("superseded") || is("skipped")) return QJSValue(QStringLiteral("ed:fit-skipped-or-superseded"));
-        if (is("failed") || is("refused")) return QJSValue(QStringLiteral("ed:fit-failed-or-was-refused"));
+        if (is("failed") || is("refused") || is("notApplied")) return QJSValue(QStringLiteral("ed:fit-failed-or-was-refused"));
         return empty;
     }
     if (operation == FitColor) {
         if (is("success")) return chartStyle(f, "green");
         if (is("maxIterations") || is("noStep") || is("bestState") || is("notConverged") || is("handedBack")) return chartStyle(f, "orange");
-        if (is("failed") || is("refused")) return chartStyle(f, "red");
+        if (is("failed") || is("refused") || is("notApplied")) return chartStyle(f, "red");
         return !neutral.isUndefined() ? neutral : chartStyle(f, "themeForegroundMinor");
     }
     static const struct { const char* key; const char* word; const char* meaning; } rows[] = {
@@ -9866,6 +9866,7 @@ QJSValue ApplicationInfo::fitOutcomePresentation(FitOutcomeOperation operation, 
         {"superseded", QT_TRANSLATE_NOOP("FitOutcomes", "Superseded"), QT_TRANSLATE_NOOP("FitOutcomes", "An input changed during the fit; nothing was written")},
         {"skipped", QT_TRANSLATE_NOOP("FitOutcomes", "Skipped"), QT_TRANSLATE_NOOP("FitOutcomes", "The file has no intensity above zero, so it was not fitted")},
         {"refused", QT_TRANSLATE_NOOP("FitOutcomes", "Refused"), QT_TRANSLATE_NOOP("FitOutcomes", "The fit refused this file (analysis/scan-notes.csv says why); the scan went on")},
+        {"notApplied", QT_TRANSLATE_NOOP("FitOutcomes", "Fit not applied"), QT_TRANSLATE_NOOP("FitOutcomes", "A file of the fit could not be written, so its result is not in the project yet")},
         {"failed", QT_TRANSLATE_NOOP("FitOutcomes", "Failed"), QT_TRANSLATE_NOOP("FitOutcomes", "The fit was refused or failed; nothing was written")}
     };
     for (const auto& row : rows) if (is(row.key)) return panelUsageGlobalCall(f, "qsTr", {QJSValue(QString::fromUtf8(operation == FitWord ? row.word : row.meaning))});

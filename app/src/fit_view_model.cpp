@@ -444,6 +444,7 @@ QString outcome_word(const QString& key) {
     if (key == QLatin1String("stopped")) return FitViewModel::tr("Stopped");
     if (key == QLatin1String("skipped")) return FitViewModel::tr("Skipped");
     if (key == QLatin1String("refused")) return FitViewModel::tr("Refused");
+    if (key == QLatin1String("notApplied")) return FitViewModel::tr("Fit not applied");
     return FitViewModel::tr("Failed");
 }
 
@@ -969,6 +970,7 @@ void FitViewModel::startImpl(std::uint64_t attempt, std::optional<edi::FitSequen
 #if EDI_UI_INSTRUMENTATION
     trace_scan_completion_ = {};
 #endif
+    if (!scan) owner_.noteFitStart();
     if (!scan) starting_ = {attempt, std::make_shared<const edi::Project>(project_), accepted_fit_, !manual_since_accepted_,
                             accepted_step_};
     bool admitted = false;
@@ -1137,6 +1139,20 @@ bool FitViewModel::restoreAccepted(quint64 owner) {
     return true;
 }
 
+void FitViewModel::followHistory() {
+    if (accepted_fit_) accepted_fit_ = std::make_shared<const edi::Project>(project_);
+    accepted_step_ = owner_.newestStep();
+    undo_target_ = {};
+    candidate_ = stop_rollback_ = manual_since_accepted_ = false;
+    trial_files_.clear();
+}
+
+void FitViewModel::acceptProject() {
+    accepted_fit_ = std::make_shared<const edi::Project>(project_);
+    followHistory();
+    owner_.recordFitAdoption();
+}
+
 void FitViewModel::showRestoredRecord() {
     // A restore that brought an earlier fit back (the accepted project, with its fit record) shows that fit in the
     // status bar and the results window; one that took the record away clears them.
@@ -1211,6 +1227,8 @@ void FitViewModel::dropTrialHistory() noexcept {
 }
 
 void FitViewModel::restoreAcceptedOnStop(quint64 owner) {
+    owner_.discardUnappliedFit();
+    if (owner_.retired_) return;
     if (running_ || presenting_) {
         if (candidate_ && candidate_owner_ == owner) { stop_rollback_ = true; stop_owner_ = owner; }
     }
@@ -1900,8 +1918,19 @@ void FitViewModel::scanEnded(const ScanEnding& ending, const QString& projection
     presented = !owner_.retired_;
 }
 
-void FitViewModel::ended(const edi::FitReport& report) {
+void FitViewModel::ended(const edi::FitReport& given) {
     const ProjectViewModel::PublicationScope publication(owner_);
+    // The step first: a presentation that fails leaves the fit to be undone. A fit whose step cannot be kept, as a file
+    // of it is not written, is not adopted, and everyone hears of it as one that was refused.
+    std::optional<edi::FitReport> not_applied;
+    if (given.adopted() && submitted_single_joint_ && submitted_attempt_ != 0 && !owner_.retired_) {
+        if (const QString why = owner_.adoptFit(given.sequence != nullptr, given.status != edi::FitStatus::CANCELLED);
+            !why.isEmpty()) {
+            not_applied.emplace();
+            not_applied->refusal = why.toStdString();
+        }
+    }
+    const edi::FitReport& report = not_applied ? *not_applied : given;
     // From the first announcement of the ending to the last rollback, the fit is still publishing.
     const QPointer<FitViewModel> finishing(this);
     ++finishing_;
@@ -1916,9 +1945,6 @@ void FitViewModel::ended(const edi::FitReport& report) {
     const bool adopted = attempt && report.adopted() && submitted_single_joint_;
     if (adopted) history_attempt_ = attempt;
     if (attempt == latest_attempt_) undo_attempt_ = adopted ? attempt : 0;
-    // A standard sequence changes values, flags and relations over many fits: its Undo puts back the whole project as
-    // the sequence found it, in one step (ADR-0124).
-    sequence_before_ = adopted && report.sequence && starting_.attempt == attempt ? starting_.before : nullptr;
     // Take the callback before any presentation/receiver can throw or replace the
     // model. FitJob owns this report through the entire completion invocation.
     auto completion = std::exchange(native_completion_, {});
@@ -2028,7 +2054,7 @@ void FitViewModel::presentEnded(const edi::FitReport& report, bool automatic_res
     if (owner_.retired_) return;
     if (report.adopted()) {
         // The table, the χ², the chart and the texts all come from this one result, in this one step.
-        owner_.publishFit();
+        owner_.publishFit(submitted_single_joint_ && attempt != 0);
         if (owner_.retired_) return;
         if (submitted_single_joint_) {
             undo_target_ = starting_.attempt == attempt ? starting_ : UndoTarget{};
@@ -2071,14 +2097,23 @@ void FitViewModel::presentEnded(const edi::FitReport& report, bool automatic_res
         return;
     }
     // Nothing was written: the chart goes back to what the project holds.
+    const bool unapplied = owner_.unapplied_.has_value();
+    if (unapplied) owner_.publish(true);  // the job had put its values into the project
+    if (owner_.retired_) return;
     owner_.restorePatterns();
     if (owner_.retired_) return;
-    setProgress(QString(), QString(), status_text(report.status), outcome_key(report.status));
+    if (unapplied) setProgress(QString(), QString(), tr("Fit not applied"), QStringLiteral("notApplied"));
+    else setProgress(QString(), QString(), status_text(report.status), outcome_key(report.status));
     if (owner_.retired_) return;
     setElapsed(duration(waited));
     if (owner_.retired_) return;
     sync();
     if (owner_.retired_) return;
+    if (unapplied) {
+        owner_.syncUndoBlocked();
+        if (!owner_.retired_ && owner_.record_unsettled_.isEmpty()) emit owner_.unappliedFitChanged();
+        return;
+    }
     // The assistant's fit has its refusal in its report, for the assistant: only the user's own fit says it here.
     if (report.status == edi::FitStatus::ERROR && automatic_results) {
         emit refused(QString::fromStdString(report.refusal));

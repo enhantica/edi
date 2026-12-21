@@ -711,35 +711,6 @@ ProjectViewModel::ProjectViewModel(edi::Project project, QObject* parent, const 
             });
         }
     });
-    // A fit is the newest undoable change once it ends with a result (finished, cancelled or stopped
-    // early), as is a fit start state the loaded project already holds; its undo is one level, so a
-    // second fit in a row is the same entry.
-    const auto note_fit = [this] {
-        if (auto before = fit_->takeSequenceStart()) {
-            recordSince(*before);
-            syncUndo();
-            return;
-        }
-        const StepExtra* last = extraOf(history_.next_undo());
-        if (fit_->canUndo() && last != nullptr && last->fit && fit_start_) {
-            if (edi::History::Step* again = history_.find(newestStep()))
-                again->changes = edi::changed_slots(*fit_start_, captureRecorded(edi::Footprint::document()));
-        } else if (fit_->canUndo() && (last == nullptr || !last->fit)) {
-            edi::History::Step step;
-            if (fit_start_)
-                step.changes = edi::changed_slots(*fit_start_, captureRecorded(edi::Footprint::document()));
-            step.folder = edi::link_folder(*project_);
-            auto extra = std::make_shared<StepExtra>();
-            extra->fit = true;
-            step.extra = std::move(extra);
-            history_.commit(std::move(step));
-        }
-        syncUndo();
-    };
-    connect(fit_, &FitViewModel::finished, this, note_fit);
-    connect(fit_, &FitViewModel::runningChanged, this, [this] {
-        if (fit_->running()) fit_start_ = captureRecorded(edi::Footprint::document());
-    });
     // The warnings that still hold for the fitted values, once each (the owner, 2026-10-23): a value outside its
     // range and a tensor with a negative eigenvalue. The fit's trials post none.
     connect(fit_, &FitViewModel::finished, this, [this] {
@@ -751,68 +722,10 @@ ProjectViewModel::ProjectViewModel(edi::Project project, QObject* parent, const 
         }
     });
     connect(fit_, &FitViewModel::outOfDateChanged, this, [this] { evolution_->setOutOfDate(fit_->outOfDate()); });
-    // A single fit updates the seed values without moving the start of the scan (edi ADR-0017 §19).
-    connect(fit_, &FitViewModel::runningChanged, this, [this] {
-        // A series of joint fits has no template file (crysta refuses one), so a point fit never names one.
-        if (scan_ && fit_->running() && !fit_->scanning() && !scan_session_->datasets().joint()) {
-            fit_template_before_ = TemplateState{scanTemplateOrModel().sequential_fit.template_file, scan_template_, std::nullopt,
-                                                 false, {}, {}, {}};
-            fit_template_before_->run_file_known = scan_session_->runFile(*project_, fit_template_before_->run_file);
-            fit_template_before_->run = scan_session_->run();
-            if (projected_dataset_ >= 0) {
-                const std::string& file = scan_session_->datasets().files[static_cast<std::size_t>(projected_dataset_)];
-                fit_template_before_->pairs_file = file;
-                const edi::FitResultRecord& record = scanTemplateOrModel().fit_result;
-                fit_template_before_->results = record.scan_results;
-                for (const auto& row : record.correlations) {
-                    if (!row->file_path.empty()) {
-                        fit_template_before_->rows.push_back(*row);
-                    }
-                }
-            }
-        }
-    });
     connect(fit_, &FitViewModel::finished, this, [this] {
-        if (!scan_ || !fit_template_before_ || projected_dataset_ < 0) {
-            return;
-        }
-        fit_template_undo_ = std::move(fit_template_before_);
-        fit_template_before_.reset();
-        const std::string& file = scan_session_->datasets().files[static_cast<std::size_t>(projected_dataset_)];
-        project_->sequential_fit.template_file = fit_template_undo_->template_file;
-        // The fit used the shown file. Keep the start file's measured pattern when saving the new seed.
-        if (fit_template_undo_->stash && projected_dataset_ != templateIndex()) {
-            const auto& base = fit_template_undo_->stash->experiment();
-            scan_template_ = *project_;
-            scan_template_->experiment().data = base.data;
-            scan_template_->experiment().calculation_only = base.calculation_only;
-        } else {
-            scan_template_.reset();
-        }
-        // Keep the new correlations under the file the fit actually measured.
-        std::vector<edi::FitParameterCorrelation> rows;
-        for (const auto& row : project_->fit_result.correlations) {
-            if (row->file_path.empty()) {
-                rows.push_back(*row);
-                rows.back().file_path = file;
-            }
-        }
-        project_->fit_result.scan_results = fit_template_undo_->results;
-        project_->fit_result.scan_results.erase(file);
-        edi::hold_template_rows(project_->fit_result, rows, fit_template_undo_->rows, file);
-        if (scan_template_)
-            scan_template_->fit_result = project_->fit_result;
-        ScanSession::Run run = scan_session_->run();
-        run.last_single = true;
-        run.single_file = file;
-        if (scanProcessed()) {
-            if (const QString refusal = scan_session_->writeRun(*project_, run); !refusal.isEmpty())
-                setLastError(refusal);
-        } else {
-            scan_session_->rememberRun(std::move(run));
-        }
+        if (!std::exchange(template_refitted_, false)) return;
         syncCorrelations();
-        publishTemplate();
+        publishTemplate(true);
     });
     connect(fit_, &FitViewModel::canUndoChanged, this, [this] { syncUndo(); });
     connect(fit_, &FitViewModel::runningChanged, this, [this] {
@@ -824,7 +737,7 @@ ProjectViewModel::ProjectViewModel(edi::Project project, QObject* parent, const 
     // A running fit is a calculation of the report too (ReportViewModel::calculating). A fit says it ended before it
     // publishes its outcome (FitViewModel::ended), so the report hears of it afterwards, from the event loop.
     connect(fit_, &FitViewModel::runningChanged, report_, &ReportViewModel::calculatingChanged, Qt::QueuedConnection);
-    note_fit();
+    recordOpenedFit();
     if (scan_session_ != nullptr) {
         showScanResults();
     }
@@ -3147,8 +3060,12 @@ void ProjectViewModel::adoptIncludedData(edi::Project& linkedState, const QStrin
         edi::rebase_links(*moved, moves);
         held = std::move(moved);
     };
-    for (std::optional<TemplateState>* held : {&fit_template_before_, &fit_template_undo_})
-        if (*held && (*held)->stash) edi::rebase_links(*(*held)->stash, moves);
+    if (unapplied_) {
+        edi::History alone;
+        alone.commit(std::move(unapplied_->step));
+        alone.rebase(moves);
+        unapplied_->step = *alone.next_undo();
+    }
     if (fit_ != nullptr) fit_->followLinks(follow);
     const bool seriesMoved = seriesFile(*project_) != seriesFile(linkedState);
     // The scan's files are the same, but a read in flight was of the linked folder or file: the listing and the shown
@@ -9983,9 +9900,12 @@ QString ProjectViewModel::operationRefusal() const {
     return operation_holds_ != 0 ? tr("The project is being saved: try again once the save is done") : QString();
 }
 
-QString ProjectViewModel::criticalEditRefusal(bool restoring, bool trial, bool ownSave) const {
+QString ProjectViewModel::criticalEditRefusal(bool restoring, bool trial, bool ownSave, bool saving) const {
     if (retired_) return tr("This project owner has been replaced or closed");
     if (!results_missing_.isEmpty()) return results_missing_;
+    if (!record_unsettled_.isEmpty()) return record_unsettled_;
+    if (!ownSave && !saving)  // the project can still be saved to a folder that can be written
+        if (const QString waiting = unappliedRefusal(); !waiting.isEmpty()) return waiting;
     if (!ownSave)
         if (const QString held = operationRefusal(); !held.isEmpty()) return held;
     // While an assistant trial is open only the trial itself edits: its own edits, its visible controls, its fit
@@ -12454,7 +12374,7 @@ void ProjectViewModel::commitOneWay(edi::History::Step step, edi::History::Revis
     // A fit stays as the values it changed: the record and the start it went back to are no longer shown.
     for (edi::History::Step& each : older) {
         const StepExtra* extra = extraOf(&each);
-        if (extra == nullptr || !extra->fit) continue;
+        if (extra == nullptr || !(extra->fit || extra->staged)) continue;
         auto values = std::make_shared<StepExtra>();
         values->fitted_values = true;
         each.extra = std::move(values);
@@ -12622,14 +12542,264 @@ void ProjectViewModel::noteDataPlace(const edi::ExperimentBase& experiment, edi:
     source->places.insert(source->places.begin(), std::move(place));
 }
 
-void ProjectViewModel::recordSince(const edi::Project& before) {
-    edi::Project earlier(before);
+void ProjectViewModel::noteFitStart() {
+    fit_start_ = captureRecorded(edi::Footprint::document());
+    fit_shown_start_.reset();
+    fit_template_before_.reset();
+    if (!scan_ || projected_dataset_ < 0) return;
+    // A series of joint fits has no template file (crysta refuses one), so a point fit never names one.
+    if (scan_session_->datasets().joint()) {
+        if (scan_template_) fit_shown_start_ = edi::capture(*project_, edi::Footprint::document());
+        return;
+    }
+    TemplateState& held = fit_template_before_.emplace();
+    held.template_file = scanTemplateOrModel().sequential_fit.template_file;
+    held.stash = scan_template_;
+    held.run_file_known = scan_session_->runFile(*project_, held.run_file);
+    held.run = scan_session_->run();
+    held.pairs_file = scan_session_->datasets().files[static_cast<std::size_t>(projected_dataset_)];
+    const edi::FitResultRecord& record = scanTemplateOrModel().fit_result;
+    held.results = record.scan_results;
+    for (const auto& row : record.correlations)
+        if (!row->file_path.empty()) held.rows.push_back(*row);
+}
+
+QString ProjectViewModel::adoptFit(bool staged, bool accepted) {
+    template_refitted_ = false;
+    if (!fit_start_) return {};
+    const edi::Capture start = *std::exchange(fit_start_, std::nullopt);
+    const auto shown = std::exchange(fit_shown_start_, std::nullopt);
+    const auto held = std::exchange(fit_template_before_, std::nullopt);
     edi::History::Step step;
-    step.changes = edi::changed_slots(edi::capture(earlier, edi::Footprint::loaded()),
-                                    edi::capture(*project_, edi::Footprint::loaded()));
     step.folder = edi::link_folder(*project_);
-    (void)sealData(step.changes);  // the data are the same on both sides
-    history_.commit(std::move(step));
+    auto extra = std::make_shared<StepExtra>();
+    extra->fit = !staged;
+    extra->staged = staged;
+    if (shown) {
+        extra->shown_only = true;
+        extra->shown_dataset = projected_dataset_;
+    }
+    if (held) {
+        // A single fit updates the seed values without moving the start of the scan (edi ADR-0017 §19).
+        const std::string& file = held->pairs_file;
+        project_->sequential_fit.template_file = held->template_file;
+        // The fit used the shown file. Keep the start file's measured pattern when saving the new seed.
+        if (held->stash && projected_dataset_ != templateIndex()) {
+            const auto& base = held->stash->experiment();
+            scan_template_ = *project_;
+            scan_template_->experiment().data = base.data;
+            scan_template_->experiment().calculation_only = base.calculation_only;
+        } else {
+            scan_template_.reset();
+        }
+        // Keep the new correlations under the file the fit actually measured.
+        std::vector<edi::FitParameterCorrelation> rows;
+        for (const auto& row : project_->fit_result.correlations) {
+            if (row->file_path.empty()) {
+                rows.push_back(*row);
+                rows.back().file_path = file;
+            }
+        }
+        project_->fit_result.scan_results = held->results;
+        project_->fit_result.scan_results.erase(file);
+        edi::hold_template_rows(project_->fit_result, rows, held->rows, file);
+        if (scan_template_) scan_template_->fit_result = project_->fit_result;
+        StepExtra::RunRecord& record = extra->run.emplace();
+        record.known = held->run_file_known;
+        record.before = {held->run_file, held->run};
+        record.after = {held->run_file, held->run};
+        record.after.run.last_single = true;
+        record.after.run.single_file = file;
+        if (scanProcessed()) record.after.text = ScanSession::encodeRun(record.after.run);
+    }
+    step.changes = shown ? edi::changed_slots(*shown, edi::capture(*project_, edi::Footprint::document()))
+                         : edi::changed_slots(start, captureRecorded(edi::Footprint::document()));
+    step.extra = extra;
+    if (held && scanProcessed()) {
+        std::optional<std::string> earlier;
+        QString why;
+        const auto written = scan_session_->replaceRunFile(*project_, extra->run->after.text, earlier, why);
+        if (written != ScanSession::Written::Published) {
+            // The fit is not taken: the project goes back to what the fit found, and the result waits.
+            edi::Project before(*fit_->starting_.before);
+            keepSavedPlace(before);
+            edi::Edit::replace_project(*project_, std::move(before))();
+            scan_template_ = held->stash;
+            unapplied_ = UnappliedFit{std::move(step), why, accepted};
+            if (written == ScanSession::Written::Unsettled)
+                holdForRecord(extra->run->after.text, why, [this](bool published, const QString& reason) {
+                    if (published) return applyUnappliedFit();
+                    if (unapplied_ && !reason.isEmpty()) unapplied_->why = reason;
+                    emit unappliedFitChanged();
+                });
+            return tr("The fit was not applied, as the scan's run record could not be written: %1").arg(why);
+        }
+        if (!std::exchange(extra->run->known, true)) extra->run->before.text = std::move(earlier);
+    }
+    if (held) {
+        scan_session_->rememberRun(extra->run->after.run);
+        template_refitted_ = true;
+    }
+    history_.settle(history_.commit(std::move(step)));  // the fit calculated it
+    syncUndo();
+    return {};
+}
+
+QString ProjectViewModel::unappliedRefusal() const {
+    if (!unapplied_ || applying_unapplied_) return {};
+    return tr("The last fit is not applied yet: click its status to try again or to discard it");
+}
+
+void ProjectViewModel::applyUnappliedFit() {
+    const PublicationScope publication(*this);
+    if (retired_ || !unapplied_ || !record_unsettled_.isEmpty()) return;
+    if (const QString refusal = operationRefusal(); !refusal.isEmpty()) return setLastError(refusal);
+    // The kept step goes to the redo side, and is redone: the same way, and the same checks, as any other.
+    const edi::History before = history_;
+    const QPointer<ProjectViewModel> self(this);
+    applying_unapplied_ = true;
+    const auto applied = qScopeGuard([self] { if (self) self->applying_unapplied_ = false; });
+    const edi::History::Id id = history_.commit(unapplied_->step);
+    history_.settle(id);
+    history_.undone(id);
+    redo();
+    if (!self || retired_) return;
+    if (newestStep() != id) {
+        history_ = before;
+        syncUndo();
+        if (!retired_ && record_unsettled_.isEmpty()) emit unappliedFitChanged();  // asked again, with the reason
+        return;
+    }
+    const bool accepted = unapplied_->accepted;
+    unapplied_.reset();
+    if (accepted) fit_->acceptProject();
+    emit unappliedFitChanged();
+    if (!retired_) syncUndoBlocked();
+}
+
+void ProjectViewModel::discardUnappliedFit() {
+    const PublicationScope publication(*this);
+    if (retired_ || !unapplied_ || applying_unapplied_ || !record_unsettled_.isEmpty()) return;
+    unapplied_.reset();
+    showScanResults();
+    if (retired_) return;
+    emit unappliedFitChanged();
+    if (!retired_) syncUndoBlocked();
+}
+
+void ProjectViewModel::holdForRecord(const std::optional<std::string>& wanted, const QString& why,
+                                     std::function<void(bool, const QString&)> settled) {
+    const bool told = !record_unsettled_.isEmpty();
+    record_wanted_ = wanted;
+    record_settled_ = std::move(settled);
+    record_unsettled_ =
+        tr("The scan's run record, analysis/scan-run.json in %1, was not written whole: %2. The project cannot be "
+           "changed or saved until that is settled; this is tried again every few seconds, and when the project is "
+           "opened.")
+            .arg(QDir::toNativeSeparators(QString::fromStdString(project_->path)), why);
+    QTimer::singleShot(2000, this, [this] { settleRecord(); });
+    if (told) return;
+    // Said from the event loop: a fit that ends here is still publishing.
+    QMetaObject::invokeMethod(
+        this,
+        [this] {
+            if (retired_ || record_unsettled_.isEmpty()) return;
+            const QPointer<ProjectViewModel> self(this);
+            setLastError(record_unsettled_);
+            announceRefused(record_unsettled_);
+            if (self && !retired_) syncUndoBlocked();
+        },
+        Qt::QueuedConnection);
+}
+
+void ProjectViewModel::settleRecord() {
+    const PublicationScope publication(*this);
+    if (retired_ || record_unsettled_.isEmpty()) return;
+    QString why;
+    const auto written = scan_session_->settleRunFile(*project_, record_wanted_, why);
+    if (written == ScanSession::Written::Unsettled) return holdForRecord(record_wanted_, why, record_settled_);
+    record_unsettled_.clear();
+    setLastError({});
+    if (!retired_) syncUndoBlocked();
+    if (retired_) return;
+    if (const auto settled = std::exchange(record_settled_, nullptr))
+        settled(written == ScanSession::Written::Published, why);
+}
+
+bool ProjectViewModel::putRunRecord(StepExtra& extra, const std::vector<edi::Slot>& changes, edi::Side side,
+                                    const std::string& folder) {
+    if (!extra.run || !extra.run->known) return true;
+    const bool undo = side == edi::Side::Before;
+    const auto refuse = [&](const QString& refusal) {
+        if (applying_unapplied_ && unapplied_) {
+            unapplied_->why = refusal;
+            return false;
+        }
+        const QPointer<ProjectViewModel> self(this);
+        setLastError(refusal);
+        if (self && !retired_) announceRefused(refusal);
+        return false;
+    };
+    if (const QString pending = editReadinessRefusal(true); !pending.isEmpty()) return refuse(pending);
+    // The record is written once and never taken back, so the project must be able to follow it.
+    try {
+        edi::Project shown(*project_);
+        edi::restore_slots(shown, changes, side, folder);
+        if (scan_template_) {
+            edi::Project other(*scan_template_);
+            edi::restore_slots(other, changes, side, folder);
+        }
+    } catch (const std::exception& problem) {
+        return refuse(QString::fromUtf8(problem.what()));
+    }
+    auto& target = undo ? extra.run->before : extra.run->after;
+    auto& other = undo ? extra.run->after : extra.run->before;
+    std::optional<std::string> earlier;
+    QString why;
+    const auto written = scan_session_->replaceRunFile(*project_, target.text, earlier, why);
+    if (written == ScanSession::Written::Published) {
+        if (earlier != target.text) other.text = std::move(earlier);
+        return true;
+    }
+    if (written == ScanSession::Written::Refused)
+        return refuse(tr("The scan's run record, analysis/scan-run.json, could not be written, so nothing was changed: %1")
+                          .arg(why));
+    holdForRecord(target.text, why, [this, undo](bool published, const QString&) {
+        if (unapplied_) return published ? applyUnappliedFit() : emit unappliedFitChanged();
+        if (published) undo ? this->undo() : redo();
+    });
+    return false;
+}
+
+void ProjectViewModel::showRunRecord(const StepExtra& extra, edi::Side side) {
+    scan_session_->rememberRun((side == edi::Side::Before ? extra.run->before : extra.run->after).run);
+    publishTemplate(true);
+    if (!retired_) showScanResults();
+}
+
+void ProjectViewModel::recordOpenedFit() {
+    // The file keeps the start of its last fit: one step, worked out on a copy. Nothing older is known.
+    if (!fit_->canUndo()) return syncUndo();
+    const edi::Project& held = scanTemplateOrModel();
+    edi::Project earlier(held);
+    edi::restore_fit_start(earlier);
+    if (scan_) {
+        // The scan's own results are not that fit's.
+        earlier.fit_result.scan_results = held.fit_result.scan_results;
+        const std::string& fitted = scan_session_->run().single_file;
+        for (const auto& row : held.fit_result.correlations)
+            if (!row->file_path.empty() && row->file_path.value() != fitted) earlier.fit_result.correlations.push_back(*row);
+    }
+    edi::History::Step step;
+    step.changes = edi::changed_slots(edi::capture(earlier, edi::Footprint::document()),
+                                      captureRecorded(edi::Footprint::document()));
+    step.folder = edi::link_folder(*project_);
+    auto extra = std::make_shared<StepExtra>();
+    extra->fit = true;
+    step.extra = std::move(extra);
+    history_.settle(history_.commit(std::move(step)));
+    history_.mark_saved();  // it is what the file holds
+    syncUndo();
 }
 
 void ProjectViewModel::finishRecordedEdit() noexcept {
@@ -12984,6 +13154,7 @@ void ProjectViewModel::undo() {
     const edi::History::Id going = newestStep();
     const std::shared_ptr<edi::History::Extra> step_extra = history_.next_undo()->extra;  // kept while it is put back
     const auto* extra = static_cast<const StepExtra*>(step_extra.get());
+    const bool fitted = extra != nullptr && (extra->fit || extra->staged);
     // The change whose calculation is still due is the step going back: set aside, so the edit that puts the step
     // back does not count it as an earlier action's, which would end its loads as loaded.
     std::optional<EditCalculation> due;
@@ -12998,7 +13169,15 @@ void ProjectViewModel::undo() {
     const auto restore = [this](const edi::Edit& edit, bool structural) {
         return applyEdit(edit, structural, true).applied;
     };
-    if (extra == nullptr || !extra->fit) {
+    if (extra != nullptr && extra->run) {
+        const edi::History::Step& step = *history_.next_undo();
+        const bool ready = putRunRecord(static_cast<StepExtra&>(*step_extra), step.changes, edi::Side::Before, step.folder);
+        if (!self || retired_) return;
+        if (!ready) return syncUndo();
+        if (input && (fit_undo_input_ != input || !fitUndoAvailable() || input->attempt != fit_->undo_attempt_)) return;
+    }
+    // The assistant's Undo goes back to the accepted state, which its trial can be several steps from.
+    if (extra == nullptr || !(extra->fit && input)) {
         const edi::History::Step& step = *history_.next_undo();
         const auto holds = [&step](edi::Section section) {
             return std::any_of(step.changes.begin(), step.changes.end(),
@@ -13079,75 +13258,31 @@ void ProjectViewModel::undo() {
             setCurrentExperimentIndex(extra->shown_experiment);
         if (!self) return;
     } else {
-        // A single fit on a scan dataset made it the template and the last fit. Its Undo is refused, with nothing
-        // changed, while the model's dataset is still being read, and when the run record is there but cannot be
-        // read. Otherwise the record as it was first replaces the current one, which is kept aside until the fit is
-        // undone: if that fails, the current one goes back (or stays aside, named in the refusal). A failure leaves
-        // the step, to be tried again. A record that could not be read when the fit started is left as it is.
-        const auto refuse = [this](const QString& refusal) {
-            setLastError(refusal);
-            announceRefused(refusal);
-            syncUndo();
-        };
-        if (const QString pending = editReadinessRefusal(true); !pending.isEmpty()) {
-            refuse(pending);
-            return;
-        }
-        std::string kept;
-        bool swapped = false;
-        if (fit_template_undo_ && fit_template_undo_->run_file_known) {
-            std::optional<std::string> now;
-            if (!scan_session_->runFile(*project_, now)) {
-                refuse(tr("The scan's run record (analysis/scan-run.json) cannot be read, so the fit is not undone"));
-                return;
-            }
-            if (const QString refusal = scan_session_->swapRunFile(*project_, fit_template_undo_->run_file, kept);
-                !refusal.isEmpty()) {
-                refuse(refusal);
-                return;
-            }
-            swapped = true;
-        }
-        if (input && (fit_undo_input_ != input || !fitUndoAvailable() || input->attempt != fit_->undo_attempt_)) return;
-        fit_undo_invoking_ = bool(input);
+        const std::vector<edi::Slot> changes = history_.next_undo()->changes;
+        const bool to_template = goesToTemplate(extra);
+        if (to_template)
+            template_step_ = [&changes, folder = history_.next_undo()->folder](edi::Project& project) {
+                edi::restore_slots(project, changes, edi::Side::Before, folder);
+            };
+        fit_undo_invoking_ = true;
         undone = fit_->undo();
+        if (!self) return;
+        template_step_ = nullptr;
+        // cppcheck-suppress identicalConditionAfterEarlyExit ; the calls above can delete it
         if (retired_) return;
-        if (swapped && undone) {
-            ScanSession::dropRunFile(kept);
-        } else if (swapped) {
-            // The fit stays: so does the record saying it came last.
-            if (const QString refusal = scan_session_->restoreRunFile(*project_, kept); !refusal.isEmpty()) {
-                setLastError(refusal);
-                announceRefused(refusal);
-            }
-        }
-        if (undone && fit_template_undo_) {
-            project_->sequential_fit.template_file = fit_template_undo_->template_file;
-            // The scan's results and rows as they were before the fit (shared pointers and the rows as recorded).
-            project_->fit_result.scan_results = std::move(fit_template_undo_->results);
-            std::vector<edi::ItemVec<edi::FitParameterCorrelation>::Ptr> rows;
-            rows.reserve(fit_template_undo_->rows.size());
-            for (const edi::FitParameterCorrelation& row : fit_template_undo_->rows) {
-                rows.push_back(std::make_shared<edi::FitParameterCorrelation>(row));
-            }
-            project_->fit_result.correlations.assign(std::move(rows));
-            // What was saved since the fit is not the fit's to undo, the saved reports' rows included.
-            if (std::optional<edi::Project>& stash = fit_template_undo_->stash) {
-                keepSavedPlace(*stash);
-                stash->report_files = project_->report_files;
-            }
-            scan_template_ = std::move(fit_template_undo_->stash);
-            scan_session_->rememberRun(std::move(fit_template_undo_->run));
-            syncCorrelations();
-            fit_template_undo_.reset();
-            publishTemplate();
-            showScanResults();
-        }
+        if (undone && to_template && scan_ && current_dataset_ >= 0) viewDatasetNow(current_dataset_, true);
+    }
+    if (!self || retired_) return;
+    if (extra != nullptr && extra->run) {
+        if (undone) showRunRecord(*extra, edi::Side::Before);
+        else if (extra->run->known) holdPublicationFailure(tr("The fit's Undo changed the scan's run record but not the project: reopen the project"));
+        if (!self) return;
     }
     if (retired_) return;
     // A fit's own Undo can have dropped its step on the way.
     if (undone && newestStep() == going) {
         history_.undone(going);
+        if (fitted && !input) fit_->followHistory();
     }
     // Back at what was last saved, the project has nothing left to save.
     if (undone && modified_ && !unrecorded_change_ && !history_.modified()) {
@@ -13451,15 +13586,14 @@ QString ProjectViewModel::restoreProject(const edi::Project& accepted) {
 
 void ProjectViewModel::syncUndo() {
     if (retired_) return;
-    // Nothing is undone while a fit runs, as nothing is edited then. A fit entry whose start state is gone
-    // (undone, or replaced by a load) is no longer undoable; while a fit runs its start state only reads as
-    // unavailable, so the entry stays, and a refused fit leaves it as it was.
+    // Nothing is undone while a fit runs, as nothing is edited then. A fit only the shown model took is gone from it
+    // once another dataset is shown.
     const bool running = fit_ != nullptr && fit_->running();
-    while (!running && (fit_ == nullptr || !fit_->canUndo())) {
-        const StepExtra* last = extraOf(history_.next_undo());
-        if (last == nullptr || !last->fit) break;
-        history_.drop(newestStep());
-    }
+    const auto elsewhere = [this](const edi::History::Step* step) {
+        const StepExtra* extra = extraOf(step);
+        return extra != nullptr && extra->shown_dataset >= 0 && extra->shown_dataset != projected_dataset_;
+    };
+    while (!running && elsewhere(history_.next_undo())) history_.drop(newestStep());
     const bool can_undo = !running && history_.next_undo() != nullptr;
     const QString undo_label = can_undo ? stepLabel(history_.next_undo()) : QString();
     const bool undo_named = std::exchange(undo_label_, undo_label) != undo_label;
@@ -13467,9 +13601,7 @@ void ProjectViewModel::syncUndo() {
     if (retired_) return;
     if (undo_named) emit undoLabelChanged();
     if (retired_) return;
-    // A fit goes forward again only by fitting again.
-    const StepExtra* next = extraOf(history_.next_redo());
-    const bool can_redo = !running && history_.next_redo() != nullptr && (next == nullptr || !next->fit);
+    const bool can_redo = !running && history_.next_redo() != nullptr && !elsewhere(history_.next_redo());
     const QString redo_label = can_redo ? stepLabel(history_.next_redo()) : QString();
     const bool redo_named = std::exchange(redo_label_, redo_label) != redo_label;
     if (std::exchange(can_redo_, can_redo) != can_redo) emit canRedoChanged();
@@ -13479,7 +13611,10 @@ void ProjectViewModel::syncUndo() {
 
 void ProjectViewModel::syncUndoBlocked() {
     if (retired_) return;
-    QString blocked = results_missing_.isEmpty() ? operationRefusal() : results_missing_;
+    QString blocked = !results_missing_.isEmpty()    ? results_missing_
+                      : !record_unsettled_.isEmpty() ? record_unsettled_
+                      : unapplied_                   ? unappliedRefusal()
+                                                     : operationRefusal();
     if (fit_ != nullptr && (fit_->running() || fit_->waitingForData()))
         blocked = tr("A fit is running: wait for it to finish, or stop it, before you undo or redo");
     else if (blocked.isEmpty() && !refused_edit_ && !reversing_ && oneWayUndecided())
@@ -13500,7 +13635,7 @@ QString ProjectViewModel::stepLabel(const edi::History::Step* step) {
         whole.partly = false;
         return tr("%1 (partly)").arg(stepLabel(&whole));  // an edit with no way back took some of it
     }
-    if (extra != nullptr && extra->fit) return tr("Fit");
+    if (extra != nullptr && (extra->fit || extra->staged)) return tr("Fit");
     if (extra != nullptr && extra->fitted_values) return tr("Fitted values");
     if (extra != nullptr && extra->loaded) return tr("Load data");
     if (extra != nullptr && !extra->file.isEmpty()) return tr("Text edit");
@@ -13569,6 +13704,14 @@ void ProjectViewModel::redo() {
         template_step_ = [&changes, folder](edi::Project& project) {
             edi::restore_slots(project, changes, edi::Side::After, folder);
         };
+    if (extra != nullptr && extra->run) {
+        const bool ready = putRunRecord(static_cast<StepExtra&>(*step_extra), changes, edi::Side::After, folder);
+        if (!self || retired_) return;
+        if (!ready) {
+            template_step_ = nullptr;
+            return syncUndo();
+        }
+    }
     bool redone = false;
     EditCalculation again;  // a step whose calculation was never accepted is refused as the edit was
     again.from = step.from;
@@ -13594,6 +13737,8 @@ void ProjectViewModel::redo() {
         if (fit_ != nullptr) {
             fit_->sync();
             if (!self || retired_) return;
+            fit_->showRestoredRecord();
+            if (!self || retired_) return;
         }
         syncCorrelations();
     }
@@ -13602,9 +13747,17 @@ void ProjectViewModel::redo() {
         syncDatasets();
     }
     if (!self || retired_) return;
+    if (extra != nullptr && extra->run) {
+        if (redone) showRunRecord(*extra, edi::Side::After);
+        else if (extra->run->known) holdPublicationFailure(tr("The fit's Redo changed the scan's run record but not the project: reopen the project"));
+        if (!self || retired_) return;
+    }
     if (redone && history_.next_redo() != nullptr && history_.next_redo()->id == going) {
         history_.redone(going);
-        if (edit_calculation_ || (!calculation_refused_ && preview_->newest_request() != asked)) {
+        if (extra != nullptr && (extra->fit || extra->staged)) fit_->followHistory();
+        // The run record is not written back, so a refused calculation leaves the redone fit with its error.
+        const bool stays = extra != nullptr && extra->run;
+        if (edit_calculation_ || (!stays && !calculation_refused_ && preview_->newest_request() != asked)) {
             again.generation = preview_->newest_request();
             awaitCalculation(std::move(again));
         }
@@ -13661,6 +13814,7 @@ QString ProjectViewModel::saveRefusal(bool admitted) const {
     if ((editing_ && !admitted) || edit_notification_ || (fit_ && fit_->presenting_))
         return tr("The current project change is still being published");
     if (!results_missing_.isEmpty()) return results_missing_;
+    if (!record_unsettled_.isEmpty()) return record_unsettled_;
     if (assistant_edit_ == 0)
         if (const QString lock = trialLockRefusal(); !lock.isEmpty()) return lock;
     // A running fit owns the project's output (a scan appends its results there): nothing is saved under it.
@@ -13832,12 +13986,12 @@ void ProjectViewModel::viewAfterSave(bool shown) {
     }
 }
 
-void ProjectViewModel::publishTemplate() {
+void ProjectViewModel::publishTemplate(bool recorded) {
     const PublicationScope publication(*this);
     if (retired_) return;
     // The template designation or the template itself changed: the texts a save writes, the dataset tags and the
     // results' outdated state follow.
-    setModified(true);
+    setModified(true, recorded);
     if (retired_) return;
     saved_files_.reset();
     discovered_files_.reset();
@@ -14050,7 +14204,7 @@ void ProjectViewModel::syncCorrelations() {
                              if (retired_) return;
 }
 
-void ProjectViewModel::publishFit() {
+void ProjectViewModel::publishFit(bool recorded) {
     const PublicationScope publication(*this);
     if (retired_) return;
     // The fitted values, uncertainties and fit start, and the pattern of the fitted state the fit's own last
@@ -14090,7 +14244,7 @@ void ProjectViewModel::publishFit() {
     releasing_ = fit_publication_ = false;
     if (std::exchange(released_texts_due_, false)) refreshTextsAndReport();
     if (retired_) return;
-    setModified(true);
+    setModified(true, recorded);
     if (retired_) return;
 }
 

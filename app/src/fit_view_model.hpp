@@ -238,7 +238,6 @@ class FitViewModel : public QObject {
     void startNativeSequence(edi::FitSequenceOptions options, std::function<void(const edi::FitReport&, bool)> completion,
                              std::uint64_t attempt);
     // The project as the last adopted sequence found it, once: its Undo restores that whole state.
-    std::shared_ptr<const edi::Project> takeSequenceStart() noexcept { return std::exchange(sequence_before_, nullptr); }
     bool continuable() const { return continuable_; }
     bool canReset() const { return can_reset_; }
     bool scanMode() const { return scan_mode_; }
@@ -476,7 +475,7 @@ class FitViewModel : public QObject {
     void iterated(const edi::IterationRecord& record);
     void frame(const edi::FitFrame& frame);
     void showFrame();
-    void ended(const edi::FitReport& report);
+    void ended(const edi::FitReport& given);
     void presentEnded(const edi::FitReport& report, bool automatic_results, std::uint64_t attempt);
     void startNativeFit(std::optional<edi::FitSequenceOptions> sequence,
                         std::function<void(const edi::FitReport&, bool)> completion, std::uint64_t attempt);
@@ -490,7 +489,6 @@ class FitViewModel : public QObject {
     // Fixed correlation only: never a history of attempts or a scientific snapshot.
     std::uint64_t beginAttempt() noexcept;
     // The project as an adopted sequence found it, until the project's Undo history takes it.
-    std::shared_ptr<const edi::Project> sequence_before_;
     void invalidateFitUndo() noexcept { undo_attempt_ = history_attempt_ = 0; }
     std::uint64_t attempt_serial_ = 0, latest_attempt_ = 0, submitted_attempt_ = 0;
     std::uint64_t undo_attempt_ = 0, history_attempt_ = 0, finished_attempt_ = 0, native_attempt_ = 0;
@@ -579,6 +577,10 @@ class FitViewModel : public QObject {
     // opened with one).
     void showRecord();
     void showRestoredRecord();
+    // The project as the user's Undo or Redo of a fit left it is the accepted one; acceptProject takes it as one even
+    // when no fit was accepted before.
+    void followHistory();
+    void acceptProject();
 
     edi::Project& project_;
     std::uint64_t collection_wait_ = 0;  // the newest fit waiting for collection data

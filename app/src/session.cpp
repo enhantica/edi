@@ -786,6 +786,10 @@ bool Session::startUntitledProject(const QString& suRule, bool reportLibraries) 
 
 bool Session::save() {
     if (project_ == nullptr) return false;
+    if (const QString waiting = project_->unappliedRefusal(); !waiting.isEmpty()) {
+        setLastError(waiting);
+        return false;
+    }
     const bool web = WebFiles::available();
     if (web) {
         // Where the browser keeps nothing, nothing is saved: the project stays unsaved and the window says why
@@ -887,7 +891,7 @@ std::optional<Session::SaveOperation> Session::beginSave(bool wholeTree, bool st
     if (project_ == nullptr) return std::nullopt;
     // A save starts only on a project nothing else is changing: no edit still publishing, no failed presentation and
     // no other save (edi ADR-0069). It then holds the project before reading anything from it.
-    if (const QString refusal = project_->criticalEditRefusal(); !refusal.isEmpty()) {
+    if (const QString refusal = project_->criticalEditRefusal(false, false, false, true); !refusal.isEmpty()) {
         setLastError(refusal);
         return std::nullopt;
     }

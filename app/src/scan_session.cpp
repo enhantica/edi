@@ -496,8 +496,7 @@ QString ScanSession::outcome(int dataset) const {
     return QStringLiteral("notConverged");
 }
 
-QString ScanSession::writeRun(const edi::Project& project, const Run& run) {
-    run_ = run;
+std::string ScanSession::encodeRun(const Run& run) {
     QJsonObject object{{QStringLiteral("template"), QString::fromStdString(run.identity)},
                        {QStringLiteral("outcome"), run.outcome},
                        {QStringLiteral("last"), run.last_single ? QStringLiteral("single") : QStringLiteral("scan")},
@@ -507,18 +506,27 @@ QString ScanSession::writeRun(const edi::Project& project, const Run& run) {
     if (run.seconds >= 0.0) {
         object.insert(QStringLiteral("seconds"), run.seconds);
     }
+    return QJsonDocument(object).toJson().toStdString();
+}
+
+QString ScanSession::writeRun(const edi::Project& project, const Run& run) {
+    run_ = run;
     try {
-        put_file(analysis_dir(project) / "scan-run.json", QJsonDocument(object).toJson().toStdString());
+        put_file(analysis_dir(project) / "scan-run.json", encodeRun(run));
     } catch (const std::exception& refusal) {
         return QString::fromUtf8(refusal.what());
     }
+    noteRunStamp(project);
+    return {};
+}
+
+void ScanSession::noteRunStamp(const edi::Project& project) {
     // edi wrote the open project's run record itself: its stamp follows, the other files' stay as read. A record
     // written elsewhere (a staged copy) leaves the open project's baseline as it is.
     if (analysis_dir(project) == stamped_dir_) {
         const auto now = stampOf(project);
         if (indexed_stamp_.size() == now.size()) indexed_stamp_.back() = now.back();
     }
-    return {};
 }
 
 std::string ScanSession::templateIdentity(const edi::Project& project) {
@@ -764,6 +772,60 @@ QString ScanSession::restoreRunFile(const edi::Project& project, const std::stri
     drop_set_aside(aside);
     readRun(project);
     return {};
+}
+
+ScanSession::Written ScanSession::settleRunFile(const edi::Project& project, const std::optional<std::string>& want,
+                                                QString& why) {
+    const fs::path root = working_root(project);
+    try {
+        const crysta::output::ProjectLock locked(root);
+        crysta::output::recover_project_writes(root);
+        const bool there = read_file(analysis_dir(project) / kResultFiles[2]) == want;
+        if (there) noteRunStamp(project);
+        return there ? Written::Published : Written::Refused;
+    } catch (const std::exception& problem) {
+        why = QString::fromUtf8(problem.what());
+        return Written::Unsettled;
+    }
+}
+
+ScanSession::Written ScanSession::replaceRunFile(const edi::Project& project, const std::optional<std::string>& want,
+                                                 std::optional<std::string>& earlier, QString& why) {
+    const fs::path root = working_root(project);
+    const fs::path record = analysis_dir(project) / kResultFiles[2];
+    std::optional<crysta::output::ProjectLock> locked;
+    try {
+        locked.emplace(root);
+        crysta::output::recover_project_writes(root);
+        earlier = read_file(record);
+    } catch (const std::exception& problem) {
+        why = QString::fromUtf8(problem.what());
+        return Written::Refused;  // nothing was written
+    }
+    if (earlier == want) return Written::Published;
+    std::vector<std::pair<std::string, std::string>> files;
+    std::vector<std::string> removed;
+    if (want) files.emplace_back(record.string(), *want);
+    else removed.push_back(record.string());
+    try {
+        edi::change_project_files(root.string(), files, removed);
+    } catch (const std::exception& problem) {
+        why = QString::fromUtf8(problem.what());
+    }
+    // What happened is what the folder holds, whatever the writer said (edi ADR-0147).
+    try {
+        crysta::output::recover_project_writes(root);
+        const std::optional<std::string> now = read_file(record);
+        if (now == want) {
+            noteRunStamp(project);
+            return Written::Published;
+        }
+        if (now == earlier) return Written::Refused;
+        if (why.isEmpty()) why = tr("the file holds something else");
+    } catch (const std::exception& problem) {
+        if (why.isEmpty()) why = QString::fromUtf8(problem.what());
+    }
+    return Written::Unsettled;
 }
 
 const std::vector<std::string>* ScanSession::extracted(int dataset) const {
