@@ -18,12 +18,16 @@ Column {
     readonly property bool sequence: !!payload && (payload.ediTool === "run_fit_sequence" || (typeof payload.tool === "string" && payload.tool.endsWith("run_fit_sequence")))
     readonly property var outcome: sequence && payload.nativeOutcome ? payload.nativeOutcome : null
     readonly property string plain: outcome && typeof outcome.report_table === "string" ? outcome.report_table : ""
-    // An older conversation saved the whole report as text: shown as the tables a new one has.
-    readonly property string saved: plain.length > 0 ? ApplicationInfo.savedFitReport(plain, Session.project ? Session.project.fit : null) : ""
+    // An older conversation saved the report as text, or its tables with every value and a link: shown as a new one is.
+    function current(report) {
+        return report.length > 0 ? ApplicationInfo.savedFitReport(report, Session.project ? Session.project.fit : null) : "";
+    }
+    readonly property string saved: current(plain)
     readonly property string table: saved.length > 0 ? "" : plain
     // The fit's step keeps its tables for when its details are opened, also when a row after the steps shows them.
     property bool opened: false
-    readonly property string tables: !!payload && (sequence || payload.type === "fitSequenceReport") && typeof payload.report_tables === "string" ? payload.report_tables : sequence && opened && typeof payload.opened_report_tables === "string" ? payload.opened_report_tables : saved
+    readonly property string stored: !!payload && (sequence || payload.type === "fitSequenceReport") && typeof payload.report_tables === "string" ? payload.report_tables : sequence && opened && typeof payload.opened_report_tables === "string" ? payload.opened_report_tables : ""
+    readonly property string tables: stored.length > 0 ? current(stored) : saved
     // The values are on the Report page, linked only while that page shows this fit's own result.
     readonly property bool linked: !!payload && typeof payload.result_key === "string" && payload.result_key.length > 0 && !!Session.project && Session.project.fit.resultKey === payload.result_key
     readonly property bool shown: table.length > 0 || tables.length > 0
@@ -59,7 +63,10 @@ Column {
             kind: "assistant"
             text: card.linked ? card.tables + "\n[" + qsTr("Open Report page") + "](edi:report)\n" : card.tables
             status: "completed"
-            onReportRequested: (sourceRowId, link) => card.reportRequested(link)
+            onReportRequested: (sourceRowId, link) => {
+                if (card.linked)
+                    card.reportRequested(link);
+            }
         }
     }
 }

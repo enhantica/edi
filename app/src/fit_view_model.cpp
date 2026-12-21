@@ -115,7 +115,7 @@ QString handed_back_text(const edi::FitSequenceReport& sequence, const QList<Par
     for (const auto* stage : sequence.in_order()) {
         if (stage->status != "skipped") ++number;
         if (stage->status == "handed_back" && !stage->name.empty())
-            at = FitViewModel::stagedName(number, stage->name, FitViewModel::stagedFreed(*stage), items);
+            at = FitViewModel::stagedName(number, stage->name, stage->added.empty() ? stage->tried : stage->added, items);
     }
     return at.isEmpty() ? FitViewModel::tr("Handed back") : FitViewModel::tr("Handed back at %1").arg(at);
 }
@@ -780,16 +780,21 @@ void FitViewModel::setStagedText(const QString& text, const QString& end) {
 }
 
 void FitViewModel::announceStagedFit(const edi::FitSequenceInputs& inputs) {
-    QString text = stagedName(inputs.number, inputs.name, inputs.freed, owner_.registry_->items());
+    const auto& items = owner_.registry_->items();
+    const auto name = stagedName(inputs.number, inputs.name, inputs.added, items);
+    if (name != staged_name_) {
+        staged_name_ = name;
+        emit stagedNameChanged();
+    }
+    const auto one = inputs.experiments.size() == 1 ? inputs.experiments.front() : std::string();
+    QString text = stagedClick(name, inputs.kind, one, inputs.held, inputs.subset, items);
     // Short enough for the status bar: the one dataset by its name, several by how many of the project's they are.
     if (const auto all = project_.experiments.size(), fitted = inputs.experiments.size(); all > 1 && fitted == 1) {
-        text += QStringLiteral(" · ") + QString::fromStdString(inputs.experiments.front());
+        if (inputs.kind != "cell") text += QStringLiteral(" · ") + QString::fromStdString(inputs.experiments.front());
     } else if (all > 1) {
         text += QStringLiteral(" · ") + (inputs.mode == "independent" ? tr("independent") : tr("joint"));
         if (fitted < all) text += QLatin1Char(' ') + tr("%1 of %2").arg(fitted).arg(all);
     }
-    if (inputs.kind == "retry") text += QStringLiteral(" · ") + tr("retry");
-    if (inputs.kind == "cell") text += QStringLiteral(" · ") + tr("cell first");
     setStagedText(text);
 }
 
@@ -897,21 +902,17 @@ StagedTerm staged_term(const QString& path, const QList<ParameterItem*>& items) 
 }
 }  // namespace
 
-// What a stage's last fit freed of its own; one that ran no fit, or an older report, has only its group.
-const std::vector<std::string>& FitViewModel::stagedFreed(const edi::FitSequenceStageOutcome& outcome) {
-    return outcome.freed.empty() ? outcome.tried : outcome.freed;
-}
-
-QString FitViewModel::stagedName(int number, const std::string& stage, const std::vector<std::string>& freed,
-                                 const QList<ParameterItem*>& items) {
-    struct Part {
-        std::size_t order = 0;
-        QString title;
-        bool named = true;
-        QStringList names;
-    };
-    std::vector<Part> parts;
-    for (const auto& path : freed) {
+namespace {
+struct StagedPart {
+    std::size_t order = 0;
+    QString title;
+    bool named = true;
+    QStringList names;
+};
+// The parameters by their groups, in the order a name lists them.
+std::vector<StagedPart> staged_parts(const std::vector<std::string>& paths, const QList<ParameterItem*>& items) {
+    std::vector<StagedPart> parts;
+    for (const auto& path : paths) {
         const auto term = staged_term(QString::fromStdString(path), items);
         if (term.category.isEmpty()) continue;
         const auto row = std::find_if(std::begin(kStageWords), std::end(kStageWords), [&](const auto& words) {
@@ -919,38 +920,77 @@ QString FitViewModel::stagedName(int number, const std::string& stage, const std
                    (words.terms.size() == 0 || std::any_of(words.terms.begin(), words.terms.end(), [&](const char* start) { return term.name.startsWith(QLatin1String(start)); }));
         });
         const bool listed = row != std::end(kStageWords);
-        const auto title = listed && row->title ? (*row->title ? tr(row->title) : QString()) : category_presentation(term.category).title;
+        const auto title = listed && row->title ? (*row->title ? FitViewModel::tr(row->title) : QString()) : category_presentation(term.category).title;
         const auto order = static_cast<std::size_t>(row - std::begin(kStageWords));
         // Two rows of one title, such as the widths of the instrument and of the profile, are one group.
         auto part = std::find_if(parts.begin(), parts.end(), [&](const auto& known) { return known.title == title && (!title.isEmpty() || known.order == order); });
-        if (part == parts.end()) part = parts.insert(parts.end(), Part{order, title, !listed || row->named, {}});
+        if (part == parts.end()) part = parts.insert(parts.end(), StagedPart{order, title, !listed || row->named, {}});
         if (!part->names.contains(term.table)) part->names << term.table;
     }
     std::stable_sort(parts.begin(), parts.end(), [](const auto& a, const auto& b) { return a.order < b.order; });
+    return parts;
+}
+// The groups with their terms, "Scale, cell, peak broadening U, V, W"; `terms`: the terms without their group.
+QString staged_words(const std::vector<std::string>& paths, const QList<ParameterItem*>& items, bool terms, bool sentence) {
     QStringList shown;
-    for (const auto& part : parts) {
+    for (const auto& part : staged_parts(paths, items)) {
         // A long list of terms says less than its group.
         const auto names = part.named && (part.title.isEmpty() || part.names.size() <= 4) ? part.names.join(QStringLiteral(", ")) : QString();
-        auto text = part.title.isEmpty() ? names : names.isEmpty() ? part.title : part.title + QLatin1Char(' ') + names;
+        const bool bare = part.title.isEmpty() || (terms && !names.isEmpty());
+        auto text = bare ? names : names.isEmpty() ? part.title : part.title + QLatin1Char(' ') + names;
         if (text.isEmpty()) continue;
-        // One sentence: a capital first, and small ones after it but for a name such as TOF.
-        if (shown.isEmpty()) text[0] = text.at(0).toUpper();
+        // A capital first when it begins a name, and small ones after it but for a name such as TOF.
+        if (sentence && shown.isEmpty()) text[0] = text.at(0).toUpper();
         else if (text.size() > 1 && text.at(1).isLower()) text[0] = text.at(0).toLower();
         shown << text;
     }
-    if (shown.isEmpty()) {
-        auto text = QString::fromStdString(stage).replace(QLatin1Char('_'), QLatin1Char(' '));
-        if (!text.isEmpty()) text[0] = text.at(0).toUpper();
-        shown << text;
-    }
-    return tr("Stage %1: %2").arg(number).arg(shown.join(QStringLiteral(", ")));
+    return shown.join(QStringLiteral(", "));
+}
+// A stage by its id alone: the closing fits, and an older report that does not say what the stage added.
+QString staged_id_words(QString id) {
+    static const std::map<QString, const char*> known{
+        {"plateau", QT_TRANSLATE_NOOP("FitViewModel", "All kept parameters")},
+        {"one_fit", QT_TRANSLATE_NOOP("FitViewModel", "All parameters at once")},
+        {"refit", QT_TRANSLATE_NOOP("FitViewModel", "All kept parameters, again")},
+        {"profile", QT_TRANSLATE_NOOP("FitViewModel", "Peak shape")},
+        {"asymmetry", QT_TRANSLATE_NOOP("FitViewModel", "Peak asymmetry")},
+        {"asymmetry_release", QT_TRANSLATE_NOOP("FitViewModel", "Peak asymmetry")},
+        {"wavelength_ratio", QT_TRANSLATE_NOOP("FitViewModel", "Intensity ratio 2/1")},
+        {"adp", QT_TRANSLATE_NOOP("FitViewModel", "Atomic displacement")},
+        {"coordinates", QT_TRANSLATE_NOOP("FitViewModel", "Atomic coordinates")},
+        {"magnetic", QT_TRANSLATE_NOOP("FitViewModel", "Magnetic moments")},
+        {"closing", QT_TRANSLATE_NOOP("FitViewModel", "Remaining parameters")},
+        {"reintroduction", QT_TRANSLATE_NOOP("FitViewModel", "Held parameters")},
+    };
+    if (const auto found = known.find(QString(id).replace(QLatin1Char(' '), QLatin1Char('_'))); found != known.end()) return FitViewModel::tr(found->second);
+    id.replace(QLatin1Char('_'), QLatin1Char(' '));
+    if (!id.isEmpty()) id[0] = id.at(0).toUpper();
+    return id;
+}
+}  // namespace
+
+QString FitViewModel::stagedName(int number, const std::string& stage, const std::vector<std::string>& added,
+                                 const QList<ParameterItem*>& items) {
+    QString text;
+    if (stage != "plateau" && stage != "one_fit" && stage != "refit") text = staged_words(added, items, false, true);
+    return tr("Stage %1: %2").arg(number).arg(text.isEmpty() ? staged_id_words(QString::fromStdString(stage)) : text);
+}
+
+// One click of a stage: the stage's name, and a note when the click differs from the stage's own first fit.
+QString FitViewModel::stagedClick(const QString& name, const std::string& kind, const std::string& bank, const std::vector<std::string>& held,
+                                  const std::vector<std::string>& subset, const QList<ParameterItem*>& items) {
+    QString note;
+    if (kind == "cell") note = bank.empty() ? tr("cell first") : tr("cell first, %1").arg(QString::fromStdString(bank));
+    else if (kind == "retry") note = held.empty() ? tr("retry") : tr("retry, %1 held").arg(staged_words(held, items, true, false));
+    else note = staged_words(subset, items, false, false);
+    return note.isEmpty() ? name : name + QStringLiteral(" · ") + note;
 }
 
 // The rules and reasons of a stage in words.
 namespace {
 QString staged_reason(QString rule) {
     static const std::map<QString, const char*> known{
-        {"undetermined", QT_TRANSLATE_NOOP("FitViewModel", "less than 2 s.u. from zero")},
+        {"undetermined", QT_TRANSLATE_NOOP("FitViewModel", "not determined by the data")},
         {"negative", QT_TRANSLATE_NOOP("FitViewModel", "refined below zero")},
         {"not_lower", QT_TRANSLATE_NOOP("FitViewModel", "did not lower χ²")},
         {"objective_rose", QT_TRANSLATE_NOOP("FitViewModel", "χ² rose")},
@@ -1016,6 +1056,77 @@ QString staged_reason(QString rule) {
 }
 }  // namespace
 
+// A parameter as the tables name it, and a reason that lists parameters by their paths.
+namespace {
+QString staged_item_name(const QString& path, const QList<ParameterItem*>& items) {
+    const auto found = std::find_if(items.begin(), items.end(), [&](const auto* item) { return item->path() == path; });
+    if (found == items.end()) {
+        static const QRegularExpression row(QStringLiteral(R"(\[([^\]]*)\]\.\w+$)"));
+        const auto match = row.match(path);
+        const auto term = staged_term(path, items);
+        if (term.category.isEmpty()) return path;
+        return match.hasMatch() ? match.captured(1) + QLatin1Char(' ') + term.table : term.table;
+    }
+    const auto& item = **found;
+    QSet<QString> blocks;
+    for (const auto* other : items)
+        if ((other->blockKind() == QLatin1String("experiment")) == (item.blockKind() == QLatin1String("experiment"))) blocks.insert(other->blockName());
+    QStringList parts{blocks.size() > 1 ? item.blockName() : QString(), item.rowLabel(), item.tableName()};
+    parts.removeAll(QString());
+    return parts.join(QLatin1Char(' '));
+}
+// "rule:path path; rule:path" names its parameters as the tables do, one rule once.
+QString staged_said(const std::string& reason, const QList<ParameterItem*>& items) {
+    std::vector<std::pair<QString, QStringList>> parts;
+    for (const auto& clause : QString::fromStdString(reason).split(QStringLiteral("; "), Qt::SkipEmptyParts)) {
+        QString rule = clause;
+        QStringList names;
+        for (qsizetype colon = clause.indexOf(QLatin1Char(':')); colon >= 0 && names.isEmpty(); colon = clause.indexOf(QLatin1Char(':'), colon + 1)) {
+            for (const auto& path : clause.mid(colon + 1).split(QLatin1Char(' '), Qt::SkipEmptyParts)) {
+                // Its last part is a parameter's; an atom's or a dataset's own rule is said by staged_reason.
+                static const QRegularExpression parameter(QStringLiteral(R"(^(structure|experiment)s?\b.*\.\w+$)"));
+                if (!parameter.match(path).hasMatch() || path.endsWith(QLatin1Char(']'))) break;
+                names << staged_item_name(path, items);
+            }
+            if (!names.isEmpty()) rule = clause.left(colon);
+        }
+        const auto text = staged_reason(rule);
+        const auto same = std::find_if(parts.begin(), parts.end(), [&](const auto& part) { return part.first == text; });
+        if (same == parts.end()) parts.emplace_back(text, names);
+        else for (const auto& name : names) if (!same->second.contains(name)) same->second << name;
+    }
+    QStringList shown;
+    for (const auto& [text, names] : parts)
+        shown << (names.isEmpty() ? text : QStringLiteral("%1: %2").arg(names.join(QStringLiteral(", ")), text));
+    return shown.join(QStringLiteral("; "));
+}
+}  // namespace
+
+// Every click of a stage as the chat's steps and the closing table show it. The last one ends the stage, so it carries
+// the stage's result; one before it, a trial that was not kept or a dataset's own cell fit, carries its own.
+QList<FitViewModel::StagedClick> FitViewModel::stagedClicks(int number, const edi::FitSequenceStageOutcome& outcome, const QList<ParameterItem*>& items) {
+    const auto name = stagedName(number, outcome.name, outcome.added.empty() ? outcome.tried : outcome.added, items);
+    QList<StagedClick> clicks;
+    for (std::size_t i = 0; i + 1 < outcome.fits.size(); ++i) {
+        const auto& fit = outcome.fits[i];
+        const auto trial = !std::isfinite(fit.chi_square) ? QString()
+                           : std::isfinite(outcome.chi_square_before) ? tr("%1 kept, trial %2").arg(chi(outcome.chi_square_before), chi(fit.chi_square))
+                                                                      : tr("trial %1").arg(chi(fit.chi_square));
+        clicks.append({stagedClick(name, fit.kind, fit.bank, fit.held, outcome.subset, items), trial,
+                       fit.reason.empty() ? tr("continued") : tr("rejected: %1").arg(staged_said(fit.reason, items)), fit.rwp, fit.iterations, false});
+    }
+    auto ended = QString::fromStdString(outcome.status).replace(QLatin1Char('_'), QLatin1Char(' '));
+    const auto* last = outcome.fits.empty() ? nullptr : &outcome.fits.back();
+    // What was held without another fit to say so in its note.
+    if (const auto told = last ? last->held.size() : 0; outcome.retry_removed.size() > told)
+        ended = tr("%1, held: %2").arg(ended).arg(outcome.retry_removed.size() - told);
+    if (outcome.status != "accepted" && !outcome.reason.empty()) ended += QStringLiteral(": ") + staged_said(outcome.reason, items);
+    if (outcome.many_iterations) ended += QStringLiteral("; ") + tr("anomaly: more iterations than a stage should need");
+    clicks.append({last ? stagedClick(name, last->kind, last->bank, last->held, outcome.subset, items) : name, stagedChange(outcome), ended,
+                   outcome.rwp, last ? last->iterations : outcome.iterations, true});
+    return clicks;
+}
+
 QString FitViewModel::stagedTables(const edi::FitSequenceReport& report, const QList<ParameterItem*>& items) {
     const auto row = [](QStringList cells) {
         static const QRegularExpression special(QStringLiteral(R"(([\\`*_{}<>#|~$]))"));
@@ -1032,64 +1143,24 @@ QString FitViewModel::stagedTables(const edi::FitSequenceReport& report, const Q
     const auto factor_text = [&](const char* uid, const std::optional<double>& value) {
         return value && std::isfinite(*value) ? QString::fromStdString(edi::shown_text(uid, *value, form) + " " + edi::units_label(uid, form)) : QStringLiteral("—");
     };
-    QSet<QString> experiments, structures;
-    for (const auto* item : items) (item->blockKind() == QLatin1String("experiment") ? experiments : structures).insert(item->blockName());
-    const auto item_at = [&](const std::string& path) {
-        return std::find_if(items.begin(), items.end(), [&](const auto* item) { return item->path().toStdString() == path; });
-    };
-    const auto name_of = [&](const ParameterItem& item) {
-        const bool several = (item.blockKind() == QLatin1String("experiment") ? experiments : structures).size() > 1;
-        QStringList parts{several ? item.blockName() : QString(), item.rowLabel(), item.tableName()};
-        parts.removeAll(QString());
-        return parts.join(QLatin1Char(' '));
-    };
-    // A stage's reason in words: "rule:path path; rule:path" names its parameters as the tables do, one rule once.
-    const auto said = [&](const std::string& reason) {
-        std::vector<std::pair<QString, QStringList>> parts;
-        for (const auto& clause : QString::fromStdString(reason).split(QStringLiteral("; "), Qt::SkipEmptyParts)) {
-            QString rule = clause;
-            QStringList names;
-            for (qsizetype colon = clause.indexOf(QLatin1Char(':')); colon >= 0 && names.isEmpty(); colon = clause.indexOf(QLatin1Char(':'), colon + 1)) {
-                for (const auto& path : clause.mid(colon + 1).split(QLatin1Char(' '), Qt::SkipEmptyParts)) {
-                    const auto found = item_at(path.toStdString());
-                    if (found == items.end()) break;
-                    names << name_of(**found);
-                }
-                if (!names.isEmpty()) rule = clause.left(colon);
-            }
-            const auto text = staged_reason(rule);
-            const auto same = std::find_if(parts.begin(), parts.end(), [&](const auto& part) { return part.first == text; });
-            if (same == parts.end()) parts.emplace_back(text, names);
-            else for (const auto& name : names) if (!same->second.contains(name)) same->second << name;
-        }
-        QStringList shown;
-        for (const auto& [text, names] : parts)
-            shown << (names.isEmpty() ? text : QStringLiteral("%1: %2").arg(names.join(QStringLiteral(", ")), text));
-        return shown.join(QStringLiteral("; "));
-    };
     QString text;
     const auto rows = report.in_order();
     if (std::all_of(rows.begin(), rows.end(), [](const auto* outcome) { return outcome->status == "skipped"; }))
-        text = tr("No fit ran: %1.").arg(report.reason.empty() ? words(report.status) : said(report.reason)) + QLatin1Char('\n');
+        text = tr("No fit ran: %1.").arg(report.reason.empty() ? words(report.status) : staged_said(report.reason, items)) + QLatin1Char('\n');
     else
         text = row({tr("Stage"), tr("Kept"), tr("χ² before → after"), factor_name("fit_result.prof_wr_factor"), tr("Iterations"), tr("Outcome")}) + QStringLiteral("| --- | --- | --- | --- | --- | --- |\n");
     int number = 0;
     const auto stage = [&](const edi::FitSequenceStageOutcome& outcome) {
         if (outcome.status == "skipped") return;  // it fitted nothing
-        auto ended = words(outcome.status);
-        if (!outcome.retry_removed.empty()) ended = tr("%1, held in a retry: %2").arg(ended).arg(outcome.retry_removed.size());
-        if (outcome.status != "accepted" && !outcome.reason.empty()) ended += (outcome.retry_removed.empty() ? QStringLiteral(": ") : QStringLiteral("; ")) + said(outcome.reason);
         const bool kept = outcome.status == "accepted" || outcome.status == "reduced";
-        const auto factor = factor_text("fit_result.prof_wr_factor", outcome.rwp);
-        const auto rwp = kept || !outcome.rwp ? factor : tr("trial %1").arg(factor);
-        if (outcome.many_iterations) ended += QStringLiteral("; ") + tr("anomaly: more iterations than a stage should need");
-        // How many of the parameters it tried it kept; the model's report names them. A closing fit adds none: it keeps
-        // or gives back all it freed.
-        const auto name = stagedName(++number, outcome.name, stagedFreed(outcome), items);
-        const auto of = outcome.tried.empty() ? outcome.freed.size() : outcome.tried.size();
-        const auto count = outcome.tried.empty() ? (kept ? of : 0) : outcome.accepted.size();
-        text += row({name, of ? tr("%1 of %2").arg(count).arg(of) : QStringLiteral("—"), stagedChange(outcome), rwp,
-                     outcome.iterations < 0 ? QStringLiteral("—") : QString::number(outcome.iterations), ended});
+        ++number;
+        for (const auto& click : stagedClicks(number, outcome, items)) {
+            const auto factor = factor_text("fit_result.prof_wr_factor", click.rwp);
+            // How many of the parameters it tried the stage kept; a closing fit adds none of its own.
+            const auto count = !click.last || outcome.tried.empty() ? QStringLiteral("—") : tr("%1 of %2").arg(outcome.accepted.size()).arg(outcome.tried.size());
+            text += row({click.name, count, click.change, (click.last && kept) || !click.rwp ? factor : tr("trial %1").arg(factor),
+                         click.iterations < 0 ? QStringLiteral("—") : QString::number(click.iterations), click.ended});
+        }
     };
     for (const auto* outcome : rows) stage(*outcome);
     // The agreement of what was kept, for each dataset and for all of them together; with nothing kept, that of the
@@ -1132,13 +1203,17 @@ QString FitViewModel::stagedTables(const edi::FitSequenceReport& report, const Q
     if (!report.held.empty()) {
         text += QLatin1Char('\n') + row({tr("Held"), tr("At"), tr("Why")}) + QStringLiteral("| --- | --- | --- |\n");
         for (const auto& held : report.held) {
-            const auto found = item_at(held.path);
+            const auto path = QString::fromStdString(held.path);
+            const auto term = staged_term(path, items);
             QString value = QStringLiteral("—");
-            try {
-                if (found != items.end() && std::isfinite(held.value)) value = QString::fromStdString(edi::display_text((*found)->uid().toStdString(), held.value));
-            } catch (const std::invalid_argument&) {  // NOLINT(bugprone-empty-catch): a value that has no text shows none
+            if (std::isfinite(held.value)) {
+                try {
+                    value = QString::fromStdString(edi::display_text((term.category + QLatin1Char('.') + term.name).toStdString(), held.value));
+                } catch (const std::exception&) {
+                    value = QString::number(held.value);
+                }
             }
-            text += row({found == items.end() ? QString::fromStdString(held.path) : name_of(**found), value, staged_reason(QString::fromStdString(held.rule))});
+            text += row({staged_item_name(path, items), value, staged_reason(QString::fromStdString(held.rule))});
         }
     }
     return text;
@@ -1147,6 +1222,7 @@ QString FitViewModel::stagedTables(const edi::FitSequenceReport& report, const Q
 // An older conversation saved the report only as its plain text, with every parameter's value: read back, so the chat
 // shows it as a new one. Empty for a text that is not that report.
 QString FitViewModel::savedTables(const QString& saved, const QList<ParameterItem*>& items) {
+    if (saved.startsWith(QLatin1Char('|')) || saved.startsWith(tr("No fit ran"))) return savedMarkdown(saved);
     if (!saved.startsWith(QLatin1String("Fit: ")) || !saved.contains(QLatin1String("\nParameter | Start | Value | Unit | Stage\n"))) return {};
     edi::FitSequenceReport report;
     const auto number = [](const QString& text) {
@@ -1177,7 +1253,6 @@ QString FitViewModel::savedTables(const QString& saved, const QList<ParameterIte
     };
     static const QRegularExpression first(QStringLiteral(R"(^Fit: (\w+)(?: \((.*)\))?$)")), chi_line(QStringLiteral(R"(^Reduced chi-square: (\S+))")),
         trial_line(QStringLiteral(R"(^Last trial, not kept \(([^;)]*)(?:; datasets? ([^)]*))?\): reduced chi-square (\S+))"));
-    std::set<std::string> kept;  // what the stages so far had freed, which a closing fit fits again
     enum class In { Figures, Relations, Parameters, Held, Moments, Stages } in = In::Figures;
     const auto lines = saved.split(QLatin1Char('\n'));
     for (qsizetype i = 0; i < lines.size(); ++i) {
@@ -1208,8 +1283,8 @@ QString FitViewModel::savedTables(const QString& saved, const QList<ParameterIte
             }
         } else if (const auto cells = line.split(QStringLiteral(" | ")); in == In::Held && cells.size() == 3)
             report.held.push_back({cells.at(0).toStdString(), cells.at(1).toStdString(), number(cells.at(2))});
-        // The stages have no heading: a row is one by its status and its χ² before and after.
-        else if (cells.size() >= 4 && !line.startsWith(QLatin1Char(' ')) && cells.at(2).contains(QStringLiteral(" → "))) {
+        // A stage by its χ² before and after, which their heading has in words.
+        else if (cells.size() >= 4 && !line.startsWith(QLatin1Char(' ')) && !line.startsWith(QLatin1String("Stage | Status |")) && cells.at(2).contains(QStringLiteral(" → "))) {
             in = In::Stages;
             edi::FitSequenceStageOutcome stage;
             static const QRegularExpression scoped(QStringLiteral(R"(^(\w+)(?: \((.*)\))?$)"));
@@ -1235,23 +1310,57 @@ QString FitViewModel::savedTables(const QString& saved, const QList<ParameterIte
                 const auto detail = lines.at(i + 1).trimmed();
                 if (detail.startsWith(QLatin1String("Tried "))) stage.tried = paths(detail.mid(6));
                 else if (detail.startsWith(QLatin1String("Accepted "))) stage.accepted = paths(detail.mid(9));
-                else if (const auto held = detail.indexOf(QLatin1String("retry held ")); held >= 0) stage.retry_removed = paths(detail.mid(held + 11));
+                else if (const auto held = detail.indexOf(QLatin1String("retry held ")); detail.startsWith(QLatin1String("Undid trial ")) && held >= 0) {
+                    // Two clicks: the trial it took back, and the retry, which gave the row's result.
+                    stage.undone = true;
+                    stage.retry_removed = paths(detail.mid(held + 11));
+                    stage.chi_square_trial = number(detail.mid(12).section(QLatin1Char(' '), 0, 0));
+                }
             }
-            if (stage.tried.empty()) stage.freed.assign(kept.begin(), kept.end());
-            kept.insert(stage.accepted.begin(), stage.accepted.end());
+            if (stage.undone) {
+                const auto& why = stage.reason;
+                stage.fits = {{.kind = "first", .reason = why.empty() ? "correlated" : why, .chi_square = stage.chi_square_trial, .iterations = -1},
+                              {.kind = "retry", .chi_square = stage.chi_square_after, .rwp = stage.rwp, .iterations = stage.iterations, .held = stage.retry_removed}};
+            }
             report.stages.push_back(std::move(stage));
         }
     }
     return stagedTables(report, items);
 }
 
+// The tables as an earlier version drew them: without the values and the link it wrote into them, and with the stages
+// named as now. What is already so stays as it is.
+QString FitViewModel::savedMarkdown(const QString& saved) {
+    QStringList shown;
+    int number = 0;
+    bool stages = false, values = false;
+    for (auto line : saved.split(QLatin1Char('\n'))) {
+        if (line.contains(QLatin1String("](edi:report)"))) continue;
+        if (line.startsWith(QLatin1String("| Parameter |"))) values = true;
+        if (line.startsWith(QLatin1String("| Stage |"))) stages = true;
+        if (line.isEmpty()) stages = values = false;
+        if (values) continue;
+        if (stages && !line.startsWith(QLatin1String("| Stage")) && !line.startsWith(QLatin1String("| ---"))) {
+            static const QRegularExpression numbered(QStringLiteral(R"(^\| \d+: )")), first(QStringLiteral(R"(^\| ([^|]*?) \|)"));
+            ++number;
+            if (numbered.match(line).hasMatch()) line.insert(2, QStringLiteral("Stage "));
+            else if (const auto cell = first.match(line); cell.hasMatch())
+                line.replace(2, cell.capturedLength(1), tr("Stage %1: %2").arg(number).arg(staged_id_words(cell.captured(1).remove(QLatin1Char('\\')))));
+        }
+        shown << line;
+    }
+    while (!shown.isEmpty() && shown.constLast().isEmpty()) shown.removeLast();
+    return shown.join(QLatin1Char('\n')) + QLatin1Char('\n');
+}
+
 QList<ParameterItem*> FitViewModel::parameterItems() const { return owner_.registry_ ? owner_.registry_->items() : QList<ParameterItem*>{}; }
 
-// Which fit the project's result is of, the same before a save and after it is read back; empty without one.
+// Which fit the project's result is of, the same before a save and after it is read back; empty without one. No two fits
+// take the same time to a fraction of a millisecond.
 QString FitViewModel::resultKeyOf(const edi::FitResultRecord& result) {
     if (!result.held()) return {};
     return QStringLiteral("%1 %2 %3 %4 %5").arg(result.n_data_points).arg(result.n_free_parameters).arg(result.iterations)
-        .arg(result.reduced_chi_square.value_or(0.0), 0, 'g', 5).arg(result.fitting_time, 0, 'g', 2);
+        .arg(result.reduced_chi_square.value_or(0.0), 0, 'g', 12).arg(result.fitting_time, 0, 'g', 12);
 }
 
 // The sequence's own fields of the project around an edit of the assistant's that shows it.
@@ -1343,7 +1452,7 @@ void FitViewModel::stagedFitEnded(const std::vector<edi::FitSequenceStageOutcome
     staged_number_ += static_cast<int>(std::count_if(outcomes.begin(), outcomes.end(), [](const auto& outcome) { return outcome.status != "skipped"; }));
     if (last != outcomes.rend())
         setProgress(QString(), stagedChange(*last),
-                    tr("%1: %2").arg(stagedName(staged_number_, last->name, stagedFreed(*last), owner_.registry_->items()), QString::fromStdString(last->status)),
+                    tr("%1: %2").arg(stagedClicks(staged_number_, *last, owner_.registry_->items()).constLast().name, QString::fromStdString(last->status)),
                     QString());
     if (owner_.retired_) return;
     if (const auto told = staged_fit_ended_) told(outcomes);

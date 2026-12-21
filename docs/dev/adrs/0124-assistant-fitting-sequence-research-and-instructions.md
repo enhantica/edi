@@ -322,13 +322,14 @@ the pooled result is the stage's objective.
     rejected trial stays on the project and the answer says so; `undo_fit` clicks it later. Stop, a disconnect and the
     end of the turn still take the trial back at once.
   - A fit that is neither the stage's result nor rejected, a dataset's cell fit, is shown as any other.
-  - The status bar, the chat's steps and the closing table show a stage by its number in this fit and what it frees, in
+  - The status bar, the chat's steps and the closing table show a stage by its number in this fit and what it adds, in
     the app's own words, such as "Stage 1: Scale, cell, 2θ offset" (the owner, 2026-12-21). The words come from one table
-    in the app, by the parameters freed, so each kind of experiment names its own. The status bar names what the click
-    under way frees, without what a relation sets or a retry holds; the chat and the table name what the stage's last
-    fit freed, whose χ² they show. A stage names what the kept ones had not freed, a closing fit everything it frees.
-    More than four terms of one group are named by the group. The stage names in this document and in the report's
-    fields stay as they are.
+    in the app, by the parameters added, so each kind of experiment names its own; what a relation sets is left out, and
+    more than four terms of one group are named by the group. The closing fits are "All kept parameters", "All
+    parameters at once" and "All kept parameters, again". Every click of a stage has that name, and a chat step and a
+    table row of its own: a retry adds what it holds, "· retry, X held", a dataset's cell fit "· cell first", and a
+    closing fit of less than its name says what it frees. The status bar shortens only what follows the name. The stage
+    names in this document and in the report's fields stay as they are.
   - The status bar names the stage, which of its fits it is and, with several datasets, the one it fits by name or how
     many of them it fits jointly, and then the result. Datasets fitted one by one are only those with something to vary. A fit of other datasets than the one on screen first brings one of them on screen.
   - A result whose pattern cannot be calculated, such as a negative peak width, is shown by its values alone and is
@@ -347,7 +348,9 @@ the pooled result is the stage's objective.
   factors, and what was held and why, under the Analysis table's names. They look like the tables of a reply. They end
   with a link that opens the Report page, whose tables have the fitted values; the chat does not list those. The link
   is there only while the project's result is that fit's own: not after a stopped or refused fit, nor once another fit
-  replaced the result. A conversation saved with the report as plain text shows the same tables, without the link. The
+  replaced the result. A
+  conversation saved by an earlier version, with the report as plain text or with the values and a link in its tables,
+  shows the same tables without them. The
   assistant's own text does not list the tables again.
 
 ### 2. Research

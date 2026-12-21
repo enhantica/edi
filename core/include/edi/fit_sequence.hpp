@@ -112,9 +112,9 @@ struct FitSequenceStageOutcome {
     std::optional<double> retry_max_abs_correlation;  ///< absent when fewer than two parameters were fitted
     std::vector<std::string> residual_windows;  ///< one structured powder residual summary per bank
     std::vector<FitSequenceCellAnchor> cell_anchors;
-    /// What its last fit freed of its own, by itself and not by a relation: for a stage what the kept ones had not, for
-    /// a closing fit everything. For showing the stage; the reports do not write it.
-    std::vector<std::string> freed{};
+    /// For showing the stage; the reports do not write them. `added`: the group it adds without what a relation sets, as
+    /// at its first fit. `subset`: what a closing fit frees when that is not everything its name says.
+    std::vector<std::string> added{}, subset{};
 };
 
 struct FitSequenceParameter {
@@ -208,7 +208,8 @@ struct FitSequenceInputs {
     std::vector<std::string> experiments;  ///< those it fits
     std::set<std::string> free;        ///< paths, those earlier stages keep free included, a tied one left out
     std::shared_ptr<Project> project;  ///< the copy it fits, as the fit finds it
-    std::vector<std::string> freed{};  ///< of `free`, what this fit frees of its own; as the outcome has it
+    std::vector<std::string> added{}, subset{};  ///< as its outcome has them
+    std::vector<std::string> held{};             ///< what the stage's earlier fits left held
     int number = 0;                    ///< its stage's place among those that ran
 };
 

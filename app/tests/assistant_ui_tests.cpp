@@ -1746,8 +1746,14 @@ private slots:
         QTRY_VERIFY(std::any_of(frames.begin(), frames.end(), [](QTextFrame* frame) { return qobject_cast<QTextTable*>(frame); }));
         QSignalSpy asked(card.data(), SIGNAL(reportRequested(QString)));
         QVERIFY(asked.isValid() && QMetaObject::invokeMethod(body, "linkActivated", Q_ARG(QString, QStringLiteral("edi:report"))));
-        QCOMPARE(asked.size(), 1);
-        QCOMPARE(asked.at(0).at(0).toString(), QStringLiteral("edi:report"));
+        QCOMPARE(asked.size(), 0);
+        // Tables an earlier version saved with every value, its own stage names and a link: shown without them.
+        card->setProperty("payload", QVariantMap{{"type", "fitSequenceReport"},
+            {"report_tables", "| Stage | Kept |\n| --- | --- |\n| scale | 3 of 3 |\n| 2: Background | 1 of 1 |\n| one fit | 4 of 4 |\n\n| Agreement | Rwp |\n| --- | --- |\n"
+                              "| Final fit | 4.2 % |\n\n| Parameter | Value |\n| --- | --- |\n| a | 3.89 |\n\n[Open Report page](edi:report)\n"}});
+        QCOMPARE(card->property("tables").toString(),
+                 QString("| Stage | Kept |\n| --- | --- |\n| Stage 1: Scale | 3 of 3 |\n| Stage 2: Background | 1 of 1 |\n| Stage 3: All parameters at once | 4 of 4 |\n\n"
+                         "| Agreement | Rwp |\n| --- | --- |\n| Final fit | 4.2 % |\n"));
     }
     // Reports older conversations saved as plain text, each with every parameter's value.
     void savedFitReportIsShownAsTables_data() {
@@ -1788,9 +1794,13 @@ private slots:
         QStringList rows;
         for (const auto& line : tables.split('\n')) if (line.startsWith("| Stage ") && !line.startsWith("| Stage |")) rows << line;
         qsizetype ran = 0;
-        for (const auto& line : table.split('\n')) ran += !line.startsWith(' ') && line.contains(QString::fromUtf8(" → ")) && !line.contains(" | skipped | ");
-        QCOMPARE(rows.size(), ran);
-        for (qsizetype i = 0; i < rows.size(); ++i) QVERIFY2(rows.at(i).startsWith(QStringLiteral("| Stage %1: ").arg(i + 1)), qPrintable(rows.at(i)));
+        for (const auto& line : table.split('\n')) ran += !line.startsWith(' ') && line.contains(QString::fromUtf8(" → ")) && !line.contains(" | skipped | ") && !line.startsWith("Stage | Status |");
+        const auto undone = table.count("\n  Undid trial ");
+        QCOMPARE(rows.size(), ran + undone);
+        static const QRegularExpression numbered("^\\| Stage (\\d+): ");
+        QCOMPARE(numbered.match(rows.first()).captured(1), QString("1"));
+        QCOMPARE(numbered.match(rows.last()).captured(1).toInt(), ran);
+        QCOMPARE(rows.filter(QString::fromUtf8(" · retry, ")).size(), undone);
         QVERIFY(!tables.contains("| Parameter") && !tables.contains("_") && !tables.contains(" 0 of 0 "));
         const auto rwp = QRegularExpression(QString::fromUtf8("\\n(?:Rp|R\\(F²\\)) ([0-9.]+) %")).match(table).captured(1);
         QVERIFY2(!rwp.isEmpty() && tables.contains(rwp + " %"), qPrintable(rwp));
@@ -4835,12 +4845,15 @@ private slots:
                 QTRY_VERIFY((at = linkPoint()).has_value());
                 QTest::mouseClick(&window, Qt::LeftButton, Qt::NoModifier, at->toPoint());
                 QTRY_VERIFY(reportPage());
-                // Another fit's result is on that page now, so this report no longer links to it; Undo brings its own back.
+                // While another fit's result is on that page this report does not link to it; Undo brings its own back.
                 auto* fit = session.project()->fit();
                 const auto own = fit->resultKey();
                 fit->start();
                 QTRY_VERIFY_WITH_TIMEOUT(!fit->running() && fit->resultKey() != own, 120000);
                 QTRY_VERIFY(!linkPoint());
+                session.project()->undo();
+                QTRY_COMPARE(fit->resultKey(), own);
+                QTRY_VERIFY(linkPoint());
             };
             QList<QJsonObject> out;
             toolAnswers(project, storage.filePath(shown ? "shown" : "ordinary"), tools, shown, out,
@@ -4893,12 +4906,15 @@ private slots:
             // A closing fit that was skipped fitted nothing, so it has no row.
             const auto trials = seen->result.value("terminal_trials").toArray();
             const auto tried = std::count_if(trials.begin(), trials.end(), [](const auto& trial) { return trial.toObject().value("status") != "skipped"; });
-            QCOMPARE(fitted.size(), played.size() + tried + 1);
+            QVERIFY(fitted.size() >= played.size() + tried + 1);
+            QCOMPARE(fitted.size(), seen->result.value("fits").toArray().size());  // one for each click
             // Reasons name parameters as the other tables do, never by their paths.
             for (const auto& line : fitted)
                 QVERIFY2(!line.contains("experiment.") && !line.contains("structure.") && !line.contains("undetermined"), qPrintable(line));
             for (qsizetype i = 0; i < played.size(); ++i)
-                QVERIFY2(QString(fitted.at(i)).remove(' ').contains(QString(played.at(i))), qPrintable(fitted.at(i) + " / " + played.at(i)));
+                QVERIFY2(!fitted.filter("| Stage " + QString::number(i + 1) + ": ").isEmpty() &&
+                             fitted.filter("| Stage " + QString::number(i + 1) + ": ").last().remove(' ').contains(played.at(i)),
+                         qPrintable(played.at(i) + " / " + fitted.join('\n')));
         }
 
         // Show actions ON: every fit is a click on Fit, a retry and the closing fits included, with one chat step per
@@ -4916,9 +4932,9 @@ private slots:
         QVERIFY2(shown.ends > 2 && shown.changed == shown.ends - 2,
                  qPrintable(QStringLiteral("%1 of %2 stage ends showed changed values").arg(shown.changed).arg(shown.ends)));
         QCOMPARE(ordinary.changed, 0);
-        QVERIFY2(shown.steps >= played.size() + closing && shown.steps <= stages.size() + closing,
-                 qPrintable(QStringLiteral("%1 chat steps for %2 stages, %3 fitted").arg(shown.steps).arg(stages.size()).arg(played.size())));
-        QCOMPARE(shown.titles.size(), played.size() + closing);
+        QVERIFY2(shown.steps >= shown.titles.size() && shown.steps <= shown.titles.size() + 2,
+                 qPrintable(QStringLiteral("%1 chat steps for %2 clicks").arg(shown.steps).arg(shown.titles.size())));
+        QCOMPARE(shown.titles.size(), shown.presses);
         // Each says its number and what it frees, the same in the chat and in the closing table (the owner, 2026-12-21).
         QStringList rowNames;
         for (const auto& line : shown.tables.mid(2)) {
@@ -4927,15 +4943,13 @@ private slots:
         }
         QCOMPARE(rowNames.size(), shown.titles.size());
         for (qsizetype i = 0; i < rowNames.size(); ++i) {
-            QVERIFY2(rowNames.at(i).startsWith("Stage " + QString::number(i + 1) + ": "), qPrintable(rowNames.join(" / ")));
             QVERIFY2(shown.titles.at(i).startsWith(rowNames.at(i) + " "), qPrintable(shown.titles.at(i) + " / " + rowNames.at(i)));
         }
         qInfo().noquote() << "stage names:" << rowNames.join(" / ");
-        const char* const all = "Scale, cell, 2θ offset, background, peak broadening U, V, W, Y, atomic displacement";
         for (const auto& [at, name] : {std::pair{0, "Scale, cell, 2θ offset"}, {1, "Background"}, {2, "Peak broadening U, V, W"},
                                        {3, "Peak broadening Y"}, {4, "Atomic displacement"}, {5, "Preferred orientations r"},
-                                       {6, "Preferred orientations r"}, {7, all}, {8, all}})
-            QCOMPARE(rowNames.value(at), QStringLiteral("Stage %1: %2").arg(at + 1).arg(QString::fromUtf8(name)));
+                                       {6, "Preferred orientations r"}, {7, "All kept parameters"}, {8, "All parameters at once"}})
+            QCOMPARE(rowNames.value(at).section(QString::fromUtf8(" · "), 0, 0), QStringLiteral("Stage %1: %2").arg(at + 1).arg(QString::fromUtf8(name)));
         for (const auto& title : shown.titles)
             QVERIFY2(title.startsWith("Stage ") && (title.contains(QChar(0x2192)) || title.contains("trial")), qPrintable("A stage's title: " + title));
         // At each Fit the boxes are what that stage varies, the stages kept before it included, and a relation it adds
@@ -5035,6 +5049,8 @@ private slots:
         QStringList lingering;        // moves away from Fit that left it hovered
         QStringList ends;             // what the status bar says of each fit's result
         int named = 0, lastNumber = 0;
+        QString lastStage;
+        QStringList barTexts, steps, tableRows;  // what the status bar, the chat's steps and its table say of each click
         // Each button the pointer pressed, how often, and how often its own clicked() followed.
         struct Pressed {
             QPointer<QQuickItem> item;
@@ -5095,25 +5111,24 @@ private slots:
                     ++named;
                     if (std::find(inputs->experiments.begin(), inputs->experiments.end(), std::string(shown)) == inputs->experiments.end())
                         unseen << name;
-                    // By its number and what this click frees: nothing the fit holds, and of a closing fit everything.
-                    static const std::pair<const char*, const char*> words[]{
-                        {".scale", "cale"}, {".cell.", "ell"}, {".background", "ackground"}, {".broad_", "eak broadening"},
-                        {".mixing_", "eak mixing"}, {".asym_", "eak asymmetry"}, {".asym_fcj_dl", "D/L"}, {".fract_", "tomic coordinates"},
-                        {".adp_", "tomic displacement"}};
-                    const auto freed = [&](const char* piece) {
-                        return std::any_of(inputs->free.begin(), inputs->free.end(), [&](const auto& path) { return path.find(piece) != std::string::npos; });
-                    };
-                    const bool closing = inputs->name == "plateau" || inputs->name == "one_fit" || inputs->name == "refit";
-                    static const QRegularExpression numbered("^Stage (\\d+): \\S");
+                    // By its number and what its stage adds, the same at each of its clicks; a retry says what it holds.
+                    static const std::map<std::string, QString> words{
+                        {"scale", "Scale"}, {"background", "Background"}, {"calibration", "TOF "}, {"profile", "Peak "}, {"asymmetry", "Peak asymmetry"},
+                        {"asymmetry_release", "Peak asymmetry"}, {"adp", "Atomic displacement"}, {"coordinates", "Atomic coordinates"},
+                        {"plateau", "All kept parameters"}, {"one_fit", "All parameters at once"}, {"refit", "All kept parameters, again"}};
+                    static const QRegularExpression numbered(QString::fromUtf8("^Stage (\\d+): ([^·]+?)(?: · |$)"));
                     const auto match = numbered.match(fit->stepText());
                     const int number = match.captured(1).toInt();
-                    const bool same = inputs->kind != "first" && number == lastNumber;
-                    bool said = match.hasMatch() && (same || number == lastNumber + 1);
-                    for (const auto& [piece, word] : words) {
-                        const bool shownWord = fit->stepText().contains(word);
-                        said = said && (!shownWord || freed(piece)) && (!closing || shownWord || !freed(piece));
-                    }
+                    const auto stage = match.captured(2);
+                    const auto expected = words.find(inputs->name);
+                    bool said = match.hasMatch() && (expected == words.end() || stage.startsWith(expected->second)) &&
+                                (inputs->kind != "first" && number == lastNumber ? stage == lastStage : number == lastNumber + 1) &&
+                                fit->stepText().contains(QString::fromUtf8(" · retry")) == (inputs->kind == "retry") &&
+                                fit->stepText().contains(" held") == (inputs->kind == "retry" && !inputs->held.empty()) &&
+                                fit->stepText().contains(QString::fromUtf8(" · cell first")) == (inputs->kind == "cell");
                     lastNumber = number;
+                    lastStage = stage;
+                    barTexts << fit->stepText();
                     // One dataset is named; several are said to be fitted together, with their number when some are left out.
                     const auto all = model->assistantProject()->experiments.size();
                     if (all > 1 && inputs->experiments.size() == 1) said = said && fit->stepText().contains(QString::fromStdString(inputs->experiments.front()));
@@ -5200,8 +5215,18 @@ private slots:
                     subset << QString::fromStdString(entry.path);
             arguments = {{"givens", QJsonObject{{"subset", subset}}}};
         }
+        const ToolRunHook settled = [&](QQuickWindow&, edi_app::Session& session) {
+            auto* rows = session.assistant()->messages();
+            for (int row = 0; row < rows->rowCount(); ++row) {
+                const auto payload = rows->data(rows->index(row, 0), rows->roleNames().key("payload")).toJsonObject();
+                if (payload.value("type") == "fitSequenceStage") steps << payload.value("caption").toString();
+                if (payload.value("type") == "fitSequenceReport")
+                    for (const auto& line : payload.value("report_tables").toString().split('\n'))
+                        if (line.startsWith("| Stage ") && !line.startsWith("| Stage |")) tableRows << line.section(" | ", 0, 0).mid(2);
+            }
+        };
         QList<QJsonObject> out;
-        toolAnswers(project, storage.filePath("clicks"), {QJsonObject{{"tool", tool}, {"arguments", arguments}}}, true, out, watch, {}, 300000);
+        toolAnswers(project, storage.filePath("clicks"), {QJsonObject{{"tool", tool}, {"arguments", arguments}}}, true, out, watch, settled, 300000);
         if (QTest::currentTestFailed()) return;
         QCOMPARE(out.size(), 1);
         qInfo().noquote() << "clicks:" << clicks.join(", ") << QJsonDocument(out.at(0)).toJson(QJsonDocument::Compact).left(300);
@@ -5234,6 +5259,14 @@ private slots:
             QCOMPARE(ends.size(), clicks.count("fit"));
             qInfo().noquote() << "ends:" << ends.join(" | ");
             QCOMPARE(named, int(clicks.count("fit")));
+            // Each click has one step in the chat and one row in its table, under the name the status bar gave it.
+            QCOMPARE(barTexts.size(), clicks.count("fit"));
+            QCOMPARE(steps.size(), barTexts.size());
+            QCOMPARE(tableRows.size(), barTexts.size());
+            for (qsizetype i = 0; i < barTexts.size(); ++i)
+                QVERIFY2(barTexts.at(i).startsWith(tableRows.at(i)) && steps.at(i).startsWith(tableRows.at(i)),
+                         qPrintable(barTexts.at(i) + " / " + steps.at(i) + " / " + tableRows.at(i)));
+            qInfo().noquote() << "clicks shown as:" << tableRows.join(" / ");
             // The table keeps its filters between clicks.
             QVERIFY(watched);
             QVERIFY2(refiltered.isEmpty(), qPrintable("Filters changed with no click: " + refiltered.join(" | ")));

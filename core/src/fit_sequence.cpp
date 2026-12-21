@@ -1901,26 +1901,33 @@ struct FitSequenceRun::State {
     }
     // Each try of a stage has a number: a dataset's own cell fit belongs to the try that goes on from it.
     std::size_t tries = 0, seeded_try = 0;
-    // What the fit about to be pressed frees of its own: what the kept fits did not already, in the stage's order. The
-    // closing fits add nothing, or start over, so theirs is everything they free.
-    void note_freed(const Project& candidate) {
-        if (!under_way) return;
+    std::set<std::string> refit_left;  // kept parameters the closing refit does not free
+    // What the stage under way adds, for its shown name: settled at its first click and the same for every later one. Of
+    // a closing fit, what it frees when that is not everything its name says.
+    void note_added(const Project& candidate) {
+        if (!under_way || !under_way->added.empty() || !under_way->subset.empty()) return;
         Project pressed(candidate);
-        auto free = independent_free(pressed);
         const auto& name = under_way->name;
-        if (name != "plateau" && name != "one_fit" && name != "refit" && !accepted_free.empty()) {
-            Project kept(*accepted);
-            std::set<std::string> added = free;
-            for (const auto& entry : parameter_entries(kept))
-                // A direction a relation set until now counts as added once the stage unties it.
-                if (entry.parameter && entry.parameter->dependence == Dependence::Independent && accepted_free.contains(entry.path))
-                    added.erase(entry.path);
-            if (!added.empty()) free = std::move(added);
+        std::set<std::string> tied;
+        for (const auto& entry : parameter_entries(pressed))
+            if (entry.parameter && entry.parameter->dependence != Dependence::Independent) tied.insert(entry.path);
+        if (name != "plateau" && name != "one_fit" && name != "refit") {
+            for (const auto& path : under_way->tried)
+                if (!tied.contains(path)) under_way->added.push_back(path);
+            return;
         }
-        under_way->freed.clear();
-        for (const auto& path : under_way->tried)
-            if (free.erase(path)) under_way->freed.push_back(path);
-        under_way->freed.insert(under_way->freed.end(), free.begin(), free.end());
+        const auto free = independent_free(pressed);
+        bool all = name != "refit" || refit_left.empty();
+        const auto covers = [&](const auto& paths) {
+            return std::all_of(paths.begin(), paths.end(), [&](const auto& path) { return free.contains(path) || tied.contains(path); });
+        };
+        if (name == "one_fit") {
+            for (const auto& stage : plan.stages)
+                if (stage.skipped.empty()) all = all && covers(stage.paths);
+        } else {
+            all = all && covers(accepted_free);
+        }
+        if (!all) under_way->subset.assign(free.begin(), free.end());
     }
     // co_await before a fit_once the user would press Fit for.
     struct Press {
@@ -1931,7 +1938,7 @@ struct FitSequenceRun::State {
         void await_suspend(std::coroutine_handle<> at) {
             note_sequence_rules(state.added_rules, *state.origin, candidate);
             state.waiting = Waiting{&candidate, std::move(name), std::move(kind), std::move(mode), at, {}};
-            state.note_freed(candidate);
+            state.note_added(candidate);
             if (!state.options.shown || state.waiting->mode != "independent") return;
             try {
                 Project scope(candidate);
@@ -2342,6 +2349,7 @@ FitSequenceRun::State::State(Project& project, const FitSequenceOptions& given)
                     hold_rule[path] = rule;
                     if (!rule.starts_with("physical_check:") || lorentzian(path)) held_at[path] = held_value(path);
                 }
+            refit_left = {taken.begin(), taken.end()};
             FitSequenceStageOutcome refit;
             refit.name = "refit";
             refit.status = "skipped";
@@ -3517,7 +3525,11 @@ std::optional<FitSequenceInputs> FitSequenceRun::next_inputs() const {
         if (waiting.fitted.empty() || contains(waiting.fitted, std::string(experiment->name.value())))
             inputs.experiments.emplace_back(experiment->name.value());
     inputs.free = independent_free(*inputs.project);
-    if (state_->under_way) inputs.freed = state_->under_way->freed;
+    if (const auto* stage = state_->under_way) {
+        inputs.added = stage->added.empty() ? stage->tried : stage->added;
+        inputs.subset = stage->subset;
+        inputs.held = stage->retry_removed;
+    }
     const auto rows = state_->report.in_order();
     inputs.number = 1 + static_cast<int>(std::count_if(rows.begin(), rows.end(), [](const auto* row) { return row->status != "skipped"; }));
     return inputs;

@@ -510,7 +510,9 @@ EaElements.StatusBar {
             readonly property bool downloadShown: bar.project !== null && !fitArea.loading && (!bar.fit.running || fitArea.scanning)
             downloadLocal: downloadShown ? bar.project.downloadLocal : 0
             downloadTotal: downloadShown ? bar.project.downloadTotal : 0
-            width: EaStyle.Sizes.fontPixelSize * 20
+            // A shown staged fit's stage is never cut: the bar grows for it, and its note gives way.
+            leadingText: !fitArea.loading && bar.fit !== null && bar.fit.stagedText !== "" ? bar.fit.shownStageName : ""
+            width: Math.max(EaStyle.Sizes.fontPixelSize * 20, leadingWidth)
             // As tall as the status item's hover frame (the owner, 2026-10-13).
             height: statusItem.frameHeight
             anchors.verticalCenter: parent.verticalCenter

@@ -199,6 +199,7 @@ class FitViewModel : public QObject {
     Q_PROPERTY(QString stepText READ stepText NOTIFY stepTextChanged)
     // The staged fit the assistant shows, empty when none is: `stepText` then starts with it, between its fits too.
     Q_PROPERTY(QString stagedText READ stagedText NOTIFY stagedTextChanged)
+    Q_PROPERTY(QString shownStageName READ shownStageName NOTIFY stagedNameChanged)
     Q_PROPERTY(bool longStage READ longStage NOTIFY longStageChanged)
     Q_PROPERTY(QString goodnessOfFit READ goodnessOfFit NOTIFY goodnessOfFitChanged)
     Q_PROPERTY(QString resultKey READ resultKey NOTIFY resultKeyChanged)
@@ -326,16 +327,26 @@ class FitViewModel : public QObject {
     static QString stagedChange(const edi::FitSequenceStageOutcome& outcome);
     // The staged fit's closing tables as Markdown, for the chat: its stages, then the fitted values, named as the
     // Analysis table names them.
-    // "Stage 1: Scale, cell, 2θ offset": a stage's number in its fit and what the click freed, wherever it is shown.
-    static QString stagedName(int number, const std::string& stage, const std::vector<std::string>& freed, const QList<ParameterItem*>& items);
-    static const std::vector<std::string>& stagedFreed(const edi::FitSequenceStageOutcome& outcome);
-    // The same tables from the plain text an older conversation saved; empty for any other text.
+    // "Stage 1: Scale, cell, 2θ offset": a stage's number in its fit and what it adds, wherever it is shown.
+    static QString stagedName(int number, const std::string& stage, const std::vector<std::string>& added, const QList<ParameterItem*>& items);
+    static QString stagedClick(const QString& name, const std::string& kind, const std::string& bank, const std::vector<std::string>& held,
+                               const std::vector<std::string>& subset, const QList<ParameterItem*>& items);
+    struct StagedClick {
+        QString name, change, ended;
+        std::optional<double> rwp;
+        int iterations = 0;
+        bool last = false;
+    };
+    static QList<StagedClick> stagedClicks(int number, const edi::FitSequenceStageOutcome& outcome, const QList<ParameterItem*>& items);
+    static QString stagedTables(const edi::FitSequenceReport& report, const QList<ParameterItem*>& items);
+    QString shownStageName() const { return staged_text_.isEmpty() ? QString() : staged_name_; }
+    // The same tables from what an older conversation saved, plain text or tables; empty for any other text.
     static QString savedTables(const QString& saved, const QList<ParameterItem*>& items);
+    static QString savedMarkdown(const QString& saved);
     QList<ParameterItem*> parameterItems() const;
     // Tells one fit's result from another's, so a chat's fit report links to the Report page only while that shows it.
     static QString resultKeyOf(const edi::FitResultRecord& result);
     QString resultKey() const { return result_key_; }
-    static QString stagedTables(const edi::FitSequenceReport& report, const QList<ParameterItem*>& items);
     // Names the staged sequence's next fit in the status bar: its stage, and which patterns it fits and how.
     void announceStagedFit(const edi::FitSequenceInputs& inputs);
     QString stagedText() const { return staged_text_; }
@@ -484,6 +495,7 @@ class FitViewModel : public QObject {
     void workTotalChanged();
     void stepTextChanged();
     void stagedTextChanged();
+    void stagedNameChanged();
     void goodnessOfFitChanged();
     void resultKeyChanged();
     void statusChanged();
@@ -564,6 +576,7 @@ class FitViewModel : public QObject {
     bool staged_relations_ = false;
     void showSequenceStart();
     QString result_key_;
+    QString staged_name_;               // the stage under way, without its note
     int staged_number_ = 0;             // the shown sequence's stages that ended
     QString staged_text_, staged_end_;  // the shown fit's name, and what its result is to the sequence
     void setStagedText(const QString& text, const QString& end = {});

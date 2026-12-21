@@ -11863,20 +11863,19 @@ struct AssistantViewModel::State {
         // The result lists the plan's stages; the closing fits are in the sequence's own report.
         if (std::any_of(run->plan->stages.begin(), run->plan->stages.end(), [&](const auto& stage) { return stage.name == outcome.name; }))
             run->stages.append(row);
-        // A retry holds directions the boxes showed at the press: the step says how many.
-        const auto status = QString::fromStdString(outcome.status);
-        const auto ended = held.isEmpty() ? status : QObject::tr("%1, held in a retry: %2").arg(status).arg(held.size());
-        const auto change = FitViewModel::stagedChange(outcome);
-        if (outcome.status != "skipped") ++run->told;
+        // A skipped stage frees nothing and is not played, so it has no step of its own; a stage of two clicks has two.
+        if (outcome.status == "skipped") return;
         const auto* registry = widget_parameter_registry();
-        const auto name = FitViewModel::stagedName(run->told, outcome.name, FitViewModel::stagedFreed(outcome), registry ? registry->items() : QList<ParameterItem*>{});
-        const auto line = change.isEmpty() ? QObject::tr("%1 (%2)").arg(name, ended)
-                                           : QObject::tr("%1 · χ² %2 (%3)").arg(name, change, ended);
-        auto payload = row; payload["type"] = QStringLiteral("fitSequenceStage");
-        payload["caption"] = line;  // the step's title in the chat
-        // A skipped stage frees nothing and is not played, so it has no step of its own.
-        if (outcome.status != "skipped") (void)generic_present(public_row(QStringLiteral("activity"), line, payload,
-            outcome.status == "handed_back" || outcome.status == "error" ? QStringLiteral("failed") : QStringLiteral("completed")));
+        const auto clicks = FitViewModel::stagedClicks(++run->told, outcome, registry ? registry->items() : QList<ParameterItem*>{});
+        for (const auto& click : clicks) {
+            const auto line = click.change.isEmpty() ? QObject::tr("%1 (%2)").arg(click.name, click.ended)
+                                                     : QObject::tr("%1 · χ² %2 (%3)").arg(click.name, click.change, click.ended);
+            auto payload = click.last ? row : QJsonObject{{"stage", row.value("stage")}, {"status", "rejected"}};
+            payload["type"] = QStringLiteral("fitSequenceStage");
+            payload["caption"] = line;  // the step's title in the chat
+            (void)generic_present(public_row(QStringLiteral("activity"), line, payload,
+                click.last && (outcome.status == "handed_back" || outcome.status == "error") ? QStringLiteral("failed") : QStringLiteral("completed")));
+        }
     }
     // Why the assistant cannot fit this scan; empty when it can. The sequence's scope and givens are not a scan's.
     QString scan_fit_refusal(const std::optional<edi::FitSequenceOptions>& sequence) const {
