@@ -51,13 +51,35 @@ inline QString uncalculated_notice(const edi::Project& project) {
         .arg(names.join(QStringLiteral(", ")));
 }
 
-// A project still being built: no structure, or an experiment that links none. A refused calculation then says what
-// is missing, and the edit that got it there stays.
-inline bool incomplete_construction(const edi::Project& project) {
-    if (project.structures.empty()) return true;
+// What a project still being built lacks: a structure, and a link of each experiment that has none.
+inline int missing_parts(const edi::Project& project) {
+    int missing = project.structures.empty() ? 1 : 0;
     for (const auto& experiment : project.experiments)
-        if (experiment->linked_structures.empty()) return true;
-    return false;
+        if (experiment->linked_structures.empty()) ++missing;
+    return missing;
+}
+
+// Whether a calculation was refused only for what the project still lacks: the experiments that link a structure
+// calculate without the others.
+inline bool refused_as_incomplete(const edi::Project& project) {
+    if (project.structures.empty()) return true;
+    if (missing_parts(project) == 0) return false;
+    edi::Project linked(project);
+    std::vector<edi::ItemVec<edi::BraggPdExperiment>::Ptr> kept;
+    for (const auto& experiment : linked.experiments)
+        if (!experiment->linked_structures.empty()) kept.push_back(experiment);
+    if (kept.empty()) return true;
+    linked.experiments.assign(std::move(kept));
+    linked.adopt_experiments();
+    // Their values are applied; a relation may name an experiment left out.
+    linked.constraints.clear();
+    linked.aliases.clear();
+    try {
+        linked.calculate();
+    } catch (const std::exception&) {
+        return false;
+    }
+    return true;
 }
 
 // The same for a calculation refused with `refusal`: empty when it was refused for anything else.

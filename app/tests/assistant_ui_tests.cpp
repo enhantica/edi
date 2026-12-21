@@ -62,6 +62,7 @@
 #include "assistant_widget_input.hpp"
 #include "row_table_model.hpp"
 #include "project_view_model.hpp"
+#include "block_text.hpp"
 #include "load_wait.hpp"
 #include "run_log.hpp"
 #include "online_search.hpp"
@@ -1350,6 +1351,86 @@ private slots:
         QCOMPARE(log.readAll().count('\n'), 1);
     }
 #endif
+    // A Text tab's Apply that first asks about measured data ends as the answer does: the tab shows the text applied,
+    // or keeps the edit, and what waited for the edit goes on, or stays.
+    void aTextAppliedAfterAQuestionGoesOn_data() {
+        QTest::addColumn<bool>("leaving");
+        QTest::addColumn<bool>("yes");
+        for (const bool leaving : {false, true})
+            for (const bool yes : {false, true})
+                QTest::addRow("%s, %s", leaving ? "leaving" : "apply", yes ? "yes" : "no") << leaving << yes;
+    }
+    void aTextAppliedAfterAQuestionGoesOn() {
+        QFETCH(bool, leaving);
+        QFETCH(bool, yes);
+        edi_app::use_fresh_settings();
+        QQmlApplicationEngine engine;
+        edi_app::configure_engine(engine);
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        QFile pattern(root.filePath("pattern.xye"));
+        QVERIFY(pattern.open(QIODevice::WriteOnly));
+        pattern.write("10.0 100 10\n10.5 120 11\n11.0 90 9\n11.5 95 10\n");
+        pattern.close();
+        auto* session = engine.singletonInstance<edi_app::Session*>("edi.app", "Session");
+        QVERIFY(session && session->createProject("text", {}));
+        auto* project = session->project();
+        const bool started = project->loadDataIntoNewExperiment(QUrl::fromLocalFile(pattern.fileName()));
+        QVERIFY2(edi_app::wait_for_load_answered(*project, started), qPrintable(project->lastError()));
+        QTRY_VERIFY2_WITH_TIMEOUT(project->readyForEdit(), qPrintable(project->undoBlocked()), 15000);
+        // The file as the tab holds it has another measured value, which the tab shows no line of.
+        const std::string name = edi::experiment_file(project->project(), project->project().experiments.front()->name);
+        edi_app::BlockText source(
+            [&] {
+                QString held = QString::fromStdString(project->savedFile(name));
+                return held.replace(QRegularExpression("\\b120(\\.0*)?\\b"), "125").toStdString();
+            },
+            nullptr, [&] { return name; });
+        engine.rootContext()->setContextProperty("heldText", &source);
+        QQmlComponent component(&engine);
+        component.setData(R"(
+            import QtQuick
+            import edi.app
+            Window {
+                id: window
+                property int went: 0
+                property int stayed: 0
+                property alias tab: textTab
+                width: 900; height: 900; visible: true
+                function settle() { textTab.settleEdit(() => window.went += 1, () => window.stayed += 1); }
+                TextTab { id: textTab; objectName: "tab"; width: 800; height: 800; source: heldText }
+                Component.onCompleted: Preferences.textShow = "editable"
+            })", QUrl());
+        QScopedPointer<QObject> window(component.create());
+        QVERIFY2(window, qPrintable(component.errorString()));
+        auto* tab = window->property("tab").value<QObject*>();
+        auto* editor = window->findChild<QObject*>("text.view");
+        QVERIFY(tab && editor);
+        const auto value = [&] { return project->project().experiments.front()->data->intensity_meas.get().at(1); };
+        const QString changed = editor->property("text").toString() + QStringLiteral("\n");
+        editor->setProperty("text", changed);
+        QVERIFY(tab->property("dirty").toBool());
+        QSignalSpy asked(project, &edi_app::ProjectViewModel::oneWayAsked);
+        if (leaving) {
+            QVERIFY(QMetaObject::invokeMethod(window.data(), "settle"));
+            QObject* dialog = nullptr;
+            for (QObject* each : tab->findChildren<QObject*>())
+                if (each->objectName() == "text.discard") dialog = each;
+            QVERIFY(dialog && QMetaObject::invokeMethod(dialog, "applied"));
+        } else {
+            QVERIFY(QMetaObject::invokeMethod(tab, "applyEdit"));
+        }
+        QCOMPARE(asked.count(), 1);
+        QCOMPARE(window->property("went").toInt() + window->property("stayed").toInt(), 0);
+        project->answerOneWay(asked.at(0).at(0).toInt(), yes);
+        QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
+        QCOMPARE(value(), yes ? 125.0 : 120.0);
+        QCOMPARE(window->property("went").toInt(), leaving && yes ? 1 : 0);
+        QCOMPARE(window->property("stayed").toInt(), leaving && !yes ? 1 : 0);
+        QCOMPARE(tab->property("dirty").toBool(), !yes);
+        QCOMPARE(tab->property("refusal").toString().isEmpty(), yes);
+        if (!yes) QCOMPARE(editor->property("text").toString(), changed);
+    }
     // The account store refuses to save the existing ChatGPT login without a named identity while a removal stands,
     // so an unnamed readback of a re-add leaves the saved accounts and the removal as they were.
     void unnamedReAddIsNotSaved() {

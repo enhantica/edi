@@ -52,6 +52,13 @@ parameters records 30 628 correlations, which take 26 MB as rows.
 11. **Bounds.** 20 steps or 200 MB on the desktop, and 20 steps or 50 MB in the browser, over both stacks. The oldest
     undo steps go first. Measured over the 77 example projects, a copy of the whole document without data takes at most
     2.5 MB and 3 ms, so on the desktop the count decides.
+12. **A refused calculation takes its edit back.** The history is then as the edit found it, with its redo steps and
+    any step the bounds took. A refused Redo goes back too, and its step stays to be redone. What the edit found is
+    kept only until its calculation succeeds. An edit stays without a calculation only while the project lacks a
+    structure or a link to one, and nothing else is wrong.
+13. **Results cleared for a fit are kept until it starts.** They are copied into the project's `analysis` folder in the
+    same write that clears them. A fit that does not start puts them back. If that fails, the project cannot be changed
+    or saved until it succeeds, and the message says where the copy is.
 
 ## Consequences
 

@@ -5451,6 +5451,20 @@ QJSValue remainingProcedureCallback(const PanelUsageFrame& f, uint operation,
         return panelUsageMemberCall(f, tab, "applyTo", {source, text});
     }
     if (operation == 64) return projectInvoke(f, "tab", "showBlock");
+    if (operation == 67) {  // the answer to a question a text's Apply asked
+        const auto outcome = arg(0);
+        projectWrite(f, "tab", "refusal", outcome);
+        if (outcome.strictlyEquals(QJSValue(QString{}))) projectInvoke(f, "tab", "showBlock");
+        return {};
+    }
+    if (operation == 68) {  // the same for an Apply that something waits on: it goes on, or stays
+        const auto outcome = arg(0);
+        const bool applied = outcome.strictlyEquals(QJSValue(QString{}));
+        const QString next = applied ? QStringLiteral("leave") : QStringLiteral("stay");
+        const auto action = textIndex(f, captured(0), QJSValue(next));
+        if (panelUsageTruth(action)) projectCall(f, action, {outcome});
+        return {};
+    }
     if (operation == 65) {
         const auto refusal = arg(0);
         projectWrite(f, "tab", "refusal", refusal.isNull() || refusal.isUndefined() ? QJSValue(QString{}) : refusal);
@@ -5508,6 +5522,16 @@ QJSValue ApplicationInfo::textTabApplyTo(const QJSValue& source, const QString& 
     if (auto* qml = qobject_cast<QQmlEngine*>(f.data())) qml->markCurrentFunctionAsTranslationBinding();
     return QJSValue(QCoreApplication::translate("TextTab", "No project"));
 }
+namespace {
+// Whether the text just given waits for the user's answer about measured data: `operation` runs with its outcome.
+bool textApplyWaits(const PanelUsageFrame& f, uint operation, const QJSValueList& captures) {
+    const auto project = assistantContextField(f, "Session", "project");
+    if (!panelUsageTruth(project)) return false;
+    if (!panelUsageTruth(panelUsageMemberCall(f, project, "textApplyAsked", {}))) return false;
+    panelUsageMemberCall(f, project, "whenTextSettled", {panelUsageClosure(f, operation, captures, 1)});
+    return true;
+}
+}  // namespace
 void ApplicationInfo::textTabApplyEdit() const {
     const auto f = panelUsageEngine(this);
     if (!panelUsageTruth(assistantContextField(f, "tab", "dirty")) || !panelUsageTruth(assistantContextField(f, "tab", "editable"))) return;
@@ -5517,6 +5541,7 @@ void ApplicationInfo::textTabApplyEdit() const {
     const auto refusal = panelUsageMemberCall(f, tab, "applyTo", {source, text});
     projectWrite(f, "tab", "refusal", refusal);
     if (refusal.strictlyEquals(QJSValue(QString{}))) projectInvoke(f, "tab", "showBlock");
+    else (void)textApplyWaits(f, 67, {});
 }
 void ApplicationInfo::textTabAskLeave(const QJSValue& apply, const QJSValue& leave, const QJSValue& drop, const QJSValue& stay) const {
     const auto f = panelUsageEngine(this);
@@ -5625,6 +5650,10 @@ void ApplicationInfo::textDiscardApplied() const {
     const auto actions = assistantContextField(f, "discardDialog", "actions");
     const auto apply = textIndex(f, actions, QJSValue(QStringLiteral("apply")));
     const auto refusal = panelUsageTruth(apply) ? projectCall(f, apply) : QJSValue(QString{});
+    if (!refusal.strictlyEquals(QJSValue(QString{})) && textApplyWaits(f, 68, {actions})) {
+        projectWrite(f, "discardDialog", "actions", QJSValue(f->newObject()));
+        return;
+    }
     projectInvoke(f, "discardDialog", "answer", {QJSValue(refusal.strictlyEquals(QJSValue(QString{})) ? QStringLiteral("leave") : QStringLiteral("stay")), refusal});
 }
 void ApplicationInfo::textDiscardDiscarded() const {

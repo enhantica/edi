@@ -545,6 +545,7 @@ std::string fresh_name(const char* kind) {
 void drop_set_aside(const fs::path& aside) {
     std::error_code error;
     (void)crysta::output::remove_all(aside, error);
+    (void)crysta::output::remove(aside.parent_path(), error);  // once nothing is set aside
 }
 
 // A parametric fit publishes the result files as one set: one it interrupted is settled first, and reading the files
@@ -582,24 +583,37 @@ QString ScanSession::noteFiles(const edi::Project& project, QByteArray& note) co
 
 QString ScanSession::clearFiles(const edi::Project& project, bool& cleared) {
     Cleared taken;
-    const QString refusal = clearFiles(project, taken);
+    const QString refusal = clearFiles(project, taken, false);
     cleared = !taken.files.empty();
     return refusal;
 }
 
-QString ScanSession::putBack(const edi::Project& project, Cleared taken) {
+QString ScanSession::putBack(const edi::Project& project, const Cleared& taken) {
     try {
-        std::optional<crysta::output::ProjectLock> locked;
-        locked.emplace(working_root(project));
+        const crysta::output::ProjectLock locked(working_root(project));
+        crysta::output::recover_project_writes(working_root(project));
         edi::change_project_files(working_root(project).string(), taken.files, {});
     } catch (const std::exception& refusal) {
         return QString::fromUtf8(refusal.what());
     }
-    run_ = std::move(taken.run);
+    dropCleared(taken);
+    run_ = taken.run;
     return {};
 }
 
-QString ScanSession::clearFiles(const edi::Project& project, Cleared& taken) {
+void ScanSession::dropCleared(const Cleared& taken) {
+    if (!taken.aside.empty()) drop_set_aside(fs::path(taken.aside));
+}
+
+bool ScanSession::holdsResults(const edi::Project& project) const {
+    // The run record alone may be a single fit's.
+    std::error_code none;
+    return std::ranges::any_of(kResultFiles, [&](const char* name) {
+        return name != std::string_view("scan-run.json") && fs::exists(analysis_dir(project) / name, none);
+    });
+}
+
+QString ScanSession::clearFiles(const edi::Project& project, Cleared& taken, bool keep) {
     taken = {};
     const fs::path directory = analysis_dir(project);
     std::optional<crysta::PublicationWriteLock> held;
@@ -617,7 +631,14 @@ QString ScanSession::clearFiles(const edi::Project& project, Cleared& taken) {
             removed.push_back((directory / name).string());
             texts.emplace_back(removed.back(), std::move(*text));
         }
-        if (!removed.empty()) edi::change_project_files(working_root(project).string(), {}, removed);
+        std::vector<std::pair<std::string, std::string>> copies;
+        if (keep && !removed.empty()) {
+            const fs::path aside = set_aside_dir(project, fresh_name("results"));
+            taken.aside = aside.string();
+            for (const auto& [path, text] : texts)
+                copies.emplace_back((aside / fs::path(path).filename()).string(), text);
+        }
+        if (!removed.empty()) edi::change_project_files(working_root(project).string(), copies, removed);
         taken.files = std::move(texts);
     } catch (const std::exception& refusal) {
         return QString::fromUtf8(refusal.what());

@@ -951,7 +951,7 @@ void FitViewModel::startImpl(std::uint64_t attempt, std::optional<edi::FitSequen
     }
     // Whatever stops the run before the job takes it, the results cleared for it come back.
     auto unprepared = qScopeGuard([owner = QPointer<ProjectViewModel>(&owner_), scan] {
-        if (scan && owner && !owner->retired_) owner->scanNotStarted();
+        if (scan && owner) owner->scanNotStarted();
     });
     if (scan) {
         setFollowing(true);
@@ -1738,10 +1738,14 @@ void FitViewModel::setContinuable(bool continuable) {
 }
 
 bool FitViewModel::replacesResults() const {
-    return edi::fits_a_scan(project_) && scan_.processed() > 0 && (out_of_date_ || scan_.processed() >= scan_.files);
+    // Whatever files are there: a run stopped before its first dataset leaves some too.
+    if (!edi::fits_a_scan(project_) || owner_.scanSession() == nullptr || !owner_.scanSession()->holdsResults(project_))
+        return false;
+    return scan_.processed() == 0 || out_of_date_ || scan_.processed() >= scan_.files || owner_.scanRefitsDatasets();
 }
 
 bool FitViewModel::mayReplaceResults(std::function<void()> proceed, std::function<void()> declined) {
+    replace_agreed_.reset();
     if (!replacesResults()) return true;
     const auto target = [this] { return owner_.resultsTarget(); };
     // What a fit that waits for a download or for the pattern question starts with later (startImpl).

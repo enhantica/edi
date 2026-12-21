@@ -112,13 +112,20 @@ class ScanSession : public QObject {
     // A fresh run's start or Reset fits: removes the result files, all or none; the in-memory provenance goes with
     // them. `cleared`: there was one. The refusal, if any.
     QString clearFiles(const edi::Project& project, bool& cleared);
-    // What clearFiles took away, put back when the run it was cleared for does not start.
+    // What clearFiles took away, put back when the run it was cleared for does not start. `aside` keeps a copy in the
+    // project until then, so that no refusal, nor the app's end, loses it.
     struct Cleared {
         std::vector<std::pair<std::string, std::string>> files;
         Run run;
+        std::string aside;
     };
-    QString clearFiles(const edi::Project& project, Cleared& taken);
-    QString putBack(const edi::Project& project, Cleared taken);
+    QString clearFiles(const edi::Project& project, Cleared& taken, bool keep = true);
+    // The refusal, if any: `taken` is then still whole, to be put back again.
+    QString putBack(const edi::Project& project, const Cleared& taken);
+    // The run started: what it replaces is let go.
+    static void dropCleared(const Cleared& taken);
+    // Whether the project's folder holds fit results of the scan, even those of a run that finished no dataset.
+    bool holdsResults(const edi::Project& project) const;
     // The provenance file alone, as it is now (a single fit's Undo restores it), and put back.
     // The provenance file's bytes (absent: none) in `bytes`; false when it is there but cannot be read.
     bool runFile(const edi::Project& project, std::optional<std::string>& bytes) const;

@@ -901,6 +901,9 @@ void ProjectViewModel::retire() noexcept {
     stopPropagationSearch();
     if (retired_) return;
     retired_ = true;
+    if (cleared_for_run_) {
+        try { putResultsBack(); } catch (...) { qCWarning(lcApp, "the scan's results could not be put back"); }
+    }
     // A load waiting in its popup or preparing its plan owns a copied scan folder (edi ADR-0126): the project closing
     // removes it, since no job will.
     if (pending_load_) {
@@ -4405,6 +4408,7 @@ bool ProjectViewModel::loadSeriesOfJointFits(ExperimentViewModel* experiment, co
         // The series' experiments as the load's options path asks about them (edi ADR-0126).
         std::vector<std::size_t> produced;
         std::vector<std::string> firsts;
+        std::vector<Reread> rereads;  // by `produced`
         std::vector<ReadPreview> previews;
         QString left_out;
         const auto discard = [&] {
@@ -4568,6 +4572,7 @@ bool ProjectViewModel::loadSeriesOfJointFits(ExperimentViewModel* experiment, co
                     produced.push_back(g);
                     const std::string path = (std::filesystem::path(from.toStdString()) / groups[g].files.front()).string();
                     firsts.push_back(path);
+                    rereads.push_back(fileReread(*next->experiments[g], false, {}));
                     auto snapshot = std::make_shared<const edi::BraggPdExperiment>(*next->experiments[g]);
                     ReadPreview preview{{path, 0}, std::move(snapshot), {}, {}, false, g < detectors.size() && detectors[g]};
                     for (const edi::DetectedRegion& found : edi::detect_excluded_regions(*preview.experiment))
@@ -4582,7 +4587,8 @@ bool ProjectViewModel::loadSeriesOfJointFits(ExperimentViewModel* experiment, co
         if (!error.isEmpty()) discard();
         QMetaObject::invokeMethod(
             QCoreApplication::instance(),
-            [self, base, revision, next, error, freshRoot, target, id, produced, firsts, previews, copy, gsas, left_out,
+            [self, base, revision, next, error, freshRoot, target, id, produced, firsts, rereads, previews, copy, gsas,
+             left_out,
              on_banks = !banks.empty()]() mutable {
                 const auto discardCopy = [&] {
                     if (!freshRoot.isEmpty()) edi::remove_archive_directory(freshRoot.toStdString());
@@ -4637,6 +4643,7 @@ bool ProjectViewModel::loadSeriesOfJointFits(ExperimentViewModel* experiment, co
                     plan.next = next;
                     plan.produced = produced;
                     plan.files = firsts;
+                    plan.rereads = rereads;
                     plan.gsas = gsas;
                     plan.linked = !copy;
                     plan.publish = [self, base, left_out](const LoadPlan& done, const LoadNotes& notes) {
@@ -9951,13 +9958,15 @@ QString ProjectViewModel::operationRefusal() const {
 
 QString ProjectViewModel::criticalEditRefusal(bool restoring, bool trial, bool ownSave) const {
     if (retired_) return tr("This project owner has been replaced or closed");
+    if (!results_missing_.isEmpty()) return results_missing_;
     if (!ownSave)
         if (const QString held = operationRefusal(); !held.isEmpty()) return held;
     // While an assistant trial is open only the trial itself edits: its own edits, its visible controls, its fit
     // and the rollback. Manual edits, Undo and Clear wait until it ends (edi ADR-0055).
     if (edit_notification_ || (fit_ && fit_->presenting_))
         return tr("The current project change is still being published");
-    if (!trial && !(restoring && fit_ && fit_->restoring()) && assistant_edit_ == 0 && !widget_input_executing_)
+    if (!trial && !(restoring && ((fit_ && fit_->restoring()) || reversing_)) && assistant_edit_ == 0 &&
+        !widget_input_executing_)
         if (const QString lock = trialLockRefusal(); !lock.isEmpty()) return lock;
     if (editing_) return tr("The current project edit is still being published");
     if (fit_undo_invoking_ && (!fit_undo_input_ || fit_undo_input_->started))
@@ -10598,13 +10607,40 @@ void ProjectViewModel::scanNotStarted() {
     run_note_.reset();
     previous_run_.reset();
     if (!cleared_for_run_) return;
-    ScanSession::Cleared taken = *std::exchange(cleared_for_run_, std::nullopt);
-    if (const QString refusal = scan_session_->putBack(*project_, std::move(taken)); !refusal.isEmpty())
-        setLastError(tr("The results cleared for the refused run could not be put back: %1").arg(refusal));
+    putResultsBack();
+}
+
+void ProjectViewModel::putResultsBack() {
+    if (!cleared_for_run_ || scan_session_ == nullptr) return;
+    const QString refusal = scan_session_->putBack(*project_, *cleared_for_run_);
+    if (refusal.isEmpty()) {
+        cleared_for_run_.reset();
+        if (std::exchange(results_missing_, {}).isEmpty() || retired_) return;
+        setLastError({});
+        if (!retired_) reloadScanResults();
+        if (!retired_) syncUndoBlocked();
+        return;
+    }
+    if (retired_) {
+        qCWarning(lcApp, "the scan's results are kept in %s: %s", cleared_for_run_->aside.c_str(), qPrintable(refusal));
+        return;
+    }
+    const bool told = !results_missing_.isEmpty();
+    results_missing_ = tr("The scan's results, set aside for a fit that did not start, could not be put back (%1). They "
+                          "are kept in %2. The project cannot be changed or saved until they are back; this is tried "
+                          "again every few seconds.")
+                           .arg(refusal, QDir::toNativeSeparators(QString::fromStdString(cleared_for_run_->aside)));
+    QTimer::singleShot(2000, this, [this] { putResultsBack(); });
+    if (told) return;
+    const QPointer<ProjectViewModel> self(this);
+    setLastError(results_missing_);
+    if (self && !retired_) announceRefused(results_missing_);
+    if (self && !retired_) syncUndoBlocked();
 }
 
 QString ProjectViewModel::scanAdmitted() {
     if (!cleared_for_run_) return {};
+    ScanSession::dropCleared(*cleared_for_run_);
     cleared_for_run_.reset();
     const PublicationScope publication(*this);
     QString warning = tr("The scan preparation changed the project, but its presentation failed. Reopen it before further changes.");
@@ -11309,6 +11345,25 @@ QQmlListProperty<ExperimentViewModel> ProjectViewModel::singleCrystalExperimentL
             }};
 }
 
+bool ProjectViewModel::scanRefitsDatasets() const {
+    // As the fit itself decides: a start edited on a fitted dataset, or one of a fixed parameter, which needs a new
+    // column in the results, fits every dataset anew; a joint fit of the scan always does.
+    const edi::Project& scan = scanTemplateOrModel();
+    if (edi::fit_kind(scan) == "parametric") return true;
+    if (scan_session_ == nullptr || scan.sequential_fit.starts.empty()) return false;
+    edi::Project held(scan);
+    const std::vector<edi::NamedSlot> slots_of = edi::named_slots(held);
+    const std::vector<std::string>& files = scan_session_->datasets().files;
+    return std::ranges::any_of(scan.sequential_fit.starts, [&](const auto& start) {
+        const auto file = std::ranges::find(files, start->point.value());
+        if (file != files.end() && !scan_session_->row(*project_, static_cast<int>(file - files.begin())).empty())
+            return true;
+        return std::ranges::any_of(slots_of, [&](const edi::NamedSlot& slot) {
+            return slot.unique_name == start->parameter_unique_name.value() && !slot.parameter->free.get();
+        });
+    });
+}
+
 bool ProjectViewModel::asksOneWay() const {
     return isSignalConnected(QMetaMethod::fromSignal(&ProjectViewModel::oneWayAsked));
 }
@@ -11411,12 +11466,21 @@ bool ProjectViewModel::mayReplace(ExperimentViewModel* experiment, bool joining,
     if (widget_file_input_ || !losesData(experiment) || (joining && !project_->sequential_fit.declared())) return true;
     // cppcheck-suppress unusedVariable ; the browser's copies of the files stay while it is held
     OneWayAsk ask = replacingAsk(experiment, {});
-    if (replacing_agreed_ && *replacing_agreed_ == ask.target()) return true;
+    if (replacing_agreed_ && *replacing_agreed_ == ask.target()) {
+        useReplacingAnswer();
+        return true;
+    }
     ask.proceed = [this, asked = ask.target(), held = WebFiles::heldBy(files), retry = std::move(retry)] {
         replacing_agreed_ = asked;
+        useReplacingAnswer();
         retry();
     };
     return agreedOneWay(std::move(ask));
+}
+
+void ProjectViewModel::useReplacingAnswer() {
+    // Good for the load that starts in this call, which may ask at more than one entry, and for no other.
+    QMetaObject::invokeMethod(this, [this] { replacing_agreed_.reset(); }, Qt::QueuedConnection);
 }
 
 void ProjectViewModel::removeExperiment(int index) {
@@ -11862,25 +11926,22 @@ ProjectViewModel::EditOutcome ProjectViewModel::writeEdit(const edi::Edit& chang
     });
     try {
         if (!applying_view_ && !applying_setting_) noteShownBeforeEdit();
+        const int missing = missing_parts(*project_);
+        const std::uint64_t asked = preview_->newest_request();
         preview_->apply(change, applied, applied_result);
         result.applied = *applied;
         // A change the user made to a project that calculates, data loaded into it included: its calculation decides
         // whether it stays. Opening a project adds no undo step, so a project that cannot be calculated keeps it.
         if (result.applied && !restoring && !applying_view_ && !scan_projection && !calculation_refused_) {
-            // A later edit of the same action, such as the switch to Joint after a load, keeps what the load holds.
-            EditCalculation next{action_from_, preview_->newest_request(), load != 0, nullptr, {}};
-            if (edit_calculation_ && edit_calculation_->from == action_from_) {
-                next.load = next.load || edit_calculation_->load;
-                next.copy = std::move(edit_calculation_->copy);
-                next.loads = std::move(edit_calculation_->loads);
-            } else if (edit_calculation_ && !edit_calculation_->loads.empty()) {
-                // Another action followed before the load's calculation: nothing takes the load back now.
-                const QPointer<ProjectViewModel> owner(this);
-                QMetaObject::invokeMethod(
-                    this, [owner, loads = std::move(edit_calculation_->loads)] { if (owner) owner->settleLoads(loads, true); },
-                    Qt::QueuedConnection);
+            // An edit no calculation reads, with none due, has nothing to wait for.
+            if (preview_->newest_request() != asked || edit_calculation_ || refused_edit_ || load != 0) {
+                EditCalculation next;
+                next.from = action_from_;
+                next.generation = preview_->newest_request();
+                next.load = load != 0;
+                next.missing = missing;
+                awaitCalculation(std::move(next));
             }
-            edit_calculation_ = std::move(next);
         }
         // A load's publication applied: its copied folder is the project's from here, whatever is announced next
         // (edi ADR-0126, the copy's states).
@@ -12207,6 +12268,7 @@ ProjectViewModel::StepRecorder::~StepRecorder() {
     if (owner_.isNull() || owner_->retired_ || joined_) return;
     written();
     detach();
+    owner_->settleHistory();
 }
 
 void ProjectViewModel::StepRecorder::widen(const edi::Footprint& changes) {
@@ -12376,8 +12438,9 @@ void ProjectViewModel::noteProjectPlaces() {
 
 std::string ProjectViewModel::scanFilePath(const edi::Project& project, const std::string& file) {
     const std::filesystem::path root = project.scan_data_root.empty() ? project.path : project.scan_data_root;
-    if (edi::hdf5_series_experiment(project) != nullptr)
-        return (root / seriesFile(project)).lexically_normal().string();
+    if (const edi::BraggPdExperiment* series = edi::hdf5_series_experiment(project))
+        return series->data_path.empty() ? project.linked_series_file
+                                         : edi::linked_data_file(root.string(), series->data_path);
     return (root / project.sequential_fit.data_dir / file).lexically_normal().string();
 }
 
@@ -12829,6 +12892,11 @@ void ProjectViewModel::undo() {
         if (self && (!self->fit_undo_input_ || self->fit_undo_input_ == input)) self->fit_undo_invoking_ = false;
     });
     if (const QString critical = criticalEditRefusal(true); !critical.isEmpty()) { setLastError(critical); return; }
+    if (refused_edit_ && !reversing_ && !input) {
+        // The change to undo is the refused one, whose reversal is queued: it goes back now, as if never made.
+        reverseRefusedEdit();
+        return;
+    }
     syncUndo();
     if (retired_) return;
     if (!can_undo_) {
@@ -12844,19 +12912,11 @@ void ProjectViewModel::undo() {
     // The change whose calculation is still due is the step going back: set aside, so the edit that puts the step
     // back does not count it as an earlier action's, which would end its loads as loaded.
     std::optional<EditCalculation> due;
-    bool refused = false;  // its calculation refused, and its reversal is queued
-    if (edit_calculation_ && oneStepFrom(edit_calculation_->from)) {
-        due = std::exchange(edit_calculation_, std::nullopt);
-    } else if (refused_edit_ && oneStepFrom(refused_edit_->from)) {
-        due = std::exchange(refused_edit_, std::nullopt);
-        refused = true;
-    }
-    // A refused Undo, whichever way it returns, leaves it waiting for its calculation or its reversal.
-    const auto keep_due = qScopeGuard([self, &due, refused] {
+    if (edit_calculation_ && oneStepFrom(edit_calculation_->from)) due = std::exchange(edit_calculation_, std::nullopt);
+    // A refused Undo, whichever way it returns, leaves it waiting for its calculation.
+    const auto keep_due = qScopeGuard([self, &due] {
         ProjectViewModel* const model = self.data();
-        if (model == nullptr || !due) return;
-        auto& held = refused ? model->refused_edit_ : model->edit_calculation_;
-        if (!held) held = std::move(due);
+        if (model != nullptr && due && !model->edit_calculation_) model->edit_calculation_ = std::move(due);
     });
     bool undone = false;
     QString edited;  // a Text-tab apply's file, when that is what goes back
@@ -13027,6 +13087,11 @@ void ProjectViewModel::undo() {
         if (due->copy) due->copy->copy.release();
         QMetaObject::invokeMethod(
             this, [self, loads = due->loads] { if (self) self->settleLoads(loads, false); }, Qt::QueuedConnection);
+        // The change before it is still undecided: the calculation of the project put back decides it.
+        if (due->earlier && !edit_calculation_) {
+            edit_calculation_ = *due->earlier;
+            edit_calculation_->generation = preview_->newest_request();
+        }
         due.reset();
     }
     syncUndo();
@@ -13100,6 +13165,7 @@ void ProjectViewModel::keepStructureView() {
 }
 
 QString ProjectViewModel::applyText(const QString& file, const QString& text) {
+    text_asked_ = false;
     // The structure reader also holds imported ISODISTORT loops. The readback below checks those items.
     const bool structure_file = file.startsWith(QStringLiteral("structures/"));
     for (const std::string& id : edi::text_category_ids(text.toStdString())) {
@@ -13196,15 +13262,32 @@ QString ProjectViewModel::applyText(const QString& file, const QString& text) {
             return measuredTarget(blocks) + file.toUtf8() + '\n' +
                    QCryptographicHash::hash(text.toUtf8(), QCryptographicHash::Sha256);
         };
-        const auto again = [this, file, text] {
+        // Who asked for the text goes on, or stays, with the outcome (whenTextSettled).
+        const auto settled = std::make_shared<QJSValue>();
+        const auto tell = [settled](const QString& outcome) {
+            if (!settled->isCallable()) return false;
+            (void)QJSValue(*settled).call({QJSValue(outcome)});
+            return true;
+        };
+        const auto again = [this, file, text, settled, tell] {
+            const QPointer<ProjectViewModel> self(this);
             const QString refusal = applyText(file, text);
-            if (refusal.isEmpty() || retired_) return;
+            if (!self || retired_) return;
+            if (text_asked_) {  // the data changed since: asked anew
+                if (text_settled_) *text_settled_ = *settled;
+                return;
+            }
+            if (tell(refusal) || refusal.isEmpty() || !self || retired_) return;
             setLastError(refusal);
             announceRefused(refusal);
         };
+        const auto declined = [tell] { (void)tell(tr("The measured data were kept, so the text is not applied")); };
         if (!agreedOneWay({QStringLiteral("text.replaceData"), tr("Change the measured data"),
-                           tr("The text changes or removes measured data."), target, again, {}}))
+                           tr("The text changes or removes measured data."), target, again, declined})) {
+            text_settled_ = settled;
+            text_asked_ = true;
             return tr("Confirm the change of the measured data to apply this text");
+        }
         edi::clear_fit_result(*read);  // it described the data as they were
     }
     const StepRecorder step(*this, edi::Footprint::loaded(), extra);
@@ -13308,7 +13391,7 @@ void ProjectViewModel::syncUndo() {
 
 void ProjectViewModel::syncUndoBlocked() {
     if (retired_) return;
-    QString blocked = operationRefusal();
+    QString blocked = results_missing_.isEmpty() ? operationRefusal() : results_missing_;
     if (fit_ != nullptr && (fit_->running() || fit_->waitingForData()))
         blocked = tr("A fit is running: wait for it to finish, or stop it, before you undo or redo");
     else if (blocked.isEmpty() && view_applied_ != view_request_)
@@ -13396,6 +13479,11 @@ void ProjectViewModel::redo() {
             edi::restore_slots(project, changes, edi::Side::After, folder);
         };
     bool redone = false;
+    EditCalculation again;  // a step whose calculation was never accepted is refused as the edit was
+    again.from = step.from;
+    again.redo = true;
+    again.missing = missing_parts(*project_);
+    const std::uint64_t asked = preview_->newest_request();
     if (extra != nullptr && extra->report) {
         redone = write_report_settings(edit, true).isEmpty();
     } else {
@@ -13426,6 +13514,10 @@ void ProjectViewModel::redo() {
     if (redone && history_.next_redo() != nullptr && history_.next_redo()->id == going) {
         history_.redone(going);
         one_way_.reset();
+        if (!calculation_refused_ && preview_->newest_request() != asked) {
+            again.generation = preview_->newest_request();
+            awaitCalculation(std::move(again));
+        }
     }
     // At what was last saved, the project has nothing left to save; anywhere else it has.
     const bool modified = unrecorded_change_ || history_.modified();
@@ -13478,6 +13570,7 @@ QString ProjectViewModel::saveRefusal() const { return saveRefusal(false); }
 QString ProjectViewModel::saveRefusal(bool admitted) const {
     if ((editing_ && !admitted) || edit_notification_ || (fit_ && fit_->presenting_))
         return tr("The current project change is still being published");
+    if (!results_missing_.isEmpty()) return results_missing_;
     if (assistant_edit_ == 0)
         if (const QString lock = trialLockRefusal(); !lock.isEmpty()) return lock;
     // A running fit owns the project's output (a scan appends its results there): nothing is saved under it.
@@ -14171,15 +14264,17 @@ void ProjectViewModel::published(const edi::PreviewResult& result) {
     std::vector<int> calculated_loads;  // loads this calculation keeps
     if (edit_calculation_ && result.generation >= edit_calculation_->generation) {
         // A project still being built, such as a single crystal before its structure, keeps the edit (edi ADR-0147).
-        if (!result.refusal.empty() && waiting.isEmpty() && !incomplete_construction(*project_) && !finishing_scan) {
-            refused_edit = edit_calculation_;
+        // So does an edit that added a part it lacked.
+        if (!result.refusal.empty() && waiting.isEmpty() && !finishing_scan &&
+            missing_parts(*project_) >= edit_calculation_->missing && !refused_as_incomplete(*project_)) {
+            refused_edit = std::exchange(edit_calculation_, std::nullopt);
         } else {
             calculated_loads = std::move(edit_calculation_->loads);
-            one_way_.reset();
+            edit_calculation_.reset();
+            settleHistory();
         }
-        edit_calculation_.reset();
     }
-    calculation_refused_ = !result.refusal.empty() && waiting.isEmpty();
+    calculation_refused_ = !result.refusal.empty() && waiting.isEmpty() && !refused_as_incomplete(*project_);
     // The project holds the calculation now (or its refusal, with every computed category cleared): the
     // tables, the charts, the texts and the report follow, once.
     const QString error = waiting.isEmpty() ? QString::fromStdString(result.refusal) : waiting;
@@ -14209,7 +14304,7 @@ void ProjectViewModel::published(const edi::PreviewResult& result) {
     if (retired_) return;
     if (finishing_scan)
         fit_->finishScanProjection(view_request, projected_dataset_, error.isEmpty(), error);
-    if (refused_edit) undoRefusedEdit(*refused_edit, error);
+    if (refused_edit) undoRefusedEdit(std::move(*refused_edit), error);
     settleLoads(calculated_loads, true);
 }
 
@@ -14221,75 +14316,132 @@ void ProjectViewModel::settleLoads(const std::vector<int>& loads, bool loaded) {
     }
 }
 
-void ProjectViewModel::undoRefusedEdit(const EditCalculation& edit, const QString& reason) {
+void ProjectViewModel::awaitCalculation(EditCalculation next) {
+    std::optional<EditCalculation> before = std::exchange(edit_calculation_, std::nullopt);
+    // Refused and not taken back yet: it goes back after this one.
+    if (!before) before = std::exchange(refused_edit_, std::nullopt);
+    if (before && before->from == next.from) {
+        // A later edit of the same action, such as the switch to Joint after a load, keeps what the load holds.
+        next.load = next.load || before->load;
+        next.copy = std::move(before->copy);
+        next.loads = std::move(before->loads);
+        next.missing = before->missing;
+        next.earlier = std::move(before->earlier);
+    } else if (before && !before->loads.empty()) {
+        // Another action followed before the load's calculation: nothing takes the load back now.
+        QMetaObject::invokeMethod(
+            this,
+            [self = QPointer(this), loads = std::move(before->loads)] {
+                if (self) self->settleLoads(loads, true);
+            },
+            Qt::QueuedConnection);
+    } else if (before) {
+        next.earlier = std::make_shared<EditCalculation>(std::move(*before));
+    }
+    edit_calculation_ = std::move(next);
+}
+
+void ProjectViewModel::settleHistory() {
+    if (retired_ || edit_calculation_ || refused_edit_ || recording_ != nullptr || reversing_) return;
+    if (const edi::History::Step* newest = history_.next_undo()) history_.settle(newest->id);
+    one_way_.reset();
+}
+
+void ProjectViewModel::undoRefusedEdit(EditCalculation edit, const QString& reason) {
     // Queued, as Undo is an edit and this runs inside a publication. Only a change that added one undo step of its
     // own goes back, and only if nothing changed the project since; otherwise the chart says why it is empty.
+    edit.reason = reason;
+    refused_edit_ = std::move(edit);
+    queueReversal(0);
+}
+
+void ProjectViewModel::queueReversal(int delay) {
+    const auto reverse = [self = QPointer(this), serial = ++refused_serial_] {
+        if (self && !self->retired_ && self->refused_serial_ == serial) self->reverseRefusedEdit();
+    };
+    if (delay == 0) QMetaObject::invokeMethod(this, reverse, Qt::QueuedConnection);
+    else QTimer::singleShot(delay, this, reverse);
+}
+
+void ProjectViewModel::reverseRefusedEdit() {
+    if (retired_ || !refused_edit_ || reversing_) return;
     const QPointer<ProjectViewModel> self(this);
-    const quint64 revision = revision_;
-    refused_edit_ = edit;
-    const std::uint64_t serial = ++refused_serial_;
-    QMetaObject::invokeMethod(
-        this,
-        [self, edit, reason, revision, serial] {
-            if (!self || self->retired_) return;
-            // The user's Undo took the change back first and ended its loads.
-            if (self->refused_serial_ == serial && !self->refused_edit_) return;
-            if (self->refused_serial_ == serial) self->refused_edit_.reset();
-            // An edit with no way back goes back as a step of the history there was before it.
-            std::optional<OneWayEdit> one_way;
-            edi::History adjusted;
-            if (self->one_way_ && self->one_way_->from == edit.from && self->one_way_->to == self->history_.revision()) {
-                one_way = std::exchange(self->one_way_, std::nullopt);
-                adjusted = std::exchange(self->history_, one_way->earlier);
-                self->history_.commit(one_way->step);
-            }
-            const auto settle_history = [&](bool taken_back) {
-                if (!one_way) return;
-                self->history_ = taken_back ? std::move(one_way->earlier) : std::move(adjusted);
-                self->syncUndo();
-            };
-            // The project changed since, so the load stays: its data are in the project.
-            if (self->revision_ != revision || !self->oneStepFrom(edit.from)) {
-                settle_history(false);
-                if (!self || self->retired_) return;
-                self->settleLoads(edit.loads, true);
-                return;
-            }
-            const StepExtra* last = extraOf(self->history_.next_undo());
-            const bool loaded = edit.load || (last != nullptr && last->loaded);
-            // The stacks go back as the edit found them, the redo steps and any step the bounds took included.
-            edi::History found = self->history_;
-            const edi::History::Id going = self->newestStep();
-            // cppcheck-suppress nullPointerRedundantCheck ; checked again below, after calls that can delete it
-            self->undo();
-            if (!self || self->retired_) return;
-            const bool taken_back = self->history_.revision() == edit.from;
-            if (taken_back && !one_way && found.take_back(going)) self->history_ = std::move(found);
-            settle_history(taken_back);
-            if (!self || self->retired_) return;
-            // The mark from the history put back.
-            const bool modified = self->unrecorded_change_ || self->history_.modified();
-            if (modified != self->modified_) {
-                self->modified_ = modified;
-                emit self->modifiedChanged();
-                if (!self || self->retired_) return;
-            }
-            self->syncUndo();
-            if (!self || self->retired_) return;
-            if (!taken_back) {
-                self->settleLoads(edit.loads, true);
-                return;
-            }
-            if (edit.copy) edit.copy->copy.release();
-            self->announceRefused(
-                loaded ? ProjectViewModel::tr("The data were not loaded, as the pattern cannot be calculated with them: %1")
-                             .arg(reason)
-                       : ProjectViewModel::tr("The change was undone, as the pattern cannot be calculated with it: %1")
-                             .arg(reason));
-            // Each load ends here, on its own receipt: taken back, with its folder removed.
-            if (self) self->settleLoads(edit.loads, false);
-        },
-        Qt::QueuedConnection);
+    // A save, a fit or a dataset being read ends first: until then nothing is undone.
+    if (operation_holds_ != 0 || editing_ || edit_notification_ || view_applied_ != view_request_ ||
+        (fit_ != nullptr && (fit_->running() || fit_->presenting_ || fit_->finishing()))) {
+        queueReversal(50);
+        return;
+    }
+    const EditCalculation edit = *std::exchange(refused_edit_, std::nullopt);
+    reversing_ = true;
+    const auto reversed = qScopeGuard([self] {
+        if (!self) return;
+        self->reversing_ = false;
+        self->settleHistory();
+    });
+    // An edit with no way back goes back as a step of the history there was before it.
+    std::optional<OneWayEdit> one_way;
+    edi::History adjusted;
+    if (one_way_ && one_way_->from == edit.from && one_way_->to == history_.revision()) {
+        one_way = std::exchange(one_way_, std::nullopt);
+        adjusted = std::exchange(history_, one_way->earlier);
+        history_.commit(one_way->step);
+    }
+    const auto settle_history = [&](bool taken_back) {
+        if (!one_way) return;
+        history_ = taken_back ? std::move(one_way->earlier) : std::move(adjusted);
+        syncUndo();
+    };
+    // Another change came since, so the load stays: its data are in the project. A dataset read in between is none.
+    if (!oneStepFrom(edit.from)) {
+        settle_history(false);
+        if (!self || retired_) return;
+        settleLoads(edit.loads, true);
+        return;
+    }
+    const StepExtra* last = extraOf(history_.next_undo());
+    const bool loaded = edit.load || (last != nullptr && last->loaded);
+    // The stacks go back as the edit found them, the redo steps and any step the bounds took included.
+    edi::History found = history_;
+    const edi::History::Id going = newestStep();
+    const std::uint64_t asked = preview_->newest_request();
+    undo();
+    // cppcheck-suppress nullPointerRedundantCheck ; the calls above can delete it
+    if (!self || retired_) return;
+    const bool taken_back = history_.revision() == edit.from;
+    // A refused Redo leaves its step to be redone, as it found it.
+    if (taken_back && !one_way && !edit.redo && found.take_back(going)) history_ = std::move(found);
+    settle_history(taken_back);
+    if (!self || retired_) return;
+    // The mark from the history put back.
+    const bool modified = unrecorded_change_ || history_.modified();
+    if (modified != modified_) {
+        modified_ = modified;
+        emit modifiedChanged();
+        if (!self || retired_) return;
+    }
+    syncUndo();
+    if (!self || retired_) return;
+    if (!taken_back) {
+        settleLoads(edit.loads, true);
+        return;
+    }
+    if (edit.copy) edit.copy->copy.release();
+    if (edit.earlier && !edit_calculation_) {
+        // The change before it has not been decided: by the calculation the reversal asked for, or, with none, now.
+        EditCalculation earlier = *edit.earlier;
+        if (preview_->newest_request() != asked) {
+            earlier.generation = preview_->newest_request();
+            edit_calculation_ = std::move(earlier);
+        } else {
+            undoRefusedEdit(std::move(earlier), edit.reason);
+        }
+    }
+    const QString outcome = loaded ? tr("The data were not loaded, as the pattern cannot be calculated with them: %1")
+                                   : tr("The change was undone, as the pattern cannot be calculated with it: %1");
+    announceRefused(outcome.arg(edit.reason));
+    // Each load ends here, on its own receipt: taken back, with its folder removed.
+    if (self) settleLoads(edit.loads, false);
 }
 
 void ProjectViewModel::publishRegistry() {

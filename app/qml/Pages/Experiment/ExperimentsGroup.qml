@@ -874,6 +874,7 @@ SideBarGroup {
         onRejected: {
             ApplicationInfo.rejectExperimentDataFile();
             group.project?.setDataJoin(null);
+            group.project?.forgetReplacing();
             group.seriesWanted = false;
         }
     }
@@ -946,6 +947,7 @@ SideBarGroup {
             DialogFolders.remember("loadData", selectedFolder);
             ApplicationInfo.acceptDatasetFolder(dataFolderDialog, group.project, selectedFolder);
         }
+        onRejected: group.project?.forgetReplacing()
     }
 
     // Load N datasets as (the owner, 2026-11-04): separate experiments, each a copy of the selected experiment's setup
@@ -1176,7 +1178,10 @@ SideBarGroup {
             contentWidth: AppSizes.messagesDialogContentWidth
             contentHeight: datasetsColumn.implicitHeight
             onClosed: destroy()
-            onRejected: group.project?.setDataJoin(null)
+            onRejected: {
+                group.project?.setDataJoin(null);
+                group.project?.forgetReplacing();
+            }
             onAccepted: {
                 if (group.project === null || datasetsChoice.experiment === null)
                     return;

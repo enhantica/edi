@@ -866,6 +866,8 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     Q_INVOKABLE void answerOneWay(int question, bool yes);
     // Asked before a chooser opens for data that would replace the experiment's, or the scan: `proceed` once agreed.
     Q_INVOKABLE void askReplacing(edi_app::ExperimentViewModel* experiment, const QJSValue& proceed);
+    // The chooser the answer was for closed without a load: another load asks again.
+    Q_INVOKABLE void forgetReplacing() { replacing_agreed_.reset(); }
     // edi ADR-0134: an experiment of the Experiments table removed with all its datasets, as one undoable step.
     Q_INVOKABLE void removeExperimentGroup(int group);
     // Whether replacing or removing it takes measured data out, which no Undo brings back (edi ADR-0147).
@@ -1194,6 +1196,10 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     // reads it, on a copy (edi::project_with_file_text); the read project replaces this one in one Undo step. The
     // refusal, with nothing changed, or empty.
     Q_INVOKABLE QString applyText(const QString& file, const QString& text);
+    // Whether the last applyText waits for the user's answer about measured data; `settled` is then called with its
+    // outcome: empty once applied, else why not.
+    Q_INVOKABLE bool textApplyAsked() const { return text_asked_; }
+    Q_INVOKABLE void whenTextSettled(const QJSValue& settled) { if (text_settled_) *text_settled_ = settled; }
 
     // , the fit's three owner-thread steps (FitViewModel): the project took a fit's result — every view
     // publishes it, the pattern included, in one step; a frame of a running fit is drawn; the patterns go back
@@ -1981,14 +1987,26 @@ class ProjectViewModel : public QObject, public ProjectEditor {
         std::shared_ptr<HeldCopy> copy;
         // The loads whose edit this is: each ends with this calculation, loaded unless the refusal takes it back.
         std::vector<int> loads;
+        int missing = 0;    // what the project lacked before it (missing_parts)
+        bool redo = false;  // a Redo: refused, its step goes back to the redo steps
+        // The action before it, when its calculation was still due: decided once this one is taken back.
+        std::shared_ptr<EditCalculation> earlier;
+        QString reason;  // why the calculation refused
     };
+    // The edit written waits for its calculation: `next` with what the actions before it still wait for.
+    void awaitCalculation(EditCalculation next);
+    // The newest edit stands once no calculation decides it: what a refusal would have needed goes.
+    void settleHistory();
     std::optional<EditCalculation> edit_calculation_;
     // A change whose calculation refused, until its queued reversal runs or the user's Undo takes it back first.
     std::optional<EditCalculation> refused_edit_;
     std::uint64_t refused_serial_ = 0;
     edi::History::Revision action_from_ = 0;
-    bool calculation_refused_ = false;
-    void undoRefusedEdit(const EditCalculation& edit, const QString& reason);
+    bool calculation_refused_ = false;  // for more than what the project still lacks
+    void undoRefusedEdit(EditCalculation edit, const QString& reason);
+    void queueReversal(int delay);
+    void reverseRefusedEdit();
+    bool reversing_ = false;  // a refused edit is being taken back, which an assistant's trial admits
     void settleLoads(const std::vector<int>& loads, bool loaded);
     BlockText* metadata_text_;
     CategoryListModel* categories_ = nullptr;
@@ -2114,6 +2132,9 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     // A Continue's earlier provenance (its rows stay), for the run's own at its end.
     std::optional<ScanSession::Run> previous_run_;
     std::optional<ScanSession::Cleared> cleared_for_run_;  // taken away for a run that has not started yet
+    // Why the results taken away for a run that did not start are not back yet: until they are, the project is held.
+    QString results_missing_;
+    void putResultsBack();
     std::optional<QByteArray> run_note_;  // the result files as the run found them, until it changes one
     void loadScan();
     // The scan declaration (_sequential_fit and its extraction rules) as one string, and the result columns it names.
@@ -2589,7 +2610,12 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     // Whether a load for `experiment` may replace what is there; `files` stay until the answer.
     bool mayReplace(ExperimentViewModel* experiment, bool joining, const QList<QUrl>& files,
                     std::function<void()> retry);
-    std::optional<QByteArray> replacing_agreed_;  // what the user agreed a load replaces
+    std::optional<QByteArray> replacing_agreed_;  // what the user agreed the load now chosen replaces
+    void useReplacingAnswer();
+    // Whether a fit that continues the scan would fit its fitted datasets again.
+    bool scanRefitsDatasets() const;
+    std::shared_ptr<QJSValue> text_settled_;  // told once the open question about a text is answered
+    bool text_asked_ = false;                 // the last applyText waits for that answer
     void eraseExperiment(int index);
     // The shown scan point while the scan has results: its name (file, or series key).
     struct ShownPoint {

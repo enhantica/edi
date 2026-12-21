@@ -533,6 +533,165 @@ private slots:
         QVERIFY(!project.modified());
     }
 
+    // Whether edi takes a refused edit back or the user presses Undo first, the stacks are as the edit found them: with
+    // a step to redo, and with none and the oldest step lost to the bounds.
+    void undoOfARefusedEditGivesBackBothStacks_data() {
+        QTest::addColumn<bool>("pressed");
+        QTest::addColumn<bool>("redo");
+        for (const bool pressed : {false, true})
+            for (const bool redo : {false, true})
+                QTest::addRow("%s, %s", pressed ? "pressed" : "by itself", redo ? "a step to redo" : "a full stack") << pressed << redo;
+    }
+    void undoOfARefusedEditGivesBackBothStacks() {
+        QFETCH(bool, pressed);
+        QFETCH(bool, redo);
+        QTemporaryDir copy;
+        QVERIFY(!lbcoCopy(copy).isEmpty());
+        Session session(nullptr);
+        QVERIFY2(session.openProject(QUrl::fromLocalFile(copy.path())), qPrintable(session.lastError()));
+        ProjectViewModel& project = *session.project();
+        QTRY_VERIFY_WITH_TIMEOUT(!project.calculating(), 60000);
+        const auto ids = [&] {
+            std::vector<edi::History::Id> all;
+            for (const edi::History::Step& step : project.history_.undo_steps()) all.push_back(step.id);
+            all.push_back(0);
+            for (const edi::History::Step& step : project.history_.redo_steps()) all.push_back(step.id);
+            return all;
+        };
+        const std::size_t bound = project.history_.limits().steps;
+        for (std::size_t n = 0; n < bound; ++n) project.setTitle(QStringLiteral("Title %1").arg(n));
+        QTRY_VERIFY_WITH_TIMEOUT(project.history_.settled(), 60000);
+        if (redo) project.undo();
+        QTRY_VERIFY_WITH_TIMEOUT(project.readyForEdit() && !project.calculating(), 60000);
+        QCOMPARE(project.history_.undo_steps().size(), redo ? bound - 1 : bound);
+        const auto found = ids();
+        const double width = project.project().experiments[0]->peak.broad_gauss_w->value.get();
+        QSignalSpy told(&project, &ProjectViewModel::refused);
+        QVERIFY(project.assign_parameter_value(*project.project().experiments[0]->peak.broad_gauss_w, -10.0).isEmpty());
+        QVERIFY(!project.history_.settled());
+        if (pressed) {
+            ++project.operation_holds_;  // Undo comes before the reversal, which a save would hold up
+            QTRY_VERIFY_WITH_TIMEOUT(project.refused_edit_.has_value(), 60000);
+            --project.operation_holds_;
+            project.undo();
+        }
+        QTRY_COMPARE_WITH_TIMEOUT(told.size(), 1, 60000);
+        QTRY_VERIFY_WITH_TIMEOUT(!project.calculating() && project.readyForEdit(), 60000);
+        QCOMPARE(project.project().experiments[0]->peak.broad_gauss_w->value.get(), width);
+        QVERIFY(ids() == found);
+        QVERIFY(project.history_.settled());
+        QCOMPARE(project.canRedo(), redo);
+    }
+
+    // An edit that calculates stands: nothing is kept for a refusal any more.
+    void acceptedEditLetsTheEarlierHistoryGo() {
+        QTemporaryDir copy;
+        QVERIFY(!lbcoCopy(copy).isEmpty());
+        Session session(nullptr);
+        QVERIFY2(session.openProject(QUrl::fromLocalFile(copy.path())), qPrintable(session.lastError()));
+        ProjectViewModel& project = *session.project();
+        QTRY_VERIFY_WITH_TIMEOUT(!project.calculating(), 60000);
+        project.setTitle(QStringLiteral("Undone"));
+        project.undo();
+        QTRY_VERIFY_WITH_TIMEOUT(project.readyForEdit() && project.canRedo(), 60000);
+        const double width = project.project().experiments[0]->peak.broad_gauss_w->value.get();
+        QVERIFY(project.assign_parameter_value(*project.project().experiments[0]->peak.broad_gauss_w, width + 0.01).isEmpty());
+        QVERIFY(!project.history_.settled());
+        QTRY_VERIFY_WITH_TIMEOUT(!project.calculating() && project.readyForEdit(), 60000);
+        QVERIFY(project.history_.settled() && !project.one_way_ && !project.canRedo());
+        // A report setting is calculated by nothing: it stands at once.
+        project.undo();
+        QTRY_VERIFY_WITH_TIMEOUT(!project.calculating() && project.readyForEdit() && project.canRedo(), 60000);
+        const auto newest = project.newestStep();
+        project.setReportFormat(QStringLiteral("html"), true);
+        project.setReportFormat(QStringLiteral("html"), false);
+        QVERIFY(project.newestStep() != newest && !project.canRedo());
+        QVERIFY(project.history_.settled());
+    }
+
+    // Two edits before one calculation: the later one goes back first, and the earlier one only if it is refused too.
+    void refusedEditsGoBackOneByOne_data() {
+        QTest::addColumn<double>("first");
+        QTest::newRow("the first is fine") << 0.2;
+        QTest::newRow("both are refused") << -5.0;
+    }
+    void refusedEditsGoBackOneByOne() {
+        QFETCH(double, first);
+        QTemporaryDir copy;
+        QVERIFY(!lbcoCopy(copy).isEmpty());
+        Session session(nullptr);
+        QVERIFY2(session.openProject(QUrl::fromLocalFile(copy.path())), qPrintable(session.lastError()));
+        ProjectViewModel& project = *session.project();
+        QTRY_VERIFY_WITH_TIMEOUT(!project.calculating(), 60000);
+        project.setTitle(QStringLiteral("Undone"));
+        project.undo();
+        QTRY_VERIFY_WITH_TIMEOUT(project.readyForEdit() && project.canRedo(), 60000);
+        const auto width = [&] { return project.project().experiments[0]->peak.broad_gauss_w->value.get(); };
+        const double before = width();
+        const std::size_t steps = project.history_.undo_steps().size();
+        QVERIFY(project.assign_parameter_value(*project.project().experiments[0]->peak.broad_gauss_w, first).isEmpty());
+        QVERIFY(project.assign_parameter_value(*project.project().experiments[0]->peak.broad_gauss_w, -10.0).isEmpty());
+        QCOMPARE(project.history_.undo_steps().size(), steps + 2);
+        QTRY_VERIFY_WITH_TIMEOUT(!project.calculating() && project.readyForEdit() && project.history_.settled() &&
+                                     !project.edit_calculation_ && !project.refused_edit_, 60000);
+        const bool kept = first > 0;
+        QCOMPARE(width(), kept ? first : before);
+        QCOMPARE(project.history_.undo_steps().size(), kept ? steps + 1 : steps);
+        QCOMPARE(project.canRedo(), !kept);
+    }
+
+    // A Redo whose calculation is refused goes back as the edit would, and its step stays there to be redone.
+    void refusedRedoGoesBack() {
+        QTemporaryDir copy;
+        QVERIFY(!lbcoCopy(copy).isEmpty());
+        Session session(nullptr);
+        QVERIFY2(session.openProject(QUrl::fromLocalFile(copy.path())), qPrintable(session.lastError()));
+        ProjectViewModel& project = *session.project();
+        QTRY_VERIFY_WITH_TIMEOUT(!project.calculating(), 60000);
+        const auto width = [&] { return project.project().experiments[0]->peak.broad_gauss_w->value.get(); };
+        const double before = width();
+        QVERIFY(project.assign_parameter_value(*project.project().experiments[0]->peak.broad_gauss_w, -10.0).isEmpty());
+        project.undo();  // before its calculation
+        QTRY_VERIFY_WITH_TIMEOUT(!project.calculating() && project.readyForEdit(), 60000);
+        QCOMPARE(width(), before);
+        QVERIFY(project.canRedo());
+        const auto revision = project.history_.revision();
+        QSignalSpy told(&project, &ProjectViewModel::refused);
+        project.redo();
+        QTRY_COMPARE_WITH_TIMEOUT(told.size(), 1, 60000);
+        QTRY_VERIFY_WITH_TIMEOUT(!project.calculating() && project.readyForEdit(), 60000);
+        QCOMPARE(width(), before);
+        QVERIFY(project.canRedo());
+        QCOMPARE(project.history_.revision(), revision);
+    }
+
+    // What the project still lacks refuses no edit; what is wrong beside it does.
+    void refusedEditBesideAnUnlinkedExperimentIsUndone() {
+        QTemporaryDir copy;
+        QVERIFY(!lbcoCopy(copy).isEmpty());
+        Session session(nullptr);
+        QVERIFY2(session.openProject(QUrl::fromLocalFile(copy.path())), qPrintable(session.lastError()));
+        ProjectViewModel& project = *session.project();
+        QTRY_VERIFY_WITH_TIMEOUT(!project.calculating(), 60000);
+        const QString added = project.apply(
+            edi::Edit::create_experiment(*project.project_, edi::simulation_experiment("second", {}, std::vector<std::string>{})),
+            true);
+        QVERIFY2(added.isEmpty(), qPrintable(added));
+        QTRY_VERIFY_WITH_TIMEOUT(!project.calculating() && project.readyForEdit(), 60000);
+        QCOMPARE(project.project().experiments.size(), std::size_t(2));
+        QTRY_VERIFY_WITH_TIMEOUT(!project.calculating() && project.readyForEdit(), 60000);
+        QVERIFY(project.project().experiments[1]->linked_structures.empty());
+        const auto width = [&] { return project.project().experiments[0]->peak.broad_gauss_w->value.get(); };
+        const double before = width();
+        const std::size_t steps = project.history_.undo_steps().size();
+        QSignalSpy told(&project, &ProjectViewModel::refused);
+        QVERIFY(project.assign_parameter_value(*project.project().experiments[0]->peak.broad_gauss_w, -10.0).isEmpty());
+        QTRY_COMPARE_WITH_TIMEOUT(told.size(), 1, 60000);
+        QTRY_VERIFY_WITH_TIMEOUT(!project.calculating() && project.readyForEdit(), 60000);
+        QCOMPARE(width(), before);
+        QCOMPARE(project.history_.undo_steps().size(), steps);
+    }
+
     // A drag is one change: several moves, the last one stopping the calculation, go back together at the release,
     // with the message and no step left in Undo (before, a later move reused the first move's step but counted from
     // after it, so the release's refusal neither undid nor said anything).
