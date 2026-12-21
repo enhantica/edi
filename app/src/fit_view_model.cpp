@@ -930,14 +930,13 @@ std::vector<StagedPart> staged_parts(const std::vector<std::string>& paths, cons
     std::stable_sort(parts.begin(), parts.end(), [](const auto& a, const auto& b) { return a.order < b.order; });
     return parts;
 }
-// The groups with their terms, "Scale, cell, peak broadening U, V, W"; `terms`: the terms without their group.
-QString staged_words(const std::vector<std::string>& paths, const QList<ParameterItem*>& items, bool terms, bool sentence) {
+// The groups with their terms, "Scale, cell, peak broadening U, V, W".
+QString staged_words(const std::vector<std::string>& paths, const QList<ParameterItem*>& items, bool sentence) {
     QStringList shown;
     for (const auto& part : staged_parts(paths, items)) {
         // A long list of terms says less than its group.
         const auto names = part.named && (part.title.isEmpty() || part.names.size() <= 4) ? part.names.join(QStringLiteral(", ")) : QString();
-        const bool bare = part.title.isEmpty() || (terms && !names.isEmpty());
-        auto text = bare ? names : names.isEmpty() ? part.title : part.title + QLatin1Char(' ') + names;
+        auto text = part.title.isEmpty() ? names : names.isEmpty() ? part.title : part.title + QLatin1Char(' ') + names;
         if (text.isEmpty()) continue;
         // A capital first when it begins a name, and small ones after it but for a name such as TOF.
         if (sentence && shown.isEmpty()) text[0] = text.at(0).toUpper();
@@ -945,6 +944,14 @@ QString staged_words(const std::vector<std::string>& paths, const QList<Paramete
         shown << text;
     }
     return shown.join(QStringLiteral(", "));
+}
+QString staged_item_name(const QString& path, const QList<ParameterItem*>& items);
+// What was held, each parameter as the Held table names it.
+QString staged_held(const std::vector<std::string>& paths, const QList<ParameterItem*>& items) {
+    QStringList names;
+    for (const auto& path : paths) names << staged_item_name(QString::fromStdString(path), items);
+    names.removeDuplicates();
+    return names.join(QStringLiteral(", "));
 }
 // A stage by its id alone: the closing fits, and an older report that does not say what the stage added.
 QString staged_id_words(QString id) {
@@ -972,7 +979,7 @@ QString staged_id_words(QString id) {
 QString FitViewModel::stagedName(int number, const std::string& stage, const std::vector<std::string>& added,
                                  const QList<ParameterItem*>& items) {
     QString text;
-    if (stage != "plateau" && stage != "one_fit" && stage != "refit") text = staged_words(added, items, false, true);
+    if (stage != "plateau" && stage != "one_fit" && stage != "refit") text = staged_words(added, items, true);
     return tr("Stage %1: %2").arg(number).arg(text.isEmpty() ? staged_id_words(QString::fromStdString(stage)) : text);
 }
 
@@ -981,8 +988,8 @@ QString FitViewModel::stagedClick(const QString& name, const std::string& kind, 
                                   const std::vector<std::string>& subset, const QList<ParameterItem*>& items) {
     QString note;
     if (kind == "cell") note = bank.empty() ? tr("cell first") : tr("cell first, %1").arg(QString::fromStdString(bank));
-    else if (kind == "retry") note = held.empty() ? tr("retry") : tr("retry, %1 held").arg(staged_words(held, items, true, false));
-    if (const auto freed = staged_words(subset, items, false, false); !freed.isEmpty()) note += (note.isEmpty() ? QString() : QStringLiteral(" · ")) + freed;
+    else if (kind == "retry") note = held.empty() ? tr("retry") : tr("retry, %1 held").arg(staged_held(held, items));
+    if (const auto freed = staged_words(subset, items, false); !freed.isEmpty()) note += (note.isEmpty() ? QString() : QStringLiteral(" · ")) + freed;
     return note.isEmpty() ? name : name + QStringLiteral(" · ") + note;
 }
 
@@ -1120,7 +1127,7 @@ QList<FitViewModel::StagedClick> FitViewModel::stagedClicks(int number, const ed
     const auto* last = outcome.fits.empty() ? nullptr : &outcome.fits.back();
     // What was held without another fit to say so in its note.
     if (const auto told = last ? last->held.size() : 0; outcome.retry_removed.size() > told)
-        ended = tr("%1, held: %2").arg(ended, staged_words({outcome.retry_removed.begin() + static_cast<std::ptrdiff_t>(told), outcome.retry_removed.end()}, items, true, false));
+        ended = tr("%1, held: %2").arg(ended, staged_held({outcome.retry_removed.begin() + static_cast<std::ptrdiff_t>(told), outcome.retry_removed.end()}, items));
     // An older report says that a trial was undone and what was held then, not which fits ran.
     if (!last && outcome.undone && std::isfinite(outcome.chi_square_trial)) ended += tr(", undone trial %1").arg(chi(outcome.chi_square_trial));
     if (outcome.status != "accepted" && !outcome.reason.empty()) ended += QStringLiteral(": ") + staged_said(outcome.reason, items);
