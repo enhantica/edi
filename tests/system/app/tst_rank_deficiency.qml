@@ -37,6 +37,8 @@ TestCase {
         Ui.click(test, Probe, window, "statusBar.fit.button");
         tryVerify(() => !Session.project.fit.running && Session.project.fit.outcome !== "",
                   30000, "The rank-deficient fit delivers its result");
+        compare(Session.project.fit.outcome, "success",
+                "The analytic fit succeeds before its uncertainty display is checked");
         Probe.visibleDialogs(window).forEach(dialog => dialog.close());
         const table = Ui.find(window, "parameters.list", true);
         verify(table !== null, "The real Analysis parameter table is present");
