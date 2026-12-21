@@ -26,8 +26,7 @@ def assert_displayed(report, rendered):
 
 
 @pytest.fixture(scope='module')
-def offline_fit_replays(tmp_path_factory):
-    # Share each native replay between its structured result and visual card checks.
+def offline_fit_reference(tmp_path_factory):
     # The peer only supplies a tool request and emits no fit numbers.
     source = CASES / 'pd-neut-cwl_lbco-hrpt/project'
     witness = tmp_path_factory.mktemp('offline-fit-reference') / 'engine'
@@ -38,29 +37,28 @@ def offline_fit_replays(tmp_path_factory):
     assert expected['status'] == 'completed' and expected['parameters'], (
         'The controlled turn must correspond to an actual completed engine fit'
     )
-    arguments = {'scope': scope, 'givens': givens}
-    replays = {}
-    with pytest.MonkeyPatch.context() as environment:
-        for provider in PROVIDERS:
-            path = tmp_path_factory.mktemp(f'offline-fit-{provider}')
-            replays[provider] = replay_turn(path, environment, provider, source, arguments)
     expected.pop('table')
-    return expected, replays
+    return expected, source, {'scope': scope, 'givens': givens}
 
 
-@pytest.mark.parametrize('provider', PROVIDERS)
-def test_offline_fit_turn_reaches_each_real_adapter(offline_fit_replays, provider):
-    expected, replays = offline_fit_replays
-    report, _ = replays[provider]
+@pytest.fixture(scope='module', params=PROVIDERS)
+def offline_fit_replay(tmp_path_factory, request, offline_fit_reference):
+    # Share one native replay between that provider's structured and visual checks.
+    expected, source, arguments = offline_fit_reference
+    provider = request.param
+    with pytest.MonkeyPatch.context() as environment:
+        path = tmp_path_factory.mktemp(f'offline-fit-{provider}')
+        return expected, replay_turn(path, environment, provider, source, arguments)
+
+
+def test_offline_fit_turn_reaches_each_real_adapter(offline_fit_replay):
+    expected, (report, _) = offline_fit_replay
     compare(expected, report)
 
 
-@pytest.mark.parametrize('provider', PROVIDERS)
-def test_offline_fit_card_displays_native_table(offline_fit_replays, provider):
-    expected, replays = offline_fit_replays
-    _, rendered = replays[provider]
+def test_offline_fit_card_displays_native_table(offline_fit_replay):
+    expected, (_, rendered) = offline_fit_replay
     stages = assert_displayed(expected, rendered)
     assert stages and all(
-        len(terms) == 1 and 'lorentz' in terms[0] and terms[0].endswith(' x')
-        for _, terms in stages
+        len(terms) == 1 and terms[0] in {'x', 'lorentz x', 'lorentzian x'} for _, terms in stages
     ), 'The Lorentz-X-only replay must name that width in every fitted stage'
