@@ -267,6 +267,7 @@ CHAT_STAGE_DETAILS = r"""
         return [];
     while (root.parent && root.parent.rowId === root.rowId)
         root = root.parent;
+    const heading = step.text.split(' · ', 1)[0].split(': χ² ', 1)[0];
     const items = [root], lines = [];
     for (let i = 0; i < items.length; ++i) {
         const row = items[i];
@@ -277,8 +278,11 @@ CHAT_STAGE_DETAILS = r"""
             ? row.getText(0, row.length) : row.text;
         if (typeof text === 'string') {
             for (const line of text.split(/\r?\n|\u2028|\u2029/)) {
-                if (line.trim().startsWith(prefix))
-                    lines.push(line.trim());
+                const part = line.trim();
+                if (part.startsWith(prefix))
+                    lines.push(part);
+                else if (/^(retry|cell[- ]first)\b/i.test(part))
+                    lines.push(heading + ' · ' + part);
             }
         }
     }
@@ -985,7 +989,17 @@ def collect_stage_labels(actor, folder, trace, fits):
             details = native.qml(actor, f'{CHAT_STAGE_DETAILS}({quoted}, false)')
             index = matching[0]
             if len(details) == count - 1:
-                details = [captions[index], *details]
+                # The stage heading can describe the pooled fit, after any cell-first attempts.
+                notes = [stage_presentation(detail)[1].casefold() for detail in details]
+                before_retry = next(
+                    (
+                        i
+                        for i, note in enumerate(notes)
+                        if not note.startswith(('cell-first', 'cell first'))
+                    ),
+                    len(details),
+                )
+                details.insert(before_retry, captions[index])
             captions[index : index + 1] = details
     trace['chat_attempts'] = captions
     documents = report_documents(actor, folder / 'stage-report', CHAT_ROOTS)
