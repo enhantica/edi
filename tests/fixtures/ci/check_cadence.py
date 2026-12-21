@@ -93,6 +93,7 @@ def test_dev_gate_uses_linux_only(event):
         'native-linux',
         'build-linux',
         'test-linux',
+        'portable',
         'fast-gate',
         'report',
         *({'prune-caches'} if event == 'push' else ()),

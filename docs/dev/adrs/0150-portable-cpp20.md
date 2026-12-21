@@ -2,7 +2,7 @@
 
 - **Status:** Accepted
 - **Date:** 2026-12-21
-- **Implementation:** 🟡 Partially implemented — the standard, the constants and the lint are in place; the pull-request compile jobs are not yet.
+- **Implementation:** ✅ Implemented — the standard, the constants, the lint and the pull-request compile jobs.
 - **Priority:** High
 - **Forward constraint (binding on new features):** new C++ is standard C++20 that GCC, Clang and MSVC all accept, and a mathematical constant is spelled from `std::numbers`.
 
@@ -27,6 +27,8 @@ conditional expression that copies a type without a copy constructor. crysta and
    crysta and edi hold the same lint.
 5. **The compile jobs.** What no pattern can catch, such as a copy of a non-movable type or a narrowing conversion, is
    caught by a compiler: each pull request compiles its changed translation units with Clang and libc++ and with MSVC.
+   A changed header is compiled through one source that includes it. Each job first proves its compiler refuses a sample
+   of code that only GCC accepts.
 
 ## Consequences
 

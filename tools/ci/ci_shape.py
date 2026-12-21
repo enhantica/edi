@@ -918,11 +918,11 @@ def cadence_problems(workflow: dict, schedule: dict) -> list[str]:
     found = []
     fast = jobs.get('fast-gate', {})
     if (
-        needs(fast) != {'changes', 'lint', 'build-linux', 'test-linux'}
+        needs(fast) != {'changes', 'lint', 'build-linux', 'test-linux', 'portable'}
         or fast.get('runs-on') != jobs['build-linux']['runs-on']
         or "needs.changes.outputs.mode == 'fast'" not in fast.get('if', '')
     ):
-        found.append('Fast gate must check the Linux build, lint and selected test jobs')
+        found.append('Fast gate must check the Linux build, lint, tests and other compilers')
     found += report_needs(jobs, ['fast-gate'])
     taken = jobs.get('crysta-sdk', {}).get('with', {}).get('platforms', '')
     if "needs.changes.outputs.mode == 'fast' && 'linux-64' ||" not in taken:

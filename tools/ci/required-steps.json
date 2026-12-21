@@ -8,6 +8,8 @@
     "lint",
     "crysta-sdk / resolve",
     "native · Linux",
+    "compile · Clang",
+    "compile · MSVC",
     "build · Linux",
     "Fast gate",
     "Report"
@@ -165,6 +167,8 @@
     "crysta / plan",
     "crysta / checks · Linux",
     "crysta / tidy · Linux",
+    "crysta / compile · Clang",
+    "crysta / compile · MSVC",
     "crysta / Prepare Linux Python compiler cache",
     "crysta / python full · Linux",
     "crysta / avx512 · Linux",
@@ -193,6 +197,8 @@
     "crysta / checks · Linux",
     "crysta / checks · macOS",
     "crysta / tidy · Linux",
+    "crysta / compile · Clang",
+    "crysta / compile · MSVC",
     "crysta / Prepare Linux Python compiler cache",
     "crysta / python full · Linux",
     "crysta / avx512 · Linux",
@@ -335,6 +341,28 @@
     ],
     "steps": {
      "Build the native code once (core-build, then edi_tests in the same tree)": {}
+    }
+   },
+   "compile · Clang": {
+    "if": [
+     [
+      "!cancelled() && needs.lint.result == 'success' && needs.changes.outputs.mode == 'fast' && needs.crysta-sdk.result == 'success' && github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false))"
+     ]
+    ],
+    "steps": {
+     "The compiler refuses code that only GCC accepts": {},
+     "Compile the changed C++": {}
+    }
+   },
+   "compile · MSVC": {
+    "if": [
+     [
+      "!cancelled() && needs.lint.result == 'success' && needs.changes.outputs.mode == 'fast' && needs.crysta-sdk.result == 'success' && github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false))"
+     ]
+    ],
+    "steps": {
+     "The compiler refuses code that only GCC accepts": {},
+     "Compile the changed C++": {}
     }
    },
    "build · Linux": {
@@ -1692,6 +1720,11 @@
        "(!cancelled() && matrix.platform == 'Linux')"
       ]
      },
+     "C++ that every compiler accepts": {
+      "if": [
+       "(!cancelled() && matrix.platform == 'Linux')"
+      ]
+     },
      "MAGNDATA examples carry their terms": {
       "if": [
        "(!cancelled() && matrix.platform == 'Linux')"
@@ -1840,6 +1873,34 @@
      "The crysta commit under test": {},
      "The build tree clang-tidy reads": {},
      "clang-tidy": {}
+    }
+   },
+   "crysta / compile · Clang": {
+    "if": [
+     [
+      "needs.pin.outputs.run == 'true' || needs.pin.outputs.set == 'wheels'",
+      "github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false)) && inputs.linux"
+     ]
+    ],
+    "steps": {
+     "crysta's source, whose lines no later step prints or stores": {},
+     "The crysta commit under test": {},
+     "The compiler refuses code that only GCC accepts": {},
+     "Compile the changed C++": {}
+    }
+   },
+   "crysta / compile · MSVC": {
+    "if": [
+     [
+      "needs.pin.outputs.run == 'true' || needs.pin.outputs.set == 'wheels'",
+      "github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false)) && inputs.linux"
+     ]
+    ],
+    "steps": {
+     "crysta's source, whose lines no later step prints or stores": {},
+     "The crysta commit under test": {},
+     "The compiler refuses code that only GCC accepts": {},
+     "Compile the changed C++": {}
     }
    },
    "crysta / Prepare Linux Python compiler cache": {

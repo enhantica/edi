@@ -228,6 +228,8 @@ mesa-llvmpipe = "26.*"
 # libraries, and the Vulkan loader it loads is the environment's libvulkan-loader.
 libgles-devel = "1.7.*"
 libglu = "9.0.*"
+# Clang's own standard library, for the pull request's compile with Clang and libc++ (ADR-0150).
+libcxx-devel = "22.*"
 
 # CMake initialises its compiler launcher from these at configure time, so app-build and the app
 # environment's crysta build (build-crysta.sh) both compile through ccache.

@@ -204,6 +204,12 @@ jobs:
           cd "$RUNNER_TEMP/crysta"
           python3 "$GITHUB_WORKSPACE/tools/ci/crysta_findings.py" --root "$RUNNER_TEMP/crysta" run check "$RUNNER_TEMP/findings/symop_shift_bound.log" -- \
             python3 tools/checks/symop_shift_bound.py
+      - name: C++ that every compiler accepts
+        if: ${{ (!cancelled() && matrix.platform == 'Linux') }}
+        run: |
+          cd "$RUNNER_TEMP/crysta"
+          python3 "$GITHUB_WORKSPACE/tools/ci/crysta_findings.py" --root "$RUNNER_TEMP/crysta" run check "$RUNNER_TEMP/findings/cpp_portability.log" -- \
+            python3 tools/checks/cpp_portability.py
       - name: MAGNDATA examples carry their terms
         if: ${{ (!cancelled() && matrix.platform == 'Linux') }}
         run: |
@@ -383,6 +389,79 @@ jobs:
           cd "$RUNNER_TEMP/crysta"
           python3 "$GITHUB_WORKSPACE/tools/ci/crysta_findings.py" --root "$RUNNER_TEMP/crysta" run clang-tidy "$RUNNER_TEMP/findings/tidy.log" -- \
             pixi run -e lint python "$GITHUB_WORKSPACE/tools/ci/crysta_tidy_part.py" 1/1 .
+
+  # The files changed since the crysta commit the base pins compile with Clang and libc++, and with MSVC (ADR-0150).
+  portable:
+    needs: plan
+    if: github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false)) && inputs.linux
+    name: compile · ${{ matrix.compiler }}
+    environment: crysta-sdk
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - compiler: Clang
+            runner: ubuntu-24.04
+          - compiler: MSVC
+            runner: windows-2022
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60  # new; no green run yet
+    defaults:
+      run:
+        shell: python3 tools/ci/public_log.py {0}
+    env:
+      CRYSTA_SHA: ${{ inputs.crysta-sha }}
+      CMAKE_GENERATOR: Ninja
+    steps:
+      - name: Enable long paths on Windows
+        if: runner.os == 'Windows'
+        shell: bash
+        run: git config --global core.longpaths true
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 2
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /*
+            !/tests/
+            !/docs/
+            !/website/
+      - name: Set up the Windows compiler
+        if: runner.os == 'Windows'
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          toolset: '14.44'
+      - name: The crysta commit the base pins
+        id: base
+        shell: bash
+        run: |
+          git show 'HEAD^1:pixi.toml' > "$RUNNER_TEMP/base-pixi.toml"
+          echo "sha=$(python3 tools/ci/crysta_sdk.py pins "$RUNNER_TEMP/base-pixi.toml")" >> "$GITHUB_OUTPUT"
+      - *source
+      - *subject
+      - name: Set up pixi for crysta
+        uses: ./.github/actions/setup-pixi
+        with:
+          manifest-path: ${{ runner.temp }}/crysta/pixi.toml
+          environments: portable
+          cache: false
+          install: false
+      - name: Install crysta's compilers
+        run: |
+          python3 tools/ci/crysta_findings.py run quiet "$RUNNER_TEMP/findings/install-portable.log" -- \
+            pixi install --manifest-path "$RUNNER_TEMP/crysta/pixi.toml" -e portable --frozen
+      - name: The compiler refuses code that only GCC accepts
+        run: >-
+          pixi run --manifest-path "$RUNNER_TEMP/crysta/pixi.toml" -e portable --frozen
+          python "$GITHUB_WORKSPACE/tools/ci/portable_compile.py" control --work "$RUNNER_TEMP/portable-control"
+      - name: Compile the changed C++
+        env:
+          BASE: ${{ steps.base.outputs.sha }}
+        run: |
+          python3 tools/ci/crysta_findings.py --root "$RUNNER_TEMP/crysta" run build "$RUNNER_TEMP/findings/portable.log" -- \
+            pixi run --manifest-path "$RUNNER_TEMP/crysta/pixi.toml" -e portable --frozen \
+            python "$GITHUB_WORKSPACE/tools/ci/portable_compile.py" compile "$BASE" --project crysta \
+            --root "$RUNNER_TEMP/crysta" --work "$RUNNER_TEMP/crysta/build/portable"
 
   python-full-cache:
     name: Prepare Linux Python compiler cache

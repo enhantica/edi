@@ -82,6 +82,7 @@
   "unmeasured": {
     "ci.yml/cif": {"limit": 90, "why": "runs in a release candidate only; none has passed with these parts yet"},
     "ci.yml/cif-macos": {"limit": 90, "why": "runs in the macOS full run only, which has not passed yet"},
+    "ci.yml/portable": {"limit": 60, "why": "new; no green run yet"},
     "ci.yml/qualify-app-linux": {"limit": 45, "why": "started by hand; no recent run"},
     "ci.yml/replay-app": {"limit": 45, "why": "started by hand; no recent run"},
     "ci.yml/report-linux": {"limit": 3, "why": "only runs with a red report have finished; the longest took 2.5 minutes"},
@@ -95,6 +96,7 @@
     "ci.yml/test-macos": {"limit": 30, "why": "no green run yet since the tests were split into 30-minute parts"},
     "coverage.yml/coverage": {"limit": 120, "why": "started by hand; no recent run"},
     "coverage.yml/pin": {"limit": 3, "why": "started by hand; no recent run"},
+    "crysta.yml/portable": {"limit": 60, "why": "new; no green run yet"},
     "crysta.yml/wheels": {"limit": 120, "why": "started by hand; no recent run"},
     "dev-nightly.yml/download-host": {"limit": 5, "why": "no green run yet"},
     "installer-accessibility.yml/macos": {"limit": 20, "why": "no recent run"},
