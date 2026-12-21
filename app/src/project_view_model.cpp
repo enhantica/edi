@@ -11429,8 +11429,10 @@ bool ProjectViewModel::scanRefitsDatasets() const {
     const std::vector<std::string>& files = scan_session_->datasets().files;
     return std::ranges::any_of(scan.sequential_fit.starts, [&](const auto& start) {
         const auto file = std::ranges::find(files, start->point.value());
-        if (file != files.end() && !scan_session_->row(*project_, static_cast<int>(file - files.begin())).empty())
-            return true;
+        // By the index, whose files are checked first (refuseChangedResults): a row read here could be a newer file's.
+        const auto& rows = scan_session_->index().rows;
+        const auto at = static_cast<std::size_t>(file - files.begin());
+        if (at < rows.size() && rows[at].offset >= 0) return true;
         const std::string& name = start->parameter_unique_name.value();
         const auto& inputs = scan_session_->index().inputs;
         if (std::ranges::any_of(inputs, [&](const auto& input) { return input.name == name; })) return false;
@@ -13929,14 +13931,21 @@ QString ProjectViewModel::saveRefusal(bool admitted) const {
 QString ProjectViewModel::prepareSave(bool admitted) {
     // The scan's results files changed since the app read them: what it shows of them is another generation's, so they
     // are read again, and this save is refused with that said (one results generation for the project and its summary).
-    if (scan_session_ != nullptr && saveRefusal(admitted).isEmpty()) {
-        if (const QString file = scan_session_->changedFile(*project_); !file.isEmpty()) {
-            reloadScanResults();
-            return tr("analysis/%1 changed on disk since edi read it, so the project was not saved. Its results were read "
-                      "again: check them, then save again.").arg(file);
-        }
-    }
+    if (saveRefusal(admitted).isEmpty())
+        if (const QString changed = refuseChangedResults(
+                tr("analysis/%1 changed on disk since edi read it, so the project was not saved. Its results were read "
+                   "again: check them, then save again."));
+            !changed.isEmpty())
+            return changed;
     return saveRefusal(admitted);
+}
+
+QString ProjectViewModel::refuseChangedResults(const QString& refusal) {
+    if (scan_session_ == nullptr) return {};
+    const QString file = scan_session_->changedFile(*project_);
+    if (file.isEmpty()) return {};
+    reloadScanResults();
+    return refusal.arg(file);
 }
 
 void ProjectViewModel::apply_follow_up(const std::function<void()>& edit) {

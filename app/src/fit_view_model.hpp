@@ -328,6 +328,8 @@ class FitViewModel : public QObject {
     // The scan results came from another template than the one held now (the owner compares their provenance).
     void setOutOfDate(bool out_of_date);
     void startAgreed();
+    // Why a fit of the scan cannot start on the results now on disk, which are not those read; they are read again.
+    QString changedResults();
 
     // A scan that would save many patterns (Save patterns on, edi ADR-0145) asks first: patternOutputAsked, answered by
     // startAnswered, which fits with or without saving them.

@@ -11152,6 +11152,12 @@ struct AssistantViewModel::State {
                 native_finish(false, {{"status", "refused"},
                                       {"message", "The user kept the scan's fit results, so no fit was started."}});
         };
+        if (scan)
+            if (const QString changed = handle->changedResults(); !changed.isEmpty()) {
+                if (answered() && native_call)
+                    native_finish(false, {{"status", "refused"}, {"message", changed}});
+                return;
+            }
         if (scan && !handle->mayReplaceResults(again, declined)) return;
         QPointer<FitViewModel> captured = handle;
         native_fit = handle;

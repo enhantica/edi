@@ -751,13 +751,30 @@ void FitViewModel::start() {
             });
             return;
         }
+        // Results that changed on disk are read again. A start that replaces them asks about them as they are now.
+        if (const QString changed = changedResults(); !changed.isEmpty() && !replacesResults()) {
+            emit refused(changed);
+            return;
+        }
     }
     if (ready && !mayReplaceResults([this] { startAgreed(); })) return;
     startAgreed();
 }
 
+QString FitViewModel::changedResults() {
+    try {
+        return owner_.refuseChangedResults(
+            tr("analysis/%1 changed on disk since edi read it, so the fit was not started. Its results were read again: "
+               "check them, then start the fit again."));
+    } catch (const std::exception& problem) {
+        return QString::fromUtf8(problem.what());
+    }
+}
+
 void FitViewModel::startAgreed() {
     ask_after_download_ = false;
+    // Agreed for the results as they are on disk: read as such before the attempt begins.
+    if (replace_agreed_ && *replace_agreed_ == owner_.resultsTarget()) (void)changedResults();
     if (!native_completion_ && !running_ && !waiting_for_data_ && available_ && askPatternOutput()) return;
     startUserFit(true);
 }
@@ -950,6 +967,10 @@ void FitViewModel::startImpl(std::uint64_t attempt, std::optional<edi::FitSequen
         const auto agreed = std::exchange(replace_agreed_, std::nullopt);
         if (owner_.editUndecided()) {
             refuse(tr("The last change is still being calculated: start the fit again once it is done"));
+            return;
+        }
+        if (const QString changed = changedResults(); !changed.isEmpty()) {
+            refuse(changed);
             return;
         }
         if (replacesResults() && owner_.asksOneWay() && (!agreed || *agreed != owner_.resultsTarget())) {

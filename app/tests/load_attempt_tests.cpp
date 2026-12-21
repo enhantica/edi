@@ -2873,7 +2873,7 @@ private slots:
         QCOMPARE(project->modified(), wrote);
         QVERIFY(!QDir(analysis + QStringLiteral("/.edi-set-aside")).exists());
     }
-    // A Start waits for the calculation of the last change.
+    // A Start waits for the calculation of the last change, and results changed on disk are read before they are used.
     void aScanStartsFromACalculatedProject() {
         QTemporaryDir root;
         QVERIFY(root.isValid());
@@ -2897,6 +2897,25 @@ private slots:
         QTRY_VERIFY_WITH_TIMEOUT(fit->running(), 60000);
         QVERIFY(!project->editUndecided());
         QTRY_VERIFY_WITH_TIMEOUT(settled(), 240000);
+
+        const QString results = place + QStringLiteral("/analysis/results.csv");
+        QByteArray kept;
+        {
+            QFile file(results);
+            QVERIFY(file.open(QIODevice::ReadOnly));
+            kept = file.readLine();
+            kept += file.readLine();
+        }
+        QVERIFY(write(results, kept));
+        QSignalSpy refused(fit, &FitViewModel::refused), asked(project, &ProjectViewModel::oneWayAsked);
+        fit->start();
+        QVERIFY2(refused.count() == 1, qPrintable(refused.isEmpty() ? QString() : refused.last().at(0).toString()));
+        QVERIFY2(refused.at(0).at(0).toString().contains(QStringLiteral("results.csv changed")),
+                 qPrintable(refused.at(0).at(0).toString()));
+        QVERIFY(!fit->running());
+        QCOMPARE(asked.count(), 0);
+        QCOMPARE(project->scanSession()->index().fitted, std::size_t{1});
+        QVERIFY(fit->continuable());
     }
 
     // Whatever a run left is asked about before a fit replaces it, a run that finished no dataset included, and so is a
