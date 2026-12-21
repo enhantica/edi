@@ -13,6 +13,8 @@ from tests.integration.py.test_dictionary_cif_contract import save_cif
 from tests.integration.py.test_parameter_table_notation import cells, project
 from tests.system.py.test_tutorial_display_tables import named_table
 
+COEFFICIENT_PATHS = {'experiment.background[1].coef', 'experiment.background[2].coef'}
+
 
 def test_published_cif_keeps_values_without_finite_errors_for_dropped_columns(tmp_path):
     loaded = edi.Project.load(materialize(tmp_path / 'near', 'near'))
@@ -35,7 +37,7 @@ def test_published_cif_keeps_values_without_finite_errors_for_dropped_columns(tm
 def test_degenerate_fit_exposes_undetermined_uncertainties(tmp_path, case):
     loaded = edi.Project.load(materialize(tmp_path / case, case))
     result = loaded.analysis.fit()
-    assert set(result.uncertainty) == {'background[0]', 'background[1]'}, (
+    assert set(result.uncertainty) == COEFFICIENT_PATHS, (
         'The linear witness names both declared coefficient slots'
     )
     assert all(math.isnan(value) for value in result.uncertainty.values()), (
@@ -50,10 +52,9 @@ def test_python_consumer_preserves_named_rank_diagnostics(tmp_path, case):
     assert getattr(result, '_rank_deficiency', None) == 1, (
         'The consumer preserves the one analytically dropped direction'
     )
-    assert set(getattr(result, '_undetermined_columns', [])) == {
-        'background[0]',
-        'background[1]',
-    }, 'The consumer names both declared coefficients participating in the dropped direction'
+    assert set(getattr(result, '_undetermined_columns', [])) == COEFFICIENT_PATHS, (
+        'The consumer names both declared coefficients participating in the dropped direction'
+    )
 
 
 @pytest.mark.parametrize('surface', ['model', 'notebook', 'report'])
