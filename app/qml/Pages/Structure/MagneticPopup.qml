@@ -120,7 +120,10 @@ AppDialog {
     readonly property real groupsWidth: listMode ? ((listLoader.item as DataTable)?.naturalWidth ?? 0) : graphView.naturalWidth - graphView.gap - graphView.scrollRoom
     readonly property real neededWidth: Math.max(rowWidth(toolbar), rowWidth(viewRow), AppSizes.fittedWidthUpTo([groupsWidth], widthCap))
     property real heldWidth: 0
-    onNeededWidthChanged: if (opened) heldWidth = Math.max(heldWidth, neededWidth)
+    onNeededWidthChanged: {
+        if (opened)
+            heldWidth = Math.max(heldWidth, neededWidth);
+    }
     onAboutToShow: heldWidth = 0
     contentWidth: Math.min(Math.max(neededWidth, heldWidth), widthCap)
     contentHeight: content.implicitHeight
