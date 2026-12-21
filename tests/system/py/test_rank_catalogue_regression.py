@@ -20,13 +20,16 @@ from tests.fixtures.tutorial_cases.pins import compare_regression_pin, machine_v
 from tests.integration.py.test_e05_t1_fit_result import (
     test_cli_fixture_inventory as check_cli_fixture_inventory,
 )
+from tests.system.py.test_c09_t9_output_contract_and_cli import _crysta_cli  # noqa: PLC2701
 
 CAPTURES = json.loads(BASELINE.read_text())['cases']
 
 
-def determined_capture(case):
+def determined_capture(case, surface):
     errors = [
-        float(value) for key, value in case['parameters'].items() if key.endswith('.uncertainty')
+        float(value)
+        for key, value in case['parameters'][surface].items()
+        if key.endswith('.uncertainty')
     ]
     return bool(errors) and all(math.isfinite(error) and error > 0 for error in errors)
 
@@ -42,12 +45,13 @@ def test_catalogue_regression_inventory_keeps_every_committed_fit_input():
 
 
 @pytest.mark.parametrize('case', CAPTURES, ids=itemgetter('id'))
-def test_catalogue_regression_preserves_pinned_values_and_uncertainties(case, tmp_path):
-    if not determined_capture(case):
+@pytest.mark.parametrize('surface', ['engine', 'consumer'])
+def test_catalogue_regression_preserves_pinned_values_and_uncertainties(case, surface, tmp_path):
+    if not determined_capture(case, surface):
         pytest.skip('The committed capture already contains undetermined fitted uncertainties')
     quantities = {
         key: {'value': float(value), 'tol_abs': 5e-10, 'tol_rel': 5e-9}
-        for key, value in case['parameters'].items()
+        for key, value in case['parameters'][surface].items()
     }
     values = {key.removesuffix('.value') for key in quantities if key.endswith('.value')}
     errors = {
@@ -67,19 +71,10 @@ def test_catalogue_regression_preserves_pinned_values_and_uncertainties(case, tm
     } == case['inputs_sha256'], (
         'The regression fit uses every committed pre-change example byte without a recipe change'
     )
+    command = [str(_crysta_cli())] if surface == 'engine' else [sys.executable, '-m', 'edi']
+    report = [] if surface == 'engine' else ['--report', 'machine']
     run = subprocess.run(
-        [
-            sys.executable,
-            '-m',
-            'edi',
-            'fit',
-            str(private),
-            '--dry',
-            '--report',
-            'machine',
-            '--verbosity',
-            'full',
-        ],
+        [*command, 'fit', str(private), '--dry', '--verbosity', 'full', *report],
         env=cli_environment(),
         capture_output=True,
         text=True,
@@ -93,4 +88,8 @@ def test_catalogue_regression_preserves_pinned_values_and_uncertainties(case, tm
         + run.stdout
         + run.stderr
     )
-    compare_regression_pin(machine_values(run.stdout), quantities)
+    actual = machine_values(run.stdout)
+    assert int(actual['n_free']) == case['n_free'][surface], (
+        'Each surface retains its own pre-change selection of independent fit parameters'
+    )
+    compare_regression_pin(actual, quantities)

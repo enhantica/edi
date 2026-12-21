@@ -4,6 +4,8 @@ Run in edi's default environment after installing the exact pinned SDK. This is
 a regression baseline, never an independent diffraction-accuracy reference.
 The earlier CLI captures describe older model and minimizer contracts; they are
 retained unchanged. This baseline uses each current example's declared recipe.
+Each surface keeps its own pin: the native engine and consumer can select
+different existing model columns, as the Taurine catalogue witness demonstrates.
 """
 
 import hashlib
@@ -24,6 +26,8 @@ def main():
     prefix = ROOT / 'build/crysta-prefix'
     if (prefix / '.crysta-sha').read_text().strip() != SDK_BASE:
         raise ValueError('Regression capture requires the exact pre-change SDK')
+    if (ROOT / 'build/ci/.crysta-linked-sha').read_text().strip() != SDK_BASE:
+        raise ValueError('The consumer capture must link the exact pre-change SDK')
     changed = subprocess.check_output(
         ['git', 'diff', '--name-only', EDI_BASE, '--', '.', ':(exclude)tests/**'],
         cwd=ROOT,
@@ -37,6 +41,7 @@ def main():
         'classification': 'Regression pins only; no diffraction-accuracy claim',
         'edi_input_commit': EDI_BASE,
         'crysta_sdk_commit': SDK_BASE,
+        'surfaces': {'engine': 'installed SDK CLI', 'consumer': 'edi native CLI'},
         'tolerance_source': 'tests/fixtures/e05_t1/README.md machine-record parity bounds',
         'cases': [],
     }
@@ -44,22 +49,27 @@ def main():
         for case in INPUTS:
             print(case['id'], flush=True)
             source = materialize(Path(work) / case['id'], case)
-            run = subprocess.run(
-                [
-                    str(prefix / 'bin/crysta'),
-                    'fit',
-                    str(source),
-                    '--dry',
-                    '--verbosity',
-                    'full',
-                ],
-                env=cli_environment(),
-                text=True,
-                capture_output=True,
-                check=True,
-                timeout=1800,
-            )
-            record = machine_values(run.stdout)
+            parameters = {}
+            counts = {}
+            for surface, command, report in [
+                ('engine', prefix / 'bin/crysta', []),
+                ('consumer', ROOT / 'build/ci/cli/easydiffraction', ['--report', 'machine']),
+            ]:
+                run = subprocess.run(
+                    [str(command), 'fit', str(source), '--dry', '--verbosity', 'full', *report],
+                    env=cli_environment(),
+                    text=True,
+                    capture_output=True,
+                    check=True,
+                    timeout=1800,
+                )
+                record = machine_values(run.stdout)
+                counts[surface] = int(record['n_free'])
+                parameters[surface] = {
+                    key: value
+                    for key, value in record.items()
+                    if key.startswith('param.') and key.endswith(('.value', '.uncertainty'))
+                }
             output['cases'].append({
                 'id': case['id'],
                 'path': case['path'],
@@ -70,11 +80,8 @@ def main():
                     for path in sorted(source.rglob('*'))
                     if path.is_file()
                 },
-                'parameters': {
-                    key: value
-                    for key, value in record.items()
-                    if key.startswith('param.') and key.endswith(('.value', '.uncertainty'))
-                },
+                'n_free': counts,
+                'parameters': parameters,
             })
     BASELINE.write_text(json.dumps(output, indent=2, allow_nan=False) + '\n')
 
