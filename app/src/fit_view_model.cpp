@@ -936,6 +936,12 @@ void FitViewModel::startImpl(std::uint64_t attempt, std::optional<edi::FitSequen
             if (owner_.retired_) return;
             return;
         }
+    }
+    // Whatever stops the run before the job takes it, the results cleared for it come back.
+    auto unprepared = qScopeGuard([owner = QPointer<ProjectViewModel>(&owner_), scan] {
+        if (scan && owner && !owner->retired_) owner->scanNotStarted();
+    });
+    if (scan) {
         setFollowing(true);
         if (owner_.retired_) return;
         job_->follow(true);
@@ -968,6 +974,11 @@ void FitViewModel::startImpl(std::uint64_t attempt, std::optional<edi::FitSequen
     if (!admitted && submitted_attempt_ == attempt) submitted_attempt_ = 0;
     if (owner_.retired_) return;
     if (admitted) {
+        unprepared.dismiss();
+        if (scan) {
+            if (const QString error = owner_.scanAdmitted(); !error.isEmpty() && !owner_.retired_) emit refused(error);
+            if (owner_.retired_) return;
+        }
         qCInfo(lcApp, "fit started");
         if (scan_last_ != scan) {
             scan_last_ = scan;

@@ -721,8 +721,14 @@ ProjectViewModel::ProjectViewModel(edi::Project project, QObject* parent, const 
             return;
         }
         const StepExtra* last = extraOf(history_.next_undo());
-        if (fit_->canUndo() && (last == nullptr || !last->fit)) {
+        if (fit_->canUndo() && last != nullptr && last->fit && fit_start_) {
+            if (edi::History::Step* again = history_.find(newestStep()))
+                again->changes = edi::changed_slots(*fit_start_, captureRecorded(edi::Footprint::document()));
+        } else if (fit_->canUndo() && (last == nullptr || !last->fit)) {
             edi::History::Step step;
+            if (fit_start_)
+                step.changes = edi::changed_slots(*fit_start_, captureRecorded(edi::Footprint::document()));
+            step.folder = edi::link_folder(*project_);
             auto extra = std::make_shared<StepExtra>();
             extra->fit = true;
             step.extra = std::move(extra);
@@ -731,6 +737,9 @@ ProjectViewModel::ProjectViewModel(edi::Project project, QObject* parent, const 
         syncUndo();
     };
     connect(fit_, &FitViewModel::finished, this, note_fit);
+    connect(fit_, &FitViewModel::runningChanged, this, [this] {
+        if (fit_->running()) fit_start_ = captureRecorded(edi::Footprint::document());
+    });
     // The warnings that still hold for the fitted values, once each (the owner, 2026-10-23): a value outside its
     // range and a tensor with a negative eigenvalue. The fit's trials post none.
     connect(fit_, &FitViewModel::finished, this, [this] {
@@ -3116,10 +3125,6 @@ void ProjectViewModel::adoptIncludedData(edi::Project& linkedState, const QStrin
         edi::rebase_links(*moved, moves);
         held = std::move(moved);
     };
-    history_.revise([&follow](edi::History::Step& step) {
-        if (auto* extra = static_cast<StepExtra*>(step.extra.get())) follow(extra->scan_template);
-        return true;
-    });
     for (std::optional<TemplateState>* held : {&fit_template_before_, &fit_template_undo_})
         if (*held && (*held)->stash) edi::rebase_links(*(*held)->stash, moves);
     if (fit_ != nullptr) fit_->followLinks(follow);
@@ -3178,15 +3183,19 @@ bool ProjectViewModel::useAsTemplate(int dataset) {
             return refuse(QString::fromUtf8(problem.what()));
         }
     }
-    // The model is the template from here on; one Undo brings back the old one.
-    scan_template_.reset();
-    const QString error = apply(edi::Edit::replace_project(*project_, std::move(next)), true);
-    if (!self || retired_) return false;
-    if (!error.isEmpty()) {
-        if (stashed) scan_template_ = *before;  // refused before it wrote: the old template is still the one saved
-        return refuse(error);
+    // The model is the template from here on; one Undo brings back the old one, whose data its scan file still gives.
+    noteScanPlace(*before, edi::effective_scan_template_file(*before, scan_session_->datasets()));
+    noteScanPlace(next, file);
+    QString error;
+    {
+        StepRecorder step(*this, edi::Footprint::loaded());
+        step.keepsData();
+        scan_template_.reset();
+        error = apply(edi::Edit::replace_project(*project_, std::move(next)), true);
+        if (!self || retired_) return false;
+        if (!error.isEmpty() && stashed) scan_template_ = *before;  // refused before it wrote: the old one is saved
     }
-    recordSince(*before);
+    if (!error.isEmpty()) return refuse(error);
     syncUndo();
     // A dataset read still in flight was of the old template: it is dropped, and the new template's row is selected.
     // The model is that row now, the template with its file's data, so it is what the selection shows.
@@ -4620,7 +4629,12 @@ bool ProjectViewModel::loadSeriesOfJointFits(ExperimentViewModel* experiment, co
                     plan.publish = [self, base, left_out](const LoadPlan& done, const LoadNotes& notes) {
                         if (!self || self->retired_) return false;
                         const PublicationScope publication(*self);
-                        const QString failed = self->apply(edi::Edit::replace_project(*self->project_, edi::Project(*done.next)), true);
+                        QString failed;
+                        {
+                            const StepRecorder step(*self, edi::Footprint::loaded());
+                            failed = self->apply(
+                                edi::Edit::replace_project(*self->project_, edi::Project(*done.next)), true);
+                        }
                         if (!self || self->retired_) return false;
                         if (!failed.isEmpty()) {
                             self->releaseLoadCopy(self->publishing_load_);  // refused, nothing applied: this load's copy goes first
@@ -4628,7 +4642,6 @@ bool ProjectViewModel::loadSeriesOfJointFits(ExperimentViewModel* experiment, co
                             if (self && !self->retired_) self->announceRefused(failed);
                             return false;
                         }
-                        self->recordSince(*base);
                         self->syncUndo();
                         if (!self || self->retired_) return true;
                         self->syncLoadState();
@@ -5768,6 +5781,7 @@ QString ProjectViewModel::replaceData(int index, edi::BraggPdExperiment replacem
     // The old experiment outlives the edit until its view model is rebuilt (keepUntilModelGone).
     const std::shared_ptr<const edi::ExperimentBase> held = project.experiments[static_cast<std::size_t>(index)];
     keepUntilModelGone(before, held);
+    const bool fitted = !project.fit_result.result_kind.empty();
     QString error;
     try {
         // The replacement arrives prepared (edi ADR-0126: its data, excluded regions, background and scales worked out
@@ -5785,11 +5799,8 @@ QString ProjectViewModel::replaceData(int index, edi::BraggPdExperiment replacem
     }
     if (!self || retired_) return error;
     syncLoadState();
-    // New data after a fit: the fit's results describe the old data, so they go, in the project itself (saved and
-    // reloaded alike); the load's step keeps them and Undo puts them back with that data (the owner,
-    // 2026-11-19).
-    if (!project.fit_result.result_kind.empty()) {
-        edi::clear_fit_result(project);
+    // New data after a fit: the load cleared the fit's results, which described the old data (the owner, 2026-11-19).
+    if (fitted) {
         if (fit_ != nullptr) {
             fit_->sync();
             if (!self || retired_) return error;
@@ -10383,19 +10394,78 @@ void ProjectViewModel::syncOutOfDate() {
 }
 
 void ProjectViewModel::promoteShownToTemplate() {
-    // An edit at a shown dataset reaches the template, over the template's own data file (edi ADR-0017 §19). While the
-    // scan has results the shown values are a point's: the template takes the edit's structure, flags, Shared names
-    // and starts, and keeps its own values; a value edit made a start.
+    // An edit at a shown dataset reaches the template, over the template's own data file (edi ADR-0017 §19).
     if (!scan_template_) return;
-    edi::Project promoted = *project_;
-    if (scanProcessed()) {
-        std::map<std::string, const edi::Parameter*> kept;
-        for (const edi::NamedSlot& slot : edi::named_slots(*scan_template_)) kept.emplace(slot.unique_name, slot.parameter);
-        for (const edi::NamedSlot& slot : edi::named_slots(promoted)) {
-            const auto found = kept.find(slot.unique_name);
-            if (found == kept.end()) continue;
-            slot.parameter->value = found->second->value.get();
-            slot.parameter->uncertainty = found->second->uncertainty.get();
+    edi::Project promoted = promotedTemplate();
+    if (template_change_) template_change_(promoted);
+    scan_template_ = std::move(promoted);
+    shown_before_edit_.reset();
+}
+
+void ProjectViewModel::noteShownBeforeEdit() {
+    if (!scan_template_ || shown_before_edit_) return;  // a drag's first step noted it
+    ShownBeforeEdit& held = shown_before_edit_.emplace();
+    held.parts = edi::capture(*project_, edi::Footprint::document());
+    for (const edi::NamedSlot& slot : edi::named_slots(*project_)) {
+        held.at.emplace(slot.parameter, held.rows.size());
+        held.rows.push_back({slot.unique_name, *slot.parameter});
+    }
+}
+
+edi::Project ProjectViewModel::promotedTemplate() {
+    // Only what the edit changed at the shown dataset goes to the template: the rest there is the dataset's.
+    edi::Project promoted = *scan_template_;
+    if (!shown_before_edit_) return promoted;
+    const ShownBeforeEdit& was = *shown_before_edit_;
+    edi::restore_slots(promoted, edi::changed_slots(was.parts, edi::capture(*project_, edi::Footprint::document())),
+                       edi::Side::After, edi::link_folder(*project_));
+    std::map<std::string, const edi::Parameter*> kept;
+    for (const edi::NamedSlot& slot : edi::named_slots(*scan_template_)) kept.emplace(slot.unique_name, slot.parameter);
+    std::map<std::string, std::size_t> named;
+    for (std::size_t at = 0; at < was.rows.size(); ++at) named.emplace(was.rows[at].name, at);
+    // Each parameter now, and the one it was: the same object, else the one of its name, else the one at its place with
+    // the same field, as a rename leaves it.
+    struct Now {
+        const ShownBeforeEdit::Row* was = nullptr;
+        bool changed = false;
+    };
+    std::map<std::string, Now> now;
+    const std::vector<edi::NamedSlot> shown = edi::named_slots(*project_);
+    const auto field = [](const std::string& name) { return name.substr(name.rfind('.') + 1); };
+    for (std::size_t at = 0; at < shown.size(); ++at) {
+        const edi::NamedSlot& slot = shown[at];
+        const ShownBeforeEdit::Row* row = nullptr;
+        if (const auto same = was.at.find(slot.parameter); same != was.at.end()) row = &was.rows[same->second];
+        if (row != nullptr && field(row->name) != field(slot.unique_name)) row = nullptr;
+        if (const auto same = named.find(slot.unique_name); row == nullptr && same != named.end())
+            row = &was.rows[same->second];
+        if (row == nullptr && shown.size() == was.rows.size() && field(was.rows[at].name) == field(slot.unique_name))
+            row = &was.rows[at];
+        if (row == nullptr) continue;
+        const edi::Parameter& before = row->parameter;
+        const edi::Parameter& is = *slot.parameter;
+        now[slot.unique_name] = {row, before.value.get() != is.value.get() || before.free.get() != is.free.get() ||
+                                          before.uncertainty.get() != is.uncertainty.get() ||
+                                          before.start_value.get() != is.start_value.get() ||
+                                          before.start_uncertainty.get() != is.start_uncertainty.get()};
+    }
+    const bool points = scanProcessed();
+    for (const edi::NamedSlot& slot : edi::named_slots(promoted)) {
+        const auto found = now.find(slot.unique_name);
+        if (found == now.end()) continue;
+        const auto held = kept.find(found->second.was->name);
+        if (held == kept.end()) continue;
+        edi::Parameter& own = *slot.parameter;
+        const edi::Parameter& its = *held->second;
+        if (!found->second.changed) {
+            own.free = its.free.get();
+            own.start_value = its.start_value.get();
+            own.start_uncertainty = its.start_uncertainty.get();
+        }
+        // While the scan has results the shown values are a point's: an edited one is a start, not the template's.
+        if (!found->second.changed || points) {
+            own.value = its.value.get();
+            own.uncertainty = its.uncertainty.get();
         }
     }
     // Every experiment keeps the template's own file: a series point showed one file of each.
@@ -10404,8 +10474,28 @@ void ProjectViewModel::promoteShownToTemplate() {
         promoted.experiments[at]->data = scan_template_->experiments[at]->data;
         promoted.experiments[at]->calculation_only = scan_template_->experiments[at]->calculation_only;
     }
-    if (template_change_) template_change_(promoted);
-    scan_template_ = std::move(promoted);
+    return promoted;
+}
+
+edi::Capture ProjectViewModel::captureRecorded(const edi::Footprint& footprint) {
+    // A drag's edits reach the template at its release; the step holds what they make of it.
+    if (scan_template_ && template_promotion_held_) {
+        edi::Project promoted = promotedTemplate();
+        return edi::capture(promoted, footprint);
+    }
+    return edi::capture(scan_template_ ? *scan_template_ : *project_, footprint);
+}
+
+std::vector<edi::Slot> ProjectViewModel::readAgain(std::vector<edi::Slot> changes, edi::Side side, QString& refusal) {
+    std::vector<edi::DataRead> read;
+    try {
+        for (const edi::DataToRead& each : edi::data_to_read(changes, side))
+            read.push_back({each.entity, edi::read_again(*each.source)});
+    } catch (const std::exception& problem) {
+        refusal = QString::fromUtf8(problem.what());
+        return changes;
+    }
+    return read.empty() ? changes : edi::with_data(std::move(changes), side, read);
 }
 
 void ProjectViewModel::settleHeld() {
@@ -10433,9 +10523,9 @@ QString ProjectViewModel::prepareScan(bool fresh, bool refit) {
     if (const QString refusal = scanRefusal(); !refusal.isEmpty()) return refusal;
     if (project_->path.empty() && project_->scan_data_root.empty())
         return tr("The project has no working directory: load a project or save it first");
-    QString warning = tr("The scan preparation changed the project, but its presentation failed. Reopen it before further changes.");
     editing_ = true;
     const auto release = qScopeGuard([this] { editing_ = false; });
+    cleared_for_run_.reset();
     // The run's template is the copy the scan fits from, made now if no dataset was shown yet (viewDataset makes it
     // then): its identity is memoised on that copy, so the run's end finds it unchanged without a save to hash.
     if (scan_ && !scan_template_) copyModelToTemplate();
@@ -10451,12 +10541,31 @@ QString ProjectViewModel::prepareScan(bool fresh, bool refit) {
         if (!refit) previous_run_ = scan_session_->run();
         return {};
     }
-    bool cleared = false;
-    if (const QString refusal = scan_session_->clearFiles(*project_, cleared); !refusal.isEmpty()) {
+    ScanSession::Cleared taken;
+    if (const QString refusal = scan_session_->clearFiles(*project_, taken); !refusal.isEmpty()) {
         run_note_.reset();
         return refusal;
     }
-    if (!cleared) return {};
+    if (!taken.files.empty()) cleared_for_run_ = std::move(taken);
+    return {};
+}
+
+void ProjectViewModel::scanNotStarted() {
+    run_note_.reset();
+    previous_run_.reset();
+    if (!cleared_for_run_) return;
+    ScanSession::Cleared taken = *std::exchange(cleared_for_run_, std::nullopt);
+    if (const QString refusal = scan_session_->putBack(*project_, std::move(taken)); !refusal.isEmpty())
+        setLastError(tr("The results cleared for the refused run could not be put back: %1").arg(refusal));
+}
+
+QString ProjectViewModel::scanAdmitted() {
+    if (!cleared_for_run_) return {};
+    cleared_for_run_.reset();
+    const PublicationScope publication(*this);
+    QString warning = tr("The scan preparation changed the project, but its presentation failed. Reopen it before further changes.");
+    editing_ = true;
+    const auto release = qScopeGuard([this] { editing_ = false; });
     run_note_.reset();
     commitRun({});
     try {
@@ -10471,15 +10580,9 @@ QString ProjectViewModel::prepareScan(bool fresh, bool refit) {
 }
 
 void ProjectViewModel::scanPassDecided(bool new_pass) {
-    if (!new_pass || !run_note_) return;
-    // Every row is fitted anew, so nothing of the earlier run counts.
-    previous_run_.reset();
-    run_note_.reset();
-    commitRun({});
-    const PublicationScope publication(*this);
-    syncUndo();
-    if (retired_) return;
-    setModified(true, true);
+    // Every row is fitted anew, so nothing of the earlier run counts. The run is an edit from the first result file it
+    // changes (runChangedFiles): stopped before that, it has changed nothing.
+    if (new_pass) previous_run_.reset();
 }
 
 void ProjectViewModel::checkRunFiles() {
@@ -10489,8 +10592,9 @@ void ProjectViewModel::checkRunFiles() {
 bool ProjectViewModel::runChangedFiles(bool certain) {
     if (!run_note_) return true;
     if (!certain) {
+        // Files that cannot be read show no change; a row the run completed is certain.
         QByteArray now;
-        if (scan_session_->noteFiles(*project_, now).isEmpty() && now == *run_note_) return false;
+        if (!scan_session_->noteFiles(*project_, now).isEmpty() || now == *run_note_) return false;
     }
     run_note_.reset();
     commitRun({});
@@ -10532,12 +10636,15 @@ QString ProjectViewModel::resetScan() {
         // Reset returns to the template: the points' starts go with the results.
         project_->sequential_fit.starts = {};
         if (scan_template_) scan_template_->sequential_fit.starts = {};
-        commitRun(edi::changed_slots(before, edi::capture(*project_, edi::Footprint::loaded())));
+        std::vector<edi::Slot> changes =
+            edi::changed_slots(before, edi::capture(*project_, edi::Footprint::loaded()));
+        const bool changed = cleared || !changes.empty();
+        if (changed) commitRun(std::move(changes));
         syncCorrelations();
         if (retired_) return tr("The scan reset owner was replaced");
         syncUndo();
         if (retired_) return tr("The scan reset owner was replaced");
-        setModified(true, true);
+        if (changed) setModified(true, true);
         if (retired_) return tr("The scan reset owner was replaced");
         reloadScanResults();
         if (retired_) return tr("The scan reset owner was replaced");
@@ -10566,7 +10673,7 @@ void ProjectViewModel::reloadScanResults() {
     showScanResults();
 }
 
-void ProjectViewModel::showScanResults() {
+void ProjectViewModel::showScanResults(const ScanSession::Run* shown) {
     dataset_rows_signature_.clear();  // new results or a new template: every row again
     syncDatasets();
     evolution_->setTemplate(&scanTemplateOrModel());
@@ -10576,7 +10683,7 @@ void ProjectViewModel::showScanResults() {
     // A reload clears the session's demand while the shown lists keep their rows: the watched rows are asked again.
     wantWatchedRows();
     scan_views_->setScan(scan_session_, project_.get(), scan_columns_.value(0));
-    const ScanSession::Run& provenance = scan_session_->run();
+    const ScanSession::Run& provenance = shown != nullptr ? *shown : scan_session_->run();
     if (!scan_session_->index().error.empty()) {
         // A refused read has no rows to summarise: no summary is built from it, the refusal is shown instead.
         fit_->showScanRefused(QString::fromStdString(scan_session_->index().error), provenance.outcome,
@@ -11006,8 +11113,9 @@ bool ProjectViewModel::scanEnded(edi::FitStatus status, double seconds, const QS
         provenance.mixed = previous_run_->mixed || previous_run_->invalid || previous_run_->identity != run_identity_;
     }
     previous_run_.reset();
-    if (!runChangedFiles(false)) {
-        scan_session_->rememberRun(provenance);  // it wrote nothing, so the project stays as it was
+    const bool wrote = runChangedFiles(false);
+    if (!wrote) {
+        run_note_.reset();  // it wrote nothing, so the project and the record of the run before stay as they were
     } else {
         if (const QString refusal = scan_session_->writeRun(*project_, provenance); !refusal.isEmpty())
             setLastError(refusal);
@@ -11024,7 +11132,10 @@ bool ProjectViewModel::scanEnded(edi::FitStatus status, double seconds, const QS
         if (!retired_) syncOutOfDate();
         return false;
     }
-    showScanResults();
+    // A run that wrote nothing still says how it ended.
+    ScanSession::Run shown = wrote ? provenance : scan_session_->run();
+    shown.outcome = final_outcome;
+    showScanResults(&shown);
     if (retired_) return false;
     scan_report_revision_ = model_revision_;
     report_->refresh();
@@ -11326,7 +11437,8 @@ void ProjectViewModel::dropUsedStarts(const std::vector<std::uint64_t>& used) {
         identityMemoFor(&*scan_template_).reset();
         template_snapshot_.reset();
     }
-    if (changed) setModified(true);
+    // A scan run that has written is an edit already, and these go with it.
+    if (changed) setModified(true, fit_ != nullptr && fit_->scanning() && !run_note_);
 }
 
 edi::Edit ProjectViewModel::valueEdit(edi::Parameter& parameter, double value) {
@@ -11488,12 +11600,7 @@ QString ProjectViewModel::apply(const edi::Edit& change, bool structural) {
 
 QString ProjectViewModel::apply_undoable(const edi::Edit& change, const std::function<void(edi::Project&)>& to_template) {
     const QPointer<ProjectViewModel> self(this);
-    std::shared_ptr<StepExtra> extra;
-    if (to_template && scan_template_) {
-        extra = std::make_shared<StepExtra>();
-        extra->scan_template = std::make_shared<const edi::Project>(*scan_template_);
-    }
-    const StepRecorder step(*this, change.footprint(), std::move(extra));
+    const StepRecorder step(*this, change.footprint());
     template_change_ = to_template;
     const auto changed = qScopeGuard([self] {
         if (self) self->template_change_ = nullptr;
@@ -11587,7 +11694,11 @@ ProjectViewModel::EditOutcome ProjectViewModel::writeEdit(const edi::Edit& chang
     // The load whose publication this edit is, taken before the edit runs: a load its notifications start publishes
     // under its own id and never under this one.
     const int load = publishing_load_;
+    const auto noted = qScopeGuard([self] {
+        if (self && !self->template_promotion_held_) self->shown_before_edit_.reset();
+    });
     try {
+        if (!applying_view_ && !applying_setting_) noteShownBeforeEdit();
         preview_->apply(change, applied, applied_result);
         result.applied = *applied;
         // A change the user made to a project that calculates, data loaded into it included: its calculation decides
@@ -11906,7 +12017,9 @@ ProjectViewModel::StepRecorder::StepRecorder(ProjectViewModel& owner, const edi:
         return;
     }
     owner.closeDragUndo();  // this change is not the drag's
-    before_ = edi::capture(*owner.project_, changes_);
+    // In a scan the step is the template's: which dataset is shown is a view (edi ADR-0147).
+    before_ = owner.captureRecorded(changes_);
+    if (owner.scan_template_) shown_before_ = edi::capture(*owner.project_, changes_);
     folder_ = edi::link_folder(*owner.project_);
     owner.recording_ = this;
     if (const edi::History::Step* cause = owner.history_.next_undo();
@@ -11938,7 +12051,8 @@ void ProjectViewModel::StepRecorder::widen(const edi::Footprint& changes) {
         outer_->widen(changes);
         return;
     }
-    before_.widen(edi::capture(*owner_->project_, changes));
+    before_.widen(owner_->captureRecorded(changes));
+    if (shown_before_) shown_before_->widen(edi::capture(*owner_->project_, changes));
     changes_ = changes_ | changes;
 }
 
@@ -11950,19 +12064,45 @@ void ProjectViewModel::StepRecorder::written() noexcept {
     if (owner_.isNull() || joined_) return;
     edi::History& history = owner_->history_;
     try {
-        std::vector<edi::Slot> changes = edi::changed_slots(before_, edi::capture(*owner_->project_, changes_));
+        std::vector<edi::Slot> changes = edi::changed_slots(before_, owner_->captureRecorded(changes_));
+        if (changes.empty() && shown_before_ && owner_->scan_template_) {
+            // The shown model alone took it, such as a view the template has no copy of.
+            changes = edi::changed_slots(*shown_before_, edi::capture(*owner_->project_, changes_));
+            if (!changes.empty()) {
+                if (!extra_) extra_ = std::make_shared<StepExtra>();
+                extra_->shown_only = true;
+            }
+        }
         if (follows_) {
             if (changes.empty() && history.revision() == from_) return;
             std::vector<edi::Slot> all = edi::joined_slots(cause_, changes);
-            (void)owner_->sealData(all);  // a step that follows keeps what it cannot seal, as its cause did
+            const edi::History::Step* const held = history.find(step_);
+            if ((edi::takes_data_out(all) || (!owner_->sealData(all) && edi::adds_data(all))) && held != nullptr &&
+                held->to == history.revision()) {
+                // The step and what follows from it hold data no step may: together they are one-way.
+                edi::History::Step step;
+                step.changes = std::move(all);
+                step.folder = folder_;
+                step.extra = held->extra;
+                const edi::History::Revision from = held->from;
+                if (!history.take_back(step_)) return;
+                step_ = 0;
+                follows_ = false;
+                one_way_ = true;
+                owner_->commitOneWay(std::move(step), from);
+                from_ = from;
+                one_way_to_ = history.revision();
+                return;
+            }
             if (history.revision() == from_) (void)history.extend(step_, std::move(all));
             else (void)history.amend(step_, std::move(all));
             return;
         }
         // Data no file can give again is not kept in a step: the edit is one-way (edi ADR-0147), and says so.
-        const bool unread =
-            !one_way_ && !edi::takes_data_out(changes) && !owner_->sealData(changes) && edi::adds_data(changes);
-        if (one_way_ || unread || edi::takes_data_out(changes)) {
+        const bool kept = !one_way_ && keeps_data_ && owner_->sealData(changes);
+        const bool taken = !kept && edi::takes_data_out(changes);
+        const bool unread = !one_way_ && !kept && !taken && !owner_->sealData(changes) && edi::adds_data(changes);
+        if (one_way_ || unread || taken) {
             if (unread && !no_way_back_said_) {
                 no_way_back_said_ = true;
                 QMetaObject::invokeMethod(
@@ -12014,82 +12154,19 @@ void ProjectViewModel::commitOneWay(edi::History::Step step, edi::History::Revis
     edi::History next = earlier;
     next.accept_trial();
     std::vector<edi::History::Step> older = next.undo_steps();
-    // A scan run or Reset changes only the fit record and the points' starts: the steps on the template before it
-    // stay (edi ADR-0147).
-    const bool record_only = std::all_of(step.changes.begin(), step.changes.end(), [](const edi::Slot& slot) {
-        return slot.section == edi::Section::FitRecord || slot.section == edi::Section::FitShare ||
-               slot.section == edi::Section::Relations;
-    });
-    // A step holding the scan's template, or a fit's start that only the model has, would bring the old data back.
-    const auto last = std::find_if(older.rbegin(), older.rend(), [record_only](const edi::History::Step& each) {
+    // A fit stays as the values it changed: the record and the start it went back to are no longer shown.
+    for (edi::History::Step& each : older) {
         const StepExtra* extra = extraOf(&each);
-        return extra != nullptr && ((extra->scan_template && !record_only) || extra->fit);
-    });
-    older.erase(older.begin(), last.base());
-    if (!record_only || !scan_template_) {
-        next.commit_one_way(edi::History::after_one_way(std::move(older), *project_, step.changes));
-    } else {
-        next.commit_one_way(keptOverRun(std::move(older), step.changes));
+        if (extra == nullptr || !extra->fit) continue;
+        auto values = std::make_shared<StepExtra>();
+        values->fitted_values = true;
+        each.extra = std::move(values);
     }
+    edi::Project& state = scan_template_ ? *scan_template_ : *project_;
+    next.commit_one_way(edi::History::after_one_way(std::move(older), state, step.changes));
     const edi::History::Revision to = next.revision();
     history_ = std::move(next);
     one_way_.emplace(OneWayEdit{std::move(earlier), std::move(step), from, to});
-}
-
-std::vector<edi::History::Step> ProjectViewModel::keptOverRun(std::vector<edi::History::Step> older,
-                                                              const std::vector<edi::Slot>& changes) const {
-    const auto copied = [](const StepExtra* extra) {
-        auto kept = std::make_shared<StepExtra>();
-        if (extra != nullptr) {
-            kept->fit = extra->fit;
-            kept->file = extra->file;
-            kept->shown_experiment = extra->shown_experiment;
-            kept->metadata = extra->metadata;
-            kept->setting = extra->setting;
-            kept->report = extra->report;
-            kept->loaded = extra->loaded;
-            kept->template_after = extra->template_after;
-        }
-        return kept;
-    };
-    // A step made while a point was shown holds the model; one made before the scan had a template holds the
-    // template, which the shown point's fitted values do not change. The walk that keeps more is the right one.
-    std::vector<edi::History::Step> on_model = edi::History::after_one_way(older, *project_, changes);
-    std::vector<edi::History::Step> on_template =
-        edi::History::after_one_way(std::move(older), *scan_template_, changes);
-    if (on_model.size() >= on_template.size()) {
-        // Each template copy takes the record and starts the run left, so its Undo brings no older record back.
-        for (edi::History::Step& each : on_model) {
-            const StepExtra* extra = extraOf(&each);
-            if (extra == nullptr || !extra->scan_template) continue;
-            auto kept = copied(extra);
-            auto copy = std::make_shared<edi::Project>(*extra->scan_template);
-            copy->fit_result = scan_template_->fit_result;
-            copy->sequential_fit.starts = scan_template_->sequential_fit.starts;
-            for (const auto& experiment : copy->experiments) {
-                const auto now = std::find_if(scan_template_->experiments.begin(), scan_template_->experiments.end(),
-                                              [&experiment](const auto& e) { return e->name == experiment->name; });
-                if (now != scan_template_->experiments.end()) edi::copy_fit_share(*experiment, **now);
-            }
-            kept->scan_template = std::move(copy);
-            each.extra = std::move(kept);
-        }
-        return on_model;
-    }
-    // Each keeps the template as it was before it, taken back from the template now.
-    edi::Project before(*scan_template_);
-    for (auto each = on_template.rbegin(); each != on_template.rend(); ++each) {
-        try {
-            edi::restore_slots(before, each->changes, edi::Side::Before, each->folder);
-        } catch (const std::exception&) {
-            on_template.erase(on_template.begin(), each.base());
-            break;
-        }
-        auto kept = copied(extraOf(&*each));
-        kept->scan_template = std::make_shared<const edi::Project>(before);
-        each->extra = std::move(kept);
-    }
-    return on_template;
 }
 
 bool ProjectViewModel::sealData(std::vector<edi::Slot>& changes) const {
@@ -12121,13 +12198,58 @@ void ProjectViewModel::noteProjectPlaces() {
     // Just read or just written, the project's own experiment files give the data each experiment holds. A scan's
     // datasets are read from its folder by the scan itself.
     const edi::Project& project = *project_;
-    if (project.path.empty() || scan_template_ || project.sequential_fit.declared()) return;
+    if (scan_template_ || project.sequential_fit.declared()) return followScanPlaces();
+    if (project.path.empty()) return;
     const Reread read = experimentFileReread();
     for (const auto& experiment : project.experiments) {
         const std::filesystem::path file =
             std::filesystem::path(project.path) / edi::experiment_file(project, experiment->name.value());
         std::error_code missing;
         if (std::filesystem::is_regular_file(file, missing)) noteDataPlace(*experiment, file.string(), read);
+    }
+}
+
+std::string ProjectViewModel::scanFilePath(const edi::Project& project, const std::string& file) {
+    const std::filesystem::path root = project.scan_data_root.empty() ? project.path : project.scan_data_root;
+    if (edi::hdf5_series_experiment(project) != nullptr)
+        return (root / seriesFile(project)).lexically_normal().string();
+    return (root / project.sequential_fit.data_dir / file).lexically_normal().string();
+}
+
+void ProjectViewModel::noteScanPlace(const edi::Project& project, const std::string& file) {
+    if (file.empty() || project.experiments.size() != 1 || !project.experiment().data) return;
+    auto shell = std::make_shared<edi::Project>(project);
+    shell->experiment().data.reset();
+    const bool series = edi::hdf5_series_experiment(project) != nullptr;
+    noteDataPlace(project.experiment(), scanFilePath(project, file), [shell, file, series](const std::string& path) {
+        edi::Project read(*shell);
+        const std::filesystem::path from(path);
+        if (series) {
+            read.experiment().data_path = path;
+        } else {
+            read.sequential_fit.data_dir = from.parent_path().string();
+        }
+        edi::set_scan_template_file(read, series ? file : from.filename().string());
+        return std::vector<edi::BraggPdExperiment>{read.experiment()};
+    });
+}
+
+void ProjectViewModel::followScanPlaces() {
+    const edi::Project& project = scanTemplateOrModel();
+    for (auto& [digest, source] : data_sources_) {
+        std::vector<edi::DataPlace> found;
+        for (const edi::DataPlace& place : source->places) {
+            const std::string name = std::filesystem::path(place.path).filename().string();
+            edi::DataPlace copy = place;
+            copy.path = scanFilePath(project, name);
+            const bool known =
+                std::ranges::any_of(source->places, [&](const auto& each) { return each.path == copy.path; });
+            std::error_code missing;
+            // The file is hashed when it is read: one that is not the same data is passed over then.
+            if (!known && std::filesystem::file_size(copy.path, missing) == place.bytes && !missing)
+                found.push_back(std::move(copy));
+        }
+        source->places.insert(source->places.begin(), found.begin(), found.end());
     }
 }
 
@@ -12208,6 +12330,7 @@ void ProjectViewModel::recordSince(const edi::Project& before) {
     step.changes = edi::changed_slots(edi::capture(earlier, edi::Footprint::loaded()),
                                     edi::capture(*project_, edi::Footprint::loaded()));
     step.folder = edi::link_folder(*project_);
+    (void)sealData(step.changes);  // the data are the same on both sides
     history_.commit(std::move(step));
 }
 
@@ -12583,7 +12706,16 @@ void ProjectViewModel::undo() {
         };
         bool fit_record = holds(edi::Section::FitRecord) || holds(edi::Section::FitShare);
         const bool data = holds(edi::Section::Data) || holds(edi::Section::Scan);
-        const edi::Edit edit = edi::Edit::restore_step(*project_, step.changes, edi::Side::Before, step.folder);
+        QString unreadable;
+        const std::vector<edi::Slot> changes = readAgain(step.changes, edi::Side::Before, unreadable);
+        if (!unreadable.isEmpty()) {
+            const QString message =
+                tr("Undo needs the measured data from its file again, which cannot be read: %1").arg(unreadable);
+            setLastError(message);
+            announceRefused(message);
+            return;
+        }
+        const edi::Edit edit = edi::Edit::restore_step(*project_, changes, edi::Side::Before, step.folder);
         // What changed again in the project's own record since a text was applied stays.
         std::vector<std::pair<std::string edi::ProjectMetadata::*, std::string>> newer;
         if (extra != nullptr && extra->metadata) {
@@ -12593,17 +12725,12 @@ void ProjectViewModel::undo() {
                     newer.emplace_back(field, project_->metadata.*field);
             }
         }
-        std::shared_ptr<edi::Project> scan_template;
-        if (extra != nullptr) {
-            edited = extra->file;
-            if (extra->scan_template) {
-                if (scan_template_) extra->template_after = std::make_shared<const edi::Project>(*scan_template_);
-                scan_template = std::make_shared<edi::Project>(*extra->scan_template);
-                keepSavedPlace(*scan_template);
-                scan_template->report_files = project_->report_files;
-                template_change_ = [scan_template](edi::Project& project) { project = *scan_template; };
-            }
-        }
+        if (extra != nullptr) edited = extra->file;
+        const bool to_template = goesToTemplate(extra);
+        if (to_template)
+            template_change_ = [&changes, folder = step.folder](edi::Project& project) {
+                edi::restore_slots(project, changes, edi::Side::Before, folder);
+            };
         if (extra != nullptr && extra->report) {
             undone = write_report_settings(edit, true).isEmpty();
         } else {
@@ -12626,7 +12753,7 @@ void ProjectViewModel::undo() {
             if (!self || retired_) return;
         }
         // The project put back shows the run of the change; the chosen one's view is made again.
-        if (undone && scan_template && scan_ && current_dataset_ >= 0) viewDatasetNow(current_dataset_, true);
+        if (undone && to_template && scan_ && current_dataset_ >= 0) viewDatasetNow(current_dataset_, true);
         if (!self || retired_) return;
         // A load clears the fit: none recorded means none before it, and one held now describes the loaded data.
         if (undone && extra != nullptr && extra->loaded && !fit_record && project_->fit_result.held()) {
@@ -12803,7 +12930,7 @@ void ProjectViewModel::keepStructureView() {
     saved_files_.reset();
     discovered_files_.reset();
     invalidateTexts();
-    setModified(true);
+    setModified(true, true);
     syncUndo();
 }
 
@@ -12997,7 +13124,13 @@ void ProjectViewModel::syncUndo() {
 
 QString ProjectViewModel::stepLabel(const edi::History::Step* step) {
     const StepExtra* extra = extraOf(step);
+    if (step->partly && (extra == nullptr || !extra->fitted_values)) {
+        edi::History::Step whole = *step;
+        whole.partly = false;
+        return tr("%1 (partly)").arg(stepLabel(&whole));  // an edit with no way back took some of it
+    }
     if (extra != nullptr && extra->fit) return tr("Fit");
+    if (extra != nullptr && extra->fitted_values) return tr("Fitted values");
     if (extra != nullptr && extra->loaded) return tr("Load data");
     if (extra != nullptr && !extra->file.isEmpty()) return tr("Text edit");
     if (extra != nullptr && extra->report) return tr("Report settings");
@@ -13042,20 +13175,16 @@ void ProjectViewModel::redo() {
     const std::shared_ptr<edi::History::Extra> step_extra = step.extra;  // kept while it is put back
     const auto* extra = static_cast<const StepExtra*>(step_extra.get());
     const std::string folder = step.folder;
-    std::vector<edi::Slot> changes = step.changes;
     // Data a load brought is not held by the step: it is read again from its file, which must still give it.
-    std::vector<edi::DataRead> read;
-    try {
-        for (const edi::DataToRead& each : edi::data_to_read(changes, edi::Side::After))
-            read.push_back({each.entity, edi::read_again(*each.source)});
-    } catch (const std::exception& refusal) {
-        const QString message = tr("Redo needs the measured data from its file again, which cannot be read: %1")
-                                    .arg(QString::fromUtf8(refusal.what()));
+    QString unreadable;
+    const std::vector<edi::Slot> changes = readAgain(step.changes, edi::Side::After, unreadable);
+    if (!unreadable.isEmpty()) {
+        const QString message =
+            tr("Redo needs the measured data from its file again, which cannot be read: %1").arg(unreadable);
         setLastError(message);
         announceRefused(message);
         return;
     }
-    if (!read.empty()) changes = edi::with_data(std::move(changes), edi::Side::After, read);
     const auto holds = [&changes](edi::Section section) {
         return std::any_of(changes.begin(), changes.end(),
                            [section](const edi::Slot& slot) { return slot.section == section; });
@@ -13063,13 +13192,11 @@ void ProjectViewModel::redo() {
     const bool fit_record = holds(edi::Section::FitRecord) || holds(edi::Section::FitShare);
     const bool data = holds(edi::Section::Data) || holds(edi::Section::Scan);
     const edi::Edit edit = edi::Edit::restore_step(*project_, changes, edi::Side::After, folder);
-    std::shared_ptr<edi::Project> scan_template;
-    if (extra != nullptr && extra->template_after) {
-        scan_template = std::make_shared<edi::Project>(*extra->template_after);
-        keepSavedPlace(*scan_template);
-        scan_template->report_files = project_->report_files;
-        template_change_ = [scan_template](edi::Project& project) { project = *scan_template; };
-    }
+    const bool to_template = goesToTemplate(extra);
+    if (to_template)
+        template_change_ = [&changes, folder](edi::Project& project) {
+            edi::restore_slots(project, changes, edi::Side::After, folder);
+        };
     bool redone = false;
     if (extra != nullptr && extra->report) {
         redone = write_report_settings(edit, true).isEmpty();
@@ -13083,7 +13210,7 @@ void ProjectViewModel::redo() {
     template_change_ = nullptr;
     // cppcheck-suppress identicalConditionAfterEarlyExit ; the calls above can delete it
     if (retired_) return;
-    if (redone && scan_template && scan_ && current_dataset_ >= 0) viewDatasetNow(current_dataset_, true);
+    if (redone && to_template && scan_ && current_dataset_ >= 0) viewDatasetNow(current_dataset_, true);
     if (!self || retired_) return;
     if (redone && fit_record) {
         if (scan_template_) scan_template_->fit_result.scan_results = project_->fit_result.scan_results;

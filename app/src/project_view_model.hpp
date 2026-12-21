@@ -1784,14 +1784,13 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     struct StepExtra final : edi::History::Extra {
         bool fit = false;            // the last fit: the model holds its start, and FitViewModel takes it back
         QString file;                // the Text tab's file, when the step was its apply
-        std::shared_ptr<const edi::Project> scan_template;  // the scan's, when the change was made there too
+        bool fitted_values = false;  // a fit an edit with no way back left only the values of
+        bool shown_only = false;     // the shown model took it, not the scan's template
         int shown_experiment = -1;   // the experiment shown before others were added
         std::optional<edi::ProjectMetadata> metadata;  // the project's own record as that file's text left it
         bool setting = false;        // it leaves a shown dataset out of the template
         bool report = false;         // a setting no calculation reads
         bool loaded = false;         // measured data was loaded
-        // The scan's template as the change left it, kept when the step is undone so Redo puts it back.
-        mutable std::shared_ptr<const edi::Project> template_after;
     };
     // What Undo or Redo names the step by.
     static QString stepLabel(const edi::History::Step* step);
@@ -1811,13 +1810,17 @@ class ProjectViewModel : public QObject, public ProjectEditor {
         void widen(const edi::Footprint& changes);
         // Later edits are no longer this step's until it ends: a drag's, which its release adds at once.
         void detach() noexcept;
+        // The data the edit replaces are still in their files, so it can be undone.
+        void keepsData() noexcept { keeps_data_ = true; }
         edi::History::Id step() const noexcept { return step_; }
 
        private:
         QPointer<ProjectViewModel> owner_;
         edi::Footprint changes_;
         edi::Capture before_;
+        std::optional<edi::Capture> shown_before_;  // the shown model's, beside a scan's template
         std::string folder_;
+        bool keeps_data_ = false;
         std::shared_ptr<StepExtra> extra_;
         StepRecorder* outer_ = nullptr;
         edi::History::Id step_ = 0;
@@ -1841,9 +1844,17 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     std::optional<OneWayEdit> one_way_;
     bool blocksHoldMeasuredData(const std::vector<std::size_t>& blocks) const;
     void commitOneWay(edi::History::Step step, edi::History::Revision from);
-    // The older steps a scan run or Reset leaves, each holding the template as it was before it.
-    std::vector<edi::History::Step> keptOverRun(std::vector<edi::History::Step> older,
-                                                const std::vector<edi::Slot>& changes) const;
+    // The project a step holds: a scan's template, whichever dataset is shown.
+    edi::Capture captureRecorded(const edi::Footprint& footprint);
+    edi::Project promotedTemplate();
+    // The changes with the data one side needs read again from their files; `refusal` says why one could not be.
+    static std::vector<edi::Slot> readAgain(std::vector<edi::Slot> changes, edi::Side side, QString& refusal);
+    // Whether Undo and Redo of the step put the template back as well as the shown model.
+    bool goesToTemplate(const StepExtra* extra) const {
+        return scan_template_.has_value() &&
+               (extra == nullptr || (!extra->setting && !extra->shown_only && !extra->report));
+    }
+    std::optional<edi::Capture> fit_start_;  // the project as the last fit found it
     // A step from `before` to the project as it is, for a change made without an edit.
     void recordSince(const edi::Project& before);
     // A load's data kept in a step as the places it can be read again from (edi ADR-0147), by the digest of its
@@ -1866,6 +1877,11 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     Reread experimentFileReread() const;
     // The project's own experiment files, after an open or a save.
     void noteProjectPlaces();
+    // The template's data of a scan, in the scan's file it was read from.
+    void noteScanPlace(const edi::Project& project, const std::string& file);
+    static std::string scanFilePath(const edi::Project& project, const std::string& file);
+    // A save that copied the scan's files gives the data the steps name a place in the copies too.
+    void followScanPlaces();
     std::map<std::string, std::shared_ptr<edi::DataSource>> data_sources_;  // by columns digest
     edi::History::Id newestStep() const noexcept {
         const edi::History::Step* step = history_.next_undo();
@@ -1895,7 +1911,7 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     // The results read again from disk (after a run, an undo or a load), with every view of them.
     void reloadScanResults();
     // The indexed results in the lists, Evolution, the fit summary and the outdated state.
-    void showScanResults();
+    void showScanResults(const ScanSession::Run* shown = nullptr);
     // After the template changed (a single fit's designation, its Undo): texts, tags and outdated state.
     void publishTemplate();
     // The run as a whole, from the indexed rows: `run_outcome` is the run's own end when it failed or was stopped.
@@ -1914,7 +1930,11 @@ class ProjectViewModel : public QObject, public ProjectEditor {
         ScanSession::Run run{};
     };
     std::optional<TemplateState> fit_template_before_, fit_template_undo_;
+#ifdef Q_OS_WASM
+    edi::History history_{edi::History::Limits{20, 50'000'000}};  // a browser tab has less memory (edi ADR-0147)
+#else
     edi::History history_;
+#endif
     QPointer<ExperimentViewModel> data_join_;
     /// The first free name of the form experiment1, experiment2, …
     std::string freeExperimentName() const;
@@ -2076,6 +2096,7 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     std::string run_identity_;
     // A Continue's earlier provenance (its rows stay), for the run's own at its end.
     std::optional<ScanSession::Run> previous_run_;
+    std::optional<ScanSession::Cleared> cleared_for_run_;  // taken away for a run that has not started yet
     std::optional<QByteArray> run_note_;  // the result files as the run found them, until it changes one
     void loadScan();
     // The scan declaration (_sequential_fit and its extraction rules) as one string, and the result columns it names.
@@ -2513,6 +2534,18 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     bool modified_held_ = false;  // a drag step changed the project: modified and `edited` are announced on release  // a drag step changed a scan's template: its identity is hashed on release
     bool template_promotion_held_ = false;  // a drag step changed a shown dataset: the template takes it on release
     void promoteShownToTemplate();
+    // The shown model before an edit, so that only what the edit changes reaches the scan's template.
+    struct ShownBeforeEdit {
+        struct Row {
+            std::string name;
+            edi::Parameter parameter;
+        };
+        edi::Capture parts;
+        std::vector<Row> rows;
+        std::map<const edi::Parameter*, std::size_t> at;
+    };
+    std::optional<ShownBeforeEdit> shown_before_edit_;
+    void noteShownBeforeEdit();
     // The shown scan point while the scan has results: its name (file, or series key).
     struct ShownPoint {
         std::string point;
@@ -2524,6 +2557,9 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     void dropUsedStarts(const std::vector<std::uint64_t>& used);
     // The scan's own decision, reported before its first fit: whether it fits every file anew over retained rows.
     void scanPassDecided(bool new_pass);
+    // The run prepared by prepareScan was taken, or refused: results cleared for it go for good, or come back.
+    QString scanAdmitted();
+    void scanNotStarted();
     // Whether the run has changed a result file; its first change empties redo and adjusts the older steps. `certain`:
     // it has reported a row.
     bool runChangedFiles(bool certain);

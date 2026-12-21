@@ -581,7 +581,26 @@ QString ScanSession::noteFiles(const edi::Project& project, QByteArray& note) co
 }
 
 QString ScanSession::clearFiles(const edi::Project& project, bool& cleared) {
-    cleared = false;
+    Cleared taken;
+    const QString refusal = clearFiles(project, taken);
+    cleared = !taken.files.empty();
+    return refusal;
+}
+
+QString ScanSession::putBack(const edi::Project& project, Cleared taken) {
+    try {
+        std::optional<crysta::output::ProjectLock> locked;
+        locked.emplace(working_root(project));
+        edi::change_project_files(working_root(project).string(), taken.files, {});
+    } catch (const std::exception& refusal) {
+        return QString::fromUtf8(refusal.what());
+    }
+    run_ = std::move(taken.run);
+    return {};
+}
+
+QString ScanSession::clearFiles(const edi::Project& project, Cleared& taken) {
+    taken = {};
     const fs::path directory = analysis_dir(project);
     std::optional<crysta::PublicationWriteLock> held;
     // ADR-0137: one write set under the project's lock takes the result files away, all of them or none.
@@ -591,15 +610,19 @@ QString ScanSession::clearFiles(const edi::Project& project, bool& cleared) {
         crysta::output::recover_project_writes(working_root(project));
         hold_results(project, held);
         std::vector<std::string> removed;
+        std::vector<std::pair<std::string, std::string>> texts;
         for (const char* name : kResultFiles) {
-            if (read_file(directory / name)) removed.push_back((directory / name).string());
+            std::optional<std::string> text = read_file(directory / name);
+            if (!text) continue;
+            removed.push_back((directory / name).string());
+            texts.emplace_back(removed.back(), std::move(*text));
         }
         if (!removed.empty()) edi::change_project_files(working_root(project).string(), {}, removed);
-        cleared = !removed.empty();
+        taken.files = std::move(texts);
     } catch (const std::exception& refusal) {
         return QString::fromUtf8(refusal.what());
     }
-    run_ = {};
+    taken.run = std::exchange(run_, {});
     return {};
 }
 

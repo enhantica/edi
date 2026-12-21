@@ -2657,6 +2657,8 @@ class Edit {
                     member->dataset_id = inserted->name.value();
                 }
             }
+            // A fit describes the data it was made on.
+            if (!project.fit_result.result_kind.empty()) clear_fit_result(project);
             return AppliedResult{nullptr, inserted.get()};
         });
     }

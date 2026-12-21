@@ -625,14 +625,15 @@ using State = std::shared_ptr<const SectionState>;
 
 // A load's data as a step keeps it: where it can be read again, never the columns (edi ADR-0147). It is put back only
 // once with_data() has given it what was read. Whether its file held a calculation is the experiment's state, which a
-// calculation clears, so it is kept here and not read again.
+// calculation clears, so it is kept here and not read again. Without a source the columns are the ones the experiment
+// holds: an edit that left them as they were kept only that state.
 struct SourcedData final : PartState<ExperimentBase> {
     std::shared_ptr<const DataSource> source;
     bool carried_calculation = false;
 
     SourcedData(std::shared_ptr<const DataSource> from, bool carried)
         : source(std::move(from)), carried_calculation(carried) {}
-    std::size_t bytes() const noexcept override { return sizeof(*this) + source->bytes(); }
+    std::size_t bytes() const noexcept override { return sizeof(*this) + (source ? source->bytes() : 0); }
     bool same(const PartState<ExperimentBase>& other) const override {
         const auto* with = dynamic_cast<const SourcedData*>(&other);
         return with != nullptr && with->source == source && with->carried_calculation == carried_calculation;
@@ -641,12 +642,19 @@ struct SourcedData final : PartState<ExperimentBase> {
         return std::make_shared<SourcedData>(source, carried_calculation);
     }
     std::vector<Parameter*> parameters() const override { return {}; }
-    std::unique_ptr<Prepared> prepare(ExperimentBase& /*into*/, const std::string& /*from*/,
+    std::unique_ptr<Prepared> prepare(ExperimentBase& into, const std::string& /*from*/,
                                       const std::string& /*to*/) const override {
-        throw std::invalid_argument("the data have to be read again first");
+        if (source) throw std::invalid_argument("the data have to be read again first");
+        struct Flag final : Prepared {
+            ExperimentBase& into;
+            bool carried;
+            Flag(ExperimentBase& experiment, bool with) : into(experiment), carried(with) {}
+            void write() noexcept override { into.carried_calculation = carried; }
+        };
+        return std::make_unique<Flag>(into, carried_calculation);
     }
     void fill(ExperimentBase& into, const std::string& from, const std::string& to) const override {
-        (void)prepare(into, from, to);
+        prepare(into, from, to)->write();
     }
 };
 
@@ -822,16 +830,32 @@ bool adds_data(const std::vector<Slot>& changes) {
 
 bool seal_data(std::vector<Slot>& changes,
                const std::function<std::shared_ptr<const DataSource>(const MeasuredColumns& columns)>& source) {
-    std::vector<std::pair<Slot*, std::shared_ptr<const DataSource>>> sealed;
+    struct Seal {
+        State* side = nullptr;
+        std::shared_ptr<const DataSource> source;
+    };
+    std::vector<Seal> seals;
+    const auto held = [](const State& state) { return measured(state) && sourced(state) == nullptr; };
+    const auto columns = [](const State& state) { return columns_of(static_cast<const Measured&>(*state)); };
     for (Slot& slot : changes) {
-        if (slot.section != Section::Data || !measured(slot.after) || sourced(slot.after) != nullptr) continue;
-        auto found = source(columns_of(static_cast<const Measured&>(*slot.after)));
-        if (!found) return false;
-        sealed.emplace_back(&slot, std::move(found));
+        if (slot.section != Section::Data) continue;
+        // The same columns on both sides: neither side needs them.
+        if (held(slot.before) && held(slot.after) &&
+            columns_digest(columns(slot.before)) == columns_digest(columns(slot.after))) {
+            seals.push_back({&slot.before, nullptr});
+            seals.push_back({&slot.after, nullptr});
+            continue;
+        }
+        for (State* side : {&slot.before, &slot.after}) {
+            if (!held(*side)) continue;
+            auto found = source(columns(*side));
+            if (!found) return false;
+            seals.push_back({side, std::move(found)});
+        }
     }
-    for (auto& [slot, found] : sealed) {
-        const bool carried = std::get<3>(static_cast<const Measured&>(*slot->after).held);
-        slot->after = std::make_shared<const SourcedData>(std::move(found), carried);
+    for (Seal& seal : seals) {
+        const bool carried = std::get<3>(static_cast<const Measured&>(**seal.side).held);
+        *seal.side = std::make_shared<const SourcedData>(std::move(seal.source), carried);
     }
     return true;
 }
@@ -839,8 +863,8 @@ bool seal_data(std::vector<Slot>& changes,
 std::vector<DataToRead> data_to_read(const std::vector<Slot>& changes, Side side) {
     std::vector<DataToRead> out;
     for (const Slot& slot : changes) {
-        if (const SourcedData* held = sourced(side == Side::Before ? slot.before : slot.after))
-            out.push_back({slot.entity, held->source});
+        const SourcedData* held = sourced(side == Side::Before ? slot.before : slot.after);
+        if (held != nullptr && held->source) out.push_back({slot.entity, held->source});
     }
     return out;
 }
@@ -849,7 +873,7 @@ std::vector<Slot> with_data(std::vector<Slot> changes, Side side, const std::vec
     for (Slot& slot : changes) {
         State& state = side == Side::Before ? slot.before : slot.after;
         const SourcedData* held = sourced(state);
-        if (held == nullptr) continue;
+        if (held == nullptr || !held->source) continue;
         const auto found = std::find_if(read.begin(), read.end(),
                                         [&slot](const DataRead& each) { return each.entity == slot.entity; });
         if (found == read.end()) throw std::invalid_argument("the data have to be read again first");

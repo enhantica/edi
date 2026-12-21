@@ -2950,9 +2950,12 @@ private slots:
         QVERIFY(project->project().experiments.front()->data.has_value());
         QVERIFY(observations() != intermediate && observations() != original);
         const auto last = observations();
-        QVERIFY(!project->canUndo());
+        // The loads have no way back; the fit before them leaves the values it changed as a step.
+        QVERIFY(project->canUndo());
+        QCOMPARE(project->undoLabel(), QStringLiteral("Fitted values"));
         project->undo();
         QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 60000);
+        QVERIFY(!project->canUndo());
         QVERIFY(observations() == last);
         QVERIFY(project->project().fit_result.result_kind.empty());
         QVERIFY(project->currentExperiment()->fitOutcome().isEmpty());

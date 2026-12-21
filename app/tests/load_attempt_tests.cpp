@@ -2169,6 +2169,13 @@ private slots:
         }
     }
 
+    static QString copiedScan(const QTemporaryDir& root) {
+        const std::filesystem::path copy = std::filesystem::path(root.path().toStdString()) / "scan";
+        std::filesystem::copy(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_cosio-d20_scan-3f", copy,
+                              std::filesystem::copy_options::recursive);
+        return QString::fromStdString((copy / "project").string());
+    }
+
     // The structure view the project saves is an edit (edi ADR-0147): one step, which Undo takes back with the view.
     void structureViewSettingIsAStep() {
         Session session(nullptr);
@@ -2187,6 +2194,189 @@ private slots:
         QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
         QCOMPARE(project->project().structure_view.get(), before);
         QCOMPARE(project->structureViewOptions()->showLabels(), shown);
+
+        // Taken back after a save, the project is the saved one again.
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        QVERIFY2(session.saveProjectAs(QUrl::fromLocalFile(root.filePath(QStringLiteral("saved"))), false, false),
+                 qPrintable(session.lastError()));
+        QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit() && !project->modified(), 15000);
+        project->structureViewOptions()->setShowLabels(!shown);
+        QVERIFY(project->modified());
+        project->undo();
+        QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
+        QVERIFY(!project->modified());
+        project->redo();
+        QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
+        QVERIFY(project->modified());
+    }
+
+    // Use as template is one step, which reads each template's data from its scan file again, also where a save put it.
+    void useAsTemplateIsOneStepWithoutTheData() {
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        const QString place = copiedScan(root);
+        Session session(nullptr);
+        QVERIFY2(session.openProject(QUrl::fromLocalFile(place)), qPrintable(session.lastError()));
+        ProjectViewModel* project = session.project();
+        const auto settled = [&] { return !project->calculating() && project->readyForEdit(); };
+        QTRY_VERIFY_WITH_TIMEOUT(settled(), 60000);
+        const auto data = [&] {
+            return edi::columns_digest(edi::measured_columns(project->scanTemplateOrModel().experiment()));
+        };
+        const auto file = [&] { return project->scanTemplateOrModel().sequential_fit.template_file; };
+        const std::string first = data();
+        const std::string named = file();
+        const int other = project->templateIndex() == 0 ? 1 : 0;
+        QVERIFY2(project->useAsTemplate(other), qPrintable(project->lastError()));
+        QTRY_VERIFY_WITH_TIMEOUT(settled(), 60000);
+        const std::string second = data();
+        const std::string chosen = file();
+        QVERIFY(second != first && chosen != named);
+        QCOMPARE(project->history_.undo_steps().size(), std::size_t{1});
+        const edi::History::Step step = project->history_.undo_steps().front();
+        QCOMPARE(edi::data_to_read(step.changes, edi::Side::Before).size(), std::size_t{1});
+        QCOMPARE(edi::data_to_read(step.changes, edi::Side::After).size(), std::size_t{1});
+
+        // The project moves with its scan files, and the first folder goes.
+        const QString moved = root.filePath(QStringLiteral("moved"));
+        QVERIFY2(session.saveProjectAs(QUrl::fromLocalFile(moved), false, false), qPrintable(session.lastError()));
+        QTRY_VERIFY_WITH_TIMEOUT(settled(), 60000);
+        QVERIFY(QDir(place).removeRecursively());
+        project->undo();
+        QTRY_VERIFY_WITH_TIMEOUT(settled(), 60000);
+        QVERIFY2(data() == first, qPrintable(project->lastError()));
+        QCOMPARE(file(), named);
+        project->redo();
+        QTRY_VERIFY_WITH_TIMEOUT(settled(), 60000);
+        QVERIFY2(data() == second, qPrintable(project->lastError()));
+        QCOMPARE(file(), chosen);
+    }
+
+    // A step in a scan is the template's, whichever dataset is shown when it is made or taken back.
+    void aScanStepNeverHoldsTheShownDataset() {
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        Session session(nullptr);
+        QVERIFY2(session.openProject(QUrl::fromLocalFile(copiedScan(root))), qPrintable(session.lastError()));
+        ProjectViewModel* project = session.project();
+        const auto settled = [&] {
+            return !project->fit()->running() && !project->calculating() && project->readyForEdit();
+        };
+        QTRY_VERIFY_WITH_TIMEOUT(settled(), 60000);
+        if (project->fit()->canReset()) project->fit()->reset();
+        QTRY_VERIFY_WITH_TIMEOUT(settled(), 60000);
+        project->fit()->start();
+        QVERIFY(project->fit()->running());
+        QTRY_VERIFY_WITH_TIMEOUT(settled(), 240000);
+        const auto show = [&](int dataset) { project->viewDatasetNow(dataset, true); };
+        const auto identity = [&] { return project->templateIdentityOf(project->scanTemplateOrModel()); };
+        show(2);
+        QTRY_VERIFY_WITH_TIMEOUT(settled(), 60000);
+        const std::string before = identity();
+        ParameterItem* free = nullptr;
+        for (int row = 0; row < project->parameters()->rowCount() && free == nullptr; ++row) {
+            auto* each = qobject_cast<ParameterItem*>(project->parameters()->item(row, QStringLiteral("parameter")));
+            if (each != nullptr && each->isFree()) free = each;
+        }
+        QVERIFY(free != nullptr);
+        QVERIFY(project->setParametersFree({free}, false));
+        QTRY_VERIFY_WITH_TIMEOUT(settled(), 60000);
+        const std::string after = identity();
+        QVERIFY(after != before);
+        // One flag, and no value of the dataset shown.
+        QStringList held;
+        for (const edi::Slot& slot : project->history_.next_undo()->changes)
+            held << QStringLiteral("%1 of %2").arg(int(slot.section)).arg(slot.entity);
+        QVERIFY2(held.size() == 1, qPrintable(held.join(QStringLiteral(", "))));
+        show(1);
+        QTRY_VERIFY_WITH_TIMEOUT(settled(), 60000);
+        project->undo();
+        QTRY_VERIFY_WITH_TIMEOUT(settled(), 60000);
+        QCOMPARE(identity(), before);
+        show(0);
+        QTRY_VERIFY_WITH_TIMEOUT(settled(), 60000);
+        project->redo();
+        QTRY_VERIFY_WITH_TIMEOUT(settled(), 60000);
+        QCOMPARE(identity(), after);
+
+        // A renamed row keeps the template's values too.
+        show(2);
+        QTRY_VERIFY_WITH_TIMEOUT(settled(), 60000);
+        const auto values = [&] {
+            std::vector<double> out;
+            for (const edi::NamedSlot& slot : edi::named_slots(*project->scan_template_))
+                out.push_back(slot.parameter->value.get());
+            std::ranges::sort(out);
+            return out;
+        };
+        const std::vector<double> own = values();
+        edi::Structure& structure = *project->project_->structures.front();
+        QCOMPARE(project->apply(edi::Edit::rename_atom_site(structure, *structure.atom_sites.front(), "Renamed"), true),
+                 QString());
+        QTRY_VERIFY_WITH_TIMEOUT(settled(), 60000);
+        QCOMPARE(project->scan_template_->structures.front()->atom_sites.front()->id.value(), std::string("Renamed"));
+        QVERIFY(values() == own);
+        project->undo();
+        QTRY_VERIFY_WITH_TIMEOUT(settled(), 60000);
+        QCOMPARE(identity(), after);
+    }
+
+    // A scan run is an edit from the first result file it changes: announced, refused or stopped before that it has
+    // changed nothing, Redo included.
+    void aScanRunThatWritesNothingChangesNothing() {
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        const QString place = copiedScan(root);
+        Session session(nullptr);
+        QVERIFY2(session.openProject(QUrl::fromLocalFile(place)), qPrintable(session.lastError()));
+        ProjectViewModel* project = session.project();
+        const auto settled = [&] {
+            return !project->fit()->running() && !project->calculating() && project->readyForEdit();
+        };
+        QTRY_VERIFY_WITH_TIMEOUT(settled(), 60000);
+        if (project->fit()->canReset()) project->fit()->reset();
+        QTRY_VERIFY_WITH_TIMEOUT(settled(), 60000);
+        project->fit()->start();
+        QTRY_VERIFY_WITH_TIMEOUT(settled(), 240000);
+        const QString results = place + QStringLiteral("/analysis/results.csv");
+        const auto bytes = [&] {
+            QFile file(results);
+            return file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray();
+        };
+        const QByteArray fitted = bytes();
+        QVERIFY(!fitted.isEmpty());
+        project->setTitle(QStringLiteral("Undone"));
+        project->undo();
+        QTRY_VERIFY_WITH_TIMEOUT(settled(), 60000);
+        QVERIFY2(session.save(), qPrintable(session.lastError()));
+        QTRY_VERIFY_WITH_TIMEOUT(settled() && !project->modified(), 60000);
+        QVERIFY(project->canRedo());
+        const auto untouched = [&] { return project->canRedo() && !project->modified(); };
+
+        // A fresh run clears the results before it starts, and a run that is not taken gives them back.
+        const QString outcome = project->scanSession()->run().outcome;
+        const std::string identity = project->scanSession()->run().identity;
+        QCOMPARE(project->prepareScan(true), QString());
+        QVERIFY(bytes().isEmpty());
+        project->scanNotStarted();
+        QCOMPARE(bytes(), fitted);
+        QVERIFY(untouched());
+
+        QCOMPARE(project->prepareScan(false), QString());
+        project->scanPassDecided(true);
+        QVERIFY(untouched());
+        QVERIFY(!project->runChangedFiles(false));
+        QVERIFY(untouched());
+        project->scanEnded(edi::FitStatus::CANCELLED, 0.1, {});
+        QVERIFY(untouched());
+        QCOMPARE(project->scanSession()->run().outcome, outcome);
+        QCOMPARE(project->scanSession()->run().identity, identity);
+
+        QCOMPARE(project->prepareScan(false), QString());
+        QVERIFY(write(results, fitted + "\n"));
+        QVERIFY(project->runChangedFiles(false));
+        QVERIFY(!project->canRedo() && project->modified());
     }
 
     // A copy of an experiment keeps where its data can be read, as the experiment does; its Undo takes the copy away.
