@@ -14,7 +14,7 @@ from tests.integration.py.test_parameter_table_notation import cells, project
 
 
 def test_published_cif_keeps_values_without_finite_errors_for_dropped_columns(tmp_path):
-    loaded = edi.Project.load(materialize(tmp_path / 'input', 'near'))
+    loaded = edi.Project.load(materialize(tmp_path / 'near', 'near'))
     loaded.analysis.fit()
     written = save_cif(loaded, tmp_path / 'report.cif')
     document = gemmi.cif.read_file(str(written))
@@ -32,7 +32,7 @@ def test_published_cif_keeps_values_without_finite_errors_for_dropped_columns(tm
 
 @pytest.mark.parametrize('case', ['exact', 'near'])
 def test_degenerate_fit_exposes_undetermined_uncertainties(tmp_path, case):
-    loaded = edi.Project.load(materialize(tmp_path, case))
+    loaded = edi.Project.load(materialize(tmp_path / case, case))
     result = loaded.analysis.fit()
     assert len(result.uncertainty) == 2, 'The linear witness fits both declared coefficients'
     assert all(math.isnan(value) for value in result.uncertainty.values()), (
@@ -60,7 +60,7 @@ def test_undetermined_uncertainty_is_spelled_out(tmp_path, surface):
 @pytest.mark.parametrize('case', ['zero', 'near'])
 def test_staged_fit_holds_a_direction_with_undetermined_uncertainty(tmp_path, case):
     # The owner's determined-parameter rule is implemented by the staged-fit task.
-    loaded = edi.Project.load(materialize(tmp_path, case))
+    loaded = edi.Project.load(materialize(tmp_path / case, case))
     report = loaded.fit_sequence()
     assert report['held'], 'A released direction with zero or missing s.u. must be held'
     assert all(row['rule'] for row in report['held']), (

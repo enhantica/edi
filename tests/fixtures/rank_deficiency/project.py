@@ -1,6 +1,7 @@
 """Linear polynomial witnesses with an analytic null direction."""
 
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
 import numpy as np
 
@@ -8,6 +9,8 @@ from tests.fixtures.c13_t6_background.project import materialize as background_p
 
 
 def materialize(root, case):
+    if case not in {'determined', 'zero', 'exact', 'near'}:
+        raise ValueError('Unknown analytic rank fixture: ' + case)
     # For columns (1, 1 + epsilon*t), sum(t)=0 and sum(t*t)=60.
     # At epsilon=0 the null vector is (1,-1)/sqrt(2). At 1e-9,
     # kappa(J) is approximately 2*sqrt(9/60)/epsilon = 7.746e8.
@@ -35,3 +38,15 @@ def materialize(root, case):
             free=[1] if case == 'zero' else [0, 1],
         )
     )
+
+
+def project_files(case):
+    if case not in {'determined', 'zero', 'exact', 'near'}:
+        return {}
+    with TemporaryDirectory() as scratch:
+        source = materialize(Path(scratch) / case, case)
+        return {
+            path.relative_to(source).as_posix(): path.read_bytes()
+            for path in source.rglob('*')
+            if path.is_file()
+        }
