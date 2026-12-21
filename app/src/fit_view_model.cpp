@@ -740,9 +740,19 @@ void FitViewModel::start() {
         emit refused(tr("Select at least one free parameter"));
         return;
     }
-    if (!native_completion_ && !running_ && !waiting_for_data_ && available_ &&
-        !mayReplaceResults([this] { startAgreed(); }))
-        return;
+    const bool ready = !native_completion_ && !running_ && !waiting_for_data_ && available_;
+    // A scan writes as it goes, so it starts from a project whose last change has been calculated: one that is refused
+    // goes back first (edi ADR-0147).
+    if (ready && edi::fits_a_scan(project_)) {
+        if (owner_.editUndecided()) {
+            if (std::exchange(start_waits_, true)) return;
+            owner_.whenEditsDecided([self = QPointer(this)] {
+                if (self && std::exchange(self->start_waits_, false)) self->start();
+            });
+            return;
+        }
+    }
+    if (ready && !mayReplaceResults([this] { startAgreed(); })) return;
     startAgreed();
 }
 
@@ -938,6 +948,10 @@ void FitViewModel::startImpl(std::uint64_t attempt, std::optional<edi::FitSequen
     syncBehind();
     if (scan) {
         const auto agreed = std::exchange(replace_agreed_, std::nullopt);
+        if (owner_.editUndecided()) {
+            refuse(tr("The last change is still being calculated: start the fit again once it is done"));
+            return;
+        }
         if (replacesResults() && owner_.asksOneWay() && (!agreed || *agreed != owner_.resultsTarget())) {
             refuse(tr("The results changed after you agreed to replace them: start the fit again"));
             return;

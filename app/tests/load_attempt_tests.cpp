@@ -2821,6 +2821,32 @@ private slots:
         QCOMPARE(bytes(), fitted);
     }
 
+    // A Start waits for the calculation of the last change.
+    void aScanStartsFromACalculatedProject() {
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        const QString place = copiedScan(root);
+        Session session(nullptr);
+        QVERIFY2(session.openProject(QUrl::fromLocalFile(place)), qPrintable(session.lastError()));
+        ProjectViewModel* project = session.project();
+        FitViewModel* fit = project->fit();
+        const auto settled = [&] { return !fit->running() && !project->calculating() && project->readyForEdit(); };
+        QTRY_VERIFY_WITH_TIMEOUT(settled(), 60000);
+        if (fit->canReset()) fit->reset();
+        QTRY_VERIFY_WITH_TIMEOUT(settled(), 60000);
+        ParameterItem* item = project->parameterNamed(QString::fromStdString(
+            edi::named_slots(*project->assistantProject()).front().unique_name));
+        QVERIFY(item);
+        item->setValue(item->value() * 1.0001);
+        QVERIFY(project->editUndecided());
+        fit->start();
+        fit->start();  // asked twice, started once
+        QVERIFY(!fit->running());
+        QTRY_VERIFY_WITH_TIMEOUT(fit->running(), 60000);
+        QVERIFY(!project->editUndecided());
+        QTRY_VERIFY_WITH_TIMEOUT(settled(), 240000);
+    }
+
     // Whatever a run left is asked about before a fit replaces it, a run that finished no dataset included, and so is a
     // fit that begins every dataset again because a start of a fitted one was edited.
     void partialScanResultsAskFirst_data() {
