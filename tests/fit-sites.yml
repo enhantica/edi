@@ -3,6 +3,10 @@
 # the crysta corpus authority; tools/testing/fit_policy.py validates both before admitting a fit.
 schema: 1
 sites:
+  - file: tests/integration/py/test_rank_deficiency.py
+    generated_projects: rank_deficiency/project.py
+    assertion_feed: Analytic null vector (1,-1), a declared near-singular linear design, and closed-form full-rank covariance.
+    why: Rank loss requires a synthetic linear model with controlled null space and independent observations.
   - file: tests/system/py/test_maud_joint_fit.py
     generated_projects: legacy_powder_projects/maud/joint_fit.py
     why: The two computed MAUD datasets contribute their source observation sets through normal fit dispatch after a native reopen.
