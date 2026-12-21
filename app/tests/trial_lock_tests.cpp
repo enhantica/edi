@@ -1026,8 +1026,14 @@ private slots:
         QTest::newRow("a parameter") << 1 << true;
         QTest::newRow("data again") << 2 << true;
         QTest::newRow("a save") << 3 << true;
+        QTest::newRow("a chart setting") << 4 << true;
+        QTest::newRow("a reflection setting") << 5 << true;
+        QTest::newRow("the structure view") << 6 << true;
         QTest::newRow("a title, kept") << 0 << false;
         QTest::newRow("data again, kept") << 2 << false;
+        QTest::newRow("a chart setting, kept") << 4 << false;
+        QTest::newRow("a reflection setting, kept") << 5 << false;
+        QTest::newRow("the structure view, kept") << 6 << false;
     }
     void laterEditsGoBackWithARefusedLoad() {
         QFETCH(int, later);
@@ -1061,6 +1067,16 @@ private slots:
         const auto revision = project.history_.revision();
         const std::size_t before = points();
         const double held = scale();
+        // The three settings no calculation reads, as (which, value) texts.
+        const auto settings = [](const edi::Project& each) {
+            QStringList view;
+            for (const auto& [name, value] : each.structure_view.get())
+                view << QString::fromStdString(name + "=" + value);
+            const auto sigma = each.experiments[0]->reflns_threshold_sigma;
+            return QStringList{each.evolution_error_bars.value_or(true) ? QStringLiteral("bars") : QStringLiteral("no bars"),
+                               sigma ? QString::number(*sigma) : QStringLiteral("none"), view.join(QLatin1Char(' '))};
+        };
+        const QStringList chosen = settings(project.project());
 
         QSignalSpy settled(&project, &ProjectViewModel::dataLoadSettled);
         const bool started = project.loadData(0, QUrl::fromLocalFile(whole));
@@ -1090,7 +1106,14 @@ private slots:
                 QCOMPARE(project.one_ways_.size(), std::size_t(2));
             }
             QVERIFY(project.history_.undo_steps().size() <= project.history_.limits().steps);
-            if (later == 3) {  // it waits until the load is decided
+            if (later == 4) project.setEvolutionErrorBars(!project.evolutionErrorBars());
+            if (later == 5) project.experimentModels().value(0)->setReflnsThresholdSigma(3.0);
+            if (later == 6) project.structureViewOptions()->setAtomScale(project.structureViewOptions()->atomScale() * 0.5);
+            if (later >= 4) {
+                QVERIFY2(settings(project.project()) != chosen, qPrintable(project.lastError()));
+                QVERIFY(project.edit_calculation_->earlier);
+            }
+            if (later >= 3) {  // it waits until the load is decided
                 QVERIFY(!session.save());
                 QVERIFY2(session.lastError().isEmpty(), qPrintable(session.lastError()));
                 QVERIFY(project.modified());
@@ -1141,17 +1164,30 @@ private slots:
         if (!refusing) {
             QVERIFY(points() > before);
             QCOMPARE(project.title(), later == 0 ? QStringLiteral("Later") : QStringLiteral("First"));
+            if (later >= 4) {
+                QVERIFY(settings(project.project()) != chosen);
+                QTRY_VERIFY_WITH_TIMEOUT(!project.modified(), 60000);
+                const edi::Project saved = edi::load_project(dir.path().toStdString());
+                // A powder experiment's file has no reflection threshold: the edited model alone holds it.
+                QStringList written = settings(saved), made = settings(project.project());
+                written[1] = made[1] = {};
+                QCOMPARE(written, made);
+                QCOMPARE(saved.experiments[0]->data->axis().size(), points());
+            }
             return;
         }
         QCOMPARE(points(), before);
         QCOMPARE(project.title(), QStringLiteral("First"));
         // A save rounds the values the project holds to those it wrote.
-        QVERIFY2(later == 3 ? std::abs(scale() - held) < 1e-4 * held : scale() == held, qPrintable(QString::number(scale(), 'g', 17)));
+        QVERIFY2(later >= 3 ? std::abs(scale() - held) < 1e-4 * held : scale() == held, qPrintable(QString::number(scale(), 'g', 17)));
         QCOMPARE(project.history_.revision(), revision);
         QCOMPARE(project.history_.redo_steps().size(), std::size_t(1));
-        if (later == 3) {  // was: saved at once, with the refused data, and modified after they went back
+        QCOMPARE(settings(project.project()), chosen);
+        if (later >= 3) {  // was: saved at once, with the refused data, and modified after they went back
             QTRY_VERIFY_WITH_TIMEOUT(!project.modified(), 60000);
-            QCOMPARE(edi::load_project(dir.path().toStdString()).experiments[0]->data->axis().size(), before);
+            const edi::Project saved = edi::load_project(dir.path().toStdString());
+            QCOMPARE(saved.experiments[0]->data->axis().size(), before);
+            QCOMPARE(settings(saved), chosen);
             QTRY_VERIFY_WITH_TIMEOUT(ready(), 60000);
         } else {
             QVERIFY(project.modified());

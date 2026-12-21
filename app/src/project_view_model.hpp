@@ -1889,6 +1889,7 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     std::vector<OneWayEdit> one_ways_;  // the newest last, until no calculation decides them
     // Whether the edits above hold as much replaced data as the history may, and whether the newest edit is one.
     bool unsettledDataFull() const;
+    QString pendingFullRefusal() const;
     bool oneWayUndecided() const;
     bool blocksHoldMeasuredData(const std::vector<std::size_t>& blocks) const;
     void commitOneWay(edi::History::Step step, edi::History::Revision from);
@@ -2046,6 +2047,7 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     };
     // The edit written waits for its calculation: `next` with what the actions before it still wait for.
     void awaitCalculation(EditCalculation next);
+    void awaitWithEarlier();
     // The newest edit stands once no calculation decides it: what a refusal would have needed goes.
     void settleHistory();
     // Whether a change waits for its calculation, or is about to be taken back; `then` runs once none does.

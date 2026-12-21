@@ -11953,6 +11953,12 @@ bool ProjectViewModel::unsettledDataFull() const {
     return one_ways_.size() >= history_.limits().steps || held > history_.limits().bytes;
 }
 
+QString ProjectViewModel::pendingFullRefusal() const {
+    return action_from_ == history_.revision() && edit_calculation_ && (history_.pending_full() || unsettledDataFull())
+               ? tr("The last changes are still being calculated: try again after that")
+               : QString();
+}
+
 bool ProjectViewModel::oneWayUndecided() const {
     return (edit_calculation_ || refused_edit_) && !one_ways_.empty() && one_ways_.back().to == history_.revision();
 }
@@ -11978,9 +11984,8 @@ ProjectViewModel::EditOutcome ProjectViewModel::writeEdit(const edi::Edit& chang
     if (const QString pending = editReadinessRefusal(restoring);
         !applying_view_ && !locating_missing_ && !pending.isEmpty())
         return refuse(pending);
-    if (!restoring && !applying_view_ && action_from_ == history_.revision() && edit_calculation_ &&
-        (history_.pending_full() || unsettledDataFull()))
-        return refuse(tr("The last changes are still being calculated: try again after that"));
+    if (!restoring && !applying_view_)
+        if (const QString full = pendingFullRefusal(); !full.isEmpty()) return refuse(full);
     const QPointer<ProjectViewModel> self(this);
     editing_ = true;
     const auto release = qScopeGuard([self] { if (self) self->editing_ = false; });
@@ -12221,6 +12226,11 @@ QString ProjectViewModel::apply_unread(const edi::Edit& change) {
         setLastError(pending);
         return pending;
     }
+    const PublicationScope publication(*this);
+    if (const QString full = pendingFullRefusal(); !full.isEmpty()) {
+        setLastError(full);
+        return full;
+    }
     StepRecorder step(*this, change.footprint());
     try {
         preview_->apply_setting(change);
@@ -12265,6 +12275,7 @@ QString ProjectViewModel::apply_report_setting(const edi::Edit& change, bool dur
     const PublicationScope publication(*this);
     if (const QString critical = criticalEditRefusal(); !critical.isEmpty()) return critical;
     const QString warning = tr("The report setting was applied and Undo retained, but its presentation failed");
+    if (const QString full = pendingFullRefusal(); !full.isEmpty()) return full;
     auto extra = std::make_shared<StepExtra>();
     extra->report = true;
     StepRecorder step(*this, change.footprint(), std::move(extra));
@@ -12358,6 +12369,7 @@ ProjectViewModel::StepRecorder::~StepRecorder() {
     if (owner_.isNull() || owner_->retired_ || joined_) return;
     written();
     detach();
+    owner_->awaitWithEarlier();
     owner_->settleHistory();
 }
 
@@ -13456,7 +13468,9 @@ void ProjectViewModel::keepStructureView() {
     if (view == project_->structure_view.get()) {
         return;
     }
-    if (const auto refusal = criticalEditRefusal(); !refusal.isEmpty()) {
+    QString refusal = criticalEditRefusal();
+    if (refusal.isEmpty()) refusal = pendingFullRefusal();
+    if (!refusal.isEmpty()) {
         showStructureView();
         setLastError(refusal);
         return;
@@ -14707,6 +14721,18 @@ void ProjectViewModel::awaitCalculation(EditCalculation next) {
         next.earlier = std::make_shared<EditCalculation>(std::move(*before));
     }
     edit_calculation_ = std::move(next);
+}
+
+void ProjectViewModel::awaitWithEarlier() {
+    // A change no calculation reads, such as a chart's setting, made over one still being calculated: refused, that one
+    // goes back, so this one goes back before it.
+    if (!edit_calculation_ || reversing_ || publication_depth_ == 0 || edit_calculation_->from == action_from_ ||
+        history_.revision() == action_from_) return;
+    EditCalculation next;
+    next.from = action_from_;
+    next.generation = preview_->newest_request();
+    next.missing = missing_parts(*project_);
+    awaitCalculation(std::move(next));
 }
 
 void ProjectViewModel::settleHistory() {
