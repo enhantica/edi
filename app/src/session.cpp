@@ -784,7 +784,40 @@ bool Session::startUntitledProject(const QString& suRule, bool reportLibraries) 
     return true;
 }
 
+bool Session::follow(const std::function<bool()>& step) {
+    // The assistant's save answers in its own call.
+    if (following_ || assistant_save_origin_ != 0) return step();
+    const QPointer<Session> receiver(this);
+    following_ = true;
+    save_continues_ = false;
+    save_open_untitled_ = 0;
+    bool saved = false;
+    {
+        const auto ended = qScopeGuard([&receiver] {
+            if (receiver) receiver->following_ = false;
+        });
+        saved = step();
+    }
+    if (!receiver) return saved;
+    if (!saved && save_continues_) {
+        save_open_ = true;
+        return false;
+    }
+    settleSave(saved);
+    return saved;
+}
+
+void Session::settleSave(bool saved) {
+    save_waits_ = 0;
+    save_open_untitled_ = 0;
+    if (std::exchange(save_open_, false)) emit deferredSaveSettled(saved);
+}
+
 bool Session::save() {
+    return follow([this] { return saveNow(); });
+}
+
+bool Session::saveNow() {
     if (project_ == nullptr) return false;
     if (const QString waiting = project_->unappliedRefusal(); !waiting.isEmpty()) {
         setLastError(waiting);
@@ -809,7 +842,9 @@ bool Session::save() {
     }
     // A Save into the project's folder writes its texts; a .zip or a browser place is written whole (edi ADR-0069).
     const auto operation = beginSave(web || !archive_location_.isEmpty(), web || !archive_location_.isEmpty(),
-                                     [this](const SaveOperation& answered) { saveWith(answered); },
+                                     [this](const SaveOperation& answered) {
+                                         follow([this, &answered] { return saveWith(answered); });
+                                     },
                                      [this] { return save(); });
     return operation && saveWith(*operation);
 }
@@ -898,14 +933,19 @@ std::optional<Session::SaveOperation> Session::beginSave(bool wholeTree, bool st
         }
         setLastError({});
         SaveOperation waiting;
-        waiting.id = save_waits_ = ++save_operations_;
+        waiting.id = ++save_operations_;
+        const bool followed = following_;
+        (followed ? save_waits_ : other_save_waits_) = waiting.id;
+        save_continues_ = true;
         waiting.project = project_;
         waiting.replacement = replacement_generation_;
         waiting.replan = std::move(replan);
         waiting.untitled = untitled;
-        project_->whenEditsDecided([receiver = QPointer<Session>(this), waiting] {
+        project_->whenEditsDecided([receiver = QPointer<Session>(this), waiting, followed] {
+            if (!receiver) return;
             // A save asked for again meanwhile goes on in its place.
-            if (receiver && (receiver->save_waits_ == waiting.id || waiting.untitled != 0)) receiver->queueReplan(waiting);
+            const quint64 newest = followed ? receiver->save_waits_ : receiver->other_save_waits_;
+            if (newest == waiting.id || waiting.untitled != 0) receiver->queueReplan(waiting);
         });
         return std::nullopt;
     }
@@ -969,7 +1009,11 @@ std::optional<Session::SaveOperation> Session::beginSave(bool wholeTree, bool st
             setLastError(tr("This save asks first what to do with the project's data: save from the window to answer."));
             return std::nullopt;
         }
-        save_question_ = SaveQuestion{++save_questions_, operation, std::move(again), operation.untitled};
+        // The question replaces an earlier one, whose save ends unanswered.
+        if (save_question_ && save_question_->followed && !following_)
+            QMetaObject::invokeMethod(this, [this] { settleSave(false); }, Qt::QueuedConnection);
+        save_question_ = SaveQuestion{++save_questions_, operation, std::move(again), operation.untitled, following_};
+        save_continues_ = true;
         // The user may take their time: the answer holds it again. Nothing here holds it while asking either, so an
         // answer given at once, inside the signal, can.
         save_question_->operation.hold.reset();
@@ -1000,6 +1044,7 @@ void Session::queueReplan(const SaveOperation& operation) {
     // Planned again once the current call has unwound, and only for the project and replacement it was planned for: a
     // project opened or created meanwhile is never saved under the earlier request.
     if (!operation.replan) return;
+    save_continues_ = true;
     // The untitled operation it writes for waits for this replan, and only that operation is marked.
     if (operation.untitled != 0 && untitledOwns(current_untitled_, operation.untitled))
         current_untitled_->advance(UntitledOperation::State::Replanning);
@@ -1087,12 +1132,19 @@ void Session::answerSaveData(int request, const QString& choice) {
         if (!resumeUntitled(op, question.untitled)) return;
         untitled = op;
     }
-    if (choice != QLatin1String("copy") && choice != QLatin1String("linked")) return;  // cancelled: nothing is saved
+    if (choice != QLatin1String("copy") && choice != QLatin1String("linked")) {  // cancelled: nothing is saved
+        if (question.followed) {
+            setLastError({});
+            settleSave(false);
+        }
+        return;
+    }
     // A refusal here ends the untitled operation too, refused, so what waits for it is abandoned.
     const QPointer<Session> receiver(this);
     const auto refuse = [&](const QString& why) {
         if (!why.isEmpty()) setLastError(why);
         if (receiver && untitled) settleUntitled(untitled, UntitledOperation::State::Refused);
+        if (receiver && question.followed) settleSave(false);
     };
     if (!owns(question.operation))
         return refuse(tr("The project changed before the save could go on: nothing was saved."));
@@ -1381,9 +1433,13 @@ void Session::leaveTemporaryOrigin() {
 
 // Same original staged native save/adopt owner; only fresh publication differs.
 bool Session::saveProjectAsFresh(const QUrl& destination,bool zip,bool copy,bool notify,bool replace) {
+    return follow([&] { return saveProjectAsNow(destination, zip, copy, notify, replace); });
+}
+
+bool Session::saveProjectAsNow(const QUrl& destination,bool zip,bool copy,bool notify,bool replace) {
     if (untitled_ && !copy) return saveUntitledAs(destination, zip);
     const auto operation=beginSave(true,zip,[this,destination,zip,copy,notify,replace](const SaveOperation& answered) {
-        saveProjectAsFreshWith(answered,destination,zip,copy,notify,nullptr,replace);},
+        follow([&] { return saveProjectAsFreshWith(answered,destination,zip,copy,notify,nullptr,replace); });},
         [this,destination,zip,copy,notify,replace]{return saveProjectAsFresh(destination,zip,copy,notify,replace);});
     return operation && saveProjectAsFreshWith(*operation,destination,zip,copy,notify,nullptr,replace);
 }
@@ -2223,6 +2279,10 @@ void Session::settleUntitled(const std::shared_ptr<UntitledOperation>& op, Untit
            qPrintable(UntitledOperation::name(state)));
     emit untitledSettled(op->id(), UntitledOperation::name(state));
     if (receiver && op == current_untitled_) emit untitledOperationChanged();
+    if (!receiver || save_open_untitled_ != op->id()) return;
+    // A Cancel, or another request in its place, is no failure to report.
+    if (state != UntitledOperation::State::Refused) setLastError({});
+    if (receiver) settleSave(state == UntitledOperation::State::Saved);
 }
 
 void Session::supersedeUntitled() { supersedeUntitled(current_untitled_); }
@@ -2344,7 +2404,12 @@ bool Session::saveUntitledAs(const QUrl& target, bool zip) {
                                        project_->authors(),
                                        QFileInfo(QDir::cleanPath(target.toLocalFile())).absoluteFilePath()};
     const bool accepted = acceptUntitledAt(id, form, false, zip);
-    return receiver && accepted && op->state() == UntitledOperation::State::Saved;
+    if (!receiver) return false;
+    if (!op->settled()) {  // it goes on, and what waits for this Save as hears of its end
+        save_continues_ = true;
+        save_open_untitled_ = id;
+    }
+    return accepted && op->state() == UntitledOperation::State::Saved;
 }
 
 void Session::untitledSave(const std::shared_ptr<UntitledOperation>& op) {
@@ -2354,6 +2419,7 @@ void Session::untitledSave(const std::shared_ptr<UntitledOperation>& op) {
     const bool browser = !op->destination.stage.isEmpty();
     // Planned again after an edit: until this plan goes on to write, a refusal of it settles the operation.
     if (op->state() == UntitledOperation::State::Writing) op->advance(UntitledOperation::State::Replanning);
+    save_continues_ = false;
     const auto operation = beginSave(
         true, browser || op->destination.zip,
         [receiver, weak, id](const SaveOperation& answered) {
@@ -2375,7 +2441,7 @@ void Session::untitledSave(const std::shared_ptr<UntitledOperation>& op) {
     // An answer given inside the question already took the operation on, or it gave way.
     if (op->settled() || op->state() == UntitledOperation::State::Writing) return;
     if (!resumeUntitled(op, id)) return;
-    if (save_question_ && save_question_->untitled == id) {
+    if (save_continues_) {  // it asks about the data, or waits for the last change to be calculated
         op->advance(UntitledOperation::State::Replanning);
         return;
     }
@@ -3093,6 +3159,9 @@ bool Session::replaceProject(ProjectViewModel* project, const QStringList& warni
     // asked: its answer finds no question and changes nothing.
     ++open_request_;
     save_question_.reset();
+    // Nor does a save that waits go on for the project that comes: what waits for it is told once this unwinds.
+    if (save_open_)
+        QMetaObject::invokeMethod(this, [this] { setLastError({}); settleSave(false); }, Qt::QueuedConnection);
     const QString previous_web_copy = std::exchange(web_copy_, QString());
     // In the web app a project starts in the browser's own storage; an open from the disk or from a stored place
     // names its place once it is open.

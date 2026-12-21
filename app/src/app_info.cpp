@@ -3727,6 +3727,15 @@ void ApplicationInfo::acceptUnsavedProject() const {
             panelUsageContextWrite(frame, "action", consentNull());
             ownedCallLater(frame, waiting, abandoned);
         }
+    } else if (original.isNull() && panelUsageTruth(projectInvoke(frame, "Session", "saveGoesOn"))) {
+        // The save waits for the last change to be calculated or for an answer: the action goes on once it has saved.
+        const auto earlier = panelUsageContextRead(frame, "afterSaveAbandoned");
+        const auto abandoned = panelUsageContextRead(frame, "abandoned");
+        panelUsageContextWrite(frame, "afterSave", waiting);
+        panelUsageContextWrite(frame, "afterSaveAbandoned", abandoned);
+        panelUsageContextWrite(frame, "abandoned", consentNull());
+        panelUsageContextWrite(frame, "action", consentNull());
+        if (panelUsageTruth(earlier)) projectCall(frame, earlier);
     } else {
         panelUsageGlobalCall(frame, "abandonAction", {});
         if (!projectFieldIs(frame, "Session", "lastError", QJSValue(QString{}))) projectInvoke(frame, "saveError", "open");
@@ -3742,6 +3751,15 @@ void ApplicationInfo::projectWebSaveFinished(const QJSValue& saved) const {
     const bool owned = ownerCurrent(frame, assistantContextField(frame, "unsavedChanges", "ownerGeneration"));
     if (panelUsageTruth(saved) && !waiting.isNull() && owned) projectInvoke(frame, "AppState", "afterChanges", {waiting, abandoned});
     else if (panelUsageTruth(abandoned)) projectCall(frame, abandoned);
+}
+void ApplicationInfo::projectDeferredSaveSettled(bool saved) const {
+    const auto frame = panelUsageEngine(this);
+    if (!saved && !projectFieldIs(frame, "Session", "lastError", QJSValue(QString{})))
+        projectInvoke(frame, "saveError", "open");
+    projectInvoke(frame, "AppState", "saveAsFinished", {QJSValue(saved)});
+    // In the browser the write has only begun: webSaveFinished ends it.
+    if (!saved || !panelUsageTruth(assistantContextField(frame, "WebFiles", "available")))
+        projectWebSaveFinished(QJSValue(saved));
 }
 void ApplicationInfo::projectUntitledSettled(const QJSValue& id, const QJSValue& state) const {
     const auto frame = panelUsageEngine(this);
@@ -3882,6 +3900,8 @@ void ApplicationInfo::acceptProjectSavePicker(bool zip) const {
     const auto selected = panelUsageContextRead(frame, "selectedFile");
     const auto copy = assistantContextField(frame, "saveAsChoice", "copy");
     const bool saved = panelUsageTruth(projectInvoke(frame, "window", "finishAssistantSaveAs", {selected, QJSValue(zip), copy}));
+    // One that goes on says so when it ends (projectDeferredSaveSettled).
+    if (!saved && panelUsageTruth(projectInvoke(frame, "Session", "saveGoesOn"))) return;
     if (!saved) projectInvoke(frame, "saveError", "open");
     projectInvoke(frame, "AppState", "saveAsFinished", {QJSValue(saved)});
 }

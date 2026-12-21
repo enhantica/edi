@@ -2305,6 +2305,65 @@ private slots:
         QVERIFY(onlyAlpha());
 #endif
     }
+    // Save in the question while the last change is calculated: what was asked for goes on once the project is saved,
+    // and is dropped, with the reason shown, when it cannot be.
+    void whatWaitsForASaveWaitsForTheCalculation_data() {
+        QTest::addColumn<bool>("refused");
+        QTest::newRow("saved") << false;
+        QTest::newRow("refused") << true;
+    }
+    void whatWaitsForASaveWaitsForTheCalculation() {
+        QFETCH(bool, refused);
+        QTemporaryDir root;
+        const QString source = QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_lbco-hrpt/project");
+        const QString place = root.filePath("project");
+        QDirIterator files(source, QDir::Files, QDirIterator::Subdirectories);
+        while (files.hasNext()) {
+            const QString file = files.next(), copy = place + file.mid(source.size());
+            QVERIFY(QDir().mkpath(QFileInfo(copy).path()) && QFile::copy(file, copy));
+        }
+        QQmlApplicationEngine engine;
+        edi_app::configure_engine(engine);
+        engine.loadFromModule("edi.app", "Main");
+        QVERIFY(!engine.rootObjects().isEmpty());
+        auto* window = qobject_cast<QQuickWindow*>(engine.rootObjects().first());
+        auto* session = engine.singletonInstance<edi_app::Session*>("edi.app", "Session");
+        QVERIFY(window && session);
+        QVERIFY2(session->openProject(QUrl::fromLocalFile(place)), qPrintable(session->lastError()));
+        auto* project = session->project();
+        const auto ready = [&] { return !project->calculating() && project->readyForEdit(); };
+        QTRY_VERIFY_WITH_TIMEOUT(ready(), 60000);
+        auto* question = window->findChild<QObject*>("unsavedChanges");
+        auto* launched = window->findChild<QObject*>("update.launchFailed");
+        auto* error = window->findChild<QObject*>("save.error");
+        QVERIFY(question && launched && error);
+        auto* cell = project->structureAt(0)->cell()->lengthA();
+        QVERIFY(cell);
+        cell->setValue(cell->value() * 1.001);
+        QVERIFY(project->modified());
+        QVERIFY(QMetaObject::invokeMethod(window, "updateApplication"));
+        QTRY_VERIFY(question->property("opened").toBool());
+        // The calculation starts again here: the machine may have finished the first one while the question opened.
+        cell->setValue(cell->value() * 1.001);
+        QVERIFY(project->calculating());
+        QVERIFY(QMetaObject::invokeMethod(question, "accept"));
+        QVERIFY(session->saveGoesOn());
+        QVERIFY(project->modified() && !launched->property("opened").toBool());
+        if (refused) {  // another program put a file where the project is saved
+            QVERIFY(QDir(place).removeRecursively());
+            QFile taken(place);
+            QVERIFY(taken.open(QIODevice::WriteOnly) && taken.write("taken") == 5);
+        }
+        QTRY_VERIFY_WITH_TIMEOUT(!session->saveGoesOn(), 60000);
+        if (refused) {
+            QTRY_VERIFY(error->property("opened").toBool());
+            QVERIFY(!session->lastError().isEmpty());
+            QVERIFY(project->modified() && !launched->property("opened").toBool());
+        } else {
+            QTRY_VERIFY(launched->property("opened").toBool());
+            QVERIFY(!project->modified() && !error->property("opened").toBool());
+        }
+    }
     // Each untitled request stays bound to what asked for it (ADR-0100 points 3 and 5): a guard Save for another
     // question is another request, a request made while an older one settles is never lost, and a desktop Create
     // without a folder is refused rather than named.

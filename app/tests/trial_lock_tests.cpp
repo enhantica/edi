@@ -1161,6 +1161,51 @@ private slots:
         QCOMPARE(project.title(), QStringLiteral("Second"));
         QVERIFY(project.modified());
     }
+    // Naming the project while its last change is calculated saves it once that is done, under the name given.
+    void anUntitledSaveWaitsForTheCalculation_data() {
+        QTest::addColumn<bool>("dialog");
+        QTest::newRow("Create") << true;
+        QTest::newRow("Save as") << false;
+    }
+    void anUntitledSaveWaitsForTheCalculation() {
+        QFETCH(bool, dialog);
+        QTemporaryDir dir, places;
+        QVERIFY(dir.isValid() && places.isValid());
+        if (const QString failed = refusingSimulationCopy(dir.path(), false); !failed.isEmpty()) QFAIL(qPrintable(failed));
+        Session session(nullptr);
+        QVERIFY2(session.openProject(QUrl::fromLocalFile(dir.path())), qPrintable(session.lastError()));
+        ProjectViewModel& project = *session.project();
+        QTRY_VERIFY_WITH_TIMEOUT(!project.calculating() && project.readyForEdit(), 60000);
+        QVERIFY(session.setUntitled(true));
+        ParameterItem* scale = nullptr;
+        for (const edi::NamedSlot& slot : edi::named_slots(*project.assistantProject()))
+            if (slot.parameter == &project.project().experiments[0]->linked_structures[0]->scale)
+                scale = project.parameterNamed(QString::fromStdString(slot.unique_name));
+        QVERIFY(scale);
+        const double value = scale->value() * 2;
+        scale->setValue(value);
+        QVERIFY(project.editUndecided());
+        QSignalSpy settled(&session, &Session::untitledSettled), ended(&session, &Session::deferredSaveSettled);
+        const QString target = places.filePath(QStringLiteral("named"));
+        if (dialog) {
+            const quint64 id = session.beginUntitled(QStringLiteral("save"));
+            QVERIFY(id > 0);
+            QVERIFY2(session.acceptUntitled(id, QStringLiteral("named"), {}, target), qPrintable(session.lastError()));
+        } else {
+            QVERIFY(!session.saveProjectAs(QUrl::fromLocalFile(target), false, false));
+            QVERIFY(session.saveGoesOn());
+        }
+        QVERIFY2(session.lastError().isEmpty(), qPrintable(session.lastError()));
+        QCOMPARE(settled.count(), 0);
+        QVERIFY(!QFileInfo::exists(target));
+        QTRY_COMPARE_WITH_TIMEOUT(settled.count(), 1, 60000);
+        QCOMPARE(settled.at(0).at(1).toString(), QStringLiteral("saved"));
+        QCOMPARE(ended.count(), dialog ? 0 : 1);
+        if (!dialog) QVERIFY(ended.at(0).at(0).toBool());
+        QVERIFY(!session.untitled() && !session.saveGoesOn());
+        const double written = edi::load_project(target.toStdString()).experiments[0]->linked_structures[0]->scale.value.get();
+        QVERIFY2(std::abs(written - value) < 1e-4 * value, qPrintable(QString::number(written)));
+    }
     // A text that can be read and not calculated: who applied it hears the refusal once, after it went back.
     void aConfirmedTextThatStopsTheCalculationIsNotApplied() {
         QTemporaryDir dir, data;

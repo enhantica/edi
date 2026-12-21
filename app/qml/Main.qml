@@ -1016,6 +1016,9 @@ EaComponents.ApplicationWindow {
             function onWebSaveFinished(saved) {
                 ApplicationInfo.projectWebSaveFinished(saved);
             }
+            function onDeferredSaveSettled(saved) {
+                ApplicationInfo.projectDeferredSaveSettled(saved);
+            }
             function onUntitledSettled(id, state) {
                 ApplicationInfo.projectUntitledSettled(id, state);
             }

@@ -331,6 +331,9 @@ class Session : public QObject {
     // directory. False, with `lastError` the core's message, when the write is refused; `save` refuses
     // when the project must be saved as.
     Q_INVOKABLE bool save();
+    // Whether the user's last save has neither ended nor been refused: it waits for a change to be calculated, for the
+    // answer about its data or for the plan made again. It ends with `deferredSaveSettled`.
+    Q_INVOKABLE bool saveGoesOn() const { return save_open_; }
     /// The answer to saveDataChoiceNeeded `request`: "copy", "linked" or "cancel". The save that asked runs again with
     /// it, unless another question was asked since or the project was replaced: then nothing is saved.
     Q_INVOKABLE void answerSaveData(int request, const QString& choice);
@@ -483,6 +486,9 @@ class Session : public QObject {
     void untitledOperationChanged();
     // An untitled operation ended (ADR-0100): `state` is "saved", "refused", "rejected" or "superseded".
     void untitledSettled(quint64 id, const QString& state);
+    // A save that went on after its call ended, once: `saved` says it wrote the project, or in the browser that the
+    // write began, which webSaveFinished ends. When it did not, `lastError` says why, or is empty after a Cancel.
+    void deferredSaveSettled(bool saved);
     // A save asks first (edi ADR-0069): it writes `bytes` in `files`, `large` says it passes 100 MB and `linked` that a
     // scan reads files outside the project. answerSaveData(`request`, ...) continues it.
     void saveDataChoiceNeeded(int request, qint64 bytes, int files, bool large, bool linked);
@@ -559,6 +565,7 @@ class Session : public QObject {
     struct ProjectCreationOutcome;
     bool createProjectImpl(const QString&,const QString&,const QString&,const QString&,const QString&,const QString&,bool,const QString&,ProjectCreationOutcome*,bool replace = false,quint64 untitledId = 0);
     friend class AssistantViewModel;
+    friend class TrialLockTests;
     quint64 assistantEpoch() const noexcept { return assistant_epoch_; }
     bool assistantOwner(quint64 epoch,ProjectViewModel* expected) const noexcept;
     bool emptyAssistantOwner(quint64 epoch) const noexcept;
@@ -632,6 +639,7 @@ class Session : public QObject {
         SaveOperation operation;
         SaveContinuation again;
         quint64 untitled = 0;  // the untitled operation this save belongs to, if any (ADR-0100)
+        bool followed = false;  // the save saveGoesOn() is about
     };
     std::optional<SaveQuestion> save_question_;
     // The untitled operation (ADR-0100): at most one, its ids counted per session.
@@ -689,8 +697,18 @@ class Session : public QObject {
     std::shared_ptr<std::function<bool()>> queued_replan_;
     // What a save may still wait for a report being written (edi ADR-0069), its retry included.
     std::chrono::milliseconds folder_wait_left_{0};
-    quint64 save_waits_ = 0;  // the newest save that waits for a change to be calculated
+    // The newest save that waits for a change to be calculated: a followed one (see `follow`), and any other.
+    quint64 save_waits_ = 0, other_save_waits_ = 0;
+    // Runs one step of a user's Save or Save as: what waits for that save hears its end, however many steps it takes.
+    bool follow(const std::function<bool()>& step);
+    void settleSave(bool saved);
+    bool following_ = false;       // such a step runs
+    bool save_continues_ = false;  // the step left the save to go on
+    bool save_open_ = false;
+    quint64 save_open_untitled_ = 0;  // the untitled operation that ends it, for a Save as that names the project
     bool replanning_ = false;
+    bool saveNow();
+    bool saveProjectAsNow(const QUrl& destination, bool zip, bool copy, bool notify, bool replace);
     bool saveWith(const SaveOperation& operation);
     // Save into the folder the project already works in, the one save that replaces a folder's files.
     bool saveOwnFolder(const SaveOperation& operation, const QUrl& directory);
