@@ -987,6 +987,8 @@ def collect_stage_labels(actor, folder, trace, fits):
             quoted = json.dumps(prefix)
             native.qml(actor, f'{CHAT_STAGE_DETAILS}({quoted}, true)')
             details = native.qml(actor, f'{CHAT_STAGE_DETAILS}({quoted}, false)')
+            if not details:
+                continue
             index = matching[0]
             if len(details) == count - 1:
                 # The stage heading can describe the pooled fit, after any cell-first attempts.
