@@ -113,8 +113,10 @@ struct FitSequenceStageOutcome {
     std::vector<std::string> residual_windows;  ///< one structured powder residual summary per bank
     std::vector<FitSequenceCellAnchor> cell_anchors;
     /// For showing the stage; the reports do not write them. `added`: the group it adds without what a relation sets, as
-    /// at its first fit. `subset`: what a closing fit frees when that is not everything its name says.
-    std::vector<std::string> added{}, subset{};
+    /// at its first fit. `subsets`: for each fit of a closing one, what it frees when that is not everything its name
+    /// says; empty otherwise.
+    std::vector<std::string> added{};
+    std::vector<std::vector<std::string>> subsets{};
 };
 
 struct FitSequenceParameter {
@@ -208,7 +210,7 @@ struct FitSequenceInputs {
     std::vector<std::string> experiments;  ///< those it fits
     std::set<std::string> free;        ///< paths, those earlier stages keep free included, a tied one left out
     std::shared_ptr<Project> project;  ///< the copy it fits, as the fit finds it
-    std::vector<std::string> added{}, subset{};  ///< as its outcome has them
+    std::vector<std::string> added{}, subset{};  ///< as its outcome has them, the subset this fit's own
     std::vector<std::string> held{};             ///< what the stage's earlier fits left held
     int number = 0;                    ///< its stage's place among those that ran
 };

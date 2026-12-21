@@ -982,7 +982,7 @@ QString FitViewModel::stagedClick(const QString& name, const std::string& kind, 
     QString note;
     if (kind == "cell") note = bank.empty() ? tr("cell first") : tr("cell first, %1").arg(QString::fromStdString(bank));
     else if (kind == "retry") note = held.empty() ? tr("retry") : tr("retry, %1 held").arg(staged_words(held, items, true, false));
-    else note = staged_words(subset, items, false, false);
+    if (const auto freed = staged_words(subset, items, false, false); !freed.isEmpty()) note += (note.isEmpty() ? QString() : QStringLiteral(" · ")) + freed;
     return note.isEmpty() ? name : name + QStringLiteral(" · ") + note;
 }
 
@@ -1107,22 +1107,25 @@ QString staged_said(const std::string& reason, const QList<ParameterItem*>& item
 QList<FitViewModel::StagedClick> FitViewModel::stagedClicks(int number, const edi::FitSequenceStageOutcome& outcome, const QList<ParameterItem*>& items) {
     const auto name = stagedName(number, outcome.name, outcome.added.empty() ? outcome.tried : outcome.added, items);
     QList<StagedClick> clicks;
+    const auto subset = [&](std::size_t click) { return click < outcome.subsets.size() ? outcome.subsets[click] : std::vector<std::string>(); };
     for (std::size_t i = 0; i + 1 < outcome.fits.size(); ++i) {
         const auto& fit = outcome.fits[i];
         const auto trial = !std::isfinite(fit.chi_square) ? QString()
                            : std::isfinite(outcome.chi_square_before) ? tr("%1 kept, trial %2").arg(chi(outcome.chi_square_before), chi(fit.chi_square))
                                                                       : tr("trial %1").arg(chi(fit.chi_square));
-        clicks.append({stagedClick(name, fit.kind, fit.bank, fit.held, outcome.subset, items), trial,
+        clicks.append({stagedClick(name, fit.kind, fit.bank, fit.held, subset(i), items), trial,
                        fit.reason.empty() ? tr("continued") : tr("rejected: %1").arg(staged_said(fit.reason, items)), fit.rwp, fit.iterations, false});
     }
     auto ended = QString::fromStdString(outcome.status).replace(QLatin1Char('_'), QLatin1Char(' '));
     const auto* last = outcome.fits.empty() ? nullptr : &outcome.fits.back();
     // What was held without another fit to say so in its note.
     if (const auto told = last ? last->held.size() : 0; outcome.retry_removed.size() > told)
-        ended = tr("%1, held: %2").arg(ended).arg(outcome.retry_removed.size() - told);
+        ended = tr("%1, held: %2").arg(ended, staged_words({outcome.retry_removed.begin() + static_cast<std::ptrdiff_t>(told), outcome.retry_removed.end()}, items, true, false));
+    // An older report says that a trial was undone and what was held then, not which fits ran.
+    if (!last && outcome.undone && std::isfinite(outcome.chi_square_trial)) ended += tr(", undone trial %1").arg(chi(outcome.chi_square_trial));
     if (outcome.status != "accepted" && !outcome.reason.empty()) ended += QStringLiteral(": ") + staged_said(outcome.reason, items);
     if (outcome.many_iterations) ended += QStringLiteral("; ") + tr("anomaly: more iterations than a stage should need");
-    clicks.append({last ? stagedClick(name, last->kind, last->bank, last->held, outcome.subset, items) : name, stagedChange(outcome), ended,
+    clicks.append({last ? stagedClick(name, last->kind, last->bank, last->held, subset(outcome.fits.size() - 1), items) : name, stagedChange(outcome), ended,
                    outcome.rwp, last ? last->iterations : outcome.iterations, true});
     return clicks;
 }
@@ -1311,16 +1314,10 @@ QString FitViewModel::savedTables(const QString& saved, const QList<ParameterIte
                 if (detail.startsWith(QLatin1String("Tried "))) stage.tried = paths(detail.mid(6));
                 else if (detail.startsWith(QLatin1String("Accepted "))) stage.accepted = paths(detail.mid(9));
                 else if (const auto held = detail.indexOf(QLatin1String("retry held ")); detail.startsWith(QLatin1String("Undid trial ")) && held >= 0) {
-                    // Two clicks: the trial it took back, and the retry, which gave the row's result.
                     stage.undone = true;
                     stage.retry_removed = paths(detail.mid(held + 11));
                     stage.chi_square_trial = number(detail.mid(12).section(QLatin1Char(' '), 0, 0));
                 }
-            }
-            if (stage.undone) {
-                const auto& why = stage.reason;
-                stage.fits = {{.kind = "first", .reason = why.empty() ? "correlated" : why, .chi_square = stage.chi_square_trial, .iterations = -1},
-                              {.kind = "retry", .chi_square = stage.chi_square_after, .rwp = stage.rwp, .iterations = stage.iterations, .held = stage.retry_removed}};
             }
             report.stages.push_back(std::move(stage));
         }
@@ -1355,12 +1352,11 @@ QString FitViewModel::savedMarkdown(const QString& saved) {
 
 QList<ParameterItem*> FitViewModel::parameterItems() const { return owner_.registry_ ? owner_.registry_->items() : QList<ParameterItem*>{}; }
 
-// Which fit the project's result is of, the same before a save and after it is read back; empty without one. No two fits
-// take the same time to a fraction of a millisecond.
+// Which standard fit the project's result is of: the id its adoption wrote into the result's message (edi::FitJob), which
+// a save keeps as it is; empty for any other result.
 QString FitViewModel::resultKeyOf(const edi::FitResultRecord& result) {
-    if (!result.held()) return {};
-    return QStringLiteral("%1 %2 %3 %4 %5").arg(result.n_data_points).arg(result.n_free_parameters).arg(result.iterations)
-        .arg(result.reduced_chi_square.value_or(0.0), 0, 'g', 12).arg(result.fitting_time, 0, 'g', 12);
+    static const QRegularExpression id(QStringLiteral(R"(, fit ([0-9a-f]{32})$)"));
+    return result.held() ? id.match(QString::fromStdString(result.message)).captured(1) : QString();
 }
 
 // The sequence's own fields of the project around an edit of the assistant's that shows it.

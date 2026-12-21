@@ -1901,11 +1901,12 @@ struct FitSequenceRun::State {
     }
     // Each try of a stage has a number: a dataset's own cell fit belongs to the try that goes on from it.
     std::size_t tries = 0, seeded_try = 0;
-    std::set<std::string> refit_left;  // kept parameters the closing refit does not free
+    std::set<std::string> refit_left;    // kept parameters the closing refit does not free
+    std::set<std::string> closing_kept;  // what was kept when the closing fit under way began
     // What the stage under way adds, for its shown name: settled at its first click and the same for every later one. Of
-    // a closing fit, what it frees when that is not everything its name says.
+    // each click of a closing fit, what it frees when that is not everything its name says.
     void note_added(const Project& candidate) {
-        if (!under_way || !under_way->added.empty() || !under_way->subset.empty()) return;
+        if (!under_way || !under_way->added.empty()) return;
         Project pressed(candidate);
         const auto& name = under_way->name;
         std::set<std::string> tied;
@@ -1917,7 +1918,11 @@ struct FitSequenceRun::State {
             return;
         }
         const auto free = independent_free(pressed);
-        bool all = name != "refit" || refit_left.empty();
+        if (under_way->subsets.empty()) {
+            closing_kept = accepted_free;
+            if (name == "refit") closing_kept.insert(refit_left.begin(), refit_left.end());
+        }
+        bool all = true;
         const auto covers = [&](const auto& paths) {
             return std::all_of(paths.begin(), paths.end(), [&](const auto& path) { return free.contains(path) || tied.contains(path); });
         };
@@ -1925,9 +1930,9 @@ struct FitSequenceRun::State {
             for (const auto& stage : plan.stages)
                 if (stage.skipped.empty()) all = all && covers(stage.paths);
         } else {
-            all = all && covers(accepted_free);
+            all = covers(closing_kept);
         }
-        if (!all) under_way->subset.assign(free.begin(), free.end());
+        under_way->subsets.push_back(all ? std::vector<std::string>() : std::vector<std::string>(free.begin(), free.end()));
     }
     // co_await before a fit_once the user would press Fit for.
     struct Press {
@@ -3527,7 +3532,7 @@ std::optional<FitSequenceInputs> FitSequenceRun::next_inputs() const {
     inputs.free = independent_free(*inputs.project);
     if (const auto* stage = state_->under_way) {
         inputs.added = stage->added.empty() ? stage->tried : stage->added;
-        inputs.subset = stage->subset;
+        if (!stage->subsets.empty()) inputs.subset = stage->subsets.back();
         inputs.held = stage->retry_removed;
     }
     const auto rows = state_->report.in_order();

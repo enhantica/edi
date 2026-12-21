@@ -347,10 +347,10 @@ the pooled result is the stage's objective.
   something and the closing fits (how many parameters were kept, χ² before → after, Rwp, outcome), the agreement
   factors, and what was held and why, under the Analysis table's names. They look like the tables of a reply. They end
   with a link that opens the Report page, whose tables have the fitted values; the chat does not list those. The link
-  is there only while the project's result is that fit's own: not after a stopped or refused fit, nor once another fit
-  replaced the result. A
-  conversation saved by an earlier version, with the report as plain text or with the values and a link in its tables,
-  shows the same tables without them. The
+  is there only while the project's result is that fit's own, by an id its adoption writes into `_fit_result.message`,
+  which a save keeps: not after a stopped or refused fit, nor once another fit replaced the result. A conversation saved
+  by an earlier version, with the report as plain text or with the values and a link in its tables, shows the same
+  tables without them; a plain text has one row for each stage, since it does not say which clicks there were. The
   assistant's own text does not list the tables again.
 
 ### 2. Research

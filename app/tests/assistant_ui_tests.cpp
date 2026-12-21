@@ -1736,7 +1736,7 @@ private slots:
         QList<QQuickItem*> items{qobject_cast<QQuickItem*>(card.data())};
         for (qsizetype i = 0; i < items.size(); ++i) {
             items += items.at(i)->childItems();
-            if (items.at(i)->inherits("QQuickTextEdit") && items.at(i)->property("text").toString().contains("scale")) {
+            if (items.at(i)->inherits("QQuickTextEdit") && items.at(i)->property("text").toString().contains("Scale")) {
                 body = items.at(i);
                 drawn = body->property("textDocument").value<QQuickTextDocument*>();
             }
@@ -1795,27 +1795,33 @@ private slots:
         for (const auto& line : tables.split('\n')) if (line.startsWith("| Stage ") && !line.startsWith("| Stage |")) rows << line;
         qsizetype ran = 0;
         for (const auto& line : table.split('\n')) ran += !line.startsWith(' ') && line.contains(QString::fromUtf8(" → ")) && !line.contains(" | skipped | ") && !line.startsWith("Stage | Status |");
-        const auto undone = table.count("\n  Undid trial ");
-        QCOMPARE(rows.size(), ran + undone);
+        const auto undone = table.count("\n  Undid trial ");  // said in its stage's row, which is still one
+        QCOMPARE(rows.size(), ran);
         static const QRegularExpression numbered("^\\| Stage (\\d+): ");
         QCOMPARE(numbered.match(rows.first()).captured(1), QString("1"));
         QCOMPARE(numbered.match(rows.last()).captured(1).toInt(), ran);
-        QCOMPARE(rows.filter(QString::fromUtf8(" · retry, ")).size(), undone);
-        QVERIFY(!tables.contains("| Parameter") && !tables.contains("_") && !tables.contains(" 0 of 0 "));
+        QVERIFY(rows.filter(QString::fromUtf8(" · retry")).isEmpty());
+        QCOMPARE(rows.filter(", undone trial ").size(), undone);
+        QCOMPARE(rows.filter(", held: ").size(), undone);
+        QVERIFY(!tables.contains("| Parameter") && !QString(tables).remove("\\_").contains("_") && !tables.contains(" 0 of 0 "));
         const auto rwp = QRegularExpression(QString::fromUtf8("\\n(?:Rp|R\\(F²\\)) ([0-9.]+) %")).match(table).captured(1);
         QVERIFY2(!rwp.isEmpty() && tables.contains(rwp + " %"), qPrintable(rwp));
         QCOMPARE(tables.contains("| Held | At | Why |"), table.contains("Held by a rule | Rule"));
     }
-    void fitResultKeepsItsKeyWhenSaved() {
-        // A chat's report finds its own fit's result again after the project was closed.
-        auto project = edi::load_project(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_lbco-hrpt/project");
-        project.minimizer_max_iterations = 3;
-        (void)project.fit({});
-        const auto key = edi_app::FitViewModel::resultKeyOf(project.fit_result);
-        QVERIFY(!key.isEmpty());
-        QTemporaryDir folder;
-        edi::save_project(project, folder.filePath("saved").toStdString());
-        QCOMPARE(edi_app::FitViewModel::resultKeyOf(edi::load_project(folder.filePath("saved").toStdString()).fit_result), key);
+    void closingClickNamesItsOwnSubset() {
+        // The one fit begins with everything and is tried again without a width: only the second click has a subset.
+        edi::FitSequenceStageOutcome outcome;
+        outcome.name = "one_fit";
+        outcome.status = "accepted";
+        const std::string scale = "experiment.linked_structures[lbco].scale", y = "experiment.instrument_profile.broad_lorentz_y";
+        outcome.fits = {{.kind = "first", .reason = "check_failed:width:hrpt", .chi_square = 2.0}, {.kind = "retry", .chi_square = 1.5, .held = {y}}};
+        outcome.retry_removed = {y};
+        outcome.subsets = {{}, {scale}};
+        const auto clicks = edi_app::FitViewModel::stagedClicks(9, outcome, {});
+        QCOMPARE(clicks.size(), 2);
+        QCOMPARE(clicks.at(0).name, QString("Stage 9: All parameters at once"));
+        QCOMPARE(clicks.at(0).ended, QString("rejected: hrpt: peak width not above zero"));
+        QCOMPARE(clicks.at(1).name, QString::fromUtf8("Stage 9: All parameters at once · retry, Y held · scale"));
     }
     void researchToolReadsOnlyTheCatalogue() {
         // Every provider is offered the same research tool, and its bundled pages and citations need no network.
@@ -4848,6 +4854,11 @@ private slots:
                 // While another fit's result is on that page this report does not link to it; Undo brings its own back.
                 auto* fit = session.project()->fit();
                 const auto own = fit->resultKey();
+                // The same after the project is saved and opened again.
+                QTemporaryDir folder;
+                edi::save_project(*session.project()->assistantProject(), folder.filePath("saved").toStdString());
+                QVERIFY(!own.isEmpty());
+                QCOMPARE(edi_app::FitViewModel::resultKeyOf(edi::load_project(folder.filePath("saved").toStdString()).fit_result), own);
                 fit->start();
                 QTRY_VERIFY_WITH_TIMEOUT(!fit->running() && fit->resultKey() != own, 120000);
                 QTRY_VERIFY(!linkPoint());

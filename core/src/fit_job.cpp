@@ -8,6 +8,7 @@
 #include <exception>
 #include <map>
 #include <mutex>
+#include <random>
 #include <set>
 #include <stdexcept>
 #include <string>
@@ -170,6 +171,14 @@ FitFrame frame_of(Project& preview, const std::map<std::string, double>& values)
 
 // Shared with the job and the deliveries on their way, so a delivery that arrives after the FitJob is
 // gone finds `open` false and does nothing.
+// ", fit " and 32 hexadecimal digits, no two alike: a saved result keeps it, so a reader can tell whose it is.
+static std::string new_result_id() {
+    std::random_device random;
+    std::string id = ", fit ";
+    for (int digit = 0; digit < 32; ++digit) id += "0123456789abcdef"[random() % 16];
+    return id;
+}
+
 struct FitJob::State {
     State(Project& project, work::Worker& runner, Hooks callbacks, Seams injected, CancelCallback checkpoint)
         : live(project), worker(runner), hooks(std::move(callbacks)), seams(std::move(injected)), checkpoint(std::move(checkpoint)) {}
@@ -379,6 +388,7 @@ struct FitJob::State {
         } else {
             try {
                 auto result = sequence.result;
+                if (result) outcome.fitted->fit_result.message += new_result_id();
                 adopt_fit_sequence(self->live, *outcome.fitted, true);
                 report.result = std::move(result);
                 report.status = FitStatus::DONE;
