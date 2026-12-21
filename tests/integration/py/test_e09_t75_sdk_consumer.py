@@ -12,6 +12,7 @@ import shutil
 import subprocess
 import sys
 import tarfile
+import tempfile
 import tomllib
 from pathlib import Path
 from types import SimpleNamespace
@@ -20,7 +21,7 @@ import pytest
 import yaml
 
 from tests.fixtures.e09_t75_commands import assert_no_swallowed_refusal, checked_program
-from tests.fixtures.e09_t75_workflow import active, local_action_steps
+from tests.fixtures.e09_t75_workflow import local_action_steps
 from tests.fixtures.native_process import (
     environment_bash,
     fixture_program,
@@ -86,7 +87,7 @@ def producer_archive(tmp_path, sdk, manifest, platform, defect):
     return asset, digest, name, archives
 
 
-def consumer(  # noqa: PLR0914, PLR0915
+def consumer(  # noqa: PLR0913, PLR0914, PLR0915
     tmp_path,
     defect=None,
     platform='osx-arm64',
@@ -95,6 +96,7 @@ def consumer(  # noqa: PLR0914, PLR0915
     retained_tags=None,
     command_override=None,
     prepare_only=False,
+    source_tree=TREE,
 ):
     source = (ROOT / 'tools/ci/build-crysta.sh').read_text()
     assert command_override is not None or 'CRYSTA_SDK_DIR' in source, (
@@ -130,7 +132,7 @@ def consumer(  # noqa: PLR0914, PLR0915
     manifest = {
         'schema': 1,
         'source_sha': SHA,
-        'source_tree': TREE,
+        'source_tree': source_tree,
         'platform': platform,
         'identity': 'git:' + SHA,
         'fingerprint': fp,
@@ -381,74 +383,38 @@ def test_d2_pin_is_platform_complete_and_osx64_is_retired():
         'The root environments must retain both supported native host platforms'
     )
     producer = yaml.safe_load((ROOT / '.github/workflows/crysta-sdk.yml').read_text())
-    from tests.fixtures.e09_t75_workflow import resolve_runner_matrix  # noqa: PLC0415
-
-    call = producer.get('on', producer.get(True))['workflow_call']
-    full_default = call['inputs']['linux-only']['default']
-    assert full_default is False, 'Shared SDK callers default to the full platform set'
-    assert call['inputs']['skip-macos']['type'] == 'boolean' and (
-        call['inputs']['skip-macos']['default'] is False
-    ), 'Shared SDK callers keep macOS unless the caller explicitly supplies an omission'
-    build = producer['jobs']['build']
-    for linux_only, skip_macos, only, hits, expected in (
-        (True, False, '', {}, {'linux-64'}),
-        (True, False, 'linux-64', {}, {'linux-64'}),
-        (False, False, 'osx-arm64', {}, {'osx-arm64'}),
-        (False, False, 'win-64', {}, {'win-64'}),
-        (False, False, '', {}, {'linux-64', 'osx-arm64', 'win-64'}),
-        (False, True, '', {}, {'linux-64', 'win-64'}),
-        (False, True, 'win-64', {}, {'win-64'}),
-        (True, True, '', {}, {'linux-64'}),
-        (
-            False,
-            False,
-            '',
-            {'steps.osx-arm64.outputs.cache-hit': 'true'},
-            {'linux-64', 'osx-arm64', 'win-64'},
-        ),
-        (True, False, '', {'steps.linux-64.outputs.cache-hit': 'true'}, {'linux-64'}),
-    ):
-        matrix = resolve_runner_matrix(
-            build,
-            None,
-            resolver=producer['jobs']['resolve'],
-            bindings={
-                'inputs.linux-only': linux_only,
-                'inputs.skip-macos': skip_macos,
-                'inputs.only': only,
-                **hits,
-            },
-        )
-        assert {leg['platform'] for leg in matrix['strategy']['matrix']['include']} == expected, (
-            'The single source pin produces exactly the SDKs required by each route'
-        )
-        rows = matrix['strategy']['matrix']['include']
-        assert len(rows) == len(expected), 'Each requested platform gets exactly one SDK job'
-        assert active(build, 'push', bindings={'needs.resolve.outputs.build': json.dumps(rows)}), (
-            'Each requested SDK job runs even when that platform has a cached archive'
-        )
-    for linux_only, skip_macos, only in (
-        (True, False, 'osx-arm64'),
-        (False, False, 'osx-64'),
-        (False, True, 'osx-arm64'),
-    ):
-        with pytest.raises(subprocess.CalledProcessError, match='non-zero exit status') as refused:
-            resolve_runner_matrix(
-                build,
-                None,
-                resolver=producer['jobs']['resolve'],
-                bindings={
-                    'inputs.linux-only': linux_only,
-                    'inputs.skip-macos': skip_macos,
-                    'inputs.only': only,
-                },
-            )
-        assert b'No requested SDK platform' in refused.value.stderr, (
-            'Conflicting or retired platform requests must refuse even before cache qualification'
-        )
-    assert not active(build, 'push', bindings={'needs.resolve.outputs.build': '[]'}), (
-        'An empty matrix cannot start an SDK job'
+    jobs = producer['jobs']
+    step = next(step for step in jobs['resolve']['steps'] if step.get('id') == 'build')
+    assert step['env'] == {'LINUX_ONLY': '${{ inputs.linux-only }}'}, (
+        'The pin owner selects Linux-only or complete qualification'
     )
+    for linux_only, native, extra in (
+        ('true', {'linux-64': 'ubuntu-24.04'}, []),
+        (
+            'false',
+            {'linux-64': 'ubuntu-24.04', 'osx-arm64': 'macos-15', 'win-64': 'windows-2022'},
+            ['wasm32', 'linux-64-tsan'],
+        ),
+    ):
+        with tempfile.TemporaryDirectory() as directory:
+            output = Path(directory) / 'github-output'
+            subprocess.run(
+                ['bash', '-e', '-c', step['run']],
+                env={**os.environ, 'LINUX_ONLY': linux_only, 'GITHUB_OUTPUT': str(output)},
+                check=True,
+                timeout=5,
+            )
+            selected = dict(line.split('=', 1) for line in output.read_text().splitlines())
+        builds = json.loads(selected['build'])
+        assert {row['platform']: row['runner'] for row in builds} == native and (
+            len(builds) == len(native)
+        ), 'Each native archive has exactly one build on its prescribed host'
+        assert json.loads(selected['compile']) == extra, (
+            'Only full qualification builds the browser and sanitizer archives'
+        )
+    assert jobs['build']['strategy']['matrix']['include'] == (
+        '${{ fromJSON(needs.resolve.outputs.build) }}'
+    ), 'The native jobs must consume the resolved archive matrix'
     for target in doc.get('target', {}).values():
         assert not {'CRYSTA_SDK_TAG', 'CRYSTA_SDK_SHA256'} & set(
             target.get('activation', {}).get('env', {})
@@ -462,35 +428,32 @@ def test_d3_update_token_and_trigger_are_distinct_from_the_readonly_app():
     )
     trigger = doc.get('on', doc.get(True))
     assert set(trigger) == {'workflow_call'}, 'Only a caller selects the SDK source commit'
-    diagnostic = yaml.safe_load((ROOT / '.github/workflows/crysta-diagnostic.yml').read_text())
-    dispatch = diagnostic.get('on', diagnostic.get(True))
-    assert set(dispatch) == {'workflow_dispatch'}, 'Diagnostics use their dedicated dispatch route'
-    assert any(
-        job.get('uses') == './.github/workflows/crysta-sdk.yml'
-        and job.get('with', {}).get('diagnostic') is True
-        for job in diagnostic['jobs'].values()
-    ), 'Diagnostic SDK builds use the common producer with diagnostic cache isolation'
+    owner = yaml.safe_load((ROOT / '.github/workflows/crysta-pin.yml').read_text())
+    dispatch = owner.get('on', owner.get(True))['workflow_dispatch']
+    assert {'crysta-sha', 'set', 'again'} <= dispatch['inputs'].keys(), (
+        'An explicit diagnostic subject is qualified by the pin owner'
+    )
+    assert owner['jobs']['crysta-sdk']['with']['crysta-sha'] == ('${{ needs.pin.outputs.sha }}'), (
+        'The pin owner passes the same immutable subject to archive builds'
+    )
     source_calls = [
         (name, step)
         for name, job in doc['jobs'].items()
         for step in job.get('steps', [])
         if step.get('uses') == './.github/actions/crysta-source'
     ]
-    assert [(name, step['with']['sha']) for name, step in source_calls] == [
-        ('build', '${{ needs.resolve.outputs.sha }}'),
-    ], 'Each requested platform reads only the source pin published by the resolver'
-    source = source_calls[0][1]
-    for available in ('true', 'false'):
-        assert active(source, 'push', outputs={('have', 'sdk'): available}), (
-            'Both verified archives and cold builds check the exact source pin'
-        )
+    assert source_calls and all(
+        step['with']['sha'] == '${{ needs.resolve.outputs.sha }}' for _, step in source_calls
+    ), 'Every archive producer reads only the source pin published by the resolver'
     tokens = [
         step
         for job in doc['jobs'].values()
         for step in local_action_steps(job.get('steps', []), ROOT)
         if step.get('uses', '').startswith('actions/create-github-app-token@')
     ]
-    assert len(tokens) == 1, 'Only the requested platform job reaches the source token'
+    assert tokens, 'Archive production must use a scoped source token'
+    for step in tokens:
+        assert step['with']['permission-contents'] == 'read', 'Source tokens are read-only'
     token = tokens[0]['with']
     assert token['repositories'] == 'crysta', 'The SDK token may read only the engine repository'
     assert token['owner'] == 'enhantica', (

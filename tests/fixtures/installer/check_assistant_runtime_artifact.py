@@ -35,6 +35,7 @@ def build(request, tmp_path, monkeypatch):
         runtime_files[f'{stage}/{receipt}'] = 0o644
         runtime_files[f'{stage}/{executable}'] = 0o755
     files = dict.fromkeys(artifact.PROGRAMS, 0o755) | dict.fromkeys(artifact.RECEIPTS, 0o644)
+    files[f'{artifact.GUI_BASE}/EasyApplication/Gui/Elements/Button.qml'] = 0o644
     if request.param == 'linux':
         files[f'{artifact.DESKTOP}/bin/edi_app'] = 0o755
     for name, mode in (files | runtime_files).items():
@@ -57,6 +58,18 @@ def test_restores_runtime_receipts_and_executable_modes(build, tmp_path, monkeyp
     for name, mode in runtime_files.items():
         assert (consumer / name).read_text(encoding='utf-8') == name
         assert (consumer / name).stat().st_mode & 0o777 == mode
+
+
+def test_carries_the_whole_gui_base(build, tmp_path, monkeypatch):
+    source, bundle, _ = build
+    artifact.pack('71', '1', observer=False)
+    consumer = tmp_path / 'consumer'
+    monkeypatch.setattr(artifact, 'ROOT', consumer)
+    artifact.restore(bundle, '71', '1', observer=False)
+    packed = [path.relative_to(source) for path in (source / artifact.GUI_BASE).rglob('*.qml')]
+    assert packed
+    for path in packed:
+        assert (consumer / path).read_bytes() == (source / path).read_bytes()
 
 
 def test_refuses_missing_producer_runtime(build):

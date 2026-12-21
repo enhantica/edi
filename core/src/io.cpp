@@ -8849,8 +8849,14 @@ void keep_unedited_mode_values(Structure& edited, const Structure& live, const S
 }
 }  // namespace
 
-UnappliedItems unapplied_items(const Project& read, const std::string& relative, const std::string& text,
+std::string project_relative_name(std::string name) {
+    std::ranges::replace(name, '\\', '/');
+    return name;
+}
+
+UnappliedItems unapplied_items(const Project& read, const std::string& given, const std::string& text,
                                const std::string& current, const ModeFamilyTextResult& mode_families) {
+    const std::string relative = project_relative_name(given);
     const bool block = relative.starts_with("structures/") || relative.starts_with("experiments/");
     const std::string written =
         relative == "reports/report.edi" ? report_settings_text(read) : ScratchSave(read).text(relative);
@@ -8966,9 +8972,10 @@ Project project_with_file_text(const Project& project, const std::string& relati
     return project_with_file_text(project, relative, text, WarningSink{}, changed_modes, mode_families);
 }
 
-Project project_with_file_text(const Project& project, const std::string& relative, const std::string& text,
+Project project_with_file_text(const Project& project, const std::string& given, const std::string& text,
                                const WarningSink& on_warning, std::vector<std::string>* changed_modes,
                                ModeFamilyTextResult* mode_families) {
+    const std::string relative = project_relative_name(given);
     const std::vector<std::string> files = saved_file_order(project);
     if (std::find(files.begin(), files.end(), relative) == files.end()) {
         throw IoError("the project has no file " + relative);

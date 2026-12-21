@@ -119,6 +119,10 @@ Store a sanitized summary for each source run. Keep credentials, project data an
 their approved storage. Give each report the full candidate SHA, its route and the evidence location a
 reviewer can use.
 
+Beside the receipt, `assistant.json` holds the live assistant runs: every example and every intake case, with Show
+actions on and off, each passed by an app built from the candidate. `lesson_release.py --assistant` writes it from the
+output folders of `assistant_matrix.py` and `assistant_intake.py`, with each run's own record and its log's SHA-256.
+
 At `release-evidence/<candidate>/receipt.json`, record `schema: 1`, the full `head` and `tree`, and the
 following keys under `replays`.
 

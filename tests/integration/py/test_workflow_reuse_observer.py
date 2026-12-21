@@ -29,13 +29,14 @@ def test_actual_shared_sdk_exposes_all_platform_runners_and_only_source_read_sco
     ]
     assert calls == [
         (
-            'sdk/build',
+            f'sdk/{producer}',
             {
                 'sha': '${{ needs.resolve.outputs.sha }}',
                 'app-id': '${{ vars.ENHANTICA_APP_ID }}',
                 'private-key': '${{ secrets.CRYSTA_READ_KEY }}',
             },
         )
+        for producer in ('build', 'compiled')
     ], 'Only the requested platform job delegates an exact pinned read to the source action'
     assert dict(expanded)['sdk/resolve']['outputs']['sha'] == '${{ steps.pin.outputs.sha }}', (
         'The resolver exposes the requested revision without acquiring private source'

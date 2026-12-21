@@ -1,0 +1,175 @@
+# 0147. CI routes, their required jobs and steps, and every test's outcome
+
+- **Status:** Accepted
+- **Date:** 2026-12-17
+- **Implementation:** 🟡 In place. The candidate's time on GitHub's machines is not measured yet.
+- **Priority:** High
+
+This extends [ADR-0083](0083-edi-builds-crysta-in-its-own-ci.md), [ADR-0112](0112-crysta-checks-run-in-edi-ci.md), [ADR-0121](0121-ci-builds-once-then-balanced-shards.md) and [ADR-0128](0128-fast-dev-checks-and-full-ci.md).
+
+## Context
+
+A job or step of the release run could be renamed, removed or made conditional in a pull request that never
+runs it. Nobody saw the loss until the next release run, or every later merge was refused because the merge
+check still asked for the old name.
+
+A job that reached its time limit also lost the results of all its tests, so one slow part hid hundreds of
+outcomes, and a part that never ran left nothing that said so.
+
+crysta was compiled and tested again in many runs of the same pinned commit: for each platform's archive, for the
+browser, for ThreadSanitizer, and in the checks of every full run.
+
+The nightly and the release run did the same work on every platform. The few macOS machines made both last six hours,
+and two nightlies a day waited for each other.
+
+## Decision
+
+### What runs when
+
+| Route | Started by | Contents |
+| --- | --- | --- |
+| fast | a pull request into `dev`, a push to `dev` | Linux build, lint and the selected tests (ADR-0128) |
+| candidate | by hand on `dev` with `release=true` | Linux: every test, both CIF matrices included. Windows: build, C++, command line, app cases and the Python tests of the `windows-platform` group. macOS: build and only what tests macOS: the C++ tests, the crysta consumer, the surface checks and the app tests of the `macos-platform` group, in two parts. The browser build and its checks |
+| nightly | 05:00 UTC on `dev` | the candidate without the CIF matrices |
+| macOS full | Sunday after the nightly starts, and by hand with `macos_full=true` | every macOS test: core, C++, command line, assistant, all the app tests, the system tier and the CIF matrices, and no other platform. It runs outside the nightly's two hours, and its reds are routed like any other |
+
+- The pull request from `dev` to `main` runs the content check alone, and a push to `main` runs no tests: `main` receives
+  the tree the candidate tested.
+- A release needs a macOS full run at the same commit, so it is started the evening before.
+- `tools/ci/test-cohorts.json` names the cohorts that run on one platform only: lessons and the selector, on Linux.
+  The build jobs list a cohort only on its platforms, and a release owes macOS every other test of the candidate's
+  Linux list. The system tier and the CIF matrices run on macOS in the macOS full run (`system · macOS`,
+  `CIF · macOS`), listed and recorded under the same part names as on Linux. A test whose own skip mark rules macOS out counts only where
+  it passed on another platform.
+- Each handoff between jobs (test lists, outcomes, built wheels and sites, selector builds, crysta's qualification)
+  counts only as kept by its producer job's latest execution, in its name's attempt or in that execution's time.
+- The fast route builds Linux only; the macOS and Windows apps are built in the full routes. Its app build leaves QML
+  to be compiled when it loads (`EDI_QML_CACHEGEN=OFF`), which saves the ahead-of-time compile. A full route compiles
+  QML ahead of time, as the published app does, and only a full route keeps its app for reuse.
+- A test runs on one platform unless it tests that platform. The macOS parts of the nightly and the candidate get the
+  `platform` cadence (`tools/ci/ci_shard.py`, `platform_units` in `ci-shards.json`) and `EDI_CORE_GROUP` and
+  `EDI_APP_GROUP` set to `macos-platform`; all of macOS fits two 30-minute parts that way, where the whole suite needed
+  about 13 (decision of 2026-12-18).
+- The system tier and the CIF matrices run on Linux only: none of their files is in the `macos-platform` group, whose
+  system files are app cases and run with the app's tests (owner, 2026-12-17).
+- clang-tidy and cppcheck run on Linux only, in seven parts: the same code would be analysed again on each platform,
+  and the code only one platform builds is compiled there with warnings as errors (owner, 2026-12-17). The browser keeps
+  its startup syntax check.
+- `tests/test-groups.json` names the `macos-platform` files: what can differ on a Mac, such as opening and saving,
+  native dialogs, fonts and drawing. A run that asks for the group refuses when it names no file.
+- Linux runs the app's tests in 32 parts on a full route and six on a pull request, its system tier in sixteen and the
+  CIF matrices in eight. The app's Python and Qt Quick files and the other test steps are placed together by their
+  measured times, longest first; the assistant's interface tests are a step of their own so that no pull request part
+  passes ten minutes. The onboarding capture and the GUI watchdog's traces, which the app's Python tests read, are made
+  once a run by `app inputs · Linux` and handed to every part.
+- A system part takes whole files, and the files that share an observer of the app run in one part, so an observer is
+  built once in a run and not once in every part. It is not handed on from the build job: its receipt names the
+  calculation library's source files and its package holds some of them, which no stored file may (ADR-0083).
+- The thread selector's checks (`selector` in `ci-shards.json`) run an instrumented copy of the app for each of the
+  desktop and the browser. A full run builds each copy once, in `selector receipt · Linux`, and keeps its receipt,
+  executable and served files, which hold no line of the library's source; `selector · Linux` fetches both and runs
+  those files, which every other route leaves out, a pull request included (decision of 2026-12-19). The four
+  integration files among them (the app build cache, its cache closure, the fixture host's isolation and the compiled
+  app's environment) ran on the fast route before; they need the instrumented build, so they now run on the nightly
+  and the candidate only, and a pull request that changes the app build learns of a break at the next nightly. The
+  Linux build job lists them, so a full run whose selector job did not run is red, and both full routes require the
+  two jobs.
+- Every full run reads `tools/ci/known-reds.toml`, the candidate too. An entry expires after at most 30 days, and any
+  red that is not listed stops the release.
+- A `[[check]]` entry in the same list names a CI check that is not a test, under the same expiry and owner rules.
+  Only `per-pr-audit` reads one: the full run's runtime audit then passes its tests without a recorded runtime and its
+  recorded runtimes of tests that no longer exist, and only those two findings, until the entry expires. Every run's lint job refuses a test function that the change adds without a
+  recorded runtime, reading the test files' source against the base, so the gap cannot grow while the entry stands.
+
+### Required jobs and steps
+
+`tools/ci/required-steps.json` lists, for each CI route, the jobs that must run, and for each job its required
+steps and the conditions they run under.
+
+- The `lint` job checks every pull request against the list **of its base branch**, with the base branch's copy
+  of the check, and reads all workflows, also those the pull request does not run. Editing the list in the same
+  pull request does not change the result.
+- A missing or renamed job or step, a new condition, an ignored failure, and an incomplete set of parts are
+  errors. Adding a job or step needs only its entry.
+- Removing or renaming takes two pull requests. The first adds a dated `retired` row with the reason. The second
+  makes the change. A new condition is first added as a second accepted text.
+- Every workflow file is either on a route or listed in `other_workflows` with the reason it is not.
+
+### Every test has an outcome
+
+The build job of each platform lists the tests the run must report, from its own build and with the scripts that
+run them. `Report` compares that list with what the parts recorded.
+
+- Each test writes a line when it starts and one when it ends, with its outcome, time and failure text
+  (`tools/ci/outcomes.py`). pytest, the C++ programs, the Qt Quick files, the lessons and the browser checks all
+  write the same form. A Qt function has the worst outcome of its data rows.
+- Tests stop 5 minutes before the job's limit, so the record is uploaded and the failures are in the log. A test
+  that runs past 10 minutes (`EDI_TEST_MINUTES`) fails with the line it was on, and its part goes on with the next
+  test. The system parts and the Linux and macOS test parts have 30 minutes each. The one known exception is the
+  nightly's and the release run's `static · Linux · apart`, the analyzer on a file too large to analyse in 30 minutes (ADR-0093, decision 10).
+- The Linux system parts get what the lesson and site gates read from the full runs' own jobs: `wheel · Linux` builds
+  the wheel as the release does, with the qualified SDK, and the wheels its offline lesson run installs
+  (`EDI_TUTORIAL_WHEEL`, `EDI_TUTORIAL_WHEELHOUSE`); `docs` keeps the built site (`EDI_DOCS_SITE`). A part whose
+  input job failed runs without that input, so those gates fail by name.
+- A listed test with no outcome, an unfinished one, and one that ran unlisted fail `Report`. The newest attempt of
+  a part counts.
+- A skipped test must pass on another platform at the same commit. One that passed on that platform in the last
+  accepted run may not skip there. There is no list of allowed skips.
+- The Qt Quick files run one process each, so a crash costs one file.
+
+### Builds stay warm
+
+GitHub keeps 10 GB of caches for the whole repository and drops the least recently used. Each push to a pull request
+saved its own 0.5 GB Linux cache, which pushed out the macOS and Windows caches that only the night builds renew.
+
+- Only a run on `dev` or a `next-*` branch saves a cache, and a short job at its end deletes the one it replaces
+  (`tools/ci/prune_caches.py`). A pull request reads the caches of `dev` and saves none. Until every pull request
+  runs this workflow, the job also keeps only the newest cache of each kind for each pull request. The caches stay
+  under 9 GB: above that the pull requests' caches go first, then those of `next-*`, oldest first, so `dev` keeps its
+  own.
+- The budget, at each cache's size limit: `dev` holds the Linux and macOS app caches (1 GB each), the Windows app cache
+  (0.4 GB), the three native caches (0.4 GB each), the browser compiler cache (2 GB), the browser toolchain and
+  crysta's own caches (about 0.4 GB on 2026-12-18): 6.0 GB, and the browser toolchain, not measured yet. `main`'s Pixi
+  cache takes 0.75 GB. That leaves under 3.25 GB, so one `next-*` branch at a time fits with its native, app and browser
+  caches as they are filled (0.7 GB for the six native and app caches on 2026-12-18), and a second one pushes the oldest
+  out. A `next-*` branch saves its browser caches too: its crysta pin differs from `dev`'s, so it cannot use theirs. On 2026-12-18 eleven superseded pull-request caches held 5.1 GB of 10.4 GB,
+  and GitHub dropped a `next-*` branch's caches between its cold and its warm run.
+- A run of another branch can read only its own caches and those of `main`. A `next-*` branch keeps its own, so its
+  second run builds warm and measures the build time `dev` will see; any other branch builds cold.
+- The build job of each desktop platform also hands on the moc sources the static parts read. It has most of them
+  already, and the separate moc jobs took 35 to 53 minutes.
+
+### crysta is built and tested once per commit
+
+`.github/workflows/crysta-pin.yml` is the only workflow that compiles or tests crysta. It runs for a pull request
+and for a push to `dev`, and by hand for any crysta commit.
+
+- It builds the pinned commit for Linux, macOS, Windows, the browser and ThreadSanitizer, and runs crysta's whole
+  suite. A pull request into `dev` builds and tests Linux, the browser and ThreadSanitizer; every other run takes all
+  platforms.
+- A commit that passed is not run again. Its qualification is stored for 90 days, and a later run names the run
+  that made it. The commit is built and tested again when an archive is gone or the way it is built changed, so the
+  results always belong to the archives edi uses. One run a week repeats the whole set.
+- Every other workflow takes the archives (`.github/workflows/crysta-archives.yml`) and waits while they are being
+  made. `tools/ci/ci_shape.py` refuses a workflow that starts a crysta build or test elsewhere.
+- A commit is qualified only when every collected test has an outcome (`tools/ci/qualification.py` in crysta).
+- Some crysta tests need a processor with AVX-512, which hosted machines have only sometimes. They carry the mark
+  `avx512` and may skip elsewhere. A separate job tries up to six machines for one that has it. If none has, the
+  qualification says that these tests are not covered.
+
+## Consequences
+
+A renamed job fails in the pull request that renames it, and nowhere else. A wanted change to a required step
+costs one small extra pull request.
+
+A pull request that does not move the pin spends no time on crysta. A changed recipe or an expired archive costs one
+full crysta run.
+
+## Alternatives considered
+
+- **Run everything on every platform in the candidate:** macOS alone takes about five hours on five machines.
+- **Save a cache per pull request and delete it when the pull request closes:** a few open ones already fill the space.
+- **Compare with the list in the same pull request:** the job and its entry can disappear together.
+- **Test crysta again in every full run:** the same commit gave the same answers for hours of machine time.
+- **Reserve a machine with AVX-512:** hosted machines cannot be chosen by processor.
+- **Keep the list where merges are checked:** it fell behind the workflows twice in one day and stopped all merges.

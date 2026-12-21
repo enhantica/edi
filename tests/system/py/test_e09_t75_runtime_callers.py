@@ -22,11 +22,19 @@ __build_commit__ = 'independent-artifact'
 class Meta(type):
     def __getattr__(cls, name): return name
 class Value(metaclass=Meta): pass
+class BraggPdExperiment(Value):
+    excluded_regions = property(lambda self: ())
+    excluded_reflections = property(lambda self: ())
 class Project(Value):
     def fit(self): pass
     def fit_independent(self): pass
     def fit_joint(self): pass
+    def fit_joint_scan(self): pass
+    def fit_sequence(self): pass
     def fit_sequential(self): pass
+def _collection_defaults():
+    return (['fixture://collection'], 'fixture://tutorials')
+def set_log_level(level): pass
 def __getattr__(name):
     if name.startswith('__'): raise AttributeError(name)
     value = type(name, (Value,), {{}})
@@ -51,6 +59,7 @@ prefix = str(r / 'build/crysta-consumer-prefix')
 forms = {
     'core': ['-S', '.', '-B', 'build/ci-consumer', '-G', 'Ninja',
              '-DCMAKE_BUILD_TYPE=Release', '-DCMAKE_PREFIX_PATH=' + prefix,
+             '-DEDI_WERROR=OFF',
              '-DCMAKE_OSX_DEPLOYMENT_TARGET=11.0'],
     'cpp': ['-S', str(r / 'tools/ci/crysta-consumer'), '-B', str(r / 'build/crysta-consumer'),
             '-G', 'Ninja', '--no-warn-unused-cli', '-DCMAKE_BUILD_TYPE=Release',

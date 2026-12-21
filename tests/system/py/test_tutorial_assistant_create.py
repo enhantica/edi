@@ -28,6 +28,7 @@ from tests.system.py.test_e11_t5_dev_native_integration import (
     tool_call,
 )
 
+frozen_actor_probe = native_fixture.frozen_actor_probe
 main_actor = native_fixture.main_actor
 
 

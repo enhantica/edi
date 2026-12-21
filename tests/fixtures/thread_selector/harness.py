@@ -21,11 +21,13 @@ HERE = Path(__file__).resolve().parent
 COUNTS = (0, 1, 3, 9)
 
 
-def observation(backend, scratch, escape=None):
+def compiled_receipt(backend, scratch):
     scratch.mkdir(parents=True, exist_ok=True)
     env = dict(os.environ)
     key = 'EDI_THREAD_SELECTOR_' + backend.upper() + '_RECEIPT'
     path = env.get(key)
+    if not path and env.get('GITHUB_ACTIONS') == 'true':
+        raise RuntimeError(f'Hosted selector checks require the {backend} receipt in {key}')
     if path:
         receipt_path = Path(path)
     else:
@@ -50,10 +52,27 @@ def observation(backend, scratch, escape=None):
             str(crysta_reference_source()),
             '--backend',
             backend,
+            '--receipt-only',
         ]
 
         def prepare():
-            subprocess.run(command, cwd=ROOT, env=env, check=True)
+            log = scratch / 'build.log'
+            with log.open('wb') as stream:
+                result = subprocess.run(
+                    command,
+                    cwd=ROOT,
+                    env=env,
+                    stdout=stream,
+                    stderr=subprocess.STDOUT,
+                    check=False,
+                )
+            if result.returncode:
+                with log.open('rb') as stream:
+                    # Leave room for the exception heading in the outcome record.
+                    stream.seek(max(0, log.stat().st_size - 2800))
+                    tail = stream.read().decode(errors='replace')
+                message = f'{backend} selector build exited {result.returncode} ({log}):\n{tail}'
+                raise RuntimeError(message)
             return build / 'receipt.json'
 
         receipt_path = build_receipt(
@@ -81,6 +100,11 @@ def observation(backend, scratch, escape=None):
     executable = Path(receipt['executable'])
     if hashlib.sha256(executable.read_bytes()).hexdigest() != receipt['binary']:
         raise RuntimeError('Selector gates refuse a replaced observation executable')
+    return receipt, receipt_path
+
+
+def observation(backend, scratch, escape=None):
+    receipt, receipt_path = compiled_receipt(backend, scratch)
     captured = receipt_path.parent / 'observations.json'
     if captured.is_file():
         data = json.loads(captured.read_text())
@@ -96,7 +120,7 @@ def observation(backend, scratch, escape=None):
             'receipt': receipt,
             'receipt_path': str(receipt_path),
         }
-    result = capture(receipt, scratch, env, escape)
+    result = capture(receipt, scratch, dict(os.environ), escape)
     validate_dependencies(receipt, 'selector', ROOT)
     validate_bundle(receipt)
     result['receipt_path'] = str(receipt_path)

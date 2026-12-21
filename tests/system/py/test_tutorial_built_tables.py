@@ -2,86 +2,72 @@
 
 import json
 import os
-import shutil
+import re
 import subprocess
 import sys
+from pathlib import Path
 from urllib.parse import unquote, urljoin, urlparse
 
 import pytest
+import yaml
 from bs4 import BeautifulSoup, SoupStrainer
 
 from tests.fixtures.tutorial_cases.contract import ROOT, cases_for
-from tests.fixtures.tutorial_cases.install_cell import INSTALL_CELL
-from tests.fixtures.tutorial_cases.pipeline import executed_inputs, stage
+from tests.fixtures.tutorial_cases.pipeline import stage
 from tests.fixtures.tutorial_cases.presentation import RULES
 
-BUILD = """import pathlib, re, sys
+LESSON = '3.3'
+NOTEBOOK = f'lesson-{LESSON}.ipynb'
+SITE_URL = 'https://easydiffraction.org/dev/'
+BUILD = """import json, pathlib, sys
 root = pathlib.Path(sys.argv[1])
 sys.path.insert(0, str(root / 'website'))
-import build, render_experiments
-from case_records import records
-pages = build.render_notebook_pages(root / 'docs/user/tutorials')
-render_experiments.write_tutorial_tables(records(root), {page for _, _, page in pages})
-build.TUTORIAL_PAGES[:] = pages
-config = build._config_text('surfaces', (root / 'website/surfaces/mkdocs.yml').read_text(),
-                           root / 'website/surfaces/docs/assets/site-components.css', None)
+import build, render_lessons, render_tutorials
+from prepare_notebooks import setup_source
+notebooks = root / 'build/lessons'
+notebooks.mkdir(parents=True, exist_ok=True)
+_, records = render_lessons.lp.load()
+lesson = sys.argv[2]
+name = f'lesson-{lesson}'
+notebook = render_tutorials._lesson_notebook(
+    render_lessons.lp.notebook(records[lesson], records), setup_source(name)
+)
+cells = [cell for cell in notebook['cells'] if cell['cell_type'] == 'code']
+cells[-1]['outputs'] = json.loads(pathlib.Path(sys.argv[4]).read_text(encoding="utf-8"))
+notebook['cells'][:0] = [
+    {'cell_type': 'markdown', 'metadata': {}, 'source': [
+        'A paragraph for the site typography comparison.\\n',
+        '\\n',
+        '[Documentation](https://easydiffraction.org/) for the site link colour comparison.',
+    ]},
+]
+(notebooks / (name + '.ipynb')).write_text(json.dumps(notebook))
+build.write_icon_templates()
+render_lessons.write_lesson_lists()
+build.LESSON_PAGES.update(render_lessons.render_lessons(notebooks, base_url=sys.argv[3]))
+config = build._config_text(
+    'surfaces', (root / 'website/surfaces/mkdocs.yml').read_text(), sys.argv[3]
+)
 (root / 'website/surfaces/tables-test.yml').write_text(config)
 """
 
+REDIRECTS = """import pathlib, sys
+sys.path.insert(0, 'website')
+import build
+build._write_redirects(pathlib.Path(sys.argv[1]), sys.argv[2])
+"""
 
-@pytest.fixture(scope='module')
-def built_site(tmp_path_factory):
-    root = stage(tmp_path_factory.mktemp('built-tutorial-tables') / 'source')
-    shutil.copytree(ROOT / 'data', root / 'data')
-    for path in (ROOT / 'docs/user/tutorials').glob('*.py'):
-        shutil.copy2(path, root / 'docs/user/tutorials' / path.name)
-    # Authored conversion-protocol fixtures isolate layout from expensive scientific runs.
-    # They carry no fitted answers; the separate execution and final-pin gates test real runs.
-    executed_inputs(root)
-    # Link identity uses the committed teaching payload. The sole authored output is
-    # an inert conversion control; this fixture makes no notebook-execution claim.
-    example = ROOT / 'docs/user/tutorials/pd-neut-cwl_lbco-hrpt.ipynb'
-    original = json.loads(
-        subprocess.check_output(
-            ['git', '-C', str(ROOT), 'show', 'HEAD:' + example.relative_to(ROOT).as_posix()],
-            text=True,
-        )
-    )
-    first_code = next(cell for cell in original['cells'] if cell['cell_type'] == 'code')
-    first_code['outputs'] = [
-        {
-            'output_type': 'stream',
-            'name': 'stdout',
-            'text': 'Authored conversion control; no scientific run',
-        }
-    ]
-    first_code['execution_count'] = 1
-    (root / 'docs/user/tutorials' / example.name).write_text(json.dumps(original))
-    # A real public table output exercises the built page's display typography.
-    from tests.integration.py.test_tutorial_empty_project import api  # noqa: PLC0415
 
-    project = api().Project.load(ROOT / 'docs/user/cli/pd-neut-cwl_cosio-d20/project')
-    project.report.html_offline = True
-    project.analysis.calculate()
-    path = root / 'docs/user/tutorials/pd-neut-cwl_cosio-d20.ipynb'
-    displayed = json.loads(path.read_text())
-    displayed['cells'][0]['source'] += '\n\nInspect the measured pattern and fit parameters.'
-    displayed['cells'][-1]['outputs'] = [
-        {'output_type': 'display_data', 'metadata': {}, 'data': {'text/html': view._repr_html_()}}
-        for view in [project.display.parameters.free(), project.display.pattern()]
-    ]
-    path.write_text(json.dumps(displayed))
-    version = subprocess.check_output(
-        ['git', '-C', str(ROOT), 'rev-parse', 'HEAD'], text=True
-    ).strip()
+def build_site(root, outputs):
     environment = {
         **os.environ,
-        'GITHUB_SHA': version,
-        'GITHUB_REF_NAME': version,
-        'EDI_DOCS_REF': version,
+        'EDI_REQUIRE_RELEASED_LESSONS': '0',
+        'PYTHONPATH': str(root / 'website'),
     }
+    outputs_path = root / 'lesson-outputs.json'
+    outputs_path.write_text(json.dumps(outputs), encoding='utf-8')
     preparation = subprocess.run(
-        [sys.executable, '-c', BUILD, str(root)],
+        [sys.executable, '-c', BUILD, str(root), LESSON, SITE_URL, str(outputs_path)],
         cwd=root,
         capture_output=True,
         text=True,
@@ -90,8 +76,7 @@ def built_site(tmp_path_factory):
         timeout=30,
     )
     assert preparation.returncode == 0, (
-        'Gate 3: native notebook pages and overview tables must prepare before Zensical: '
-        + preparation.stdout
+        'Gate 3: the lesson renderer must prepare the site and its learning paths: '
         + preparation.stderr
     )
     result = subprocess.run(
@@ -117,14 +102,42 @@ def built_site(tmp_path_factory):
         + result.stdout[-3000:]
         + result.stderr[-3000:]
     )
-    return root / 'website/surfaces/site'
+    site = root / 'website/surfaces/site'
+    redirects = subprocess.run(
+        [sys.executable, '-c', REDIRECTS, str(site), SITE_URL],
+        cwd=root,
+        capture_output=True,
+        text=True,
+        check=False,
+        env=environment,
+        timeout=25,
+    )
+    assert redirects.returncode == 0, (
+        'Gate 3: built lesson redirects must resolve: ' + redirects.stderr
+    )
+    return site
 
 
 @pytest.fixture(scope='module')
-def built_table_style(built_site, tmp_path_factory):
-    from tests.fixtures.tutorial_cases.browser import observe_html  # noqa: PLC0415
+def built_site(tmp_path_factory):
+    root = stage(tmp_path_factory.mktemp('built-tutorial-tables') / 'source')
+    return build_site(root, [])
 
-    page = built_site / 'python/tutorials/cases/pd-neut-cwl_cosio-d20/index.html'
+
+@pytest.fixture(scope='module')
+def built_table_style(tmp_path_factory):
+    from tests.fixtures.tutorial_cases.browser import observe_html  # noqa: PLC0415
+    from tests.integration.py.test_tutorial_empty_project import api  # noqa: PLC0415
+
+    project = api().Project.load(ROOT / 'docs/user/cli/pd-neut-cwl_lbco-hrpt/project')
+    project.report.html_offline = True
+    project.analysis.calculate()
+    outputs = [
+        {'output_type': 'display_data', 'metadata': {}, 'data': {'text/html': view._repr_html_()}}
+        for view in (project.display.parameters.free(), project.display.pattern())
+    ]
+    root = stage(tmp_path_factory.mktemp('built-tutorial-style') / 'source')
+    page = build_site(root, outputs) / f'python/tutorials/lessons/{LESSON}/index.html'
     source = page.read_text().replace(
         '<head>', '<head><base href="' + page.parent.as_uri() + '/">', 1
     )
@@ -181,68 +194,55 @@ def test_no_built_user_document_links_to_the_developer_site(built_site):
 
 @pytest.mark.parametrize('case', cases_for('cli'))
 def test_each_command_line_tutorial_is_a_local_user_page(case, built_site):
-    path = built_site / 'cli/tutorials/cases' / case / 'index.html'
-    assert path.is_file(), (
-        'Gate 5: each case has its Command line tutorial at its user URL: ' + case
+    lessons = ROOT / 'docs/user/lessons'
+    successors = yaml.safe_load((lessons / 'case-successors.yml').read_text())['successors']
+    successor = str(successors[case]['lesson'])
+    record = yaml.safe_load((lessons / 'records' / f'{successor}.yml').read_text())
+    folder = 'cli' if 'cli' in record['interfaces'] else 'application'
+    route = f'{folder}/tutorials/lessons/{successor}/'
+    old = built_site / 'cli/tutorials/cases' / case / 'index.html'
+    soup = BeautifulSoup(old.read_text(), 'html.parser')
+    assert soup.select_one('link[rel="canonical"]')['href'] == SITE_URL + route, (
+        'Gate 5: the case address points to its recorded successor lesson on the user site'
     )
-    soup = BeautifulSoup(path.read_text(), 'html.parser')
-    assert soup.select_one('main h1') is not None, 'Gate 5: the user URL renders a tutorial page'
-    assert not soup.select('meta[http-equiv="refresh"]'), (
-        'Gate 5: a Command line tutorial is content, not a redirect to developer documentation'
+    lesson = BeautifulSoup((built_site / route / 'index.html').read_text(), 'html.parser')
+    assert lesson.select_one('main h1') is not None, (
+        'Gate 5: the successor URL renders the user lesson'
     )
 
 
-def teaching_payload(document):
-    result = json.loads(json.dumps(document))
-    for cell in result['cells']:
-        cell.pop('outputs', None)
-        cell.pop('execution_count', None)
-    return result
-
-
-def test_built_colab_address_names_the_build_version_and_matches_the_download(built_site):
-    case = 'pd-neut-cwl_lbco-hrpt'
-    page = built_site / 'python/tutorials/cases' / case / 'index.html'
+def test_built_colab_address_matches_the_published_lesson_download(built_site):
+    page = built_site / f'python/tutorials/lessons/{LESSON}/index.html'
     soup = BeautifulSoup(page.read_text(), 'html.parser')
     links = soup.select('a[href]')
     colab = [link for link in links if 'Open in Google Colab' in link.get_text(' ', strip=True)]
     downloads = [link for link in links if 'Download Notebook' in link.get_text(' ', strip=True)]
-    assert len(colab) == len(downloads) == 1, (
-        'Gate 3: the built tutorial has both notebook buttons'
-    )
-    version = subprocess.check_output(
-        ['git', '-C', str(ROOT), 'rev-parse', 'HEAD'], text=True
-    ).strip()
-    expected = '/github/enhantica/edi/blob/' + version + '/docs/user/tutorials/' + case + '.ipynb'
-    address = urlparse(unquote(colab[0]['href']))
-    assert address.netloc == 'colab.research.google.com' and address.path == expected, (
-        'Gate 3: Colab names this build version, rather than hard-coded main'
-    )
+    assert len(colab) == len(downloads) == 1, 'Gate 3: the built lesson has both notebook buttons'
     target = urlparse(urljoin(page.as_uri(), downloads[0]['href']))
-    assert target.scheme == 'file', 'Gate 3: Download Notebook resolves to this built site'
-    from pathlib import Path  # noqa: PLC0415 - file URL from the real built link
-
     path = Path(unquote(target.path))
-    assert path.is_relative_to(built_site) and path.is_file(), (
-        'Gate 3: the notebook download link reaches an actual file in the built site'
+    expected = f'assets/tutorials/lessons/{NOTEBOOK}'
+    assert target.scheme == 'file' and path == built_site / expected and path.is_file(), (
+        'Gate 3: Download Notebook resolves to the rendered site lesson file'
     )
-    downloaded = json.loads(path.read_text(encoding='utf-8'))
-    at_version = json.loads(
-        subprocess.check_output(
-            ['git', '-C', str(ROOT), 'show', version + ':docs/user/tutorials/' + case + '.ipynb'],
-            text=True,
-        )
+    address = urlparse(unquote(colab[0]['href']))
+    assert address.netloc == 'colab.research.google.com' and address.path == (
+        '/github/enhantica/edi-sites/blob/deploy-docs/dev/' + expected
+    ), 'Gate 3: Colab opens the same notebook in the published site subfolder'
+    notebook = json.loads(path.read_text(encoding='utf-8'))
+    code_cells = [cell for cell in notebook['cells'] if cell['cell_type'] == 'code']
+    assert code_cells, 'Gate 3: the published notebook contains executable lesson code'
+    install = code_cells[0]
+    assert 'hide-in-docs' in install['metadata']['tags'] and "find_spec('edi')" in ''.join(
+        install['source']
+    ), 'Gate 3: the preview notebook retains the hidden source-build setup cell'
+    assert "find_spec('edi')" not in soup.get_text(), (
+        'Gate 3: the hidden source setup is omitted from the rendered lesson'
     )
-    assert teaching_payload(downloaded) == teaching_payload(at_version), (
-        'Gate 3: Colab and Download Notebook have identical teaching cells and metadata; '
-        'only execution counts and outputs may differ'
-    )
-    install = downloaded['cells'][0]
-    source = (
-        install['source'] if isinstance(install['source'], str) else ''.join(install['source'])
-    )
-    assert source == INSTALL_CELL and 'hide-in-docs' in install['metadata']['tags'], (
-        'Gate 3: the notebook opened in Colab and downloaded retains the hidden install cell'
+    record = yaml.safe_load((ROOT / f'docs/user/lessons/records/{LESSON}.yml').read_text())
+    codes = [''.join(cell['source']).strip() for cell in code_cells]
+    authored = [step['python'].strip() for step in record['steps'] if step.get('python')]
+    assert authored and codes[1:] == ['import easydiffraction as edi', *authored], (
+        'Gate 3: the published notebook preserves the ordered authored lesson code'
     )
 
 
@@ -263,38 +263,46 @@ def children(item):
     return listing.find_all('li', recursive=False) if listing is not None else []
 
 
+def lesson_ids(links):
+    return [
+        match.group(1)
+        for link in links
+        if (match := re.search(r'(?:^|/)lessons/([0-9.]+)/?$', link['href']))
+    ]
+
+
 def assert_built_order(page, interface):
     soup = BeautifulSoup(page, 'html.parser')
-    tables = soup.select('[data-example-catalogue] table')
-    assert len(tables) == 1, 'Gate 3: the built overview contains one real tutorial table'
-    table_sections = [
-        item['data-tutorial-section'] for item in tables[0].select('[data-tutorial-section]')
-    ]
+    table = soup.select_one('[data-example-catalogue] table')
+    assert table is not None, 'Gate 3: the built overview contains the lesson table'
+    table_ids = lesson_ids(table.select('tbody tr > td:first-child a[href]'))
     nav = soup.select_one('.md-nav--primary')
     assert nav is not None, 'Gate 3: the built page contains native site navigation'
     interfaces = [item for item in nav.find_all('li') if label(item) == interface]
     assert len(interfaces) == 1, 'Gate 3: the built navigation names the selected interface once'
     tutorials = [item for item in children(interfaces[0]) if label(item) == 'Tutorials']
-    assert len(tutorials) == 1, 'Gate 3: the built interface contains one Tutorials section'
-    nav_sections = [label(item) for item in children(tutorials[0]) if children(item)]
-    assert table_sections == nav_sections == [name for name, _ in RULES['sections']], (
-        'Gate 3: the actual built table and navigation share the five sections in the same order'
+    assert len(tutorials) == 1, 'Gate 3: the interface contains one Tutorials section'
+    groups = [item for item in children(tutorials[0]) if label(item) == 'Learning path']
+    assert len(groups) == 1, 'Gate 3: the Tutorials section contains one Learning path'
+    nav_ids = lesson_ids(groups[0].select('a[href]'))
+    assert table_ids and table_ids == nav_ids and len(nav_ids) == len(set(nav_ids)), (
+        'Gate 3: the built table and navigation list each lesson once and in the same order'
     )
 
 
-def assert_no_interface_column(page):
+def assert_lesson_columns(page):
     soup = BeautifulSoup(page, 'html.parser')
-    tables = soup.select('[data-example-catalogue] table')
-    assert len(tables) == 1, 'Gate 3: each built interface overview contains one tutorial table'
-    headers = [cell.get_text(' ', strip=True) for cell in tables[0].select('thead th')]
-    assert not headers, (
-        'Gate 3: an interface overview begins at its section heading, with no column header row'
+    table = soup.select_one('[data-example-catalogue] table')
+    assert table is not None, 'Gate 3: each interface overview contains its lesson table'
+    headers = [cell.get_text(' ', strip=True) for cell in table.select('thead th')]
+    assert headers == ['Lesson', 'Level', 'Open in', 'Topic'], (
+        'Gate 3: the learning path lists one explicit Open in column'
     )
-    for row in tables[0].select('[data-example-row]'):
-        cells = row.find_all('td', recursive=False)
-        assert len(cells) == 1 and cells[0].select_one('.ed-example-name a[href]') is not None, (
-            'Gate 3: the built title is the link; no duplicate own-interface cell remains'
-        )
+    rows = table.select('tbody tr')
+    assert rows and all(
+        len(row.find_all('td', recursive=False)) == len(headers) and row.select_one('td a[href]')
+        for row in rows
+    ), 'Gate 3: each lesson has one linked title and cells matching the declared columns'
 
 
 @pytest.mark.parametrize(
@@ -305,50 +313,43 @@ def test_built_tutorial_table_section_order_matches_its_navigation(interface, fo
 
 
 @pytest.mark.parametrize('folder', ['application', 'python', 'cli'])
-def test_built_interface_overview_has_no_interface_column(folder, built_site):
-    assert_no_interface_column((built_site / folder / 'tutorials/index.html').read_text())
+def test_built_interface_overview_lists_each_lesson_with_one_open_in_column(folder, built_site):
+    assert_lesson_columns((built_site / folder / 'tutorials/index.html').read_text())
 
 
 def control_page():
-    sections = [name for name, _ in RULES['sections']]
-    groups = ''.join(
-        '<li><label>' + name + '</label><nav><ul><li><a>Case</a></li></ul></nav></li>'
-        for name in sections
-    )
+    links = [f'<a href="/lessons/{lesson}/">{lesson}</a>' for lesson in ('3.1', '3.3')]
     nav = (
         '<nav class="md-nav--primary"><ul><li><label>Python</label><nav><ul><li>'
-        '<label>Tutorials</label><nav><ul>'
-        + groups
-        + '</ul></nav></li></ul></nav></li></ul></nav>'
+        '<label>Tutorials</label><nav><ul><li><label>Learning path</label>'
+        + ''.join(links)
+        + '</li></ul></nav></li></ul></nav></li></ul></nav>'
     )
-    rows = ''.join(
-        '<tr data-tutorial-section="' + name + '"><th>' + name + '</th></tr>' for name in sections
+    rows = ''.join(f'<tr><td>{link}</td><td></td><td></td><td></td></tr>' for link in links)
+    return (
+        nav + '<div data-example-catalogue><table><thead><tr>'
+        '<th>Lesson</th><th>Level</th><th>Open in</th><th>Topic</th>'
+        '</tr></thead><tbody>' + rows + '</tbody></table></div>'
     )
-    return nav + '<div data-example-catalogue><table>' + rows + '</table></div>'
 
 
 @pytest.mark.parametrize('escape', ['table-order', 'nav-order', 'interface-column'])
 def test_built_html_observers_refuse_order_drift_and_duplicate_interface_columns(escape):
     good = control_page()
     assert_built_order(good, 'Python')
-    assert_no_interface_column(good)
+    assert_lesson_columns(good)
     soup = BeautifulSoup(good, 'html.parser')
     if escape == 'table-order':
-        rows = soup.select('[data-tutorial-section]')
+        rows = soup.select('tbody tr')
         rows[0].insert_before(rows[-1])
     elif escape == 'nav-order':
-        labels = [
-            node for node in soup.select('label') if node.get_text() in dict(RULES['sections'])
-        ]
-        labels[0].string, labels[-1].string = labels[-1].get_text(), labels[0].get_text()
+        links = soup.select('nav a')
+        links[0].insert_before(links[-1])
     else:
-        soup.select_one('table').insert(
-            0, BeautifulSoup('<thead><tr><th>Python</th></tr></thead>', 'html.parser').thead
-        )
-    check = (
-        (lambda: assert_no_interface_column(str(soup)))
-        if escape == 'interface-column'
-        else (lambda: assert_built_order(str(soup), 'Python'))
-    )
-    with pytest.raises(AssertionError, match='Gate 3:'):
-        check()
+        soup.select_one('thead tr').append(soup.new_tag('th'))
+    if escape == 'interface-column':
+        with pytest.raises(AssertionError, match='Gate 3:'):
+            assert_lesson_columns(str(soup))
+    else:
+        with pytest.raises(AssertionError, match='Gate 3:'):
+            assert_built_order(str(soup), 'Python')
