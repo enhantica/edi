@@ -140,12 +140,8 @@ On main, the nightly and Sunday schedules each compare with their own latest gre
 run's tree. They defer while dev Tests is queued or running. The schedule check runs
 on Linux before any macOS jobs start.
 
-The owner may enable `EDI_MAC_MINI_ENABLED` after assigning the Mac mini to a runner
-group that permits edi and restricts access to the trusted workflow refs. Crysta's
-macOS C++ job can then use the mini for pushes, schedules and dispatches on dev
-and main. Pull requests, diagnostic runs and timing probes use hosted runners.
-The mini job uses its own workspace, job-local caches, capped build parallelism
-and cleanup.
+Every job runs on a GitHub-hosted machine named in its workflow. `tools/ci/ci_shape.py` refuses
+any other label, a runner group and a repository variable that chooses the machine.
 
 ## Crysta Linux Python preparation
 

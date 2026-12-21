@@ -28,6 +28,7 @@ import yaml
 ROOT = Path(__file__).resolve().parents[2]
 TABLE = ROOT / 'tools/ci/ci-shards.json'
 WORKFLOWS = ROOT / '.github/workflows'
+HOSTED_RUNNERS = {'ubuntu-24.04', 'ubuntu-22.04', 'macos-15', 'windows-2022', 'windows-2025'}
 PUBLICATION_ENVIRONMENTS = {
     'installers.yml': {'publish-installers': 'testing-feed'},
     'pages.yml': {'publish-docs': 'public-site', 'publish-wasm': 'public-site'},
@@ -397,6 +398,43 @@ def app_replay_problems(jobs: dict) -> list[str]:
         or re.search(r'\b(?:core-build|app-build|app-windows-build\.py)\b', commands)
     ):
         found.append('the desktop replay must verify the selected artifact without building')
+    return found
+
+
+def matrix_runners(workflow: dict, job: dict, key: str) -> list[str]:
+    """The values a matrix gives `key`, also when another job of the workflow prints the matrix."""
+    matrix = (job.get('strategy') or {}).get('matrix') or {}
+    runners = [str(row[key]) for row in matrix_rows(job) if key in row]
+    # crysta-sdk.yml's resolve job prints its rows as JSON inside a shell string.
+    printed = re.search(r'needs\.([\w-]+)\.outputs\.', str(matrix))
+    if not runners and printed:
+        steps = workflow['jobs'].get(printed[1], {}).get('steps', [])
+        text = '\n'.join(str(step.get('run', '')) for step in steps)
+        runners = re.findall(rf'\\?"{re.escape(key)}\\?"\s*:\s*\\?"([^"\\]*)', text)
+    return runners
+
+
+def runner_problems(filename: str, workflow: dict) -> list[str]:
+    """Every job runs on a GitHub-hosted image named in the workflow itself."""
+    found = []
+    for key, job in (workflow.get('jobs') or {}).items():
+        if 'runs-on' not in job:
+            continue
+        runner = job['runs-on']
+        labels = runner if isinstance(runner, list) and len(runner) == 1 else [runner]
+        axis = re.fullmatch(r'\$\{\{\s*matrix\.([\w-]+)\s*}}', str(labels[0]))
+        if axis:
+            matrix = (job.get('strategy') or {}).get('matrix')
+            # A repository variable anywhere in the matrix could choose the machine.
+            chosen = re.search(r'\bvars\b', str(matrix))
+            labels = [] if chosen else matrix_runners(workflow, job, axis[1])
+        if not labels or not all(
+            isinstance(label, str) and label in HOSTED_RUNNERS for label in labels
+        ):
+            found.append(
+                f'{filename}: {key} must run on a GitHub-hosted runner named in the workflow, '
+                f'not {runner!r}'
+            )
     return found
 
 
@@ -799,21 +837,6 @@ def crysta_full_shape(workflow: dict, table: dict) -> list[str]:
         ):
             found.append(f'{key} must pass its shard to Crysta pytest')
     found += crysta_python_cache_shape(jobs)
-    runner = jobs['full-macos']['runs-on']
-    guards = (
-        "vars.EDI_MAC_MINI_ENABLED == 'true'",
-        "github.repository == 'enhantica/edi'",
-        "matrix.check == 'cpp'",
-        "(github.ref == 'refs/heads/dev' || github.ref == 'refs/heads/main')",
-        "github.event_name == 'push' || github.event_name == 'schedule' ||",
-        "github.event_name == 'workflow_dispatch')",
-        '["self-hosted","macOS","mac-mini"]',
-        '["macos-15"]',
-    )
-    if 'pull_request' in runner or not all(guard in runner for guard in guards):
-        found.append(
-            'Crysta macOS C++ runner needs the fixed trusted Mac mini route with hosted fallback'
-        )
     return found
 
 
@@ -860,6 +883,7 @@ def main(argv: list[str]) -> int:
     for publisher in sorted(workflow_paths):
         workflow = yaml.safe_load(publisher.read_text(encoding='utf-8')) or {}
         found += publication_problems(publisher.name, workflow)
+        found += runner_problems(publisher.name, workflow)
         found += runner_timeouts(publisher.name, workflow)
     found += crysta_path_problems(read_workflows(WORKFLOWS))
     found += recipe_input_problems(read_workflows(WORKFLOWS))

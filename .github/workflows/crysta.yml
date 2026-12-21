@@ -868,14 +868,7 @@ jobs:
       fail-fast: false
       matrix:
         include: ${{ fromJSON(needs.plan.outputs.macos_full) }}
-    # The runner group admits the trusted branch workflow refs only.
-    runs-on: >-
-      ${{ fromJSON(vars.EDI_MAC_MINI_ENABLED == 'true' && github.repository == 'enhantica/edi' &&
-          matrix.check == 'cpp' &&
-          (github.ref == 'refs/heads/dev' || github.ref == 'refs/heads/main') &&
-          (github.event_name == 'push' || github.event_name == 'schedule' ||
-           github.event_name == 'workflow_dispatch') &&
-          '["self-hosted","macOS","mac-mini"]' || '["macos-15"]') }}
+    runs-on: macos-15
     defaults:
       run:
         shell: python3 tools/ci/public_log.py {0}
@@ -885,25 +878,6 @@ jobs:
       CRYSTA_PYTEST_GROUP: ${{ matrix.select }}
       CRYSTA_PYTEST_SHARD: ${{ matrix.shard }}
     steps:
-      - name: Isolate the persistent runner's caches and cap native build parallelism
-        if: runner.environment == 'self-hosted'
-        shell: bash
-        run: |
-          set -euo pipefail
-          available=$(df -Pk "$RUNNER_TEMP" | awk 'END {print $4}')
-          if [[ ! "$available" =~ ^[0-9]+$ ]] || [ "$available" -lt 16777216 ]; then
-            echo "The Mac mini needs 16 GiB free before starting the native check" >&2
-            exit 1
-          fi
-          mkdir -p "$RUNNER_TEMP/crysta-cache"
-          {
-            echo "XDG_CACHE_HOME=$RUNNER_TEMP/crysta-cache"
-            echo "PIXI_CACHE_DIR=$RUNNER_TEMP/crysta-cache/pixi"
-            echo "RATTLER_CACHE_DIR=$RUNNER_TEMP/crysta-cache/rattler"
-            echo "CMAKE_BUILD_PARALLEL_LEVEL=2"
-            echo "CRYSTA_BUILD_JOBS=2"
-            echo "CTEST_PARALLEL_LEVEL=2"
-          } >> "$GITHUB_ENV"
       - *checkout
       - *source
       - *subject
@@ -942,15 +916,6 @@ jobs:
           cd "$RUNNER_TEMP/crysta"
           python3 "$GITHUB_WORKSPACE/tools/ci/crysta_findings.py" --root "$RUNNER_TEMP/crysta" run build "$RUNNER_TEMP/findings/lto-correctness.log" -- \
             pixi run -e cpp-ci bash tools/ci/_lto_correctness.sh
-      - name: Clean generated files on the persistent runner
-        if: always() && runner.environment == 'self-hosted' && env.CRYSTA_SOURCE_LINE_LIST != ''
-        run: |
-          status=0
-          if [ -e "$GITHUB_WORKSPACE/.git" ]; then
-            git -C "$GITHUB_WORKSPACE" clean -ffdx || status=1
-          fi
-          rm -rf -- "${RUNNER_TEMP:?}/crysta" "$RUNNER_TEMP/crysta-cache" "$RUNNER_TEMP/crysta-ccache" "$RUNNER_TEMP/findings" || status=1
-          exit "$status"
 
   cppcheck:
     needs: plan
