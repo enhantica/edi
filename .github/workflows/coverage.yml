@@ -15,7 +15,7 @@ permissions:
 jobs:
   # The crysta commit this run builds and tests: pixi.toml's pin, read once and passed on (edi ADR-0083).
   pin:
-    timeout-minutes: 3
+    timeout-minutes: 3  # started by hand; no recent run
     runs-on: ubuntu-24.04
     outputs:
       sha: ${{ steps.pin.outputs.sha }}
@@ -33,7 +33,7 @@ jobs:
       platforms: linux-64
 
   coverage:
-    timeout-minutes: 120
+    timeout-minutes: 120  # started by hand; no recent run
     needs: [pin, crysta-sdk]
     name: unit coverage, both languages (Linux)
     if: github.event_name == 'workflow_dispatch'

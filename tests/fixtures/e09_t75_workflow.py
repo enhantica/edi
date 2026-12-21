@@ -345,26 +345,6 @@ def workflow_env(job, step, base, resolve):
     return env
 
 
-@lru_cache(maxsize=32)
-def sdk_platform_plan(script, linux_only):
-    """Reuse the checked platform plan for the same script and inputs."""
-    with tempfile.TemporaryDirectory() as directory:
-        output = Path(directory) / 'outputs'
-        subprocess.run(
-            [environment_bash(), '-e', '-c', script],
-            env={
-                **os.environ,
-                'LINUX_ONLY': str(linux_only).lower(),
-                'GITHUB_OUTPUT': str(output),
-            },
-            check=True,
-            capture_output=True,
-            timeout=5,
-        )
-        selected = dict(line.split('=', 1) for line in output.read_text().splitlines())
-    return json.loads(selected['build'])
-
-
 def crysta_plan(producer, root, *, event, ref, inputs=None):
     """Run the actual Crysta planner with the supplied caller and event context."""
     step = next(step for step in producer['steps'] if step.get('id') == 'plan')
@@ -388,52 +368,6 @@ def crysta_plan(producer, root, *, event, ref, inputs=None):
         return dict(line.split('=', 1) for line in output.read_text().splitlines())
 
 
-def crysta_macos_host(runner):
-    """Prove the Mac mini route before projecting the hosted arm for the public audit."""
-    route = re.fullmatch(
-        r"""fromJSON\((.+)\s+&&\s+'(\[[^']+\])'\s+\|\|\s+'(\[[^']+\])'\)""",
-        ' '.join(unwrap_expression(runner).split()),
-    )
-    assert route and json.loads(route[2]) == ['self-hosted', 'macOS', 'mac-mini'], (
-        'Crysta macOS may select only the approved Mac mini'
-    )
-    hosted = json.loads(route[3])
-    assert hosted == ['macos-15'], 'Crysta macOS retains the exact hosted fallback'
-    trusted = {
-        'vars.EDI_MAC_MINI_ENABLED': 'true',
-        'matrix.check': 'cpp',
-    }
-    events = ('push', 'schedule', 'workflow_dispatch')
-    branch_refs = ('refs/heads/dev', 'refs/heads/main')
-    for event in events:
-        for ref in branch_refs:
-            assert expression_value(route[1], event, ref=ref, bindings=trusted), (
-                'The opted-in Mac mini runs the C++ check on the trusted branch refs'
-            )
-        for ref in ('refs/heads/task-branch', 'refs/tags/release'):
-            assert not expression_value(route[1], event, ref=ref, bindings=trusted), (
-                'An untrusted workflow ref must use the hosted fallback'
-            )
-    for key, refused in (
-        ('vars.EDI_MAC_MINI_ENABLED', ''),
-        ('matrix.check', 'lto'),
-        ('matrix.check', ''),
-        ('matrix.check', 'seeded'),
-    ):
-        assert not expression_value(route[1], 'push', bindings={**trusted, key: refused}), (
-            'Every opt-in and check guard retains the hosted fallback'
-        )
-    assert not expression_value(route[1], 'push', repository='outside/edi', bindings=trusted), (
-        'Only the edi repository may use the Mac mini'
-    )
-    for event in ('pull_request', 'pull_request_target'):
-        for fork in (True, False):
-            assert not expression_value(
-                route[1], event, ref='refs/heads/dev', fork=fork, bindings=trusted
-            ), 'Every pull request must use the hosted fallback'
-    return hosted[0]
-
-
 def resolve_runner_matrix(job, producer, *, resolver=None, event='push', bindings=None):
     """Resolve runner rows from the bounded workflow inputs and checked planner."""
     matrix = job.get('strategy', {}).get('matrix', {})
@@ -449,15 +383,14 @@ def resolve_runner_matrix(job, producer, *, resolver=None, event='push', binding
         assert isinstance(rows, list) and rows, 'A CI matrix must emit concrete runner rows'
         return {**job, 'strategy': {**job['strategy'], 'matrix': {**matrix, 'include': rows}}}
     if include == '${{ fromJSON(needs.resolve.outputs.build) }}':
-        assert resolver and resolver['outputs']['build'] == '${{ steps.build.outputs.build }}', (
-            'SDK runner rows must come from the requested platform planner'
-        )
-        step = next(step for step in resolver['steps'] if step.get('id') == 'build')
-        assert step['env'] == {'LINUX_ONLY': '${{ inputs.linux-only }}'}, (
+        assert resolver, 'SDK runner rows must come from the requested platform planner'
+        rows = unwrap_expression(resolver['outputs']['build'])
+        assert re.fullmatch(r"inputs\.linux-only && '[^']+' \|\| '[^']+'", rows), (
             'The pin owner controls the SDK build matrix'
         )
         only_linux = (bindings or {}).get('inputs.linux-only', False)
-        rows = sdk_platform_plan(step['run'], only_linux)
+        bound = {**(bindings or {}), 'inputs.linux-only': only_linux}
+        rows = json.loads(expression_value(rows, event, bindings=bound))
         return {**job, 'strategy': {**job['strategy'], 'matrix': {**matrix, 'include': rows}}}
     shard_matrix = re.fullmatch(
         r'fromJSON\(needs\.plan\.outputs\.(python_full|macos_full|asan)\)',
@@ -479,11 +412,9 @@ def resolve_runner_matrix(job, producer, *, resolver=None, event='push', binding
                 )[output]
             )
             job = {**job, 'strategy': {**job['strategy'], 'matrix': {**matrix, 'include': rows}}}
-        elif output == 'macos_full' and isinstance(runner, str) and '${{' in runner:
-            job = {**job, 'runs-on': crysta_macos_host(runner)}
         else:
             assert isinstance(runner, str) and '${{' not in runner, (
-                'A full test matrix without the approved Mac mini route uses one fixed runner'
+                'A full test matrix uses one fixed runner'
             )
         return job
     assert include == '${{ fromJSON(needs.plan.outputs.performance) }}', (
