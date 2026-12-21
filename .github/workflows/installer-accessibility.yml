@@ -25,7 +25,7 @@ jobs:
   macos:
     name: installer accessibility · macOS
     runs-on: macos-15
-    timeout-minutes: 20
+    timeout-minutes: 20  # no recent run
     env:
       RELEASE: ${{ inputs.release || 'v2026.11.29' }}
       ASSET: ${{ inputs.asset || 'EasyDiffraction-2026.11.29-macos-arm64-online.dmg' }}

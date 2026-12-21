@@ -1180,12 +1180,15 @@ def test_crysta_compiler_cache_binds_pin_recipe_scope_and_attempt():
     assert restore['with']['path'] == '${{ runner.temp }}/crysta-ccache', (
         'The restored cache uses the runner directory that ccache reads'
     )
-    assert key + '-' == prefix and re.fullmatch(
+    assert re.fullmatch(
         r'ccache2-crysta-python-full-v\d+-ubuntu22-'
         r"\$\{\{ hashFiles\('\.github/workflows/crysta\.yml', 'tools/ci/crysta_tasks\.py'\) \}\}-"
-        r'\$\{\{ steps\.ccache\.outputs\.lock \}\}-\$\{\{ inputs\.crysta-sha \}\}-',
+        r'\$\{\{ steps\.ccache\.outputs\.lock \}\}-',
         prefix,
-    ), 'Even a prefix match retains the runner, recipe, lock and exact Crysta pin'
+    ), 'A prefix match can cross crysta pins within the same runner, recipe and lock'
+    assert key == prefix + '${{ inputs.crysta-sha }}', (
+        'An exact cache hit still requires the same crysta pin'
+    )
     assert producer['outputs']['artifact'] == '${{ steps.cache-artifact.outputs.name }}', (
         'The cache producer exports its own exact run-local artifact identity'
     )

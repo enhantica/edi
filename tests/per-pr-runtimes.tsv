@@ -10,6 +10,33 @@
 #
 # measurement_platform = linux
 # measurement_source = local
+# measured_utc = 2026-12-21T14:22:58Z
+#
+# SDK consumer platform coverage remeasured in a standalone checkout (d6156400f).
+# Recorded from: measured test run (1 node(s) measured once, 222858 banked, 0 stale row(s) dropped)
+# Collected tests: 344719; with a reported duration: 117482
+# Module-scoped fixture costs recorded: 266
+# SDK matrix route controls measured in a standalone checkout (397e81a37).
+# Recorded from: measured test run (3 node(s) measured once, 222856 banked, 0 stale row(s) dropped)
+# Collected tests: 344719; with a reported duration: 117482
+# Module-scoped fixture costs recorded: 266
+# Static runner and timeout-transition controls measured in a standalone checkout (153674bd6).
+# Recorded from: measured test run (2 node(s) measured once, 222854 banked, 0 stale row(s) dropped)
+# Collected tests: 344716; with a reported duration: 117482
+# Module-scoped fixture costs recorded: 266
+# Compiler cache scope test remeasured in a standalone checkout.
+# Recorded from: measured test run (1 node(s) measured once, 222854 banked, 0 stale row(s) dropped)
+# Collected tests: 344715; with a reported duration: 117483
+# Module-scoped fixture costs recorded: 266
+# Job timeout boundaries measured in a standalone checkout against the committed rounding policy.
+# Recorded from: measured test run (13 node(s) measured once, 222842 banked, 3 stale row(s) dropped)
+# Collected tests: 344715; with a reported duration: 117483
+# Module-scoped fixture costs recorded: 266
+# Workflow policy tests measured in a standalone checkout against passing controls.
+# Recorded from: measured test run (11 node(s) measured once, 222448 banked, 0 stale row(s) dropped)
+# Collected tests: 316006; with a reported duration: 117152
+# Module-scoped fixture costs recorded: 257
+#
 # measured_utc = 2026-12-19T19:24:22Z
 #
 # Recorded from: 86bb6a96c bank with three modules moved to full CI and the serial Linux colour scan remeasured at 0.078 s
@@ -233,12 +260,12 @@
 # so the header cannot disagree with the rows beneath it. Holes now SURVIVE a
 # regeneration: they used to be rewritten as 0.000, which is a
 # measurement nobody took and which passes every tier threshold.
-# inventory_python = 344694
+# inventory_python = 344719
 # inventory_cpp = 79
-# inventory_measured = 222834
+# inventory_measured = 222859
 # inventory_unmeasured = 121939
 # Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
-# inventory_pr_python = 40006
+# inventory_pr_python = 40031
 
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:dark]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:light]
@@ -4135,6 +4162,31 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_ci_source_runtime.py::te
 UNMEASURED:failed-in-this-run	tests/integration/py/test_ci_source_runtime.py::test_storage_check_reads_members_of_the_bytes_it_will_publish[.tar]
 UNMEASURED:failed-in-this-run	tests/integration/py/test_ci_source_runtime.py::test_storage_check_reads_members_of_the_bytes_it_will_publish[.whl]
 UNMEASURED:failed-in-this-run	tests/integration/py/test_ci_source_runtime.py::test_storage_check_reads_members_of_the_bytes_it_will_publish[.zip]
+0.000	tests/integration/py/test_ci_workflow_policy.py::test_first_success_replaces_the_provisional_timeout
+0.000	tests/integration/py/test_ci_workflow_policy.py::test_job_timeout_accepts_the_cap_and_refuses_the_next_minute[docs-above-cap]
+0.000	tests/integration/py/test_ci_workflow_policy.py::test_job_timeout_accepts_the_cap_and_refuses_the_next_minute[docs-at-cap]
+0.000	tests/integration/py/test_ci_workflow_policy.py::test_job_timeout_accepts_the_cap_and_refuses_the_next_minute[floor-above-cap]
+0.000	tests/integration/py/test_ci_workflow_policy.py::test_job_timeout_accepts_the_cap_and_refuses_the_next_minute[floor-at-cap]
+0.000	tests/integration/py/test_ci_workflow_policy.py::test_job_timeout_accepts_the_cap_and_refuses_the_next_minute[python-cache-above-cap]
+0.000	tests/integration/py/test_ci_workflow_policy.py::test_job_timeout_accepts_the_cap_and_refuses_the_next_minute[python-cache-at-cap]
+0.000	tests/integration/py/test_ci_workflow_policy.py::test_job_timeout_accepts_the_cap_and_refuses_the_next_minute[unmeasured-above-cap]
+0.000	tests/integration/py/test_ci_workflow_policy.py::test_job_timeout_accepts_the_cap_and_refuses_the_next_minute[unmeasured-at-cap]
+0.000	tests/integration/py/test_ci_workflow_policy.py::test_job_timeout_accepts_the_cap_and_refuses_the_next_minute[waiting-above-cap]
+0.000	tests/integration/py/test_ci_workflow_policy.py::test_job_timeout_accepts_the_cap_and_refuses_the_next_minute[waiting-at-cap]
+0.000	tests/integration/py/test_ci_workflow_policy.py::test_job_timeout_accepts_the_cap_and_refuses_the_next_minute[webassembly-above-cap]
+0.000	tests/integration/py/test_ci_workflow_policy.py::test_job_timeout_accepts_the_cap_and_refuses_the_next_minute[webassembly-at-cap]
+0.100	tests/integration/py/test_ci_workflow_policy.py::test_python_cache_can_restore_objects_built_for_a_previous_pin
+0.000	tests/integration/py/test_ci_workflow_policy.py::test_sdk_lint_refuses_a_repository_variable_selecting_hosted_rows
+0.000	tests/integration/py/test_ci_workflow_policy.py::test_sdk_lint_refuses_a_runner_matrix_read_at_runtime
+0.000	tests/integration/py/test_ci_workflow_policy.py::test_sdk_lint_requires_a_runner_on_a_newly_added_matrix_combination
+0.000	tests/integration/py/test_ci_workflow_policy.py::test_sdk_lint_requires_build_rows_on_both_routes
+0.000	tests/integration/py/test_ci_workflow_policy.py::test_timeout_lint_requires_a_successful_measurement_for_a_new_job
+0.630	tests/integration/py/test_ci_workflow_policy.py::test_workflow_lint_refuses_untrusted_runner[group]
+0.470	tests/integration/py/test_ci_workflow_policy.py::test_workflow_lint_refuses_untrusted_runner[indexed-variable]
+0.690	tests/integration/py/test_ci_workflow_policy.py::test_workflow_lint_refuses_untrusted_runner[label]
+0.440	tests/integration/py/test_ci_workflow_policy.py::test_workflow_lint_refuses_untrusted_runner[list]
+0.710	tests/integration/py/test_ci_workflow_policy.py::test_workflow_lint_refuses_untrusted_runner[variable-labels]
+0.540	tests/integration/py/test_ci_workflow_policy.py::test_workflow_lint_refuses_untrusted_runner[variable]
 0.000	tests/integration/py/test_cif_import_contract.py::test_chosen_parser_failure_refuses_without_partial_import[cif2-list-experiment-collection-edi-path]
 0.000	tests/integration/py/test_cif_import_contract.py::test_chosen_parser_failure_refuses_without_partial_import[cif2-list-experiment-collection-path]
 0.000	tests/integration/py/test_cif_import_contract.py::test_chosen_parser_failure_refuses_without_partial_import[cif2-list-experiment-collection-str]
@@ -234709,7 +234761,7 @@ UNMEASURED:not-completed-in-this-run	tests/integration/py/test_e04_t1_app_contra
 0.040	tests/integration/py/test_e04_t2_build_contract.py::test_app_run_missing_binary_is_one_line_hint
 0.610	tests/integration/py/test_e04_t2_build_contract.py::test_ci_job_names_state_area_and_platform_and_share_matrices
 0.100	tests/integration/py/test_e04_t2_build_contract.py::test_crysta_build_and_prefix_are_isolated_by_environment
-0.010	tests/integration/py/test_e04_t2_build_contract.py::test_crysta_compiler_cache_binds_pin_recipe_scope_and_attempt
+0.030	tests/integration/py/test_e04_t2_build_contract.py::test_crysta_compiler_cache_binds_pin_recipe_scope_and_attempt
 0.080	tests/integration/py/test_e04_t2_build_contract.py::test_desktop_ci_builds_once_and_recovery_is_change_scoped
 0.880	tests/integration/py/test_e04_t2_build_contract.py::test_desktop_ci_sequence_builds_once_before_checks[dev-push-Linux]
 0.530	tests/integration/py/test_e04_t2_build_contract.py::test_desktop_ci_sequence_builds_once_before_checks[main-push-Linux]
@@ -235635,7 +235687,7 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_e05_t1_physical_domain.p
 0.470	tests/integration/py/test_e09_t75_sdk_consumer.py::test_d2_pairing_executes_branch_discovery_and_refuses_transport_failure[tag-ref]
 0.540	tests/integration/py/test_e09_t75_sdk_consumer.py::test_d2_pairing_executes_branch_discovery_and_refuses_transport_failure[wrong-pin]
 0.470	tests/integration/py/test_e09_t75_sdk_consumer.py::test_d2_pairing_executes_branch_discovery_and_refuses_transport_failure[wrong-ref]
-0.010	tests/integration/py/test_e09_t75_sdk_consumer.py::test_d2_pin_is_platform_complete_and_osx64_is_retired
+0.060	tests/integration/py/test_e09_t75_sdk_consumer.py::test_d2_pin_is_platform_complete_and_osx64_is_retired
 0.010	tests/integration/py/test_e09_t75_sdk_consumer.py::test_d3_update_token_and_trigger_are_distinct_from_the_readonly_app
 0.150	tests/integration/py/test_e09_t75_sdk_consumer.py::test_pairing_git_transport_binds_host_repo_ref_and_operation[args0]
 0.150	tests/integration/py/test_e09_t75_sdk_consumer.py::test_pairing_git_transport_binds_host_repo_ref_and_operation[args1]
