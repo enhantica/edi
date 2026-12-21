@@ -829,7 +829,10 @@ void ProjectViewModel::retire() noexcept {
     retired_ = true;
     // A run still in its worker may write yet: its end settles what was set aside for it (the destructor).
     if (cleared_for_run_ && !(fit_ && fit_->running())) {
-        try { putResultsBack(); } catch (...) { qCWarning(lcApp, "the scan's results could not be put back"); }
+        try {
+            if (run_note_) (void)settleRunFiles();
+            else putResultsBack();
+        } catch (...) { qCWarning(lcApp, "the scan's results could not be put back"); }
     }
     // A load waiting in its popup or preparing its plan owns a copied scan folder (edi ADR-0126): the project closing
     // removes it, since no job will.
@@ -10559,6 +10562,10 @@ QString ProjectViewModel::prepareScan(bool fresh, bool refit) {
     ScanSession::Cleared taken;
     if (const QString refusal = scan_session_->clearFiles(*project_, taken); !refusal.isEmpty()) {
         run_note_.reset();
+        if (!taken.files.empty()) {
+            cleared_for_run_ = std::move(taken);
+            putResultsBack();
+        }
         return refusal;
     }
     if (taken.files.empty()) return {};
@@ -10597,10 +10604,15 @@ void ProjectViewModel::putResultsBack() {
         return;
     }
     const bool told = !results_missing_.isEmpty();
-    results_missing_ = tr("The scan's results, set aside for a fit that did not start, could not be put back (%1). They "
-                          "are kept in %2. The project cannot be changed or saved until they are back; this is tried "
-                          "again every few seconds.")
-                           .arg(refusal, QDir::toNativeSeparators(QString::fromStdString(cleared_for_run_->aside)));
+    results_missing_ =
+        cleared_for_run_->aside.empty()
+            ? tr("The scan's results could not be put back (%1). The project cannot be changed or saved until they are "
+                 "back; this is tried again every few seconds.")
+                  .arg(refusal)
+            : tr("The scan's results, set aside for a fit that did not start, could not be put back (%1). They "
+                 "are kept in %2. The project cannot be changed or saved until they are back; this is tried "
+                 "again every few seconds.")
+                  .arg(refusal, QDir::toNativeSeparators(QString::fromStdString(cleared_for_run_->aside)));
     QTimer::singleShot(2000, this, [this] { putResultsBack(); });
     if (told) return;
     const QPointer<ProjectViewModel> self(this);
@@ -10633,27 +10645,65 @@ void ProjectViewModel::checkRunFiles() {
     if (!retired_ && run_note_ && fit_ != nullptr && fit_->running()) (void)runChangedFiles(false);
 }
 
-bool ProjectViewModel::runWroteFiles() const {
+std::optional<bool> ProjectViewModel::runWroteFiles() const {
     QByteArray now;
-    return scan_session_->noteFiles(*project_, now).isEmpty() && now != *run_note_;
+    if (!scan_session_->noteFiles(*project_, now).isEmpty()) return std::nullopt;
+    return now != *run_note_;
+}
+
+void ProjectViewModel::holdUnreadRun(const ScanSession::Run& provenance) {
+    const bool told = !results_missing_.isEmpty();
+    results_missing_ = tr("The scan's result files cannot be read, so it is not known what the fit changed. The project "
+                          "cannot be changed or saved until they can be read; this is tried again every few seconds.");
+    QTimer::singleShot(2000, this, [this, provenance] { settleUnreadRun(provenance); });
+    if (told) return;
+    const QPointer<ProjectViewModel> self(this);
+    setLastError(results_missing_);
+    if (self && !retired_) announceRefused(results_missing_);
+    if (self && !retired_) syncUndoBlocked();
+}
+
+void ProjectViewModel::settleUnreadRun(const ScanSession::Run& provenance) {
+    if (retired_ || !run_note_ || scan_session_ == nullptr) return;
+    const std::optional<bool> wrote = runWroteFiles();
+    if (!wrote) {
+        holdUnreadRun(provenance);
+        return;
+    }
+    const PublicationScope publication(*this);
+    results_missing_.clear();
+    setLastError({});
+    if (retired_) return;
+    if (*wrote) {
+        (void)runChangedFiles(true);
+        if (retired_) return;
+        if (const QString refusal = scan_session_->writeRun(*project_, provenance); !refusal.isEmpty())
+            setLastError(refusal);
+    } else {
+        run_note_.reset();
+        if (cleared_for_run_) putResultsBack();
+    }
+    if (!retired_ && results_missing_.isEmpty()) reloadScanResults();
+    if (!retired_) syncUndoBlocked();
 }
 
 bool ProjectViewModel::settleRunFiles() {
     if (!cleared_for_run_ || scan_session_ == nullptr) return false;
-    const bool wrote = runWroteFiles();
-    if (wrote) {
+    const std::optional<bool> wrote = runWroteFiles();
+    if (!wrote) return false;  // not known: the next opening settles what stays set aside
+    if (*wrote) {
         ScanSession::dropCleared(*cleared_for_run_);
         cleared_for_run_.reset();
     } else {
         putResultsBack();
     }
-    return wrote;
+    return *wrote;
 }
 
 bool ProjectViewModel::runChangedFiles(bool certain) {
     if (!run_note_) return true;
     // Files that cannot be read show no change; a row the run completed is certain.
-    if (!certain && !runWroteFiles()) return false;
+    if (!certain && !runWroteFiles().value_or(false)) return false;
     run_note_.reset();
     if (cleared_for_run_) ScanSession::dropCleared(*cleared_for_run_);
     cleared_for_run_.reset();
@@ -10688,10 +10738,17 @@ QString ProjectViewModel::resetScan() {
     bool cleared = false;
     editing_ = true;
     const auto release = qScopeGuard([this] { editing_ = false; });
-    if (const QString refusal = scan_session_->clearFiles(*project_, cleared); !refusal.isEmpty()) {
+    ScanSession::Cleared taken;
+    if (const QString refusal = scan_session_->clearFiles(*project_, taken, false); !refusal.isEmpty()) {
+        if (!taken.files.empty()) {
+            cleared_for_run_ = std::move(taken);
+            putResultsBack();
+            if (retired_) return refusal;
+        }
         setLastError(refusal);
         return refusal;
     }
+    cleared = !taken.files.empty();
     unwritten_outcome_.reset();
     try {
         project_->fit_result = {};
@@ -11178,7 +11235,10 @@ bool ProjectViewModel::scanEnded(edi::FitStatus status, double seconds, const QS
     }
     previous_run_.reset();
     const bool wrote = runChangedFiles(false);
-    if (!wrote) {
+    if (!wrote && run_note_ && !runWroteFiles()) {
+        holdUnreadRun(provenance);
+        if (retired_) return false;
+    } else if (!wrote) {
         run_note_.reset();  // it wrote nothing, so the project and the record of the run before stay as they were
         if (cleared_for_run_) {
             putResultsBack();

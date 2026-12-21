@@ -596,13 +596,6 @@ QString ScanSession::noteFiles(const edi::Project& project, QByteArray& note) co
     return {};
 }
 
-QString ScanSession::clearFiles(const edi::Project& project, bool& cleared) {
-    Cleared taken;
-    const QString refusal = clearFiles(project, taken, false);
-    cleared = !taken.files.empty();
-    return refusal;
-}
-
 QString ScanSession::putBack(const edi::Project& project, const Cleared& taken) {
     try {
         const crysta::output::ProjectLock locked(working_root(project));
@@ -671,12 +664,13 @@ QString ScanSession::clearFiles(const edi::Project& project, Cleared& taken, boo
     std::optional<crysta::PublicationWriteLock> held;
     // ADR-0137: one write set under the project's lock takes the result files away, all of them or none.
     std::optional<crysta::output::ProjectLock> locked;
+    std::vector<std::pair<std::string, std::string>> texts;
+    bool writing = false;
     try {
         locked.emplace(working_root(project));
         crysta::output::recover_project_writes(working_root(project));
         hold_results(project, held);
         std::vector<std::string> removed;
-        std::vector<std::pair<std::string, std::string>> texts;
         for (const char* name : kResultFiles) {
             std::optional<std::string> text = read_file(directory / name);
             if (!text) continue;
@@ -692,12 +686,29 @@ QString ScanSession::clearFiles(const edi::Project& project, Cleared& taken, boo
             for (const auto& [path, text] : texts)
                 copies.emplace_back((aside / fs::path(path).filename()).string(), text);
         }
-        if (!removed.empty()) edi::change_project_files(working_root(project).string(), copies, removed);
+        writing = !removed.empty();
+        if (writing) edi::change_project_files(working_root(project).string(), copies, removed);
         taken.files = std::move(texts);
     } catch (const std::exception& refusal) {
-        dropCleared(taken);
-        taken = {};
-        return QString::fromUtf8(refusal.what());
+        const QString why = QString::fromUtf8(refusal.what());
+        // What the folder holds decides whether the write failed whole (edi ADR-0147).
+        bool whole = !writing;
+        if (writing) {
+            try {
+                crysta::output::recover_project_writes(working_root(project));
+                whole = std::ranges::all_of(texts, [](const auto& each) { return read_file(each.first) == each.second; });
+            } catch (const std::exception&) {
+                whole = false;
+            }
+        }
+        if (whole) {
+            dropCleared(taken);
+            taken = {};
+        } else {
+            taken.files = std::move(texts);
+            taken.run = run_;
+        }
+        return why;
     }
     taken.run = std::exchange(run_, {});
     return {};

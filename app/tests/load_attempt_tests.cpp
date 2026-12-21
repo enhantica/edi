@@ -2821,6 +2821,58 @@ private slots:
         QCOMPARE(bytes(), fitted);
     }
 
+    // Result files that cannot be read at a run's end say nothing about what it wrote: the project is held, and
+    // settled as they are once they can be.
+    void unreadableResultsAreNeitherKeptNorReplaced_data() {
+        QTest::addColumn<bool>("wrote");
+        QTest::newRow("wrote") << true;
+        QTest::newRow("wrote nothing") << false;
+    }
+    void unreadableResultsAreNeitherKeptNorReplaced() {
+        QFETCH(bool, wrote);
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        const QString place = copiedScan(root);
+        Session session(nullptr);
+        QVERIFY2(session.openProject(QUrl::fromLocalFile(place)), qPrintable(session.lastError()));
+        ProjectViewModel* project = session.project();
+        const auto settled = [&] {
+            return !project->fit()->running() && !project->calculating() && project->readyForEdit();
+        };
+        QTRY_VERIFY_WITH_TIMEOUT(settled(), 60000);
+        if (project->fit()->canReset()) project->fit()->reset();
+        QTRY_VERIFY_WITH_TIMEOUT(settled(), 60000);
+        project->fit()->start();
+        QTRY_VERIFY_WITH_TIMEOUT(settled(), 240000);
+        const QString results = place + QStringLiteral("/analysis/results.csv");
+        const auto bytes = [&] {
+            QFile file(results);
+            return file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray();
+        };
+        const QByteArray fitted = bytes();
+        QVERIFY(!fitted.isEmpty());
+        QVERIFY2(session.save(), qPrintable(session.lastError()));
+        QTRY_VERIFY_WITH_TIMEOUT(settled() && !project->modified(), 60000);
+
+        QCOMPARE(project->prepareScan(true), QString());
+        const QByteArray row = fitted.left(fitted.indexOf('\n', fitted.indexOf('\n') + 1) + 1);
+        const QString analysis = place + QStringLiteral("/analysis");
+        if (wrote) QVERIFY(write(results, row));
+        const auto rights = [&](QFileDevice::Permissions how) {
+            return QFile::setPermissions(wrote ? results : analysis, how);
+        };
+        const auto usual = QFileDevice::ReadOwner | QFileDevice::WriteOwner | QFileDevice::ExeOwner;
+        QVERIFY(rights({}));
+        const auto readable = qScopeGuard([&] { rights(usual); });
+        (void)project->scanEnded(edi::FitStatus::CANCELLED, 1.0, {});
+        QVERIFY2(project->undoBlocked().contains(QStringLiteral("cannot be read")), qPrintable(project->undoBlocked()));
+        QVERIFY(!session.save());
+        QVERIFY(rights(usual));
+        QTRY_VERIFY_WITH_TIMEOUT(settled() && project->undoBlocked().isEmpty(), 15000);
+        QCOMPARE(bytes(), wrote ? row : fitted);
+        QCOMPARE(project->modified(), wrote);
+        QVERIFY(!QDir(analysis + QStringLiteral("/.edi-set-aside")).exists());
+    }
     // A Start waits for the calculation of the last change.
     void aScanStartsFromACalculatedProject() {
         QTemporaryDir root;

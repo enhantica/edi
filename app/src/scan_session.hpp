@@ -111,9 +111,7 @@ class ScanSession : public QObject {
     // changed nothing. The refusal, if any.
     QString noteFiles(const edi::Project& project, QByteArray& note) const;
     // A fresh run's start or Reset fits: removes the result files, all or none; the in-memory provenance goes with
-    // them. `cleared`: there was one. The refusal, if any.
-    QString clearFiles(const edi::Project& project, bool& cleared);
-    // What clearFiles took away, put back when the run it was cleared for does not start. `aside` keeps a copy in the
+    // them. What clearFiles took away, put back when the run it was cleared for does not start. `aside` keeps a copy in the
     // project until then, so that no refusal, nor the app's end, loses it.
     struct Cleared {
         std::vector<std::pair<std::string, std::string>> files;
@@ -124,7 +122,15 @@ class ScanSession : public QObject {
     // What an app that ended left set aside for a run that wrote nothing, to be put back; what such a run replaced
     // is let go. Nothing while another app still has it.
     std::optional<Cleared> setAside(const edi::Project& project) const;
+    // Refused with files in `taken`: whether they are gone is not known, so `taken` is to be put back.
     QString clearFiles(const edi::Project& project, Cleared& taken, bool keep = true);
+    // The same without a copy; `cleared`: there was a result file.
+    QString clearFiles(const edi::Project& project, bool& cleared) {
+        Cleared taken;
+        const QString refusal = clearFiles(project, taken, false);
+        cleared = refusal.isEmpty() && !taken.files.empty();
+        return refusal;
+    }
     // The refusal, if any: `taken` is then still whole, to be put back again.
     QString putBack(const edi::Project& project, const Cleared& taken);
     // The run started: what it replaces is let go.
