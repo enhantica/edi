@@ -112,6 +112,7 @@ AppDialog {
 
     title: qsTr("Load measured data")
     standardButtons: Dialog.Ok | Dialog.Cancel
+    // The scale note, always shown, is longer than this line, so the dialog is as wide as its content already.
     contentWidth: AppSizes.messagesDialogContentWidth
     contentHeight: column.implicitHeight
     onAcceptableChanged: {

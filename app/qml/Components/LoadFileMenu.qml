@@ -81,10 +81,10 @@ EaElements.Menu {
         }
     ]
 
-    // As wide as its widest item, never the cell it opens from: every label shows whole (LoadMenuItem's
+    // As wide as its widest item, never the cell it opens from and no wider: every label shows whole (LoadMenuItem's
     // implicitWidth; a Menu's own does not follow its items').
     readonly property real labelWidth: {
-        let widest = EaStyle.Sizes.fontPixelSize * 7.5;
+        let widest = 0;
         for (let i = 0; i < count; ++i) {
             const entry = itemAt(i) as LoadMenuItem;
             if (entry)
@@ -93,7 +93,7 @@ EaElements.Menu {
         return Math.ceil(widest) + EaStyle.Sizes.fontPixelSize * 0.25;
     }
     width: {
-        let widest = EaStyle.Sizes.fontPixelSize * 24;
+        let widest = 0;
         for (let i = 0; i < count; ++i) {
             const entry = itemAt(i);
             if (entry)

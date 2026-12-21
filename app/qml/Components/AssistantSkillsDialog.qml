@@ -62,6 +62,7 @@ AppDialog {
                     }
                     EaElements.Label {
                         width: parent.width
+                        color: EaStyle.Colors.themeForegroundMinor
                         text: skillEntry.model.summary + (skillEntry.model.available ? "" : "\n" + skillEntry.model.blocked_reason)
                         textFormat: Text.PlainText
                         wrapMode: Text.Wrap

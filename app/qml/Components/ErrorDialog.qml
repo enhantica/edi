@@ -45,7 +45,7 @@ AppDialog {
     parent: Overlay.overlay
     modal: true
     title: qsTr("Something went wrong")
-    contentWidth: AppSizes.messagesDialogContentWidth
+    contentWidth: AppSizes.fittedWidth(column.children)
     contentHeight: column.implicitHeight
     enterAccepts: true
     standardButtons: Dialog.Ok

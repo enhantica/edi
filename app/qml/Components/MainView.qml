@@ -542,9 +542,11 @@ EaComponents.MainContent {
             minimumPixelSize: EaStyle.Sizes.fontPixelSize
             text: qsTr("Data not downloaded yet")
         }
-        EaElements.Button {
+        // The bordered button of Create experiment and Load experiment, as wide, so it reads as a button.
+        EaElements.SideBarButton {
             objectName: "mainArea.downloadData"
             anchors.horizontalCenter: parent.horizontalCenter
+            width: (EaStyle.Sizes.sideBarContentWidth - 2 * EaStyle.Sizes.fontPixelSize) / 3
             fontIcon: "ed:updates"
             text: qsTr("Download")
             onClicked: view.project.downloadCollectionData()

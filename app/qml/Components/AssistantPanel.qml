@@ -927,6 +927,7 @@ Popup {
                     EaElements.Label {
                         id: usageStatus
                         objectName: "assistant.usageUnavailable"
+                        color: EaStyle.Colors.themeForegroundMinor
                         visible: panel.usageData.loading || panel.usageData.stale || panel.usageData.state !== "ready" || usageAllowances.count === 0
                         width: parent.width
                         text: panel.usageData.state === "ready" && usageAllowances.count === 0 ? qsTr("Session and weekly usage were not reported.") : panel.usageData.statusText || qsTr("Usage unavailable")
@@ -1021,11 +1022,12 @@ Popup {
             }
             // The selected row: the active account, when the table lists it.
             readonly property var selectedAccount: panel.assistant.accounts.find(entry => entry.active && entry.listed !== false) ?? null
-            // Add account on the left; Connect (Disconnect for the connected account) and Close on the right, Close
-            // ending at the content's right edge (edi ADR-0108 §9).
+            // Add account on the left; Close, then Connect (Disconnect for the connected account) ending at the
+            // content's right edge, dismiss before the action as in every dialog (edi ADR-0108 §9).
             footer: Item {
                 implicitHeight: closeAccounts.implicitHeight + EaStyle.Sizes.fontPixelSize + 2
                 EaElements.Button {
+                    id: addAccount
                     objectName: "assistant.addAccount"
                     x: EaStyle.Sizes.fontPixelSize * 1.5
                     y: 2
@@ -1050,7 +1052,7 @@ Popup {
                     id: connectAccount
                     objectName: "assistant.connectAccount"
                     readonly property bool disconnects: panel.assistant.connected
-                    x: closeAccounts.x - width - EaStyle.Sizes.fontPixelSize
+                    x: parent.width - width - EaStyle.Sizes.fontPixelSize * 1.5
                     y: 2
                     highlighted: true
                     padding: EaStyle.Sizes.fontPixelSize * 0.5
@@ -1071,7 +1073,7 @@ Popup {
                 EaElements.Button {
                     id: closeAccounts
                     objectName: "assistant.closeAccounts"
-                    x: parent.width - width - EaStyle.Sizes.fontPixelSize * 1.5
+                    x: connectAccount.x - width - EaStyle.Sizes.fontPixelSize
                     y: 2
                     highlighted: true
                     padding: EaStyle.Sizes.fontPixelSize * 0.5
@@ -1085,9 +1087,17 @@ Popup {
             // The Tutorials dialog's metrics: at least its width, as wide as the widest account row, at most about 80 %
             // of the window, read as the dialog opens (the dialog's size feeds the window's overlay).
             property real widthCap: AppSizes.messagesDialogContentWidth
-            onAboutToShow: accountDialog.widthCap = Math.max(AppSizes.messagesDialogContentWidth, (Overlay.overlay ? Overlay.overlay.width : 0) * 0.8)
+            // As wide as the table, read as the dialog opens like the cap: bound, the table's width would feed back into
+            // the dialog's own.
+            property real tableWidth: AppSizes.messagesDialogContentWidth
+            onAboutToShow: {
+                accountDialog.widthCap = Math.max(AppSizes.messagesDialogContentWidth, (Overlay.overlay ? Overlay.overlay.width : 0) * 0.8);
+                accountDialog.tableWidth = accountList.neededWidth;
+            }
             height: Math.min(implicitHeight, viewportHeight)
-            contentWidth: Math.min(Math.max(AppSizes.messagesDialogContentWidth, accountList.neededWidth), accountDialog.widthCap)
+            // As wide as the table, or as the footer's three buttons with their gaps if wider (the footer starts and ends at the
+            // content's edges), no wider (the owner, 2026-12-21).
+            contentWidth: Math.min(Math.max(accountDialog.tableWidth, addAccount.implicitWidth + closeAccounts.implicitWidth + connectAccount.implicitWidth + EaStyle.Sizes.fontPixelSize * 3), accountDialog.widthCap)
             contentHeight: Math.min(accountContent.implicitHeight, Math.max(0, viewportHeight - topPadding - bottomPadding - (implicitHeaderHeight > 0 ? implicitHeaderHeight + spacing : 0) - (implicitFooterHeight > 0 ? implicitFooterHeight + spacing : 0)))
             Connections {
                 target: panel.assistant
@@ -1102,11 +1112,12 @@ Popup {
                 clip: true
                 Column {
                     id: accountContent
-                    // Full width, so the panel's sign-out ends at Close's right edge.
+                    // Full width, so the panel's sign-out ends at the right edge of the footer's last button.
                     width: accountDialog.contentWidth
                     spacing: AppSizes.unit
                     EaElements.Label {
                         objectName: "assistant.managedSettingsNotice"
+                        color: EaStyle.Colors.themeForegroundMinor
                         width: parent.width
                         visible: text.length > 0
                         text: panel.assistant.managedSettingsNotice
@@ -1137,6 +1148,7 @@ Popup {
                     EaElements.Label {
                         objectName: "assistant.accountDestination"
                         width: parent.width
+                        color: EaStyle.Colors.themeForegroundMinor
                         visible: text.length > 0
                         text: accountDialog.accountDestination(accountDialog.selectedAccount)
                         textFormat: Text.PlainText
@@ -1293,7 +1305,7 @@ Popup {
             property string pendingThread: ""
             readonly property string providerName: panel.assistant.providers.find(entry => entry.provider === sessionAccountSwitch.provider)?.name ?? ""
             title: qsTr("Switch account")
-            contentWidth: AppSizes.messagesDialogContentWidth
+            contentWidth: AppSizes.fittedWidth([sessionAccountSwitchText])
             contentHeight: sessionAccountSwitchText.implicitHeight
             EaElements.Label {
                 id: sessionAccountSwitchText

@@ -1017,12 +1017,13 @@ SideBarGroup {
             property var proceed: null
             title: qsTr("Replace the scan")
             standardButtons: Dialog.Ok | Dialog.Cancel
-            contentWidth: AppSizes.messagesDialogContentWidth
+            contentWidth: AppSizes.fittedWidth([scanReplaceText])
             onClosed: destroy()
             onAccepted: if (scanReplace.proceed)
                 scanReplace.proceed()
 
             EaElements.Label {
+                id: scanReplaceText
                 width: scanReplace.availableWidth
                 wrapMode: Text.Wrap
                 text: qsTr("This project is a scan. Loading measured data replaces its scan; Undo brings it back.")
@@ -1050,7 +1051,7 @@ SideBarGroup {
             readonly property bool asScan: fileSeries.scanPossible && !fileSeries.firstOnly
             title: qsTr("Load %1 patterns as").arg(fileSeries.patterns)
             standardButtons: Dialog.Ok | Dialog.Cancel
-            contentWidth: AppSizes.messagesDialogContentWidth
+            contentWidth: AppSizes.fittedWidth(fileSeriesColumn.children)
             contentHeight: fileSeriesColumn.implicitHeight
             Component.onCompleted: WebFiles.holdWhile(fileSeries, group, [fileSeries.file])
             onClosed: destroy()
@@ -1178,7 +1179,7 @@ SideBarGroup {
             readonly property bool mustCopy: datasetsChoice.gsas || (datasetsChoice.asSeries && group.project !== null && group.project.experiments.count > 1) || datasetsChoice.origins.length > 0 && (datasetsChoice.asSeries || (datasetsChoice.asScan && !datasetsChoice.oneEntry))
             title: qsTr("Load %1 datasets as").arg(files.length)
             standardButtons: Dialog.Ok | Dialog.Cancel
-            contentWidth: AppSizes.messagesDialogContentWidth
+            contentWidth: AppSizes.fittedWidth(datasetsColumn.children)
             contentHeight: datasetsColumn.implicitHeight
             onClosed: destroy()
             onAccepted: {

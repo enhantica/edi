@@ -1558,11 +1558,15 @@ private slots:
         QVERIFY2(connect->isEnabled(), "Connect is enabled for the selected, not connected account");
         auto* close = item("assistant.closeAccounts");
         QVERIFY(close);
-        QVERIFY2(connect->x() < close->x(), "Connect sits beside Close, on its left");
+        QVERIFY2(close->x() < connect->x(), "Close comes first and Connect, the action, is rightmost");
         auto* destination = item("assistant.accountDestination");
         QVERIFY2(destination && destination->isVisible(), "The selected account's destination sentence shows under the table");
         QVERIFY2(destination->property("text").toString().contains("Messages and project data go to Anthropic"),
                  qPrintable(destination->property("text").toString()));
+        // An explanation under the table, so in the secondary text colour, not the values' colour.
+        // ADR-0140's secondary text: #696969 in the light theme, #b1b1b1 in the dark one.
+        const QString ink = destination->property("color").value<QColor>().name();
+        QVERIFY2(ink == "#696969" || ink == "#b1b1b1", qPrintable(ink));
     }
 #endif
     // One tool list for every provider: each runtime's names for edi's tools, as edi derives them, are the names that

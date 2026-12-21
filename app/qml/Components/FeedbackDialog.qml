@@ -176,7 +176,7 @@ AppDialog {
     // A bit wider than the first 40 units, so the contact fields and the two links fit (owner, 2026-11-19).
     // Once sent, only the thanks and the buttons are left: as wide as they are, at most a message dialog's line
     // (AppSizes.messagesDialogContentWidth), so it is no wider than the other message dialogs (the owner, 2026-11-23).
-    contentWidth: dialog.sent ? Math.min(AppSizes.messagesDialogContentWidth, Math.max(AppSizes.unit * 20, Math.ceil(statusMetrics.advanceWidth), actions.implicitWidth), roomWidth - AppSizes.unit * 6) : Math.min(AppSizes.unit * 48, roomWidth - AppSizes.unit * 6)
+    contentWidth: dialog.sent ? Math.min(AppSizes.messagesDialogContentWidth, Math.max(Math.ceil(statusMetrics.advanceWidth), actions.implicitWidth), roomWidth - AppSizes.unit * 6) : Math.min(AppSizes.unit * 48, roomWidth - AppSizes.unit * 6)
     TextMetrics {
         id: statusMetrics
         font: status.font
@@ -481,6 +481,7 @@ AppDialog {
                     id: unavailable
 
                     objectName: "feedback.unavailable"
+                    color: EaStyle.Colors.themeForegroundMinor
                     visible: dialog.endpoint === ""
                     width: parent.width
                     wrapMode: Text.WordWrap

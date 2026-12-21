@@ -696,7 +696,8 @@ Saving is active:
   successful save; opening a project starts it clear, and the demo's timestamp pin leaves it as it was. The
   window title leads with "• " while it is set.
 - **A refused save** opens a dialog, *The project was not saved*, with the core's message: the Messages
-  dialog's fixed content width (§14), the message wrapped inside it.
+  dialog's content width (§14) at most, the message wrapped inside it. Every dialog, popup and menu is as wide as its
+  widest content plus its padding, no wider, and wraps longer text at that width (the owner, 2026-12-21).
 - Redo stays disabled. Undo undoes the last fit (§17); it is disabled while the model holds no fit start state.
 - **Phase 2 must gate** the round trip (save, then reopen the directory: the same project, file for file), the
   modified state (set by an edit, cleared by a save, clear after an open) and an example's first Save going to

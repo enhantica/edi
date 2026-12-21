@@ -177,7 +177,7 @@ Row {
         modal: true
         title: save.planned ? qsTr("Save %1 pattern files?").arg(save.planned.allFiles()) : ""
         standardButtons: Dialog.Yes | Dialog.Cancel
-        contentWidth: AppSizes.messagesDialogContentWidth
+        contentWidth: AppSizes.fittedWidth([sizeText])
         contentHeight: sizeText.implicitHeight
         onAboutToShow: standardButton(Dialog.Yes).text = qsTr("Continue")
         onAccepted: save.chooseFolder()

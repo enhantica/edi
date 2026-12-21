@@ -653,7 +653,7 @@ SideBarGroup {
             property string folder: ""
             title: qsTr("Replace project?")
             standardButtons: Dialog.Yes | Dialog.Cancel
-            contentWidth: AppSizes.messagesDialogContentWidth
+            contentWidth: AppSizes.fittedWidth([replaceText])
             contentHeight: replaceText.implicitHeight
             onAboutToShow: {
                 const yes = replaceProject.standardButton(Dialog.Yes);

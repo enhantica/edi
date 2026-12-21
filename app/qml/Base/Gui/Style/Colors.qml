@@ -87,7 +87,8 @@ QtObject {
     property color textEditable: textRoles.primary
     property color textReadOnly: textRoles.readOnly
     property color textTitle: textRoles.title
-    property color textUnits: textRoles.title
+    // Units read as secondary text, with notes and status lines (the owner, 2026-12-21).
+    property color textUnits: textRoles.secondary
     property color textPlaceholder: textRoles.title
     property color textSecondary: textRoles.secondary
     property color textStatus: textRoles.status
