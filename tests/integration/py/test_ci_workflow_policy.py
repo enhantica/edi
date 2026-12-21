@@ -4,6 +4,7 @@
 import json
 import re
 import shutil
+import subprocess
 from types import SimpleNamespace
 
 import pytest
@@ -55,6 +56,37 @@ def test_workflow_lint_refuses_untrusted_runner(tmp_path, monkeypatch, capsys, r
     )
 
 
+def test_sdk_lint_refuses_a_runner_matrix_read_at_runtime(monkeypatch):
+    script = (
+        'rows=$(<"$RUNNER_TEMP/sdk-matrix.json")\n'
+        'printf "build=%s\\n" "$rows" >> "$GITHUB_OUTPUT"\n'
+    )
+    workflow = {
+        'jobs': {
+            'resolve': {
+                'outputs': {'build': '${{ steps.build.outputs.build }}'},
+                'steps': [{'id': 'build', 'shell': 'bash', 'run': script}],
+            },
+            'build': {
+                'needs': 'resolve',
+                'strategy': {
+                    'matrix': {'include': '${{ fromJSON(needs.resolve.outputs.build) }}'}
+                },
+                'runs-on': '${{ matrix.runner }}',
+            },
+        },
+    }
+
+    def reject_process(*_args, **_kwargs):
+        pytest.fail('Runner lint must statically check the matrix without running its producer')
+
+    monkeypatch.setattr(subprocess, 'Popen', reject_process)
+    problems = ci_shape.runner_problems('crysta-sdk.yml', workflow)
+    assert any('crysta-sdk.yml' in problem and 'build' in problem for problem in problems), (
+        'Runner lint must refuse the SDK build when the producer reads unknown rows at runtime'
+    )
+
+
 @pytest.mark.parametrize('over_cap', [False, True], ids=['at-cap', 'above-cap'])
 @pytest.mark.parametrize(
     ('filename', 'job', 'cap'),
@@ -103,8 +135,15 @@ def test_first_success_replaces_the_provisional_timeout(tmp_path, monkeypatch):
         'The current limit must be allowed while there is no successful run'
     )
 
-    del table['unmeasured'][name]
     table['measured'][name] = {'minutes': 12, 'run': 1, 'job': 2}
+    path.write_text(json.dumps(table), encoding='utf-8')
+    for limit in (90, 19):
+        spec['timeout-minutes'] = limit
+        assert any(name in problem for problem in ci_shape.runner_timeouts('ci.yml', workflow)), (
+            f'The first success must forbid {limit} minutes even while the provisional row exists'
+        )
+
+    del table['unmeasured'][name]
     path.write_text(json.dumps(table), encoding='utf-8')
     spec['timeout-minutes'] = 18
     assert ci_shape.runner_timeouts('ci.yml', workflow) == [], (
