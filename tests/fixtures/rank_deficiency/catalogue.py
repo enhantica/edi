@@ -1,24 +1,22 @@
-"""Whole catalogue inputs with only the captured historical descent made explicit."""
+"""Whole catalogue inputs and explicitly labelled pre-change regression pins."""
 
 import json
 import shutil
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from tests.fixtures.e05_t1.iteration_record import pin_declared_descent
-
 ROOT = Path(__file__).resolve().parents[3]
-CAPTURES = json.loads((ROOT / 'tests/fixtures/e05_t1/cli.json').read_text())['cases']
+INPUTS = json.loads((ROOT / 'tests/fixtures/e05_t1/cli.json').read_text())['cases']
+BASELINE = Path(__file__).with_name('catalogue_regression.json')
 
 
 def materialize(root, case):
     shutil.copytree(ROOT / case['path'], root)
-    pin_declared_descent(root / 'analysis/analysis.edi', case['record']['descent'])
     return root
 
 
 def project_files(name):
-    case = next((case for case in CAPTURES if case['id'] == name), None)
+    case = next((case for case in INPUTS if case['id'] == name), None)
     if case is None:
         return {}
     with TemporaryDirectory() as scratch:
