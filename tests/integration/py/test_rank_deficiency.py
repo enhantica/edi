@@ -40,6 +40,19 @@ def test_degenerate_fit_exposes_undetermined_uncertainties(tmp_path, case):
     )
 
 
+@pytest.mark.parametrize('case', ['exact', 'near'])
+def test_python_consumer_preserves_named_rank_diagnostics(tmp_path, case):
+    loaded = edi.Project.load(materialize(tmp_path / case, case))
+    result = loaded.analysis.fit()
+    assert getattr(result, '_rank_deficiency', None) == 1, (
+        'The consumer preserves the one analytically dropped direction'
+    )
+    assert set(getattr(result, '_undetermined_columns', [])) == {
+        'background[0]',
+        'background[1]',
+    }, 'The consumer names both declared coefficients participating in the dropped direction'
+
+
 @pytest.mark.parametrize('surface', ['model', 'notebook', 'report'])
 def test_undetermined_uncertainty_is_spelled_out(tmp_path, surface):
     loaded, parameter = project(tmp_path, 4.25, float('nan'), 'iucr_19')
