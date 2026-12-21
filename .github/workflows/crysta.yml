@@ -437,9 +437,7 @@ jobs:
           path: ${{ runner.temp }}/crysta-ccache
           key: &python-full-cache-key ccache2-crysta-python-full-v3-ubuntu22-${{ hashFiles('.github/workflows/crysta.yml', 'tools/ci/crysta_tasks.py') }}-${{ steps.ccache.outputs.lock }}-${{ inputs.crysta-sha }}
           # A new commit starts from the newest cache of an earlier one, whose objects ccache checks by content.
-          restore-keys: |
-            ccache2-crysta-python-full-v3-ubuntu22-${{ hashFiles('.github/workflows/crysta.yml', 'tools/ci/crysta_tasks.py') }}-${{ steps.ccache.outputs.lock }}-
-            ccache2-crysta-python-full-v3-ubuntu22-
+          restore-keys: ccache2-crysta-python-full-v3-ubuntu22-${{ hashFiles('.github/workflows/crysta.yml', 'tools/ci/crysta_tasks.py') }}-${{ steps.ccache.outputs.lock }}-
       - name: Install the locked compiler environment
         env:
           CACHE_HIT: ${{ steps.warm-cache.outputs.cache-hit }}

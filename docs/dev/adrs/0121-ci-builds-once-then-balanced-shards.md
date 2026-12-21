@@ -149,7 +149,8 @@ The full Linux Python matrix waits for one compiler-cache producer. On a miss
 it runs the suite's existing dependency graph once, including the native test
 binaries and web observers needed by the nightly group. The lock, commit,
 runner family, preparation recipe and suite scope identify the checked cache.
-A new commit starts from the newest cache of an earlier one and rebuilds only what changed.
+A new commit starts from the newest cache of an earlier one with the same lock and recipe, and
+rebuilds only what changed.
 On an exact hit the producer installs only the locked cache tooling and hands on
 the existing objects. A run-local artifact supplies every shard before Pixi
 installs the editable module, including in diagnostic runs that save no cache.
