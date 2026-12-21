@@ -1901,7 +1901,8 @@ private slots:
         };
         std::string before = data();
         ExperimentViewModel* into = project->experimentModels().constFirst();
-        const bool loading = scan ? project->loadDatasets(into, files, true, false) : project->loadDataInto(into, files.first());
+        const bool loading = scan ? project->loadDatasets(into, files, true, false)
+                                  : project->loadDataInto(into, files.first());
         QVERIFY2(wait_for_load_answered(*project, loading), qPrintable(project->lastError()));
         QTRY_VERIFY_WITH_TIMEOUT(settled(), 60000);
         if (scan) {
