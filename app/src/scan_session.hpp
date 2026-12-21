@@ -2,6 +2,7 @@
 #ifndef EDI_APP_SCAN_SESSION_HPP
 #define EDI_APP_SCAN_SESSION_HPP
 
+#include <QLockFile>
 #include <QObject>
 #include <QString>
 #include <atomic>
@@ -118,7 +119,11 @@ class ScanSession : public QObject {
         std::vector<std::pair<std::string, std::string>> files;
         Run run;
         std::string aside;
+        std::shared_ptr<QLockFile> held;  // while this app has them set aside
     };
+    // What an app that ended left set aside for a run that wrote nothing, to be put back; what such a run replaced
+    // is let go. Nothing while another app still has it.
+    std::optional<Cleared> setAside(const edi::Project& project) const;
     QString clearFiles(const edi::Project& project, Cleared& taken, bool keep = true);
     // The refusal, if any: `taken` is then still whole, to be put back again.
     QString putBack(const edi::Project& project, const Cleared& taken);

@@ -1425,11 +1425,86 @@ private slots:
         project->answerOneWay(asked.at(0).at(0).toInt(), yes);
         QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
         QCOMPARE(value(), yes ? 125.0 : 120.0);
+        // Applied, the text stands once the pattern is calculated with it, and only then is it said.
+        QTRY_VERIFY_WITH_TIMEOUT(!project->calculating() && !project->textApplyAsked(), 15000);
         QCOMPARE(window->property("went").toInt(), leaving && yes ? 1 : 0);
         QCOMPARE(window->property("stayed").toInt(), leaving && !yes ? 1 : 0);
         QCOMPARE(tab->property("dirty").toBool(), !yes);
         QCOMPARE(tab->property("refusal").toString().isEmpty(), yes);
         if (!yes) QCOMPARE(editor->property("text").toString(), changed);
+    }
+    // An answer that measured data may be replaced goes with the chooser it was for: closing that without files, or
+    // the question it leads to, lets go of it, and the next load asks.
+    void aClosedChooserTakesItsAnswerWithIt_data() {
+        QTest::addColumn<QString>("way");
+        for (const char* way : {"address", "online", "series", "browser cancel", "browser failure"})
+            QTest::newRow(way) << QString::fromLatin1(way);
+    }
+    void aClosedChooserTakesItsAnswerWithIt() {
+        QFETCH(QString, way);
+        edi_app::use_fresh_settings();
+        QQmlApplicationEngine engine;
+        edi_app::configure_engine(engine);
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        QFile pattern(root.filePath("pattern.xye"));
+        QVERIFY(pattern.open(QIODevice::WriteOnly));
+        pattern.write("10.0 100 10\n10.5 120 11\n11.0 90 9\n11.5 95 10\n");
+        pattern.close();
+        auto* session = engine.singletonInstance<edi_app::Session*>("edi.app", "Session");
+        QVERIFY(session && session->createProject("chooser", {}));
+        auto* project = session->project();
+        const QUrl file = QUrl::fromLocalFile(pattern.fileName());
+        QVERIFY2(edi_app::wait_for_load_answered(*project, project->loadDataIntoNewExperiment(file)),
+                 qPrintable(project->lastError()));
+        QTRY_VERIFY2_WITH_TIMEOUT(project->readyForEdit(), qPrintable(project->undoBlocked()), 15000);
+        QQmlComponent component(&engine);
+        component.setData(R"(
+            import QtQuick
+            import QtQuick.Controls
+            import edi.app
+            ApplicationWindow {
+                id: window
+                width: 900; height: 900; visible: true
+                readonly property var target: Session.project.currentExperiment
+                readonly property var overlay: Overlay.overlay
+                function open(way) {
+                    if (way === "address") address.openFor("data", window.target);
+                    else if (way === "online") online.openFor("data", window.target);
+                    else if (way === "series") group.askFileSeries(window.target, "file:/run.h5", 3);
+                }
+                function finish(way) {
+                    if (way === "address") address.close();
+                    else if (way === "online") online.close();
+                    else if (way === "browser cancel") WebFiles.cancelled(7);
+                    else if (way === "browser failure") WebFiles.failed(7, "refused");
+                }
+                WebAddressDialog { id: address; project: Session.project }
+                OnlineLoadDialog { id: online; project: Session.project }
+                ExperimentsGroup { id: group; width: 600; project: Session.project }
+            })", QUrl());
+        QScopedPointer<QObject> window(component.create());
+        QVERIFY2(window, qPrintable(component.errorString()));
+        QSignalSpy asked(project, &edi_app::ProjectViewModel::oneWayAsked);
+        project->askReplacing(project->currentExperiment(), QJSValue());
+        QCOMPARE(asked.count(), 1);
+        project->answerOneWay(asked.at(0).at(0).toInt(), true);
+        QVERIFY(QMetaObject::invokeMethod(window.data(), "open", Q_ARG(QVariant, way)));
+        if (way == "series") {
+            QObject* dialog = nullptr;
+            const auto shown = [&] {
+                for (QObject* each : window->property("overlay").value<QObject*>()->findChildren<QObject*>())
+                    if (each->property("patterns").toInt() == 3 && each->property("visible").toBool()) dialog = each;
+                return dialog != nullptr;
+            };
+            QTRY_VERIFY(shown());
+            QVERIFY(QMetaObject::invokeMethod(dialog, "reject"));
+        } else {
+            QVERIFY(QMetaObject::invokeMethod(window.data(), "finish", Q_ARG(QVariant, way)));
+        }
+        QTest::qWait(300);  // a dialog closes at the end of its transition
+        QVERIFY(!project->loadDataInto(project->currentExperiment(), file));
+        QCOMPARE(asked.count(), 2);
     }
     // The account store refuses to save the existing ChatGPT login without a named identity while a removal stands,
     // so an unnamed readback of a re-add leaves the saved accounts and the removal as they were.

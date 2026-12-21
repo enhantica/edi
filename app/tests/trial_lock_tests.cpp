@@ -3,9 +3,11 @@
 #include <QDir>
 #include <QDirIterator>
 #include <QFileInfo>
+#include <QJSEngine>
 #include <QJsonArray>
 #include <QJsonObject>
 #include <QEvent>
+#include <QEventLoop>
 #include <QPointer>
 #include <QRegularExpression>
 #include <QSignalSpy>
@@ -598,7 +600,7 @@ private slots:
         QVERIFY(project.assign_parameter_value(*project.project().experiments[0]->peak.broad_gauss_w, width + 0.01).isEmpty());
         QVERIFY(!project.history_.settled());
         QTRY_VERIFY_WITH_TIMEOUT(!project.calculating() && project.readyForEdit(), 60000);
-        QVERIFY(project.history_.settled() && !project.one_way_ && !project.canRedo());
+        QVERIFY(project.history_.settled() && project.one_ways_.empty() && !project.canRedo());
         // A report setting is calculated by nothing: it stands at once.
         project.undo();
         QTRY_VERIFY_WITH_TIMEOUT(!project.calculating() && project.readyForEdit() && project.canRedo(), 60000);
@@ -753,6 +755,18 @@ private slots:
         if (!file.open(QIODevice::WriteOnly | QIODevice::Truncate)) return QStringLiteral("cannot write hrpt.edi");
         file.write(text.toUtf8());
         return {};
+    }
+    // The part of a pattern below 49 degrees, where the refusing copy's widths have a value.
+    static bool writeLowAngles(const QString& whole, const QString& low) {
+        QFile from(whole), to(low);
+        if (!from.open(QIODevice::ReadOnly) || !to.open(QIODevice::WriteOnly)) return false;
+        while (!from.atEnd()) {
+            const QByteArray line = from.readLine();
+            bool number = false;
+            const double angle = line.simplified().split(' ').value(0).toDouble(&number);
+            if (!number || angle < 49) to.write(line);
+        }
+        return true;
     }
     // The files of a folder, by their paths in it.
     static QStringList filesUnder(const QString& dir) {
@@ -953,15 +967,7 @@ private slots:
         // The first file ends below the angles the refusing widths cannot give.
         const QString whole = QString::fromUtf8(EDI_SOURCE_DIR) + "/app/tutorials/files/hrpt.xye";
         const QString low = data.filePath(QStringLiteral("low.xye"));
-        QFile from(whole), to(low);
-        QVERIFY(from.open(QIODevice::ReadOnly) && to.open(QIODevice::WriteOnly));
-        while (!from.atEnd()) {
-            const QByteArray line = from.readLine();
-            bool number = false;
-            const double angle = line.simplified().split(' ').value(0).toDouble(&number);
-            if (!number || angle < 49) to.write(line);
-        }
-        to.close();
+        QVERIFY(writeLowAngles(whole, low));
         Session session(nullptr);
         QVERIFY2(session.openProject(QUrl::fromLocalFile(dir.path())), qPrintable(session.lastError()));
         ProjectViewModel& project = *session.project();
@@ -987,7 +993,7 @@ private slots:
         QCoreApplication::processEvents();
         QCOMPARE(settled.at(0).at(1).toBool(), !refusing);
         const std::size_t after = project.project().experiments[0]->data->axis().size();
-        QVERIFY(!project.one_way_);
+        QVERIFY(project.one_ways_.empty());
         if (refusing) {
             QCOMPARE(after, points);
             QCOMPARE(project.history_.revision(), revision);
@@ -1010,6 +1016,250 @@ private slots:
         }
         QCOMPARE(project.project().experiments[0]->data->axis().size(), after);
         QVERIFY(project.modified());
+    }
+    // Edits made while measured data still wait for their calculation go back with them, newest first, and the load
+    // ends once, not loaded; what the first of them found stands again, a step to redo included.
+    void laterEditsGoBackWithARefusedLoad_data() {
+        QTest::addColumn<int>("later");
+        QTest::addColumn<bool>("refusing");
+        QTest::newRow("a title") << 0 << true;
+        QTest::newRow("a parameter") << 1 << true;
+        QTest::newRow("data again") << 2 << true;
+        QTest::newRow("a save") << 3 << true;
+        QTest::newRow("a title, kept") << 0 << false;
+        QTest::newRow("data again, kept") << 2 << false;
+    }
+    void laterEditsGoBackWithARefusedLoad() {
+        QFETCH(int, later);
+        QFETCH(bool, refusing);
+        QTemporaryDir dir, data;
+        QVERIFY(dir.isValid() && data.isValid());
+        if (const QString failed = refusingSimulationCopy(dir.path(), refusing); !failed.isEmpty()) QFAIL(qPrintable(failed));
+        const QString whole = QString::fromUtf8(EDI_SOURCE_DIR) + "/app/tutorials/files/hrpt.xye";
+        const QString low = data.filePath(QStringLiteral("low.xye"));
+        QVERIFY(writeLowAngles(whole, low));
+        Session session(nullptr);
+        QVERIFY2(session.openProject(QUrl::fromLocalFile(dir.path())), qPrintable(session.lastError()));
+        ProjectViewModel& project = *session.project();
+        // The whole pattern but for its last point: other data than the load before it.
+        const QString other = data.filePath(QStringLiteral("other.xye"));
+        QFile from(whole), to(other);
+        QVERIFY(from.open(QIODevice::ReadOnly) && to.open(QIODevice::WriteOnly));
+        const QByteArray text = from.readAll().trimmed();
+        to.write(text.left(text.lastIndexOf('\n') + 1));
+        to.close();
+        const auto ready = [&] { return !project.calculating() && project.readyForEdit() && project.history_.settled(); };
+        QTRY_VERIFY_WITH_TIMEOUT(ready(), 60000);
+        QVERIFY2(wait_for_load_answered(project, project.loadData(0, QUrl::fromLocalFile(low))), qPrintable(project.lastError()));
+        QTRY_VERIFY_WITH_TIMEOUT(ready(), 60000);
+        project.setTitle(QStringLiteral("First"));
+        project.setTitle(QStringLiteral("Second"));
+        project.undo();
+        QTRY_VERIFY_WITH_TIMEOUT(ready(), 60000);
+        const auto points = [&] { return project.project().experiments[0]->data->axis().size(); };
+        const auto scale = [&] { return project.project().experiments[0]->linked_structures[0]->scale.value.get(); };
+        const auto revision = project.history_.revision();
+        const std::size_t before = points();
+        const double held = scale();
+
+        QSignalSpy settled(&project, &ProjectViewModel::dataLoadSettled);
+        const bool started = project.loadData(0, QUrl::fromLocalFile(whole));
+        const int load = project.startedDataLoad();
+        QVERIFY(wait_for_load_question(project, started) == LoadWait::asking);
+        const auto editNow = [&] {
+            QCOMPARE(project.one_ways_.size(), std::size_t(1));
+            QVERIFY(project.edit_calculation_);
+            QVERIFY2(project.undoBlocked().contains(QStringLiteral("cannot be undone")), qPrintable(project.undoBlocked()));
+            project.undo();  // no way back yet, and no older step goes in its place
+            QCOMPARE(project.title(), QStringLiteral("First"));
+            QVERIFY(points() > before);
+            const auto parameter = [&]() -> ParameterItem* {
+                for (const edi::NamedSlot& slot : edi::named_slots(*project.assistantProject()))
+                    if (slot.parameter == &project.project().experiments[0]->linked_structures[0]->scale)
+                        return project.parameterNamed(QString::fromStdString(slot.unique_name));
+                return nullptr;
+            };
+            if (later == 0) project.setTitle(QStringLiteral("Later"));
+            if (later == 1) {
+                QVERIFY(parameter());
+                parameter()->setValue(held * 2);
+                QCOMPARE(scale(), held * 2);
+            }
+            if (later == 2) {
+                QVERIFY2(project.loadDataNow(0, QUrl::fromLocalFile(other)), qPrintable(project.lastError()));
+                QCOMPARE(project.one_ways_.size(), std::size_t(2));
+            }
+            QVERIFY(project.history_.undo_steps().size() <= project.history_.limits().steps);
+            if (later == 3) QVERIFY2(session.save(), qPrintable(session.lastError()));
+        };
+        // The data are in the project and their calculation has not come back: the check the edit asks for goes before
+        // whatever the calculation has queued by then.
+        struct First : QObject {
+            std::function<void()> check;
+            bool event(QEvent* event) override {
+                if (event->type() != QEvent::User) return QObject::event(event);
+                check();
+                return true;
+            }
+        } first;
+        QEventLoop pending;
+        bool caught = false;
+        first.check = [&] {
+            if (caught || project.one_ways_.empty()) return;
+            caught = true;
+            pending.exit();
+            editNow();
+        };
+        connect(&project, &ProjectViewModel::projectEdited, &pending, [&] {
+            QCoreApplication::postEvent(&first, new QEvent(QEvent::User), Qt::HighEventPriority);
+        });
+        QTimer::singleShot(30000, &pending, &QEventLoop::quit);
+        project.applyDataLoadDefaults();
+        pending.exec();
+        QVERIFY(caught);
+        if (QTest::currentTestFailed()) return;
+        QTRY_VERIFY_WITH_TIMEOUT(ready(), 120000);
+        QTRY_VERIFY_WITH_TIMEOUT(!settled.isEmpty(), 60000);
+        QCoreApplication::processEvents();
+        int receipts = 0;
+        for (const auto& each : settled)
+            if (each.at(0).toInt() == load) {
+                ++receipts;
+                QCOMPARE(each.at(1).toBool(), !refusing);
+            }
+        QCOMPARE(receipts, 1);
+        QVERIFY(project.one_ways_.empty());
+        if (!refusing) {
+            QVERIFY(points() > before);
+            QCOMPARE(project.title(), later == 0 ? QStringLiteral("Later") : QStringLiteral("First"));
+            return;
+        }
+        QCOMPARE(points(), before);
+        QCOMPARE(project.title(), QStringLiteral("First"));
+        // A save rounds the values the project holds to those it wrote.
+        QVERIFY2(later == 3 ? std::abs(scale() - held) < 1e-4 * held : scale() == held, qPrintable(QString::number(scale(), 'g', 17)));
+        QCOMPARE(project.history_.revision(), revision);
+        QCOMPARE(project.history_.redo_steps().size(), std::size_t(1));
+        QVERIFY(project.modified());
+        project.redo();
+        QTRY_VERIFY_WITH_TIMEOUT(ready(), 60000);
+        QCOMPARE(project.title(), QStringLiteral("Second"));
+        QVERIFY(project.modified());
+    }
+    // A text that can be read and not calculated: who applied it hears the refusal once, after it went back.
+    void aConfirmedTextThatStopsTheCalculationIsNotApplied() {
+        QTemporaryDir dir, data;
+        QVERIFY(dir.isValid() && data.isValid());
+        if (const QString failed = refusingSimulationCopy(dir.path()); !failed.isEmpty()) QFAIL(qPrintable(failed));
+        const QString whole = QString::fromUtf8(EDI_SOURCE_DIR) + "/app/tutorials/files/hrpt.xye";
+        const QString low = data.filePath(QStringLiteral("low.xye"));
+        QVERIFY(writeLowAngles(whole, low));
+        Session session(nullptr);
+        QVERIFY2(session.openProject(QUrl::fromLocalFile(dir.path())), qPrintable(session.lastError()));
+        ProjectViewModel& project = *session.project();
+        const auto ready = [&] { return !project.calculating() && project.readyForEdit() && project.history_.settled(); };
+        QTRY_VERIFY_WITH_TIMEOUT(ready(), 60000);
+        QVERIFY2(wait_for_load_answered(project, project.loadData(0, QUrl::fromLocalFile(low))), qPrintable(project.lastError()));
+        QTRY_VERIFY_WITH_TIMEOUT(ready(), 60000);
+        const std::string file = edi::experiment_file(project.project(), project.project().experiments.front()->name);
+        QStringList lines = QString::fromStdString(project.savedFile(file)).split(QLatin1Char('\n'));
+        // The last measured point again at 120 degrees, where the widths have no value.
+        const double last = project.project().experiments[0]->data->axis().back();
+        int at = -1;
+        for (int i = 0; i < lines.size(); ++i) {
+            const QStringList cells = lines[i].simplified().split(QLatin1Char(' '));
+            for (const QString& cell : cells)
+                if (cells.size() > 2 && std::abs(cell.toDouble() - last) < 1e-9) at = i;
+        }
+        QVERIFY2(at >= 0, qPrintable(lines.mid(lines.size() - 12).join(QLatin1Char('\n'))));
+        QStringList cells = lines[at].simplified().split(QLatin1Char(' '));
+        for (QString& cell : cells)
+            if (std::abs(cell.toDouble() - last) < 1e-9) cell = QStringLiteral("120.0");
+        cells[1] = QStringLiteral("99999");  // its id, the column after the angle
+        lines.insert(at + 1, cells.join(QLatin1Char(' ')));
+        const QString text = lines.join(QLatin1Char('\n'));
+        QJSEngine engine;
+        engine.globalObject().setProperty(QStringLiteral("told"), engine.newArray());
+        const QJSValue hears = engine.evaluate(QStringLiteral("(function(outcome) { told.push(outcome); })"));
+        const auto told = [&] { return engine.globalObject().property(QStringLiteral("told")).toVariant().toStringList(); };
+        const std::size_t before = project.project().experiments[0]->data->axis().size();
+        const auto revision = project.history_.revision();
+        QSignalSpy asked(&project, &ProjectViewModel::oneWayAsked);
+        const QString waits = project.applyText(QString::fromStdString(file), text);
+        QVERIFY2(project.textApplyAsked(), qPrintable(waits));
+        project.whenTextSettled(hears);
+        project.answerOneWay(asked.last().at(0).toInt(), true);
+        QCOMPARE(project.project().experiments[0]->data->axis().size(), before + 1);
+        QVERIFY(project.textApplyAsked());
+        QVERIFY(told().isEmpty());  // not before the calculation decides
+        QTRY_VERIFY_WITH_TIMEOUT(ready(), 60000);
+        QTRY_COMPARE_WITH_TIMEOUT(told().size(), 1, 60000);
+        QVERIFY(!told().first().isEmpty());
+        QVERIFY(!project.textApplyAsked());
+        QCOMPARE(project.project().experiments[0]->data->axis().size(), before);
+        QCOMPARE(project.history_.revision(), revision);
+    }
+    // Edits whose calculations are all still due hold no more than the history itself may, each held step once.
+    void pendingEditsKeepWithinTheBounds() {
+        struct Held : edi::History::Extra {
+            std::size_t bytes() const noexcept override { return 100; }
+        };
+        for (const bool by_size : {false, true}) {
+            const std::size_t one = [] {
+                edi::History::Step step;
+                step.extra = std::make_shared<Held>();
+                return edi::History::bytes(step);
+            }();
+            edi::History::Limits limits;
+            if (by_size) limits.bytes = 3 * one; else limits.steps = 3;
+            edi::History history(limits);
+            const auto commit = [&] {
+                edi::History::Step step;
+                step.extra = std::make_shared<Held>();
+                return history.commit(std::move(step));
+            };
+            const auto ids = [](const std::vector<edi::History::Step>& steps) {
+                std::vector<edi::History::Id> out;
+                for (const auto& step : steps) out.push_back(step.id);
+                return out;
+            };
+            using Ids = std::vector<edi::History::Id>;
+            const auto a = commit(), b = commit(), c = commit();
+            history.settle(c);
+            history.undone(c);
+            const auto start = history.revision();
+            std::vector<edi::History::Id> pending;
+            for (int i = 0; i < 40; ++i) {
+                if (!by_size) QCOMPARE(history.pending_full(), i >= 3);  // the app takes no more edits then
+                pending.push_back(commit());
+                QCOMPARE(history.undo_steps().size(), std::size_t(3));
+                QVERIFY(history.bytes() <= 6 * one);
+            }
+            QCOMPARE(history.bytes(), 6 * one);
+            // What is held gives back the newest ones; the rest was let go, and the history says so.
+            int back = 0;
+            for (; !pending.empty() && history.take_back(pending.back()); pending.pop_back()) ++back;
+            QCOMPARE(back, 6);
+            QVERIFY(history.revision() != start && history.undo_steps().empty());
+            history.clear();
+            QVERIFY(history.settled() && history.bytes() == 0);
+
+            // Within the allowance everything comes back in its order.
+            const auto d = commit(), e = commit(), f = commit();
+            history.settle(f);
+            history.undone(f);
+            const auto g = commit(), h = commit(), i = commit();
+            QCOMPARE(ids(history.undo_steps()), (Ids{g, h, i}));
+            QCOMPARE(history.bytes(), 6 * one);
+            QVERIFY(history.take_back(i) && history.take_back(h));
+            QCOMPARE(ids(history.undo_steps()), (Ids{d, e, g}));
+            QVERIFY(history.take_back(g));
+            QCOMPARE(ids(history.undo_steps()), (Ids{d, e}));
+            QCOMPARE(ids(history.redo_steps()), (Ids{f}));
+            QCOMPARE(history.bytes(), 3 * one);
+            Q_UNUSED(a);
+            Q_UNUSED(b);
+        }
     }
     void undoBeforeTheRefusalIsTakenBackEndsTheLoad_data() {
         undoBeforeTheFirstCalculationEndsTheLoad_data();

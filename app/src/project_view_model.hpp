@@ -1860,7 +1860,10 @@ class ProjectViewModel : public QObject, public ProjectEditor {
         edi::History::Revision from = 0;
         edi::History::Revision to = 0;
     };
-    std::optional<OneWayEdit> one_way_;
+    std::vector<OneWayEdit> one_ways_;  // the newest last, until no calculation decides them
+    // Whether the edits above hold as much replaced data as the history may, and whether the newest edit is one.
+    bool unsettledDataFull() const;
+    bool oneWayUndecided() const;
     bool blocksHoldMeasuredData(const std::vector<std::size_t>& blocks) const;
     void commitOneWay(edi::History::Step step, edi::History::Revision from);
     // The project a step holds: a scan's template, whichever dataset is shown.
@@ -1987,6 +1990,8 @@ class ProjectViewModel : public QObject, public ProjectEditor {
         std::shared_ptr<HeldCopy> copy;
         // The loads whose edit this is: each ends with this calculation, loaded unless the refusal takes it back.
         std::vector<int> loads;
+        // Who waits to hear how the change ended: nothing when it stands, else why it went back.
+        std::vector<std::function<void(const QString& refusal)>> told;
         int missing = 0;    // what the project lacked before it (missing_parts)
         bool redo = false;  // a Redo: refused, its step goes back to the redo steps
         // The action before it, when its calculation was still due: decided once this one is taken back.
@@ -2007,7 +2012,9 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     void queueReversal(int delay);
     void reverseRefusedEdit();
     bool reversing_ = false;  // a refused edit is being taken back, which an assistant's trial admits
-    void settleLoads(const std::vector<int>& loads, bool loaded);
+    // Ends what waited for a calculation: with no refusal the change and those before it, else the one taken back.
+    void settleEdits(const EditCalculation& newest, const QString& refusal);
+    bool awaitsLoad(int load) const;
     BlockText* metadata_text_;
     CategoryListModel* categories_ = nullptr;
     CategoryListModel* report_categories_ = nullptr;
@@ -2131,7 +2138,8 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     std::string run_identity_;
     // A Continue's earlier provenance (its rows stay), for the run's own at its end.
     std::optional<ScanSession::Run> previous_run_;
-    std::optional<ScanSession::Cleared> cleared_for_run_;  // taken away for a run that has not started yet
+    std::optional<ScanSession::Cleared> cleared_for_run_;  // taken away for a run that has written nothing yet
+    bool results_tried_ = false;                           // closing, they could not be put back
     // Why the results taken away for a run that did not start are not back yet: until they are, the project is held.
     QString results_missing_;
     void putResultsBack();
@@ -2611,7 +2619,18 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     bool mayReplace(ExperimentViewModel* experiment, bool joining, const QList<QUrl>& files,
                     std::function<void()> retry);
     std::optional<QByteArray> replacing_agreed_;  // what the user agreed the load now chosen replaces
-    void useReplacingAnswer();
+    // One load's call, whose entries call one another: the answer it took ends with the outermost.
+    struct LoadEntry {
+        explicit LoadEntry(ProjectViewModel& owner) : owner(&owner) { ++owner.load_entries_; }
+        ~LoadEntry() {
+            if (owner && --owner->load_entries_ == 0) owner->replacing_used_.reset();
+        }
+        LoadEntry(const LoadEntry&) = delete;
+        LoadEntry& operator=(const LoadEntry&) = delete;
+        QPointer<ProjectViewModel> owner;
+    };
+    int load_entries_ = 0;
+    std::optional<QByteArray> replacing_used_;
     // Whether a fit that continues the scan would fit its fitted datasets again.
     bool scanRefitsDatasets() const;
     std::shared_ptr<QJSValue> text_settled_;  // told once the open question about a text is answered
@@ -2634,6 +2653,9 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     // Whether the run has changed a result file; its first change empties redo and adjusts the older steps. `certain`:
     // it has reported a row.
     bool runChangedFiles(bool certain);
+    // Whether the run changed a result file since `run_note_`; and, once it is over, what is set aside for it.
+    bool runWroteFiles() const;
+    bool settleRunFiles();
     // Before a save: says how many pending scan edits it will not keep (they live in the running model only).
     void announceUnfittedEdits();
 

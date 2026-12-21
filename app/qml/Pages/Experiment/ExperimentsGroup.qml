@@ -769,8 +769,10 @@ SideBarGroup {
     function confirmDataReplacement(experiment, adding, proceed) {
         if (group.scan || !adding)
             group.project.askReplacing(experiment, proceed);
-        else
+        else {
+            group.project.forgetReplacing();  // of a chooser closed without a word
             proceed();
+        }
     }
 
     // Measured data for the selected experiment from a folder of datasets or from the web.
@@ -820,6 +822,7 @@ SideBarGroup {
                 group.instrumentRequest = 0;
             ApplicationInfo.formFilesCancelled(request, true);
             group.project?.setDataJoin(null);
+            group.project?.forgetReplacing();
             group.seriesWanted = false;
         }
         function onCancelled(request) {
@@ -827,6 +830,7 @@ SideBarGroup {
                 group.instrumentRequest = 0;
             ApplicationInfo.formFilesCancelled(request, true);
             group.project?.setDataJoin(null);
+            group.project?.forgetReplacing();
             group.seriesWanted = false;
         }
     }
@@ -1003,6 +1007,8 @@ SideBarGroup {
             group.checkedFiles = null;
             if (accepted && checked.project === group.project && group.waitingExperiment !== null)
                 group.openDatasets(group.waitingExperiment, checked.files, checked.origins, checked.series, checked.copy, checked.gsas);
+            else
+                group.project?.forgetReplacing();
         }
     }
     function openDatasets(experiment, files, origins, series, copy, gsas) {
@@ -1051,6 +1057,7 @@ SideBarGroup {
             contentHeight: fileSeriesColumn.implicitHeight
             Component.onCompleted: WebFiles.holdWhile(fileSeries, group, [fileSeries.file])
             onClosed: destroy()
+            onRejected: fileSeries.project?.forgetReplacing()
             onAccepted: {
                 if (fileSeries.project === null || fileSeries.project !== group.project)
                     return;

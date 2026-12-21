@@ -42,7 +42,12 @@ AppDialog {
     onClosed: {
         delivery.forget();
         dialog.search.cancelLoads();
+        // Closed without files, it takes the answer about replacing measured data with it.
+        if (dialog.kind === "data" && !dialog.delivering)
+            dialog.project?.forgetReplacing();
+        dialog.delivering = false;
     }
+    property bool delivering: false
 
     objectName: "onlineLoad"
     tutorialAllowsEmptyArea: true
@@ -213,7 +218,10 @@ AppDialog {
         project: dialog.project
         active: dialog.visible
         joining: dialog.joining
-        onDelivered: dialog.close()
+        onDelivered: {
+            dialog.delivering = true;
+            dialog.close();
+        }
         onDatasetsReady: (files, experiment, origins) => dialog.datasetsReady(files, experiment, origins, dialog.joining)
         onSeriesReady: (file, experiment, patterns) => dialog.seriesReady(file, experiment, patterns)
     }

@@ -115,7 +115,12 @@ AppDialog {
     onClosed: {
         delivery.forget();
         dialog.search.cancelLoads();
+        // Closed without files, it takes the answer about replacing measured data with it.
+        if (dialog.kind === "data" && !dialog.delivering)
+            dialog.project?.forgetReplacing();
+        dialog.delivering = false;
     }
+    property bool delivering: false
 
     OnlineDelivery {
         id: delivery
@@ -125,7 +130,10 @@ AppDialog {
         joining: dialog.joining
         copyAsked: true
         copy: copyBox.checked
-        onDelivered: dialog.close()
+        onDelivered: {
+            dialog.delivering = true;
+            dialog.close();
+        }
         onRefused: reason => dialog.showRefusal(reason)
         onCopyNeeded: reason => {
             copyBox.checked = true;
