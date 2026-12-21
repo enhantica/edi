@@ -350,7 +350,6 @@
      ]
     ],
     "steps": {
-     "The compiler refuses code that only GCC accepts": {},
      "Compile the changed C++": {}
     }
    },
@@ -361,7 +360,6 @@
      ]
     ],
     "steps": {
-     "The compiler refuses code that only GCC accepts": {},
      "Compile the changed C++": {}
     }
    },
@@ -1885,7 +1883,6 @@
     "steps": {
      "crysta's source, whose lines no later step prints or stores": {},
      "The crysta commit under test": {},
-     "The compiler refuses code that only GCC accepts": {},
      "Compile the changed C++": {}
     }
    },
@@ -1899,7 +1896,6 @@
     "steps": {
      "crysta's source, whose lines no later step prints or stores": {},
      "The crysta commit under test": {},
-     "The compiler refuses code that only GCC accepts": {},
      "Compile the changed C++": {}
     }
    },

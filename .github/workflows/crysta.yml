@@ -23,6 +23,10 @@ on:
         description: Run the macOS suite too
         type: boolean
         default: false
+      asked:
+        description: The commit was named by hand, and may be older than a check of this workflow
+        type: boolean
+        default: false
       wheels:
         description: Build the wheels
         type: boolean
@@ -206,8 +210,14 @@ jobs:
             python3 tools/checks/symop_shift_bound.py
       - name: C++ that every compiler accepts
         if: ${{ (!cancelled() && matrix.platform == 'Linux') }}
+        env:
+          ASKED: ${{ inputs.asked }}
         run: |
           cd "$RUNNER_TEMP/crysta"
+          if [ "$ASKED" = true ] && [ ! -f tools/checks/cpp_portability.py ]; then
+            echo "this commit is older than the check"
+            exit 0
+          fi
           python3 "$GITHUB_WORKSPACE/tools/ci/crysta_findings.py" --root "$RUNNER_TEMP/crysta" run check "$RUNNER_TEMP/findings/cpp_portability.log" -- \
             python3 tools/checks/cpp_portability.py
       - name: MAGNDATA examples carry their terms
@@ -405,7 +415,7 @@ jobs:
           - compiler: MSVC
             runner: windows-2022
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 60  # new; no green run yet
+    timeout-minutes: 150  # new; no green run yet
     defaults:
       run:
         shell: python3 tools/ci/public_log.py {0}
@@ -431,12 +441,24 @@ jobs:
         uses: ilammy/msvc-dev-cmd@v1
         with:
           toolset: '14.44'
+      # A run by hand compiles every source of the commit it tests.
       - name: The crysta commit the base pins
         id: base
         shell: bash
+        env:
+          EVENT: ${{ github.event_name }}
+          BEFORE: ${{ github.event.before }}
         run: |
-          git show 'HEAD^1:pixi.toml' > "$RUNNER_TEMP/base-pixi.toml"
-          echo "sha=$(python3 tools/ci/crysta_sdk.py pins "$RUNNER_TEMP/base-pixi.toml")" >> "$GITHUB_OUTPUT"
+          case "$EVENT" in
+            pull_request) base='HEAD^1' ;;
+            push) if git fetch --quiet --depth 1 origin "$BEFORE"; then base=$BEFORE; else base=; fi ;;
+            *) base= ;;
+          esac
+          if [ -n "$base" ]; then
+            git show "$base:pixi.toml" > "$RUNNER_TEMP/base-pixi.toml"
+            base=$(python3 tools/ci/crysta_sdk.py pins "$RUNNER_TEMP/base-pixi.toml")
+          fi
+          echo "sha=$base" >> "$GITHUB_OUTPUT"
       - *source
       - *subject
       - name: Set up pixi for crysta
@@ -447,20 +469,27 @@ jobs:
           cache: false
           install: false
       - name: Install crysta's compilers
+        env:
+          ASKED: ${{ inputs.asked }}
         run: |
+          if [ "$ASKED" = true ] && ! grep -q '^portable = ' "$RUNNER_TEMP/crysta/pixi.toml"; then
+            echo "this commit is older than the check"
+            echo "OLDER=true" >> "$GITHUB_ENV"
+            exit 0
+          fi
           python3 tools/ci/crysta_findings.py run quiet "$RUNNER_TEMP/findings/install-portable.log" -- \
             pixi install --manifest-path "$RUNNER_TEMP/crysta/pixi.toml" -e portable --frozen
-      - name: The compiler refuses code that only GCC accepts
-        run: >-
-          pixi run --manifest-path "$RUNNER_TEMP/crysta/pixi.toml" -e portable --frozen
-          python "$GITHUB_WORKSPACE/tools/ci/portable_compile.py" control --work "$RUNNER_TEMP/portable-control"
       - name: Compile the changed C++
         env:
           BASE: ${{ steps.base.outputs.sha }}
         run: |
+          if [ "${OLDER:-}" = true ]; then
+            echo "this commit is older than the check"
+            exit 0
+          fi
           python3 tools/ci/crysta_findings.py --root "$RUNNER_TEMP/crysta" run build "$RUNNER_TEMP/findings/portable.log" -- \
             pixi run --manifest-path "$RUNNER_TEMP/crysta/pixi.toml" -e portable --frozen \
-            python "$GITHUB_WORKSPACE/tools/ci/portable_compile.py" compile "$BASE" --project crysta \
+            python "$GITHUB_WORKSPACE/tools/ci/portable_compile.py" --project crysta --base "$BASE" \
             --root "$RUNNER_TEMP/crysta" --work "$RUNNER_TEMP/crysta/build/portable"
 
   python-full-cache:

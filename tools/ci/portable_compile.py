@@ -1,15 +1,20 @@
 # SPDX-License-Identifier: BSD-3-Clause
 """Compile a change's C++ with a compiler other than GCC (ADR-0150).
 
-    python tools/ci/portable_compile.py control --work DIR
-    python tools/ci/portable_compile.py compile BASE --project edi|crysta [--root DIR] --work DIR
+    python tools/ci/portable_compile.py --project edi|crysta [--root DIR] --work DIR [--base SHA]
 
-The compiler is MSVC on Windows and Clang with libc++ elsewhere. `compile` configures the
-project and compiles the sources that differ from BASE, and for each changed header one source that
-includes it. Nothing is linked, so another platform's crysta SDK
-serves: only its headers are read (CRYSTA_SDK_DIR names an unpacked one). `control` first compiles
-standard C++20 and then code that only GCC accepts, which must fail, so a compile that would pass
-anything is seen.
+The compiler is MSVC on Windows and Clang with libc++ elsewhere. The project is configured and
+these sources compile, each in every target that has it: the ones that differ from SHA, those
+that include a changed header, and those whose compile command a changed CMake file moved. Without
+a base, or with the commit itself as base, every source compiles. A changed header that no source
+includes compiles on its own.
+
+A product file that did not compile here, by the compiler's own record of what it read, fails the
+job, unless its name or the branch that includes it keeps it to another platform's build.
+
+The same build then compiles standard C++20 and refuses code only GCC accepts, with the first
+source's own flags, each refusal for its expected error. Nothing is linked, so another platform's
+crysta SDK serves: only its headers are read (CRYSTA_SDK_DIR names an unpacked one).
 """
 
 from __future__ import annotations
@@ -20,48 +25,79 @@ import os
 import re
 import subprocess
 import sys
+from collections import defaultdict
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-WINDOWS = os.name == 'nt'
-SOURCES = {'.cpp', '.cc', '.cxx'}
-HEADERS = {'.hpp', '.h', '.hh'}
-INCLUDE = re.compile(r'^[ \t]*#[ \t]*include[ \t]*["<]([^">]+)[">]', re.MULTILINE)
+sys.path.insert(0, str(ROOT / 'tools/checks'))
+from cpp_portability import SUFFIXES, compiled_on, split  # noqa: E402 - the lint's own platforms
 
-STANDARD = """\
-#include <numbers>
+WINDOWS = os.name == 'nt'
+HERE = ('windows', 'msvc', 'x86') if WINDOWS else ('linux', 'clang', 'x86')
+# Where another system's sources compile: the pull request's other job, or the release's builds.
+BUILDS = {
+    'linux': 'the Clang job',
+    'windows': 'the MSVC job',
+    'mac': 'the macOS build, which a release needs',
+    'web': 'the WebAssembly build, which a release needs',
+}
+PRODUCT = {
+    'edi': ('app/', 'assistant/', 'cli/', 'core/', 'lib/'),
+    'crysta': ('include/', 'src/'),
+}
+HEADERS = {'.hpp', '.hh', '.hxx', '.h', '.inl', '.ipp'}
+BUILD_FILE = re.compile(r'(?:.*/)?CMakeLists\.txt|.*\.cmake|tools/ci/portable_compile\.py')
+INCLUDE = re.compile(r'^[ \t]*#[ \t]*include[ \t]*["<]([^">]+)[">]')
+
+FIXED = """\
 struct Fixed {
     explicit Fixed(double value) : value(value) {}
     Fixed(const Fixed&) = delete;
     Fixed& operator=(const Fixed&) = delete;
     double value;
+    std::string name;
 };
+Fixed made(double value) { return Fixed(value); }
+"""
+STANDARD = (
+    '#include <numbers>\n#include <string>\n'
+    + FIXED
+    + """\
 double area(double r) { return std::numbers::pi * r * r; }
 double chosen(bool wide) {
-    if (wide) {
-        const Fixed fixed(2.0);
-        return fixed.value;
-    }
-    const Fixed fixed(1.0);
+    const auto fixed = [&] {
+        if (wide) {
+            return made(2.0);
+        }
+        return made(1.0);
+    }();
     return fixed.value;
 }
 """
-MATH_MACRO = """\
-#include <cmath>
-double area(double r) { return M_PI * r * r; }
-"""
-CONDITIONAL = STANDARD.split('double area', maxsplit=1)[0] + (
-    'double chosen(bool wide) {\n'
-    '    const Fixed fixed = wide ? Fixed(2.0) : Fixed(1.0);\n'
-    '    return fixed.value;\n'
-    '}\n'
 )
-LIBSTDCXX = '#include <bits/stdc++.h>\ndouble root(double x) { return std::sqrt(x); }\n'
-# What each compiler must refuse. Clang on Linux accepts the first two, as GCC does.
+# What each compiler must refuse, and its error for it. Clang on Linux takes the first two, too.
 REFUSED = (
-    {'the M_PI macro': MATH_MACRO, 'a copy of a type that cannot move': CONDITIONAL}
+    {
+        'the M_PI macro': (
+            '#include <cmath>\ndouble area(double r) { return M_PI * r * r; }\n',
+            r"error C2065: 'M_PI'",
+        ),
+        'a choice between two objects that cannot move': (
+            '#include <string>\n'
+            + FIXED
+            + 'double chosen(bool wide) {\n'
+            + '    const auto fixed = wide ? made(2.0) : made(1.0);\n'
+            + '    return fixed.value;\n}\n',
+            r"error C2280: 'Fixed::Fixed\(const Fixed &\)'",
+        ),
+    }
     if WINDOWS
-    else {"libstdc++'s own header": LIBSTDCXX}
+    else {
+        "libstdc++'s own header": (
+            '#include <bits/stdc++.h>\ndouble root(double x) { return std::sqrt(x); }\n',
+            r"error: 'bits/stdc\+\+\.h' file not found",
+        )
+    }
 )
 
 
@@ -79,46 +115,14 @@ def git(root: Path, *args: str) -> str:
 
 
 def changed(root: Path, base: str) -> list[str]:
-    """The C++ files this commit adds or changes since it left BASE."""
-    names = git(
-        root, 'diff', '--name-only', '--diff-filter=d', '--no-renames', '-z', f'{base}...HEAD'
-    )
-    return [name for name in names.split('\0') if Path(name).suffix in SOURCES | HEADERS]
+    """The files that differ from the base, whichever of the two is the newer."""
+    names = git(root, 'diff', '--name-only', '--diff-filter=d', '--no-renames', '-z', base, 'HEAD')
+    return [name for name in names.split('\0') if name]
 
 
 def run(command: list[str]) -> None:
     print('+', ' '.join(command), flush=True)
     subprocess.run(command, check=True)
-
-
-def compiler() -> list[str]:
-    if WINDOWS:
-        return ['cl', '/nologo', '/std:c++20', '/EHsc', '/utf-8', '/Zc:ternary', '/c']
-    return ['clang++', '-std=c++20', '-stdlib=libc++', '-c']
-
-
-def control(work: Path) -> None:
-    """The compiler takes standard C++20 and refuses what only GCC takes."""
-    work.mkdir(parents=True, exist_ok=True)
-
-    def accepts(name: str, text: str) -> bool:
-        source, output = work / f'{name}.cpp', work / f'{name}.o'
-        source.write_text(text, encoding='utf-8')
-        out = [f'/Fo{output}'] if WINDOWS else ['-o', str(output)]
-        done = subprocess.run(
-            [*compiler(), str(source), *out], capture_output=True, text=True, check=False
-        )
-        print(f'--- {name}: exit {done.returncode}\n{done.stdout}{done.stderr}', flush=True)
-        return done.returncode == 0
-
-    if not accepts('standard', STANDARD):
-        raise SystemExit('portable-compile: the compiler refuses standard C++20')
-    taken = [
-        what for i, (what, text) in enumerate(REFUSED.items()) if accepts(f'refused{i}', text)
-    ]
-    if taken:
-        raise SystemExit(f'portable-compile: the compiler accepts {", ".join(taken)}')
-    print('portable-compile: standard C++20 compiles and the GCC-only code is refused')
 
 
 def unpacked_sdk() -> Path:
@@ -189,111 +193,293 @@ def without_links(build: Path) -> None:
     file.write_text('\n'.join(lines), encoding='utf-8', newline='\n')
 
 
-def database(root: Path, build: Path) -> dict[str, str]:
-    """Each source the build compiles, by its path in the repository, and its first object file."""
-    found: dict[str, str] = {}
+def database(root: Path, build: Path) -> dict[str, dict[str, str]]:
+    """Each source the build compiles, with its object files and the command of each.
+
+    A command names the folders of its checkout by their role, so two checkouts compare.
+    """
+    found: dict[str, dict[str, str]] = defaultdict(dict)
     for entry in json.loads((build / 'compile_commands.json').read_text(encoding='utf-8')):
         file = Path(entry['directory'], entry['file']).resolve()
         if file.is_relative_to(root) and not file.is_relative_to(build):
             output = Path(entry['output'])
             if output.is_absolute():
                 output = output.relative_to(build)
-            found.setdefault(file.relative_to(root).as_posix(), output.as_posix())
+            command = entry['command']
+            for folder, name in ((build, '<build>'), (root, '<root>'), (ROOT, '<root>')):
+                command = command.replace(str(folder), name).replace(folder.as_posix(), name)
+            found[file.relative_to(root).as_posix()][output.as_posix()] = command
+    return dict(found)
+
+
+def moved(root: Path, base: str, project: str, build: Path, now: dict) -> set[str]:
+    """The sources whose compile commands differ from the base's, or all without its commands."""
+    earlier = build.with_name(build.name + '-base')
+    git(root, 'worktree', 'add', '--detach', '--force', str(earlier), base)
+    try:
+        configure(project, earlier, earlier / 'build')
+        before = database(earlier, earlier / 'build')
+    except subprocess.CalledProcessError:
+        print('portable-compile: the base does not configure; every source compiles')
+        return set(now)
+    finally:
+        git(root, 'worktree', 'remove', '--force', str(earlier))
+    return {name for name, commands in now.items() if commands != before.get(name)}
+
+
+class Tree:
+    """The repository's C++ files, what each includes and the platforms that compile each."""
+
+    def __init__(self, root: Path) -> None:
+        tracked = git(root, 'ls-files', '-z').split('\0')
+        names = [
+            name for name in tracked if Path(name).suffix in SUFFIXES and (root / name).is_file()
+        ]
+        by_name: dict[str, list[str]] = defaultdict(list)
+        for name in names:
+            by_name[Path(name).name].append(name)
+        self.users: dict[str, dict[str, frozenset]] = defaultdict(dict)
+        self.own: dict[str, frozenset] = {}
+        for name in names:
+            text = (root / name).read_text(encoding='utf-8', errors='replace')
+            lines = compiled_on(name, split(text)[0])
+            self.own[name] = lines[-1]
+            for line, platforms in zip(text.split('\n'), lines, strict=True):
+                match = INCLUDE.match(line)
+                spelled = match[1].replace('../', '') if match else ''
+                for target in by_name.get(Path(spelled).name, []) if match else []:
+                    if f'/{target}'.endswith('/' + spelled) and target != name:
+                        seen = self.users[target].get(name, frozenset())
+                        self.users[target][name] = seen | platforms
+
+    def reaching(self, header: str, compiled: set[str]) -> set[str]:
+        """The sources that name a header, and one for each header that names it."""
+        direct = self.users[header].keys() & compiled
+        chosen = set(direct)
+        for parent in self.users[header].keys() - compiled:
+            seen, waiting = {header, parent}, [parent]
+            while waiting:
+                found = self.users[waiting.pop(0)].keys() - seen
+                if users := found & compiled:
+                    chosen.add(min(users))
+                    break
+                seen |= found
+                waiting += sorted(found)
+        return chosen
+
+    def platforms(self, name: str) -> frozenset:
+        """The platforms that compile a file: its own, and for a header those that reach it."""
+        reached: frozenset = frozenset()
+        seen, waiting = {name}, [(name, self.own[name])]
+        if Path(name).suffix not in HEADERS or not self.users[name]:
+            return self.own[name]
+        while waiting:
+            header, allowed = waiting.pop()
+            for user, platforms in self.users[header].items():
+                here = allowed & platforms & self.own[user]
+                if Path(user).suffix not in HEADERS:
+                    reached |= here
+                elif user not in seen:
+                    seen.add(user)
+                    waiting.append((user, here))
+        return reached
+
+
+class Alone:
+    """Files compiled in the build's own way beside its targets, with a listed source's flags."""
+
+    def __init__(self, build: Path) -> None:
+        self.build = build
+        self.lines = (build / 'build.ninja').read_text(encoding='utf-8').split('\n')
+        self.count = 0
+
+    def add(self, text: str, output: str) -> str:
+        """Add a source with this text, compiled as the given object is, and return its object."""
+        self.count += 1
+        source = self.build / f'portable/{self.count}.cpp'
+        source.parent.mkdir(exist_ok=True)
+        source.write_text(text, encoding='utf-8', newline='\n')
+        made = f'portable/{self.count}.obj'
+        start = next(
+            (
+                number
+                for number, line in enumerate(self.lines)
+                if line.startswith('build ')
+                and line.removeprefix('build ').split(': ')[0].replace('\\', '/').split(' ')[0]
+                == output
+            ),
+            None,
+        )
+        if start is None:
+            raise SystemExit(f'portable-compile: build.ninja has no {output}')
+        rule, _, order = self.lines[start].split(': ', 1)[1].partition(' || ')
+        block = [f'build {made}: {rule.split(" ")[0]} portable/{self.count}.cpp || {order}']
+        for line in self.lines[start + 1 :]:
+            if not line.startswith('  '):
+                break
+            if not line.startswith('  DEP_FILE'):
+                block.append(line)
+            else:
+                block.append(f'  DEP_FILE = {made}.d')
+        self.write(block)
+        return made
+
+    def write(self, block: list[str]) -> None:
+        with (self.build / 'build.ninja').open('a', encoding='utf-8', newline='\n') as file:
+            file.write('\n'.join(['', *block, '']))
+
+
+def nearest(name: str, compiled: dict[str, dict[str, str]]) -> str:
+    """An object of the source closest to a file, whose flags fit it best."""
+
+    def apart(source: str) -> int:
+        folders = zip(Path(name).parts, Path(source).parts, strict=False)
+        return -next((n for n, (one, other) in enumerate(folders) if one != other), 0)
+
+    return min(compiled[min(compiled, key=lambda source: (apart(source), source))])
+
+
+def ninja(build: Path, *targets: str) -> list[str]:
+    jobs = os.environ.get('CMAKE_BUILD_PARALLEL_LEVEL', '4')
+    return ['ninja', '-C', str(build), '-j', jobs, '-k', '0', *targets]
+
+
+def read_files(root: Path, build: Path) -> set[str]:
+    """The repository files the compiler read, by the record it left for each object."""
+    found = set()
+    known: dict[str, str | None] = {}
+    text = subprocess.check_output(
+        ['ninja', '-C', str(build), '-t', 'deps'], text=True, encoding='utf-8', errors='replace'
+    )
+    folded = os.path.normcase(root)
+    for line in text.splitlines():
+        if line.startswith('    '):
+            path = line.strip()
+            if path not in known:
+                full = os.path.normcase(Path(build, path).resolve())
+                inside = full.startswith(folded + os.sep)
+                known[path] = full[len(folded) + 1 :].replace('\\', '/') if inside else None
+            if known[path]:
+                found.add(known[path])
     return found
 
 
-def includes(root: Path, names: list[str]) -> dict[str, set[str]]:
-    """The repository files each file includes, matched by the end of the included path."""
-    by_name: dict[str, list[str]] = {}
-    for name in names:
-        by_name.setdefault(Path(name).name, []).append(name)
-    found = {}
-    for name in names:
-        text = (root / name).read_text(encoding='utf-8', errors='replace')
-        found[name] = {
-            target
-            for spelled in INCLUDE.findall(text)
-            for target in by_name.get(Path(spelled).name, [])
-            if f'/{target}'.endswith('/' + spelled.replace('../', ''))
-        }
-    return found
+def controls(build: Path, alone: Alone, output: str) -> list[str]:
+    """What is wrong with the compiler of the change: it takes standard C++20 and no more."""
+    problems = []
+    checked = {'standard C++20': (STANDARD, None), **REFUSED}
+    objects = {what: alone.add(text, output) for what, (text, _) in checked.items()}
+    for what, (_, expected) in checked.items():
+        done = subprocess.run(
+            ninja(build, objects[what]),
+            capture_output=True,
+            text=True,
+            errors='replace',
+            check=False,
+        )
+        printed = done.stdout + done.stderr
+        if expected is None:
+            good = done.returncode == 0
+        else:
+            good = done.returncode != 0 and re.search(expected, printed)
+        if good:
+            print(f'portable-compile: {what}: {"compiles" if expected is None else "refused"}')
+        else:
+            print(printed, flush=True)
+            wanted = 'does not compile' if expected is None else f'is not refused with {expected}'
+            problems.append(f'control: {what} {wanted}')
+    return problems
 
 
-def reached(source: str, graph: dict[str, set[str]]) -> set[str]:
-    """Every repository file a source includes, directly or not."""
-    seen: set[str] = set()
-    waiting = [source]
-    while waiting:
-        for target in graph.get(waiting.pop(), set()) - seen:
-            seen.add(target)
-            waiting.append(target)
-    return seen
-
-
-def select(files: list[str], compiled: set[str], graph: dict[str, set[str]]) -> tuple[list, list]:
-    """The sources to compile for these files, and the files no compiled source reaches."""
-    chosen = [name for name in files if name in compiled]
-    covered = set(chosen).union(*(reached(name, graph) for name in chosen))
-    outside = [name for name in files if name not in covered and Path(name).suffix in SOURCES]
-    headers = [name for name in files if name not in covered and Path(name).suffix in HEADERS]
-    reach = {name: reached(name, graph) for name in sorted(compiled)} if headers else {}
-    for header in headers:
-        if header in covered:
+def unread(files: list[str], read: set[str], tree: Tree, project: str) -> list[str]:
+    """The product files of the change that no compiler of this change will have read."""
+    problems = []
+    for name in files:
+        if os.path.normcase(name).replace('\\', '/') in read:
             continue
-        users = [name for name, seen in reach.items() if header in seen]
-        if not users:
-            outside.append(header)
-            continue
-        # A source that names the header itself, else the one that includes the least.
-        source = min(users, key=lambda name: (header not in graph[name], len(reach[name]), name))
-        chosen.append(source)
-        covered |= {source, *reach[source]}
-    return chosen, outside
+        platforms = tree.platforms(name)
+        if not name.startswith(PRODUCT[project]):
+            print(f'portable-compile: not product code, and in no target here: {name}')
+        elif platforms and HERE not in platforms:
+            where = ' and '.join(sorted({BUILDS[system] for system, _, _ in platforms}))
+            print(f'portable-compile: {name} compiles in {where}')
+        else:
+            problems.append(
+                f'{name} compiled nowhere: add it to a target, or name the file for its platform'
+            )
+    return problems
 
 
-def compile_changed(project: str, root: Path, base: str, work: Path) -> None:
-    files = changed(root, base)
-    if not files:
-        print('portable-compile: no C++ changed')
+def select(files: list[str], compiled: set[str], tree: Tree) -> tuple[set[str], list[str]]:
+    """The sources that compile the changed files, and the headers that must compile alone."""
+    chosen, alone = {name for name in files if name in compiled}, []
+    for name in files:
+        if Path(name).suffix in HEADERS:
+            users = tree.reaching(name, compiled)
+            chosen |= users
+            if not users and HERE in tree.platforms(name):
+                alone.append(name)
+    return chosen, alone
+
+
+def compile_change(project: str, root: Path, base: str, build: Path) -> None:
+    everything = not base or git(root, 'rev-parse', base) == git(root, 'rev-parse', 'HEAD')
+    altered = [] if everything else changed(root, base)
+    files = [name for name in altered if Path(name).suffix in SUFFIXES]
+    rebuilt = any(BUILD_FILE.fullmatch(name) for name in altered if not name.startswith('tests/'))
+    if not everything and not files and not rebuilt:
+        print('portable-compile: no C++ and no CMake file changed')
         return
-    build = work.resolve()
     configure(project, root, build)
     without_links(build)
     compiled = database(root, build)
-    tracked = [
-        name
-        for name in git(root, 'ls-files', '-z').split('\0')
-        if Path(name).suffix in SOURCES | HEADERS and (root / name).is_file()
+    if not compiled:
+        raise SystemExit('portable-compile: the build compiles nothing')
+    tree = Tree(root)
+    chosen, single = select(files, set(compiled), tree)
+    if everything:
+        chosen = set(compiled)
+    elif rebuilt:
+        chosen |= moved(root, base, project, build, compiled)
+    alone = Alone(build)
+    outputs = [output for name in sorted(chosen) for output in compiled[name]]
+    outputs += [
+        alone.add(f'#include "{(root / name).as_posix()}"\n', nearest(name, compiled))
+        for name in single
+        if name.startswith(PRODUCT[project])
     ]
-    chosen, outside = select(files, set(compiled), includes(root, tracked))
-    for name in outside:
-        print(f'portable-compile: not part of this build: {name}')
-    print(f'portable-compile: {len(files)} changed files, {len(chosen)} sources to compile')
-    if chosen:
-        # Every file compiles even after one fails, so one run lists every error.
-        # They are one target of the build file, as Windows limits a command line's length.
-        outputs = ' '.join(compiled[name] for name in chosen)
-        with (build / 'build.ninja').open('a', encoding='utf-8', newline='\n') as file:
-            file.write(f'\nbuild portable_changed: phony {outputs}\n')
-        jobs = os.environ.get('CMAKE_BUILD_PARALLEL_LEVEL', '4')
-        run(['ninja', '-C', str(build), '-j', jobs, '-k', '0', 'portable_changed'])
+    count = 'every source' if everything else f'{len(files)} changed C++ files'
+    print(f'portable-compile: {count}, {len(outputs)} objects to compile', flush=True)
+    problems = compile_objects(build, alone, outputs)
+    problems += controls(build, alone, min(compiled[min(chosen or compiled)]))
+    read = read_files(root, build) | {os.path.normcase(name).replace('\\', '/') for name in chosen}
+    # A failed compile leaves no record of the files it read.
+    if 'the changed C++ does not compile' not in problems:
+        problems += unread(files, read, tree, project)
+    if problems:
+        raise SystemExit('\n'.join(f'portable-compile: {problem}' for problem in problems))
+    print('portable-compile: every changed file compiles')
+
+
+def compile_objects(build: Path, alone: Alone, outputs: list[str]) -> list[str]:
+    """Compile the objects, every one of them after one fails, so one run lists every error."""
+    if not outputs:
+        return []
+    # One target of the build file, as Windows limits a command line's length.
+    alone.write([f'build portable_changed: phony {" ".join(outputs)}'])
+    if subprocess.run(ninja(build, 'portable_changed'), check=False).returncode:
+        return ['the changed C++ does not compile']
+    return []
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.split('\n\n', 1)[0])
-    commands = parser.add_subparsers(dest='command', required=True)
-    checked = commands.add_parser('control')
-    building = commands.add_parser('compile')
-    building.add_argument('base')
-    building.add_argument('--root', type=Path, default=ROOT)
-    building.add_argument('--project', choices=('edi', 'crysta'), required=True)
-    for command in (checked, building):
-        command.add_argument('--work', type=Path, required=True)
+    parser.add_argument('--base', default='', help='the commit to compare with (default: none)')
+    parser.add_argument('--root', type=Path, default=ROOT)
+    parser.add_argument('--project', choices=('edi', 'crysta'), required=True)
+    parser.add_argument('--work', type=Path, required=True)
     args = parser.parse_args()
-    if args.command == 'control':
-        control(args.work)
-    else:
-        compile_changed(args.project, args.root.resolve(), args.base, args.work)
+    compile_change(args.project, args.root.resolve(), args.base, args.work.resolve())
 
 
 if __name__ == '__main__':

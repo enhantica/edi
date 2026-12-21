@@ -131,6 +131,7 @@ jobs:
     secrets: inherit
     with:
       crysta-sha: ${{ needs.pin.outputs.sha }}
+      asked: ${{ inputs.crysta-sha != '' }}
       linux: ${{ needs.pin.outputs.set != 'wheels' }}
       macos: ${{ needs.pin.outputs.set == 'full' }}
       wheels: ${{ needs.pin.outputs.set == 'wheels' }}

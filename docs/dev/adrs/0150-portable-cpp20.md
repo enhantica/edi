@@ -20,15 +20,18 @@ conditional expression that copies a type without a copy constructor. crysta and
    not computed (`std::acos(-1.0)`, `std::sqrt(2.0)`), typed as digits or taken from the C library's macros. `core/include/edi/constants.hpp` names π and the two angle factors for code outside edi.
 3. **Platform code.** A header or function of one system, processor or compiler, and any compiler extension, stands in
    a file named for its platform (`..._windows.cpp`, `..._avx2.cpp`, `web_...cpp`, `.mm`) or in a preprocessor branch on
-   a predefined platform or compiler macro.
+   a predefined platform or compiler macro. The place has to be the right one: a POSIX header in the Windows branch, or
+   a GCC builtin in a file that MSVC also compiles, is refused.
 4. **The lint.** `tools/checks/cpp_portability.py` refuses what a pattern can catch: the constants above, compiler
    builtins and extensions, escapes the standard does not define, and platform code outside its place. A site it must
-   accept is one reviewed line, with its reason, in `tools/checks/cpp_portability_allowlist.txt`, which starts empty.
+   accept is one reviewed line, with its reason, in `tools/checks/cpp_portability_allowlist.txt`.
    crysta and edi hold the same lint.
 5. **The compile jobs.** What no pattern can catch, such as a copy of a non-movable type or a narrowing conversion, is
-   caught by a compiler: each pull request compiles its changed translation units with Clang and libc++ and with MSVC.
-   A changed header is compiled through one source that includes it. Each job first proves its compiler refuses a sample
-   of code that only GCC accepts.
+   caught by a compiler: each pull request compiles what it changes with Clang and libc++ and with MSVC. That is every
+   changed source, every source that names a changed header, one source for each header that includes it in turn, and
+   the sources whose compile command a CMake change moved. A header no source includes compiles alone. A product file
+   that neither job nor another platform's build compiles fails the job. The same build, with the same flags, must also
+   compile a standard sample and refuse samples only GCC accepts, each with its expected error.
 
 ## Consequences
 
