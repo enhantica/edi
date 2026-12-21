@@ -674,7 +674,8 @@ Saving is active:
   window title leads with "• " while it is set.
 - **A refused save** opens a dialog, *The project was not saved*, with the core's message: the Messages
   dialog's fixed content width (§14), the message wrapped inside it.
-- Redo stays disabled. Undo undoes the last fit (§17); it is disabled while the model holds no fit start state.
+- Undo and Redo take back and bring back every change (ADR-0147). Each is disabled when there is nothing to undo or
+  redo, and while a fit, a save or the read of a dataset is under way; its tooltip says which.
 - **Phase 2 must gate** the round trip (save, then reopen the directory: the same project, file for file), the
   modified state (set by an edit, cleared by a save, clear after an open) and an example's first Save going to
   Save as (and a later Save writing where it was saved as).
@@ -1212,8 +1213,8 @@ refuses to write its bank rows into it.
 - **A fitted value outside its admissible range** (the table's min and max) is kept, as the CLI keeps it, and shown in
   red with a tooltip naming the range, as diffraction-lib's table of fitted parameters does (the owner, 2026-10-02).
   Bounded fitting is.
-- **Undo** is the app bar's Undo arrow: enabled while the model holds a fit's start state (after a finished or
-  stopped fit), it restores the pre-fit state (`undo_fit`, one level) and clears the fit area.
+- **Undo** is the app bar's Undo arrow (ADR-0147): after a finished or stopped fit it restores the pre-fit state
+  (`undo_fit`) and clears the fit area.
 
 #### Status-action accessibility
 

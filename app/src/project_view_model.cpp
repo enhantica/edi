@@ -815,7 +815,12 @@ ProjectViewModel::ProjectViewModel(edi::Project project, QObject* parent, const 
         publishTemplate();
     });
     connect(fit_, &FitViewModel::canUndoChanged, this, [this] { syncUndo(); });
-    connect(fit_, &FitViewModel::runningChanged, this, [this] { syncUndo(); });
+    connect(fit_, &FitViewModel::runningChanged, this, [this] {
+        syncUndo();
+        syncUndoBlocked();
+    });
+    connect(fit_, &FitViewModel::waitingForDataChanged, this, &ProjectViewModel::syncUndoBlocked);
+    connect(this, &ProjectViewModel::savingChanged, this, &ProjectViewModel::syncUndoBlocked);
     // A running fit is a calculation of the report too (ReportViewModel::calculating). A fit says it ended before it
     // publishes its outcome (FitViewModel::ended), so the report hears of it afterwards, from the event loop.
     connect(fit_, &FitViewModel::runningChanged, report_, &ReportViewModel::calculatingChanged, Qt::QueuedConnection);
@@ -10371,6 +10376,7 @@ void ProjectViewModel::applyDatasetView(std::uint64_t request, int index, Datase
         current_dataset_ = index;
     }
     projected_dataset_ = index;
+    syncUndoBlocked();
     syncDataset(index);
     if (series()) syncBanks();
     publishCurrent();
@@ -13285,21 +13291,33 @@ void ProjectViewModel::syncUndo() {
     }
     const bool can_undo = !running && history_.next_undo() != nullptr;
     const QString undo_label = can_undo ? stepLabel(history_.next_undo()) : QString();
-    if (can_undo != can_undo_ || undo_label != undo_label_) {
-        can_undo_ = can_undo;
-        undo_label_ = undo_label;
-        emit canUndoChanged();
-        if (retired_) return;
-    }
+    const bool undo_named = std::exchange(undo_label_, undo_label) != undo_label;
+    if (std::exchange(can_undo_, can_undo) != can_undo) emit canUndoChanged();
+    if (retired_) return;
+    if (undo_named) emit undoLabelChanged();
+    if (retired_) return;
     // A fit goes forward again only by fitting again.
     const StepExtra* next = extraOf(history_.next_redo());
     const bool can_redo = !running && history_.next_redo() != nullptr && (next == nullptr || !next->fit);
     const QString redo_label = can_redo ? stepLabel(history_.next_redo()) : QString();
-    if (can_redo != can_redo_ || redo_label != redo_label_) {
-        can_redo_ = can_redo;
-        redo_label_ = redo_label;
-        emit canRedoChanged();
-    }
+    const bool redo_named = std::exchange(redo_label_, redo_label) != redo_label;
+    if (std::exchange(can_redo_, can_redo) != can_redo) emit canRedoChanged();
+    if (retired_) return;
+    if (redo_named) emit redoLabelChanged();
+}
+
+void ProjectViewModel::syncUndoBlocked() {
+    if (retired_) return;
+    QString blocked = operationRefusal();
+    if (fit_ != nullptr && (fit_->running() || fit_->waitingForData()))
+        blocked = tr("A fit is running: wait for it to finish, or stop it, before you undo or redo");
+    else if (blocked.isEmpty() && view_applied_ != view_request_)
+        blocked = tr("The chosen dataset is still being read");
+    else if (blocked.isEmpty() && scan_ && current_dataset_ >= 0 && projected_dataset_ != current_dataset_)
+        blocked = tr("The chosen dataset could not be shown: choose it again, or another");
+    if (blocked == undo_blocked_) return;
+    undo_blocked_ = blocked;
+    emit undoBlockedChanged();
 }
 
 QString ProjectViewModel::stepLabel(const edi::History::Step* step) {
@@ -14301,6 +14319,7 @@ void ProjectViewModel::publishCalculating() {
         calculating_ = calculating;
         emit calculatingChanged();
     }
+    syncUndoBlocked();
 }
 
 namespace {

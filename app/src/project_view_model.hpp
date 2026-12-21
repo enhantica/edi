@@ -399,8 +399,10 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     // The app bar's Undo and Redo (edi ADR-0147): the newest step either way, named by what it changed.
     Q_PROPERTY(bool canUndo READ canUndo NOTIFY canUndoChanged)
     Q_PROPERTY(bool canRedo READ canRedo NOTIFY canRedoChanged)
-    Q_PROPERTY(QString undoLabel READ undoLabel NOTIFY canUndoChanged)
-    Q_PROPERTY(QString redoLabel READ redoLabel NOTIFY canRedoChanged)
+    Q_PROPERTY(QString undoLabel READ undoLabel NOTIFY undoLabelChanged)
+    Q_PROPERTY(QString redoLabel READ redoLabel NOTIFY redoLabelChanged)
+    // Why Undo and Redo wait although there is a step, or empty: a fit, a save or a dataset being read.
+    Q_PROPERTY(QString undoBlocked READ undoBlocked NOTIFY undoBlockedChanged)
     // A calculation is in flight or owed (edi ADR-0020): the pattern, the texts and the report show the last
     // published one until `recalculated`.
     Q_PROPERTY(bool calculating READ calculating NOTIFY calculatingChanged)
@@ -1185,6 +1187,7 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     bool canRedo() const { return can_redo_; }
     QString undoLabel() const { return undo_label_; }
     QString redoLabel() const { return redo_label_; }
+    QString undoBlocked() const { return undo_blocked_; }
     Q_INVOKABLE void redo();
     bool fitUndoAvailable() const;
     // A Text tab's apply (edi ADR-0017 §7): the project file `file` replaced by `text`, read as opening the project
@@ -1321,6 +1324,9 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     void lastErrorChanged();
     void canUndoChanged();
     void canRedoChanged();
+    void undoLabelChanged();
+    void redoLabelChanged();
+    void undoBlockedChanged();
     // Each edit, as it is made: what keeps unsaved work follows it (the web app, edi ADR-0052 §9).
     void edited();
     void refused(const QString& message);
@@ -1961,6 +1967,8 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     QString undo_label_;
     QString redo_label_;
     void syncUndo();
+    void syncUndoBlocked();
+    QString undo_blocked_;
     // A change the user just made whose calculation has not come back yet. When that calculation is refused and the
     // one before it was not, the change is undone and the reason shown in the message window; a project that cannot
     // be calculated when it opens keeps the text over its chart (the owner, 2026-12-10).

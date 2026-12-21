@@ -178,18 +178,18 @@ EaComponents.ApplicationWindow {
         // Undo and Redo: the newest change either way, named by what it changed (edi ADR-0147).
         EaElements.ToolButton {
             objectName: "appBar.button.undo"
-            enabled: Session.project !== null && Session.project.canUndo
+            enabled: window.undoBlocked === "" && Session.project !== null && Session.project.canUndo
             fontIcon: "ed:undo"
-            ToolTip.text: enabled ? qsTr("Undo: %1").arg(Session.project.undoLabel) : qsTr("Nothing to undo: edit the project or run a fit first")
+            ToolTip.text: enabled ? qsTr("Undo: %1").arg(Session.project.undoLabel) : window.undoBlocked !== "" ? window.undoBlocked : qsTr("Nothing to undo: edit the project or run a fit first")
             Accessible.name: qsTr("Undo the last change")
             onClicked: Session.project.undo()
         },
         EaElements.ToolButton {
             objectName: "appBar.button.redo"
             visible: !window.compactAppBar
-            enabled: Session.project !== null && Session.project.canRedo
+            enabled: window.undoBlocked === "" && Session.project !== null && Session.project.canRedo
             fontIcon: "ed:redo"
-            ToolTip.text: enabled ? qsTr("Redo: %1").arg(Session.project.redoLabel) : qsTr("Nothing to redo: undo a change first; a fit is redone by fitting again")
+            ToolTip.text: enabled ? qsTr("Redo: %1").arg(Session.project.redoLabel) : window.undoBlocked !== "" ? window.undoBlocked : qsTr("Nothing to redo: undo a change first; a fit is redone by fitting again")
             Accessible.name: qsTr("Redo the last undone change")
             onClicked: Session.project.redo()
         },
@@ -853,16 +853,18 @@ EaComponents.ApplicationWindow {
         sequences: [StandardKey.Save]
         onActivated: window.saveProject()
     }
+    // Why Undo and Redo wait: a fit, a save or a dataset being read.
+    readonly property string undoBlocked: Session.project !== null ? Session.project.undoBlocked : ""
     // Not while a text field has the focus: it keeps its own undo.
-    readonly property bool textFocused: window.activeFocusItem !== null && window.activeFocusItem.cursorPosition !== undefined
+    readonly property bool textFocused: window.activeFocusItem !== null && "cursorPosition" in window.activeFocusItem
     Shortcut {
         sequences: [StandardKey.Undo]
-        enabled: !window.textFocused && Session.project !== null && Session.project.canUndo
+        enabled: !window.textFocused && window.undoBlocked === "" && Session.project !== null && Session.project.canUndo
         onActivated: Session.project.undo()
     }
     Shortcut {
         sequences: [StandardKey.Redo, "Ctrl+Shift+Z"]
-        enabled: !window.textFocused && Session.project !== null && Session.project.canRedo
+        enabled: !window.textFocused && window.undoBlocked === "" && Session.project !== null && Session.project.canRedo
         onActivated: Session.project.redo()
     }
     Shortcut {
