@@ -59,26 +59,54 @@ def test_no_base_to_read_is_not():
 QUALIFYING = 7  # the run that stored the qualification
 
 
+class Run:
+    """The qualifying run as GitHub lists it: its jobs over every attempt, and its artifacts."""
+
+    def __init__(self) -> None:
+        self.jobs: list[dict] = []
+        self.artifacts: list[dict] = []
+        self.logs: dict[int, dict[int, str]] = {}
+
+    def compile(self, compiler, attempt, conclusion='success', records=()):
+        """One execution of a compile job, and the records its log names as uploaded."""
+        job = {
+            'id': len(self.jobs) + 100,
+            'name': f'crysta / compile · {compiler}',
+            'run_attempt': attempt,
+            'conclusion': conclusion,
+        }
+        self.jobs.append(job)
+        self.logs[job['id']] = {}
+        for name in records:
+            artifact = {'id': len(self.artifacts) + 1000, 'name': name}
+            self.artifacts.append(artifact)
+            self.logs[job['id']][artifact['id']] = name
+
+    def both(self, base, result='checked'):
+        for compiler in ('Clang', 'MSVC'):
+            self.compile(compiler, 1, records=[record(compiler, base, result)])
+
+
 @pytest.fixture
-def stored(monkeypatch):
-    """The artifacts a repository holds, by name, with the run that stored each."""
+def qualified(monkeypatch):
+    """A qualified OLD whose run is a Run the test fills."""
     import crysta_pin  # noqa: PLC0415 - the module under test, patched below
 
-    held = {'crysta-qualification-linux-' + OLD: QUALIFYING}
+    made = Run()
     monkeypatch.setenv('GITHUB_RUN_ID', '1')
     monkeypatch.setattr(crysta_pin, 'testing', lambda *_: None)
     monkeypatch.setattr(crysta_pin, 'of', lambda *_: (QUALIFYING, 1))
     monkeypatch.setattr(crysta_pin, 'recipe', lambda: 'r')
     monkeypatch.setattr(crysta_pin, 'trusted', lambda *_: ('7', 'p'))
-    monkeypatch.setattr(
-        crysta_pin,
-        'artifacts',
-        lambda _repo, name: (
-            [{'name': name, 'workflow_run': {'id': held[name]}}] if name in held else []
-        ),
-    )
-    monkeypatch.setattr(crysta_pin, 'newest', lambda found, _name: found[0] if found else None)
-    return held
+    monkeypatch.setattr(crysta_pin, 'artifacts', lambda *_: [])
+
+    def api(path, key):
+        assert f'/runs/{QUALIFYING}/' in path
+        return made.jobs if key == 'jobs' else made.artifacts
+
+    monkeypatch.setattr(crysta_pin, 'api', api)
+    monkeypatch.setattr(crysta_pin, 'uploads', lambda _repo, job: made.logs[job['id']])
+    return made
 
 
 def run(*, changed=False, base=''):
@@ -91,47 +119,60 @@ def record(compiler, base, result='checked'):
     return f'crysta-portable-{result}-{compiler}-{OLD}-from-{base}'
 
 
-@pytest.mark.usefixtures('stored')
+@pytest.mark.usefixtures('qualified')
 def test_an_existing_pin_takes_any_qualification():
     assert run() == 'false'
 
 
-def test_a_changed_pin_needs_both_compilers_on_its_change(stored):
-    stored[record('Clang', NEW)] = QUALIFYING
+def test_a_changed_pin_needs_both_compilers_on_its_change(qualified):
+    qualified.compile('Clang', 1, records=[record('Clang', NEW)])
     assert run(changed=True, base=NEW) == 'true'
-    stored[record('MSVC', NEW)] = QUALIFYING
+    qualified.compile('MSVC', 1, records=[record('MSVC', NEW)])
     assert run(changed=True, base=NEW) == 'false'
 
 
-def test_records_of_another_run_do_not_count(stored):
-    stored.update({record('Clang', NEW): QUALIFYING, record('MSVC', NEW): QUALIFYING + 1})
+def test_a_record_a_later_failed_attempt_superseded_does_not_count(qualified):
+    qualified.both(NEW)
+    qualified.compile('MSVC', 2, conclusion='failure')
     assert run(changed=True, base=NEW) == 'true'
 
 
-def test_checks_of_another_change_do_not_count(stored):
-    stored.update({record(c, 'c' * 40): QUALIFYING for c in ('Clang', 'MSVC')})
-    assert run(changed=True, base=NEW) == 'true'
-    # The record of a commit older than the checks counts for nothing.
-    stored.update({record(c, NEW, 'skipped'): QUALIFYING for c in ('Clang', 'MSVC')})
-    assert run(changed=True, base=NEW) == 'true'
-
-
-def test_nothing_to_compile_counts_for_its_own_change_only(stored):
-    stored.update({record(c, NEW, 'nothing'): QUALIFYING for c in ('Clang', 'MSVC')})
+def test_a_job_a_partial_rerun_carried_still_counts(qualified):
+    # Attempt 2 reran only MSVC: Clang's latest execution is still attempt 1's.
+    qualified.both(NEW)
+    qualified.compile('MSVC', 2, records=[record('MSVC', NEW)])
     assert run(changed=True, base=NEW) == 'false'
-    stored.clear()
-    stored['crysta-qualification-linux-' + OLD] = QUALIFYING
-    stored.update({record(c, 'all', 'nothing'): QUALIFYING for c in ('Clang', 'MSVC')})
+
+
+def test_a_record_the_job_did_not_upload_does_not_count(qualified):
+    qualified.compile('Clang', 1, records=[record('Clang', NEW)])
+    qualified.compile('MSVC', 1)
+    qualified.artifacts.append({'id': 9, 'name': record('MSVC', NEW)})
+    assert run(changed=True, base=NEW) == 'true'
+
+
+def test_checks_of_another_change_do_not_count(qualified):
+    qualified.both('c' * 40)
+    assert run(changed=True, base=NEW) == 'true'
+
+
+def test_a_skipped_record_counts_for_nothing(qualified):
+    qualified.both(NEW, 'skipped')
+    assert run(changed=True, base=NEW) == 'true'
+
+
+def test_nothing_to_compile_counts_for_its_own_change_only(qualified):
+    qualified.both(NEW, 'nothing')
+    assert run(changed=True, base=NEW) == 'false'
     assert run(changed=True) == 'true'
 
 
-def test_checks_of_the_whole_commit_count_for_any_change(stored):
-    stored.update({record('Clang', 'all'): QUALIFYING, record('MSVC', NEW): QUALIFYING})
+def test_checks_of_the_whole_commit_count_for_any_change(qualified):
+    qualified.compile('Clang', 1, records=[record('Clang', 'all')])
+    qualified.compile('MSVC', 1, records=[record('MSVC', NEW)])
     assert run(changed=True, base=NEW) == 'false'
     # Without a base pin only the whole commit counts.
     assert run(changed=True) == 'true'
-    stored[record('MSVC', 'all')] = QUALIFYING
-    assert run(changed=True) == 'false'
 
 
 def test_the_base_pin_is_read_as_the_sdk_reads_it(base):
