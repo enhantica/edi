@@ -17,10 +17,14 @@ Prints each problem and exits 1.
 
 from __future__ import annotations
 
+import itertools
 import json
 import math
+import os
 import re
+import subprocess
 import sys
+import tempfile
 import tomllib
 from pathlib import Path
 
@@ -403,17 +407,71 @@ def app_replay_problems(jobs: dict) -> list[str]:
     return found
 
 
-def matrix_runners(workflow: dict, job: dict, key: str) -> list[str]:
-    """The values a matrix gives `key`, also when another job of the workflow prints the matrix."""
+def printed_rows(workflow: dict, job: dict, include: str) -> list | None:
+    """The rows the job named in `include` prints for its matrix, None when they cannot be told.
+
+    The rows come from running the very step whose output the matrix reads, once for each value of
+    its yes/no inputs. A step that needs anything else is refused, not guessed.
+    """
+    asked = re.fullmatch(
+        r'\$\{\{\s*fromJSON\(needs\.([\w-]+)\.outputs\.([\w-]+)\)\s*}}', include.strip()
+    )
+    needs = job.get('needs') or []
+    if not asked or asked[1] not in ([needs] if isinstance(needs, str) else needs):
+        return None
+    producer = workflow['jobs'].get(asked[1]) or {}
+    source = re.fullmatch(
+        r'\$\{\{\s*steps\.([\w-]+)\.outputs\.([\w-]+)\s*}}',
+        str((producer.get('outputs') or {}).get(asked[2])),
+    )
+    steps = [s for s in producer.get('steps', []) if source and s.get('id') == source[1]]
+    if len(steps) != 1 or 'run' not in steps[0] or '${{' in steps[0]['run']:
+        return None
+    routes = {}
+    for name, value in (steps[0].get('env') or {}).items():
+        if re.fullmatch(r'\$\{\{\s*inputs\.[\w-]+\s*}}', str(value)):
+            routes[name] = ('true', 'false')
+        elif '${{' in str(value):
+            return None
+        else:
+            routes[name] = (str(value),)
+    rows = []
+    for values in itertools.product(*routes.values()):
+        printed = step_output(steps[0]['run'], dict(zip(routes, values, strict=True)), source[2])
+        if not isinstance(printed, list):
+            return None
+        rows += printed
+    return rows
+
+
+def step_output(script: str, env: dict[str, str], name: str) -> object:
+    """The JSON a shell step writes to its output `name`, None when it writes none."""
+    with tempfile.TemporaryDirectory() as directory:
+        output = Path(directory) / 'output'
+        output.touch()
+        try:
+            subprocess.run(
+                ['bash', '-euo', 'pipefail', '-c', script],
+                cwd=directory,
+                env={'PATH': os.environ['PATH'], **env, 'GITHUB_OUTPUT': str(output)},
+                check=True,
+                capture_output=True,
+                timeout=10,
+            )
+            lines = output.read_text(encoding='utf-8').splitlines()
+            written = dict(line.split('=', 1) for line in lines if '=' in line)
+            return json.loads(written[name])
+        except (subprocess.SubprocessError, KeyError, ValueError):
+            return None
+
+
+def matrix_runners(workflow: dict, job: dict, key: str) -> list:
+    """The value of `key` in each matrix row, None for a row without one."""
     matrix = (job.get('strategy') or {}).get('matrix') or {}
-    runners = [str(row[key]) for row in matrix_rows(job) if key in row]
-    # crysta-sdk.yml's resolve job prints its rows as JSON inside a shell string.
-    printed = re.search(r'needs\.([\w-]+)\.outputs\.', str(matrix))
-    if not runners and printed:
-        steps = workflow['jobs'].get(printed[1], {}).get('steps', [])
-        text = '\n'.join(str(step.get('run', '')) for step in steps)
-        runners = re.findall(rf'\\?"{re.escape(key)}\\?"\s*:\s*\\?"([^"\\]*)', text)
-    return runners
+    rows = matrix_rows(job)
+    if not rows and isinstance(matrix, dict) and isinstance(matrix.get('include'), str):
+        rows = printed_rows(workflow, job, matrix['include']) or []
+    return [row.get(key) if isinstance(row, dict) else None for row in rows]
 
 
 def runner_problems(filename: str, workflow: dict) -> list[str]:
