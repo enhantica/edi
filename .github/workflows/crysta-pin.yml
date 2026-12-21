@@ -41,7 +41,7 @@ jobs:
   # Nothing of crysta's comes onto this runner: the check asks GitHub for the commit's record alone.
   pin:
     # It waits here while another run tests the same commit.
-    timeout-minutes: 250
+    timeout-minutes: 250  # waits up to four hours while another run tests the same crysta commit
     name: pin
     if: github.repository == 'enhantica/edi' && github.event_name != 'schedule' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false))
     environment: crysta-source
@@ -152,7 +152,7 @@ jobs:
     name: qualification · ${{ needs.pin.outputs.set }} · ${{ needs.pin.outputs.sha }}
     environment: crysta-source
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 5
     defaults:
       run:
         shell: python3 tools/ci/public_log.py {0}

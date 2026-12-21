@@ -28,14 +28,15 @@ env:
 jobs:
   # On Linux, before any platform runner is asked for: the commit, the recipe and the archives to build.
   resolve:
-    timeout-minutes: 3
+    timeout-minutes: 5
     runs-on: ubuntu-24.04
     if: github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false))
     environment: crysta-source
     outputs:
       sha: ${{ steps.pin.outputs.sha }}
       recipe: ${{ steps.recipe.outputs.sha }}
-      build: ${{ steps.build.outputs.build }}
+      # Written out in full: ci_shape.py reads the runners here.
+      build: ${{ inputs.linux-only && '[{"platform":"linux-64","runner":"ubuntu-24.04"}]' || '[{"platform":"linux-64","runner":"ubuntu-24.04"},{"platform":"osx-arm64","runner":"macos-15"},{"platform":"win-64","runner":"windows-2022"}]' }}
       compile: ${{ steps.build.outputs.compile }}
     defaults:
       run:
@@ -62,18 +63,14 @@ jobs:
         env:
           LINUX_ONLY: ${{ inputs.linux-only }}
         run: |
-          linux='{"platform":"linux-64","runner":"ubuntu-24.04"}'
           if [ "$LINUX_ONLY" = true ]; then
-            { echo "build=[$linux]"; echo 'compile=[]'; } >> "$GITHUB_OUTPUT"
+            echo 'compile=[]' >> "$GITHUB_OUTPUT"
           else
-            {
-              echo "build=[$linux,{\"platform\":\"osx-arm64\",\"runner\":\"macos-15\"},{\"platform\":\"win-64\",\"runner\":\"windows-2022\"}]"
-              echo 'compile=["wasm32","linux-64-tsan"]'
-            } >> "$GITHUB_OUTPUT"
+            echo 'compile=["wasm32","linux-64-tsan"]' >> "$GITHUB_OUTPUT"
           fi
 
   build:
-    timeout-minutes: ${{ matrix.platform == 'osx-arm64' && 297 || matrix.platform == 'win-64' && 115 || 74 }}
+    timeout-minutes: ${{ matrix.platform == 'osx-arm64' && 79 || matrix.platform == 'win-64' && 115 || 74 }}
     needs: resolve
     name: crysta SDK · ${{ matrix.platform }}
     if: github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false))
@@ -312,7 +309,7 @@ jobs:
 
   # The same commit for the browser and with ThreadSanitizer. Their commit's tests are the Linux SDK's.
   compiled:
-    timeout-minutes: 90
+    timeout-minutes: 26
     needs: resolve
     name: crysta SDK · ${{ matrix.platform }}
     if: github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false)) && needs.resolve.outputs.compile != '[]'

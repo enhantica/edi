@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from tests.fixtures.e09_t75_workflow import active, ci_route, crysta_macos_host, load_workflow
+from tests.fixtures.e09_t75_workflow import active, ci_route, load_workflow
 from tools.ci import run_report
 
 WORKFLOWS = Path(__file__).resolve().parents[3] / '.github/workflows'
@@ -182,8 +182,8 @@ def test_undelivered_and_unknown_outputs_remain_distinct():
         active({'needs': 'changes', 'if': "needs.changes.outputs.unknown == ''"}, 'push')
 
 
-def test_opted_in_mac_mini_still_requires_a_trusted_branch_event():
-    assert crysta_macos_host(CRYSTA['full-macos']['runs-on']) == 'macos-15'
+def test_crysta_macos_suite_runs_on_the_hosted_image():
+    assert CRYSTA['full-macos']['runs-on'] == 'macos-15'
 
 
 @pytest.mark.parametrize('platform', ['Linux', 'macOS', 'Windows'])

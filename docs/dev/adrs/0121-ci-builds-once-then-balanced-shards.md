@@ -140,12 +140,16 @@ On main, the nightly and Sunday schedules each compare with their own latest gre
 run's tree. They defer while dev Tests is queued or running. The schedule check runs
 on Linux before any macOS jobs start.
 
-The owner may enable `EDI_MAC_MINI_ENABLED` after assigning the Mac mini to a runner
-group that permits edi and restricts access to the trusted workflow refs. Crysta's
-macOS C++ job can then use the mini for pushes, schedules and dispatches on dev
-and main. Pull requests, diagnostic runs and timing probes use hosted runners.
-The mini job uses its own workspace, job-local caches, capped build parallelism
-and cleanup.
+Every job runs on a GitHub-hosted machine named in its workflow. `tools/ci/ci_shape.py` refuses
+any other label, a runner group and a repository variable that chooses the machine.
+
+A job's time limit is at most 1.5 times its longest successful run, rounded up to a whole minute, so
+a stuck job ends soon and frees its machine. The cap is never below five minutes, because starting a
+runner and restoring a cache take minutes whatever the job. `tools/ci/job-durations.json` holds
+those times with the runs they come from, and `tools/ci/ci_shape.py` refuses a longer limit or a job
+without an entry. Jobs that wait for another run, and jobs that have not passed yet, have their
+limit and its reason in the same file and beside the limit in the workflow. A job that passes for
+the first time gets the measured cap.
 
 ## Crysta Linux Python preparation
 
@@ -153,6 +157,8 @@ The full Linux Python matrix waits for one compiler-cache producer. On a miss
 it runs the suite's existing dependency graph once, including the native test
 binaries and web observers needed by the nightly group. The lock, commit,
 runner family, preparation recipe and suite scope identify the checked cache.
+A new commit starts from the newest cache of an earlier one with the same lock and recipe, and
+rebuilds only what changed.
 On an exact hit the producer installs only the locked cache tooling and hands on
 the existing objects. A run-local artifact supplies every shard before Pixi
 installs the editable module, including in diagnostic runs that save no cache.

@@ -19,7 +19,7 @@ env:
 jobs:
   plan:
     # The redirect check may wait two minutes for a host that does not answer.
-    timeout-minutes: 6
+    timeout-minutes: 5
     if: github.event.pull_request.head.repo.fork == false
     environment: crysta-source
     runs-on: ubuntu-24.04

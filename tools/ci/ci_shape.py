@@ -18,6 +18,7 @@ Prints each problem and exits 1.
 from __future__ import annotations
 
 import json
+import math
 import re
 import sys
 import tomllib
@@ -28,6 +29,8 @@ import yaml
 ROOT = Path(__file__).resolve().parents[2]
 TABLE = ROOT / 'tools/ci/ci-shards.json'
 WORKFLOWS = ROOT / '.github/workflows'
+DURATIONS = ROOT / 'tools/ci/job-durations.json'
+HOSTED_RUNNERS = {'ubuntu-24.04', 'ubuntu-22.04', 'macos-15', 'windows-2022', 'windows-2025'}
 PUBLICATION_ENVIRONMENTS = {
     'installers.yml': {'publish-installers': 'testing-feed'},
     'pages.yml': {'publish-docs': 'public-site', 'publish-wasm': 'public-site'},
@@ -448,25 +451,132 @@ def app_replay_problems(jobs: dict) -> list[str]:
     return found
 
 
+def written_rows(text: str, workflow: dict) -> list | None:
+    """The rows of every choice in `inputs.x && '[...]' || '[...]'`, None for any other text.
+
+    Only an input the workflow declares may choose, and each choice needs rows of its own.
+    """
+    quoted = r"'(\[[^']*\])'"
+    choice = rf'inputs\.([\w-]+)\s*&&\s*{quoted}\s*\|\|\s*'
+    if not re.fullmatch(rf'(?:{choice})*{quoted}', text.strip()):
+        return None
+    triggers = workflow.get('on', workflow.get(True))
+    declared = {
+        name
+        for trigger in (triggers.values() if isinstance(triggers, dict) else [])
+        for name in (trigger or {}).get('inputs') or {}
+        if isinstance(trigger, dict)
+    }
+    if not {match[1] for match in re.finditer(choice, text)} <= declared:
+        return None
+    try:
+        choices = [json.loads(match[1]) for match in re.finditer(quoted, text)]
+    except ValueError:
+        return None
+    return [row for rows in choices for row in rows] if all(choices) else None
+
+
+def matrix_runners(workflow: dict, job: dict, key: str) -> list:
+    """The value of `key` in each matrix row, [] when the rows cannot be read as data."""
+    matrix = (job.get('strategy') or {}).get('matrix') or {}
+    if not isinstance(matrix, dict):
+        return []
+    axis, rows = matrix.get(key, []), matrix.get('include', [])
+    if isinstance(rows, str):
+        text = re.fullmatch(r'\$\{\{\s*fromJSON\((.*)\)\s*}}', rows.strip())
+        text = text[1] if text else ''
+        output = re.fullmatch(r'needs\.([\w-]+)\.outputs\.([\w-]+)', text)
+        if output:
+            # Another job may hold the rows, written out in its output.
+            producer = workflow['jobs'].get(output[1], {}) if output[1] in needs(job) else {}
+            value = str((producer.get('outputs') or {}).get(output[2]))
+            text = value.strip().removeprefix('${{').removesuffix('}}')
+        rows = written_rows(text, workflow)
+    if not isinstance(axis, list) or not isinstance(rows, list):
+        return []
+    named = [
+        row.get(key) if isinstance(row, dict) else None
+        for row in rows
+        if not (axis and isinstance(row, dict) and key not in row and joins(row, matrix))
+    ]
+    return axis + named
+
+
+def joins(row: dict, matrix: dict) -> bool:
+    """Whether GitHub adds this row to combinations of the axes instead of running it by itself."""
+    axes = {name: values for name, values in matrix.items() if name != 'include'}
+    # `exclude` may have removed the combination the row would join.
+    return 'exclude' not in axes and all(
+        isinstance(values, list) and (name not in row or row[name] in values)
+        for name, values in axes.items()
+    )
+
+
+def runner_problems(filename: str, workflow: dict) -> list[str]:
+    """Every job runs on a GitHub-hosted image named in the workflow itself."""
+    found = []
+    for key, job in (workflow.get('jobs') or {}).items():
+        # An input of a called workflow may choose its runners.
+        found += [
+            f'{filename}: {key} must not pass a repository variable as {name}'
+            for name, value in (job.get('with') or {}).items()
+            if re.search(r'\bvars\b', str(value))
+        ]
+        if 'runs-on' not in job:
+            continue
+        runner = job['runs-on']
+        labels = runner if isinstance(runner, list) and len(runner) == 1 else [runner]
+        axis = re.fullmatch(r'\$\{\{\s*matrix\.([\w-]+)\s*}}', str(labels[0]))
+        if axis:
+            labels = matrix_runners(workflow, job, axis[1])
+        if not labels or not all(
+            isinstance(label, str) and label in HOSTED_RUNNERS for label in labels
+        ):
+            found.append(
+                f'{filename}: {key} must run on a GitHub-hosted runner named in the workflow, '
+                f'not {runner!r}'
+            )
+    return found
+
+
+def job_cap(key: str, table: dict) -> int | None:
+    """The longest limit a job may have, None for a job without an entry."""
+    if key in table['waits']:
+        return table['waits'][key]['limit']
+    # The first measurement replaces the provisional limit, also while its entry is still there.
+    if key in table['measured']:
+        # GitHub counts whole minutes; starting a runner and restoring a cache take a few of them.
+        return max(5, math.ceil(1.5 * table['measured'][key]['minutes']))
+    return table['unmeasured'].get(key, {}).get('limit')
+
+
 def runner_timeouts(filename: str, workflow: dict) -> list[str]:
-    """Every runner job has a positive timeout within the hosted runner limit."""
+    """Every runner job's timeout is at most 1.5 times its longest measured successful duration."""
+    table = json.loads(DURATIONS.read_text(encoding='utf-8'))
     found = []
     for key, job in workflow.get('jobs', {}).items():
         if 'runs-on' not in job:
             continue
         timeout = job.get('timeout-minutes')
-        limits = [timeout]
+        limits = {f'{filename}/{key}': timeout}
         if (filename, key) == ('crysta-sdk.yml', 'build') and isinstance(timeout, str):
-            # The SDK build chooses a constant by platform, with a final default.
+            # The SDK build chooses a constant by platform; the final default is Linux.
             matrix = r"\$\{\{ (?:matrix\.platform == '[a-z0-9-]+' && \d+ \|\| )+\d+ }}"
             if re.fullmatch(matrix, timeout):
-                limits = [
-                    int(limit) for limit in re.findall(r'(?:&& |\|\| )(\d+)(?= |})', timeout)
-                ]
-        if not limits or any(type(limit) is not int or not 0 < limit < 360 for limit in limits):
-            found.append(
-                f'{filename}: {key} needs an explicit timeout below the hosted runner limit'
-            )
+                arms = re.findall(r"== '([a-z0-9-]+)' && (\d+)", timeout)
+                arms.append(('linux-64', re.findall(r'\d+', timeout)[-1]))
+                limits = {f'{filename}/{key} · {name}': int(limit) for name, limit in arms}
+        for name, limit in limits.items():
+            if type(limit) is not int or not 0 < limit < 360:
+                found.append(
+                    f'{filename}: {key} needs an explicit timeout below the hosted runner limit'
+                )
+            elif (cap := job_cap(name, table)) is None:
+                found.append(f'{name} has no measured duration in {DURATIONS.name}')
+            elif limit > cap:
+                found.append(
+                    f'{name} may run {limit} minutes, over the {cap} allowed by {DURATIONS.name}'
+                )
     return found
 
 
@@ -847,21 +957,6 @@ def crysta_full_shape(workflow: dict, table: dict) -> list[str]:
         ):
             found.append(f'{key} must pass its shard to Crysta pytest')
     found += crysta_python_cache_shape(jobs)
-    runner = jobs['full-macos']['runs-on']
-    guards = (
-        "vars.EDI_MAC_MINI_ENABLED == 'true'",
-        "github.repository == 'enhantica/edi'",
-        "matrix.check == 'cpp'",
-        "(github.ref == 'refs/heads/dev' || github.ref == 'refs/heads/main')",
-        "github.event_name == 'push' || github.event_name == 'schedule' ||",
-        "github.event_name == 'workflow_dispatch')",
-        '["self-hosted","macOS","mac-mini"]',
-        '["macos-15"]',
-    )
-    if 'pull_request' in runner or not all(guard in runner for guard in guards):
-        found.append(
-            'Crysta macOS C++ runner needs the fixed trusted Mac mini route with hosted fallback'
-        )
     return found
 
 
@@ -910,6 +1005,7 @@ def main(argv: list[str]) -> int:
         found += publication_problems(publisher.name, workflow)
         found += source_key_problems(publisher.name, workflow)
         found += preview_problems(publisher.name, workflow)
+        found += runner_problems(publisher.name, workflow)
         found += runner_timeouts(publisher.name, workflow)
     found += crysta_path_problems(read_workflows(WORKFLOWS))
     found += recipe_input_problems(read_workflows(WORKFLOWS))

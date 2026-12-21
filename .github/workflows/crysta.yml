@@ -38,7 +38,7 @@ env:
 
 jobs:
   plan:
-    timeout-minutes: 3
+    timeout-minutes: 5
     runs-on: ubuntu-24.04
     outputs:
       python_full: ${{ steps.plan.outputs.python_full }}
@@ -59,7 +59,7 @@ jobs:
           echo "macos_full=[${python:1:${#python}-2},{\"check\":\"cpp\"},{\"check\":\"lto\"}]" >> "$GITHUB_OUTPUT"
 
   checks:
-    timeout-minutes: 297
+    timeout-minutes: 237
     needs: plan
     if: github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false)) && inputs.linux
     name: checks · ${{ matrix.platform }}
@@ -350,7 +350,7 @@ jobs:
     name: tidy · Linux
     environment: crysta-source
     runs-on: ubuntu-24.04
-    timeout-minutes: 120
+    timeout-minutes: 76
     defaults:
       run:
         shell: python3 tools/ci/public_log.py {0}
@@ -432,14 +432,16 @@ jobs:
       - &python-full-cache-root
         name: Use the same compiler cache root in each Python job
         run: echo "CCACHE_BASEDIR=$RUNNER_TEMP/crysta" >> "$GITHUB_ENV"
-      # A complete hit is qualified for the exact pin, locked toolchain, recipe and dependency graph.
+      # Only a complete hit skips the preparation: it is qualified for the exact pin, locked toolchain, recipe and
+      # dependency graph.
       - id: warm-cache
         name: Restore the prepared Python compiler cache
         uses: actions/cache/restore@v4
         with:
           path: ${{ runner.temp }}/crysta-ccache
           key: &python-full-cache-key ccache2-crysta-python-full-v3-ubuntu22-${{ hashFiles('.github/workflows/crysta.yml', 'tools/ci/crysta_tasks.py') }}-${{ steps.ccache.outputs.lock }}-${{ inputs.crysta-sha }}
-          restore-keys: ccache2-crysta-python-full-v3-ubuntu22-${{ hashFiles('.github/workflows/crysta.yml', 'tools/ci/crysta_tasks.py') }}-${{ steps.ccache.outputs.lock }}-${{ inputs.crysta-sha }}-
+          # A new commit starts from the newest cache of an earlier one, whose objects ccache checks by content.
+          restore-keys: ccache2-crysta-python-full-v3-ubuntu22-${{ hashFiles('.github/workflows/crysta.yml', 'tools/ci/crysta_tasks.py') }}-${{ steps.ccache.outputs.lock }}-
       - name: Install the locked compiler environment
         env:
           CACHE_HIT: ${{ steps.warm-cache.outputs.cache-hit }}
@@ -478,7 +480,7 @@ jobs:
           key: *python-full-cache-key
 
   python-full:
-    timeout-minutes: 60
+    timeout-minutes: 44
     needs: [plan, python-full-cache]
     if: >-
       ${{ !cancelled() && needs.plan.result == 'success' &&
@@ -534,7 +536,7 @@ jobs:
             sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
           fi
       - name: Hidden numerical suite with coverage (Python tiers)
-        timeout-minutes: 45
+        timeout-minutes: 36
         env:
           COVERAGE_CORE: sysmon
           CRYSTA_PYTEST_GROUP: ${{ matrix.select }}
@@ -571,7 +573,7 @@ jobs:
   # The tests that need AVX-512, whole, on the first of six machines that has it. The qualification names them when none
   # does, and a release at that commit is then refused.
   avx512:
-    timeout-minutes: 60
+    timeout-minutes: 43
     needs: [plan, python-full-cache]
     if: github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false)) && inputs.linux
     name: avx512 · Linux · ${{ matrix.try }}/6
@@ -668,7 +670,7 @@ jobs:
           fi
       - name: Every test marked as needing AVX-512
         if: steps.machine.outputs.run == 'true' && steps.marked.outputs.run == 'true'
-        timeout-minutes: 45
+        timeout-minutes: 36
         env:
           COVERAGE_CORE: sysmon
           CRYSTA_PYTEST_MARK: avx512
@@ -859,7 +861,7 @@ jobs:
             pixi run -e cpp-ci --skip-deps slow-seeded-series
 
   full-macos:
-    timeout-minutes: 90
+    timeout-minutes: 83
     needs: plan
     if: github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false)) && inputs.macos
     name: full · macOS · ${{ matrix.check || format('{0} {1}', matrix.group, matrix.shard) }}
@@ -868,14 +870,7 @@ jobs:
       fail-fast: false
       matrix:
         include: ${{ fromJSON(needs.plan.outputs.macos_full) }}
-    # The runner group admits the trusted branch workflow refs only.
-    runs-on: >-
-      ${{ fromJSON(vars.EDI_MAC_MINI_ENABLED == 'true' && github.repository == 'enhantica/edi' &&
-          matrix.check == 'cpp' &&
-          (github.ref == 'refs/heads/dev' || github.ref == 'refs/heads/main') &&
-          (github.event_name == 'push' || github.event_name == 'schedule' ||
-           github.event_name == 'workflow_dispatch') &&
-          '["self-hosted","macOS","mac-mini"]' || '["macos-15"]') }}
+    runs-on: macos-15
     defaults:
       run:
         shell: python3 tools/ci/public_log.py {0}
@@ -885,25 +880,6 @@ jobs:
       CRYSTA_PYTEST_GROUP: ${{ matrix.select }}
       CRYSTA_PYTEST_SHARD: ${{ matrix.shard }}
     steps:
-      - name: Isolate the persistent runner's caches and cap native build parallelism
-        if: runner.environment == 'self-hosted'
-        shell: bash
-        run: |
-          set -euo pipefail
-          available=$(df -Pk "$RUNNER_TEMP" | awk 'END {print $4}')
-          if [[ ! "$available" =~ ^[0-9]+$ ]] || [ "$available" -lt 16777216 ]; then
-            echo "The Mac mini needs 16 GiB free before starting the native check" >&2
-            exit 1
-          fi
-          mkdir -p "$RUNNER_TEMP/crysta-cache"
-          {
-            echo "XDG_CACHE_HOME=$RUNNER_TEMP/crysta-cache"
-            echo "PIXI_CACHE_DIR=$RUNNER_TEMP/crysta-cache/pixi"
-            echo "RATTLER_CACHE_DIR=$RUNNER_TEMP/crysta-cache/rattler"
-            echo "CMAKE_BUILD_PARALLEL_LEVEL=2"
-            echo "CRYSTA_BUILD_JOBS=2"
-            echo "CTEST_PARALLEL_LEVEL=2"
-          } >> "$GITHUB_ENV"
       - *checkout
       - *source
       - *subject
@@ -924,7 +900,7 @@ jobs:
           cd "$RUNNER_TEMP/crysta"
           python3 "$GITHUB_WORKSPACE/tools/ci/crysta_findings.py" run doctest "$RUNNER_TEMP/crysta/build" -- pixi run -e cpp-ci cpp-test-merge
       - name: Hidden numerical suite with coverage (Python tiers)
-        timeout-minutes: 323
+        timeout-minutes: 75
         if: ${{ matrix.shard != '' && !cancelled() }}
         env:
           CRYSTA_PYTEST_RECORD: ${{ runner.temp }}/findings/pytest.jsonl
@@ -942,15 +918,6 @@ jobs:
           cd "$RUNNER_TEMP/crysta"
           python3 "$GITHUB_WORKSPACE/tools/ci/crysta_findings.py" --root "$RUNNER_TEMP/crysta" run build "$RUNNER_TEMP/findings/lto-correctness.log" -- \
             pixi run -e cpp-ci bash tools/ci/_lto_correctness.sh
-      - name: Clean generated files on the persistent runner
-        if: always() && runner.environment == 'self-hosted' && env.CRYSTA_SOURCE_LINE_LIST != ''
-        run: |
-          status=0
-          if [ -e "$GITHUB_WORKSPACE/.git" ]; then
-            git -C "$GITHUB_WORKSPACE" clean -ffdx || status=1
-          fi
-          rm -rf -- "${RUNNER_TEMP:?}/crysta" "$RUNNER_TEMP/crysta-cache" "$RUNNER_TEMP/crysta-ccache" "$RUNNER_TEMP/findings" || status=1
-          exit "$status"
 
   cppcheck:
     needs: plan
@@ -958,7 +925,7 @@ jobs:
     name: cppcheck · Linux
     environment: crysta-source
     runs-on: ubuntu-24.04
-    timeout-minutes: 120
+    timeout-minutes: 79
     defaults:
       run:
         shell: python3 tools/ci/public_log.py {0}
@@ -1015,7 +982,7 @@ jobs:
     name: release · Linux
     environment: crysta-source
     runs-on: ubuntu-24.04
-    timeout-minutes: 90
+    timeout-minutes: 81
     defaults:
       run:
         shell: python3 tools/ci/public_log.py {0}
@@ -1044,7 +1011,7 @@ jobs:
       matrix:
         include: ${{ fromJSON(inputs.macos && '[{"platform":"Linux","runner":"ubuntu-24.04"},{"platform":"macOS","runner":"macos-15"}]' || '[{"platform":"Linux","runner":"ubuntu-24.04"}]') }}
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 120
+    timeout-minutes: 75
     defaults:
       run:
         shell: python3 tools/ci/public_log.py {0}
@@ -1110,7 +1077,7 @@ jobs:
     name: coverage
     environment: crysta-source
     runs-on: ubuntu-24.04
-    timeout-minutes: 120
+    timeout-minutes: 40
     defaults:
       run:
         shell: python3 tools/ci/public_log.py {0}
@@ -1150,7 +1117,7 @@ jobs:
     name: wheels · Linux
     environment: crysta-source
     runs-on: ubuntu-24.04
-    timeout-minutes: 120
+    timeout-minutes: 120  # started by hand; no recent run
     defaults:
       run:
         shell: python3 tools/ci/public_log.py {0}

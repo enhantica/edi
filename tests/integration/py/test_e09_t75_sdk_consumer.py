@@ -21,7 +21,7 @@ import pytest
 import yaml
 
 from tests.fixtures.e09_t75_commands import assert_no_swallowed_refusal, checked_program
-from tests.fixtures.e09_t75_workflow import local_action_steps
+from tests.fixtures.e09_t75_workflow import local_action_steps, resolve_runner_matrix
 from tests.fixtures.native_process import (
     environment_bash,
     fixture_program,
@@ -389,9 +389,9 @@ def test_d2_pin_is_platform_complete_and_osx64_is_retired():
         'The pin owner selects Linux-only or complete qualification'
     )
     for linux_only, native, extra in (
-        ('true', {'linux-64': 'ubuntu-24.04'}, []),
+        (True, {'linux-64': 'ubuntu-24.04'}, []),
         (
-            'false',
+            False,
             {'linux-64': 'ubuntu-24.04', 'osx-arm64': 'macos-15', 'win-64': 'windows-2022'},
             ['wasm32', 'linux-64-tsan'],
         ),
@@ -400,12 +400,22 @@ def test_d2_pin_is_platform_complete_and_osx64_is_retired():
             output = Path(directory) / 'github-output'
             subprocess.run(
                 ['bash', '-e', '-c', step['run']],
-                env={**os.environ, 'LINUX_ONLY': linux_only, 'GITHUB_OUTPUT': str(output)},
+                env={
+                    **os.environ,
+                    'LINUX_ONLY': str(linux_only).lower(),
+                    'GITHUB_OUTPUT': str(output),
+                },
                 check=True,
                 timeout=5,
             )
             selected = dict(line.split('=', 1) for line in output.read_text().splitlines())
-        builds = json.loads(selected['build'])
+        build = resolve_runner_matrix(
+            jobs['build'],
+            producer,
+            resolver=jobs['resolve'],
+            bindings={'inputs.linux-only': linux_only},
+        )
+        builds = build['strategy']['matrix']['include']
         assert {row['platform']: row['runner'] for row in builds} == native and (
             len(builds) == len(native)
         ), 'Each native archive has exactly one build on its prescribed host'
