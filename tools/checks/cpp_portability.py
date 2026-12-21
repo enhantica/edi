@@ -484,6 +484,14 @@ class Branch:
         return here
 
 
+def without_comments(line: str) -> str:
+    """Return a line with its comments blanked and its literals kept."""
+    return TOKEN.sub(
+        lambda m: m.group() if m.group().startswith(('"', "'")) or m['raw'] else blank(m.group()),
+        line,
+    )
+
+
 def condition(word: str, text: str, following: list[str]) -> str:
     """Return a directive's condition as `#if` would spell it, its continued lines joined."""
     if word == 'else':
@@ -514,7 +522,7 @@ def compiled_on(path: str, code: str, source: str = '') -> list[frozenset[Platfo
     for number, line in enumerate(lines):
         match = CONDITION.match(line)
         if match and '__has_include' in line:
-            match = CONDITION.match(written[number])
+            match = CONDITION.match(without_comments(written[number]))
         if match:
             word = match[1]
             if word.startswith('if'):
