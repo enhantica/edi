@@ -1480,22 +1480,72 @@ def test_fit_report_lists_stages_and_parameters_as_chat_tables(lbco_report_chat,
     )
 
 
-def check_archived_lbco_stages(tables):
+def test_saved_fit_card_still_opens_the_report_page_after_reopen(tmp_path, monkeypatch):
+    project = fitted_project(tmp_path)
+    history = tmp_path / 'saved-fit-history.json'
+    with shown_fit(tmp_path, project, [SCALE, BACKGROUND], show_actions=False) as actor:
+        submit(actor)
+        outcome = settle(actor)
+        assert outcome.get('adopted'), 'The saved witness must first adopt a real desktop fit'
+        await_playback(actor, lambda host: host.command('messages_probe')['ui']['state'] == 'idle')
+        before = report_documents(actor, tmp_path / 'live-card', CHAT_ROOTS)
+        link = report_link(before)
+        assert link, 'The adopted fit must offer a Report link before the project is saved'
+        assert actor.command('save')['reply']['saved'], 'Save the fitted project through the app'
+        shutil.copyfile(native._rows_history_file(actor), history)
+
+    # A fresh host reads the saved project and the exact native conversation archive.
+    monkeypatch.setenv('EDI_TEST_ASSISTANT_RESTORE_HISTORY', str(history))
+    reopened = tmp_path / 'reopened'
+    reopened.mkdir()
+    with shown_fit(reopened, project, None, show_actions=False) as actor:
+        assert actor.last['history_restore']['exact_copy'], (
+            'Restore the original native card from the session archive'
+        )
+        assert actor.last['ui']['fit_starts'] == 0, 'Reopen the saved result without running a fit'
+        actor.until(lambda _row: native.qml(actor, CHAT_STEPS + '(true)') is not None)
+        documents = report_documents(actor, reopened / 'saved-card', CHAT_ROOTS)
+        assert stage_cells(report_tables(documents)) == stage_cells(report_tables(before)), (
+            'The reopened card must describe the very same completed standard fit'
+        )
+        assert report_link(documents) == link, 'Saving and reopening must preserve the Report link'
+        active = "assistantCurrentPage.pageName === 'report'"
+        assert not native.qml(actor, active) and open_report_link(actor, link), (
+            'Activate the reopened card link from outside the Report page'
+        )
+        actor.until(lambda _row: native.qml(actor, active))
+
+
+def check_archived_pbso4_stages(tables):
     cells = stage_cells(tables)
     labels = [shown_stage(cell) for cell in cells]
-    # The archived text has six actual fitted rows and two skipped rows.
-    assert [number for number, _ in labels] == list(range(1, 7)), (
-        f'The plaintext column heading must consume no stage number. Read {cells}'
+    # The saved PbSO4 text gives nine fitted stages, two skips and one Undo line.
+    assert [number for number, _ in labels] == list(range(1, 10)), (
+        f'The header and the scale stage Undo line must create no additional stages. Read {cells}'
     )
     assert 'scale' in labels[0][1] and all(terms != ('stage',) for _, terms in labels), (
         f'The restored stage table must start with the scale fit and omit the header. Read {cells}'
     )
+    (scale_row,) = [row for table in tables for row in table[1:] if row and row[0] == cells[0]]
+    scale_text = ' '.join(scale_row)
+    for token, archived in ((r'→', 54.468707), (r'\bundone trial', 91.456849)):
+        match = re.search(rf'{token}\s*(\d+(?:\.\d+)?)', scale_text, re.IGNORECASE)
+        assert match, 'The scale row must distinguish its retained and undone χ² values'
+        displayed = match[1]
+        half_last_digit = 0.5 * 10 ** -len(displayed.partition('.')[2])
+        assert abs(float(displayed) - archived) <= half_last_digit + 1e-10, (
+            f'The scale stage must retain the archived χ² value of {archived}'
+        )
+    assert re.search(
+        r'\bheld:\s*(?:(?:cell(?: length)?|length)\s+)?c\b', scale_text, re.IGNORECASE
+    ), 'The scale stage must name the archived held cell length c on that same row'
 
 
 def test_reopened_plain_fit_report_omits_the_parameter_listing(tmp_path, monkeypatch):
     # The pre-task writer saved the plain tool report under nativeOutcome.report_table.
     # Use the fit text from the archived provider reply, inside that older row shape.
-    source = ROOT / 'tests/fixtures/assistant_sequence/pd-neut-cwl_lbco-hrpt/chatgpt.json'
+    case = 'pd-xray-cwl_pbso4-lab'
+    source = ROOT / 'tests/fixtures/assistant_sequence' / case / 'chatgpt.json'
     capture = json.loads(source.read_text(encoding='utf-8'))
     (call,) = [row for row in capture['tool_calls'] if row['tool'] == 'run_fit_sequence']
     plain = call['reply']['report_table']
@@ -1504,6 +1554,9 @@ def test_reopened_plain_fit_report_omits_the_parameter_listing(tmp_path, monkeyp
         'Stage | Status | Chi-square before → after | Note',
     } <= set(plain.splitlines()), (
         'The older history witness must include the original stage and fitted-parameter headers'
+    )
+    assert re.search(r'Undid trial 91\.456849 .*retry held structure\.cell\.length_c', plain), (
+        'The archived scale stage must carry its measured trial and held cell length c'
     )
     history = tmp_path / 'history.json'
     history.write_text(
@@ -1527,7 +1580,9 @@ def test_reopened_plain_fit_report_omits_the_parameter_listing(tmp_path, monkeyp
         encoding='utf-8',
     )
     monkeypatch.setenv('EDI_TEST_ASSISTANT_RESTORE_HISTORY', str(history))
-    with shown_fit(tmp_path, fitted_project(tmp_path), None, show_actions=False) as actor:
+    project = tmp_path / 'project'
+    shutil.copytree(CASES / case / 'project', project)
+    with shown_fit(tmp_path, project, None, show_actions=False) as actor:
         assert actor.last['history_restore']['exact_copy'], (
             'Reopen the original plain-only row through the on-disk history reader'
         )
@@ -1537,5 +1592,5 @@ def test_reopened_plain_fit_report_omits_the_parameter_listing(tmp_path, monkeyp
         'The reopened fit step must still show its original result summary'
     )
     tables = report_tables(documents)
-    check_archived_lbco_stages(tables)
+    check_archived_pbso4_stages(tables)
     assert_no_parameter_listing(documents, tables)

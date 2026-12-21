@@ -249,6 +249,8 @@
 #
 # Recorded from: Local desktop fit report tests
 #
+# Recorded from: Local desktop fit report save and reopen test
+#
 # Breaches are decided PER TIER against the table
 # below, which the loader validates against the code constants - a manifest must state
 # the contract it is actually governed by, not a number that governs nothing.
@@ -262,12 +264,12 @@
 # so the header cannot disagree with the rows beneath it. Holes now SURVIVE a
 # regeneration: they used to be rewritten as 0.000, which is a
 # measurement nobody took and which passes every tier threshold.
-# inventory_python = 344759
+# inventory_python = 344760
 # inventory_cpp = 79
 # inventory_measured = 222882
-# inventory_unmeasured = 121956
+# inventory_unmeasured = 121957
 # Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
-# inventory_pr_python = 40071
+# inventory_pr_python = 40072
 
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:dark]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:light]
@@ -244931,6 +244933,7 @@ UNMEASURED:failed-in-this-run	tests/system/app/test_visible_staged_fit.py::test_
 0.006	tests/system/app/test_visible_staged_fit.py::test_refits_the_rejected_profile_stage_with_lorentz_y_held
 0.006	tests/system/app/test_visible_staged_fit.py::test_rejected_one_fit_with_a_changed_selection_visibly_refits
 UNMEASURED:failed-in-this-run	tests/system/app/test_visible_staged_fit.py::test_reopened_plain_fit_report_omits_the_parameter_listing
+UNMEASURED:failed-in-this-run	tests/system/app/test_visible_staged_fit.py::test_saved_fit_card_still_opens_the_report_page_after_reopen
 UNMEASURED:failed-in-this-run	tests/system/app/test_visible_staged_fit.py::test_sequence_tie_is_added_with_constraints_visible[magnetic_scale]
 0.000	tests/system/app/test_visible_staged_fit.py::test_sequence_tie_is_added_with_constraints_visible[mixed_site]
 0.006	tests/system/app/test_visible_staged_fit.py::test_stop_during_final_calculation_cannot_publish_the_sequence
