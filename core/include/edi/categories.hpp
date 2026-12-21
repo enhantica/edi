@@ -621,7 +621,8 @@ inline std::vector<Category> analysis_categories(const Project& project) {
     const ActiveView view(project);
     categories.push_back({"alias", true, view.aliases().size()});
     categories.push_back({"constraint", true, view.constraints().size()});
-    if (project.fitting_mode == "joint") {
+    // A scan of one experiment has nothing to weigh; a series of joint fits has its banks.
+    if (project.fitting_mode == "joint" && (project.experiments.size() > 1 || !project.sequential_fit.declared())) {
         categories.push_back({"joint_fit", true, project.experiments.size()});
     }
     if (is_scan_fitting_mode(project.fitting_mode) || (project.fitting_mode == "joint" && project.sequential_fit.declared())) {

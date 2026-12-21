@@ -7,6 +7,7 @@
 #include <filesystem>
 #include <iostream>
 #include <limits>
+#include <memory>
 #include <optional>
 #include <random>
 #include <stdexcept>
@@ -32,6 +33,7 @@
 #include "edi/linked_data.hpp"
 #include "edi/model.hpp"
 #include "edi/project_archive.hpp"
+#include "edi/project_import.hpp"
 #include "edi/report.hpp"
 #include "edi/selectors.hpp"
 #include "edi/threading.hpp"
@@ -51,6 +53,7 @@ constexpr std::string_view usage =
     "  --threads: threads per calculation (default: auto).\n"
     "  --parallel-fits: scan files fitted together (default: the project's parallel fits, else 1).\n"
     "    In a sequential scan, files in a group start from the preceding group's result.\n"
+    "       edi export PROGRAM PROJECT DIRECTORY [--fixed]\n"
     "       edi export-fullprof PROJECT DIRECTORY [--fixed]\n"
     "       edi instrument load PROJECT EXPERIMENT FILE [--bank N]\n"
     "       edi instrument save PROJECT EXPERIMENT FILE\n"
@@ -198,11 +201,13 @@ void fit(const std::string& source, const std::string& output, bool dry,
     if (!output.empty()) {
         target = std::filesystem::absolute(output).lexically_normal();
         if (!target.has_filename()) target = target.parent_path();
-        // A stopped save of that folder leaves its path empty with the earlier project beside it: that project comes
-        // back first, so it is never taken for a free path (ADR-0137).
-        edi::recover_project_writes(target.string());
         if (std::filesystem::exists(std::filesystem::symlink_status(target))) {
             throw std::invalid_argument("--output must name a new project directory");
+        }
+        // A stopped save leaves its path empty with the earlier project beside it: not a free name (ADR-0137).
+        if (edi::stopped_save_beside(target.string())) {
+            throw std::invalid_argument("--output " + output + ": a save was stopped there; open that project to get "
+                                        "it back, or give a new folder");
         }
         // Never inside the input project, nor around it: the run would write into the tree it reads.
         auto input = std::filesystem::absolute(source).lexically_normal();
@@ -233,6 +238,11 @@ void fit(const std::string& source, const std::string& output, bool dry,
     // included: it becomes the output, or stays where it is, and is never removed after its first save.
     const auto publish = [&] {
         try {
+            // Held from the last look to the rename, so no save of a project there can start in between.
+            const std::shared_ptr<void> held = edi::lock_project(target.string());
+            if (edi::stopped_save_beside(target.string())) {
+                throw std::runtime_error("a save was stopped there, its project kept beside that name");
+            }
             edi::detail::rename_directory_no_replace(stage.string(), target.string());
         } catch (const std::exception& error) {
             std::error_code ignored;
@@ -367,6 +377,10 @@ void fit(const std::string& source, const std::string& output, bool dry,
                                                         in_place ? terminal_columns() : 0, true)
                       << '\n';
         }
+        if (result.patterns_saved > 0)
+            std::cout << "Patterns saved in analysis/patterns: " << result.patterns_saved << '\n';
+        if (!result.patterns_problem.empty())
+            std::cout << "The patterns were not all saved: " << result.patterns_problem << '\n';
     } else if (human) {
         std::cout << edi::summary_line(result, variant) << edi::sample_broadening_summary(project);
         if (verbosity == edi::VerbosityEnum::FULL) {
@@ -417,32 +431,41 @@ int main(int argc, char** argv) {
     }
     if (const int code = edi_cli::run_downloads(argc, argv); code >= 0) return code;
 
-    if (argc >= 2 && std::string_view(argv[1]) == "export-fullprof") {
+    // export PROGRAM PROJECT DIRECTORY [--fixed], and export-fullprof, the same command for FullProf.
+    if (argc >= 2 && (std::string_view(argv[1]) == "export" || std::string_view(argv[1]) == "export-fullprof")) {
+        const std::string command = argv[1];
+        const bool named = command == "export";
+        const std::string usage_line = named ? "Usage: edi export PROGRAM PROJECT DIRECTORY [--fixed]\n"
+                                             : "Usage: edi export-fullprof PROJECT DIRECTORY [--fixed]\n";
         if (argc == 3 && std::string_view(argv[2]) == "--help") {
-            std::cout << "Usage: edi export-fullprof PROJECT DIRECTORY [--fixed]\n";
+            std::cout << usage_line;
             return 0;
         }
-        const bool fixed = argc == 5 && std::string_view(argv[4]) == "--fixed";
-        if (argc != 4 && !fixed) {
-            std::cerr << "Usage: edi export-fullprof PROJECT DIRECTORY [--fixed]\n";
+        const int first = named ? 3 : 2;  // the PROJECT argument
+        const bool fixed = argc == first + 3 && std::string_view(argv[first + 2]) == "--fixed";
+        if (argc != first + 2 && !fixed) {
+            std::cerr << usage_line;
             return 2;
         }
+        const std::string program = named ? argv[2] : "FullProf";
+        const char* source = argv[first];
         try {
-            auto project = edi::load_project(argv[2]);
+            auto project = edi::load_project(source);
             const std::string unpacked = project.scan_data_root;
+            const auto clean = [&] {
+                if (!unpacked.empty() && edi::is_project_archive(source)) edi::remove_archive_directory(unpacked);
+            };
             try {
-                std::cout << edi::export_fullprof_project(project, argv[3], fixed) << '\n';
+                // export-fullprof is FullProf through the same route as every other program.
+                std::cout << edi::export_project(named ? program : "FullProf", project, argv[first + 1], fixed)
+                          << '\n';
             } catch (...) {
-                if (!unpacked.empty() && edi::is_project_archive(argv[2])) {
-                    edi::remove_archive_directory(unpacked);
-                }
+                clean();
                 throw;
             }
-            if (!unpacked.empty() && edi::is_project_archive(argv[2])) {
-                edi::remove_archive_directory(unpacked);
-            }
+            clean();
         } catch (const std::exception& error) {
-            std::cerr << "edi export-fullprof: " << error.what() << '\n';
+            std::cerr << "edi " << command << ": " << error.what() << '\n';
             return 1;
         }
         return 0;

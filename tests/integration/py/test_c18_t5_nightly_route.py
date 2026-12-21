@@ -2,24 +2,37 @@
 
 from pathlib import Path
 
+import yaml
+
+from tests.fixtures.e09_t75_workflow import active
+
 ROOT = Path(__file__).resolve().parents[3]
 
 
 def test_isodistort_reference_is_scheduled_only():
-    workflow = ROOT / '.github/workflows/isodistort.yml'
-    assert workflow.is_file(), 'The reference comparison has its own declared nightly workflow'
-    text = workflow.read_text()
-    assert 'schedule:' in text and 'cron:' in text, (
-        'The independent reference workflow has a daily schedule'
+    workflows = ROOT / '.github/workflows'
+    reference = 'isodistort.yml'
+    caller = 'crysta-pin.yml'
+    reference_workflow = yaml.load((workflows / reference).read_text(), Loader=yaml.BaseLoader)
+    pin_workflow = yaml.load((workflows / caller).read_text(), Loader=yaml.BaseLoader)
+    assert set(reference_workflow['on']) == {'workflow_call'}, (
+        'The independent reference can start only through a reusable workflow call'
     )
-    assert 'pull_request:' not in text and 'push:' not in text, (
-        'Normal PR and push events never start live reference traffic'
+    assert any(row.get('cron') for row in pin_workflow['on']['schedule']), (
+        'The crysta pin workflow owns the daily reference schedule'
     )
-    for name in ('crysta.yml', 'ci.yml'):
-        path = workflow.parent / name
-        if path.exists():
-            assert 'isodistort.yml' not in path.read_text(), (
-                'Ordinary CI workflows never dispatch the live reference workflow'
+    target = f'./.github/workflows/{reference}'
+    jobs = [job for job in pin_workflow['jobs'].values() if job.get('uses') == target]
+    assert len(jobs) == 1 and active(jobs[0], 'schedule'), (
+        'Exactly one pin job calls the live reference on the nightly clock'
+    )
+    assert all(
+        not active(jobs[0], event) for event in ('pull_request', 'push', 'workflow_dispatch')
+    ), 'PR, push and manual pin events never start live reference traffic'
+    for path in workflows.glob('*.yml'):
+        if path.name != caller:
+            assert reference not in path.read_text(), (
+                'Only the nightly pin workflow can dispatch the live reference'
             )
 
 

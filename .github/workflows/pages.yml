@@ -1,6 +1,7 @@
 # Stable release tags publish the public docs. Main builds the browser preview and release archive.
 # The two publishers update edi-sites' deploy-docs branch for easydiffraction.org (ADR-0065).
 name: Docs site
+run-name: ${{ github.event_name == 'workflow_dispatch' && format('Docs site · {0} · {1}', inputs.component, github.ref_name) || '' }}
 
 on:
   push:
@@ -25,7 +26,7 @@ env:
 jobs:
   # The crysta commit this run builds and tests: pixi.toml's pin, read once and passed on (edi ADR-0083).
   pin:
-    timeout-minutes: 3
+    timeout-minutes: 5
     if: github.event_name != 'release' || (!github.event.release.prerelease && startsWith(github.ref, 'refs/tags/v'))
     runs-on: ubuntu-24.04
     outputs:
@@ -35,16 +36,14 @@ jobs:
       - id: pin
         run: bash tools/ci/crysta-source.sh
 
-  # The crysta SDK, built once per crysta commit (edi ADR-0083).
+  # The pinned crysta commit's archives, from the crysta-pin run that built them (ADR-0147).
   crysta-sdk:
     if: github.event_name != 'release' || (!github.event.release.prerelease && startsWith(github.ref, 'refs/tags/v'))
     needs: pin
-    uses: ./.github/workflows/crysta-sdk.yml
-    secrets: inherit
+    uses: ./.github/workflows/crysta-archives.yml
     with:
       crysta-sha: ${{ needs.pin.outputs.sha }}
-      # The docs and the web app build on Linux, after that SDK alone.
-      linux-only: true
+      platforms: linux-64 wasm32
 
   docs:
     timeout-minutes: 39
@@ -78,6 +77,20 @@ jobs:
       - uses: ./.github/actions/crysta-sdk
         with:
           platform: ${{ runner.os == 'macOS' && 'osx-arm64' || 'linux-64' }}
+      # The native jobs' compiler cache, read only, when no native build of this commit is kept. Only dev keeps
+      # it, so a docs build on dev reads it; a release's tag can read only main's caches.
+      - id: ccache
+        uses: ./.github/actions/ccache
+        with:
+          max-size: 400M
+      - uses: actions/cache/restore@v4
+        with:
+          path: ~/.cache/edi-ccache
+          key: ccache2-core-${{ steps.ccache.outputs.key-prefix }}main-${{ github.run_id }}
+          restore-keys: |
+            ccache2-core-${{ steps.ccache.outputs.key-prefix }}main-
+            ccache2-core-${{ steps.ccache.outputs.key-prefix }}dev-
+            ccache2-core-${{ steps.ccache.outputs.key-prefix }}
       - name: Find a native build of this commit
         id: native
         env:
@@ -110,20 +123,26 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/releases?per_page=100" > "$RUNNER_TEMP/edi-releases.json"
-      - name: Run the tutorial notebooks
-        env:
-          EDI_SOURCE_BUILD: '1'
-        run: pixi run --skip-deps notebooks-run
-      - name: Run the lesson notebooks on the published wheel
-        if: env.EDI_DOCS_TAG != ''
+      # Tutorials and lessons side by side: different notebooks, each in its own kernel. A release takes the publish
+      # run's lessons when that run ran them on the bytes it published, and else runs them on the published wheel.
+      - name: Run the tutorial and lesson notebooks
         env:
           GH_TOKEN: ${{ github.token }}
-        run: python3 website/notebook_wheel.py --published "$RUNNER_TEMP/edi-releases.json"
-      - name: Run preview lesson notebooks
-        if: env.EDI_DOCS_TAG == ''
-        env:
-          EDI_SOURCE_BUILD: '1'
-        run: pixi run --skip-deps lessons-run
+        run: |
+          EDI_SOURCE_BUILD=1 pixi run --skip-deps notebooks-run > "$RUNNER_TEMP/tutorials.log" 2>&1 &
+          tutorials=$!
+          lessons=0
+          if [ -n "$EDI_DOCS_TAG" ]; then
+            python3 website/notebook_wheel.py --published "$RUNNER_TEMP/edi-releases.json" --reuse || lessons=$?
+          else
+            EDI_SOURCE_BUILD=1 pixi run --skip-deps lessons-run || lessons=$?
+          fi
+          status=0
+          wait "$tutorials" || status=$?
+          echo "::group::Tutorial notebooks (exit $status)"
+          cat "$RUNNER_TEMP/tutorials.log"
+          echo "::endgroup::"
+          [ "$status" -eq 0 ] && [ "$lessons" -eq 0 ]
       - name: Build the public site
         env:
           GH_TOKEN: ${{ github.token }}
@@ -147,7 +166,7 @@ jobs:
 
           retention-days: 1  # the publish job takes it in this run
   wasm:
-    timeout-minutes: 120
+    timeout-minutes: 81
     needs: [pin, crysta-sdk]
     name: build WebAssembly
     if: github.event.pull_request.head.repo.fork == false && github.repository == 'enhantica/edi' && github.event_name != 'release' && github.ref_type == 'branch' && (github.event_name != 'workflow_dispatch' || inputs.component != 'docs')
@@ -171,7 +190,7 @@ jobs:
         shell: bash
         run: pixi run -e app wasm-toolchain
       - name: Save the WebAssembly toolchain
-        if: steps.wasm-cache.outputs.toolchain-hit != 'true'
+        if: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/dev' && steps.wasm-cache.outputs.toolchain-hit != 'true' }}
         uses: actions/cache/save@v4
         with:
           path: ~/.cache/edi-wasm
@@ -179,6 +198,9 @@ jobs:
       - uses: ./.github/actions/crysta-sdk
         with:
           platform: ${{ runner.os == 'macOS' && 'osx-arm64' || 'linux-64' }}
+      - uses: ./.github/actions/crysta-sdk
+        with:
+          platform: wasm32
       - name: crysta's source, whose lines no later step prints or stores
         uses: ./.github/actions/crysta-source
         with:
@@ -209,7 +231,7 @@ jobs:
         if: ${{ !cancelled() }}
         run: pixi run --skip-deps ccache --show-stats --verbose
       - name: Save the WebAssembly compiler cache
-        if: ${{ !cancelled() && steps.wasm-cache.outcome == 'success' }}
+        if: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/dev' && !cancelled() && steps.wasm-cache.outcome == 'success' }}
         uses: ./.github/actions/store
         with:
           ccache: pixi run --skip-deps python

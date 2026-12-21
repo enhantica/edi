@@ -24,6 +24,8 @@ when:
   ``index.md`` page (a fixture's page is its ``README.md``);
 - the ``app-only`` rows, app examples without their catalogue form yet, are not exactly the
   declared list below with its reason, or a row is both a case and app-only;
+- the docs' examples page (``docs/user/cli/index.md``) lists an app example without the one fit
+  method its project uses;
 - a case's record lacks a field or an artefact (``case_records.py``, edi ADR-0080).
 
 Every problem is reported. With none, it prints each case's title, tutorial and data files.
@@ -56,11 +58,10 @@ CMAKE_CASE = re.compile(r'^    user-facing: *true$|^    app-only: ')
 # App examples that have no catalogue form yet (ADR-0048). The list only shrinks: each leaves it
 # when it becomes a catalogue case, and no other project may be app-only.
 APP_ONLY: dict[str, str] = {
-    'pd-neut-cwl_lbco-hrpt_le-bail': 'a Le Bail fit to open in the app, without its tutorials yet',
     'pd-neut-tof_y2cugamn4o12-wish_scan-32p': (
         'a measured series of joint fits on detector banks, without its tutorials yet'
     ),
-    'pd-xray-cwl_pbso4-lab_pawley': 'a Pawley fit to open in the app, without its tutorials yet',
+    'pd-xray-cwl_sucrose-11bm': 'a Pawley fit to open in the app, without its tutorials yet',
 }
 SOURCES = re.compile(r'^## Sources\s*$(?P<body>.*?)(?=^## |\Z)', re.MULTILINE | re.DOTALL)
 # Files in the tutorials folder that are not tutorials.
@@ -375,6 +376,26 @@ def prepared_cases(root: Path, registered: set[str], problems: list[str]) -> dic
     return prepared_cases
 
 
+def fit_method_problems(root: Path) -> list[str]:
+    """App examples the docs' examples page lists without their project's one fit method."""
+    page = read(root / CLI_DIR / 'index.md').splitlines()
+    examples = json.loads(read(root / 'app/examples/metadata.json'))['examples']
+    labels = json.loads(read(root / 'app/examples/tags.json'))['tags']['calculation']
+    problems = []
+    for example, entry in examples.items():
+        methods = entry['values']['calculation']
+        shown = [
+            cell.strip()
+            for line in page
+            if line.startswith('|') and f'/{example}/' in line.replace('(', '/')
+            for cell in line.split('|')
+            if cell.strip() in {known['label'] for known in labels.values()}
+        ]
+        if len(methods) != 1 or shown != [labels[methods[0]]['label']]:
+            problems.append(f'{example}: {CLI_DIR}/index.md gives {shown}, its project {methods}')
+    return problems
+
+
 def exclusion_entries(root: Path, problems: list[str]) -> list[str]:
     try:
         declaration = yaml.safe_load(read(root / EXCLUSIONS)) or {}
@@ -447,6 +468,8 @@ def survey(root: Path) -> tuple[list[str], list[tuple[str, str | None, str | Non
     )
     if cases:
         problems.extend(case_records.problems(root))
+    if cases and (root / CLI_DIR / 'index.md').is_file():
+        problems.extend(fit_method_problems(root))
     return problems, facts
 
 

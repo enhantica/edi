@@ -34,7 +34,8 @@ Python, command line and importers.
    not `rietveld`, and the `_extracted_intensity` loop in the experiment file, only when it has rows, by crysta's
    names and rules (ADR-0051). The adapter converts both ways. After a fit the extracted rows are copied back from
    crysta's project before the parameter states, because `copy_parameter_states` needs both walks to name the same
-   parameters.
+   parameters; each row's fit start comes with it, and rows the fit replaced are kept beside the new ones until
+   the next fit or an undo (`extracted_intensities_before_fit`, never saved).
 2. **The switch.** `edi::calc_method_choice(project, structure)` (`selectors.hpp`) returns crysta's offered tokens and
    its reason when only Rietveld applies. `edi::select_calc_method(project, structure, token)` runs crysta's
    `set_calc_method`. Switching to Rietveld then gives every enabled link of the structure, in an experiment with
@@ -133,13 +134,17 @@ Python, command line and importers.
     The numerical references are crysta's. Two example projects, runnable with `edi fit`:
     `pd-neut-cwl_lbco-hrpt_le-bail` (Le Bail on LBCO HRPT, the owner's workflow from a structure with atoms) and
     `pd-xray-cwl_pbso4-lab_pawley` (Pawley on the PbSO4 lab X-ray pattern).
+    Since 2026-12-16 the app's Le Bail example is the CeO₂ standard (`pd-xray-cwl_ceo2-round-robin`), which has its
+    own data, and its Pawley example is sucrose (`pd-xray-cwl_sucrose-11bm`) (owner). The LBCO and PbSO4 projects left
+    the list and stay test projects with their pinned results.
 
 ## Consequences
 
 - A user can settle the cell and profile with Le Bail and return to Rietveld without losing the structure.
 - Magnetic form factors and scattering lengths stay visible under Le Bail, unused by it.
-- Fit starts and correlations in the analysis file hold no intensities, so undoing the fit of a reopened project
-  restores the parameters but not the intensities.
+- Undo of a fit restores the extracted intensities with the parameters: a fitted row from its start, and rows the fit
+  replaced from the rows held before it, kept in memory. Fit starts and correlations in the analysis file hold no
+  intensities, so undoing the fit of a reopened project restores the parameters but not the intensities.
 - This needs a crysta SDK with the Le Bail and Pawley fits.
 
 ## Alternatives considered

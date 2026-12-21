@@ -331,12 +331,13 @@ FitJob::~FitJob() {
     }
 }
 
-bool FitJob::start(const Project* scan_template) {
+bool FitJob::start(const Project* scan_template, bool save_patterns) {
     if (state_->ticket != 0) {
         return false;
     }
     auto snapshot =
         std::make_shared<WorkSnapshot>(snapshot_for_work(scan_template != nullptr ? *scan_template : state_->live));
+    if (!save_patterns) snapshot->project.sequential_fit.save_patterns = false;
     // The point starts the fit takes with its copy, to tell afterwards which it used.
     std::vector<std::uint64_t> starts_before;
     for (const auto& row : snapshot->project.sequential_fit.starts) starts_before.push_back(row->serial);

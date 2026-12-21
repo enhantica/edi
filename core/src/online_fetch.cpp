@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
+#include "edi/ascii_text.hpp"
 #include "edi/online_fetch.hpp"
 
 #include <algorithm>
@@ -21,6 +22,7 @@
 #endif
 
 #include "crysta/sha256.hpp"
+#include "whole_file.hpp"
 #include "edi/io.hpp"
 #include "edi/online_link.hpp"
 #include "edi/project_archive.hpp"
@@ -31,18 +33,10 @@ namespace {
 namespace fs = std::filesystem;
 
 std::string lowercase(std::string text) {
-    for (char& c : text)
-        if (c >= 'A' && c <= 'Z') c = static_cast<char>(c - 'A' + 'a');
-    return text;
+    return ascii_lower(std::move(text));
 }
 
-std::string read_file(const fs::path& path) {
-    std::ifstream in(path, std::ios::binary);
-    // Through rdbuf rather than istreambuf_iterator, which GCC 14 reports as a null dereference once inlined.
-    std::ostringstream text;
-    text << in.rdbuf();
-    return std::move(text).str();
-}
+std::string read_file(const fs::path& path) { return edi::detail::whole_file(path).value_or(std::string()); }
 
 // The project folder inside an unpacked archive's folder, as unpack_project_archive answers it: the folder itself when
 // it holds project.edi, else its one subfolder that does; empty when neither. Nothing reached through a link counts:

@@ -5,6 +5,8 @@
 # `built`: anything else, checked like any file.
 built bin/crysta
 built bin/crysta.exe
+built bin/crysta.js
+built bin/crysta.wasm
 built bin/*.dll
 built lib/libcrysta_core.a
 built lib/crysta_core.lib
@@ -13,6 +15,7 @@ configured lib/cmake/crysta/crystaConfig.cmake cmake/crystaConfig.cmake.in CMake
 built lib/cmake/crysta/crystaConfigVersion.cmake
 built lib/cmake/crysta/crystaTargets.cmake
 built lib/cmake/crysta/crystaTargets-release.cmake
+built lib/cmake/crysta/crystaTargets-relwithdebinfo.cmake
 built share/crysta-sdk/manifest.json
 generated share/crysta/python-surface.json data/python-surface.json
 header include/crysta/absorption.hpp

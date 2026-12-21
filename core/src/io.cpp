@@ -7,6 +7,7 @@
 // entity-path rule are crysta's, reached through the adapter — one decision for both products rather
 // than a parity to prove.
 
+#include "edi/ascii_text.hpp"
 #include "edi/io.hpp"
 #include "edi/structure_scene.hpp"
 #include "edi/calculation.hpp"
@@ -36,6 +37,7 @@
 #include "identity_bridge.hpp"  // Crysta's identity rules, via the adapter
 #include "import_symmetry.hpp"
 #include "number_token.hpp"
+#include "whole_file.hpp"
 
 #include <algorithm>
 #include <stdexcept>
@@ -275,13 +277,9 @@ std::optional<std::size_t> first_invalid_utf8_offset(const std::string& text) {
 }
 
 std::string read_file(const std::string& path) {
-    std::ifstream stream(path, std::ios::binary);
-    if (!stream) {
-        throw IoError("cannot open " + path);
-    }
-    std::ostringstream buffer;
-    buffer << stream.rdbuf();
-    return buffer.str();
+    std::optional<std::string> bytes = detail::whole_file(path);
+    if (!bytes) throw IoError("cannot open " + path);
+    return std::move(*bytes);
 }
 
 bool is_space(char character) {
@@ -304,7 +302,7 @@ namespace {
 // Whether a bare word is one of CIF's reserved words (any case), which is never a value.
 bool reserved_word(std::string_view word) {
     std::string lowered;
-    for (char c : word) lowered += static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+    for (char c : word) lowered += ascii_lower(c);
     return lowered.starts_with("data_") || lowered.starts_with("save_") || lowered == "loop_" || lowered == "global_" ||
            lowered == "stop_";
 }
@@ -439,7 +437,7 @@ Token list_token(const std::string& text, std::size_t& index, bool cif2, const s
 }
 }  // namespace
 
-std::size_t utf8_bom_size(const std::string& text) noexcept {
+std::size_t utf8_bom_size(std::string_view text) noexcept {
     constexpr char bom[] = {'\xEF', '\xBB', '\xBF'};
     return text.starts_with(std::string_view(bom, sizeof bom)) ? sizeof bom : 0;
 }
@@ -589,7 +587,7 @@ using cif_lexer::tokenize;
 bool starts_with_word(const std::string& text, std::string_view word) {
     if (text.size() < word.size()) return false;
     for (std::size_t i = 0; i < word.size(); ++i) {
-        if (std::tolower(static_cast<unsigned char>(text[i])) != word[i]) return false;
+        if (ascii_lower(text[i]) != word[i]) return false;
     }
     return true;
 }
@@ -624,9 +622,7 @@ bool is_tag(const Token& token) {
 
 bool keeps_structure_declaration(const std::string& tag) {
     std::string prefix = tag.substr(0, 5);
-    std::ranges::transform(prefix, prefix.begin(), [](unsigned char ch) {
-        return static_cast<char>(std::tolower(ch));
-    });
+    prefix = ascii_lower(std::move(prefix));
     return prefix == "_iso_" || tag == detail::kModeReferenceKey;
 }
 
@@ -658,7 +654,7 @@ Block parse_block(const std::string& text, const std::string& where, bool requir
                         tag + " is not a name in experiment schema " + std::to_string(version));
         }
         std::string key = name;
-        std::ranges::transform(key, key.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+        key = ascii_lower(std::move(key));
         const auto [first, added] = given.emplace(std::move(key), std::pair{tag, value});
         const bool other_value = !value.has_value() || first->second.second != value;
         if (!added && first->first != "_edi.schema_version" && (first->second.first != tag || (every_name && other_value))) {
@@ -1569,8 +1565,7 @@ void refuse_superspace(const Block& block, const std::string& where) {
     static constexpr std::array<std::string_view, 4> kParts{"wave_vector", "modulation_dimension", "ssg", "fourier"};
     const auto check = [&where](const std::string& tag) {
         std::string lowered = tag;
-        std::transform(lowered.begin(), lowered.end(), lowered.begin(),
-                       [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+        lowered = ascii_lower(std::move(lowered));
         if (lowered.starts_with("_iso_")) {
             return;
         }
@@ -2820,9 +2815,7 @@ void read_data_source(const Block& block, ExperimentBase& experiment, const std:
     // A SHA-256 is hexadecimal in any case on file and kept, and so written again, in lowercase.
     const auto digest = [&](const char* tag) {
         std::string value = text(tag);
-        std::transform(value.begin(), value.end(), value.begin(),
-                       [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
-        return value;
+        return ascii_lower(std::move(value));
     };
     experiment.data_digest = digest("_data_source.digest");
     experiment.data_url = text("_data_source.url");
@@ -4973,9 +4966,7 @@ static void refuse_adp_spellings(const Block& written, const std::string& where)
         return -1;
     };
     const auto lower = [](std::string text) {
-        std::transform(text.begin(), text.end(), text.begin(),
-                       [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
-        return text;
+        return ascii_lower(std::move(text));
     };
     // Each site's type as the site reader reads it: Biso when the file declares none or gives `.`, a
     // type it does not read left to its own refusal. Site ids are exact.
@@ -5064,7 +5055,7 @@ static std::vector<std::size_t> data_block_starts(const std::string& text) {
             while (first < end && (text[first] == ' ' || text[first] == '\t')) ++first;
             if (end - first >= 5 && std::equal(text.begin() + static_cast<std::ptrdiff_t>(first),
                                                text.begin() + static_cast<std::ptrdiff_t>(first) + 5, "data_",
-                                               [](char a, char b) { return std::tolower(static_cast<unsigned char>(a)) == b; })) {
+                                               [](char a, char b) { return ascii_lower(a) == b; })) {
                 starts.push_back(at);
             }
         }
@@ -6001,9 +5992,7 @@ namespace {
 // The first `<name>_copy`, `<name>_copy2`, … that `held` (lower case) does not contain.
 std::string copy_name(const std::string& name, const std::set<std::string>& held) {
     const auto lower = [](std::string text) {
-        std::transform(text.begin(), text.end(), text.begin(),
-                       [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
-        return text;
+        return ascii_lower(std::move(text));
     };
     for (int n = 1;; ++n) {
         std::string candidate = name + '_' + "copy" + (n == 1 ? std::string() : std::to_string(n));
@@ -6016,8 +6005,7 @@ std::string copy_name(const std::string& name, const std::set<std::string>& held
 std::set<std::string> lower_names(const std::vector<std::string>& names) {
     std::set<std::string> out;
     for (std::string name : names) {
-        std::transform(name.begin(), name.end(), name.begin(),
-                       [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+        name = ascii_lower(std::move(name));
         out.insert(std::move(name));
     }
     return out;
@@ -6334,7 +6322,18 @@ static Project load_project_folder(const std::string& directory, const WarningSi
             // (declaring both already refused inside the parser). A linked data file is read here; a missing one leaves
             // the experiment without data and the project still opens.
             if (!experiment.data_path.empty()) {
-                const std::string linked = linked_data_file(directory, experiment.data_path);
+                std::string linked = linked_data_file(directory, experiment.data_path);
+                // An outside file an archive recorded is read as its checked copy, and only while it is the recorded
+                // one (ADR-0069).
+                if (!experiment.data_digest.empty() && experiment.collection_id.empty() && experiment.data_url.empty() &&
+                    experiment.data_member.empty()) {
+                    try {
+                        linked = checked_linked_file(linked, experiment.data_digest);
+                    } catch (const std::exception& refusal) {
+                        warn("experiment '" + experiment.name + "': its data was not read: " + refusal.what());
+                        linked.clear();
+                    }
+                }
                 std::string refusal;
                 if (std::filesystem::is_regular_file(linked)) refusal = linked_data_refusal(experiment, linked);
                 if (!refusal.empty()) {
@@ -6604,6 +6603,9 @@ static Project load_project_folder(const std::string& directory, const WarningSi
                                             "' (need a whole number from 1 to 1024): " + analysis_file.string());
             }
             project.sequential_fit.parallel_fits = static_cast<int>(count);
+        }
+        if (const std::string* save = block.find("_sequential_fit.save_patterns")) {
+            project.sequential_fit.save_patterns = strict_bool(*save, "_sequential_fit.save_patterns");
         }
         if (const std::string* file = block.find("_sequential_fit.template_file")) {
             project.sequential_fit.template_file = *file;
@@ -7087,7 +7089,7 @@ static Project load_project_folder(const std::string& directory, const WarningSi
         const auto tag_is = [](const ProjectRecordItem& item, const std::string& tag) {
             return item.tag.size() == tag.size() &&
                    std::equal(tag.begin(), tag.end(), item.tag.begin(), [](char a, char b) {
-                       return std::tolower(static_cast<unsigned char>(a)) == std::tolower(static_cast<unsigned char>(b));
+                       return ascii_lower(a) == ascii_lower(b);
                    });
         };
         static const char* const kMetadataFields[7] = {
@@ -7878,6 +7880,32 @@ UndoFitOutcome restore_fit_start(Project& project) {
         restored.insert(parameter);
         outcome.restored_parameters.push_back(id);
     }
+    // The extracted intensities are fit state of their rows, outside the slot walk (edi ADR-0114 §1): rows the fit
+    // replaced come back whole, fitted values come back from their starts.
+    for (const auto& experiment : project.experiments) {
+        ExperimentBase& bank = *experiment;
+        const std::string prefix = bank.name.value() + ".extracted_intensity.";
+        if (bank.extracted_intensities_before_fit) {
+            copy_extracted_intensities(bank, *bank.extracted_intensities_before_fit);
+            bank.extracted_intensities_before_fit.reset();
+            outcome.restored_parameters.push_back(prefix + "rows");
+            continue;
+        }
+        for (const auto& row : bank.extracted_intensities) {
+            Parameter& intensity = row->f_squared;
+            if (!intensity.start_value.has_value()) {
+                continue;
+            }
+            intensity.value = *intensity.start_value;
+            intensity.uncertainty = intensity.start_uncertainty;
+            intensity.start_value.reset();
+            intensity.start_uncertainty.reset();
+            outcome.restored_parameters.push_back(prefix + row->structure_id.value() + "." +
+                                                  std::to_string(row->index_h.get()) + "." +
+                                                  std::to_string(row->index_k.get()) + "." +
+                                                  std::to_string(row->index_l.get()));
+        }
+    }
     outcome.was_no_op = outcome.restored_parameters.empty();
     if (!outcome.was_no_op) {
         // Review-7 F1 (edi half): a restored representative pulls its symmetry-tied dependents
@@ -8251,6 +8279,18 @@ bool adopt_values(Project& project, const Project& saved) {
                  result.prof_cwr_factor, result.reduced_chi_square, result.objective_value, result.n_data_points,
                  result.degrees_of_freedom) = pooled_kept;
         changed = true;
+    }
+    // A checksum the saved copy recorded for a linked file (an archive's, ADR-0069) is taken too: the project's text
+    // holds one only for a collection's file, so the next archive write keeps the file first written.
+    for (const auto& experiment : project.experiments) {
+        if (!experiment->data_digest.empty() || !experiment->collection_id.empty() || experiment->data_path.empty())
+            continue;
+        for (const auto& other : saved.experiments) {
+            if (other->name == experiment->name && !other->data_digest.empty()) {
+                experiment->data_digest = std::string(other->data_digest);
+                break;
+            }
+        }
     }
     return changed;
 }
@@ -8786,8 +8826,7 @@ std::vector<std::string> given_item_names(const std::string& text, bool every_na
     for (const Token& token : tokenize(text, "text")) {
         if (is_tag(token)) {
             std::string name = detail::current_edi_name(token.text, every_name);
-            std::ranges::transform(name, name.begin(),
-                                   [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+            name = ascii_lower(std::move(name));
             names.push_back(std::move(name));
         }
     }
@@ -8810,8 +8849,14 @@ void keep_unedited_mode_values(Structure& edited, const Structure& live, const S
 }
 }  // namespace
 
-UnappliedItems unapplied_items(const Project& read, const std::string& relative, const std::string& text,
+std::string project_relative_name(std::string name) {
+    std::ranges::replace(name, '\\', '/');
+    return name;
+}
+
+UnappliedItems unapplied_items(const Project& read, const std::string& given, const std::string& text,
                                const std::string& current, const ModeFamilyTextResult& mode_families) {
+    const std::string relative = project_relative_name(given);
     const bool block = relative.starts_with("structures/") || relative.starts_with("experiments/");
     const std::string written =
         relative == "reports/report.edi" ? report_settings_text(read) : ScratchSave(read).text(relative);
@@ -8927,9 +8972,10 @@ Project project_with_file_text(const Project& project, const std::string& relati
     return project_with_file_text(project, relative, text, WarningSink{}, changed_modes, mode_families);
 }
 
-Project project_with_file_text(const Project& project, const std::string& relative, const std::string& text,
+Project project_with_file_text(const Project& project, const std::string& given, const std::string& text,
                                const WarningSink& on_warning, std::vector<std::string>* changed_modes,
                                ModeFamilyTextResult* mode_families) {
+    const std::string relative = project_relative_name(given);
     const std::vector<std::string> files = saved_file_order(project);
     if (std::find(files.begin(), files.end(), relative) == files.end()) {
         throw IoError("the project has no file " + relative);

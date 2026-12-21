@@ -159,7 +159,9 @@ def instrument_app(source, escape):  # noqa: ARG001 - controls are selected at e
     )
 
 
-def build(root, output, sdk, engine_source, backend, escape=None):  # noqa: PLR0914, PLR0915 - qualified build and capture checks
+def build(  # noqa: PLR0914, PLR0915 - qualified build and capture checks
+    root, output, sdk, engine_source, backend, escape=None, *, receipt_only=False
+):
     shared_inputs = dependencies('selector', root)
     compiled_sdk = sdk_inputs(sdk, engine_source)
     output.mkdir(parents=True, exist_ok=True)
@@ -282,7 +284,8 @@ def build(root, output, sdk, engine_source, backend, escape=None):  # noqa: PLR0
     validate_dependencies(receipt, 'selector', root)
     seal_bundle(receipt)
     (output / 'receipt.json').write_text(json.dumps(receipt, indent=2) + '\n')
-    prepare_observations(output, receipt)
+    if not receipt_only:
+        prepare_observations(output, receipt)
     validate_dependencies(receipt, 'selector', root)
     validate_bundle(receipt)
 
@@ -309,6 +312,7 @@ if __name__ == '__main__':
         parser.add_argument('--' + name, required=True, type=Path)
     parser.add_argument('--backend', choices=('desktop', 'browser'), required=True)
     parser.add_argument('--escape', choices=ESCAPES)
+    parser.add_argument('--receipt-only', action='store_true')
     args = parser.parse_args()
     build(
         args.root.resolve(),
@@ -317,4 +321,5 @@ if __name__ == '__main__':
         args.engine_source.resolve(),
         args.backend,
         args.escape,
+        receipt_only=args.receipt_only,
     )

@@ -24,6 +24,8 @@ roadmap stays authoritative for milestone status.
 | CIF import/export (structures) | ☐ | ☐ | ☐ | ☐ | E02 |
 | Measured-data intake (`.xye`/ascii; embedded `_data` loops) | ☐ | ☐ | ☐ | ☐ | E02 |
 | GSAS data files, one dataset per bank (ADR-0136) | ☑ | ➖ | ☑ | ☑ | E04 |
+| Bruker `.raw` (versions 1 to 4) and `.brml` data files, one dataset per range (ADR-0141) | ☑ | ➖ | ☑ | ☑ | E04 |
+| PANalytical `.xrdml`, Rigaku `.ras`/`.rasx`, STOE `.raw` and ILL `.dat` data files, one dataset per scan (ADR-0141) | ☑ | ➖ | ☑ | ☑ | E04 |
 | Format zoo (other programs' data files) normalizing to `.edi` | ☐ | ☐ | ☐ | ☐ | post-v1 (crysta C27 records ownership: here) |
 | Golden example projects (beta `Examples/`, NCAF first) | ☐ | ☐ | ☐ | ☐ | |
 
@@ -45,6 +47,13 @@ roadmap stays authoritative for milestone status.
 | Excluded regions | ☐ | ☐ | ☐ | ☐ | E02 |
 | Multi-experiment (multi-bank) projects | ☐ | ☐ | ☐ | ☐ | E02 |
 | Per-phase crystallite size and strain (isotropic, uniaxial, ellipsoid, shape, harmonics, Stephens) | 🚧 | 🚧 | 🚧 | 🚧 | E04 |
+| GSAS `.EXP` project import (ADR-0142) | ☑ | ☑ | ☑ | ➖ | E04 |
+| MAUD `.par` project import (ADR-0142) | ☑ | ☑ | ☑ | ➖ | E04 |
+| TOPAS `.inp` project import (ADR-0142) | ☑ | ☑ | ☑ | ➖ | E04 |
+| GSAS-II `.gpx` project export (ADR-0146) | ☑ | ☑ | ☑ | ➖ | E04 |
+| MAUD `.par` project export (ADR-0146) | ☑ | ☑ | ☑ | ➖ | E04 |
+| Jana2020 `.m50` project export (ADR-0146) | ☑ | ☑ | ☑ | ➖ | E04 |
+| TOPAS `.inp` project export (ADR-0146) | ☑ | ☑ | ☑ | ➖ | E04 |
 | Size and strain import from FullProf and GSAS-II, export to FullProf | 🚧 | 🚧 | 🚧 | 🚧 | E04 |
 
 ## 4. Analysis & refinement

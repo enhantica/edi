@@ -214,7 +214,7 @@ def test_cli_scan_branch_routes_events_and_each_emission_policy(
                         reduced_chi_square=float(index),
                     )
                 )
-            return object()
+            return SimpleNamespace(patterns_saved=0, patterns_problem='')
 
     analysis = ScanAnalysis()
     project = SimpleNamespace(analysis=analysis, fitting_mode='sequential', _scan_declared=True)

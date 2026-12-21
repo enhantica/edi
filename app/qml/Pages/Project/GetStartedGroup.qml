@@ -153,8 +153,6 @@ SideBarGroup {
                         objectName: importer !== null ? "project.import." + importer.key : ""
                         hintRight: true
                         rightPadding: leftPadding
-                        // The importers read files from the disk; the browser has none to give them yet.
-                        enabled: !WebFiles.available
                         fontIcon: "ed:data-source"
                         text: importer !== null ? qsTr("Import %1…").arg(importer.program) : ""
                         hint: importer !== null ? importer.hint : ""
@@ -210,13 +208,15 @@ SideBarGroup {
                 margins: EaStyle.Sizes.fontPixelSize * 0.5
                 bottomPadding: 0
                 // As wide as its widest entry, never narrower than its button.
-                contentWidth: Math.max(saveButton.width - leftPadding - rightPadding, saveProjectHeader.implicitWidth, exportHeader.implicitWidth, saveasFolderItem.implicitWidth, saveasZipItem.implicitWidth, exportCryspyItem.implicitWidth, exportFullprofItem.implicitWidth, exportGsasItem.implicitWidth, saveCopyBox.implicitWidth)
+                contentWidth: Math.max(saveButton.width - leftPadding - rightPadding, saveProjectHeader.implicitWidth, exportHeader.implicitWidth, saveasFolderItem.implicitWidth, saveasZipItem.implicitWidth, exportItemsWidth, saveCopyBox.implicitWidth + saveCopyHint.implicitWidth)
 
                 readonly property Item currentItem: currentIndex >= 0 ? itemAt(currentIndex) : null
-                readonly property real labelWidth: Math.max(saveasFolderItem.labelImplicitWidth, saveasZipItem.labelImplicitWidth, saveasNexusItem.labelImplicitWidth, exportCryspyItem.labelImplicitWidth, exportFullprofItem.labelImplicitWidth, exportGsasItem.labelImplicitWidth)
+                readonly property real labelWidth: Math.max(saveasFolderItem.labelImplicitWidth, saveasZipItem.labelImplicitWidth, saveasNexusItem.labelImplicitWidth, exportLabelsWidth)
                 // A browser without the File System Access API writes no folder on the disk: a .zip copy only.
                 readonly property bool diskWritable: !WebFiles.available || WebStorage.diskAccess
                 property bool copy: false
+                property real exportItemsWidth: 0
+                property real exportLabelsWidth: 0
                 onAboutToShow: copy = !diskWritable
                 onCurrentIndexChanged: group.skipHeader(saveMenu)
 
@@ -272,52 +272,58 @@ SideBarGroup {
                     topPadding: saveasZipItem.topPadding
                     bottomPadding: saveasZipItem.bottomPadding
                     enabled: saveMenu.diskWritable
-                    text: qsTr("Save a copy")
+                    text: qsTr("Stay in this project")
                     checked: saveMenu.copy
                     onToggled: saveMenu.copy = checked
                     ToolTip.text: qsTr("Write the project there and keep working where it is")
+                    Accessible.description: saveCopyHint.text
+                    // In the entries' hint column.
+                    EaElements.Label {
+                        id: saveCopyHint
+                        objectName: "project.saveAs.copy.hint"
+                        Accessible.ignored: true
+                        anchors.right: parent.right
+                        anchors.rightMargin: saveasZipItem.rightPadding
+                        anchors.verticalCenter: parent.verticalCenter
+                        leftPadding: EaStyle.Sizes.fontPixelSize * 0.75
+                        font.pixelSize: EaStyle.Sizes.textMinorPixelSize
+                        color: EaStyle.Colors.textSecondary
+                        text: qsTr("save a copy")
+                    }
                 }
                 LoadMenuHeader {
                     id: exportHeader
                     text: qsTr("Export to another program (always a copy)")
                 }
-                LoadMenuItem {
-                    id: exportCryspyItem
-                    objectName: "project.export.cryspy"
-                    labelWidth: saveMenu.labelWidth
-                    hintRight: true
-                    rightPadding: leftPadding
-                    enabled: !WebFiles.available
-                    fontIcon: "ed:save-project-as"
-                    text: qsTr("As cryspy…")
-                    hint: ".rcif"
-                    toolTip: qsTr("Export a copy of the project as a cryspy .rcif file; the app keeps working on this project")
-                    onTriggered: group.exportCopy("cryspy")
+                // One entry per exporter the core knows (edi ADR-0146), in its order, as the import entries are.
+                Component {
+                    id: exportItem
+                    LoadMenuItem {
+                        property var exporter: null
+                        objectName: exporter !== null ? "project.export." + exporter.key : ""
+                        hintRight: true
+                        rightPadding: leftPadding
+                        enabled: !WebFiles.available
+                        fontIcon: "ed:save-project-as"
+                        text: exporter !== null ? qsTr("As %1…").arg(exporter.program) : ""
+                        hint: exporter !== null ? exporter.hint : ""
+                    }
                 }
-                LoadMenuItem {
-                    id: exportFullprofItem
-                    objectName: "project.export.fullProf"
-                    labelWidth: saveMenu.labelWidth
-                    hintRight: true
-                    rightPadding: leftPadding
-                    enabled: !WebFiles.available
-                    fontIcon: "ed:save-project-as"
-                    text: qsTr("As FullProf…")
-                    hint: ".pcr"
-                    toolTip: qsTr("Export a copy of the project as a FullProf .pcr with its data files; the app keeps working on this project")
-                    onTriggered: group.exportCopy("FullProf")
-                }
-                LoadMenuItem {
-                    id: exportGsasItem
-                    objectName: "project.export.gsas"
-                    labelWidth: saveMenu.labelWidth
-                    hintRight: true
-                    rightPadding: leftPadding
-                    enabled: false
-                    fontIcon: "ed:save-project-as"
-                    text: qsTr("As GSAS-II…")
-                    hint: ".gpx"
-                    toolTip: qsTr("Export a copy of the project for GSAS-II")
+                Component.onCompleted: {
+                    const exporters = Session.projectExporters();
+                    const at = group.menuIndexAfter(saveMenu, exportHeader);
+                    for (let i = 0; i < exporters.length; ++i) {
+                        const exporter = exporters[i];
+                        const item = exportItem.createObject(saveMenu.contentItem, {
+                            exporter: exporter
+                        }) as LoadMenuItem;
+                        item.labelWidth = Qt.binding(() => saveMenu.labelWidth);
+                        item.toolTip = group.exportToolTip(exporter);
+                        item.triggered.connect(() => group.exportCopy(exporter.program));
+                        saveMenu.insertItem(at + i, item);
+                        saveMenu.exportItemsWidth = Math.max(saveMenu.exportItemsWidth, item.implicitWidth);
+                        saveMenu.exportLabelsWidth = Math.max(saveMenu.exportLabelsWidth, item.labelImplicitWidth);
+                    }
                 }
             }
         }
@@ -420,11 +426,29 @@ SideBarGroup {
     function importToolTip(importer) {
         switch (importer.key) {
         case "fullProf":
-            return qsTr("Import a FullProf project from its .pcr file and the data files beside it");
+            return WebFiles.available ? qsTr("Import a FullProf project: choose its .pcr file and its data files together") : qsTr("Import a FullProf project from its .pcr file and the data files beside it");
         case "gsas":
             return qsTr("Import a GSAS-II project from its .gpx file or a GSAS-II text bundle");
+        case "gsasExp":
+            return qsTr("Import a GSAS project from its .EXP file and the data files beside it");
+        case "maud":
+            return qsTr("Import a MAUD analysis from its .par file, saved with its data");
+        case "jana":
+            return qsTr("Import a Jana2006 or Jana2020 powder job from its .m50, .m40 and .m41 files and the .m90 beside them");
+        case "topas":
+            return qsTr("Import a TOPAS refinement from its .inp file and the pattern file beside it");
         default:
             return qsTr("Import a %1 project").arg(importer.program);
+        }
+    }
+    function exportToolTip(exporter) {
+        switch (exporter.key) {
+        case "cryspy":
+            return qsTr("Export a copy of the project as a cryspy .rcif file; the app keeps working on this project");
+        case "fullProf":
+            return qsTr("Export a copy of the project as a FullProf .pcr with its data files; the app keeps working on this project");
+        default:
+            return qsTr("Export a copy of the project for %1 into a new folder; the app keeps working on this project").arg(exporter.program);
         }
     }
     // A group title is never a choice: when keyboard navigation (or a menu opened from the keyboard) lands on one, the

@@ -13,6 +13,7 @@ import pytest
 import test_e11_t5_dev_native_integration as base
 
 ROOT = Path(__file__).resolve().parents[3]
+frozen_actor_probe = base.frozen_actor_probe
 main_actor = base.main_actor
 HERE = Path(__file__).resolve().parent
 CASES = json.loads((HERE / 'e11_t5_usage_canonical_cases.json').read_text())

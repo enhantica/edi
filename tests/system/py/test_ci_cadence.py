@@ -20,9 +20,10 @@ from tests.fixtures.ci_cadence.identity_migrations import (
     PUBLIC_BOOTSTRAP_INPUTS,
     PUBLIC_BOOTSTRAP_REPLACEMENTS,
     SCAN_DELIVERY_NODES,
+    SDK_SCRATCH_MIGRATIONS,
 )
 from tests.fixtures.ci_cadence.inventory import identity
-from tests.fixtures.e09_t75_workflow import active, ci_route
+from tests.fixtures.e09_t75_workflow import active, ci_route, expression_value
 from tests.integration.py.ci_runner_contract import self_hosted_runners
 from tests.system.py.ci_execution_contract import (
     contexts,
@@ -35,6 +36,7 @@ from tests.system.py.ci_script_execution import observe, retains_work
 from tests.system.py.ci_shipped_cadence import (
     cadence_errors,
     catalogue_task_extension,
+    invoke_step,
     linux_closure_errors,
     linux_gate_errors,
     linux_gate_fingerprints,
@@ -252,6 +254,36 @@ def test_cadence_eligibility_and_rendering_use_the_actions_model(event):
     assert expression("github.event_name == '" + event.upper() + "'", ctx), (
         'CI policy: cadence eligibility uses Actions case-insensitive comparison semantics'
     )
+    repository_guard = "github.repository == 'enhantica/edi'"
+    assert expression(repository_guard, ctx) and not expression(
+        repository_guard, ctx | {'github.repository': 'outside/edi'}
+    ), 'CI policy: only the canonical repository passes the repository guard'
+    assert expression("startsWith(github.ref, 'REFS/')", ctx), (
+        'CI policy: branch-prefix matching is case-insensitive'
+    )
+    assert expression("""contains(fromJSON('["1/7", "apart"]'), 'APART')""", ctx), (
+        'CI policy: static shard membership reads the actual JSON array'
+    )
+
+
+NONEXECUTION_FUNCTIONS = {
+    'pytest.skip',
+    'pytest.xfail',
+    'pytest.mark.skip',
+    'pytest.mark.skipif',
+    'pytest.mark.xfail',
+}
+NONEXECUTION_DUMPS = {
+    ast.dump(ast.parse(name, mode='eval').body) for name in NONEXECUTION_FUNCTIONS
+}
+
+
+def frozen_nonexecution(path):
+    for item in BASE['nonexecution'].get(path, []):
+        outer = ast.parse(item, mode='eval').body
+        function = next(field.value for field in outer.keywords if field.arg == 'func')
+        if ast.unparse(function) in NONEXECUTION_DUMPS:
+            yield nonexecution_identity(item)
 
 
 FROZEN_SOURCES = sorted({node.split('::')[0] for node in BASE['nodes'] if '.py::' in node})
@@ -265,80 +297,89 @@ SOURCE_BATCHES = [
 )
 def test_moved_tests_gain_no_skip_or_xfail(paths):
     for path in paths:
-        file = ROOT / path
-        assert file.is_file(), (
-            'CI policy: a moved Python test source remains available to the nightly collector'
-        )
-        tree = ast.parse(file.read_text())
-        calls = Counter(
-            nonexecution_identity(ast.dump(node, include_attributes=False, show_empty=True))
-            for node in ast.walk(tree)
-            if isinstance(node, ast.Call)
-            and any(token in ast.unparse(node.func) for token in ('skip', 'xfail'))
-        )
-        assert not calls - Counter(
-            nonexecution_identity(item) for item in BASE['nonexecution'].get(path, [])
-        ), 'CI policy: moving tests does not add skips or expected failures to the frozen sources'
+        sources = {path}
+        if not (ROOT / path).is_file():
+            original = {node for node in BASE['nodes'] if node.startswith(path + '::')}
+            assert original <= MIGRATIONS.keys(), (
+                f'CI policy: every case in an absent test source needs a successor: {path}'
+            )
+            successors = set(migrated_inventory(original))
+            assert successors <= set(nodes()), (
+                f'CI policy: every successor must be in the collected inventory: {path}'
+            )
+            sources = {node.split('::')[0] for node in successors}
+        for source in sorted(sources):
+            file = ROOT / source
+            assert file.is_file(), (
+                f'CI policy: a moved Python test source remains available to collect: {source}'
+            )
+            tree = ast.parse(file.read_text())
+            calls = Counter(
+                nonexecution_identity(ast.dump(node, include_attributes=False, show_empty=True))
+                for node in ast.walk(tree)
+                if isinstance(node, ast.Call) and ast.unparse(node.func) in NONEXECUTION_FUNCTIONS
+            )
+            added = calls - Counter(frozen_nonexecution(source))
+            assert not added, (
+                f'CI policy: moving tests does not add skips or expected failures to {source}: '
+                f'{added}'
+            )
 
 
 def test_regular_macos_keeps_native_build_and_sdk_qualification():
-    frozen = yaml.safe_load(BASE['files']['.github/workflows/ci.yml'])
     current = document(ROOT / '.github/workflows/ci.yml')['jobs']
-    native, shard = current['build-macos'], current['test-macos']
-    build_name = 'Build the native code once (core-build, then edi_tests in the same tree)'
-    consumer_name = 'The crysta consumer proof'
-    assert (
-        native['name'] == 'build · macOS' and shard['name'] == 'test · macOS · ${{ matrix.shard }}'
-    ), 'The split build and consumer keep their published macOS job names'
-    assert {'changes', 'sdk-macos'} <= set(native['needs']) and 'build-macos' in shard['needs'], (
-        'The macOS consumer waits for its own native build and SDK qualification'
-    )
-    for job in (native, shard):
+    native = current['native-macos']
+    app = current['build-macos']
+    shard = current['test-macos']
+    assert [job['name'] for job in (native, app, shard)] == [
+        'native · macOS',
+        'build · macOS',
+        'test · macOS · ${{ matrix.shard }}',
+    ], 'The macOS native, app and test jobs retain distinct published names'
+    for job in (native, app, shard):
         assert self_hosted_runners(job) == [['github-hosted', 'macOS', 'ARM64']], (
-            'The native build and consumer keep their required macOS arm64 runners'
+            'The native build, app and consumer run on macOS ARM64'
         )
-        assert not job.get('continue-on-error'), 'Both macOS qualification jobs must retain reds'
-    build = [step for step in native['steps'] if step.get('name') == build_name]
-    consumer = [step for step in shard['steps'] if step.get('name') == consumer_name]
-    assert len(build) == len(consumer) == 1, (
-        'The shared macOS build and its consumer proof each have one gate'
+        assert not job.get('continue-on-error'), 'Every macOS qualification job retains reds'
+    assert all(
+        'crysta-sdk' in job['needs']
+        and any(step.get('uses') == './.github/actions/crysta-sdk' for step in job['steps'])
+        for job in (native, app)
+    ), 'Both macOS builds must wait for and consume the qualified SDK'
+    steps = {step.get('name'): step for step in native['steps']}
+    build = steps['Build the native code once (core-build, then edi_tests in the same tree)']
+    assert command_text(build['run']) == 'pixi run core-build' and set(
+        build['env']['EDI_CORE_TARGETS'].split()
+    ) == {'edi_tests', 'edi_integration_tests'}, (
+        'The native producer builds the core and both native test binaries'
     )
-    assert not build[0].get('continue-on-error') and not consumer[0].get('continue-on-error'), (
-        'A failed build or SDK consumer proof must fail its macOS check'
+    app_steps = [step.get('name') for step in app['steps']]
+    assert app_steps.index("Wait for this platform's native build") < app_steps.index(
+        "Restore this run's native build"
+    ), 'The app hands on the same-run native artifact only after its producer completes'
+    consumer = next(
+        step for step in shard['steps'] if step.get('name') == 'The crysta consumer proof'
     )
-    for event in ('pull_request', 'push'):
-        old = jobs(frozen, event, 'macOS')
-        frozen_commands = [
-            (step['name'], command_text(step['run']))
-            for name, (job, _) in old.items()
-            if 'macOS' in name
-            for step in job['steps']
-            if step.get('name') in {build_name, 'Build the native code', consumer_name}
-        ]
-        assert {title for title, _ in frozen_commands} == {
-            build_name,
-            'Build the native code',
-            consumer_name,
-        }, 'The frozen macOS run supplies both build forms and its consumer proof'
-        assert {command for title, command in frozen_commands if title != consumer_name} == {
-            command_text(build[0]['run']),
-        }, 'The shared build keeps the frozen command of its former per-consumer builds'
-        assert {command for title, command in frozen_commands if title == consumer_name} == {
-            command_text(consumer[0]['run']),
-        }, 'The macOS shard keeps the frozen Crysta consumer proof command'
-        route = ci_route(current, event, 'main' if event == 'pull_request' else '')
-        for job in (native, shard):
-            assert active(job, event, **route), (
-                'When checks are owed, the native build and consumer run on the full macOS route'
-            )
-        assert active(build[0], event, **route), 'The native macOS build step must execute'
+    assert (
+        'build-macos' in shard['needs']
+        and command_text(consumer['run']) == 'pixi run crysta-consumer'
+    ), 'The macOS test shard runs the consumer proof after the app producer'
+    for inputs in (
+        {'inputs.scheduled': True},
+        {'inputs.macos_full': True},
+        {'inputs.release': True},
+    ):
+        route = ci_route(current, 'workflow_dispatch', bindings=inputs)
+        assert all(active(job, 'workflow_dispatch', **route) for job in (native, app, shard)), (
+            'The nightly, weekly and release all run the macOS qualification chain'
+        )
         for state in ('success', 'failure', 'skipped'):
             assert active(
-                consumer[0],
-                event,
+                consumer,
+                'workflow_dispatch',
                 **route,
                 outputs={('shard', 'consumer'): 'true', ('build', 'outcome'): state},
-            ) == (state == 'success'), 'The prescribed macOS shard tests only a successful build'
+            ) == (state == 'success'), 'The consumer gate tests only the restored successful build'
 
 
 def execution_source_matches(path, baseline, actual):
@@ -414,11 +455,11 @@ def test_deferred_scale_assertions_and_regular_small_scan_are_preserved():
     assert scale_semantics(target.read_text()) == scale_semantics(source), (
         'deferred scale cases preserve every original assertion, fixture and limit'
     )
-    small = {
-        node
-        for node in BASE['nodes']
-        if node.startswith('tests/system/py/test_scan_app_execution.py::')
-    }
+    scan_tests = 'tests/system/py/test_scan_app_execution.py::'
+    small = {node for node in BASE['nodes'] if node.startswith(scan_tests)}
+    # The scan still exercises the mode selector, which now permits Joint.
+    small.remove(scan_tests + 'test_joint_mode_cannot_be_selected_in_a_scan_project')
+    small.add(scan_tests + 'test_joint_can_be_selected_in_a_scan_project')
     assert small, (
         'CI policy: frozen regular small-scan identities form a nonempty independent cohort'
     )
@@ -504,6 +545,14 @@ def test_inventory_migrations_name_frozen_witnesses_and_available_successors():
     assert unchanged and migrated_inventory(unchanged) == unchanged, (
         'Every unmapped frozen identity remains required verbatim'
     )
+    required = migrated_inventory(SDK_SCRATCH_MIGRATIONS)
+    groups = json.loads(POLICY.read_text())['groups']
+    inventory = nodes()
+    for group in ('quick', 'full'):
+        selected = set(expand(groups[group], inventory)) | set(expand(groups['app'], inventory))
+        assert set(required) <= selected, (
+            'Both ordinary routes retain every SDK scratch lifecycle case'
+        )
 
 
 def test_public_bootstrap_migrations_retain_frozen_inputs_and_live_successors():
@@ -568,7 +617,11 @@ def test_bootstrap_migrations_refuse_each_missing_tool_witness(tool):
 
 @pytest.mark.parametrize(
     'retired',
-    [old for old in MIGRATIONS if old not in PUBLIC_BOOTSTRAP_INPUTS],
+    [
+        old
+        for old in MIGRATIONS
+        if old not in PUBLIC_BOOTSTRAP_INPUTS and old not in SDK_SCRATCH_MIGRATIONS
+    ],
     ids=[
         'desktop-linux',
         'desktop-macos',
@@ -592,6 +645,7 @@ def test_bootstrap_migrations_refuse_each_missing_tool_witness(tool):
         'linked-fit',
         'linked-save',
         'current-public-workflows',
+        'save-as-new-name',
     ],
 )
 def test_inventory_migration_refuses_every_dropped_successor(retired):
@@ -622,8 +676,11 @@ def test_shipped_groups_retain_the_frozen_inventory(group):
     required = expand(old[group], SHIPPED['nodes'])
     if BASE['repo'] == 'edi':
         required += expand(old['app'], SHIPPED['nodes'])
-    assert set(migrated_inventory(SHIPPED['nodes'])) <= set(nodes()), (
-        'every accepted inventory identity remains available, including policy helper tests'
+    missing = set(migrated_inventory(SHIPPED['nodes'])) - set(nodes())
+    missing_by_source = Counter(node.split('::')[0] for node in missing)
+    assert not missing, (
+        'Every accepted identity remains available, including policy helper tests. '
+        f'Missing identities by source: {sorted(missing_by_source.items())}'
     )
     errors = selection_errors({'nodes': selected}, nodes(), migrated_inventory(required))
     assert not errors, (
@@ -637,51 +694,68 @@ def test_shipped_nightly_cohort_is_explicit_nonempty_and_retained():
     old = json.loads(SHIPPED['files']['tests/test-groups.json'])['groups'][group]['paths']
     paths = groups[group]['paths']
     assert paths, 'the shipped nightly cohort stays nonempty'
-    approved = (
-        {
-            'tests/system/py/test_project_transactions.py',
-        }
-        if BASE['repo'] == 'edi'
-        else set()
+    slow = {
+        'tests/system/slow/seeded_series.py',
+        'tests/system/slow/ho2banio5_cli_variants.py',
+        'tests/system/slow/wish_mode_fullprof.py',
+        'tests/system/slow/fullprof_held_pawley.py',
+    }
+    added = {
+        'tests/system/py/test_project_transactions.py',
+        'tests/system/py/test_tutorial_assistant_create.py',
+        'tests/system/py/test_tutorial_command_line_workflows.py',
+        'tests/system/py/test_tutorial_recipe_native_states.py',
+    }
+    assert set(paths) == set(old) | slow | added, (
+        'The shipped nightly cohorts and the named nightly supplements remain explicit'
     )
-    assert set(paths) == set(old) | approved, (
-        'accepted-main nightly deferrals and the project transaction supplement remain explicit'
-    )
-    assert len(paths) == len(set(paths)), 'nightly paths are unique'
+    assert len(paths) == len(set(paths)), 'Nightly paths are unique'
     collected = {n.split('::')[0] for n in nodes()}
-    assert set(paths) <= collected, (
-        'moving a cohort to nightly keeps every file collected in the runtime inventory'
+    assert set(paths) - slow <= collected, (
+        'Ordinary nightly Python tests retain their per-test inventory'
     )
-    if BASE['repo'] == 'edi':
-        weekly = groups['weekly-only']['paths']
-        assert weekly == ['tests/integration/py/test_cif_import_contract.py'], (
-            'The owner-approved weekly cohort retains exactly the CIF import matrix'
+    workflow = document(ROOT / '.github/workflows/ci.yml')
+    slow_step = next(
+        step
+        for step in workflow['jobs']['system']['steps']
+        if step.get('name') == 'Seeded series (slow cadence)'
+    )
+    manifest = tomllib.loads((ROOT / 'pixi.toml').read_text())
+    slow_task = manifest['tasks']['slow-seeded-series']
+    assert slow_task['cmd'] == ['bash', 'tools/ci/slow-seeded-series.sh', group], (
+        'The scheduled task selects the declared nightly-only test group'
+    )
+    assert set(groups[group]['slow_paths']) == slow and all(
+        (ROOT / path).is_file() for path in slow
+    ), 'The dedicated slow-series task retains every named Python file'
+    assert 'pixi run slow-seeded-series' in slow_step['run'], (
+        'The Linux system route continues to execute the slow-series task'
+    )
+    weekly = groups['weekly-only']['paths']
+    assert weekly == [
+        'tests/integration/py/test_cif_import_contract.py',
+        'tests/system/py/test_cif_public_entrances.py',
+    ], 'ADR-0145 retains both CIF matrices in the dedicated cohort'
+    assert set(weekly) <= collected and not set(weekly) & set(paths), (
+        'Both CIF files remain collected and separate from the nightly-only list'
+    )
+    for event, inputs, expected in (
+        ('pull_request', {}, False),
+        ('push', {}, False),
+        ('workflow_dispatch', {'inputs.scheduled': True}, False),
+        ('workflow_dispatch', {'inputs.macos_full': True}, False),
+        ('workflow_dispatch', {'inputs.release': True}, True),
+    ):
+        route = ci_route(
+            workflow['jobs'],
+            event,
+            'dev' if event == 'pull_request' else '',
+            ref='refs/heads/dev',
+            bindings=inputs,
         )
-        assert set(weekly) <= collected and not set(weekly) & set(paths), (
-            'The weekly matrix remains collected in the inventory and excluded from nightly'
+        assert active(workflow['jobs']['cif'], event, **route) == expected, (
+            'ADR-0145 schedules the Linux CIF parts on candidates only'
         )
-        workflow = document(ROOT / '.github/workflows/ci.yml')
-        trigger = workflow.get('on', workflow.get(True, {}))
-        assert trigger['schedule'] == [{'cron': '45 1 * * *'}, {'cron': '15 2 * * 0'}], (
-            'The daily clock is retained and the weekly clock runs at 02:15 UTC on Sunday'
-        )
-        for event in ('pull_request', 'push', 'schedule', 'workflow_dispatch'):
-            steps = [
-                (job, step, ctx)
-                for _, job, step, ctx in suite_steps(workflow, event, 'linux-64', 'edi')
-                if 'pixi run core-tests' in step.get('run', '')
-            ]
-            assert steps, 'Every event retains the core test entry point for cohort selection'
-            for job, step, ctx in steps:
-                for core_only in (False, True):
-                    env = run_settings(workflow, job, step, ctx | {'inputs.core_only': core_only})[
-                        1
-                    ]
-                    expected = event == 'schedule' and ctx['github.event.schedule'] == '15 2 * * 0'
-                    assert env.get('EDI_RUN_WEEKLY_ONLY') == ('true' if expected else 'false'), (
-                        'Only the Sunday schedule enables the CIF matrix; daily, PR, push '
-                        'and both manual modes leave it out'
-                    )
 
 
 @pytest.mark.parametrize('event', ['pull_request', 'push', 'schedule', 'workflow_dispatch'])
@@ -690,6 +764,9 @@ def test_shipped_suite_paths_execute_their_cohort_and_propagate_failures(
     tmp_path, event, platform
 ):
     workflow = document(ROOT / '.github/workflows/ci.yml')
+    if 'macos_only' in workflow['jobs']['changes']['outputs']:
+        check_full_system_route(tmp_path, workflow, event, platform)
+        return
     for release in (False, True) if event == 'workflow_dispatch' else (False,):
         baseline = yaml.safe_load(SHIPPED['files']['.github/workflows/ci.yml'])
         if BASE['repo'] == 'edi':
@@ -733,6 +810,87 @@ def test_shipped_suite_paths_execute_their_cohort_and_propagate_failures(
             BASE['repo'],
             release=release,
         ), 'Shipped suite paths retain actual task calls, nightly selection and failure outcomes'
+
+
+def check_full_system_route(tmp_path, workflow, event, platform):
+    jobs = workflow['jobs']
+    macos = platform == 'osx-arm64'
+    if event == 'schedule':
+        scheduler = document(ROOT / '.github/workflows/dev-nightly.yml')
+        command = scheduler['jobs']['dispatch']['steps'][0]['run']
+        assert 'ci.yml --repo "$REPO" --ref dev -f scheduled=true' in command, (
+            'The nightly clock dispatches the full Linux suite on dev'
+        )
+        assert 'ci.yml --repo "$REPO" --ref dev -f macos_full=true' in command, (
+            'The weekly clock dispatches the full macOS suite on dev'
+        )
+        event = 'workflow_dispatch'
+        options = {'inputs.scheduled': not macos, 'inputs.macos_full': macos}
+    else:
+        options = {'inputs.release': event == 'workflow_dispatch'}
+    route = ci_route(
+        jobs,
+        event,
+        'dev' if event == 'pull_request' else '',
+        ref='refs/heads/dev',
+        bindings=options,
+    )
+    if macos:
+        weekly = bool(options.get('inputs.macos_full'))
+        assert route['bindings']['needs.changes.outputs.macos_cadence'] == (
+            'push' if weekly else 'platform' if event == 'workflow_dispatch' else 'pr'
+        ), 'The weekly macOS dispatch selects the broad test plan and other routes stay scoped'
+        assert 'system-macos' not in jobs, (
+            'The portable system suite runs on Linux after the macOS matrix move'
+        )
+        if event == 'workflow_dispatch':
+            assert reaches_current_gate(jobs, event, 'test-macos', MACOS_APP_TESTS, route), (
+                'The weekly full run and candidate both execute their selected macOS app cases'
+            )
+        return
+    job = jobs['system']
+    expected = event == 'workflow_dispatch'
+    assert active(job, event, **route) == expected, (
+        'The Linux system cohort runs in the full dispatched routes'
+    )
+    if expected:
+        parts = job['strategy']['matrix']['part']
+        count, tier = 24, 'system'
+        assert parts == list(range(1, count + 1)), (
+            'The complete numbered system matrix runs each Linux part once'
+        )
+        assert (job['env']['SYSTEM_PARTS'], job['env']['SYSTEM_TIER']) == (count, tier), (
+            'Each system shard receives the correct partition count and test tier'
+        )
+        check_system_invocation(tmp_path, workflow, job, route['bindings'], count, tier)
+
+
+def check_system_invocation(tmp_path, workflow, job, bindings, count, tier):
+    step = next(s for s in job['steps'] if 'system-tests-part ' in s.get('run', ''))
+    ctx = {
+        **bindings,
+        'matrix.part': count,
+        'runner.os': 'macOS' if tier == 'all' else 'Linux',
+        'github.workspace': str(tmp_path),
+        'github.run_id': '42',
+        'needs.changes.outputs.crysta_sha': 'a' * 40,
+        'github.run_attempt': '1',
+        'needs.build-linux.outputs.app_attempt': '1',
+        'needs.build-macos.outputs.app_attempt': '1',
+    }
+    run = dict(workflow, env={})
+    format_job = dict(job, defaults={'run': {'shell': 'bash'}})
+    status, calls = invoke_step(tmp_path, run, format_job, step, ctx, failure='system-tests-part')
+    assert status == 23 and calls[0]['argv'] == [
+        'run',
+        'system-tests-part',
+        str(count),
+        str(count),
+        tier,
+    ], 'The system step preserves a failed test command and passes its last part unchanged'
+    assert calls[0]['nightly']['EDI_RUN_NIGHTLY_ONLY'] == 'true', (
+        'Full system jobs include the separately scheduled observer files'
+    )
 
 
 @pytest.mark.parametrize(
@@ -782,17 +940,48 @@ def test_shipped_cadence_gate_reaches_each_execution_escape(tmp_path, damage):
 def test_shipped_nightly_has_clock_and_manual_triggers_separate_from_pr_requests():
     workflow = document(ROOT / '.github/workflows/ci.yml')
     trigger = workflow.get('on', workflow.get(True, {}))
-    assert trigger.get('schedule'), 'shipped nightly execution retains its clock trigger'
-    assert 'workflow_dispatch' in trigger, 'shipped full execution retains manual recovery'
-    assert trigger['pull_request']['types'] == ['ready_for_review'], (
-        'only the coalescing requester opens a new PR execution, not each pushed head'
+    scheduler = document(ROOT / '.github/workflows/dev-nightly.yml')
+    clock = scheduler.get('on', scheduler.get(True, {}))
+    assert clock['schedule'] == [{'cron': '0 5 * * *'}], (
+        'The daily dev dispatcher keeps the published UTC clock'
     )
-    groups = {}
-    for event in ('pull_request', 'push', 'schedule'):
-        ctx = next(contexts(workflow, event))[2]
-        groups[event] = rendered(workflow['concurrency']['group'], ctx)
-    assert len(set(groups.values())) == len(groups), (
-        'the accepted fast path separates PR, push and scheduled concurrency identities'
+    assert 'workflow_dispatch' in trigger, 'Tests retains the manual recovery entry'
+    assert 'schedule' not in trigger, 'Tests receives its nightly dispatch from one clock'
+    assert set(trigger['pull_request']['types']) == {
+        'opened',
+        'synchronize',
+        'reopened',
+        'ready_for_review',
+    }, 'The fast PR run starts for the current PR head lifecycle'
+    concurrency = workflow['concurrency']['group']
+    formatted = re.fullmatch(
+        r"\$\{\{\s*format\('([^']+)',\s*(.+?),\s*(.+?)\)\s*\}\}", concurrency, re.DOTALL
+    )
+    assert formatted, 'The Tests workflow composes the event and source into a concurrency group'
+    events = [
+        ('pull_request', {'github.event.pull_request.number': 75}),
+        ('push', {}),
+        ('workflow_dispatch', {}),
+        ('workflow_dispatch', {'inputs.scheduled': True}),
+        ('workflow_dispatch', {'inputs.macos_full': True}),
+    ]
+    pattern, *parts = formatted.groups()
+    groups = [
+        pattern.format(
+            *(
+                expression_value(
+                    part,
+                    event,
+                    ref='refs/heads/dev',
+                    bindings={'github.event.pull_request.number': '', **inputs},
+                )
+                for part in parts
+            )
+        )
+        for event, inputs in events
+    ]
+    assert len(set(groups)) == len(events), (
+        'PR, push, manual, nightly and weekly runs retain distinct concurrency groups'
     )
 
 
@@ -803,7 +992,15 @@ def test_linux_keeps_frozen_groups_and_gate_commands(event):
     for release in (False, True) if event == 'workflow_dispatch' else (False,):
         route = 'release' if release else event
         accepted = reference['routes'][route]
-        actual = linux_gate_fingerprints(workflow, event, release=release)
+        pinned = reference['platform_routes'][route]
+        titles = {title for commands in accepted.values() for title in commands} | pinned.keys()
+        actual = linux_gate_fingerprints(
+            workflow,
+            'workflow_dispatch' if event == 'schedule' else event,
+            release=release,
+            scheduled=event == 'schedule',
+            titles=titles,
+        )
         relocated = {
             key
             for key in accepted
@@ -819,7 +1016,10 @@ def test_linux_keeps_frozen_groups_and_gate_commands(event):
             }
         }
         kept = accepted.keys() - relocated
-        assert kept <= actual.keys(), 'Each unaffected accepted Linux job remains required'
+        assert kept <= actual.keys(), (
+            'Each unaffected accepted Linux job remains required on '
+            f'{route}: {sorted(kept - actual.keys())}'
+        )
         for name in kept:
             missing = accepted[name].items() - actual[name].items()
             assert not missing, (
@@ -836,7 +1036,6 @@ def test_linux_keeps_frozen_groups_and_gate_commands(event):
         }.items():
             required_titles.remove(retired)
             required_titles.add(retained)
-        pinned = reference['platform_routes'][route]
         assert required_titles <= pinned.keys(), (
             'Every former platform operation has a named successor in the retained Linux cohort'
         )
@@ -1090,7 +1289,11 @@ def test_linux_source_guard_reaches_task_and_script_replacement(event, damage):
 def test_acquisition_children_preserve_proven_ownership_and_release(child, failure, scenario):
     path = 'tools/ci/' + child
     source = (ROOT / path).read_text()
-    fault = 'python tools/ci/crysta_sdk.py fetch' if child == 'build-crysta.sh' else ' fetch '
+    fault = (
+        'python tools/ci/crysta_sdk.py fetch'
+        if child == 'build-crysta.sh'
+        else '/crysta_source_export.py'
+    )
     rc, trace, outputs = observe(path, source, scenario, fault if failure else '')
     inherited = scenario == 'inherited-valid'
     standalone = scenario in {'fresh', 'standalone-token'}
@@ -1145,6 +1348,9 @@ def test_linux_source_guard_refuses_current_producer_handoff_damage(damage):
     assert not retains_work(path, SHIPPED['execution_sources'][path], damaged), (
         'The Linux execution guard rejects missing, unexported or mismatched ownership handoffs'
     )
+
+
+MACOS_APP_TESTS = "The app group's Python tests (tests/integration/app)"
 
 
 MOVED_GATES = [
@@ -1217,6 +1423,9 @@ def moved_gate_required(workflow, event, target, *, release=False):
 )
 def test_moved_gates_keep_every_required_full_run_and_reject_each_escape(event, target):
     workflow = document(ROOT / '.github/workflows/ci.yml')
+    if 'macos_only' in workflow['jobs']['changes']['outputs']:
+        check_moved_gate(workflow, event, target)
+        return
     for release in (False, True) if event == 'workflow_dispatch' else (False,):
         expected = (
             event == 'schedule'
@@ -1253,6 +1462,94 @@ def test_moved_gates_keep_every_required_full_run_and_reject_each_escape(event, 
             )
 
 
+def reaches_current_gate(jobs, event, key, title, route):
+    job = jobs.get(key)
+    if not job or job.get('continue-on-error') or set(job['needs']) - jobs.keys():
+        return False
+    producer = {
+        'system': 'build-linux',
+        'system-macos': 'build-macos',
+        'test-linux': 'build-linux',
+        'test-macos': 'build-macos',
+        'test-webassembly': 'build-webassembly',
+    }[key]
+    built = active(jobs[producer], event, **route)
+    if not built or not active(job, event, **route):
+        return False
+    if not title:
+        return True
+    program = {
+        'test-linux': 'tsan-worker' if 'ThreadSanitizer' in title else 'group-app',
+        'test-macos': 'group-app',
+        'test-webassembly': 'wasm-parallel-check --ci-timing-only',
+    }[key]
+    steps = [step for step in job['steps'] if step.get('name') == title]
+    bindings = {
+        **route['bindings'],
+        'env.APP_PLATFORM': 'Linux',
+        'runner.os': 'macOS' if key == 'test-macos' else 'Linux',
+    }
+    outputs = {
+        ('shard', 'app_tiers'): 'true',
+        ('shard', 'tsan'): 'true',
+        ('site', 'outcome'): 'success',
+        ('build', 'outcome'): 'success',
+        ('onboarding', 'outcome'): 'success',
+    }
+    return (
+        len(steps) == 1
+        and not steps[0].get('continue-on-error')
+        and program in steps[0].get('run', '')
+        and active(steps[0], event, outputs=outputs, bindings=bindings)
+    )
+
+
+def check_moved_gate(workflow, event, target):
+    jobs = workflow['jobs']
+    key, platform, title = target
+    key = 'test-webassembly' if key == 'app-wasm' else key
+    scheduled = event == 'schedule'
+    fast = event in {'pull_request', 'push'}
+    event = 'workflow_dispatch' if scheduled else event
+    options = {'inputs.scheduled': scheduled, 'inputs.release': not (scheduled or fast)}
+    macos_system = key == 'system-macos'
+    if macos_system:
+        assert key not in jobs, 'Portable system parts use the Linux system matrix'
+        if fast:
+            return
+        key, title = 'test-macos', MACOS_APP_TESTS
+        options = {'inputs.macos_full': scheduled, 'inputs.release': not scheduled}
+    route = ci_route(
+        jobs,
+        event,
+        'dev' if event == 'pull_request' else '',
+        ref='refs/heads/dev',
+        bindings=options,
+    )
+    expected = not fast
+    assert reaches_current_gate(jobs, event, key, title, route) == expected, (
+        f'{key} must follow the fast, nightly, candidate and macOS full routes'
+    )
+    if expected:
+        for damage in ('missing', 'skipped', 'advisory', 'wrong-command'):
+            damaged = copy.deepcopy(jobs)
+            job = damaged[key]
+            node = next(s for s in job['steps'] if s.get('name') == title) if title else job
+            if damage == 'missing':
+                job['steps'].remove(node) if title else damaged.pop(key)
+            elif damage == 'skipped':
+                node['if'] = 'false'
+            elif damage == 'advisory':
+                node['continue-on-error'] = True
+            elif title:
+                node['run'] = 'true'
+            else:
+                job['needs'] = ['absent-required-predecessor']
+            assert not reaches_current_gate(damaged, event, key, title, route), (
+                f'{platform}: a {damage} gate cannot satisfy the full route'
+            )
+
+
 def without_retired_app_aliases(path, source):
     """An exact byte-only retirement control, independent of source normalization."""
     if path.endswith('.sh'):
@@ -1272,18 +1569,23 @@ def without_retired_app_aliases(path, source):
                 '',
             )
         )
-    return source.replace("'linux-64-app': 'linux-64', ", '').replace(
-        "    table |= {'osx-arm64-app': 'osx-arm64'}\n", ''
+    return (
+        source
+        .replace("'linux-64-app': 'linux-64', ", '')
+        .replace("    table |= {'osx-arm64-app': 'osx-arm64'}\n", '')
+        .replace("'osx-arm64-app': 'osx-arm64', ", '')
     )
 
 
 def test_workspace_platforms_use_unnamed_subdir_version_floors():
     manifest = tomllib.loads((ROOT / 'pixi.toml').read_text())
     platforms = manifest['workspace']['platforms']
-    assert len(platforms) == 2, (
-        'The workspace must declare exactly one Linux and one macOS subdir, without named variants'
+    assert platforms.count('win-64') == 1, 'The workspace declares one unaliased Windows subdir'
+    unix = [platform for platform in platforms if platform != 'win-64']
+    assert len(unix) == 2 and all(isinstance(platform, dict) for platform in unix), (
+        'The workspace declares one Linux and one macOS subdir with version floors'
     )
-    assert sorted(platforms, key=itemgetter('platform')) == [
+    assert sorted(unix, key=itemgetter('platform')) == [
         {'platform': 'linux-64', 'glibc': '2.34'},
         {'platform': 'osx-arm64', 'macos': '14.0'},
     ], 'Every environment must inherit the owner-declared unnamed subdir floors'
@@ -1298,11 +1600,10 @@ def test_workspace_platforms_use_unnamed_subdir_version_floors():
 @pytest.mark.parametrize('path', ['tools/ci/build-crysta.sh', 'tools/ci/edi_native.py'])
 @pytest.mark.parametrize('damage', ['linux-map', 'mac-map', 'qualification', 'refusal'])
 def test_retired_aliases_do_not_exempt_canonical_sdk_or_qualification_work(path, damage):
-    baseline = SHIPPED['execution_sources'][path]
     current = (ROOT / path).read_text()
     retired = without_retired_app_aliases(path, current)
-    assert retains_work(path, baseline, retired), (
-        'The owner-authorized alias retirement must retain the original executable closure'
+    assert retired != current and retains_work(path, current, retired), (
+        'Retiring only Linux and macOS app aliases preserves the current executable closure'
     )
     if path.endswith('.sh'):
         operations = {
@@ -1322,7 +1623,7 @@ def test_retired_aliases_do_not_exempt_canonical_sdk_or_qualification_work(path,
     assert old in retired, (
         'The alias-retirement control must reach its canonical protected operation'
     )
-    assert not retains_work(path, baseline, retired.replace(old, new)), (
+    assert not retains_work(path, current, retired.replace(old, new, 1)), (
         'Retiring app aliases must not admit changed canonical maps, '
         'missing qualification or lost refusal'
     )

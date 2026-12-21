@@ -30,8 +30,9 @@ It contains serialized Python records whose usual reader can invoke Python objec
   accepts this bundle with the `.gsas.json` suffix and uses the same model translation as for
   GPX. The development environment builds GSAS-II to generate independent reference profiles.
 - The reader accepts Python 2 and 3 GPX layouts used in the tutorial corpus, including
-  NumPy's C- and Fortran-ordered arrays and masked arrays. Recognized GSAS-II variable
-  references and expression records are inert data. Their content is consumed only by a
+  NumPy's C- and Fortran-ordered arrays and masked arrays, empty ones too, under the names older and
+  newer NumPy versions give them. Any other serialized object is refused by its module and name.
+  Recognized GSAS-II variable references and expression records are inert data. Their content is consumed only by a
   corresponding model mapping.
 - The multi-bank powder bundle uses `gsas-ii-powder-v2`. An active model may contain one or
   more nuclear phases, joint powder datasets, and isotropic or anisotropic displacement.
@@ -134,11 +135,9 @@ future work for crysta as a general feature, never a GSAS-II-only option.
 
 ### Export
 
-- **No export from the app.** Save project as > As GSAS-II... stays disabled: a GPX is a
-  pickled GSAS-II tree that only GSAS-II's own code writes safely, and the app has no
-  writer of its own. Instrument parameters and fit results reach GSAS-II only through the
-  developer workflow below. An in-app writer (for example GSAS-II's `.instprm` instrument
-  file and a results table) is future work.
+- **Amended by [ADR-0146](0146-project-exports-to-other-programs.md).** Save project as > As GSAS-II… writes a
+  `project.gpx` copy with edi's own writer, which emits the record subset this import reads. The developer workflow
+  below stays as a comparison tool.
 
 ## Run the PbSO₄ verification
 

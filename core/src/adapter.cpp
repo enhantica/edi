@@ -37,7 +37,9 @@
 #include <type_traits>
 #include <vector>
 
+#include "edi/ascii_text.hpp"
 #include "edi/constants.hpp"
+#include "edi/file_families.hpp"
 #include "edi/nexus.hpp"
 #include "edi/online_fetch.hpp"
 #include "edi/online_link.hpp"
@@ -122,11 +124,14 @@
 #include "edi/categories.hpp"
 #include "edi/edits.hpp"
 #include "edi/fittability.hpp"
+#include "edi/bruker_data.hpp"
+#include "edi/instrument_data.hpp"
 #include "edi/gsas_data.hpp"
 #include "edi/io.hpp"
 #include "edi/model.hpp"
 #include "edi/online_fetch.hpp"
 #include "edi/parameter_walk.hpp"
+#include "edi/pattern_export.hpp"
 #include "edi/selectors.hpp"
 #include "edi/sharing.hpp"
 #include "edi/data_load.hpp"
@@ -2862,7 +2867,7 @@ bool keep_zero_mode_count(const crysta::KeptDeclaration& declaration, const crys
         return false;
     }
     std::string name = declaration.names.front();
-    std::ranges::transform(name, name.begin(), [](unsigned char ch) { return static_cast<char>(std::tolower(ch)); });
+    name = ascii_lower(std::move(name));
     return std::ranges::any_of(distortion_mode_types(), [&](const std::string& type) {
         if (name != "_iso_" + type + "mode_number" || built.distortion_modes.get().contains(type)) {
             return false;
@@ -3098,9 +3103,7 @@ std::vector<DistortionModeRow> distortion_mode_rows(const Structure& s) {
 namespace {
 bool magnetic_family_declaration(const crysta::KeptDeclaration& declaration) {
     return std::ranges::any_of(declaration.names, [](std::string name) {
-        std::ranges::transform(name, name.begin(), [](unsigned char ch) {
-            return static_cast<char>(std::tolower(ch));
-        });
+        name = ascii_lower(std::move(name));
         for (const std::string_view prefix : {"_iso_magneticmode", "_iso_deltamoment", "_iso_moment"}) {
             if (name.starts_with(prefix)) return true;
         }
@@ -4948,8 +4951,17 @@ std::vector<crysta::BraggPdExperiment> experiment_list(const BuiltExperiments& b
 // The declared `_sequential_fit.*` block crosses the boundary field-for-field — the two structs
 // mirror each other by construction, and the loop/CSV consumers are crysta's alone. Filled in
 // place: the engine's block holds a keyed collection, so it never moves.
+namespace {
+// The engine carries the setting to the project file and back; an engine older than it has no such item.
+template <class Engine>
+void carry_save_patterns(bool on, Engine& engine) {
+    if constexpr (requires { engine.save_patterns = on; }) engine.save_patterns = on;
+}
+}  // namespace
+
 void fill_crysta_sequential(const SequentialFitConfig& config,
                             crysta::SequentialFitConfig& converted) {
+    carry_save_patterns(config.save_patterns, converted);
     converted.data_dir = config.data_dir;
     converted.file_pattern = config.file_pattern;
     converted.reverse = config.reverse;
@@ -5024,7 +5036,145 @@ std::string linked_data_file(const std::string& project_root, const std::string&
         .string();
 }
 
-bool save_regenerates(const std::string& relative) { return crysta::save_regenerates(relative); }
+bool save_regenerates(const std::string& relative) {
+    return crysta::save_regenerates(project_relative_name(relative));
+}
+
+std::string linked_data_file(const Project& project, const std::string& data_path) {
+    return linked_data_file(project.path.empty() ? project.scan_data_root : project.path, data_path);
+}
+
+namespace {
+// A local link to a file outside the project's folder: the files an archive's checksum rule covers (ADR-0069).
+bool outside_link(const Project& project, const BraggPdExperiment& experiment, std::filesystem::path& file) {
+    if (!experiment.collection_id.empty() || !experiment.data_url.empty() || experiment.data_path.empty() ||
+        experiment.data_path.starts_with(".edi-link-not-found/"))
+        return false;
+    file = linked_data_file(project, experiment.data_path);
+    const std::string& root = project.path.empty() ? project.scan_data_root : project.path;
+    if (root.empty()) return true;
+    const std::filesystem::path inside =
+        file.lexically_relative(std::filesystem::absolute(std::filesystem::path(root)).lexically_normal());
+    return inside.empty() || *inside.begin() == "..";
+}
+}  // namespace
+
+void record_linked_file_digests(Project& project) {
+    for (const auto& experiment : project.experiments) {
+        std::filesystem::path file;
+        std::error_code error;
+        if (!experiment->data_digest.empty() || !outside_link(project, *experiment, file) ||
+            !std::filesystem::is_regular_file(file, error))
+            continue;
+        experiment->data_digest = online::file_sha256(file.string());
+    }
+}
+
+namespace {
+// Size, modification time and change time from one stat: what a checked file must keep to stay proven. Windows reads
+// no change time (ADR-0069).
+std::string checked_file_state(const std::string& path) {
+#ifndef _WIN32
+    struct stat status {};
+    if (::stat(path.c_str(), &status) != 0 || !S_ISREG(status.st_mode)) return {};
+#if defined(__APPLE__)
+    const timespec written = status.st_mtimespec, changed = status.st_ctimespec;
+#else
+    const timespec written = status.st_mtim, changed = status.st_ctim;
+#endif
+    const auto time = [](const timespec& at) { return std::to_string(at.tv_sec) + '.' + std::to_string(at.tv_nsec); };
+    return std::to_string(status.st_size) + ' ' + time(written) + ' ' + time(changed);
+#else
+    std::error_code error;
+    if (!std::filesystem::is_regular_file(path, error)) return {};
+    const auto size = std::filesystem::file_size(path, error);
+    if (error) return {};
+    const auto written = std::filesystem::last_write_time(path, error);
+    if (error) return {};
+    return std::to_string(size) + ' ' + std::to_string(written.time_since_epoch().count());
+#endif
+}
+
+// What each check found, by file: a file whose state has not moved since is not hashed again, whether it proved to
+// be the recorded file or not.
+struct CheckedFile {
+    std::string digest;
+    std::string state;
+    std::optional<online::VerifiedView> view;  // empty: the file was not the recorded one
+};
+std::mutex& checked_files_lock() {
+    static std::mutex lock;
+    return lock;
+}
+std::map<std::string, CheckedFile>& checked_files() {
+    static std::map<std::string, CheckedFile> files;
+    return files;
+}
+
+// The outside local link of `experiment` that a recorded SHA-256 governs, a link marked not found included (a file put
+// at its place later is not the recorded one by default). Empty for any other link.
+std::string recorded_link_file(const Project& project, const BraggPdExperiment& experiment) {
+    if (experiment.data_digest.empty() || !experiment.collection_id.empty() || !experiment.data_url.empty() ||
+        experiment.data_path.empty())
+        return {};
+    if (experiment.data_path.starts_with(".edi-link-not-found/")) return linked_data_file(project, experiment.data_path);
+    std::filesystem::path file;
+    return outside_link(project, experiment, file) ? file.string() : std::string();
+}
+}  // namespace
+
+std::string checked_linked_file(const std::string& file, const std::string& digest) {
+    const auto not_found = [&file] {
+        return IoError("Data not found: " + file + " is not the file the project recorded; locate it again");
+    };
+    const std::string state = checked_file_state(file);
+    if (state.empty()) throw not_found();
+    {
+        const std::lock_guard held(checked_files_lock());
+        const auto found = checked_files().find(file);
+        if (found != checked_files().end() && found->second.digest == digest && found->second.state == state) {
+            if (!found->second.view) throw not_found();
+            return found->second.view->path;
+        }
+    }
+    CheckedFile checked{digest, state, std::nullopt};
+    // The copy is checked against the digest as it is made; one made earlier is the same bytes, so the source is
+    // hashed here as well. A file that moved while it was read is checked again on the next call.
+    if (online::file_sha256(file) == digest) {
+        try {
+            // The user's own file: any name the system allows (a space or an accent), not the cache's names.
+            checked.view = online::verified_file_view(digest, file, NameRule::project);
+        } catch (const std::invalid_argument&) {
+            checked.view.reset();
+        }
+    }
+    if (checked_file_state(file) != state) throw not_found();
+    const std::lock_guard held(checked_files_lock());
+    // A reader holds only the copy's path (a fit, for its whole run): the copy stays while this process runs, also
+    // after a later check of its source fails.
+    static std::vector<std::shared_ptr<const void>> leases;
+    if (checked.view) leases.push_back(checked.view->lease);
+    const auto& kept = checked_files()[file] = std::move(checked);
+    if (!kept.view) throw not_found();
+    return kept.view->path;
+}
+
+void require_recorded_series_file(const Project& project) { (void)recorded_series_view(project); }
+
+std::string recorded_series_view(const Project& project) {
+    const BraggPdExperiment* series = hdf5_series_experiment(project);
+    if (series == nullptr) return {};
+    const std::string file = recorded_link_file(project, *series);
+    return file.empty() ? std::string() : checked_linked_file(file, series->data_digest);
+}
+
+std::pair<std::string, std::string> recorded_series_link(const Project& project) {
+    const BraggPdExperiment* series = hdf5_series_experiment(project);
+    if (series == nullptr) return {};
+    std::string file = recorded_link_file(project, *series);
+    if (file.empty()) return {};
+    return {std::move(file), series->data_digest};
+}
 
 std::string carried_project_record(const std::string& text) {
     // The writer replaces the structure view category. Remove its items before the writer inserts category
@@ -5032,7 +5182,7 @@ std::string carried_project_record(const std::string& text) {
     std::string carried;
     for (const auto& item : crysta::project_record_items(text)) {
         std::string tag = item.tag;
-        std::transform(tag.begin(), tag.end(), tag.begin(), [](unsigned char ch) { return std::tolower(ch); });
+        tag = ascii_lower(std::move(tag));
         if (tag.starts_with("_structure_view.")) continue;
         for (const auto& line : item.lines) carried += line + '\n';
     }
@@ -5081,32 +5231,77 @@ std::string gsas_data_refusal(const std::string& path, const std::string& name) 
 }
 
 namespace {
+std::string a_data_file_of(const std::string& maker) { return (maker == "ILL" ? "an " : "a ") + maker + " data file"; }
+}  // namespace
+
+std::string instrument_data_refusal(const std::string& path, const std::string& name) {
+    const std::string maker = instrument_data_maker(path);
+    if (maker.empty()) return {};
+    return std::filesystem::path(name.empty() ? path : name).filename().string() + " is " + a_data_file_of(maker) +
+           ". A project cannot link one or read it in place, because its points are converted when it is "
+           "loaded: load it with Copy data into the project.";
+}
+
+std::string bruker_data_refusal(const std::string& path, const std::string& name) {
+    return is_bruker_data_file(path) ? instrument_data_refusal(path, name) : std::string{};
+}
+
+bool is_converted_data_file(const std::string& path) { return is_gsas_data_file(path) || !instrument_data_maker(path).empty(); }
+
+namespace {
 std::string lower_extension(const std::string& name) {
     std::string extension = std::filesystem::path(name).extension().string();
-    std::transform(extension.begin(), extension.end(), extension.begin(),
-                   [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
-    return extension;
+    return ascii_lower(std::move(extension));
+}
+}  // namespace
+
+namespace {
+// The extensions of the listed powder families, then the ones only a single crystal's family has.
+std::vector<std::string> family_extensions(std::initializer_list<std::string_view> keys, bool reflections) {
+    std::vector<std::string> extensions;
+    for (const FileFamily& family : measured_file_families(SampleFormEnum::POWDER))
+        if (std::ranges::find(keys, std::string_view(family.key)) != keys.end())
+            extensions.insert(extensions.end(), family.extensions.begin(), family.extensions.end());
+    if (!reflections) return extensions;
+    for (const FileFamily& family : measured_file_families(SampleFormEnum::SINGLE_CRYSTAL))
+        for (const std::string& extension : family.extensions)
+            if (std::ranges::find(extensions, extension) == extensions.end()) extensions.push_back(extension);
+    return extensions;
 }
 }  // namespace
 
 const std::vector<std::string>& text_data_extensions() {
-    static const std::vector<std::string> extensions{".xye", ".xy", ".dat", ".txt", ".csv", ".int", ".hkl"};
+    static const std::vector<std::string> extensions = family_extensions({"text"}, true);
     return extensions;
 }
 
 const std::vector<std::string>& gsas_data_extensions() {
-    static const std::vector<std::string> extensions{".gss", ".gsa", ".gda", ".gsas", ".fxye", ".raw", ".xra"};
+    static const std::vector<std::string> extensions = family_extensions({"gsas", "raw"}, false);
+    return extensions;
+}
+
+const std::vector<std::string>& bruker_data_extensions() {
+    static const std::vector<std::string> extensions{".raw", ".brml"};
+    return extensions;
+}
+
+const std::vector<std::string>& instrument_data_extensions() {
+    static const std::vector<std::string> extensions{".raw", ".brml", ".xrdml", ".ras", ".rasx"};
     return extensions;
 }
 
 MeasuredFileType measured_file_type(const std::string& name) {
-    const std::string extension = lower_extension(name);
-    if (extension == ".int" || extension == ".hkl") return MeasuredFileType::Reflections;
-    const std::vector<std::string>& text = text_data_extensions();
-    if (std::find(text.begin(), text.end(), extension) != text.end()) return MeasuredFileType::Text;
-    if (nexus::has_hdf5_extension(name)) return MeasuredFileType::Hdf5;
-    const std::vector<std::string>& gsas = gsas_data_extensions();
-    return std::find(gsas.begin(), gsas.end(), extension) != gsas.end() ? MeasuredFileType::Gsas : MeasuredFileType::None;
+    if (const FileFamily* family = file_family_of(measured_file_families(SampleFormEnum::POWDER), name)) {
+        if (family->key == "text") return MeasuredFileType::Text;
+        if (family->key == "nexus") return MeasuredFileType::Hdf5;
+        if (family->key == "bruker") return MeasuredFileType::Bruker;
+        if (family->key == "panalytical") return MeasuredFileType::Panalytical;
+        if (family->key == "rigaku") return MeasuredFileType::Rigaku;
+        return MeasuredFileType::Gsas;
+    }
+    // .dat and .txt hold either, and count as text.
+    return file_family_of(measured_file_families(SampleFormEnum::SINGLE_CRYSTAL), name) != nullptr ? MeasuredFileType::Reflections :
+                                                                                                      MeasuredFileType::None;
 }
 
 bool is_folder_measurement(const std::string& name, SampleFormEnum sample) {
@@ -5116,17 +5311,41 @@ bool is_folder_measurement(const std::string& name, SampleFormEnum sample) {
 }
 
 bool is_folder_measurement_file(const std::string& path, SampleFormEnum sample) {
-    return is_folder_measurement(path, sample) || (measured_file_type(path) == MeasuredFileType::Gsas && is_gsas_data_file(path));
+    if (is_folder_measurement(path, sample)) return true;
+    return lower_extension(path) == ".raw" && is_converted_data_file(path);
 }
 
+namespace {
+// What kind of measured file a scan's file is, for telling a scan's files apart: plain columns (empty), "GSAS", or a
+// diffractometer maker.
+std::string converted_kind(const std::string& path) { return is_gsas_data_file(path) ? "GSAS" : instrument_data_maker(path); }
+
+std::string is_converted_kind(const std::string& kind) {
+    return kind == "GSAS" ? " is a GSAS data file (it has a BANK record)" : " is " + a_data_file_of(kind);
+}
+}  // namespace
+
 std::string mixed_files_refusal(const std::vector<std::string>& paths) {
-    std::vector<std::string> gsas, plain;
-    for (const std::string& path : paths) (is_gsas_data_file(path) ? gsas : plain).push_back(path);
-    if (gsas.empty() || plain.empty()) return {};
-    const bool gsas_differs = gsas.size() <= plain.size();
-    return std::filesystem::path((gsas_differs ? gsas : plain).front()).filename().string() +
-           (gsas_differs ? " is a GSAS data file (it has a BANK record), and the others are not" :
-                           " is not a GSAS data file (it has no BANK record) like the others") +
+    std::map<std::string, std::vector<std::string>> kinds;
+    std::vector<std::string> order;
+    for (const std::string& path : paths) {
+        const std::string kind = converted_kind(path);
+        if (kinds[kind].empty()) order.push_back(kind);
+        kinds[kind].push_back(path);
+    }
+    if (kinds.size() == 1) return {};
+    // The scan's own kind is the one most files have, plain columns when as many; the first other kind is named.
+    std::string own;
+    for (const std::string& kind : order)
+        if (kinds[kind].size() > kinds[own].size()) own = kind;
+    std::string named = own;
+    if (own != "" && !kinds[""].empty()) named = "";
+    for (const std::string& kind : order)
+        if (named == own && kind != own) named = kind;
+    const std::string why = named.empty() ? (own == "GSAS" ? " is not a GSAS data file (it has no BANK record) like the others"
+                                                           : " is not " + a_data_file_of(own) + " like the others")
+                                          : is_converted_kind(named) + ", and the others are not";
+    return std::filesystem::path(kinds[named].front()).filename().string() + why +
            ". A scan reads one kind of file. Move it out of the folder, or load the files as separate experiments.";
 }
 
@@ -5145,17 +5364,17 @@ std::string scan_folder_refusal(const std::vector<std::string>& paths) {
         const std::string extension = lower_extension(path);
         const std::string name = std::filesystem::path(path).filename().string();
         if (extension == own) continue;
-        const bool gsas = is_gsas_data_file(path);
-        if (!gsas || own.empty())
+        const std::string kind = converted_kind(path);
+        if (kind.empty() || own.empty())
             if (const std::string refusal = scan_file_refusal(path); !refusal.empty()) return refusal;
         if (own.empty()) continue;
         const std::string why = std::string(name)
-                                    .append(gsas ? " is a GSAS data file (it has a BANK record) and" : " is")
+                                    .append(kind.empty() ? " is" : is_converted_kind(kind) + " and")
                                     .append(" not a ")
                                     .append(own)
                                     .append(" file like the others, and a scan reads one kind of file. Move it out of the "
                                             "folder, or load the files as separate experiments.");
-        if (gsas) return why;
+        if (!kind.empty()) return why;
         if (other.empty()) other = why;
     }
     if (!other.empty() || own.empty()) return other;
@@ -5164,7 +5383,8 @@ std::string scan_folder_refusal(const std::vector<std::string>& paths) {
 
 std::string scan_file_refusal(const std::string& path) {
     // What the file holds comes first: a GSAS file named .h5 is no NeXus file.
-    if (const std::string refusal = gsas_data_refusal(path); !refusal.empty() || !nexus::has_hdf5_extension(path))
+    if (const std::string refusal = gsas_data_refusal(path); !refusal.empty()) return refusal;
+    if (const std::string refusal = instrument_data_refusal(path); !refusal.empty() || !nexus::has_hdf5_extension(path))
         return refusal;
     return std::filesystem::path(path).filename().string() +
            " is a NeXus or HDF5 file, and a scan of separate files reads text files only. Load the files as separate "
@@ -5197,8 +5417,10 @@ std::string moving_axis_refusal(const BraggPdExperiment& experiment, const std::
 }
 
 std::string linked_data_refusal(const BraggPdExperiment& experiment, const std::string& path) {
-    const std::string refusal = moving_axis_refusal(experiment, path);
-    return refusal.empty() ? gsas_data_refusal(path) : refusal;
+    std::string refusal = moving_axis_refusal(experiment, path);
+    if (!refusal.empty()) return refusal;
+    const std::string gsas = gsas_data_refusal(path);
+    return gsas.empty() ? instrument_data_refusal(path) : gsas;
 }
 
 void read_linked_file(BraggPdExperiment& experiment, const std::string& path,
@@ -5327,7 +5549,9 @@ SeriesFile series_file(const Project& project) {
                                         " has not been downloaded");
         found.path = project.linked_series_file;
     } else {
-        found.path = linked_data_file(project.path.empty() ? project.scan_data_root : project.path, series->data_path);
+        // An outside file an archive recorded is read only as the checked copy (ADR-0069).
+        found.path = recorded_series_view(project);
+        if (found.path.empty()) found.path = linked_data_file(project, series->data_path);
     }
     if (!std::filesystem::is_regular_file(found.path))
         throw std::invalid_argument("experiment '" + series->name + "' reads its series from " + found.path +
@@ -5472,7 +5696,9 @@ std::shared_ptr<const crysta::ScanPoints> hdf5_series_points(const Project& proj
     points->keys = series_keys(project, source.layout);
     const BeamModeEnum mode = hdf5_series_experiment(project)->effective_beam_mode();
     points->read = [path = std::move(source.path), layout = std::move(source.layout), known = source.known,
-                    serving = source.serving, mode](const std::string& key) {
+                    serving = source.serving, mode, recorded = recorded_series_link(project)](const std::string& key) {
+        // Every block comes from the copy checked when the fit began; a recorded file changed since stops the fit.
+        if (!recorded.first.empty()) (void)checked_linked_file(recorded.first, recorded.second);
         const nexus::ServingScope pin(path, serving);  // on whichever thread the fit asks from
         nexus::Rows rows = nexus::read_rows(path, layout, nexus::point_index(layout, key));
         to_experiment_axis(layout, known, mode, rows);
@@ -5670,6 +5896,15 @@ std::string scan_rows_refusal(const std::string& path) {
                   "spaces. Take the file out of the selection or the folder, and load the others.";
 }
 
+void check_paths_of_scan(const std::vector<std::string>& paths, const std::function<bool()>& stop, bool rows) {
+    for (const std::string& path : paths) {
+        if (stop && stop()) return;
+        std::string refusal = scan_file_refusal(path);
+        if (refusal.empty() && rows) refusal = scan_rows_refusal(path);
+        if (!refusal.empty()) throw std::invalid_argument(refusal);
+    }
+}
+
 void check_files_of_scan(const Project& project, const std::function<bool()>& stop, bool rows) {
     if (!project.sequential_fit.declared() || hdf5_series_experiment(project) != nullptr) return;
     // A project not saved yet has no folder, and can still link a scan by its whole path.
@@ -5682,19 +5917,20 @@ void check_files_of_scan(const Project& project, const std::function<bool()>& st
     } catch (const std::exception&) {
         return;  // nothing can be read from it, and the scan's list and its fit say why
     }
-    for (const std::string& file : scan_data_files(*datasets)) {
-        if (stop && stop()) return;
-        const std::string path = (std::filesystem::path(datasets->directory) / file).string();
-        std::string refusal = scan_file_refusal(path);
-        if (refusal.empty() && rows) refusal = scan_rows_refusal(path);
-        if (!refusal.empty()) throw std::invalid_argument(refusal);
-    }
+    std::vector<std::string> paths;
+    for (const std::string& file : scan_data_files(*datasets))
+        paths.push_back((std::filesystem::path(datasets->directory) / file).string());
+    check_paths_of_scan(paths, stop, rows);
 }
 }  // namespace
 
 void check_scan_files(const Project& project, const std::function<bool()>& stop) { check_files_of_scan(project, stop, false); }
 
 void check_new_scan_files(const Project& project, const std::function<bool()>& stop) { check_files_of_scan(project, stop, true); }
+
+void check_new_scan_files(const std::vector<std::string>& paths, const std::function<bool()>& stop) {
+    check_paths_of_scan(paths, stop, true);
+}
 
 ScanDatasets demand_datasets(const Project& project, const ScanDemand& demand) {
     return listed_datasets(project, &demand);
@@ -5767,6 +6003,8 @@ bool persistable_name(const std::string& name) { return crysta::is_persistable_n
 
 PlainDataRows read_plain_data(const std::string& path) {
     if (const std::string refusal = gsas_data_refusal(path); !refusal.empty()) throw IoError(refusal);
+    if (const std::string refusal = instrument_data_refusal(path); !refusal.empty()) throw IoError(refusal);
+    if (const std::string refusal = unread_instrument_data(path); !refusal.empty()) throw IoError(refusal);
     crysta::PlainData read;
     try {
         read = crysta::read_plain_data(path, true);
@@ -5991,6 +6229,26 @@ PlainDataRows read_gsas_pattern(GsasData file, const std::string& where) {
     return read;
 }
 
+// A diffractometer data file's ranges or scans (ADR-0141), the first holding the others as a GSAS file's banks do, each
+// with the tube's wavelengths. Their uncertainties are from the counts, so they stay as they are.
+PlainDataRows read_instrument_pattern(InstrumentData file, const std::string& where) {
+    const bool several = file.scans.size() > 1;
+    std::size_t number = 0;
+    const auto rows_of = [&](InstrumentScan& scan) {
+        const std::string label = "scan" + std::to_string(++number);
+        PlainDataRows read = plain_rows_of({std::move(scan.x), std::move(scan.y), std::move(scan.sigma)},
+                                           several ? where + ": " + label : where, true);
+        const bool own = scan.wavelength.has_value();
+        read.preset.wavelength = own ? scan.wavelength : file.header.wavelength;
+        read.preset.wavelength_2 = own ? scan.wavelength_2 : file.header.wavelength_2;
+        read.preset.wavelength_2_to_1_ratio = own ? scan.wavelength_2_to_1_ratio : file.header.wavelength_2_to_1_ratio;
+        if (several) read.bank = label;
+        return read;
+    };
+    PlainDataRows read = rows_of(file.scans.front());
+    for (std::size_t i = 1; i < file.scans.size(); ++i) read.banks.push_back(rows_of(file.scans[i]));
+    return read;
+}
 }  // namespace
 
 std::string copy_scan_file(const std::string& from, const std::string& directory, BeamModeEnum beam_mode, bool whole_name,
@@ -5999,23 +6257,42 @@ std::string copy_scan_file(const std::string& from, const std::string& directory
     const fs::path source(from);
     const std::string name = source.filename().string();
     const bool gsas = is_gsas_data_file(from);
+    const std::string maker = gsas ? std::string{} : instrument_data_maker(from);
+    const bool instrument = !maker.empty();
     const std::string wanted = as.empty() ? name : as;
-    const std::string copied = gsas ? (whole_name ? wanted : fs::path(wanted).stem().string()) + ".xye" : wanted;
+    const std::string copied = gsas || instrument ? (whole_name ? wanted : fs::path(wanted).stem().string()) + ".xye" : wanted;
     const fs::path target = fs::path(directory) / copied;
     std::error_code error;
     if (fs::exists(target, error))
         throw IoError("Two of the files would be named " + copied + " in the project; a scan's files need distinct names");
-    if (!gsas) {
+    if (!gsas && !instrument) {
         if (!fs::copy_file(source, target, error) || error) throw IoError(name + " could not be copied into the project");
         return copied;
     }
-    GsasData file = read_gsas_data(from, beam_mode);
-    if (file.patterns.size() > 1)
-        throw IoError(name + " holds " + std::to_string(file.patterns.size()) +
-                      " detector banks, and a scan reads one pattern from each file. Load the files as separate experiments.");
-    const GsasHeader header = file.header;
-    const std::vector<std::string> comments = std::move(file.comments);
-    const PlainDataRows rows = read_gsas_pattern(std::move(file), name);
+    GsasHeader header;
+    std::vector<std::string> comments;
+    PlainDataRows rows;
+    if (gsas) {
+        GsasData file = read_gsas_data(from, beam_mode);
+        if (file.patterns.size() > 1)
+            throw IoError(name + " holds " + std::to_string(file.patterns.size()) +
+                          " detector banks, and a scan reads one pattern from each file. Load the files as separate experiments.");
+        header = file.header;
+        comments = std::move(file.comments);
+        rows = read_gsas_pattern(std::move(file), name);
+    } else {
+        if (beam_mode != BeamModeEnum::CONSTANT_WAVELENGTH)
+            throw IoError(name + " is " + a_data_file_of(maker) + ": it holds patterns in 2θ, measured at constant wavelength");
+        InstrumentData file = read_instrument_data(from);
+        if (file.scans.size() > 1)
+            throw IoError(name + " holds " + std::to_string(file.scans.size()) +
+                          " scans, and a scan reads one pattern from each file. Load the files as separate experiments.");
+        // The copy is written as a GSAS file's is, with the sample's name for its title.
+        header.title = file.header.sample.empty() ? name : file.header.sample;
+        header.temperature = file.scans.front().temperature;
+        header.banks.emplace_back();
+        rows = read_instrument_pattern(std::move(file), name);
+    }
     // The scan's reader takes such an uncertainty for a missing one and makes it 1.
     const auto small = std::find_if(rows.sigma.begin(), rows.sigma.end(), [](double sigma) { return sigma < 1e-4; });
     if (small != rows.sigma.end())
@@ -6040,6 +6317,15 @@ DataFileRead read_data_file(const DataKind& kind, const std::string& reader_path
         read.pattern = read_gsas_pattern(read_gsas_data(reader_path, kind.beam_mode, name), name);
         return read;
     }
+    if (const std::string maker = instrument_data_maker(reader_path); !maker.empty()) {
+        const std::string name = std::filesystem::path(source_path).filename().string();
+        if (kind.reflections) throw IoError(name + " is " + a_data_file_of(maker) + ": it holds powder patterns, not reflections");
+        if (kind.beam_mode != BeamModeEnum::CONSTANT_WAVELENGTH)
+            throw IoError(name + " is " + a_data_file_of(maker) + ": it holds patterns in 2θ, measured at constant wavelength");
+        read.instrument = true;
+        read.pattern = read_instrument_pattern(read_instrument_data(reader_path, name), name);
+        return read;
+    }
     if (!kind.reflections) {
         read.pattern = nexus::has_hdf5_extension(source_path) ? read_nexus_pattern(reader_path, kind.beam_mode, kind.known, kind.defer_axis)
                                                               : read_plain_data(reader_path);
@@ -6047,8 +6333,7 @@ DataFileRead read_data_file(const DataKind& kind, const std::string& reader_path
     }
     const auto fullprof = [](const std::string& path) {
         auto extension = std::filesystem::path(path).extension().string();
-        std::transform(extension.begin(), extension.end(), extension.begin(),
-                       [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+        extension = ascii_lower(std::move(extension));
         return extension == ".int";
     };
     if (fullprof(reader_path) != fullprof(source_path))
@@ -6070,7 +6355,7 @@ DataFileRead read_data_file(const DataKind& kind, const std::string& reader_path
 bool read_fits(const DataFileRead& read, const BraggPdExperiment& experiment) {
     const DataKind now = data_kind(experiment);
     if (read.kind.reflections != now.reflections) return false;
-    return (!now.reflections && !read.gsas) || read.kind.beam_mode == now.beam_mode;
+    return (!now.reflections && !read.gsas && !read.instrument) || read.kind.beam_mode == now.beam_mode;
 }
 
 namespace {
@@ -6278,6 +6563,16 @@ PlainDataLoad experiment_with_read(const BraggPdExperiment& experiment, DataFile
         if (preset.wavelength && instrument.setup_wavelength) {
             instrument.setup_wavelength->value = *preset.wavelength;
             instrument.setup_wavelength->placeholder = false;  // the file supplied it
+        }
+        // A tube's second line and its ratio, both 0 for a beam of one wavelength, as an X-ray experiment holds them.
+        if (preset.wavelength_2_to_1_ratio && into.experiment_type.effective_radiation_probe() == RadiationProbeEnum::XRAY) {
+            const bool two = preset.wavelength_2 && *preset.wavelength_2_to_1_ratio > 0.0;
+            Parameter second(two ? *preset.wavelength_2 : 0.0);
+            second.spec = &spec::instrument_wavelength_2;
+            Parameter ratio(two ? *preset.wavelength_2_to_1_ratio : 0.0);
+            ratio.spec = &spec::instrument_wavelength_2_to_1_ratio;
+            instrument.setup_wavelength_2 = second;
+            instrument.setup_wavelength_2_to_1_ratio = ratio;
         }
         if (preset.d_to_tof_offset) instrument.calib_d_to_tof_offset.value = *preset.d_to_tof_offset;
         if (preset.d_to_tof_linear) {
@@ -8397,7 +8692,13 @@ std::string missing_scan_folder(const Project& project) {
     if (const BraggPdExperiment* series = hdf5_series_experiment(project); series != nullptr) {
         // Its points are in one file, its declared folder only a name. From a collection or the web it is downloaded.
         if (series->data_path.empty()) return {};
-        const std::string file = linked_data_file(project.path.empty() ? project.scan_data_root : project.path, series->data_path);
+        std::string file = linked_data_file(project, series->data_path);
+        // An outside file an archive recorded is found only while it is the recorded one (ADR-0069).
+        try {
+            (void)recorded_series_view(project);
+        } catch (const std::exception&) {
+            return file;
+        }
         return std::filesystem::is_regular_file(file, error) ? std::string() : file;
     }
     const std::string folder = crysta::resolve_sequential_scan_dir(
@@ -9120,6 +9421,20 @@ void recover_project_writes(const std::string& root) {
     crysta::output::recover_project_writes(std::filesystem::path(root));
 }
 
+bool stopped_save_beside(const std::string& path) {
+    std::filesystem::path folder = std::filesystem::absolute(std::filesystem::path(path)).lexically_normal();
+    if (folder.filename().empty()) folder = folder.parent_path();
+    // The holders crysta's folder swap makes, the earlier project in `previous`.
+    const std::string prefix = "." + folder.filename().string() + ".crysta-save-";
+    std::error_code error;
+    for (std::filesystem::directory_iterator at(folder.parent_path(), error), end; !error && at != end; at.increment(error)) {
+        std::error_code ignored;
+        if (at->path().filename().string().starts_with(prefix) && std::filesystem::is_directory(at->path() / "previous", ignored))
+            return true;
+    }
+    return false;
+}
+
 void settle_project(const std::string& root) {
     const std::filesystem::path folder(root);
     const crysta::output::ProjectLock lock{folder};
@@ -9236,6 +9551,15 @@ std::string cif_report_text(const Project& model) {
     (void)model;
     throw std::invalid_argument("the CIF report needs a newer crysta");
 #endif
+}
+
+std::string cif_structure_text(const Project& model, std::size_t index) {
+    Project bare;
+    bare.metadata = model.metadata;
+    bare.structures.clear();
+    bare.structures.push_back(std::make_shared<Structure>(*model.structures[index]));
+    bare.experiments.clear();
+    return cif_report_text(bare);
 }
 
 namespace detail {
@@ -11981,9 +12305,11 @@ void complete_relations(Project& project) {
     }
 }
 
-std::vector<detail::FullProfRelationDirection> detail::fullprof_relation_directions(Project& model) {
-    if (std::none_of(model.constraints.begin(), model.constraints.end(),
-                     [](const auto& constraint) { return constraint->enabled.get(); })) {
+std::vector<detail::RelationDirection> detail::relation_directions(Project& model, const std::string& program,
+                                                                   bool symmetry,
+                                                                   const std::set<const Parameter*>& idle) {
+    if (!symmetry && std::none_of(model.constraints.begin(), model.constraints.end(),
+                                  [](const auto& constraint) { return constraint->enabled.get(); })) {
         return {};
     }
     RelationProject converted = relation_project(model);
@@ -12008,8 +12334,17 @@ std::vector<detail::FullProfRelationDirection> detail::fullprof_relation_directi
     for (const auto* seed : seeds) {
         known.emplace(seed, Order::Linear);
     }
+    // An anisotropic site's isotropic value is its tensor's equivalent, worked out from the tensor: no tie for a
+    // program to hold, as every program works it out itself.
+    std::set<const Parameter*> equivalent_iso;
+    for (const auto& structure : model.structures) {
+        for (const auto& site : structure->atom_sites) {
+            const auto kind = site->adp_type.value();
+            if (kind != "Uiso" && kind != "Biso") equivalent_iso.insert(&site->adp_iso);
+        }
+    }
     const auto derivatives = graph.derivatives(seeds);
-    std::vector<FullProfRelationDirection> result;
+    std::vector<RelationDirection> result;
     for (std::size_t r = 0; r < graph.relations().size(); ++r) {
         const auto& relation = graph.relations()[r];
         std::vector<Order> nodes;
@@ -12054,11 +12389,17 @@ std::vector<detail::FullProfRelationDirection> detail::fullprof_relation_directi
         }
         const auto order = nodes.at(nodes.size() - 1);
         known.emplace(relation.target, order);
-        if (relation.source != crysta::Dependence::Constrained || order == Order::Constant) {
+        if (const auto target = native.find(relation.target_name);
+            target != native.end() && (equivalent_iso.contains(target->second) || idle.contains(target->second))) {
+            continue;
+        }
+        const bool tie = relation.source == crysta::Dependence::Constrained ||
+                         (symmetry && relation.source == crysta::Dependence::SymmetryTied);
+        if (!tie || order == Order::Constant) {
             continue;
         }
         if (order == Order::Nonlinear) {
-            throw IoError("FullProf export: nonlinear constraint " + relation.target_name + " requires fixed export");
+            throw IoError(program + " export: nonlinear constraint " + relation.target_name + " requires fixed export");
         }
         std::optional<std::size_t> active;
         for (std::size_t k = 0; k < seeds.size(); ++k) {
@@ -12066,7 +12407,7 @@ std::vector<detail::FullProfRelationDirection> detail::fullprof_relation_directi
                 continue;
             }
             if (active) {
-                throw IoError("FullProf export: constraint " + relation.target_name +
+                throw IoError(program + " export: constraint " + relation.target_name +
                               " combines multiple free parameters; use fixed export");
             }
             active = k;
@@ -12460,7 +12801,8 @@ CommonScaleOutcome apply_common_scale(Project& project, std::size_t experiment, 
 }
 
 namespace {
-void adopt_extracted_intensities(Project& project, const crysta::Project& converted);
+void adopt_extracted_intensities(Project& project, const crysta::Project& converted, bool fitted = false);
+void forget_extracted_fit_starts(Project& project);
 
 // The structure's place in the project, which crysta's project keeps.
 std::optional<std::size_t> structure_place(const Project& project, const Structure& structure) {
@@ -14243,8 +14585,10 @@ std::vector<std::string> identity_paths(const IterationCallback& subscriber,
 // one function rather than three agreeing copies: a fourth entry point cannot forget a step it never spells.
 // The extracted rows a fit left in crysta's project, taken into each edi experiment of the same name (edi ADR-0114
 // §1): in place while they are the same rows, else replaced, so a walk of both projects names the same parameters and
-// a Pawley intensity's label names its row. Their values, free flags and s.u. are crysta's.
-void adopt_extracted_intensities(Project& project, const crysta::Project& converted) {
+// a Pawley intensity's label names its row. Their values, free flags and s.u. are crysta's. Taking a fit's rows
+// (`fitted`, after forget_extracted_fit_starts) a moved intensity keeps the value it started from, and replaced rows
+// are kept whole, so undo gives both back; a calculation leaves the starts as they are.
+void adopt_extracted_intensities(Project& project, const crysta::Project& converted, bool fitted) {
     for (const auto& item : project.experiments) {
         ExperimentBase& to = *item;
         const crysta::ExperimentBase* from = nullptr;
@@ -14281,9 +14625,27 @@ void adopt_extracted_intensities(Project& project, const crysta::Project& conver
         if (same) {
             index = 0;
             for (const crysta::ExtractedIntensity& row : from->extracted_intensities) {
-                take(to.extracted_intensities[index++]->f_squared, row.f_squared);
+                Parameter& held = to.extracted_intensities[index++]->f_squared;
+                const double was = held.value.get();
+                const std::optional<double> was_su = held.uncertainty.get();
+                take(held, row.f_squared);
+                // The fit's start is the state it moved the row from, recorded the first time the value or its
+                // uncertainty moves, so Undo returns both.
+                if (fitted && !held.start_value.has_value() &&
+                    (held.value.get() != was || held.uncertainty.get() != was_su)) {
+                    held.start_value = was;
+                    held.start_uncertainty = was_su;
+                }
             }
             continue;
+        }
+        if (fitted && !to.extracted_intensities_before_fit) {
+            std::vector<ExtractedIntensity> before;
+            before.reserve(to.extracted_intensities.size());
+            for (const auto& held : to.extracted_intensities) {
+                before.push_back(*held);
+            }
+            to.extracted_intensities_before_fit = std::move(before);
         }
         std::vector<std::shared_ptr<ExtractedIntensity>> rows;
         rows.reserve(from->extracted_intensities.size());
@@ -14297,6 +14659,17 @@ void adopt_extracted_intensities(Project& project, const crysta::Project& conver
             rows.push_back(std::move(made));
         }
         to.extracted_intensities.assign(std::move(rows));
+    }
+}
+
+// A fit begins: the rows' starts and the rows kept for undo belong to the fit before it.
+void forget_extracted_fit_starts(Project& project) {
+    for (const auto& experiment : project.experiments) {
+        experiment->extracted_intensities_before_fit.reset();
+        for (const auto& row : experiment->extracted_intensities) {
+            row->f_squared.start_value.reset();
+            row->f_squared.start_uncertainty.reset();
+        }
     }
 }
 
@@ -14315,7 +14688,7 @@ std::size_t fitted_columns(const FitResultBase& outcome) {
 void publish_fit_state(Project& project, crysta::Project& converted, const std::vector<detail::RefinedValue>& refined,
                        bool surface_refusal = false, const std::vector<PdDataBase>* supplied = nullptr) {
     // The extracted rows as the fit left them, with their s.u., before anything walks the model.
-    adopt_extracted_intensities(project, converted);
+    adopt_extracted_intensities(project, converted, true);
     // A shared size or strain term of an experiment's phases is one value again, idle phases included.
     equalize_phase_groups(project);
     for (const auto& structure : project.structures) {  // every structure (phase)
@@ -15032,7 +15405,8 @@ FitResultBase Project::fit(const std::vector<double>& grid, const std::vector<do
                                           std::chrono::steady_clock::now() - fit_start)
                                           .count();
             // The rows a Le Bail or Pawley fit made, first: a Pawley intensity's label names its row.
-            adopt_extracted_intensities(*this, project);
+            forget_extracted_fit_starts(*this);
+            adopt_extracted_intensities(*this, project, true);
 
             // Translate EVERY crysta result label to an edi-owned parameter (path + write-back target)
             // FIRST, total and fail-closed: an unmapped/unknown label is a structured error, never a
@@ -15051,7 +15425,7 @@ FitResultBase Project::fit(const std::vector<double>& grid, const std::vector<do
                 }
                 const auto found = result.uncertainty.find(label);
                 refined.push_back({std::move(*resolved), value,
-                                   found != result.uncertainty.end() ? found->second : 0.0});
+                                   found != result.uncertainty.end() ? found->second : 0.0, label});
             }
 
             FitResultBase outcome;
@@ -15091,6 +15465,7 @@ FitResultBase Project::fit(const std::vector<double>& grid, const std::vector<do
                 }
                 outcome.values[item.resolved.path] = item.value;
                 outcome.uncertainty[item.resolved.path] = item.uncertainty;
+                outcome.engine_labels[item.resolved.path] = item.label;
             }
             // The pre-fit values, translated through the SAME resolver so `start` is keyed identically
             // to `values`. A label that resolved above always resolves here (same model, same grammar).
@@ -15120,7 +15495,7 @@ FitResultBase Project::fit(const std::vector<double>& grid, const std::vector<do
                     if (!resolved) throw std::invalid_argument("edi fit: crysta result label '" + label + "' does not resolve");
                     const auto found = result.uncertainty.find(label);
                     staged.push_back({std::move(*resolved), value,
-                                      found != result.uncertainty.end() ? found->second : 0.0});
+                                      found != result.uncertainty.end() ? found->second : 0.0, label});
                 }
                 return staged;
             };
@@ -15463,6 +15838,10 @@ PatternSource fitted_scan_pattern(const Project& model, const crysta::Project& f
                                              view.data.axis.size(), names, computed.component_intensities_magnetic.values(),
                                              computed.component_intensities_nuclear.values());
     mark_undivided_magnetic(source, model);
+    source.contributions = pattern_contributions(
+        model, experiment, computed.component_order.values(), computed.component_intensities_net.values(),
+        computed.component_intensities_magnetic.values(), computed.component_intensities_nuclear.values(), source.calc,
+        source.bkg);
     return source;
 }
 
@@ -15648,8 +16027,12 @@ FitResultBase Project::fit_scan(const IterationCallback& on_iteration,
         if (const int budget = crysta::threading::thread_count_setting(); budget > 0)
             cproject.sequential_fit.parallel_fits = std::min(cproject.sequential_fit.parallel_fits.get(), budget);
         cproject.path = working_root;
-        // An HDF5 series is read point by point through the HDF5 reader, in place of the folder listing.
-        if (hdf5_series_experiment(*this) != nullptr) cproject.scan_points = hdf5_series_points(*this);
+        // An HDF5 series is read point by point through the HDF5 reader, in place of the folder listing, once its
+        // file outside the project is proven the one the project recorded.
+        if (hdf5_series_experiment(*this) != nullptr) {
+            require_recorded_series_file(*this);
+            cproject.scan_points = hdf5_series_points(*this);
+        }
         // A linked scan read on demand fetches each file as the fit reaches it.
         if (linked_scan_demand) cproject.scan_points = demand_scan_points(*this, should_cancel);
         else if (hdf5_series_experiment(*this) == nullptr) {
@@ -15799,17 +16182,26 @@ FitResultBase Project::fit_scan(const IterationCallback& on_iteration,
                     on_file_complete(*record);
                 }
             };
+        // ADR-0145: each fitted pattern of a sequential fit saved as CSV, here, so the app, Python and the command line
+        // save the same files, each from the fit's own result. A parametric fit saves none: its patterns are saved with
+        // Save data after it.
+        const bool parametric = fit_kind(*this) == "parametric";
+        std::optional<FittedPatternFiles> pattern_files;
+        if (sequential_fit.save_patterns && !parametric) pattern_files.emplace(*this, working_root);
         crysta::FileFittedCallback engine_file_fitted;
-        if (on_file_fitted) {
-            engine_file_fitted = [this, &on_file_fitted](const std::vector<std::string>& row,
-                                                         const crysta::Project& fitted) {
+        if (on_file_fitted || pattern_files) {
+            engine_file_fitted = [this, &on_file_fitted, &pattern_files, parametric](
+                                     const std::vector<std::string>& row, const crysta::Project& fitted) {
                 if (row.empty()) {
                     return;
                 }
                 // The name the file's completion event carries, which the followed pattern is
                 // matched to.
-                on_file_fitted(scan_file_name(row[0]),
-                               [this, &fitted] { return fitted_scan_patterns(*this, fitted); });
+                const std::string file = scan_file_name(row[0]);
+                if (pattern_files) pattern_files->fitted(file, fitted_scan_patterns(*this, fitted));
+                // A parametric fit's points are shown from its iterations; its solved patterns are only saved.
+                if (on_file_fitted && !parametric)
+                    on_file_fitted(file, [this, &fitted] { return fitted_scan_patterns(*this, fitted); });
             };
         }
         // The one Fit entry of a scan (app, Python and CLI alike): crysta's drivers use each point's pending starts and
@@ -15859,6 +16251,7 @@ FitResultBase Project::fit_scan(const IterationCallback& on_iteration,
         const double elapsed_ms = std::chrono::duration<double, std::milli>(
                                       std::chrono::steady_clock::now() - fit_start)
                                       .count();
+        // A stopped run keeps the files it wrote.
         // crysta has committed the run by now: its rows are on disk and are the fit's. The outcome's own transfer
         // below (labels, history, the record) never turns that into a failed fit: if it fails, the outcome says what
         // crysta's result says, and the values are read from the results files.
@@ -15867,7 +16260,8 @@ FitResultBase Project::fit_scan(const IterationCallback& on_iteration,
         // The rows the series' last point holds, first, unless the scan was cancelled: a Pawley intensity's
         // label names its row.
         if (!result.cancelled) {
-            adopt_extracted_intensities(*this, cproject);
+            forget_extracted_fit_starts(*this);
+            adopt_extracted_intensities(*this, cproject, true);
         }
 
         // Translate the terminal result exactly as fit does: every crysta label resolves to
@@ -15888,7 +16282,7 @@ FitResultBase Project::fit_scan(const IterationCallback& on_iteration,
             }
             const auto found = result.uncertainty.find(label);
             refined.push_back({std::move(*resolved), value,
-                               found != result.uncertainty.end() ? found->second : 0.0});
+                               found != result.uncertainty.end() ? found->second : 0.0, label});
         }
 
         // Review-1 F3 at this boundary: a completed-scan resume runs no solve. crysta marks that
@@ -15926,6 +16320,10 @@ FitResultBase Project::fit_scan(const IterationCallback& on_iteration,
         outcome.multistart_survivor = result.multistart_survivor;
         outcome.fast_descent = result.fast_descent;
         outcome.elapsed_ms = solved ? elapsed_ms : 0.0;
+        if (pattern_files) {
+            outcome.patterns_saved = pattern_files->files();
+            outcome.patterns_problem = pattern_files->problem();
+        }
         outcome.status = to_edi(crysta::classify_fit_status(result));
         outcome.unevaluable_trials = result.unevaluable_trials;
         outcome.terminal_unevaluable_trials = result.terminal_unevaluable_trials;
@@ -15941,6 +16339,7 @@ FitResultBase Project::fit_scan(const IterationCallback& on_iteration,
             }
             outcome.values[item.resolved.path] = item.value;
             outcome.uncertainty[item.resolved.path] = item.uncertainty;
+            outcome.engine_labels[item.resolved.path] = item.label;
         }
         // `banks`, `pre_fit` and the point counts stay at their defaults (a Joint fit's counts are set
         // below): they are per-single-fit facts, and the per-file fits that own them ran inside crysta.
@@ -16235,7 +16634,8 @@ FitResultBase Project::fit_joint(const std::vector<PdDataBase>& patterns,
                 std::chrono::duration<double, std::milli>(fit_end - fit_start).count();
 
             // The rows a Le Bail or Pawley fit made, first: a Pawley intensity's label names its row.
-            adopt_extracted_intensities(*this, project);
+            forget_extracted_fit_starts(*this);
+            adopt_extracted_intensities(*this, project, true);
 
             // Translate EVERY joint label to an edi-owned parameter FIRST — total and fail-closed. Only
             // once the whole result resolves is the outcome built and the model written, so no crysta
@@ -16252,7 +16652,7 @@ FitResultBase Project::fit_joint(const std::vector<PdDataBase>& patterns,
                 }
                 const auto found = result.uncertainty.find(label);
                 refined.push_back({std::move(*resolved), value,
-                                   found != result.uncertainty.end() ? found->second : 0.0});
+                                   found != result.uncertainty.end() ? found->second : 0.0, label});
             }
 
             FitResultBase outcome;
@@ -16290,6 +16690,7 @@ FitResultBase Project::fit_joint(const std::vector<PdDataBase>& patterns,
                 }
                 outcome.values[item.resolved.path] = item.value;
                 outcome.uncertainty[item.resolved.path] = item.uncertainty;
+                outcome.engine_labels[item.resolved.path] = item.label;
             }
             for (const auto& [label, value] : start_by_label) {
                 std::optional<detail::ResolvedParameter> resolved =
@@ -16315,7 +16716,7 @@ FitResultBase Project::fit_joint(const std::vector<PdDataBase>& patterns,
                     if (!resolved) throw std::invalid_argument("edi fit: crysta result label '" + label + "' does not resolve");
                     const auto found = result.uncertainty.find(label);
                     staged.push_back({std::move(*resolved), value,
-                                      found != result.uncertainty.end() ? found->second : 0.0});
+                                      found != result.uncertainty.end() ? found->second : 0.0, label});
                 }
                 return staged;
             };

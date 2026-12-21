@@ -1,0 +1,77 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: BSD-3-Clause
+# The build job's list of the tests this run must report on its platform (ADR-0147), one JSON line a test:
+#
+#   list-tests.sh <file>
+#
+# Each group is listed by the script that runs it, so the two cannot select different tests. The file appears only when
+# every group could be listed; without it Report fails. The job gives APP_PLATFORM, MODE (full, fast or core), CADENCE
+# (pr or night), SYSTEM_TIERS (none, system, or all with the CIF matrices), APP_TIERS when the app's own tests run,
+# EDI_APP_GROUP when only one group of them does, and for the fast route FAST_CORE and FAST_LESSONS.
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+target="$1"
+work=build/test-list
+rm -rf "$work" "$target"
+mkdir -p "$work"
+export EDI_OUTCOME_PLATFORM="$APP_PLATFORM" EDI_TEST_LIST="$work/list.jsonl"
+unset EDI_TEST_SHARD
+: > "$EDI_TEST_LIST"
+if [ "$CADENCE" = night ]; then export EDI_RUN_NIGHTLY_ONLY=true; fi
+run() { pixi run --skip-deps "$@"; }
+# A cohort listed here runs on this platform (tools/ci/test-cohorts.json).
+cohort() { python3 tools/ci/test_cohorts.py "$APP_PLATFORM" "$1"; }
+
+if [ "$APP_PLATFORM" = WebAssembly ]; then
+  files=(tests/system/py/test_survey_events.py)
+  if [ "$CADENCE" = night ]; then
+    files+=(tests/system/py/test_e04_t11_wasm_fit.py tests/system/py/test_e04_t11_wasm_delivery.py
+      tests/system/py/test_web_multithread_loader.py)
+  fi
+  # The browser's build job has no native extension, which the fit policy plugin imports; listing needs no policy.
+  EDI_OUTCOME_PART=browser run python -m pytest -p tools.ci.outcomes -p no:tools.testing.fit_policy "${files[@]}" \
+    -q --collect-only
+  python3 tools/ci/outcomes.py checks "$CADENCE" "$EDI_TEST_LIST"
+else
+  if [ "$MODE" != fast ] || [ "${FAST_CORE:-}" = true ]; then
+    suffix=''
+    if [ "$APP_PLATFORM" = Windows ]; then suffix=.exe; fi
+    for tier in unit integration; do
+      binary=build/ci/core/edi_tests$suffix
+      if [ "$tier" = integration ]; then binary=build/ci/core/edi_integration_tests$suffix; fi
+      if [ -x "$binary" ]; then run python tools/ci/cpp_outcomes.py list "$binary" "cpp $tier" "$EDI_TEST_LIST"; fi
+    done
+    run core-tests
+  fi
+  if cohort lessons && { [ "$MODE" = full ] || [ "${FAST_LESSONS:-}" = true ]; }; then
+    run python tools/docs/lesson_cli.py "$work" --list "$EDI_TEST_LIST"
+  fi
+  if [ "$MODE" = full ] && [ "$APP_PLATFORM" = Windows ]; then
+    python3 tools/ci/windows_app_cases.py --cases tests/windows-app-cases.txt --list "$EDI_TEST_LIST"
+  elif [ "$MODE" = full ]; then
+    # Listed under the names the system and CIF jobs record: `all` is both.
+    tiers="${SYSTEM_TIERS:-system}"
+    if [ "$tiers" = all ]; then tiers='system cif'; fi
+    if [ "$tiers" = none ]; then tiers=''; fi
+    for tier in $tiers; do
+      if cohort "$tier"; then run bash tools/ci/system-tests-part.sh 1 1 "$tier"; fi
+    done
+  fi
+  # The files the selector job runs with its own app builds; every other route and part leaves them out.
+  if [ "$MODE" = full ] && cohort selector; then
+    mapfile -t selector < <(python3 tools/ci/selector_files.py | tr -d '\r')
+    EDI_OUTCOME_PART=selector run python -m pytest -p tools.ci.outcomes "${selector[@]}" -q --collect-only
+  fi
+  if [ "${APP_TIERS:-}" = true ]; then
+    app=(tests/integration/app tests/system/app)
+    if [ -n "${EDI_APP_GROUP:-}" ]; then
+      names="$(python3 tools/ci/qt_tier.py --python-files)"
+      mapfile -t app <<< "$names"
+    fi
+    EDI_OUTCOME_PART=app pixi run -e app --skip-deps python -m pytest -p tools.ci.outcomes "${app[@]}" -q --collect-only
+    python3 tools/ci/qt_tier.py build/app/app/edi_app_tests --list "$EDI_TEST_LIST"
+  fi
+fi
+mkdir -p "$(dirname "$target")"
+mv "$EDI_TEST_LIST" "$target"
+echo "list-tests: $(wc -l < "$target") tests on $APP_PLATFORM"

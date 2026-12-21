@@ -8,6 +8,8 @@ from pathlib import Path
 
 import pytest
 
+from tests.fixtures.example_catalogue.current_selection import APP_ONLY_IDS
+from tests.fixtures.example_catalogue.fit_methods import LABELS, example_methods
 from tests.fixtures.tutorial_cases.contract import ROOT, read_records
 from tests.fixtures.tutorial_cases.example_contract import (
     PROVENANCE,
@@ -24,8 +26,6 @@ from tests.fixtures.tutorial_cases.example_contract import (
 def observe_examples(
     folder, records, mode, *, case='test_observe_case_catalogue_and_painted_tags'
 ):
-    runner = Path(os.environ.get('EDI_APP_TEST_RUNNER', ROOT / 'build/app/app/edi_app_tests'))
-    assert runner.is_file(), 'Examples contract prerequisite: the actual app test host is built'
     folder.mkdir()
     document = {
         'records': records,
@@ -34,36 +34,9 @@ def observe_examples(
         'paintExtra': mode == 'painted-provenance',
     }
     (folder / 'case-examples.json').write_text(json.dumps(document))
-    empty = folder / 'empty'
-    empty.mkdir()
-    (empty / 'index.json').write_text('{"schema":"edi-data-index/1","entries":[]}')
     output = folder / 'native.log'
     with output.open('w') as log:
-        run = subprocess.run(
-            [
-                str(runner),
-                '-input',
-                str(ROOT / 'tests/system/app/tst_case_examples.qml'),
-                '-o',
-                '-,txt',
-                'CaseExamples::' + case,
-            ],
-            env={
-                **os.environ,
-                'EDI_ACCEPTANCE_REFERENCE': str(folder),
-                'EDI_ONLINE_SOURCES': 'easydiffraction=' + empty.as_uri(),
-                'XDG_CONFIG_HOME': str(folder / 'config'),
-                'QT_QPA_PLATFORM': 'offscreen',
-                'QT_QUICK_BACKEND': 'software',
-                'OMP_NUM_THREADS': '1',
-                'OPENBLAS_NUM_THREADS': '1',
-            },
-            stdout=log,
-            stderr=subprocess.STDOUT,
-            text=True,
-            check=False,
-            timeout=120,
-        )
+        run = run_examples(folder, case, stdout=log)
     text = output.read_text()
     assert run.returncode == 0 and f'::{case}()' in text, (
         'Examples contract prerequisite: the real transport/model/paint observer finishes: ' + text
@@ -77,13 +50,49 @@ def observe_examples(
     }
 
 
+def run_examples(folder, case, *, stdout=subprocess.PIPE):
+    runner = Path(os.environ.get('EDI_APP_TEST_RUNNER', ROOT / 'build/app/app/edi_app_tests'))
+    assert runner.is_file(), 'Examples contract prerequisite: the actual app test host is built'
+    source = folder / 'empty'
+    source.mkdir()
+    (source / 'index.json').write_text('{"schema":"edi-data-index/1","entries":[]}')
+    return subprocess.run(
+        [
+            str(runner),
+            '-input',
+            str(ROOT / 'tests/system/app/tst_case_examples.qml'),
+            '-o',
+            '-,txt',
+            'CaseExamples::' + case,
+        ],
+        env={
+            **os.environ,
+            'EDI_ACCEPTANCE_REFERENCE': str(folder),
+            'EDI_ONLINE_SOURCES': f'cod={source.as_uri()};easydiffraction={source.as_uri()}',
+            'XDG_CONFIG_HOME': str(folder / 'config'),
+            'QT_QPA_PLATFORM': 'offscreen',
+            'QT_QUICK_BACKEND': 'software',
+            'OMP_NUM_THREADS': '1',
+            'OPENBLAS_NUM_THREADS': '1',
+        },
+        stdout=stdout,
+        stderr=subprocess.STDOUT,
+        text=True,
+        check=False,
+        timeout=120,
+    )
+
+
 @pytest.fixture(scope='module')
 def observations(tmp_path_factory):
     records = read_records()
     registry = json.loads((ROOT / 'app/examples/tags.json').read_text())
+    calculation = registry['tags']['calculation']
+    calculation_labels = {calculation[method]['label'] for method in example_methods().values()}
     base = tmp_path_factory.mktemp('case-examples')
     return {
         'expected': expected_rows(records, registry),
+        'calculation_labels': calculation_labels,
         'modes': {
             mode: observe_examples(base / mode, records, mode)
             for mode in ('case-only', 'collection-extras', 'painted-provenance')
@@ -99,7 +108,10 @@ def marker(output, prefix):
 
 @pytest.mark.parametrize('mode', ['case-only', 'collection-extras'])
 def test_live_examples_equal_exactly_the_case_records(mode, observations):
-    assert_inventory(observations['modes'][mode]['rows'], observations['expected'])
+    assert_inventory(
+        observations['modes'][mode]['rows'],
+        observations['expected'] | dict.fromkeys(APP_ONLY_IDS),
+    )
 
 
 @pytest.mark.parametrize('mode', ['case-only', 'collection-extras'])
@@ -110,7 +122,12 @@ def test_every_case_row_has_only_its_curated_registry_labels_icons_and_tones(mod
 @pytest.mark.parametrize('mode', ['case-only', 'collection-extras'])
 def test_source_facility_and_instrument_never_appear_as_actual_tag_pills(mode, observations):
     observed = observations['modes'][mode]
-    assert_provenance_is_not_a_tag(observed['rows'], observed['painted'], observations['expected'])
+    assert_provenance_is_not_a_tag(
+        observed['rows'],
+        observed['painted'],
+        observations['expected'],
+        calculation_labels=observations['calculation_labels'],
+    )
 
 
 @pytest.mark.parametrize('mode', ['case-only', 'collection-extras'])
@@ -195,13 +212,18 @@ def test_curated_tag_observer_refuses_any_missing_extra_or_changed_chip(field, d
 def test_provenance_observer_refuses_metadata_chips_but_allows_origin_text(value, surface):
     expected, rows, painted = control_rows()
     rows[0]['origin'] = value
-    assert_provenance_is_not_a_tag(rows, painted, expected)
+    calculation_labels = [LABELS['pawley']]
+    rows[0]['tagLabels'].extend(calculation_labels)
+    painted[0]['labels'].extend(calculation_labels)
+    assert_provenance_is_not_a_tag(rows, painted, expected, calculation_labels=calculation_labels)
     if surface == 'model':
         rows[0]['tagLabels'].append(value)
     else:
         painted[0]['labels'].append(value)
     with pytest.raises(AssertionError, match='Examples contract:'):
-        assert_provenance_is_not_a_tag(rows, painted, expected)
+        assert_provenance_is_not_a_tag(
+            rows, painted, expected, calculation_labels=calculation_labels
+        )
 
 
 @pytest.mark.parametrize(
@@ -239,14 +261,34 @@ def test_painted_observer_refuses_rows_or_chips_that_disagree_with_the_model(dam
 
 def test_observer_detects_an_opaque_provenance_chip_outside_the_model(observations):
     observed = observations['modes']['painted-provenance']
-    assert_inventory(observed['rows'], observations['expected'])
-    assert_case_tags(observed['rows'], observations['expected'])
+    assert_inventory(observed['rows'], observations['expected'] | dict.fromkeys(APP_ONLY_IDS))
+    assert_provenance_is_not_a_tag(
+        observed['rows'],
+        [],
+        observations['expected'],
+        calculation_labels=observations['calculation_labels'],
+    )
     assert any('Fixture Observatory' in row['labels'] for row in observed['painted']), (
         'Examples contract: the actual opaque escape pill is observed without a modelData property'
     )
-    with pytest.raises(AssertionError, match='Examples contract:'):
+    with pytest.raises(AssertionError, match='Fixture Observatory'):
         assert_provenance_is_not_a_tag(
-            observed['rows'], observed['painted'], observations['expected']
+            observed['rows'],
+            observed['painted'],
+            observations['expected'],
+            calculation_labels=observations['calculation_labels'],
         )
     with pytest.raises(AssertionError, match='Examples contract:'):
         assert_painted_tags(observed['rows'], observed['painted'])
+
+
+@pytest.mark.parametrize('case', ['test_fit_method_chips', 'test_fit_method_filter'])
+def test_app_example_calculation_chips_and_filter(tmp_path, case):
+    methods = example_methods()
+    (tmp_path / 'case-examples.json').write_text(
+        json.dumps({'methods': methods, 'labels': LABELS})
+    )
+    run = run_examples(tmp_path, case)
+    assert run.returncode == 0 and f'::{case}()' in run.stdout, (
+        f'The native Examples list displays and filters project calculation methods: {run.stdout}'
+    )

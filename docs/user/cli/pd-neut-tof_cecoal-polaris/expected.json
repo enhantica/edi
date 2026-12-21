@@ -107,6 +107,12 @@
       "tol_abs": 0.0011752631568,
       "tol_rel": null
     },
+    "param.Al3.occupancy.value": {
+      "value": 1.01977146,
+      "kind": "reference",
+      "tol_abs": 0.0074292384,
+      "tol_rel": null
+    },
     "iterations": {
       "value": 5.0,
       "kind": "regression-pin",

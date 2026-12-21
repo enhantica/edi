@@ -564,6 +564,17 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
         steps_.push_back({"fitgroups-3-bank-hover",
                           {"expand:group.fit_result_bank", "hover:generated.fit_result_bank.prof_r_factor.1"}});
     }
+    // Analysis Extra's groups in order, of a joint fit and of a scan, with the fitting mode's own groups open. Run only
+    // when asked (`--demo-only extras-`).
+    if (only.startsWith(QLatin1String("extras-"))) {
+        const QStringList tall{"resize:1280x1180", "preference:autoCollapse=false"};
+        steps_.push_back({"extras-1-joint", start + tall + open_cli_project("pd-neut-tof_ncaf-wish") +
+                                                QStringList{analysis, extras, "expand:group.fitting_mode", "expand:group.joint_fit"}});
+        steps_.push_back({"extras-2-sequential",
+                          start + tall + open_cli_project("pd-neut-cwl_cosio-d20_scan-3f") +
+                              QStringList{analysis, extras, "expand:group.fitting_mode", "expand:group.sequential_fit",
+                                          "expand:group.sequential_fit_extract"}});
+    }
     // The Examples list filtered by the structure tag: only the magnetic examples.
     steps_.push_back({"magnetic-02-examples-filter",
                       start + QStringList{"appBar.tab.project", "sideBar.tab.basic", "examples.property",
@@ -1186,8 +1197,9 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
                                                      QStringLiteral("show:tutorials.list:%1").arg(tutorial)}});
         steps_.push_back({"tags-02-tutorials-narrow", {"key:Escape", "resize:1000x760", "home.tutorials",
                                                        QStringLiteral("show:tutorials.list:%1").arg(tutorial)}});
-        steps_.push_back({"tags-03-examples", QStringList{"key:Escape", "resize:1480x900", "appBar.tab.project", "sideBar.tab.basic",
-                                                          "group.examples", QStringLiteral("show:examples.list:%1").arg(row)}});
+        steps_.push_back({"tags-03-examples", QStringList{"key:Escape", "resize:1480x900", "home.start", "expand:group.examples",
+                                                          QStringLiteral("show:examples.list:%1").arg(row)}});
+        steps_.push_back({"tags-04-examples-le-bail", {"examples.filter.calculation", "choose:Le Bail (1)"}});
     }
     // The documentation's concept figures, from the Co2SiO4 magnetic case, in both themes, each saved by Save image
     // (the owner, 2026-11-10). Run only when asked (`--demo-only concepts-`).
@@ -1504,14 +1516,14 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
         steps_.push_back({"examplecheck-2-experiment", {"appBar.tab.experiment", basic}});
         steps_.push_back({"examplecheck-3-stacked", {"mainArea.tab.stacked"}});
     }
-    // The Le Bail or the Pawley example, from a fresh start, in its mode and away from the optimum, so Fit lowers χ²
+    // The Le Bail or the Pawley test project, from a fresh start, in its mode, away from the optimum, so Fit lowers χ²
     // (`--demo-only modecheck-le-bail-` or `modecheck-pawley-`).
     if (only.startsWith(QLatin1String("modecheck-"))) {
         const QString id = only.contains(QLatin1String("pawley")) ? QStringLiteral("pd-xray-cwl_pbso4-lab_pawley")
                                                                    : QStringLiteral("pd-neut-cwl_lbco-hrpt_le-bail");
         const QString step = QStringLiteral("modecheck-") + id.section(QLatin1Char('_'), -1) + QStringLiteral("-%1");
         steps_.push_back({step.arg("1-structure"), QStringList{"resize:1480x800", "home.start", "expand:group.examples"} +
-                                                       open_example(id) + QStringList{"appBar.tab.structure", basic}});
+                                                       open_cli_project(id) + QStringList{"appBar.tab.structure", basic}});
         steps_.push_back({step.arg("2-before-fit"), {analysis, basic}});
         steps_.push_back({step.arg("3-fitted"), {"statusBar.fit.button", "wait-fit"}});
     }

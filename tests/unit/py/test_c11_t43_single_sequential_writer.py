@@ -70,18 +70,15 @@ def _python_module_owns_results_writer(text: str) -> bool:
         for node in nodes
         if isinstance(node, ast.Constant)
         and isinstance(node.value, str)
+        and ('results.csv' in node.value or 'fit_result.reduced_chi_square' in node.value)
         and (reads_documents or id(node) not in documents)
     }
-    writer_calls = {
-        node.func.attr
+    return bool(literals) and any(
+        isinstance(node, ast.Call)
+        and isinstance(node.func, ast.Attribute)
+        and node.func.attr in WRITER_METHODS
         for node in nodes
-        if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
-    }
-    owns_contract = any(
-        'results.csv' in literal or 'fit_result.reduced_chi_square' in literal
-        for literal in literals
     )
-    return owns_contract and bool(writer_calls & WRITER_METHODS)
 
 
 @pytest.mark.parametrize(
@@ -160,6 +157,57 @@ def _assert_sequential_native_delegate(node: ast.FunctionDef) -> str:
     return branches[0]
 
 
+def _without_pattern_output(text: str, header: str) -> str:
+    snapshot = (
+        'const fs::path folder = fs::path(root) / "analysis";',
+        'const std::string made = fresh_archive_directory("patterns");',
+        'const fs::path into = fs::path(made) / "analysis";',
+        'std::ifstream in(folder / name, std::ios::binary | std::ios::ate);',
+        '!in.read(bytes.data(), static_cast<std::streamsize>(bytes.size()))',
+    )
+    if all(witness in text for witness in snapshot):
+        text = text.replace('std::ofstream out(into / name, std::ios::binary);', '', 1)
+        text = text.replace(
+            'out.write(bytes.data(), static_cast<std::streamsize>(bytes.size()));', '', 1
+        )
+
+    pattern_files = (
+        'names_ = pattern_file_names(listing.files, experiment_names(scan, listing));',
+        'names.push_back(name + ".csv");',
+    )
+    if 'kPatternsFolder = "analysis/patterns";' in header and all(
+        witness in text for witness in pattern_files
+    ):
+        for call in (
+            'write(patterns.names(place)[e], texts[e]);',
+            'void FittedPatternFiles::write(const std::string& name, const std::string& text)',
+            'write(names[e], pattern_csv(patterns[e], axes_[e]));',
+            'write_pattern_file(root_, kPatternsFolder, name, text);',
+            'void write_pattern_file(const std::string& root, const std::string& folder,',
+            'crysta::output::replace_file(root, (fs::path(root) / folder / name).string(), text);',
+        ):
+            text = text.replace(call, '', 1)
+    return text
+
+
+def _cpp_owns_results_writer(text: str, *, pattern_export: bool = False) -> bool:
+    if 'results.csv' not in text and 'fit_result.reduced_chi_square' not in text:
+        return False
+    operations = ('fwrite', 'write', 'rename')
+    if pattern_export:
+        operations += ('replace_file', 'write_pattern_file')
+    candidates = '|'.join(op for op in operations if op in text)
+    tokens = [r'ofstream\b'] if 'ofstream' in text else []
+    if candidates:
+        tokens.append(rf'(?:{candidates})\s*\(')
+    if not tokens:
+        return False
+    return any(
+        match.start() == 0 or not re.fullmatch(r'\w', text[match.start() - 1])
+        for match in re.finditer('|'.join(tokens), text)
+    )
+
+
 def test_edi_production_inventory_contains_no_results_csv_writer() -> None:
     offenders = []
     for path in _production_sources():
@@ -167,15 +215,17 @@ def test_edi_production_inventory_contains_no_results_csv_writer() -> None:
         if path.suffix == '.py':
             if _python_module_owns_results_writer(text):
                 offenders.append(str(path.relative_to(ROOT)))
-        else:
+        elif 'results.csv' in text or 'fit_result.reduced_chi_square' in text:
             uncommented = re.sub(r'//[^\n]*|/\*.*?\*/', '', text, flags=re.DOTALL)
-            owns_contract = (
-                'results.csv' in uncommented or 'fit_result.reduced_chi_square' in uncommented
-            )
-            writes = bool(
-                re.search(r'\b(?:std::)?ofstream\b|\b(?:fwrite|write|rename)\s*\(', uncommented)
-            )
-            if owns_contract and writes:
+            pattern_export = path == ROOT / 'core/src/pattern_export.cpp'
+            if pattern_export:
+                header = (ROOT / 'core/include/edi/pattern_export.hpp').read_text(encoding='utf-8')
+                direct_write = uncommented.replace('out(into / name', 'out(folder / name', 1)
+                assert direct_write != uncommented and _cpp_owns_results_writer(
+                    _without_pattern_output(direct_write, header), pattern_export=True
+                ), 'Redirecting the private snapshot to the project results must remain forbidden'
+                uncommented = _without_pattern_output(uncommented, header)
+            if _cpp_owns_results_writer(uncommented, pattern_export=pattern_export):
                 offenders.append(str(path.relative_to(ROOT)))
     assert not offenders, (
         ' requires the only results.csv implementation to live in crysta; the '

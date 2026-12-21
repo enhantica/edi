@@ -25,16 +25,16 @@ def stage(destination, root=ROOT):
             'node_modules',
         ),
     )
-    shutil.copytree(
-        root / 'tools/checks',
-        destination / 'tools/checks',
-        ignore=shutil.ignore_patterns('__pycache__'),
-    )
+    for relative in ('app', 'data', 'docs/user/lessons', 'tools'):
+        shutil.copytree(
+            root / relative,
+            destination / relative,
+            ignore=shutil.ignore_patterns('.pixi', '__pycache__'),
+        )
     (destination / 'docs/user/tutorials').mkdir(parents=True)
     Path(destination / 'docs/user/cli').symlink_to(
         root / 'docs/user/cli', target_is_directory=True
     )
-    shutil.copytree(root / 'app/examples', destination / 'app/examples')
     return destination
 
 
@@ -156,10 +156,6 @@ def convert(root, *, require_outputs=False):
 
 
 def render_lesson_pages(root):
-    for relative in ('docs/user/lessons', 'tools/docs'):
-        shutil.copytree(
-            ROOT / relative, root / relative, ignore=shutil.ignore_patterns('__pycache__')
-        )
     return subprocess.run(
         [
             sys.executable,

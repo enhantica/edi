@@ -32,14 +32,13 @@ ROUTES = (
 )
 
 
-def observe(binary, tmp_path, group):
+def observe(binary, tmp_path, group, *, source=None):
     corpus = Path(
         os.environ.get('EDI_CRYSTA_CORPUS_ROOT', ROOT / 'build/crysta-src/tests/fitting')
     )
-    source = corpus / 'cosio-d20-scan-3f/project'
-    assert source.is_dir(), (
-        'The save observer uses the independently retained three-frame scan input'
-    )
+    if source is None:
+        source = corpus / 'cosio-d20-scan-3f/project'
+    assert source.is_dir(), 'The save observer uses its independently authored project input'
     result = subprocess.run(
         [binary, str(source), group],
         text=True,
@@ -94,7 +93,10 @@ def test_each_save_route_applies_the_chosen_include_or_link_policy(
         'An explicit small-data include/link choice needs no extra question'
     )
     assert row['snapshots'], 'Every accepted save route reaches its real core writer'
-    snapshot = row['snapshots'][-1]
+    snapshot = row['written']
+    assert snapshot, (
+        'An accepted choice publishes a project with an independently readable payload'
+    )
     assert row['sourceBytesUnchanged'], 'A save never rewrites the original measured source files'
     if mode == 'linked':
         assert snapshot['source'] == row['expectedSource'], (
@@ -141,7 +143,10 @@ def test_each_large_save_answer_controls_the_written_payload(
     row = observe(tutorial_observer, tmp_path, f'save-policy/{route}/{storage}/all/{answer}')
     assert row['questions'] == 1, 'Each large-save answer belongs to one actual policy question'
     assert row['snapshots'], 'Accepting a large-save choice reaches the actual output writer'
-    snapshot = row['snapshots'][-1]
+    snapshot = row['written']
+    assert snapshot, (
+        'An accepted choice publishes a project with an independently readable payload'
+    )
     if answer == 'copy' or storage.startswith('linked'):
         assert snapshot['external'] is (answer == 'linked'), (
             'Copy anyway includes the data; Keep linked retains an existing external source'
@@ -222,7 +227,10 @@ def test_each_ask_answer_controls_the_save_route_it_belongs_to(
     assert row['snapshots'], (
         'Each admitted Copy or Keep linked answer reaches the real requested writer'
     )
-    snapshot = row['snapshots'][-1]
+    snapshot = row['written']
+    assert snapshot, (
+        'An accepted choice publishes a project with an independently readable payload'
+    )
     assert snapshot['external'] is (answer == 'linked'), (
         'The matching answer controls actual inclusion on every route'
     )

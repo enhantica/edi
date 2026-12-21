@@ -259,6 +259,8 @@ data.calc_status=incl	Included
 data.d_spacing	d		
 data.intensity_bkg	Bkg		mountain
 data.intensity_calc	Calc		mountain
+data.intensity_calc_magnetic	Structure magnetic calc		mountain
+data.intensity_calc_nuclear	Structure nuclear calc		mountain
 data.intensity_meas	Meas		mountain
 data.intensity_meas_su	s.u.		mountain
 data.time_of_flight	TOF		
@@ -294,7 +296,6 @@ data_source.member	Data member
 data_source.path	Data path		
 data_source.url	Data address		
 datasets.copy	Copy data into the project		
-datasets.copy.note	GSAS data files are converted when they are loaded, so they are always copied.		
 datasets.fileSeries.all	Sequential fit: one experiment for all patterns		
 datasets.fileSeries.copy	Copy data into the project		
 datasets.fileSeries.first	First pattern only		
@@ -387,11 +388,19 @@ experiments.header.fitted	Fitted
 experiments.header.instrument	Instrument file		
 experiments.header.name	Name		
 experiments.header.type	Type		
+experiments.instrument.cif	CIF…		ed:data-source
 experiments.instrument.export	Save instrument file as…		ed:save
-experiments.instrument.fromFile	Load instrument file…		ed:settings-file
+experiments.instrument.fullprof-irf	FullProf…		ed:data-source
+experiments.instrument.gsas-ii-instprm	GSAS-II…		ed:data-source
+experiments.instrument.gsas-prm	GSAS…		ed:data-source
+experiments.instrument.maud	MAUD…		ed:data-source
 experiments.load	Load experiment	Load	upload
+experiments.load.data.gsas	GSAS…		ed:data-source
+experiments.load.data.nexus	NeXus / HDF5…		ed:data-source
+experiments.load.data.raw	Instrument raw…		ed:data-source
+experiments.load.data.reflections	Reflections…		ed:data-source
+experiments.load.data.text	Text columns…		ed:data-source
 experiments.load.dataAddress	From web address…		globe
-experiments.load.dataFile	From file…		file
 experiments.load.dataFolder	Folder as a series…		folder-open
 experiments.load.dataSeries	Several files as a series…		clone
 experiments.load.dataWeb	From online database…		globe
@@ -770,6 +779,10 @@ magnetic_form_factor.j6_coefficient	C₆
 magnetic_form_factor.type_symbol	Type		
 mainArea.project.tab.description	Project		archive
 mainArea.report.tab.report	Report		clipboard-list
+mainArea.saveData.all	All datasets…		ed:stacked
+mainArea.saveData.progress	Saving patterns		
+mainArea.saveData.progress.cancel	Cancel		ed:close
+mainArea.saveData.this	This dataset		ed:pattern
 mainArea.tab.correlations	Correlations		th
 mainArea.tab.evolution	Evolution		chart-line
 mainArea.tab.map	Map		th-large
@@ -1016,7 +1029,8 @@ project.load.zip	Open project zip…		archive
 project.openFolderChooser	Open an edi project folder		
 project.openZipChooser	Open an edi project archive		
 project.saveAs	Save project as		file-export
-project.saveAs.copy	Save a copy		
+project.saveAs.copy	Stay in this project		
+project.saveAs.copy.hint	save a copy		
 project.saveAs.folder	As project folder…		folder-open
 project.saveAs.h5	As NeXus file…		archive
 project.saveAs.zip	As project zip…		archive
@@ -1080,7 +1094,8 @@ save.dataChoice.cancel	Cancel		ed:close
 save.dataChoice.linked	Keep linked		ed:link-or-open-a-url
 save.error	The project was not saved		
 saveAs.choice	Save project as		
-saveAs.copy	Save a copy		
+saveAs.copy	Stay in this project		
+saveAs.copy.hint	save a copy		
 saveAs.dataCopy	Copy into the project		
 saveAs.dataLinked	Keep linked		
 saveAs.folder	Folder		
@@ -1109,6 +1124,7 @@ sequential_fit.data_dir	Data directory
 sequential_fit.file_pattern	Files		
 sequential_fit.parallel_fits	Parallel fits		
 sequential_fit.reverse	Reverse		
+sequential_fit.save_patterns	Save patterns		
 sequential_fit.template_file	Template		
 sequential_fit_experiment	Scan experiments		list-ol
 sequential_fit_experiment.experiment_id	Experiment		

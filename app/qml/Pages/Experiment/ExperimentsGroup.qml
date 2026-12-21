@@ -488,48 +488,40 @@ SideBarGroup {
         instrumentMenu.blocks = blocks;
         instrumentMenu.popup(anchor, 0, anchor.height);
     }
-    EaElements.Menu {
+    LoadFileMenu {
         id: instrumentMenu
         objectName: "experiments.instrumentMenu"
         property ExperimentViewModel target: null
         property var blocks: []
-        readonly property bool canLoad: target !== null && target.canLoadInstrument
-        bottomPadding: 0
-        width: dataMenu.width
-        // The same two items for every row (edi ADR-0129 state table).
-        LoadMenuHeader {
-            first: true
-            text: Session.categoryTitle("instrument_file")
-        }
-        LoadMenuItem {
-            objectName: "experiments.instrument.fromFile"
-            enabled: instrumentMenu.canLoad
-            labelWidth: dataMenu.labelWidth
-            fontIcon: "ed:settings-file"
-            text: qsTr("Load instrument file…")
-            hint: ".irf .prm .instprm .par .cif"
-            toolTip: qsTr("Replace the instrument resolution with one from FullProf, GSAS, GSAS-II, MAUD or a CIF with an instrument block")
-            onTriggered: {
-                instrumentDialog.experiment = instrumentMenu.target;
-                instrumentDialog.blocks = instrumentMenu.blocks;
-                // In a browser the page's own file chooser copies the file into memory (WebFiles).
-                if (WebFiles.available) {
-                    group.instrumentRequest = WebFiles.openFiles(".irf,.prm,.iparm,.instprm,.par,.mdb,.cif", false);
-                    group.instrumentRequestProject = group.project;
-                } else {
-                    instrumentDialog.open();
-                }
+        kind: LoadFileMenu.InstrumentFile
+        namePrefix: "experiments.instrument"
+        canLoad: target !== null && target.canLoadInstrument
+        onFamilyChosen: family => {
+            instrumentDialog.experiment = target;
+            instrumentDialog.blocks = blocks;
+            // In a browser the page's own file chooser copies the file into memory (WebFiles).
+            if (WebFiles.available) {
+                group.instrumentRequest = WebFiles.openFiles(family.extensions.join(","), false);
+                group.instrumentRequestProject = group.project;
+            } else {
+                instrumentDialog.family = family;
+                // The family's own filter, also when All files was chosen for it last time.
+                instrumentDialog.selectedNameFilter.index = 0;
+                instrumentDialog.open();
             }
         }
         // Any instrument saves, a fitted one as well as a loaded one: a standard's calibration is saved this way.
         LoadMenuItem {
             objectName: "experiments.instrument.export"
             enabled: instrumentMenu.target !== null && instrumentMenu.target.holdsInstrument
-            labelWidth: dataMenu.labelWidth
+            labelWidth: instrumentMenu.labelWidth
+            hintRight: true
+            rightPadding: leftPadding
             fontIcon: "ed:save"
             text: qsTr("Save instrument file as…")
-            hint: ".irf .instprm"
-            toolTip: qsTr("Write the instrument resolution as a FullProf or GSAS-II file")
+            // "FullProf (*.irf)": the suffix of each program edi writes.
+            hint: instrumentMenu.target ? instrumentMenu.target.instrumentExportFilters.map(filter => group.filterSuffix(filter)).join(" ") : ""
+            toolTip: qsTr("Write the instrument resolution as a FullProf, GSAS-II or CIF file")
             onTriggered: {
                 exportInstrumentDialog.experiment = instrumentMenu.target;
                 // In a browser there is no save dialog: the format is chosen from a menu and the file downloads as
@@ -542,6 +534,10 @@ SideBarGroup {
                 }
             }
         }
+    }
+    // The first suffix of a chooser's name filter: ".irf" of "FullProf (*.irf)".
+    function filterSuffix(filter: string): string {
+        return (filter.match(/\*(\.[A-Za-z0-9]+)/) || ["", ""])[1];
     }
     // The browser's save: each format the instrument can be written as, the file named after the experiment.
     EaElements.Menu {
@@ -557,10 +553,10 @@ SideBarGroup {
             delegate: LoadMenuItem {
                 required property string modelData
                 required property int index
-                // "FullProf (*.irf)": the program, and the suffix the file takes.
-                readonly property string suffix: (modelData.match(/\*(\.[A-Za-z0-9]+)/) || ["", ""])[1]
+                // The program, and the suffix the file takes.
+                readonly property string suffix: group.filterSuffix(modelData)
                 objectName: `experiments.instrumentExport.${index}`
-                labelWidth: dataMenu.labelWidth
+                labelWidth: instrumentMenu.labelWidth
                 fontIcon: "ed:save"
                 text: modelData.replace(/\s*\(.*\)$/, "")
                 hint: suffix
@@ -594,8 +590,10 @@ SideBarGroup {
         id: instrumentDialog
         property ExperimentViewModel experiment: null
         property var blocks: []
-        title: qsTr("Load an instrument file")
-        nameFilters: (experiment ? experiment.instrumentFileFilters : []).concat([qsTr("All files (*)")])
+        // The file family the menu's line chose (LoadFileMenu).
+        property var family: null
+        title: family ? qsTr("Load an instrument file: %1").arg(family.name) : qsTr("Load an instrument file")
+        nameFilters: (family ? [family.nameFilter] : []).concat([qsTr("All files (*)")])
         fileMode: FileDialog.OpenFile
         currentFolder: DialogFolders.folder("loadInstrument", "")
         onAccepted: {
@@ -629,7 +627,15 @@ SideBarGroup {
         id: typeDialog
         parent: Overlay.overlay
         project: group.project
-        // The menu opens under Create experiment, the dialog having closed.
+        // As it closes, the dialog gives the keyboard focus back to the button it was opened from: a menu opened
+        // meanwhile takes it again, so that Escape and the arrow keys reach it.
+        onClosed: {
+            if (dataMenu.visible)
+                dataMenu.forceActiveFocus();
+            else if (instrumentMenu.visible)
+                instrumentMenu.forceActiveFocus();
+        }
+        // The menu opens under Create experiment.
         onLoadDataRequested: group.openDataMenu(group.project.currentExperiment, createButton, false)
         onLoadInstrumentRequested: group.openInstrumentMenu(group.project.currentExperiment, createButton, group.project.instrumentBlocks(group.project.currentExperimentGroup))
     }
@@ -645,7 +651,7 @@ SideBarGroup {
         dataMenu.adding = adding;
         dataMenu.popup(anchor, 0, anchor.height);
     }
-    EaElements.Menu {
+    LoadFileMenu {
         id: dataMenu
         objectName: "experiments.load.dataMenu"
         property ExperimentViewModel target: null
@@ -656,100 +662,40 @@ SideBarGroup {
             if (group.project)
                 group.project.setDataJoin(adding ? target : null);
         }
-        bottomPadding: 0
-        // As wide as its widest item, never the row's cell: every label and hint shows whole (LoadMenuItem's
-        // implicitWidth; a Menu's own does not follow its items').
-        width: {
-            let widest = EaStyle.Sizes.fontPixelSize * 24;
-            for (let i = 0; i < count; ++i) {
-                const entry = itemAt(i);
-                if (entry)
-                    widest = Math.max(widest, entry.implicitWidth);
-            }
-            return Math.ceil(widest) + leftPadding + rightPadding;
+        sampleForm: target ? target.sampleFormToken : "powder"
+        title: replacing ? qsTr("Replace measured data") : Session.categoryTitle("data")
+        namePrefix: "experiments.load.data"
+        canLoadFolder: group.project !== null && !group.project.listingDatasetFolder
+        // The answer goes to the experiment the menu opened for wherever its row is by then, and is refused if it has
+        // gone.
+        onFamilyChosen: family => {
+            const experiment = target;
+            group.confirmScanReplacement(() => {
+                dataMenu.join(experiment);
+                ApplicationInfo.chooseExperimentData(experiment, [family]);
+            });
         }
-        readonly property real labelWidth: Math.max(EaStyle.Sizes.fontPixelSize * 7.5, Math.ceil(dataLabels.advanceWidth) + EaStyle.Sizes.fontPixelSize * 0.25)
-        TextMetrics {
-            id: dataLabels
-            font.family: EaStyle.Fonts.fontFamily
-            font.pixelSize: EaStyle.Sizes.fontPixelSize
-            text: qsTr("Several files as a series…")
+        onSeriesChosen: families => {
+            const experiment = target;
+            // Asked as a series only once the scan replacement is confirmed: a declined one leaves no intent.
+            group.confirmScanReplacement(() => {
+                group.seriesWanted = true;
+                ApplicationInfo.chooseExperimentData(experiment, families);
+            });
         }
-
-        LoadMenuHeader {
-            first: true
-            text: dataMenu.replacing ? qsTr("Replace measured data") : Session.categoryTitle("data")
+        onFolderChosen: {
+            const experiment = target;
+            group.confirmScanReplacement(() => ApplicationInfo.chooseDatasetFolder(dataFolderDialog, group.project, experiment));
         }
-        LoadMenuItem {
-            objectName: "experiments.load.dataFile"
-            labelWidth: dataMenu.labelWidth
-            fontIcon: "ed:settings-file"
-            text: qsTr("From file…")
-            hint: group.dataTypes(dataMenu.target).join(" ")
-            toolTip: qsTr("One file, or several: several ask whether they are separate experiments, a scan or a series")
-            onTriggered: {
-                const target = dataMenu.target;
-                group.confirmScanReplacement(() => {
-                    dataMenu.join(target);
-                    group.chooseData(target);
-                });
-            }
+        onOnlineChosen: {
+            const experiment = target;
+            const joining = adding;
+            group.confirmScanReplacement(() => onlineLoad.openFor("data", experiment, joining));
         }
-        // Several files, asked as a series of joint fits first (the owner, 2026-11-16).
-        LoadMenuItem {
-            objectName: "experiments.load.dataSeries"
-            labelWidth: dataMenu.labelWidth
-            fontIcon: "ed:duplicate-an-item"
-            text: qsTr("Several files as a series…")
-            hint: qsTr("Series of joint fits")
-            toolTip: qsTr("Choose the files of every point: they are grouped by name, one experiment for each name pattern")
-            onTriggered: {
-                const target = dataMenu.target;
-                // Asked as a series only once the scan replacement is confirmed: a declined one leaves no intent.
-                group.confirmScanReplacement(() => {
-                    group.seriesWanted = true;
-                    group.chooseData(target);
-                });
-            }
-        }
-        LoadMenuItem {
-            objectName: "experiments.load.dataFolder"
-            labelWidth: dataMenu.labelWidth
-            enabled: group.project !== null && !group.project.listingDatasetFolder
-            fontIcon: "ed:open-folder"
-            text: qsTr("Folder as a series…")
-            hint: Session.optionLabel("fitting_mode.type", "sequential")
-            toolTip: qsTr("Load every dataset in a folder, then choose Sequential in Analysis")
-            onTriggered: {
-                const target = dataMenu.target;
-                group.confirmScanReplacement(() => ApplicationInfo.chooseDatasetFolder(dataFolderDialog, group.project, target));
-            }
-        }
-        LoadMenuItem {
-            objectName: "experiments.load.dataWeb"
-            labelWidth: dataMenu.labelWidth
-            fontIcon: "ed:online-sources"
-            text: qsTr("From online database…")
-            hint: "EasyDiffraction"
-            toolTip: qsTr("Search EasyDiffraction's collection for measured data")
-            onTriggered: {
-                const target = dataMenu.target;
-                const adding = dataMenu.adding;
-                group.confirmScanReplacement(() => onlineLoad.openFor("data", target, adding));
-            }
-        }
-        LoadMenuItem {
-            objectName: "experiments.load.dataAddress"
-            labelWidth: dataMenu.labelWidth
-            fontIcon: "ed:online-sources"
-            text: qsTr("From web address…")
-            hint: qsTr("Link to a file or folder")
-            toolTip: qsTr("Load measured data from the web address of a file, or of a folder with data files")
-            onTriggered: {
-                const target = dataMenu.target;
-                const adding = dataMenu.adding;
-                group.confirmScanReplacement(() => webAddress.openFor("data", target, adding));
-            }
+        onAddressChosen: {
+            const experiment = target;
+            const joining = adding;
+            group.confirmScanReplacement(() => webAddress.openFor("data", experiment, joining));
         }
     }
 
@@ -842,27 +788,10 @@ SideBarGroup {
         }
     }
 
-    function chooseDataForSelected() {
-        if (project !== null && project.currentExperiment !== null)
-            chooseData(project.currentExperiment);
-    }
-
-    // Load data… for `experiment`: the file dialog, or in the browser the page's file chooser. The answer goes to
-    // that experiment wherever its row is by then, and is refused if it has gone.
-    // The file types From file… takes, for its hint and its choosers; From web… takes the same lists. The browser's chooser is one for
-    // every experiment and lists the text formats only; the desktop's adds NeXus and HDF5 for a powder pattern.
-    readonly property string dataFilter: ApplicationInfo.textDataTypes.join(",")
-    readonly property var webTypes: group.dataFilter.split(",")
-    readonly property var reflectionTypes: [".int", ".hkl", ".dat", ".txt"]
-    readonly property var patternTypes: group.webTypes.filter(type => type !== ".int" && type !== ".hkl").concat(ApplicationInfo.hdf5DataTypes)
-    function dataTypes(experiment): var {
-        if (WebFiles.available)
-            return group.webTypes;
-        return experiment && experiment.sampleForm === ExperimentViewModel.SingleCrystal ? group.reflectionTypes : group.patternTypes;
-    }
-    function chooseData(experiment) {
-        ApplicationInfo.chooseExperimentData(experiment);
-    }
+    // The file families the data chooser offers, as the menu's line gave them (LoadFileMenu): one, or all of them for a
+    // series. `dataFilter` is the browser chooser's form of them.
+    property var dataFamilies: []
+    readonly property string dataFilter: group.dataFamilies.map(family => family.extensions.join(",")).join(",")
 
     // This page's browser file request and the project it was made for: only its own answer is used, and only
     // while that project is still open. `webDataExperiment`: the experiment a Load data… request is for, or null
@@ -919,12 +848,15 @@ SideBarGroup {
     // is still the open one.
     FileDialog {
         id: dataDialog
-        readonly property string patterns: group.dataTypes(dataDialog.experiment).map(type => "*" + type).join(" ")
+        readonly property var families: group.dataFamilies
+        // The chosen line's filter shows first each time.
+        onFamiliesChanged: selectedNameFilter.index = 0
         property var intent: null
         property var experiment: null
         property var project: null
-        title: dataDialog.experiment && dataDialog.experiment.sampleForm === ExperimentViewModel.SingleCrystal ? qsTr("Load measured reflections from FullProf's .int or a plain h k l F² su file (.hkl, .dat or any other)") : qsTr("Load measured data from a plain two- or three-column file")
-        nameFilters: dataDialog.experiment && dataDialog.experiment.sampleForm === ExperimentViewModel.SingleCrystal ? [qsTr("Reflection files (%1)").arg(dataDialog.patterns), qsTr("All files (*)")] : [qsTr("Data files (%1)").arg(dataDialog.patterns), qsTr("All files (*)")]
+        title: dataDialog.experiment && dataDialog.experiment.sampleForm === ExperimentViewModel.SingleCrystal ? qsTr("Load measured reflections from FullProf's .int or a plain h k l F² su file (.hkl, .dat or any other)") : qsTr("Load measured data")
+        // A series offers every family together, then each alone.
+        nameFilters: (families.length > 1 ? [qsTr("Measured data (%1)").arg(families.map(family => family.extensions.map(extension => "*" + extension).join(" ")).join(" "))] : []).concat(families.map(family => family.nameFilter), [qsTr("All files (*)")])
         // Several files at once (the owner, 2026-11-04): more than one asks how to load them.
         fileMode: FileDialog.OpenFiles
         currentFolder: DialogFolders.folder("loadData", "")
@@ -971,15 +903,20 @@ SideBarGroup {
             file: file
         };
     }
-    // `copy` is given when copy or link was asked already (From web address…): the dialog leaves its box out.
+    // Whether copy or link is settled before the dialog, which then leaves its box out: `answer` was given in From web
+    // address…, or the files were picked in the browser and can only be copied.
+    function storageSettled(files, answer) {
+        return answer !== null || group.project.filesMustCopy(files);
+    }
     function askFileSeries(experiment, file, patterns, copy = null) {
         const dialog = fileSeriesComponent.createObject(Overlay.overlay, {
             project: group.project,
             experiment: experiment,
             file: file,
             patterns: patterns,
-            copyAsked: copy !== null,
-            copy: copy ?? (group.project.filesBytes([file]) <= 50 * 1024 * 1024)
+            fromAddress: copy !== null,
+            copyAsked: group.storageSettled([file], copy),
+            copy: copy ?? group.project.copiesByDefault([file])
         }) as AppDialog;
         dialog.open();
     }
@@ -1081,8 +1018,9 @@ SideBarGroup {
             asScan: !series && !joins && !banks && files.length > 5,
             asSeries: series || (banks && !joins),
             fromAddress: copy !== null,
+            copyAsked: group.storageSettled(files, copy),
             gsas: gsas,
-            copy: copy ?? (files.length <= 20 && group.project.filesBytes(files) <= 50 * 1024 * 1024)
+            copy: copy ?? group.project.copiesByDefault(files)
         }) as AppDialog;
         dialog.open();
     }
@@ -1121,6 +1059,7 @@ SideBarGroup {
             property int patterns: 0
             property bool copy: true
             property bool copyAsked: false
+            property bool fromAddress: false
             // A scan fits one experiment, so a project of several takes the first pattern only.
             readonly property bool scanPossible: group.scan ? !group.series : group.project !== null && group.project.experiments.count === 1
             property bool firstOnly: false
@@ -1129,12 +1068,13 @@ SideBarGroup {
             standardButtons: Dialog.Ok | Dialog.Cancel
             contentWidth: AppSizes.messagesDialogContentWidth
             contentHeight: fileSeriesColumn.implicitHeight
+            Component.onCompleted: WebFiles.holdWhile(fileSeries, group, [fileSeries.file])
             onClosed: destroy()
             onAccepted: {
                 if (fileSeries.project === null || fileSeries.project !== group.project)
                     return;
                 const start = () => fileSeries.asScan ? group.project.loadDatasets(fileSeries.experiment, [fileSeries.file], true, fileSeries.copy) : group.project.loadFirstPattern(fileSeries.experiment, fileSeries.file, fileSeries.copy);
-                if (fileSeries.copyAsked)
+                if (fileSeries.fromAddress)
                     webAddress.loadAsked(start, fileSeries.copy);
                 else
                     start();
@@ -1216,6 +1156,7 @@ SideBarGroup {
             // Grouped at once, whichever choice is taken: the dialog has room for the result and keeps its height. OK
             // waits for it only for a series.
             Component.onCompleted: {
+                WebFiles.holdWhile(datasetsChoice, group, datasetsChoice.files);
                 previewGroups();
                 const ok = datasetsChoice.standardButton(Dialog.Ok);
                 if (ok)
@@ -1239,13 +1180,14 @@ SideBarGroup {
             property bool copy: true
             // From web address… asked for these files: it shows why they were refused.
             property bool fromAddress: false
+            property bool copyAsked: false
             property var origins: []
             // A scan's files are read from its folder, so a collection's files are copied for one (edi ADR-0069).
             // Separate experiments may keep their files linked, a powder pattern and a single crystal's reflections
             // alike; a file of several datasets is refused for linking when it is loaded.
             // Files from a web address link their address, digest and size like a collection's files (ADR-0130).
-            // A collection entry of several files (a folder's row) links only whole, as one scan (ADR-0130); so does a
-            // web folder's row, by the folder's address (P4, P5).
+            // A collection entry of several files (a folder's row) links whole as one scan (ADR-0130), as a web folder's
+            // row does by the folder's address (P4, P5). As separate experiments each file is linked by its own name.
             readonly property bool oneEntry: datasetsChoice.origins.length > 1 && (datasetsChoice.origins.every(origin => origin.id !== "" && origin.id === datasetsChoice.origins[0].id && origin.url === "") || datasetsChoice.origins.every(origin => (origin.folder ?? "") !== "" && origin.folder === datasetsChoice.origins[0].folder))
             // GSAS files are converted when they are loaded, so they are always copied (ADR-0136).
             property bool gsas: false
@@ -1333,12 +1275,15 @@ SideBarGroup {
                     text: datasetsChoice.previewText === "" ? qsTr("Grouping the files by name") : datasetsChoice.previewText
                 }
                 Item {
+                    visible: copyBox.visible
                     width: 1
                     height: EaStyle.Sizes.fontPixelSize * 0.5
                 }
                 EaElements.CheckBox {
                     id: copyBox
                     objectName: "datasets.copy"
+                    // Chosen already, it shows only where these files are copied although Link was chosen.
+                    visible: !datasetsChoice.copyAsked || (datasetsChoice.mustCopy && !datasetsChoice.copy)
                     // What the choice means is its tool tip (the owner, 2026-11-04).
                     ToolTip.text: datasetsChoice.asSeries ? (copyBox.checked ? qsTr("The files are copied into the project's folder, a folder of the series' own.") : qsTr("The series reads the files where they are; the project keeps their folder's location.")) : datasetsChoice.asScan ? (copyBox.checked ? qsTr("The files are copied into the project's folder; the project must be saved and hold this one experiment.") : datasetsChoice.oneEntry ? qsTr("The scan keeps its collection entry and the checksum of its file list; the files stay in the data cache and are downloaded again when a fit needs them.") : qsTr("The scan reads the files where they are; the project keeps their folder's location.")) : (copyBox.checked ? qsTr("Each experiment holds its data in the project.") : datasetsChoice.origins.length > 0 ? qsTr("Each experiment keeps its collection entry and downloads the file again when a fit needs it.") : qsTr("Each experiment reads its file where it is; the project keeps the file's location."))
                     // The same spacing as between the two choices.
@@ -1350,10 +1295,11 @@ SideBarGroup {
                 }
                 ChoiceNote {
                     objectName: "datasets.copy.note"
-                    visible: datasetsChoice.gsas
+                    // Why the box cannot be changed, shown only then.
+                    visible: datasetsChoice.mustCopy && copyBox.visible
                     box: copyBox
                     width: datasetsColumn.width - indent
-                    text: qsTr("GSAS data files are converted when they are loaded, so they are always copied.")
+                    text: datasetsChoice.gsas ? qsTr("GSAS data files are converted when they are loaded, so they are always copied.") : datasetsChoice.asScan ? qsTr("Files from several entries or addresses are always copied for a sequential fit.") : datasetsChoice.origins.length > 0 ? qsTr("Online files are always copied for a series of joint fits.") : qsTr("A series is always copied when the project has several experiments.")
                 }
             }
         }
