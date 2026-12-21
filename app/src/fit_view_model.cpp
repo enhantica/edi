@@ -3,6 +3,7 @@
 #include "parameter_item.hpp"
 
 #include <utility>
+#include <QCryptographicHash>
 #include <QFile>
 #include <QDir>
 #include <QFileInfo>
@@ -14,6 +15,7 @@
 #include <cmath>
 #include <limits>
 #include <optional>
+#include <set>
 #include <string_view>
 
 #include "analysis_view_model.hpp"
@@ -1116,6 +1118,7 @@ bool FitViewModel::undo() {
     if (whole) {
         back.emplace(*target.accepted);
         owner_.keepSavedPlace(*back);
+        if (owner_.history_.trial_open()) ProjectViewModel::keepDescriptions(*back, *target.accepted);
     }
     auto edit = whole ? edi::Edit::replace_project(project, std::move(*back))
                 : input ? edi::Edit::undo_fit_to(project, target.before, nullptr) : edi::Edit::undo_fit(project);
@@ -1144,33 +1147,65 @@ bool FitViewModel::undo() {
     return false;
 }
 
+void FitViewModel::markCandidate(quint64 owner) noexcept {
+    if (!accepted_fit_ || restoring_ || manual_since_accepted_) return;  // disarmed until the next accepted fit
+    if (candidate_ && candidate_owner_ != owner) { dropCandidate(); return; }  // another session's edit
+    candidate_ = true;
+    candidate_owner_ = owner;
+}
+
+void FitViewModel::dropCandidate() noexcept {
+    if (restoring_) return;
+    try { owner_.leaveTrial(); } catch (...) { owner_.history_.clear(); }
+    candidate_ = stop_rollback_ = false;
+    manual_since_accepted_ = true;
+    trial_files_.clear();
+}
+
+void FitViewModel::setTrialState(TrialState state) {
+    candidate_ = state.candidate;
+    stop_rollback_ = state.stop_rollback;
+    manual_since_accepted_ = state.manual;
+    candidate_owner_ = state.owner;
+    trial_files_ = std::move(state.files);
+}
+
+bool FitViewModel::opensTrial() const noexcept {
+    return accepted_fit_ && !restoring_ && !manual_since_accepted_ && !owner_.history_.trial_open() &&
+           (!candidate_ || owner_.newestStep() == accepted_step_);
+}
+
+bool FitViewModel::undoesTrial() const noexcept {
+    return undo_target_.attempt == undo_attempt_ && undo_target_.accepted && undo_target_.owned &&
+           owner_.history_.trial_open();
+}
+
 bool FitViewModel::restoreAccepted(quint64 owner) {
     if (!candidate_ || candidate_owner_ != owner || !accepted_fit_ || running_ || owner_.retired_) return false;
     // The candidate and its Undo history stay until the restore has applied: a refused restore spends nothing.
     const auto accepted = accepted_fit_;
     const QPointer<FitViewModel> self(this);
+    if (!owner_.editReadinessRefusal(false, true).isEmpty()) return false;
+    // The scan's run record first, as the project can follow it and it is never written back.
+    if (!owner_.putTrialRecord([self, owner] { if (self) (void)self->restoreAccepted(owner); })) return false;
+    if (!self) return false;
     restoring_ = true;
     const auto restoration = qScopeGuard([self] { if (self) self->restoring_ = false; });
-    // The reports the trial saved: rows the accepted project does not list. Their files go with the rollback.
-    std::vector<std::string> trial_reports;
-    for (const auto& row : project_.report_files) {
-        const std::string name = row->name.value();
-        if (std::none_of(accepted->report_files.begin(), accepted->report_files.end(),
-                         [&name](const auto& kept) { return kept->name.value() == name; }))
-            trial_reports.push_back(name);
-    }
-    const bool reports_changed = trial_reports.size() + accepted->report_files.size() != project_.report_files.size() ||
-                                 !trial_reports.empty();
-    const QString refusal = owner_.restoreProject(*accepted);
+    edi::Project back(*accepted);
+    const std::vector<QString> reports = keepReports(back);
+    const QString refusal = owner_.restoreProject(back);
     if (!self) return false;
-    restoring_ = false;
     if (!refusal.isEmpty() || owner_.retired_) return false;
     // The rejected trial leaves no Undo step behind: Undo continues from the accepted fit, never into the trial.
-    restoreTrialFiles(trial_reports, reports_changed);
+    restoreTrialFiles(reports);
     candidate_ = stop_rollback_ = false;
     dropTrialHistory();
     manual_since_accepted_ = false;
     showRestoredRecord();
+    if (!self || owner_.retired_) return true;
+    owner_.showTrialRecord();
+    if (!self) return true;
+    restoring_ = false;
     return true;
 }
 
@@ -1209,6 +1244,7 @@ void FitViewModel::followLinks(const std::function<void(std::shared_ptr<const ed
 
 void FitViewModel::saved() {
     if (!accepted_fit_) return;
+    owner_.history_.accept_trial();
     accepted_fit_ = std::make_shared<const edi::Project>(project_);
     accepted_step_ = owner_.newestStep();
     candidate_ = stop_rollback_ = manual_since_accepted_ = false;
@@ -1222,20 +1258,67 @@ void FitViewModel::noteTrialFile(const QString& path) {
     if (trial_files_.count(path) != 0) return;
     QFile file(path);
     if (!file.exists()) {
-        trial_files_.emplace(path, std::nullopt);
+        trial_files_.emplace(path, TrialFile{});
     } else if (file.open(QIODevice::ReadOnly)) {
-        trial_files_.emplace(path, file.readAll());
+        trial_files_.emplace(path, TrialFile{file.readAll(), {}, {}});
     }
     // A file that exists but cannot be read is left out: a rollback must never remove what it could not put back.
 }
 
-void FitViewModel::restoreTrialFiles(const std::vector<std::string>& trial_reports, bool reports_changed) {
-    auto files = std::exchange(trial_files_, {});
+void FitViewModel::noteTrialReport(const QString& path, const QByteArray& bytes, const edi::ReportFile* row) {
+    const auto found = trial_files_.find(path);
+    if (found == trial_files_.end()) return;
+    if (row != nullptr) found->second.row = *row;
+    else found->second.written = QCryptographicHash::hash(bytes, QCryptographicHash::Sha256);
+}
+
+std::vector<QString> FitViewModel::keepReports(edi::Project& back) const {
+    // A report goes back, its row with its file, where both are still what the trial wrote (edi ADR-0147).
+    const auto same = [](const edi::ReportFile& one, const edi::ReportFile& other) {
+        return one.format == other.format && one.saved == other.saved && one.digest == other.digest &&
+               one.project_last_modified == other.project_last_modified;
+    };
+    const auto row_of = [](const edi::Project& project, const std::string& name) -> const edi::ReportFile* {
+        for (const auto& row : project.report_files)
+            if (row->name.value() == name) return row.get();
+        return nullptr;
+    };
     const QDir reports(QDir(QString::fromStdString(project_.path)).filePath(QStringLiteral("reports")));
-    // A report the trial added is removed unless its earlier bytes were noted, which are put back instead.
-    for (const auto& name : trial_reports) files.try_emplace(reports.filePath(QString::fromStdString(name)), std::nullopt);
-    for (const auto& [path, before] : files) {
-        if (path == reports.filePath(QStringLiteral("report.edi"))) continue;
+    std::vector<QString> going;
+    std::set<std::string> gone;
+    for (const auto& [path, file] : trial_files_) {
+        if (path == reports.filePath(QStringLiteral("report.edi")) || file.written.isEmpty()) continue;
+        const std::string name = QFileInfo(path).fileName().toStdString();
+        QFile now(path);
+        const bool there = now.open(QIODevice::ReadOnly) &&
+                           QCryptographicHash::hash(now.readAll(), QCryptographicHash::Sha256) == file.written;
+        const edi::ReportFile* row = row_of(project_, name);
+        if (there && (file.row ? row != nullptr && same(*row, *file.row) : row == nullptr)) {
+            going.push_back(path);
+            gone.insert(name);
+        } else {
+            emit owner_.message(tr("The report %1 changed since the assistant saved it, so it is kept").arg(path));
+        }
+    }
+    std::vector<edi::ReportFile> rows;
+    for (const auto& row : back.report_files)
+        if (gone.contains(row->name.value()) || row_of(project_, row->name.value()) != nullptr) rows.push_back(*row);
+    for (const auto& row : project_.report_files) {
+        const std::string name = row->name.value();
+        if (gone.contains(name)) continue;
+        const auto kept = std::ranges::find(rows, name, [](const edi::ReportFile& each) { return each.name.value(); });
+        if (kept != rows.end()) *kept = *row;
+        else rows.push_back(*row);
+    }
+    back.report_files = {};
+    for (edi::ReportFile& row : rows) back.report_files.push_back(std::move(row));
+    return going;
+}
+
+void FitViewModel::restoreTrialFiles(const std::vector<QString>& back) {
+    const auto files = std::exchange(trial_files_, {});
+    for (const QString& path : back) {
+        const std::optional<QByteArray>& before = files.at(path).before;
         if (!before) {
             if (QFile::exists(path) && !QFile::remove(path)) qWarning("The trial's file %s could not be removed", qPrintable(path));
             continue;
@@ -1244,8 +1327,8 @@ void FitViewModel::restoreTrialFiles(const std::vector<std::string>& trial_repor
         if (!file.open(QIODevice::WriteOnly) || file.write(*before) != before->size() || !file.commit())
             qWarning("The file %s could not be put back as the accepted state left it", qPrintable(path));
     }
-    // reports/report.edi lists the accepted rows again, as the accepted state's last Save report wrote them.
-    if ((reports_changed || files.count(reports.filePath(QStringLiteral("report.edi"))) != 0) && !project_.path.empty()) {
+    // reports/report.edi lists the project's rows again, as a Save report writes them.
+    if (!files.empty() && !project_.path.empty()) {
         try {
             edi::save_report_settings(project_, project_.path);
         } catch (const std::exception& error) {
@@ -1255,6 +1338,11 @@ void FitViewModel::restoreTrialFiles(const std::vector<std::string>& trial_repor
 }
 
 void FitViewModel::dropTrialHistory() noexcept {
+    if (owner_.history_.trial_open()) {
+        owner_.history_.reject_trial();
+        try { owner_.markFromHistory(); owner_.syncUndo(); } catch (...) {}
+        return;
+    }
     if (owner_.newestStep() > accepted_step_) {
         owner_.history_.drop_after(accepted_step_);
         try { owner_.syncUndo(); } catch (...) {}
@@ -2043,6 +2131,7 @@ void FitViewModel::ended(const edi::FitReport& given) {
     // ends is still open and a failed presentation settles like any other unaccepted ending.
     if (auto accepted = std::exchange(pending_accept_, nullptr); accepted && !failure && !stop_rollback_ && visible && !owner_.retired_) {
         accepted_fit_ = std::make_shared<const edi::Project>(project_);
+        owner_.history_.accept_trial();
         accepted_step_ = owner_.newestStep();
         owner_.recordFitAdoption();  // Find k reads which experiments this kept fit covers (edi ADR-0078)
         candidate_ = stop_rollback_ = manual_since_accepted_ = false;
@@ -2057,6 +2146,7 @@ void FitViewModel::ended(const edi::FitReport& given) {
     // accepted state comes back now. The attempt's own facts were already reported or are in its report.
     if (stopped && candidate_ && latest_attempt_ == attempt && visible && !owner_.retired_)
         try { (void)restoreAccepted(stopped_owner); } catch (...) {}
+    if (visible && !owner_.retired_) try { owner_.syncUndo(); owner_.syncUndoBlocked(); } catch (...) {}
     if (failure) std::rethrow_exception(failure); // Existing FitJob retains its report; no fake UI success.
 }
 

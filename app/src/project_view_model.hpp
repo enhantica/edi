@@ -1871,6 +1871,7 @@ class ProjectViewModel : public QObject, public ProjectEditor {
         edi::History::Id step_ = 0;
         edi::History::Revision from_ = 0;
         bool joined_ = false;  // inside another step, which records it
+        bool opened_trial_ = false;  // its step is an assistant trial's first
         std::vector<edi::Slot> cause_;  // the parts of the change a follow-up joins, as that change left them
         bool follows_ = false;
         bool one_way_ = false;  // no step: the edit has no way back
@@ -1918,6 +1919,7 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     QString record_unsettled_;
     std::function<void(bool published, const QString& why)> record_settled_;
     std::optional<std::string> record_wanted_;
+    void announce(const QString& refusal);
     void holdForRecord(const std::optional<std::string>& wanted, const QString& why,
                        std::function<void(bool, const QString&)> settled);
     void settleRecord();
@@ -1925,6 +1927,30 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     bool putRunRecord(StepExtra& extra, const std::vector<edi::Slot>& changes, edi::Side side,
                       const std::string& folder);
     void showRunRecord(const StepExtra& extra, edi::Side side);
+    // Writes the run record; `settled` runs once a write that had to be settled later came to `wanted`.
+    bool writeRunRecord(const std::optional<std::string>& wanted, std::optional<std::string>& earlier,
+                        std::function<void()> settled);
+    // The assistant's trial (edi ADR-0055): its steps stay apart in the history. What the project's template and the
+    // scan's run record were as it opened goes back with it.
+    struct TrialOpening {
+        std::shared_ptr<const edi::Project> scan_template;
+        std::optional<StepExtra::RunRecord::State> run;
+    };
+    std::optional<TrialOpening> trial_opening_;
+    // A trial a user's edit took over, until that edit stands: refused, it leaves the trial as it was.
+    struct LeftTrial {
+        edi::History history;
+        FitViewModel::TrialState state;
+    };
+    std::shared_ptr<LeftTrial> trial_left_;
+    void openTrial();
+    void leaveTrial();
+    void returnToTrial(const std::shared_ptr<LeftTrial>& left);
+    bool putTrialRecord(std::function<void()> again);
+    void showTrialRecord();
+    // The modified mark as the history has it.
+    void markFromHistory();
+    static void keepDescriptions(edi::Project& project, const edi::Project& from);
     void recordOpenedFit();
     // A load's data kept in a step as the places it can be read again from (edi ADR-0147), by the digest of its
     // columns. A place is noted only when it gives the experiment's data as it is now.
@@ -2044,6 +2070,7 @@ class ProjectViewModel : public QObject, public ProjectEditor {
         // The action before it, when its calculation was still due: decided once this one is taken back.
         std::shared_ptr<EditCalculation> earlier;
         QString reason;  // why the calculation refused
+        std::shared_ptr<LeftTrial> trial;  // the assistant's trial it took over
     };
     // The edit written waits for its calculation: `next` with what the actions before it still wait for.
     void awaitCalculation(EditCalculation next);

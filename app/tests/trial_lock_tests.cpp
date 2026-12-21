@@ -1985,6 +1985,178 @@ private slots:
         for (const auto& row : project.assistantProject()->report_files)
             QVERIFY(QFile::exists(folder.filePath("reports/" + QString::fromStdString(row->name.value()))));
     }
+    // The assistant's steps stay apart while its trial is open: rejected they go and the redo steps come back; taken
+    // over by the user's edit or accepted by its fit they join the others, and a refused edit leaves the trial open.
+    void aTrialJoinsTheHistoryWholeOrLeavesNothing_data() {
+        QTest::addColumn<QString>("end");
+        for (const char* end : {"rejected", "stopped", "taken-over", "refused-edit", "undone-by-user", "saved"})
+            QTest::newRow(end) << QString::fromLatin1(end);
+    }
+    void aTrialJoinsTheHistoryWholeOrLeavesNothing() {
+        QFETCH(QString, end);
+        QTemporaryDir copy;
+        QVERIFY(!lbcoCopy(copy).isEmpty());
+        Session session(nullptr);
+        QVERIFY(session.openProject(QUrl::fromLocalFile(copy.path())));
+        ProjectViewModel& project = *session.project();
+        FitViewModel& fit = *project.fit();
+        const auto ready = [&] { return !project.calculating() && project.readyForEdit(); };
+        const auto state = [&] {
+            edi::Project held = project.project();
+            return edi::capture(held, edi::Footprint::document());
+        };
+        const auto same = [](const edi::Capture& one, const edi::Capture& other) {
+            return edi::changed_slots(one, other).empty();
+        };
+        const auto length = [&] { return project.parameterNamed(QStringLiteral("lbco.cell.length_a")); };
+        QTRY_VERIFY_WITH_TIMEOUT(ready(), 30000);
+        for (int at = 0; at < 2; ++at) {
+            length()->setValue(length()->value() + 0.001);
+            QTRY_VERIFY_WITH_TIMEOUT(ready(), 30000);
+        }
+        project.undo();
+        QTRY_VERIFY_WITH_TIMEOUT(ready() && project.canRedo(), 30000);
+        const edi::Capture opened = state();
+        const std::size_t steps = project.history_.undo_steps().size();
+        const edi::History::Revision revision = project.history_.revision();
+        const bool modified = project.modified();
+
+        fit.accepted_fit_ = std::make_shared<const edi::Project>(project.project());
+        fit.accepted_step_ = project.newestStep();
+        fit.setAssistantBusy(true);
+        // As the assistant's session does at every edit, in place of this session's own, which ran no fit.
+        disconnect(&project, &ProjectViewModel::projectEdited, nullptr, nullptr);
+        fit.manual_since_accepted_ = false;
+        connect(&project, &ProjectViewModel::projectEdited, this, [&] {
+            if (project.assistant_edit_ != 0) fit.markCandidate(11);
+            else fit.dropCandidate();
+        });
+        const double before = length()->value();
+        for (int at = 0; at < 2; ++at) {
+            ProjectViewModel::AssistantEditScope edit(&project, 7);
+            auto& cell = project.assistantProject()->structures[0]->cell.length_a;
+            const auto outcome = project.applyRecordedEdit(project.valueEdit(cell, before + 0.002 * (at + 1)), false);
+            QVERIFY2(outcome.applied, qPrintable(outcome.message));
+            QTRY_VERIFY_WITH_TIMEOUT(ready(), 30000);
+        }
+        QVERIFY(project.history_.trial_open() && fit.candidate_);
+        QCOMPARE(project.history_.undo_steps().size(), steps + 2);
+        QVERIFY(!project.canRedo());
+        QVERIFY(project.undoLabel().contains(QStringLiteral("(assistant)")));
+        fit.setAssistantBusy(true);  // this session's own assistant, idle, may have said otherwise after an edit
+        QVERIFY2(project.undoBlocked().contains(QStringLiteral("assistant")), qPrintable(project.undoBlocked()));
+        const edi::Capture tried = state();
+
+        if (end == QLatin1String("rejected") || end == QLatin1String("stopped")) {
+            if (end == QLatin1String("stopped")) fit.restoreAcceptedOnStop(11);
+            else QVERIFY(fit.restoreAccepted(11));
+            fit.setAssistantBusy(false);
+            QTRY_VERIFY_WITH_TIMEOUT(ready(), 30000);
+            QVERIFY(!project.history_.trial_open() && !fit.candidate_ && project.undoBlocked().isEmpty());
+            QVERIFY(same(state(), opened) && project.canRedo());
+            QCOMPARE(project.history_.undo_steps().size(), steps);
+            QCOMPARE(project.history_.revision(), revision);
+            QCOMPARE(project.modified(), modified);
+            return;
+        }
+        fit.setAssistantBusy(false);
+        QVERIFY(project.undoBlocked().isEmpty());
+        if (end == QLatin1String("refused-edit")) {
+            // The peak widths have no value with it: the edit takes the trial over, and gives it back as it is refused.
+            QSignalSpy refusals(&project, &ProjectViewModel::refused);
+            edi::Parameter& width = *project.assistantProject()->experiments[0]->peak.broad_gauss_w;
+            QVERIFY(project.assign_parameter_value(width, -10.0).isEmpty());
+            QVERIFY(!project.history_.trial_open());
+            QTRY_COMPARE_WITH_TIMEOUT(refusals.count(), 1, 30000);
+            QTRY_VERIFY_WITH_TIMEOUT(ready(), 30000);
+            QVERIFY(project.history_.trial_open() && fit.candidate_ && same(state(), tried));
+            QCOMPARE(project.history_.undo_steps().size(), steps + 2);
+            QVERIFY(fit.restoreAccepted(11));
+            QTRY_VERIFY_WITH_TIMEOUT(ready(), 30000);
+            QVERIFY(same(state(), opened) && project.canRedo());
+            return;
+        }
+        if (end == QLatin1String("taken-over")) {
+            length()->setValue(before + 0.01);
+            QTRY_VERIFY_WITH_TIMEOUT(ready(), 30000);
+            QCOMPARE(project.history_.undo_steps().size(), steps + 3);
+        } else if (end == QLatin1String("undone-by-user")) {
+            project.undo();
+            QTRY_VERIFY_WITH_TIMEOUT(ready(), 30000);
+            QCOMPARE(project.history_.undo_steps().size(), steps + 1);
+            QVERIFY(project.canRedo());
+            project.redo();
+            QTRY_VERIFY_WITH_TIMEOUT(ready(), 30000);
+            QVERIFY(same(state(), tried));
+        } else {
+            QVERIFY2(session.save(), qPrintable(session.lastError()));
+            QTRY_VERIFY_WITH_TIMEOUT(ready() && !project.saving(), 30000);
+            QVERIFY(!project.modified());
+        }
+        QVERIFY(!project.history_.trial_open() && !fit.restoreAccepted(11));
+        while (project.history_.undo_steps().size() > steps) {
+            project.undo();
+            QTRY_VERIFY_WITH_TIMEOUT(ready(), 30000);
+        }
+        if (end != QLatin1String("saved")) QVERIFY(same(state(), opened));  // a save rounds the values
+    }
+    // A report the trial saved goes with it, unless its file changed since; then its row and its file stay.
+    void aRejectedTrialTakesItsReport_data() {
+        QTest::addColumn<bool>("changed");
+        QTest::newRow("as-written") << false;
+        QTest::newRow("changed-since") << true;
+    }
+    void aRejectedTrialTakesItsReport() {
+        QFETCH(bool, changed);
+        QTemporaryDir copy;
+        QVERIFY(!lbcoCopy(copy).isEmpty());
+        Session session(nullptr);
+        QVERIFY(session.openProject(QUrl::fromLocalFile(copy.path())));
+        ProjectViewModel& project = *session.project();
+        project.assistantProject()->report_html_offline = false;
+        QTRY_VERIFY_WITH_TIMEOUT(!project.calculating() && project.readyForEdit(), 30000);
+        FitViewModel& fit = *project.fit();
+        fit.accepted_fit_ = std::make_shared<const edi::Project>(project.project());
+        fit.setAssistantBusy(true);
+        disconnect(&project, &ProjectViewModel::projectEdited, nullptr, nullptr);
+        connect(&project, &ProjectViewModel::projectEdited, this, [&] {
+            if (project.assistant_edit_ != 0) fit.markCandidate(11);
+            else fit.dropCandidate();
+        });
+        const std::size_t rows = project.project().report_files.size();
+        {
+            ProjectViewModel::AssistantEditScope edit(&project, 7);
+            auto& cell = project.assistantProject()->structures[0]->cell.length_a;
+            const double tried = cell.value.get() + 0.002;
+            QVERIFY(project.applyRecordedEdit(project.valueEdit(cell, tried), false).applied);
+        }
+        QTRY_VERIFY_WITH_TIMEOUT(!project.calculating() && project.readyForEdit(), 30000);
+        QSignalSpy failures(project.report(), &ReportViewModel::saveFailed);
+        {
+            ProjectViewModel::AssistantEditScope edit(&project, 7);
+            project.report()->saveReport(QStringLiteral("sans-serif"));
+        }
+        QCOMPARE(failures.count(), 0);
+        QVERIFY(project.project().report_files.size() > rows);
+        const auto& row = project.project().report_files.back();
+        const QString path = copy.filePath(QStringLiteral("reports/") + QString::fromStdString(row->name.value()));
+        const std::string name = row->name.value();
+        QVERIFY(QFile::exists(path));
+        if (changed) {
+            QFile file(path);
+            QVERIFY(file.open(QIODevice::Append) && file.write("\nmine\n") > 0);
+        }
+        QSignalSpy told(&project, &ProjectViewModel::message);
+        QVERIFY(fit.restoreAccepted(11));
+        QCOMPARE(QFile::exists(path), changed);
+        const auto held = [&](const edi::Project& in) {
+            return std::ranges::any_of(in.report_files, [&](const auto& each) { return each->name.value() == name; });
+        };
+        QCOMPARE(held(project.project()), changed);
+        QCOMPARE(held(edi::load_project(copy.path().toStdString())), changed);
+        QCOMPARE(told.count(), changed ? 1 : 0);
+        fit.setAssistantBusy(false);
+    }
     void assistantFollowupCanFreeAndSave() {
         QTemporaryDir copy;
         QVERIFY(!lbcoCopy(copy).isEmpty());
