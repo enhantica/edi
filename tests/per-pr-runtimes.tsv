@@ -10,8 +10,12 @@
 #
 # measurement_platform = linux
 # measurement_source = local
-# measured_utc = 2026-12-21T14:20:19Z
+# measured_utc = 2026-12-21T14:22:58Z
 #
+# SDK consumer platform coverage remeasured in a standalone checkout (d6156400f).
+# Recorded from: measured test run (1 node(s) measured once, 222858 banked, 0 stale row(s) dropped)
+# Collected tests: 344719; with a reported duration: 117482
+# Module-scoped fixture costs recorded: 266
 # SDK matrix route controls measured in a standalone checkout (397e81a37).
 # Recorded from: measured test run (3 node(s) measured once, 222856 banked, 0 stale row(s) dropped)
 # Collected tests: 344719; with a reported duration: 117482
@@ -235683,7 +235687,7 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_e05_t1_physical_domain.p
 0.470	tests/integration/py/test_e09_t75_sdk_consumer.py::test_d2_pairing_executes_branch_discovery_and_refuses_transport_failure[tag-ref]
 0.540	tests/integration/py/test_e09_t75_sdk_consumer.py::test_d2_pairing_executes_branch_discovery_and_refuses_transport_failure[wrong-pin]
 0.470	tests/integration/py/test_e09_t75_sdk_consumer.py::test_d2_pairing_executes_branch_discovery_and_refuses_transport_failure[wrong-ref]
-0.010	tests/integration/py/test_e09_t75_sdk_consumer.py::test_d2_pin_is_platform_complete_and_osx64_is_retired
+0.060	tests/integration/py/test_e09_t75_sdk_consumer.py::test_d2_pin_is_platform_complete_and_osx64_is_retired
 0.010	tests/integration/py/test_e09_t75_sdk_consumer.py::test_d3_update_token_and_trigger_are_distinct_from_the_readonly_app
 0.150	tests/integration/py/test_e09_t75_sdk_consumer.py::test_pairing_git_transport_binds_host_repo_ref_and_operation[args0]
 0.150	tests/integration/py/test_e09_t75_sdk_consumer.py::test_pairing_git_transport_binds_host_repo_ref_and_operation[args1]
