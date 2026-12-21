@@ -428,14 +428,18 @@ jobs:
       - &python-full-cache-root
         name: Use the same compiler cache root in each Python job
         run: echo "CCACHE_BASEDIR=$RUNNER_TEMP/crysta" >> "$GITHUB_ENV"
-      # A complete hit is qualified for the exact pin, locked toolchain, recipe and dependency graph.
+      # Only a complete hit skips the preparation: it is qualified for the exact pin, locked toolchain, recipe and
+      # dependency graph.
       - id: warm-cache
         name: Restore the prepared Python compiler cache
         uses: actions/cache/restore@v4
         with:
           path: ${{ runner.temp }}/crysta-ccache
           key: &python-full-cache-key ccache2-crysta-python-full-v3-ubuntu22-${{ hashFiles('.github/workflows/crysta.yml', 'tools/ci/crysta_tasks.py') }}-${{ steps.ccache.outputs.lock }}-${{ inputs.crysta-sha }}
-          restore-keys: ccache2-crysta-python-full-v3-ubuntu22-${{ hashFiles('.github/workflows/crysta.yml', 'tools/ci/crysta_tasks.py') }}-${{ steps.ccache.outputs.lock }}-${{ inputs.crysta-sha }}-
+          # A new commit starts from the newest cache of an earlier one, whose objects ccache checks by content.
+          restore-keys: |
+            ccache2-crysta-python-full-v3-ubuntu22-${{ hashFiles('.github/workflows/crysta.yml', 'tools/ci/crysta_tasks.py') }}-${{ steps.ccache.outputs.lock }}-
+            ccache2-crysta-python-full-v3-ubuntu22-
       - name: Install the locked compiler environment
         env:
           CACHE_HIT: ${{ steps.warm-cache.outputs.cache-hit }}
