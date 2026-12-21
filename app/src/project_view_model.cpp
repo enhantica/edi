@@ -12727,15 +12727,19 @@ void ProjectViewModel::keepStructureView() {
         setLastError(refusal);
         return;
     }
+    const edi::Edit change = edi::Edit::structure_view(*project_, std::move(view));
+    StepRecorder step(*this, change.footprint());
     editing_ = true;
     const auto release = qScopeGuard([this] { editing_ = false; });
     notifyProjectEdited();
     if (retired_) return;
-    project_->structure_view = std::move(view);
+    change();
+    step.written();
     saved_files_.reset();
     discovered_files_.reset();
     invalidateTexts();
     setModified(true);
+    syncUndo();
 }
 
 QString ProjectViewModel::applyText(const QString& file, const QString& text) {

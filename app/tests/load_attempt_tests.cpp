@@ -2023,6 +2023,26 @@ private slots:
         }
     }
 
+    // The structure view the project saves is an edit (edi ADR-0147): one step, which Undo takes back with the view.
+    void structureViewSettingIsAStep() {
+        Session session(nullptr);
+        ProjectViewModel* project = freshProject(session);
+        QVERIFY(project);
+        const auto before = project->project().structure_view.get();
+        const bool shown = project->structureViewOptions()->showLabels();
+        project->structureViewOptions()->setShowLabels(!shown);
+        QVERIFY(project->project().structure_view.get() != before);
+        const edi::History::Step* step = project->history_.next_undo();
+        QVERIFY(step != nullptr);
+        QVERIFY(std::all_of(step->changes.begin(), step->changes.end(), [](const edi::Slot& slot) {
+            return slot.section == edi::Section::StructureView;
+        }));
+        project->undo();
+        QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
+        QCOMPARE(project->project().structure_view.get(), before);
+        QCOMPARE(project->structureViewOptions()->showLabels(), shown);
+    }
+
     // A copy of an experiment keeps where its data can be read, as the experiment does; its Undo takes the copy away.
     void undoOfADuplicateTakesTheCopyAway() {
         QTemporaryDir root;

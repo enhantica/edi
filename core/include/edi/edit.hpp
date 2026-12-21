@@ -686,6 +686,11 @@ class Edit {
     static Edit assign(std::string& field, std::string value) {
         return Edit(Footprint::document(), [&field, value = std::move(value)] { field = value; });
     }
+    // The structure view the project saves: its settings are edits like any other (edi ADR-0147).
+    static Edit structure_view(Project& project, std::map<std::string, std::string> view) {
+        return Edit(Footprint::project({Section::StructureView}),
+                    [&project, view = std::move(view)] { project.structure_view = view; });
+    }
     // Every report setting at once, as `state` holds them (an Undo of one of them).
     static Edit report_settings(Project& project, ReportSettingsState state) {
         return Edit(Footprint::project({Section::Report}), [&project, state = std::move(state)] {
