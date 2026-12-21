@@ -1249,11 +1249,11 @@ SideBarGroup {
                     box: seriesChoice
                     text: qsTr("For a sequential fit of several banks or detectors together.")
                 }
-                // The groups found, or why the files make none; its room stays while another choice is taken.
+                // The groups found, or why the files make none, while this choice is taken; the dialog's height follows
+                // (the owner, 2026-12-21).
                 ChoiceNote {
                     objectName: "datasets.series.groups"
-                    visible: !datasetsChoice.joining
-                    opacity: datasetsChoice.asSeries ? 1 : 0
+                    visible: !datasetsChoice.joining && datasetsChoice.asSeries
                     box: seriesChoice
                     color: datasetsChoice.previewValid || datasetsChoice.previewText === "" ? EaStyle.Colors.themeForeground : EaStyle.Colors.red
                     text: datasetsChoice.previewText === "" ? qsTr("Grouping the files by name") : datasetsChoice.previewText

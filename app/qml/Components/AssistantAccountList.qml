@@ -111,7 +111,9 @@ Item {
             const tagRow = list.tags(account).reduce((sum, tag) => sum + tagMetrics.advanceWidth(tag.label) + 2 * AppSizes.fieldSpacing + AppSizes.fieldSpacing / 2, 0);
             widest = Math.max(widest, textMetrics.advanceWidth(list.title(account)), textMetrics.advanceWidth(list.detail(account)), tagRow);
         }
-        return Math.ceil(EaStyle.Sizes.fontPixelSize * 2.5 + widest + 2 * AppSizes.tableCellMargin + list.signOutWidth + EaStyle.Sizes.fontPixelSize);
+        // The table's own terms: two column gaps, its row padding on both sides and its border (ListView's fill rule).
+        const chrome = 2 * EaStyle.Sizes.tableColumnSpacing + 2 * table.rowPadding + 2 * EaStyle.Sizes.borderThickness;
+        return Math.ceil(EaStyle.Sizes.fontPixelSize * 2.5 + widest + 2 * AppSizes.tableCellMargin + list.signOutWidth + chrome) + 1;
     }
 
     implicitHeight: table.height

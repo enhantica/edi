@@ -1094,6 +1094,14 @@ Popup {
                 accountDialog.widthCap = Math.max(AppSizes.messagesDialogContentWidth, (Overlay.overlay ? Overlay.overlay.width : 0) * 0.8);
                 accountDialog.tableWidth = accountList.neededWidth;
             }
+            // A row's caption can change while the dialog is open (its last use, a sign-in), and the width follows it.
+            Connections {
+                target: accountList
+                // After the layout pass that changed it, so the write does not land inside the dialog's own width.
+                function onNeededWidthChanged() {
+                    Qt.callLater(() => accountDialog.tableWidth = accountList.neededWidth);
+                }
+            }
             height: Math.min(implicitHeight, viewportHeight)
             // As wide as the table, or as the footer's three buttons with their gaps if wider (the footer starts and ends at the
             // content's edges), no wider (the owner, 2026-12-21).
