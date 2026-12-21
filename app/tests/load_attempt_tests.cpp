@@ -2252,6 +2252,69 @@ private slots:
         QCOMPARE(shown(), opened_status);
     }
 
+    // Undo of an Auto fit offers Redo and shows the fit the project then holds, or none; Redo shows its result
+    // again and fits nothing.
+    void anAutoFitIsUndoneAndRedone_data() {
+        QTest::addColumn<bool>("fitted");
+        QTest::newRow("no fit before") << false;
+        QTest::newRow("a fit before") << true;
+    }
+    void anAutoFitIsUndoneAndRedone() {
+        QFETCH(bool, fitted);
+        auto example = edi::load_project(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_lbco-hrpt/project");
+        QTemporaryDir folder;
+        QVERIFY(folder.isValid());
+        example.path = folder.path().toStdString();
+        example.metadata.path = example.path;
+        example.fit_result = {};
+        ProjectViewModel project(std::move(example), nullptr);
+        FitViewModel* fit = project.fit();
+        const auto ready = [&] { return !fit->running() && !project.calculating() && project.readyForEdit(); };
+        const auto shown = [&] {
+            const QString chi = fit->goodnessOfFit().section(QStringLiteral("→"), -1).trimmed();
+            return QStringList{fit->status(), fit->outcome(), chi, fit->results()->text(0, QStringLiteral("value"))};
+        };
+        const auto frees = [&] {
+            std::set<std::string> names;
+            for (const edi::NamedSlot& slot : edi::named_slots(*project.assistantProject()))
+                if (slot.parameter->free.get()) names.insert(slot.unique_name);
+            return names;
+        };
+        QTRY_VERIFY_WITH_TIMEOUT(ready(), 60000);
+        if (fitted) {
+            QSignalSpy running(fit, &FitViewModel::runningChanged);
+            fit->start();
+            QVERIFY(QTest::qWaitFor([&] { return running.count() >= 2 && ready(); }, 120000));
+            QVERIFY(project.project().fit_result.held());
+        }
+        for (const std::string& name : frees()) project.parameterNamed(QString::fromStdString(name))->setFree(false);
+        QTRY_VERIFY_WITH_TIMEOUT(ready() && fit->autoFitOffered(), 60000);
+        const QStringList before = shown();
+        QCOMPARE(before.at(1).isEmpty(), !fitted);
+        QVERIFY(frees().empty());
+
+        QSignalSpy running(fit, &FitViewModel::runningChanged);
+        fit->startAuto();
+        QVERIFY(QTest::qWaitFor([&] { return running.count() >= 2 && ready(); }, 240000));
+        QVERIFY(project.project().fit_result.held() && !frees().empty() && !project.canRedo());
+        const auto freed = frees();
+        const QStringList after = shown();
+        QVERIFY(after != before);
+
+        running.clear();
+        project.undo();
+        QTRY_VERIFY_WITH_TIMEOUT(ready(), 60000);
+        QVERIFY(project.canRedo());
+        QVERIFY(frees().empty() && fit->autoFitOffered());
+        QCOMPARE(project.project().fit_result.held(), fitted);
+        QCOMPARE(shown(), before);
+        project.redo();
+        QTRY_VERIFY_WITH_TIMEOUT(ready(), 60000);
+        QVERIFY(!project.canRedo() && frees() == freed);
+        QCOMPARE(shown(), after);
+        QCOMPARE(running.count(), 0);
+    }
+
     // Redo of a load reads the data again from its file, and is refused, changing nothing, once the file changed.
     void redoOfALoadReadsItsFileAgain() {
         QTemporaryDir root;
