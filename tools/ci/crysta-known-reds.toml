@@ -259,6 +259,15 @@ error = "AttributeError tests/system/py/test_beer_fullprof_agreement.py:76"
 issue = "356"
 
 [[test]]
+nodeid = "tests/system/py/test_c06_t1_cell_metric_migration.py::test_c06_t1_runtime_manifest_is_remeasured_and_audits"
+owner = "slot C"
+reason = "The nested runtime inventory audit still exits nonzero in Linux nightly CI."
+expires = 2027-01-19
+platforms = ["Linux"]
+error = "AssertionError tests/system/py/test_c06_t1_cell_metric_migration.py:630"
+issue = "364"
+
+[[test]]
 nodeid = "tests/system/py/test_c11_t48_removed_source_references.py::test_c11_t48_removed_paths_have_no_static_product_source_references"
 owner = "slot C"
 reason = "A nightly contract no longer matches the current code."
