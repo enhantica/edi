@@ -220,8 +220,9 @@ class History {
     static std::size_t bytes(const Step& step);
     // Whether no edit's calculation is still due: nothing is kept for one to give back.
     bool settled() const noexcept { return unsettled_.empty(); }
-    // Whether so many edits wait for their calculation that one more would push the first of them off the stack.
-    bool pending_full() const noexcept { return unsettled_.size() >= limits_.steps; }
+    // Whether so many edits wait for their calculation, or what they keep and the steps are so large, that one more
+    // could push out a step a refusal has to give back.
+    bool pending_full() const;
 
     // A save copied linked data or wrote it into the project: every step follows (rebase_links).
     void rebase(const struct LinkMoves& moves);

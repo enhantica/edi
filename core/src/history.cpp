@@ -1685,6 +1685,18 @@ std::size_t History::bytes() const {
 
 std::size_t History::bytes(const Step& step) { return stack_bytes({&step}); }
 
+bool History::pending_full() const {
+    if (unsettled_.empty()) return false;
+    if (unsettled_.size() >= limits_.steps) return true;
+    std::vector<const Step*> all;
+    for (const auto* stack : {&undo_, &redo_})
+        for (const Step& step : *stack) all.push_back(&step);
+    for (const Unsettled& each : unsettled_)
+        for (const auto* stack : {&each.gone, &each.redo})
+            for (const Step& step : *stack) all.push_back(&step);
+    return stack_bytes(all) > limits_.bytes;
+}
+
 // The oldest undo steps go first, then the redo steps furthest from the present; the step just made or moved stays.
 // While a trial is open only its own steps count, against an allowance of the same size.
 void History::trim() {

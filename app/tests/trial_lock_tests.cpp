@@ -1230,7 +1230,7 @@ private slots:
             const auto start = history.revision();
             std::vector<edi::History::Id> pending;
             for (int i = 0; i < 40; ++i) {
-                if (!by_size) QCOMPARE(history.pending_full(), i >= 3);  // the app takes no more edits then
+                QCOMPARE(history.pending_full(), i >= (by_size ? 1 : 3));  // the app takes no more edits then
                 pending.push_back(commit());
                 QCOMPARE(history.undo_steps().size(), std::size_t(3));
                 QVERIFY(history.bytes() <= 6 * one);
@@ -1260,6 +1260,39 @@ private slots:
             Q_UNUSED(a);
             Q_UNUSED(b);
         }
+        // Steps of unlike sizes, as many edits as the app admits: every one refused, the stacks are as before.
+        struct Sized : edi::History::Extra {
+            explicit Sized(std::size_t size) : size_(size) {}
+            std::size_t bytes() const noexcept override { return size_; }
+            std::size_t size_;
+        };
+        edi::History::Limits limits;
+        limits.bytes = 100'000;
+        edi::History history(limits);
+        const auto commit = [&](std::size_t size) {
+            edi::History::Step step;
+            step.extra = std::make_shared<Sized>(size);
+            return history.commit(std::move(step));
+        };
+        const auto stacks = [&] {
+            std::vector<edi::History::Id> out;
+            for (const auto* steps : {&history.undo_steps(), &history.redo_steps()}) {
+                for (const auto& step : *steps) out.push_back(step.id);
+                out.push_back(0);
+            }
+            return out;
+        };
+        for (int i = 0; i < 5; ++i) history.settle(commit(8'000));
+        history.undone(history.undo_steps().back().id);
+        const auto before = stacks();
+        std::vector<edi::History::Id> pending;
+        for (const std::size_t size : {std::size_t{60'000}, std::size_t{70'000}, std::size_t{90'000}, std::size_t{30'000}}) {
+            if (history.pending_full()) break;
+            pending.push_back(commit(size));
+        }
+        QVERIFY(!pending.empty() && pending.size() < 4);
+        for (; !pending.empty(); pending.pop_back()) QVERIFY(history.take_back(pending.back()));
+        QCOMPARE(stacks(), before);
     }
     void undoBeforeTheRefusalIsTakenBackEndsTheLoad_data() {
         undoBeforeTheFirstCalculationEndsTheLoad_data();
