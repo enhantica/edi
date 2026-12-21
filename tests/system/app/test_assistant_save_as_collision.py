@@ -10,18 +10,20 @@ from tests.integration.app.test_assistant_misfit_workflow import replies
 from tests.integration.app.test_desktop_save_collision import snapshot
 from tests.system.py import test_e11_t5_dev_native_integration as native
 
+frozen_actor_probe = native.frozen_actor_probe
+
 NOTE = b'These outside notes do not belong to the assistant.\n'
 
 
 @pytest.fixture(scope='module')
-def assistant_saves(request, tmp_path_factory):
+def assistant_saves(request, tmp_path_factory, frozen_actor_probe):
     root = tmp_path_factory.mktemp('assistant-save-collisions')
     source = root / 'source'
     shutil.copytree(native.ROOT / 'tests/fixtures/report_context/joint', source)
     (source / 'save-notes').mkdir()
     (source / 'save-notes' / 'notes.txt').write_bytes(NOTE)
     (source / 'save-empty').mkdir(mode=0o750)
-    lifecycle = native.main_actor.__wrapped__(root)
+    lifecycle = native.main_actor.__wrapped__(root, frozen_actor_probe)
     create = next(lifecycle)
     try:
         actor = create([])

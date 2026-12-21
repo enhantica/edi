@@ -18,6 +18,7 @@ from pathlib import Path
 from plan import (
     NEXT_NOTES,
     PATTERN,
+    body_problems,
     is_version,
     markdown_notes,
     next_calendar_version,
@@ -331,6 +332,8 @@ def prepare(repo: str, source: str, output: Path, today: datetime.date) -> dict:
     if len(payload.encode('utf-8')) > 1024 * 1024:
         raise ValueError('Release history exceeds the application limit')
     notes = markdown_notes(release)
+    if not reused and (problems := body_problems(notes)):
+        raise ValueError(f'{NEXT_NOTES} cannot be published: ' + '; '.join(problems))
     output.mkdir(parents=True)
     for name, value in [
         ('release.json', release),

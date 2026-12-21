@@ -293,7 +293,7 @@ def test_real_app_fixtures_build_once_per_owner_and_backend(namespace, monkeypat
     hosts = receipts.compiled_hosts.__wrapped__(factory)
     for backend in ('desktop', 'browser'):
         for control in (None, *ESCAPES):
-            selected[backend][control]
+            selected[backend, control]
         drawn[backend]
         for owner in ('selector', 'screen'):
             hosts[owner, backend]

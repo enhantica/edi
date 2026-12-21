@@ -25,9 +25,9 @@ def workflow():
     ('event', 'base', 'ref', 'scheduled', 'expected'),
     [
         ('pull_request', 'dev', None, False, False),
-        ('pull_request', 'main', None, False, True),
+        ('pull_request', 'main', None, False, False),
         ('push', '', 'refs/heads/dev', False, False),
-        ('push', '', 'refs/heads/main', False, True),
+        ('push', '', 'refs/heads/main', False, False),
         ('workflow_dispatch', '', 'refs/heads/dev', True, True),
         ('workflow_dispatch', '', 'refs/heads/dev', False, True),
     ],
@@ -105,8 +105,6 @@ def require_parallel_browser_phases(browser_steps):
         '--ci-timing-only': True,
         '--ci-functional-only': True,
         '--ci-one-worker-only': True,
-        '--thread-observers': True,
-        '--simd-observers': True,
         '--project-open-click-only': False,
     }
     for phase, nightly in phases.items():
@@ -138,13 +136,21 @@ def test_required_linux_wasm_compile_routes_through_sdk_build_and_exclusion_chec
     assert job['runs-on'] == browser['runs-on'] == 'ubuntu-24.04', (
         'The WebAssembly compiler and browser run on the declared Linux host'
     )
-    assert set(job['needs']) == {'changes'} and set(browser['needs']) == {
+    assert set(job['needs']) == {'changes', 'crysta-sdk'} and set(browser['needs']) == {
         'changes',
         'build-webassembly',
     }, 'The browser build starts from the pin and its test shard waits for the build'
     steps = job['steps']
     browser_steps = browser['steps']
     require_parallel_browser_phases(browser_steps)
+    observers = yaml.safe_load((ROOT / '.github/workflows/crysta.yml').read_text())['jobs'][
+        'browser-observers'
+    ]['steps']
+    assert [
+        step['run'].split('crysta-browser-observers ')[1].split()[0]
+        for step in observers
+        if 'crysta-browser-observers ' in step.get('run', '')
+    ] == ['threads', 'simd'], 'The crysta pin workflow owns both browser observer checks'
     source = next(s for s in steps if s.get('uses') == './.github/actions/crysta-source')
     toolchain = next(s for s in steps if s.get('id') == 'toolchain')
     browser_toolchain = next(s for s in browser_steps if s.get('id') == 'toolchain')
@@ -239,26 +245,35 @@ def verify_wasm_cache_route(job):
         < steps.index(build)
         < steps.index(object_save)
     ), 'Public tooling is cached before source admission and compiled objects after the build'
-    for hit in ('true', 'false'):
-        for install in ('success', 'failure'):
+    for event, ref, writes in (
+        ('push', 'refs/heads/dev', True),
+        ('workflow_dispatch', 'refs/heads/dev', True),
+        ('push', 'refs/heads/main', False),
+        ('workflow_dispatch', 'refs/heads/probe', False),
+        ('pull_request', 'refs/pull/42/merge', False),
+        ('pull_request', 'refs/heads/dev', False),
+    ):
+        for hit, install in product(('true', 'false'), ('success', 'failure')):
             assert active(
                 tool_save,
-                'push',
+                event,
+                ref=ref,
                 outputs={('wasm-cache', 'toolchain-hit'): hit},
                 states={'toolchain': install},
-            ) == (hit == 'false' and install == 'success'), (
-                'A toolchain save requires a cold restore and a successful install'
+            ) == (writes and hit == 'false' and install == 'success'), (
+                'A toolchain save requires a dev writer, a cold restore and a successful install'
             )
-    for outcome in ('success', 'failure', 'skipped'):
-        for cancelled in (False, True):
+        for outcome, cancelled in product(('success', 'failure', 'skipped'), (False, True)):
             assert active(
                 object_save,
-                'push',
+                event,
+                ref=ref,
                 outputs={('wasm-cache', 'outcome'): outcome},
                 states={'build': 'failure'},
                 cancelled=cancelled,
-            ) == (outcome == 'success' and not cancelled), (
-                'Only successful restores save checked objects after a noncancelled build failure'
+            ) == (writes and outcome == 'success' and not cancelled), (
+                'A dev run with a successful restore can save checked objects after a '
+                'noncancelled build failure'
             )
 
 

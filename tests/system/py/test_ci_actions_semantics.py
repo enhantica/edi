@@ -118,7 +118,7 @@ def test_actions_rendering_preserves_literals_and_lowercase_boolean_results(sour
 @pytest.mark.parametrize(
     'source',
     [
-        "contains(github.ref, 'main')",
+        'join(fromJSON(\'["first", "second"]\'), \',\')',
         'true == false == false',
         'github.ref and true',
         '[true]',

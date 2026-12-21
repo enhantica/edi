@@ -11,9 +11,7 @@ import json
 import math
 import os
 import re
-import shutil
 import subprocess
-import sys
 import tomllib
 import zipfile
 from pathlib import Path
@@ -23,6 +21,7 @@ import yaml
 
 from tests.fixtures import experiment_blocks
 from tests.fixtures.e04_t11_wasm.cli_domains import domain, historical_bytes, input_bytes
+from tests.fixtures.e04_t11_wasm.packing import pack_site
 from tests.fixtures.e09_t75_workflow import STORE_ACTION, artifact_options
 from tests.fixtures.metadata_transition.source_bytes import read_previous
 from tests.fixtures.native_process import environment_bash
@@ -33,60 +32,11 @@ FIXTURE = ROOT / 'tests/fixtures/e04_t11_wasm'
 VENDOR = json.loads((ROOT / 'tests/fixtures/report_transport/vendor.json').read_text())
 
 
-def _stage_webapp_packer_inputs(root: Path) -> dict[str, bytes]:
-    scripts = root / 'tools/ci'
-    scripts.mkdir(parents=True)
-    for name in ('wasm-pack.sh', 'wasm-env.sh', 'wasm_import_check.mjs'):
-        shutil.copy2(ROOT / 'tools/ci' / name, scripts / name)
-    shutil.copytree(ROOT / 'app/web', root / 'app/web')
-    components = Path('app/qml/Components')
-    (root / components).mkdir(parents=True)
-    shared_intro = ('HomeSeasons.js', 'DecemberIntro.js')
-    for name in shared_intro:
-        shutil.copy2(ROOT / components / name, root / components / name)
-    intro_assets = {name: (ROOT / components / name).read_bytes() for name in shared_intro}
-    intro_assets['DecemberHatSvg.js'] = (ROOT / 'app/web/DecemberHatSvg.js').read_bytes()
-    for name in VENDOR:
-        (root / name).parent.mkdir(parents=True, exist_ok=True)
-        shutil.copy2(ROOT / name, root / name)
-    for name in ('DEPENDENCIES.md', 'LICENSE', 'COPYING', 'THIRD-PARTY-NOTICES'):
-        shutil.copy2(ROOT / name, root / name)
-    return intro_assets
-
-
 def test_public_webapp_packer_excludes_native_build_outputs(tmp_path):
     root = tmp_path / 'source'
-    intro_assets = _stage_webapp_packer_inputs(root)
-    toolchain = tmp_path / 'toolchain'
-    node = toolchain / 'emsdk-4.0.7/node/transport/bin/node'
-    node.parent.mkdir(parents=True)
-    node.write_text('#!/bin/sh\nexit 0\n', newline='\n')
-    node.chmod(0o755)
-    # Transport inventory only: the real module/link validator has its own gates.
     native = {'engine.a', 'engine.so', 'engine.dll', 'engine.o', '_edi.pyd'}
-    for mode in ('multithread', 'singlethread'):
-        app = root / 'build/wasm' / mode / 'app/app'
-        app.mkdir(parents=True)
-        for name in ('edi_app.js', 'edi_app.wasm', 'qtloader.js', 'CRYSTA_SOURCE_SHA'):
-            (app / name).write_bytes(('independent transport ' + mode + name).encode())
-        for name in native:
-            (app / name).write_bytes(b'private native object transport witness')
-    binary = root / 'build/ci/core/engine.a'
-    binary.parent.mkdir(parents=True)
-    binary.write_bytes(b'private native object transport witness')
-    env = {**os.environ, 'EDI_WASM_TOOLCHAIN': str(toolchain)}
-    env['PATH'] = str(Path(sys.executable).parent) + os.pathsep + env['PATH']
-    run = subprocess.run(
-        [environment_bash(), str(root / 'tools/ci/wasm-pack.sh')],
-        cwd=root,
-        env=env,
-        capture_output=True,
-        text=True,
-        check=False,
-        timeout=8,
-    )
-    assert run.returncode == 0, (
-        'the actual webapp packer must complete the independent transport inventory: ' + run.stderr
+    site, intro_assets, env = pack_site(
+        tmp_path, native=native, modes=('multithread', 'singlethread')
     )
     with zipfile.ZipFile(root / 'build/wasm/edi-webapp.zip') as archive:
         names = archive.namelist()
@@ -114,7 +64,6 @@ def test_public_webapp_packer_excludes_native_build_outputs(tmp_path):
     docs = root / 'site'
     docs.mkdir()
     (docs / 'index.html').write_text('Independent documentation transport witness')
-    site = root / 'build/wasm/site'
     expected = {
         path.relative_to(site): path.read_bytes() for path in site.rglob('*') if path.is_file()
     }

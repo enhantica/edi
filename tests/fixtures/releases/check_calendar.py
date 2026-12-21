@@ -79,7 +79,7 @@ def test_maintenance_stays_out_of_notes_alongside_user_changes():
         make_plan(requests=[maintenance])
 
 
-def test_notes_file_counts_once_when_dev_was_merged_twice():
+def test_release_lists_only_the_notes_file_once_when_dev_was_merged_twice():
     notes = (
         '## 🐞 Fixed\n\n'
         '- A field shows one help pop-up. `desktop` <!-- interfaces: desktop -->\n'
@@ -100,10 +100,9 @@ def test_notes_file_counts_once_when_dev_was_merged_twice():
     )
     entries = [entry for group in plan['notes'].values() for entry in group]
     assert [(entry['title'], entry['pull_request']) for entry in entries] == [
-        (request()['title'], 3),
         ('A field shows one help pop-up.', 9),
         ('Stop keeps its icon', 7),
-    ], 'Two merges of dev must not repeat the notes file.'
+    ], 'Two dev merges must list the notes file once and omit standalone pull request titles.'
 
 
 @pytest.mark.parametrize(

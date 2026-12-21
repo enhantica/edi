@@ -23,6 +23,10 @@ SHIPPED = json.loads((ROOT / 'tests/fixtures/ci_cadence/shipped-policy.json').re
 REPO = SHIPPED['repo']
 MODES = ['all', 'nightly'] if REPO == 'crysta' else ['1', '2', '3']
 NIGHTLY_GROUP = 'nightly' if REPO == 'crysta' else 'nightly-only'
+CIF_MODULES = (
+    'tests/integration/py/test_cif_import_contract.py',
+    'tests/system/py/test_cif_public_entrances.py',
+)
 LICENCE_MODULE = 'tests/system/py/test_distribution_licences.py'
 
 
@@ -48,7 +52,7 @@ def execute(tmp_path, mode, skip, result, *, empty=False):
         'if sys.argv[1:2] == ["-c"]:\n'
         ' os.execv(sys.executable, [sys.executable, *sys.argv[1:]])\n'
         'with open(os.environ["CADENCE_ARGUMENTS"], "w") as f:\n'
-        ' json.dump(sys.argv[1:],f)\n'
+        ' json.dump({"args": sys.argv[1:], "part": os.environ.get("EDI_SYSTEM_PART")},f)\n'
         'sys.exit(int(os.environ["CADENCE_RESULT"]))\n',
         newline='\n',
     )
@@ -75,16 +79,18 @@ def execute(tmp_path, mode, skip, result, *, empty=False):
         check=False,
         timeout=3,
     )
-    return child.returncode, json.loads(output.read_text()) if output.exists() else None
+    receipt = json.loads(output.read_text()) if output.exists() else None
+    return child.returncode, receipt
 
 
 @pytest.mark.parametrize('mode', MODES)
 @pytest.mark.parametrize('skip', [False, True], ids=['full-cohort', 'pr-deferral'])
 @pytest.mark.parametrize('result', [0, 23], ids=['passed', 'failed'])
 def test_shipped_driver_executes_exact_selection_and_preserves_exit(tmp_path, mode, skip, result):
-    code, args = execute(tmp_path, mode, skip, result)
+    code, receipt = execute(tmp_path, mode, skip, result)
     assert code == result, 'shipped suite driver propagates the actual executed process result'
-    assert args is not None, 'a declared cohort reaches the actual suite process boundary'
+    assert receipt is not None, 'a declared cohort reaches the actual suite process boundary'
+    args = receipt['args']
     frozen = json.loads(SHIPPED['files']['tests/test-groups.json'])['groups'][NIGHTLY_GROUP][
         'paths'
     ]
@@ -98,13 +104,14 @@ def test_shipped_driver_executes_exact_selection_and_preserves_exit(tmp_path, mo
         ['--ignore=' + path for path in deferred] if skip and mode != 'nightly' else []
     )
     if REPO == 'edi':
+        expected_ignored[:0] = ['--ignore=' + path for path in CIF_MODULES]
         expected_ignored.extend([
             '--ignore=tests/system/app',
             '--ignore=' + LICENCE_MODULE,
             '--ignore=tests/system/py/test_survey_events.py',
         ])
     assert ignored == expected_ignored, (
-        'only the independently declared nightly, app, licence and browser paths '
+        'only the independently declared CIF, nightly, app, licence and browser paths '
         'can leave the declared system cohort'
     )
     selected = [arg for arg in args if arg.startswith('tests/')]
@@ -120,11 +127,8 @@ def test_shipped_driver_executes_exact_selection_and_preserves_exit(tmp_path, mo
     else:
         expected = ['tests/system']
         assert args[:2] == ['-m', 'pytest'], 'the Edi driver executes pytest'
-        assert args[args.index('--splits') + 1] == '3', (
-            'the Edi driver preserves the declared total number of system parts'
-        )
-        assert args[args.index('--group') + 1] == mode, (
-            'each Edi system part addresses its own partition, not another part'
+        assert receipt['part'] == f'{mode}/3' and 'tools.ci.system_split' in args, (
+            'The splitter receives the partition and its declared total in the environment'
         )
     assert selected == expected, 'shipped full and deferred selections retain their exact roots'
     assert not {'--collect-only', '-m', '-k'} & set(args[args.index('pytest') + 1 :]), (

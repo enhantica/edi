@@ -1,0 +1,311 @@
+# SPDX-License-Identifier: BSD-3-Clause
+"""Run the app's Qt Quick Test tier one file at a time, and record every function's outcome.
+
+    python3 tools/ci/qt_tier.py RUNNER [--part K/N]     run this part's files
+    python3 tools/ci/qt_tier.py RUNNER --list FILE      list every function for the build job
+
+The parts take the files by their measured seconds in app-durations.json; a file longer than PIECE
+runs in pieces, each a share of its functions, in different parts. EDI_APP_GROUP names a
+group of tests/test-groups.json when a run takes only that group's files (the candidate on macOS).
+
+A process for each file means a crash or a hang costs that file alone. Qt Test's own report gives
+the outcome of each data row; a function has the worst outcome of its rows (ADR-0147).
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import math
+import os
+import re
+import subprocess
+import sys
+import tempfile
+import time
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+from statistics import mean
+
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / 'tools/ci'))
+
+import ci_shard  # noqa: E402 - beside this script; it imports this module too
+import known_reds  # noqa: E402 - beside this script
+import outcomes  # noqa: E402 - beside this script
+
+CASES = ROOT / 'tests/unit/app'
+FUNCTION = re.compile(r'^(\w+::\w+)\(\)\s*$', re.MULTILINE)
+RESULT = re.compile(r'^(PASS|FAIL!|SKIP|XPASS|BPASS|BFAIL)\s*: \w+::(\w+::\w+)\((.*?)\)(.*)$')
+NOTE = re.compile(
+    r'^(PASS|FAIL!|SKIP|XFAIL|XPASS|BPASS|BFAIL|QDEBUG|QINFO|QWARN|QCRITICAL|QFATAL|Totals|\*+)'
+)
+WORST = {'passed': 0, 'skipped': 1, 'failed': 2}
+OUTCOME = {'PASS': 'passed', 'BPASS': 'passed', 'SKIP': 'skipped', 'BFAIL': 'skipped'}
+# Qt Test's own set-up functions are in no list. They are reported only when they fail.
+OWN = ('initTestCase', 'cleanupTestCase')
+# Seconds: a file measured longer runs in pieces, so no part spends most of its time on one file.
+PIECE = 360
+
+
+def parse(report: str) -> tuple[dict[str, tuple[str, str]], bool]:
+    """Each function's outcome and messages, and whether the runner reached the end."""
+    found: dict[str, tuple[str, str]] = {}
+    current = None
+    for line in report.splitlines():
+        if match := RESULT.match(line):
+            kind, function, row, rest = match.groups()
+            outcome = OUTCOME.get(kind, 'failed')
+            before, text = found.get(function, ('passed', ''))
+            if outcome != 'passed':
+                text += f'({row}){rest}\n'
+            found[function] = (max(before, outcome, key=WORST.get), text)
+            current = function if outcome != 'passed' else None
+        elif NOTE.match(line):
+            current = None
+        elif current:  # the values and the place, under a failed line
+            outcome, text = found[current]
+            found[current] = outcome, f'{text}{line}\n'
+    return found, '\nTotals: ' in report
+
+
+def functions(runner: str, case: Path) -> list[str]:
+    """What the runner itself says it would run from this file."""
+    done = subprocess.run(
+        [runner, '-input', str(case), '-functions'],
+        capture_output=True,
+        text=True,
+        encoding='utf-8',
+        errors='replace',
+        timeout=120,
+        check=False,
+    )
+    found = FUNCTION.findall(done.stdout + '\n' + done.stderr)
+    if done.returncode or not found:
+        raise SystemExit(f'qt-tier: {case.name} lists no function (exit {done.returncode})')
+    return list(dict.fromkeys(found))
+
+
+def group_paths() -> set[str] | None:
+    """The files of the group this run is limited to, None when it takes every app test."""
+    wanted = os.environ.get('EDI_APP_GROUP')
+    if not wanted:
+        return None
+    groups = json.loads((ROOT / 'tests/test-groups.json').read_text(encoding='utf-8'))['groups']
+    paths = set(groups.get(wanted, {}).get('paths', ()))
+    missing = sorted(path for path in paths if not (ROOT / path).is_file())
+    if not paths or missing:
+        raise SystemExit(f'qt-tier: the {wanted} group names no files, or missing ones: {missing}')
+    return paths
+
+
+def cases() -> list[Path]:
+    """The Qt Quick files of this run."""
+    group = group_paths()
+    found = sorted(CASES.glob('tst_*.qml'))
+    return [case for case in found if group is None or case.relative_to(ROOT).as_posix() in group]
+
+
+# A file, and which of its pieces: piece j of m runs every m-th function from the j-th.
+Unit = tuple[Path, int, int]
+
+
+def limits() -> dict[str, dict]:
+    """The files whose functions each run alone, with the seconds one may take (ci-shards.json)."""
+    return ci_shard.table().get('qt_function_limits', {})
+
+
+def pieces(found: list[Path], seconds: dict[str, float]) -> list[tuple[Unit, float]]:
+    """Each file's pieces and the seconds of each; a new file counts as the average."""
+    average = mean(seconds.values()) if seconds else 1.0
+    limited = limits()
+    units = []
+    for case in found:
+        took = seconds.get(case.name, average)
+        if case.name in limited:
+            took = limited[case.name]['limit'] * limited[case.name]['functions']
+        count = max(1, math.ceil(took / PIECE))
+        units += [((case, piece, count), took / count) for piece in range(count)]
+    return units
+
+
+def split(
+    found: list[Path], seconds: dict[str, float], count: int, start: list[float] | None = None
+) -> list[list[Unit]]:
+    """Longest piece first, each to the part with the least, which starts at its `start`."""
+    parts: list[list[Unit]] = [[] for _ in range(count)]
+    sums = list(start or [0.0] * count)
+    for unit, took in sorted(pieces(found, seconds), key=lambda u: (-u[1], u[0][0].name, u[0][1])):
+        least = sums.index(min(sums))
+        sums[least] += took
+        parts[least].append(unit)
+    return parts
+
+
+def measured(platform: str) -> dict[str, float]:
+    """The seconds of each Qt Quick file, Linux's where the platform has none."""
+    table = json.loads((ROOT / 'tools/ci/app-durations.json').read_text(encoding='utf-8'))
+    tier = table.get('qt_quick', {})
+    return tier.get(platform, tier.get('Linux', {}))
+
+
+def loads(platform: str, count: int, start: list[float] | None = None) -> list[float]:
+    """The seconds of Qt Quick files in each part."""
+    seconds = measured(platform)
+    took = dict(pieces(cases(), seconds))
+    return [sum(took[unit] for unit in part) for part in split(cases(), seconds, count, start)]
+
+
+def before(platform: str, count: int) -> list[float] | None:
+    """What each part runs before its Qt Quick files, as the shard plan placed them."""
+    cadence = os.environ.get('CI_CADENCE', '')
+    return ci_shard.unit_loads(platform, cadence, count)
+
+
+def name(case: Path, function: str) -> str:
+    return f'{case.relative_to(ROOT).as_posix()}::{function}'
+
+
+def shown(unit: Unit) -> str:
+    case, piece, count = unit
+    return case.name if count == 1 else f'{case.name} ({piece + 1}/{count})'
+
+
+def execute(
+    runner: str, case: Path, batch: list[str], limit: float | None
+) -> tuple[dict, bool, bool]:
+    """Run the file, or these functions of it, and read each function's outcome.
+
+    Also says whether the job's time ran out, and whether the runner exited badly with no failure
+    to show for it (a crash). In a file with a function limit, the batch's one function fails when
+    it reaches the limit.
+    """
+    left = outcomes.seconds_left()
+    stop = min((x for x in (left, limit) if x is not None), default=None)
+    began = time.monotonic()
+    with tempfile.TemporaryDirectory() as folder:
+        log = Path(folder) / 'report.txt'
+        command = [runner, '-input', str(case), '-o', f'{log},txt', '-o', '-,txt', *batch]
+        try:
+            status = subprocess.run(
+                command, check=False, timeout=None if stop is None else max(stop, 1)
+            ).returncode
+        except subprocess.TimeoutExpired:
+            status = None
+        text = log.read_text(encoding='utf-8', errors='replace') if log.exists() else ''
+    done, ended = parse(text)
+    # Without the closing line the last function may have had more data rows.
+    if not ended and done:
+        done.pop(next(reversed(done)))
+    out_of_time = status is None and stop == left
+    if status is None and not out_of_time:
+        done = {batch[0]: ('failed', f'still running after the {limit:g} s limit for this file\n')}
+    each = (time.monotonic() - began) / max(len(done), 1)
+    if status != 0:
+        why = 'reached the time limit' if status is None else f'exited {status}'
+        print(f'qt-tier: {case.name} {" ".join(batch)} {why}'.rstrip(), flush=True)
+    crashed = status not in {0, None} and all(outcome != 'failed' for outcome, _ in done.values())
+    return {function: (*result, each) for function, result in done.items()}, out_of_time, crashed
+
+
+def run(runner: str, unit: Unit, target: outcomes.Writer | None, known: dict) -> tuple[int, bool]:
+    """Run one file or piece; how many functions ended, and whether all of them are well.
+
+    A function listed as a known red on this platform may fail where its entry says it does. In a
+    file with a function limit each function runs alone, so a hang costs that function alone.
+    """
+    case = unit[0]
+    expected = functions(runner, case)[unit[1] :: unit[2]]
+    limit = limits().get(case.name, {}).get('limit')
+    # A piece names its functions; a whole file runs as it is.
+    batches = [[function] for function in expected] if limit else [expected if unit[2] > 1 else []]
+    if target:
+        for function in expected:
+            target.start(name(case, function))
+    found: dict[str, tuple[str, str, float]] = {}
+    well = True
+    for batch in batches:
+        done, out_of_time, crashed = execute(runner, case, batch, limit)
+        well = well and not crashed
+        for function, (outcome, message, each) in done.items():
+            own = function.rpartition('::')[2] in OWN
+            if target and (not own or outcome == 'failed'):
+                where = known_reds.qml_identity(message) if outcome == 'failed' else None
+                target.end(
+                    name(case, function),
+                    outcome,
+                    each,
+                    message,
+                    phase='call' if where else '',
+                    error=where or '',
+                )
+        found |= done
+        if out_of_time:
+            break
+    missing = [function for function in expected if function not in found]
+    if missing:
+        print(f'qt-tier: {shown(unit)} no result: {", ".join(missing)}', flush=True)
+    unknown = [
+        function
+        for function, (outcome, message, _) in found.items()
+        if outcome == 'failed'
+        and not (
+            (entry := known.get(name(case, function)))
+            and entry.matches('call', known_reds.qml_identity(message))
+        )
+    ]
+    return len(found), well and not missing and not unknown
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument('runner', nargs='?')
+    parser.add_argument('--part', default='1/1')
+    parser.add_argument('--list', dest='target')
+    parser.add_argument(
+        '--python-files', action='store_true', help="print the group's pytest files"
+    )
+    args = parser.parse_args()
+    if args.python_files:
+        found = sorted(path for path in group_paths() or () if path.endswith('.py'))
+        if not found:
+            raise SystemExit('qt-tier: the app group names no pytest file')
+        print('\n'.join(found))
+        return 0
+    if not args.runner:
+        parser.error('name the test runner')
+    files = cases()
+    if not files:
+        raise SystemExit('qt-tier: no tst_*.qml file')
+    if args.target:
+        with ThreadPoolExecutor(4) as pool:
+            found = pool.map(lambda case: functions(args.runner, case), files)
+            rows = [
+                (name(c, f), True) for c, listed in zip(files, found, strict=True) for f in listed
+            ]
+        outcomes.append_list(args.target, 'qt', rows)
+        print(f'outcomes: listed {len(rows)} tests of qt')
+        return 0
+    k, n = (int(number) for number in args.part.split('/'))
+    if not 1 <= k <= n:
+        raise SystemExit(f'qt-tier: no part {args.part}')
+    target = outcomes.writer(f'qt {args.part}')
+    ran, failed = 0, []
+    platform = outcomes.platform()
+    known = {test: red for test, red in known_reds.read().items() if platform in red.platforms}
+    for unit in split(files, measured(platform), n, before(platform, n))[k - 1]:
+        left = outcomes.seconds_left()
+        if left is not None and left <= 0:
+            print(f'qt-tier: stopped before {shown(unit)} at the job time limit', flush=True)
+            failed.append(shown(unit))
+            break
+        count, good = run(args.runner, unit, target, known)
+        ran += count
+        if not good:
+            failed.append(shown(unit))
+    print(f'qt-tier: {ran} functions, {len(failed)} files not well: {", ".join(failed) or "none"}')
+    return 1 if failed or not ran else 0
+
+
+if __name__ == '__main__':
+    sys.exit(main())

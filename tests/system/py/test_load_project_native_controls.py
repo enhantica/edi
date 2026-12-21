@@ -13,32 +13,31 @@ ROOT = Path(__file__).resolve().parents[3]
 
 
 @pytest.fixture(scope='module')
-def project_control_actor(request):
-    scenarios = [
-        item.callspec.params['scenario']
-        for item in request.session.items
-        if item.path == request.node.path
-    ]
+def project_control_actor():
     binary = Path(os.environ.get('EDI_APP_TEST_RUNNER', ROOT / 'build/app/app/edi_app_tests'))
     assert binary.is_file(), (
         'Project entry acceptance requires the built native application test runner'
     )
-    return subprocess.run(
-        [
-            environment_bash(),
-            str(ROOT / 'tests/fixtures/scan_views/run.sh'),
-            str(binary),
-            '-input',
-            str(ROOT / 'tests/unit/app/tst_load_project_controls.qml'),
-            '-o',
-            '-,txt',
-            *['LoadProjectControls::test_' + scenario for scenario in scenarios],
-        ],
-        capture_output=True,
-        text=True,
-        timeout=30 * len(scenarios),
-        check=False,
-    )
+
+    def observe(scenario):
+        return subprocess.run(
+            [
+                environment_bash(),
+                str(ROOT / 'tests/fixtures/scan_views/run.sh'),
+                str(binary),
+                '-input',
+                str(ROOT / 'tests/unit/app/tst_load_project_controls.qml'),
+                '-o',
+                '-,txt',
+                'LoadProjectControls::test_' + scenario,
+            ],
+            capture_output=True,
+            text=True,
+            timeout=30,
+            check=False,
+        )
+
+    return observe
 
 
 @pytest.mark.parametrize(
@@ -53,7 +52,7 @@ def project_control_actor(request):
     ],
 )
 def test_load_project_controls_in_the_production_window(scenario, project_control_actor):
-    run = project_control_actor
+    run = project_control_actor(scenario)
     output = run.stdout + run.stderr
     assert run.returncode == 0, (
         'Real project controls and popup must pass native input acceptance: ' + output

@@ -50,7 +50,7 @@ def pinned_browser(toolchain):
     return browsers[0]
 
 
-def observation(backend, scratch):
+def compiled_receipt(backend, scratch):
     env = dict(os.environ)
     receipt_path = env.get('EDI_SCAN_SCREEN_' + backend.upper() + '_RECEIPT')
     if receipt_path:
@@ -125,11 +125,16 @@ def observation(backend, scratch):
         raise RuntimeError('A screen gate refuses a replaced observation executable')
     if backend == 'desktop':
         normal_app.validate_identity(receipt, ROOT)
+    return receipt, receipt_path
+
+
+def observation(backend, scratch):
+    receipt, receipt_path = compiled_receipt(backend, scratch)
 
     def qualified_capture():
         if backend == 'desktop':
             normal_app.validate_identity(receipt, ROOT)
-        result = capture(receipt, scratch, env)
+        result = capture(receipt, scratch, dict(os.environ))
         if backend == 'desktop':
             normal_app.validate_identity(receipt, ROOT)
         validate_dependencies(receipt, 'screen', ROOT)

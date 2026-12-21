@@ -6,7 +6,6 @@ import math
 import os
 import re
 import subprocess
-import sys
 import tempfile
 from functools import lru_cache
 from pathlib import Path
@@ -114,45 +113,6 @@ def unwrap_expression(value):
     return str(value).strip().removeprefix('${{').removesuffix('}}').strip()
 
 
-# Cache hit, verification outcome, download outcome, downloaded archive validity.
-SDK_ARCHIVE_CASES = (
-    ('true', 'success', 'skipped', False),
-    ('true', 'failure', 'skipped', False),
-    ('true', 'failure', 'success', True),
-    ('false', 'skipped', 'success', True),
-    ('false', 'skipped', 'success', False),
-    ('false', 'skipped', 'failure', False),
-)
-
-
-def sdk_archive_outputs(steps, case):
-    hit, cached, reuse, downloaded_valid = case
-    outputs = {
-        ('cache', 'cache-hit'): hit,
-        ('cached', 'outcome'): cached,
-        ('reuse', 'outcome'): reuse,
-    }
-    verify = next(step for step in steps if step.get('id') == 'cached')
-    have = next(step for step in steps if step.get('id') == 'have')
-    assert active(verify, 'pull_request', outputs=outputs) == (hit == 'true'), (
-        'A cache hit attempts archive verification before it can be reused'
-    )
-    assert verify.get('continue-on-error') is True, (
-        'An invalid cache archive permits fallback instead of ending the SDK job'
-    )
-    cached_ok, downloaded = (
-        expression_value(have['env'][name], 'pull_request', outputs=outputs)
-        for name in ('CACHED', 'DOWNLOADED')
-    )
-    assert (cached_ok, downloaded) == (cached == 'success', reuse == 'success'), (
-        'Availability consumes cache verification and the download outcome'
-    )
-    return {
-        **outputs,
-        ('have', 'sdk'): str(cached_ok or (downloaded and downloaded_valid)).lower(),
-    }
-
-
 def macos_plan_outputs(replay_app_from=''):
     """The normal planner receipt or the receipt from the replay-only branch."""
     if replay_app_from:
@@ -163,6 +123,11 @@ def macos_plan_outputs(replay_app_from=''):
 CADENCE_PLAN = {
     'mode': ('cadence', 'mode'),
     'test_cadence': ('cadence', 'test_cadence'),
+    'macos_cadence': ('cadence', 'macos_cadence'),
+    'macos_only': ('cadence', 'macos_only'),
+    'cif': ('cadence', 'cif'),
+    'static_macos': ('shards', 'static_macOS'),
+    'static_windows': ('shards', 'static_Windows'),
     'fast_crysta': ('fast-crysta', 'run'),
     **{f'fast_{group}': ('fast-inputs', group) for group in ('core', 'cli', 'app', 'lessons')},
 }
@@ -230,6 +195,8 @@ def expression_value(  # noqa: PLR0913 - each keyword is one workflow context in
         'inputs.qualify_app_cases': False,
         'inputs.pr_cadence': False,
         'inputs.release': False,
+        'inputs.macos_full': False,
+        'inputs.static_capture': False,
         'inputs.scheduled': False,
         'inputs.weekly': False,
         'inputs.component': component,
@@ -255,6 +222,10 @@ def expression_value(  # noqa: PLR0913 - each keyword is one workflow context in
         preceding = changes_outputs(event, base_ref, states['changes'], outputs, replay_app_from)
         values.update({f'needs.changes.outputs.{key}': item for key, item in preceding.items()})
     values.update(bindings or {})
+    if 'changes' in (states or {}) and states['changes'] != 'success':
+        for name in values:
+            if name.startswith('needs.changes.outputs.'):
+                values[name] = ''
     for name, item in values.items():
         value = re.sub(r'\b' + re.escape(name) + r'\b', repr(item), value)
     for name, item in [
@@ -375,39 +346,29 @@ def workflow_env(job, step, base, resolve):
 
 
 @lru_cache(maxsize=32)
-def sdk_platform_plan(script, environment):
-    """Reuse a planner replay only when its script and inputs match."""
+def sdk_platform_plan(script, linux_only):
+    """Reuse the checked platform plan for the same script and inputs."""
     with tempfile.TemporaryDirectory() as directory:
         output = Path(directory) / 'outputs'
         subprocess.run(
-            [sys.executable, '-c', script],
-            cwd=directory,
-            env={**dict(environment), 'GITHUB_OUTPUT': str(output)},
+            [environment_bash(), '-e', '-c', script],
+            env={
+                **os.environ,
+                'LINUX_ONLY': str(linux_only).lower(),
+                'GITHUB_OUTPUT': str(output),
+            },
             check=True,
             capture_output=True,
             timeout=5,
         )
-        key, _, content = output.read_text().strip().partition('=')
-    assert key == 'build', 'The SDK planner publishes the matrix consumed by the build'
-    return content
+        selected = dict(line.split('=', 1) for line in output.read_text().splitlines())
+    return json.loads(selected['build'])
 
 
 def crysta_plan(producer, root, *, event, ref, inputs=None):
     """Run the actual Crysta planner with the supplied caller and event context."""
     step = next(step for step in producer['steps'] if step.get('id') == 'plan')
-    defaults = {
-        '${{ inputs.crysta-sha }}': 'a' * 40,
-        '${{ inputs.set }}': '',
-        '${{ github.event_name }}': event,
-        '${{ github.event.pull_request.head.sha || github.sha }}': 'b' * 40,
-        '${{ github.event.pull_request.number }}': '',
-        '${{ steps.final.outputs.final }}': '',
-        '${{ github.base_ref }}': '',
-        '${{ steps.inputs.outputs.run }}': 'true',
-        '${{ github.event.schedule }}': '',
-        '${{ inputs.linux-only }}': 'false',
-        **(inputs or {}),
-    }
+    defaults = {'${{ inputs.crysta-sha }}': 'a' * 40, **(inputs or {})}
     with tempfile.TemporaryDirectory() as directory:
         output = Path(directory) / 'outputs'
         subprocess.run(
@@ -441,9 +402,6 @@ def crysta_macos_host(runner):
     trusted = {
         'vars.EDI_MAC_MINI_ENABLED': 'true',
         'matrix.check': 'cpp',
-        'inputs.diagnostic': False,
-        'needs.plan.outputs.probe': 'false',
-        'needs.plan.outputs.skip': 'false',
     }
     events = ('push', 'schedule', 'workflow_dispatch')
     branch_refs = ('refs/heads/dev', 'refs/heads/main')
@@ -461,12 +419,9 @@ def crysta_macos_host(runner):
         ('matrix.check', 'lto'),
         ('matrix.check', ''),
         ('matrix.check', 'seeded'),
-        ('inputs.diagnostic', True),
-        ('needs.plan.outputs.probe', 'true'),
-        ('needs.plan.outputs.skip', 'true'),
     ):
         assert not expression_value(route[1], 'push', bindings={**trusted, key: refused}), (
-            'Every opt-in, check and execution guard retains the hosted fallback'
+            'Every opt-in and check guard retains the hosted fallback'
         )
     assert not expression_value(route[1], 'push', repository='outside/edi', bindings=trusted), (
         'Only the edi repository may use the Mac mini'
@@ -486,7 +441,7 @@ def resolve_runner_matrix(job, producer, *, resolver=None, event='push', binding
     if not isinstance(include, str):
         return job
     expression = re.fullmatch(
-        r'fromJSON\((needs\.changes\.outputs\.[\w-]+|inputs\.linux-only .+)\)',
+        r'fromJSON\((needs\.changes\.outputs\.[\w-]+|inputs\.(?:linux-only|macos) .+)\)',
         unwrap_expression(include),
     )
     if expression:
@@ -498,28 +453,11 @@ def resolve_runner_matrix(job, producer, *, resolver=None, event='push', binding
             'SDK runner rows must come from the requested platform planner'
         )
         step = next(step for step in resolver['steps'] if step.get('id') == 'build')
-        script = re.fullmatch(r"python3 - <<'PYTHON'\n(.*)\nPYTHON\s*", step['run'], re.DOTALL)
-        assert script, 'SDK matrix resolution runs the bounded local Python planner'
-        inputs = {
-            'LINUX_ONLY': '${{ inputs.linux-only }}',
-            'SKIP_MACOS': '${{ inputs.skip-macos }}',
-            'ONLY': '${{ inputs.only }}',
-        }
-        assert step['env'] == inputs, 'SDK resolver uses only the requested platform inputs'
-        values = {
-            'inputs.linux-only': False,
-            'inputs.skip-macos': False,
-            'inputs.only': '',
-            **(bindings or {}),
-        }
-        env = {
-            key: str(item).lower() if isinstance(item, bool) else str(item)
-            for key, expression in inputs.items()
-            if (item := values.get(unwrap_expression(expression))) is not None
-        }
-        if os.name == 'nt':
-            env['SYSTEMROOT'] = os.environ['SYSTEMROOT']
-        rows = json.loads(sdk_platform_plan(script[1], tuple(env.items())))
+        assert step['env'] == {'LINUX_ONLY': '${{ inputs.linux-only }}'}, (
+            'The pin owner controls the SDK build matrix'
+        )
+        only_linux = (bindings or {}).get('inputs.linux-only', False)
+        rows = sdk_platform_plan(step['run'], only_linux)
         return {**job, 'strategy': {**job['strategy'], 'matrix': {**matrix, 'include': rows}}}
     shard_matrix = re.fullmatch(
         r'fromJSON\(needs\.plan\.outputs\.(python_full|macos_full|asan)\)',
@@ -576,6 +514,21 @@ CI_ROUTES = (
 )
 
 
+@lru_cache(maxsize=32)
+def cadence_receipt(script, ref, inputs):
+    with tempfile.TemporaryDirectory() as directory:
+        output = Path(directory) / 'outputs'
+        subprocess.run(
+            [environment_bash(), '-e', '-c', script],
+            env={**os.environ, **dict(inputs), 'GITHUB_REF': ref, 'GITHUB_OUTPUT': str(output)},
+            check=True,
+            capture_output=True,
+            text=True,
+            timeout=5,
+        )
+        return dict(line.split('=', 1) for line in output.read_text().splitlines())
+
+
 def ci_route(jobs, event, base_ref='', *, ref=None, bindings=None):
     """Evaluate the changes outputs at the selected source and target."""
     head_ref = {'dev': 'task-branch', 'main': 'dev'}.get(base_ref, '')
@@ -607,15 +560,30 @@ def ci_route(jobs, event, base_ref='', *, ref=None, bindings=None):
     if 'mode' in declared:
         steps = jobs['changes']['steps']
         cadence = next(step for step in steps if step.get('id') == 'cadence')
-        mode = expression_value(cadence['env']['MODE'], event, **context, bindings=bindings)
-        values['needs.changes.outputs.mode'] = mode
-        if 'test_cadence' in declared:
-            test_cadence = (
+        if 'macos_cadence' in declared:
+            inputs = []
+            for name, expression in cadence['env'].items():
+                result = expression_value(expression, event, **context, bindings=bindings)
+                inputs.append((name, str(result).lower() if isinstance(result, bool) else result))
+            receipt = cadence_receipt(
+                cadence['run'], context.get('ref', event_ref(event)), tuple(inputs)
+            )
+            outputs.update({('cadence', key): value for key, value in receipt.items()})
+            outputs['shards', 'static_macOS'] = '0'
+            outputs['shards', 'static_Windows'] = '0'
+        else:
+            mode = expression_value(cadence['env']['MODE'], event, **context, bindings=bindings)
+            outputs['cadence', 'mode'] = mode
+            outputs['cadence', 'test_cadence'] = (
                 'night'
                 if mode == 'full' and not (bindings or {}).get('inputs.pr_cadence', False)
                 else 'pr'
             )
-            values['needs.changes.outputs.test_cadence'] = test_cadence
+        for name, key in CADENCE_PLAN.items():
+            if name in declared and key in outputs:
+                values[f'needs.changes.outputs.{name}'] = expression_value(
+                    declared[name], event, outputs=outputs, **context
+                )
         for group in ('core', 'cli', 'app', 'lessons', 'crysta'):
             values[f'needs.changes.outputs.fast_{group}'] = 'true'
     return {**context, 'bindings': values | (bindings or {})}

@@ -31,6 +31,11 @@ jobs:
       ASSET: ${{ inputs.asset || 'EasyDiffraction-2026.11.29-macos-arm64-online.dmg' }}
     steps:
       - uses: actions/checkout@v5
+      # First, so a failed walk below cannot leave the later steps without the pinned pixi.
+      - name: Set up the locked packaging environment
+        uses: ./.github/actions/setup-pixi
+        with:
+          manifest-path: tools/installer/pixi.toml
       - name: Download and mount the installer
         id: mount
         env:
@@ -68,11 +73,6 @@ jobs:
           clean="$RUNNER_TEMP/a11y-no-components"
           [ "$(cat "$clean/exit-status")" = 3 ] && [ ! -s "$clean/crash-reports" ] \
             || { echo "without the component page the released installer did not finish its walk"; exit 1; }
-      - name: Set up the locked packaging environment
-        if: ${{ !cancelled() }}
-        uses: ./.github/actions/setup-pixi
-        with:
-          manifest-path: tools/installer/pixi.toml
       - name: Build the marker installer from this commit
         if: ${{ !cancelled() }}
         id: marker
