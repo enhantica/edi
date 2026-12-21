@@ -1476,8 +1476,11 @@ private slots:
                 function finish(way) {
                     if (way === "address") address.close();
                     else if (way === "online") online.close();
-                    else if (way === "browser cancel") WebFiles.cancelled(7);
-                    else if (way === "browser failure") WebFiles.failed(7, "refused");
+                    else {
+                        group.webRequest = 7;  // the request the answer was given for
+                        if (way === "browser cancel") WebFiles.cancelled(7);
+                        else WebFiles.failed(7, "refused");
+                    }
                 }
                 WebAddressDialog { id: address; project: Session.project }
                 OnlineLoadDialog { id: online; project: Session.project }
@@ -1505,6 +1508,49 @@ private slots:
         QTest::qWait(300);  // a dialog closes at the end of its transition
         QVERIFY(!project->loadDataInto(project->currentExperiment(), file));
         QCOMPARE(asked.count(), 2);
+    }
+    // Another chooser that is cancelled, or fails, leaves the answer to the load it was given for.
+    void anotherChooserLeavesTheAnswer() {
+        edi_app::use_fresh_settings();
+        QQmlApplicationEngine engine;
+        edi_app::configure_engine(engine);
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        QFile pattern(root.filePath("pattern.xye"));
+        QVERIFY(pattern.open(QIODevice::WriteOnly));
+        pattern.write("10.0 100 10\n10.5 120 11\n11.0 90 9\n11.5 95 10\n");
+        pattern.close();
+        auto* session = engine.singletonInstance<edi_app::Session*>("edi.app", "Session");
+        QVERIFY(session && session->createProject("chooser", {}));
+        auto* project = session->project();
+        const QUrl file = QUrl::fromLocalFile(pattern.fileName());
+        QVERIFY2(edi_app::wait_for_load_answered(*project, project->loadDataIntoNewExperiment(file)),
+                 qPrintable(project->lastError()));
+        QTRY_VERIFY2_WITH_TIMEOUT(project->readyForEdit(), qPrintable(project->undoBlocked()), 15000);
+        QQmlComponent component(&engine);
+        component.setData(R"(
+            import QtQuick
+            import QtQuick.Controls
+            import edi.app
+            ApplicationWindow {
+                width: 900; height: 900; visible: true
+                function finish() {
+                    group.webRequest = 7;
+                    group.instrumentRequest = 8;
+                    WebFiles.cancelled(8);
+                    WebFiles.failed(9, "refused");
+                }
+                ExperimentsGroup { id: group; width: 600; project: Session.project }
+            })", QUrl());
+        QScopedPointer<QObject> window(component.create());
+        QVERIFY2(window, qPrintable(component.errorString()));
+        QSignalSpy asked(project, &edi_app::ProjectViewModel::oneWayAsked);
+        project->askReplacing(project->currentExperiment(), QJSValue());
+        QCOMPARE(asked.count(), 1);
+        project->answerOneWay(asked.at(0).at(0).toInt(), true);
+        QVERIFY(QMetaObject::invokeMethod(window.data(), "finish"));
+        (void)project->loadDataInto(project->currentExperiment(), file);
+        QCOMPARE(asked.count(), 1);
     }
     // The account store refuses to save the existing ChatGPT login without a named identity while a removal stands,
     // so an unnamed readback of a re-add leaves the saved accounts and the removal as they were.

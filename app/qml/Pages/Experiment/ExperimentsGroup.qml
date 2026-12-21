@@ -820,6 +820,8 @@ SideBarGroup {
         function onFailed(request) {
             if (request === group.instrumentRequest)
                 group.instrumentRequest = 0;
+            if (request !== group.webRequest)
+                return;  // another chooser: this one's answer and wishes stay
             ApplicationInfo.formFilesCancelled(request, true);
             group.project?.setDataJoin(null);
             group.project?.forgetReplacing();
@@ -828,6 +830,8 @@ SideBarGroup {
         function onCancelled(request) {
             if (request === group.instrumentRequest)
                 group.instrumentRequest = 0;
+            if (request !== group.webRequest)
+                return;  // another chooser: this one's answer and wishes stay
             ApplicationInfo.formFilesCancelled(request, true);
             group.project?.setDataJoin(null);
             group.project?.forgetReplacing();
@@ -932,8 +936,10 @@ SideBarGroup {
                 return;
             group.countedFile = null;
             const experiment = group.waitingExperiment;
-            if (counted.project !== group.project || experiment === null)
+            if (counted.project !== group.project || experiment === null) {
+                counted.project?.forgetReplacing();  // nothing is loaded for that answer
                 return;
+            }
             if (patterns < 2) {
                 group.project.loadDataInto(experiment, counted.file);
                 return;
