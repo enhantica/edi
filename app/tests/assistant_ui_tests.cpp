@@ -1803,6 +1803,8 @@ private slots:
         QVERIFY(rows.filter(QString::fromUtf8(" · retry")).isEmpty());
         QCOMPARE(rows.filter(", undone trial ").size(), undone);
         QCOMPARE(rows.filter(", held: ").size(), undone);
+        // The cell's length that was held, not only that it was the cell.
+        if (QByteArray(QTest::currentDataTag()) == "pd-xray-cwl_pbso4-lab") QVERIFY2(rows.first().contains(", held: c, undone trial 91.4"), qPrintable(rows.first()));
         QVERIFY(!tables.contains("| Parameter") && !QString(tables).remove("\\_").contains("_") && !tables.contains(" 0 of 0 "));
         const auto rwp = QRegularExpression(QString::fromUtf8("\\n(?:Rp|R\\(F²\\)) ([0-9.]+) %")).match(table).captured(1);
         QVERIFY2(!rwp.isEmpty() && tables.contains(rwp + " %"), qPrintable(rwp));
@@ -4851,7 +4853,8 @@ private slots:
                 QTRY_VERIFY((at = linkPoint()).has_value());
                 QTest::mouseClick(&window, Qt::LeftButton, Qt::NoModifier, at->toPoint());
                 QTRY_VERIFY(reportPage());
-                // While another fit's result is on that page this report does not link to it; Undo brings its own back.
+                // While another fit's result is on that page this report does not link to it, nor after Undo, which clears
+                // the undone fit's result and leaves the page none.
                 auto* fit = session.project()->fit();
                 const auto own = fit->resultKey();
                 // The same after the project is saved and opened again.
@@ -4863,8 +4866,9 @@ private slots:
                 QTRY_VERIFY_WITH_TIMEOUT(!fit->running() && fit->resultKey() != own, 120000);
                 QTRY_VERIFY(!linkPoint());
                 session.project()->undo();
-                QTRY_COMPARE(fit->resultKey(), own);
-                QTRY_VERIFY(linkPoint());
+                QTRY_VERIFY(fit->resultKey().isEmpty());
+                QTest::qWait(500);
+                QVERIFY(!linkPoint());
             };
             QList<QJsonObject> out;
             toolAnswers(project, storage.filePath(shown ? "shown" : "ordinary"), tools, shown, out,
@@ -4957,10 +4961,15 @@ private slots:
             QVERIFY2(shown.titles.at(i).startsWith(rowNames.at(i) + " "), qPrintable(shown.titles.at(i) + " / " + rowNames.at(i)));
         }
         qInfo().noquote() << "stage names:" << rowNames.join(" / ");
+        // One name for each stage, however many clicks it has.
+        QStringList stageNames;
+        for (const auto& row : rowNames)
+            if (const auto name = row.section(QString::fromUtf8(" · "), 0, 0); stageNames.isEmpty() || stageNames.last() != name) stageNames << name;
+        QCOMPARE(stageNames.size(), 9);
         for (const auto& [at, name] : {std::pair{0, "Scale, cell, 2θ offset"}, {1, "Background"}, {2, "Peak broadening U, V, W"},
                                        {3, "Peak broadening Y"}, {4, "Atomic displacement"}, {5, "Preferred orientations r"},
                                        {6, "Preferred orientations r"}, {7, "All kept parameters"}, {8, "All parameters at once"}})
-            QCOMPARE(rowNames.value(at).section(QString::fromUtf8(" · "), 0, 0), QStringLiteral("Stage %1: %2").arg(at + 1).arg(QString::fromUtf8(name)));
+            QCOMPARE(stageNames.value(at), QStringLiteral("Stage %1: %2").arg(at + 1).arg(QString::fromUtf8(name)));
         for (const auto& title : shown.titles)
             QVERIFY2(title.startsWith("Stage ") && (title.contains(QChar(0x2192)) || title.contains("trial")), qPrintable("A stage's title: " + title));
         // At each Fit the boxes are what that stage varies, the stages kept before it included, and a relation it adds
@@ -5229,6 +5238,11 @@ private slots:
         const ToolRunHook settled = [&](QQuickWindow&, edi_app::Session& session) {
             auto* rows = session.assistant()->messages();
             for (int row = 0; row < rows->rowCount(); ++row) {
+                // The chat keeps the earlier rows' runs: only what follows this run's own message counts.
+                if (rows->text(row, "kind") == "user") {
+                    steps.clear();
+                    tableRows.clear();
+                }
                 const auto payload = rows->data(rows->index(row, 0), rows->roleNames().key("payload")).toJsonObject();
                 if (payload.value("type") == "fitSequenceStage") steps << payload.value("caption").toString();
                 if (payload.value("type") == "fitSequenceReport")
@@ -5291,6 +5305,7 @@ private slots:
             const bool oneFitUndone = report.value("one_fit").toObject().value("status") == "rejected";
             if (oneFitUndone && !exhausted) QVERIFY2(!refit.isEmpty(), "A one fit that was not kept has no refit row");
             const bool sameBoxes = refit.value("status") == "skipped" && refit.value("reason") == "same_selection";
+            if (exhausted) QVERIFY2(tableRows.last().contains(QString::fromUtf8(" · retry, ")) && tableRows.last().endsWith(" Mz held"), qPrintable(tableRows.last()));
             if (exhausted) QCOMPARE(clicks.constLast(), QString("undo"));
             else QCOMPARE(clicks.constLast(), QString(sameBoxes ? "undo" : "fit"));
             QCOMPARE(report.value("status").toString() == "handed_back", exhausted);
