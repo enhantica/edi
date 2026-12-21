@@ -11,6 +11,12 @@ import yaml
 from tools.ci import ci_shape
 
 
+def load_yaml(text):
+    if hasattr(yaml, 'CSafeLoader'):
+        return yaml.load(text, Loader=yaml.CSafeLoader)
+    return yaml.safe_load(text)
+
+
 @pytest.mark.parametrize(
     'runner',
     [
@@ -28,10 +34,7 @@ def test_workflow_lint_refuses_untrusted_runner(tmp_path, monkeypatch, capsys, r
     shutil.copytree(ci_shape.WORKFLOWS, workflow_dir)
     monkeypatch.syspath_prepend(str(ci_shape.ROOT / 'tools/ci'))
     monkeypatch.setattr(ci_shape, 'WORKFLOWS', workflow_dir)
-    loader = getattr(yaml, 'CSafeLoader', yaml.SafeLoader)
-    monkeypatch.setattr(
-        ci_shape, 'yaml', SimpleNamespace(safe_load=lambda text: yaml.load(text, Loader=loader))
-    )
+    monkeypatch.setattr(ci_shape, 'yaml', SimpleNamespace(safe_load=load_yaml))
     baseline = ci_shape.main([])
     original = capsys.readouterr().err.splitlines()
 
