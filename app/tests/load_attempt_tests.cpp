@@ -27,6 +27,8 @@
 #include <QUuid>
 #include <QtTest/QtTest>
 #include <cmath>
+#include <filesystem>
+#include <fstream>
 #include <algorithm>
 #include <array>
 #include <map>
@@ -3317,6 +3319,83 @@ private slots:
 
     // A dataset's fit before any scan ran, saved and opened again: Undo leaves no run record, as before the fit, and
     // Redo writes the fit's own again.
+    // A term the instrument file record lists is never set to 0 by a missing line: read without it, the term takes
+    // the listed value with a message naming it, and a save writes it again. A zero the user sets is written and read
+    // back as zero, and a Text edit deleting the line is refused, naming the term.
+    void aListedInstrumentTermSurvivesAMissingLine() {
+        namespace fs = std::filesystem;
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const fs::path root = fs::path(dir.path().toStdString()) / "project";
+        fs::copy(EDI_SOURCE_DIR "/docs/user/cli/pd-xray-cwl_ceo2-round-robin_sample/project", root,
+                 fs::copy_options::recursive);
+        const std::string tag = "_instrument.setup_monochromator_twotheta";
+        const fs::path file = root / "experiments" / "sample.edi";
+        const auto text = [&file] {
+            std::ifstream in(file);
+            return std::string(std::istreambuf_iterator<char>(in), {});
+        };
+        const auto without = [&tag](std::string source) {
+            const std::size_t at = source.find("\n" + tag + " ");
+            if (at != std::string::npos) source.erase(at + 1, source.find('\n', at + 1) - at);
+            return source;
+        };
+        const auto stated = [&tag](const std::string& source) {
+            return source.find("\n" + tag + " ") != std::string::npos;
+        };
+        QVERIFY(stated(text()));
+        {
+            const std::string cut = without(text());
+            QVERIFY(!stated(cut));
+            std::ofstream(file) << cut;
+        }
+        std::vector<std::string> warnings;
+        const auto open = [&] {
+            warnings.clear();
+            return edi::load_project(root.string(), [&](const std::string& message) { warnings.push_back(message); });
+        };
+        const auto named = [&] {
+            return std::ranges::count_if(warnings, [&](const std::string& message) {
+                return message.find(tag) != std::string::npos && message.find("lemans.irf") != std::string::npos;
+            });
+        };
+        edi::Project project = open();
+        const auto angle = [&project]() -> const edi::Parameter& {
+            return *project.experiments[0]->instrument.setup_monochromator_twotheta;
+        };
+        QCOMPARE(static_cast<double>(angle().value), 26.569999999999997);
+        QCOMPARE(named(), 1);
+        edi::save_project(project, root.string());
+        QVERIFY(stated(text()));
+        project = open();
+        QCOMPARE(static_cast<double>(angle().value), 26.569999999999997);
+        QCOMPARE(named(), 0);
+
+        // A zero the user sets is kept.
+        edi::Parameter zero = angle();
+        zero.value = 0.0;
+        zero.uncertainty = std::nullopt;
+        zero.free = false;
+        project.experiments[0]->instrument.setup_monochromator_twotheta = zero;
+        edi::save_project(project, root.string());
+        QVERIFY2(text().find("\n" + tag + " 0") != std::string::npos, text().c_str());
+        project = open();
+        QCOMPARE(static_cast<double>(angle().value), 0.0);
+        QCOMPARE(named(), 0);
+
+        // Deleting the line in Text is refused, naming the term; another edit of the file is not.
+        const std::string saved = text();
+        try {
+            (void)edi::project_with_file_text(project, "experiments/sample.edi", without(saved));
+            QFAIL("a Text edit deleting a listed term was accepted");
+        } catch (const std::exception& error) {
+            QVERIFY2(std::string(error.what()).find(tag) != std::string::npos, error.what());
+        }
+        QCOMPARE(static_cast<double>(angle().value), 0.0);
+        const edi::Project edited = edi::project_with_file_text(project, "experiments/sample.edi", saved + "\n");
+        QCOMPARE(static_cast<double>(edited.experiments[0]->instrument.setup_monochromator_twotheta->value), 0.0);
+    }
+
     void aReopenedFirstDatasetFitLeavesNoRunRecord() {
         QTemporaryDir root;
         QVERIFY(root.isValid());

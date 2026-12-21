@@ -81,6 +81,23 @@ namespace {
 // The innermost open DeferInstrumentCheck on this thread.
 thread_local detail::DeferInstrumentCheck* instrument_check_deferred = nullptr;
 
+// While a project's experiments are read, the terms a file left out and the instrument file record filled in, one
+// message each, for the reader to report.
+thread_local std::vector<std::string>* listed_term_messages = nullptr;
+// Collects those messages for one read and puts the previous collector back however the read ends.
+class ListedTermMessages {
+   public:
+    explicit ListedTermMessages(std::vector<std::string>& into) : previous_(listed_term_messages) {
+        listed_term_messages = &into;
+    }
+    ListedTermMessages(const ListedTermMessages&) = delete;
+    ListedTermMessages& operator=(const ListedTermMessages&) = delete;
+    ~ListedTermMessages() { listed_term_messages = previous_; }
+
+   private:
+    std::vector<std::string>* previous_;
+};
+
 // "'a', 'b' or 'c'", for a refusal naming the tokens a field admits.
 std::string spelled_tokens(const std::vector<std::string>& tokens) {
     std::string spelled;
@@ -3352,6 +3369,40 @@ std::string ambiguous_data_source(const BraggPdExperiment& experiment) {
     return {};
 }
 
+// The instrument terms an experiment file may leave out, read then as 0: the line shifts and the X-ray terms.
+static const std::array<const ParameterSpec*, 6>& zero_default_terms() {
+    static const std::array<const ParameterSpec*, 6> terms{
+        &spec::instrument_sample_displacement,   &spec::instrument_sample_transparency,
+        &spec::instrument_polarization_coefficient, &spec::instrument_monochromator_twotheta,
+        &spec::instrument_wavelength_2,          &spec::instrument_wavelength_2_to_1_ratio};
+    return terms;
+}
+
+// The value the block's instrument file record lists for `tag`, as written there, when it lists one.
+static std::optional<std::string> listed_instrument_value(const Block& block, const std::string& tag) {
+    const Loop* items = block.loop_with("_instrument_file_item.tag");
+    if (items == nullptr) return std::nullopt;
+    const int tag_column = items->column("_instrument_file_item.tag");
+    const int value_column = items->column("_instrument_file_item.value");
+    if (tag_column < 0 || value_column < 0) return std::nullopt;
+    for (const auto& cells : items->rows) {
+        const auto t = static_cast<std::size_t>(tag_column);
+        const auto v = static_cast<std::size_t>(value_column);
+        if (t < cells.size() && v < cells.size() && cells[t] == tag) return cells[v];
+    }
+    return std::nullopt;
+}
+
+// The zero-default terms the block's record lists and the block leaves out.
+static std::set<std::string> unstated_listed_terms(const Block& block) {
+    std::set<std::string> unstated;
+    for (const ParameterSpec* term : zero_default_terms()) {
+        const std::string tag = term->edi_names[0];
+        if (block.find(tag) == nullptr && listed_instrument_value(block, tag)) unstated.insert(tag);
+    }
+    return unstated;
+}
+
 BraggPdExperiment parse_experiment_block(const Block& block, const std::string& where, bool embedded_only);
 
 BraggPdExperiment parse_experiment_block(const Block& block, const std::string& where, bool embedded_only) {
@@ -3506,8 +3557,28 @@ BraggPdExperiment parse_experiment_block(const Block& block, const std::string& 
         // The line shifts belong to every constant-wavelength instrument, so they are always listed: a file
         // without them holds crysta's default 0, fixed, which its writer leaves out again. An instrument file states
         // only the shifts it names: one read as 0 would replace the experiment's own (ADR-0129).
+        // A term the file leaves out but the instrument file record lists takes the listed value, with a message: a
+        // missing line never sets a calibrated term to 0 (ADR-0147).
+        const auto from_record = [&](const ParameterSpec& term) -> std::optional<Parameter> {
+            const std::string tag = term.edi_names[0];
+            const std::optional<std::string> listed = listed_instrument_value(block, tag);
+            if (!listed) return std::nullopt;
+            Parameter parameter = parse_parameter(*listed, where);
+            parameter.spec = &term;
+            if (listed_term_messages != nullptr) {
+                char shown[32];
+                std::snprintf(shown, sizeof shown, "%.10g", static_cast<double>(parameter.value));
+                const std::string* file = block.find("_instrument_file.name");
+                listed_term_messages->push_back(
+                    fs::path(where).filename().string() + " has no " + tag + "; it takes " + shown +
+                    ", the value the instrument file " + (file != nullptr ? *file : std::string("record")) +
+                    " lists. Check the value and save the project to keep it.");
+            }
+            return parameter;
+        };
         const auto line_shift = [&](const ParameterSpec& spec) {
             std::optional<Parameter> found = find_spec_parameter(block, spec, where);
+            if (!found && instrument_check_deferred == nullptr) found = from_record(spec);
             if (!found && instrument_check_deferred == nullptr) {
                 found = Parameter{};
                 found->uncertainty = std::nullopt;  // the writer keeps a zero with an uncertainty
@@ -3547,6 +3618,7 @@ BraggPdExperiment parse_experiment_block(const Block& block, const std::string& 
                 }
                 continue;
             }
+            if (!found) found = from_record(*polarization_spec);
             if (!found) {
                 found = Parameter{};
                 found->value = 0.0;
@@ -6274,8 +6346,12 @@ static Project load_project_folder(const std::string& directory, const WarningSi
                     warn("unsupported _calculator.type \"" + *calculator + "\" - using crysta");
                 }
             }
-            BraggPdExperiment experiment = reading_file(
-                file.string(), [&] { return experiment_from_block(experiment_block, file.string(), assistant_result); });
+            std::vector<std::string> listed_terms;
+            BraggPdExperiment experiment = reading_file(file.string(), [&] {
+                const ListedTermMessages collect(listed_terms);
+                return experiment_from_block(experiment_block, file.string(), assistant_result);
+            });
+            for (const std::string& message : listed_terms) warn(message);
             // Each block's own version says which older names it may hold (ADR-0129).
             const int version = detail::experiment_schema_version(
                 experiment_block.require("_edi.schema_version", file.string()));
@@ -8979,6 +9055,29 @@ Project project_with_file_text(const Project& project, const std::string& relati
         throw IoError("the project has no file " + relative);
     }
     const ScratchSave save(project);
+    // A Text edit that deletes the line of a term the instrument file record lists is refused, naming the term: read
+    // without its line the term would take the listed value back unseen (ADR-0147).
+    if (relative.starts_with("experiments/")) {
+        const auto unstated = [&relative](const std::string& source) {
+            std::set<std::string> tags;
+            try {
+                for (const std::string& dataset : dataset_texts(source, relative)) {
+                    tags.merge(unstated_listed_terms(edi_text_block(dataset, relative, true, {})));
+                }
+            } catch (const std::exception&) {
+                return std::set<std::string>{};  // a text the reader refuses is refused by the read below, in its words
+            }
+            return tags;
+        };
+        const std::set<std::string> before = unstated(save.text(relative));
+        for (const std::string& tag : unstated(text)) {
+            if (!before.contains(tag)) {
+                fail_schema(relative, "listed-term-deleted",
+                            tag + " is listed by the experiment's instrument file record, so its line cannot be "
+                                  "deleted; set its value instead");
+            }
+        }
+    }
     std::optional<Project> without_obsolete_state;
     std::optional<Structure> edited;
     ModeFamilyTextResult mode_result;

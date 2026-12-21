@@ -70,6 +70,12 @@ parameters records 30 628 correlations, which take 26 MB as rows.
     the first back. While the folder shows neither, the project is held and the folder is tried again. A fit whose
     record cannot be written is not applied: its result waits, to be tried again or discarded. Undo, Redo and a rejected
     trial follow the same order.
+16. **A missing line never zeroes a calibrated instrument term.** The line shifts and the X-ray terms may be left out
+    of an experiment file and are then read as 0. When the instrument file record lists such a term, a file without
+    its line takes the listed value instead, and the opening says so, naming the term and the instrument file. A zero
+    for a listed term is always written, so it is read back as zero. A Text edit that deletes the line of a listed
+    term is refused, naming it. A project saved by an older version with a listed term set to zero cannot be told
+    from one that lost the line: it opens with the listed value and the message.
 
 ## Consequences
 
@@ -97,4 +103,5 @@ parameters records 30 628 correlations, which take 26 MB as rows.
 - ADR-0055: the assistant's trial.
 - ADR-0069: a save adds no step.
 - ADR-0126: loading over measured data asks first and cannot be undone.
-- ADR-0129 (crystallite size and strain): a calibrated instrument term set to zero stays zero.
+- ADR-0129 (instrument resolution): a calibrated instrument term set to zero stays zero, and a missing line takes the
+  value the instrument file record lists (point 16).
