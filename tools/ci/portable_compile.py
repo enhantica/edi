@@ -17,9 +17,12 @@ platform's build only, by the file's name or the branch around the include. The 
 files and builds, and each of those builds checks that its built objects read them:
 
     python tools/ci/portable_compile.py --project edi|crysta [--root DIR] --built DIR --on S/P
+        [--target T]...
 
 fails when a file the pull request left to system S and processor P (mac/arm, web/wasm) is one no
-object of the Ninja build in DIR read (DIR may instead be a list of the files read). --record
+object of the Ninja build in DIR read, counting only the valid records of the objects of the
+targets named by --target (default all). DIR may instead hold the records a build saved, or be a
+list of the files read. --record
 writes `checked` when the change compiled, `nothing` when it had nothing to compile.
 
 The same build then compiles standard C++20 and refuses code only GCC accepts, with the first
@@ -499,24 +502,46 @@ def ninja(build: Path, *targets: str) -> list[str]:
     return ['ninja', '-C', str(build), '-j', jobs, '-k', '0', *targets]
 
 
-def read_files(root: Path, build: Path) -> set[str]:
-    """The repository files the compiler read, by the record it left for each object."""
-    found = set()
-    known: dict[str, str | None] = {}
-    text = subprocess.check_output(
-        ['ninja', '-C', str(build), '-t', 'deps'], text=True, encoding='utf-8', errors='replace'
+def ninja_tool(build: Path, *args: str) -> str:
+    return subprocess.check_output(
+        ['ninja', '-C', str(build), '-t', *args], text=True, encoding='utf-8', errors='replace'
     )
-    folded = os.path.normcase(root)
-    for line in text.splitlines():
-        if line.startswith('    '):
-            path = line.strip()
-            if path not in known:
-                full = os.path.normcase(Path(build, path).resolve())
-                inside = full.startswith(folded + os.sep)
-                known[path] = full[len(folded) + 1 :].replace('\\', '/') if inside else None
-            if known[path]:
-                found.add(known[path])
+
+
+def recorded(
+    root: Path, build: Path, deps: str, inputs: str | None, source: Path | None = None
+) -> set[str]:
+    """The repository files that Ninja's valid dependency records name, as source-relative names.
+
+    With `inputs` (`ninja -t inputs` of the built targets) only the records of those targets'
+    objects count, never one an earlier build of another target left behind. `source` is the
+    folder the build compiled, when that is not the root.
+    """
+    wanted = None if inputs is None else {line.strip() for line in inputs.splitlines()}
+    folded = os.path.normcase((source or root).resolve())
+    found, keep = set(), False
+    known: dict[str, str | None] = {}
+    for line in deps.splitlines():
+        if not line.startswith(' '):
+            output, _, state = line.partition(': #deps ')
+            keep = state.rstrip().endswith('(VALID)') and (wanted is None or output in wanted)
+            continue
+        path = line.strip()
+        if not keep or not path:
+            continue
+        if path not in known:
+            full = os.path.normcase(Path(build, path).resolve())
+            inside = full.startswith(folded + os.sep)
+            known[path] = full[len(folded) + 1 :].replace('\\', '/') if inside else None
+        if known[path]:
+            found.add(known[path])
     return found
+
+
+def read_files(root: Path, build: Path, targets: tuple[str, ...] = ()) -> set[str]:
+    """The repository files the compiler read, by the record it left for each object."""
+    inputs = ninja_tool(build, 'inputs', *targets) if targets else None
+    return recorded(root, build, ninja_tool(build, 'deps'), inputs)
 
 
 def controls(build: Path, alone: Alone, output: str) -> list[str]:
@@ -638,10 +663,21 @@ def compile_change(project: str, root: Path, base: str, build: Path) -> str:
 PULL_REQUEST = {('linux', 'clang', 'x86'), ('windows', 'msvc', 'x86')}
 
 
-def built_read(root: Path, built: Path) -> set[str]:
-    """The files a build's objects read: a Ninja build's records, or a list of names."""
-    if built.is_dir():
-        return read_files(root, built)
+def built_read(root: Path, built: Path, targets: tuple[str, ...] = ()) -> set[str]:
+    """The files a release build's targets read.
+
+    `built` is a Ninja build, a folder of the records a build saved before it was removed (its
+    `ninja -t deps` and `-t inputs` of the targets, and the build and source folders), or a list
+    of names.
+    """
+    if (built / 'build.ninja').is_file():
+        return read_files(root, built, targets or ('all',))
+    if (built / 'deps.txt').is_file():
+        tree, source = (built / 'paths.txt').read_text(encoding='utf-8').splitlines()[:2]
+        deps, inputs = (
+            (built / name).read_text(encoding='utf-8') for name in ('deps.txt', 'inputs.txt')
+        )
+        return recorded(root, Path(tree), deps, inputs, Path(source))
     return set(built.read_text(encoding='utf-8').split())
 
 
@@ -682,12 +718,16 @@ def main() -> None:
     parser.add_argument('--work', type=Path, help='where the change compiles')
     parser.add_argument('--built', type=Path, help="a release's built Ninja tree, or what it read")
     parser.add_argument('--on', help="with --built: that build's system/processor, e.g. mac/arm")
+    parser.add_argument(
+        '--target', action='append', default=[], help='with --built: a target the build built'
+    )
     parser.add_argument('--record', type=Path, help='where to write `checked` or `nothing`')
     args = parser.parse_args()
     root = args.root.resolve()
     if args.built:
         system, arch = args.on.split('/')
-        missing = handed(args.project, root, built_read(root, args.built.resolve()), system, arch)
+        read = built_read(root, args.built.resolve(), tuple(args.target))
+        missing = handed(args.project, root, read, system, arch)
         for name in missing:
             print(f'portable-compile: {name} is left to this build, and it read no such file')
         if missing:

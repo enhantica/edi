@@ -233,13 +233,13 @@ jobs:
       - name: Check the SDK build read the files left to it
         if: steps.have.outputs.sdk != 'true' && matrix.platform == 'osx-arm64'
         run: |
-          read="$RUNNER_TEMP/crysta/build/sdk-pack-read.txt"
-          if [ ! -f "$read" ] && ! grep -q '^portable = ' "$RUNNER_TEMP/crysta/pixi.toml"; then
+          records="$RUNNER_TEMP/crysta/build/sdk-pack-read"
+          if [ ! -d "$records" ] && ! grep -q '^portable = ' "$RUNNER_TEMP/crysta/pixi.toml"; then
             echo "this commit is older than the check"
             exit 0
           fi
           '${{ steps.sdk-python.outputs.python-path }}' tools/ci/portable_compile.py --project crysta \
-            --root "$RUNNER_TEMP/crysta" --built "$read" --on mac/arm
+            --root "$RUNNER_TEMP/crysta" --built "$records" --on mac/arm
       # crysta's tracked record holds its review history too; the SDK carries the public names alone.
       - name: Put the generated interface record into the SDK
         if: steps.have.outputs.sdk != 'true'

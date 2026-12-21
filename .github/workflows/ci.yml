@@ -473,7 +473,7 @@ jobs:
       # The built app read every file the pull request's compile jobs left to macOS (ADR-0150).
       - name: Check the macOS build read the files left to it
         if: ${{ !cancelled() && env.APP_PLATFORM == 'macOS' && steps.apphost.outcome == 'success' && steps.previous-app-verify.outcome != 'success' }}
-        run: pixi run -e app --skip-deps python tools/ci/portable_compile.py --project edi --built build/app --on mac/arm
+        run: pixi run -e app --skip-deps python tools/ci/portable_compile.py --project edi --built build/app --target edi_app --on mac/arm
       - &machine-after
         name: Print the machine after the build
         if: ${{ !cancelled() }}

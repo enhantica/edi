@@ -233,15 +233,16 @@ def web(tmp_path):
     subprocess.run(['git', 'init', '-q', str(root)], check=True)
     commit(root, **WEB_FILES, _dot_gitignore='build/\n')
 
-    def build(*flags: str) -> set[str]:
+    def build(*flags: str, target: str = 'page') -> set[str]:
+        """Configure and build `target` in the same tree as before, and read what `page` read."""
         tree = root / 'build'
         subprocess.run(
             ['cmake', '-S', root, '-B', tree, '-G', 'Ninja', '-DCMAKE_CXX_COMPILER=g++', *flags],
             check=True,
             stdout=subprocess.DEVNULL,
         )
-        subprocess.run(['ninja', '-C', tree], check=True, stdout=subprocess.DEVNULL)
-        return portable_compile.built_read(root, tree)
+        subprocess.run(['ninja', '-C', tree, target], check=True, stdout=subprocess.DEVNULL)
+        return portable_compile.built_read(root, tree, ('page',))
 
     return root, build
 
@@ -285,3 +286,34 @@ def test_an_exported_tree_is_read_without_git(web, tmp_path):
     assert portable_compile.handed('edi', exported, read, 'web', 'wasm') == [
         'app/src/web_tool.cpp'
     ]
+
+
+def test_records_an_earlier_build_left_count_for_nothing(web):
+    # The same tree built `tool` and the header first; the app's build since read neither.
+    root, build = web
+    build('-DCMAKE_CXX_FLAGS=-DWITH_ONLY', target='all')
+    build('-DCMAKE_CXX_FLAGS=-DWITH_ONLY', target='tool')
+    read = build('-DCMAKE_CXX_FLAGS=')
+    assert {'app/src/web_page.cpp', 'app/src/web_tool.cpp'} & read == {'app/src/web_page.cpp'}
+    assert portable_compile.handed('edi', root, read, 'web', 'wasm') == [
+        'app/src/web_only.hpp',
+        'app/src/web_tool.cpp',
+    ]
+
+
+def test_the_records_a_removed_build_saved_are_read(web, tmp_path):
+    # As crysta's SDK packer saves them before its build tree goes.
+    root, build = web
+    build('-DCMAKE_CXX_FLAGS=-DWITH_ONLY', target='tool')
+    build('-DCMAKE_CXX_FLAGS=-DWITH_ONLY')
+    tree, saved = root / 'build', tmp_path / 'saved'
+    saved.mkdir()
+    for name, args in (('deps.txt', ['deps']), ('inputs.txt', ['inputs', 'page'])):
+        text = subprocess.check_output(['ninja', '-C', tree, '-t', *args], text=True)
+        (saved / name).write_text(text)
+    (saved / 'paths.txt').write_text(f'{tree}\n{root}\n')
+    moved = tmp_path / 'checkout'
+    root.rename(moved)
+    read = portable_compile.built_read(moved, saved)
+    assert read == {'app/src/web_page.cpp', 'app/src/web_only.hpp'}
+    assert portable_compile.handed('edi', moved, read, 'web', 'wasm') == ['app/src/web_tool.cpp']
