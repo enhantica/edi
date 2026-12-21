@@ -288,7 +288,7 @@ def test_crysta_python_preparation_and_shards_build_the_edi_pin() -> None:
     for name in ('python-full-cache', 'python-full'):
         assert name in jobs, f'{name} is declared in the edi reusable Crysta workflow'
         job = jobs[name]
-        assert job['environment'] == 'crysta-sdk' and job['runs-on'] == 'ubuntu-22.04', (
+        assert job['environment'] == 'crysta-source' and job['runs-on'] == 'ubuntu-22.04', (
             f'{name} uses the reviewed credential boundary and the same Linux toolchain'
         )
         assert job['env']['CRYSTA_SHA'] == '${{ inputs.crysta-sha }}', (

@@ -455,9 +455,11 @@ def test_d3_update_token_and_trigger_are_distinct_from_the_readonly_app():
     for step in tokens:
         assert step['with']['permission-contents'] == 'read', 'Source tokens are read-only'
     token = tokens[0]['with']
-    assert token['repositories'] == 'crysta', 'The SDK token may read only the engine repository'
-    assert token['owner'] == 'enhantica', (
-        'The source-read token must address the declared organization'
+    assert token['repositories'] == '${{ env.CRYSTA_SOURCE }}', (
+        'The SDK token may read only the configured engine repository'
+    )
+    assert token['owner'] == '${{ github.repository_owner }}', (
+        'The source-read token must address the workflow repository owner'
     )
     assert token['permission-contents'] == 'read', (
         'The SDK source token must never grant write access'
