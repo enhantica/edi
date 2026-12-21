@@ -13,6 +13,24 @@ import pytest
 ROOT = Path(__file__).resolve().parents[3]
 MSVC = os.name == 'nt'
 
+
+def test_repository_passes_portability_lint():
+    linter = ROOT / 'tools/checks/cpp_portability.py'
+    result = subprocess.run(
+        [sys.executable, str(linter), '--root', str(ROOT)],
+        cwd=ROOT,
+        text=True,
+        capture_output=True,
+        check=False,
+        timeout=15,
+    )
+    assert result.returncode == 0, (
+        'The C++ inventory must be clear of violations caught by the enforcing lint: '
+        + result.stdout
+        + result.stderr
+    )
+
+
 # [expr.cond], [dcl.init.list], [array.overview] and [vector.overview].
 # The deleted-copy diagnostic is also documented by Microsoft as C2280.
 # https://learn.microsoft.com/en-us/cpp/error-messages/compiler-errors-1/compiler-error-c2280

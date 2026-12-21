@@ -1,7 +1,6 @@
 # SPDX-License-Identifier: BSD-3-Clause
 """Check the C++ portability policy through the command used by CI."""
 
-import json
 import shutil
 import subprocess
 import sys
@@ -147,10 +146,17 @@ constexpr auto value = std::numbers::pi;
 
 def test_lint_allowlist_applies_to_one_reviewed_site(checkout):
     relative = 'src/existing.cpp'
-    allowlist = 'tools/checks/cpp_portability_allowlist.json'
-    exception = {'path': relative, 'line': 1, 'reason': 'System header compatibility'}
+    allowlist = 'tools/checks/cpp_portability_allowlist.txt'
     stage_source(checkout, relative, 'double f() { return M_PI; }')
-    stage_source(checkout, allowlist, json.dumps([exception]))
+    stage_source(checkout, allowlist, f'{relative}:1: platform-function: Native interface')
+    mismatched = lint(checkout)
+    assert mismatched.returncode == 1, (
+        'The allowlist must leave a violation visible when the listed kind differs'
+    )
+    assert 'existing.cpp:1: math-macro:' in mismatched.stdout + mismatched.stderr, (
+        'An entry for another rule must leave the original diagnostic visible'
+    )
+    stage_source(checkout, allowlist, f'{relative}:1: math-macro: System header compatibility')
 
     accepted = lint(checkout)
     assert accepted.returncode == 0, (
@@ -168,13 +174,4 @@ def test_lint_allowlist_applies_to_one_reviewed_site(checkout):
     )
     assert 'existing.cpp:2' in rejected.stdout + rejected.stderr, (
         'The reported source location must identify the newly added violation'
-    )
-
-
-def test_repository_passes_portability_lint():
-    result = lint(ROOT)
-    assert result.returncode == 0, (
-        'The C++ inventory must be clear of violations caught by the enforcing lint: '
-        + result.stdout
-        + result.stderr
     )

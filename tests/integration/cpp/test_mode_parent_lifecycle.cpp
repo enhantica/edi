@@ -3,14 +3,15 @@
 
 #include <algorithm>
 #include <array>
-#include <chrono>
 #include <cctype>
+#include <chrono>
 #include <cmath>
 #include <filesystem>
 #include <fstream>
 #include <iomanip>
 #include <iterator>
 #include <map>
+#include <numbers>
 #include <optional>
 #include <sstream>
 #include <stdexcept>
@@ -232,7 +233,7 @@ TEST_CASE("Parent-record family selection converts all nuclear targets atomicall
     // The cubic diagonal basis is the two traceless directions (2,-1,-1)
     // and (0,1,-1), followed by the trace direction (1,1,1).
     const std::array expected{(2 * diagonal[0] - diagonal[1] - diagonal[2]) / std::sqrt(6.0),
-                              (diagonal[1] - diagonal[2]) / std::sqrt(2.0),
+                              (diagonal[1] - diagonal[2]) / std::numbers::sqrt2,
                               (diagonal[0] + diagonal[1] + diagonal[2]) / std::sqrt(3.0)};
     const std::array ids{"strain.1", "strain.2", "strain.6"};
     for (std::size_t i = 0; i < ids.size(); ++i) {
