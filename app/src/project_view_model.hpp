@@ -2710,6 +2710,10 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     // The end of a run whose files could not be read: the project is held until they can, and it is settled then.
     void holdUnreadRun(const ScanSession::Run& provenance);
     void settleUnreadRun(const ScanSession::Run& provenance);
+    // Results an earlier app or another one set aside: taken back, or the project held until they can be.
+    void takeSetAside();
+    // Results that were missing are there: read again, with the chosen dataset.
+    void showReturnedResults();
     bool settleRunFiles();
     // Before a save: says how many pending scan edits it will not keep (they live in the running model only).
     void announceUnfittedEdits();

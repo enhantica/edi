@@ -118,10 +118,16 @@ class ScanSession : public QObject {
         Run run;
         std::string aside;
         std::shared_ptr<QLockFile> held;  // while this app has them set aside
+        bool found = false;               // left by an app that ended: result files there by now are newer
     };
     // What an app that ended left set aside for a run that wrote nothing, to be put back; what such a run replaced
-    // is let go. Nothing while another app still has it.
-    std::optional<Cleared> setAside(const edi::Project& project) const;
+    // is let go. `why` when results are set aside and cannot be taken: another app still has them, or they or their
+    // folder cannot be read.
+    struct SetAside {
+        std::optional<Cleared> results;
+        QString why;
+    };
+    SetAside setAside(const edi::Project& project) const;
     // Refused with files in `taken`: whether they are gone is not known, so `taken` is to be put back.
     QString clearFiles(const edi::Project& project, Cleared& taken, bool keep = true);
     // The same without a copy; `cleared`: there was a result file.

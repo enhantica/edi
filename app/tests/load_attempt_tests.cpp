@@ -3081,18 +3081,25 @@ private slots:
         QVERIFY(session.createProject(QStringLiteral("other"), {}));
         setAside();
         {
+            // While the other app has them the project shows that and takes no change (was: opened as without results).
             QLockFile running(aside + QStringLiteral("/held.lock"));
             QVERIFY(running.tryLock());
             QVERIFY2(session.openProject(QUrl::fromLocalFile(place)), qPrintable(session.lastError()));
             project = session.project();
-            QTRY_VERIFY_WITH_TIMEOUT(settled(), 60000);
+            QTRY_VERIFY_WITH_TIMEOUT(!project->calculating(), 60000);
+            QVERIFY(!project->readyForEdit());
+            QVERIFY2(project->undoBlocked().contains(QStringLiteral("another edi")), qPrintable(project->undoBlocked()));
+            const QString title = project->title();
+            project->setTitle(QStringLiteral("Meanwhile"));
+            QCOMPARE(project->title(), title);
+            QVERIFY(!session.save());
             QVERIFY(QFileInfo::exists(aside + QStringLiteral("/results.csv")));
             QVERIFY(!QFileInfo::exists(analysis.filePath(QStringLiteral("results.csv"))));
         }
-        QVERIFY(session.createProject(QStringLiteral("other"), {}));
-        QVERIFY2(session.openProject(QUrl::fromLocalFile(place)), qPrintable(session.lastError()));
-        project = session.project();
-        QTRY_VERIFY_WITH_TIMEOUT(settled(), 60000);
+        // Released, they come back to the open project.
+        QTRY_VERIFY2_WITH_TIMEOUT(settled() && project->undoBlocked().isEmpty(),
+                                  qPrintable(project->undoBlocked() + project->lastError()), 60000);
+        QVERIFY(project->scanProcessed());
         const auto after = held();
         for (const QString& name : moved) QVERIFY2(after.value(name) == results.value(name), qPrintable(name));
         QVERIFY(!QDir(analysis.filePath(QStringLiteral(".edi-set-aside"))).exists());

@@ -8646,12 +8646,10 @@ void ProjectViewModel::loadScan() {
     scan_columns_ = scanColumns(project);
     makeScanSession();
     // Results set aside for a run that never wrote, by an app that ended, come back first.
-    if (!cleared_for_run_) cleared_for_run_ = scan_session_->setAside(project);
-    if (cleared_for_run_) {
-        putResultsBack();
-        if (!results_missing_.isEmpty())  // said once a window can show it
-            QMetaObject::invokeMethod(this, [this] { announceRefused(results_missing_); }, Qt::QueuedConnection);
-    }
+    if (cleared_for_run_) putResultsBack();
+    else takeSetAside();
+    if (!results_missing_.isEmpty())  // said once a window can show it
+        QMetaObject::invokeMethod(this, [this] { announceRefused(results_missing_); }, Qt::QueuedConnection);
     scan_refusal_ = scan_session_->load(project);
     // Results no run of the app described (no provenance file at all) are taken as this template's: an edit from
     // here marks them out of date, and the provenance is written with the next save. A provenance file that is
@@ -10593,8 +10591,7 @@ void ProjectViewModel::putResultsBack() {
         cleared_for_run_.reset();
         if (std::exchange(results_missing_, {}).isEmpty() || retired_) return;
         setLastError({});
-        if (!retired_) reloadScanResults();
-        if (!retired_) syncUndoBlocked();
+        showReturnedResults();
         return;
     }
     if (retired_) {
@@ -10619,6 +10616,34 @@ void ProjectViewModel::putResultsBack() {
     setLastError(results_missing_);
     if (self && !retired_) announceRefused(results_missing_);
     if (self && !retired_) syncUndoBlocked();
+}
+
+void ProjectViewModel::takeSetAside() {
+    if (retired_ || cleared_for_run_ || scan_session_ == nullptr) return;
+    ScanSession::SetAside aside = scan_session_->setAside(*project_);
+    if (!aside.why.isEmpty()) {
+        results_missing_ = tr("The scan's results are set aside and cannot be shown yet: %1. The project cannot be "
+                              "changed or saved until they are back; this is tried again every few seconds.")
+                               .arg(aside.why);
+        QTimer::singleShot(2000, this, [this] { takeSetAside(); });
+        return;
+    }
+    if (aside.results) {
+        cleared_for_run_ = std::move(aside.results);
+        putResultsBack();
+        return;
+    }
+    if (std::exchange(results_missing_, {}).isEmpty()) return;
+    // The other app's run wrote results of its own, or put these back.
+    setLastError({});
+    showReturnedResults();
+}
+
+void ProjectViewModel::showReturnedResults() {
+    if (!retired_) reloadScanResults();
+    // The chosen dataset could not be shown while the project was held.
+    if (!retired_ && current_dataset_ >= 0 && projected_dataset_ != current_dataset_) viewDataset(current_dataset_, true);
+    if (!retired_) syncUndoBlocked();
 }
 
 QString ProjectViewModel::scanAdmitted() {
@@ -10683,8 +10708,9 @@ void ProjectViewModel::settleUnreadRun(const ScanSession::Run& provenance) {
         run_note_.reset();
         if (cleared_for_run_) putResultsBack();
     }
-    if (!retired_ && results_missing_.isEmpty()) reloadScanResults();
-    if (!retired_) syncUndoBlocked();
+    if (retired_) return;
+    if (results_missing_.isEmpty()) showReturnedResults();
+    else syncUndoBlocked();
 }
 
 bool ProjectViewModel::settleRunFiles() {

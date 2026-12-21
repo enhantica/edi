@@ -4,6 +4,7 @@
 
 #include <QCryptographicHash>
 #include <QCoreApplication>
+#include <QDir>
 #include <QFuture>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -600,6 +601,13 @@ QString ScanSession::putBack(const edi::Project& project, const Cleared& taken) 
     try {
         const crysta::output::ProjectLock locked(working_root(project));
         crysta::output::recover_project_writes(working_root(project));
+        const bool newer = taken.found && std::ranges::any_of(kResultFiles, [&](const char* name) {
+            return fs::exists(analysis_dir(project) / name);
+        });
+        if (newer) {
+            dropCleared(taken);
+            return {};
+        }
         edi::change_project_files(working_root(project).string(), taken.files, {});
     } catch (const std::exception& refusal) {
         return QString::fromUtf8(refusal.what());
@@ -614,40 +622,53 @@ void ScanSession::dropCleared(const Cleared& taken) {
     if (!taken.aside.empty()) drop_set_aside(fs::path(taken.aside));
 }
 
-std::optional<ScanSession::Cleared> ScanSession::setAside(const edi::Project& project) const try {
-    if (project.path.empty() && project.scan_data_root.empty()) return std::nullopt;
+ScanSession::SetAside ScanSession::setAside(const edi::Project& project) const {
+    SetAside answer;
+    if (project.path.empty() && project.scan_data_root.empty()) return answer;
     const fs::path directory = analysis_dir(project);
-    std::error_code none;
-    std::vector<fs::path> left;
-    for (const auto& each : fs::directory_iterator(directory / ".edi-set-aside", none))
-        if (each.path().filename().string().starts_with("results-")) left.push_back(each.path());
-    std::ranges::sort(left);  // the newest last
-    std::optional<Cleared> found;
-    for (auto aside = left.rbegin(); aside != left.rend(); ++aside) {
-        Cleared taken;
-        taken.aside = aside->string();
-        taken.held = hold_aside(*aside);
-        if (!taken.held) continue;
-        // A result file there now is the run's own: it had started.
-        const bool replaced = std::ranges::any_of(
-            kResultFiles, [&](const char* name) { return fs::exists(directory / name, none); });
-        if (!found && !replaced) {
-            for (const char* name : kResultFiles)
-                if (std::optional<std::string> text = read_file(*aside / name))
-                    taken.files.emplace_back((directory / name).string(), std::move(*text));
-            if (!taken.files.empty()) {
+    const fs::path place = directory / ".edi-set-aside";
+    try {
+        if (!fs::exists(place)) return answer;
+        std::vector<fs::path> left;
+        for (const auto& each : fs::directory_iterator(place))
+            if (each.path().filename().string().starts_with("results-")) left.push_back(each.path());
+        std::ranges::sort(left);  // the newest last
+        for (auto aside = left.rbegin(); aside != left.rend(); ++aside) {
+            // A result file there now is the run's own: it had started.
+            const bool replaced = std::ranges::any_of(
+                kResultFiles, [&](const char* name) { return fs::exists(directory / name); });
+            const bool wanted = !answer.results && !replaced;
+            const bool holds = std::ranges::any_of(
+                kResultFiles, [&](const char* name) { return fs::exists(*aside / name); });
+            Cleared taken;
+            taken.found = true;
+            taken.aside = aside->string();
+            taken.held = hold_aside(*aside);
+            if (!taken.held) {
+                if (wanted && holds) {
+                    answer.why = tr("another edi is starting a fit of this scan and has them set aside in %1")
+                                     .arg(QDir::toNativeSeparators(QString::fromStdString(taken.aside)));
+                    return answer;
+                }
+                continue;
+            }
+            if (wanted && holds) {
+                for (const char* name : kResultFiles)
+                    if (std::optional<std::string> text = read_file(*aside / name))
+                        taken.files.emplace_back((directory / name).string(), std::move(*text));
                 const auto record = std::ranges::find(taken.files, (directory / "scan-run.json").string(),
                                                       &std::pair<std::string, std::string>::first);
                 if (record != taken.files.end()) (void)decodeRun(record->second, taken.run);
-                found = std::move(taken);
+                answer.results = std::move(taken);
                 continue;
             }
+            dropCleared(taken);
         }
-        dropCleared(taken);
+    } catch (const std::exception& problem) {  // what cannot be read stays where it is
+        answer.results.reset();
+        answer.why = QString::fromUtf8(problem.what());
     }
-    return found;
-} catch (const std::exception&) {
-    return std::nullopt;  // what cannot be read stays where it is
+    return answer;
 }
 
 bool ScanSession::holdsResults(const edi::Project& project) const {
@@ -683,6 +704,7 @@ QString ScanSession::clearFiles(const edi::Project& project, Cleared& taken, boo
             taken.aside = aside.string();
             fs::create_directories(aside);
             taken.held = hold_aside(aside);
+            if (!taken.held) throw std::runtime_error("the copy of the scan's results could not be locked");
             for (const auto& [path, text] : texts)
                 copies.emplace_back((aside / fs::path(path).filename()).string(), text);
         }
