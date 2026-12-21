@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: BSD-3-Clause
 #include "web_files.hpp"
+#include "web_storage.hpp"
 #include <limits>
 
 #include "edi/io.hpp"
@@ -411,9 +412,13 @@ int WebFiles::openFolder(bool datasets) {
     const QString root = freshDirectory(QStringLiteral("open"));
     m_folders.insert(request, FolderRequest{root, adopt(root), datasets});
     folder_owner() = this;
-    edi_web_pick_folder(request, root.toUtf8().constData(),
-                        web_data_file_bytes > 0 ? static_cast<double>(web_data_file_bytes)
-                                                : std::numeric_limits<double>::infinity());
+    const double limit = web_data_file_bytes > 0 ? static_cast<double>(web_data_file_bytes)
+                                                 : std::numeric_limits<double>::infinity();
+    // The browser's chooser opens on the user's click, or on a click of its own once that has passed.
+    WebStorage::instance()->onClick(
+        tr("Choose the folder"),
+        [request, where = root.toStdString(), limit] { edi_web_pick_folder(request, where.c_str(), limit); },
+        [request] { folderCancelled(request); });
     return request;
 }
 
@@ -500,59 +505,69 @@ int WebFiles::openFiles(const QString& accept, bool multiple) {
     const QPointer<WebFiles> self(this);
     QString qtFilter = accept;
     qtFilter.replace(QLatin1Char(','), QLatin1Char(' '));
-    QWasmLocalFileAccess::openFiles(
-        qtFilter.toStdString(),
-        multiple ? QWasmLocalFileAccess::FileSelectMode::MultipleFiles : QWasmLocalFileAccess::FileSelectMode::SingleFile,
-        [self, request, batch, retire](int count) {
-            batch->expected = count;
-            if (count == 0) {
-                retire(*batch);
-                if (!self.isNull() && self->finish(request)) emit self->cancelled(request);
-            }
-        },
-        [self, request, batch, retire](uint64_t size, const std::string& name) -> char* {
-            // Asked before the browser reads a byte: a file over the bound, or of a request nobody waits for any
-            // more, gets no buffer, so it is never read.
-            if (batch->refused) return nullptr;
-            if (self.isNull() || self->m_active != request) {
-                retire(*batch);
-                return nullptr;
-            }
-            if (over_web_bound(static_cast<qint64>(size))) {
-                retire(*batch);
-                if (self->finish(request))
-                    emit self->failed(request, too_large(QString::fromStdString(name), static_cast<qint64>(size), false));
-                return nullptr;
-            }
-            batch->files.push_back(Incoming{QString::fromStdString(name), QByteArray()});
-            batch->files.back().data.resize(static_cast<qsizetype>(size));
-            return batch->files.back().data.data();
-        },
-        [self, request, batch, retire] {
-            if (batch->refused) return;
-            if (self.isNull() || self->m_active != request) {
-                retire(*batch);  // superseded, failed or cancelled: the rest of the batch is not kept
-                return;
-            }
-            Incoming& file = batch->files.back();
-            const QString path = QDir(batch->directory).filePath(QFileInfo(file.name).fileName());
-            // Closed before the file is handed on: an open QFile can still hold the end of its data in its buffer.
-            QFile out(path);
-            const bool kept = out.open(QIODevice::WriteOnly) && out.write(file.data) == file.data.size() && out.flush();
-            out.close();
-            file.data = QByteArray();  // the copy in the page's file system is the one kept: held once, not twice
-            if (!kept) {
-                const QString name = file.name;
-                retire(*batch);
-                self->finish(request);
-                emit self->failed(request, QStringLiteral("cannot keep %1 in memory").arg(name));
-                return;
-            }
-            batch->written.append(QUrl::fromLocalFile(path));
-            if (batch->written.size() == batch->expected && self->finish(request)) {
-                self->deliverFiles(request, std::move(batch->upload), batch->written);
-            }
-        });
+    // The browser's chooser opens on the user's click, or on a click of its own once that has passed.
+    const std::string filter = qtFilter.toStdString();
+    WebStorage::instance()->onClick(tr("Choose the files"), [self, request, batch, retire, filter, multiple] {
+        QWasmLocalFileAccess::openFiles(
+            filter,
+            multiple ? QWasmLocalFileAccess::FileSelectMode::MultipleFiles
+                     : QWasmLocalFileAccess::FileSelectMode::SingleFile,
+            [self, request, batch, retire](int count) {
+                batch->expected = count;
+                if (count == 0) {
+                    retire(*batch);
+                    if (!self.isNull() && self->finish(request)) emit self->cancelled(request);
+                }
+            },
+            [self, request, batch, retire](uint64_t size, const std::string& name) -> char* {
+                // Asked before the browser reads a byte: a file over the bound, or of a request nobody waits for any
+                // more, gets no buffer, so it is never read.
+                if (batch->refused) return nullptr;
+                if (self.isNull() || self->m_active != request) {
+                    retire(*batch);
+                    return nullptr;
+                }
+                if (over_web_bound(static_cast<qint64>(size))) {
+                    retire(*batch);
+                    if (self->finish(request))
+                        emit self->failed(request,
+                                          too_large(QString::fromStdString(name), static_cast<qint64>(size), false));
+                    return nullptr;
+                }
+                batch->files.push_back(Incoming{QString::fromStdString(name), QByteArray()});
+                batch->files.back().data.resize(static_cast<qsizetype>(size));
+                return batch->files.back().data.data();
+            },
+            [self, request, batch, retire] {
+                if (batch->refused) return;
+                if (self.isNull() || self->m_active != request) {
+                    retire(*batch);  // superseded, failed or cancelled: the rest of the batch is not kept
+                    return;
+                }
+                Incoming& file = batch->files.back();
+                const QString path = QDir(batch->directory).filePath(QFileInfo(file.name).fileName());
+                // Closed before the file is handed on: an open QFile can still hold the end of its data in its buffer.
+                QFile out(path);
+                const bool kept =
+                    out.open(QIODevice::WriteOnly) && out.write(file.data) == file.data.size() && out.flush();
+                out.close();
+                file.data = QByteArray();  // the copy in the page's file system is the one kept: held once, not twice
+                if (!kept) {
+                    const QString name = file.name;
+                    retire(*batch);
+                    self->finish(request);
+                    emit self->failed(request, QStringLiteral("cannot keep %1 in memory").arg(name));
+                    return;
+                }
+                batch->written.append(QUrl::fromLocalFile(path));
+                if (batch->written.size() == batch->expected && self->finish(request)) {
+                    self->deliverFiles(request, std::move(batch->upload), batch->written);
+                }
+            });
+    }, [self, request, batch, retire] {
+        retire(*batch);
+        if (!self.isNull() && self->finish(request)) emit self->cancelled(request);
+    });
     return request;
 }
 
@@ -573,7 +588,10 @@ bool WebFiles::downloadProject(const QString& path) {
 }
 
 bool WebFiles::download(const QByteArray& data, const QString& name) {
-    QWasmLocalFileAccess::saveFile(data, name.toStdString());
+    // The browser's save chooser opens on the user's click, or on a click of its own once that has passed, as after
+    // a calculation or a capture.
+    WebStorage::instance()->onClick(tr("Save %1").arg(name),
+                                    [data, name] { QWasmLocalFileAccess::saveFile(data, name.toStdString()); });
     return true;
 }
 

@@ -1316,6 +1316,54 @@ private slots:
         QVERIFY(saved.readAll().contains(title.toUtf8()));
     }
 
+    // A browser chooser asked for after the user's click has passed, as at the end of a save or a calculation, waits
+    // for a click of its own: the window is asked, its OK opens the chooser inside that click, one waiting chooser at
+    // a time, and Cancel answers as the chooser's own cancel would. While the click is live it opens at once.
+    void aChooserAfterTheClickWaitsForAnother() {
+        WebStorage& storage = *WebStorage::instance();
+        bool live = false;
+        int asked = 0;
+        WebStorage::Answer pending;
+        storage.activation_ = [&] { return live; };
+        storage.picker_ = [&](WebStorage::Answer answer) {
+            ++asked;
+            pending = std::move(answer);
+        };
+        const auto cleared = qScopeGuard([&] {
+            storage.activation_ = nullptr;
+            storage.picker_ = nullptr;
+            storage.waiting_clicks_.clear();
+        });
+        QSignalSpy needed(&storage, &WebStorage::clickNeeded);
+        QStringList answers;
+        const auto pick = [&](const QString& name) {
+            storage.pickSave(QStringLiteral("folder"), name, {}, [&answers, name](const WebStorageAnswer& answer) {
+                answers << name + (answer.cancelled ? QStringLiteral(" cancelled") : QStringLiteral(" answered"));
+            });
+        };
+        pick(QStringLiteral("first"));
+        pick(QStringLiteral("second"));
+        QCOMPARE(asked, 0);
+        QCOMPARE(needed.count(), 1);
+        QVERIFY(needed.last().at(0).toString().contains(QStringLiteral("first")));
+        storage.clicked();
+        QCOMPARE(asked, 1);
+        QCOMPARE(needed.count(), 2);
+        QVERIFY(needed.last().at(0).toString().contains(QStringLiteral("second")));
+        WebStorageAnswer chosen;
+        chosen.ok = true;
+        pending(chosen);
+        storage.declineClick();
+        QCOMPARE(asked, 1);
+        QCOMPARE(answers, (QStringList{QStringLiteral("first answered"), QStringLiteral("second cancelled")}));
+        storage.clicked();  // nothing waits
+        QCOMPARE(asked, 1);
+        live = true;
+        pick(QStringLiteral("third"));
+        QCOMPARE(asked, 2);
+        QCOMPARE(needed.count(), 2);
+    }
+
     void aBrowserSaveAsPicksItsPlaceAtOnce_data() {
         QTest::addColumn<QString>("kind");
         QTest::addColumn<bool>("copy");

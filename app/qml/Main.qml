@@ -867,6 +867,33 @@ EaComponents.ApplicationWindow {
         enabled: !window.textFocused && window.undoBlocked === "" && Session.project !== null && Session.project.canRedo
         onActivated: Session.project.redo()
     }
+    // A browser file chooser asked for after the user's click has passed waits for a click of its own
+    // (WebStorage.onClick): this asks for it, and its OK opens the chooser inside that click.
+    Connections {
+        target: WebStorage
+        function onClickNeeded(what) {
+            clickNeededDialog.what = what;
+            Qt.callLater(() => clickNeededDialog.open());
+        }
+    }
+    AppDialog {
+        id: clickNeededDialog
+        objectName: "clickNeeded"
+        property string what: ""
+        parent: Overlay.overlay
+        modal: true
+        enterAccepts: true
+        title: qsTr("Ready")
+        standardButtons: Dialog.Ok | Dialog.Cancel
+        contentWidth: AppSizes.messagesDialogContentWidth
+        onAccepted: WebStorage.clicked()
+        onRejected: WebStorage.declineClick()
+        EaElements.Label {
+            width: clickNeededDialog.contentWidth
+            wrapMode: Text.Wrap
+            text: clickNeededDialog.what
+        }
+    }
     Shortcut {
         sequences: ["Ctrl+Shift+S"]
         // As the Save menu's EasyDiffraction folder entry, or a .zip copy where the browser writes no folder.

@@ -9,6 +9,7 @@
 #include <QString>
 #include <QStringList>
 #include <QtQml/qqmlregistration.h>
+#include <deque>
 #include <functional>
 
 class QQmlEngine;
@@ -144,6 +145,13 @@ class WebStorage : public QObject {
     // Reads the places again.
     Q_INVOKABLE void refresh();
 
+    // The browser opens a file chooser only during the user's click. One asked for after the click has passed, as at
+    // the end of a save or a calculation, waits here for a click of its own: `clickNeeded` asks the window for it,
+    // whose button calls clicked(), and declineClick() drops it. Several waiting take a click each, in turn.
+    void onClick(const QString& what, std::function<void()> act, std::function<void()> declined = {});
+    Q_INVOKABLE void clicked();
+    Q_INVOKABLE void declineClick();
+
     // A job's answer, from the page's script, as its JSON text.
     static void answered(int job, const QString& json);
 #if defined(Q_OS_WASM)
@@ -155,6 +163,8 @@ class WebStorage : public QObject {
    signals:
     void placesChanged();
     void usableChanged();
+    // `what` waits for a click: the window asks for one.
+    void clickNeeded(const QString& what);
 
    private:
     // A job's own handler reads the script's answer as it was sent.
@@ -175,7 +185,15 @@ class WebStorage : public QObject {
     std::function<void(Answer)> picker_;
     std::function<void(const QString&, Answer)> writer_;
     std::function<void(const QString&, Answer)> opener_;
+    std::function<bool()> activation_;  // whether a click is still live; none: always
 #endif
+    // Whether the user's click is still live, so that a chooser may open now.
+    bool activated() const;
+    struct WaitingClick {
+        QString what;
+        std::function<void()> act, declined;
+    };
+    std::deque<WaitingClick> waiting_clicks_;
     QHash<int, Reply> jobs_;
     QHash<int, PublishCheck> checks_;
     int last_ = 0;

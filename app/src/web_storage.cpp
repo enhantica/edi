@@ -15,6 +15,7 @@
 #include <QPointer>
 #include <QQmlEngine>
 #include <algorithm>
+#include <memory>
 #include <cstdlib>
 #include <cstdint>
 
@@ -423,6 +424,12 @@ EM_JS(void, edi_storage_stage, (int job, const char* path, const char* data, int
         S.staged.set(job, []);
     }
     S.staged.get(job).push([ UTF8ToString(path), HEAPU8.slice(data, data + size) ]);
+});
+
+// Whether the user's click is still live (the browser's transient activation); a browser that cannot tell is trusted.
+EM_JS(int, edi_storage_user_active, (), {
+    const activation = navigator.userActivation;
+    return activation === undefined || activation.isActive ? 1 : 0;
 });
 
 EM_JS(void, edi_storage_pick_open, (int job, const char* kind_utf8, const char* root_utf8), {
@@ -1048,29 +1055,71 @@ void WebStorage::refresh() {
 #endif
 }
 
+bool WebStorage::activated() const {
+#if defined(Q_OS_WASM)
+    return edi_storage_user_active() != 0;
+#else
+    return !activation_ || activation_();
+#endif
+}
+
+void WebStorage::onClick(const QString& what, std::function<void()> act, std::function<void()> declined) {
+    if (waiting_clicks_.empty() && activated()) return act();
+    waiting_clicks_.push_back({what, std::move(act), std::move(declined)});
+    if (waiting_clicks_.size() == 1) emit clickNeeded(what);
+}
+
+void WebStorage::clicked() {
+    if (waiting_clicks_.empty()) return;
+    const WaitingClick waiting = std::move(waiting_clicks_.front());
+    waiting_clicks_.pop_front();
+    const QPointer<WebStorage> self(this);
+    waiting.act();
+    if (self && !waiting_clicks_.empty()) emit clickNeeded(waiting_clicks_.front().what);
+}
+
+void WebStorage::declineClick() {
+    if (waiting_clicks_.empty()) return;
+    const WaitingClick waiting = std::move(waiting_clicks_.front());
+    waiting_clicks_.pop_front();
+    const QPointer<WebStorage> self(this);
+    if (waiting.declined) waiting.declined();
+    if (self && !waiting_clicks_.empty()) emit clickNeeded(waiting_clicks_.front().what);
+}
+
+static WebStorageAnswer cancelledAnswer() {
+    WebStorageAnswer answer;
+    answer.cancelled = true;
+    return answer;
+}
+
 // NOLINTNEXTLINE(performance-unnecessary-value-param): the browser build moves `answer` into its job.
 void WebStorage::pickOpen(const QString& kind, const QString& root, Answer answer) {
+    const auto held = std::make_shared<Answer>(std::move(answer));
+    onClick(tr("Choose the project to open"), [this, kind, root, held] {
 #if defined(Q_OS_WASM)
-    edi_storage_pick_open(begin(std::move(answer)), kind.toUtf8().constData(), root.toUtf8().constData());
+        edi_storage_pick_open(begin(std::move(*held)), kind.toUtf8().constData(), root.toUtf8().constData());
 #else
-    Q_UNUSED(kind);
-    if (opener_) return opener_(root, std::move(answer));
-    answer(refused(QStringLiteral("opening through the browser is the browser build's")));
+        if (opener_) return opener_(root, std::move(*held));
+        (*held)(refused(QStringLiteral("opening through the browser is the browser build's")));
 #endif
+    }, [held] { (*held)(cancelledAnswer()); });
 }
 
 // NOLINTNEXTLINE(performance-unnecessary-value-param): the browser build moves `answer` into its job.
 void WebStorage::pickSave(const QString& kind, const QString& suggested, const QString& startKey, Answer answer) {
+    const auto held = std::make_shared<Answer>(std::move(answer));
+    onClick(tr("Choose where to save %1").arg(suggested), [this, kind, suggested, startKey, held] {
 #if defined(Q_OS_WASM)
-    edi_storage_pick_save(begin(std::move(answer)), kind.toUtf8().constData(), suggested.toUtf8().constData(),
-                          startKey.toUtf8().constData());
+        edi_storage_pick_save(begin(std::move(*held)), kind.toUtf8().constData(), suggested.toUtf8().constData(),
+                              startKey.toUtf8().constData());
 #else
-    Q_UNUSED(kind);
-    Q_UNUSED(suggested);
-    Q_UNUSED(startKey);
-    if (picker_) return picker_(std::move(answer));
-    answer(refused(QStringLiteral("saving through the browser is the browser build's")));
+        Q_UNUSED(kind);
+        Q_UNUSED(startKey);
+        if (picker_) return picker_(std::move(*held));
+        (*held)(refused(QStringLiteral("saving through the browser is the browser build's")));
 #endif
+    }, [held] { (*held)(cancelledAnswer()); });
 }
 
 // The browser build moves `answer` into its job.
