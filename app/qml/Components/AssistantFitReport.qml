@@ -6,8 +6,8 @@ import EasyApplication.Gui.Elements as EaElements
 import edi.app
 
 // The standard fitting sequence's result as edi wrote it from the fit records (ADR-0124 §1): the same card for every
-// provider, whatever the model says about it. A finished fit's stages are tables, drawn as a reply's are, with a link to the Report
-// page for the values.
+// provider, whatever the model says about it. A finished fit's stages are tables, drawn as a reply's are, with a link to the
+// Report page for the values.
 Column {
     id: card
     property var payload: ({})
@@ -17,10 +17,15 @@ Column {
     // edi's own tool name (ediTool) is set for every provider; a provider's spelling may differ or be absent.
     readonly property bool sequence: !!payload && (payload.ediTool === "run_fit_sequence" || (typeof payload.tool === "string" && payload.tool.endsWith("run_fit_sequence")))
     readonly property var outcome: sequence && payload.nativeOutcome ? payload.nativeOutcome : null
-    readonly property string table: outcome && typeof outcome.report_table === "string" ? outcome.report_table : ""
+    readonly property string plain: outcome && typeof outcome.report_table === "string" ? outcome.report_table : ""
+    // An older conversation saved the whole report as text: shown as the tables a new one has.
+    readonly property string saved: plain.length > 0 ? ApplicationInfo.savedFitReport(plain, Session.project ? Session.project.fit : null) : ""
+    readonly property string table: saved.length > 0 ? "" : plain
     // The fit's step keeps its tables for when its details are opened, also when a row after the steps shows them.
     property bool opened: false
-    readonly property string tables: !!payload && (sequence || payload.type === "fitSequenceReport") && typeof payload.report_tables === "string" ? payload.report_tables : sequence && opened && typeof payload.opened_report_tables === "string" ? payload.opened_report_tables : ""
+    readonly property string tables: !!payload && (sequence || payload.type === "fitSequenceReport") && typeof payload.report_tables === "string" ? payload.report_tables : sequence && opened && typeof payload.opened_report_tables === "string" ? payload.opened_report_tables : saved
+    // The values are on the Report page, linked only while that page shows this fit's own result.
+    readonly property bool linked: !!payload && typeof payload.result_key === "string" && payload.result_key.length > 0 && !!Session.project && Session.project.fit.resultKey === payload.result_key
     readonly property bool shown: table.length > 0 || tables.length > 0
     signal reportRequested(string link)
     visible: shown
@@ -52,7 +57,7 @@ Column {
             assistant: card.assistant
             chatBackgroundColor: card.chatBackgroundColor
             kind: "assistant"
-            text: card.tables
+            text: card.linked ? card.tables + "\n[" + qsTr("Open Report page") + "](edi:report)\n" : card.tables
             status: "completed"
             onReportRequested: (sourceRowId, link) => card.reportRequested(link)
         }

@@ -838,13 +838,13 @@ private slots:
         model.fit()->startAuto();
         QVERIFY(QTest::qWaitFor([&] { return running.count() >= 2 && !model.fit()->running(); }, 600000));
         QCOMPARE(model.fit()->outcome(), QStringLiteral("handedBack"));
-        QCOMPARE(model.fit()->status(), QStringLiteral("Handed back at the profile stage"));
+        QCOMPARE(model.fit()->status(), QStringLiteral("Handed back at Stage 1: Profile"));
         // The results window's Overall status row is the sequence's, not the kept stage's own ending.
         FitResultListModel* shown = model.fit()->results();
         QVERIFY(shown->count() > 0);
         QCOMPARE(shown->text(0, QStringLiteral("metric")), QStringLiteral("Overall status"));
         QCOMPARE(shown->text(0, QStringLiteral("outcome")), QStringLiteral("handedBack"));
-        QCOMPARE(shown->text(0, QStringLiteral("value")), QStringLiteral("Handed back at the profile stage"));
+        QCOMPARE(shown->text(0, QStringLiteral("value")), QStringLiteral("Handed back at Stage 1: Profile"));
 
         // A plain fit of the same project that stops short is not a hand-back, in the status bar or the window.
         auto single = edi::load_project(EDI_SOURCE_DIR "/tests/fixtures/fit_quality/uncertainty");

@@ -761,12 +761,13 @@ Object message_payload(const Object& source,bool full) {
         source.value("tool").toString().endsWith(QLatin1StringView("run_fit_sequence"));
     if(sequence)result["ediTool"]=QStringLiteral("run_fit_sequence");
     if(source.value("type")=="fitSequenceStage")strings(source,result,{"caption"});
-    if(source.value("type")=="fitSequenceReport")strings(source,result,{"caption","report_tables"});
+    if(source.value("type")=="fitSequenceReport")strings(source,result,{"caption","report_tables","result_key"});
     // The fit's own step shows its tables when it is opened, or at once when no row after the steps has them; the plain
     // text only when there are none. With a report row after the steps, the step keeps them for when its group opens.
     if(sequence && outcome.value("report_tables").isString()) {
         if(full || !outcome.value("report_shown").toBool())result["report_tables"]=outcome.value("report_tables");
         else result["opened_report_tables"]=outcome.value("report_tables");
+        strings(outcome,result,{"result_key"});
     } else if(sequence && outcome.value("report_table").isString())shown["report_table"]=outcome.value("report_table");
     if(!shown.isEmpty())result["nativeOutcome"]=shown;
     if(source.value("type")=="ediInput") {
@@ -10596,8 +10597,11 @@ struct AssistantViewModel::State {
                 if (const auto* registry = widget_parameter_registry(); registry && !report.sequence->stages.empty()) {
                     const auto caption = QObject::tr("Fit report");
                     result["report_tables"] = FitViewModel::stagedTables(*report.sequence, registry->items());
+                    // Only a fit the project took has values on the Report page.
+                    if (report.adopted() && report.sequence->result)
+                        result["result_key"] = FitViewModel::resultKeyOf(project->assistantProject()->fit_result);
                     result["report_shown"] = generic_present(public_row(QStringLiteral("activity"), caption,
-                        {{"type", "fitSequenceReport"}, {"caption", caption}, {"report_tables", result.value("report_tables")}},
+                        {{"type", "fitSequenceReport"}, {"caption", caption}, {"report_tables", result.value("report_tables")}, {"result_key", result.value("result_key")}},
                         QStringLiteral("completed")), false);
                     if (!original_call()) return;
                 }
@@ -11865,9 +11869,9 @@ struct AssistantViewModel::State {
         const auto change = FitViewModel::stagedChange(outcome);
         if (outcome.status != "skipped") ++run->told;
         const auto* registry = widget_parameter_registry();
-        const auto name = FitViewModel::stagedName(run->told, outcome.name, outcome.tried, registry ? registry->items() : QList<ParameterItem*>{});
-        const auto line = change.isEmpty() ? QObject::tr("Stage %1 (%2)").arg(name, ended)
-                                           : QObject::tr("Stage %1 · χ² %2 (%3)").arg(name, change, ended);
+        const auto name = FitViewModel::stagedName(run->told, outcome.name, FitViewModel::stagedFreed(outcome), registry ? registry->items() : QList<ParameterItem*>{});
+        const auto line = change.isEmpty() ? QObject::tr("%1 (%2)").arg(name, ended)
+                                           : QObject::tr("%1 · χ² %2 (%3)").arg(name, change, ended);
         auto payload = row; payload["type"] = QStringLiteral("fitSequenceStage");
         payload["caption"] = line;  // the step's title in the chat
         // A skipped stage frees nothing and is not played, so it has no step of its own.

@@ -18,6 +18,7 @@
 #include "build_version.hpp"
 #include "edi/version.hpp"
 #include "example_list_model.hpp"
+#include "fit_view_model.hpp"
 #include "user_action_log.hpp"
 #include "web_files.hpp"
 #include "engine_setup.hpp"
@@ -6241,6 +6242,10 @@ void ApplicationInfo::panelSessionConsentRequested() const {
     const auto f = panelUsageEngine(this);
     if (!consentQtObject(f, panelUsageContextRead(f, "panel")) || !consentQtObject(f, panelUsageContextRead(f, "connectionDialog"))) return;
     projectInvoke(f, "connectionDialog", "beginOffer"); projectInvoke(f, "connectionDialog", "open");
+}
+QString ApplicationInfo::savedFitReport(const QString& text, QObject* fit) const {
+    const auto* model = qobject_cast<const edi_app::FitViewModel*>(fit);
+    return edi_app::FitViewModel::savedTables(text, model ? model->parameterItems() : QList<edi_app::ParameterItem*>{});
 }
 QJSValue ApplicationInfo::panelOpenReportLink(const QJSValue& sourceRowId, const QJSValue& link) const {
     const auto f = panelUsageEngine(this);

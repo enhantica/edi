@@ -201,6 +201,7 @@ class FitViewModel : public QObject {
     Q_PROPERTY(QString stagedText READ stagedText NOTIFY stagedTextChanged)
     Q_PROPERTY(bool longStage READ longStage NOTIFY longStageChanged)
     Q_PROPERTY(QString goodnessOfFit READ goodnessOfFit NOTIFY goodnessOfFitChanged)
+    Q_PROPERTY(QString resultKey READ resultKey NOTIFY resultKeyChanged)
     Q_PROPERTY(QString status READ status NOTIFY statusChanged)
     Q_PROPERTY(QString outcome READ outcome NOTIFY outcomeChanged)
     Q_PROPERTY(edi_app::FitResultListModel* results READ results CONSTANT)
@@ -325,8 +326,15 @@ class FitViewModel : public QObject {
     static QString stagedChange(const edi::FitSequenceStageOutcome& outcome);
     // The staged fit's closing tables as Markdown, for the chat: its stages, then the fitted values, named as the
     // Analysis table names them.
-    // "1: Scale, cell, 2θ offset": a stage's number in its fit and what it frees, wherever a stage is shown.
-    static QString stagedName(int number, const std::string& stage, const std::vector<std::string>& tried, const QList<ParameterItem*>& items);
+    // "Stage 1: Scale, cell, 2θ offset": a stage's number in its fit and what the click freed, wherever it is shown.
+    static QString stagedName(int number, const std::string& stage, const std::vector<std::string>& freed, const QList<ParameterItem*>& items);
+    static const std::vector<std::string>& stagedFreed(const edi::FitSequenceStageOutcome& outcome);
+    // The same tables from the plain text an older conversation saved; empty for any other text.
+    static QString savedTables(const QString& saved, const QList<ParameterItem*>& items);
+    QList<ParameterItem*> parameterItems() const;
+    // Tells one fit's result from another's, so a chat's fit report links to the Report page only while that shows it.
+    static QString resultKeyOf(const edi::FitResultRecord& result);
+    QString resultKey() const { return result_key_; }
     static QString stagedTables(const edi::FitSequenceReport& report, const QList<ParameterItem*>& items);
     // Names the staged sequence's next fit in the status bar: its stage, and which patterns it fits and how.
     void announceStagedFit(const edi::FitSequenceInputs& inputs);
@@ -477,6 +485,7 @@ class FitViewModel : public QObject {
     void stepTextChanged();
     void stagedTextChanged();
     void goodnessOfFitChanged();
+    void resultKeyChanged();
     void statusChanged();
     void outcomeChanged();
     void scanSummaryChanged();
@@ -554,6 +563,7 @@ class FitViewModel : public QObject {
     std::vector<std::pair<std::string, bool>> staged_flags_;  // what the caller wrote to show it
     bool staged_relations_ = false;
     void showSequenceStart();
+    QString result_key_;
     int staged_number_ = 0;             // the shown sequence's stages that ended
     QString staged_text_, staged_end_;  // the shown fit's name, and what its result is to the sequence
     void setStagedText(const QString& text, const QString& end = {});

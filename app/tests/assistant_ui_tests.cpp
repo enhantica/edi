@@ -1726,7 +1726,9 @@ private slots:
         QVERIFY(!card->property("shown").toBool());
         // A finished fit's stages are drawn as tables, and a click on the link after them is passed on.
         card->setProperty("payload", QVariantMap{{"type", "fitSequenceReport"},
-                                                 {"report_tables", "| Stage | Outcome |\n| --- | --- |\n| scale | accepted |\n\n[Open Report page](edi:report)\n"}});
+                                                 {"report_tables", "| Stage | Outcome |\n| --- | --- |\n| scale | accepted |\n"}});
+        // No result of the project's own to open: no link.
+        QVERIFY(!card->property("linked").toBool());
         QVERIFY(card->property("shown").toBool());
         QVERIFY(card->property("table").toString().isEmpty());
         QQuickTextDocument* drawn = nullptr;
@@ -1746,6 +1748,64 @@ private slots:
         QVERIFY(asked.isValid() && QMetaObject::invokeMethod(body, "linkActivated", Q_ARG(QString, QStringLiteral("edi:report"))));
         QCOMPARE(asked.size(), 1);
         QCOMPARE(asked.at(0).at(0).toString(), QStringLiteral("edi:report"));
+    }
+    // Reports older conversations saved as plain text, each with every parameter's value.
+    void savedFitReportIsShownAsTables_data() {
+        QTest::addColumn<QString>("file");
+        const QDir folder(QStringLiteral(EDI_SOURCE_DIR "/tests/fixtures/assistant_sequence"));
+        for (const auto& name : folder.entryList(QDir::Dirs | QDir::NoDotAndDotDot))
+            if (const auto file = folder.filePath(name + "/chatgpt.json"); QFile::exists(file)) QTest::newRow(qPrintable(name)) << file;
+    }
+    void savedFitReportIsShownAsTables() {
+        QFETCH(QString, file);
+        QFile recorded(file);
+        QVERIFY(recorded.open(QIODevice::ReadOnly));
+        QString table;
+        QList<QJsonValue> values{QJsonDocument::fromJson(recorded.readAll()).object()};
+        while (!values.isEmpty() && table.isEmpty()) {
+            const auto value = values.takeLast();
+            if (value.isObject()) {
+                table = value.toObject().value("report_table").toString();
+                for (const auto& member : value.toObject()) values << member;
+            } else if (value.isArray()) {
+                for (const auto& member : value.toArray()) values << member;
+            } else if (value.toString().contains("report_table")) values << QJsonDocument::fromJson(value.toString().toUtf8()).object();
+        }
+        if (table.isEmpty()) QSKIP("This recording keeps no report text");
+        QVERIFY(table.contains("Parameter | Start | Value | Unit | Stage"));
+        QQmlApplicationEngine engine;
+        edi_app::configure_engine(engine);
+        QQmlComponent component(&engine);
+        component.setData("import edi.app\nAssistantFitReport { width: 400 }", QUrl());
+        QScopedPointer<QObject> card(component.create());
+        QVERIFY2(card, qPrintable(component.errorString()));
+        card->setProperty("payload", QVariantMap{{"tool", "run_fit_sequence"},
+                                                 {"nativeOutcome", QVariantMap{{"status", "done"}, {"report_table", table}}}});
+        const auto tables = card->property("tables").toString();
+        qInfo().noquote() << tables;
+        QVERIFY(card->property("table").toString().isEmpty() && !card->property("linked").toBool());
+        // Its stages in their order, numbered, with the final figures and what was held; no parameter's value or path.
+        QStringList rows;
+        for (const auto& line : tables.split('\n')) if (line.startsWith("| Stage ") && !line.startsWith("| Stage |")) rows << line;
+        qsizetype ran = 0;
+        for (const auto& line : table.split('\n')) ran += !line.startsWith(' ') && line.contains(QString::fromUtf8(" → ")) && !line.contains(" | skipped | ");
+        QCOMPARE(rows.size(), ran);
+        for (qsizetype i = 0; i < rows.size(); ++i) QVERIFY2(rows.at(i).startsWith(QStringLiteral("| Stage %1: ").arg(i + 1)), qPrintable(rows.at(i)));
+        QVERIFY(!tables.contains("| Parameter") && !tables.contains("_") && !tables.contains(" 0 of 0 "));
+        const auto rwp = QRegularExpression(QString::fromUtf8("\\n(?:Rp|R\\(F²\\)) ([0-9.]+) %")).match(table).captured(1);
+        QVERIFY2(!rwp.isEmpty() && tables.contains(rwp + " %"), qPrintable(rwp));
+        QCOMPARE(tables.contains("| Held | At | Why |"), table.contains("Held by a rule | Rule"));
+    }
+    void fitResultKeepsItsKeyWhenSaved() {
+        // A chat's report finds its own fit's result again after the project was closed.
+        auto project = edi::load_project(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_lbco-hrpt/project");
+        project.minimizer_max_iterations = 3;
+        (void)project.fit({});
+        const auto key = edi_app::FitViewModel::resultKeyOf(project.fit_result);
+        QVERIFY(!key.isEmpty());
+        QTemporaryDir folder;
+        edi::save_project(project, folder.filePath("saved").toStdString());
+        QCOMPARE(edi_app::FitViewModel::resultKeyOf(edi::load_project(folder.filePath("saved").toStdString()).fit_result), key);
     }
     void researchToolReadsOnlyTheCatalogue() {
         // Every provider is offered the same research tool, and its bundled pages and citations need no network.
@@ -4775,6 +4835,12 @@ private slots:
                 QTRY_VERIFY((at = linkPoint()).has_value());
                 QTest::mouseClick(&window, Qt::LeftButton, Qt::NoModifier, at->toPoint());
                 QTRY_VERIFY(reportPage());
+                // Another fit's result is on that page now, so this report no longer links to it; Undo brings its own back.
+                auto* fit = session.project()->fit();
+                const auto own = fit->resultKey();
+                fit->start();
+                QTRY_VERIFY_WITH_TIMEOUT(!fit->running() && fit->resultKey() != own, 120000);
+                QTRY_VERIFY(!linkPoint());
             };
             QList<QJsonObject> out;
             toolAnswers(project, storage.filePath(shown ? "shown" : "ordinary"), tools, shown, out,
@@ -4812,11 +4878,10 @@ private slots:
         // Either way the fit closes with a table of its stages, and a link to the Report page has the fitted values' place.
         for (const auto* seen : {&ordinary, &shown}) {
             qInfo().noquote() << "tables:\n" + seen->tables.join('\n');
-            const auto end = seen->tables.size() - 1;
+            const auto end = seen->tables.size();
             QVERIFY2(seen->last && end > 0 && seen->tables.first() == QString::fromUtf8("| Stage | Kept | χ² before → after | Rwp | Iterations | Outcome |"),
                      qPrintable(seen->tables.join('\n')));
-            QCOMPARE(seen->tables.last(), QString("[Open Report page](edi:report)"));
-            QVERIFY(!seen->tables.contains("| Parameter | Value |"));
+            QVERIFY(!seen->tables.contains("| Parameter | Value |") && !seen->tables.contains("| Stage | 0 of 0 |"));
             // Before it, what was held and why, when something was.
             const auto held = seen->tables.indexOf("| Held | At | Why |");
             QCOMPARE(held > 0 ? end - held - 2 : 0, seen->result.value("held").toArray().size());
@@ -4857,19 +4922,20 @@ private slots:
         // Each says its number and what it frees, the same in the chat and in the closing table (the owner, 2026-12-21).
         QStringList rowNames;
         for (const auto& line : shown.tables.mid(2)) {
-            if (!line.startsWith("| ") || !line.section('|', 1, 1).trimmed().at(0).isDigit()) break;
+            if (!line.startsWith("| Stage ")) break;
             rowNames << line.section('|', 1, 1).trimmed();
         }
         QCOMPARE(rowNames.size(), shown.titles.size());
         for (qsizetype i = 0; i < rowNames.size(); ++i) {
-            QVERIFY2(rowNames.at(i).startsWith(QString::number(i + 1) + ": "), qPrintable(rowNames.join(" / ")));
-            QVERIFY2(shown.titles.at(i).startsWith("Stage " + rowNames.at(i)), qPrintable(shown.titles.at(i) + " / " + rowNames.at(i)));
+            QVERIFY2(rowNames.at(i).startsWith("Stage " + QString::number(i + 1) + ": "), qPrintable(rowNames.join(" / ")));
+            QVERIFY2(shown.titles.at(i).startsWith(rowNames.at(i) + " "), qPrintable(shown.titles.at(i) + " / " + rowNames.at(i)));
         }
         qInfo().noquote() << "stage names:" << rowNames.join(" / ");
-        for (const auto& [at, name] : {std::pair{0, "1: Scale, cell, 2θ offset"}, {1, "2: Background"}, {2, "3: Peak broadening U, V, W"},
-                                       {3, "4: Peak broadening Y"}, {4, "5: Atomic displacement"}, {5, "6: Preferred orientation r"},
-                                       {6, "7: Preferred orientation r, again"}, {7, "8: All kept parameters"}, {8, "9: All parameters at once"}})
-            QCOMPARE(rowNames.value(at), QString::fromUtf8(name));
+        const char* const all = "Scale, cell, 2θ offset, background, peak broadening U, V, W, Y, atomic displacement";
+        for (const auto& [at, name] : {std::pair{0, "Scale, cell, 2θ offset"}, {1, "Background"}, {2, "Peak broadening U, V, W"},
+                                       {3, "Peak broadening Y"}, {4, "Atomic displacement"}, {5, "Preferred orientations r"},
+                                       {6, "Preferred orientations r"}, {7, all}, {8, all}})
+            QCOMPARE(rowNames.value(at), QStringLiteral("Stage %1: %2").arg(at + 1).arg(QString::fromUtf8(name)));
         for (const auto& title : shown.titles)
             QVERIFY2(title.startsWith("Stage ") && (title.contains(QChar(0x2192)) || title.contains("trial")), qPrintable("A stage's title: " + title));
         // At each Fit the boxes are what that stage varies, the stages kept before it included, and a relation it adds
@@ -5029,20 +5095,24 @@ private slots:
                     ++named;
                     if (std::find(inputs->experiments.begin(), inputs->experiments.end(), std::string(shown)) == inputs->experiments.end())
                         unseen << name;
-                    // By its number and what it frees, a retry as its stage's first fit.
-                    static const std::map<std::string, QString> words{
-                        {"scale", "Scale"}, {"background", "Background"}, {"calibration", "TOF"}, {"profile", "Peak "},
-                        {"asymmetry", "Peak asymmetry"}, {"asymmetry_release", "untied"}, {"wavelength_ratio", "Intensity ratio"},
-                        {"absorption", "Absorption"}, {"extinction", "Extinction"}, {"adp", "Atomic displacement"},
-                        {"coordinates", "Atomic coordinates"}, {"magnetic", "agnetic"}, {"reintroduction", ", again"},
-                        {"plateau", "All kept parameters"}, {"one_fit", "All parameters at once"}, {"refit", "All kept parameters, again"}};
+                    // By its number and what this click frees: nothing the fit holds, and of a closing fit everything.
+                    static const std::pair<const char*, const char*> words[]{
+                        {".scale", "cale"}, {".cell.", "ell"}, {".background", "ackground"}, {".broad_", "eak broadening"},
+                        {".mixing_", "eak mixing"}, {".asym_", "eak asymmetry"}, {".asym_fcj_dl", "D/L"}, {".fract_", "tomic coordinates"},
+                        {".adp_", "tomic displacement"}};
+                    const auto freed = [&](const char* piece) {
+                        return std::any_of(inputs->free.begin(), inputs->free.end(), [&](const auto& path) { return path.find(piece) != std::string::npos; });
+                    };
+                    const bool closing = inputs->name == "plateau" || inputs->name == "one_fit" || inputs->name == "refit";
                     static const QRegularExpression numbered("^Stage (\\d+): \\S");
                     const auto match = numbered.match(fit->stepText());
                     const int number = match.captured(1).toInt();
-                    const auto expected = words.find(inputs->name);
                     const bool same = inputs->kind != "first" && number == lastNumber;
-                    bool said = match.hasMatch() && (same || number == lastNumber + 1) &&
-                                (expected == words.end() || fit->stepText().contains(expected->second));
+                    bool said = match.hasMatch() && (same || number == lastNumber + 1);
+                    for (const auto& [piece, word] : words) {
+                        const bool shownWord = fit->stepText().contains(word);
+                        said = said && (!shownWord || freed(piece)) && (!closing || shownWord || !freed(piece));
+                    }
                     lastNumber = number;
                     // One dataset is named; several are said to be fitted together, with their number when some are left out.
                     const auto all = model->assistantProject()->experiments.size();

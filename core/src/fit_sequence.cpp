@@ -1847,6 +1847,17 @@ private:
 // The sequence between fits: what one run_fit_sequence call used to keep as locals. Each step is a member so a
 // caller can run the planned stages one at a time, or one fit at a time; the closing reintroduction and plateau fits
 // run in close().
+// What a fit of the project varies: its Free parameters no relation or symmetry sets.
+static std::set<std::string> independent_free(Project& project) {
+    const auto experiments = fitted_experiments(project);
+    std::set<std::string> free;
+    for (const auto& entry : parameter_entries(project))
+        if (entry.parameter && entry.parameter->free.get() && entry.parameter->dependence == Dependence::Independent &&
+            in_scope(project, entry, experiments))
+            free.insert(entry.path);
+    return free;
+}
+
 struct FitSequenceRun::State {
     State(Project& project, const FitSequenceOptions& given);
     State(const State&) = delete;
@@ -1870,7 +1881,7 @@ struct FitSequenceRun::State {
     bool closing_begun = false;
     FitSequenceStageOutcome stage_outcome;       // the stage under way's
     // The outcome of the stage whose fits are under way, while it waits for its next click or result.
-    const FitSequenceStageOutcome* under_way = nullptr;
+    FitSequenceStageOutcome* under_way = nullptr;
     std::vector<FitSequenceStageOutcome> ended;  // what ended since the caller last took them
     FitSequenceReport before_fit;  // the report as the last run_fit found it: a Stop may take that fit back
     // The last fit's result as its fit left it, for a caller that shows it, and whether the sequence kept it.
@@ -1890,6 +1901,27 @@ struct FitSequenceRun::State {
     }
     // Each try of a stage has a number: a dataset's own cell fit belongs to the try that goes on from it.
     std::size_t tries = 0, seeded_try = 0;
+    // What the fit about to be pressed frees of its own: what the kept fits did not already, in the stage's order. The
+    // closing fits add nothing, or start over, so theirs is everything they free.
+    void note_freed(const Project& candidate) {
+        if (!under_way) return;
+        Project pressed(candidate);
+        auto free = independent_free(pressed);
+        const auto& name = under_way->name;
+        if (name != "plateau" && name != "one_fit" && name != "refit" && !accepted_free.empty()) {
+            Project kept(*accepted);
+            std::set<std::string> added = free;
+            for (const auto& entry : parameter_entries(kept))
+                // A direction a relation set until now counts as added once the stage unties it.
+                if (entry.parameter && entry.parameter->dependence == Dependence::Independent && accepted_free.contains(entry.path))
+                    added.erase(entry.path);
+            if (!added.empty()) free = std::move(added);
+        }
+        under_way->freed.clear();
+        for (const auto& path : under_way->tried)
+            if (free.erase(path)) under_way->freed.push_back(path);
+        under_way->freed.insert(under_way->freed.end(), free.begin(), free.end());
+    }
     // co_await before a fit_once the user would press Fit for.
     struct Press {
         State& state;
@@ -1899,6 +1931,7 @@ struct FitSequenceRun::State {
         void await_suspend(std::coroutine_handle<> at) {
             note_sequence_rules(state.added_rules, *state.origin, candidate);
             state.waiting = Waiting{&candidate, std::move(name), std::move(kind), std::move(mode), at, {}};
+            state.note_freed(candidate);
             if (!state.options.shown || state.waiting->mode != "independent") return;
             try {
                 Project scope(candidate);
@@ -3483,11 +3516,8 @@ std::optional<FitSequenceInputs> FitSequenceRun::next_inputs() const {
     for (const auto* experiment : experiments)
         if (waiting.fitted.empty() || contains(waiting.fitted, std::string(experiment->name.value())))
             inputs.experiments.emplace_back(experiment->name.value());
-    for (const auto& entry : parameter_entries(*inputs.project))
-        if (entry.parameter && entry.parameter->free.get() && entry.parameter->dependence == Dependence::Independent &&
-            in_scope(*inputs.project, entry, experiments))
-            inputs.free.insert(entry.path);
-    if (state_->under_way) inputs.tried = state_->under_way->tried;
+    inputs.free = independent_free(*inputs.project);
+    if (state_->under_way) inputs.freed = state_->under_way->freed;
     const auto rows = state_->report.in_order();
     inputs.number = 1 + static_cast<int>(std::count_if(rows.begin(), rows.end(), [](const auto* row) { return row->status != "skipped"; }));
     return inputs;
