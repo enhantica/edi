@@ -1,10 +1,11 @@
 # SPDX-License-Identifier: BSD-3-Clause
 """What crysta-pin.yml still has to build and test for a crysta commit (edi ADR-0147).
 
-python3 tools/ci/crysta_pin.py state --sha SHA --set linux|full [--again]
+python3 tools/ci/crysta_pin.py state --sha SHA --set linux|full [--again] [--changed]
     prints `run=` for $GITHUB_OUTPUT. A commit is tested once: a run that finds
     its qualification names the run that made it, and one that finds another run testing the
-    commit waits for that run. --again tests it whatever is found.
+    commit waits for that run. --again tests it whatever is found. --changed, for a pin this change
+    makes, takes a qualification only where both compile jobs checked the commit.
 python3 tools/ci/crysta_pin.py machine --sha SHA
     prints `run=true` when this machine has AVX-512 and no earlier job of the run tested it
 python3 tools/ci/crysta_pin.py existing --sha SHA --event EVENT [--asked SHA] [--base COMMIT]
@@ -20,19 +21,20 @@ from __future__ import annotations
 import argparse
 import json
 import os
-import re
 import subprocess
 import sys
 import time
 from pathlib import Path
 
 from crysta_archives import DEADLINE, PAUSE, gh, recipe
-from crysta_sdk import COMPILED, NATIVE
+from crysta_sdk import COMPILED, NATIVE, RefusedError, pinned
 from crysta_sdk_reuse import index_name, newest, trusted
 
 QUALIFIED = 'crysta-qualification-{set}-{sha}'
 TESTING = 'crysta-testing-{set}-{sha}'
 MACHINE = 'crysta-avx512-{sha}'
+CHECKED = 'crysta-portable-checked-{compiler}-{sha}'
+COMPILERS = ('Clang', 'MSVC')
 FLAG = 'avx512f'  # what crysta's own dispatcher asks the CPU for
 
 
@@ -65,7 +67,13 @@ def testing(repo: str, sha: str, asked: str, own: int) -> int | None:
     return None
 
 
-def state(repo: str, sha: str, asked: str, *, again: bool) -> str:
+def checked(repo: str, sha: str) -> bool:
+    """Whether both compile jobs checked the commit, rather than finding it older than they are."""
+    names = [CHECKED.format(compiler=compiler, sha=sha) for compiler in COMPILERS]
+    return all(newest(artifacts(repo, name), name) for name in names)
+
+
+def state(repo: str, sha: str, asked: str, *, again: bool, changed: bool = False) -> str:
     """Whether this run builds and tests the commit: `true` or `false`."""
     platforms = ('linux-64',) if asked == 'linux' else (*NATIVE, *COMPILED)
     own, started = int(os.environ['GITHUB_RUN_ID']), time.monotonic()
@@ -80,6 +88,11 @@ def state(repo: str, sha: str, asked: str, *, again: bool) -> str:
     made = recipe()
     names = [index_name(platform, sha, made) for platform in platforms]
     missing = [name for name in names if not trusted(repo, artifacts(repo, name), name)[0]]
+    if done and changed and not checked(repo, sha):
+        print(
+            f'crysta-pin: crysta {sha} was qualified without the compile checks', file=sys.stderr
+        )
+        done = None
     if done and not missing:
         # Whoever asks for the jobs' results finds their run here.
         run = f'run={done[0]}/{done[1]}'
@@ -106,8 +119,10 @@ def existing(sha: str, event: str, asked: str, base: str) -> bool:
     shown = subprocess.run(
         ['git', 'show', f'{base}:pixi.toml'], capture_output=True, text=True, check=False
     )
-    pinned = re.search(r'^CRYSTA_COMMIT\s*=\s*"([0-9a-f]{40})"', shown.stdout, re.MULTILINE)
-    return bool(base) and pinned is not None and pinned[1] == sha
+    try:
+        return bool(base) and pinned(shown.stdout) == sha
+    except (RefusedError, ValueError):
+        return False
 
 
 def main() -> int:
@@ -116,6 +131,7 @@ def main() -> int:
     asked = sub.add_parser('state')
     asked.add_argument('--set', choices=('linux', 'full'), required=True)
     asked.add_argument('--again', action='store_true')
+    asked.add_argument('--changed', action='store_true')
     before = sub.add_parser('existing')
     before.add_argument('--event', required=True)
     before.add_argument('--asked', default='')
@@ -131,7 +147,7 @@ def main() -> int:
     if args.command == 'machine':
         print(f'run={str(machine(repo, args.sha)).lower()}')
         return 0
-    print(f'run={state(repo, args.sha, args.set, again=args.again)}')
+    print(f'run={state(repo, args.sha, args.set, again=args.again, changed=args.changed)}')
     return 0
 
 

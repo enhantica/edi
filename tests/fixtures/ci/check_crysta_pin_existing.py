@@ -19,7 +19,8 @@ OLD, NEW = 'a' * 40, 'b' * 40
 @pytest.fixture
 def base(tmp_path, monkeypatch):
     subprocess.run(['git', 'init', '-q', str(tmp_path)], check=True)
-    (tmp_path / 'pixi.toml').write_text(f'[activation.env]\nCRYSTA_COMMIT = "{OLD}"\n')
+    # Single quotes and an indented key: TOML as the SDK reader takes it.
+    (tmp_path / 'pixi.toml').write_text(f"[activation.env]\n  CRYSTA_COMMIT = '{OLD}'\n")
     subprocess.run(['git', '-C', str(tmp_path), 'add', 'pixi.toml'], check=True)
     subprocess.run(
         ['git', '-C', str(tmp_path), '-c', 'user.name=t', '-c', 'user.email=t@localhost']
@@ -53,3 +54,22 @@ def test_a_new_pin_is_not(base, event):
 @pytest.mark.usefixtures('base')
 def test_no_base_to_read_is_not():
     assert not existing(OLD, 'push', '', '')
+
+
+def test_a_changed_pin_needs_a_qualification_with_the_compile_checks(monkeypatch):
+    import crysta_pin  # noqa: PLC0415 - the module under test, patched below
+
+    stored = {'crysta-qualification-linux-' + OLD, 'crysta-portable-checked-Clang-' + OLD}
+    monkeypatch.setenv('GITHUB_RUN_ID', '1')
+    monkeypatch.setattr(crysta_pin, 'testing', lambda *_: None)
+    monkeypatch.setattr(crysta_pin, 'of', lambda *_: (7, 1))
+    monkeypatch.setattr(crysta_pin, 'recipe', lambda: 'r')
+    monkeypatch.setattr(crysta_pin, 'trusted', lambda *_: ('7', 'p'))
+    monkeypatch.setattr(
+        crysta_pin, 'artifacts', lambda _repo, name: [name] if name in stored else []
+    )
+    monkeypatch.setattr(crysta_pin, 'newest', lambda found, _name: found[0] if found else None)
+    assert crysta_pin.state('r', OLD, 'linux', again=False) == 'false'
+    assert crysta_pin.state('r', OLD, 'linux', again=False, changed=True) == 'true'
+    stored.add('crysta-portable-checked-MSVC-' + OLD)
+    assert crysta_pin.state('r', OLD, 'linux', again=False, changed=True) == 'false'

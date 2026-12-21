@@ -113,9 +113,10 @@ jobs:
           SHA: ${{ steps.commit.outputs.sha }}
           SET: ${{ steps.commit.outputs.set }}
           AGAIN: ${{ inputs.again == true && '--again' || '' }}
+          CHANGED: ${{ steps.existing.outputs.existing != 'true' && '--changed' || '' }}
         run: |
           # shellcheck disable=SC2086
-          python3 tools/ci/crysta_pin.py state --sha "$SHA" --set "$SET" $AGAIN >> "$GITHUB_OUTPUT"
+          python3 tools/ci/crysta_pin.py state --sha "$SHA" --set "$SET" $AGAIN $CHANGED >> "$GITHUB_OUTPUT"
           echo "$SHA" > testing.txt
       - name: Say that this run tests the commit
         if: steps.state.outputs.run == 'true'
