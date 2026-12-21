@@ -160,6 +160,12 @@ class History {
     Revision saved_revision() const noexcept { return saved_; }
     bool modified() const noexcept { return revision_ != saved_; }
     void mark_saved() noexcept { saved_ = revision_; }
+    // For a copy taken before `later` went on: what was saved since stays so, and no number of `later` is given again.
+    void follow(const History& later) noexcept {
+        saved_ = later.saved_;
+        next_id_ = later.next_id_ > next_id_ ? later.next_id_ : next_id_;
+        next_revision_ = later.next_revision_ > next_revision_ ? later.next_revision_ : next_revision_;
+    }
     // A change no step takes back: a new revision that no step leads to.
     void mark_changed() noexcept;
 
@@ -180,8 +186,9 @@ class History {
     // Adds what followed from the newest step to it, at a new revision. False when another step or revision followed
     // it.
     bool extend(Id id, std::vector<Slot> changes);
-    // Takes back the newest step, whose edit was refused after all, with the redo steps its commit dropped. False when
-    // another step or revision followed it.
+    // Takes back the newest step, whose edit was refused after all, and gives back the steps its commit dropped. What
+    // is held for that has an allowance as large as the bounds, the oldest going first. False when another step or
+    // revision followed it.
     bool take_back(Id id);
     // Lets go of what `take_back` would need for the step and those before it: the edits stand.
     void settle(Id id) noexcept;
@@ -208,10 +215,13 @@ class History {
 
     const Limits& limits() const noexcept { return limits_; }
     void set_limits(Limits limits);
-    // What the steps hold, a part two steps share counted once.
+    // What the steps hold, a part two steps share counted once; those held for a refused edit are counted too.
     std::size_t bytes() const;
+    static std::size_t bytes(const Step& step);
     // Whether no edit's calculation is still due: nothing is kept for one to give back.
     bool settled() const noexcept { return unsettled_.empty(); }
+    // Whether so many edits wait for their calculation that one more would push the first of them off the stack.
+    bool pending_full() const noexcept { return unsettled_.size() >= limits_.steps; }
 
     // A save copied linked data or wrote it into the project: every step follows (rebase_links).
     void rebase(const struct LinkMoves& moves);
@@ -223,10 +233,12 @@ class History {
         bool trimmed = false;
         std::vector<Step> redo;
     };
+    // What an edit's commit took from the stacks: the redo steps, and the oldest undo steps beyond the bounds.
     struct Unsettled {
         Id id = 0;
-        std::vector<Step> undo;  // without the step
+        bool trimmed = false;  // whether the trial had lost steps before it
         std::vector<Step> redo;
+        std::vector<Step> gone;
     };
 
     void trim();

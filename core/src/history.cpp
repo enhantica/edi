@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <cstring>
 #include <filesystem>
+#include <iterator>
 #include <map>
 #include <set>
 #include <stdexcept>
@@ -1251,8 +1252,7 @@ History::Id History::commit(Step step) {
     step.to = next_revision_++;
     const Id id = step.id;
     const Revision to = step.to;
-    // Both stacks as they were, so a refused edit gives back the redo steps and any step the bounds take now.
-    unsettled_.push_back({id, undo_, std::move(redo_)});
+    unsettled_.push_back({id, trial_ && trial_->trimmed, std::move(redo_), {}});
     redo_.clear();
     undo_.push_back(std::move(step));
     revision_ = to;
@@ -1438,9 +1438,12 @@ bool History::take_back(Id id) {
     revision_ = undo_.back().from;
     undo_.pop_back();
     if (!unsettled_.empty() && unsettled_.back().id == id) {
-        undo_ = std::move(unsettled_.back().undo);
-        redo_ = std::move(unsettled_.back().redo);
+        Unsettled held = std::move(unsettled_.back());
         unsettled_.pop_back();
+        undo_.insert(undo_.begin() + static_cast<std::ptrdiff_t>(trial_ ? trial_->older : 0),
+                     std::make_move_iterator(held.gone.begin()), std::make_move_iterator(held.gone.end()));
+        redo_ = std::move(held.redo);
+        if (trial_) trial_->trimmed = held.trimmed;
     }
     return true;
 }
@@ -1603,7 +1606,7 @@ void History::rebase(const LinkMoves& moves) {
 
 void History::revise(const std::function<bool(Step&)>& keep) {
     std::vector<std::vector<Step>*> stacks{&undo_, &redo_};
-    for (Unsettled& each : unsettled_) stacks.insert(stacks.end(), {&each.undo, &each.redo});
+    for (Unsettled& each : unsettled_) stacks.insert(stacks.end(), {&each.gone, &each.redo});
     for (auto* stack : stacks) std::erase_if(*stack, [&keep](Step& step) { return !keep(step); });
 }
 
@@ -1674,13 +1677,13 @@ std::size_t History::bytes() const {
     if (trial_) {
         for (const Step& step : trial_->redo) all.push_back(&step);
     }
-    // What a refused edit would give back, until the edit is settled.
     for (const Unsettled& each : unsettled_)
-        for (const auto* stack : {&each.undo, &each.redo})
-            for (const Step& step : *stack)
-                if (find(step.id) == nullptr) all.push_back(&step);
+        for (const auto* stack : {&each.gone, &each.redo})
+            for (const Step& step : *stack) all.push_back(&step);
     return stack_bytes(all);
 }
+
+std::size_t History::bytes(const Step& step) { return stack_bytes({&step}); }
 
 // The oldest undo steps go first, then the redo steps furthest from the present; the step just made or moved stays.
 // While a trial is open only its own steps count, against an allowance of the same size.
@@ -1695,11 +1698,34 @@ void History::trim() {
     while (over()) {
         const std::size_t older = trial_ ? trial_->older : 0;
         if (undo_.size() > older + 1 || (undo_.size() == older + 1 && redo_.empty())) {
-            undo_.erase(undo_.begin() + static_cast<std::ptrdiff_t>(older));
+            const auto oldest = undo_.begin() + static_cast<std::ptrdiff_t>(older);
+            if (!unsettled_.empty() && unsettled_.back().id == undo_.back().id)
+                unsettled_.back().gone.push_back(std::move(*oldest));
+            undo_.erase(oldest);
             if (trial_) trial_->trimmed = true;
         } else {
             redo_.erase(redo_.begin());
         }
+    }
+    // The steps held for refused edits: those of the oldest edit first, its undo steps before its redo steps.
+    const auto held_over = [this] {
+        std::vector<const Step*> held;
+        for (const Unsettled& each : unsettled_)
+            for (const auto* stack : {&each.gone, &each.redo})
+                for (const Step& step : *stack) held.push_back(&step);
+        return held.size() > 1 && (held.size() > limits_.steps || stack_bytes(held) > limits_.bytes);
+    };
+    while (held_over()) {
+        const auto oldest = std::find_if(unsettled_.begin(), unsettled_.end(), [](const Unsettled& each) {
+            return !each.gone.empty() || !each.redo.empty();
+        });
+        if (oldest->gone.empty()) {
+            oldest->redo.erase(oldest->redo.begin());
+            continue;
+        }
+        oldest->gone.erase(oldest->gone.begin());
+        // A trial that gets its steps back without this one is still a shortened one.
+        for (Unsettled& each : unsettled_) each.trimmed = true;
     }
 }
 
