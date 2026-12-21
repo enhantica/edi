@@ -199,8 +199,11 @@ EaElements.StatusBar {
         width: Math.min(implicitWidth, Math.max(0, bar.width - 2 * EaStyle.Sizes.fontPixelSize))
         height: Math.max((assistantGroup.area ? assistantGroup.area.implicitHeight : 0), (assistantGroup.area ? assistantGroup.area.iconExtent : 0), visibleStop.implicitHeight)
         // After the fit area and before the tutorial strip (the owner, 2026-11-02).
-        anchors.right: openingProgress.visible ? openingProgress.left : tutorialStrip.visible ? tutorialStrip.left : parent.right
-        anchors.rightMargin: openingProgress.visible || tutorialStrip.visible ? fitArea.spacing : EaStyle.Sizes.fontPixelSize
+        // A sibling is anchored to only once both are the bar's: the items are moved there as they are made.
+        readonly property bool besideOpening: openingProgress.visible && openingProgress.parent === parent
+        readonly property bool besideTutorial: tutorialStrip.visible && tutorialStrip.parent === parent
+        anchors.right: besideOpening ? openingProgress.left : besideTutorial ? tutorialStrip.left : parent.right
+        anchors.rightMargin: besideOpening || besideTutorial ? fitArea.spacing : EaStyle.Sizes.fontPixelSize
         anchors.verticalCenter: parent.verticalCenter
         Rectangle {
             id: assistantRule
@@ -320,8 +323,10 @@ EaElements.StatusBar {
         objectName: "statusBar.fit"
         parent: bar
         // Left of the assistant's group when it shows, else of the tutorial strip, else at the bar's right end.
-        anchors.right: assistantGroup.visible ? assistantGroup.left : tutorialStrip.visible ? tutorialStrip.left : parent.right
-        anchors.rightMargin: assistantGroup.visible || tutorialStrip.visible ? spacing : EaStyle.Sizes.fontPixelSize
+        readonly property bool besideAssistant: assistantGroup.visible && assistantGroup.parent === parent
+        readonly property bool besideTutorial: tutorialStrip.visible && tutorialStrip.parent === parent
+        anchors.right: besideAssistant ? assistantGroup.left : besideTutorial ? tutorialStrip.left : parent.right
+        anchors.rightMargin: besideAssistant || besideTutorial ? spacing : EaStyle.Sizes.fontPixelSize
         anchors.verticalCenter: parent.verticalCenter
         spacing: AppSizes.statusItemSpacing
         // Shown whenever the Analysis page is, for its Fit button, and while a fit runs or after one; hidden while a
@@ -582,8 +587,9 @@ EaElements.StatusBar {
         id: openingProgress
         objectName: "statusBar.opening"
         parent: bar
-        anchors.right: tutorialStrip.visible ? tutorialStrip.left : parent.right
-        anchors.rightMargin: tutorialStrip.visible ? fitArea.spacing : EaStyle.Sizes.fontPixelSize
+        readonly property bool besideTutorial: tutorialStrip.visible && tutorialStrip.parent === parent
+        anchors.right: besideTutorial ? tutorialStrip.left : parent.right
+        anchors.rightMargin: besideTutorial ? fitArea.spacing : EaStyle.Sizes.fontPixelSize
         anchors.verticalCenter: parent.verticalCenter
         visible: bar.opening && !bar.onHome
         width: Math.max(EaStyle.Sizes.fontPixelSize * 20, Math.ceil(openingProgress.textWidth + 2 * openingProgress.height))
