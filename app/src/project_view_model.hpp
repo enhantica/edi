@@ -1750,7 +1750,6 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     bool edit_notification_ = false;
     bool follow_up_ = false;
     bool recorded_edit_ = false;     // inside applyRecordedEdit
-    bool stays_if_refused_ = false;  // the edit being written leaves the project incomplete rather than going back
     QString applyUndo(const edi::Edit& change, bool structural);
     void holdPublicationFailure(const QString& warning) noexcept;
     void setModified(bool modified, bool recorded = false);
@@ -1942,7 +1941,6 @@ class ProjectViewModel : public QObject, public ProjectEditor {
         edi::History::Revision from = 0;  // the project's revision before the action that made the change
         std::uint64_t generation = 0;  // the calculation the change asked for
         bool load = false;             // the change loaded data
-        bool stays = false;            // a refusal leaves the change in the project, and the chart says why
         // The folder a copying load made: removed when the refusal takes the load back, the project's otherwise.
         std::shared_ptr<HeldCopy> copy;
         // The loads whose edit this is: each ends with this calculation, loaded unless the refusal takes it back.

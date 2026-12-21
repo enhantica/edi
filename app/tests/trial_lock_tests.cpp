@@ -483,6 +483,56 @@ private slots:
         QCOMPARE(project.history_.undo_steps().size(), steps);
         QCOMPARE(refused.size(), 1);
     }
+    // A refused edit gives back both stacks as it found them: the redo step, and the oldest step the bounds took when
+    // the edit was added; and the mark follows the history put back (edi ADR-0147).
+    void refusedEditGivesBackBothStacks() {
+        QTemporaryDir copy;
+        QVERIFY(!lbcoCopy(copy).isEmpty());
+        Session session(nullptr);
+        QVERIFY2(session.openProject(QUrl::fromLocalFile(copy.path())), qPrintable(session.lastError()));
+        ProjectViewModel& project = *session.project();
+        QTRY_VERIFY_WITH_TIMEOUT(!project.calculating(), 60000);
+        const auto ids = [](const std::vector<edi::History::Step>& steps) {
+            std::vector<edi::History::Id> all;
+            for (const edi::History::Step& step : steps) all.push_back(step.id);
+            return all;
+        };
+        const std::size_t bound = project.history_.limits().steps;
+        for (std::size_t n = 0; n <= bound; ++n) {
+            project.setTitle(QStringLiteral("Title %1").arg(n));
+            QTRY_VERIFY_WITH_TIMEOUT(project.readyForEdit(), 60000);
+        }
+        project.undo();
+        QTRY_VERIFY_WITH_TIMEOUT(project.readyForEdit() && !project.calculating(), 60000);
+        QCOMPARE(project.history_.undo_steps().size() + project.history_.redo_steps().size(), bound);
+        QCOMPARE(project.history_.redo_steps().size(), std::size_t{1});
+        const auto undo_ids = ids(project.history_.undo_steps());
+        const auto redo_ids = ids(project.history_.redo_steps());
+        const edi::History::Revision revision = project.history_.revision();
+        QVERIFY(project.modified());
+
+        edi::BraggPdExperiment& experiment = *project.project().experiments[0];
+        const double width = experiment.peak.broad_gauss_w->value.get();
+        QSignalSpy refused(&project, &ProjectViewModel::refused);
+        QVERIFY(project.assign_parameter_value(*experiment.peak.broad_gauss_w, -10.0).isEmpty());
+        QTRY_COMPARE_WITH_TIMEOUT(refused.size(), 1, 60000);
+        QTRY_VERIFY_WITH_TIMEOUT(!project.calculating(), 60000);
+        QCOMPARE(project.project().experiments[0]->peak.broad_gauss_w->value.get(), width);
+        QCOMPARE(ids(project.history_.undo_steps()), undo_ids);
+        QCOMPARE(ids(project.history_.redo_steps()), redo_ids);
+        QCOMPARE(project.history_.revision(), revision);
+        QVERIFY(project.canRedo());
+        QVERIFY(project.modified());
+
+        // Back at the saved state, a refused edit leaves the project unmodified.
+        QVERIFY2(session.save(), qPrintable(session.lastError()));
+        QTRY_VERIFY_WITH_TIMEOUT(!project.modified() && project.readyForEdit(), 60000);
+        QVERIFY(project.assign_parameter_value(*experiment.peak.broad_gauss_w, -10.0).isEmpty());
+        QTRY_COMPARE_WITH_TIMEOUT(refused.size(), 2, 60000);
+        QTRY_VERIFY_WITH_TIMEOUT(!project.calculating(), 60000);
+        QVERIFY(!project.modified());
+    }
+
     // A drag is one change: several moves, the last one stopping the calculation, go back together at the release,
     // with the message and no step left in Undo (before, a later move reused the first move's step but counted from
     // after it, so the release's refusal neither undid nor said anything).

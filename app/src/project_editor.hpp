@@ -51,6 +51,15 @@ inline QString uncalculated_notice(const edi::Project& project) {
         .arg(names.join(QStringLiteral(", ")));
 }
 
+// A project still being built: no structure, or an experiment that links none. A refused calculation then says what
+// is missing, and the edit that got it there stays.
+inline bool incomplete_construction(const edi::Project& project) {
+    if (project.structures.empty()) return true;
+    for (const auto& experiment : project.experiments)
+        if (experiment->linked_structures.empty()) return true;
+    return false;
+}
+
 // The same for a calculation refused with `refusal`: empty when it was refused for anything else.
 inline QString uncalculated_notice(const edi::Project& project, const std::string& refusal) {
     return refusal.starts_with("edi calculate: experiment carries no data node") ? uncalculated_notice(project) : QString();

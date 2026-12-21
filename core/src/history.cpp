@@ -1227,9 +1227,10 @@ History::Id History::commit(Step step) {
     step.to = next_revision_++;
     const Id id = step.id;
     const Revision to = step.to;
-    undo_.push_back(std::move(step));
-    unsettled_ = Unsettled{id, std::move(redo_)};
+    // Both stacks as they were, so a refused edit gives back the redo steps and any step the bounds take now.
+    unsettled_ = Unsettled{id, undo_, std::move(redo_)};
     redo_.clear();
+    undo_.push_back(std::move(step));
     revision_ = to;
     trim();
     return id;
@@ -1412,7 +1413,10 @@ bool History::take_back(Id id) {
     if (undo_.empty() || undo_.back().id != id || undo_.back().to != revision_) return false;
     revision_ = undo_.back().from;
     undo_.pop_back();
-    if (unsettled_ && unsettled_->id == id) redo_ = std::move(unsettled_->redo);
+    if (unsettled_ && unsettled_->id == id) {
+        undo_ = std::move(unsettled_->undo);
+        redo_ = std::move(unsettled_->redo);
+    }
     unsettled_.reset();
     return true;
 }
@@ -1567,14 +1571,17 @@ void History::rebase(const LinkMoves& moves) {
         return true;
     };
     revise(move);
-    for (auto* set_aside : {trial_ ? &trial_->redo : nullptr, unsettled_ ? &unsettled_->redo : nullptr}) {
+    for (auto* set_aside : {trial_ ? &trial_->redo : nullptr}) {
         if (set_aside == nullptr) continue;
         for (Step& step : *set_aside) move(step);
     }
 }
 
 void History::revise(const std::function<bool(Step&)>& keep) {
-    for (auto* stack : {&undo_, &redo_}) std::erase_if(*stack, [&keep](Step& step) { return !keep(step); });
+    std::vector<Step>* const held = unsettled_ ? &unsettled_->undo : nullptr;
+    std::vector<Step>* const set_aside = unsettled_ ? &unsettled_->redo : nullptr;
+    for (auto* stack : {&undo_, &redo_, held, set_aside})
+        if (stack != nullptr) std::erase_if(*stack, [&keep](Step& step) { return !keep(step); });
 }
 
 void History::open_trial() {

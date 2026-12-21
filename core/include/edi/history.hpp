@@ -223,6 +223,7 @@ class History {
     };
     struct Unsettled {
         Id id = 0;
+        std::vector<Step> undo;  // without the step
         std::vector<Step> redo;
     };
 
