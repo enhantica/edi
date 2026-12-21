@@ -6,61 +6,6 @@
 # "<file>:<line> <check id>", `browser-simd` as "<mode>: <assertion message>".
 # A failing job turns green only when every failure in it is listed. UTC expiries are exclusive.
 
-
-[[check]]
-check = "cppcheck"
-error = "src/core/pattern.cpp:1267 uninitMemberVarNoCtor"
-owner = "slot C"
-reason = "A member of the reflection window struct is left uninitialised; fixed on crysta's next merge."
-expires = 2027-01-19
-platforms = ["Linux"]
-issue = "365"
-
-[[check]]
-check = "cppcheck"
-error = "src/core/pattern.cpp:1268 uninitMemberVarNoCtor"
-owner = "slot C"
-reason = "A member of the reflection window struct is left uninitialised; fixed on crysta's next merge."
-expires = 2027-01-19
-platforms = ["Linux"]
-issue = "365"
-
-[[check]]
-check = "cppcheck"
-error = "src/core/pattern.cpp:1269 uninitMemberVarNoCtor"
-owner = "slot C"
-reason = "A member of the reflection window struct is left uninitialised; fixed on crysta's next merge."
-expires = 2027-01-19
-platforms = ["Linux"]
-issue = "365"
-
-[[check]]
-check = "cppcheck"
-error = "src/core/residual.cpp:4070 passedByValue"
-owner = "slot C"
-reason = "A residual helper takes a vector by value since the derivative hand-over change."
-expires = 2027-01-19
-platforms = ["Linux"]
-issue = "365"
-
-[[check]]
-check = "browser-simd"
-error = "enabled: Every registry family retains its independent derivative directions"
-owner = "slot C"
-reason = "The registry family fixtures still name the Berar-Baldinozzi coefficients by their old names."
-expires = 2027-01-19
-platforms = ["Linux"]
-issue = "363"
-
-[[check]]
-check = "browser-simd"
-error = "scalar: I6: current web scalar calculations and analytic directions preserve the immutable wasm fork bytes"
-owner = "slot C"
-reason = "The scalar fork reference predates later engine changes."
-expires = 2027-01-19
-platforms = ["Linux"]
-issue = "363"
-
 [[test]]
 nodeid = "tests/system/py/test_background_estimate_relation_order.py::test_auto_refresh_matches_the_explicitly_relation_applied_nonzero_control[cli-calc-cell]"
 owner = "slot C"
@@ -314,42 +259,6 @@ error = "AttributeError tests/system/py/test_beer_fullprof_agreement.py:76"
 issue = "356"
 
 [[test]]
-nodeid = "tests/system/py/test_c06_t1_cell_metric_migration.py::test_c06_t1_every_mutation_records_both_real_red_observations"
-owner = "slot C"
-reason = "A fit or structure result differs from the expected one in the nightly suite."
-expires = 2027-01-19
-platforms = ["Linux"]
-error = "AssertionError tests/system/py/test_c06_t1_cell_metric_migration.py:378"
-issue = "364"
-
-[[test]]
-nodeid = "tests/system/py/test_c06_t1_cell_metric_migration.py::test_c06_t1_runtime_manifest_is_remeasured_and_audits"
-owner = "slot C"
-reason = "A fit or structure result differs from the expected one in the nightly suite."
-expires = 2027-01-19
-platforms = ["Linux"]
-error = "AssertionError tests/system/py/test_c06_t1_cell_metric_migration.py:616"
-issue = "364"
-
-[[test]]
-nodeid = "tests/system/py/test_c06_t1_cell_metric_migration.py::test_c06_t1_wrong_live_cpp_binding_is_rejected_by_independent_mutation_evidence"
-owner = "slot C"
-reason = "A fit or structure result differs from the expected one in the nightly suite."
-expires = 2027-01-19
-platforms = ["Linux"]
-error = "AssertionError tests/system/py/test_c06_t1_cell_metric_migration.py:490"
-issue = "364"
-
-[[test]]
-nodeid = "tests/system/py/test_c06_t8_damping.py::test_cosio_2k_fast_descent_retains_measured_floor_and_existing_basin"
-owner = "slot C"
-reason = "A fit or structure result differs from the expected one in the nightly suite."
-expires = 2027-01-19
-platforms = ["Linux"]
-error = "AssertionError tests/system/py/test_c06_t8_damping.py:62"
-issue = "364"
-
-[[test]]
 nodeid = "tests/system/py/test_c11_t48_removed_source_references.py::test_c11_t48_removed_paths_have_no_static_product_source_references"
 owner = "slot C"
 reason = "A nightly contract no longer matches the current code."
@@ -591,15 +500,6 @@ expires = 2027-01-19
 platforms = ["Linux"]
 error = "ValueError tests/system/py/test_c22_t13_project_calc_contract.py:86"
 issue = "356"
-
-[[test]]
-nodeid = "tests/system/py/test_c34_t24_declared_fit_conditions.py::test_scan_inner_fits_and_provenance_match_declared_conditions"
-owner = "slot C"
-reason = "A fit or structure result differs from the expected one in the nightly suite."
-expires = 2027-01-19
-platforms = ["Linux"]
-error = "AssertionError tests/system/py/test_c34_t24_declared_fit_conditions.py:241"
-issue = "364"
 
 [[test]]
 nodeid = "tests/system/py/test_c34_t26_column_snapshot.py::test_column_snapshot_owns_immutable_generation"
@@ -1257,42 +1157,6 @@ expires = 2027-01-19
 platforms = ["Linux"]
 error = "AssertionError tests/system/py/test_ci_cadence.py:596"
 issue = "356"
-
-[[test]]
-nodeid = "tests/system/py/test_e05_t1_cli_joint_fit_save.py::test_cli_fit_save_reopen_and_undo[reopen]"
-owner = "slot C"
-reason = "A fit or structure result differs from the expected one in the nightly suite."
-expires = 2027-01-19
-platforms = ["Linux"]
-error = "AssertionError tests/system/py/test_e05_t1_cli_joint_fit_save.py:37"
-issue = "364"
-
-[[test]]
-nodeid = "tests/system/py/test_e05_t1_cli_joint_fit_save.py::test_cli_fit_save_reopen_and_undo[undo]"
-owner = "slot C"
-reason = "A fit or structure result differs from the expected one in the nightly suite."
-expires = 2027-01-19
-platforms = ["Linux"]
-error = "AssertionError tests/system/py/test_e05_t1_cli_joint_fit_save.py:37"
-issue = "364"
-
-[[test]]
-nodeid = "tests/system/py/test_fit_participants.py::test_mixed_beam_families_remain_refused_for_joint_fit"
-owner = "slot C"
-reason = "A fit or structure result differs from the expected one in the nightly suite."
-expires = 2027-01-19
-platforms = ["Linux"]
-error = "Failed tests/system/py/test_fit_participants.py:93"
-issue = "364"
-
-[[test]]
-nodeid = "tests/system/py/test_le_bail_drift.py::test_le_bail_finishes_within_the_default_iteration_budget[si]"
-owner = "slot C"
-reason = "A fit or structure result differs from the expected one in the nightly suite."
-expires = 2027-01-19
-platforms = ["Linux"]
-error = "AssertionError tests/system/py/test_le_bail_drift.py:81"
-issue = "364"
 
 [[test]]
 nodeid = "tests/system/py/test_project_output_source_boundary.py::test_operation_exceptions_are_bounded_and_cannot_hide_a_second_write[include/crysta/single_crystal.hpp]"
@@ -29078,24 +28942,6 @@ error = "AssertionError tests/system/py/test_sdk_doctest_headers.py:195"
 issue = "356"
 
 [[test]]
-nodeid = "tests/system/py/test_single_crystal_edges.py::test_joint_weights_move_a_genuinely_shared_coefficient[weights0]"
-owner = "slot C"
-reason = "A fit or structure result differs from the expected one in the nightly suite."
-expires = 2027-01-19
-platforms = ["Linux"]
-error = "AssertionError tests/system/py/test_single_crystal_edges.py:289"
-issue = "364"
-
-[[test]]
-nodeid = "tests/system/py/test_single_crystal_edges.py::test_joint_weights_move_a_genuinely_shared_coefficient[weights1]"
-owner = "slot C"
-reason = "A fit or structure result differs from the expected one in the nightly suite."
-expires = 2027-01-19
-platforms = ["Linux"]
-error = "AssertionError tests/system/py/test_single_crystal_edges.py:289"
-issue = "364"
-
-[[test]]
 nodeid = "tests/system/py/test_single_phase_bytes.py::test_every_single_phase_corpus_calculation_is_byte_unchanged[lbco-hrpt-s2]"
 owner = "slot C"
 reason = "Saved bytes and pinned values differ from the current engine."
@@ -29229,24 +29075,6 @@ expires = 2027-01-19
 platforms = ["Linux"]
 error = "AssertionError tests/system/py/test_staging_cleanup.py:143"
 issue = "356"
-
-[[test]]
-nodeid = "tests/system/py/test_structure_cif_refusal_cli.py::test_native_cli_preserves_open_structure_appearance[dry]"
-owner = "slot C"
-reason = "A fit or structure result differs from the expected one in the nightly suite."
-expires = 2027-01-19
-platforms = ["Linux"]
-error = "AssertionError tests/system/py/test_structure_cif_refusal_cli.py:106"
-issue = "364"
-
-[[test]]
-nodeid = "tests/system/py/test_structure_cif_refusal_cli.py::test_native_cli_preserves_open_structure_appearance[writeback]"
-owner = "slot C"
-reason = "A fit or structure result differs from the expected one in the nightly suite."
-expires = 2027-01-19
-platforms = ["Linux"]
-error = "AssertionError tests/system/py/test_structure_cif_refusal_cli.py:106"
-issue = "364"
 
 [[test]]
 nodeid = "tests/system/py/test_vector_body_witness.py::test_math_layer_disabled_preserves_each_fork_scalar_entry_bytes[jvd_grad]"
