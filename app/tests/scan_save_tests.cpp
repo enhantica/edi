@@ -3141,11 +3141,20 @@ private slots:
         const QDir patterns(QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_cosio-d20_scan-162f/project/experiments/d20_scan"));
         const auto replace = [&](const char* name) {
             const auto file = QUrl::fromLocalFile(patterns.filePath(QString::fromLatin1(name)));
-            // The window asks before the data goes, as the menu does before its file chooser.
-            const auto agree = connect(project, &edi_app::ProjectViewModel::oneWayAsked, project,
-                                       [project](int question) { project->answerOneWay(question, true); });
+            // The window asks before the data goes, as the menu does before its file chooser, and is answered there.
+            QSignalSpy asked(project, &edi_app::ProjectViewModel::oneWayAsked);
             project->askReplacing(project->currentExperiment(), QJSValue());
-            disconnect(agree);
+            if (!asked.isEmpty()) {
+                QPointer<QObject> question;
+                const bool shown = QTest::qWaitFor([&] {
+                    for (QObject* dialog : window->findChildren<QObject*>(QStringLiteral("datasets.replaceData")))
+                        if (dialog->property("visible").toBool()) question = dialog;
+                    return question != nullptr;
+                }, 5000);
+                if (!shown || !QMetaObject::invokeMethod(question, "accept")) return false;
+                if (!QTest::qWaitFor([&] { return !question || !question->property("visible").toBool(); }, 5000))
+                    return false;
+            }
             return wait_for_load_answered(*project, project->loadDataInto(project->currentExperiment(), file));
         };
         QVERIFY2(replace("01_001_497p3790.dat"), qPrintable(project->lastError()));
