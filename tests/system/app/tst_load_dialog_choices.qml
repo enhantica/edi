@@ -157,8 +157,12 @@ TestCase {
                 ["One experiment per file", "One experiment, the files as a scan",
                  "One experiment per file name pattern, each a scan"],
                 "The organization labels describe the fate of the files");
-        const height = popup.height;
-        for (const button of buttons) {
+        const [separate, scan, seriesChoice] = buttons;
+        const groups = findChild(root, "datasets.series.groups");
+        verify(groups !== null, "The datasets dialog has a grouping preview under the series choice");
+        verify(!groups.visible, "The preview is hidden when the dialog opens on separate experiments");
+        const compactHeight = popup.height;
+        for (const button of [separate, scan, seriesChoice, separate]) {
             click(button);
             tryCompare(button, "checked", true, 2000, "Pointer input selects the intended organization");
             verify(waitForPolish(root), "The dialog finishes layout after choosing an organization");
@@ -166,7 +170,14 @@ TestCase {
                                                                   typeof item.text === "string");
             verify(!labels.some(item => /^(?:Each file becomes|First fit the template|Each experiment shows|Analysis starts)/.test(item.text)),
                    "No fitting instructions or extra Analysis note appear under the organization choices");
-            compare(popup.height, height, "Selecting a different organization keeps the dialog height steady");
+            if (button === seriesChoice) {
+                tryVerify(() => groups.visible && groups.opacity > 0 && groups.text.includes("2 points, 2 experiments:"),
+                          4000, "The series choice shows the two points in each of the two authored file patterns");
+                tryVerify(() => popup.height > compactHeight, 2000, "The dialog grows to fit the grouping preview");
+            } else {
+                verify(!groups.visible, "Separate experiments and a single scan hide the grouping preview");
+                tryCompare(popup, "height", compactHeight, 2000, "Without the preview the dialog uses its compact height");
+            }
         }
         const copy = findChild(root, "datasets.copy");
         verify(copy?.visible && copy.text === "Copy data into the project", "Local files share one storage choice");
@@ -178,26 +189,22 @@ TestCase {
         const root = popup.contentItem;
         const groups = findChild(root, "datasets.series.groups");
         verify(groups !== null, "The datasets dialog has a grouping preview under the series choice");
-        tryVerify(() => /do not split into one pattern per experiment/.test(groups.text),
-                  4000, "The preview explains that these files form only one name pattern");
-        verify(waitForPolish(root), "The grouping preview lays out before selecting the series");
-        const height = popup.height;
-        const previewHeight = groups.height;
-        verify(previewHeight > 0, "The grouping preview reserves room for the reason");
-        verify(groups.visible && groups.opacity === 0, "The initial joint choice reserves the grouping space without painting the reason");
-        click(findChild(root, "datasets.series"));
-        tryVerify(() => groups.visible && groups.opacity === 1, 2000, "The series choice makes the refusal reason visible");
-        verify(!popup.standardButton(Dialog.Ok).enabled, "The invalid series cannot be accepted");
-        verify(waitForPolish(root), "The refusal has finished laying out under the series choice");
-        compare(popup.height, height, "Showing the refusal preserves dialog height");
+        verify(!groups.visible, "The refusal preview is hidden when the dialog opens on separate experiments");
+        const compactHeight = popup.height;
+        const seriesChoice = findChild(root, "datasets.series");
         for (const id of ["datasets.scan", "datasets.separate"]) {
+            click(seriesChoice);
+            tryCompare(seriesChoice, "checked", true, 2000, "Pointer input selects the series organization");
+            tryVerify(() => groups.visible && groups.opacity > 0 && groups.height > 0 &&
+                      /do not split into one pattern per experiment/.test(groups.text),
+                      4000, "The series choice gives the refusal reason room and explains the single name pattern");
+            verify(!popup.standardButton(Dialog.Ok).enabled, "The invalid series cannot be accepted");
+            tryVerify(() => popup.height > compactHeight, 2000, "The dialog grows to fit the refusal reason");
+
             click(findChild(root, id));
-            tryVerify(() => groups.visible && groups.opacity === 0, 2000,
-                      "Another choice keeps the grouping space without painting the reason");
+            tryCompare(groups, "visible", false, 2000, "Another choice hides the refusal preview");
             verify(popup.standardButton(Dialog.Ok).enabled, "Another choice can proceed with these files");
-            verify(waitForPolish(root), "The alternate choice has finished laying out");
-            compare(groups.height, previewHeight, "The transparent preview occupies the same room");
-            compare(popup.height, height, "Hiding the refusal preserves dialog height");
+            tryCompare(popup, "height", compactHeight, 2000, "Hiding the refusal restores the compact dialog height");
         }
         popup.reject();
     }

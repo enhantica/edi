@@ -572,15 +572,25 @@ WebAddressSession {
         if (data.refuses) {
             compare(Array.from(question.files, file => String(file).split("/").pop()).sort(),
                     ["run01.bank1.xye", "run02.bank1.xye"], "Only the first bank's measurements reach the dialog");
-            const series = findChild(question.contentItem, "datasets.series");
+            const root = question.contentItem;
+            const series = findChild(root, "datasets.series");
+            const explanation = findChild(root, "datasets.series.groups");
             verify(series?.enabled, "The series organization can explain why the remaining files do not group");
+            verify(explanation !== null && !explanation.visible,
+                   "The web folder's refusal preview starts hidden on separate experiments");
+            verify(waitForPolish(root), "The web folder's initial organization choices have finished laying out");
+            const compactHeight = question.height;
             click(series);
-            const explanation = findChild(question.contentItem, "datasets.series.groups");
-            tryVerify(() => explanation?.visible && explanation.opacity > 0 &&
+            tryCompare(series, "checked", true, 2000, "Pointer input selects the web folder's series organization");
+            tryVerify(() => explanation.visible && explanation.opacity > 0 &&
                            /file names do not split into one pattern per experiment/i.test(explanation.text),
                       5000, "The remaining files form a single bank and cannot make a joint series");
             compare(question.standardButton(Dialog.Ok).enabled, false, "The invalid grouping cannot start a series load");
+            tryVerify(() => question.height > compactHeight, 2000, "The dialog grows to fit the web folder's refusal reason");
             skippedMeasurements(["run01.bank2.xye", "run02.bank2.xye"]);
+            click(findChild(root, "datasets.separate"));
+            tryCompare(explanation, "visible", false, 2000, "Separate experiments hide the web folder's refusal preview");
+            tryCompare(question, "height", compactHeight, 2000, "The web folder dialog returns to its compact height");
             question.reject();
             compare(snapshot(project), before, "The incomplete groups leave the original project and Undo intact");
             return;
