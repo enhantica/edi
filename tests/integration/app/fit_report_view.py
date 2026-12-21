@@ -1,0 +1,157 @@
+"""Observe the desktop fit report as rendered tables and links."""
+
+import json
+import re
+from html import unescape
+
+from tests.system.py import test_e11_t5_dev_native_integration as native
+
+CARD_ROOTS = """objects.filter(item => String(item).includes('AssistantFitReport'))"""
+
+CHAT_ROOTS = """[objects.find(item => item.objectName === 'assistant.messages').contentItem]"""
+
+EXPANDED_FIT_ROOTS = """(() => {
+    let step = objects.find(o => o.visible && o.checked
+        && o.objectName === 'assistant.activity.toggle'
+        && o.text.startsWith('Run the standard fit'));
+    while (step && !step.rowId)
+        step = step.parent;
+    return step ? [step.parent && step.parent.rowId === step.rowId ? step.parent : step] : [];
+})()"""
+
+STAGE_TITLE = re.compile(r'^Stage ([1-9]\d*): (\S.*)', re.IGNORECASE)
+
+
+def report_documents(actor, folder, roots):
+    folder.mkdir()
+    files = native.qml(
+        actor,
+        f"""(function (directory) {{
+            const objects = testAppObjects.snapshot();
+            const items = {roots};
+            const documents = [];
+            for (let i = 0; i < items.length; ++i) {{
+                const row = items[i];
+                if (!row.visible)
+                    continue;
+                items.push(...row.children);
+                if (typeof row.getText !== 'function' || !row.length || !row.textDocument)
+                    continue;
+                const file = 'chat-' + i + '.html';
+                row.textDocument.saveAs(directory + '/' + file);
+                documents.push(file);
+            }}
+            return documents;
+        }})({json.dumps(folder.as_uri())})""",
+    )
+    return [(folder / name).read_text(encoding='utf-8') for name in files]
+
+
+def text_content(html):
+    return ' '.join(unescape(re.sub(r'<[^>]+>', ' ', html)).split())
+
+
+def tags(html, tag):
+    return re.findall(rf'<{tag}\b[^>]*>(.*?)</{tag}>', html, re.IGNORECASE | re.DOTALL)
+
+
+def shown_stage(text):
+    title = text.partition(' · ')[0].partition(': χ² ')[0]
+    match = STAGE_TITLE.fullmatch(title)
+    assert match, f'Each visible fit stage must give its number and what it frees. Read {text!r}'
+    return int(match[1]), tuple(term.strip().casefold() for term in match[2].split(','))
+
+
+def report_link(documents):
+    links = set()
+    for doc in documents:
+        body = tags(doc, 'body')
+        if not body or not tags(body[0], 'table'):
+            continue
+        for match in re.finditer(r'<a\b[^>]*href="([^"]+)"[^>]*>(.*?)</a>', body[0], re.DOTALL):
+            if re.search(r'\breport\b', text_content(match[2]), re.IGNORECASE):
+                assert not text_content(body[0][match.end() :]), (
+                    'The Report page link must end the chat fit report'
+                )
+                links.add(unescape(match[1]))
+    assert len(links) <= 1, 'All visible fit report links must lead to the same Report page'
+    return next(iter(links), None)
+
+
+def assert_report_tables(documents, report):
+    tables = [
+        [[text_content(cell) for cell in tags(row, r't[dh]')] for row in tags(table, 'tr')]
+        for doc in documents
+        for table in tags(doc, 'table')
+    ]
+    assert not any(
+        re.search(r'\bParameter\s*\|\s*(?:Start\s*\|\s*)?Value\b', text_content(doc))
+        for doc in documents
+    ), 'The chat fit report must omit the full parameter-value listing even in plain text'
+    by_heading = {table[0][0].casefold(): table for table in tables if table and table[0]}
+    assert not any(
+        table
+        and table[0]
+        and table[0][0].casefold() == 'parameter'
+        and any(cell.casefold() == 'value' for cell in table[0][1:])
+        for table in tables
+    ), 'The chat fit report must omit the full parameter-value table'
+
+    stages = by_heading.get('stage', [])
+    assert stages and {'iterations', 'outcome'} <= {cell.casefold() for cell in stages[0]}, (
+        'The chat must keep the rendered stage table with its iterations and outcomes'
+    )
+    listed = [shown_stage(row[0]) for row in stages[1:]]
+    expected_count = sum(stage['status'] != 'skipped' for stage in report['stages'])
+    if report.get('one_fit') and report['one_fit']['status'] != 'skipped':
+        expected_count += 1
+    assert [number for number, _ in listed] == list(range(1, expected_count + 1)), (
+        'The chat report must number each fitted stage once in order'
+    )
+
+    if report.get('rwp') is not None or report.get('trial'):
+        agreement = by_heading.get('agreement', [])
+        assert len(agreement) > 1 and any('%' in cell for cell in agreement[-1][1:]), (
+            'The chat fit report must keep measured agreement in a rendered table'
+        )
+        rwp = report.get('rwp')
+        if rwp is not None:
+            columns = [
+                i for i, cell in enumerate(agreement[0]) if cell.casefold() in {'rwp', 'wr(f²)'}
+            ]
+            assert len(columns) == 1, (
+                'The final agreement table must label the weighted agreement factor'
+            )
+            value = re.fullmatch(r'(\d+)(?:\.(\d+))?\s*%', agreement[-1][columns[0]])
+            assert value, 'The final weighted agreement must be printed as a percentage'
+            digits = value[2] or ''
+            displayed = float(value[1] + '.' + digits)
+            assert abs(displayed - 100 * rwp) <= 0.5 * 10 ** -len(digits) + 1e-10, (
+                'The displayed final weighted agreement must match the fit to its printed digits'
+            )
+    if report.get('held'):
+        held = by_heading.get('held', [])
+        assert len(held) == len(report['held']) + 1 and all(
+            len(row) == 3 and row[0] and row[2] for row in held[1:]
+        ), 'The chat fit report must give each held term and its reason in the held table'
+    return listed
+
+
+def open_report_link(actor, link):
+    return native.qml(
+        actor,
+        f"""(function (link) {{
+            const items = testAppObjects.snapshot().filter(o =>
+                o.visible && typeof o.linkActivated === 'function' && o.length);
+            for (const item of items) {{
+                for (let i = 0; i < item.length; ++i) {{
+                    const rect = item.positionToRectangle(i);
+                    if (item.linkAt(rect.x + 1, rect.y + rect.height / 2) === link) {{
+                        item.linkActivated(link);
+                        return true;
+                    }}
+                }}
+            }}
+            return false;
+        }})({json.dumps(link)})""",
+    )

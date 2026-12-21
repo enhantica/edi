@@ -7,7 +7,6 @@ import re
 import shutil
 import time
 from contextlib import contextmanager
-from html import unescape
 
 import pytest
 
@@ -19,11 +18,28 @@ from tests.fixtures.assistant_sequence.determined_terms import (
 from tests.fixtures.assistant_sequence.finish_rule_projects import finish_rule_project
 from tests.fixtures.assistant_sequence.oracles import CASES, ROOT
 from tests.fixtures.assistant_sequence.sequence_rule_projects import stage_rule_project
+from tests.integration.app.fit_report_view import (
+    CHAT_ROOTS,
+    EXPANDED_FIT_ROOTS,
+    assert_report_tables,
+    open_report_link,
+    report_documents,
+    report_link,
+    shown_stage,
+)
 from tests.integration.app.test_assistant_misfit_workflow import replies
 from tests.system.py import test_e11_t5_dev_native_integration as native
 
 SCALE = 'experiment.linked_structures[lbco].scale'
 BACKGROUND = 'experiment.background[3].intensity'
+# This witness permits scale and one background direction. The two comparisons
+# free both of those directions after their individual stages.
+TWO_STAGE_NAMES = [
+    (1, ('scale',)),
+    (2, ('background',)),
+    (3, ('scale', 'background')),
+    (4, ('scale', 'background')),
+]
 CONSTANT = 'experiment.background[1].coef'
 LA_ADP = 'structure.atom_sites[La].adp_iso'
 PROFILE = [
@@ -42,13 +58,24 @@ WATCH = """
     const named = name => testAppObjects.snapshot().find(o => o.objectName === name);
     const button = named('statusBar.fit.button');
     const status = named('statusBar.fit.values');
+    const progress = named('statusBar.fit.progress');
     const table = project.parameters;
     const pattern = project.currentExperiment.pattern;
     const watch = Qt.createQmlObject(
         'import QtQml; QtObject { property var log; property var snapshot }',
         button, 'fitSequenceObserver');
     watch.objectName = 'fitSequenceObserver';
-    watch.log = {clicks: [], results: {}};
+    watch.log = {clicks: [], results: {}, statusStages: []};
+    function recordStageLabel() {
+        if (!progress.visible || !progress.text.startsWith('Stage '))
+            return;
+        const label = progress.text.split(' · ', 1)[0];
+        const labels = watch.log.statusStages;
+        if (!labels.length || labels[labels.length - 1] !== label)
+            labels.push(label);
+    }
+    progress.visibleChanged.connect(recordStageLabel);
+    progress.textChanged.connect(recordStageLabel);
     function snapshot() {
         const free = [];
         const independent = [];
@@ -211,22 +238,10 @@ CHAT_STEPS = """
 })
 """
 
-CHAT_REPORT_DOCUMENTS = """
-(function (directory, expanded) {
-    const objects = testAppObjects.snapshot();
-    const chat = objects.find(o => o.objectName === 'assistant.messages');
-    let root = chat.contentItem;
-    if (expanded) {
-        let step = objects.find(o => o.visible && o.checked
-            && o.objectName === 'assistant.activity.toggle'
-            && o.text.startsWith('Run the standard fit'));
-        while (step && !step.rowId)
-            step = step.parent;
-        if (!step)
-            return [];
-        root = step.parent && step.parent.rowId === step.rowId ? step.parent : step;
-    }
-    const items = [root], documents = [];
+CHAT_DOCUMENT_TEXT = """
+(function () {
+    const chat = testAppObjects.snapshot().find(o => o.objectName === 'assistant.messages');
+    const items = [chat.contentItem], documents = [];
     for (let i = 0; i < items.length; ++i) {
         const row = items[i];
         if (!row.visible)
@@ -234,29 +249,23 @@ CHAT_REPORT_DOCUMENTS = """
         items.push(...row.children);
         if (typeof row.getText !== 'function' || !row.length || !row.textDocument)
             continue;
-        if (directory === null) {
-            documents.push(row.getText(0, row.length));
-            continue;
-        }
-        const file = 'chat-' + i + '.html';
-        row.textDocument.saveAs(directory + '/' + file);
-        documents.push(file);
+        documents.push(row.getText(0, row.length));
     }
     return documents;
-})
+})()
 """
 
 OPEN_STANDARD_FIT_STEP = """
-(function () {
+(function (open) {
     const step = testAppObjects.snapshot().find(o => o.visible && o.enabled
         && o.objectName === 'assistant.activity.toggle'
         && o.text.startsWith('Run the standard fit'));
     if (!step)
         return false;
-    if (!step.checked)
+    if (step.checked !== open)
         step.click();
-    return step.checked;
-})()
+    return step.checked === open;
+})
 """
 
 FIT_BUTTON_EVENTS = """
@@ -506,14 +515,9 @@ def test_chat_shows_one_step_per_fitted_stage(two_stage_playback):
     _, trace, _, _, _ = two_stage_playback
     chat = trace['chat']
     assert chat is not None, 'Read the displayed assistant conversation after the fit'
-    stages = [
-        match[1].casefold()
-        for caption in chat
-        if (match := re.match(r'^Stage ([^:]+):', caption, re.IGNORECASE))
-    ]
-    expected = ['scale', 'background', 'plateau', 'one fit']
-    assert stages == expected, (
-        f'The chat presents scale, background, plateau and the final one fit in order. Read {chat}'
+    stages = [shown_stage(caption) for caption in chat if caption.casefold().startswith('stage ')]
+    assert stages == TWO_STAGE_NAMES, (
+        f'The chat shows four numbered stages naming the directions each frees. Read {chat}'
     )
     assert NO_ELIGIBLE_CHANGE.search(trace['chat_text']), (
         'The chat must say that no other eligible selection could be tried'
@@ -522,6 +526,10 @@ def test_chat_shows_one_step_per_fitted_stage(two_stage_playback):
 
 def test_each_stage_updates_chi_square_and_the_pattern_before_the_next(two_stage_playback):
     _, trace, _, _, _ = two_stage_playback
+    status_stages = [shown_stage(label) for label in trace['statusStages']]
+    assert status_stages == TWO_STAGE_NAMES, (
+        'The visible status bar must name the same numbered stages and released terms as the chat'
+    )
     shown = [trace['results'].get(str(stage)) for stage in (1, 2)]
     assert all(
         entry and '→' in entry['chi'] and entry['visible'] and entry['chart'] for entry in shown
@@ -882,7 +890,7 @@ def closing_trace(actor, outcome):
     work = json.loads(native.qml(actor, 'Session.assistant.workReportDocument()'))
     trace['ui'] = work['observations']['ui']
     trace['report_text'] = outcome.get('report_table', '')
-    documents = native.qml(actor, CHAT_REPORT_DOCUMENTS + '(null, false)')
+    documents = native.qml(actor, CHAT_DOCUMENT_TEXT)
     trace['chat_text'] = ' '.join(' '.join(documents).split())
     return trace
 
@@ -1190,21 +1198,21 @@ def observe_lbco_report_chat(tmp_path):
         submit(actor)
         outcome = settle(actor)
         await_playback(actor, lambda host: host.command('messages_probe')['ui']['state'] == 'idle')
-        closing = rendered_chat_documents(actor, tmp_path / 'closing', expanded=False)
+        closing = report_documents(actor, tmp_path / 'closing', CHAT_ROOTS)
         native.qml(actor, CHAT_STEPS + '(true)')
-        await_playback(actor, lambda host: native.qml(host, OPEN_STANDARD_FIT_STEP))
-        expanded = rendered_chat_documents(actor, tmp_path / 'expanded', expanded=True)
-    return outcome, closing, expanded
-
-
-def rendered_chat_documents(actor, folder, *, expanded):
-    folder.mkdir()
-    # Qt exports the rendered document frames and cells to HTML, even for an editor
-    # whose plain-text getter only returns cell contents separated by newlines.
-    files = native.qml(
-        actor, f'{CHAT_REPORT_DOCUMENTS}({json.dumps(folder.as_uri())}, {json.dumps(expanded)})'
-    )
-    return [(folder / name).read_text(encoding='utf-8') for name in files]
+        await_playback(actor, lambda host: native.qml(host, OPEN_STANDARD_FIT_STEP + '(true)'))
+        expanded = report_documents(actor, tmp_path / 'expanded', EXPANDED_FIT_ROOTS)
+        native.qml(actor, OPEN_STANDARD_FIT_STEP + '(false)')
+        link = report_link(closing)
+        active = "assistantCurrentPage.pageName === 'report'"
+        already_open = native.qml(actor, active)
+        opened = bool(
+            not already_open
+            and link
+            and open_report_link(actor, link)
+            and actor.until(lambda _row: native.qml(actor, active))
+        )
+    return outcome, closing, expanded, opened
 
 
 @pytest.fixture(scope='module')
@@ -1302,20 +1310,11 @@ def test_fit_report_carries_all_three_agreement_factors(witness, request):
 
 @pytest.mark.parametrize('surface', ['closing', 'expanded'])
 def test_fit_report_lists_stages_and_parameters_as_chat_tables(lbco_report_chat, surface):
-    _, closing, expanded = lbco_report_chat
+    outcome, closing, expanded, report_opened = lbco_report_chat
     documents = closing if surface == 'closing' else expanded
-    tables = [
-        unescape(re.sub(r'<[^>]+>', ' ', table)).casefold()
-        for doc in documents
-        for table in re.findall(r'<table\b[^>]*>.*?</table>', doc, re.IGNORECASE | re.DOTALL)
-    ]
-    assert any(
-        'stage' in table
-        and ('status' in table or 'outcome' in table)
-        and 'scale' in table
-        and 'background' in table
-        for table in tables
-    ), f'The {surface} fit report must show the scale stage in a rendered stage table'
-    assert any(
-        'parameter' in table and 'value' in table and 'scale' in table for table in tables
-    ), f'The {surface} fit report must show the fitted scale in a rendered parameter table'
+    assert report_link(documents), f'The {surface} fit report must end with a Report page link'
+    if surface == 'closing':
+        assert report_opened, 'Activating the closing fit report link must open the Report page'
+    assert assert_report_tables(documents, fit_report(outcome)) == TWO_STAGE_NAMES, (
+        f'The {surface} fit report must name the same numbered stages as the fit playback'
+    )
