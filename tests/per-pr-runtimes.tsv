@@ -10,8 +10,12 @@
 #
 # measurement_platform = linux
 # measurement_source = local
-# measured_utc = 2026-12-21T13:21:33Z
+# measured_utc = 2026-12-21T13:25:29Z
 #
+# Compiler cache scope test remeasured in a standalone checkout.
+# Recorded from: measured test run (1 node(s) measured once, 222854 banked, 0 stale row(s) dropped)
+# Collected tests: 344715; with a reported duration: 117483
+# Module-scoped fixture costs recorded: 266
 # Job timeout boundaries measured in a standalone checkout against the committed rounding policy.
 # Recorded from: measured test run (13 node(s) measured once, 222842 banked, 3 stale row(s) dropped)
 # Collected tests: 344715; with a reported duration: 117483
@@ -234741,7 +234745,7 @@ UNMEASURED:not-completed-in-this-run	tests/integration/py/test_e04_t1_app_contra
 0.040	tests/integration/py/test_e04_t2_build_contract.py::test_app_run_missing_binary_is_one_line_hint
 0.610	tests/integration/py/test_e04_t2_build_contract.py::test_ci_job_names_state_area_and_platform_and_share_matrices
 0.100	tests/integration/py/test_e04_t2_build_contract.py::test_crysta_build_and_prefix_are_isolated_by_environment
-0.010	tests/integration/py/test_e04_t2_build_contract.py::test_crysta_compiler_cache_binds_pin_recipe_scope_and_attempt
+0.030	tests/integration/py/test_e04_t2_build_contract.py::test_crysta_compiler_cache_binds_pin_recipe_scope_and_attempt
 0.080	tests/integration/py/test_e04_t2_build_contract.py::test_desktop_ci_builds_once_and_recovery_is_change_scoped
 0.880	tests/integration/py/test_e04_t2_build_contract.py::test_desktop_ci_sequence_builds_once_before_checks[dev-push-Linux]
 0.530	tests/integration/py/test_e04_t2_build_contract.py::test_desktop_ci_sequence_builds_once_before_checks[main-push-Linux]
