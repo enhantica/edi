@@ -76,6 +76,7 @@ class AssistantWidgetInput final : public QObject {
  private:
     struct MouseOwnership;
     enum class Step { Move, Press, Release, ChoiceOpenWait, SearchReveal, SearchPress, SearchRelease, Select, Commit, ChoiceReveal, ChoicePress, ChoiceRelease, ChoiceSettle, ChooseCommit };
+    void endHover() noexcept;
     void advance() noexcept;
     void settleChoice(const std::shared_ptr<Request>&,std::uint64_t);
     bool watchChoicePopup();

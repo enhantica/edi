@@ -314,14 +314,18 @@ the pooled result is the stage's objective.
     other, the run ends on the Undo and keeps the last accepted result; the `refit` row is listed as `skipped`,
     `same_selection`, and the report and the chat say that nothing else could be tried (decision record
     2026-12-21 02:50). A sequence run without the screen ends the same way, so both keep the same result.
-  - While a fit is clicked and runs, the Analysis table lists its Free boxes and no others; then its filters are as
-    they were.
+  - The Analysis table keeps its filters through every step: they change only when the pointer chooses a category to
+    reach a box. A fit's other Free boxes can then be outside the category shown.
   - The boxes, the relation buttons, Undo and Fit are the real controls: the pointer's click is the one that acts. A
     control that cannot be clicked ends the sequence; the change is never made without it.
   - Undo, after an ordinary fit that failed as well, is never done without its click. When it cannot be clicked the
     rejected trial stays on the project and the answer says so; `undo_fit` clicks it later. Stop, a disconnect and the
     end of the turn still take the trial back at once.
   - A fit that is neither the stage's result nor rejected, a dataset's cell fit, is shown as any other.
+  - The status bar, the chat's steps and the closing table show a stage by its number in this fit and what it frees, in
+    the app's own words, such as "Stage 1: Scale, cell, 2θ offset" (the owner, 2026-12-21). The words come from one table
+    in the app, by the parameters freed, so each kind of experiment names its own. The stage names in this document and
+    in the report's fields stay as they are.
   - The status bar names the stage, which of its fits it is and, with several datasets, the one it fits by name or how
     many of them it fits jointly, and then the result. Datasets fitted one by one are only those with something to vary. A fit of other datasets than the one on screen first brings one of them on screen.
   - A result whose pattern cannot be calculated, such as a negative peak width, is shown by its values alone and is
@@ -335,9 +339,11 @@ the pooled result is the stage's objective.
     no further fit runs, nothing is published and the starting values return, with the Free boxes and the project's own
     relations as they were, after an Undo of the sequence's too.
   - A sequence whose selected experiments hold no measured data yet is refused before any download or box.
-- After the steps, shown or not, the chat closes with two tables edi writes from the report: the stages that fitted
-  something and the closing fits (how many parameters were kept, χ² before → after, outcome), and the fitted values with their s.u. under the Analysis
-  table's names. They look like the tables of a reply. The assistant's own text does not list them again.
+- After the steps, shown or not, the chat closes with tables edi writes from the report: the stages that fitted
+  something and the closing fits (how many parameters were kept, χ² before → after, Rwp, outcome), the agreement
+  factors, and what was held and why, under the Analysis table's names. They look like the tables of a reply. They end
+  with a link that opens the Report page, whose tables have the fitted values; the chat does not list those. The
+  assistant's own text does not list the tables again.
 
 ### 2. Research
 

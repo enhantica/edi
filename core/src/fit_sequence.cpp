@@ -3487,6 +3487,9 @@ std::optional<FitSequenceInputs> FitSequenceRun::next_inputs() const {
         if (entry.parameter && entry.parameter->free.get() && entry.parameter->dependence == Dependence::Independent &&
             in_scope(*inputs.project, entry, experiments))
             inputs.free.insert(entry.path);
+    if (state_->under_way) inputs.tried = state_->under_way->tried;
+    const auto rows = state_->report.in_order();
+    inputs.number = 1 + static_cast<int>(std::count_if(rows.begin(), rows.end(), [](const auto* row) { return row->status != "skipped"; }));
     return inputs;
 }
 

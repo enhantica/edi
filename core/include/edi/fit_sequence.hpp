@@ -205,6 +205,8 @@ struct FitSequenceInputs {
     std::vector<std::string> experiments;  ///< those it fits
     std::set<std::string> free;        ///< paths, those earlier stages keep free included, a tied one left out
     std::shared_ptr<Project> project;  ///< the copy it fits, as the fit finds it
+    std::vector<std::string> tried{};  ///< the group its stage adds, as the outcome lists it
+    int number = 0;                    ///< its stage's place among those that ran
 };
 
 /// The sequence one stage, or one fit, at a time, so a caller can show each before the next starts. Every fit runs on

@@ -718,6 +718,11 @@ void AssistantWidgetInput::advance() noexcept {
         }
         switch (step_) {
         case Step::Move:
+            // The control the pointer sets off from is no longer hovered, or its tooltip stays up while the pointer
+            // is on its way to another one.
+            endHover();
+            // cppcheck-suppress identicalConditionAfterEarlyExit ; a signal or event above can delete this object
+            if (!self || serial_ != id || request_ != request) return;
             shown_ = center_;
             emit pointerMoved(center_);
             // cppcheck-suppress identicalConditionAfterEarlyExit ; a signal or event above can delete this object
@@ -1057,7 +1062,10 @@ void AssistantWidgetInput::stop(const std::shared_ptr<Request>& expected, std::u
     try { original->completed(delivered, settled_diagnostic, cause); } catch (...) {}
 }
 void AssistantWidgetInput::leave() noexcept {
-    if (!pointer_inside_ || request_ || !window_) return;
+    if (!request_) endHover();
+}
+void AssistantWidgetInput::endHover() noexcept {
+    if (!pointer_inside_ || !window_) return;
     pointer_inside_ = false;
     try {
         QEvent left(QEvent::Leave);

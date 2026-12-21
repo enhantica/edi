@@ -6,7 +6,8 @@ import EasyApplication.Gui.Elements as EaElements
 import edi.app
 
 // The standard fitting sequence's result as edi wrote it from the fit records (ADR-0124 §1): the same card for every
-// provider, whatever the model says about it. A finished fit's stages and values are tables, drawn as a reply's are.
+// provider, whatever the model says about it. A finished fit's stages are tables, drawn as a reply's are, with a link to the Report
+// page for the values.
 Column {
     id: card
     property var payload: ({})
@@ -21,6 +22,7 @@ Column {
     property bool opened: false
     readonly property string tables: !!payload && (sequence || payload.type === "fitSequenceReport") && typeof payload.report_tables === "string" ? payload.report_tables : sequence && opened && typeof payload.opened_report_tables === "string" ? payload.opened_report_tables : ""
     readonly property bool shown: table.length > 0 || tables.length > 0
+    signal reportRequested(string link)
     visible: shown
     spacing: EaStyle.Sizes.fontPixelSize * 0.25
     EaElements.Label {
@@ -52,6 +54,7 @@ Column {
             kind: "assistant"
             text: card.tables
             status: "completed"
+            onReportRequested: (sourceRowId, link) => card.reportRequested(link)
         }
     }
 }

@@ -602,6 +602,7 @@ Popup {
                             chatBackgroundColor: assistantChatBackground.color
                             payload: messageDelegate.payload
                             opened: messageItem.detailsOpen
+                            onReportRequested: link => panel.openReportLink(messageDelegate.rowId, link)
                         }
                         EdiNotice {
                             width: parent.width

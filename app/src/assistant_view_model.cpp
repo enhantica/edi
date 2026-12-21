@@ -4517,8 +4517,8 @@ struct AssistantViewModel::State {
         QJsonArray stages;                 // one row per stage, for the result
         int waits = 0;  // tries of a step while the project was still busy
         int sync_steps = 0;  // the steps played towards `target`
+        int told = 0;        // the stages that ran, each with its step in the chat
         QPointer<ProjectViewModel> project;  // holds Save until the sequence's last cleanup; notes its writes
-        std::shared_ptr<void> boxes;  // while a fit is clicked and runs, the table lists its boxes; then as it was
     };
     std::shared_ptr<VisibleSequence> visible_sequence;
     // A run_fit that ended without an accepted fit, held while its trial goes back with a click on Undo.
@@ -7010,7 +7010,6 @@ struct AssistantViewModel::State {
     void widget_reach_parameter(const std::shared_ptr<NativeWidget>& run) {
         const auto* entry=widget_parameter_entry(run);
         if (!widget_entry_current(run, entry)) { control_failure(run,ControlCause::Superseded); widget_refuse(run, QObject::tr("The visible action owner changed")); return; }
-        if (run->tool=="run_fit" && visible_sequence && visible_sequence->record==run->call.record) visible_sequence_show_boxes(*visible_sequence);
         // The existing diagnostic stays bounded per lookup and disabled by
         // default. Reveal continuations belong to this same original call;
         // requested-tab conversion still precedes detailed ancestry.
@@ -11672,7 +11671,6 @@ struct AssistantViewModel::State {
         try {
             qCInfo(lcApp, "fit sequence: failed: %s", qPrintable(reason));
             run->phase = VisibleSequence::Phase::Final;
-            run->boxes.reset();
             if (run->fit) run->fit->abandonStagedSequence();
             if (visible_sequence == run) visible_sequence.reset();
             if (native_fit == run->fit) native_fit.clear();  // its last step may have failed to start
@@ -11765,28 +11763,6 @@ struct AssistantViewModel::State {
         }
         visible_sequence_press(run);
     }
-    // The Analysis table lists every Free box the fit about to be clicked has ticked: a category chosen for the last
-    // box would hide the others. Its filters are as they were once the fit ends.
-    void visible_sequence_show_boxes(VisibleSequence& run) {
-        if (run.boxes.use_count()) return;  // installed already; the pointer itself is null
-        QPointer<ParameterFilterModel> filter;
-        for (const auto* item : widget_items())
-            if (item->objectName() == QLatin1StringView("parameters.list") && item->isVisible())
-                filter = qobject_cast<ParameterFilterModel*>(item->property("sourceModel").value<QObject*>());
-        if (!filter || filter->sourceModel() != project->parameters()) return;
-        const auto show = [](ParameterFilterModel& table, const QString& datablock, const QString& category,
-                             ParameterFilterModel::Variability variability, const QString& name) {
-            table.setDatablockFilter(datablock);
-            table.setCategoryFilter(category);
-            table.setVariability(variability);
-            table.setNameFilter(name);
-        };
-        run.boxes = std::shared_ptr<void>(nullptr, [filter, show, datablock = filter->datablockFilter(), category = filter->categoryFilter(),
-                                                    variability = filter->variability(), name = filter->nameFilter()](void*) {
-            if (filter) show(*filter, datablock, category, variability, name);
-        });
-        show(*filter, {}, {}, ParameterFilterModel::Free, {});
-    }
     // The pattern on screen is one the next fit fits.
     void visible_sequence_show_fitted(const std::vector<std::string>& fitted) {
         const auto& held = project->assistantProject()->experiments;
@@ -11867,7 +11843,6 @@ struct AssistantViewModel::State {
             visible_sequence_tell(run, outcome);
         }
         run->target.reset();
-        run->boxes.reset();
         run->waits = 0;
         visible_sequence_later(run, [this, run] { visible_sequence_next(run); });
     }
@@ -11888,8 +11863,11 @@ struct AssistantViewModel::State {
         const auto status = QString::fromStdString(outcome.status);
         const auto ended = held.isEmpty() ? status : QObject::tr("%1, held in a retry: %2").arg(status).arg(held.size());
         const auto change = FitViewModel::stagedChange(outcome);
-        const auto line = change.isEmpty() ? QObject::tr("Stage %1 (%2)").arg(FitViewModel::stagedName(outcome), ended)
-                                           : QObject::tr("Stage %1: χ² %2 (%3)").arg(FitViewModel::stagedName(outcome), change, ended);
+        if (outcome.status != "skipped") ++run->told;
+        const auto* registry = widget_parameter_registry();
+        const auto name = FitViewModel::stagedName(run->told, outcome.name, outcome.tried, registry ? registry->items() : QList<ParameterItem*>{});
+        const auto line = change.isEmpty() ? QObject::tr("Stage %1 (%2)").arg(name, ended)
+                                           : QObject::tr("Stage %1 · χ² %2 (%3)").arg(name, change, ended);
         auto payload = row; payload["type"] = QStringLiteral("fitSequenceStage");
         payload["caption"] = line;  // the step's title in the chat
         // A skipped stage frees nothing and is not played, so it has no step of its own.
