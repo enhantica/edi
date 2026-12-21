@@ -494,13 +494,14 @@ jobs:
       # Whether the compiler checked the commit or the commit predates the job: a new pin reuses only a
       # qualification whose compile jobs checked (tools/ci/crysta_pin.py).
       - name: Record what the compile checked
-        shell: bash
-        run: echo "$CRYSTA_SHA" > portable.txt
-      - uses: actions/upload-artifact@v4
+        run: echo "${{ inputs.crysta-sha }}" > portable.txt
+      - name: Store the record
+        uses: ./.github/actions/store
         with:
-          name: crysta-portable-${{ env.OLDER == 'true' && 'skipped' || 'checked' }}-${{ matrix.compiler }}-${{ inputs.crysta-sha }}
+          artifact: crysta-portable-${{ env.OLDER == 'true' && 'skipped' || 'checked' }}-${{ matrix.compiler }}-${{ inputs.crysta-sha }}
           path: portable.txt
           retention-days: 90
+          if-no-files-found: error
           overwrite: true
 
   python-full-cache:
