@@ -3195,6 +3195,63 @@ private slots:
         QTRY_VERIFY_WITH_TIMEOUT(settled(), 240000);
     }
 
+    // A dataset's fit saved and opened again is one Undo step with its run record: Undo leaves the scan's run as it
+    // was before the fit, Redo names the fit again, and a Save after either keeps that record.
+    void aReopenedDatasetFitGoesWithItsRunRecord() {
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        const QString place = copiedScan(root);
+        Session session(nullptr);
+        QVERIFY2(session.openProject(QUrl::fromLocalFile(place)), qPrintable(session.lastError()));
+        ProjectViewModel* project = session.project();
+        const auto settled = [&] {
+            return !project->fit()->running() && !project->calculating() && project->readyForEdit();
+        };
+        const auto record = [&] {
+            QFile file(place + QStringLiteral("/analysis/scan-run.json"));
+            return file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray();
+        };
+        QTRY_VERIFY_WITH_TIMEOUT(settled(), 60000);
+        project->fit()->start();
+        QTRY_VERIFY_WITH_TIMEOUT(settled() && project->fit()->scanFitted() == 3, 240000);
+        project->analysis()->setFittingMode(QStringLiteral("single"));
+        QTRY_VERIFY_WITH_TIMEOUT(settled(), 60000);
+        QVERIFY(project->viewDataset(1));
+        QTRY_VERIFY_WITH_TIMEOUT(settled(), 60000);
+        const QByteArray scanned = record();
+        project->fit()->start();
+        QVERIFY(project->fit()->running());
+        QTRY_VERIFY_WITH_TIMEOUT(settled(), 240000);
+        const QByteArray single = record();
+        QVERIFY(single != scanned && single.contains("single"));
+        QVERIFY2(session.save(), qPrintable(session.lastError()));
+        QCOMPARE(record(), single);
+
+        const auto reopen = [&] {
+            if (!session.openProject(QUrl::fromLocalFile(place))) return false;
+            project = session.project();
+            return QTest::qWaitFor([&] { return settled(); }, 60000);
+        };
+        const auto both = [&](bool undo) {
+            undo ? project->undo() : project->redo();
+            return QTest::qWaitFor([&] { return settled(); }, 60000);
+        };
+        QVERIFY2(reopen(), qPrintable(session.lastError()));
+        QCOMPARE(project->undoLabel(), QStringLiteral("Fit"));
+        for (int turn = 0; turn < 2; ++turn) {
+            QVERIFY(both(true));
+            QCOMPARE(record(), scanned);
+            QVERIFY(both(false));
+            QCOMPARE(record(), single);
+        }
+        // Saved after Undo, the project opens again with the scan's own run.
+        QVERIFY(both(true));
+        QVERIFY2(session.save(), qPrintable(session.lastError()));
+        QCOMPARE(record(), scanned);
+        QVERIFY2(reopen(), qPrintable(session.lastError()));
+        QCOMPARE(record(), scanned);
+    }
+
     // A fit of one dataset of a scan changes the template and the scan's run record together. Its Undo and Redo do too,
     // and a record that cannot be written changes nothing: the fit then waits, to be tried again or let go.
     void aDatasetFitGoesWithItsRunRecord() {

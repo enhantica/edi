@@ -12910,6 +12910,17 @@ void ProjectViewModel::recordOpenedFit() {
     step.folder = edi::link_folder(*project_);
     auto extra = std::make_shared<StepExtra>();
     extra->fit = true;
+    // A dataset's fit is named in the scan's run record: Undo takes that back to the run before it, Redo names it
+    // again.
+    if (scan_ && scan_session_->run().last_single) {
+        StepExtra::RunRecord& record = extra->run.emplace();
+        record.known = scan_session_->runFile(*project_, record.after.text);
+        record.after.run = scan_session_->run();
+        record.before.run = record.after.run;
+        record.before.run.last_single = false;
+        record.before.run.single_file.clear();
+        if (record.after.text) record.before.text = ScanSession::encodeRun(record.before.run);
+    }
     step.extra = std::move(extra);
     history_.settle(history_.commit(std::move(step)));
     history_.mark_saved();  // it is what the file holds
