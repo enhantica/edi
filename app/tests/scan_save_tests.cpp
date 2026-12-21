@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
-#if defined(Q_OS_UNIX) || defined(__unix__)
+#if defined(__unix__) || defined(__APPLE__)
 #include <sys/stat.h>
 #endif
 #include <algorithm>
@@ -1296,8 +1296,76 @@ private slots:
         QVERIFY2(coordinates->reason.starts_with("physical_check:"), coordinates->reason.c_str());
         for (const auto& path : coordinates->retry_removed)
             QVERIFY2(coordinates->reason.find(path) != std::string::npos, path.c_str());
+        // What this stage held (Co1's ADP, a width term) are earlier stages' directions, not its own: Tried leaves
+        // them out, an earlier stage accepted them, and the report lists them as held unless the reintroduction fit
+        // freed them again.
+        std::vector<std::string> earlier;
+        for (auto stage = report.stages.begin(); stage != coordinates; ++stage)
+            earlier.insert(earlier.end(), stage->accepted.begin(), stage->accepted.end());
+        std::vector<std::string> listed;
+        for (const auto& row : report.held) listed.push_back(row.path);
+        for (const auto& stage : report.stages)
+            if (stage.name == "reintroduction") listed.insert(listed.end(), stage.accepted.begin(), stage.accepted.end());
+        const auto lists = [](const std::vector<std::string>& paths, const std::string& path) {
+            return std::find(paths.begin(), paths.end(), path) != paths.end();
+        };
+        for (const auto& path : coordinates->retry_removed) {
+            QVERIFY2(!lists(coordinates->tried, path), path.c_str());
+            QVERIFY2(lists(earlier, path), path.c_str());
+            QVERIFY2(lists(listed, path), path.c_str());
+        }
         for (const auto& slot : edi::named_slots(project))
             if (slot.unique_name.ends_with(".adp_iso")) QVERIFY2(slot.parameter->value.get() >= 0, slot.unique_name.c_str());
+    }
+
+    // The rollback line of the report table names its cause from the row's record alone. The reintroduction fit of
+    // YAlO3/Al2O3 on SPODI held Al1's ADP again for its check and succeeded without it: the line names the check, not
+    // the unrelated a0/b0 pair recorded under it. A correlation retry names the pair it removed a member of; a stage
+    // that held for a check and then dropped a pair member names both.
+    void undoneTrialNamesItsCauseFromTheRecord() {
+        edi::FitSequenceStageOutcome physical;
+        physical.name = "reintroduction";
+        physical.status = "accepted";
+        physical.undone = true;
+        physical.reason = "physical_check:adp_iso:structures[Al2O3].atom_sites[Al1].adp_iso";
+        physical.pair_first = "experiment.instrument_profile.asym_bb_a0";
+        physical.pair_second = "experiment.instrument_profile.asym_bb_b0";
+        physical.pair_correlation = 0.912332;
+        physical.first_stopping_rule = "chi_square_change";
+        physical.chi_square_trial = 9.731473;
+        physical.retry_removed = {"structures[Al2O3].atom_sites[Al1].adp_iso"};
+        auto correlation = physical;
+        correlation.name = "asymmetry";
+        correlation.status = "reduced";
+        correlation.reason.clear();
+        correlation.pair_first = "experiments[wish_2_9].instrument_profile.asym_alpha0";
+        correlation.pair_second = "experiments[wish_2_9].instrument_profile.asym_alpha1";
+        correlation.pair_correlation = -0.991059;
+        correlation.retry_removed = {correlation.pair_second};
+        correlation.chi_square_trial = 14.81;
+        auto mixed = physical;
+        mixed.name = "adp";
+        mixed.status = "reduced";
+        mixed.retry_removed = {"structures[Al2O3].atom_sites[Al1].adp_iso", physical.pair_second};
+        edi::FitSequenceReport report;
+        report.status = "completed";
+        report.stages = {correlation, mixed, physical};
+        const auto lines = QString::fromStdString(edi::fit_sequence_report_text(report))
+                               .split(QLatin1Char('\n'))
+                               .filter(QStringLiteral("Undid trial"));
+        QCOMPARE(lines.size(), 3);
+        QVERIFY2(lines[0].contains(QStringLiteral(
+                     "Undid trial 14.810000 for the strongest pair above (trial stopped by chi_square_change), retry held "
+                     "experiments[wish_2_9].instrument_profile.asym_alpha1")),
+                 qPrintable(lines[0]));
+        QVERIFY2(!lines[0].contains(QStringLiteral("check")), qPrintable(lines[0]));
+        QVERIFY2(lines[1].contains(QStringLiteral("for the check its reason names and the strongest pair above (trial stopped by")),
+                 qPrintable(lines[1]));
+        QVERIFY2(lines[2].contains(QStringLiteral(
+                     "Undid trial 9.731473 for the check its reason names (trial stopped by chi_square_change), retry held "
+                     "structures[Al2O3].atom_sites[Al1].adp_iso")),
+                 qPrintable(lines[2]));
+        QVERIFY2(!lines[2].contains(QStringLiteral("pair above")), qPrintable(lines[2]));
     }
 
     // Magnetic mode amplitudes, every one at 0: the staged fit's magnetic stage fits them, and a plain Fit with them
@@ -3253,6 +3321,143 @@ private slots:
         QVERIFY(project->carriedBytesDiffer(receipt, stage, {}, true).contains(QStringLiteral("run.h5 changed")));
     }
 
+    // Rewrites one byte of `path` with the same size and puts its modification time back: only the change time moves.
+    static bool rewriteKeepingTime(const QString& path) {
+        QFile file(path);
+        if (!file.open(QIODevice::ReadWrite)) return false;
+        const QDateTime written = QFileInfo(path).lastModified();
+        const qint64 at = file.size() / 2;
+        if (!file.seek(at)) return false;
+        const char byte = file.read(1).at(0);
+        if (!file.seek(at) || file.write(QByteArray(1, byte == '1' ? '2' : '1')) != 1) return false;
+        file.close();
+        return file.open(QIODevice::ReadWrite) && file.setFileTime(written, QFileDevice::FileModificationTime);
+    }
+
+    // A series file rewritten to the same size and modification time while it is copied is noticed by its change time.
+    void saveRefusesASeriesFileRewrittenWithTheSameTime() {
+#if defined(_WIN32)
+        QSKIP("Windows reads no change time (ADR-0069)");
+#endif
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        const QString source = root.filePath(QStringLiteral("run.h5"));
+        QVERIFY(QFile::copy(QStringLiteral(EDI_SOURCE_DIR "/app/tests/fixtures/series_3_patterns.h5"), source));
+        QFile::setPermissions(source, QFileDevice::ReadOwner | QFileDevice::WriteOwner);
+        edi_app::Session session(nullptr);
+        QCOMPARE(openWithSeries(session, source, false), QString());
+        session.project()->setIncludeDataOnSave(QStringLiteral("all"));
+        const QString saved = root.filePath(QStringLiteral("saved"));
+        QVERIFY2(session.saveAs(QUrl::fromLocalFile(saved)), qPrintable(session.lastError()));
+        auto* project = session.project();
+        QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 60000);
+        const QString receipt = project->linkedInputsKey(true);
+        const QString stage = root.filePath(QStringLiteral("stage"));
+        QCOMPARE(project->copyFolderAs(saved, stage), QString());
+        QCOMPARE(project->carriedBytesDiffer(receipt, stage, {}, true), QString());
+        QDirIterator files(saved, {QStringLiteral("*.h5")}, QDir::Files, QDirIterator::Subdirectories);
+        QVERIFY(files.hasNext());
+        const QString carried = files.next();
+        const qint64 size = QFileInfo(carried).size();
+        const QDateTime written = QFileInfo(carried).lastModified();
+        QVERIFY(rewriteKeepingTime(carried));
+        QCOMPARE(QFileInfo(carried).size(), size);
+        QCOMPARE(QFileInfo(carried).lastModified(), written);
+        QVERIFY(project->carriedBytesDiffer(receipt, stage, {}, true).contains(QStringLiteral("run.h5 changed")));
+    }
+
+    // Three scan frames in `folder`, loaded into the spodi example saved at `saved`; `copy` carries them into it.
+    static QString openWithFrames(edi_app::Session& session, const QString& folder, const QString& saved, bool copy) {
+        if (!QDir().mkpath(folder)) return QStringLiteral("no folder");
+        for (const char* name : {"a.xye", "b.xye", "c.xye"}) {
+            QFile file(folder + u'/' + QString::fromLatin1(name));
+            if (!file.open(QIODevice::WriteOnly) || file.write("20 10 1\n30 12 1\n40 11 1\n50 10 1\n") < 0)
+                return QStringLiteral("no frame");
+        }
+        if (!session.openProject(QUrl::fromLocalFile(
+                QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_y2o3-spodi/project"))) ||
+            !session.saveProjectAs(QUrl::fromLocalFile(saved), false, false))
+            return session.lastError();
+        auto* project = session.project();
+        if (!QTest::qWaitFor([&] { return project->readyForEdit(); }, 60000)) return QStringLiteral("not ready");
+        project->loadDatasetFolder(project->experimentModels().constFirst(), QUrl::fromLocalFile(folder));
+        if (!QTest::qWaitFor([&] { return project->dataLoadQuestion().active; }, 60000)) return QStringLiteral("no question");
+        QSignalSpy settled(project, &edi_app::ProjectViewModel::dataLoadSettled);
+        if (!project->applyDataLoad({}, false, false, false, copy)) return project->lastError();
+        if (!QTest::qWaitFor([&] { return settled.size() == 1; }, 60000) || !settled.constFirst().at(1).toBool())
+            return project->lastError();
+        if (!QTest::qWaitFor([&] { return project->readyForEdit(); }, 60000)) return QStringLiteral("not ready");
+        if (copy && !session.save()) return session.lastError();
+        return QTest::qWaitFor([&] { return project->readyForEdit(); }, 60000) ? QString() : QStringLiteral("not ready");
+    }
+
+    // A scan frame rewritten to the same size and modification time after a Save as began, while it asks its question,
+    // is not published: an outside frame is copied in only as it was when the save began, and a frame carried in the
+    // project only with the content it had then, whatever the stage shares with it. By content, so on Windows too, where
+    // the stage's own copy of an unchanged carried frame must also take its place.
+    void saveAsKeepsTheFramesAsTheSaveBegan_data() {
+        QTest::addColumn<bool>("carried");
+        QTest::addColumn<bool>("rewrite");
+        for (const bool carried : {false, true})
+            for (const bool rewrite : {false, true})
+                QTest::addRow("%s-%s", carried ? "carried" : "outside", rewrite ? "rewritten" : "unchanged")
+                    << carried << rewrite;
+    }
+    void saveAsKeepsTheFramesAsTheSaveBegan() {
+        QFETCH(bool, carried);
+        QFETCH(bool, rewrite);
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        const QString saved = root.filePath(QStringLiteral("saved"));
+        edi_app::Session session(nullptr);
+        QCOMPARE(openWithFrames(session, root.filePath(QStringLiteral("frames")), saved, carried), QString());
+        auto* project = session.project();
+        QString frame;
+        for (QDirIterator it(carried ? saved : root.filePath(QStringLiteral("frames")), {QStringLiteral("c.xye")},
+                             QDir::Files, QDirIterator::Subdirectories);
+             it.hasNext();)
+            frame = it.next();
+        QVERIFY2(!frame.isEmpty(), "the frame c.xye");
+        if (carried) {
+            // Over the size at which a Save as asks first, taking no room on disk.
+            QFile big(saved + QStringLiteral("/big.bin"));
+            QVERIFY(big.open(QIODevice::WriteOnly) && big.resize(101LL * 1024 * 1024));
+        } else {
+            project->setIncludeDataOnSave(QStringLiteral("ask"));
+            QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 60000);
+        }
+        QSignalSpy asked(&session, &edi_app::Session::saveDataChoiceNeeded);
+        const QString copy = root.filePath(QStringLiteral("copy"));
+        QVERIFY(!session.saveProjectAs(QUrl::fromLocalFile(copy), false, false));
+        QCOMPARE(asked.size(), 1);
+        const qint64 size = QFileInfo(frame).size();
+        const QDateTime written = QFileInfo(frame).lastModified();
+        if (rewrite) {
+            QVERIFY(rewriteKeepingTime(frame));
+            QCOMPARE(QFileInfo(frame).size(), size);
+            QCOMPARE(QFileInfo(frame).lastModified(), written);
+        }
+        session.answerSaveData(asked.constFirst().at(0).toInt(), QStringLiteral("copy"));
+        QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 60000);
+        QString published;
+        for (QDirIterator it(copy, {QStringLiteral("c.xye")}, QDir::Files, QDirIterator::Subdirectories); it.hasNext();)
+            published = it.next();
+        if (rewrite) {
+            QVERIFY2(session.lastError().contains(QStringLiteral("c.xye changed")), qPrintable(session.lastError()));
+            QVERIFY(!QFileInfo::exists(copy));
+            return;
+        }
+        QVERIFY2(!published.isEmpty(), qPrintable(session.lastError()));
+        QFile file(published);
+        QVERIFY(file.open(QIODevice::ReadOnly));
+        QCOMPARE(file.readAll(), QByteArray("20 10 1\n30 12 1\n40 11 1\n50 10 1\n"));
+        // The published frame is a file of its own: writing the project's frame later does not change it.
+        QVERIFY(rewriteKeepingTime(frame));
+        file.close();
+        QVERIFY(file.open(QIODevice::ReadOnly));
+        QCOMPARE(file.readAll(), QByteArray("20 10 1\n30 12 1\n40 11 1\n50 10 1\n"));
+    }
+
     // Two files of one name in two folders, and one file that grew, each list their own datasets.
     void anotherSeriesFileOfTheSameNameIsListedAnew() {
         QTemporaryDir root;
@@ -3733,6 +3938,137 @@ private slots:
         }
         QVERIFY2(index >= 0, qPrintable(QStringLiteral("no shown point has its saved a %1").arg(saved, 0, 'f', 6)));
         QCOMPARE(runFit(), QString());
+    }
+
+    // A scan linked online whose files are still downloading when a Save as with Copy data begins: the save fetches
+    // the rest and checks each against the file list the project saved, so unchanged files are copied and the copy opens
+    // without the cache, and a file whose bytes differ from that list is not saved.
+    void onlineScanCopiedWhileItsFilesDownload_data() {
+        QTest::addColumn<bool>("differs");
+        QTest::newRow("unchanged") << false;
+        QTest::newRow("differs from the list") << true;
+    }
+    void onlineScanCopiedWhileItsFilesDownload() {
+        QFETCH(bool, differs);
+        QTemporaryDir cache;
+        QTemporaryDir root;
+        QVERIFY(cache.isValid() && root.isValid());
+        edi::online::set_cache_root(cache.path().toStdString());
+        const auto reset = qScopeGuard([] { edi::online::set_cache_root({}); });
+        const QDir from(QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/pd-xray-cwl_latp-bm01_scan"));
+        const QStringList points{QStringLiteral("latp_310.dat"), QStringLiteral("latp_311.dat"),
+                                 QStringLiteral("latp_312.dat")};
+        const auto bytes = [](const QString& path) {
+            QFile file(path);
+            return file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray();
+        };
+        const auto sha256 = [](const QByteArray& data) {
+            return QCryptographicHash::hash(data, QCryptographicHash::Sha256).toHex();
+        };
+        const auto listing = std::make_shared<edi_app::ScanFiles>();
+        std::map<QString, QByteArray> files;
+        QByteArray encodedList;
+        qint64 total = 0;
+        for (const QString& name : points) {
+            const QByteArray content = bytes(from.filePath(QStringLiteral("scan/") + name));
+            QVERIFY(!content.isEmpty());
+            const QByteArray digest = sha256(content);
+            files[name] = content;
+            listing->members.push_back({name.toStdString(), digest.toStdString(), content.size()});
+            encodedList += name.toUtf8() + '\t' + digest + '\n';
+            total += content.size();
+        }
+        const QByteArray listDigest = sha256(encodedList);
+        const QDir source(root.filePath(QStringLiteral("project")));
+        const auto write = [&source](const QString& relative, const QByteArray& content) {
+            const QString path = source.filePath(relative);
+            QFile out(path);
+            return !content.isEmpty() && QDir().mkpath(QFileInfo(path).absolutePath()) &&
+                   out.open(QIODevice::WriteOnly) && out.write(content) == content.size();
+        };
+        for (const QString& relative :
+             {QStringLiteral("project.edi"), QStringLiteral("analysis/analysis.edi"), QStringLiteral("structures/latp.edi"),
+              QStringLiteral("structures/alpo4_c2221.edi"), QStringLiteral("structures/alpo4_p63mc.edi")})
+            QVERIFY(write(relative, bytes(from.filePath(QStringLiteral("project/") + relative))));
+        QByteArray model = bytes(from.filePath(QStringLiteral("project/experiments/bm01.edi")));
+        const auto replaceField = [&model](const QByteArray& field, const QByteArray& value) {
+            const qsizetype start = model.indexOf('\n' + field + ' ') + field.size() + 2;
+            model.replace(start, model.indexOf('\n', start) - start, value);
+        };
+        replaceField("_data_source.digest", listDigest);
+        replaceField("_data_source.bytes", QByteArray::number(total));
+        replaceField("_data_source.file_count", QByteArray::number(points.size()));
+        QVERIFY(write(QStringLiteral("experiments/bm01.edi"), model));
+
+        // The scan fetches its files newest first. The oldest one's request waits unanswered until the save has
+        // begun, as a slow download would; in the second row it then brings other bytes than the list names.
+        const QString& late = points.front();
+        QStringList served;
+        std::vector<std::function<void()>> waiting;
+        bool holding = true;
+        edi_app::Session session(nullptr);
+        connect(&session, &edi_app::Session::projectChanged, &session, [&] {
+            auto* project = session.project();
+            if (!project || project->path() != source.path()) return;
+            project->setScanListFetcher([listing](const QString&, const auto& done) { done(listing, {}); });
+            project->setScanMemberFetcher([&](const QString&, const QString& name, const QString&, const auto& done) {
+                const auto found = files.find(name);
+                if (found == files.end()) return done({}, QStringLiteral("no such file"), false);
+                QByteArray content = found->second;
+                if (differs && name == late) content.replace(content.indexOf('1'), 1, "2");
+                const auto answer = [&served, name, content, done] {
+                    served << name;
+                    done(content, {}, false);
+                };
+                if (holding && name == late) waiting.emplace_back(answer);
+                else answer();
+            });
+        });
+        QVERIFY2(session.openProject(QUrl::fromLocalFile(source.path())), qPrintable(session.lastError()));
+        auto* project = session.project();
+        // As the app's session does when a scan opens: its files are read as they are needed, the shown one first.
+        project->downloadCollectionData();
+        QTRY_VERIFY_WITH_TIMEOUT(project->experiments()->rowCount() == points.size() && !served.isEmpty() &&
+                                     project->readyForEdit() && !project->calculating(),
+                                 60000);
+        QVERIFY2(!served.contains(late), qPrintable(served.join(u',')));
+        project->setIncludeDataOnSave(QStringLiteral("all"));
+        QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 60000);
+        const QString copy = root.filePath(QStringLiteral("copy"));
+        // Answered once the save waits for it.
+        holding = false;
+        QTimer::singleShot(0, &session, [&waiting] {
+            for (const auto& answer : std::exchange(waiting, {})) answer();
+        });
+        session.setNextSaveData(QStringLiteral("copy"));
+        const bool saved = session.saveProjectAs(QUrl::fromLocalFile(copy), false, false);
+        QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 60000);
+        QVERIFY2(served.contains(late), qPrintable(QStringLiteral("saved %1: %2; served %3")
+                                                       .arg(saved)
+                                                       .arg(session.lastError(), served.join(u','))));
+        if (differs) {
+            QVERIFY(!saved);
+            QVERIFY(!session.lastError().isEmpty());
+            QVERIFY(!QFileInfo::exists(copy));
+            return;
+        }
+        QVERIFY2(saved, qPrintable(session.lastError()));
+        for (const QString& name : points) {
+            QString copied;
+            for (QDirIterator it(copy, {name}, QDir::Files, QDirIterator::Subdirectories); it.hasNext();) copied = it.next();
+            QVERIFY2(!copied.isEmpty(), qPrintable(name));
+            QCOMPARE(bytes(copied), files[name]);
+        }
+        // Opened with an empty cache and nothing to fetch: the copy holds its files.
+        session.closeProject();
+        QTemporaryDir empty;
+        QVERIFY(empty.isValid());
+        edi::online::set_cache_root(empty.path().toStdString());
+        files.clear();
+        QVERIFY2(session.openProject(QUrl::fromLocalFile(copy)), qPrintable(session.lastError()));
+        QTRY_VERIFY_WITH_TIMEOUT(session.project()->readyForEdit() && !session.project()->calculating(), 60000);
+        QCOMPARE(session.project()->missingDataFolder(), QString());
+        QCOMPARE(session.project()->experiments()->rowCount(), points.size());
     }
 
     void linkedScanFitsAgainAfterAPointIsShown_data() {

@@ -5084,6 +5084,9 @@ struct ExperimentBase : std::enable_shared_from_this<ExperimentBase> {
     // orbit (`_extracted_intensity`, edi ADR-0114). Fit state, saved only when there are rows; empty for a project
     // whose structures are all Rietveld.
     ItemVec<ExtractedIntensity> extracted_intensities;
+    // The rows the last fit replaced, when it did (edi ADR-0114 §1): a Le Bail or Pawley fit after a change of the
+    // cell or the structures makes new orbits, and undoing it gives these back. Held in memory only, never saved.
+    std::optional<std::vector<ExtractedIntensity>> extracted_intensities_before_fit;
     // FullProf's special reflections of a time-of-flight powder experiment; empty when none.
     ItemVec<SpecialReflection> special_reflections;
     // A data-free constant-wavelength single crystal's resolution limit (`_data_range.sin_theta_over_lambda_max`,
@@ -5529,6 +5532,10 @@ struct FitResultBase {
     // The free parameters' correlations, as the project's record keeps them (FitResultRecord::correlations); empty
     // for a scan, whose files each keep their own.
     std::vector<FitParameterCorrelation> correlations;
+    // A scan with "Save patterns" on (ADR-0145): the CSV files this fit wrote in analysis/patterns, and why the rest
+    // could not be written.
+    std::size_t patterns_saved = 0;
+    std::string patterns_problem;
     double rwp = 0.0;                 // weighted-profile R-factor (global)
     double reduced_chi_square = 0.0;  // reduced chi-square (goodness-of-fit)
     int iterations = 0;
@@ -5588,6 +5595,9 @@ struct FitResultBase {
     // `values`/`uncertainty`/`start` and are what the HUMAN format shows.
     std::map<std::string, double> engine_values;
     std::map<std::string, double> engine_uncertainty;
+    // The same crysta label for each edi identity path in `values`, so a report can name a value as the machine
+    // record does (param.<label>) without re-deriving crysta's grammar.
+    std::map<std::string, std::string> engine_labels;
     // The Pawley intensity columns the fit varied beside `engine_values`, those not held at 0, as crysta counts them
     // in the degrees of freedom; 0 for Rietveld and Le Bail.
     std::size_t intensity_columns = 0;
@@ -6075,6 +6085,8 @@ struct SequentialFitConfig {
     // A Sequential scan's parallel fits (crysta's SequentialFitConfig::parallel_fits): 1 is the chain; N fits the
     // files in batches of N, each batch from the previous batch's last file. Saved, since it changes the results.
     int parallel_fits = 1;
+    // Whether a fit of the scan saves each fitted pattern as CSV in `analysis/patterns` (ADR-0145).
+    bool save_patterns = false;
     // The template dataset: the scan file whose data the template experiment holds (set_scan_template_file).
     std::string template_file;
     ItemVec<SequentialExtractRule> extract;  // Ids unique by construction
@@ -7289,8 +7301,9 @@ struct SequentialFitCategory {
     static constexpr const char* name = "_sequential_fit";
     static constexpr auto columns =
         std::tuple{&SequentialFitConfig::data_dir, &SequentialFitConfig::file_pattern, &SequentialFitConfig::reverse,
-                   &SequentialFitConfig::parallel_fits, &SequentialFitConfig::template_file};
-    static constexpr std::array items{"data_dir", "file_pattern", "reverse", "parallel_fits", "template_file"};
+                   &SequentialFitConfig::parallel_fits, &SequentialFitConfig::save_patterns,
+                   &SequentialFitConfig::template_file};
+    static constexpr std::array items{"data_dir", "file_pattern", "reverse", "parallel_fits", "save_patterns", "template_file"};
 };
 static_assert(detail::one_entry_per_column(SequentialFitCategory::columns, SequentialFitCategory::items));
 

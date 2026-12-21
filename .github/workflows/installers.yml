@@ -1,8 +1,13 @@
 name: Desktop installers
+# The release command finds its run by this title; every other run keeps GitHub's own.
+run-name: ${{ inputs.release_plan_run && format('Release installers · plan {0}', inputs.release_plan_run) || '' }}
 
 on:
   workflow_dispatch:
     inputs:
+      commit:
+        description: The commit the release command proved; the run stops before any change when main is elsewhere
+        type: string
       prepare_preview_release:
         description: Build and test all three installers for a new prerelease draft
         default: false
@@ -64,7 +69,7 @@ concurrency:
   queue: ${{ inputs.verify_published_preview == '' && (inputs.prepare_preview_release || inputs.release_plan_run) && 'max' || 'single' }}
 
 env:
-  # The private source repository's name, so a rename changes no workflow (ADR-0146).
+  # The private source repository's name, so a rename changes no workflow (ADR-0148).
   CRYSTA_SOURCE: ${{ vars.CRYSTA_SOURCE }}
 
 jobs:
@@ -78,6 +83,16 @@ jobs:
       signing: ${{ steps.signing.outputs.runners }}
       notarise_app: ${{ steps.signing.outputs.notarise_app }}
     steps:
+      - name: Check the commit the release asked for
+        if: inputs.commit != ''
+        shell: bash
+        env:
+          COMMIT: ${{ inputs.commit }}
+        run: |
+          if [ "$GITHUB_SHA" != "$COMMIT" ]; then
+            echo "asked for $COMMIT, and main is at $GITHUB_SHA: nothing is started for another commit" >&2
+            exit 1
+          fi
       - uses: actions/checkout@v5
       - id: pin
         run: bash tools/ci/crysta-source.sh
@@ -107,19 +122,17 @@ jobs:
             echo 'runners={}' >> "$GITHUB_OUTPUT"
           fi
 
-  # The crysta SDK, built once per crysta commit (edi ADR-0083).
+  # The pinned crysta commit's archives, from the crysta-pin run that built them (ADR-0147).
   crysta-sdk:
     if: github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false))
     needs: pin
-    uses: ./.github/workflows/crysta-sdk.yml
-    secrets: inherit
+    uses: ./.github/workflows/crysta-archives.yml
     with:
       crysta-sha: ${{ needs.pin.outputs.sha }}
-      # A Windows diagnostic builds and waits for the Windows SDK alone.
-      only: ${{ inputs.windows_only && 'win-64' || '' }}
+      platforms: ${{ inputs.windows_only && 'win-64' || 'linux-64 osx-arm64 win-64' }}
 
   # The release route's other app tokens (Pages and the release's download repositories), minted read-only by
-  # every preview, so a renamed or missing key stops the preview's draft, not a release (ADR-0146). The
+  # every preview, so a renamed or missing key stops the preview's draft, not a release (ADR-0148). The
   # publishers mint their own write tokens.
   credentials:
     timeout-minutes: 3
@@ -161,7 +174,7 @@ jobs:
     needs: credentials
     if: >-
       inputs.verify_published_preview == '' && github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false))
-      && inputs.prepare_preview_release && inputs.preview_run == '' && needs.credentials.result == 'success'
+      && inputs.prepare_preview_release && inputs.preview_run == ''
     environment: crysta-source
     runs-on: ubuntu-24.04
     permissions:
@@ -368,7 +381,7 @@ jobs:
           SM_CLIENT_CERT_PASSWORD: ${{ env.EDI_CODESIGN == '1' && runner.os == 'Windows' && secrets.CODESIGN_WIN_CERT_P12_PASSWORD || '' }}
           EDI_CODESIGN_WIN_KEYPAIR_ALIAS: ${{ runner.os == 'Windows' && vars.CODESIGN_WIN_KEYLOCKER_KEYPAIR_ALIAS || '' }}
       - name: Save installer compiler objects
-        if: ${{ !cancelled() && steps.compiler-cache.outcome == 'success' }}
+        if: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/dev' && !cancelled() && steps.compiler-cache.outcome == 'success' }}
         uses: ./.github/actions/store
         with:
           ccache: pixi run --manifest-path tools/installer/pixi.toml python
@@ -650,6 +663,28 @@ jobs:
           if-no-files-found: error
           retention-days: 90
 
+  # The lessons on the wheel the release will publish, when the release is qualified: a lesson that fails only with the
+  # installed wheel shows up then, not during the publish.
+  qualify-lessons:
+    timeout-minutes: 30
+    name: lessons on the planned wheel
+    needs: installers
+    if: >-
+      !cancelled() && needs.installers.result == 'success' && inputs.release_plan_run != ''
+      && !inputs.windows_only && !inputs.prepare_preview_release && inputs.preview_run == ''
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.14'
+      - uses: actions/download-artifact@v4
+        with:
+          name: installer-Linux-${{ github.run_attempt }}
+          path: delivery
+      - name: Run the lesson notebooks on the planned wheel
+        run: python website/notebook_wheel.py --delivery delivery
+
   draft-preview-release:
     timeout-minutes: 15
     name: Create or update the prerelease draft
@@ -657,7 +692,7 @@ jobs:
     if: >-
       github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false)) && !cancelled() && github.event_name == 'workflow_dispatch' && inputs.prepare_preview_release
       && inputs.verify_published_preview == ''
-      && needs.credentials.result == 'success' && (needs.installers.result == 'success' || (inputs.preview_run != '' && needs.installers.result == 'skipped'))
+      && (needs.installers.result == 'success' || (inputs.preview_run != '' && needs.installers.result == 'skipped'))
     environment: crysta-source
     runs-on: ubuntu-24.04
     permissions:
@@ -667,6 +702,12 @@ jobs:
       run:
         shell: python3 tools/ci/public_log.py {0}
     steps:
+      # A step and not a condition: a required job's condition is fixed by its base branch (ADR-0147).
+      - name: The release route's tokens were proven
+        shell: bash
+        env:
+          CREDENTIALS: ${{ needs.credentials.result }}
+        run: test "$CREDENTIALS" = success
       - uses: actions/checkout@v5
         with:
           fetch-depth: 0

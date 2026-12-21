@@ -18,6 +18,10 @@ const std::vector<FileFamily>& measured_file_families(SampleFormEnum sample) {
         {"gsas", "GSAS", {".gss", ".gsa", ".gda", ".gsas", ".fxye"}},
         // GSAS records are also saved under these two names.
         {"raw", "Instrument raw", {".raw", ".xra"}},
+        // Diffractometer files; a Bruker or STOE .raw is told from a GSAS one by what it holds.
+        {"bruker", "Bruker", {".brml"}},
+        {"panalytical", "PANalytical", {".xrdml"}},
+        {"rigaku", "Rigaku", {".ras", ".rasx"}},
         {"nexus", "NeXus / HDF5", {".nxs", ".nx5", ".h5", ".hdf5", ".hdf"}, nexus::available()},
     };
     static const std::vector<FileFamily> single_crystal{

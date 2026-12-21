@@ -306,19 +306,29 @@
    "reason": "the FullProf intensity file writer, in the fixed columns its format line declares"
   },
   {
-   "file": "core/src/fullprof_export.cpp",
+   "file": "core/src/pattern_export.cpp",
+   "match": "value, std::chars_format::fixed);",
+   "reason": "every digit of a number in a pattern's CSV file, without an exponent, to count its decimals; a file writer"
+  },
+  {
+   "file": "core/src/pattern_export.cpp",
+   "match": "value, std::chars_format::fixed,",
+   "reason": "a calculated intensity in a pattern's CSV file, with the decimals of the file's measured ones (edi ADR-0145); a file writer"
+  },
+  {
+   "file": "core/src/program_export.cpp",
    "match": "const auto number = [](double x) { return std::format(\"{:.6g}\", x); };",
-   "reason": "the plain-text fit summary written beside a FullProf project for that program's users; a file writer"
+   "reason": "the plain-text fit summary written beside an exported project for the other program's users; a file writer"
   },
   {
-   "file": "core/src/fullprof_export.cpp",
+   "file": "core/src/program_export.cpp",
    "match": "const auto percent = [](double x) { return std::format(\"{:.2f} %\", 100. * x); };",
-   "reason": "the agreement factors in the plain-text fit summary beside a FullProf project; a file writer"
+   "reason": "the agreement factors in the plain-text fit summary beside an exported project; a file writer"
   },
   {
-   "file": "core/src/fullprof_import.cpp",
+   "file": "core/src/project_import.cpp",
    "match": "text << std::setprecision(std::numeric_limits<double>::max_digits10) << value;",
-   "reason": "a number read from a FullProf file turned into project text at full precision, so nothing is lost; not a displayed value"
+   "reason": "a number read from an imported project turned into project text at full precision, so nothing is lost; not a displayed value"
   },
   {
    "file": "app/qml/Pages/Analysis/ParametersGroup.qml",
@@ -384,6 +394,11 @@
    "file": "app/qml/Globals/NumberText.qml",
    "match": "return rounded.toFixed(Math.min(100, Math.max(0, digits - 1 - place)));",
    "reason": "plain-decimal text for a derived value that has no dictionary item and no s.u. (mode bookkeeping, derived moments), to the significant digits the caller passes"
+  },
+  {
+   "file": "core/src/gsas_project.cpp",
+   "match": "const auto number = [](double v) { return std::format(\"{:.17g}\", v); };",
+   "reason": "a GSAS-II relation's numbers turned into project text at full precision, so nothing is lost; not a displayed value"
   }
  ],
  "names": [
@@ -728,6 +743,26 @@
    "reason": "the ADP type token a site declares, not the expanded-site U iso column name"
   },
   {
+   "file": "core/src/gsas_exp_project.cpp",
+   "literal": "Uiso",
+   "reason": "the ADP type token a site declares, not the expanded-site U iso column name"
+  },
+  {
+   "file": "core/src/gsas_exp_project.cpp",
+   "literal": "S/L",
+   "reason": "GSAS's name for a profile coefficient in an EXP file, matched while reading, not a displayed label"
+  },
+  {
+   "file": "core/src/gsas_exp_project.cpp",
+   "literal": "Pawley",
+   "reason": "GSAS's name for an EXP phase type that a read error gives, not the refinement method label"
+  },
+  {
+   "file": "core/src/jana_project.cpp",
+   "literal": "Uiso",
+   "reason": "the ADP type token a site declares, not the expanded-site U iso column name"
+  },
+  {
    "file": "core/src/gpx_project.cpp",
    "literal": "Range",
    "reason": "a key of a GSAS-II project's histogram record, not a displayed label"
@@ -861,6 +896,81 @@
    "file": "lib/src/bindings.cpp",
    "literal": "Microstructure",
    "reason": "the Python API's class name for the microstructure block, not a displayed label"
+  },
+  {
+   "file": "core/src/adapter.cpp",
+   "literal": "Uiso",
+   "reason": "the ADP type token a site declares, not the expanded-site U iso column name"
+  },
+  {
+   "file": "core/src/gpx_project.cpp",
+   "literal": "Laue class",
+   "reason": "a key of a GSAS-II project's space-group record, not a displayed label"
+  },
+  {
+   "file": "core/src/gsas_export.cpp",
+   "literal": "Absorption",
+   "reason": "a key of a GSAS-II project's histogram record, not a displayed label"
+  },
+  {
+   "file": "core/src/gsas_export.cpp",
+   "literal": "Background",
+   "reason": "a key of a GSAS-II project's histogram record, not a displayed label"
+  },
+  {
+   "file": "core/src/gsas_export.cpp",
+   "literal": "Bonds",
+   "reason": "a key of a GSAS-II project's phase record, not a displayed label"
+  },
+  {
+   "file": "core/src/gsas_export.cpp",
+   "literal": "Cell",
+   "reason": "a key of a GSAS-II project's phase record, not a displayed label"
+  },
+  {
+   "file": "core/src/gsas_export.cpp",
+   "literal": "Constraints",
+   "reason": "a key of a GSAS-II project's project record, not a displayed label"
+  },
+  {
+   "file": "core/src/gsas_export.cpp",
+   "literal": "Data source",
+   "reason": "a key of a GSAS-II project's phase record, not a displayed label"
+  },
+  {
+   "file": "core/src/gsas_export.cpp",
+   "literal": "Extinction",
+   "reason": "a key of a GSAS-II project's phase record, not a displayed label"
+  },
+  {
+   "file": "core/src/gsas_export.cpp",
+   "literal": "None",
+   "reason": "GSAS-II's own value for a phase setting left unset, not a displayed label"
+  },
+  {
+   "file": "core/src/gsas_export.cpp",
+   "literal": "Uiso",
+   "reason": "the ADP type token a site declares, not the expanded-site U iso column name"
+  },
+  {
+   "file": "core/src/jana_export.cpp",
+   "literal": "Uiso",
+   "reason": "the ADP type token a site declares, not the expanded-site U iso column name"
+  },
+  {
+   "file": "core/src/maud_export.cpp",
+   "literal": "Isotropic",
+   "reason": "MAUD's own name for its size and strain model, not a displayed label"
+  },
+  {
+   "file": "core/src/maud_export.cpp",
+   "literal": "Uiso",
+   "reason": "the ADP type token a site declares, not the expanded-site U iso column name"
+  },
+  {
+   "file": "core/src/topas_export.cpp",
+   "literal": "Uiso",
+   "reason": "the ADP type token a site declares, not the expanded-site U iso column name"
   }
  ]
 }

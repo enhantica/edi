@@ -1,0 +1,18 @@
+bckgtype 1 bckgnum 1 manbckg 0 asymm 0
+rough 0 illum 0 focusBB 0
+proffun 3 strain 0 cutoff 12
+skipfrdl 0
+end
+*******************************************************************************
+# Shift parameters
+-0.031000 0.000000 0.000000                                 100
+# Asymmetry parameters
+ 0.000000                                                   0
+# Cell parameters
+ 5.400000 6.100000 7.200000 86.00000 92.00000 95.00000      100000
+# Gaussian parameters
+ 8.200000 0.000000 2.100000 0.000000                        0000
+# Lorentzian parameters
+ 2.000000 0.000000 1.300000 0.000000                        0000
+# Background parameters
+ 12.50000                                                   0

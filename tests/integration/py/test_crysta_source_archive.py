@@ -210,6 +210,8 @@ def test_source_bootstrap_checks_out_the_pin_filters_output_and_refuses_missing_
         if name == 'portable_paths.py' and not (ROOT / 'tools/ci' / name).exists():
             continue  # The pre-#158 source transport had no portable-path helper.
         shutil.copyfile(ROOT / 'tools/ci' / name, scripts / name)
+    (host / 'cmake').mkdir()
+    (host / 'cmake/EdiGuiBase.cmake').write_text('# The fixture ships no GUI dependency.\n')
     git(host, 'init', '-q')
     git(host, 'add', '--', 'tools/ci')
     runner = tmp_path / 'runner'

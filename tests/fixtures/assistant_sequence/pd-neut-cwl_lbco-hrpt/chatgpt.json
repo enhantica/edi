@@ -5,7 +5,7 @@
  "model": "gpt-6.2-sol",
  "effort": "medium",
  "show_actions": false,
- "edi_revision": "9c80a9ea9e426475f36e6287df4f4fa9efd54ec4",
+ "edi_revision": "cd6f3e3924c34aaecc0b704ff387383dd793592b",
  "crysta_revision": "9a7dca458405601cb9a92d4e3da6b8527e2cfc61",
  "sdk_source_kind": "manifest",
  "runtime_pin": "codex 0.172.0",
@@ -13,15 +13,15 @@
   "sha256": "655bd2929df7731b065db1b9c2e6ecbf9acff22fac882f4239fab303757ac8c7",
   "version": "codex-app-server 0.172.0"
  },
- "instruction_digest": "4f78132313fb6a83a086bc1ab94456045a8c3e2a56dc76e7f716da33e5592a63",
- "instructions_sha256": "ad1270c9a86721663a35587018d462586e9317008c5b04734bf276efea2c0e2f",
+ "instruction_digest": "0f0ee1da4e2336550d23d0d59f4f86ee4c2bd7232524df2bbea450a403f73cfd",
+ "instructions_sha256": "25cabeb216a18262dd6e12d9b277c4c771d15d126f5ca5672e0359c8399c6cc4",
  "fixture_digest": "ef50f09a8e8a4732f70316714e0b73d5f61cd2321c38aa4bcbfb5a66e64ae7c4",
  "submitted_prompt": "Fit this project.",
  "assistant_terminal": {
   "status": "completed",
   "native_settlement": "settled",
   "message_status": "completed",
-  "text": "Edi\u2019s standard fit converged on 3,098 observations with 15 free parameters. The fit returned **reduced \u03c7\u00b2 = 1.297** and **Rwp = 7.23%**. Project saved.\n\n| Key fitted quantity | Saved value \u00b1 standard uncertainty |\n|---|---:|\n| Cubic lattice parameter \\(a\\) | 3.890791 \u00b1 0.000039 \u00c5 |\n| \\(2\\theta\\) zero offset | 0.6204 \u00b1 0.0011\u00b0 |\n| Phase scale | 9.132 \u00b1 0.054 |\n| Shared La/Ba \\(B_\\mathrm{iso}\\) | 0.515 \u00b1 0.028 \u00c5\u00b2 |\n| Co \\(B_\\mathrm{iso}\\) | 0.211 \u00b1 0.056 \u00c5\u00b2 |\n| O \\(B_\\mathrm{iso}\\) | 1.392 \u00b1 0.017 \u00c5\u00b2 |\n\nAll five background intensities and the profile terms Gaussian U, V, W and Lorentzian Y were fitted and kept. Lorentzian X was fixed at zero in the project and was not tried. The wavelength and occupancies stayed fixed, and symmetry fixed the atomic positions."
+  "text": "Edi\u2019s standard fitting sequence completed at a plateau. **Reduced chi-square: 1.297; Rwp: 7.23%.** The fit used 3,098 observations and 15 free parameters. Project saved.\n\n| Scope | Key saved values (\u00b1 standard uncertainty) |\n|---|---|\n| `lbco` structure | Cubic cell edge: 3.890791 \u00b1 0.000039 \u00c5. Isotropic displacements: La/Ba 0.515 \u00b1 0.028 \u00c5\u00b2, Co 0.211 \u00b1 0.056 \u00c5\u00b2, O 1.392 \u00b1 0.017 \u00c5\u00b2. The existing `biso_Ba = biso_La` relation kept La and Ba tied. |\n| `hrpt` dataset | 2\u03b8 zero offset: 0.6204 \u00b1 0.0011\u00b0. Phase scale: 9.132 \u00b1 0.054. |\n\nThe cell edge, three independent displacement parameters, zero offset, scale, five background intensities, and profile terms U, V, W and Y were free. The profile stage tried and kept U, V, W and Y. X was already fixed and was not tried. No coordinates or asymmetry terms were eligible.\n\nThe closing simultaneous trial tested all 15 listed parameters and was rejected because it did not lower chi-square. Edi kept the staged result."
  },
  "sequence_version": 1,
  "tool_calls": [
@@ -203,7 +203,7 @@
        "stale": false
       }
      ],
-     "creation_timestamp_utc": "20261215-214807",
+     "creation_timestamp_utc": "20261218-200818",
      "fit_result_current": false,
      "fit_undo_available": false,
      "fitting": false,
@@ -953,7 +953,7 @@
     ],
     "project": {
      "fitting_mode": "single",
-     "id": "8b875580-5e17-4988-a4a6-45cd71fab8a1",
+     "id": "e702f91b-3345-4f61-a851-6a8a9739255d",
      "revision": "0"
     },
     "relations": {
@@ -992,7 +992,7 @@
      },
      {
       "id": "project-assistance",
-      "sha256": "84eecb68e60e86f0755f1e156a6617b858802f7dd8ed8a9480546e035c33e561"
+      "sha256": "1015e3ae054b11d12b269273e2359b0889ea870fa00688247d52c1c5e0d16ab7"
      },
      {
       "id": "refinement-strategy",
@@ -1059,6 +1059,11 @@
       "accepted": [],
       "chi_square": 1.296848590517912,
       "chi_square_sequence": 1.296848549754486,
+      "pair": {
+       "first": "experiment.instrument_profile.broad_gauss_u",
+       "r": -0.9143346708232375,
+       "second": "experiment.instrument_profile.broad_gauss_v"
+      },
       "reason": "not_lower",
       "status": "rejected",
       "stopping_rule": "chi_square_change",
@@ -1182,7 +1187,7 @@
        "value": 0.08387119425832154
       },
       {
-       "label": "intensity",
+       "label": "background[0]",
        "name": "hrpt.background.1.intensity",
        "path": "experiment.background[1].intensity",
        "scope": "hrpt",
@@ -1193,7 +1198,7 @@
        "value": 169.59327092932668
       },
       {
-       "label": "intensity",
+       "label": "background[1]",
        "name": "hrpt.background.2.intensity",
        "path": "experiment.background[2].intensity",
        "scope": "hrpt",
@@ -1204,7 +1209,7 @@
        "value": 165.03177379054483
       },
       {
-       "label": "intensity",
+       "label": "background[2]",
        "name": "hrpt.background.3.intensity",
        "path": "experiment.background[3].intensity",
        "scope": "hrpt",
@@ -1215,7 +1220,7 @@
        "value": 166.99367585065755
       },
       {
-       "label": "intensity",
+       "label": "background[3]",
        "name": "hrpt.background.4.intensity",
        "path": "experiment.background[4].intensity",
        "scope": "hrpt",
@@ -1226,7 +1231,7 @@
        "value": 175.89103209871442
       },
       {
-       "label": "intensity",
+       "label": "background[4]",
        "name": "hrpt.background.5.intensity",
        "path": "experiment.background[5].intensity",
        "scope": "hrpt",
@@ -2191,7 +2196,7 @@
      ],
      "weighted_sum_of_squares": 3998.18407889308
     },
-    "report_table": "Fit: completed (plateau)\nDatasets hrpt\nReduced chi-square: 1.297  N 3098  P 15  N \u2212 P 3083\nWeighted sum of squares 3998.184079\nRp 5.64 %  Rwp 7.23 %  Rexp 6.35 %\n\nRelations\nbiso_Ba | biso_Ba = biso_La\n\nParameter | Start | Value | Unit | Stage\nlbco.cell.length_a | 3.88 | 3.89079(4) | angstroms | scale\nlbco.atom_site.La.adp_iso | 0.5 | 0.52(3) | angstrom_squared | adp\nlbco.atom_site.Co.adp_iso | 0.5 | 0.21(6) | angstrom_squared | adp\nlbco.atom_site.O.adp_iso | 0.5 | 1.392(17) | angstrom_squared | adp\nhrpt.instrument.calib_twotheta_offset | 0.3 | 0.6204(11) | degrees | scale\nhrpt.instrument_profile.broad_gauss_u | 0.08 | 0.083(4) | degrees_squared | profile\nhrpt.instrument_profile.broad_gauss_v | -0.1 | -0.118(7) | degrees_squared | profile\nhrpt.instrument_profile.broad_gauss_w | 0.1 | 0.121(4) | degrees_squared | profile\nhrpt.instrument_profile.broad_lorentz_y | 0.08 | 0.084(3) | degrees | profile\nhrpt.background.1.intensity | 160 | 169.6(14) | arbitrary | background\nhrpt.background.2.intensity | 160 | 165.0(10) | arbitrary | background\nhrpt.background.3.intensity | 160 | 167.0(8) | arbitrary | background\nhrpt.background.4.intensity | 160 | 175.9(7) | arbitrary | background\nhrpt.background.5.intensity | 160 | 171.2(10) | arbitrary | background\nhrpt.linked_structure.lbco.scale | 9 | 9.13(6) |  | scale\n\nStage | Status | Chi-square before \u2192 after | Note\nscale | accepted | 71.197515 \u2192 3.873688 |  chi_square_change\n  Tried structure.cell.length_a, experiment.instrument.calib_twotheta_offset, experiment.linked_structures[lbco].scale\n  Accepted structure.cell.length_a, experiment.instrument.calib_twotheta_offset, experiment.linked_structures[lbco].scale\n  Strongest pair experiment.instrument.calib_twotheta_offset / structure.cell.length_a (0.828783)\n  hrpt residual RMS 1.967216  quiet RMS 1.476540\n    peak shift 1.899275  width 1.093882  intensity 1.192593\n    peak shift 0.015844  width 1.176173  intensity 1.148836\n    peak shift 0.001691  width 1.059436  intensity 1.168484\nbackground | accepted | 3.873688 \u2192 2.948295 |  chi_square_change\n  Tried experiment.background[1].intensity, experiment.background[2].intensity, experiment.background[3].intensity, experiment.background[4].intensity, experiment.background[5].intensity\n  Accepted experiment.background[1].intensity, experiment.background[2].intensity, experiment.background[3].intensity, experiment.background[4].intensity, experiment.background[5].intensity\n  Strongest pair experiment.instrument.calib_twotheta_offset / structure.cell.length_a (0.828816)\n  hrpt residual RMS 1.714842  quiet RMS 1.103292\n    peak shift 1.023818  width 1.054216  intensity 1.003475\n    peak shift 0.001598  width 1.057362  intensity 1.191381\n    peak shift -0.003137  width 1.079650  intensity 1.064527\nprofile | accepted | 2.948295 \u2192 2.856804 |  chi_square_change\n  Tried experiment.instrument_profile.broad_gauss_u, experiment.instrument_profile.broad_gauss_v, experiment.instrument_profile.broad_gauss_w, experiment.instrument_profile.broad_lorentz_y\n  Accepted experiment.instrument_profile.broad_gauss_u, experiment.instrument_profile.broad_gauss_v, experiment.instrument_profile.broad_gauss_w, experiment.instrument_profile.broad_lorentz_y\n  Strongest pair experiment.instrument_profile.broad_gauss_u / experiment.instrument_profile.broad_gauss_v (-0.920688)\n  hrpt residual RMS 1.686932  quiet RMS 1.090163\n    peak shift 0.982653  width 1.051451  intensity 0.996459\n    peak shift 0.002086  width 1.020845  intensity 1.188318\n    peak shift -0.014016  width 1.092013  intensity 1.057447\nasymmetry | skipped | 2.856804 \u2192 \u2014 | no_eligible_parameter\nadp | accepted | 2.856804 \u2192 1.296849 |  chi_square_change\n  Tried structure.atom_sites[La].adp_iso, structure.atom_sites[Co].adp_iso, structure.atom_sites[O].adp_iso\n  Accepted structure.atom_sites[La].adp_iso, structure.atom_sites[Co].adp_iso, structure.atom_sites[O].adp_iso\n  Strongest pair experiment.instrument_profile.broad_gauss_u / experiment.instrument_profile.broad_gauss_v (-0.914333)\n  hrpt residual RMS 1.136032  quiet RMS 1.098288\n    peak shift 0.322966  width 1.000421  intensity 1.062188\n    peak shift 0.018832  width 1.039209  intensity 0.756346\ncoordinates | skipped | 1.296849 \u2192 \u2014 | no_eligible_parameter\nplateau | accepted | 1.296849 \u2192 1.296849 |  chi_square_change\n  Strongest pair experiment.instrument_profile.broad_gauss_u / experiment.instrument_profile.broad_gauss_v (-0.914335)\n  hrpt residual RMS 1.136032  quiet RMS 1.098285\n    peak shift 0.323033  width 1.000422  intensity 1.062189\n    peak shift 0.018830  width 1.039196  intensity 0.756342\n",
+    "report_table": "Fit: completed (plateau)\nDatasets hrpt\nReduced chi-square: 1.297  N 3098  P 15  N \u2212 P 3083\nWeighted sum of squares 3998.184079\nRp 5.64 %  Rwp 7.23 %  Rexp 6.35 %\n\nRelations\nbiso_Ba | biso_Ba = biso_La\n\nParameter | Start | Value | Unit | Stage\nlbco.cell.length_a | 3.88 | 3.89079(4) | angstroms | scale\nlbco.atom_site.La.adp_iso | 0.5 | 0.52(3) | angstrom_squared | adp\nlbco.atom_site.Co.adp_iso | 0.5 | 0.21(6) | angstrom_squared | adp\nlbco.atom_site.O.adp_iso | 0.5 | 1.392(17) | angstrom_squared | adp\nhrpt.instrument.calib_twotheta_offset | 0.3 | 0.6204(11) | degrees | scale\nhrpt.instrument_profile.broad_gauss_u | 0.08 | 0.083(4) | degrees_squared | profile\nhrpt.instrument_profile.broad_gauss_v | -0.1 | -0.118(7) | degrees_squared | profile\nhrpt.instrument_profile.broad_gauss_w | 0.1 | 0.121(4) | degrees_squared | profile\nhrpt.instrument_profile.broad_lorentz_y | 0.08 | 0.084(3) | degrees | profile\nhrpt.background.1.intensity | 160 | 169.6(14) | arbitrary | background\nhrpt.background.2.intensity | 160 | 165.0(10) | arbitrary | background\nhrpt.background.3.intensity | 160 | 167.0(8) | arbitrary | background\nhrpt.background.4.intensity | 160 | 175.9(7) | arbitrary | background\nhrpt.background.5.intensity | 160 | 171.2(10) | arbitrary | background\nhrpt.linked_structure.lbco.scale | 9 | 9.13(6) |  | scale\n\nStage | Status | Chi-square before \u2192 after | Note\nscale | accepted | 71.197515 \u2192 3.873688 |  chi_square_change\n  Tried structure.cell.length_a, experiment.instrument.calib_twotheta_offset, experiment.linked_structures[lbco].scale\n  Accepted structure.cell.length_a, experiment.instrument.calib_twotheta_offset, experiment.linked_structures[lbco].scale\n  Strongest pair experiment.instrument.calib_twotheta_offset / structure.cell.length_a (0.828783)\n  hrpt residual RMS 1.967216  quiet RMS 1.476540\n    peak shift 1.899275  width 1.093882  intensity 1.192593\n    peak shift 0.015844  width 1.176173  intensity 1.148836\n    peak shift 0.001691  width 1.059436  intensity 1.168484\nbackground | accepted | 3.873688 \u2192 2.948295 |  chi_square_change\n  Tried experiment.background[1].intensity, experiment.background[2].intensity, experiment.background[3].intensity, experiment.background[4].intensity, experiment.background[5].intensity\n  Accepted experiment.background[1].intensity, experiment.background[2].intensity, experiment.background[3].intensity, experiment.background[4].intensity, experiment.background[5].intensity\n  Strongest pair experiment.instrument.calib_twotheta_offset / structure.cell.length_a (0.828816)\n  hrpt residual RMS 1.714842  quiet RMS 1.103292\n    peak shift 1.023818  width 1.054216  intensity 1.003475\n    peak shift 0.001598  width 1.057362  intensity 1.191381\n    peak shift -0.003137  width 1.079650  intensity 1.064527\nprofile | accepted | 2.948295 \u2192 2.856804 |  chi_square_change\n  Tried experiment.instrument_profile.broad_gauss_u, experiment.instrument_profile.broad_gauss_v, experiment.instrument_profile.broad_gauss_w, experiment.instrument_profile.broad_lorentz_y\n  Accepted experiment.instrument_profile.broad_gauss_u, experiment.instrument_profile.broad_gauss_v, experiment.instrument_profile.broad_gauss_w, experiment.instrument_profile.broad_lorentz_y\n  Strongest pair experiment.instrument_profile.broad_gauss_u / experiment.instrument_profile.broad_gauss_v (-0.920688)\n  hrpt residual RMS 1.686932  quiet RMS 1.090163\n    peak shift 0.982653  width 1.051451  intensity 0.996459\n    peak shift 0.002086  width 1.020845  intensity 1.188318\n    peak shift -0.014016  width 1.092013  intensity 1.057447\nasymmetry | skipped | 2.856804 \u2192 \u2014 | no_eligible_parameter\nadp | accepted | 2.856804 \u2192 1.296849 |  chi_square_change\n  Tried structure.atom_sites[La].adp_iso, structure.atom_sites[Co].adp_iso, structure.atom_sites[O].adp_iso\n  Accepted structure.atom_sites[La].adp_iso, structure.atom_sites[Co].adp_iso, structure.atom_sites[O].adp_iso\n  Strongest pair experiment.instrument_profile.broad_gauss_u / experiment.instrument_profile.broad_gauss_v (-0.914333)\n  hrpt residual RMS 1.136032  quiet RMS 1.098288\n    peak shift 0.322966  width 1.000421  intensity 1.062188\n    peak shift 0.018832  width 1.039209  intensity 0.756346\ncoordinates | skipped | 1.296849 \u2192 \u2014 | no_eligible_parameter\nplateau | accepted | 1.296849 \u2192 1.296849 |  chi_square_change\n  Strongest pair experiment.instrument_profile.broad_gauss_u / experiment.instrument_profile.broad_gauss_v (-0.914335)\n  hrpt residual RMS 1.136032  quiet RMS 1.098285\n    peak shift 0.323033  width 1.000422  intensity 1.062189\n    peak shift 0.018830  width 1.039196  intensity 0.756342\none_fit | rejected | 1.296849 \u2192 1.296849 | not_lower chi_square_change\n  Tried experiment.background[1].intensity, experiment.background[2].intensity, experiment.background[3].intensity, experiment.background[4].intensity, experiment.background[5].intensity, experiment.instrument.calib_twotheta_offset, experiment.instrument_profile.broad_gauss_u, experiment.instrument_profile.broad_gauss_v, experiment.instrument_profile.broad_gauss_w, experiment.instrument_profile.broad_lorentz_y, experiment.linked_structures[lbco].scale, structure.atom_sites[Co].adp_iso, structure.atom_sites[La].adp_iso, structure.atom_sites[O].adp_iso, structure.cell.length_a\n  Strongest pair experiment.instrument_profile.broad_gauss_u / experiment.instrument_profile.broad_gauss_v (-0.914335)\n",
     "schema": "edi.assistant.outgoing/1",
     "status": "done"
    }
@@ -2203,7 +2208,7 @@
     "active": true,
     "committed": true,
     "message": "Project saved.",
-    "path": "/tmp/EasyDiffraction-fmFFCX/pd-neut-cwl_lbco-hrpt/project",
+    "path": "/tmp/EasyDiffraction-AtcZCL/pd-neut-cwl_lbco-hrpt/project",
     "presentation_complete": true,
     "reopened": false,
     "saved": true,
@@ -2987,7 +2992,7 @@
        "stale": false
       }
      ],
-     "creation_timestamp_utc": "20261215-214817",
+     "creation_timestamp_utc": "20261218-200828",
      "fit_result_current": true,
      "fit_undo_available": false,
      "fitting": false,
@@ -3326,7 +3331,7 @@
        "stale": false
       }
      ],
-     "creation_timestamp_utc": "20261215-214820",
+     "creation_timestamp_utc": "20261218-200831",
      "fit_result_current": true,
      "fit_undo_available": false,
      "fitting": false,
@@ -4076,7 +4081,7 @@
     ],
     "project": {
      "fitting_mode": "single",
-     "id": "8b875580-5e17-4988-a4a6-45cd71fab8a1",
+     "id": "e702f91b-3345-4f61-a851-6a8a9739255d",
      "revision": "2"
     },
     "relations": {
@@ -4115,7 +4120,7 @@
      },
      {
       "id": "project-assistance",
-      "sha256": "84eecb68e60e86f0755f1e156a6617b858802f7dd8ed8a9480546e035c33e561"
+      "sha256": "1015e3ae054b11d12b269273e2359b0889ea870fa00688247d52c1c5e0d16ab7"
      },
      {
       "id": "refinement-strategy",
@@ -4174,6 +4179,11 @@
    "accepted": [],
    "chi_square": 1.296848590517912,
    "chi_square_sequence": 1.296848549754486,
+   "pair": {
+    "first": "experiment.instrument_profile.broad_gauss_u",
+    "r": -0.9143346708232375,
+    "second": "experiment.instrument_profile.broad_gauss_v"
+   },
    "reason": "not_lower",
    "status": "rejected",
    "stopping_rule": "chi_square_change",
@@ -4297,7 +4307,7 @@
     "value": 0.08387119425832154
    },
    {
-    "label": "intensity",
+    "label": "background[0]",
     "name": "hrpt.background.1.intensity",
     "path": "experiment.background[1].intensity",
     "scope": "hrpt",
@@ -4308,7 +4318,7 @@
     "value": 169.59327092932668
    },
    {
-    "label": "intensity",
+    "label": "background[1]",
     "name": "hrpt.background.2.intensity",
     "path": "experiment.background[2].intensity",
     "scope": "hrpt",
@@ -4319,7 +4329,7 @@
     "value": 165.03177379054483
    },
    {
-    "label": "intensity",
+    "label": "background[2]",
     "name": "hrpt.background.3.intensity",
     "path": "experiment.background[3].intensity",
     "scope": "hrpt",
@@ -4330,7 +4340,7 @@
     "value": 166.99367585065755
    },
    {
-    "label": "intensity",
+    "label": "background[3]",
     "name": "hrpt.background.4.intensity",
     "path": "experiment.background[4].intensity",
     "scope": "hrpt",
@@ -4341,7 +4351,7 @@
     "value": 175.89103209871442
    },
    {
-    "label": "intensity",
+    "label": "background[4]",
     "name": "hrpt.background.5.intensity",
     "path": "experiment.background[5].intensity",
     "scope": "hrpt",

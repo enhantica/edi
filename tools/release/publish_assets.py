@@ -8,7 +8,14 @@ import subprocess
 from pathlib import Path
 
 from note_sections import canonical_headings
-from plan import markdown_notes, release_body, release_date, release_title, validate_history
+from plan import (
+    body_problems,
+    markdown_notes,
+    release_body,
+    release_date,
+    release_title,
+    validate_history,
+)
 from prepare import list_releases, published_history
 from versions import release_titles
 
@@ -200,6 +207,14 @@ def publish_draft(repo: str, existing: dict, release: dict, notes: str, assets: 
         raise RuntimeError('Published release assets could not be verified')
 
 
+def checked_body(notes: str, date: str) -> str:
+    """The release body, refused when a note repeats, links a pull request or is too long."""
+    body = release_body(notes, date)
+    if problems := body_problems(body):
+        raise ValueError('The release notes cannot be published: ' + '; '.join(problems))
+    return body
+
+
 def publish(repo: str, folder: Path, *, finalize: bool = False) -> None:
     """Create/reuse a matching draft, then finalize only after repository deployment."""
     release = json.loads((folder / 'release.json').read_text())
@@ -209,7 +224,7 @@ def publish(repo: str, folder: Path, *, finalize: bool = False) -> None:
     qualified_notes = canonical_headings((folder / 'notes.md').read_text(encoding='utf-8'))
     if qualified_notes not in {notes, markdown_notes(release, legacy_order=True)}:
         raise ValueError('Release notes differ from the qualified titles')
-    body = release_body(notes, release['date'])
+    body = checked_body(notes, release['date'])
     assets = {}
     for path in (folder / 'assets').iterdir():
         if not path.is_file() or path.is_symlink():

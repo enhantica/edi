@@ -161,6 +161,9 @@ class Session : public QObject {
     Q_PROPERTY(bool hasProject READ hasProject NOTIFY hasProjectChanged)
     /// An example from an online collection is being fetched; its project opens, or loadFailed fires, when this clears.
     Q_PROPERTY(bool openingExample READ openingExample NOTIFY openingExampleChanged)
+    /// A project is being opened: an example fetched, or a browser open waiting for its file. Saving every dataset's
+    /// pattern waits for it (edi ADR-0145).
+    Q_PROPERTY(bool opening READ opening NOTIFY openingChanged)
     /// Bytes transferred for the current example request; a negative total means unknown.
     Q_PROPERTY(qint64 exampleDownloadReceived READ exampleDownloadReceived NOTIFY exampleDownloadReceivedChanged)
     Q_PROPERTY(qint64 exampleDownloadTotal READ exampleDownloadTotal NOTIFY exampleDownloadTotalChanged)
@@ -215,6 +218,9 @@ class Session : public QObject {
     ProjectViewModel* project() const { return project_; }
     bool hasProject() const { return project_ != nullptr; }
     bool openingExample() const { return opening_example_; }
+    bool opening() const { return opening_example_ || web_opens_ > 0; }
+    /// The session the app runs, for code with no path to it; none before it is made or after it is gone.
+    static Session* current() { return current_; }
     qint64 exampleDownloadReceived() const { return example_download_received_; }
     qint64 exampleDownloadTotal() const { return example_download_total_; }
     QString examplesNotice() const;
@@ -454,6 +460,7 @@ class Session : public QObject {
     void localProjectSaved(const QString& path);
     void hasProjectChanged();
     void openingExampleChanged();
+    void openingChanged();
     // One change signal per property (app-lint); the progress signal follows either.
     void exampleDownloadReceivedChanged();
     void exampleDownloadTotalChanged();
@@ -527,6 +534,7 @@ class Session : public QObject {
         std::shared_ptr<const edi::Project> snapshot;
         quint64 revision = 0;
         QString inputs;
+        QJsonObject frames;  // the scan frames as the save started, by place (linkedInputsKey)
         bool wholeTree = false;
         // The receipt covers every carried file (every save is staged whole).
         bool treeReceipt = true;
@@ -602,6 +610,10 @@ class Session : public QObject {
     // The network a project's web-address links are downloaded through (ADR-0130), made on first use.
     QNetworkAccessManager* link_network_ = nullptr;
     bool opening_example_ = false;
+    int web_opens_ = 0;  // browser opens whose answer has not yet been taken or dropped
+    // Held by a browser open's answer: counts it as opening until the answer has run or been dropped.
+    std::shared_ptr<void> webOpening();
+    static inline Session* current_ = nullptr;
     qint64 example_download_received_ = 0;
     qint64 example_download_total_ = -1;
     quint64 example_request_ = 0;
@@ -772,8 +784,9 @@ class Session : public QObject {
                               const UntitledOperation::Destination* approved);
     // What a Save writes (round, adopt, recalculate, write), done on a copy in `name` inside a new folder (the folder
     // itself for an empty name), once the project may be saved; the open project is left as it is.
+    // `archive`: the copy is written into a .zip or .h5, so it records its outside linked files' checksums first.
     bool stageCopy(const SaveOperation& operation, const char* purpose, const QString& name, Staged& staged,
-                   const QString& parent = {}, bool admitted = false);
+                   const QString& parent = {}, bool admitted = false, bool archive = false);
     // Writes the staged snapshot into the .zip `archive`, then the project takes it and works in its folder.
     bool publishArchive(const Staged& staged, const QString& archive);
     // The browser's place holds the staged snapshot: the project takes it and works in its folder, unless it was

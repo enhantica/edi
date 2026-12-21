@@ -67,6 +67,8 @@ for build in multithread; do
   gz=$(gzip -9 -c "$SITE/$folder/edi_app.wasm" | wc -c)
   echo "$build ($folder/): crysta $(cat "$app/CRYSTA_SOURCE_SHA"); edi_app.wasm $raw bytes ($gz gzip -9)" >>"$SITE/BUILD-INFO.txt"
 done
+# GitHub refuses a file over 100 MB, and the release puts the main file in a repository.
+python3 tools/ci/web_size.py "$SITE"
 printf '{"multithread": "%s"}\n' "$folder_multithread" >"$SITE/build.json"
 cp app/web/index.html app/web/coi-serviceworker.js app/web/README.md app/web/logo.svg app/web/logo-dark.svg \
   app/web/mark.svg app/web/name.svg app/web/name-dark.svg app/web/splash.css app/web/intro.js app/web/intro-words.js \

@@ -12,12 +12,12 @@ from tests.fixtures.thread_selector.harness import COUNTS, observation
 @pytest.fixture(scope='module')
 def selectors(tmp_path_factory):
     root = tmp_path_factory.mktemp('thread-selector')
-    return Observations(
-        lambda backend: {
-            control: observation(backend, root / backend / (control or 'normal'), control)
-            for control in (None, *ESCAPES)
-        }
-    )
+
+    def observe(key):
+        backend, control = key
+        return observation(backend, root / backend / (control or 'normal'), control)
+
+    return Observations(observe)
 
 
 def complete(item):
@@ -68,7 +68,7 @@ def auto_policy(item):
 @pytest.mark.parametrize('count', COUNTS)
 @pytest.mark.parametrize('phase', ['selected', 'reopened'])
 def test_real_selector_controls_worker_identities_after_restart(selectors, backend, count, phase):
-    item = selectors[backend][None]['results'][str(count)][phase]
+    item = selectors[backend, None]['results'][str(count)][phase]
     complete(item)
     assert item['selectorUsable'], 'ADR-0084: the actual Develop selector must be usable'
     assert item['selectedIndex'] == count and item['setting'] == count, (
@@ -103,7 +103,7 @@ def test_real_selector_controls_worker_identities_after_restart(selectors, backe
 
 @pytest.mark.parametrize('backend', ['desktop', 'browser'])
 def test_auto_restores_caller_policy_after_an_explicit_choice(selectors, backend):
-    item = selectors[backend][None]['results']['restore']['selected']
+    item = selectors[backend, None]['results']['restore']['selected']
     complete(item)
     assert item['beforeAuto'] == 3 and item['setting'] == 0, (
         'ADR-0084: selecting Auto must reset a previously applied explicit count'
@@ -116,7 +116,7 @@ def test_auto_restores_caller_policy_after_an_explicit_choice(selectors, backend
 def test_auto_contract_refuses_wrong_admission_without_requiring_full_participation(
     selectors, backend, defect
 ):
-    actual = selectors[backend][None]['results']['0']['selected']
+    actual = selectors[backend, None]['results']['0']['selected']
     complete(actual)
     auto_policy(actual)
     altered = copy.deepcopy(actual)
@@ -131,7 +131,7 @@ def test_auto_contract_refuses_wrong_admission_without_requiring_full_participat
 
 @pytest.mark.parametrize('backend', ['desktop', 'browser'])
 def test_calculation_and_complete_fit_are_byte_identical_across_choices(selectors, backend):
-    results = selectors[backend][None]['results']
+    results = selectors[backend, None]['results']
     expected = results['1']['selected']
     complete(expected)
     for case in results.values():
@@ -150,8 +150,8 @@ def test_calculation_and_complete_fit_are_byte_identical_across_choices(selector
 def test_selector_contract_refuses_actual_engine_and_persistence_escapes(
     selectors, backend, escape
 ):
-    baseline = selectors[backend][None]['results']['3']
-    control = selectors[backend][escape]['results']['3']
+    baseline = selectors[backend, None]['results']['3']
+    control = selectors[backend, escape]['results']['3']
     phase = 'reopened' if escape == 'ignored-persistence' else 'selected'
     complete(baseline[phase])
     complete(control[phase])

@@ -62,6 +62,7 @@
 #include "fit_view_model.hpp"
 #include "parameter_table_model.hpp"
 #include "project_editor.hpp"
+#include "pattern_export_view_model.hpp"
 #include "report_view_model.hpp"
 #include "row_table_model.hpp"
 #include "structure_view_model.hpp"
@@ -315,6 +316,7 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     Q_PROPERTY(edi_app::BlockText* reportText READ reportText CONSTANT)
     Q_PROPERTY(edi_app::BlockText* projectText READ projectText CONSTANT)
     Q_PROPERTY(edi_app::ReportViewModel* report READ report CONSTANT)
+    Q_PROPERTY(edi_app::PatternExport* patternExport READ patternExport CONSTANT)
     Q_PROPERTY(int currentStructureIndex READ currentStructureIndex WRITE setCurrentStructureIndex NOTIFY currentStructureIndexChanged)
     Q_PROPERTY(int currentExperimentIndex READ currentExperimentIndex WRITE setCurrentExperimentIndex NOTIFY currentExperimentIndexChanged)
     // The k search of the current experiment (KSearchState). The marks belong to it, not to the chart that draws
@@ -529,6 +531,7 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     BlockText* reportText() const { return report_text_; }
     BlockText* projectText() const { return project_text_; }
     ReportViewModel* report() const { return report_; }
+    PatternExport* patternExport() const { return pattern_export_; }
     int currentStructureIndex() const { return current_structure_; }
     void setCurrentStructureIndex(int index);
     int currentExperimentIndex() const { return scan_ ? current_dataset_ : current_experiment_; }
@@ -933,8 +936,8 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     /// Ends countFilePatterns' request: a count not begun yet is not read, and its answer does not come.
     Q_INVOKABLE void cancelFilePatterns(int request);
     /// Whether several files can be loaded together, one pattern each: the answer comes from a worker as filesChecked
-    /// with the returned request number, a file holding a series refused by name. GSAS data files among them, which a
-    /// project copies and never links (ADR-0136), are told by what they hold, as filesHoldGsas. 0 when there is no file.
+    /// with the returned request number, a file holding a series refused by name. GSAS and Bruker data files among them,
+    /// which a project copies and never links (ADR-0136, ADR-0141), are told by what they hold, as filesHoldGsas. 0 when there is no file.
     /// `inWindow` has the refusal come as filesRefused, for the window that asked to show.
     Q_INVOKABLE int checkFilesTogether(const QList<QUrl>& files, bool inWindow = false);
     /// The first pattern of a file holding a series, in place of `experiment`'s data, or of the scan in a scan project;
@@ -995,7 +998,9 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     /// The inputs a save reads from disk as found now, to tell whether they changed: the linked files and, for a save
     /// writing the whole project, every file it carries over; each by its physical place, size and SHA-256. A scan's
     /// files are not read: the one HDF5 file of a series counts by its place, size and modification time.
-    QString linkedInputsKey(bool wholeTree = false) const;
+    // `frames`, when given, takes as the save starts each carried scan frame's SHA-256, and each frame's state (size and
+    // times from one stat) of a scan folder outside the project, by its place.
+    QString linkedInputsKey(bool wholeTree = false, QJsonObject* frames = nullptr) const;
     /// Why the bytes a save copied are not the ones its receipt (`linkedInputsKey`) planned, else empty: each carried
     /// file under `stagedFolder` (the regenerated ones excepted) against the hash recorded for it.
     // `copiedTree`: the stage is a plain copy of the project's folder (no writer ran), so nothing in it is exempt.
@@ -1004,6 +1009,9 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     /// Why a series' HDF5 file is not the one the receipt planned (moved, resized or changed since), else empty; with
     /// `copiedOnly`, only a file inside the project, which every save copies.
     QString seriesFileChanged(const QString& receipt, bool copiedOnly) const;
+    /// Gives each scan frame of `frames` (linkedInputsKey) in the stage `stage` a copy of its own, which must have the
+    /// SHA-256 the frame had as the save started; else why not (the frame changed, or could not be copied).
+    QString freezeCarriedFrames(const QJsonObject& frames, const QString& stage) const;
     void setIncludeDataOnSave(const QString& mode);
     /// What a save of the project writes (edi ADR-0069): `linked` (a scan or an experiment reads files outside the
     /// project), their `linkedFiles` and `linkedBytes`, the save's `files` and `bytes` (its generated texts, every file
@@ -1025,7 +1033,7 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     /// place. The open project is not touched. Empty, or the refusal (then nothing copied stays and `written` still
     /// links its data). `linked` is the scan folder copied, `changed` whether anything was included.
     QString includeDataInto(edi::Project& written, const QString& directory, QString* linked = nullptr,
-                            bool* changed = nullptr, const QString* receipt = nullptr) const;
+                            bool* changed = nullptr, const QJsonObject* frames = nullptr) const;
     /// After a save that included the data: the open project reads what `written` declares.
     void pointAtIncluded(const edi::Project& written);
     /// And one Undo links it again as `linkedState` did (`linkedScan` the scan folder, if it was copied).
@@ -1042,6 +1050,13 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     /// The same change from a typed path, absolute or relative to the project; a refusal is `lastError` alone, shown at
     /// the field.
     Q_INVOKABLE bool setDataFolder(const QString& folder);
+    /// The scan's other declarations, one undoable change each: its file pattern, refused when it does not select the
+    /// template, and the order it fits its files in.
+    Q_INVOKABLE bool setScanFilePattern(const QString& pattern);
+    /// A series of joint fits' pattern for one experiment's files, the same way; refused when the series then has no
+    /// point, or a file two patterns select.
+    Q_INVOKABLE bool setScanBankPattern(const QString& experiment, const QString& pattern);
+    Q_INVOKABLE bool setScanReverse(bool reverse);
     /// The selected experiment's linked data file when it was not found, else empty: the Experiment
     /// page marks it "data not found" and offers Locate file….
     QString missingDataFile() const;
@@ -1248,6 +1263,14 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     QString write_report_settings(const edi::Edit& change, bool restoring = false, bool during_fit = false);
     // The scan's results (null outside a scan project).
     const ScanSession* scanSession() const { return scan_session_; }
+    /// The shown dataset's place in a scan, and the shown experiment's in the project.
+    int currentDataset() const { return current_dataset_; }
+    // The scan dataset whose pattern the model holds, once the newest read has arrived (a failed read leaves the one
+    // before); -1 while one is read.
+    int shownDataset() const { return viewSettled() ? projected_dataset_ : -1; }
+    std::size_t shownExperimentPlace() const { return static_cast<std::size_t>(std::max(0, current_experiment_)); }
+    /// The project a scan's fits start from: the template, also while another dataset is shown.
+    const edi::Project& scanTemplateOrModel() const { return scan_template_ ? *scan_template_ : *project_; }
 
    signals:
     void nameChanged();
@@ -1299,7 +1322,7 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     void downloadsRead(int request);
     // In place of `refused` for a checkFilesTogether asked by a window, before its filesChecked.
     void filesRefused(int request, const QString& reason);
-    // One of the files of a checkFilesTogether is a GSAS data file; before its filesChecked.
+    // One of the files of a checkFilesTogether is a GSAS or Bruker data file; before its filesChecked.
     void filesHoldGsas(int request);
     // checkFilesTogether's answer; not accepted, the refusal has been announced.
     void filesChecked(int request, bool accepted);
@@ -1606,6 +1629,7 @@ class ProjectViewModel : public QObject, public ProjectEditor {
         Kind kind = Kind::Structure;
         const edi::ExperimentBase* experiment = nullptr;
         bool bounded_result = false, result_identity_refused = false, source_changed = false;
+        QString missing;  // the essential value (its item) the data load lacked, when that is what refused it
         edi::Edit::AppliedResult applied_result;
         std::size_t points = 0, skipped = 0, nonpositive = 0, duplicates = 0, reordered = 0, derived = 0;
         QUrl path;
@@ -1830,6 +1854,9 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     // Declares the scan's data folder, one undoable change; the refusal (also `lastError`), or empty. `located`: the
     // same scan at its new place, so one without the declared template file is refused.
     QString declareDataFolder(const QString& folder, bool located = false);
+    // One undoable change of the scan's declaration to `next`'s, refused when its files are not a scan's or, with
+    // `holds_template`, when its template file is not among them.
+    QString declareScan(edi::Project next, bool holds_template);
     bool restoreScanRun(const ScanRun& run, bool restoring = false);
     // The results read again from disk (after a run, an undo or a load), with every view of them.
     void reloadScanResults();
@@ -1904,6 +1931,7 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     BlockText* report_text_ = nullptr;
     BlockText* project_text_;
     ReportViewModel* report_;
+    PatternExport* pattern_export_;
     StructureViewOptions* structure_view_options_;
     int current_structure_ = -1;
     int pattern_bragg_rows_ = 0;
@@ -1952,6 +1980,7 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     std::optional<edi::Project> scan_template_;
     std::function<void(edi::Project&)> template_change_;  // what the edit being applied changes in the template itself
     bool applying_view_ = false;
+    bool locating_missing_ = false;  // Locate repairing a series that went missing: a failed dataset read waits on it
     bool applying_setting_ = false;
     // The newest dataset view asked for, and the last request shown or refused.
     std::uint64_t view_request_ = 0, view_applied_ = 0;
@@ -2075,10 +2104,12 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     // Reads dataset `index` into `view`: its file, or a series point's file of each experiment (beam modes in
     // project order). Throws as edi::read_scan_dataset does.
     // `serving` is the project's series file and its registration (seriesServing), which the read keeps to.
+    // `recorded` is the outside series file and its recorded SHA-256 (edi::recorded_series_link), checked first.
     static void readDataset(DatasetView& view, const edi::ScanDatasets& datasets, int index,
                             const std::vector<edi::BeamModeEnum>& modes,
                             const edi::InstrumentPreset& known,
-                            const std::pair<std::string, std::uint64_t>& serving);
+                            const std::pair<std::string, std::uint64_t>& serving,
+                            const std::pair<std::string, std::string>& recorded);
     std::pair<std::string, std::uint64_t> seriesServing() const;
     std::vector<edi::BeamModeEnum> beamModes() const;
     edi::InstrumentPreset templateCalibration() const;
@@ -2095,7 +2126,6 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     void recountScanFitted();
     ExperimentGroupListModel::Group scanGroup();
     // The template, or the model when no dataset view holds one apart.
-    const edi::Project& scanTemplateOrModel() const { return scan_template_ ? *scan_template_ : *project_; }
     // The results' outdated state, from their provenance against the template.
     void syncOutOfDate();
     void markTemplateChanged();

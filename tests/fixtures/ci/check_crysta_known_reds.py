@@ -4,26 +4,35 @@
 import json
 import os
 import shutil
+import signal
 import subprocess
 import sys
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pytest
 from coverage import CoverageData
+
+from tests.fixtures.native_process import environment_bash
 
 CI = Path(__file__).resolve().parents[3] / 'tools/ci'
 KNOWN = 'tests/test_sample.py::test_known'
 NEW = 'tests/test_sample.py::test_new'
 
 
+def fixture_expiry():
+    return (datetime.now(UTC).date() + timedelta(days=7)).isoformat()
+
+
 def run_checks(
     tmp_path,
     source,
     *pytest_args,
-    runner=('Linux', 'Tests'),
+    runner=('Linux', 'Crysta pin'),
     setup_error=None,
+    error='AssertionError tests/test_sample.py:2',
     node=KNOWN,
-    expires='2099-12-13',
+    expires=None,
 ):
     platform, workflow = runner
     tests = tmp_path / 'tests'
@@ -36,10 +45,11 @@ def run_checks(
     plugins.mkdir()
     for name in ('crysta_pytest.py', 'known_reds.py'):
         shutil.copyfile(CI / name, plugins / name)
+    identity = f'setup_error="{setup_error}"' if setup_error else f'error="{error}"'
     (plugins / 'crysta-known-reds.toml').write_text(
         f'[[test]]\nnodeid="{node}"\nowner="slot B"\nreason="Earlier failure"\n'
-        f'expires={expires}\nplatforms=["Linux"]\n'
-        + (f'setup_error="{setup_error}"\n' if setup_error else ''),
+        f'expires={expires or fixture_expiry()}\nplatforms=["Linux"]\n'
+        f'issue="pending-fixture"\n{identity}\n',
         encoding='utf-8',
     )
     record = tmp_path / 'pytest.jsonl'
@@ -108,10 +118,10 @@ def run_checks(
 @pytest.mark.parametrize(
     ('platform', 'workflow', 'select', 'status', 'known'),
     [
-        ('Linux', 'Tests', 'test_known', 0, True),
-        ('Linux', 'Tests', '', 1, True),
+        ('Linux', 'Crysta pin', 'test_known', 0, True),
+        ('Linux', 'Crysta pin', '', 1, True),
         ('Linux', 'crysta diagnostic', 'test_known', 1, False),
-        ('macOS', 'Tests', 'test_known', 1, False),
+        ('macOS', 'Crysta pin', 'test_known', 1, False),
     ],
 )
 def test_crysta_records_known_calls_without_hiding_new_reds(
@@ -160,7 +170,10 @@ def test_crysta_matches_known_setup_exception_only(
     if other_body:
         source += f'def test_new():\n    {other_body}\n'
     completed, rows = run_checks(
-        tmp_path, source, 'tests/test_sample.py', setup_error='AssertionError'
+        tmp_path,
+        source,
+        'tests/test_sample.py',
+        setup_error='AssertionError tests/test_sample.py:4',
     )
     assert completed.returncode == status, completed.stdout + completed.stderr
     assert rows[KNOWN, phase] == ('known-red' if known else 'failed')
@@ -190,7 +203,11 @@ def test_crysta_setup_registry_keeps_unlisted_parameters_red(tmp_path):
     registered = f'{KNOWN}[registered]'
     new = f'{KNOWN}[new]'
     completed, rows = run_checks(
-        tmp_path, source, 'tests/test_sample.py', setup_error='AssertionError', node=registered
+        tmp_path,
+        source,
+        'tests/test_sample.py',
+        setup_error='AssertionError tests/test_sample.py:4',
+        node=registered,
     )
     assert completed.returncode == 1, completed.stdout + completed.stderr
     assert rows[registered, 'setup'] == 'known-red'
@@ -237,6 +254,7 @@ def test_crysta_known_red_does_not_hide_signal_before_summary(tmp_path, when):
         'def test_new(request):\n'
         f'    {"crash()" if when == "call" else "request.addfinalizer(crash)"}\n',
         'tests/test_sample.py',
+        error='AssertionError tests/test_sample.py:6',
     )
     assert completed.returncode != 0, completed.stdout + completed.stderr
     assert rows[KNOWN, 'call'] == 'known-red'
@@ -249,8 +267,8 @@ def test_crysta_known_red_does_not_hide_signal_before_summary(tmp_path, when):
 @pytest.mark.parametrize(
     ('workflow', 'body', 'expected_exit', 'shutdown_called'),
     [
-        ('Tests', 'pass', 0, False),
-        ('Tests', 'assert False', 1, False),
+        ('Crysta pin', 'pass', 0, False),
+        ('Crysta pin', 'assert False', 1, False),
         ('crysta diagnostic', 'pass', -11, True),
     ],
 )
@@ -289,12 +307,15 @@ def test_crysta_saves_coverage_before_interpreter_shutdown(
 
 @pytest.mark.skipif(sys.platform != 'linux', reason='CI coverage process uses POSIX signal exits')
 @pytest.mark.parametrize(
-    ('failed_test', 'delete_data', 'status'),
-    [(None, False, 0), ('test_known', False, 0), ('test_new', False, 1), (None, True, -11)],
+    ('failed_test', 'delete_data'),
+    [
+        pytest.param(None, False, id='passed'),
+        pytest.param('test_known', False, id='known-red'),
+        pytest.param('test_new', False, id='unlisted-red'),
+        pytest.param(None, True, id='coverage-removed'),
+    ],
 )
-def test_crysta_preserves_pytest_verdict_if_unconfigure_segfaults(
-    tmp_path, failed_test, delete_data, status
-):
+def test_crysta_unconfigure_segfault_stays_red_after_summary(tmp_path, failed_test, delete_data):
     source = (
         'import os, resource, signal\n'
         'class Cleanup:\n'
@@ -308,23 +329,264 @@ def test_crysta_preserves_pytest_verdict_if_unconfigure_segfaults(
         '    pytestconfig.pluginmanager.register(Cleanup())\n'
         f'    {"assert False" if failed_test == "test_new" else "pass"}\n'
     )
-    completed, rows = run_checks(tmp_path, source, 'tests/test_sample.py')
-    if status < 0:
-        assert completed.returncode != 0
-        assert 'pytest: exit -11' in completed.stdout
-        assert 'SIGSEGV after saving coverage' not in completed.stdout
-        return
-    assert completed.returncode == status, completed.stdout + completed.stderr
-    pytest_status = int(failed_test is not None)
-    assert (
-        f'pytest: SIGSEGV after saving coverage; using completed pytest exit {pytest_status}'
-        in completed.stdout
+    completed, rows = run_checks(
+        tmp_path, source, 'tests/test_sample.py', error='AssertionError tests/test_sample.py:7'
     )
-    assert rows[KNOWN, 'call'] == ('known-red' if failed_test == 'test_known' else 'passed')
-    assert rows[NEW, 'call'] == ('failed' if failed_test == 'test_new' else 'passed')
-    measured = CoverageData(basename=str(tmp_path / 'coverage.data'))
+    status = -signal.SIGSEGV
+    assert completed.returncode == status % 256 and f'pytest: exit {status}' in completed.stdout, (
+        'The wrapper keeps the SIGSEGV exit after the completed pytest summary'
+    )
+    assert rows[KNOWN, 'call'] == ('known-red' if failed_test == 'test_known' else 'passed'), (
+        'The crash preserves the recorded outcome for the known case'
+    )
+    assert rows[NEW, 'call'] == ('failed' if failed_test == 'test_new' else 'passed'), (
+        'The crash preserves the recorded outcome for the unlisted case'
+    )
+    record = (tmp_path / 'pytest.jsonl').read_text(encoding='utf-8')
+    saved = next(
+        (
+            row
+            for row in map(json.loads, record.splitlines())
+            if row.get('session') == 'coverage-saved'
+        ),
+        None,
+    )
+    assert saved is not None and saved['status'] == int(failed_test is not None), (
+        'The pre-crash receipt retains the completed pytest status even when the command crashes'
+    )
+    data_file = tmp_path / 'coverage.data'
+    assert data_file.is_file() is (not delete_data), (
+        'The crash control retains saved coverage unless teardown explicitly removes it'
+    )
+    if delete_data:
+        return
+    measured = CoverageData(basename=str(data_file))
     measured.read()
     executed_line = (
         source.splitlines().index('    pytestconfig.pluginmanager.register(Cleanup())') + 1
     )
-    assert executed_line in measured.lines(str(tmp_path / 'tests/test_sample.py'))
+    assert executed_line in measured.lines(str(tmp_path / 'tests/test_sample.py')), (
+        'The reported crash leaves coverage for the completed test intact'
+    )
+
+
+@pytest.mark.parametrize(
+    ('listed', 'status'),
+    [
+        ('AssertionError tests/test_sample.py:3', 0),
+        ('ValueError tests/test_sample.py:3', 1),
+        ('AssertionError tests/test_other.py:3', 1),
+        ('AssertionError tests/test_sample.py:2', 1),
+    ],
+)
+def test_crysta_records_and_matches_the_failure_location(tmp_path, listed, status):
+    source = (
+        'def test_known():\n'
+        '    note = "unpublished fixture text"\n'
+        '    raise AssertionError(note)\n'
+    )
+    completed, rows = run_checks(tmp_path, source, 'tests/test_sample.py', error=listed)
+    assert completed.returncode == status, (
+        'Only the recorded exception class, file and line can qualify the listed test'
+    )
+    assert rows[KNOWN, 'call'] == ('known-red' if status == 0 else 'failed'), (
+        'A different failure of the same selected test must remain unlisted'
+    )
+    record = (tmp_path / 'pytest.jsonl').read_text(encoding='utf-8')
+    call = next(row for row in map(json.loads, record.splitlines()) if row.get('when') == 'call')
+    assert call['error'] == 'AssertionError tests/test_sample.py:3', (
+        'The receipt identifies the actual failing line rather than the test declaration'
+    )
+    assert 'unpublished fixture text' not in record, (
+        'The failure receipt leaves out the exception text and source'
+    )
+
+
+CPPCHECK_LINE = 'sample.cpp:17: warning: synthetic finding [sampleCheck]'
+CPPCHECK_IDENTITY = 'sample.cpp:17 sampleCheck'
+SIMD_MESSAGE = 'The sample vector directions agree'
+SIMD_IDENTITY = f'enabled: {SIMD_MESSAGE}'
+LINUX_ONLY = pytest.mark.skipif(sys.platform != 'linux', reason='CI crash yields a Linux signal')
+EXIT_WITH_OUTPUT = """\
+import os
+import signal
+import sys
+
+status, *lines = sys.argv[1:]
+for line in lines:
+    print(line, flush=True)
+if status == 'crash':
+    import resource
+
+    resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
+    os.kill(os.getpid(), signal.SIGSEGV)
+raise SystemExit(int(status))
+"""
+
+
+def finding_entry(check, error):
+    return (
+        f'[[check]]\ncheck="{check}"\nerror={json.dumps(error)}\n'
+        f'owner="Fixture"\nreason="Earlier finding"\nexpires={fixture_expiry()}\n'
+        'platforms=["Linux"]\nissue="pending-fixture"\n'
+    )
+
+
+@pytest.mark.parametrize(
+    ('check', 'identity'), [('cppcheck', CPPCHECK_IDENTITY), ('browser-simd', SIMD_IDENTITY)]
+)
+def test_crysta_finding_requires_an_owning_issue(tmp_path, check, identity):
+    registry = tmp_path / 'known-reds.toml'
+    registry.write_text(
+        finding_entry(check, identity).replace('issue="pending-fixture"\n', ''),
+        encoding='utf-8',
+    )
+    checked = subprocess.run(
+        [sys.executable, str(CI / 'known_reds.py'), 'finding', str(registry), check, identity],
+        env={**os.environ, 'RUNNER_OS': 'Linux'},
+        capture_output=True,
+        text=True,
+        timeout=5,
+        check=False,
+    )
+    assert checked.returncode == 1 and 'needs' in checked.stderr and 'issue' in checked.stderr, (
+        'Even a matching check and finding cannot be listed without an owning issue'
+    )
+
+
+@pytest.mark.parametrize(
+    ('status', 'lines', 'green'),
+    [
+        pytest.param('1', (CPPCHECK_LINE,), True, id='listed'),
+        pytest.param(
+            '1', (CPPCHECK_LINE, CPPCHECK_LINE.replace(':17:', ':18:')), False, id='unlisted'
+        ),
+        pytest.param('1', (), False, id='no-finding'),
+        pytest.param('124', (CPPCHECK_LINE,), False, id='timeout'),
+        pytest.param('crash', (CPPCHECK_LINE,), False, id='crash', marks=LINUX_ONLY),
+    ],
+)
+def test_cppcheck_passes_only_for_listed_findings(tmp_path, status, lines, green):
+    for name in ('crysta_findings.py', 'known_reds.py'):
+        shutil.copyfile(CI / name, tmp_path / name)
+    (tmp_path / 'crysta-known-reds.toml').write_text(
+        finding_entry('cppcheck', CPPCHECK_IDENTITY), encoding='utf-8'
+    )
+    checked = subprocess.run(
+        [
+            sys.executable,
+            str(tmp_path / 'crysta_findings.py'),
+            'run',
+            'cppcheck',
+            str(tmp_path / 'cppcheck.log'),
+            '--',
+            sys.executable,
+            '-c',
+            EXIT_WITH_OUTPUT,
+            status,
+            *lines,
+        ],
+        cwd=tmp_path,
+        env={**os.environ, 'RUNNER_OS': 'Linux', 'RUNNER_TEMP': str(tmp_path)},
+        capture_output=True,
+        text=True,
+        timeout=5,
+        check=False,
+    )
+    assert (checked.returncode == 0) is green, (
+        'Only an ordinary cppcheck failure containing solely listed findings may pass: '
+        + checked.stdout
+        + checked.stderr
+    )
+    if green:
+        assert f'KNOWN RED {CPPCHECK_IDENTITY}' in checked.stdout, (
+            'Normalizing the cppcheck exit still reports the listed finding'
+        )
+
+
+@LINUX_ONLY
+@pytest.mark.parametrize(
+    ('status', 'messages', 'green'),
+    [
+        pytest.param('1', (SIMD_MESSAGE,), True, id='listed'),
+        pytest.param('1', ('A different assertion',), False, id='unlisted'),
+        pytest.param('1', (SIMD_MESSAGE, 'A different assertion'), False, id='mixed'),
+        pytest.param('1', (), False, id='no-finding'),
+        pytest.param('124', (SIMD_MESSAGE,), False, id='timeout'),
+        pytest.param('crash', (SIMD_MESSAGE,), False, id='crash'),
+    ],
+)
+def test_browser_simd_passes_only_for_a_listed_assertion(tmp_path, status, messages, green):
+    tools = tmp_path / 'tools' / 'ci'
+    tools.mkdir(parents=True)
+    for name in ('crysta-browser-observers.sh', 'known_reds.py', 'wasm-env.sh'):
+        shutil.copyfile(CI / name, tools / name)
+    (tools / 'crysta-known-reds.toml').write_text(
+        finding_entry('browser-simd', SIMD_IDENTITY), encoding='utf-8'
+    )
+    source = tmp_path / 'engine'
+    build = source / 'tests' / 'fixtures' / 'web_simd' / 'build.py'
+    build.parent.mkdir(parents=True)
+    (source / 'tests' / '__init__.py').touch()
+    build.touch()
+    pins = (tools / 'wasm-env.sh').read_text(encoding='utf-8')
+    chrome_version = next(
+        line.split('=', 1)[1] for line in pins.splitlines() if line.startswith('EDI_WASM_CHROME=')
+    )
+    toolchain = tmp_path / 'toolchain'
+    chrome = (
+        toolchain
+        / f'chrome-{chrome_version}'
+        / 'chrome-headless-shell'
+        / f'linux-{chrome_version}'
+        / 'chrome-headless-shell-linux64'
+        / 'chrome-headless-shell'
+    )
+    chrome.parent.mkdir(parents=True)
+    chrome.touch()
+    bindir = tmp_path / 'bin'
+    bindir.mkdir()
+    node = bindir / 'node'
+    lines = [f'AssertionError [ERR_ASSERTION]: {message}' for message in messages]
+    node.write_text(
+        f'#!{sys.executable}\n'
+        'import sys\n'
+        'if sys.argv[1] == "-p":\n'
+        '    print("22")\n'
+        '    sys.exit(0)\n'
+        'if sys.argv[5] != "enabled":\n'
+        '    sys.exit(0)\n'
+        f'sys.argv = [sys.argv[0], {status!r}, *{lines!r}]\n' + EXIT_WITH_OUTPUT,
+        encoding='utf-8',
+    )
+    node.chmod(0o755)
+    result = subprocess.run(
+        [
+            environment_bash(),
+            str(tools / 'crysta-browser-observers.sh'),
+            'simd',
+            str(tmp_path / 'out'),
+        ],
+        cwd=tmp_path,
+        env={
+            **os.environ,
+            'CRYSTA_SRC': str(source),
+            'EDI_WASM_TOOLCHAIN': str(toolchain),
+            'PATH': os.pathsep.join((str(bindir), str(Path(sys.executable).parent), os.defpath)),
+            'PYTHONPATH': '',
+            'RUNNER_OS': 'Linux',
+        },
+        capture_output=True,
+        text=True,
+        timeout=10,
+        check=False,
+    )
+    assert (result.returncode == 0) is green, (
+        'Only an ordinary browser assertion with exactly one listed finding may pass: '
+        + result.stdout
+        + result.stderr
+    )
+    if green:
+        assert f'KNOWN RED: browser-simd: {SIMD_IDENTITY}' in result.stdout, (
+            'Normalizing the browser assertion still reports the listed finding'
+        )

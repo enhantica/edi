@@ -1,46 +1,18 @@
 # SPDX-License-Identifier: BSD-3-Clause
-"""Decide whether crysta's jobs may run only their marker step (edi ADR-0083).
-
-They may when every path of tools/ci/crysta-inputs.txt has the same Git object id at the head and
-at the event's comparison commit: a pull request's base tip, a dev push's before commit, or a main
-push's first parent. The comparison commit must be in the checkout and an ancestor of the head.
-The nightly and manual runs always run the checks, as do unknown events and unobservable bases.
-
-    python3 tools/ci/crysta_inputs.py --event EVENT --head SHA [--base SHA]
-        prints `run=true` or `run=false`, then `compare=<sha>` (empty without one); the reason
-        goes to stderr
-    python3 tools/ci/crysta_inputs.py --list
-        prints the list, a path a line
-"""
+"""Which commit an event compares with, and what differs (fast_inputs, macos_ci)."""
 
 from __future__ import annotations
 
-import argparse
 import re
 import subprocess
-import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-LIST = ROOT / 'tools/ci/crysta-inputs.txt'
 COMMIT = re.compile(r'[0-9a-f]{40}')
-PLAIN = re.compile(r'[\w.-]+(?:/[\w.-]+)*')
 
 
 class RefusedError(Exception):
-    """The list is not one this script can trust."""
-
-
-def inputs(path: Path = LIST) -> list[str]:
-    """The listed paths: plain, relative, unique and sorted, so two copies compare line by line."""
-    lines = path.read_text(encoding='utf-8').splitlines()
-    found = [line.strip() for line in lines if line.strip() and not line.startswith('#')]
-    for entry in found:
-        if not PLAIN.fullmatch(entry) or {'.', '..'} & set(entry.split('/')):
-            raise RefusedError(f'{entry!r} is not a plain path of the repository')
-    if not found or found != sorted(set(found)):
-        raise RefusedError(f'{path.name} is empty, or not sorted and unique')
-    return found
+    """The checkout cannot answer."""
 
 
 def covers(entries: list[str], path: str) -> bool:
@@ -89,48 +61,3 @@ def comparison(event: str, head: str, base: str) -> tuple[str, str]:
     else:
         return base, ''
     return '', reason
-
-
-def decide(event: str, head: str, base: str = '') -> tuple[bool, str, str]:
-    """Whether crysta's jobs run, the commit compared with, and why."""
-    entries = inputs()
-    if not COMMIT.fullmatch(head) or not known(head):
-        return True, '', f'the head {head!r} is not a commit of the checkout'
-    compare, reason = comparison(event, head, base)
-    if not compare:
-        return True, '', reason
-    changed = [
-        entry
-        for entry, now, then in zip(
-            entries, object_ids(head, entries), object_ids(compare, entries), strict=True
-        )
-        if now != then
-    ]
-    if changed:
-        return True, compare, f'{len(changed)} crysta input(s) changed, the first {changed[0]}'
-    return False, compare, f'none of the {len(entries)} crysta inputs changed since {compare}'
-
-
-def main() -> int:
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--list', action='store_true')
-    parser.add_argument('--event', default='')
-    parser.add_argument('--head', default='')
-    parser.add_argument('--base', default='')
-    args = parser.parse_args()
-    try:
-        if args.list:
-            print('\n'.join(inputs()))
-            return 0
-        run, compare, reason = decide(args.event, args.head, args.base)
-    except (RefusedError, OSError, UnicodeDecodeError) as refusal:
-        print(f'crysta-inputs: REFUSED: {refusal}', file=sys.stderr)
-        return 1
-    print(f'run={str(run).lower()}')
-    print(f'compare={compare}')
-    print(f'crysta-inputs: {reason}', file=sys.stderr)
-    return 0
-
-
-if __name__ == '__main__':
-    raise SystemExit(main())

@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: BSD-3-Clause
 """Exercise the CI route, dependencies and pytest verdict with public inputs."""
 
+import dataclasses
 import os
 import subprocess
 import sys
@@ -82,52 +83,91 @@ def test_dev_gate_uses_linux_only(event):
         event,
         'dev' if event == 'pull_request' else '',
         ref='refs/heads/dev' if event == 'push' else None,
+        bindings=planned(),
     )
     ran = reach(jobs, event, route)
     assert ran == {
         'changes',
         'crysta-sdk',
-        'crysta',
-        'sdk-linux',
         'lint',
+        'native-linux',
         'build-linux',
         'test-linux',
         'fast-gate',
         'report',
+        *({'prune-caches'} if event == 'push' else ()),
+    }, 'The dev gate must run both Linux builds and only the jobs needed for Linux verification'
+    taken = jobs['crysta-sdk']['with']['platforms']
+    assert expression_value(taken, event, **route) == 'linux-64'
+
+
+NO_NATIVE_STATIC = {'static-macos', 'static-windows'}
+EVERYWHERE = {
+    f'{role}-{platform}'
+    for platform in ('linux', 'macos', 'windows', 'webassembly')
+    for role in ('build', 'test', 'static', 'report')
+} - NO_NATIVE_STATIC
+SINGLE = {'lint', 'motif-check', 'audit', 'docs', 'notebooks', 'system'}
+
+
+def planned(*, macos_only: bool = False, cif: bool = False, **inputs) -> dict:
+    """The inputs of a dispatch, and what the changes job decides from them."""
+    given = {'release': False, 'scheduled': False, 'macos_full': False} | inputs
+    return {
+        **{f'inputs.{name}': value for name, value in given.items()},
+        'needs.changes.outputs.macos_only': str(macos_only).lower(),
+        'needs.changes.outputs.cif': str(cif).lower(),
     }
-    for key in ('crysta', 'crysta-sdk'):
-        assert expression_value(jobs[key]['with']['linux-only'], event, **route) is True
 
 
 @pytest.mark.parametrize(
-    ('event', 'base', 'ref', 'options', 'allow_known'),
+    ('options', 'expected', 'left_out'),
     [
-        ('push', 'dev', 'refs/heads/main', {}, False),
-        ('pull_request', 'main', None, {}, False),
-        ('workflow_dispatch', '', 'refs/heads/dev', {'inputs.scheduled': True}, True),
-        ('workflow_dispatch', '', 'refs/heads/dev', {}, True),
-        ('workflow_dispatch', '', 'refs/heads/dev', {'inputs.release': True}, False),
+        (
+            planned(release=True, cif=True),
+            EVERYWHERE | SINGLE | {'cif'},
+            {'system-macos', 'cif-macos', 'fast-gate'},
+        ),
+        (
+            planned(scheduled=True),
+            EVERYWHERE | SINGLE,
+            {'cif', 'system-macos', 'cif-macos', 'fast-gate'},
+        ),
+        (planned(), EVERYWHERE | SINGLE, {'cif', 'system-macos', 'cif-macos', 'fast-gate'}),
+        # The weekly macOS full run carries the macOS system and CIF tiers.
+        (
+            planned(macos_full=True, macos_only=True),
+            {'build-macos', 'test-macos', 'report-macos', 'system-macos', 'cif-macos'},
+            {name for name in EVERYWHERE if not name.endswith('macos')}
+            | {'audit', 'docs', 'notebooks', 'system', 'cif', 'motif-check', 'fast-gate'},
+        ),
     ],
+    ids=['candidate', 'nightly', 'by hand', 'macOS full'],
 )
-def test_full_route_covers_all_platforms(event, base, ref, options, allow_known):
+def test_each_full_route_runs_its_own_jobs(options, expected, left_out):
     workflow = load_workflow(WORKFLOWS / 'ci.yml')
-    jobs = workflow['jobs']
-    route = ci_route(jobs, event, base, ref=ref, bindings=options)
-    ran = reach(jobs, event, route)
-    assert {'audit', 'docs', 'notebooks', 'system', 'system-macos', 'report'} <= ran
-    assert ran >= {
-        f'{role}-{platform}'
-        for platform in ('linux', 'macos', 'windows', 'webassembly')
-        for role in ('build', 'test', 'static', 'report')
-    }
-    assert 'fast-gate' not in ran
-    assert bool(expression_value(workflow['env']['PYTEST_PLUGINS'], event, **route)) == allow_known
+    route = ci_route(workflow['jobs'], 'workflow_dispatch', ref='refs/heads/dev', bindings=options)
+    ran = reach(workflow['jobs'], 'workflow_dispatch', route)
+    assert expected | {'changes', 'crysta-sdk', 'report'} <= ran
+    assert not ran & (left_out | NO_NATIVE_STATIC), (
+        'Full routes omit their out-of-scope jobs and never run macOS or Windows static analysis'
+    )
+    plugins = workflow['env']['PYTEST_PLUGINS']
+    assert expression_value(plugins, 'workflow_dispatch', **route) == 'tools.ci.known_reds'
+
+
+def test_the_release_pull_request_and_main_run_no_tests():
+    workflow = load_workflow(WORKFLOWS / 'ci.yml')
+    assert workflow[True]['push'] == {'branches': ['dev']}
+    route = ci_route(workflow['jobs'], 'pull_request', 'main', bindings=planned())
+    assert route['bindings']['needs.changes.outputs.mode'] == 'content'
+    assert reach(workflow['jobs'], 'pull_request', route) == {'changes', 'report'}
 
 
 def test_dev_schedule_and_push_groups_are_independent():
     workflow = load_workflow(WORKFLOWS / 'ci.yml')
     schedule = load_workflow(WORKFLOWS / 'dev-nightly.yml')
-    assert schedule[True]['schedule'] == [{'cron': '0 5 * * *'}, {'cron': '0 13 * * *'}]
+    assert schedule[True]['schedule'] == [{'cron': '0 5 * * *'}]
     scheduler = schedule['jobs']['dispatch']
     assert 'gh workflow run ci.yml' in scheduler['steps'][0]['run'], (
         'The scheduled job still dispatches the full Tests workflow'
@@ -140,7 +180,7 @@ def test_dev_schedule_and_push_groups_are_independent():
         'The schedule cannot dispatch Tests from another repository'
     )
     group = workflow['concurrency']['group']
-    assert "inputs.scheduled == true && 'schedule' || github.event_name" in group
+    assert "inputs.scheduled == true && 'schedule' || inputs.macos_full" in group
     cancel = workflow['concurrency']['cancel-in-progress']
     for event, expected in [('push', True), ('workflow_dispatch', False)]:
         assert expression_value(cancel, event, ref='refs/heads/dev') == expected
@@ -176,7 +216,11 @@ def test_known_red_executes_and_is_reported(tmp_path, monkeypatch):
     sample.write_text('def test_known():\n    assert False\n\ndef test_new():\n    assert False\n')
     nodeid = 'test_sample.py::test_known'
     entry = known_reds.KnownRed(
-        'maintainer', 'comparison falls outside its bound', known_reds.date(2099, 1, 1), ('Linux',)
+        'maintainer',
+        'comparison falls outside its bound',
+        known_reds.date(2099, 1, 1),
+        ('Linux',),
+        error='AssertionError test_sample.py:2',
     )
     summary = tmp_path / 'summary.md'
     monkeypatch.setenv('GITHUB_STEP_SUMMARY', str(summary))
@@ -187,6 +231,11 @@ def test_known_red_executes_and_is_reported(tmp_path, monkeypatch):
     selected = [*options, str(sample) + '::test_known']
     assert pytest.main(selected, plugins=[known_reds]) == 0
     assert 'KNOWN RED' in summary.read_text()
+    # An entry naming another failure of the same test does not cover this one.
+    elsewhere = dataclasses.replace(entry, error='AssertionError test_sample.py:5')
+    monkeypatch.setattr(known_reds, 'read', lambda: {nodeid: elsewhere})
+    assert pytest.main(selected, plugins=[known_reds]) == 1
+    monkeypatch.setattr(known_reds, 'read', lambda: {nodeid: entry})
     monkeypatch.setenv('RUNNER_OS', 'macOS')
     assert pytest.main(selected, plugins=[known_reds]) == 1
     monkeypatch.setenv('RUNNER_OS', 'Linux')

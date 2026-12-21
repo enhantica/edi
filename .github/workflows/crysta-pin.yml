@@ -1,0 +1,209 @@
+# The one workflow that builds or tests crysta (edi ADR-0147). It starts with every pull request and dev push, reads the
+# crysta commit edi pins, and stops there when that commit's archives exist and its tests have passed. Otherwise it
+# builds the archives (crysta-sdk.yml), runs crysta's own suite (crysta.yml) and stores `qualification.json`.
+#
+# A pull request into dev needs the Linux archive and the Linux suite. The dev push, the release pull request and the
+# weekly run need them all. By hand, another commit can be tested before it is pinned, or its wheels built.
+name: Crysta pin
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+  push:
+    branches: [dev]
+  schedule:
+    - cron: '45 1 * * *'
+  workflow_dispatch:
+    inputs:
+      crysta-sha:
+        description: The full crysta commit to test; empty for the pinned one
+        type: string
+        default: ''
+      set:
+        description: What to build and test
+        type: choice
+        options: [full, linux, wheels]
+        default: full
+      again:
+        description: Test it even when it has passed before
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+  actions: read
+
+env:
+  # The private source repository's name, so a rename changes no workflow (ADR-0148).
+  CRYSTA_SOURCE: ${{ vars.CRYSTA_SOURCE }}
+
+jobs:
+  # Nothing of crysta's comes onto this runner: the check asks GitHub for the commit's record alone.
+  pin:
+    # It waits here while another run tests the same commit.
+    timeout-minutes: 250
+    name: pin
+    if: github.repository == 'enhantica/edi' && github.event_name != 'schedule' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false))
+    environment: crysta-source
+    runs-on: ubuntu-24.04
+    outputs:
+      sha: ${{ steps.commit.outputs.sha }}
+      set: ${{ steps.commit.outputs.set }}
+      run: ${{ steps.state.outputs.run }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /pixi.toml
+            /pixi.lock
+            /.github/
+            /tools/ci/
+      - name: The pull request this run checks
+        if: github.event_name == 'pull_request'
+        env:
+          NUMBER: ${{ github.event.pull_request.number }}
+          BASE: ${{ github.base_ref }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: echo "edi-pr number=$NUMBER base=$BASE head=$HEAD"
+      - name: Read the commit to test
+        id: commit
+        env:
+          ASKED: ${{ inputs.crysta-sha }}
+          SET: ${{ github.event_name == 'pull_request' && github.base_ref == 'dev' && 'linux' || inputs.set || 'full' }}
+        run: |
+          sha=${ASKED:-$(python3 tools/ci/crysta_sdk.py pins pixi.toml)}
+          if [[ ! "$sha" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "the crysta commit is not a full id (40 lowercase hex)" >&2
+            exit 1
+          fi
+          { echo "sha=$sha"; echo "set=$SET"; } >> "$GITHUB_OUTPUT"
+          echo "crysta-ci pin sha=$sha set=$SET run=$GITHUB_RUN_ID/$GITHUB_RUN_ATTEMPT"
+      # With no repository named, the token would read every repository the app is installed on.
+      - name: Refuse a source repository that is not named
+        run: python3 tools/ci/crysta_fetch.py --source
+      - name: Mint a crysta read token
+        id: token
+        uses: actions/create-github-app-token@v2
+        with:
+          app-id: ${{ vars.ENHANTICA_APP_ID }}
+          private-key: ${{ secrets.CRYSTA_SOURCE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: ${{ env.CRYSTA_SOURCE }}
+          permission-contents: read
+      # The step keeps its required name (ADR-0147) until this workflow leaves edi.
+      - name: Refuse a commit enhantica/crysta does not have
+        env:
+          GH_TOKEN: ${{ steps.token.outputs.token }}
+          TOKEN: ${{ steps.token.outputs.token }}
+          SHA: ${{ steps.commit.outputs.sha }}
+        run: |
+          python3 tools/ci/crysta_fetch.py --prove-source
+          if ! gh api "repos/$GITHUB_REPOSITORY_OWNER/$CRYSTA_SOURCE/git/commits/$SHA" --silent; then
+            echo "$CRYSTA_SOURCE has no commit $SHA" >&2
+            exit 1
+          fi
+      - name: Whether the commit is still to build and test
+        id: state
+        if: steps.commit.outputs.set != 'wheels'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ steps.commit.outputs.sha }}
+          SET: ${{ steps.commit.outputs.set }}
+          AGAIN: ${{ inputs.again == true && '--again' || '' }}
+        run: |
+          # shellcheck disable=SC2086
+          python3 tools/ci/crysta_pin.py state --sha "$SHA" --set "$SET" $AGAIN >> "$GITHUB_OUTPUT"
+          echo "$SHA" > testing.txt
+      - name: Say that this run tests the commit
+        if: steps.state.outputs.run == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: crysta-testing-${{ steps.commit.outputs.set }}-${{ steps.commit.outputs.sha }}
+          path: testing.txt
+          retention-days: 3
+          overwrite: true
+
+  crysta-sdk:
+    needs: pin
+    if: needs.pin.outputs.run == 'true'
+    uses: ./.github/workflows/crysta-sdk.yml
+    secrets: inherit
+    with:
+      crysta-sha: ${{ needs.pin.outputs.sha }}
+      linux-only: ${{ needs.pin.outputs.set == 'linux' }}
+
+  # It starts beside the SDK build: the jobs that take the SDK wait for it, the others do not.
+  crysta:
+    needs: pin
+    if: needs.pin.outputs.run == 'true' || needs.pin.outputs.set == 'wheels'
+    uses: ./.github/workflows/crysta.yml
+    secrets: inherit
+    with:
+      crysta-sha: ${{ needs.pin.outputs.sha }}
+      linux: ${{ needs.pin.outputs.set != 'wheels' }}
+      macos: ${{ needs.pin.outputs.set == 'full' }}
+      wheels: ${{ needs.pin.outputs.set == 'wheels' }}
+
+  qualification:
+    needs: [pin, crysta-sdk, crysta]
+    if: ${{ !cancelled() && needs.pin.outputs.run == 'true' }}
+    # The set and commit in the name tell the release which run qualified which pin, also when the job failed.
+    name: qualification · ${{ needs.pin.outputs.set }} · ${{ needs.pin.outputs.sha }}
+    environment: crysta-source
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        shell: python3 tools/ci/public_log.py {0}
+    env:
+      SHA: ${{ needs.pin.outputs.sha }}
+      SET: ${{ needs.pin.outputs.set }}
+    steps:
+      - uses: actions/checkout@v5
+      - name: Every archive was built and every job passed
+        shell: bash
+        env:
+          SDK: ${{ needs.crysta-sdk.result }}
+          SUITE: ${{ needs.crysta.result }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          echo "archives: $SDK, suite: $SUITE"
+          test "$SDK" = success
+          # Each crysta job by its latest execution, each record from the execution that stored it. On the Linux
+          # set a red nightly part is set aside by its job (the long-test rule); the full set needs every job.
+          test "$SET" = linux || test "$SUITE" = success
+          python3 tools/ci/crysta_parts.py --set "$SET" --out "$RUNNER_TEMP/parts"
+      - name: crysta's source, whose lines no later step prints or stores
+        uses: ./.github/actions/crysta-source
+        with:
+          sha: ${{ needs.pin.outputs.sha }}
+          app-id: ${{ vars.ENHANTICA_APP_ID }}
+          private-key: ${{ secrets.CRYSTA_SOURCE_KEY }}
+      - name: Every test has one outcome
+        run: |
+          out="$PWD" parts="$RUNNER_TEMP/parts" aside=""
+          # Only a part set aside needs the qualifier's --aside, so an explicit older pin's still runs otherwise.
+          if python3 -c 'import json, sys; sys.exit(not json.load(open(sys.argv[1]))["set_aside"])' "$parts/parts.json"; then
+            aside="--aside $parts/parts.json"
+          fi
+          cd "$RUNNER_TEMP/crysta"
+          python3 tools/ci/qualification.py --commit "$SHA" --set "$SET" --records "$parts/records" \
+            --capable "$parts/capable" --out "$out/qualification.json" --run "$GITHUB_RUN_ID" $aside
+      - uses: ./.github/actions/store
+        with:
+          artifact: crysta-qualification-${{ needs.pin.outputs.set }}-${{ needs.pin.outputs.sha }}
+          path: qualification.json
+          retention-days: 90
+          if-no-files-found: error
+          # A rerun's record replaces the earlier one; the release takes it only from the job's latest execution.
+          overwrite: 'true'
+
+  # The daily comparison with the ISODISTORT web service, which alone needs to write (its day's counter is a reference).
+  isodistort:
+    if: github.event_name == 'schedule'
+    permissions:
+      contents: write
+      actions: read
+    uses: ./.github/workflows/isodistort.yml
+    secrets: inherit

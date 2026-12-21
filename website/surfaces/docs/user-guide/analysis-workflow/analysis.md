@@ -49,6 +49,8 @@ A joint fit brings several experiments into one optimisation, with complementary
 
 A scan is a series of measured datasets, often recorded while temperature or another condition changes. It uses a template experiment and a declared set of files. In **sequential** mode, each result becomes the starting model for the next dataset — useful when the sample evolves gradually, though an unsuitable fit can influence the next starting point. In **independent** mode, every dataset starts from the same template values, keeping the starting conditions consistent while each dataset still needs an adequate initial model. Both modes fit files serially; their distinction is the starting state, not parallel execution.
 
+The **Sequential fit** group on the Analysis page's Extra tab sets the scan's data directory, its file pattern and the fitting order. Turn on **Save patterns** there to save each fitted pattern as a [CSV file](../data-formats.md#pattern-csv) in the project's `analysis/patterns` folder. The app asks first when a fit would write more than 500 files or about 100 MB.
+
 Inspect convergence and failures for individual datasets, then compare fitted patterns and parameter evolution. A smooth trend alone does not prove that every dataset was fitted adequately. Keep completed results tied to the template and conditions that produced them, since changes to a template can make earlier results out of date.
 
 ## Retain minimizer conditions

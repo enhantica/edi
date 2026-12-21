@@ -5,13 +5,17 @@
 
 <folder> holds this run's artifacts: static-full-<platform>, the app job's `cpp-tidy.sh list` and
 `cpp-cppcheck.sh list` on its full build, and static-part-<platform>-<k> for k = 1..<parts>, the
-units each part's analyzers reported as processed (the lines of tools/ci/static_checks.py). It
-exits 1, naming each problem, unless:
+units each part's analyzers reported as processed (the lines of tools/ci/static_checks.py). When
+tools/ci/static-checks-apart.txt lists files, the numbered parts run their other checks, and
+static-part-<platform>-apart the analyzer; only the nightly and the release run that part
+(STATIC_APART=true). It exits 1, naming each problem, unless:
 
-- every part reported for both tools under its own `part <k>/<parts>`;
+- every part reported for both tools under its own `part <k>/<parts>`, and the apart part for
+  clang-tidy under `part apart`;
 - the parts' units together are the app job's list, no more and no fewer;
 - that list holds every unit of tests/fixtures/static_checks/<platform>.txt, the analyzers' own
-  report of the run before the split, except one whose file Git no longer tracks; a unit whose
+  report of the run before the split, except one whose file Git no longer tracks (a file run in
+  two halves counts under its call without the `-checks` or `-analyzer` suffix); a unit whose
   command hash differs counts only if its file or a build file changed since that list was last
   committed;
 - every call that list gives arguments for ran with exactly those arguments in the parts.
@@ -40,8 +44,28 @@ BUILD = re.compile(
     r'|tools/ci/(?:app-build|core-build|build-crysta|cpp-cppcheck)\.sh'
 )
 
+APART = ROOT / 'tools' / 'ci' / 'static-checks-apart.txt'
+HALVES = ('-checks', '-analyzer')
+
 Unit = tuple[str, str, str, str, str]
 Call = tuple[str, str, str]
+
+
+def apart() -> list[str]:
+    """The files whose analyzer runs in a part of its own."""
+    try:
+        lines = APART.read_text(encoding='utf-8').splitlines()
+    except OSError as error:
+        raise RefusedError(f'{APART}: {error.strerror or error}') from error
+    return [line.strip() for line in lines if line.strip() and not line.startswith('#')]
+
+
+def whole(unit: Unit) -> Unit:
+    """A unit of one half of a file run in two halves, under its call before the split."""
+    tool, call, *rest = unit
+    for half in HALVES:
+        call = call.removesuffix(half) if call.endswith(half) else call
+    return (tool, call, *rest)
 
 
 class RefusedError(Exception):
@@ -123,6 +147,7 @@ def against_list(
     changed = set(git('diff', '--name-only', since, 'HEAD').splitlines())
     tracked = set(git('ls-files').splitlines())
     rebuilt = any(BUILD.fullmatch(changed_path) for changed_path in changed)
+    full = {whole(unit) for unit in full}
     hashes: dict[tuple[str, ...], set[str]] = {}
     for unit in full:
         hashes.setdefault(unit[:4], set()).add(unit[4])
@@ -152,12 +177,22 @@ def join(platform: str, parts: int, folder: Path) -> list[str]:
     full: set[Unit] = set()
     processed: set[Unit] = set()
     seen: dict[Call, set[str]] = {}
+    try:
+        listed = apart()
+        separate = bool(listed) and os.environ.get('STATIC_APART') == 'true'
+        if listed and not separate:
+            names = ', '.join(listed)
+            print(f'static · {platform}: the analyzer on {names} runs in nightly and release runs')
+    except RefusedError as error:
+        return [str(error)]
     for tool in TOOLS:
         wanted = [(folder / f'static-full-{platform}' / f'{tool}.txt', 'full')]
         wanted += [
             (folder / f'static-part-{platform}-{k}' / f'{tool}.txt', f'part {k}/{parts}')
             for k in range(1, parts + 1)
         ]
+        if tool == 'clang-tidy' and separate:
+            wanted.append((folder / f'static-part-{platform}-apart' / f'{tool}.txt', 'part apart'))
         for path, header in wanted:
             got = report(path, header, tool)
             if isinstance(got, str):
@@ -172,6 +207,8 @@ def join(platform: str, parts: int, folder: Path) -> list[str]:
         if not any(unit[0] == tool for unit in full)
     )
     scope, reason = affected(os.environ.get('EDI_STATIC_BASE', ''))
+    if not separate:
+        full = {unit for unit in full if not unit[1].endswith('-analyzer')}
     expected = full if scope is None else {unit for unit in full if unit[3] in scope}
     print(f'static · {platform}: {len(expected)} of {len(full)} units selected ({reason})')
     problems += [

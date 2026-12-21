@@ -23,6 +23,38 @@
       "task": "group-app",
       "gap_to_merge": "none: app-verify and both app CI jobs run this group after app-build in the app environment"
     },
+    "macos-platform": {
+      "tiers": ["unit/app", "integration/app", "system/app"],
+      "paths": [
+        "tests/integration/app/test_assistant_startup_reopen.py",
+        "tests/integration/app/test_desktop_save_collision.py",
+        "tests/integration/app/test_display_fonts.py",
+        "tests/integration/app/test_e04_t1_projects.py",
+        "tests/integration/app/test_e04_t1_runtime_escapes.py",
+        "tests/integration/app/test_phase_scan_state.py",
+        "tests/integration/app/test_report_deferred_save.py",
+        "tests/integration/app/test_scan_axis_sync.py",
+        "tests/system/app/test_large_collection_open.py",
+        "tests/system/app/test_rendered_caption_capitalisation.py",
+        "tests/system/app/test_untitled_work.py",
+        "tests/unit/app/tst_data_file_open.qml",
+        "tests/unit/app/tst_display_fonts.qml",
+        "tests/unit/app/tst_load_menu_accessibility.qml",
+        "tests/unit/app/tst_report_deferred_save.qml",
+        "tests/unit/app/tst_scan_axis_sync.qml"
+      ],
+      "gap_to_merge": "The release candidate runs these macOS app cases. The macOS full run at the candidate commit runs the entire app tier."
+    },
+    "windows-platform": {
+      "tiers": ["integration/py", "unit/app"],
+      "paths": [
+        "tests/integration/py/test_python_path_roundtrip.py",
+        "tests/integration/py/test_windows_ninja_packaging.py",
+        "tests/integration/py/test_windows_sdk_consumer.py",
+        "tests/unit/app/tst_data_file_open.qml"
+      ],
+      "gap_to_merge": "The Windows platform selection covers native path handling, MSVC installer configuration, SDK layout and loading, and opening, saving and reopening projects in Qt."
+    },
     "full": {
       "tiers": [
         "unit/py",
@@ -56,10 +88,14 @@
         "tests/system/py/test_tutorial_command_line_workflows.py",
         "tests/system/py/test_tutorial_recipe_native_states.py",
         "tests/system/py/test_tutorial_assistant_create.py",
+        "tests/system/slow/test_fit_sequence_one_fit.py",
+        "tests/system/slow/test_fit_sequence_tensor_and_moments.py",
+        "tests/system/slow/test_fullprof_magnetic_phase.py",
         "tests/system/slow/seeded_series.py",
         "tests/system/slow/wish_mode_fullprof.py",
         "tests/system/slow/ho2banio5_cli_variants.py",
-        "tests/system/slow/fullprof_held_pawley.py"
+        "tests/system/slow/fullprof_held_pawley.py",
+        "tests/system/slow/assistant_fit_fullprof.py"
       ],
       "app_builders": [
         "tests/fixtures/plain_data/build_probe.py",
@@ -75,7 +111,8 @@
         "tests/system/slow/seeded_series.py",
         "tests/system/slow/wish_mode_fullprof.py",
         "tests/system/slow/ho2banio5_cli_variants.py",
-        "tests/system/slow/fullprof_held_pawley.py"
+        "tests/system/slow/fullprof_held_pawley.py",
+        "tests/system/slow/assistant_fit_fullprof.py"
       ],
       "slow_task": "slow-seeded-series",
       "report_only": {
@@ -93,13 +130,15 @@
     },
     "weekly-only": {
       "tiers": [
-        "integration/py"
+        "integration/py",
+        "system"
       ],
       "paths": [
-        "tests/integration/py/test_cif_import_contract.py"
+        "tests/integration/py/test_cif_import_contract.py",
+        "tests/system/py/test_cif_public_entrances.py"
       ],
       "task": "group-weekly-only",
-      "gap_to_merge": "The Sunday 05:00 UTC dev run includes the CIF import matrix. A manual dev run can request it too."
+      "gap_to_merge": "The two CIF matrices run on Linux in every release candidate, and on macOS in the macOS full run, which starts every Sunday."
     },
     "browser": {
       "tiers": [

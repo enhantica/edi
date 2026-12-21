@@ -1453,10 +1453,16 @@ function settleSoon(page) {
 
 // Repeated until the page is laid out as last asked for and asks for nothing more (bounded), so the last word is always
 // a reading of the page as it stands. In captures every reading and what it sets is logged (edi-gap).
-function settleForm(page, round) {
-    // Only a page on screen has frames to measure.
-    if (!page || !page.visible)
+function settleForm(page, round, waited) {
+    // Only a page on screen has frames to measure. The current page may not show yet: the installer's first page on
+    // macOS showed after every early try, and stayed unsettled until the folder was edited. It is tried again (5 s).
+    if (!page)
         return;
+    if (!page.visible) {
+        if (gui.currentPageWidget() === page && (waited || 0) < 50)
+            later(100, function () { settleForm(page, round, (waited || 0) + 1); });
+        return;
+    }
     var previous = false;
     formRows.forEach(function (row) {
         var box = gui.findChild(page, row[0] + "Box");

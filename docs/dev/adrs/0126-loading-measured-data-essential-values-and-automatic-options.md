@@ -57,7 +57,9 @@ background and the scale belong to the loaded data, in the order regions, backgr
 
    The radiation probe and the sample form are the experiment's type, chosen at Create experiment or taken from an
    online entry before the file is read, so they are never asked here. The same list serves the assistant's
-   essential-fact question cards (ADR-0058).
+   essential-fact question cards (ADR-0058). A load the assistant starts opens no popup: a value the file does not
+   give refuses that load, the refusal names the value, and the assistant asks for it or sets it before loading
+   again (the owner, 2026-12-17).
 
 2. **One popup after the reads, before the apply.** Measurement swaps in a measured experiment are left to a later change.
    Every route that first loads measured data into an experiment

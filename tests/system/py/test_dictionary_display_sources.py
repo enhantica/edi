@@ -82,9 +82,17 @@ def test_surfaces_call_the_dictionary_bridge_instead_of_their_own_tables():
         'core/src/report.cpp',
         'app/src/parameter_item.cpp',
         'app/src/category_list_model.cpp',
-        'app/src/parameter_table_model.cpp',
     ):
         source = (ROOT / relative).read_text()
         assert 'display.hpp' in source or 'dictionary.hpp' in source, (
-            'Every numeric or category consumer reaches the dictionary through the core bridge'
+            f'{relative} reaches the dictionary directly through its shared display bridge'
         )
+    item = (ROOT / 'app/src/parameter_item.cpp').read_text()
+    assert 'edi::label(' in item and 'edi::units_label(' in item, (
+        'ParameterItem obtains the displayed parameter label and unit from the dictionary bridge'
+    )
+    table = (ROOT / 'app/src/parameter_table_model.cpp').read_text()
+    rows = table.split('void ParameterTableModel::sync()', 1)[1].split('setTableRows(rows);', 1)[0]
+    assert '#include "parameter_item.hpp"' in table and all(
+        call in rows for call in ('item->displayName()', 'item->displayUnits()')
+    ), 'The table publishes each ParameterItem dictionary label and unit'

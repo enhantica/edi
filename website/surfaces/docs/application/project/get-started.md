@@ -80,7 +80,7 @@ If your current project has unsaved changes when you open another, create one or
 
 **Save** writes to the project's current location when that is writable. **Save project as…** lets you choose a different location or format.
 
-On the desktop, **Save project as…** offers **Folder**, **Zip archive**, and **Save a copy**. A copy records the current state without moving the project you continue to work on.
+On the desktop, **Save project as…** offers **Folder**, **Zip archive**, and **Stay in this project**, which saves a copy. A copy records the current state without moving the project you continue to work on.
 
 An archive opened on the desktop is unpacked into a working copy. Save writes the archive again. If it is not writable, or it is a bundled example, the application asks where to keep your work instead.
 

@@ -7,7 +7,9 @@
 #include <cstdint>
 #include <filesystem>
 #include <fstream>
+#include <map>
 #include <set>
+#include <sstream>
 #include <stdexcept>
 
 #include "edi/io.hpp"
@@ -183,6 +185,11 @@ HighFive::DataSet member_set(const HighFive::File& file, const std::string& name
 }  // namespace
 
 void write_project_h5(const std::string& directory, const std::vector<std::string>& members, const std::string& path) {
+    write_project_h5(directory, members, path, {});
+}
+
+void write_project_h5(const std::string& directory, const std::vector<std::string>& members, const std::string& path,
+                      const std::map<std::string, std::string>& replaced) {
     const std::vector<Pattern> patterns = patterns_of(directory);
     Worker::instance().run([&] {
         // The refusal is reported as one message; HDF5's own error stack is not printed.
@@ -194,13 +201,19 @@ void write_project_h5(const std::string& directory, const std::vector<std::strin
             entry.createAttribute("NX_class", std::string("NXentry"));
             HighFive::Group collection = entry.createGroup("edi_project");
             collection.createAttribute("NX_class", std::string("NXcollection"));
+            collection.createAttribute("edi_links", std::string("archive"));  // links read from the file's place
             // Each file is copied a chunk at a time, so a large member is never held whole.
             std::vector<char> chunk(kChunkBytes);
             for (const std::string& name : members) {
                 const std::filesystem::path source = std::filesystem::path(directory) / name;
-                std::ifstream in(source, std::ios::binary);
+                const auto found = replaced.find(name);
+                const bool held = found != replaced.end();
+                std::ifstream file_in;
+                std::istringstream text_in(held ? found->second : std::string());
+                if (!held) file_in.open(source, std::ios::binary);
+                std::istream& in = held ? static_cast<std::istream&>(text_in) : file_in;
                 std::error_code error;
-                const std::uintmax_t size = std::filesystem::file_size(source, error);
+                const std::uintmax_t size = held ? found->second.size() : std::filesystem::file_size(source, error);
                 if (!in || error) throw std::invalid_argument("cannot read " + source.string());
                 const auto bytes = static_cast<std::size_t>(size);
                 const HighFive::DataSpace space(std::vector<std::size_t>{bytes});
@@ -228,6 +241,24 @@ void write_project_h5(const std::string& directory, const std::vector<std::strin
             throw std::invalid_argument("cannot write " + path + ": " + error.what());
         }
     });
+}
+
+bool project_h5_links_marked(const std::string& path) {
+    bool marked = false;
+    Worker::instance().run([&] {
+        const HighFive::SilenceHDF5 quiet;
+        try {
+            const HighFive::File file(path, HighFive::File::ReadOnly);
+            const HighFive::Group collection = file.getGroup(kCollection);
+            if (collection.hasAttribute("edi_links")) {
+                std::string value;
+                collection.getAttribute("edi_links").read(value);
+                marked = value == "archive";
+            }
+        } catch (const HighFive::Exception&) {  // unreadable: read as unmarked, and the unpack reports the file
+        }
+    });
+    return marked;
 }
 
 void read_project_h5(const std::string& path, const std::function<void(const std::vector<ProjectH5Member>&)>& check,
@@ -283,6 +314,13 @@ void read_project_h5(const std::string& path, const std::function<void(const std
 void write_project_h5(const std::string&, const std::vector<std::string>&, const std::string& path) {
     throw std::invalid_argument(path + ": this build of edi does not write HDF5 files");
 }
+
+void write_project_h5(const std::string&, const std::vector<std::string>&, const std::string& path,
+                      const std::map<std::string, std::string>&) {
+    throw std::invalid_argument(path + ": this build of edi does not write HDF5 files");
+}
+
+bool project_h5_links_marked(const std::string&) { return false; }
 
 void read_project_h5(const std::string& path, const std::function<void(const std::vector<ProjectH5Member>&)>&,
                      const std::function<void(const std::string&, std::string_view, bool)>&) {

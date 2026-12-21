@@ -48,7 +48,9 @@ if [ "${1:-all}" != style ]; then
         failed+=(ci-shape)
     fi
     if ! PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 pixi run --skip-deps python -m pytest --noconftest \
-        -o addopts= tests/fixtures/ci/check_cadence.py tests/fixtures/ci/check_workflow_conditions.py -q; then
+        -o addopts= tests/fixtures/ci/check_cadence.py tests/fixtures/ci/check_workflow_conditions.py \
+        tests/fixtures/ci/check_required_steps.py tests/fixtures/ci/check_outcomes.py tests/fixtures/ci/check_system_split.py \
+        tests/fixtures/ci/check_caches.py tests/fixtures/ci/check_crysta_known_reds.py -q; then
         status=1
         failed+=(ci-cadence)
     fi
@@ -66,10 +68,12 @@ if [ "${1:-all}" != style ]; then
     fi
     # The workflows read crysta's source with CRYSTA_SOURCE_KEY in the environment crysta-source, and mint
     # every other app token with EDI_APP_KEY. The old names are closed when the repositories are renamed, so
-    # an older branch must not bring them back, nor spell the source repository's address (ADR-0146).
+    # an older branch must not bring them back, nor spell the source repository's address (ADR-0148).
+    # One required step's name still does; it leaves with crysta-pin.yml.
     if grep -rnE 'ENHANTICA_APP_KEY|CRYSTA_READ_KEY|environment: crysta-sdk|crysta-sdk'"'"' \}\}' .github \
-        || grep -rnE 'enhantica/crysta\b|repositories: crysta$' .github tools/ci --exclude=lint.sh; then
-        echo "lint: read crysta with CRYSTA_SOURCE_KEY and vars.CRYSTA_SOURCE in the environment crysta-source (ADR-0146)" >&2
+        || grep -rnE 'enhantica/crysta\b|repositories: crysta$' .github tools/ci --exclude=lint.sh \
+            | grep -v 'Refuse a commit enhantica/crysta does not have'; then
+        echo "lint: read crysta with CRYSTA_SOURCE_KEY and vars.CRYSTA_SOURCE in the environment crysta-source (ADR-0148)" >&2
         status=1
         failed+=(app-key-name)
     fi
@@ -93,6 +97,11 @@ if [ "${1:-all}" != style ]; then
     if ! pixi run --locked -e font-tools check-fallback-fonts; then
         status=1
         failed+=(check-fallback-fonts)
+    fi
+    # The web app carries every built-in font in its main file.
+    if ! python3 tools/ci/web_size.py; then
+        status=1
+        failed+=(web-size)
     fi
 fi
 for task in "${tasks[@]}"; do

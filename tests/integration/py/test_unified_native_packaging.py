@@ -23,7 +23,7 @@ def document(path):
 
 def test_all_installers_consume_their_platform_sdk_from_the_shared_producer():
     workflow = document('.github/workflows/installers.yml')['jobs']
-    assert workflow['crysta-sdk']['uses'] == './.github/workflows/crysta-sdk.yml', (
+    assert workflow['crysta-sdk']['uses'] == './.github/workflows/crysta-archives.yml', (
         'Native product packaging delegates SDK production to the same qualified platform producer'
     )
     candidates = [job for job in workflow.values() if isinstance(job, dict) and 'steps' in job]

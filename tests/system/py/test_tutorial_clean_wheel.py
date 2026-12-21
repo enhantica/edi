@@ -4,6 +4,7 @@ import copy
 import json
 import os
 import shutil
+from functools import cache
 from pathlib import Path
 
 import nbformat
@@ -32,7 +33,7 @@ def test_actual_wheel_metadata_carries_public_package_and_runtime_dependencies()
 
 
 @pytest.fixture(scope='module')
-def clean_runs(tmp_path_factory, request):
+def clean_runs(tmp_path_factory):
     root = tmp_path_factory.mktemp('clean-wheel-notebooks')
     wheel = built_wheel()
     metadata = wheel_contract(wheel)
@@ -40,13 +41,13 @@ def clean_runs(tmp_path_factory, request):
     assert given and Path(given).is_dir(), (
         'Gate 3/6: pre-provision the Jupyter dependency wheel closure before the offline gate'
     )
-    cache = Path(given)
-    assert not list(cache.glob('easydiffraction-*.whl')), (
+    wheelhouse = Path(given)
+    assert not list(wheelhouse.glob('easydiffraction-*.whl')), (
         'Gate 3/6: the offline dependency cache cannot replace the chosen built wheel'
     )
     wheels = root / 'wheels'
     wheels.mkdir()
-    for source in [*cache.glob('*.whl'), wheel]:
+    for source in [*wheelhouse.glob('*.whl'), wheel]:
         shutil.copy2(source, wheels / source.name)
     collection = (
         Path(os.environ['EDI_TUTORIAL_COLLECTION'])
@@ -56,23 +57,33 @@ def clean_runs(tmp_path_factory, request):
     assert (collection / 'index.json').is_file(), (
         'Gate 3/6: offline notebooks receive actual collection inputs, not mocked model answers'
     )
-    inputs = root / 'inputs'
-    inputs.mkdir()
-    for case in CASES:
-        source = ROOT / 'docs/user/tutorials' / (case + '.ipynb')
-        if source.is_file():
-            shutil.copy2(source, inputs / source.name)
-    selected = {
-        item.callspec.params['case']
-        for item in request.session.items
-        if item.module is request.module
-        and hasattr(item, 'callspec')
-        and 'case' in item.callspec.params
-    }
     results = {}
-    for case in sorted(selected):
+
+    @cache
+    def observe(case):
+        if case == 'missing-runtime-control':
+            source = root / 'missing-runtime.ipynb'
+            document = nbformat.v4.new_notebook(
+                cells=[
+                    nbformat.v4.new_code_cell(INSTALL_CELL),
+                    nbformat.v4.new_code_cell(
+                        'import visibly_missing_tutorial_runtime_dependency'
+                    ),
+                    nbformat.v4.new_code_cell("print('UNREACHABLE_AFTER_MISSING_IMPORT')"),
+                ]
+            )
+            document.cells[1].metadata['tags'] = ['raises-exception']
+            nbformat.write(document, source)
+        else:
+            source = ROOT / 'docs/user/tutorials' / (case + '.ipynb')
         print('CLEAN_NOTEBOOK_BEGIN ' + case, flush=True)
-        result = run_one(inputs / (case + '.ipynb'), root / case, wheels, collection)
+        result = run_one(
+            source,
+            root / case,
+            wheels,
+            collection,
+            candidate_version=metadata['version'],
+        )
         result['wheel_sha256'] = metadata['sha256']
         result['artifact_folder'] = str(root / case)
         results[case] = result
@@ -81,31 +92,19 @@ def clean_runs(tmp_path_factory, request):
             'CLEAN_NOTEBOOK_END ' + case + ' ' + str(result['passed']) + ' ' + result['phase'],
             flush=True,
         )
-    control = inputs / 'missing-runtime.ipynb'
-    document = nbformat.v4.new_notebook(
-        cells=[
-            nbformat.v4.new_code_cell(INSTALL_CELL),
-            nbformat.v4.new_code_cell('import visibly_missing_tutorial_runtime_dependency'),
-            nbformat.v4.new_code_cell("print('UNREACHABLE_AFTER_MISSING_IMPORT')"),
-        ]
-    )
-    document.cells[1].metadata['tags'] = ['raises-exception']
-    nbformat.write(document, control)
-    results['missing-runtime-control'] = run_one(
-        control, root / 'missing-runtime-control', wheels, collection
-    )
-    (root / 'results.json').write_text(json.dumps(results, indent=2) + '\n')
-    return results
+        return result
+
+    return observe
 
 
 @pytest.mark.parametrize('case', CASES)
 def test_every_tutorial_executes_to_the_end_in_its_own_wheel_only_environment(case, clean_runs):
-    assert_completed(clean_runs[case])
+    assert_completed(clean_runs(case))
 
 
 @pytest.mark.parametrize('case', CASES)
 def test_executed_notebook_outputs_also_use_official_addresses(case, clean_runs):
-    result = clean_runs[case]
+    result = clean_runs(case)
     path = Path(result['artifact_folder']) / 'run-with-environment-witness.ipynb'
     assert path.is_file(), 'Gate 3/6: actual notebook execution produces inspectable output'
     document = json.loads(path.read_text())
@@ -116,7 +115,7 @@ def test_executed_notebook_outputs_also_use_official_addresses(case, clean_runs)
 
 
 def test_clean_worker_reaches_and_propagates_an_actual_missing_runtime_import(clean_runs):
-    result = clean_runs['missing-runtime-control']
+    result = clean_runs('missing-runtime-control')
     assert not result['passed'] and result.get('start'), (
         'Gate 3/6: the failing-import control reaches its clean kernel and actually fails'
     )

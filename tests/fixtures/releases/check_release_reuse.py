@@ -274,9 +274,19 @@ def publication_for(tmp_path, version='26.17'):
     return publication
 
 
-def published_webapp(monkeypatch, published_bytes, served_bytes, *, draft=False):
-    """GitHub with this version published carrying a web app archive; Pages must not be read."""
+ARTIFACT = '4242'
+ARTIFACT_DIGEST = 'sha256:' + 'b' * 64
+
+
+def published_webapp(
+    monkeypatch, published_bytes, served_bytes, *, draft=False, receipt_artifact=ARTIFACT
+):
+    """GitHub with this version published carrying a web app archive and its source receipt.
+
+    The receipt names the Pages artifact the archive was made from; Pages must not be read.
+    """
     name = 'EasyDiffraction-26.17-webapp.zip'
+    receipt = WEBAPP.source_name('26.17')
     digest = 'sha256:' + hashlib.sha256(published_bytes).hexdigest()
 
     def optional_api(_repo, path):
@@ -286,26 +296,39 @@ def published_webapp(monkeypatch, published_bytes, served_bytes, *, draft=False)
         return {
             'draft': False,
             'target_commitish': COMMIT,
-            'assets': [{'name': name, 'digest': digest}],
+            'assets': [{'name': name, 'digest': digest}, {'name': receipt, 'digest': 'sha256:0'}],
         }
 
     def download(_repo, tag, asset, folder):
-        assert (tag, asset) == ('v26.17', name)
-        (folder / asset).write_bytes(served_bytes)
+        assert tag == 'v26.17'
+        if asset == name:
+            (folder / asset).write_bytes(served_bytes)
+            return
+        assert asset == receipt
+        archive = folder / 'published.zip'
+        archive.write_bytes(published_bytes)
+        record = json.loads(WEBAPP.source_record(receipt_artifact, ARTIFACT_DIGEST, archive))
+        archive.unlink()
+        record['archive'] = name
+        (folder / asset).write_text(json.dumps(record, indent=2, sort_keys=True) + '\n')
 
-    def pages(_repo, _commit):
+    def pages(_repo, _commit, _artifact, _digest):
         raise AssertionError('a published release must not be rebuilt from a Pages artifact')
 
     monkeypatch.setattr(WEBAPP, 'optional_api', optional_api)
     monkeypatch.setattr(WEBAPP, 'download_asset', download)
-    monkeypatch.setattr(WEBAPP, 'find_artifact', pages)
+    monkeypatch.setattr(WEBAPP, 'proven_artifact', pages)
     return name
+
+
+def attach(publication):
+    return WEBAPP.attach('o/r', publication, ARTIFACT, ARTIFACT_DIGEST)
 
 
 def test_a_retry_after_publication_takes_the_published_web_app(monkeypatch, tmp_path):
     publication = publication_for(tmp_path)
     name = published_webapp(monkeypatch, b'original web app', b'original web app')
-    assert WEBAPP.attach('o/r', publication) == name
+    assert attach(publication) == name
     assert (publication / 'assets' / name).read_bytes() == b'original web app'
 
 
@@ -313,7 +336,17 @@ def test_a_published_web_app_with_other_bytes_is_refused(monkeypatch, tmp_path):
     publication = publication_for(tmp_path)
     name = published_webapp(monkeypatch, b'original web app', b'rebuilt web app')
     with pytest.raises(ValueError, match=r'differs from the one v26\.17 published'):
-        WEBAPP.attach('o/r', publication)
+        attach(publication)
+    assert not (publication / 'assets' / name).exists()
+
+
+def test_a_published_web_app_from_another_artifact_is_refused(monkeypatch, tmp_path):
+    publication = publication_for(tmp_path)
+    name = published_webapp(
+        monkeypatch, b'original web app', b'original web app', receipt_artifact='4241'
+    )
+    with pytest.raises(ValueError, match='made from another artifact than 4242'):
+        attach(publication)
     assert not (publication / 'assets' / name).exists()
 
 
@@ -321,4 +354,4 @@ def test_an_unpublished_release_builds_the_web_app_from_pages(monkeypatch, tmp_p
     publication = publication_for(tmp_path)
     published_webapp(monkeypatch, b'', b'', draft=True)
     with pytest.raises(AssertionError, match='Pages artifact'):
-        WEBAPP.attach('o/r', publication)
+        attach(publication)

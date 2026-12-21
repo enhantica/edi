@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import re
 import runpy
 import shlex
@@ -244,7 +245,7 @@ if args and args[0] in {consuming_tasks!r} and (not skip or args[0] in {direct_t
 
 
 SOURCE_ROUTES = {
-    'app-wasm': ('app-wasm',),
+    'app-wasm': ('build-webassembly',),
     'app': tuple(APP_JOBS.values()),
     'audit': ('audit',),
     'cli-python': ('test-linux',),
@@ -260,7 +261,7 @@ SOURCE_ROUTES = {
     'notebooks': ('notebooks',),
     'static-linux': ('static-linux',),
     'static-macos': ('static-macos',),
-    'system': ('system', 'system-macos'),
+    'system': ('system',),
 }
 
 
@@ -293,17 +294,53 @@ def test_actual_workflow_consumes_its_common_output_at_fetch_or_build(tmp_path, 
     assert all(value == source for value in other_sources), (
         'Every app and system platform consumes the exact shared source output'
     )
+    if area.startswith('static-'):
+        exercise_cost_balanced_assignment(tmp_path)
     for candidate in candidates:
         runners = self_hosted_runners(jobs[candidate])
         for index, runner in enumerate(runners):
             sdk = next(sdk for sdk, os in SDK_OS.items() if os == runner[1])
-            if public:
+            if public and area == 'app-wasm':
+                assert any(
+                    step.get('uses') == './.github/actions/crysta-sdk'
+                    and step.get('with', {}).get('platform') == 'wasm32'
+                    for step in jobs[candidate]['steps']
+                ), 'The WebAssembly builder takes the qualified SDK for its compilation target'
+            elif public:
                 public_build_boundary(jobs, area, sdk)
             # The offline link witness uses a Unix SDK. The Windows workflow
             # still proves its source edge and installer SDK route above.
             if sdk != 'win-64':
                 key = f'{sdk}-part-{index + 1}' if area == 'system' else sdk
                 exercise_source_acquisition(tmp_path / key, candidate, area, sdk, public=public)
+
+
+def exercise_cost_balanced_assignment(tmp_path):
+    checker = tmp_path / 'static_checks.py'
+    shutil.copy2(ROOT / 'tools/ci/static_checks.py', checker)
+    (tmp_path / 'static-costs.tsv').write_text(
+        'cppcheck\t4\nearlier.cpp\t5\na.cpp\t6\nb.cpp\t3\nc.cpp\t1\n',
+        encoding='utf-8',
+    )
+    earlier = tmp_path / 'earlier.txt'
+    earlier.write_text(f'{tmp_path}/earlier.cpp\n', encoding='utf-8')
+    selected = ''.join(f'{tmp_path}/{name}\n' for name in ('a.cpp', 'b.cpp', 'c.cpp'))
+    observed = []
+    for part in ('1/2', '2/2'):
+        result = subprocess.run(
+            [sys.executable, str(checker), 'part', part, str(tmp_path), str(earlier)],
+            input=selected,
+            env={**os.environ, 'EDI_TIDY_JOBS': '2'},
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=3,
+        )
+        assert result.returncode == 0, 'Cost-balanced static assignment accepts both parts'
+        observed.append([Path(path).name for path in result.stdout.splitlines()])
+    assert observed == [['b.cpp', 'c.cpp'], ['a.cpp']], (
+        'Part 1 carries cppcheck cost and each part accounts for earlier analyzer calls'
+    )
 
 
 def exercise_source_acquisition(home, job_name, area, platform, *, public):

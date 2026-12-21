@@ -9,11 +9,14 @@ CRYSTA_PYTEST_PART=k/n then keeps every n-th test file of the sorted collection,
 k-th, so the parts share no file and together hold all of it. CRYSTA_PYTEST_SHARD=k/n instead
 splits by test, balanced by the seconds in crysta's committed tests/per-pr-runtimes.tsv: the
 longest tests first, each to the shard with the least time so far, a test the table lacks counted
-as its mean, so the shards take about equal time. CRYSTA_PYTEST_RECORD names a
-file that gets one JSON line per test phase: node id, file, line, phase, outcome and seconds. It
-never holds a test's message or traceback, which can quote crysta's source (ADR-0083), only the
-class of a failure's exception. After the summary, a completed run records the pytest status
-if coverage has been saved. The wrapper can use that receipt if finalization segfaults.
+as its mean, so the shards take about equal time. CRYSTA_PYTEST_MARK=avx512 instead keeps every
+test with that mark, whatever its group. CRYSTA_PYTEST_RECORD names a
+file that gets one JSON line per test phase: node id, line, phase, outcome and seconds. Its
+first line counts the tests collected and kept, and lists those marked `avx512`; a test skipped
+because the machine has no AVX-512 says so (ADR-0147). It never holds a test's message or
+traceback, which can quote crysta's source (ADR-0083), only the class of a failure's exception.
+After the summary, a completed run records the pytest status if coverage has been saved. The
+wrapper can use that receipt if finalization segfaults.
 """
 
 from __future__ import annotations
@@ -29,6 +32,8 @@ from typing import Any
 import known_reds
 import pytest
 
+AVX512 = 'avx512'  # the mark of crysta's tests that need it
+AVX512_REASON = re.compile(r'avx-?512', re.IGNORECASE)
 PART = re.compile(r'^([1-9][0-9]*)/([1-9][0-9]*)$')
 HERE = pathlib.Path(__file__).resolve().parent
 KNOWN_REDS = HERE / 'crysta-known-reds.toml'
@@ -47,6 +52,7 @@ ASKED = {
     name: os.environ.pop(name, '')
     for name in (
         'CRYSTA_PYTEST_GROUP',
+        'CRYSTA_PYTEST_MARK',
         'CRYSTA_PYTEST_PART',
         'CRYSTA_PYTEST_SHARD',
         'CRYSTA_PYTEST_RECORD',
@@ -68,12 +74,12 @@ os.environ['GITHUB_REPOSITORY'] = (
 )
 EDI_LINUX_TESTS = (os.environ.get('RUNNER_OS'), os.environ.get('GITHUB_WORKFLOW')) == (
     'Linux',
-    'Tests',
+    'Crysta pin',
 )
 
 
 def pytest_configure(config) -> None:
-    """Capture the coverage session and enable the registry for the nightly group."""
+    """Capture the coverage session and enable the registry on every recorded crysta test route."""
     if not EDI_LINUX_TESTS:
         return
     if (
@@ -85,7 +91,7 @@ def pytest_configure(config) -> None:
 
         if active := Coverage.current():
             config.stash[ACTIVE_COVERAGE] = active
-    if ASKED['CRYSTA_PYTEST_GROUP'] != 'nightly':
+    if not ASKED['CRYSTA_PYTEST_RECORD']:  # nightly, the other groups and the AVX-512 run alike
         return
     try:
         reporter = known_reds.for_runner(known_reds.read(KNOWN_REDS), adjust_exit=False)
@@ -158,7 +164,9 @@ def in_group(file: str, asked: tuple[list[str], bool] | None) -> bool:
 
 
 def pytest_collection_modifyitems(config, items) -> None:
-    """Keep this group's and this part's files only."""
+    """Keep this group's and this part's files only, or the tests of one mark."""
+    marked = [item.nodeid for item in items if item.get_closest_marker(AVX512)]
+    collected = len(items)
     asked = part()
     kept_group = group(config.rootpath)
     files = sorted({item.nodeid.split('::', 1)[0] for item in items})
@@ -169,11 +177,19 @@ def pytest_collection_modifyitems(config, items) -> None:
     if sharded := part('CRYSTA_PYTEST_SHARD'):
         chosen = shard([item.nodeid for item in kept], *sharded, runtimes(config.rootpath))
         kept = [item for item in kept if item.nodeid in chosen]
+    if mark := ASKED['CRYSTA_PYTEST_MARK']:
+        kept = [item for item in items if item.get_closest_marker(mark)]
     chosen_ids = {id(item) for item in kept}
     gone = [item for item in items if id(item) not in chosen_ids]
     if gone:
         config.hook.pytest_deselected(items=gone)
     items[:] = kept
+    append_record({
+        'session': 'collected',
+        'collected': collected,
+        'kept': len(kept),
+        AVX512: sorted(marked),
+    })
 
 
 @pytest.hookimpl(hookwrapper=True, tryfirst=True)
@@ -250,14 +266,15 @@ def append_record(row: dict) -> None:
 
 @pytest.hookimpl(hookwrapper=True)
 def pytest_runtest_makereport(item, call) -> Generator[None, Any, None]:
-    """Keep the class of a failure's exception; its message can quote crysta's source.
+    """Keep a failure's exception class and the file and line it failed at, as known reds name it.
 
-    A missing file also keeps its path, which names the file and quotes nothing.
+    Its message can quote crysta's source, so it is left out. A missing file also keeps its path,
+    which names the file and quotes nothing.
     """
     outcome = yield
     report = outcome.get_result()
     reporter = item.config.pluginmanager.get_plugin('crysta-known-reds')
-    report.crysta_error = call.excinfo.typename if call.excinfo else None
+    report.crysta_error = known_reds.call_identity(call.excinfo, item) if call.excinfo else None
     report.crysta_known_red = reporter is not None and reporter.matches(report)
     error = call.excinfo.value if call.excinfo else None
     report.crysta_missing = str(error.filename) if isinstance(error, FileNotFoundError) else None
@@ -267,10 +284,10 @@ def pytest_runtest_logreport(report) -> None:
     """One line per phase; a passed setup or teardown is left out."""
     if not ASKED['CRYSTA_PYTEST_RECORD'] or (report.when != 'call' and report.passed):
         return
-    file, line, _ = report.location
+    # No separate file: crysta lists some test files by path, so a path alone can match its source.
+    line = report.location[1]
     row = {
         'nodeid': report.nodeid,
-        'file': file,
         'line': None if line is None else line + 1,
         'when': report.when,
         'outcome': 'known-red' if getattr(report, 'crysta_known_red', False) else report.outcome,
@@ -278,4 +295,7 @@ def pytest_runtest_logreport(report) -> None:
         'error': getattr(report, 'crysta_error', None) if report.failed else None,
         'missing': getattr(report, 'crysta_missing', None) if report.failed else None,
     }
+    # A skip's reason is (file, line, text); the text can quote crysta, so only this one is named.
+    if report.skipped and AVX512_REASON.search(str(report.longrepr)):
+        row['reason'] = AVX512
     append_record(row)

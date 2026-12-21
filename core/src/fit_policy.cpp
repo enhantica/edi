@@ -275,6 +275,7 @@ FitResultBase fit_measured_experiments(Project& project, const IterationCallback
             if (source->name.value() == target->name.value()) {
                 copy_fit_share(*target, *source);
                 copy_extracted_intensities(*target, *source);  // the rows a Le Bail or Pawley fit left
+                target->extracted_intensities_before_fit = source->extracted_intensities_before_fit;  // for Undo
                 record_fitted_background(*target);  // the fitted values are its background now (ADR-0040)
             }
         }
@@ -537,6 +538,9 @@ FitResultBase fit_experiments_independently(Project& project, const IterationCal
     bool pooled_rwp = true;
     bool first = true;
     int dof = 0;
+    double pre_fit_chi_square = 0.0, pre_fit_dof = 0.0;  // the start, pooled as the result is
+    std::string stopped;
+    bool converged_so_far = true;
     std::string message;
     for (One& one : fits) {
         if (!one.fitted) {
@@ -562,6 +566,7 @@ FitResultBase fit_experiments_independently(Project& project, const IterationCal
             if (target->name.value() == fitted.name.value()) {
                 copy_fit_share(*target, fitted);
                 copy_extracted_intensities(*target, fitted);  // the rows a Le Bail or Pawley fit left
+                target->extracted_intensities_before_fit = fitted.extracted_intensities_before_fit;  // for Undo
                 record_fitted_background(*target);
             }
         }
@@ -582,6 +587,11 @@ FitResultBase fit_experiments_independently(Project& project, const IterationCal
         for (const auto& [label, value] : result.engine_uncertainty) {
             combined.engine_uncertainty[fitted.name.value() + "." + label] = value;
         }
+        for (const auto& [path, label] : result.engine_labels) {
+            const auto mapped = one.paths.find(path);
+            combined.engine_labels[mapped != one.paths.end() ? mapped->second : path] =
+                fitted.name.value() + "." + label;
+        }
         combined.intensity_columns += result.intensity_columns;
         const FitResultRecord& own = one.copy.fit_result;
         const int own_dof = std::max(0, own.degrees_of_freedom);
@@ -596,8 +606,11 @@ FitResultBase fit_experiments_independently(Project& project, const IterationCal
             combined.status = result.status;
         }
         // Each experiment's iterations, numbered on from the previous experiment's, in project order.
-        if (combined.iterations_history.empty()) {
-            combined.pre_fit = result.pre_fit;
+        if (result.pre_fit.objective_value && result.pre_fit.reduced_chi_square > 0.0) {
+            pre_fit_chi_square += *result.pre_fit.objective_value;
+            pre_fit_dof += *result.pre_fit.objective_value / result.pre_fit.reduced_chi_square;
+            combined.pre_fit_banks.push_back(
+                {fitted.name.value(), result.n_points_fitted, result.pre_fit.rwp, *result.pre_fit.objective_value});
         }
         for (IterationRecord step : result.iterations_history) {
             step.iteration = static_cast<int>(combined.iterations_history.size()) + 1;
@@ -628,13 +641,25 @@ FitResultBase fit_experiments_independently(Project& project, const IterationCal
             copy.id = std::to_string(record.correlations.size() + 1);
             record.correlations.push_back(copy);
         }
+        // The result carries them too, as a single fit's does: a caller reading the covariance sees every pair
+        // within one experiment, and none across two, which the independent fits never correlate.
+        combined.correlations.insert(combined.correlations.end(), result.correlations.begin(),
+                                     result.correlations.end());
+        // Why the pooled fit stopped: the first experiment that did not converge names it, else the first one's rule.
+        if (stopped.empty() || (converged_so_far && !result.converged)) stopped = result.stopping_rule;
+        converged_so_far = converged_so_far && result.converged;
         message += (message.empty() ? "" : "; ") + fitted.name.value() + ": " + own.exit_reason +
                    ", reduced chi-square " +
                    (own.reduced_chi_square ? four_digits(*own.reduced_chi_square) : std::string("undefined"));
         record.descent = own.descent;
     }
     combined.converged = combined.status == FitStatus::DONE;
+    combined.stopping_rule = stopped;
     combined.mode = "independent";
+    if (pre_fit_dof > 0.0) {
+        combined.pre_fit.objective_value = pre_fit_chi_square;
+        combined.pre_fit.reduced_chi_square = pre_fit_chi_square / pre_fit_dof;
+    }
     combined.rwp = pooled_rwp && weight > 0.0 ? std::sqrt(chi_square / weight) : 0.0;
     combined.reduced_chi_square = dof > 0 ? chi_square / dof : 0.0;
     record.result_kind = "deterministic";

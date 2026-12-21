@@ -4,6 +4,7 @@
 #include <cstdint>
 #include <functional>
 #include <future>
+#include <map>
 #include <memory>
 #include <optional>
 #include <string>
@@ -136,8 +137,12 @@ std::size_t point_index(const Layout& layout, const std::string& key);
 
 /// Write the files `members` of the project folder `directory` ('/'-separated names relative to it) as an HDF5
 /// project at `path`: each file byte for byte as a uint8 dataset `/entry/edi_project/<name>`, gzip level 4 in chunks
-/// of at most 1 MiB. Throws std::invalid_argument naming what failed, or when this build writes no HDF5.
+/// of at most 1 MiB, or the text `replaced` holds for it. Throws std::invalid_argument naming what failed, or when this build writes no HDF5.
 void write_project_h5(const std::string& directory, const std::vector<std::string>& members, const std::string& path);
+void write_project_h5(const std::string& directory, const std::vector<std::string>& members, const std::string& path,
+                      const std::map<std::string, std::string>& replaced);
+/// Whether the HDF5 project at `path` reads its links from where the file lies (ADR-0069); false when unreadable.
+bool project_h5_links_marked(const std::string& path);
 
 /// One file of an HDF5 project: its '/'-separated name under `/entry/edi_project` and its size in bytes.
 struct ProjectH5Member {
