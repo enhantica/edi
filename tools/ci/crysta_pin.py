@@ -5,8 +5,8 @@ python3 tools/ci/crysta_pin.py state --sha SHA --set linux|full [--again] [--cha
     prints `run=` for $GITHUB_OUTPUT. A commit is tested once: a run that finds
     its qualification names the run that made it, and one that finds another run testing the
     commit waits for that run. --again tests it whatever is found. --changed, for a pin this change
-    makes, takes a qualification only where both compile jobs checked the change from the crysta
-    commit --base names (the base's pin), or the whole commit.
+    makes, takes a qualification only where both compile jobs of the qualifying run checked the
+    change from the crysta commit --base names (the base's pin), or the whole commit.
 python3 tools/ci/crysta_pin.py machine --sha SHA
     prints `run=true` when this machine has AVX-512 and no earlier job of the run tested it
 python3 tools/ci/crysta_pin.py existing --sha SHA --event EVENT [--asked SHA] [--base COMMIT]
@@ -35,8 +35,9 @@ from crysta_sdk_reuse import index_name, newest, trusted
 QUALIFIED = 'crysta-qualification-{set}-{sha}'
 TESTING = 'crysta-testing-{set}-{sha}'
 MACHINE = 'crysta-avx512-{sha}'
-# What crysta.yml's compile jobs store: the change they compiled, from a crysta commit or `all`.
-CHECKED = 'crysta-portable-checked-{compiler}-{sha}-from-{base}'
+# What crysta.yml's compile jobs store: what they did (`checked` or `nothing` to compile, or
+# `skipped`) with the change from a crysta commit or `all`.
+CHECKED = 'crysta-portable-{result}-{compiler}-{sha}-from-{base}'
 COMPILERS = ('Clang', 'MSVC')
 FLAG = 'avx512f'  # what crysta's own dispatcher asks the CPU for
 
@@ -70,13 +71,24 @@ def testing(repo: str, sha: str, asked: str, own: int) -> int | None:
     return None
 
 
-def checked(repo: str, sha: str, base: str) -> bool:
-    """Whether both compile jobs compiled this change, from the same base or the whole commit."""
-    bases = [base, 'all'] if base else ['all']
+def checked(repo: str, sha: str, base: str, run: int) -> bool:
+    """Whether both compile jobs of this run checked the change, from its base or the whole commit.
+
+    A change with nothing to compile counts for its own base only, never for the whole commit.
+    """
+    names = {'checked': [base, 'all'] if base else ['all'], 'nothing': [base] if base else []}
+
+    def of_run(name: str) -> bool:
+        found = artifacts(repo, name)
+        return any(
+            (a.get('workflow_run') or {}).get('id') == run and not a.get('expired') for a in found
+        )
+
     return all(
         any(
-            newest(artifacts(repo, name), name)
-            for name in (CHECKED.format(compiler=compiler, sha=sha, base=b) for b in bases)
+            of_run(CHECKED.format(result=result, compiler=compiler, sha=sha, base=b))
+            for result, bases in names.items()
+            for b in bases
         )
         for compiler in COMPILERS
     )
@@ -99,7 +111,7 @@ def state(
     made = recipe()
     names = [index_name(platform, sha, made) for platform in platforms]
     missing = [name for name in names if not trusted(repo, artifacts(repo, name), name)[0]]
-    if done and changed and not checked(repo, sha, base):
+    if done and changed and not checked(repo, sha, base, done[0]):
         print(
             f'crysta-pin: crysta {sha} was qualified without the compile checks', file=sys.stderr
         )

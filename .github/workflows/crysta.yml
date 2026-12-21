@@ -490,18 +490,24 @@ jobs:
           python3 tools/ci/crysta_findings.py --root "$RUNNER_TEMP/crysta" run build "$RUNNER_TEMP/findings/portable.log" -- \
             pixi run --manifest-path "$RUNNER_TEMP/crysta/pixi.toml" -e portable --frozen \
             python "$GITHUB_WORKSPACE/tools/ci/portable_compile.py" --project crysta --base "$BASE" \
-            --root "$RUNNER_TEMP/crysta" --work "$RUNNER_TEMP/crysta/build/portable"
-      # Whether the compiler checked the change from the base's crysta commit (or the whole commit), or
-      # the commit predates the job: a new pin reuses only a qualification whose compile jobs checked the
-      # same change (tools/ci/crysta_pin.py).
+            --root "$RUNNER_TEMP/crysta" --work "$RUNNER_TEMP/crysta/build/portable" \
+            --record "$GITHUB_WORKSPACE/portable-result.txt"
+      # What the compiler did with the change from the base's crysta commit (or the whole commit): it
+      # compiled it, found nothing to compile, or skipped a commit older than the job. A new pin reuses a
+      # qualification only with these records from the same run (tools/ci/crysta_pin.py).
       - name: Record what the compile checked
+        id: record
         env:
           BASE: ${{ steps.base.outputs.sha }}
-        run: echo "$CRYSTA_SHA from ${BASE:-all}" > portable.txt
+        run: |
+          result=skipped
+          if [ "${OLDER:-}" != true ]; then result=$(cat portable-result.txt); fi
+          echo "$CRYSTA_SHA from ${BASE:-all}: $result" > portable.txt
+          echo "result=$result" >> "$GITHUB_OUTPUT"
       - name: Store the record
         uses: ./.github/actions/store
         with:
-          artifact: crysta-portable-${{ env.OLDER == 'true' && 'skipped' || 'checked' }}-${{ matrix.compiler }}-${{ inputs.crysta-sha }}-from-${{ steps.base.outputs.sha || 'all' }}
+          artifact: crysta-portable-${{ steps.record.outputs.result }}-${{ matrix.compiler }}-${{ inputs.crysta-sha }}-from-${{ steps.base.outputs.sha || 'all' }}
           path: portable.txt
           retention-days: 90
           if-no-files-found: error
