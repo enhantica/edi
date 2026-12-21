@@ -1,0 +1,82 @@
+# The crysta archives a run builds and tests against (edi ADR-0147): downloaded from the crysta-pin run that built and
+# tested them, checked as ADR-0083 asks, and handed to this run's jobs (.github/actions/crysta-sdk). Nothing is built
+# here: a commit without its archives is refused by name before any job configures anything.
+name: Take crysta archives
+
+on:
+  workflow_call:
+    inputs:
+      crysta-sha:
+        description: The full crysta commit
+        required: true
+        type: string
+      platforms:
+        description: The archives to take, such as `linux-64 wasm32`
+        required: true
+        type: string
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  resolve:
+    # A pull request that moves the pin waits here for the pin's own run.
+    timeout-minutes: 250  # waits up to four hours for the run that builds the archives
+    runs-on: ubuntu-24.04
+    if: github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false))
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          sparse-checkout: |
+            .github
+            tools/ci
+      - name: Take the archives of the pinned commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+          SHA: ${{ inputs.crysta-sha }}
+          PLATFORMS: ${{ inputs.platforms }}
+        run: |
+          read -ra platforms <<<"$PLATFORMS"
+          python3 tools/ci/crysta_archives.py take --sha "$SHA" --archives archives "${platforms[@]}"
+      - name: Hand on linux-64
+        if: contains(format(' {0} ', inputs.platforms), ' linux-64 ')
+        uses: actions/upload-artifact@v4
+        with:
+          name: edi-crysta-sdk-linux-64
+          path: archives/linux-64
+          retention-days: 30
+          if-no-files-found: error
+      - name: Hand on osx-arm64
+        if: contains(format(' {0} ', inputs.platforms), ' osx-arm64 ')
+        uses: actions/upload-artifact@v4
+        with:
+          name: edi-crysta-sdk-osx-arm64
+          path: archives/osx-arm64
+          retention-days: 30
+          if-no-files-found: error
+      - name: Hand on win-64
+        if: contains(format(' {0} ', inputs.platforms), ' win-64 ')
+        uses: actions/upload-artifact@v4
+        with:
+          name: edi-crysta-sdk-win-64
+          path: archives/win-64
+          retention-days: 30
+          if-no-files-found: error
+      - name: Hand on wasm32
+        if: contains(format(' {0} ', inputs.platforms), ' wasm32 ')
+        uses: actions/upload-artifact@v4
+        with:
+          name: edi-crysta-sdk-wasm32
+          path: archives/wasm32
+          retention-days: 30
+          if-no-files-found: error
+      - name: Hand on linux-64-tsan
+        if: contains(format(' {0} ', inputs.platforms), ' linux-64-tsan ')
+        uses: actions/upload-artifact@v4
+        with:
+          name: edi-crysta-sdk-linux-64-tsan
+          path: archives/linux-64-tsan
+          retention-days: 30
+          if-no-files-found: error

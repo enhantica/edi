@@ -15,7 +15,7 @@ permissions:
 jobs:
   # The crysta commit this run builds and tests: pixi.toml's pin, read once and passed on (edi ADR-0083).
   pin:
-    timeout-minutes: 3
+    timeout-minutes: 3  # started by hand; no recent run
     runs-on: ubuntu-24.04
     outputs:
       sha: ${{ steps.pin.outputs.sha }}
@@ -24,17 +24,16 @@ jobs:
       - id: pin
         run: bash tools/ci/crysta-source.sh
 
-  # The crysta SDK, built once per crysta commit (edi ADR-0083): Linux's alone, which the coverage job needs.
+  # The pinned crysta commit's Linux archive, from the crysta-pin run that built it (ADR-0147).
   crysta-sdk:
     needs: pin
-    uses: ./.github/workflows/crysta-sdk.yml
-    secrets: inherit
+    uses: ./.github/workflows/crysta-archives.yml
     with:
       crysta-sha: ${{ needs.pin.outputs.sha }}
-      linux-only: true
+      platforms: linux-64
 
   coverage:
-    timeout-minutes: 120
+    timeout-minutes: 120  # started by hand; no recent run
     needs: [pin, crysta-sdk]
     name: unit coverage, both languages (Linux)
     if: github.event_name == 'workflow_dispatch'

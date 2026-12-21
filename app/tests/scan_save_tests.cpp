@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
-#if defined(Q_OS_UNIX) || defined(__unix__)
+#if defined(__unix__) || defined(__APPLE__)
 #include <sys/stat.h>
 #endif
 #include <algorithm>

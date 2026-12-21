@@ -32,6 +32,7 @@ PROGRAMS = (
     'build/app/app/edi_voice_input_tests',
     'build/app/app/edi_audio_capture_tests',
     'build/app/app/edi_assistant_ui_tests',
+    'build/app/assistant-ui-probe/assistant_collection_probe',
     'build/app/assistant-ui-probe/assistant_independent_lock',
     'build/app/assistant-ui-probe/assistant_misfit_probe',
     'build/app/assistant-ui-probe/assistant_real_owner_probe',
@@ -55,6 +56,9 @@ RECEIPTS = (
     'build/settings-identity/settings_provider.sha256',
 )
 DESKTOP = 'build/edi-app-install'
+# The pinned GUI base, whole: CMake refuses a folder that holds only a part of it, and the system
+# tests that build an observer of the app configure with this copy.
+GUI_BASE = 'build/app/_deps/gui_components-src/src'
 RUNTIME_DIR = 'build/app/app'
 RUNTIME_TARGETS = {
     'linux': ('x86_64-unknown-linux-musl', 'linux-x64'),
@@ -191,7 +195,7 @@ def pack(run: str, attempt: str, *, observer: bool) -> None:
         if not os.access(ROOT / name, os.X_OK):
             raise ValueError(f'app artifact is missing executable {name}')
     check_app_source((ROOT / APP_HOST).read_bytes(), record['source'])
-    files = [*PROGRAMS, *RECEIPTS, *fonts(), *staged_runtimes()]
+    files = [*PROGRAMS, *RECEIPTS, *all_files(GUI_BASE), *staged_runtimes()]
     if sys.platform == 'linux':
         files += all_files(DESKTOP)
     if observer:
@@ -221,6 +225,7 @@ def verify_member(member: tarfile.TarInfo, data_files: tuple[str, ...], *, obser
     return (
         member.name in data_files
         or bool(runtime_member(member.name))
+        or PurePosixPath(GUI_BASE) in path.parents
         or (sys.platform == 'linux' and PurePosixPath(DESKTOP) in path.parents)
         or (observer and PurePosixPath(OBSERVER[0]) in path.parents)
     )

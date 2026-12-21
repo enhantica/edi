@@ -88,9 +88,14 @@ def test_owner_cadence_has_only_quick_and_full_entry_points() -> None:
     }
     assert len(quick) == 1, 'the cadence needs exactly one quick/CI-PR group'
     assert len(full) == 1, 'the cadence needs exactly one full/merge group'
-    assert set(groups) == quick | full | {'app', 'browser', 'nightly-only', 'weekly-only'}, (
-        'Quick/full retain cadence; app, browser, nightly and weekly are execution cohorts'
-    )
+    assert set(groups) == quick | full | {
+        'app',
+        'browser',
+        'nightly-only',
+        'weekly-only',
+        'macos-platform',
+        'windows-platform',
+    }, 'Quick and full coexist with the platform, app, browser and scheduled groups'
     assert groups['nightly-only']['tiers'] == ['integration/py', 'system'], (
         'the nightly cohort retains its declared integration and system tiers'
     )
@@ -112,10 +117,13 @@ def test_owner_cadence_has_only_quick_and_full_entry_points() -> None:
         groups['weekly-only']['paths'],
         groups['weekly-only']['task'],
     ) == (
-        ['integration/py'],
-        ['tests/integration/py/test_cif_import_contract.py'],
+        ['integration/py', 'system'],
+        [
+            'tests/integration/py/test_cif_import_contract.py',
+            'tests/system/py/test_cif_public_entrances.py',
+        ],
         'group-weekly-only',
-    ), 'The weekly group names exactly the CIF matrix and its integration entry point'
+    ), 'The weekly group names both CIF matrices and their local entry point'
     assert not set(groups['weekly-only']['paths']) & set(groups['nightly-only']['paths']), (
         'The weekly CIF matrix stays outside the nightly cohort'
     )

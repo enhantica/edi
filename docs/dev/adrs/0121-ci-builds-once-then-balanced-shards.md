@@ -23,14 +23,18 @@ unequal time, since a few files hold most of the run time.
    with the least time so far, a test without a time counted as the mean. crysta's shards read its
    `tests/per-pr-runtimes.tsv` (`tools/ci/crysta_pytest.py`).
 3. **The shard count comes from one committed table**, `tools/ci/ci-shards.json` (Linux 4,
-   Windows 3, macOS 4, WebAssembly 1). The macOS static analysis still uses two parts.
+   Windows 2, macOS 4, WebAssembly 1). Static analysis runs on Linux alone (ADR-0147).
 4. **Acceptance:** each platform's critical path, its build plus its slowest shard, is at most what it was before,
    measured on CI. The system tier stays nightly and release-only, in its own jobs.
 
 ## How edi's jobs follow it
 
-- `build · <platform>` builds and stores the native code as `edi-native-<sdk>`. Desktop app builds
-  produce the test executables and the prerequisites those executables read. The store action checks
+- `native · <platform>` builds and stores the native code as `edi-native-<sdk>` on each desktop platform,
+  beside `build · <platform>`, which builds the app tree and then restores that archive for the steps that load the
+  native module or list its tests. The two trees compile their own copies of the core, so a cold build takes the
+  longer of the two instead of their sum (measured 2026-12-17 to 18, cold: native 18, 35 and 38 min, app 29, 53 and 42
+  min on Linux, macOS and Windows). Each keeps its own compiler cache. WebAssembly's build job builds both. Desktop
+  app builds produce the test executables and the prerequisites those executables read. The store action checks
   the artifact for protected source before allowing an upload.
 - When a build of the exact checkout already exists, the producer looks it up through the repository's
   Tests workflow across refs. A successful producer can supply its artifact while its test shards
@@ -65,14 +69,17 @@ unequal time, since a few files hold most of the run time.
   slice of the group. Files stay whole so their tests share the same fixtures and run in
   collection order. The weights use the logged setup, call and teardown times from
   [run 47481655802](https://github.com/enhantica/edi/actions/runs/47481655802) first, then the
-  runtime bank for other tests. The platform report requires each slice to pass. The nightly
-  Qt Quick Test and image comparison still run once per platform.
+  runtime bank for other tests. The platform report requires each slice to pass. The Qt Quick Test
+  files are split the same way. The image comparison still runs once per platform. ADR-0147 says
+  which route runs them on macOS.
 - Every desktop shard runs its pytest-split slice of the core suite. `tools/ci/core_durations.py`
   projects measured Python seconds from the committed `tests/per-pr-runtimes.tsv` through the same
   selectors the shard passes to pytest. It spreads module setup over that module's measured nodes.
   `tools/ci/ci_shard.py` balances the remaining steps using the platform timings in `tools/ci/ci-shards.json`.
-- `static · <platform> · k/N` starts beside the build. Desktop parts wait for the native artifact
-  and a shared per-platform moc artifact. They verify the generated sources against their app configuration
+  On a pull request, Linux runs the CLI projects and lessons in a part of their own, without core tests, since
+  they alone take as long as a core slice.
+- `static · <platform> · k/N` starts after its platform's build on a desktop platform, and takes the native
+  artifact and the moc sources that build made. The parts verify the generated sources against their app configuration
   before analyzing them (ADR-0093). Windows uses the MSVC packaging configuration.
   Its first report compares with the current producer's full inventory because there was no earlier
   unsplit Windows run to preserve. The WebAssembly part checks browser startup JavaScript and the
@@ -133,12 +140,16 @@ On main, the nightly and Sunday schedules each compare with their own latest gre
 run's tree. They defer while dev Tests is queued or running. The schedule check runs
 on Linux before any macOS jobs start.
 
-The owner may enable `EDI_MAC_MINI_ENABLED` after assigning the Mac mini to a runner
-group that permits edi and restricts access to the trusted workflow refs. Crysta's
-macOS C++ job can then use the mini for pushes, schedules and dispatches on dev
-and main. Pull requests, diagnostic runs and timing probes use hosted runners.
-The mini job uses its own workspace, job-local caches, capped build parallelism
-and cleanup.
+Every job runs on a GitHub-hosted machine named in its workflow. `tools/ci/ci_shape.py` refuses
+any other label, a runner group and a repository variable that chooses the machine.
+
+A job's time limit is at most 1.5 times its longest successful run, rounded up to a whole minute, so
+a stuck job ends soon and frees its machine. The cap is never below five minutes, because starting a
+runner and restoring a cache take minutes whatever the job. `tools/ci/job-durations.json` holds
+those times with the runs they come from, and `tools/ci/ci_shape.py` refuses a longer limit or a job
+without an entry. Jobs that wait for another run, and jobs that have not passed yet, have their
+limit and its reason in the same file and beside the limit in the workflow. A job that passes for
+the first time gets the measured cap.
 
 ## Crysta Linux Python preparation
 
@@ -146,6 +157,8 @@ The full Linux Python matrix waits for one compiler-cache producer. On a miss
 it runs the suite's existing dependency graph once, including the native test
 binaries and web observers needed by the nightly group. The lock, commit,
 runner family, preparation recipe and suite scope identify the checked cache.
+A new commit starts from the newest cache of an earlier one with the same lock and recipe, and
+rebuilds only what changed.
 On an exact hit the producer installs only the locked cache tooling and hands on
 the existing objects. A run-local artifact supplies every shard before Pixi
 installs the editable module, including in diagnostic runs that save no cache.

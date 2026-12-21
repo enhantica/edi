@@ -179,6 +179,13 @@ TestCase {
     }
     function loadResult(row) { click(onlineControl("id." + row)); }
 
+    function measuredLoadButton(cell) {
+        const button = Render.descendants(cell).find(item =>
+            item !== cell && item.text === "Load" && typeof item.clicked === "function");
+        verify(button && button.enabled, "The empty experiment cell provides its Load button");
+        return button;
+    }
+
     function loadMenu(data) {
         const load = openPage(data);
         const measured = data.action.startsWith("data");
@@ -191,7 +198,8 @@ TestCase {
             const project = Session.project;
             const empty = !project.scan && project.currentExperiment.calculationOnly;
             const prefix = empty ? "experiments.loadData." : "experiments.datasets.";
-            click(pageControl(prefix + project.currentExperimentGroup));
+            const cell = pageControl(prefix + project.currentExperimentGroup);
+            click(empty ? measuredLoadButton(cell) : cell);
         } else {
             click(load);
         }
@@ -370,9 +378,9 @@ TestCase {
                 return !menu.visible;
             }, 3000, "The full experiment menu releases the measured-data cell");
             const dataCell = pageControl("experiments.loadData.0");
-            verify(dataCell.enabled && /^Load(?:…|\.\.\.)$/.test(dataCell.text),
-                   "The empty experiment exposes its in-cell measured-data action");
-            click(dataCell);
+            verify(dataCell.enabled && dataCell.caretVisible,
+                   "The empty experiment exposes a measured-data menu in its table cell");
+            click(measuredLoadButton(dataCell));
             const dataMenu = findChild(pageItem(), "experiments.load.dataMenu");
             tryCompare(dataMenu, "opened", true, 3000, "The empty dataset cell opens the separate measured-data menu");
             compare(dataMenu.target, Session.project.currentExperiment,
@@ -596,6 +604,10 @@ TestCase {
         compare(project.experiments.count, 0, "The selected-target fixture begins before explicit creation");
         openPage({page:AppState.Page.Experiment, group:"experiments"});
         click(pageControl("experiments.create"));
+        const create = Ui.experimentDialog(this, app, "experiments.createDialog");
+        compare(project.experiments.count, 0, "Opening the type dialog leaves the project empty");
+        click(create.standardButton(Dialog.Ok));
+        tryCompare(create, "visible", false, 2000, "Accepting Create releases the experiment page");
         compare(project.experiments.count, 1, "The learner explicitly creates the experiment before importing data");
         verify(project.currentExperiment.calculationOnly && project.canUndo, "The created empty experiment has its own Undo entry");
         const route = {page: AppState.Page.Experiment, group: "experiments",

@@ -1,34 +1,64 @@
 {
-  "about": "Test shards per platform for ci.yml and crysta.yml (ADR-0121). Unit and core seconds are from run 46715590229. App Python step seconds are from run 47481655802. The native scan/save unit uses a rounded local Linux runtime estimate for both platforms.",
+  "about": "Test shards per platform for ci.yml and crysta.yml (ADR-0121). Unit and core seconds are from run 46715590229. App Python step seconds are from run 47481655802, Linux's from the summed app test times of run 50517602281, with each listed red counted at its two-minute limit. The native scan/save unit uses a rounded local Linux runtime estimate on macOS. Linux TSan, assistant, scan/save and the night replay seconds are the longest of the full runs 50451857086 and 50465567509. Linux cli_projects is its two steps in the PR timing run 50719854815 (146 and 247 s); on a pull request it runs in a Linux part of its own (pr_apart), so the core tests split over the other parts. qt_function_limits names Qt Quick files whose listed known reds hang or fail slowly: each function runs alone and fails after limit seconds, and the plan counts functions times limit.",
   "shards": {
-    "Linux": 4,
-    "Windows": 3,
+    "Linux": 6,
+    "Windows": 2,
     "macOS": 4,
     "WebAssembly": 1
   },
-  "crysta_python_full": {
-    "Linux": {"others": 4, "nightly": 24},
-    "macOS": {"others": 6, "nightly": 12}
+  "platform_shards": {
+    "macOS": 3
   },
-  "static": ["Linux", "macOS", "Windows", "WebAssembly"],
-  "static_shards": {"macOS": 2},
+  "platform_units": {
+    "macOS": ["cpp_unit", "consumer", "surface_checks"]
+  },
+  "full_shards": {"Linux": 32},
+  "pr_apart": {"Linux": "cli_projects"},
+  "system_together": [
+    [
+      "tests/system/py/test_scan_correlation_save_stability.py",
+      "tests/system/py/test_shared_correlation_app_state.py",
+      "tests/system/py/test_plain_data_app.py"
+    ],
+    ["tests/system/py/test_scan_app_execution.py", "tests/system/py/test_scan_accident_paths.py"]
+  ],
+  "selector": [
+    "tests/integration/py/test_app_build_cache.py",
+    "tests/integration/py/test_app_cache_closure.py",
+    "tests/integration/py/test_app_fixture_host_isolation.py",
+    "tests/integration/py/test_compiled_app_environment.py",
+    "tests/system/py/test_app_receipt_current_inputs.py",
+    "tests/system/py/test_thread_selector.py"
+  ],
+  "crysta_python_full": {
+    "Linux": {"others": 2, "nightly": 6},
+    "macOS": {"others": 6}
+  },
+  "static": ["Linux", "WebAssembly"],
+  "static_shards": {"Linux": 7, "macOS": 2},
   "core_tests": {"Linux": 1024, "macOS": 1362, "Windows": 2680},
-  "app_python": {"Linux": 4367, "macOS": 4488},
+  "app_python": {"Linux": 8588, "macOS": 4488},
   "units": {
     "cpp_unit": {"seconds": {"Linux": 83, "macOS": 84, "Windows": 99}},
     "fit_agree": {"seconds": {"Linux": 3, "macOS": 3, "Windows": 3}},
     "consumer": {"seconds": {"Linux": 5, "macOS": 22, "Windows": 23}},
     "surface_checks": {"seconds": {"Linux": 6, "macOS": 11, "Windows": 15}},
-    "tsan": {"when": "push", "seconds": {"Linux": 480}},
-    "cli_projects": {"seconds": {"Linux": 105, "macOS": 284, "Windows": 390}},
-    "assistant": {"app": true, "seconds": {"Linux": 585, "macOS": 562}},
+    "tsan": {"when": "push", "seconds": {"Linux": 750}},
+    "cli_projects": {"seconds": {"Linux": 393, "macOS": 284, "Windows": 390}},
+    "assistant": {"app": true, "seconds": {"Linux": 280, "macOS": 222}},
+    "assistant_ui": {"app": true, "seconds": {"Linux": 420, "macOS": 340}},
     "wiring": {"app": true, "seconds": {"Linux": 69, "macOS": 111}},
     "voice": {"app": true, "seconds": {"Linux": 71, "macOS": 57}},
     "qml": {"app": true, "seconds": {"Linux": 13, "macOS": 19}},
-    "replay": {"app": true, "seconds": {"Linux": 160}},
+    "replay": {"app": true, "seconds": {"Linux": 160}, "night_seconds": {"Linux": 890}},
     "surfaces": {"app": true, "seconds": {"Linux": 7}},
     "app_nightly": {"app": true, "when": "night", "seconds": {"Linux": 0, "macOS": 0}},
-    "scan_save": {"app": true, "when": "night", "seconds": {"Linux": 480, "macOS": 480}},
+    "scan_save": {"app": true, "when": "night", "seconds": {"Linux": 590, "macOS": 480}},
     "windows_cases": {"app": true, "seconds": {"Windows": 9}}
+  },
+  "qt_function_limits": {
+    "tst_e04_t1_display.qml": {"limit": 60, "functions": 3},
+    "tst_e04_t1_projects.qml": {"limit": 60, "functions": 7},
+    "tst_tutorial_navigation.qml": {"limit": 30, "functions": 66}
   }
 }

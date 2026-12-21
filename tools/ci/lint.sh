@@ -53,7 +53,10 @@ if [ "${1:-all}" != style ]; then
         failed+=(ci-shape)
     fi
     if ! PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 pixi run --skip-deps python -m pytest --noconftest \
-        -o addopts= tests/fixtures/ci/check_cadence.py tests/fixtures/ci/check_workflow_conditions.py -q; then
+        -o addopts= tests/fixtures/ci/check_cadence.py tests/fixtures/ci/check_workflow_conditions.py \
+        tests/fixtures/ci/check_required_steps.py tests/fixtures/ci/check_outcomes.py tests/fixtures/ci/check_system_split.py \
+        tests/fixtures/ci/check_caches.py tests/fixtures/ci/check_crysta_known_reds.py \
+        tests/fixtures/ci/check_job_rules.py -q; then
         status=1
         failed+=(ci-cadence)
     fi
@@ -96,6 +99,11 @@ if [ "${1:-all}" != style ]; then
     if ! pixi run --locked -e font-tools check-fallback-fonts; then
         status=1
         failed+=(check-fallback-fonts)
+    fi
+    # The web app carries every built-in font in its main file.
+    if ! python3 tools/ci/web_size.py; then
+        status=1
+        failed+=(web-size)
     fi
 fi
 for task in "${tasks[@]}"; do

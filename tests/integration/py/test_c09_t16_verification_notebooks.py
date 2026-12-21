@@ -590,8 +590,11 @@ def test_ci_runs_notebooks_for_every_result_changing_surface() -> None:
     scenario = [cadence_route(data, name) for name in CADENCE_ROUTES]
     for name in ('notebooks', 'docs'):
         for event, route, full in scenario:
+            assert active(data[name], event, **route) is full, (
+                f'{name} runs on the full cadence after the Linux build succeeds'
+            )
             assert active(data[name], event, states=failed, **route) is full, (
-                f'{name} remains due on the full cadence even after an earlier build failure'
+                f'{name} still reports the failed handoff on the full cadence'
             )
             assert not active(data[name], event, cancelled=True, **route), (
                 f'Cancelling the workflow prevents the {name} job from running'

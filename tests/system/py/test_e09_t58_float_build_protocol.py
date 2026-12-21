@@ -14,7 +14,6 @@ import sys
 from pathlib import Path
 
 import pytest
-from edi import verification
 
 from tests.fixtures.native_process import environment_bash
 from tests.integration.py import test_e09_t75_sdk_consumer as sdk_fixture
@@ -95,7 +94,11 @@ class _BuildHarness:
         self._git('init', '-q')
         source = self.sibling / 'CMakeLists.txt'
         source.write_text('# source A\n', encoding='utf-8')
-        self._git('add', 'CMakeLists.txt')
+        for name, field in (('web_simd', 'PATHS'), ('web_parallel', 'SOURCE_PATHS')):
+            builder = self.sibling / 'tests/fixtures' / name / 'build.py'
+            builder.parent.mkdir(parents=True)
+            builder.write_text(f'{field} = ("CMakeLists.txt",)\n', encoding='utf-8')
+        self._git('add', 'CMakeLists.txt', 'tests')
         self._git('commit', '-qm', 'source A')
         self.first = self._git('rev-parse', 'HEAD').strip()
         source.write_text('# source B\n', encoding='utf-8')
@@ -125,6 +128,8 @@ class _BuildHarness:
             'CRYSTA_SOURCE_SHA',
             'PYTEST_XDIST_WORKER',
             'CRYSTA_SDK_DIR',
+            'CRYSTA_SDK_ARCHIVES',
+            'EDI_CORE_WITHOUT_CRYSTA_SOURCE',
             'EDI_NATIVE_ARTIFACT',
             'EDI_CORE_TARGETS',
             'EDI_PRODUCER_LOCK_HELD',
@@ -143,10 +148,10 @@ class _BuildHarness:
         })
         # SDK payloads use real independent A/B commit identities. The compiler alone
         # is virtualized: acquisition and qualification execute the production reader.
-        self._prepare_sdks(root, binaries)
+        self._prepare_sdks(root)
         self.remote(self.first)
 
-    def _prepare_sdks(self, root, binaries):
+    def _prepare_sdks(self, root):
         saved = sdk_fixture.SHA
         try:
             for name, sha in (('ordinary-sdk', self.first), ('candidate-sdk', self.second)):
@@ -154,16 +159,16 @@ class _BuildHarness:
                 folder.mkdir()
                 sdk_fixture.SHA = sha
                 fixture_env, fixture_repo, sdk = sdk_fixture.consumer(
-                    folder, platform='linux-64', download=True, prepare_only=True
+                    folder,
+                    platform='linux-64',
+                    download=True,
+                    prepare_only=True,
+                    source_tree=self._git('rev-parse', sha + '^{tree}').strip(),
                 )
                 if name == 'ordinary-sdk':
-                    self.release = folder
                     for file in ('pixi.toml', 'pixi.lock'):
                         shutil.copyfile(fixture_repo / file, self.edi / file)
-                    shutil.copyfile(folder / 'bin/curl', binaries / 'curl')
-                    (binaries / 'curl').chmod(0o755)
-                    self.env['DOWNLOAD_FIXTURE'] = str(folder)
-                    self.env['GITHUB_TOKEN'] = fixture_env['GITHUB_TOKEN']
+                    self.env['CRYSTA_SDK_ARCHIVES'] = fixture_env['CRYSTA_SDK_ARCHIVES']
                     self.env['PIXI_PLATFORM'] = 'linux-64'
                     self.env['PIXI_ENVIRONMENT_NAME'] = 'default'
                     self.env['MACOSX_DEPLOYMENT_TARGET'] = '11.0'
@@ -216,37 +221,23 @@ class _BuildHarness:
         ]
 
 
-def test_ci_token_authenticates_both_remote_operations_and_clears_checkout_header(
+def test_worker_uses_the_producer_archive_and_exports_the_pinned_local_tree(
     tmp_path: Path,
 ) -> None:
     harness = _BuildHarness(tmp_path)
-    token = str(id(harness))
-    authenticated_remote = f'https://x-access-token:{token}@github.com/enhantica/crysta'
-    harness.env['GITHUB_TOKEN'] = token
-
-    # Before: main resolution + fetch. After ADR-0017: SDK API GET + pinned source fetch.
     outcome = harness.run('core-build.sh')
     assert outcome.returncode == 0, (
-        '/ authenticated SDK and source acquisition must succeed: ' + outcome.stderr
+        'The producer archive and pinned local source build: ' + outcome.stderr
     )
-    assert token not in outcome.stdout and token not in outcome.stderr, (
-        ' authenticated acquisition must never print the token value'
+    assert harness.record('build/crysta-src/CMakeLists.txt') == '# source A', (
+        'The source export keeps the pinned tree even when the checkout has advanced'
     )
-    downloads = [
-        json.loads(line) for line in (harness.release / 'downloads').read_text().splitlines()
-    ]
-    assert downloads and all('Authorization: Bearer ' + token in call for call in downloads), (
-        '/ every SDK API request must carry the supplied token'
+    assert harness.record('build/ci/.test-linked-source') == harness.first, (
+        'The ordinary link consumes the commit addressed by the producer archive'
     )
-    remote_calls = [call for call in harness.git_calls() if authenticated_remote in call]
-    assert remote_calls and all(
-        'fetch' in call and harness.first in call for call in remote_calls
-    ), '/ source acquisition fetches exactly the SDK commit without floating'
-    for call in remote_calls:
-        config = call.index('-c')
-        assert call[config + 1] == 'http.https://github.com/.extraheader=', (
-            " each authenticated request clears checkout's inherited auth header"
-        )
+    assert not any('fetch' in call or 'ls-remote' in call for call in harness.git_calls()), (
+        'A worker needs no network Git operation after the archive and source handoffs'
+    )
 
 
 @pytest.mark.parametrize('sibling_available', [True, False], ids=['fallback', 'refusal'])
@@ -254,12 +245,8 @@ def test_failed_remote_has_a_validated_fallback_or_named_refusal(
     tmp_path: Path, *, sibling_available: bool
 ) -> None:
     harness = _BuildHarness(tmp_path)
-    # Before: failed float lookup fell back to sibling main. After ADR-0017: an
-    # unavailable pinned SDK refuses, irrespective of a usable sibling checkout.
-    state = harness.release / 'download.json'
-    data = json.loads(state.read_text())
-    data['retained_tags'] = []
-    state.write_text(json.dumps(data))
+    for archive in Path(harness.env['CRYSTA_SDK_ARCHIVES']).glob('*.tar.gz'):
+        archive.unlink()
     if not sibling_available:
         harness.env['CRYSTA_SRC'] = str(tmp_path / 'absent-sibling')
     outcome = harness.run('build-crysta.sh')
@@ -306,6 +293,8 @@ def _alias_extension(edi_root: Path, extension: Path) -> Path:
 def test_selected_artifact_controls_verification_provenance(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, selector: str
 ) -> None:
+    from edi import verification  # noqa: PLC0415 - only provenance tests need the extension
+
     # Review-8 F3: A and B are real, distinct git identities. The selected extension's adjacent
     # stamp is the independent link-time witness; the ordinary source record must not label it.
     harness = _BuildHarness(tmp_path)
@@ -434,6 +423,8 @@ def test_consumer_gate_retains_the_literal_hidden_control_on_an_explicit_selecto
 def test_stale_consumer_artifact_cannot_follow_a_changed_live_source(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    from edi import verification  # noqa: PLC0415 - only provenance tests need the extension
+
     harness = _BuildHarness(tmp_path)
     ordinary = harness.run('core-build.sh')
     assert ordinary.returncode == 0, (

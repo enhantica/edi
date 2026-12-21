@@ -21,7 +21,7 @@ jobs:
     # A fork's pull request gets a read-only token; its runs are the fork's own.
     if: github.event.pull_request.merged && github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 6
     steps:
       # The merged base has the script; the pull request's merge ref is gone once it closes.
       - uses: actions/checkout@v5

@@ -57,7 +57,8 @@ window.addEventListener('load', () => setTimeout(() => {
   }));
   const plot = document.querySelector(
     '.pattern-figure.js-plotly-plot, .pattern-figure .js-plotly-plot');
-  const prose = document.querySelector('.md-typeset') || document.body;
+  const prose = document.querySelector('.md-content__inner.md-typeset')
+    || document.querySelector('.md-typeset') || document.body;
   const paragraph = [...prose.querySelectorAll('p')].find(p =>
     !p.querySelector('a, svg, span') && p.textContent.trim()) || prose;
   const typography = element => {
@@ -65,7 +66,8 @@ window.addEventListener('load', () => setTimeout(() => {
     return {family: style.fontFamily, weight: style.fontWeight, size: style.fontSize,
       colour: element.namespaceURI === 'http://www.w3.org/2000/svg' ? style.fill : style.color};
   };
-  const siteLink = prose.querySelector('a[href]');
+  const siteLink = prose.querySelector('p a[href]:not(.md-button):not(.headerlink)')
+    || prose.querySelector('a[href]');
   const docs = {font: getComputedStyle(prose).fontFamily,
     paragraph: typography(paragraph),
     link: siteLink && getComputedStyle(siteLink).color, frames: [], chartText: []};

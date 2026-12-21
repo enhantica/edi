@@ -21,9 +21,10 @@ KIND is
     quiet       nothing but the exit code
 
 --root makes the paths printed relative to DIR. `run` prints the findings and exits with the
-command's own code, with exceptions for registered pytest failures and a post-summary crash
-after coverage has been saved. Doctest reports older than the command are left out. Failed
-commands show the end of their output, which the step's filter still checks line by line.
+command's own code, with exceptions for registered pytest failures, cppcheck findings that are all
+listed (crysta-known-reds.toml) and a post-summary crash after coverage has been saved. Doctest
+reports older than the command are left out. Failed commands show the end of their output, which
+the step's filter still checks line by line.
 """
 
 from __future__ import annotations
@@ -40,6 +41,9 @@ from collections import Counter
 from pathlib import Path
 
 TAIL = 40
+KNOWN_REDS = Path(__file__).with_name('crysta-known-reds.toml')
+# Checks whose findings crysta-known-reds.toml may list (known_reds.FINDING_CHECKS).
+LISTABLE = {'cppcheck'}
 
 # clang-tidy and cppcheck end a finding's first line with the check's name in brackets.
 CHECKER = re.compile(
@@ -202,9 +206,14 @@ def pytest(report: Path) -> tuple[list[str], Counter]:
             error = f', {row["error"]}' if row.get('error') else ''
             error += f', missing {row["missing"]}' if row.get('missing') else ''
             found.append(
-                f'{label} {row.get("nodeid")} ({row.get("file")}:{row.get("line")}, {when}{error})'
+                f'{label} {row.get("nodeid")} ({file_of(row)}:{row.get("line")}, {when}{error})'
             )
     return found, counts
+
+
+def file_of(row: dict) -> str:
+    """The test file a row names, from its node id."""
+    return str(row.get('nodeid') or '').split('::', 1)[0]
 
 
 def records(report: Path) -> list[dict]:
@@ -227,7 +236,7 @@ def times(report: Path, slowest: int = 15) -> None:
         print(f'pytest times: {row.get("seconds"):9.1f} s  {row.get("nodeid")}')
     per_file: Counter = Counter()
     for row in rows:
-        per_file[row.get('file')] += row.get('seconds') or 0
+        per_file[file_of(row)] += row.get('seconds') or 0
     for file, seconds in per_file.most_common(slowest):
         print(f'pytest times: {seconds:9.1f} s  file {file}')
 
@@ -251,6 +260,12 @@ def show(
             found = doctest_console(console_log)
     elif kind in {'clang-tidy', 'cppcheck'}:
         found = checker(report, root) if report.is_file() else []
+        listed = known_findings(kind, found)
+        for line in sorted(listed):
+            entry = listed[line]
+            print(f'{kind}: KNOWN RED {line} — {entry.owner}, expires {entry.expires}: ', end='')
+            print(entry.reason)
+        found = [line for line in found if line not in listed]
     elif kind in OUTPUT_KINDS:
         found = output(kind, report, root, name)
     else:
@@ -290,31 +305,31 @@ def pytest_tail(lines: list[str], report: Path) -> list[str]:
 
 
 def pytest_exit(status: int, report: Path, findings: int) -> int:
-    """Preserve pytest's verdict after a segfault following a completed coverage save."""
+    """Pass a completed run whose only failures are listed; any other exit keeps its status.
+
+    A crash stays red even after pytest's summary and the coverage save: the records say what
+    the tests did, not how the command ended.
+    """
     rows = records(report)
     known_only = bool(rows and rows[-1] == {'session': 'complete-known-reds'})
     if status == -signal.SIGSEGV:
-        receipt = next(
-            (row for row in reversed(rows) if row.get('session') == 'coverage-saved'), {}
-        )
-        saved_status, data_file = receipt.get('status'), receipt.get('data_file')
-        if (
-            type(saved_status) is int
-            and saved_status in {0, 1}
-            and isinstance(data_file, str)
-            and Path(data_file).is_file()
-        ):
-            status = saved_status
-            known_only = receipt.get('known_only') is True
-            print(f'pytest: SIGSEGV after saving coverage; using completed pytest exit {status}')
-        else:
-            print('pytest: SIGSEGV without a completed summary and saved coverage')
+        print('pytest: SIGSEGV; a crash stays red whatever the records say')
     if findings:
         return status or 1
     if status == 1 and known_only:
         print('pytest: completed with only registered failures (command exit 1)')
         return 0
     return status
+
+
+def known_findings(kind: str, found: list[str]) -> dict:
+    """The findings crysta-known-reds.toml lists for this check on this runner."""
+    if kind not in LISTABLE:
+        return {}
+    import known_reds  # noqa: PLC0415 - a sibling module that needs Python 3.11's tomllib
+
+    listed = known_reds.listed_findings(kind, KNOWN_REDS)
+    return {line: listed[line] for line in found if line in listed}
 
 
 def run(kind: str, report: Path, command: list[str], root: Path | None) -> int:
@@ -334,6 +349,15 @@ def run(kind: str, report: Path, command: list[str], root: Path | None) -> int:
     )
     if kind == 'pytest':
         status = pytest_exit(status, report, findings)
+    # Every finding is listed; a run that found none and still failed stays red.
+    elif (
+        status == 1
+        and not findings
+        and report.is_file()
+        and known_findings(kind, checker(report, root))
+    ):
+        print(f'{kind}: completed with only listed findings (command exit 1)')
+        status = 0
     if status:
         print(f'{kind}: the command ended with exit {status}; the end of its output:')
         lines = log.read_text(encoding='utf-8', errors='replace').splitlines()

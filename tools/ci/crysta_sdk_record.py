@@ -11,7 +11,8 @@
         and refuses a record whose tests are not all run and passed
 
 The record holds sha, tree, platform, archive_sha256, cpp_tests and corpus_cases (each
-`<passed>/<total>` or `untested`), recipe, and the run, attempt and job that built the archive.
+`<passed>/<total>`, `untested`, or `linux-64` for the browser and ThreadSanitizer builds, whose
+commit's tests that platform's SDK ran), recipe, and the run, attempt and job that built it.
 `write` takes the tree from the manifest and checks it against the crysta checkout ($CRYSTA_SRC).
 """
 
@@ -26,7 +27,7 @@ import sys
 import tarfile
 from pathlib import Path
 
-from crysta_sdk import MANIFEST, PLATFORMS, archive_name, sha256
+from crysta_sdk import COMPILED, MANIFEST, PLATFORMS, archive_name, sha256
 from crysta_subject import COMMIT, NUMBER, RefusedError, run_of
 
 DIGEST = re.compile(r'[0-9a-f]{64}')
@@ -79,7 +80,9 @@ def manifest_of(archive: Path, sha: str, platform: str) -> dict:
 
 
 def count(manifest: dict, tier: str) -> str:
-    """A tier's result as `<passed>/<total>`, or `untested`."""
+    """A tier's result as `<passed>/<total>`, `untested`, or the platform that ran it."""
+    if manifest['platform'] in COMPILED:
+        return 'linux-64'
     held = (manifest.get('tested') or {}).get(tier) or {}
     if held.get('untested') is True:
         return 'untested'
@@ -153,6 +156,8 @@ def checked(args: argparse.Namespace) -> dict:
         NUMBER.fullmatch(str(record[key])) for key in ('run', 'attempt')
     ):
         raise RefusedError('the record names no producing run, attempt and job')
+    if getattr(args, 'producer', None) is not None and record['run'] != args.producer:
+        raise RefusedError(f'the record names run {record["run"]}, not {args.producer}')
     return record
 
 
@@ -165,9 +170,12 @@ def show(args: argparse.Namespace, *, receipt: bool = True) -> list[str]:
     return [
         f'{key} is {record[key]}: not every test ran and passed'
         for key in ('cpp_tests', 'corpus_cases')
-        if (found := COUNT.fullmatch(record[key])) is None
-        or found[0] == 'untested'
-        or found[1] != found[2]
+        if args.platform not in COMPILED
+        and (
+            (found := COUNT.fullmatch(record[key])) is None
+            or found[0] == 'untested'
+            or found[1] != found[2]
+        )
     ]
 
 
@@ -178,6 +186,8 @@ def main() -> int:
     parser.add_argument('--sha', required=True)
     parser.add_argument('--platform', required=True, choices=PLATFORMS)
     parser.add_argument('--recipe', required=True)
+    # The run crysta_sdk_reuse.py checked as the archive's producer, when it is reused.
+    parser.add_argument('--producer', type=int)
     args = parser.parse_args()
     try:
         if args.command == 'write':

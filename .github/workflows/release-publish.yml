@@ -1,16 +1,23 @@
 name: Publish release
+run-name: Publish release · installers ${{ inputs.installer_run }} · web app ${{ inputs.webapp_artifact }} ${{ inputs.webapp_digest }}
 
 on:
   workflow_dispatch:
     inputs:
+      commit:
+        description: The commit the release command proved; the run stops before any change when main is elsewhere
+        type: string
       installer_run:
         description: Desktop installers run ID qualified on main with release_plan_run
         required: true
         type: string
-      lesson_exception:
-        description: Why this release ships with failing lesson notebooks (empty means the lessons must pass)
-        required: false
-        default: ''
+      webapp_artifact:
+        description: The pages-webapp artifact ID of the Pages run the release command proved
+        required: true
+        type: string
+      webapp_digest:
+        description: That artifact's digest (sha256:...), as GitHub recorded it
+        required: true
         type: string
 
 permissions:
@@ -18,19 +25,29 @@ permissions:
 
 jobs:
   publish:
-    timeout-minutes: 55
+    timeout-minutes: 52
     if: github.ref == 'refs/heads/main' && github.repository == 'enhantica/edi' && github.event.pull_request.head.repo.fork == false
     environment: crysta-sdk
     runs-on: ubuntu-24.04
     permissions:
       contents: write
-      actions: write
+      actions: read
     outputs:
       tag: ${{ steps.tag.outputs.tag }}
     defaults:
       run:
         shell: python3 tools/ci/public_log.py {0}
     steps:
+      - name: Check the commit the release asked for
+        if: inputs.commit != ''
+        shell: bash
+        env:
+          COMMIT: ${{ inputs.commit }}
+        run: |
+          if [ "$GITHUB_SHA" != "$COMMIT" ]; then
+            echo "asked for $COMMIT, and main is at $GITHUB_SHA: nothing is started for another commit" >&2
+            exit 1
+          fi
       - uses: actions/checkout@v5
         with:
           fetch-depth: 0
@@ -54,12 +71,8 @@ jobs:
       # The lessons run at the planned commit, which main may have moved past since the plan.
       - name: Run the lesson notebooks on the qualified candidate wheel
         id: lessons
-        continue-on-error: ${{ inputs.lesson_exception != '' }}
         shell: bash
-        env:
-          LESSON_EXCEPTION: ${{ inputs.lesson_exception }}
         run: |
-          if [ -n "$LESSON_EXCEPTION" ]; then echo "::warning::Lesson notebooks may fail: $LESSON_EXCEPTION"; fi
           git checkout -q --detach "$(python3 -c 'import json; print(json.load(open("publication/release.json"))["commit"])')"
           python website/notebook_wheel.py --staged publication
       # An app reading the legacy stable.json sees later YY.N releases only as 2026.11.x aliases, which it ranks
@@ -98,13 +111,17 @@ jobs:
           for platform in linux-64 osx-arm64 win-64; do
             cp "crysta-sdk-archives/crysta-sdk-$SHA-$platform.tar.gz" publication/assets/
           done
-      # The web app Pages built from the release commit, as one archive beside the installers. A rerun after the
-      # release was published takes the archive that release carries, checked against its digest.
+      # The web app of the Pages run the release command proved, as one archive beside the installers. A rerun after
+      # the release was published takes the archive that release carries, checked against its digest.
       - name: Attach the web app
         shell: bash
-        run: python tools/release/webapp_archive.py --repo "$GITHUB_REPOSITORY" --publication publication
+        run: >-
+          python tools/release/webapp_archive.py --repo "$GITHUB_REPOSITORY" --publication publication
+          --artifact "$ARTIFACT" --digest "$DIGEST"
         env:
           GH_TOKEN: ${{ github.token }}
+          ARTIFACT: ${{ inputs.webapp_artifact }}
+          DIGEST: ${{ inputs.webapp_digest }}
       - name: Write and check the three copies of the release
         shell: bash
         run: python tools/release/distribution.py --publication publication --output copies --repo "$GITHUB_REPOSITORY"
@@ -147,6 +164,23 @@ jobs:
           receipt: source-checks
           path: build/lessons/wheel-run.json
           if-no-files-found: error
+      # The docs build takes these lessons for the released wheel's when the release published the same bytes.
+      - name: Keep the lessons for the docs build
+        if: steps.lessons.outcome == 'success'
+        uses: ./.github/actions/store
+        with:
+          artifact: release-lessons
+          receipt: source-checks
+          path: build/lessons
+          retention-days: 30
+          if-no-files-found: error
+      - name: Unpack the released web app
+        run: |
+          rm -rf released-webapp
+          mkdir released-webapp
+          unzip -q publication/assets/EasyDiffraction-*-webapp.zip -d released-webapp
+      - name: Check the released web app
+        run: python3 tools/ci/stored_source.py released-webapp
       - name: Check every file that is published
         run: python3 tools/ci/stored_source.py --receipt source-checks publication copies
       - name: Keep the off-GitHub copy for download.easydiffraction.org
@@ -179,31 +213,6 @@ jobs:
       - name: The published release tag
         id: tag
         run: echo "tag=v$(python3 -c 'import json; print(json.load(open("publication/release.json"))["version"])')" >> "$GITHUB_OUTPUT"
-      - name: Publish the release documentation
-        run: gh workflow run pages.yml --repo "$GITHUB_REPOSITORY" --ref "$TAG" -f component=docs
-        env:
-          GH_TOKEN: ${{ github.token }}
-          TAG: ${{ steps.tag.outputs.tag }}
-      # app.easydiffraction.org carries released web apps only: this release's own archive, whose build.json names it.
-      - name: Mint a token for edi-sites
-        id: sites-token
-        uses: actions/create-github-app-token@v2
-        with:
-          app-id: ${{ vars.ENHANTICA_APP_ID }}
-          private-key: ${{ secrets.CRYSTA_READ_KEY }}
-          owner: enhantica
-          repositories: edi-sites
-      - name: Unpack the released web app
-        run: |
-          rm -rf released-webapp
-          mkdir released-webapp
-          unzip -q publication/assets/EasyDiffraction-*-webapp.zip -d released-webapp
-      - name: Check the released web app
-        run: python3 tools/ci/stored_source.py released-webapp
-      - name: Put the released web app on app.easydiffraction.org
-        env:
-          SITES_TOKEN: ${{ steps.sites-token.outputs.token }}
-        run: bash tools/ci/push_deploy_branch.sh released-webapp/webapp deploy-app
       # Last: the Windows online installer and the filled-in text for Microsoft's SmartScreen file submission, with the
       # steps on the run's summary page (edi ADR-0091). The release is out by now, so nothing here may fail it.
       - name: Prepare the SmartScreen submission
@@ -225,11 +234,61 @@ jobs:
           if-no-files-found: warn
           retention-days: 30
 
+  # Each of the three sites is its own job, so a failed one is run again alone.
+  publish-docs:
+    timeout-minutes: 5  # runs for a release; none since it was added
+    needs: publish
+    if: github.ref == 'refs/heads/main' && github.repository == 'enhantica/edi' && github.event.pull_request.head.repo.fork == false
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      actions: write
+    steps:
+      - name: Publish the release documentation
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.publish.outputs.tag }}
+        run: gh workflow run pages.yml --repo "$GITHUB_REPOSITORY" --ref "$TAG" -f component=docs
+
+  # app.easydiffraction.org carries released web apps only: this release's own archive, whose build.json names it.
+  # The publish job checked its files before the release carried them; here they are the bytes SHA256SUMS names.
+  publish-webapp:
+    timeout-minutes: 15  # runs for a release; none since it was added
+    needs: publish
+    if: github.ref == 'refs/heads/main' && github.repository == 'enhantica/edi' && github.event.pull_request.head.repo.fork == false
+    environment: public-site
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v5
+      - name: Mint a token for edi-sites
+        id: sites-token
+        uses: actions/create-github-app-token@v2
+        with:
+          app-id: ${{ vars.ENHANTICA_APP_ID }}
+          private-key: ${{ secrets.CRYSTA_READ_KEY }}
+          owner: enhantica
+          repositories: edi-sites
+      - name: Unpack the released web app
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.publish.outputs.tag }}
+        run: |
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --dir released \
+            --pattern 'EasyDiffraction-*-webapp.zip' --pattern SHA256SUMS
+          (cd released && grep -E ' EasyDiffraction-.*-webapp\.zip$' SHA256SUMS | sha256sum --check --strict)
+          unzip -q released/EasyDiffraction-*-webapp.zip -d released-webapp
+      - name: Put the released web app on app.easydiffraction.org
+        env:
+          SITES_TOKEN: ${{ steps.sites-token.outputs.token }}
+        run: bash tools/ci/push_deploy_branch.sh released-webapp/webapp deploy-app
+
   # download.easydiffraction.org's update repositories come from enhantica/edi-download, which rebuilds them from a
   # published release (edi ADR-0071): every release asks it for its own, so users get the update as soon as the
   # release is out rather than after the next nightly run.
   publish-downloads:
-    timeout-minutes: 3
+    timeout-minutes: 5
     needs: publish
     if: github.ref == 'refs/heads/main' && github.repository == 'enhantica/edi' && github.event.pull_request.head.repo.fork == false
     environment: public-site
@@ -247,4 +306,12 @@ jobs:
         env:
           GH_TOKEN: ${{ steps.download-token.outputs.token }}
           TAG: ${{ needs.publish.outputs.tag }}
-        run: gh workflow run publish.yml --repo enhantica/edi-download --ref main -f tag="$TAG"
+        # The dispatch answers with the run it started; the step names that run, which the release command reads alone.
+        run: |
+          id="$(gh api -X POST repos/enhantica/edi-download/actions/workflows/publish.yml/dispatches \
+            -f ref=main -f "inputs[tag]=$TAG" -F return_run_details=true --jq '.workflow_run_id // empty')"
+          if ! [[ "$id" =~ ^[0-9]+$ ]]; then
+            echo 'the dispatch did not name the run it started' >&2
+            exit 1
+          fi
+          echo "edi-download run $id for $TAG"
