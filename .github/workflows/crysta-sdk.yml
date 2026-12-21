@@ -31,7 +31,8 @@ jobs:
     outputs:
       sha: ${{ steps.pin.outputs.sha }}
       recipe: ${{ steps.recipe.outputs.sha }}
-      build: ${{ steps.build.outputs.build }}
+      # Written out in full: ci_shape.py reads the runners here.
+      build: ${{ inputs.linux-only && '[{"platform":"linux-64","runner":"ubuntu-24.04"}]' || '[{"platform":"linux-64","runner":"ubuntu-24.04"},{"platform":"osx-arm64","runner":"macos-15"},{"platform":"win-64","runner":"windows-2022"}]' }}
       compile: ${{ steps.build.outputs.compile }}
     defaults:
       run:
@@ -58,12 +59,9 @@ jobs:
         env:
           LINUX_ONLY: ${{ inputs.linux-only }}
         run: |
-          # Written out in full: ci_shape.py reads the runners from these lines.
           if [ "$LINUX_ONLY" = true ]; then
-            echo 'build=[{"platform":"linux-64","runner":"ubuntu-24.04"}]' >> "$GITHUB_OUTPUT"
             echo 'compile=[]' >> "$GITHUB_OUTPUT"
           else
-            echo 'build=[{"platform":"linux-64","runner":"ubuntu-24.04"},{"platform":"osx-arm64","runner":"macos-15"},{"platform":"win-64","runner":"windows-2022"}]' >> "$GITHUB_OUTPUT"
             echo 'compile=["wasm32","linux-64-tsan"]' >> "$GITHUB_OUTPUT"
           fi
 

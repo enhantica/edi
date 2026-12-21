@@ -345,26 +345,6 @@ def workflow_env(job, step, base, resolve):
     return env
 
 
-@lru_cache(maxsize=32)
-def sdk_platform_plan(script, linux_only):
-    """Reuse the checked platform plan for the same script and inputs."""
-    with tempfile.TemporaryDirectory() as directory:
-        output = Path(directory) / 'outputs'
-        subprocess.run(
-            [environment_bash(), '-e', '-c', script],
-            env={
-                **os.environ,
-                'LINUX_ONLY': str(linux_only).lower(),
-                'GITHUB_OUTPUT': str(output),
-            },
-            check=True,
-            capture_output=True,
-            timeout=5,
-        )
-        selected = dict(line.split('=', 1) for line in output.read_text().splitlines())
-    return json.loads(selected['build'])
-
-
 def crysta_plan(producer, root, *, event, ref, inputs=None):
     """Run the actual Crysta planner with the supplied caller and event context."""
     step = next(step for step in producer['steps'] if step.get('id') == 'plan')
@@ -403,15 +383,14 @@ def resolve_runner_matrix(job, producer, *, resolver=None, event='push', binding
         assert isinstance(rows, list) and rows, 'A CI matrix must emit concrete runner rows'
         return {**job, 'strategy': {**job['strategy'], 'matrix': {**matrix, 'include': rows}}}
     if include == '${{ fromJSON(needs.resolve.outputs.build) }}':
-        assert resolver and resolver['outputs']['build'] == '${{ steps.build.outputs.build }}', (
-            'SDK runner rows must come from the requested platform planner'
-        )
-        step = next(step for step in resolver['steps'] if step.get('id') == 'build')
-        assert step['env'] == {'LINUX_ONLY': '${{ inputs.linux-only }}'}, (
+        assert resolver, 'SDK runner rows must come from the requested platform planner'
+        rows = unwrap_expression(resolver['outputs']['build'])
+        assert re.fullmatch(r"inputs\.linux-only && '[^']+' \|\| '[^']+'", rows), (
             'The pin owner controls the SDK build matrix'
         )
         only_linux = (bindings or {}).get('inputs.linux-only', False)
-        rows = sdk_platform_plan(step['run'], only_linux)
+        bound = {**(bindings or {}), 'inputs.linux-only': only_linux}
+        rows = json.loads(expression_value(rows, event, bindings=bound))
         return {**job, 'strategy': {**job['strategy'], 'matrix': {**matrix, 'include': rows}}}
     shard_matrix = re.fullmatch(
         r'fromJSON\(needs\.plan\.outputs\.(python_full|macos_full|asan)\)',

@@ -11,14 +11,18 @@ WORKFLOWS = ci_shape.read_workflows(ci_shape.WORKFLOWS)
 SDK = WORKFLOWS['crysta-sdk.yml']
 
 
-def sdk(old='', new='', include=None):
-    """crysta-sdk.yml with a changed row script or another build matrix."""
+LINUX = '[{"runner":"ubuntu-24.04"}]'
+MACOS = '[{"runner":"macos-15"}]'
+
+
+def sdk(rows=None, include=None):
+    """crysta-sdk.yml with other rows in the job output, or another build matrix."""
     changed = copy.deepcopy(SDK)
-    step = next(s for s in changed['jobs']['resolve']['steps'] if s.get('id') == 'build')
-    assert old in step['run']
-    step['run'] = step['run'].replace(old, new) if old else step['run']
-    if include:
-        changed['jobs']['build']['strategy']['matrix']['include'] = include
+    if rows is not None:
+        changed['jobs']['resolve']['outputs']['build'] = f'${{{{ {rows} }}}}'
+    if include is not None:
+        matrix = changed['jobs']['build']['strategy']['matrix']
+        matrix['include'] = f'${{{{ fromJSON({include}) }}}}'
     return changed
 
 
@@ -28,67 +32,66 @@ def refused(workflow):
     return len(problems) == 1 and problems[0].startswith(start)
 
 
-def test_sdk_runners_are_the_rows_the_step_writes():
+def test_sdk_runners_are_the_rows_written_in_the_output():
     runners = ci_shape.matrix_runners(SDK, SDK['jobs']['build'], 'runner')
     assert set(runners) == {'ubuntu-24.04', 'macos-15', 'windows-2022'}
     assert ci_shape.runner_problems('crysta-sdk.yml', SDK) == []
 
 
+@pytest.mark.parametrize('place', ['rows', 'include'])
 @pytest.mark.parametrize(
-    ('old', 'new'),
+    'text',
     [
-        ('"macos-15"', '"self-hosted"'),
-        ('"runner":"macos-15"', '"machine":"macos-15"'),
-        ('"macos-15"', '"${{ vars.MACHINE }}"'),
-        ("echo 'build=[", "echo 'other=["),
-        ("echo 'build=[", "rows=own; echo 'build=["),
-        ("'compile=[]'", '"build=$ROWS"'),
-        ('fi\n', 'fi\npython3 rows.py >> "$GITHUB_OUTPUT"\n'),
+        # One of the two choices has no rows of its own.
+        f"inputs.linux-only && '{LINUX}'",
+        f"inputs.linux-only && '{LINUX}' || ''",
+        f"inputs.linux-only && '{LINUX}' || '[]'",
+        f"inputs.linux-only && '{LINUX}' || steps.build.outputs.build",
+        # Something other than a declared input chooses among hosted rows.
+        f"vars.LINUX_ONLY && '{LINUX}' || '{MACOS}'",
+        f"inputs.linux-only && vars.LINUX_ONLY && '{LINUX}' || '{MACOS}'",
+        f"inputs.linux-onyl && '{LINUX}' || '{MACOS}'",
+        f"github.ref == 'refs/heads/dev' && '{LINUX}' || '{MACOS}'",
+        # A row has no runner, or another machine.
+        f'inputs.linux-only && \'{LINUX}\' || \'[{{"platform":"x"}}]\'',
+        f'inputs.linux-only && \'{LINUX}\' || \'[{{"runner":"self-hosted"}}]\'',
+        f"inputs.linux-only && '{LINUX}' || '[\"macos-15\"]'",
+        'vars.SDK_BUILD',
     ],
-    ids=['self-hosted', 'no-runner', 'expression', 'no-output', 'command', 'variable', 'program'],
 )
-def test_changed_sdk_rows_are_refused(old, new):
-    assert refused(sdk(old, new))
+def test_other_sdk_rows_are_refused(place, text):
+    assert not refused(sdk(**{place: f"inputs.linux-only && '{LINUX}' || '{MACOS}'"}))
+    assert refused(sdk(**{place: text}))
 
 
-def test_reading_the_rows_runs_nothing(tmp_path):
-    marker = tmp_path / 'ran'
-    assert refused(sdk('fi\n', f'fi\ntouch {marker}\n'))
-    assert not marker.exists()
-
-
-@pytest.mark.parametrize('source', ['steps.recipe.outputs.sha', 'vars.SDK_BUILD'])
-def test_the_named_output_is_the_one_read(source):
+def test_the_matrix_job_must_wait_for_the_job_whose_rows_it_reads():
     changed = sdk()
-    changed['jobs']['resolve']['outputs']['build'] = f'${{{{ {source} }}}}'
+    changed['jobs']['build']['needs'] = []
     assert refused(changed)
 
 
-HOSTED = '[{"runner":"macos-15"}]'
-
-
 @pytest.mark.parametrize(
-    'include',
+    ('axis', 'include', 'hosted'),
     [
-        f"${{{{ fromJSON(needs.resolve.outputs.build || '{HOSTED}') }}}}",
-        f"${{{{ fromJSON(inputs.linux-only && needs.x.outputs.y || '{HOSTED}') }}}}",
-        f"${{{{ fromJSON(inputs.linux-only && '{HOSTED}' || vars.SDK_BUILD) }}}}",
-        f'${{{{ fromJSON(inputs.linux-only && \'{HOSTED}\' || \'[{{"runner":"own"}}]\') }}}}',
-        f'${{{{ fromJSON(inputs.linux-only && \'{HOSTED}\' || \'[{{"platform":"x"}}]\') }}}}',
-        "${{ fromJSON('[]') }}",
+        (['macos-15'], [{'runner': 'ubuntu-24.04'}], True),
+        (['self-hosted'], [{'runner': 'ubuntu-24.04'}], False),
+        ('${{ vars.RUNNERS }}', [{'runner': 'ubuntu-24.04'}], False),
+        (['macos-15'], [{'platform': 'new'}], False),
     ],
-    ids=['output-or', 'output-and', 'variable', 'own-machine', 'no-runner', 'no-rows'],
+    ids=['hosted', 'own-axis', 'variable-axis', 'added-row-without-runner'],
 )
-def test_an_inline_matrix_not_written_as_hosted_rows_is_refused(include):
-    assert refused(sdk(include=include))
+def test_a_runner_axis_and_its_added_rows_are_both_read(axis, include, hosted):
+    matrix = {'runner': axis, 'include': include}
+    job = {'runs-on': '${{ matrix.runner }}', 'strategy': {'matrix': matrix}}
+    assert (ci_shape.runner_problems('x.yml', {'jobs': {'job': job}}) == []) is hosted
 
 
-def test_a_runner_axis_beside_added_rows_is_read_too():
-    job = {'runs-on': '${{ matrix.runner }}'}
-    for axis, count in ((['macos-15'], 0), (['self-hosted'], 1), ('${{ vars.RUNNERS }}', 1)):
-        matrix = {'runner': axis, 'include': [{'runner': 'ubuntu-24.04'}]}
-        workflow = {'jobs': {'job': {**job, 'strategy': {'matrix': matrix}}}}
-        assert len(ci_shape.runner_problems('x.yml', workflow)) == count
+def test_a_caller_cannot_choose_the_rows_with_a_repository_variable():
+    pin = copy.deepcopy(WORKFLOWS['crysta-pin.yml'])
+    assert ci_shape.runner_problems('crysta-pin.yml', pin) == []
+    pin['jobs']['crysta-sdk']['with']['linux-only'] = "${{ vars.LINUX_ONLY == 'true' }}"
+    (problem,) = ci_shape.runner_problems('crysta-pin.yml', pin)
+    assert 'must not pass a repository variable as linux-only' in problem
 
 
 @pytest.mark.parametrize(

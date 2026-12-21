@@ -403,38 +403,29 @@ def app_replay_problems(jobs: dict) -> list[str]:
     return found
 
 
-def printed_rows(workflow: dict, job: dict, include: str) -> list | None:
-    """The rows another job prints for this matrix, read from its script without running it.
+def written_rows(text: str, workflow: dict) -> list | None:
+    """The rows of every choice in `inputs.x && '[...]' || '[...]'`, None for any other text.
 
-    The script may hold only `if [ "$NAME" = value ]; then`, `else`, `fi`, comments and lines that
-    write a quoted value to the step's outputs, so these rows are all the matrix can get.
+    Only an input the workflow declares may choose, and each choice needs rows of its own.
     """
-    asked = re.fullmatch(
-        r'\$\{\{\s*fromJSON\(needs\.([\w-]+)\.outputs\.([\w-]+)\)\s*}}', include.strip()
-    )
-    needs = job.get('needs') or []
-    if not asked or asked[1] not in ([needs] if isinstance(needs, str) else needs):
+    quoted = r"'(\[[^']*\])'"
+    choice = rf'inputs\.([\w-]+)\s*&&\s*{quoted}\s*\|\|\s*'
+    if not re.fullmatch(rf'(?:{choice})*{quoted}', text.strip()):
         return None
-    producer = workflow['jobs'].get(asked[1]) or {}
-    source = re.fullmatch(
-        r'\$\{\{\s*steps\.([\w-]+)\.outputs\.([\w-]+)\s*}}',
-        str((producer.get('outputs') or {}).get(asked[2])),
-    )
-    steps = [s for s in producer.get('steps', []) if source and s.get('id') == source[1]]
-    if len(steps) != 1 or steps[0].get('shell') != 'bash':
+    triggers = workflow.get('on', workflow.get(True))
+    declared = {
+        name
+        for trigger in (triggers.values() if isinstance(triggers, dict) else [])
+        for name in (trigger or {}).get('inputs') or {}
+        if isinstance(trigger, dict)
+    }
+    if not {match[1] for match in re.finditer(choice, text)} <= declared:
         return None
-    rows = []
-    for line in str(steps[0].get('run', '')).splitlines():
-        written = re.fullmatch(r"""\s*echo '([\w-]+)=([^']*)' >> "\$GITHUB_OUTPUT\"""", line)
-        if written and '${{' not in line:
-            if written[1] == source[2]:
-                try:
-                    rows += json.loads(written[2])
-                except (ValueError, TypeError):
-                    return None
-        elif not re.fullmatch(r'\s*(if \[ "\$\w+" = \w+ ]; then|else|fi|#.*|)', line):
-            return None
-    return rows
+    try:
+        choices = [json.loads(match[1]) for match in re.finditer(quoted, text)]
+    except ValueError:
+        return None
+    return [row for rows in choices for row in rows] if all(choices) else None
 
 
 def matrix_runners(workflow: dict, job: dict, key: str) -> list:
@@ -442,27 +433,33 @@ def matrix_runners(workflow: dict, job: dict, key: str) -> list:
     matrix = (job.get('strategy') or {}).get('matrix') or {}
     if not isinstance(matrix, dict):
         return []
-    include, axis = matrix.get('include'), matrix.get(key, [])
-    if not isinstance(axis, list):
+    axis, rows = matrix.get(key, []), matrix.get('include', [])
+    if isinstance(rows, str):
+        text = re.fullmatch(r'\$\{\{\s*fromJSON\((.*)\)\s*}}', rows.strip())
+        text = text[1] if text else ''
+        output = re.fullmatch(r'needs\.([\w-]+)\.outputs\.([\w-]+)', text)
+        if output:
+            # Another job may hold the rows, written out in its output.
+            producer = workflow['jobs'].get(output[1], {}) if output[1] in needs(job) else {}
+            value = str((producer.get('outputs') or {}).get(output[2]))
+            text = value.strip().removeprefix('${{').removesuffix('}}')
+        rows = written_rows(text, workflow)
+    if not isinstance(axis, list) or not isinstance(rows, list):
         return []
-    rows = matrix_rows({'strategy': {'matrix': {'include': include}}}) if include else []
-    if isinstance(include, str):
-        # Every choice is rows written here; anything else could name a machine.
-        quoted = r"'\[[^']*\]'"
-        choice = rf"(?:[^'|]+&&\s*{quoted}\s*\|\|\s*)*{quoted}"
-        if not re.fullmatch(rf'\$\{{\{{\s*fromJSON\({choice}\)\s*}}}}', include.strip()):
-            rows = printed_rows(workflow, job, include)
-            if rows is None:
-                return []
-    named = [row.get(key) if isinstance(row, dict) else None for row in rows]
-    # A row beside a runner axis may leave the runner to the axis.
-    return axis + [name for name in named if not axis or name is not None]
+    # GitHub may run any added row as a job of its own, so each names its runner.
+    return axis + [row.get(key) if isinstance(row, dict) else None for row in rows]
 
 
 def runner_problems(filename: str, workflow: dict) -> list[str]:
     """Every job runs on a GitHub-hosted image named in the workflow itself."""
     found = []
     for key, job in (workflow.get('jobs') or {}).items():
+        # An input of a called workflow may choose its runners.
+        found += [
+            f'{filename}: {key} must not pass a repository variable as {name}'
+            for name, value in (job.get('with') or {}).items()
+            if re.search(r'\bvars\b', str(value))
+        ]
         if 'runs-on' not in job:
             continue
         runner = job['runs-on']
