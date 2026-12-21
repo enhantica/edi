@@ -50,7 +50,8 @@ if [ "${1:-all}" != style ]; then
     if ! PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 pixi run --skip-deps python -m pytest --noconftest \
         -o addopts= tests/fixtures/ci/check_cadence.py tests/fixtures/ci/check_workflow_conditions.py \
         tests/fixtures/ci/check_required_steps.py tests/fixtures/ci/check_outcomes.py tests/fixtures/ci/check_system_split.py \
-        tests/fixtures/ci/check_caches.py tests/fixtures/ci/check_crysta_known_reds.py -q; then
+        tests/fixtures/ci/check_caches.py tests/fixtures/ci/check_crysta_known_reds.py \
+        tests/fixtures/ci/check_job_rules.py -q; then
         status=1
         failed+=(ci-cadence)
     fi
