@@ -4854,7 +4854,7 @@ private slots:
                 QTest::mouseClick(&window, Qt::LeftButton, Qt::NoModifier, at->toPoint());
                 QTRY_VERIFY(reportPage());
                 // While another fit's result is on that page this report does not link to it, nor after Undo, which clears
-                // the undone fit's result and leaves the page none.
+                // the undone fit's result and leaves the page none. The project's own record shows the Undo happened.
                 auto* fit = session.project()->fit();
                 const auto own = fit->resultKey();
                 // The same after the project is saved and opened again.
@@ -4865,9 +4865,12 @@ private slots:
                 fit->start();
                 QTRY_VERIFY_WITH_TIMEOUT(!fit->running() && fit->resultKey() != own, 120000);
                 QTRY_VERIFY(!linkPoint());
+                const auto record = [&] { return session.project()->assistantProject()->fit_result.held(); };
+                QVERIFY(record());
+                QVERIFY(fit->resultKey().isEmpty());
                 session.project()->undo();
-                QTRY_VERIFY(fit->resultKey().isEmpty());
-                QTest::qWait(500);
+                QTRY_VERIFY(!record());
+                QVERIFY(fit->resultKey().isEmpty());
                 QVERIFY(!linkPoint());
             };
             QList<QJsonObject> out;
