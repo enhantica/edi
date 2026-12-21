@@ -4966,10 +4966,14 @@ private slots:
         for (const auto& row : rowNames)
             if (const auto name = row.section(QString::fromUtf8(" · "), 0, 0); stageNames.isEmpty() || stageNames.last() != name) stageNames << name;
         QCOMPARE(stageNames.size(), 9);
-        for (const auto& [at, name] : {std::pair{0, "Scale, cell, 2θ offset"}, {1, "Background"}, {2, "Peak broadening U, V, W"},
-                                       {3, "Peak broadening Y"}, {4, "Atomic displacement"}, {5, "Preferred orientations r"},
-                                       {6, "Preferred orientations r"}, {7, "All kept parameters"}, {8, "All parameters at once"}})
-            QCOMPARE(stageNames.value(at), QStringLiteral("Stage %1: %2").arg(at + 1).arg(QString::fromUtf8(name)));
+        // Background and the displacements are named by the dictionary's titles.
+        const auto background = QString::fromStdString(edi::category_label("background"));
+        const auto displacement = QString::fromStdString(edi::category_label("atom_site_aniso"));
+        for (const auto& [at, name] : {std::pair{0, QString::fromUtf8("Scale, cell, 2θ offset")}, {1, background}, {2, QStringLiteral("Peak broadening U, V, W")},
+                                       {3, QStringLiteral("Peak broadening Y")}, {4, displacement}, {5, QStringLiteral("Preferred orientations r")},
+                                       {6, QStringLiteral("Preferred orientations r")}, {7, QStringLiteral("All kept parameters")},
+                                       {8, QStringLiteral("All parameters at once")}})
+            QCOMPARE(stageNames.value(at), QStringLiteral("Stage %1: %2").arg(at + 1).arg(name));
         for (const auto& title : shown.titles)
             QVERIFY2(title.startsWith("Stage ") && (title.contains(QChar(0x2192)) || title.contains("trial")), qPrintable("A stage's title: " + title));
         // At each Fit the boxes are what that stage varies, the stages kept before it included, and a relation it adds
@@ -5132,9 +5136,12 @@ private slots:
                     if (std::find(inputs->experiments.begin(), inputs->experiments.end(), std::string(shown)) == inputs->experiments.end())
                         unseen << name;
                     // By its number and what its stage adds, the same at each of its clicks; a retry says what it holds.
+                    // The dictionary's own titles where the app takes them from it.
+                    static const auto background = QString::fromStdString(edi::category_label("background")),
+                                      displacement = QString::fromStdString(edi::category_label("atom_site_aniso"));
                     static const std::map<std::string, QString> words{
-                        {"scale", "Scale"}, {"background", "Background"}, {"calibration", "TOF "}, {"profile", "Peak "}, {"asymmetry", "Peak asymmetry"},
-                        {"asymmetry_release", "Peak asymmetry"}, {"adp", "Atomic displacement"}, {"coordinates", "Atomic coordinates"},
+                        {"scale", "Scale"}, {"background", background}, {"calibration", "TOF "}, {"profile", "Peak "}, {"asymmetry", "Peak asymmetry"},
+                        {"asymmetry_release", "Peak asymmetry"}, {"adp", displacement}, {"coordinates", "Atomic coordinates"},
                         {"plateau", "All kept parameters"}, {"one_fit", "All parameters at once"}, {"refit", "All kept parameters, again"}};
                     static const QRegularExpression numbered(QString::fromUtf8("^Stage (\\d+): ([^·]+?)(?: · |$)"));
                     const auto match = numbered.match(fit->stepText());

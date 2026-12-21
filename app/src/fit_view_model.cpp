@@ -855,6 +855,7 @@ struct StageWords {
     std::initializer_list<const char*> terms;  // what a parameter's name starts with; none: every one
     const char* title;                         // nullptr: the category's own
     bool named;
+    const char* titled_as = nullptr;           // with no title: the category whose title the row shows
 };
 const StageWords kStageWords[] = {
     {"linked_structure", {"scale"}, "", true},
@@ -870,8 +871,8 @@ const StageWords kStageWords[] = {
     {"extinction", {}, nullptr, false},
     {"atom_site", {"fract_"}, QT_TRANSLATE_NOOP("FitViewModel", "Atomic coordinates"), false},
     {"atom_site", {"occupancy"}, QT_TRANSLATE_NOOP("FitViewModel", "Atomic occupancies"), false},
-    {"atom_site", {"adp_"}, QT_TRANSLATE_NOOP("FitViewModel", "Atomic displacement"), false},
-    {"atom_site_aniso", {}, QT_TRANSLATE_NOOP("FitViewModel", "Atomic displacement"), false},
+    {"atom_site", {"adp_"}, nullptr, false, "atom_site_aniso"},
+    {"atom_site_aniso", {}, nullptr, false},
 };
 }  // namespace
 
@@ -920,7 +921,8 @@ std::vector<StagedPart> staged_parts(const std::vector<std::string>& paths, cons
                    (words.terms.size() == 0 || std::any_of(words.terms.begin(), words.terms.end(), [&](const char* start) { return term.name.startsWith(QLatin1String(start)); }));
         });
         const bool listed = row != std::end(kStageWords);
-        const auto title = listed && row->title ? (*row->title ? FitViewModel::tr(row->title) : QString()) : category_presentation(term.category).title;
+        const auto title = listed && row->title ? (*row->title ? FitViewModel::tr(row->title) : QString())
+                                                : category_presentation(listed && row->titled_as ? QString::fromLatin1(row->titled_as) : term.category).title;
         const auto order = static_cast<std::size_t>(row - std::begin(kStageWords));
         // Two rows of one title, such as the widths of the instrument and of the profile, are one group.
         auto part = std::find_if(parts.begin(), parts.end(), [&](const auto& known) { return known.title == title && (!title.isEmpty() || known.order == order); });
@@ -962,14 +964,16 @@ QString staged_id_words(QString id) {
         {"profile", QT_TRANSLATE_NOOP("FitViewModel", "Peak shape")},
         {"asymmetry", QT_TRANSLATE_NOOP("FitViewModel", "Peak asymmetry")},
         {"asymmetry_release", QT_TRANSLATE_NOOP("FitViewModel", "Peak asymmetry")},
-        {"wavelength_ratio", QT_TRANSLATE_NOOP("FitViewModel", "Intensity ratio 2/1")},
-        {"adp", QT_TRANSLATE_NOOP("FitViewModel", "Atomic displacement")},
         {"coordinates", QT_TRANSLATE_NOOP("FitViewModel", "Atomic coordinates")},
-        {"magnetic", QT_TRANSLATE_NOOP("FitViewModel", "Magnetic moments")},
         {"closing", QT_TRANSLATE_NOOP("FitViewModel", "Remaining parameters")},
         {"reintroduction", QT_TRANSLATE_NOOP("FitViewModel", "Held parameters")},
     };
-    if (const auto found = known.find(QString(id).replace(QLatin1Char(' '), QLatin1Char('_'))); found != known.end()) return FitViewModel::tr(found->second);
+    const auto key = QString(id).replace(QLatin1Char(' '), QLatin1Char('_'));
+    if (const auto found = known.find(key); found != known.end()) return FitViewModel::tr(found->second);
+    // Stages named by what the dictionary already names.
+    if (key == QLatin1String("wavelength_ratio")) return QString::fromStdString(edi::label("instrument.setup_wavelength_2_to_1_ratio"));
+    if (key == QLatin1String("adp")) return category_presentation(QStringLiteral("atom_site_aniso")).title;
+    if (key == QLatin1String("magnetic")) return category_presentation(QStringLiteral("atom_site_moment")).title;
     id.replace(QLatin1Char('_'), QLatin1Char(' '));
     if (!id.isEmpty()) id[0] = id.at(0).toUpper();
     return id;
@@ -1241,18 +1245,23 @@ QString FitViewModel::savedTables(const QString& saved, const QList<ParameterIte
         return ok ? value : std::numeric_limits<double>::quiet_NaN();
     };
     // "Rp 4.82 %  Rwp 7.08 %  Rexp 1.91 %", a single crystal's "R(F²) 3.10 %  wR(F²) 7.90 %"
-    const auto factor = [&](const QString& line, const char* label) -> std::optional<double> {
-        const QRegularExpression at(QStringLiteral("(?:^|\\s)%1 ([0-9.]+) %").arg(QRegularExpression::escape(QString::fromUtf8(label))));
+    const auto factor = [&](const QString& line, const std::string& label) -> std::optional<double> {
+        const QRegularExpression at(QStringLiteral("(?:^|\\s)%1 ([0-9.]+) %").arg(QRegularExpression::escape(QString::fromStdString(label))));
         const auto match = at.match(line);
         return match.hasMatch() ? std::optional(match.captured(1).toDouble() / 100.0) : std::nullopt;
     };
+    // The factors by the dictionary's labels, which the report was written with.
+    static const auto rp = edi::label("fit_result.prof_r_factor"), rexp = edi::label("fit_result.prof_wr_expected"),
+                      rwp_label = edi::label("fit_result.prof_wr_factor"),
+                      crystal_r = edi::label("fit_result.prof_r_factor", "single crystal"),
+                      crystal_wr = edi::label("fit_result.prof_wr_factor", "single crystal");
     const auto factors = [&](const QString& line, auto& into) {
-        into.rp = factor(line, "Rp"), into.rexp = factor(line, "Rexp");
-        auto rwp = factor(line, "Rwp");
-        if (line.contains(QStringLiteral("R(F²)"))) {
+        into.rp = factor(line, rp), into.rexp = factor(line, rexp);
+        auto rwp = factor(line, rwp_label);
+        if (line.contains(QString::fromStdString(crystal_r))) {
             report.family = edi::FitSequenceFamily::SingleCrystalCw;
-            into.rp = factor(line, "R(F²)");
-            rwp = factor(line, "wR(F²)");
+            into.rp = factor(line, crystal_r);
+            rwp = factor(line, crystal_wr);
         }
         return rwp;
     };
@@ -1284,7 +1293,7 @@ QString FitViewModel::savedTables(const QString& saved, const QList<ParameterIte
                 report.trial->scope = paths(trial.captured(2));
                 report.trial->reduced_chi_square = number(trial.captured(3));
                 report.trial->rwp = factors(line, *report.trial);
-            } else if (line.startsWith(QLatin1String("Rp ")) || line.startsWith(QStringLiteral("R(F²) "))) report.rwp = factors(line, report);
+            } else if (line.startsWith(QString::fromStdString(rp) + QLatin1Char(' ')) || line.startsWith(QString::fromStdString(crystal_r) + QLatin1Char(' '))) report.rwp = factors(line, report);
             else if (line.startsWith(QLatin1String("  "))) {
                 edi::FitSequenceBank bank;
                 bank.name = line.trimmed().section(report.trial ? QStringLiteral(": ") : QStringLiteral("  "), 0, 0).toStdString();
@@ -1307,7 +1316,7 @@ QString FitViewModel::savedTables(const QString& saved, const QList<ParameterIte
             // Rwp and the iterations came later than the first saved reports.
             stage.iterations = -1;
             if (cells.size() >= 6) {
-                stage.rwp = factor(QStringLiteral("Rwp ") + cells.at(3), "Rwp");
+                stage.rwp = factor(QString::fromStdString(rwp_label) + QLatin1Char(' ') + cells.at(3), rwp_label);
                 stage.iterations = cells.at(4).section(QLatin1Char(' '), 0, 0).toInt();
                 stage.many_iterations = cells.at(4).contains(QLatin1String("anomaly"));
             }
