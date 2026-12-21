@@ -26,6 +26,7 @@ parameters records 30 628 correlations, which take 26 MB as rows.
    record, a structure's cell or sites, an experiment's background, and so on. Before an edit the sections it may change
    are copied. After it, those that did change are kept with both sides. Where only values changed in a section, the
    step holds those values and not the section. An edit that changed nothing makes no step.
+   In a scan a step belongs to the template, whichever dataset is shown, and holds nothing of that dataset.
 3. **An edit names its footprint.** `Edit` cannot be made without one. It is an upper bound: naming too much costs a
    copy of at most a few milliseconds, naming too little would lose a change. An edit that takes a bare value or row
    names the whole document, as the row does not know its owner.
@@ -38,7 +39,9 @@ parameters records 30 628 correlations, which take 26 MB as rows.
    every step names the copy or the project too. Saving makes no step.
 7. **Measured data is not kept for good.** Loading a first pattern can be undone, and Redo reads the file again, after
    checking that it is the same file. An edit that takes measured data out of the project, or replaces a scan's results,
-   cannot be undone. The app asks first. The older steps stay, without what that edit changed.
+   cannot be undone. The older steps stay, without what that edit changed. The project asks before such an edit, not
+   the button that starts it, so a menu, the assistant and a tutorial ask alike. The answer is for that edit and what
+   it would remove; if that has changed since, the project asks again.
 8. **A fit is a step like any other.** Undo puts back the values before it, Redo the accepted result. Neither fits. The
    correlations are held packed, each name once and a pair as its numbers: 1 MB instead of 26.5 MB for the largest
    example.

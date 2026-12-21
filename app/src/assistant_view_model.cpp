@@ -11136,9 +11136,25 @@ struct AssistantViewModel::State {
             sequence.reset();
         }
         auto* handle = project->fit();
+        if (!native_call) return;
+        // The user is asked before a fit starts over a scan's results, whoever starts it.
+        const auto answered = native_settlement_scope(*native_call);
+        const auto again = [this, answered] {
+            if (!answered() || !native_call) return;
+            try { native_start_fit_normal(); }
+            catch (...) {
+                if (answered() && native_call)
+                    native_finish(false, {{"status", "refused"}, {"message", "The native fit did not start."}});
+            }
+        };
+        const auto declined = [this, answered] {
+            if (answered() && native_call)
+                native_finish(false, {{"status", "refused"},
+                                      {"message", "The user kept the scan's fit results, so no fit was started."}});
+        };
+        if (scan && !handle->mayReplaceResults(again, declined)) return;
         QPointer<FitViewModel> captured = handle;
         native_fit = handle;
-        if (!native_call) return;
         native_call->fit_data_projection = scan || project->hasOnlineLinks();
         const auto original_call = *native_call;
         const auto receipt = original_call.receipt;

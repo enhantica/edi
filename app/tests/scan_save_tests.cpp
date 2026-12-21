@@ -2776,6 +2776,11 @@ private slots:
         const auto original = observations();
         const QString second = copy.path() + QStringLiteral("/replacement.dat");
         QVERIFY(QFile::copy(QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_cosio-d20_scan-162f/project/experiments/d20_scan/01_002_497p3410.dat"), second));
+        // The window asks before the data goes, as the menu does before its file chooser.
+        const auto agree = connect(project, &edi_app::ProjectViewModel::oneWayAsked, project,
+                                   [project](int question) { project->answerOneWay(question, true); });
+        project->askReplacing(project->currentExperiment(), QJSValue());
+        disconnect(agree);
         QVERIFY2(wait_for_load_answered(*project, project->loadDataInto(
                      project->currentExperiment(), QUrl::fromLocalFile(second))), qPrintable(project->lastError()));
         QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 60000);
@@ -2918,6 +2923,11 @@ private slots:
         const QDir patterns(QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_cosio-d20_scan-162f/project/experiments/d20_scan"));
         const auto replace = [&](const char* name) {
             const auto file = QUrl::fromLocalFile(patterns.filePath(QString::fromLatin1(name)));
+            // The window asks before the data goes, as the menu does before its file chooser.
+            const auto agree = connect(project, &edi_app::ProjectViewModel::oneWayAsked, project,
+                                       [project](int question) { project->answerOneWay(question, true); });
+            project->askReplacing(project->currentExperiment(), QJSValue());
+            disconnect(agree);
             return wait_for_load_answered(*project, project->loadDataInto(project->currentExperiment(), file));
         };
         QVERIFY2(replace("01_001_497p3790.dat"), qPrintable(project->lastError()));

@@ -8781,7 +8781,8 @@ void protect_calibration(BraggPdExperiment& held, BraggPdExperiment& before, Bra
     }
 }
 
-void protect_experiment_text_edits(const Project& held, Project& before, Project& after) {
+void protect_experiment_text_edits(const Project& held, Project& before, Project& after,
+                                   std::vector<std::string>* changed_data) {
     protect_scan_sources(before.sequential_fit, after.sequential_fit);
     // The Text tab checks block names before publishing the replacement.
     if (held.experiments.size() != before.experiments.size() || held.experiments.size() != after.experiments.size())
@@ -8800,7 +8801,9 @@ void protect_experiment_text_edits(const Project& held, Project& before, Project
         if (type(original) != type(edited)) {
             if (const std::string refusal = experiment_type_refusal(current); !refusal.empty()) throw IoError(refusal);
         }
-        if (!can_load_initial_measurements(current)) {
+        if (!can_load_initial_measurements(current) && changed_data != nullptr && !same_observations(original, edited)) {
+            changed_data->push_back(current.name.value());
+        } else if (!can_load_initial_measurements(current)) {
             if (!same_observations(original, edited))
                 throw IoError("Experiment '" + current.name +
                               "' already holds measured data. Create a new experiment to change its observations");
@@ -8960,15 +8963,17 @@ std::string block_edi_text(const Project& project, BlockKind kind, const std::st
 
 Project project_with_file_text(const Project& project, const std::string& relative, const std::string& text,
                                const SourcedWarningSink& on_warning, std::vector<std::string>* changed_modes,
-                               ModeFamilyTextResult* mode_families) {
+                               ModeFamilyTextResult* mode_families,
+                               std::vector<std::string>* changed_data) {
     // Every warning of this read goes to the sourced sink (the scratch read takes its folder out of the text).
     const SourcedWarningsScope scope(&on_warning);
-    return project_with_file_text(project, relative, text, WarningSink{}, changed_modes, mode_families);
+    return project_with_file_text(project, relative, text, WarningSink{}, changed_modes, mode_families, changed_data);
 }
 
 Project project_with_file_text(const Project& project, const std::string& relative, const std::string& text,
                                const WarningSink& on_warning, std::vector<std::string>* changed_modes,
-                               ModeFamilyTextResult* mode_families) {
+                               ModeFamilyTextResult* mode_families,
+                               std::vector<std::string>* changed_data) {
     const std::vector<std::string> files = saved_file_order(project);
     if (std::find(files.begin(), files.end(), relative) == files.end()) {
         throw IoError("the project has no file " + relative);
@@ -9060,7 +9065,7 @@ Project project_with_file_text(const Project& project, const std::string& relati
     keep_order(project.experiments, read.experiments);
     if (check_sources) {
         if (before_source_edit) keep_order(project.experiments, before_source_edit->experiments);
-        protect_experiment_text_edits(project, before_source_edit ? *before_source_edit : read, read);
+        protect_experiment_text_edits(project, before_source_edit ? *before_source_edit : read, read, changed_data);
     }
     if (changed_modes) *changed_modes = std::move(replaced);
     if (mode_families) *mode_families = std::move(mode_result);

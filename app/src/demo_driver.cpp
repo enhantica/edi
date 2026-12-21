@@ -611,7 +611,7 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
                                                     + open_cli_project("pd-neut-cwl_cosio-d20_scan-162f")
                                                     + QStringList{analysis, basic, "statusBar.fit.button",
                                                                   "wait-fit", "choose:OK"}});
-    steps_.push_back({"t16-71-scan-reset", {"statusBar.fit.reset"}});
+    steps_.push_back({"t16-71-scan-reset", {"statusBar.fit.reset", "choose:OK"}});
     steps_.push_back({"t16-72-scan-stopped-continue", {"statusBar.fit.button", "wait-files:40", "statusBar.fit.button", "wait-fit",
                                                         "choose:OK"}});
     steps_.push_back({"t16-73-evolution-zoomed", {"statusBar.fit.button", "wait-fit", "choose:OK",
@@ -1811,17 +1811,21 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
                               QStringList{analysis, extras, "expand:group.fitting_mode", "reveal:fittingMode.type", "fittingMode.type",
                                           "choose:Joint: all patterns as one fit", basic, "wait-settled"} +
                               fit + QStringList{"note-results-hash:cores 12@213"}});
-        steps_.push_back({"jointcores-2-eight", QStringList{"statusBar.fit.reset", "preference:engineThreads=8", "wait-settled"} + fit +
-                                                    QStringList{"note-results-hash:cores 8@213"}});
-        steps_.push_back({"jointcores-3-one", QStringList{"statusBar.fit.reset", "preference:engineThreads=1", "wait-settled"} + fit +
-                                                  QStringList{"note-results-hash:cores 1@213"}});
-        steps_.push_back({"jointcores-4-twelve-again", QStringList{"statusBar.fit.reset", "preference:engineThreads=12", "wait-settled"} +
-                                                           fit + QStringList{"note-results-hash:cores 12 again@213", "check-results-hashes-equal"}});
+        steps_.push_back({"jointcores-2-eight", QStringList{"statusBar.fit.reset", "choose:OK",
+                                                                  "preference:engineThreads=8", "wait-settled"} +
+                              fit + QStringList{"note-results-hash:cores 8@213"}});
+        steps_.push_back({"jointcores-3-one", QStringList{"statusBar.fit.reset", "choose:OK",
+                                                                  "preference:engineThreads=1", "wait-settled"} +
+                              fit + QStringList{"note-results-hash:cores 1@213"}});
+        steps_.push_back({"jointcores-4-twelve-again", QStringList{"statusBar.fit.reset", "choose:OK",
+                                                                  "preference:engineThreads=12", "wait-settled"} +
+                              fit + QStringList{"note-results-hash:cores 12 again@213", "check-results-hashes-equal"}});
         steps_.push_back({"jointcores-5-reopened", QStringList{"save-as:jointcores-a", "open-project:jointcores-a", analysis, "wait-settled",
-                                                               "statusBar.fit.reset", "wait-settled"} +
+                                                               "statusBar.fit.reset", "choose:OK", "wait-settled"} +
                                                        fit + QStringList{"note-results-hash:reopened@213"}});
         steps_.push_back({"jointcores-6-reopened-again", QStringList{"save-as:jointcores-b", "open-project:jointcores-b", analysis,
-                                                                     "wait-settled", "statusBar.fit.reset", "wait-settled"} +
+                                                                     "wait-settled", "statusBar.fit.reset", "choose:OK",
+                                                                     "wait-settled"} +
                                                              fit + QStringList{"note-results-hash:reopened again@213", "check-results-hashes-equal"}});
     }
     // `unitsscroll-`: the parameter table of the 213-file scan scrolled fast and then frame by frame, every unit, value
@@ -2541,7 +2545,7 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
         steps_.push_back({"scan-open-4-analysis", {analysis, basic}});
         steps_.push_back({"scan-open-5-fitting", {"statusBar.fit.button", "wait-files:5", "capture-now"}});
         steps_.push_back({"scan-open-6-stopped", {"statusBar.fit.button", "wait-fit"}});
-        steps_.push_back({"scan-open-7-reset", {"statusBar.fit.reset"}});
+        steps_.push_back({"scan-open-7-reset", {"statusBar.fit.reset", "choose:OK"}});
         steps_.push_back({"scan-open-8-sequential",
                           {QStringLiteral("sideBar.tab.extras"), "expand:group.fitting_mode", "reveal:fittingMode.type", "fittingMode.type",
                            "choose:Sequential: each from the previous"}});

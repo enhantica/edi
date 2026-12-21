@@ -4107,6 +4107,10 @@ void ProjectViewModel::prepareLinkedScan() {
 void ProjectViewModel::loadDatasetFolder(ExperimentViewModel* experiment, const QUrl& folder, bool copy) {
     data_join_.clear();  // a folder or a series is its own route, never an addition
     if (retired_ || listing_dataset_folder_ || !experiment_models_.contains(experiment)) return;
+    if (!mayReplace(experiment, false, {folder}, [this, target = QPointer(experiment), folder, copy] {
+            loadDatasetFolder(target, folder, copy);
+        }))
+        return;
     const QPointer<ProjectViewModel> self(this);
     const QPointer<ExperimentViewModel> target(experiment);
     if (!folder.isLocalFile()) {
@@ -4335,6 +4339,10 @@ bool ProjectViewModel::loadSeriesOfJointFits(ExperimentViewModel* experiment, co
     const int index = static_cast<int>(experiment_models_.indexOf(experiment));
     if (index < 0) return refuse(tr("The experiment the data was chosen for is no longer in the project"));
     if (files.isEmpty()) return false;
+    if (!mayReplace(experiment, false, files, [this, target = QPointer(experiment), files, copy] {
+            loadSeriesOfJointFits(target, files, copy);
+        }))
+        return false;
     if (const QString refusal = editReadinessRefusal(false); !refusal.isEmpty()) return refuse(refusal);
     const std::vector<edi::SeriesBank> banks = seriesBanks();
     if (!banks.empty()) copy = true;  // GSAS files are converted into the project
@@ -6032,6 +6040,9 @@ bool ProjectViewModel::loadDataInto(ExperimentViewModel* experiment, const QUrl&
         announceRefused(refusal);
         return false;
     }
+    if (!mayReplace(experiment, data_join_ == experiment, {file},
+                    [this, target = QPointer(experiment), file, origin] { loadDataInto(target, file, origin); }))
+        return false;
     // Into a scan project the file replaces the scan, whichever way it came (file, browser, web, assistant). The
     // assistant's pre-armed input is loaded in this call, for a scan as for any other experiment.
     const bool scan = project_->sequential_fit.declared();
@@ -6050,6 +6061,11 @@ bool ProjectViewModel::loadDataInto(ExperimentViewModel* experiment, const QUrl&
 
 bool ProjectViewModel::loadFirstPattern(ExperimentViewModel* experiment, const QUrl& file, bool copy) {
     const QPointer<ProjectViewModel> self(this);
+    if (experiment_models_.contains(experiment) &&
+        !mayReplace(experiment, false, {file}, [this, target = QPointer(experiment), file, copy] {
+            loadFirstPattern(target, file, copy);
+        }))
+        return false;
     const auto forget = qScopeGuard([this, self] {
         if (!self) return;
         stored_copy_.reset();
@@ -6065,6 +6081,12 @@ bool ProjectViewModel::loadFirstPattern(ExperimentViewModel* experiment, const Q
 
 bool ProjectViewModel::loadDataStored(ExperimentViewModel* experiment, const QUrl& file, const CollectionOrigin& origin, bool copy) {
     const QPointer<ProjectViewModel> self(this);
+    if (experiment_models_.contains(experiment) &&
+        !mayReplace(experiment, data_join_ == experiment, {file},
+                    [this, target = QPointer(experiment), file, origin, copy] {
+                        loadDataStored(target, file, origin, copy);
+                    }))
+        return false;
     const auto forget = qScopeGuard([this, self] {
         if (self) stored_copy_.reset();
     });
@@ -6153,6 +6175,9 @@ QString load_summary(const edi::PlainDataLoad& load, bool reflection_rows, std::
 
 bool ProjectViewModel::loadData(int index, const QUrl& file) {
     started_load_ = 0;
+    if (!retired_ && index >= 0 && index < experiment_models_.size() &&
+        !mayReplace(experiment_models_.at(index), false, {file}, [this, index, file] { loadData(index, file); }))
+        return false;
     // Refusals the route makes before reading, and the assistant's pre-armed input, stay in this call.
     if (retired_ || widget_file_input_ || scan_ || index < 0 || index >= experiment_models_.size() ||
         !file.isLocalFile())
@@ -6219,6 +6244,12 @@ bool ProjectViewModel::loadDataIntoNewExperiment(const QUrl& file, const QString
 
 bool ProjectViewModel::loadDatasets(ExperimentViewModel* experiment, const QList<QUrl>& files, bool asScan, bool copy,
                                     const QList<CollectionOrigin>& origins) {
+    if (experiment_models_.contains(experiment) &&
+        !mayReplace(experiment, data_join_ == experiment, files,
+                    [this, target = QPointer(experiment), files, asScan, copy, origins] {
+                        loadDatasets(target, files, asScan, copy, origins);
+                    }))
+        return false;
     // The menu's intent is this request's alone: taken now, so a refusal or a cancel leaves none for the next load.
     const bool joining = experiment != nullptr && data_join_ == experiment;
     data_join_.clear();
@@ -10526,6 +10557,7 @@ QString ProjectViewModel::prepareScan(bool fresh, bool refit) {
     editing_ = true;
     const auto release = qScopeGuard([this] { editing_ = false; });
     cleared_for_run_.reset();
+    unwritten_outcome_.reset();
     // The run's template is the copy the scan fits from, made now if no dataset was shown yet (viewDataset makes it
     // then): its identity is memoised on that copy, so the run's end finds it unchanged without a save to hash.
     if (scan_ && !scan_template_) copyModelToTemplate();
@@ -10630,6 +10662,7 @@ QString ProjectViewModel::resetScan() {
         setLastError(refusal);
         return refusal;
     }
+    unwritten_outcome_.reset();
     try {
         project_->fit_result = {};
         if (scan_template_) scan_template_->fit_result = {};
@@ -10673,7 +10706,7 @@ void ProjectViewModel::reloadScanResults() {
     showScanResults();
 }
 
-void ProjectViewModel::showScanResults(const ScanSession::Run* shown) {
+void ProjectViewModel::showScanResults() {
     dataset_rows_signature_.clear();  // new results or a new template: every row again
     syncDatasets();
     evolution_->setTemplate(&scanTemplateOrModel());
@@ -10683,7 +10716,8 @@ void ProjectViewModel::showScanResults(const ScanSession::Run* shown) {
     // A reload clears the session's demand while the shown lists keep their rows: the watched rows are asked again.
     wantWatchedRows();
     scan_views_->setScan(scan_session_, project_.get(), scan_columns_.value(0));
-    const ScanSession::Run& provenance = shown != nullptr ? *shown : scan_session_->run();
+    ScanSession::Run provenance = scan_session_->run();
+    if (unwritten_outcome_) provenance.outcome = *unwritten_outcome_;
     if (!scan_session_->index().error.empty()) {
         // A refused read has no rows to summarise: no summary is built from it, the refusal is shown instead.
         fit_->showScanRefused(QString::fromStdString(scan_session_->index().error), provenance.outcome,
@@ -11133,9 +11167,8 @@ bool ProjectViewModel::scanEnded(edi::FitStatus status, double seconds, const QS
         return false;
     }
     // A run that wrote nothing still says how it ended.
-    ScanSession::Run shown = wrote ? provenance : scan_session_->run();
-    shown.outcome = final_outcome;
-    showScanResults(&shown);
+    unwritten_outcome_ = wrote ? std::nullopt : std::optional(final_outcome);
+    showScanResults();
     if (retired_) return false;
     scan_report_revision_ = model_revision_;
     report_->refresh();
@@ -11264,7 +11297,123 @@ QQmlListProperty<ExperimentViewModel> ProjectViewModel::singleCrystalExperimentL
             }};
 }
 
+bool ProjectViewModel::asksOneWay() const {
+    return isSignalConnected(QMetaMethod::fromSignal(&ProjectViewModel::oneWayAsked));
+}
+
+bool ProjectViewModel::agreedOneWay(OneWayAsk ask) {
+    if (!asksOneWay()) return true;
+    QByteArray target = ask.target();
+    if (const auto agreed = std::exchange(one_way_agreed_, std::nullopt);
+        agreed && agreed->name == ask.name && agreed->target == target)
+        return true;
+    const int question = ++one_way_question_;
+    const QString name = ask.name;
+    const QString title = ask.title;
+    const QString consequence = ask.consequence;
+    one_way_asked_.emplace(question, std::pair{std::move(ask), std::move(target)});
+    emit oneWayAsked(question, name, title, consequence);
+    return false;
+}
+
+void ProjectViewModel::answerOneWay(int question, bool yes) {
+    const PublicationScope publication(*this);
+    const auto found = one_way_asked_.find(question);
+    if (retired_ || found == one_way_asked_.end()) return;
+    const auto [ask, target] = std::move(found->second);
+    one_way_asked_.erase(found);
+    if (!yes) {
+        if (ask.declined) ask.declined();
+        return;
+    }
+    const QPointer<ProjectViewModel> self(this);
+    one_way_agreed_ = OneWayAnswer{ask.name, target};
+    ask.proceed();
+    if (self) one_way_agreed_.reset();
+}
+
+QByteArray ProjectViewModel::measuredTarget(const std::vector<std::size_t>& blocks) const {
+    QByteArray target;
+    for (const std::size_t block : blocks) {
+        if (block >= project_->experiments.size()) continue;
+        const edi::ExperimentBase& held = *project_->experiments[block];
+        target += QByteArray::number(static_cast<qulonglong>(held.entity.value())) + ' ' +
+                  QByteArray::fromStdString(edi::columns_digest(edi::measured_columns(held))) + '\n';
+    }
+    return target;
+}
+
+QByteArray ProjectViewModel::resultsTarget() const {
+    QByteArray note;
+    if (scan_session_ != nullptr) (void)scan_session_->noteFiles(*project_, note);
+    return note;
+}
+
+bool ProjectViewModel::mayRemove(const std::vector<std::size_t>& blocks, bool dataset, std::function<void()> retry) {
+    if (!blocksHoldMeasuredData(blocks)) return true;
+    return agreedOneWay({dataset ? QStringLiteral("datasets.removeData") : QStringLiteral("experiments.removeData"),
+                         dataset ? tr("Remove the dataset") : tr("Remove the experiment"),
+                         tr("Its measured data are removed with it."),
+                         [this, blocks] { return measuredTarget(blocks); }, std::move(retry), {}});
+}
+
+bool ProjectViewModel::losesData(const ExperimentViewModel* experiment) const {
+    return project_->sequential_fit.declared() || holdsMeasuredData(experiment);
+}
+
+ProjectViewModel::OneWayAsk ProjectViewModel::replacingAsk(ExperimentViewModel* experiment,
+                                                               std::function<void()> proceed) {
+    const bool scan = project_->sequential_fit.declared();
+    const QPointer<ExperimentViewModel> target(experiment);
+    return {scan ? QStringLiteral("datasets.replaceScan") : QStringLiteral("datasets.replaceData"),
+            scan ? tr("Replace the scan") : tr("Replace measured data"),
+            scan ? tr("This project is a scan. Loading measured data replaces its scan.")
+                 : tr("Loading measured data replaces the data of this experiment."),
+            [this, target, scan] {
+                if (scan) return QByteArray::fromStdString(project_->sequential_fit.data_dir) + '\n' + resultsTarget();
+                const int at = target ? static_cast<int>(experiment_models_.indexOf(target)) : -1;
+                return at < 0 ? QByteArray() : measuredTarget({static_cast<std::size_t>(at)});
+            },
+            std::move(proceed), {}};
+}
+
+void ProjectViewModel::askReplacing(ExperimentViewModel* experiment, const QJSValue& proceed) {
+    replacing_agreed_.reset();
+    const auto go = [proceed] {
+        QJSValue call = proceed;
+        if (call.isCallable()) (void)call.call();
+    };
+    if (!losesData(experiment)) return go();
+    OneWayAsk ask = replacingAsk(experiment, {});
+    // Agreed for the data as they were asked about: a load over others asks again.
+    ask.proceed = [this, asked = ask.target(), go] {
+        replacing_agreed_ = asked;
+        go();
+    };
+    if (agreedOneWay(ask)) ask.proceed();
+}
+
+bool ProjectViewModel::mayReplace(ExperimentViewModel* experiment, bool joining, const QList<QUrl>& files,
+                                  std::function<void()> retry) {
+    // A project that is no scan takes the data beside what it has when it joins it.
+    if (widget_file_input_ || !losesData(experiment) || (joining && !project_->sequential_fit.declared())) return true;
+    // cppcheck-suppress unusedVariable ; the browser's copies of the files stay while it is held
+    OneWayAsk ask = replacingAsk(experiment, {});
+    if (replacing_agreed_ && *replacing_agreed_ == ask.target()) return true;
+    ask.proceed = [this, asked = ask.target(), held = WebFiles::heldBy(files), retry = std::move(retry)] {
+        replacing_agreed_ = asked;
+        retry();
+    };
+    return agreedOneWay(std::move(ask));
+}
+
 void ProjectViewModel::removeExperiment(int index) {
+    if (index < 0 || index >= experiment_models_.size()) return;
+    if (mayRemove({static_cast<std::size_t>(index)}, false, [this, index] { removeExperiment(index); }))
+        eraseExperiment(index);
+}
+
+void ProjectViewModel::eraseExperiment(int index) {
     if (index < 0 || index >= experiment_models_.size()) {
         return;
     }
@@ -11299,18 +11448,20 @@ bool ProjectViewModel::blocksHoldMeasuredData(const std::vector<std::size_t>& bl
 
 void ProjectViewModel::removeExperimentGroup(int group) {
     if (scan_ || group < 0 || group >= static_cast<int>(groups_.size())) return;
-    removeExperimentBlocks(groups_[static_cast<std::size_t>(group)].blocks);
+    const std::vector<std::size_t> blocks = groups_[static_cast<std::size_t>(group)].blocks;
+    if (mayRemove(blocks, false, [this, group] { removeExperimentGroup(group); })) removeExperimentBlocks(blocks);
 }
 
 void ProjectViewModel::removeDataset(int row) {
     const auto* group = selectedExperimentGroup();
     if (group == nullptr || row < 0 || row >= static_cast<int>(group->datasets.size())) return;
-    removeExperimentBlocks(group->datasets[static_cast<std::size_t>(row)].blocks);
+    const std::vector<std::size_t> blocks = group->datasets[static_cast<std::size_t>(row)].blocks;
+    if (mayRemove(blocks, true, [this, row] { removeDataset(row); })) removeExperimentBlocks(blocks);
 }
 
 void ProjectViewModel::removeExperimentBlocks(const std::vector<std::size_t>& members) {
     if (members.size() == 1) {
-        removeExperiment(static_cast<int>(members.front()));
+        eraseExperiment(static_cast<int>(members.front()));
         return;
     }
     // Every dataset of the experiment in one edit.
@@ -12952,6 +13103,7 @@ QString ProjectViewModel::applyText(const QString& file, const QString& text) {
     QStringList other_texts;
     std::vector<std::string> changed_modes;
     edi::ModeFamilyTextResult mode_families;
+    std::vector<std::string> changed_data;
     const std::string applied = file.toStdString();
     try {
         read = edi::project_with_file_text(
@@ -12963,7 +13115,7 @@ QString ProjectViewModel::applyText(const QString& file, const QString& text) {
                     other_files.append(QString::fromStdString(source));
                     other_texts.append(QString::fromStdString(warning));
                 }
-            }), &changed_modes, &mode_families);
+            }), &changed_modes, &mode_families, &changed_data);
     } catch (const std::exception& refusal) {
         return QString::fromUtf8(refusal.what());
     }
@@ -13021,6 +13173,26 @@ QString ProjectViewModel::applyText(const QString& file, const QString& text) {
     }
     auto extra = std::make_shared<StepExtra>();
     extra->file = file;
+    if (!changed_data.empty()) {
+        const auto target = [this, changed_data, file, text] {
+            std::vector<std::size_t> blocks;
+            for (std::size_t at = 0; at < project_->experiments.size(); ++at)
+                if (std::ranges::find(changed_data, project_->experiments[at]->name.value()) != changed_data.end())
+                    blocks.push_back(at);
+            return measuredTarget(blocks) + file.toUtf8() + '\n' +
+                   QCryptographicHash::hash(text.toUtf8(), QCryptographicHash::Sha256);
+        };
+        const auto again = [this, file, text] {
+            const QString refusal = applyText(file, text);
+            if (refusal.isEmpty() || retired_) return;
+            setLastError(refusal);
+            announceRefused(refusal);
+        };
+        if (!agreedOneWay({QStringLiteral("text.replaceData"), tr("Change the measured data"),
+                           tr("The text changes or removes measured data."), target, again, {}}))
+            return tr("Confirm the change of the measured data to apply this text");
+        edi::clear_fit_result(*read);  // it described the data as they were
+    }
     const StepRecorder step(*this, edi::Footprint::loaded(), extra);
     QString error = apply(edi::Edit::replace_project(*project_, std::move(*read)), true);
     if (!error.isEmpty()) {

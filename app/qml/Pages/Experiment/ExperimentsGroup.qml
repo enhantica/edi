@@ -360,7 +360,7 @@ SideBarGroup {
                     visible: !group.scan
                     fontIcon: "ed:fit-skipped-or-superseded"
                     toolTip: row.datasetCount > 1 ? qsTr("Remove this experiment and its datasets") : qsTr("Remove this experiment")
-                    onClicked: group.removeExperiments(row.index)
+                    onClicked: group.project.removeExperimentGroup(row.index)
                 }
             }
         }
@@ -765,34 +765,12 @@ SideBarGroup {
 
     // Measured data goes into the selected experiment (the owner, 2026-11-04); the menu offers it only then.
     // Asked before measured data goes, as no Undo brings it back (edi ADR-0147): a load that replaces it, the whole
-    // scan in a scan project, or the removal of its experiment.
-    function askNoWayBack(name, title, consequence, proceed) {
-        const dialog = noWayBackComponent.createObject(Overlay.overlay, {
-            objectName: name,
-            title: title,
-            consequence: consequence,
-            proceed: proceed
-        }) as NoWayBackDialog;
-        dialog.open();
-    }
+    // scan in a scan project. Asked before the chooser opens; the status bar shows the question.
     function confirmDataReplacement(experiment, adding, proceed) {
-        if (group.scan)
-            group.askNoWayBack("datasets.replaceScan", qsTr("Replace the scan"), qsTr("This project is a scan. Loading measured data replaces its scan."), proceed);
-        else if (experiment !== null && !adding && group.project.holdsMeasuredData(experiment))
-            group.askNoWayBack("datasets.replaceData", qsTr("Replace measured data"), qsTr("Loading measured data replaces the data of this experiment."), proceed);
+        if (group.scan || !adding)
+            group.project.askReplacing(experiment, proceed);
         else
             proceed();
-    }
-    function removeExperiments(index) {
-        const project = group.project;
-        if (!project.groupHoldsMeasuredData(index)) {
-            project.removeExperimentGroup(index);
-            return;
-        }
-        group.askNoWayBack("experiments.removeData", qsTr("Remove the experiment"), qsTr("Its measured data are removed with it."), () => {
-            if (project === group.project)
-                project.removeExperimentGroup(index);
-        });
     }
 
     // Measured data for the selected experiment from a folder of datasets or from the web.
@@ -1048,10 +1026,6 @@ SideBarGroup {
 
     // Made only while it is asked and destroyed once closed. A Component is no item of the group: the group sizes to
     // its one content column, and a second item (a Loader) left it an empty strip.
-    Component {
-        id: noWayBackComponent
-        NoWayBackDialog {}
-    }
     // One file holding a series of patterns: all of them as a scan, by the route several files take, or the first.
     Component {
         id: fileSeriesComponent

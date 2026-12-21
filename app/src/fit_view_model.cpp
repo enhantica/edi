@@ -739,6 +739,13 @@ void FitViewModel::start() {
         emit refused(tr("Select at least one free parameter"));
         return;
     }
+    if (!native_completion_ && !running_ && !waiting_for_data_ && available_ &&
+        !mayReplaceResults([this] { startAgreed(); }))
+        return;
+    startAgreed();
+}
+
+void FitViewModel::startAgreed() {
     ask_after_download_ = false;
     if (!native_completion_ && !running_ && !waiting_for_data_ && available_ && askPatternOutput()) return;
     startUserFit(true);
@@ -929,6 +936,11 @@ void FitViewModel::startImpl(std::uint64_t attempt, std::optional<edi::FitSequen
     caught_up_pending_ = false;
     syncBehind();
     if (scan) {
+        const auto agreed = std::exchange(replace_agreed_, std::nullopt);
+        if (replacesResults() && owner_.asksOneWay() && (!agreed || *agreed != owner_.resultsTarget())) {
+            refuse(tr("The results changed after you agreed to replace them: start the fit again"));
+            return;
+        }
         const QString error = owner_.prepareScan(scan_.processed() == 0 || out_of_date_,
                                                  scan_.files > 0 && scan_.processed() >= scan_.files);
         if (!error.isEmpty()) {
@@ -1729,10 +1741,30 @@ bool FitViewModel::replacesResults() const {
     return edi::fits_a_scan(project_) && scan_.processed() > 0 && (out_of_date_ || scan_.processed() >= scan_.files);
 }
 
+bool FitViewModel::mayReplaceResults(std::function<void()> proceed, std::function<void()> declined) {
+    if (!replacesResults()) return true;
+    const auto target = [this] { return owner_.resultsTarget(); };
+    // What a fit that waits for a download or for the pattern question starts with later (startImpl).
+    const auto agreed = [this, target, asked = target(), proceed = std::move(proceed), declined] {
+        if (target() != asked && !mayReplaceResults(proceed, declined)) return;
+        replace_agreed_ = target();
+        proceed();
+    };
+    if (!owner_.agreedOneWay({QStringLiteral("statusBar.fit.againDialog"), tr("Fit every dataset again"),
+                              tr("The new results replace the earlier ones."), target, agreed, std::move(declined)}))
+        return false;
+    replace_agreed_ = target();
+    return true;
+}
+
 void FitViewModel::reset() {
     if (running_ || !can_reset_) {
         return;
     }
+    if (!owner_.agreedOneWay({QStringLiteral("statusBar.fit.resetDialog"), tr("Reset fits"),
+                              tr("The fit results of every dataset are removed."),
+                              [this] { return owner_.resultsTarget(); }, [this] { reset(); }, {}}))
+        return;
     if (const QString error = owner_.resetScan(); !error.isEmpty()) {
         emit refused(error);
     }

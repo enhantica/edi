@@ -6,12 +6,12 @@ import EasyApplication.Gui.Elements as EaElements
 
 import edi.app
 
-// Asked before an edit Undo cannot take back (edi ADR-0147): what it removes, then `proceed` on OK. Made when it is
+// Asked before an edit Undo cannot take back (edi ADR-0147): what it removes; `answer` gets the choice. Made when it is
 // asked, gone once closed.
 AppDialog {
     id: dialog
 
-    property var proceed: null
+    property var answer: null
     property string consequence: ""
 
     modal: true
@@ -19,8 +19,10 @@ AppDialog {
     contentWidth: AppSizes.messagesDialogContentWidth
     contentHeight: message.implicitHeight
     onClosed: destroy()
-    onAccepted: if (dialog.proceed)
-        dialog.proceed()
+    onAccepted: if (dialog.answer)
+        dialog.answer(true)
+    onRejected: if (dialog.answer)
+        dialog.answer(false)
 
     EaElements.Label {
         id: message

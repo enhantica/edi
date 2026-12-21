@@ -546,13 +546,7 @@ EaElements.StatusBar {
                 keyIcon: "ed:eraser"
                 valueText: qsTr("Reset")
                 ToolTip.text: qsTr("Clear every dataset's fit result")
-                onClicked: {
-                    const fit = bar.fit;
-                    bar.askNoWayBack("statusBar.fit.resetDialog", qsTr("Reset fits"), qsTr("The fit results of every dataset are removed."), () => {
-                        if (fit === bar.fit)
-                            fit.reset();
-                    });
-                }
+                onClicked: bar.fit.reset()
             }
             StatusBarButton {
                 id: followButton
@@ -578,13 +572,6 @@ EaElements.StatusBar {
                 loading: fitArea.loading
                 onStopLoad: bar.project.cancelDataLoad()
                 onAutoFitAsked: autoFitDialog.open()
-                onReplaceAsked: {
-                    const fit = bar.fit;
-                    bar.askNoWayBack("statusBar.fit.againDialog", qsTr("Fit every dataset again"), qsTr("The new results replace the earlier ones."), () => {
-                        if (fit === bar.fit)
-                            fit.start();
-                    });
-                }
             }
         }
     }
@@ -658,14 +645,22 @@ EaElements.StatusBar {
             patternOutputDialog.open();
         }
     }
-    function askNoWayBack(name, title, consequence, proceed) {
-        const dialog = noWayBackComponent.createObject(Overlay.overlay, {
-            objectName: name,
-            title: title,
-            consequence: consequence,
-            proceed: proceed
-        }) as NoWayBackDialog;
-        dialog.open();
+    // Every edit Undo cannot take back asks here first (edi ADR-0147).
+    Connections {
+        target: bar.project
+        function onOneWayAsked(question, name, title, consequence) {
+            const project = bar.project;
+            const dialog = noWayBackComponent.createObject(Overlay.overlay, {
+                objectName: name,
+                title: title,
+                consequence: consequence,
+                answer: yes => {
+                    if (project === bar.project)
+                        project.answerOneWay(question, yes);
+                }
+            }) as NoWayBackDialog;
+            dialog.open();
+        }
     }
     Component {
         id: noWayBackComponent

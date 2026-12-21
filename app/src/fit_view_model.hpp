@@ -328,12 +328,15 @@ class FitViewModel : public QObject {
     bool scanRefused() const { return scan_refused_; }
     // The scan results came from another template than the one held now (the owner compares their provenance).
     void setOutOfDate(bool out_of_date);
+    void startAgreed();
 
     // A scan that would save many patterns (Save patterns on, edi ADR-0145) asks first: patternOutputAsked, answered by
     // startAnswered, which fits with or without saving them.
     Q_INVOKABLE void start();
     // Whether the next scan fit starts over earlier results, which no Undo brings back (edi ADR-0147).
     Q_INVOKABLE bool replacesResults() const;
+    // Whether the next fit may start: asked first when it starts over results, `proceed` once agreed.
+    bool mayReplaceResults(std::function<void()> proceed, std::function<void()> declined = {});
     Q_INVOKABLE void startAnswered(bool savePatterns);
     // The standard fit sequence for the project (edi ADR-0124), with the usual fit progress: it frees its own stages.
     Q_INVOKABLE void startAuto();
@@ -483,6 +486,7 @@ class FitViewModel : public QObject {
     void refuse(const QString& why);
     void finishDataWait(edi::FitStatus status, const QString& reason);
     friend class ProjectViewModel;
+    std::optional<QByteArray> replace_agreed_;  // the results the user agreed a fit replaces
     // Fixed correlation only: never a history of attempts or a scientific snapshot.
     std::uint64_t beginAttempt() noexcept;
     // The project as an adopted sequence found it, until the project's Undo history takes it.

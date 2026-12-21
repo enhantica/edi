@@ -859,6 +859,11 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     /// The same ordinary estimator with actual application/publication and preowned Undo.
     EditOutcome estimateBackgroundOutcome(EditOutcome* receipt = nullptr);
     Q_INVOKABLE void removeExperiment(int index);
+    // An edit that loses what no Undo brings back asks first (edi ADR-0147): oneWayAsked, answered here. The answer is
+    // for that edit on what it was asked about: when that has changed since, the question comes again.
+    Q_INVOKABLE void answerOneWay(int question, bool yes);
+    // Asked before a chooser opens for data that would replace the experiment's, or the scan: `proceed` once agreed.
+    Q_INVOKABLE void askReplacing(edi_app::ExperimentViewModel* experiment, const QJSValue& proceed);
     // edi ADR-0134: an experiment of the Experiments table removed with all its datasets, as one undoable step.
     Q_INVOKABLE void removeExperimentGroup(int group);
     // Whether replacing or removing it takes measured data out, which no Undo brings back (edi ADR-0147).
@@ -1352,6 +1357,8 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     void fileWarnings(const QString& edited, const QStringList& files, const QStringList& texts);
     void pathChanged();
     void modifiedChanged();
+    // See answerOneWay.
+    void oneWayAsked(int question, const QString& name, const QString& title, const QString& consequence);
     void savingChanged();
     // A calculation was published; each experiment's pattern holds its outcome (Session's message list).
     void recalculated();
@@ -1911,7 +1918,8 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     // The results read again from disk (after a run, an undo or a load), with every view of them.
     void reloadScanResults();
     // The indexed results in the lists, Evolution, the fit summary and the outdated state.
-    void showScanResults(const ScanSession::Run* shown = nullptr);
+    void showScanResults();
+    std::optional<QString> unwritten_outcome_;  // how the last run ended when it wrote nothing: shown, never recorded
     // After the template changed (a single fit's designation, its Undo): texts, tags and outdated state.
     void publishTemplate();
     // The run as a whole, from the indexed rows: `run_outcome` is the run's own end when it failed or was stopped.
@@ -2546,6 +2554,34 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     };
     std::optional<ShownBeforeEdit> shown_before_edit_;
     void noteShownBeforeEdit();
+    struct OneWayAsk {
+        QString name;  // of the question's dialog
+        QString title;
+        QString consequence;
+        std::function<QByteArray()> target;  // what is lost, as it is now
+        std::function<void()> proceed;
+        std::function<void()> declined;
+    };
+    struct OneWayAnswer {
+        QString name;
+        QByteArray target;
+    };
+    std::map<int, std::pair<OneWayAsk, QByteArray>> one_way_asked_;
+    std::optional<OneWayAnswer> one_way_agreed_;
+    int one_way_question_ = 0;
+    // Whether the edit may go on. Without a window to ask in, the call is itself the decision.
+    bool agreedOneWay(OneWayAsk ask);
+    bool asksOneWay() const;
+    QByteArray measuredTarget(const std::vector<std::size_t>& blocks) const;
+    QByteArray resultsTarget() const;
+    bool mayRemove(const std::vector<std::size_t>& blocks, bool dataset, std::function<void()> retry);
+    OneWayAsk replacingAsk(ExperimentViewModel* experiment, std::function<void()> proceed);
+    bool losesData(const ExperimentViewModel* experiment) const;
+    // Whether a load for `experiment` may replace what is there; `files` stay until the answer.
+    bool mayReplace(ExperimentViewModel* experiment, bool joining, const QList<QUrl>& files,
+                    std::function<void()> retry);
+    std::optional<QByteArray> replacing_agreed_;  // what the user agreed a load replaces
+    void eraseExperiment(int index);
     // The shown scan point while the scan has results: its name (file, or series key).
     struct ShownPoint {
         std::string point;
