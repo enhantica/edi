@@ -2211,12 +2211,11 @@ class Edit {
         auto next = std::make_shared<const Project>(std::move(replacement));
         // NOLINTNEXTLINE(bugprone-exception-escape): only libc++'s container growth past max_size() raises length_error here
         return Edit(Footprint::loaded(), ResultOperation{}, [&project, next, produced] {
+            for (const std::size_t index : produced)
+                if (index >= next->experiments.size()) throw std::out_of_range("a produced experiment is not there");
             replace_into(project, Project(*next));
             AppliedResult result;
-            for (const std::size_t index : produced) {
-                if (index >= project.experiments.size()) throw std::out_of_range("a produced experiment is not there");
-                result.experiments.push_back(project.experiments[index].get());
-            }
+            for (const std::size_t index : produced) result.experiments.push_back(project.experiments[index].get());
             if (!result.experiments.empty()) result.experiment = result.experiments.front();
             return result;
         });
