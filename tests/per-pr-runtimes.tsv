@@ -10,6 +10,11 @@
 #
 # measurement_platform = linux
 # measurement_source = local
+# measured_utc = 2026-12-21T20:49:59Z
+#
+# Recorded from: portability-runtime-measurement.log (20 new portability nodes, focused serial Linux pytest).
+# Existing inventory retained: 222859 measured and 121939 declared unmeasured.
+#
 # measured_utc = 2026-12-21T14:22:58Z
 #
 # SDK consumer platform coverage remeasured in a standalone checkout (d6156400f).
@@ -260,12 +265,12 @@
 # so the header cannot disagree with the rows beneath it. Holes now SURVIVE a
 # regeneration: they used to be rewritten as 0.000, which is a
 # measurement nobody took and which passes every tier threshold.
-# inventory_python = 344719
+# inventory_python = 344739
 # inventory_cpp = 79
-# inventory_measured = 222859
+# inventory_measured = 222879
 # inventory_unmeasured = 121939
 # Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
-# inventory_pr_python = 40031
+# inventory_pr_python = 40051
 
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:dark]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:light]
@@ -232686,6 +232691,16 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_cosio_heidi_collection.p
 0.020	tests/integration/py/test_cosio_heidi_reference.py::test_published_cif_reflection_reader_keeps_exact_rows[300K]
 0.010	tests/integration/py/test_cosio_heidi_reference.py::test_published_cif_reflection_reader_keeps_exact_rows[55K]
 0.000	tests/integration/py/test_cosio_heidi_reference.py::test_published_inputs_remain_byte_identical
+0.330	tests/integration/py/test_cpp_portability.py::test_lint_allowlist_applies_to_one_reviewed_site
+0.090	tests/integration/py/test_cpp_portability.py::test_lint_distinguishes_source_from_comments_and_string_text
+0.180	tests/integration/py/test_cpp_portability.py::test_lint_rejects_seed_and_accepts_standard_spelling[computed-acos]
+0.250	tests/integration/py/test_cpp_portability.py::test_lint_rejects_seed_and_accepts_standard_spelling[computed-atan]
+0.230	tests/integration/py/test_cpp_portability.py::test_lint_rejects_seed_and_accepts_standard_spelling[conditional-escape]
+0.200	tests/integration/py/test_cpp_portability.py::test_lint_rejects_seed_and_accepts_standard_spelling[gnu-builtin]
+0.170	tests/integration/py/test_cpp_portability.py::test_lint_rejects_seed_and_accepts_standard_spelling[gnu-extension]
+0.170	tests/integration/py/test_cpp_portability.py::test_lint_rejects_seed_and_accepts_standard_spelling[other-macros]
+0.170	tests/integration/py/test_cpp_portability.py::test_lint_rejects_seed_and_accepts_standard_spelling[pi-macro]
+0.200	tests/integration/py/test_cpp_portability.py::test_lint_rejects_seed_and_accepts_standard_spelling[platform-header]
 0.040	tests/integration/py/test_cryspy_project_import.py::test_cryspy_import_preserves_instrument_profile_and_observation_values
 0.010	tests/integration/py/test_cryspy_project_import.py::test_cryspy_import_preserves_the_source_cell_sites_and_uncertainties
 0.120	tests/integration/py/test_cryspy_project_import.py::test_cryspy_import_round_trip_retains_source_values_and_leaves_the_source_unchanged
@@ -325976,6 +325991,16 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_cosio_heidi_case.py::test_act
 UNMEASURED:failed-in-this-run	tests/system/py/test_cosio_heidi_case.py::test_python_tutorial_explicitly_loads_and_links_three_datasets_in_stages[ipynb]
 UNMEASURED:failed-in-this-run	tests/system/py/test_cosio_heidi_case.py::test_python_tutorial_explicitly_loads_and_links_three_datasets_in_stages[py]
 UNMEASURED:failed-in-this-run	tests/system/py/test_cosio_heidi_case.py::test_three_temperature_case_links_three_distinct_structures_and_datasets
+0.010	tests/system/py/test_cpp20_toolchain.py::test_gcc_accepts_the_statement_expression_in_gnu_mode
+0.020	tests/system/py/test_cpp20_toolchain.py::test_microsoft_cpp20_uses_the_standard_pi_constant
+0.020	tests/system/py/test_cpp20_toolchain.py::test_public_constants_keep_the_standard_values
+3.390	tests/system/py/test_cpp20_toolchain.py::test_repository_passes_portability_lint
+0.000	tests/system/py/test_cpp20_toolchain.py::test_root_build_requires_cpp20
+0.010	tests/system/py/test_cpp20_toolchain.py::test_strict_cpp20_compiler_distinguishes_seed_from_standard_code[conditional-escape]
+0.020	tests/system/py/test_cpp20_toolchain.py::test_strict_cpp20_compiler_distinguishes_seed_from_standard_code[deleted-copy]
+0.010	tests/system/py/test_cpp20_toolchain.py::test_strict_cpp20_compiler_distinguishes_seed_from_standard_code[gnu-statement-expression]
+0.410	tests/system/py/test_cpp20_toolchain.py::test_strict_cpp20_compiler_distinguishes_seed_from_standard_code[iterator-is-an-object]
+0.010	tests/system/py/test_cpp20_toolchain.py::test_strict_cpp20_compiler_distinguishes_seed_from_standard_code[list-narrowing]
 UNMEASURED:failed-in-this-run	tests/system/py/test_crysta_workflow_boundary.py::test_crysta_job_group_receives_subject_and_reports_it_in_each_job
 UNMEASURED:failed-in-this-run	tests/system/py/test_crysta_workflow_boundary.py::test_diagnostic_dispatch_is_a_distinct_non_pin_workflow
 0.290	tests/system/py/test_crysta_workflow_boundary.py::test_release_performance_compares_both_platforms_with_crysta_26_18
