@@ -28,6 +28,7 @@ import yaml
 ROOT = Path(__file__).resolve().parents[2]
 TABLE = ROOT / 'tools/ci/ci-shards.json'
 WORKFLOWS = ROOT / '.github/workflows'
+DURATIONS = ROOT / 'tools/ci/job-durations.json'
 HOSTED_RUNNERS = {'ubuntu-24.04', 'ubuntu-22.04', 'macos-15', 'windows-2022', 'windows-2025'}
 PUBLICATION_ENVIRONMENTS = {
     'installers.yml': {'publish-installers': 'testing-feed'},
@@ -438,25 +439,44 @@ def runner_problems(filename: str, workflow: dict) -> list[str]:
     return found
 
 
+def job_cap(key: str, table: dict) -> float | None:
+    """The longest limit a job may have, None for a job without an entry."""
+    for listed in ('waits', 'unmeasured'):
+        if key in table[listed]:
+            return table[listed][key]['limit']
+    if key not in table['measured']:
+        return None
+    # GitHub counts whole minutes, and a few of them hold no machine for long.
+    return max(5, 1.5 * table['measured'][key]['minutes'])
+
+
 def runner_timeouts(filename: str, workflow: dict) -> list[str]:
-    """Every runner job has a positive timeout within the hosted runner limit."""
+    """Every runner job's timeout is at most 1.5 times its longest measured successful duration."""
+    table = json.loads(DURATIONS.read_text(encoding='utf-8'))
     found = []
     for key, job in workflow.get('jobs', {}).items():
         if 'runs-on' not in job:
             continue
         timeout = job.get('timeout-minutes')
-        limits = [timeout]
+        limits = {f'{filename}/{key}': timeout}
         if (filename, key) == ('crysta-sdk.yml', 'build') and isinstance(timeout, str):
-            # The SDK build chooses a constant by platform, with a final default.
+            # The SDK build chooses a constant by platform; the final default is Linux.
             matrix = r"\$\{\{ (?:matrix\.platform == '[a-z0-9-]+' && \d+ \|\| )+\d+ }}"
             if re.fullmatch(matrix, timeout):
-                limits = [
-                    int(limit) for limit in re.findall(r'(?:&& |\|\| )(\d+)(?= |})', timeout)
-                ]
-        if not limits or any(type(limit) is not int or not 0 < limit < 360 for limit in limits):
-            found.append(
-                f'{filename}: {key} needs an explicit timeout below the hosted runner limit'
-            )
+                arms = re.findall(r"== '([a-z0-9-]+)' && (\d+)", timeout)
+                arms.append(('linux-64', re.findall(r'\d+', timeout)[-1]))
+                limits = {f'{filename}/{key} · {name}': int(limit) for name, limit in arms}
+        for name, limit in limits.items():
+            if type(limit) is not int or not 0 < limit < 360:
+                found.append(
+                    f'{filename}: {key} needs an explicit timeout below the hosted runner limit'
+                )
+            elif (cap := job_cap(name, table)) is None:
+                found.append(f'{name} has no measured duration in {DURATIONS.name}')
+            elif limit > cap:
+                found.append(
+                    f'{name} may run {limit} minutes, over the {cap:g} allowed by {DURATIONS.name}'
+                )
     return found
 
 

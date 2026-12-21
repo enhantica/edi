@@ -69,7 +69,7 @@ jobs:
           fi
 
   build:
-    timeout-minutes: ${{ matrix.platform == 'osx-arm64' && 297 || matrix.platform == 'win-64' && 115 || 74 }}
+    timeout-minutes: ${{ matrix.platform == 'osx-arm64' && 78 || matrix.platform == 'win-64' && 115 || 74 }}
     needs: resolve
     name: crysta SDK · ${{ matrix.platform }}
     if: github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false))
@@ -308,7 +308,7 @@ jobs:
 
   # The same commit for the browser and with ThreadSanitizer. Their commit's tests are the Linux SDK's.
   compiled:
-    timeout-minutes: 90
+    timeout-minutes: 25
     needs: resolve
     name: crysta SDK · ${{ matrix.platform }}
     if: github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false)) && needs.resolve.outputs.compile != '[]'

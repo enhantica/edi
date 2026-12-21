@@ -55,7 +55,7 @@ jobs:
           echo "macos_full=[${python:1:${#python}-2},{\"check\":\"cpp\"},{\"check\":\"lto\"}]" >> "$GITHUB_OUTPUT"
 
   checks:
-    timeout-minutes: 297
+    timeout-minutes: 236
     needs: plan
     if: github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false)) && inputs.linux
     name: checks · ${{ matrix.platform }}
@@ -346,7 +346,7 @@ jobs:
     name: tidy · Linux
     environment: crysta-sdk
     runs-on: ubuntu-24.04
-    timeout-minutes: 120
+    timeout-minutes: 75
     defaults:
       run:
         shell: python3 tools/ci/public_log.py {0}
@@ -476,7 +476,7 @@ jobs:
           key: *python-full-cache-key
 
   python-full:
-    timeout-minutes: 60
+    timeout-minutes: 43
     needs: [plan, python-full-cache]
     if: >-
       ${{ !cancelled() && needs.plan.result == 'success' &&
@@ -532,7 +532,7 @@ jobs:
             sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
           fi
       - name: Hidden numerical suite with coverage (Python tiers)
-        timeout-minutes: 45
+        timeout-minutes: 36
         env:
           COVERAGE_CORE: sysmon
           CRYSTA_PYTEST_GROUP: ${{ matrix.select }}
@@ -569,7 +569,7 @@ jobs:
   # The tests that need AVX-512, whole, on the first of six machines that has it. The qualification names them when none
   # does, and a release at that commit is then refused.
   avx512:
-    timeout-minutes: 60
+    timeout-minutes: 42
     needs: [plan, python-full-cache]
     if: github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false)) && inputs.linux
     name: avx512 · Linux · ${{ matrix.try }}/6
@@ -666,7 +666,7 @@ jobs:
           fi
       - name: Every test marked as needing AVX-512
         if: steps.machine.outputs.run == 'true' && steps.marked.outputs.run == 'true'
-        timeout-minutes: 45
+        timeout-minutes: 36
         env:
           COVERAGE_CORE: sysmon
           CRYSTA_PYTEST_MARK: avx512
@@ -857,7 +857,7 @@ jobs:
             pixi run -e cpp-ci --skip-deps slow-seeded-series
 
   full-macos:
-    timeout-minutes: 90
+    timeout-minutes: 82
     needs: plan
     if: github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false)) && inputs.macos
     name: full · macOS · ${{ matrix.check || format('{0} {1}', matrix.group, matrix.shard) }}
@@ -896,7 +896,7 @@ jobs:
           cd "$RUNNER_TEMP/crysta"
           python3 "$GITHUB_WORKSPACE/tools/ci/crysta_findings.py" run doctest "$RUNNER_TEMP/crysta/build" -- pixi run -e cpp-ci cpp-test-merge
       - name: Hidden numerical suite with coverage (Python tiers)
-        timeout-minutes: 323
+        timeout-minutes: 75
         if: ${{ matrix.shard != '' && !cancelled() }}
         env:
           CRYSTA_PYTEST_RECORD: ${{ runner.temp }}/findings/pytest.jsonl
@@ -921,7 +921,7 @@ jobs:
     name: cppcheck · Linux
     environment: crysta-sdk
     runs-on: ubuntu-24.04
-    timeout-minutes: 120
+    timeout-minutes: 78
     defaults:
       run:
         shell: python3 tools/ci/public_log.py {0}
@@ -978,7 +978,7 @@ jobs:
     name: release · Linux
     environment: crysta-sdk
     runs-on: ubuntu-24.04
-    timeout-minutes: 90
+    timeout-minutes: 80
     defaults:
       run:
         shell: python3 tools/ci/public_log.py {0}
@@ -1007,7 +1007,7 @@ jobs:
       matrix:
         include: ${{ fromJSON(inputs.macos && '[{"platform":"Linux","runner":"ubuntu-24.04"},{"platform":"macOS","runner":"macos-15"}]' || '[{"platform":"Linux","runner":"ubuntu-24.04"}]') }}
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 120
+    timeout-minutes: 74
     defaults:
       run:
         shell: python3 tools/ci/public_log.py {0}
@@ -1073,7 +1073,7 @@ jobs:
     name: coverage
     environment: crysta-sdk
     runs-on: ubuntu-24.04
-    timeout-minutes: 120
+    timeout-minutes: 39
     defaults:
       run:
         shell: python3 tools/ci/public_log.py {0}

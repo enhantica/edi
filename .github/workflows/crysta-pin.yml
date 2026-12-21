@@ -142,7 +142,7 @@ jobs:
     name: qualification · ${{ needs.pin.outputs.set }} · ${{ needs.pin.outputs.sha }}
     environment: crysta-sdk
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 5
     defaults:
       run:
         shell: python3 tools/ci/public_log.py {0}

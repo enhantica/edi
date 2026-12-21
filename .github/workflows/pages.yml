@@ -166,7 +166,7 @@ jobs:
 
           retention-days: 1  # the publish job takes it in this run
   wasm:
-    timeout-minutes: 120
+    timeout-minutes: 80
     needs: [pin, crysta-sdk]
     name: build WebAssembly
     if: github.event.pull_request.head.repo.fork == false && github.repository == 'enhantica/edi' && github.event_name != 'release' && github.ref_type == 'branch' && (github.event_name != 'workflow_dispatch' || inputs.component != 'docs')

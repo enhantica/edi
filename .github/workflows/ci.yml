@@ -964,7 +964,7 @@ jobs:
   # What the app's Python tests read and the app makes in minutes: the onboarding capture and the GUI watchdog's
   # traces (on the nightly, its scenarios on the owner's scan archive too). Made once here, not in every test part.
   app-inputs-linux:
-    timeout-minutes: 40
+    timeout-minutes: 34
     name: app inputs · Linux · ${{ matrix.input }}
     if: ${{ !cancelled() && needs.build-linux.result == 'success' && needs.changes.outputs.mode == 'full' && needs.changes.outputs.macos_only != 'true' && github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false)) }}
     environment: crysta-sdk
@@ -1088,7 +1088,7 @@ jobs:
           if-no-files-found: error
 
   static-linux:
-    timeout-minutes: 187
+    timeout-minutes: 80
     name: static · Linux · ${{ matrix.shard }}
     if: ${{ !cancelled() && needs.changes.outputs.mode == 'full' && needs.build-linux.result == 'success' && github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false)) }}
     environment: crysta-sdk
@@ -1355,7 +1355,7 @@ jobs:
   # The native tree (the core library, its Python module and its C++ tests) builds beside the app tree: each compiles
   # its own copy of the core, so neither waits for the other; the build and test jobs take this job's archive.
   native-linux:
-    timeout-minutes: 75
+    timeout-minutes: 59
     name: native · Linux
     if: ${{ !cancelled() && (needs.lint.result == 'success' || needs.lint.result == 'skipped') && needs.changes.result == 'success' && needs.crysta-sdk.result == 'success' && needs.changes.outputs.macos_only != 'true' && github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false)) }}
     environment: crysta-sdk
@@ -1428,7 +1428,7 @@ jobs:
 
 
   native-macos:
-    timeout-minutes: 75
+    timeout-minutes: 55
     name: native · macOS
     if: ${{ !cancelled() && (needs.lint.result == 'success' || needs.lint.result == 'skipped') && needs.changes.result == 'success' && needs.crysta-sdk.result == 'success' && (needs.changes.outputs.mode == 'full' || needs.changes.outputs.mode == 'core') && github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false)) }}
     environment: crysta-sdk
@@ -1491,7 +1491,7 @@ jobs:
     steps: *test-steps
 
   static-macos:
-    timeout-minutes: 359
+    timeout-minutes: 120
     name: static · macOS · ${{ matrix.shard }}
     if: ${{ !cancelled() && needs.changes.outputs.mode == 'full' && needs.changes.outputs.static_macos != '0' && needs.build-macos.result == 'success' && github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false)) }}
     environment: crysta-sdk
@@ -1530,7 +1530,7 @@ jobs:
     steps: *report-steps
 
   audit:
-    timeout-minutes: 109
+    timeout-minutes: 6
     name: audit
     if: ${{ !cancelled() && needs.changes.outputs.mode == 'full' && needs.changes.outputs.macos_only != 'true' && github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false)) }}
     environment: crysta-sdk
@@ -2003,7 +2003,7 @@ jobs:
           key: test-durations-${{ runner.os }}-${{ github.run_id }}
 
   notebooks:
-    timeout-minutes: 111
+    timeout-minutes: 10
     name: notebooks
     # Runs for every result-changing surface. It runs even when native or core fails, so one round lists
     # every failure; a fork's pull request skips it, as it skips the native job.
@@ -2087,7 +2087,7 @@ jobs:
         run: echo "Placeholder - the native easydiffraction CLI route is not yet exercised; the CLI projects run only through python -m edi fit (cli-python)."
 
   docs:
-    timeout-minutes: 123
+    timeout-minutes: 54
     name: docs
     if: ${{ !cancelled() && needs.changes.outputs.mode == 'full' && needs.changes.outputs.macos_only != 'true' && github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false)) }}
     environment: crysta-sdk
@@ -2213,7 +2213,7 @@ jobs:
   # The tutorial wheel as the release builds it, with the qualified SDK, for the system parts' clean-wheel gate
   # (EDI_TUTORIAL_WHEEL); wheelhouse-linux fetches the wheels its offline lesson run installs (EDI_TUTORIAL_WHEELHOUSE).
   wheel-linux:
-    timeout-minutes: 30
+    timeout-minutes: 24
     name: wheel · Linux
     if: ${{ !cancelled() && needs.changes.outputs.mode == 'full' && needs.changes.outputs.macos_only != 'true' && github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false)) }}
     environment: crysta-sdk
@@ -2272,7 +2272,7 @@ jobs:
   # The wheels the offline lesson run installs: the gate's run has no package index. A job of its own, without crysta's
   # source, since third-party packages hold lines that crysta's source holds too.
   wheelhouse-linux:
-    timeout-minutes: 15
+    timeout-minutes: 5
     name: wheelhouse · Linux
     if: ${{ !cancelled() && needs.changes.outputs.mode == 'full' && needs.changes.outputs.macos_only != 'true' && github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false)) }}
     needs: [changes]
@@ -2756,7 +2756,7 @@ jobs:
   # kit, Eigen, Chrome) installs into the runner's ~/.cache/edi-wasm on each run. crysta is compiled for
   # wasm from the pinned commit's wasm32 archive.
   build-webassembly:
-    timeout-minutes: 150
+    timeout-minutes: 113
     name: build · WebAssembly
     # Browser input changes qualify the multithread kit and both isolation routes on pull requests too.
     if: &wasm-qualified ${{ !cancelled() && needs.changes.outputs.mode == 'full' && needs.changes.outputs.macos_only != 'true' && github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false)) }}
@@ -2908,7 +2908,7 @@ jobs:
   test-webassembly:
     name: test · WebAssembly · ${{ matrix.shard }}
     if: ${{ !cancelled() && needs.build-webassembly.result == 'success' && github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false)) }}
-    timeout-minutes: 150
+    timeout-minutes: 22
     environment: crysta-sdk
     needs: [changes, build-webassembly]
     strategy:
@@ -2924,7 +2924,7 @@ jobs:
       EDI_WERROR: 'ON'
       EDI_OUTCOMES: ${{ github.workspace }}/build/outcomes
       EDI_OUTCOME_PLATFORM: WebAssembly
-      JOB_MINUTES: 150
+      JOB_MINUTES: 22
     steps:
       - *machine
       - *native-checkout
@@ -3063,7 +3063,7 @@ jobs:
     if: *wasm-qualified
     needs: [changes]
     runs-on: *linux
-    timeout-minutes: 10
+    timeout-minutes: 5
     strategy:
       fail-fast: false
       matrix:
