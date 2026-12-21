@@ -35,6 +35,8 @@ while IFS= read -r ignore; do command+=("$ignore"); done < <(python tools/ci/sel
 # timings remain downloadable from its shard, for comparison with the bank.
 export EDI_OUTCOME_PART="core${EDI_TEST_SHARD:+ $EDI_TEST_SHARD}"
 if [ -n "${EDI_TEST_LIST:-}" ]; then exec "${command[@]}" --collect-only; fi  # the build job's list
+# A pull request's part that runs one long unit alone runs no core tests (tools/ci/ci_shard.py).
+if [ "${EDI_TEST_SHARD:-}" = none ]; then echo "core-tests: this part runs no core tests"; exit 0; fi
 if [ -n "${EDI_TEST_SHARD:-}" ]; then
   k="${EDI_TEST_SHARD%/*}" n="${EDI_TEST_SHARD#*/}"
   case "$k/$n" in *[!0-9/]* | /* | */) echo "core-tests: EDI_TEST_SHARD must be k/n, not $EDI_TEST_SHARD" >&2; exit 2 ;; esac

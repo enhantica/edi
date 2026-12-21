@@ -423,7 +423,7 @@
      },
      "Tests (declared group, C++ unit, unit and integration)": {
       "if": [
-       "(needs.changes.outputs.mode != 'fast' || needs.changes.outputs.fast_core == 'true') && !cancelled() && steps.build.outcome == 'success' && steps.shard.outputs.core_shard != ''"
+       "(needs.changes.outputs.mode != 'fast' || needs.changes.outputs.fast_core == 'true') && !cancelled() && steps.build.outcome == 'success'"
       ]
      },
      "The two-thread witness (ThreadSanitizer)": {
@@ -636,7 +636,7 @@
      },
      "Tests (declared group, C++ unit, unit and integration)": {
       "if": [
-       "(needs.changes.outputs.mode != 'fast' || needs.changes.outputs.fast_core == 'true') && !cancelled() && steps.build.outcome == 'success' && steps.shard.outputs.core_shard != ''"
+       "(needs.changes.outputs.mode != 'fast' || needs.changes.outputs.fast_core == 'true') && !cancelled() && steps.build.outcome == 'success'"
       ]
      },
      "Execute the CLI projects through python -m edi fit": {

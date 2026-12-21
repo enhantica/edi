@@ -118,7 +118,7 @@ def plan(data: dict, platform: str, cadence: str, *, qt: bool = True) -> list[di
             'app': bool(unit.get('app')),
             'app_python': False,
             'seconds': seconds,
-            'core_shard': '',
+            'core_shard': 'none',
         })
     units = [
         (float(unit_seconds(unit, cadence)[platform]), name, unit)
@@ -212,10 +212,10 @@ def main(argv: list[str]) -> int:
             print(f'{unit}={"true" if unit in mine["units"] else "false"}')
         print(f'app={"true" if mine["app"] else "false"}')
         print(f'app_tiers={"true" if mine["app_python"] else "false"}')
-        # The core tests' own k/n, empty in a part that runs none.
+        # The core tests' own k/n, or none where the part runs none (tools/ci/core-tests.sh).
         print(f'core_shard={mine.get("core_shard", name)}')
         units = mine['units'] + (['app Python'] if mine['app_python'] else [])
-        if mine.get('core_shard', name):
+        if mine.get('core_shard', name) != 'none':
             units = [f'core {mine.get("core_shard", name)}', *units]
         print(
             f'ci-shard: {platform} {name} runs {", ".join(units)}, '
