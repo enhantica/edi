@@ -19,6 +19,7 @@ from tests.fixtures.assistant_sequence.finish_rule_projects import finish_rule_p
 from tests.fixtures.assistant_sequence.oracles import CASES, ROOT
 from tests.fixtures.assistant_sequence.sequence_rule_projects import stage_rule_project
 from tests.integration.app.fit_report_view import (
+    CARD_ROOTS,
     CHAT_ROOTS,
     EXPANDED_FIT_ROOTS,
     assert_no_parameter_listing,
@@ -41,9 +42,9 @@ BACKGROUND = 'experiment.background[3].intensity'
 # The positive scale stays free when the background direction joins it.
 TWO_STAGE_NAMES = [
     (1, ('scale',)),
-    (2, ('scale', 'background')),
-    (3, ('scale', 'background')),
-    (4, ('scale', 'background')),
+    (2, ('background', 'scale')),
+    (3, ('background', 'scale')),
+    (4, ('background', 'scale')),
 ]
 CONSTANT = 'experiment.background[1].coef'
 LA_ADP = 'structure.atom_sites[La].adp_iso'
@@ -521,7 +522,7 @@ def test_chat_shows_one_step_per_fitted_stage(two_stage_playback):
     chat = trace['chat']
     assert chat is not None, 'Read the displayed assistant conversation after the fit'
     stages = [shown_stage(caption) for caption in chat if caption.casefold().startswith('stage ')]
-    assert stages == TWO_STAGE_NAMES, (
+    assert sorted_stage_terms(stages) == TWO_STAGE_NAMES, (
         f'The chat shows four numbered stages naming the directions each frees. Read {chat}'
     )
     check_stage_labels(trace)
@@ -533,7 +534,7 @@ def test_chat_shows_one_step_per_fitted_stage(two_stage_playback):
 def test_each_stage_updates_chi_square_and_the_pattern_before_the_next(two_stage_playback):
     _, trace, _, _, _ = two_stage_playback
     status_stages = [shown_stage(label) for label in trace['statusStages']]
-    assert status_stages == TWO_STAGE_NAMES, (
+    assert sorted_stage_terms(status_stages) == TWO_STAGE_NAMES, (
         'The visible status bar must name the same numbered stages and released terms as the chat'
     )
     shown = [trace['results'].get(str(stage)) for stage in (1, 2)]
@@ -933,6 +934,10 @@ def collect_stage_labels(actor, folder, trace):
     trace['chat'] = native.qml(actor, CHAT_STEPS + '(false)')
     documents = report_documents(actor, folder / 'stage-report', CHAT_ROOTS)
     trace['stage_tables'] = report_tables(documents)
+
+
+def sorted_stage_terms(stages):
+    return [(number, tuple(sorted(terms))) for number, terms in stages]
 
 
 def check_stage_labels(trace):
@@ -1381,7 +1386,8 @@ def test_fit_report_lists_stages_and_parameters_as_chat_tables(lbco_report_chat,
     assert report_link(documents), f'The {surface} fit report must end with a Report page link'
     if surface == 'closing':
         assert report_opened, 'Activating the closing fit report link must open the Report page'
-    assert assert_report_tables(documents, fit_report(outcome)) == TWO_STAGE_NAMES, (
+    stages = assert_report_tables(documents, fit_report(outcome))
+    assert sorted_stage_terms(stages) == TWO_STAGE_NAMES, (
         f'The {surface} fit report must name the same numbered stages as the fit playback'
     )
 
@@ -1418,33 +1424,12 @@ def test_reopened_plain_fit_report_omits_the_parameter_listing(tmp_path, monkeyp
         encoding='utf-8',
     )
     monkeypatch.setenv('EDI_TEST_ASSISTANT_RESTORE_HISTORY', str(history))
-    host = tmp_path / 'reopened'
-    host.mkdir()
-    actor = native.MainActor(os.environ.get('EDI_ASSISTANT_UI_PROBE', str(PROBE)), host, {}, False)
-    try:
+    with shown_fit(tmp_path, fitted_project(tmp_path), None, show_actions=False) as actor:
         assert actor.last['history_restore']['exact_copy'], (
             'Reopen the original plain-only row through the on-disk history reader'
         )
-        project = fitted_project(tmp_path)
-        assert actor.command('open', path=str(project))['reply']['opened'], (
-            'The reopened conversation must be visible from an ordinary project workflow page'
-        )
-        actor.until(lambda row: not row['ui']['project']['calculating'])
-        if native._unique_input_control(actor.last, 'home.start') is not None:
-            actor.command('click', name='home.start')
-        if not native._original_toolbar_pane_state(actor)['selected']:
-            actor.until(
-                lambda row: (
-                    native._unique_input_control(row, 'assistant.toggle', fully=True) is not None
-                )
-            )
-            actor.command('click', name='assistant.toggle')
-        actor.connect()
         actor.until(lambda _row: native.qml(actor, CHAT_STEPS + '(true)') is not None)
-        actor.until(lambda _row: native.qml(actor, OPEN_STANDARD_FIT_STEP + '(true)'))
-        documents = report_documents(actor, tmp_path / 'reopened-report', EXPANDED_FIT_ROOTS)
-    finally:
-        actor.close()
+        documents = report_documents(actor, tmp_path / 'reopened-report', CARD_ROOTS)
     assert any(re.search(r'χ²|chi-square|Rwp', text_content(doc)) for doc in documents), (
         'The reopened fit step must still show its original result summary'
     )

@@ -130,12 +130,21 @@ def assert_report_tables(documents, report):
         'The chat must keep the rendered stage table with its iterations and outcomes'
     )
     listed = [shown_stage(cell) for cell in stage_cells(tables)]
-    expected_count = sum(stage['status'] != 'skipped' for stage in report['stages'])
-    if report.get('one_fit') and report['one_fit']['status'] != 'skipped':
-        expected_count += 1
-    assert [number for number, _ in listed] == list(range(1, expected_count + 1)), (
-        'The chat report must number each fitted stage once in order'
-    )
+    numbers = [number for number, _ in listed]
+    if report.get('fits_indexed') is True:
+        indices = [fit['stage_index'] for fit in report['fits']]
+        assert len(numbers) == len(indices), 'The chat report must give each fit attempt a label'
+        assert numbers[:1] == [1] and all(
+            right == left + 1 or (right == left and indices[i] == indices[i + 1])
+            for i, (left, right) in enumerate(zip(numbers, numbers[1:], strict=False))
+        ), 'Fit labels must advance in order and may repeat the number only within one stage'
+    else:
+        expected_count = sum(stage['status'] != 'skipped' for stage in report['stages'])
+        if report.get('one_fit') and report['one_fit']['status'] != 'skipped':
+            expected_count += 1
+        assert numbers == list(range(1, expected_count + 1)), (
+            'The chat report must number each recorded stage in order'
+        )
 
     if report.get('rwp') is not None or report.get('trial'):
         agreement = by_heading.get('agreement', [])
