@@ -15,9 +15,11 @@ TestCase {
     function initTestCase() {
         window = application.createObject(null);
         verify(window !== null, "The rank diagnostic is observed in the production application");
+        verify(waitForRendering(window.contentItem), "The application renders before input");
     }
     function cleanupTestCase() {
         Session.closeProject();
+        Probe.releaseScratchProjects();
         window.close();
         window.destroy();
     }
@@ -28,16 +30,20 @@ TestCase {
                   20000, "The application builds its parameter table");
         tryVerify(() => !Session.project.calculating && Probe.datasetReady(Session.project),
                   20000, "The initial pattern is ready before fitting");
+        Ui.click(test, Probe, window, "appBar.tab.analysis");
+        Ui.selectSidebarTab(test, Ui.page(window), "basic");
+        tryVerify(() => Session.project.fit.available, 10000,
+                  "The real fit action admits the measured analytic model");
         Ui.click(test, Probe, window, "statusBar.fit.button");
         tryVerify(() => !Session.project.fit.running && Session.project.fit.outcome !== "",
                   30000, "The rank-deficient fit delivers its result");
         Probe.visibleDialogs(window).forEach(dialog => dialog.close());
-        Ui.click(test, Probe, window, "appBar.tab.analysis");
-        Ui.click(test, Probe, window, "sideBar.tab.basic");
         const table = Ui.find(window, "parameters.list", true);
         verify(table !== null, "The real Analysis parameter table is present");
         table.sourceModel.categoryFilter = "background";
         table.sourceModel.variability = ParameterFilterModel.All;
+        for (let reason = 1; reason <= 4; ++reason)
+            table.sourceModel.setShownGroup(reason, true);
         const rows = Probe.rows(table.sourceModel);
         compare(rows.length, 2, "The analytic model has exactly two coefficient rows");
         for (let index = 0; index < rows.length; ++index) {
