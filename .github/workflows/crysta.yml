@@ -23,8 +23,8 @@ on:
         description: Run the macOS suite too
         type: boolean
         default: false
-      asked:
-        description: The commit was named by hand, and may be older than a check of this workflow
+      existing:
+        description: The commit was pinned before this change or named by hand, so may predate a check here
         type: boolean
         default: false
       wheels:
@@ -211,10 +211,10 @@ jobs:
       - name: C++ that every compiler accepts
         if: ${{ (!cancelled() && matrix.platform == 'Linux') }}
         env:
-          ASKED: ${{ inputs.asked }}
+          EXISTING: ${{ inputs.existing }}
         run: |
           cd "$RUNNER_TEMP/crysta"
-          if [ "$ASKED" = true ] && [ ! -f tools/checks/cpp_portability.py ]; then
+          if [ "$EXISTING" = true ] && [ ! -f tools/checks/cpp_portability.py ]; then
             echo "this commit is older than the check"
             exit 0
           fi
@@ -470,9 +470,9 @@ jobs:
           install: false
       - name: Install crysta's compilers
         env:
-          ASKED: ${{ inputs.asked }}
+          EXISTING: ${{ inputs.existing }}
         run: |
-          if [ "$ASKED" = true ] && ! grep -q '^portable = ' "$RUNNER_TEMP/crysta/pixi.toml"; then
+          if [ "$EXISTING" = true ] && ! grep -q '^portable = ' "$RUNNER_TEMP/crysta/pixi.toml"; then
             echo "this commit is older than the check"
             echo "OLDER=true" >> "$GITHUB_ENV"
             exit 0

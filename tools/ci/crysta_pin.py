@@ -7,6 +7,9 @@ python3 tools/ci/crysta_pin.py state --sha SHA --set linux|full [--again]
     commit waits for that run. --again tests it whatever is found.
 python3 tools/ci/crysta_pin.py machine --sha SHA
     prints `run=true` when this machine has AVX-512 and no earlier job of the run tested it
+python3 tools/ci/crysta_pin.py existing --sha SHA --event EVENT [--asked SHA] [--base COMMIT]
+    prints `existing=true` when the commit was already pinned before this change, or named by hand:
+    such a commit can be older than a check crysta.yml has, which then says so and passes
 
 Archives that are gone or were made by another recipe count as not tested, so the results always
 belong to the archives edi takes.
@@ -17,6 +20,8 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
+import subprocess
 import sys
 import time
 from pathlib import Path
@@ -94,15 +99,34 @@ def machine(repo: str, sha: str, cpuinfo: Path = Path('/proc/cpuinfo')) -> bool:
     return FLAG in flags
 
 
+def existing(sha: str, event: str, asked: str, base: str) -> bool:
+    """Whether the commit is not this change's: named by hand, or pinned by the base already."""
+    if asked or event not in {'pull_request', 'push'}:
+        return True
+    shown = subprocess.run(
+        ['git', 'show', f'{base}:pixi.toml'], capture_output=True, text=True, check=False
+    )
+    pinned = re.search(r'^CRYSTA_COMMIT\s*=\s*"([0-9a-f]{40})"', shown.stdout, re.MULTILINE)
+    return bool(base) and pinned is not None and pinned[1] == sha
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest='command', required=True)
     asked = sub.add_parser('state')
     asked.add_argument('--set', choices=('linux', 'full'), required=True)
     asked.add_argument('--again', action='store_true')
-    for command in (asked, sub.add_parser('machine')):
+    before = sub.add_parser('existing')
+    before.add_argument('--event', required=True)
+    before.add_argument('--asked', default='')
+    before.add_argument('--base', default='')
+    for command in (asked, sub.add_parser('machine'), before):
         command.add_argument('--sha', required=True)
     args = parser.parse_args()
+    if args.command == 'existing':
+        found = existing(args.sha, args.event, args.asked, args.base)
+        print(f'existing={str(found).lower()}')
+        return 0
     repo = os.environ['GITHUB_REPOSITORY']
     if args.command == 'machine':
         print(f'run={str(machine(repo, args.sha)).lower()}')

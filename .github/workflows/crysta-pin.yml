@@ -46,6 +46,7 @@ jobs:
       sha: ${{ steps.commit.outputs.sha }}
       set: ${{ steps.commit.outputs.set }}
       run: ${{ steps.state.outputs.run }}
+      existing: ${{ steps.existing.outputs.existing }}
     steps:
       - uses: actions/checkout@v5
         with:
@@ -75,6 +76,17 @@ jobs:
           fi
           { echo "sha=$sha"; echo "set=$SET"; } >> "$GITHUB_OUTPUT"
           echo "crysta-ci pin sha=$sha set=$SET run=$GITHUB_RUN_ID/$GITHUB_RUN_ATTEMPT"
+      # A commit edi already pinned, or one named by hand, may be older than crysta.yml's newest checks.
+      - name: Whether the commit was pinned before this change
+        id: existing
+        env:
+          SHA: ${{ steps.commit.outputs.sha }}
+          ASKED: ${{ inputs.crysta-sha }}
+          EVENT: ${{ github.event_name }}
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          if [ -n "$BASE" ] && ! git fetch --quiet --depth 1 origin "$BASE"; then BASE=; fi
+          python3 tools/ci/crysta_pin.py existing --sha "$SHA" --event "$EVENT" --asked "$ASKED" --base "$BASE" >> "$GITHUB_OUTPUT"
       - name: Mint a crysta read token
         id: token
         uses: actions/create-github-app-token@v2
@@ -131,7 +143,7 @@ jobs:
     secrets: inherit
     with:
       crysta-sha: ${{ needs.pin.outputs.sha }}
-      asked: ${{ inputs.crysta-sha != '' }}
+      existing: ${{ needs.pin.outputs.existing == 'true' }}
       linux: ${{ needs.pin.outputs.set != 'wheels' }}
       macos: ${{ needs.pin.outputs.set == 'full' }}
       wheels: ${{ needs.pin.outputs.set == 'wheels' }}
