@@ -1282,17 +1282,17 @@ private slots:
             const int count = picks.property(QStringLiteral("length")).toInt();
             return count == 0 ? 0 : picks.property(static_cast<quint32>(count - 1)).toInt();
         };
+        WebStorageAnswer chosen;
+        chosen.ok = true;
+        chosen.kind = QStringLiteral("folder");
+        chosen.key = QStringLiteral("next");
+        chosen.name = QStringLiteral("next");
+        chosen.path = next;
         for (const bool kept : {false, true}) {
             session.pickWebProject(QStringLiteral("folder"), picked);
             QCOMPARE(asked, kept ? 2 : 1);
             QVERIFY(!staged.isEmpty() && answer);
             QVERIFY(!session.picked_web_);
-            WebStorageAnswer chosen;
-            chosen.ok = true;
-            chosen.kind = QStringLiteral("folder");
-            chosen.key = QStringLiteral("next");
-            chosen.name = QStringLiteral("next");
-            chosen.path = next;
             answer(chosen);
             QVERIFY2(session.picked_web_, qPrintable(session.lastError()));
             const int pick = last();
@@ -1314,6 +1314,28 @@ private slots:
         QFile saved(dir.filePath(QStringLiteral("project.edi")));
         QVERIFY(saved.open(QIODevice::ReadOnly));
         QVERIFY(saved.readAll().contains(title.toUtf8()));
+
+        // A pick read after another project took over, or held while one did, opens nothing and leaves no copy: the
+        // newer project stays.
+        for (const bool held : {false, true}) {
+            const QPointer<ProjectViewModel> before(session.project());
+            session.pickWebProject(QStringLiteral("folder"), picked);
+            const QString root = staged;
+            QVERIFY(QDir(root).exists());
+            if (held) {
+                answer(chosen);
+                QVERIFY(session.picked_web_);
+            }
+            QVERIFY2(session.openProject(QUrl::fromLocalFile(dir.path())), qPrintable(session.lastError()));
+            const QPointer<ProjectViewModel> newer(session.project());
+            QVERIFY(newer && newer != before);
+            if (held)
+                session.openPickedWebProject(last());
+            else
+                answer(chosen);
+            QCOMPARE(session.project(), newer.data());
+            QVERIFY(!session.picked_web_ && !QDir(root).exists());
+        }
     }
 
     // A browser chooser asked for after the user's click has passed, as at the end of a save or a calculation, waits

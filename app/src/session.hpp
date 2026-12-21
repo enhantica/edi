@@ -629,9 +629,14 @@ class Session : public QObject {
         int pick = 0;
         QString root;
         WebStorageAnswer answer;
+        quint64 request = 0;               // the Open it is, in the order of every Open
+        QPointer<ProjectViewModel> owner;  // the project it was picked over
     };
     std::optional<PickedWebProject> picked_web_;
     int web_picks_ = 0;
+    // Whether a pick still stands: no Open or replacement came after it, and its project is still the open one.
+    bool pickStands(const PickedWebProject& picked) const;
+    void dropStaging(const QString& root);
     // Held by a browser open's answer: counts it as opening until the answer has run or been dropped.
     std::shared_ptr<void> webOpening();
     static inline Session* current_ = nullptr;

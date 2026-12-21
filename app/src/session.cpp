@@ -3428,28 +3428,40 @@ void Session::pickWebProject(const QString& kind, const QJSValue& picked) {
     }
     if (picked_web_) dropPickedWebProject(picked_web_->pick);
     const int pick = ++web_picks_;
+    // This Open is the newest from now on: one still being read gives way to it, and it to any that comes after.
+    const PickedWebProject owned{pick, root, {}, ++open_request_, project_};
     const QPointer<Session> receiver(this);
-    WebStorage::instance()->pickOpen(kind, root, [this, receiver, root, pick, picked](const WebStorageAnswer& answer) {
-        if (!receiver || pick != web_picks_) return;
+    WebStorage::instance()->pickOpen(kind, root, [this, receiver, owned, picked](const WebStorageAnswer& answer) {
+        if (!receiver) return;
+        if (owned.pick != web_picks_ || !pickStands(owned)) return dropStaging(owned.root);
         // A cancel or a refusal goes the way of any Open's.
-        if (!answer.ok) return webOpenAnswer(root, true, false, {})(answer);
-        picked_web_ = PickedWebProject{pick, root, answer};
+        if (!answer.ok) return webOpenAnswer(owned.root, true, false, {})(answer);
+        picked_web_ = owned;
+        picked_web_->answer = answer;
         QJSValue call = picked;
-        if (call.isCallable()) (void)call.call({QJSValue(pick)});
+        if (call.isCallable()) (void)call.call({QJSValue(owned.pick)});
     });
+}
+
+bool Session::pickStands(const PickedWebProject& picked) const {
+    return picked.request == open_request_ && picked.owner == project_;
+}
+
+void Session::dropStaging(const QString& root) {
+    if (web_copy_ != root) QDir(root).removeRecursively();
+    releaseTemporaryRoots({root});
 }
 
 void Session::openPickedWebProject(int pick) {
     if (!picked_web_ || picked_web_->pick != pick) return;
     const PickedWebProject held = *std::exchange(picked_web_, std::nullopt);
+    if (!pickStands(held)) return dropStaging(held.root);
     webOpenAnswer(held.root, true, false, {})(held.answer);
 }
 
 void Session::dropPickedWebProject(int pick) {
     if (!picked_web_ || picked_web_->pick != pick) return;
-    const QString root = std::exchange(picked_web_, std::nullopt)->root;
-    if (web_copy_ != root) QDir(root).removeRecursively();
-    releaseTemporaryRoots({root});
+    dropStaging(std::exchange(picked_web_, std::nullopt)->root);
 }
 
 std::function<bool(const WebStorageAnswer&)> Session::openRequest(const QString& root) {
