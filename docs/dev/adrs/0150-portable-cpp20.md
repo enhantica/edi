@@ -29,14 +29,17 @@ conditional expression that copies a type without a copy constructor. crysta and
 5. **The compile jobs.** What no pattern can catch, such as a copy of a non-movable type or a narrowing conversion, is
    caught by a compiler: each pull request compiles what it changes with Clang and libc++ and with MSVC. That is every
    changed source, every source that names a changed header, one source for each header that includes it in turn, and
-   the sources whose compile command a CMake change moved. A header no source includes compiles alone. A product file
-   that neither job nor another platform's build compiles fails the job. The same build, with the same flags, must also
+   the sources whose compile command a CMake change moved. A new crysta pin compiles every source that reaches a crysta
+   header, and a change to the compiling environment's lock compiles everything. A header no source includes compiles
+   alone. A changed product file the compiler did not read fails the job, unless a CMake file lists it for another
+   platform's build only; the log names it, and the release's builds compile it. The same build, with the same flags, must also
    compile a standard sample and refuse samples only GCC accepts, each with its expected error.
 
 ## Consequences
 
 - A construct only one compiler accepts fails in the pull request, not in an installer build.
-- The values did not move: each constant from `std::numbers` equals the one it replaced to the last bit.
+- The double-precision values did not move: each constant from `std::numbers` equals the one it replaced to the last
+  bit.
 - A platform branch that needs code of another platform cannot be compiled by the pull request's jobs. The full builds
   of the release candidate still cover it.
 

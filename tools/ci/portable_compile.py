@@ -5,12 +5,14 @@
 
 The compiler is MSVC on Windows and Clang with libc++ elsewhere. The project is configured and
 these sources compile, each in every target that has it: the ones that differ from SHA, those
-that include a changed header, and those whose compile command a changed CMake file moved. Without
-a base, or with the commit itself as base, every source compiles. A changed header that no source
-includes compiles on its own.
+that include a changed header, and those whose compile command a changed CMake file moved. In edi,
+a new crysta pin compiles every source that reaches a crysta header. Without a base, with the
+commit itself as base, or when the lock of the environment that compiles changed, every source
+compiles. A changed header that no source includes compiles on its own.
 
 A product file that did not compile here, by the compiler's own record of what it read, fails the
-job, unless its name or the branch that includes it keeps it to another platform's build.
+job, unless a CMake file lists it, or a source it lists includes it, for another platform's build
+only, by the file's name or the branch around the include. The log names those files and builds.
 
 The same build then compiles standard C++20 and refuses code only GCC accepts, with the first
 source's own flags, each refusal for its expected error. Nothing is linked, so another platform's
@@ -240,17 +242,21 @@ class Tree:
             by_name[Path(name).name].append(name)
         self.users: dict[str, dict[str, frozenset]] = defaultdict(dict)
         self.own: dict[str, frozenset] = {}
+        self.engine: set[str] = set()
         for name in names:
             text = (root / name).read_text(encoding='utf-8', errors='replace')
-            lines = compiled_on(name, split(text)[0])
+            lines = compiled_on(name, split(text)[0], text)
             self.own[name] = lines[-1]
             for line, platforms in zip(text.split('\n'), lines, strict=True):
                 match = INCLUDE.match(line)
                 spelled = match[1].replace('../', '') if match else ''
+                if spelled.startswith('crysta/'):
+                    self.engine.add(name)
                 for target in by_name.get(Path(spelled).name, []) if match else []:
                     if f'/{target}'.endswith('/' + spelled) and target != name:
                         seen = self.users[target].get(name, frozenset())
                         self.users[target][name] = seen | platforms
+        self.listed = listed(root, tracked)
 
     def reaching(self, header: str, compiled: set[str]) -> set[str]:
         """The sources that name a header, and one for each header that names it."""
@@ -267,22 +273,92 @@ class Tree:
                 waiting += sorted(found)
         return chosen
 
+    def reached_by(self, starts: set[str], compiled: set[str]) -> set[str]:
+        """The compiled sources that are or include one of these files, directly or not."""
+        seen, waiting = set(starts), list(starts)
+        while waiting:
+            for user in self.users[waiting.pop()].keys() - seen:
+                seen.add(user)
+                waiting.append(user)
+        return seen & compiled
+
     def platforms(self, name: str) -> frozenset:
-        """The platforms that compile a file: its own, and for a header those that reach it."""
+        """The platforms some build compiles a file on, by the CMake files' lists of sources.
+
+        A source counts when a CMake file lists it, a header when a listed source includes it.
+        """
+        if Path(name).suffix not in HEADERS:
+            return self.own[name] if name in self.listed else frozenset()
         reached: frozenset = frozenset()
         seen, waiting = {name}, [(name, self.own[name])]
-        if Path(name).suffix not in HEADERS or not self.users[name]:
-            return self.own[name]
         while waiting:
             header, allowed = waiting.pop()
             for user, platforms in self.users[header].items():
                 here = allowed & platforms & self.own[user]
                 if Path(user).suffix not in HEADERS:
-                    reached |= here
+                    reached |= here if user in self.listed else frozenset()
                 elif user not in seen:
                     seen.add(user)
                     waiting.append((user, here))
         return reached
+
+
+def listed(root: Path, tracked: list[str]) -> set[str]:
+    """The files a CMake file names, by their path from its folder or from the root."""
+    found = set()
+    texts = [
+        (Path(name).parent, (root / name).read_text(encoding='utf-8', errors='replace'))
+        for name in tracked
+        if BUILD_FILE.fullmatch(name) and name.endswith(('CMakeLists.txt', '.cmake'))
+    ]
+    for name in tracked:
+        if Path(name).suffix not in SUFFIXES:
+            continue
+        for folder, text in texts:
+            if Path(name).name not in text:
+                continue
+            near = (
+                Path(name).relative_to(folder).as_posix()
+                if Path(name).is_relative_to(folder)
+                else name
+            )
+            if re.search(
+                rf'(?<![\w./-])(?:\$\{{\w+\}}/)?(?:{re.escape(near)}|{re.escape(name)})\b', text
+            ):
+                found.add(name)
+                break
+    return found
+
+
+def pinned(root: Path, commit: str) -> str:
+    """The crysta commit edi pins at a commit, empty when none is read."""
+    text = subprocess.run(
+        ['git', '-C', str(root), 'show', f'{commit}:pixi.toml'],
+        capture_output=True,
+        text=True,
+        check=False,
+    ).stdout
+    match = re.search(r'^CRYSTA_COMMIT\s*=\s*"([0-9a-f]{40})"', text, re.MULTILINE)
+    return match[1] if match else ''
+
+
+def locked(root: Path, commit: str) -> str:
+    """The lock's packages for the environment this runs in, at a commit; empty outside pixi."""
+    manifest, environment = (
+        os.environ.get('PIXI_PROJECT_MANIFEST'),
+        os.environ.get('PIXI_ENVIRONMENT_NAME'),
+    )
+    if not manifest or not environment or not Path(manifest).resolve().is_relative_to(root):
+        return ''
+    lock = Path(manifest).resolve().with_name('pixi.lock').relative_to(root).as_posix()
+    text = subprocess.run(
+        ['git', '-C', str(root), 'show', f'{commit}:{lock}'],
+        capture_output=True,
+        text=True,
+        check=False,
+    ).stdout
+    found = re.search(rf'^  {re.escape(environment)}:\n((?:    .*\n|\s*\n)*)', text, re.MULTILINE)
+    return found[1] if found else 'none'
 
 
 class Alone:
@@ -395,14 +471,21 @@ def unread(files: list[str], read: set[str], tree: Tree, project: str) -> list[s
     """The product files of the change that no compiler of this change will have read."""
     problems = []
     for name in files:
-        if os.path.normcase(name).replace('\\', '/') in read:
-            continue
         platforms = tree.platforms(name)
+        others = sorted({BUILDS[system] for system, _, _ in platforms if system != HERE[0]})
+        if os.path.normcase(name).replace('\\', '/') in read:
+            if others and Path(name).suffix in HEADERS:
+                print(
+                    f'portable-compile: {name} compiled here, and also in {" and ".join(others)}'
+                )
+            continue
         if not name.startswith(PRODUCT[project]):
             print(f'portable-compile: not product code, and in no target here: {name}')
         elif platforms and HERE not in platforms:
-            where = ' and '.join(sorted({BUILDS[system] for system, _, _ in platforms}))
-            print(f'portable-compile: {name} compiles in {where}')
+            where = ' and '.join(others)
+            print(
+                f'portable-compile: {name} not compiled by this pull request: listed for {where}'
+            )
         else:
             problems.append(
                 f'{name} compiled nowhere: add it to a target, or name the file for its platform'
@@ -417,7 +500,8 @@ def select(files: list[str], compiled: set[str], tree: Tree) -> tuple[set[str], 
         if Path(name).suffix in HEADERS:
             users = tree.reaching(name, compiled)
             chosen |= users
-            if not users and HERE in tree.platforms(name):
+            reach = tree.platforms(name) or tree.own[name]
+            if not users and HERE in reach:
                 alone.append(name)
     return chosen, alone
 
@@ -427,8 +511,12 @@ def compile_change(project: str, root: Path, base: str, build: Path) -> None:
     altered = [] if everything else changed(root, base)
     files = [name for name in altered if Path(name).suffix in SUFFIXES]
     rebuilt = any(BUILD_FILE.fullmatch(name) for name in altered if not name.startswith('tests/'))
-    if not everything and not files and not rebuilt:
-        print('portable-compile: no C++ and no CMake file changed')
+    engine = project == 'edi' and not everything and pinned(root, base) != pinned(root, 'HEAD')
+    if not everything and locked(root, base) != locked(root, 'HEAD'):
+        print('portable-compile: the compiling environment changed; every source compiles')
+        everything = True
+    if not everything and not files and not rebuilt and not engine:
+        print('portable-compile: no C++, CMake file, crysta pin or compiler changed')
         return
     configure(project, root, build)
     without_links(build)
@@ -439,8 +527,12 @@ def compile_change(project: str, root: Path, base: str, build: Path) -> None:
     chosen, single = select(files, set(compiled), tree)
     if everything:
         chosen = set(compiled)
-    elif rebuilt:
-        chosen |= moved(root, base, project, build, compiled)
+    else:
+        if rebuilt:
+            chosen |= moved(root, base, project, build, compiled)
+        if engine:
+            print('portable-compile: the crysta pin moved; every source using crysta compiles')
+            chosen |= tree.reached_by(tree.engine, set(compiled))
     alone = Alone(build)
     outputs = [output for name in sorted(chosen) for output in compiled[name]]
     outputs += [

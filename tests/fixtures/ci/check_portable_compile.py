@@ -17,7 +17,10 @@ CMAKE = """\
 cmake_minimum_required(VERSION 3.24)
 project(small CXX)
 set(CMAKE_CXX_STANDARD 20)
-add_library(small OBJECT core/one.cpp core/two.cpp core/other.cpp)
+add_library(small OBJECT core/one.cpp core/two.cpp core/other.cpp core/engine.cpp)
+if(APPLE)
+    target_sources(small PRIVATE app/mac_listed.mm)
+endif()
 """
 FILES = {
     'CMakeLists.txt': CMAKE,
@@ -31,6 +34,12 @@ FILES = {
     'int two() { return inner(shared()); }\n',
     'core/other.cpp': '#ifdef _WIN32\n#include "system.hpp"\n#endif\nint other() { return 3; }\n',
     'app/mac_only.mm': 'int mac() { return 1; }\n',
+    'app/mac_listed.mm': 'int listed() { return 1; }\n',
+    'core/engine.hpp': '#pragma once\n#if __has_include("crysta/engine.hpp")\n'
+    '#include "crysta/engine.hpp"\n#endif\n',
+    'core/engine.cpp': '#include "engine.hpp"\nint engine() { return ENGINE; }\n',
+    'pixi.toml': 'CRYSTA_COMMIT = "' + 'a' * 40 + '"\n',
+    'pixi.lock': 'environments:\n  app:\n    packages:\n    - conda: clang-1\n',
 }
 REFUSED = {'a missing name': ('int f() { return absent; }\n', "'absent' was not declared")}
 
@@ -60,12 +69,13 @@ def project(tmp_path, monkeypatch):
     def configure(_project, where, build):
         subprocess.run(
             ['cmake', '-S', where, '-B', build, '-G', 'Ninja', '-DCMAKE_CXX_COMPILER=g++']
-            + ['-DCMAKE_EXPORT_COMPILE_COMMANDS=ON'],
+            + ['-DCMAKE_EXPORT_COMPILE_COMMANDS=ON', '-DCMAKE_CXX_FLAGS=-DENGINE=1'],
             check=True,
             stdout=subprocess.DEVNULL,
         )
 
     monkeypatch.setattr(portable_compile, 'configure', configure)
+    monkeypatch.delenv('PIXI_PROJECT_MANIFEST', raising=False)
     monkeypatch.setattr(portable_compile, 'REFUSED', REFUSED)
     monkeypatch.setattr(portable_compile, 'ROOT', root)
     return root, base
@@ -77,7 +87,9 @@ def compiled(root: Path, base: str) -> set[str]:
     return {
         path.name.removesuffix('.o') for path in (build / 'CMakeFiles/small.dir').rglob('*.o')
     } | {
-        path.read_text() for path in build.glob('portable/1.cpp') if 'include' in path.read_text()
+        text
+        for path in build.glob('portable/*.cpp')
+        if (text := path.read_text()).startswith('#include "/')
     }
 
 
@@ -130,17 +142,49 @@ def test_no_base_compiles_everything(project):
     assert compiled(root, base) >= {'one.cpp', 'two.cpp', 'other.cpp'}
 
 
-def test_another_platforms_files_name_their_build(project, capsys):
+def test_another_platforms_listed_files_name_their_build(project, capsys):
     root, base = project
     commit(
         root,
-        app__mac_only_dot_mm='int mac() { return 2; }\n',
+        app__mac_listed_dot_mm='int listed() { return 2; }\n',
         core__system_dot_hpp='#pragma once\n#include <windows.h>\n',
     )
     compiled(root, base)
     printed = capsys.readouterr().out
-    assert 'app/mac_only.mm compiles in the macOS build' in printed
-    assert 'core/system.hpp compiles in the MSVC job' in printed
+    assert (
+        'app/mac_listed.mm not compiled by this pull request: listed for the macOS build'
+        in printed
+    )
+    assert 'core/system.hpp not compiled by this pull request: listed for the MSVC job' in printed
+
+
+def test_another_platforms_file_in_no_target_fails(project):
+    root, base = project
+    commit(root, app__mac_only_dot_mm='int mac() { return 2; }\n')
+    with pytest.raises(SystemExit, match=r'app/mac_only\.mm compiled nowhere'):
+        compiled(root, base)
+
+
+def test_a_new_crysta_pin_compiles_what_uses_crysta(project, capsys):
+    root, base = project
+    commit(root, pixi_dot_toml='CRYSTA_COMMIT = "' + 'b' * 40 + '"\n')
+    assert compiled(root, base) == {'engine.cpp'}
+    assert 'the crysta pin moved' in capsys.readouterr().out
+
+
+def test_a_changed_compiler_lock_compiles_everything(project, monkeypatch):
+    root, base = project
+    monkeypatch.setenv('PIXI_PROJECT_MANIFEST', str(root / 'pixi.toml'))
+    monkeypatch.setenv('PIXI_ENVIRONMENT_NAME', 'app')
+    commit(root, pixi_dot_lock='environments:\n  app:\n    packages:\n    - conda: clang-2\n')
+    assert compiled(root, base) >= {'one.cpp', 'two.cpp', 'other.cpp', 'engine.cpp'}
+
+
+def test_nothing_to_compile_returns_early(project, capsys):
+    root, base = project
+    commit(root, README_dot_md='text\n')
+    portable_compile.compile_change('edi', root, base, root / 'build')
+    assert 'no C++, CMake file, crysta pin or compiler changed' in capsys.readouterr().out
 
 
 def test_a_product_file_in_no_build_fails(project):
