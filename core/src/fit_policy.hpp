@@ -13,6 +13,9 @@
 
 #include <cstddef>
 #include <functional>
+#include <map>
+#include <string>
+#include <utility>
 #include <vector>
 
 #include "crysta/model.hpp"
@@ -76,12 +79,28 @@ class WithoutFitRecord {
     bool before_;
 };
 
+// While one lives, an independent fit on this thread gives each named experiment its own iteration limit: what that
+// experiment has left of its budget, not the smallest of all of them.
+class BankIterationLimits {
+   public:
+    explicit BankIterationLimits(std::map<std::string, int> limits);
+    ~BankIterationLimits();
+    BankIterationLimits(const BankIterationLimits&) = delete;
+    BankIterationLimits& operator=(const BankIterationLimits&) = delete;
+    static const std::map<std::string, int>* active();
+
+   private:
+    std::map<std::string, int> limits_;
+    const std::map<std::string, int>* before_;
+};
+
 // While one lives, a fit on this thread keeps the writing of the project's results files here instead of doing it: the
 // app shows the fit first and writes its record after, on the same worker. What is kept and not written by then is
-// written when it ends.
+// written when it ends, or dropped when it was made for fits that may not be kept.
 class FitRecordLater {
    public:
-    FitRecordLater();
+    enum class AtEnd { Write, Drop };
+    explicit FitRecordLater(AtEnd at_end = AtEnd::Write);
     ~FitRecordLater();
     FitRecordLater(const FitRecordLater&) = delete;
     FitRecordLater& operator=(const FitRecordLater&) = delete;
@@ -90,16 +109,23 @@ class FitRecordLater {
     static void keep(std::function<void()> write);
     bool pending() const { return static_cast<bool>(write_); }
     void write();
+    // Hands over what is kept, for the caller to write or drop.
+    std::function<void()> take() { return std::exchange(write_, {}); }
 
    private:
     FitRecordLater* before_;
+    AtEnd at_end_;
     std::function<void()> write_;
 };
 
 // edi ADR-0081: the independent mode without a scan fits each experiment alone against the structures it links,
 // all from the project's current values, and writes every result back only when every fit has succeeded.
+// `Start` takes no step: the result holds the start of every experiment that has something to fit, pooled. `Scope`
+// calculates nothing: its banks name those experiments.
+enum class IndependentRun { Fit, Start, Scope };
 FitResultBase fit_experiments_independently(Project& project, const IterationCallback& on_iteration,
-                                            const PreambleCallback& on_start, const CancelCallback& should_cancel);
+                                            const PreambleCallback& on_start, const CancelCallback& should_cancel,
+                                            IndependentRun run = IndependentRun::Fit);
 
 }  // namespace edi::detail
 

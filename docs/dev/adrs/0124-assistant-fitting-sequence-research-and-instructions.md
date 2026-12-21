@@ -41,14 +41,15 @@ the pooled result is the stage's objective.
 
 - **Stages per experiment family**, from the project's sample form, beam mode, probe and joint state:
   - powder, constant wavelength (neutron and X-ray): scale, zero and cell with the wavelength held; background;
-    symmetric profile; asymmetry; for X-ray the Kα ratio and absorption only when active and anchored; ADPs; coordinates;
+    symmetric profile; asymmetry, then the release of an FCJ tie (below); for X-ray the Kα ratio and absorption only
+    when active and anchored; ADPs; coordinates;
   - powder, time of flight: scale, offset and cell with the calibration held; background; calibration terms only when
     a given, a standard or another dataset anchors the cell, or the project holds the linear term, which then fixes
     the axis for the quadratic and reciprocal terms, lower order first; symmetric profile; asymmetric rise and
     decay; ADPs; coordinates;
   - joint, multi-bank and multi-phase powder: links and scales, seeding each shared cell against one anchored dataset
     before accepting the joint opening against the original bank sums, then
-    background, calibration (time of flight only), profile, asymmetry, and for X-rays the Kα ratio and absorption when
+    background, calibration (time of flight only), profile, asymmetry and its release, and for X-rays the Kα ratio and absorption when
     anchored, per dataset in stable order, then shared ADPs and coordinates;
   - single crystal, constant wavelength and time of flight: scale (per dataset), extinction when present, coordinates,
     ADPs keeping the isotropic or anisotropic model; no cell, profile or background stage;
@@ -58,6 +59,20 @@ the pooled result is the stage's objective.
     form-factor coefficients (such as Co²⁺ ⟨j2⟩) stay fixed unless the project frees them. A structure without moments
     or modes has no magnetic stage. The correlation rule applies as in every stage. (Amended 2026-12-14, owner: the
     stage first fitted only moment components the project had already freed, so mode amplitudes were never fitted.)
+  - the scale of a magnetic phase, in the scale stage, with no setting of its own: a structure in one magnetic space
+    group that scatters both nuclearly and magnetically has its scale refined as every other; a nuclear phase with a
+    separate magnetic-only phase (every scattering length 0) on the same pattern has the magnetic scale tied to the
+    nuclear one, `scale_mag = scale_nuc * (V_nuc / V_mag)^2` with the two cell volumes at the start of the sequence,
+    added as a sequence relation (visibly, with Show actions) and refined through the nuclear scale; crysta multiplies
+    the scale by |F|² with no cell-volume term, and a structure factor summed over a cell k times larger carries k² of
+    the intensity per cell. The magnetic scale follows a nuclear scale that is held (fixed by the request, or left out
+    of its subset) too, with nothing of the two refined; it is never freed alone (2026-12-20). When that relation is all
+    the sequence has to do, it is kept with no fit, and the report says `relation_only`. A user relation on
+    either scale is left alone. A difference pattern, where no enabled
+    linked structure gives nuclear scattering, has its scale never freed by the sequence: the user's value stays and
+    the report lists it as held with the rule `scale:difference_pattern`. (Added 2026-12-19, owner: a staged fit of
+    such a phase from zero moments handed back at the scale stage with the scale at 0 or below; holding a scale while
+    the moments are zero was rejected for a new setting.)
   - a closing stage, last, in every family: every parameter the project frees that no stage above covers (an
     occupancy, the constant-wavelength wavelength, sample displacement and transparency, size and strain broadening,
     time-of-flight absorption and the like) is freed with everything accepted, under the same checks. A free
@@ -83,10 +98,18 @@ the pooled result is the stage's objective.
   the opening joint fit starts from the project's values and retains the relation and the same acceptance checks.
   The free flags a project already carries are the user's choice of what may be fitted, so
   the stages free only those; a project with none set stages every fittable parameter of each group.
-- **Iteration limit.** The project's iteration limit bounds one fit. A stage fit that reaches it while still
-  lowering the objective is continued from where it stopped, at most five times, as a person pressing Fit again
-  would; the stage's start stays the first pass's record. (Added 2026-12-17: the Ho2BaCuO5 WISH scale stage, 16
-  parameters under a limit of 10 iterations, was handed back as not converged.)
+- **Iterations.** The fits of a stage, its cell seeds and retries included, may take 100 iterations together, or the
+  project's own limit when that is larger: the limit can raise the budget, never cut it. The reintroduction, the plateau, the
+  one fit and the refit each count as a stage. A stage of more than 20 is marked as an anomaly in the report and
+  the sequence goes on. One that uses them all without meeting a stop rule ends the sequence at the last accepted stage, as
+  `handed_back` with `not_converged:<rule>`; no other fit follows, whichever stage it was. Datasets fitted one by one have the
+  budget and the anomaly each, so a quick one does not hide a slow one: each fit gives each dataset what that dataset has
+  left, never the least that any of them has. Only the ends crysta reports are told apart: a stop
+  rule met, no accepted step, the limit. It detects neither a diverging fit nor a singular matrix. The report gives every
+  stage's iterations, all its fits together, and under `fits` every single fit in the order it ran: its stage and kind, why it
+  was not kept, what was held, its chi-square, Rwp and iterations, the dataset a cell fit fitted and `stage_index`, the
+  place of its row in the run. A fit the engine refused still has its row, with no iterations. (2026-12-20, owner. The five
+  continuations of 2026-12-17 are gone. Over 60 fits of the examples the median was 8 to 11 iterations and 16 took more than 20.)
 - **Advance.** Accepted parameters stay free and the next group is added. A stage is accepted when the fit is
   adopted and converged, the objective is finite, the weighted sum of squares is no larger than the accepted one (plus
   `1e-12 × max(1, wss)`), every free value is finite, the correlation rule passes and the stage checks pass.
@@ -106,35 +129,106 @@ the pooled result is the stage's objective.
   direction and uses signed cross coefficients, with half the polynomial coefficient in each symmetric matrix entry.
   At every listed reflection the active profile must have a positive width. Gaussian Jorgensen uses positive Gaussian
   variance. Mixed Thompson-Cox-Hastings profiles use nonnegative Gaussian variance and positive combined width, which
-  allows a negative Lorentzian term while the peak keeps its width. A held, unchanged value is not checked. A
+  allowed a negative Lorentzian term while the peak keeps its width until 2026-12-20 (see *Determined parameters*). A held, unchanged value is not checked. A
   Biso below zero, an occupancy outside [0, 1], an anisotropic tensor that is no longer positive definite or a
   negative width holds that parameter (the site's tensor terms, the width's moved terms) at its accepted value, and
   the stage is fitted once more without it, recorded as `physical_check:<check>:<path>` in the stage's reason; the
   reintroduction fit frees it again (amended 2026-12-14: a tensor used to hand back, leaving the coordinates unfitted). In a
   joint fit a stage is judged by the summed weighted chi-square, which may stay the same or fall, and no dataset's
-  chi-square may rise by
-  more than 2 % of its value before the stage; a larger rise hands back (owner, 2026-12-02: freeing the lab asymmetry
+  chi-square may rise by more than 2 % of its value before the step, in the closing fits too (decision record
+  2026-12-21 09:20); a larger rise in a stage hands back (owner, 2026-12-02: freeing the lab asymmetry
   of the PbSO₄ D1A and lab case raises D1A by 1.46 % while the pooled value falls). Residual windows without a measured limit are recorded in the report and gate nothing.
+- **Determined parameters.** (2026-12-20, owner.) The fit keeps only what the data determine, shown or not:
+  - The optional shape terms are released one at a time, each in a stage of its own after the Gaussian width: the
+    Lorentzian ones first, then mixing, then the rise, decay and asymmetry terms, lower orders first. A tied FCJ pair is one
+    term. A phase's size and strain terms that the project frees follow the closing stage the same way; the coefficients of
+    one directional model are one term. One is kept only when it lowers the objective; one that cannot be kept never ends the sequence.
+  - Every released parameter, of any kind, is kept only when |value| ≥ 2 s.u. Every fit asks this of all it varied, the
+    parameters kept before it included, so none stays free that the last fit no longer determines (decision record
+    2026-12-21 09:20).
+  - One function, `admission`, decides whether a fit may replace the kept result, and nothing else can: a stage, a retry,
+    the reintroduction, the plateau, the late optional trial, the one fit and the refit after it all go through it. It
+    asks that the fit finished, that no Lorentzian term is negative and every physical check passes, that everything it
+    varied is determined, that no dataset's χ² rose by more than 2 %, and that the objective did not rise, or fell where
+    the fit is an optional term, the release of a tie or the one fit. What a refusal names is held and the rest is
+    fitted again.
+  - Datasets fitted one by one are judged over the ones the new result changes. That includes one with no fit of its own
+    this time, whose term was held at another value or which the one fit puts back at its start: its sum of squares is
+    calculated without fitting. A dataset nothing changed is not asked for.
+  - A value put back in an automatic background makes that background the recorded one, as Undo does (ADR-0040). A dataset
+    measured without a fit is measured on its background as it stands, never on a new estimate.
+  - An undetermined parameter is held at zero where zero is neutral (a width, mixing or asymmetry term, a moment component or
+    mode amplitude, a strain-model coefficient), else at its value before the stage that released it, and the rest is
+    fitted again. The value never comes from the fit that found it undetermined. A tensor diagonal held at
+    the zero it started from, with both its off-diagonal terms held at zero too, leaves the atom no displacement along
+    that axis, and the tensor check judges the other axes (taurine's S1 starts from a zero tensor, and its adp_33 is
+    determined while adp_22 is not).
+  - Of two undetermined parameters that only their correlation leaves so, the less determined is held: with it held,
+    the other's s.u. shrinks by √(1 − r²). When both are determined, the correlation rule below decides.
+  - A Lorentzian term below zero is held at zero, also while the total width stays positive.
+  - An optional term enters only a stage of its own. The planned terms' reintroduction leaves it out, and the one fit
+    frees it only when its own stage kept it, starting it at zero as that stage did: a pooled fit cannot show that one
+    term lowers the objective. (2026-12-20, review.) One its stage held as undetermined, not for a check, is tried once
+    more after the plateau, alone, in a closing fit of its own named `reintroduction`, from the plateau's result with
+    every kept term free: a term the early stages could not tell may be needed once the model is complete
+    (Co₂SiO₄ 2 K: Lorentzian Y is undetermined before the magnetic stage and determined after it, as FullProf finds).
+    It runs as an optional stage does. When a check names other parameters, they are held and the fit runs again with
+    the term still free (the owner, 2026-12-20 17:25); it is kept only when that lowers the kept result's objective
+    without them. When the check names the term itself along with others, the rest is fitted without them all. When it
+    names only the term, nothing new is left to fit. If no fit is better, the kept result stays as it was and the term
+    stays held; what a physical check named is not released by the one fit either (Y₂O₃: freeing X makes Y1's tensor
+    fail). Each stage row lists in `pending` what of its holds the closing fits free again, set when they begin.
+  - A check that refuses a fit names what it held, and the held refit follows on every path: a stage with nothing of
+    its own left refits what the earlier stages kept, the release of an FCJ tie keeps the tie and refits without the
+    direction a check named, and what a check refused in a one fit that was not kept is held in the refit after it.
+    (2026-12-20, review.)
+  - An optional broadening, mixing or asymmetry term (a Lorentzian one, a phase's size, strain and strain model, the pseudo-Voigt mixing,
+    the Berar-Baldinozzi terms) starts at zero when a stage first releases it. An FCJ aperture, tied or alone, starts from the
+    project's value (see *FCJ apertures*): near zero the profile depends on its square, so a fit from there cannot move
+    it. A base rise or decay does too, as there is no peak with it at zero; a higher-order rise or decay coefficient
+    (`_1` and up) is extra asymmetry, starts at zero and is held at zero (the owner, 2026-12-20 18:40). Where its base
+    term alone is not positive, zero leaves no peak: the engine refuses that fit, the stage is undone and the term is
+    held where the project has it, under `engine_refusal`. The one fit starts from the project's own values, so it can
+    still catch a worse end.
+  - A parameter whose s.u. is zero or missing is undetermined. A closing fit that gives no s.u. at all holds none.
+  - What any fit of the sequence held for a physical check is not released again by the one fit, also when a later fit kept it.
+  - A fit that only puts held terms back may end with a higher objective.
+  - The report lists each held parameter with its value and why: `undetermined`, `negative`, `not_lower`, `correlated`
+    or the physical check. Its stage table gives each fit's Rwp next to its chi-square.
+  - Why: on Co₂SiO₄ (D20, 2 K) X = −0.007(29) and Y = 0.033(19) were refined together, strongly correlated; with X held at zero
+    the fit is as good and Y = 0.0289(49). Toby's GSAS recipes release the two terms one at a time and keep those well above
+    zero; McCusker et al. (1999) advise against refining both of a strongly correlated pair.
 - **Hand-back.** A strong pair between two accepted parameters, missing covariance, a failed reduced-set fit, no
   remaining subset, a failed or unavailable check, missing prerequisites or an engine refusal stop the sequence at the
   last accepted state with a typed reason.
   A stage whose hold-and-retry refit still fails, or whose fit the engine refuses, is the exception: it is undone
   (status `undone`, the failure in its reason) and the later stages run. A reintroduced parameter that fails its
-  check again is held once more and the rest are refitted in the same reintroduction row, whose reason keeps the
+  check again, or a kept one that fails one there, is held and the rest are refitted at once in the same reintroduction row, down to what was kept before, whose reason keeps the
   failed check as a stage's keeps a physical hold's. The report table names an undone trial's cause only from the
   row's record, the check its reason names or the strongest pair when the retry removed one of its members, ahead
   of the trial's stopping rule. (Amended 2026-12-14: a WISH bank's width run to NaN ended the Auto fit before
   the ADP and coordinate stages.)
-- **Stop.** Every stage is completed or skipped. After the last, at most one more same-set fit tests
+  A failed check that names its parameters (a scale, a cell, a width's terms, a displacement or its tensor, an occupancy,
+  an extinction, a value that is no number) never hands back once a stage was kept: they are held and the rest of the
+  stage is fitted again, and a stage with nothing left is undone and the next one runs. (Amended 2026-12-20, owner.)
+- **Stop.** A Stop during the one fit or the refit leaves the project as it was, as a Stop in a stage does. The report
+  then has the rows of the fits that were shown and no result, also when the last calculation was already running.
+  Every stage is completed or skipped. After the last, at most one more same-set fit tests
   `|χ²ᵣ,new − χ²ᵣ,old| ≤ 0.001 × max(1, |χ²ᵣ,old|)`. The final reintroduction and plateau fits each have their own
   `terminal_trials` row and stopping rule. The `stages` list describes the plan. A rejected plateau fit leaves
   the accepted result in place and ends at the pass limit.
 - **One fit.** Whether the sequence completed or handed back, it then fits everything its stages set out to free,
-  once, from the same start. When that fit converges, passes the checks and ends with a lower objective, it replaces
-  the stages' result and the sequence completes with `one_fit_lower`; the report's `one_fit` row records it either
+  once, from the same start. When that fit converges, passes the checks, the correlation rule included (a pair the
+  stages took apart is not published whole for the lower objective two free members always give; 2026-12-19), and
+  ends with a lower objective, it replaces the stages' result and the sequence completes with `one_fit_lower`; the report's `one_fit` row records it either
   way (the report text lists it after the stages, 2026-12-18), with its strongest pair (the stages' correlation rule shaped their own path; the plain fit reports its pair). (Amended 2026-12-14, owner: the ncaf WISH Auto fit stopped at χ²ᵣ 31.2 while one fit of the example's free
   parameters reaches 9.50. It ties atoms sharing a site as the ADP stage does, so the relation is
-  kept whichever result is published.)
+  kept whichever result is published.) When no stage was accepted, the fit is compared with the project as it was
+  entered, before any relation moved a value, and so is every dataset fitted on its own: a relation that raises the
+  objective does not make a worse fit look like an improvement. (Amended 2026-12-20.)
+  It leaves out what a stage held for a physical check and the reintroduction could not free, which would fail the same
+  check, and when it fails a check that names parameters itself it runs again from the same start without them. (Amended
+  2026-12-20, owner: the Co₂SiO₄ D20 fit ended at χ²ᵣ 6.40 because its closing fits freed the Lorentzian Y each time.)
 - **Mixed sites.** Before the ADP stage, atoms sharing a site in one phase get one shared isotropic displacement
   relation, reusing a matching one. Only the selected independent direction is freed. The peer follows as a dependent
   parameter unless explicitly fixed. A stage's `tried` list names the directions its attempts freed as parameters of
@@ -144,12 +238,44 @@ the pooled result is the stage's objective.
   it unless the reintroduction fit, or the one fit adopted in its place, frees it again, and a hand-back lists no
   holds (2026-12-18). The sequence frees no occupancy itself (one the project frees goes to the
   closing stage) and a request to keep distinct ADPs wins.
+- **A parameter a tie sets** (mixed sites, FCJ, moments) reads in the Analysis table as one a user's constraint sets:
+  its Free box is clear and disabled, with the constraint as the reason. Adopting the sequence's result refreshes the
+  fit marks of [ADR-0053](0053-what-a-fit-can-free.md). Disabling the tie or Undo gives the box back. (2026-12-20.)
+- **FCJ apertures.** When the asymmetry stage holds both S/L and D/L of one Finger-Cox-Jephcoat profile and no user
+  relation touches either, it refines them tied, D/L = S/L, through one relation added as the mixed-site tie is, from
+  one common start: the value they share, or the one of the two that is not 0, never with D/L at 0. The profile
+  depends on the two only through H + S and |H − S| (Finger, Cox and Jephcoat 1994, eq. 4), so a fit cannot tell them
+  apart and freeing both gave a singular covariance. Only when that stage is accepted, one more stage,
+  `asymmetry_release`, disables the tie and refines S/L alone with D/L held at the tied value; it is kept under the
+  same acceptance test as every stage and, as the one fit of the plain-fit comparison, only when it lowers the
+  weighted sum of squares (a freed parameter never raises it, so an unchanged objective keeps the simpler tie); else
+  the tied result stays with its relation enabled. The two are never
+  refined independently. A D/L the user set apart from S/L (two different values, neither 0) is the user's: it is
+  left alone and the stage refines S/L alone. (Added 2026-12-19, owner; GSAS refines S/L and H/L together only with
+  data to low enough angle, Larson and Von Dreele 2004, and GSAS-II keeps one (S + H)/L.) The decision is made per
+  profile and is the same everywhere the sequence fits: in the stage, in its retries, in the reintroduction fit and in
+  the one fit, so a joint fit ties every dataset's pair. A user relation counts whether it names the parameter
+  directly or through an alias, and a retry that drops one of the pair holds the other with it. When nothing is left
+  to free the stage is undone and the later ones run. A sequence run again on its own result finds the tie disabled by
+  the release: the row is the sequence's own, so it is enabled again for equal values and released as before, and with
+  two different values D/L is held, its Free box cleared. (Amended 2026-12-20.)
 - **Result.** One structured report: the summary (scope, stop reason, N, P, N − P, χ²ᵣ, Rp, Rwp and Rexp for powder,
   R(F²) and wR(F²) for single crystal, pooled and per dataset for joint fits), the free parameters with s.u. or the
   reason one is missing, the moment components the fitted magnetic modes set, the free parameters a rule held with
   their rules and the values they were held at, the relations, and every stage. In the report's JSON the kept value is
   `held[].value`, a cell seed the sequence passed over is marked `anchors[].skipped`, and the closing fit's strongest
-  correlation is `one_fit.pair` (all three kept, 2026-12-18). The
+  correlation is `one_fit.pair` (all three kept, 2026-12-18). The summary also gives `reduced_chi_square_start`: the
+  weighted sum of squares the sequence started from over N − P with P the final parameter count, so the start and
+  the end are compared on one count (the start record alone has no free parameter, which made a lower sum read as
+  a higher reduced χ²); acceptance stays on the weighted sum of squares, and the value is in the report JSON and
+  text only, never in the `.edi` file (2026-12-19, owner). The sequence's start, and each stage's, is computed before
+  any relation is added, so a tie that moves a value does not change the reported start (2026-12-20). The
+  A run whose stages ran but kept nothing is a hand-back, never a refusal: its reason is the last undone stage's when
+  that is a hand-back reason (`missing_covariance`, …), else `no_remaining_subset`; refused is for a run with nothing
+  to fit. Such a run reports the last fit's agreement as a trial, `trial` in the JSON with the datasets it covered and
+  "Last trial, not kept" in the text and the chat, which name those datasets whenever the run had more than one, with
+  each dataset's own factors when the trial fitted more than one (`trial.banks`); the project keeps its own values
+  (2026-12-20). The
   desktop panel shows it as its own card, the same for every provider; numbers come from the fit records, never from
   model text.
 - **Undo.** One Undo returns the project to its state before the sequence, whichever stage's fit the published result
@@ -159,7 +285,59 @@ the pooled result is the stage's objective.
 - **Effect on the project.** A completed sequence or a hand-back publishes the last accepted state as one Undo step.
   The values, relations, pooled fit record, dataset and phase shares, and computed curves belong to that same fit.
   A dataset outside the accepted fit has no share. A cancellation, an early refusal or an error restores the project
-  as it was before.
+  as it was before. The fit's result files are written only after the sequence is adopted, and follow the published
+  fit, so a later save writes them: a trial, a hand-back with nothing kept or a Stop leaves the files of the earlier
+  fit as they were (2026-12-20).
+- **Shown on screen.** With Show actions on, the desktop plays the sequence as a user would run it. (Added 2026-12-20.)
+  - Every fit starts with the pointer moving to Fit and clicking it: each stage's, a retry, a continuation after the
+    iteration limit, a dataset's own cell fit, the reintroduction, the plateau and the one fit of everything. A
+    series is fitted by the same click, and so is an ordinary `run_fit`; from a page with no Fit button, such as Home,
+    the Analysis page is opened first. A Fit button that cannot be clicked refuses the fit; it is never started
+    without the click.
+  - Before each click the Free boxes, the relations and the values are exactly what that fit starts from, the stages
+    kept before it included; a relation a stage adds is on the project first.
+  - A fit's values and pattern are shown when it ends. When the sequence does not keep them (a physical check, a strong
+    correlation, χ² no lower), the pointer clicks Undo and the kept values are back; only then are the boxes or the
+    relations changed and Fit clicked again. The one fit of everything starts over from the project's own values by an
+    Undo click of its own; after a trial that was not kept that one Undo goes straight to those values with the kept
+    boxes, so one rejection is always one Undo, also when the trial ended where it began. The Undo takes back values;
+    it puts back the sequence's relations only when no independent value differs. The boxes stay as the trial had
+    them, so changing them is always the visible re-selection. A
+    stage undone for the relation it added
+    alone goes back the same way. Undo takes back the sequence's own values only: a value the user changed stays.
+  - When the one fit of everything is undone and it had other boxes or relations than the kept ones, the kept boxes
+    are ticked and Fit is clicked once more, from the kept values; its result is the one adopted, and its `refit` row
+    is in `terminal_trials`. If this fit is undone too, the kept values stand. "Other" is judged from what the project
+    shows before each Fit, never from the boxes asked for: the free independent boxes in the fitted datasets and the
+    enabled relations with their definitions. It is judged after the Undo, against what the refit fits. The sequence and
+    the desktop take that Undo from one function (`sequence_undo`), so both see the same project after it. With nothing
+    other, the run ends on the Undo and keeps the last accepted result; the `refit` row is listed as `skipped`,
+    `same_selection`, and the report and the chat say that nothing else could be tried (decision record
+    2026-12-21 02:50). A sequence run without the screen ends the same way, so both keep the same result.
+  - While a fit is clicked and runs, the Analysis table lists its Free boxes and no others; then its filters are as
+    they were.
+  - The boxes, the relation buttons, Undo and Fit are the real controls: the pointer's click is the one that acts. A
+    control that cannot be clicked ends the sequence; the change is never made without it.
+  - Undo, after an ordinary fit that failed as well, is never done without its click. When it cannot be clicked the
+    rejected trial stays on the project and the answer says so; `undo_fit` clicks it later. Stop, a disconnect and the
+    end of the turn still take the trial back at once.
+  - A fit that is neither the stage's result nor rejected, a dataset's cell fit, is shown as any other.
+  - The status bar names the stage, which of its fits it is and, with several datasets, the one it fits by name or how
+    many of them it fits jointly, and then the result. Datasets fitted one by one are only those with something to vary. A fit of other datasets than the one on screen first brings one of them on screen.
+  - A result whose pattern cannot be calculated, such as a negative peak width, is shown by its values alone and is
+    undone the same way.
+  - A background the sequence estimated is on the project, its boxes clear, before the first click. It leaves with a
+    sequence that is not adopted, unless the user has edited it.
+  - A stage's caption, and a closing fit's, gives χ² before and after when the stage is kept, and the kept and the trial χ² when it is not.
+  - A shown value belongs to the sequence only until the user changes it. An edit is never written over, by a later
+    stage or by the ending: the sequence closes unpublished, the edit stays and every other value goes back.
+  - Stop takes effect wherever it is pressed, also after a stage's fit has ended and its result is being prepared:
+    no further fit runs, nothing is published and the starting values return, with the Free boxes and the project's own
+    relations as they were, after an Undo of the sequence's too.
+  - A sequence whose selected experiments hold no measured data yet is refused before any download or box.
+- After the steps, shown or not, the chat closes with two tables edi writes from the report: the stages that fitted
+  something and the closing fits (how many parameters were kept, χ² before → after, outcome), and the fitted values with their s.u. under the Analysis
+  table's names. They look like the tables of a reply. The assistant's own text does not list them again.
 
 ### 2. Research
 

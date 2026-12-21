@@ -12,6 +12,7 @@
 #include <limits>
 #include <memory>
 #include <optional>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -26,6 +27,7 @@ struct FitSequenceOptions {
     std::vector<std::string> subset;       ///< when not empty, only these may be freed
     std::vector<std::string> anchors;      ///< experiment.stage, or a bare stage for one selected experiment
     bool keep_distinct_adp = false;        ///< no shared displacement on a mixed site
+    bool shown = false;  ///< each fit is clicked on screen: a last fit that is undone is followed by one of what was kept
 };
 
 /// The options from the scope and givens objects the assistant tool and Python both take, as JSON text:
@@ -68,6 +70,19 @@ struct FitSequencePlan {
 /// resolve, or an experiment type outside the supported families.
 FitSequencePlan plan_fit_sequence(Project& project, const FitSequenceOptions& options);
 
+/// One fit of a stage, in the order they ran.
+struct FitSequenceFit {
+    std::string kind;  ///< `first`, `retry` or `cell` (one dataset)
+    std::string reason{};  ///< why it was not kept; empty for the one that was, and for a cell fit the next one went on from
+    double chi_square = std::numeric_limits<double>::quiet_NaN();  ///< reduced chi-square
+    std::optional<double> rwp{};
+    int iterations = 0;
+    std::string stopping_rule{};
+    std::vector<std::string> held{};  ///< what the stage had held by then
+    std::string bank{};  ///< the one dataset a cell fit fits; empty for a fit of the stage's whole scope
+    std::map<std::string, int> bank_iterations{};  ///< each dataset's own, when they are fitted one by one
+};
+
 /// One stage as it ran.
 struct FitSequenceStageOutcome {
     std::string name;
@@ -77,6 +92,13 @@ struct FitSequenceStageOutcome {
     std::string status;                 ///< accepted, reduced, undone, skipped, handed_back
     double chi_square_before = std::numeric_limits<double>::quiet_NaN();  ///< reduced chi-square
     double chi_square_after = std::numeric_limits<double>::quiet_NaN();
+    /// The iterations of all the stage's fits together, and whether that is more than a stage should need (ADR-0124);
+    /// for datasets fitted one by one that is asked of each, whose own counts are in `bank_iterations`.
+    int iterations = 0;
+    bool many_iterations = false;
+    std::map<std::string, int> bank_iterations;
+    std::vector<FitSequenceFit> fits;
+    std::optional<double> rwp;  ///< the weighted profile R factor of the fit `chi_square_after` is of, a fraction
     std::string pair_first, pair_second;  ///< the strongest assessed pair, when available
     double pair_correlation = std::numeric_limits<double>::quiet_NaN();
     bool undone = false;  ///< the stage's first fit was undone for a correlation
@@ -85,6 +107,7 @@ struct FitSequenceStageOutcome {
     std::string first_stopping_rule;
     double chi_square_trial = std::numeric_limits<double>::quiet_NaN();
     std::vector<std::string> retry_removed;
+    std::vector<std::string> pending;  ///< what of retry_removed the closing fits try again, set when they begin
     std::optional<std::size_t> retry_n_free;
     std::optional<double> retry_max_abs_correlation;  ///< absent when fewer than two parameters were fitted
     std::vector<std::string> residual_windows;  ///< one structured powder residual summary per bank
@@ -117,6 +140,15 @@ struct FitSequenceBank {
     std::optional<double> rp, rexp;  ///< fractions from the experiment's fit record
 };
 
+/// The agreement of a fit the sequence did not keep: what a hand-back with nothing kept can still report.
+struct FitSequenceTrialAgreement {
+    std::string stage;  ///< the stage, or closing fit, whose fit it was
+    std::vector<std::string> scope;  ///< the datasets that fit covered
+    double reduced_chi_square = std::numeric_limits<double>::quiet_NaN();
+    std::optional<double> rp, rwp, rexp;  ///< fractions, as the fit record keeps them
+    std::vector<FitSequenceBank> banks;  ///< each dataset's own, when the fit covered more than one
+};
+
 struct FitSequenceReport {
     std::string status = "refused";  ///< completed, handed_back, cancelled, refused
     std::string reason;              ///< the stop or hand-back reason
@@ -125,6 +157,9 @@ struct FitSequenceReport {
     std::size_t n_points = 0;
     std::size_t n_free = 0;
     double reduced_chi_square = std::numeric_limits<double>::quiet_NaN();
+    /// The weighted sum of squares the sequence started from over the final N − P (ADR-0124): the start and the end
+    /// compared on one parameter count.
+    double reduced_chi_square_start = std::numeric_limits<double>::quiet_NaN();
     std::optional<double> rp, rwp, rexp;  ///< fractions, as the fit record keeps them
     double weighted_sum_of_squares = std::numeric_limits<double>::quiet_NaN();
     std::vector<std::string> experiments;
@@ -137,8 +172,12 @@ struct FitSequenceReport {
     std::vector<FitSequenceStageOutcome> stages;
     /// One fit of everything the stages set out to fit, from the same start: kept when it ends lower.
     std::optional<FitSequenceStageOutcome> one_fit;
+    /// Every stage, terminal trial and the one fit in the order they ran.
+    std::vector<const FitSequenceStageOutcome*> in_order() const;
     std::vector<std::string> relations_added;
     std::optional<FitResultBase> result;  ///< the last accepted fit's own result, when one was accepted
+    /// A hand-back that kept nothing: the last fit's agreement, as a trial. The project stays as it was.
+    std::optional<FitSequenceTrialAgreement> trial;
 };
 
 struct FitSequenceCallbacks {
@@ -146,14 +185,30 @@ struct FitSequenceCallbacks {
     CancelCallback should_cancel;
     std::function<void(const FitSequenceStageOutcome&)> on_stage;
     PreambleCallback on_start;  ///< once per run: the starting record of its first fit over the whole scope
+    /// Given what writes the adopted fit's results files, for a caller that does it later; without it they are written
+    /// when the result is. No other fit of the sequence touches them.
+    std::function<void(std::function<void()>)> on_record;
 };
 
 /// Whether the sequence can fit the project's fitting mode: a single or joint fit, with no scan declared. Checked
 /// before any stage; anything else is refused as unsupported_fit_kind.
 bool fit_sequence_supports(const Project& project);
+/// Why the sequence cannot start for want of data: an experiment `options` selects holds no measured data, whether its
+/// linked file is missing or not fetched yet. Empty when every one holds its data.
+std::string fit_sequence_missing_data(const Project& project, const FitSequenceOptions& options);
 
-/// The sequence one stage at a time, so a caller can show each stage before the next starts. Every fit runs on a
-/// copy; `project` is written only when the run finishes, exactly as run_fit_sequence writes it.
+/// What one fit of the sequence starts from: the values, the relations and the parameters it varies.
+struct FitSequenceInputs {
+    std::string name;                  ///< its stage, or `reintroduction`, `plateau` or `one_fit`
+    std::string kind;                  ///< `first`, `retry` or `cell` (one dataset)
+    std::string mode;                  ///< `single`, `joint` or `independent`
+    std::vector<std::string> experiments;  ///< those it fits
+    std::set<std::string> free;        ///< paths, those earlier stages keep free included, a tied one left out
+    std::shared_ptr<Project> project;  ///< the copy it fits, as the fit finds it
+};
+
+/// The sequence one stage, or one fit, at a time, so a caller can show each before the next starts. Every fit runs on
+/// a copy; `project` is written only when the run finishes, exactly as run_fit_sequence writes it.
 class FitSequenceRun {
 public:
     /// Plans on a copy of `project`. A scope or given that does not resolve finishes the run as refused.
@@ -176,8 +231,27 @@ public:
     const FitSequenceReport& finish(Project& project, const FitSequenceCallbacks& callbacks = {});
     /// The report so far: the stages run up to now, and the final figures once finished.
     const FitSequenceReport& report() const;
+    /// The report of a run the caller stopped: with the stage whose fit had run, marked stopped at that fit.
+    FitSequenceReport stopped_report() const;
     /// The last accepted state, the copy the fits run on; finishing hands it to `project`, after which it is stale.
     const Project& accepted() const;
+    /// The paths the stages accepted so far keep free.
+    const std::set<std::string>& accepted_free() const;
+    /// Goes on to the next fit without running it, past the stages that fit nothing. Done when the run has finished.
+    void begin();
+    /// What the fit the run waits before starts from; none before begin() and once the run has finished.
+    std::optional<FitSequenceInputs> next_inputs() const;
+    /// Runs that one fit and goes on to the next, across the stages and into the closing fits. Returns the outcomes of
+    /// what ended with it, the one fit's included; none when the same stage has another fit to run.
+    std::vector<FitSequenceStageOutcome> run_fit(Project& project, const FitSequenceCallbacks& callbacks = {});
+    /// Whose fit the run waits before; empty when none.
+    std::string next_name() const;
+    /// The last fit's result, kept or not; null when it gave none.
+    std::shared_ptr<const Project> trial() const;
+    /// Whether the last fit was not kept, so the accepted state is still the one before it.
+    bool rejected() const;
+    /// Whether the next fit goes on from that result: a dataset's own cell fit, or one stopped at the iteration limit.
+    bool intermediate() const;
 
 private:
     struct State;
@@ -193,7 +267,13 @@ FitSequenceReport run_fit_sequence(Project& project, const FitSequenceOptions& o
 /// s.u. and free flag, and the fit record. Throws std::logic_error when the two projects do not map.
 void adopt_fit_sequence(Project& live, Project& fitted, bool publish_patterns = false);
 
+/// Makes an ended run's report the one of a run stopped before its result was adopted: the rows of its fits stay, the
+/// result does not.
+void cancel_fit_sequence_report(FitSequenceReport& report);
+
 /// The report as canonical JSON, and as the plain-text table the panel and Python show.
+/// Whether a one fit that was not kept left nothing else to try: the run ended on its Undo with the kept result.
+bool fit_sequence_nothing_else(const FitSequenceReport& report);
 std::string fit_sequence_report_json(const FitSequenceReport& report);
 std::string fit_sequence_report_text(const FitSequenceReport& report);
 

@@ -9,6 +9,7 @@
 #include <memory>
 #include <mutex>
 #include <optional>
+#include <set>
 #include <string>
 #include <tuple>
 #include <vector>
@@ -110,6 +111,9 @@ class FitWorkScope {
 /// A specific typed native refusal; None includes unknown failures.
 enum class FitFailureReason : std::uint8_t { None, UnanchoredCwDilation };
 
+// What a fit of a sequence is to it: kept, not kept, or the start of its next fit.
+enum class FitTrial : std::uint8_t { None, Kept, Rejected, Intermediate };
+
 // How a fit ended, on the owner thread.
 struct FitReport {
     // DONE, MAX_ITER, NO_STEP or CANCELLED: the live project holds the fit's result, a cancelled fit's
@@ -127,6 +131,9 @@ struct FitReport {
     // A standard fitting sequence (start_sequence): its report, however it ended. A completed sequence or a hand-back
     // is adopted as one fit (status DONE); a cancelled or refused one writes nothing (status ERROR).
     std::shared_ptr<const FitSequenceReport> sequence;
+    // A stopped or failed sequence had shown stages, and the start's values are back; the pattern is the caller's to
+    // calculate again.
+    bool shown_start_restored = false;
     // A scan's fit result belongs to its saved rows.
     bool scan = false;
     bool adopted() const noexcept {
@@ -138,6 +145,8 @@ struct FitReport {
 // One pattern frame of a running fit: each experiment's pattern at one iteration's parameters, in the
 // project's experiment order (capture_pattern of a copy the job calculates; `current` is true).
 using FitFrame = std::vector<PatternSource>;
+
+struct RelationsUndo;
 
 class FitJob {
    public:
@@ -202,6 +211,67 @@ class FitJob {
     // state once, as a single fit. `stage` is called on the owner thread as each stage ends. False, and nothing starts,
     // while a fit is running or for a scan.
     bool start_sequence(FitSequenceOptions options, std::function<void(const FitSequenceStageOutcome&)> stage = {});
+    // The same sequence one stage at a time, so the app can show each stage as a user would run it.
+    // begin_sequence plans on a snapshot of the live project and returns the plan; null, and nothing is planned,
+    // while a fit is running, a sequence is begun or for a scan. Throws std::invalid_argument as the planner does.
+    const FitSequencePlan* begin_sequence(FitSequenceOptions options);
+    // Runs the sequence's next fit on the worker, a retry or a closing fit included; `ended` is called on the owner
+    // thread when it is over, with the outcomes of the stages that ended with it (none when the same stage has another
+    // fit to run), and the job is then idle again. False while a fit is running, with no sequence begun, or once the
+    // sequence has finished or was stopped.
+    bool start_sequence_fit(std::function<void(const std::vector<FitSequenceStageOutcome>&)> ended);
+    // Runs what is left of the begun sequence and adopts it as start_sequence does, ending with `finished`.
+    bool finish_sequence(std::function<void(const FitSequenceStageOutcome&)> stage = {});
+    // The caller showed the begun sequence on the live project between stages: `flags` are the free flags it set
+    // (unique name, value), and `relations` says it added the accepted state's relations. Proves the live project
+    // holds exactly the snapshot the fits read with those writes, value for value, then takes its current stamps so
+    // finishing still adopts. False, and nothing changes, when anything else differs: a result is never adopted
+    // over a project its fits did not read.
+    bool rebase_sequence(const std::vector<std::pair<std::string, bool>>& flags, bool relations);
+    // Drops a begun sequence between stages. The values shown stages wrote go back to the start's, all but those
+    // edited since. False while a stage runs.
+    bool abandon_sequence();
+    // Whether a sequence is begun and not yet finished.
+    bool sequence_begun() const noexcept;
+    // Whether nothing of it is left to run, its closing fits included; and whether it ended stopped, which adopts
+    // nothing.
+    bool sequence_finished() const noexcept;
+    bool sequence_cancelled() const noexcept;
+    // The begun sequence's report so far; null as sequence_accepted is.
+    const FitSequenceReport* sequence_report() const;
+    // The begun sequence's accepted state between stages, the copy its fits run on; null with none begun or while a
+    // stage runs.
+    const Project* sequence_accepted() const;
+    // The paths the open sequence's accepted stages keep free; null as sequence_accepted is.
+    const std::set<std::string>* sequence_free() const;
+    // What its next fit starts from; none while a fit runs and once no fit is left.
+    std::optional<FitSequenceInputs> sequence_inputs() const;
+    // The Undo step that takes the live project back: to the accepted values after a fit that was not kept, asked for
+    // once, and then to the start's before the one fit of everything. Only fields still the sequence's go back. A fit
+    // that moved no number but released a relation gets that back. None when the project is there already.
+    std::optional<RelationsUndo> sequence_back();
+    // What the last fit's result is to the sequence; None with none begun and after a stop or a failure.
+    FitTrial sequence_trial() const noexcept;
+    // Puts the backgrounds the sequence estimated for experiments that hold none on the live project, fixed, so it has
+    // the rows the fits have. They leave with a sequence that is not adopted. False when there are none to add.
+    bool show_sequence_background();
+    // Puts the values the next fit starts from on the live project, when they differ from those the sequence shows
+    // (a dataset's own cell fit moved them). False when nothing was written.
+    bool show_sequence_inputs();
+    // The caller shows the begun sequence on the live project (ADR-0124): after a fit, its values and uncertainties
+    // and its pattern, calculated on the worker as it ended, go on the live project as any fit's do, a rejected one's
+    // included (sequence_back then takes them back), under the stamps it has then; the free flags and the relations stay the caller's to show. False
+    // while a stage runs, with none begun, or with nothing new since the last call.
+    // A value or uncertainty edited by anyone else since the sequence last wrote it stays: `pattern` is then false,
+    // the stage's pattern is not published, and the caller calculates the project's own.
+    bool show_sequence_stage(bool* pattern = nullptr);
+    // The caller's own edits that show the sequence (a relation sets its dependent): the values (path, false) and
+    // uncertainties (path, true) still the sequence's before such an edit, and that they are its own after it.
+    std::vector<std::pair<std::string, bool>> sequence_owned() const;
+    void sequence_wrote(const std::vector<std::pair<std::string, bool>>& owned);
+    // Whether show_sequence_stage wrote the live project since the sequence began: abandon_sequence then puts the
+    // start's values and uncertainties back, and the caller calculates its pattern again.
+    bool sequence_shown() const noexcept;
     // Asks a running fit to stop at crysta's next check; it still ends with `finished`.
     void cancel();
     // The owner has shown the last frame: the job may calculate the next.

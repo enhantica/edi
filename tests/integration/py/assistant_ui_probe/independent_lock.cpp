@@ -71,7 +71,12 @@ private slots:
             import EasyApplication.Gui.Style as Style
             import edi.app
             Item {
-                IconLink { objectName: "aboutReference"; text: "Download"; fontIcon: "external-link-alt" }
+                // About uses IconLink for its third-party licence link.
+                IconLink {
+                    objectName: "aboutReference"
+                    text: "Third-party licences"
+                    fontIcon: "ed:open-licence-information"
+                }
                 AssistantDownloadLink { objectName: "downloadSubject" }
                 function theme(dark) {
                     Style.Colors.theme = dark ? Style.Colors.DarkTheme : Style.Colors.LightTheme;
@@ -86,9 +91,22 @@ private slots:
         for (bool dark : {false, true}) {
             QVERIFY2(QMetaObject::invokeMethod(root.data(), "theme", Q_ARG(QVariant, dark)),
                      "The style comparison must exercise both app themes");
-            for (const char* property : {"color", "font", "fontIcon"})
-                QVERIFY2(reference->property(property) == subject->property(property),
-                         "The assistant download link must share the About link's presentation");
+            QVERIFY2(reference->property("font") == subject->property("font"),
+                     "The download and About links must share the theme's text font");
+            // Down and hover use the same foreground role in the base Button.
+            for (bool highlighted : {false, true}) {
+                QVERIFY2(reference->setProperty("down", highlighted)
+                             && subject->setProperty("down", highlighted),
+                         "Both IconLinks must exercise the normal and highlighted foreground");
+                QVariant expected;
+                QVariant actual;
+                QVERIFY2(QMetaObject::invokeMethod(reference, "foregroundColor", Q_RETURN_ARG(QVariant, expected))
+                             && QMetaObject::invokeMethod(subject, "foregroundColor", Q_RETURN_ARG(QVariant, actual))
+                             && expected.isValid() && actual.isValid() && actual == expected,
+                         "The download and About links must share the theme's foreground colour");
+            }
+            QVERIFY2(subject->property("fontIcon").toString() == QStringLiteral("ed:external-link"),
+                     "ADR-0023 gives the download page link the external-navigation glyph");
             QVERIFY2(subject->property("text").toString().contains("page"),
                      "The download link must explain that it opens a page");
         }

@@ -716,6 +716,12 @@ ProjectViewModel::ProjectViewModel(edi::Project project, QObject* parent, const 
     // second fit in a row is the same entry.
     const auto note_fit = [this] {
         if (auto before = fit_->takeSequenceStart()) {
+            if (const auto from = std::exchange(staged_history_from_, std::nullopt)) {
+                undo_history_.erase(undo_history_.begin() + static_cast<std::ptrdiff_t>(std::min(*from, undo_history_.size())),
+                                    undo_history_.end());
+                staged_writes_.clear();
+                staged_undo_.reset();
+            }
             undo_history_.emplace_back(AppliedText{std::move(before), {}});
             syncUndo();
             return;
@@ -12115,6 +12121,8 @@ ProjectViewModel::EditOutcome ProjectViewModel::applyRecordedEdit(const edi::Edi
     });
     undo_history_.emplace_back(std::move(before)); // complete owner exists before the first live write
     recording_ = dragging ? nullptr : &record;
+    const bool showing_fit = staged_fit_hold_ && (widget_input_executing_ || assistant_edit_ != 0);
+    const auto fit_owned = showing_fit ? fit_->stagedOwned() : std::vector<std::pair<std::string, bool>>{};
     EditOutcome result;
     try { result = applyEdit(change, structural); }
     catch (...) {
@@ -12132,7 +12140,43 @@ ProjectViewModel::EditOutcome ProjectViewModel::applyRecordedEdit(const edi::Edi
         undo_history_.pop_back();
     } else if (dragging) {
         drag_undo_ = DragUndo{record.index, std::move(record.targets)};
-    } else finishRecordedEdit();
+    } else {
+        finishRecordedEdit();
+        if (showing_fit) fit_->stagedWrote(fit_owned);
+        if (showing_fit)
+            if (const auto* step = std::get_if<edi::RelationsUndo>(&undo_history_[record.index])) {
+                StagedWrite write{record.index, *step, edi::capture_relations(*project_), {}, false};
+                std::set<std::string> changed;
+                for (const auto& state : step->parameters) changed.insert(state.unique_name);
+                std::map<std::string, std::array<std::uint64_t, 3>> ids;
+                for (const edi::NamedSlot& slot : edi::named_slots(*project_))
+                    ids[slot.unique_name] = {slot.parameter->value.written(), slot.parameter->uncertainty.written(),
+                                             slot.parameter->free.written()};
+                for (const auto& name : changed)
+                    if (const auto found = ids.find(name); found != ids.end()) write.written[name] = found->second;
+                // This write may also have rewritten, at an equal value, a field an earlier one of the playback's
+                // wrote (relations are completed on each edit): still its own. Field by field, as the rollback reads them.
+                const auto same = [](const auto& a, const auto& b, std::size_t field) {
+                    return field == 0 ? a.value == b.value : field == 1 ? a.uncertainty == b.uncertainty : a.free == b.free;
+                };
+                for (auto& earlier : staged_writes_)
+                    for (auto& [name, held] : earlier.written) {
+                        const auto then = std::find_if(earlier.after.parameters.begin(), earlier.after.parameters.end(),
+                                                       [&](const auto& state) { return state.unique_name == name; });
+                        const auto now = std::find_if(write.after.parameters.begin(), write.after.parameters.end(),
+                                                      [&](const auto& state) { return state.unique_name == name; });
+                        const auto found = ids.find(name);
+                        if (then == earlier.after.parameters.end() || now == write.after.parameters.end() || found == ids.end())
+                            continue;
+                        const auto prior = std::find_if(write.before.parameters.begin(), write.before.parameters.end(),
+                                                        [&](const auto& state) { return state.unique_name == name; });
+                        for (std::size_t field = 0; field < 3; ++field)
+                            if (same(*then, *now, field) && (prior == write.before.parameters.end() || same(*prior, *now, field)))
+                                held[field] = found->second[field];
+                    }
+                staged_writes_.push_back(std::move(write));
+            }
+    }
     try { syncUndo(); }
     catch (...) {
         if (result.applied) {
@@ -12405,6 +12449,11 @@ QString ProjectViewModel::rename_experiment(edi::Project& project, edi::Experime
 }
 
 bool ProjectViewModel::fitUndoAvailable() const {
+    const bool trial = !undo_history_.empty() && std::holds_alternative<TrialRestore>(undo_history_.back());
+    if (staged_undo_ || trial)
+        return !retired_ && !editing_ && !calculating() && fit_ && !fit_->running() && !fit_->nativeRunning() &&
+            !fit_->presenting_ && can_undo_ && (trial || stagedUndoReady()) && criticalEditRefusal(true, true).isEmpty() &&
+            editReadinessRefusal(true, true).isEmpty();
     return !retired_ && !editing_ && !calculating() && fit_ && !fit_->running() && !fit_->nativeRunning() &&
         !fit_->presenting_ && fit_->undo_attempt_ && fit_->undo_attempt_ == fit_->latest_attempt_ &&
         !edi::fits_a_scan(*project_) && can_undo_ && fit_->canUndo() &&
@@ -12468,7 +12517,39 @@ void ProjectViewModel::undo() {
         return applyEdit(edit, structural, true).applied;
     };
     if (const auto* relations = std::get_if<edi::RelationsUndo>(&undo_history_.back())) {
-        undone = restore(edi::Edit::restore_relations(*project_, *relations), true);
+        const bool staged = input && stagedUndoReady();
+        const auto owned = staged ? fit_->stagedOwned() : std::vector<std::pair<std::string, bool>>{};
+        auto before = staged ? edi::capture_relations(*project_) : edi::RelationsUndo{};
+        const auto written = [this] {
+            std::map<std::string, std::array<std::uint64_t, 3>> ids;
+            for (const edi::NamedSlot& slot : edi::named_slots(*project_))
+                ids[slot.unique_name] = {slot.parameter->value.written(), slot.parameter->uncertainty.written(),
+                                         slot.parameter->free.written()};
+            return ids;
+        };
+        const auto were = staged ? written() : std::map<std::string, std::array<std::uint64_t, 3>>{};
+        fit_undo_invoking_ = staged;
+        const EditOutcome went = applyEdit(edi::Edit::restore_relations(*project_, *relations), true, true);
+        undone = went.applied;
+        if (staged) input->outcome = went;
+        if (!self || retired_) return;
+        if (staged && undone) {
+            // What went back is the shown fit's own still.
+            fit_->stagedWrote(owned);
+            // The step writes every field of the rows it names, the Free boxes the playback ticked among them: one
+            // that was the playback's before it is the playback's after.
+            const auto now = written();
+            for (auto& write : staged_writes_)
+                for (auto& [name, held] : write.written) {
+                    const auto was = were.find(name), is = now.find(name);
+                    if (was == were.end() || is == now.end()) continue;
+                    for (std::size_t field = 0; field < held.size(); ++field)
+                        if (held[field] == was->second[field]) held[field] = is->second[field];
+                }
+            std::erase_if(staged_writes_, [&](const auto& write) { return !write.stage && write.index + 1 == depth; });
+            staged_writes_.push_back({depth - 1, std::move(before), edi::capture_relations(*project_), {}, true});
+            staged_undo_.reset();
+        }
     } else if (const auto* population = std::get_if<EmptyPopulationUndo>(&undo_history_.back())) {
         undone = restore(edi::Edit::undo_empty_population(*project_, population->prepared), true);
     } else if (const auto* added = std::get_if<AddedExperiments>(&undo_history_.back())) {
@@ -12566,6 +12647,12 @@ void ProjectViewModel::undo() {
         undone = restore(edi::Edit::restore_extract_rules(*project_, rules->before), false);
         if (!self) return;
         applying_setting_ = false;
+    } else if (const auto* trial = std::get_if<TrialRestore>(&undo_history_.back())) {
+        const auto owner = trial->owner;
+        fit_undo_invoking_ = bool(input);
+        undone = fit_->restoreAccepted(owner);
+        if (!self || retired_) return;
+        if (input && undone) input->outcome.applied = input->outcome.published = true;
     } else if (const auto* flags = std::get_if<FreeFlags>(&undo_history_.back())) {
         undone = apply(edi::Edit::set_free(*project_, flags->before), false).isEmpty();
     } else if (const auto* block = std::get_if<BlockName>(&undo_history_.back())) {
@@ -12976,6 +13063,7 @@ QString ProjectViewModel::saveRefusal() const { return saveRefusal(false); }
 QString ProjectViewModel::saveRefusal(bool admitted) const {
     if ((editing_ && !admitted) || edit_notification_ || (fit_ && fit_->presenting_))
         return tr("The current project change is still being published");
+    if (staged_fit_hold_) return tr("The standard fit is still running: save once it has finished");
     if (assistant_edit_ == 0)
         if (const QString lock = trialLockRefusal(); !lock.isEmpty()) return lock;
     // A running fit owns the project's output (a scan appends its results there): nothing is saved under it.

@@ -162,6 +162,9 @@ bool adopt_magnetic_family_setting(Structure& structure, bool after_edit = false
 bool bns_transform_consistent(const MagneticDescription& magnetic);
 // Crystal or Magnetic (edi ADR-0078). Magnetic: a structure whose symmetry is a magnetic space group.
 bool structure_magnetic(const Structure& structure);
+// A magnetic phase that scatters only magnetically: every scattering length of its atom types is 0, as a magnetic-only
+// phase beside its nuclear one, or a difference pattern's, declares them.
+bool magnetic_only(const Structure& structure);
 // Whether the structure is described by symmetry modes: crysta admitted a magnetic, displacive, occupancy or strain
 // mode family, so the structure holds its amplitude rows. A family crysta refuses stays text and leaves the
 // structure atom-based.

@@ -1162,6 +1162,11 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     QString apply_relation_edit(const edi::Edit& change) override;
     QString apply_relation_control(const edi::Edit& change, const ProjectEditor::RelationAction& action) override;
     RelationOutcome append_constraint(edi::Project&, edi::ParameterConstraint&&, const ProjectEditor::RelationAction&) override;
+    const ProjectEditor::RelationAction* prepared_append() const override {
+        const auto& input = widget_relation_input_;
+        return input && !input->consumed && input->expected.kind == ProjectEditor::RelationAction::Kind::ConstraintAppend
+                   ? &input->expected : nullptr;
+    }
     QString rename_structure(edi::Structure& structure, const std::string& name) override;
     QString apply_calc_method(edi::Structure& structure, const std::string& token) override;
     QString rename_experiment(edi::Project& project, edi::ExperimentBase& experiment, const std::string& name) override;
@@ -1719,6 +1724,33 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     QString trialLockRefusal() const;
     // The assistant edit in progress (its own-edit identity), which the trial lock admits.
     std::uint64_t assistant_edit_ = 0;
+    // A shown standard fit is open: its ticks and relations are on the project until it adopts or takes them back,
+    // so nothing is saved in between.
+    bool staged_fit_hold_ = false;
+    // The Undo steps the shown fit's own widget inputs add while it holds the project, noted where they write: the
+    // step's place in the history and the relations and flags right before and after it. Its cleanup takes back only
+    // these, so a box the user ticked in between stays theirs, Undo step included.
+    // `written` holds, per parameter the step changed, the write identities of its value, uncertainty and free flag
+    // right after it: a later write by anyone, of an equal value too, changes them.
+    struct StagedWrite {
+        std::size_t index = 0;
+        edi::RelationsUndo before, after;
+        std::map<std::string, std::array<std::uint64_t, 3>> written;
+        // A stage's fitted values put on the project, which the fit takes back itself: only for the user's Undo steps
+        // made after it, `index` being the first of them.
+        bool stage = false;
+    };
+    std::vector<StagedWrite> staged_writes_;
+    // The Undo depth when a shown fit began: its fit Undo restores that state, so on success every entry above it
+    // goes, the playback's ticks and anything made between them.
+    std::optional<std::size_t> staged_history_from_;
+    // The entry a shown fit offered to take back a result it did not keep, until the Undo button is clicked for it.
+    std::optional<std::size_t> staged_undo_;
+    // Whether that entry is the newest, so a click on Undo takes back that and nothing else.
+    bool stagedUndoReady() const {
+        return staged_undo_ && *staged_undo_ + 1 == undo_history_.size() &&
+               std::holds_alternative<edi::RelationsUndo>(undo_history_.back());
+    }
     struct AssistantEditScope {
         QPointer<ProjectViewModel> project;
         std::uint64_t id;
@@ -1837,10 +1869,12 @@ class ProjectViewModel : public QObject, public ProjectEditor {
         std::shared_ptr<const edi::Project> scan_template = nullptr;  // the scan's, when the change was made there too
         std::optional<edi::ProjectMetadata> applied{};  // the metadata the apply of project.edi left
     };
+    // The accepted project an assistant's fit that failed goes back to (FitViewModel::restoreAccepted).
+    struct TrialRestore { quint64 owner = 0; };
     struct EmptyPopulationUndo { std::shared_ptr<edi::EmptyProjectPopulation> prepared; };
     using UndoRecord = std::variant<std::monostate, edi::RelationsUndo, AddedExperiments, AddedExperimentsWithStructures, ScanRun, LoadedData,
                                     edi::StructuresUndo, edi::ExperimentControlsUndo, EmptyPopulationUndo, FreeFlags, PointIds, BackgroundPointUndo, BackgroundPoints, BlockName,
-                                    edi::ReportSettingsState, ExtractRules, AppliedText>;
+                                    edi::ReportSettingsState, ExtractRules, AppliedText, TrialRestore>;
     // An experiment replaced by Load data, a type change or their undo: the undo records follow it.
     void experimentReplaced(const edi::ExperimentBase* before, const edi::ExperimentBase* after);
     // Each experiment view's Load data… state: every experiment but a scan's.

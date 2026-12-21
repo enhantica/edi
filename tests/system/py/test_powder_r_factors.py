@@ -7,7 +7,7 @@ from itertools import starmap
 import numpy as np
 import pytest
 
-from tests.fixtures.project_save.reference import six_digits
+from tests.fixtures.project_save.reference import declared_rule, six_digits
 from tests.fixtures.saved_spelling.profile_bounds import (
     assert_factor_rounding,
     factor_errors,
@@ -112,9 +112,11 @@ def assert_metrics(row, prefix, expected):
             + prefix
             + field
         )
-        assert float(row[prefix + field]) == pytest.approx(value, rel=1e-12, abs=1e-14), (
+        assert float(row[prefix + field]) == six_digits(value), (
             'Profile metrics including prof_cr_factor and prof_cwr_factor '
-            'must use the independent inclusion mask and weighted sums: ' + prefix + field
+            'must use the independent inclusion mask and weighted sums at six saved digits: '
+            + prefix
+            + field
         )
 
 
@@ -157,6 +159,7 @@ def saved_profile(saved, name):
 def assert_profile_rounding(project, saved, declared, *, constrained, used_by_bank=None):  # noqa: PLR0914
     loaded = ENGINE.Project.load(saved)
     loaded.analysis.calculate()
+    rule = declared_rule(saved)
     for experiment in loaded.experiments:
         bank_constraint = constrained and experiment.name == 'bank'
         inputs = declared[experiment.name]
@@ -166,7 +169,9 @@ def assert_profile_rounding(project, saved, declared, *, constrained, used_by_ba
         ]
         source = (saved / f'experiments/{experiment.name}.edi').read_text()
         coefficients = [row['_background.coef'] for row in loop_rows(source, '_background')]
-        radius = polynomial_error(coefficients, inputs[:, 0], constrained=bank_constraint)[used]
+        radius = polynomial_error(
+            coefficients, inputs[:, 0], constrained=bank_constraint, rule=rule
+        )[used]
         actual_yc = np.asarray(experiment.data.intensity_calc)[used]
         actual_bg = np.asarray(experiment.data.intensity_bkg)[used]
         np.testing.assert_allclose(
@@ -262,23 +267,13 @@ def profile_checks(  # noqa: PLR0914
         assert int(row['_fit_result_bank.n_data_points']) == int(used.sum()), (
             'Only independently included observations contribute degrees of freedom'
         )
-        written = (
-            expected
-            if backgrounds is None
-            else {field: six_digits(value) for field, value in expected.items()}
-        )
-        assert_metrics(row, '_fit_result_bank.', written)
+        assert_metrics(row, '_fit_result_bank.', expected)
         pooled.append(arrays)
         bank_factors.append(expected)
     arrays = [np.concatenate([bank[index] for bank in pooled]) for index in range(4)]
     expected = factors(*arrays, sum(free_by_bank.values()))
-    written = (
-        expected
-        if backgrounds is None
-        else {field: six_digits(value) for field, value in expected.items()}
-    )
     assert_metrics(
-        scalars(text), '_fit_result.', {field: written[field] for field in PROFILE_FIELDS}
+        scalars(text), '_fit_result.', {field: expected[field] for field in PROFILE_FIELDS}
     )
     return bank_factors, expected
 
@@ -460,9 +455,11 @@ def test_powder_metrics_survive_two_saves_and_actual_legacy_files_load(tmp_path,
                     assert actual[field] == value, (
                         'A bank result must retain its owning experiment key'
                     )
+                elif field.endswith('n_data_points'):
+                    assert int(actual[field]) == int(value), 'The exact bank point count survives'
                 else:
-                    assert float(actual[field]) == pytest.approx(float(value), rel=1e-12), (
-                        'Every old and new bank value must survive two read/write boundaries'
+                    assert float(actual[field]) == six_digits(float(value)), (
+                        'Every saved bank metric must retain its six-digit value across both saves'
                     )
         if extended:
             actual = scalars(output)
@@ -470,8 +467,8 @@ def test_powder_metrics_survive_two_saves_and_actual_legacy_files_load(tmp_path,
                 'Every pooled extension field must survive loading'
             )
             for field, value in values.items():
-                assert float(actual['_fit_result.' + field]) == pytest.approx(value, rel=1e-12), (
-                    'Every extended scalar must survive repeated read/write boundaries'
+                assert float(actual['_fit_result.' + field]) == six_digits(value), (
+                    'Every extended scalar must retain its six-digit value across both saves'
                 )
             actual_phases = loop_rows(output, '_fit_result_phase')
             keys = [
@@ -493,9 +490,8 @@ def test_powder_metrics_survive_two_saves_and_actual_legacy_files_load(tmp_path,
                 )
                 for field in ('bragg_r_factor', 'f_r_factor'):
                     key = '_fit_result_phase.' + field
-                    assert float(row[key]) == pytest.approx(float(expected[key]), rel=1e-12), (
-                        'Each bank-specific phase value must survive repeated read/write '
-                        'boundaries'
+                    assert float(row[key]) == six_digits(float(expected[key])), (
+                        'Each bank-specific phase metric must retain its six-digit saved value'
                     )
         assert len(loaded.free_parameters) == 4, (
             'Legacy and extended records must preserve the joint model free set'

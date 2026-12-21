@@ -64,6 +64,7 @@ inline ActivityPresentation presentActivity(const ActivityInput& in) {
         out.caption = in.steps > 1 ? QCoreApplication::translate("AssistantMessage", "%1 (%n times)", nullptr, in.steps).arg(out.nativeCaption)
                                    : out.nativeCaption;
     }
+    else if ((in.type == "fitSequenceStage" || in.type == "fitSequenceReport") && in.nativeLabel) out.caption = out.nativeCaption;  // one stage of a shown staged fit
     else if (in.type == "fileChange") out.caption = messageText(QT_TRANSLATE_NOOP("AssistantMessage", "Update files"));
     else if (in.type == "webSearch") out.caption = messageText(QT_TRANSLATE_NOOP("AssistantMessage", "Search the web"));
     else if (in.type == "mcpToolCall") out.caption = messageText(QT_TRANSLATE_NOOP("AssistantMessage", "Use external tool"));

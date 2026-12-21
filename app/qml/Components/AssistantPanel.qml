@@ -598,7 +598,10 @@ Popup {
                         }
                         AssistantFitReport {
                             width: parent.width
+                            assistant: panel.assistant
+                            chatBackgroundColor: assistantChatBackground.color
                             payload: messageDelegate.payload
+                            opened: messageItem.detailsOpen
                         }
                         EdiNotice {
                             width: parent.width

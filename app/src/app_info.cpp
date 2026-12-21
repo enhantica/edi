@@ -1365,6 +1365,11 @@ edi_app::assistant_presentation::ActivityPresentation ApplicationInfo::assistant
         if (!messageScriptReady(engine) || !caption) return {};
         input.nativeLabel = *caption; // An actually empty caption is still an observed value.
     }
+    if (!fixedCaption && !decision && (input.type == "fitSequenceStage" || input.type == "fitSequenceReport")) {
+        const auto caption = field(payload, QStringLiteral("caption"));
+        if (!messageScriptReady(engine)) return {};
+        if (caption.isString()) input.nativeLabel = text(caption);
+    }
     if (kind == "activity" && input.type == "dynamicToolCall") {
         const auto steps = field(payload, QStringLiteral("steps"));
         if (!messageScriptReady(engine)) return {};
@@ -11271,9 +11276,8 @@ void ApplicationInfo::workingScheduleVariant() const {
     const auto cadence = panelUsageContextRead(f, "variantCadence"); assistantMemberWrite(f, cadence, "interval", panelUsageAdd(f, QJSValue(30000), workingRandom(f, 28001))); projectInvoke(f, "variantCadence", "start");
 }
 void ApplicationInfo::workingChangeVariant() const {
-    const auto f = panelUsageEngine(this); const bool wasLinear = panelUsageContextRead(f, "variant").strictlyEquals(QJSValue(0));
+    const auto f = panelUsageEngine(this);
     const auto first = panelUsageAdd(f, panelUsageContextRead(f, "variant"), QJSValue(1)); const auto next = panelUsageAdd(f, first, workingRandom(f, 2)); panelUsageContextWrite(f, "variant", chartBinary(f, next, QJSValue(3), true));
-    if (panelUsageTruth(panelUsageContextRead(f, "animating")) && wasLinear != panelUsageContextRead(f, "variant").strictlyEquals(QJSValue(0))) projectInvoke(f, "rotationAnimator", "restart");
     panelUsageGlobalCall(f, "scheduleVariantChange");
 }
 void ApplicationInfo::workingElapsed() const {
@@ -11284,7 +11288,7 @@ void ApplicationInfo::workingElapsed() const {
 }
 void ApplicationInfo::workingCadence(bool peak) const {
     const auto f = panelUsageEngine(this); const auto now = panelUsageNow(f);
-    if (panelUsageTruth(assistantContextField(f, "workStatus", "animating")) && !assistantContextField(f, "workStatus", "variant").strictlyEquals(QJSValue(0)) && assistantRelation(f, now, assistantContextField(f, "workStatus", "variantSwitchDeadline"), 0)) {
+    if (panelUsageTruth(assistantContextField(f, "workStatus", "animating")) && assistantRelation(f, now, assistantContextField(f, "workStatus", "variantSwitchDeadline"), 0)) {
         const auto phase = workingPhase(f, now); if (!peak || assistantRelation(f, phase, QJSValue(32), 1)) { workingSeekPeak(f, now, phase); return; }
     }
     projectInvoke(f, "workStatus", "changeVariant");

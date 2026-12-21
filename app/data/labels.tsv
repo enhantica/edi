@@ -1034,6 +1034,8 @@ project.saveAs.copy.hint	save a copy
 project.saveAs.folder	As project folder…		folder-open
 project.saveAs.h5	As NeXus file…		archive
 project.saveAs.zip	As project zip…		archive
+project_experiment	Project experiments		list-ol
+project_experiment.id	Experiment		
 propagationVectors.append	Add vector		plus-circle
 refine_ls	Fitted reflections		cut
 refine_ls.threshold_sigma	Fit reflections above (su)		

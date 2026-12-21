@@ -483,15 +483,6 @@ std::string d_limits(const std::vector<const LinkedStructure*>& links) {
     return text;
 }
 
-bool magnetic_only(const Structure& structure) {
-    const auto& lengths = structure.scattering_lengths_fm.get();
-    return structure_magnetic(structure) && !lengths.empty() &&
-        std::all_of(structure.atom_sites.begin(), structure.atom_sites.end(), [&](const auto& site) {
-            const auto held = lengths.find(site->type_symbol.value());
-            return held != lengths.end() && held->second == 0.;
-        });
-}
-
 bool needs_neutron_lengths(const Structure& structure) {
     return !magnetic_only(structure) && (!structure.scattering_lengths_fm.empty() ||
         std::any_of(structure.atom_sites.begin(), structure.atom_sites.end(), [](const auto& site) {

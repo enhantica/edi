@@ -1,7 +1,9 @@
 # Opening, saving and exporting projects
 
 A project is one folder: `project.edi`, `structures/`, `experiments/`, `analysis/` and `reports/`. Every part of edi
-opens the same folder, and every part can hand it on as one `.zip` file that the others open again.
+opens the same folder, and every part can hand it on as one `.zip` file that the others open again. `project.edi`
+holds the project's name and details and the order of its experiments, so a project opens with its experiments as
+you arranged them.
 
 ## In the desktop app
 

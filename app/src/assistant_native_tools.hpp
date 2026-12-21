@@ -28,6 +28,13 @@ NativeBackgroundInput assistant_native_background(edi::Project&, const QJsonObje
 void assistant_native_arguments(const QString& name, const QJsonObject& arguments);
 // run_fit_sequence's scope and givens as the core reads them (edi ADR-0124); refuses a malformed one.
 edi::FitSequenceOptions assistant_fit_sequence_options(const QJsonObject& arguments);
+// The relations a standard fit's accepted state holds that `live` lacks, as an add_relations batch (aliases by path,
+// constraints as they are), so Show actions can add them on the Aliases and Constraints pages. Both arrays are empty
+// when there is none. Throws std::invalid_argument for an alias whose parameter `live` does not have.
+QJsonObject assistant_sequence_relations(const edi::Project& accepted, edi::Project& live);
+// The edit_relation calls that bring the project's own constraint rows to the state the accepted sequence left them
+// in (a tie the release stage disabled), one per row whose enabled flag differs.
+QJsonArray assistant_sequence_relation_edits(const edi::Project& accepted, const edi::Project& live);
 /// The catalogue of a Codex `thread/start` (its `dynamicTools`) as MCP tools for edi's tool server, plus
 /// `request_user_input`. A root oneOf, anyOf or allOf becomes one object schema. Throws when a description
 /// is longer than 4096 characters or an entry is malformed.

@@ -28,6 +28,7 @@ if(EDI_APP_ASSISTANT)
         src/assistant_thread_settings.hpp src/assistant_thread_settings.cpp)
     set(EDI_APP_ASSISTANT_QML
         qml/Components/AssistantPanel.qml
+        qml/Components/AssistantSpin.qml
         qml/Components/AssistantWorking.qml
         qml/Components/AssistantWorkingClock.qml
         qml/Components/AssistantMessage.qml

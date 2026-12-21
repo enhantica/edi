@@ -1,26 +1,32 @@
 {
   "gui_commit": {
     "before": "bfe8a386e7e979fbe69506ac0ca3095e62b1ecc1",
-    "after": "10dc5828020c90666a1ef015835475936d56e819",
-    "source_commit": "8016dd521096e5e6985a3c8b68430ce464ee35ce",
+    "after": "e7e096ff8c6e4ed7395af1d7e937f211bb582ae4",
+    "source_commit": "07fb53050971ff368de780ec22a602903ed90b0f",
     "path": "cmake/EdiGuiBase.cmake"
   },
   "sdk_tag": {
     "before": "build-405b4f477371bee24f3c4f410ad2157701bf52cc",
-    "after": "build-8ba9537cc90857afeedf768693f70635f607ee36",
-    "source_commit": "f069972c75913ae85e66197931b29324b499129c",
+    "after": "build-03620a0a01101e6e2074407b36988558009b33da",
+    "source_commit": null,
     "path": "pixi.toml"
   },
   "docs/dev/adrs/0038-colour-schemes-and-their-rules.md": {
     "before": "310772512c75ba9847054a813cc4d82191ada53a39abff62121d4585fd85f958",
-    "after": "dd957dd7ee6c8372b0fe89faf466fea32ba1091f41be0e6b8d830f54a2bef174",
-    "source_commit": "f069972c75913ae85e66197931b29324b499129c",
+    "after": "7cc66171c991700fef7199633a33da1824f81c894ccfab5b459e9c41dc57ccfe",
+    "source_commit": "ec587609746b50823c048463f353b1767cbfa5f9",
     "path": "docs/dev/adrs/0038-colour-schemes-and-their-rules.md"
   },
   "docs/dev/adrs/0041-scan-pattern-views.md": {
     "before": "ec76d8c0d6ce16c8bfb90fe756604560ed7a2363cf9c4c6c90be3f374219515d",
-    "after": "f11f6fef68569f8d767e5591aeff784b10a248b672d197e3e2ee4f3ea927cdf2",
-    "source_commit": "4df77c9ef2a5bb4ea32951f926f90b1684ac4167",
+    "after": "4a9286bd79e1fd80bb2236bd800956d4d6dbd2972144d2b5c9640f0f8d81acd2",
+    "source_commit": "34d58575a402b662cf341409ca8d80576296d035",
     "path": "docs/dev/adrs/0041-scan-pattern-views.md"
+  },
+  "core/include/edi/background_estimate.hpp": {
+    "before": "a4aeb2902b2455a479908be47257e5f10a02a6feb05cb58b70b7c685ff59c9f0",
+    "after": "d64ff09ebaebb516adb6bc950e3cc5ea1c0735161ad5d7bcb92f90f260a7b6cf",
+    "source_commit": "1a6917102219555d15a342a9eef26759294d78c7",
+    "path": "core/include/edi/background_estimate.hpp"
   }
 }

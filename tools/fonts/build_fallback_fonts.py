@@ -5,7 +5,7 @@
 import argparse
 import json
 from io import BytesIO
-from math import radians, tan
+from math import radians, sqrt, tan
 from pathlib import Path
 
 from fontTools import subset
@@ -26,6 +26,19 @@ FONT_TIMESTAMP = 2082844800  # 1970-01-01 in the TrueType epoch.
 # out, at private-use code points, drawn in the value's colour after its digits.
 BADGE_ICONS = Path(__file__).with_name('badge_icons.json')
 BADGES = {0xE000: 'link', 0xE001: 'equals'}
+# Noto Sans Mono draws its arrows low and thin. In the sans faces they are centred on the minus
+# and the plain ones also have its stroke, so that "424→6.7" reads as one design. The value says
+# which end has a head.
+ARROW_BLOCKS = (range(0x2190, 0x2200), range(0x27F0, 0x2800), range(0x2900, 0x2980))
+PLAIN_ARROWS = {
+    ord('←'): 'start',
+    ord('↑'): 'end',
+    ord('→'): 'end',
+    ord('↓'): 'start',
+    ord('↔'): 'both',
+    ord('↕'): 'both',
+}
+UPRIGHT_ARROWS = frozenset(map(ord, '↑↓↕'))
 # The characters the UI faces keep: what edi's own text shows (Latin, Greek, digits, punctuation,
 # super- and subscripts, arrows, the math, technical and crystallography symbols, the badges).
 # Every face is in the web app's main file, so a script edi does not show is left out.
@@ -81,25 +94,91 @@ def donor_slant(font: TTFont, donor: TTFont) -> float:
     raise ValueError(f'{donor_name} does not match the receiving style')
 
 
+def outline_bounds(outline: RecordingPen) -> tuple[float, float, float, float]:
+    """Measure a recorded outline."""
+    bounds = BoundsPen(None)
+    outline.replay(bounds)
+    return bounds.bounds
+
+
+def plain_arrow(
+    code: int, box: tuple[float, float, float, float], stroke: float
+) -> DecomposingRecordingPen:
+    """Draw a plain arrow along its donor's length, as straight strokes of the given weight."""
+    upright = code in UPRIGHT_ARROWS
+    start, end = (box[1], box[3]) if upright else (box[0], box[2])
+    across = (box[0] + box[2]) / 2 if upright else (box[1] + box[3]) / 2
+    cut = stroke / sqrt(2)
+    half = stroke / 2
+    # The head's half height, larger for a heavier stroke so that its notches stay open.
+    reach = 125 + 0.6 * stroke
+    inner = cut * 2 + half
+    tip = [
+        (end - inner, half),
+        (end - reach - cut, reach - cut),
+        (end - reach, reach),
+        (end, 0),
+        (end - reach, -reach),
+        (end - reach - cut, cut - reach),
+        (end - inner, -half),
+    ]
+    back = [(start + end - along, -side) for along, side in tip]
+    heads = PLAIN_ARROWS[code]
+    if heads == 'both':
+        points = tip + back
+    elif heads == 'end':
+        points = [*tip, (start, -half), (start, half)]
+    else:
+        points = [*back, (end, half), (end, -half)]
+    if upright:
+        # A mirrored outline turns the other way, so its points are taken backwards.
+        points = [(across + side, along) for along, side in reversed(points)]
+    else:
+        points = [(along, across + side) for along, side in points]
+    outline = DecomposingRecordingPen(None)
+    outline.moveTo(points[0])
+    for point in points[1:]:
+        outline.lineTo(point)
+    outline.closePath()
+    return outline
+
+
+def match_arrow(
+    code: int, outline: DecomposingRecordingPen, font: TTFont, cmap: dict[int, str], scale: float
+) -> tuple[DecomposingRecordingPen, float]:
+    """Give a plain arrow the weight of the face's minus; tell how far an arrow is below it."""
+    minus = DecomposingRecordingPen(font.getGlyphSet())
+    font.getGlyphSet()[cmap[0x2212]].draw(minus)
+    _, bottom, _, top = outline_bounds(minus)
+    box = outline_bounds(outline)
+    if code in PLAIN_ARROWS:
+        outline = plain_arrow(code, box, (top - bottom) / scale)
+    return outline, (bottom + top) / 2 - scale * (box[1] + box[3]) / 2
+
+
 def append_glyphs(font: TTFont, donor: TTFont, cmap: dict[int, str]) -> None:
     """Add missing mappings and scaled outlines without importing donor hint programs."""
     donor_glyphs = donor.getGlyphSet()
     scale = font['head'].unitsPerEm / donor['head'].unitsPerEm
     slant = donor_slant(font, donor)
     transform = (scale, 0, scale * slant, scale, 0, 0)
+    axis_arrows = font['name'].getDebugName(1) != 'PT Mono'
     for code, source_name in sorted(donor.getBestCmap().items()):
         if code in cmap:
             continue
         name = f'fallback.u{code:04X}'
         outline = DecomposingRecordingPen(donor_glyphs)
         donor_glyphs[source_name].draw(outline)
+        rise = 0.0
+        if axis_arrows and any(code in block for block in ARROW_BLOCKS):
+            outline, rise = match_arrow(code, outline, font, cmap, scale)
         pen = TTGlyphPen(None)
-        outline.replay(TransformPen(pen, transform))
+        outline.replay(TransformPen(pen, (*transform[:5], rise)))
         glyph = pen.glyph()
         font['glyf'][name] = glyph
         advance, bearing = donor['hmtx'][source_name]
         scaled_bearing = otRound(bearing * scale)
-        if slant and glyph.numberOfContours > 0:
+        if (slant or code in PLAIN_ARROWS) and glyph.numberOfContours > 0:
             glyph.recalcBounds(font['glyf'])
             scaled_bearing = glyph.xMin
         font['hmtx'][name] = otRound(advance * scale), scaled_bearing

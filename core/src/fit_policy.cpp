@@ -24,6 +24,7 @@
 #include "edi/fittability.hpp"
 #include "edi/io.hpp"
 #include "edi/parameter_walk.hpp"
+#include "edi/presentation.hpp"
 #include "edi/selectors.hpp"
 #include "edi/sharing.hpp"
 
@@ -318,6 +319,28 @@ std::vector<std::pair<Parameter*, std::string>> parameter_names(Project& project
 }
 }  // namespace
 
+namespace {
+
+// The sum of |y| over the points a powder experiment's fit used, and how many they are; none without a pattern.
+std::pair<double, std::size_t> observed_sum(const Project& project) {
+    const auto context = fit_context(project);
+    if (context.size() != 1 || !project.experiments[context.front()]->data) return {};
+    const auto source = capture_pattern(project, context.front());
+    if (!source.x || !source.meas || source.meas->size() != source.x->size()) return {};
+    std::pair<double, std::size_t> sum;
+    for (std::size_t i = 0; i < source.x->size(); ++i) {
+        const double x = (*source.x)[i], y = (*source.meas)[i];
+        if (!std::isfinite(x) || !std::isfinite(y) || std::any_of(source.excluded.begin(), source.excluded.end(), [&](const auto& band) {
+                return x >= band.x_min && x <= band.x_max;
+            })) continue;
+        sum.first += std::abs(y);
+        ++sum.second;
+    }
+    return sum;
+}
+
+}  // namespace
+
 namespace detail {
 
 namespace {
@@ -335,12 +358,21 @@ WithoutFitRecord::~WithoutFitRecord() { without_fit_record = before_; }
 bool WithoutFitRecord::active() { return without_fit_record; }
 
 namespace {
+thread_local const std::map<std::string, int>* bank_iteration_limits = nullptr;
+}  // namespace
+BankIterationLimits::BankIterationLimits(std::map<std::string, int> limits)
+    : limits_(std::move(limits)), before_(std::exchange(bank_iteration_limits, &limits_)) {}
+BankIterationLimits::~BankIterationLimits() { bank_iteration_limits = before_; }
+const std::map<std::string, int>* BankIterationLimits::active() { return bank_iteration_limits; }
+
+namespace {
 thread_local FitRecordLater* fit_record_later = nullptr;
 }  // namespace
 
-FitRecordLater::FitRecordLater() : before_(std::exchange(fit_record_later, this)) {}
+FitRecordLater::FitRecordLater(AtEnd at_end) : before_(std::exchange(fit_record_later, this)), at_end_(at_end) {}
 FitRecordLater::~FitRecordLater() {
     fit_record_later = before_;
+    if (at_end_ == AtEnd::Drop) return;
     try {
         write();
     } catch (...) {  // NOLINT(bugprone-empty-catch) — the record never undoes the fit (crysta's write_fit_record)
@@ -360,7 +392,9 @@ void FitRecordLater::write() {
 // run leaves the project as it was. A structure two experiments link cannot hold two results and is refused by name;
 // joint mode fits such a project.
 FitResultBase fit_experiments_independently(Project& project, const IterationCallback& on_iteration,
-                                            const PreambleCallback& on_start, const CancelCallback& should_cancel) {
+                                            const PreambleCallback& on_start, const CancelCallback& should_cancel,
+                                            IndependentRun run) {
+    const bool start_only = run == IndependentRun::Start;
     if (project.experiments.empty()) {
         throw std::invalid_argument("edi fit_independent: the project has no experiment");
     }
@@ -454,6 +488,7 @@ FitResultBase fit_experiments_independently(Project& project, const IterationCal
         Project copy;
         std::map<std::string, std::string> paths;  // the copy's path -> the project's
         FitResultBase result;
+        std::size_t n_free = 0;
         bool fitted = false;  // an experiment with nothing free is left as it is
     };
     std::deque<One> fits;  // each copy built in place, never moved
@@ -473,6 +508,11 @@ FitResultBase fit_experiments_independently(Project& project, const IterationCal
         copy.experiments.assign(std::move(experiment));
         copy.structures.assign(std::move(structures));
         copy.fitting_mode = "single";
+        if (const auto* limits = BankIterationLimits::active()) {
+            if (const auto found = limits->find(copy.experiments[0]->name.value()); found != limits->end()) {
+                copy.minimizer_max_iterations = std::max(1, found->second);
+            }
+        }
         std::vector<ItemVec<ParameterAlias>::Ptr> own_aliases;
         for (const auto& alias : copy.aliases) {
             if (alias_owner.at(alias->id.value()) == e) {
@@ -507,6 +547,12 @@ FitResultBase fit_experiments_independently(Project& project, const IterationCal
     if (std::none_of(fits.begin(), fits.end(), [](const One& one) { return one.fitted; })) {
         throw std::invalid_argument("edi fit_independent: no free parameters (mark parameters refinable via their free flags)");
     }
+    if (run == IndependentRun::Scope) {
+        FitResultBase scope;
+        for (const One& one : fits)
+            if (one.fitted) scope.banks.push_back({one.copy.experiment().name.value(), 0, 0, 0});
+        return scope;
+    }
     for (One& one : fits) {
         if (!one.fitted) {
             continue;
@@ -522,11 +568,15 @@ FitResultBase fit_experiments_independently(Project& project, const IterationCal
         const std::string name = one.copy.experiment().name.value();
         try {
             const WithoutFitRecord unrecorded;
-            one.result = one.copy.fit(forward, on_start, should_cancel);
+            const PreambleCallback begun = [&](const FitPreamble& preamble) {
+                one.n_free = preamble.n_free;
+                if (on_start && !start_only) on_start(preamble);
+            };
+            one.result = start_only ? one.copy.fit({}, begun, [] { return true; }) : one.copy.fit(forward, begun, should_cancel);
         } catch (const std::invalid_argument& error) {
             throw std::invalid_argument("edi fit_independent, experiment '" + name + "': " + error.what());
         }
-        if (one.result.status == FitStatus::CANCELLED || one.result.status == FitStatus::SUPERSEDED) {
+        if (!start_only && (one.result.status == FitStatus::CANCELLED || one.result.status == FitStatus::SUPERSEDED)) {
             return one.result;  // nothing is written back
         }
     }
@@ -536,9 +586,30 @@ FitResultBase fit_experiments_independently(Project& project, const IterationCal
     double chi_square = 0.0;
     double weight = 0.0;
     bool pooled_rwp = true;
+    double misfit = 0.0, observed = 0.0;  // the sums of |y - ycalc| and |y| over the fitted points, for the pooled Rp
+    bool pooled_rp = true;
     bool first = true;
     int dof = 0;
     double pre_fit_chi_square = 0.0, pre_fit_dof = 0.0;  // the start, pooled as the result is
+    // A dataset the model already matches exactly starts at 0: its points and parameters count as any other's.
+    const auto pool_start = [&](const One& one, const std::string& name) {
+        const FitResultBase& result = one.result;
+        if (!result.pre_fit.objective_value || !(*result.pre_fit.objective_value >= 0.0)) return;
+        pre_fit_chi_square += *result.pre_fit.objective_value;
+        pre_fit_dof += result.pre_fit.reduced_chi_square > 0.0
+                           ? *result.pre_fit.objective_value / result.pre_fit.reduced_chi_square
+                           : static_cast<double>(result.n_points_fitted) - static_cast<double>(one.n_free);
+        combined.pre_fit_banks.push_back({name, result.n_points_fitted, result.pre_fit.rwp, *result.pre_fit.objective_value});
+        combined.pre_fit.objective_value = pre_fit_chi_square;
+        combined.pre_fit.reduced_chi_square =
+            pre_fit_dof > 0.0 ? pre_fit_chi_square / pre_fit_dof : std::numeric_limits<double>::quiet_NaN();
+    };
+    if (start_only) {
+        for (const One& one : fits)
+            if (one.fitted) pool_start(one, std::string(one.copy.experiment().name.value()));
+        combined.status = FitStatus::CANCELLED;
+        return combined;
+    }
     std::string stopped;
     bool converged_so_far = true;
     std::string message;
@@ -596,7 +667,15 @@ FitResultBase fit_experiments_independently(Project& project, const IterationCal
         const FitResultRecord& own = one.copy.fit_result;
         const int own_dof = std::max(0, own.degrees_of_freedom);
         const double own_chi = own.reduced_chi_square.value_or(0.0) * static_cast<double>(own_dof);
-        combined.banks.push_back({fitted.name.value(), result.n_points_fitted, result.rwp, own_chi});
+        combined.banks.push_back({fitted.name.value(), result.n_points_fitted, result.rwp, own_chi, result.iterations,
+                                  result.converged ? std::string() : result.stopping_rule});
+        const auto [measured, points] = observed_sum(one.copy);
+        if (own.prof_r_factor && points == result.n_points_fitted && measured > 0.0) {
+            misfit += *own.prof_r_factor * measured;
+            observed += measured;
+        } else {
+            pooled_rp = false;
+        }
         if (result.rwp > 0.0 && own_chi > 0.0) {
             weight += own_chi / (result.rwp * result.rwp);  // sum of w F2obs^2, from chi2 / wR^2
         } else {
@@ -606,12 +685,7 @@ FitResultBase fit_experiments_independently(Project& project, const IterationCal
             combined.status = result.status;
         }
         // Each experiment's iterations, numbered on from the previous experiment's, in project order.
-        if (result.pre_fit.objective_value && result.pre_fit.reduced_chi_square > 0.0) {
-            pre_fit_chi_square += *result.pre_fit.objective_value;
-            pre_fit_dof += *result.pre_fit.objective_value / result.pre_fit.reduced_chi_square;
-            combined.pre_fit_banks.push_back(
-                {fitted.name.value(), result.n_points_fitted, result.pre_fit.rwp, *result.pre_fit.objective_value});
-        }
+        pool_start(one, std::string(fitted.name.value()));
         for (IterationRecord step : result.iterations_history) {
             step.iteration = static_cast<int>(combined.iterations_history.size()) + 1;
             step.elapsed_ms += combined.elapsed_ms;
@@ -656,10 +730,6 @@ FitResultBase fit_experiments_independently(Project& project, const IterationCal
     combined.converged = combined.status == FitStatus::DONE;
     combined.stopping_rule = stopped;
     combined.mode = "independent";
-    if (pre_fit_dof > 0.0) {
-        combined.pre_fit.objective_value = pre_fit_chi_square;
-        combined.pre_fit.reduced_chi_square = pre_fit_chi_square / pre_fit_dof;
-    }
     combined.rwp = pooled_rwp && weight > 0.0 ? std::sqrt(chi_square / weight) : 0.0;
     combined.reduced_chi_square = dof > 0 ? chi_square / dof : 0.0;
     record.result_kind = "deterministic";
@@ -679,7 +749,9 @@ FitResultBase fit_experiments_independently(Project& project, const IterationCal
     record.degrees_of_freedom = dof;
     if (combined.rwp > 0.0) {
         record.prof_wr_factor = combined.rwp;
+        record.prof_wr_expected = std::sqrt(dof / weight);
     }
+    if (pooled_rp && observed > 0.0) record.prof_r_factor = misfit / observed;
     project.fit_result = std::move(record);
     project.refresh_calculated_pattern();
     return combined;

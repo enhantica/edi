@@ -794,6 +794,16 @@ std::string structure_mode_refusal(BlockTexts& texts, const Structure& structure
     return {};
 }
 
+// A copy whose text shows how its structures reopen. It is never calculated, so its save writes no computed column: the
+// calculated patterns made this save seconds long. Its backgrounds are written as they are: an automatic one with
+// values put back by an Undo says nothing about a mode family.
+Project structures_as_written(const Project& project) {
+    Project copy(project);
+    for (const auto& experiment : copy.experiments)
+        if (experiment->background_estimate_mode) experiment->background_estimate_mode = "manual";
+    return copy;
+}
+
 std::string mode_amplitude_refusal(const Project* project, const Project& trial) {
     std::optional<Project> baseline;
     const Project* before = project;
@@ -802,11 +812,9 @@ std::string mode_amplitude_refusal(const Project* project, const Project& trial)
         baseline.emplace(*project);
         if (apply_relations(*baseline)) before = &*baseline;
     }
-    // A copy is never calculated, so its save writes no computed column: whether the mode family reopens reads the
-    // structure as written, and the calculated patterns made this save seconds long.
-    // NOLINTNEXTLINE(performance-unnecessary-copy-initialization): the copy drops the calculated patterns
-    const Project uncalculated(trial);
-    BlockTexts trial_texts(uncalculated);
+    const Project written = structures_as_written(trial);
+    BlockTexts trial_texts(written);
+    std::optional<Project> before_written;
     std::optional<BlockTexts> before_texts;
     for (const auto& structure : trial.structures) {
         const Structure* previous = nullptr;
@@ -830,7 +838,7 @@ std::string mode_amplitude_refusal(const Project* project, const Project& trial)
         if (!refusal.empty()) {
             // A new tie can change the file's precision at the same live value (ADR-0078).
             if (!same_inputs) return refusal;
-            if (!before_texts) before_texts.emplace(*before);
+            if (!before_texts) before_texts.emplace(before_written.emplace(structures_as_written(*before)));
             if (structure_mode_refusal(*before_texts, *previous).empty()) return refusal;
         }
     }
@@ -2811,6 +2819,15 @@ void fix_unusable_coefficients(Structure& s, const std::string& type_symbol) {
 bool structure_magnetic(const Structure& s) {
     // A file holding moments without magnetic operators is shown as Magnetic too, so its moments stay visible.
     return !s.magnetic->operations.empty() || !s.atom_site_moment.empty();
+}
+
+bool magnetic_only(const Structure& structure) {
+    const auto& lengths = structure.scattering_lengths_fm.get();
+    return structure_magnetic(structure) && !lengths.empty() &&
+        std::all_of(structure.atom_sites.begin(), structure.atom_sites.end(), [&](const auto& site) {
+            const auto held = lengths.find(site->type_symbol.value());
+            return held != lengths.end() && held->second == 0.;
+        });
 }
 
 namespace {
@@ -9304,6 +9321,10 @@ void with_saved_project(const Project& model, const std::function<void(crysta::P
 
 }  // namespace
 
+namespace {
+bool prepare_fit_record(const Project& model, crysta::Project& engine, const std::string& root);
+}  // namespace
+
 void refresh_agreement_records(Project& project) {
     if (!project.fit_result.held()) {
         return;
@@ -9351,6 +9372,28 @@ void refresh_agreement_records(Project& project) {
         result.n_data_points = fitted.n_data_points.get();
         result.degrees_of_freedom = fitted.degrees_of_freedom.get();
     });
+}
+
+std::vector<std::string> write_fit_record_again(Project& project, const std::string& directory) {
+    // The files describe the saved values, as crysta's own fit command writes them after its save, so the files, the
+    // record and a reopened project agree. The experiment rows carry each file's size, so this comes after the last write.
+    const std::shared_ptr<const crysta::FitResultBase> kept = project.link()->fit_record;
+    std::vector<std::string> written;
+    if (!kept || !project.fit_result.held()) {
+        return written;
+    }
+    with_saved_project(project, [&project, &directory, &kept, &written](crysta::Project& engine) {
+        try {
+            crysta::calculate_project(engine, crysta::DueEstimates::Defer);
+        } catch (const std::invalid_argument&) {
+            return;  // nothing calculated: the files stay as they are
+        }
+        if (prepare_fit_record(project, engine, directory)) {
+            crysta::write_fit_record(engine, *kept);
+            written = {"analysis/results.csv", "analysis/results_experiments.csv"};
+        }
+    });
+    return written;
 }
 
 void remember_saved_scan_names(Project& model) {
@@ -15240,14 +15283,24 @@ void require_auto_background_for(const ExperimentBase& experiment, const std::ve
 // files carry. Nothing reads the record back as the model.
 // A project opened from a zip without a folder of its own (the web app's) works in the folder it was unpacked into;
 // the record goes there, where its Save reads the project from.
-void write_engine_fit_record(const Project& model, crysta::Project& engine, const crysta::FitResultBase& result) {
-    const std::string& root = model.path.empty() ? model.scan_data_root : model.path;
+// Whether the project's fit records itself in the two files, and the engine fields the record reads.
+bool prepare_fit_record(const Project& model, crysta::Project& engine, const std::string& root) {
     if (root.empty() || model.sequential_fit.declared() || detail::WithoutFitRecord::active()) {
-        return;
+        return false;
     }
     engine.path = root;
     engine.fitting_mode = model.fitting_mode.empty() ? std::string("single") : model.fitting_mode;
     engine.minimizer_max_iterations = model.minimizer_max_iterations;
+    return true;
+}
+
+void write_engine_fit_record(const Project& model, crysta::Project& engine, const crysta::FitResultBase& result) {
+    const std::string& root = model.path.empty() ? model.scan_data_root : model.path;
+    if (!prepare_fit_record(model, engine, root)) {
+        return;
+    }
+    // Kept so a save writes the record again from the values it saved (refresh_agreement_records).
+    model.link()->fit_record = std::make_shared<const crysta::FitResultBase>(result);
     if (detail::FitRecordLater::active()) {
         auto kept = std::make_shared<std::pair<crysta::Project, crysta::FitResultBase>>(std::move(engine), result);
         detail::FitRecordLater::keep([kept] { crysta::write_fit_record(kept->first, kept->second); });

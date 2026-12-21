@@ -1,0 +1,24 @@
+{
+  "program": "FullProf.2k",
+  "version": "8.50 - Jun2026-ILL JRC",
+  "cycles": 81,
+  "converged": true,
+  "n_free": 50,
+  "n_points": 8709,
+  "held": {
+    "d1a.instrument.calib_twotheta_offset": 0
+  },
+  "weighted_sum_of_squares": 33524.77250470623,
+  "observed_weighted_sum_by_bank": {
+    "d1a": 7642223.52710802,
+    "lab": 2430662.2088027764
+  },
+  "r_wp": 0.05769072091182433,
+  "artifacts_sha256": {
+    "fit.pcr": "be4da3ee99190e0819fedef0fbb10e9eea34c790c3f7d8e4aa0e25bad5914ef4",
+    "fit_1.dat": "9719cfa28a7ef039147580bc13ff192b6cff618ae93cc9f9ad1ffab0a536a2d8",
+    "fit_2.dat": "e803994d3eaa1e2732d2902e6a535195c9ba2a6eef014b1e9dc4464fea70271b",
+    "fit_1.prf": "ade67d96c154c52a6336c80157f1fb99c844eb37d20dd9ab781419b14f7bb160",
+    "fit_2.prf": "a9325a54cf8b9dc11c29722b88bbb910c21f099fd5ecf5d001288035817b4bf7"
+  }
+}

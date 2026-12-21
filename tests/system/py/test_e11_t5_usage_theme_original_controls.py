@@ -43,8 +43,9 @@ def _command(actor, action):
 
 @pytest.fixture
 def theme_actor(main_actor):
-    phase = canonical._phase()
+    phase = canonical.usage_observation_inputs()
     actor = main_actor([[]])
+    canonical.bind_usage_observation(actor, phase)
     state = {'installed': False}
     yield actor, state, phase
     # Separate pytest teardown preserves a prior body exception and restores actual theme.
@@ -170,6 +171,6 @@ def test_original_usage_same_label_observes_actual_light_dark_light_theme(theme_
     assert {method: len(base._session_wire(actor, method)) for method in metadata_before} == (
         metadata_before
     ), 'Required: original usage same label observes actual light dark light theme.'
-    assert canonical._phase() == phase, (
+    assert canonical.usage_observation_inputs() == phase, (
         'Required: original usage same label observes actual light dark light theme.'
     )

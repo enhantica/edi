@@ -376,6 +376,26 @@ def _phase():
     return phase
 
 
+def usage_observation_inputs():
+    """Bind the ordinary runtime probe, or use the requested historical comparison."""
+    if any(key.startswith('EDI_E11_USAGE_ACCOUNT_') for key in os.environ):
+        return _phase()
+    suffix = '.exe' if os.name == 'nt' else ''
+    native_probe = ROOT / f'build/app/assistant-ui-probe/assistant_real_owner_probe{suffix}'
+    probe = Path(os.environ.get('EDI_ASSISTANT_UI_PROBE') or native_probe).resolve()
+    assert probe.is_file(), 'The current usage observation requires the built native Main probe'
+    return {'probe': str(probe), 'probe_sha256': _sha(probe)}
+
+
+def bind_usage_observation(actor, inputs):
+    if 'probe' not in inputs:
+        return
+    receipt = json.loads((actor.folder / 'selected-probe.json').read_text())
+    assert receipt['sha256'] == inputs['probe_sha256'], (
+        'The clock and theme witnesses must use the exact native probe selected before startup'
+    )
+
+
 def _retain(actor, name, value):
     # JSON escapes preserve original lone UTF16 units. Encode BEFORE opening/truncating.
     encoded = (json.dumps(value, ensure_ascii=True, indent=2) + '\n').encode('utf-8')

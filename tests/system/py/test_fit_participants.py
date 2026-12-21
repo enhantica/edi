@@ -1,7 +1,10 @@
 """Fit admissibility follows only enabled participants of the requested problem."""
 
+import json
 import re
+import shutil
 from itertools import product
+from pathlib import Path
 
 import edi as engine
 import numpy as np
@@ -242,8 +245,25 @@ def test_singleton_unnamed_link_compatibility_still_validates_its_atoms(tmp_path
         project.fit(should_cancel=lambda: True)
 
 
-def test_mixed_beam_families_remain_refused_for_joint_fit(tmp_path):
+def test_joint_fit_uses_mixed_beam_modes_and_radiation_probes(tmp_path):
+    # ADR-0041 permits the mixed native axes in this legacy admission witness.
+    mixed_modes = engine.Project.load(case.mixed(tmp_path / 'mixed-modes'))
+    receipts = []
+    admitted = mixed_modes.analysis.fit(should_cancel=lambda: True, on_start=receipts.append)
+    assert len(receipts) == 1 and {bank.name for bank in admitted.banks} == {'p', 'q'}, (
+        'The constant-wavelength and time-of-flight datasets must both reach a joint fit'
+    )
 
-    project = engine.Project.load(str(case.mixed(tmp_path / 'input')))
-    with pytest.raises(ValueError, match=r'mixed|homogeneous|same.*kind|same.*family|uniform'):
-        project.analysis.fit(should_cancel=lambda: True)
+    case_dir = Path(__file__).resolve().parents[3] / 'docs/user/cli/pd-neut-xray-cwl_pbso4-d1a-lab'
+    project = engine.Project.load(shutil.copytree(case_dir / 'project', tmp_path / 'project'))
+    result = project.analysis.fit()
+    assert result.converged and {bank.name for bank in result.banks} == {'d1a', 'lab'}, (
+        'The published joint PbSO4 fit must converge with both the D1A neutron and lab X-ray banks'
+    )
+    assert all(bank.n_points > 0 for bank in result.banks), (
+        'Both measured beam families must contribute points to the joint result'
+    )
+    reference = json.loads((case_dir / 'expected.json').read_text())['quantities']['rwp']
+    assert result.rwp == pytest.approx(reference['value'], rel=reference['tol_rel'], abs=0), (
+        'The combined fit must agree with the published FullProf weighted residual'
+    )

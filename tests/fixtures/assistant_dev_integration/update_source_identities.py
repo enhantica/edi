@@ -17,27 +17,32 @@ def committed(revision, path):
 
 def generate():
     baseline = json.loads((HERE / 'baseline.json').read_text())
-    gui_source = '8016dd521096e5e6985a3c8b68430ce464ee35ce'
-    dev_source = 'f069972c75913ae85e66197931b29324b499129c'
-    merged_source = '4df77c9e'
     specs = {
-        'gui_commit': ('cmake/EdiGuiBase.cmake', gui_source),
-        'sdk_tag': ('pixi.toml', dev_source),
+        'gui_commit': ('cmake/EdiGuiBase.cmake', '07fb53050'),
+        # The pin as it stands: it moves more often than this record.
+        'sdk_tag': ('pixi.toml', None),
         'docs/dev/adrs/0038-colour-schemes-and-their-rules.md': (
             'docs/dev/adrs/0038-colour-schemes-and-their-rules.md',
-            dev_source,
+            'ec5876097',
         ),
         'docs/dev/adrs/0041-scan-pattern-views.md': (
             'docs/dev/adrs/0041-scan-pattern-views.md',
-            merged_source,
+            '34d58575a',
+        ),
+        'core/include/edi/background_estimate.hpp': (
+            'core/include/edi/background_estimate.hpp',
+            '1a6917102',
         ),
     }
     updates = {}
     for key, (path, revision) in specs.items():
-        commit = subprocess.check_output(
-            ['git', 'rev-parse', f'{revision}^{{commit}}'], cwd=ROOT, text=True
-        ).strip()
-        content = committed(commit, path)
+        if revision is None:
+            commit, content = None, (ROOT / path).read_bytes()
+        else:
+            commit = subprocess.check_output(
+                ['git', 'rev-parse', f'{revision}^{{commit}}'], cwd=ROOT, text=True
+            ).strip()
+            content = committed(commit, path)
         if key == 'gui_commit':
             after = (
                 re
@@ -47,14 +52,7 @@ def generate():
             )
         elif key == 'sdk_tag':
             config = tomllib.loads(content.decode())
-            tags = {
-                target['activation']['env']['CRYSTA_SDK_TAG']
-                for target in config['target'].values()
-                if 'CRYSTA_SDK_TAG' in target.get('activation', {}).get('env', {})
-            }
-            if len(tags) != 1:
-                raise ValueError('The source commit must declare one platform SDK identity')
-            after = tags.pop()
+            after = 'build-' + config['activation']['env']['CRYSTA_COMMIT']
         else:
             after = hashlib.sha256(content).hexdigest()
         before = baseline[key] if key in baseline else baseline['preserved_files'][key]

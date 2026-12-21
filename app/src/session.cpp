@@ -1588,6 +1588,7 @@ bool Session::stageCopy(const SaveOperation& operation, const char* purpose, con
     QString included;
     bool includedAny = false;
     std::vector<std::string> migratedResults;
+    std::vector<std::string> fitRecords;  // a held fit's result files, written from the project and not from the folder
     try {
         staged.root = QString::fromStdString(parent.isEmpty()?edi::fresh_archive_directory(purpose):
             edi::detail::fresh_archive_directory_at(purpose,parent.toStdString()));
@@ -1618,7 +1619,7 @@ bool Session::stageCopy(const SaveOperation& operation, const char* purpose, con
             if (const QString changed = project_->seriesFileChanged(operation.inputs, false); !changed.isEmpty())
                 throw edi::IoError(changed.toStdString());
         }
-        edi::adopt_saved_project(*copy, staged.folder.toStdString(), &migratedResults);
+        edi::adopt_saved_project(*copy, staged.folder.toStdString(), &migratedResults, &fitRecords);
         staged.project = std::move(copy);
     } catch (const std::exception& refusal) {
         if (!staged.root.isEmpty()) {
@@ -1635,9 +1636,8 @@ bool Session::stageCopy(const SaveOperation& operation, const char* purpose, con
         setLastError(tr("The project's scan results changed while saving: save again."));
         return false;
     }
-    for (const auto& file : migratedResults) {
-        written << QString::fromStdString(file);
-    }
+    for (const auto& file : migratedResults) written << QString::fromStdString(file);
+    for (const auto& file : fitRecords) written << QString::fromStdString(file);
     if (!included.isEmpty() && staged.project) written << QString::fromStdString(staged.project->sequential_fit.data_dir);
     // So is a linked HDF5 series' file, from the web or this computer, copied in where the series now reads it.
     if (includedAny && staged.project && operation.snapshot) {

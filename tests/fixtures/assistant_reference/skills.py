@@ -53,13 +53,13 @@ _data.intensity_meas_su
 # Indices refer to the guide's ordered ui: annotations, not the QObject tree.
 # A reordered or replaced annotation therefore changes the action that is replayed.
 ROUTES = {
-    'measured-file': ('experiment', [0, 1, 2], 'measured'),
-    'experiment-file': ('experiment', [1, 3], 'experiment'),
+    'measured-file': ('experiment', [0, 1], 'measured'),
+    'experiment-file': ('experiment', [2, 3], 'experiment'),
     'structure-file': ('structure', [4, 5], 'structure'),
     'structure-create': ('structure', [6], None),
-    'experiment-web': ('experiment', [1, 7, 10, 11, 12, 13], None),
-    'measured-web': ('experiment', [0, 1, 8, 10, 11, 12, 13], None),
-    'structure-web': ('structure', [4, 9, 10, 11, 12, 13], None),
+    'experiment-web': ('experiment', [2, 7, 10, 11, 12, 13], None),
+    'measured-web': ('experiment', [0, 9, 10, 11, 12, 13], None),
+    'structure-web': ('structure', [4, 8, 10, 11, 12, 13], None),
 }
 
 
@@ -79,18 +79,26 @@ def inventory(guides):
     for name, text in documents.items():
         own = re.findall(r'\bui:([A-Za-z0-9_.-]+)', text)
         delegated = 'For GUI operations use project-assistance' in text
+        measured_delegate = (
+            'In the GUI, create the experiment before loading from its Data file cell' in text
+        )
         asks = bool(re.search(r'show\s+assistant\s+before\s+asking', text, re.IGNORECASE))
-        assert own or delegated or asks, (
+        assert own or delegated or measured_delegate or asks, (
             'Every skill must declare executable GUI steps or its explicit GUI delegate: ' + name
         )
-        targets = own or (shared if delegated else [])
-        if targets:
-            assert len(targets) == 14, 'Every delegated skill must retain the complete GUI routes'
+        if name == 'refinement-strategy' or (name != owner and own):
+            assert name == 'refinement-strategy' and len(own) == 1, (
+                'Each local guide annotation needs a reviewed replay role: ' + name
+            )
+        routes = list(ROUTES) if name == owner or delegated else []
+        if measured_delegate:
+            routes = ['measured-file']
         result[name] = {
-            'targets': targets,
-            'routes': list(ROUTES) if targets else [],
+            'targets': shared if routes else [],
+            'routes': routes,
+            'peak_widths_target': own[0] if name == 'refinement-strategy' and own else None,
             'show_assistant': True,
-            'source': owner if delegated else name,
+            'source': owner if routes else name,
         }
     assert all(row['routes'] or row['show_assistant'] for row in result.values()), (
         'Every skill must have a nonempty executable step inventory'

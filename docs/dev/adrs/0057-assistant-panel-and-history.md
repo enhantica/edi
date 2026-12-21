@@ -1878,8 +1878,9 @@ IME, Send, Stop, button sizing or keyboard behavior changes.
 
 The existing agent_active state owns the working cue for the whole official turn,
 including pending question/plan presentation. Presentation visibility no longer
-chooses a new variant or resets the cue between tools. The circle keeps its
-1600ms linear full rotation. The robot, EDI logo and app-bar robot reuse the original
+chooses a new variant or resets the cue between tools. The circle, the robot and the EDI logo turn alike, by one
+definition, AssistantSpin (2026-12-20), which the voice button's spinner uses too; the robot is the app bar's own icon, scaled
+to its larger side and never clipped. They and the app-bar robot reuse the original
 EA SplashScreen/Edi branded motion:2160 degrees in2000ms, OutInElastic amplitude1
 and period0.3. These curves run through the existing native scene-graph
 RotationAnimator, whose easing property accepts the original curve. The inline robot keeps its accepted upright ink size and optical
@@ -1905,7 +1906,7 @@ two icons on a component-lifetime cadence independent of requests or presentatio
 Each change schedules the next deadline randomly between 30 and 58 seconds. Linear,
 idle and reduced-motion cues change at that deadline. An active elastic cue waits
 at most its remaining 2000ms cycle, keeping the nominal change interval within the
-requested 30–60 seconds. The pinned Qt OutInElastic amplitude 1/period 0.3 curve has
+requested 30–60 seconds. (Since 2026-12-20 every cue is elastic.) The pinned Qt OutInElastic amplitude 1/period 0.3 curve has
 its fastest spin at the cycle boundary. A clock anchored at RotationAnimator start
 schedules that boundary without reading its unsynchronized QML rotation property.
 The infinite render-thread animator remains in place; only a change between linear
@@ -5152,7 +5153,8 @@ from 7.4 MB to 1.9 MB.
 ## Limits of a shown step
 
 With Show actions on, a step whose own control has not answered for 10 s (its page, group, popup, place and value stay as
-they are) is done without showing it, and the next step is shown again (the owner, 2026-11-24). A step is one item of a
+they are) is done without showing it, and the next step is shown again (the owner, 2026-11-24). A fit is the exception: it
+is always a click on Fit, so one whose button cannot be clicked is refused (2026-12-20). A step is one item of a
 call, such as a parameter, an alias, a create, Save or Report. It also has 45 s in all, as a
 backstop: an item of several clicks normally takes 20 to 25 s, so the backstop does not end a step that is moving. A
 calculation, a load or a fit does not count against either. One look adds at most 1 s to the 10 s, so a window that was at
