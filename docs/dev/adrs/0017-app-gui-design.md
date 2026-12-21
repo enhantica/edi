@@ -1213,8 +1213,8 @@ refuses to write its bank rows into it.
 - **A fitted value outside its admissible range** (the table's min and max) is kept, as the CLI keeps it, and shown in
   red with a tooltip naming the range, as diffraction-lib's table of fitted parameters does (the owner, 2026-10-02).
   Bounded fitting is.
-- **Undo** is the app bar's Undo arrow (ADR-0147): after a finished or stopped fit it restores the pre-fit state
-  (`undo_fit`) and clears the fit area.
+- **Undo and Redo** are the app bar's arrows (ADR-0147): after a finished or stopped fit Undo restores the project as
+  the fit found it, and Redo the accepted result, without fitting. The fit area shows the fit the project then holds.
 
 #### Status-action accessibility
 

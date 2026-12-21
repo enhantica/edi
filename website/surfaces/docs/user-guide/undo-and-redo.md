@@ -17,8 +17,8 @@ While you type in a text field, the shortcuts act on the text in that field.
 
 ## Fits
 
-One **Undo** takes back a whole fit: the values, their uncertainties and the fit result. To get the fit back, run it
-again.
+One **Undo** takes back a whole fit: the values, their uncertainties and the fit result. **Redo** brings the same result
+back without fitting again. After you open a saved project, its last fit is the one step that can be undone.
 
 In a scan, Undo and Redo act on the template, whichever dataset is shown. They never change the results of the fitted
 datasets.

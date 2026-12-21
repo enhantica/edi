@@ -44,9 +44,10 @@ parameters records 30 628 correlations, which take 26 MB as rows.
    it would remove; if that has changed since, the project asks again.
 8. **A fit is a step like any other.** Undo puts back the values before it, Redo the accepted result. Neither fits. The
    correlations are held packed, each name once and a pair as its numbers: 1 MB instead of 26.5 MB for the largest
-   example.
-9. **The assistant's trial stays apart** until it is accepted, and then joins the history in one go. Rejecting it brings
-   back the redo steps it set aside.
+   example. A project's file keeps the start of its last fit, so an opened project has that one step.
+9. **The assistant's trial stays apart** until it is accepted, or the user or an edit with no way back takes it over,
+   and then joins the history in one go. Rejecting it brings back the project, the scan's run record and the redo steps
+   as they were when it opened. A report the trial saved goes with it, its row and its file, unless either changed since.
 10. **Modified means not at the saved revision.** Undoing back to the saved state clears the mark. The number of a state
     is never given to another one.
 11. **Bounds.** 20 steps or 200 MB on the desktop, and 20 steps or 50 MB in the browser, over both stacks. The oldest
@@ -63,6 +64,12 @@ parameters records 30 628 correlations, which take 26 MB as rows.
     the message says where the copy is.
 14. **An answer is for one change.** What the user agreed to about measured data serves the load of the chooser it was
     given for and no other. Closing that chooser forgets it.
+15. **A file and the project change together.** A fit of one dataset of a scan writes the scan's run record. The new
+    project is prepared first, then the record is written once, and what the folder then holds decides: with the new
+    text the project follows, with the old one nothing has changed. The record is never written a second time to take
+    the first back. While the folder shows neither, the project is held and the folder is tried again. A fit whose
+    record cannot be written is not applied: its result waits, to be tried again or discarded. Undo, Redo and a rejected
+    trial follow the same order.
 
 ## Consequences
 
