@@ -1,13 +1,33 @@
 """Undetermined fitted uncertainties at the Python and report boundaries."""
 
 import math
+import re
 
 import edi
+import gemmi
 import pytest
 from bs4 import BeautifulSoup
 
 from tests.fixtures.rank_deficiency.project import materialize
+from tests.integration.py.test_dictionary_cif_contract import save_cif
 from tests.integration.py.test_parameter_table_notation import cells, project
+
+
+def test_published_cif_keeps_values_without_finite_errors_for_dropped_columns(tmp_path):
+    loaded = edi.Project.load(materialize(tmp_path / 'input', 'near'))
+    loaded.analysis.fit()
+    written = save_cif(loaded, tmp_path / 'report.cif')
+    document = gemmi.cif.read_file(str(written))
+    tokens = [
+        token for block in document for token in block.find_values('_pd_background.Chebyshev_coef')
+    ]
+    assert len(tokens) == 2, 'The published CIF contains both fitted polynomial coefficients'
+    assert all(math.isfinite(gemmi.cif.as_number(token)) for token in tokens), (
+        'An undetermined uncertainty does not discard the fitted coefficient value'
+    )
+    assert all(re.search(r'\([0-9]', token) is None for token in tokens), (
+        'The published CIF must not attach a finite parenthesized error to a dropped column'
+    )
 
 
 @pytest.mark.parametrize('case', ['exact', 'near'])
