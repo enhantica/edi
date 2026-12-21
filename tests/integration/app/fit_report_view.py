@@ -19,7 +19,7 @@ EXPANDED_FIT_ROOTS = """(() => {
     return step ? [step.parent && step.parent.rowId === step.rowId ? step.parent : step] : [];
 })()"""
 
-STAGE_TITLE = re.compile(r'^Stage ([1-9]\d*): (\S.*)', re.IGNORECASE)
+STAGE_TITLE = re.compile(r'^Stage ([1-9]\d*): (\S.*)')
 
 
 def report_documents(actor, folder, roots):
@@ -55,11 +55,24 @@ def tags(html, tag):
     return re.findall(rf'<{tag}\b[^>]*>(.*?)</{tag}>', html, re.IGNORECASE | re.DOTALL)
 
 
+def stage_label(text):
+    return text.partition(' · ')[0].partition(': χ² ')[0]
+
+
 def shown_stage(text):
-    title = text.partition(' · ')[0].partition(': χ² ')[0]
+    title = stage_label(text)
     match = STAGE_TITLE.fullmatch(title)
     assert match, f'Each visible fit stage must give its number and what it frees. Read {text!r}'
     return int(match[1]), tuple(term.strip().casefold() for term in match[2].split(','))
+
+
+def report_anchors(html):
+    return [
+        match
+        for match in re.finditer(r'<a\b[^>]*href="([^"]+)"[^>]*>(.*?)</a>', html, re.DOTALL)
+        if unescape(match[1]) == 'edi:report'
+        or re.search(r'\breport\b', text_content(match[2]), re.IGNORECASE)
+    ]
 
 
 def report_link(documents):
@@ -68,27 +81,36 @@ def report_link(documents):
         body = tags(doc, 'body')
         if not body or not tags(body[0], 'table'):
             continue
-        for match in re.finditer(r'<a\b[^>]*href="([^"]+)"[^>]*>(.*?)</a>', body[0], re.DOTALL):
-            if re.search(r'\breport\b', text_content(match[2]), re.IGNORECASE):
-                assert not text_content(body[0][match.end() :]), (
-                    'The Report page link must end the chat fit report'
-                )
-                links.add(unescape(match[1]))
+        for match in report_anchors(body[0]):
+            assert not text_content(body[0][match.end() :]), (
+                'The Report page link must end the chat fit report'
+            )
+            links.add(unescape(match[1]))
     assert len(links) <= 1, 'All visible fit report links must lead to the same Report page'
     return next(iter(links), None)
 
 
-def assert_report_tables(documents, report):
-    tables = [
+def report_tables(documents):
+    return [
         [[text_content(cell) for cell in tags(row, r't[dh]')] for row in tags(table, 'tr')]
         for doc in documents
         for table in tags(doc, 'table')
     ]
+
+
+def stage_cells(tables):
+    matches = [
+        table for table in tables if table and table[0] and table[0][0].casefold() == 'stage'
+    ]
+    assert len(matches) == 1, 'The rendered fit report must have one stage table'
+    return [row[0] for row in matches[0][1:]]
+
+
+def assert_no_parameter_listing(documents, tables):
     assert not any(
         re.search(r'\bParameter\s*\|\s*(?:Start\s*\|\s*)?Value\b', text_content(doc))
         for doc in documents
     ), 'The chat fit report must omit the full parameter-value listing even in plain text'
-    by_heading = {table[0][0].casefold(): table for table in tables if table and table[0]}
     assert not any(
         table
         and table[0]
@@ -97,11 +119,17 @@ def assert_report_tables(documents, report):
         for table in tables
     ), 'The chat fit report must omit the full parameter-value table'
 
+
+def assert_report_tables(documents, report):
+    tables = report_tables(documents)
+    assert_no_parameter_listing(documents, tables)
+    by_heading = {table[0][0].casefold(): table for table in tables if table and table[0]}
+
     stages = by_heading.get('stage', [])
     assert stages and {'iterations', 'outcome'} <= {cell.casefold() for cell in stages[0]}, (
         'The chat must keep the rendered stage table with its iterations and outcomes'
     )
-    listed = [shown_stage(row[0]) for row in stages[1:]]
+    listed = [shown_stage(cell) for cell in stage_cells(tables)]
     expected_count = sum(stage['status'] != 'skipped' for stage in report['stages'])
     if report.get('one_fit') and report['one_fit']['status'] != 'skipped':
         expected_count += 1

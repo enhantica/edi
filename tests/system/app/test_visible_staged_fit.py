@@ -21,22 +21,27 @@ from tests.fixtures.assistant_sequence.sequence_rule_projects import stage_rule_
 from tests.integration.app.fit_report_view import (
     CHAT_ROOTS,
     EXPANDED_FIT_ROOTS,
+    assert_no_parameter_listing,
     assert_report_tables,
     open_report_link,
+    report_anchors,
     report_documents,
     report_link,
+    report_tables,
     shown_stage,
+    stage_cells,
+    stage_label,
+    text_content,
 )
 from tests.integration.app.test_assistant_misfit_workflow import replies
 from tests.system.py import test_e11_t5_dev_native_integration as native
 
 SCALE = 'experiment.linked_structures[lbco].scale'
 BACKGROUND = 'experiment.background[3].intensity'
-# This witness permits scale and one background direction. The two comparisons
-# free both of those directions after their individual stages.
+# The positive scale stays free when the background direction joins it.
 TWO_STAGE_NAMES = [
     (1, ('scale',)),
-    (2, ('background',)),
+    (2, ('scale', 'background')),
     (3, ('scale', 'background')),
     (4, ('scale', 'background')),
 ]
@@ -127,6 +132,7 @@ WATCH = """
     Session.assistant.actionPointerPressed.connect(() => { pressed = position; });
     button.clicked.connect(() => {
         const click = snapshot();
+        click.stageLabel = progress.visible ? progress.text : '';
         const point = pressed ? button.mapFromItem(null, pressed.x, pressed.y) : null;
         click.pointer = point !== null && point.x >= 0 && point.x < button.width
                         && point.y >= 0 && point.y < button.height;
@@ -420,8 +426,7 @@ def observe_two_stages(tmp_path):
         actor.until(lambda row: not row['ui']['project']['calculating'])
         await_playback(actor, lambda host: host.command('messages_probe')['ui']['state'] == 'idle')
         trace = closing_trace(actor, outcome)
-        native.qml(actor, CHAT_STEPS + '(true)')
-        trace['chat'] = native.qml(actor, CHAT_STEPS + '(false)')
+        collect_stage_labels(actor, tmp_path, trace)
         current = actor.command('inspect')
         fitted = current['ui']['project']
         undo_button = native._unique_input_control(current, 'appBar.button.undo', fully=True)
@@ -519,6 +524,7 @@ def test_chat_shows_one_step_per_fitted_stage(two_stage_playback):
     assert stages == TWO_STAGE_NAMES, (
         f'The chat shows four numbered stages naming the directions each frees. Read {chat}'
     )
+    check_stage_labels(trace)
     assert NO_ELIGIBLE_CHANGE.search(trace['chat_text']), (
         'The chat must say that no other eligible selection could be tried'
     )
@@ -669,6 +675,25 @@ def test_undetermined_profile_preserves_an_accepted_visible_background_fit(
     ), 'Both unobservable Lorentzian widths must be named and held at neutral zero'
 
 
+def test_wholly_refused_fit_does_not_link_to_the_report_page(tmp_path):
+    project = tmp_path / 'project'
+    shutil.copytree(ROOT / 'tests/fixtures/fit_quality/uncertainty', project)
+    # This measured window identifies neither width. Do not free its measurable background.
+    with shown_fit(tmp_path, project, PROFILE, show_actions=False) as actor:
+        submit(actor)
+        outcome = settle(actor)
+        await_playback(actor, lambda host: host.command('messages_probe')['ui']['state'] == 'idle')
+        documents = report_documents(actor, tmp_path / 'refused-chat', CHAT_ROOTS)
+    report = fit_report(outcome)
+    assert not outcome.get('adopted') and report.get('fits') and report['status'] != 'completed', (
+        'The width-only witness must run a real trial without adopting any fit result'
+    )
+    assert report_tables(documents), 'The refused trial must be witnessed on its rendered card'
+    assert not any(report_anchors(doc) for doc in documents), (
+        'A wholly refused fit report must offer no link to result values'
+    )
+
+
 def observe_linked_only(tmp_path):
     project = fitted_project(tmp_path)
     experiment = project / 'experiments/hrpt.edi'
@@ -743,6 +768,12 @@ def observe_stop(tmp_path, subset, interruption, *, project=None):
         trace = native.qml(actor, LOG)
         reply = playback_reply(actor)
         trace['report'] = reply['value'].get('report') if reply else None
+        if trace['report'] and trace['report']['status'] == 'cancelled':
+            await_playback(
+                actor, lambda host: host.command('messages_probe')['ui']['state'] == 'idle'
+            )
+            documents = report_documents(actor, tmp_path / 'stopped-chat', CHAT_ROOTS)
+            trace['report_links'] = [doc for doc in documents if report_anchors(doc)]
         after = state(actor.command('inspect')['ui']['project'])
     return trace, before, after
 
@@ -773,6 +804,7 @@ def test_stop_during_final_calculation_cannot_publish_the_sequence(final_calcula
     assert all(fit['reason'] != 'cancelled' for fit in report['fits']), (
         'Stopping publication must leave the outcomes of already finished fits intact'
     )
+    assert not trace['report_links'], 'A stopped sequence must offer no link to result values'
 
 
 @pytest.fixture(scope='module')
@@ -812,6 +844,7 @@ def test_stop_with_a_pressed_fit_records_the_cancelled_attempt(pressed_fit_stop)
     assert report.get('fits_indexed') is True, (
         'The cancelled report must declare the indices it carries for the pressed Fit'
     )
+    assert not trace['report_links'], 'An interrupted Fit must offer no link to result values'
 
 
 def test_stopping_after_user_value_edit_only_rolls_back_the_assistant_free_tick(observations):
@@ -893,6 +926,25 @@ def closing_trace(actor, outcome):
     documents = native.qml(actor, CHAT_DOCUMENT_TEXT)
     trace['chat_text'] = ' '.join(' '.join(documents).split())
     return trace
+
+
+def collect_stage_labels(actor, folder, trace):
+    native.qml(actor, CHAT_STEPS + '(true)')
+    trace['chat'] = native.qml(actor, CHAT_STEPS + '(false)')
+    documents = report_documents(actor, folder / 'stage-report', CHAT_ROOTS)
+    trace['stage_tables'] = report_tables(documents)
+
+
+def check_stage_labels(trace):
+    status = [stage_label(click['stageLabel']) for click in trace['clicks']]
+    captions = [text for text in trace['chat'] if text.casefold().startswith('stage ')]
+    chat = [stage_label(caption) for caption in captions]
+    report = stage_cells(trace['stage_tables'])
+    assert status and status == chat == report, (
+        'Each click must use the same full stage label in the status bar, chat step and report '
+        f'table. Status {status}, chat {chat}, report {report}'
+    )
+    return [shown_stage(label) for label in status]
 
 
 def control_name(event):
@@ -1110,6 +1162,7 @@ def observe_all_fit_clicks(tmp_path):
             "testAppObjects.snapshot().find(o => o.objectName === 'fitButtonObserver').events",
         )
         trace = closing_trace(actor, outcome)
+        collect_stage_labels(actor, tmp_path, trace)
         clicks = native.qml(
             actor,
             "testAppObjects.snapshot().find(o => o.objectName === 'fitButtonObserver').clicks",
@@ -1273,6 +1326,19 @@ def test_refits_the_rejected_profile_stage_with_lorentz_y_held(mixed_site_playba
     assert visible_selection_after_undo(gap, undo), (
         'The rejected width trial must visibly Undo and re-select before its Fit refit'
     )
+    labels = check_stage_labels(trace)
+    # X and Y are the ordinary HRPT parameter names. La uses the Biso form.
+    direction_labels = {'x': PROFILE[0], 'y': PROFILE[1], 'b iso': LA_ADP, 'la b iso': LA_ADP}
+    for (number, terms), click in zip(labels, trace['clicks'], strict=True):
+        assert len(terms) == len(click['independent']) and {
+            direction_labels.get(term) for term in terms
+        } == set(click['independent']), (
+            f'Stage {number} must name each independent parameter at its real Fit click. '
+            f'Read {terms} for {click["independent"]}'
+        )
+    assert labels[trial][1] != labels[retry][1], (
+        'The rejected trial and its held retry must display their different independent selections'
+    )
 
 
 def test_closing_fit_does_not_release_the_physically_rejected_lorentz_y(mixed_site_playback):
@@ -1318,3 +1384,68 @@ def test_fit_report_lists_stages_and_parameters_as_chat_tables(lbco_report_chat,
     assert assert_report_tables(documents, fit_report(outcome)) == TWO_STAGE_NAMES, (
         f'The {surface} fit report must name the same numbered stages as the fit playback'
     )
+
+
+def test_reopened_plain_fit_report_omits_the_parameter_listing(tmp_path, monkeypatch):
+    # The pre-task writer saved the plain tool report under nativeOutcome.report_table.
+    # Use the fit text from the archived provider reply, inside that older row shape.
+    source = ROOT / 'tests/fixtures/assistant_sequence/pd-neut-cwl_lbco-hrpt/chatgpt.json'
+    capture = json.loads(source.read_text(encoding='utf-8'))
+    (call,) = [row for row in capture['tool_calls'] if row['tool'] == 'run_fit_sequence']
+    plain = call['reply']['report_table']
+    assert 'Parameter | Start | Value | Unit | Stage' in plain, (
+        'The older history witness must contain a real fitted parameter-value listing'
+    )
+    history = tmp_path / 'history.json'
+    history.write_text(
+        json.dumps([
+            {
+                'id': 'legacy-standard-fit',
+                'kind': 'activity',
+                'status': 'completed',
+                'text': 'Run the standard fit',
+                'payload': {
+                    'id': 'legacy-standard-fit',
+                    'type': 'toolCall',
+                    'tool': 'run_fit_sequence',
+                    'ediTool': 'run_fit_sequence',
+                    'purpose': 'Run the standard fit',
+                    'status': 'completed',
+                    'nativeOutcome': {'status': 'completed', 'report_table': plain},
+                },
+            }
+        ]),
+        encoding='utf-8',
+    )
+    monkeypatch.setenv('EDI_TEST_ASSISTANT_RESTORE_HISTORY', str(history))
+    host = tmp_path / 'reopened'
+    host.mkdir()
+    actor = native.MainActor(os.environ.get('EDI_ASSISTANT_UI_PROBE', str(PROBE)), host, {}, False)
+    try:
+        assert actor.last['history_restore']['exact_copy'], (
+            'Reopen the original plain-only row through the on-disk history reader'
+        )
+        project = fitted_project(tmp_path)
+        assert actor.command('open', path=str(project))['reply']['opened'], (
+            'The reopened conversation must be visible from an ordinary project workflow page'
+        )
+        actor.until(lambda row: not row['ui']['project']['calculating'])
+        if native._unique_input_control(actor.last, 'home.start') is not None:
+            actor.command('click', name='home.start')
+        if not native._original_toolbar_pane_state(actor)['selected']:
+            actor.until(
+                lambda row: (
+                    native._unique_input_control(row, 'assistant.toggle', fully=True) is not None
+                )
+            )
+            actor.command('click', name='assistant.toggle')
+        actor.connect()
+        actor.until(lambda _row: native.qml(actor, CHAT_STEPS + '(true)') is not None)
+        actor.until(lambda _row: native.qml(actor, OPEN_STANDARD_FIT_STEP + '(true)'))
+        documents = report_documents(actor, tmp_path / 'reopened-report', EXPANDED_FIT_ROOTS)
+    finally:
+        actor.close()
+    assert any(re.search(r'χ²|chi-square|Rwp', text_content(doc)) for doc in documents), (
+        'The reopened fit step must still show its original result summary'
+    )
+    assert_no_parameter_listing(documents, report_tables(documents))
