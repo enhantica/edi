@@ -1816,6 +1816,7 @@ class ProjectViewModel : public QObject, public ProjectEditor {
         std::vector<edi::Slot> cause_;  // the parts of the change a follow-up joins, as that change left them
         bool follows_ = false;
         bool one_way_ = false;  // no step: the edit has no way back
+        bool no_way_back_said_ = false;  // the user was told an edit adding data cannot be undone
         edi::History::Revision start_ = 0;  // the revision it was written on
         std::optional<edi::History::Revision> one_way_to_;
     };
@@ -1834,7 +1835,8 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     void recordSince(const edi::Project& before);
     // A load's data kept in a step as the places it can be read again from (edi ADR-0147), by the digest of its
     // columns. A place is noted only when it gives the experiment's data as it is now.
-    void sealData(std::vector<edi::Slot>& changes) const;
+    // False, with `changes` as they were, when data the edit added has no place it can be read again from.
+    bool sealData(std::vector<edi::Slot>& changes) const;
     void noteDataPlace(const edi::ExperimentBase& experiment, edi::DataPlace place);
     // How a load's file is read again: the experiments it gives, before their axis is converted.
     using Reread = std::function<std::vector<edi::BraggPdExperiment>(const std::string& path)>;
@@ -1845,8 +1847,9 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     static std::optional<edi::DataPlace> checkedPlace(const edi::BraggPdExperiment& loaded, const std::string& path,
                                                       Reread reread);
     void noteDataPlace(const edi::BraggPdExperiment& loaded, const std::string& path, Reread reread);
-    // The experiments from `from` on, added from experiment files.
-    void noteExperimentFilePlaces(std::size_t from, const std::vector<std::string>& paths);
+    // The experiments read from experiment files, before they are added.
+    void noteExperimentFilePlaces(const std::vector<edi::BraggPdExperiment>& loaded,
+                                  const std::vector<std::string>& paths);
     Reread experimentFileReread() const;
     // The project's own experiment files, after an open or a save.
     void noteProjectPlaces();

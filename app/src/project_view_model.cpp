@@ -1821,9 +1821,8 @@ bool ProjectViewModel::loadExperiments(const QList<QUrl>& files) {
         // A file of several datasets brings them all, as one experiment (ADR-0134).
         std::vector<edi::ExperimentDataset> members;
         auto loaded = readExperiments(project, paths, show, &members);
-        const std::size_t before = project.experiments.size();
+        noteExperimentFilePlaces(loaded, paths);  // before the edit records its step
         error = apply(edi::Edit::add_experiments(project, std::move(loaded), std::move(members)), true);
-        if (error.isEmpty()) noteExperimentFilePlaces(before, paths);
     } catch (const std::exception& refusal) {
         error = QString::fromUtf8(refusal.what());
         // Said for the file the refusal is about: of several, the one whose reading failed.
@@ -1951,9 +1950,8 @@ bool ProjectViewModel::loadExperimentWithStructures(const QUrl& file, const QLis
             std::vector<edi::ExperimentDataset> members;
             auto loaded = readExperiments(project, paths, show, &members);
             attempt.read();
-            const std::size_t before = project.experiments.size();
+            noteExperimentFilePlaces(loaded, paths);  // before the edit records its step
             error = apply(edi::Edit::add_experiments(project, std::move(loaded), std::move(members)), true);
-            if (error.isEmpty()) noteExperimentFilePlaces(before, paths);
         }
     } catch (const std::exception& refusal) {
         error = QString::fromUtf8(refusal.what());
@@ -11957,12 +11955,25 @@ void ProjectViewModel::StepRecorder::written() noexcept {
         if (follows_) {
             if (changes.empty() && history.revision() == from_) return;
             std::vector<edi::Slot> all = edi::joined_slots(cause_, changes);
-            owner_->sealData(all);
+            (void)owner_->sealData(all);  // a step that follows keeps what it cannot seal, as its cause did
             if (history.revision() == from_) (void)history.extend(step_, std::move(all));
             else (void)history.amend(step_, std::move(all));
             return;
         }
-        if (one_way_ || edi::takes_data_out(changes)) {
+        // Data no file can give again is not kept in a step: the edit is one-way (edi ADR-0147), and says so.
+        const bool unread = !one_way_ && !edi::takes_data_out(changes) && !owner_->sealData(changes);
+        if (one_way_ || unread || edi::takes_data_out(changes)) {
+            if (unread && !no_way_back_said_) {
+                no_way_back_said_ = true;
+                QMetaObject::invokeMethod(
+                    owner_.data(),
+                    [owner = owner_] {
+                        if (!owner || owner->retired_) return;
+                        emit owner->message(ProjectViewModel::tr(
+                            "The data has no file it can be read from again, so this cannot be undone."));
+                    },
+                    Qt::QueuedConnection);
+            }
             if (step_ != 0 && !history.take_back(step_)) return;
             step_ = 0;
             const bool follows = !cause_.empty();
@@ -11977,7 +11988,6 @@ void ProjectViewModel::StepRecorder::written() noexcept {
             one_way_to_ = history.revision();
             return;
         }
-        owner_->sealData(changes);
         if (step_ != 0) {
             (void)history.amend(step_, std::move(changes));
             return;
@@ -12016,9 +12026,8 @@ void ProjectViewModel::commitOneWay(edi::History::Step step, edi::History::Revis
     one_way_.emplace(OneWayEdit{std::move(earlier), std::move(step), from, to});
 }
 
-void ProjectViewModel::sealData(std::vector<edi::Slot>& changes) const {
-    // Data no place is known for stays in the step as it is, for now.
-    (void)edi::seal_data(changes, [this](const edi::MeasuredColumns& columns) {
+bool ProjectViewModel::sealData(std::vector<edi::Slot>& changes) const {
+    return edi::seal_data(changes, [this](const edi::MeasuredColumns& columns) {
         const auto found = data_sources_.find(edi::columns_digest(columns));
         return found != data_sources_.end() ? found->second : nullptr;
     });
@@ -12034,11 +12043,12 @@ ProjectViewModel::Reread ProjectViewModel::experimentFileReread() const {
     return [beside](const std::string& path) { return edi::load_experiment_edi_files(*beside, {path}); };
 }
 
-void ProjectViewModel::noteExperimentFilePlaces(std::size_t from, const std::vector<std::string>& paths) {
+void ProjectViewModel::noteExperimentFilePlaces(const std::vector<edi::BraggPdExperiment>& loaded,
+                                                const std::vector<std::string>& paths) {
     const Reread read = experimentFileReread();
     // Each file is a place for each experiment: Redo takes only the one whose data are the same.
-    for (std::size_t at = from; at < project_->experiments.size(); ++at)
-        for (const std::string& path : paths) noteDataPlace(*project_->experiments[at], path, read);
+    for (const edi::BraggPdExperiment& experiment : loaded)
+        for (const std::string& path : paths) noteDataPlace(experiment, path, read);
 }
 
 void ProjectViewModel::noteProjectPlaces() {

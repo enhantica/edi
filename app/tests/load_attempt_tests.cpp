@@ -2023,6 +2023,103 @@ private slots:
         }
     }
 
+    // A copy of an experiment keeps where its data can be read, as the experiment does; its Undo takes the copy away.
+    void undoOfADuplicateTakesTheCopyAway() {
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        const QString pattern = root.filePath(QStringLiteral("pattern.xye"));
+        QVERIFY(write(pattern, "10.0 100 10\n10.5 120 11\n11.0 90 9\n11.5 95 10\n"));
+        Session session(nullptr);
+        ProjectViewModel* project = freshProject(session);
+        QVERIFY(project);
+        QVERIFY2(wait_for_load_answered(*project, project->loadDataIntoNewExperiment(QUrl::fromLocalFile(pattern))),
+                 qPrintable(project->lastError()));
+        QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
+        QVERIFY(project->duplicateExperiment());
+        QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
+        QCOMPARE(project->project().experiments.size(), std::size_t{2});
+        QCOMPARE(edi::data_to_read(project->history_.next_undo()->changes, edi::Side::After).size(), std::size_t{1});
+        QVERIFY(project->canUndo());
+        project->undo();
+        QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
+        QVERIFY2(project->lastError().isEmpty(), qPrintable(project->lastError()));
+        QCOMPARE(project->project().experiments.size(), std::size_t{1});
+        QCOMPARE(project->project().experiments.front()->data->intensity_meas.size(), std::size_t{4});
+    }
+
+    // In an opened project the copy's data are read from the project's experiment file.
+    void undoOfADuplicateInAnOpenedProject() {
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        Session session(nullptr);
+        ProjectViewModel* project = savedExample(session, root.filePath(QStringLiteral("example")));
+        QVERIFY(project);
+        const std::size_t held = project->project().experiments.size();
+        QVERIFY(project->duplicateExperiment());
+        QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
+        QCOMPARE(project->project().experiments.size(), held + 1);
+        QCOMPARE(edi::data_to_read(project->history_.next_undo()->changes, edi::Side::After).size(), std::size_t{1});
+        QVERIFY(project->canUndo());
+        project->undo();
+        QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
+        QVERIFY2(project->lastError().isEmpty(), qPrintable(project->lastError()));
+        QCOMPARE(project->project().experiments.size(), held);
+    }
+
+    // Data typed into an experiment's text has no file to read again: the apply is one-way (edi ADR-0147), no step
+    // holds the data, and the user is told it cannot be undone.
+    void typedDataCannotBeUndone() {
+        Session session(nullptr);
+        ProjectViewModel* project = freshProject(session);
+        QVERIFY(project);
+        QVERIFY(project->createExperiment());
+        QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
+        QString file, text;
+        for (const auto& [path, body] : project->savedFiles()) {
+            if (path.rfind("experiments/", 0) != 0) continue;
+            file = QString::fromStdString(path);
+            text = QString::fromStdString(body);
+        }
+        QVERIFY(!file.isEmpty());
+        QVERIFY(!text.contains(QStringLiteral("_data.intensity_meas")));
+        // Measured points instead of the simulation's grid.
+        QStringList lines = text.split(u'\n');
+        lines.removeIf([](const QString& line) { return line.startsWith(QStringLiteral("_data_range.")); });
+        text = lines.join(u'\n');
+        text += QStringLiteral("\nloop_\n_data.two_theta\n_data.intensity_meas\n_data.intensity_meas_su\n"
+                               "10.0 100 10\n10.5 120 11\n11.0 90 9\n");
+        QSignalSpy said(project, &ProjectViewModel::message);
+        QCOMPARE(project->applyText(file, text), QString());
+        QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
+        QCOMPARE(project->project().experiments.front()->data->intensity_meas.size(), std::size_t{3});
+        const edi::History::Step* last = project->history_.next_undo();
+        // The step left, which created the experiment, ends at this state now and holds no data.
+        QVERIFY(last == nullptr || std::none_of(last->changes.begin(), last->changes.end(), [](const edi::Slot& slot) {
+                    return slot.section == edi::Section::Data;
+                }));
+        QTRY_VERIFY_WITH_TIMEOUT(std::any_of(said.begin(), said.end(), [](const QList<QVariant>& each) {
+                                     return each.front().toString().contains(QStringLiteral("cannot be undone"));
+                                 }), 5000);
+
+        // A copy of it has no file either; both are saved with their points.
+        QVERIFY(project->duplicateExperiment());
+        QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
+        QCOMPARE(project->project().experiments.size(), std::size_t{2});
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        QVERIFY2(session.saveProjectAs(QUrl::fromLocalFile(root.filePath(QStringLiteral("typed"))), false, false),
+                 qPrintable(session.lastError()));
+        project = session.project();
+        QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
+        for (const auto& experiment : project->project().experiments) {
+            const std::string relative = edi::experiment_file(project->project(), experiment->name.value());
+            QFile saved(root.filePath(QStringLiteral("typed/") + QString::fromStdString(relative)));
+            QVERIFY2(saved.open(QIODevice::ReadOnly), qPrintable(saved.fileName()));
+            const QByteArray written = saved.readAll();
+            QVERIFY2(written.contains("_data.intensity_meas_su") && written.contains(" 120 11\n"), written.constData());
+        }
+    }
+
     // A file of several banks makes an experiment of each. Undo after a save elsewhere takes them back and leaves the project
     // there.
     void undoOfGsasBanksKeepsTheSavedPlace() {
