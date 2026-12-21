@@ -201,15 +201,16 @@ ARGUMENT = re.compile(
     r"\(\s*(?:(?P<zero>[+]?0[0-9'.]*(?:[eE][+-]?\d+)?)[fFlL]?\s*,\s*)?(?P<minus>-\s*)?"
     r"(?P<number>(?:\d[\d']*\.?[\d']*|\.\d[\d']*)(?:[eE][+-]?\d+)?)[fFlL]?\s*\)"
 )
-ARGUMENTS = {-1.0: 'minus', 1.0: 'one', 2.0: 'two', 10.0: 'ten'}
+ARGUMENTS = {-1.0: 'minus', 1.0: 'one', 2.0: 'two', 3.0: 'three', 10.0: 'ten'}
 COMPUTED = {
     'minus': re.compile(r'\bacos[fl]?\s*$'),
     'one': re.compile(r'\b(?:atan|asin)[fl]?\s*$|(?:(?<![\w.>:])|\bstd\s*::\s*)exp[fl]?\s*$'),
     'two': re.compile(r'(?:(?<![\w.>:])|\bstd\s*::\s*)(?:sqrt|log)[fl]?\s*$'),
+    'three': re.compile(r'(?:(?<![\w.>:])|\bstd\s*::\s*)sqrt[fl]?\s*$'),
     'ten': re.compile(r'(?:(?<![\w.>:])|\bstd\s*::\s*)log[fl]?\s*$'),
     'pair': re.compile(r'\batan2[fl]?\s*$'),
 }
-# pi, 2 pi, pi/2, pi/180, 180/pi, e, sqrt 2, ln 2, ln 10 and Euler's constant, by their digits
+# The constants of <numbers>, and 2 pi, pi/2, pi/180 and 180/pi, by their digits
 # wherever the point and the exponent stand; six digits, cut or rounded, are enough to know one.
 CONSTANTS = (
     math.pi,
@@ -222,6 +223,13 @@ CONSTANTS = (
     math.log(2),
     math.log(10),
     0.5772156649015329,
+    math.sqrt(3),
+    1 / math.sqrt(3),
+    1 / math.pi,
+    1 / math.sqrt(math.pi),
+    math.log2(math.e),
+    math.log10(math.e),
+    (1 + math.sqrt(5)) / 2,
 )
 SHORTEST = 6
 HEADS = (
@@ -235,6 +243,13 @@ HEADS = (
     '693147',
     '230258',
     '577215',
+    '173205',
+    '577350',
+    '318309',
+    '564189',
+    '144269',
+    '434294',
+    '161803',
 )
 DIGITS = re.compile(
     r"(?<![\w.])(?=[0.']*(?:" + '|'.join(r"[.']?".join(head) for head in HEADS) + r'))'
@@ -437,7 +452,7 @@ class Condition:
             argument += part
         if name in {'__has_builtin', '__has_attribute'} and self.platform not in GNU:
             return 0
-        header = argument.removeprefix('(').strip('<>')
+        header = argument.removeprefix('(').strip('<>"')
         if name == '__has_include' and PLATFORM_HEADER.fullmatch(header):
             return None if self.platform in header_platforms(header) else 0
         return None
@@ -482,8 +497,11 @@ def condition(word: str, text: str, following: list[str]) -> str:
     return text
 
 
-def compiled_on(path: str, code: str) -> list[frozenset[Platform]]:
-    """For each line, the platforms that can compile it, by the file's name and its branches."""
+def compiled_on(path: str, code: str, source: str = '') -> list[frozenset[Platform]]:
+    """For each line, the platforms that can compile it, by the file's name and its branches.
+
+    The source, when given, supplies the header names that the code has blanked.
+    """
     here = PLATFORMS
     if path.endswith('.mm'):
         here = on('mac')
@@ -492,8 +510,11 @@ def compiled_on(path: str, code: str) -> list[frozenset[Platform]]:
     stack: list[Branch] = []
     result: list[frozenset[Platform]] = []
     lines = code.split('\n')
+    written = source.split('\n') if source else lines
     for number, line in enumerate(lines):
         match = CONDITION.match(line)
+        if match and '__has_include' in line:
+            match = CONDITION.match(written[number])
         if match:
             word = match[1]
             if word.startswith('if'):
@@ -598,7 +619,7 @@ def escape_findings(source: str, literals: list[tuple[int, str]]) -> Iterator[Fi
 def scan(path: str, source: str) -> list[tuple[int, str, str]]:
     """Return one file's findings: line number, kind and the construct found."""
     code, literals = split(source)
-    compiled = compiled_on(path, code)
+    compiled = compiled_on(path, code, source)
     found: set[tuple[int, str, str]] = set()
     for findings in (
         code_findings(code),
