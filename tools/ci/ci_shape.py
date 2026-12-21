@@ -446,8 +446,22 @@ def matrix_runners(workflow: dict, job: dict, key: str) -> list:
         rows = written_rows(text, workflow)
     if not isinstance(axis, list) or not isinstance(rows, list):
         return []
-    # GitHub may run any added row as a job of its own, so each names its runner.
-    return axis + [row.get(key) if isinstance(row, dict) else None for row in rows]
+    named = [
+        row.get(key) if isinstance(row, dict) else None
+        for row in rows
+        if not (axis and isinstance(row, dict) and key not in row and joins(row, matrix))
+    ]
+    return axis + named
+
+
+def joins(row: dict, matrix: dict) -> bool:
+    """Whether GitHub adds this row to combinations of the axes instead of running it by itself."""
+    axes = {name: values for name, values in matrix.items() if name != 'include'}
+    # `exclude` may have removed the combination the row would join.
+    return 'exclude' not in axes and all(
+        isinstance(values, list) and (name not in row or row[name] in values)
+        for name, values in axes.items()
+    )
 
 
 def runner_problems(filename: str, workflow: dict) -> list[str]:

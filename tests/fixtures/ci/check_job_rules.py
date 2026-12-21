@@ -71,17 +71,28 @@ def test_the_matrix_job_must_wait_for_the_job_whose_rows_it_reads():
 
 
 @pytest.mark.parametrize(
-    ('axis', 'include', 'hosted'),
+    ('matrix', 'hosted'),
     [
-        (['macos-15'], [{'runner': 'ubuntu-24.04'}], True),
-        (['self-hosted'], [{'runner': 'ubuntu-24.04'}], False),
-        ('${{ vars.RUNNERS }}', [{'runner': 'ubuntu-24.04'}], False),
-        (['macos-15'], [{'platform': 'new'}], False),
+        ({'runner': ['macos-15'], 'include': [{'runner': 'ubuntu-24.04'}]}, True),
+        ({'runner': ['self-hosted'], 'include': [{'runner': 'ubuntu-24.04'}]}, False),
+        ({'runner': '${{ vars.RUNNERS }}', 'include': [{'runner': 'ubuntu-24.04'}]}, False),
+        # A row that fits a combination takes its runner; a new combination needs its own.
+        ({'runner': ['macos-15'], 'os': ['a'], 'include': [{'os': 'a', 'x': 1}]}, True),
+        ({'runner': ['macos-15'], 'os': ['a'], 'include': [{'os': 'b'}]}, False),
+        ({'runner': ['macos-15'], 'os': ['a'], 'include': [{'os': 'b', 'runner': 'own'}]}, False),
+        (
+            {
+                'runner': ['macos-15'],
+                'os': ['a', 'b'],
+                'exclude': [{'os': 'b'}],
+                'include': [{'os': 'b'}],
+            },
+            False,
+        ),
     ],
-    ids=['hosted', 'own-axis', 'variable-axis', 'added-row-without-runner'],
+    ids=['hosted', 'own-axis', 'variable-axis', 'joined', 'new', 'new-own', 'excluded'],
 )
-def test_a_runner_axis_and_its_added_rows_are_both_read(axis, include, hosted):
-    matrix = {'runner': axis, 'include': include}
+def test_a_runner_axis_and_its_added_rows_are_both_read(matrix, hosted):
     job = {'runs-on': '${{ matrix.runner }}', 'strategy': {'matrix': matrix}}
     assert (ci_shape.runner_problems('x.yml', {'jobs': {'job': job}}) == []) is hosted
 
