@@ -13019,10 +13019,14 @@ void ProjectViewModel::recordOpenedFit() {
         StepExtra::RunRecord& record = extra->run.emplace();
         record.known = scan_session_->runFile(*project_, record.after.text);
         record.after.run = scan_session_->run();
-        record.before.run = record.after.run;
-        record.before.run.last_single = false;
-        record.before.run.single_file.clear();
-        if (record.after.text) record.before.text = ScanSession::encodeRun(record.before.run);
+        // A scan run records its time; a record without one is the single fit's own, before any run, and Undo
+        // takes it away.
+        if (record.after.run.seconds >= 0.0) {
+            record.before.run = record.after.run;
+            record.before.run.last_single = false;
+            record.before.run.single_file.clear();
+            if (record.after.text) record.before.text = ScanSession::encodeRun(record.before.run);
+        }
     }
     step.extra = std::move(extra);
     history_.settle(history_.commit(std::move(step)));
