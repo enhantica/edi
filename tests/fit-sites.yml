@@ -3,6 +3,10 @@
 # the crysta corpus authority; tools/testing/fit_policy.py validates both before admitting a fit.
 schema: 1
 sites:
+  - file: tests/system/py/test_rank_catalogue_regression.py
+    catalogue: true
+    why: Every determined committed CLI capture is rerun with its captured descent.
+    assertion_feed: The unchanged committed CLI values and uncertainties are regression pins.
   - file: tests/integration/py/test_rank_deficiency.py
     generated_projects: rank_deficiency/project.py
     assertion_feed: Analytic null vector (1,-1), a declared near-singular linear design, and closed-form full-rank covariance.

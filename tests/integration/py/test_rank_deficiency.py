@@ -57,14 +57,15 @@ def test_undetermined_uncertainty_is_spelled_out(tmp_path, surface):
     )
 
 
-def test_staged_fit_holds_a_direction_with_zero_uncertainty(tmp_path):
+@pytest.mark.parametrize('case', ['zero', 'near'])
+def test_staged_fit_holds_a_direction_with_undetermined_uncertainty(tmp_path, case):
     # The owner's determined-parameter rule is implemented by the staged-fit task.
-    loaded = edi.Project.load(materialize(tmp_path, 'zero'))
+    loaded = edi.Project.load(materialize(tmp_path, case))
     report = loaded.fit_sequence()
-    assert report['held'], 'A released direction with zero s.u. must be held by the sequence'
+    assert report['held'], 'A released direction with zero or missing s.u. must be held'
     assert all(row['rule'] for row in report['held']), (
         'The sequence names the rule that holds its undetermined parameter'
     )
     assert not loaded.free_parameters, (
-        'The closing fit must not reintroduce the sole zero-derivative parameter'
+        'The closing fit must not reintroduce the undetermined parameters'
     )
