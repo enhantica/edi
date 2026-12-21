@@ -175,23 +175,23 @@ EaComponents.ApplicationWindow {
             Accessible.name: qsTr("Save the project")
             onClicked: window.saveProject()
         },
-        // Undo: the newest recorded change, an edit of the aliases or constraints or a fit, in the order they
-        // were made (edi ADR-0024); a fit restores its pre-fit state (edi undo_fit, one level).
+        // Undo and Redo: the newest change either way, named by what it changed (edi ADR-0147).
         EaElements.ToolButton {
             objectName: "appBar.button.undo"
             enabled: Session.project !== null && Session.project.canUndo
             fontIcon: "ed:undo"
-            ToolTip.text: enabled ? qsTr("Undo the last change") : qsTr("Nothing to undo: edit the project, its aliases or constraints, or run a fit first")
+            ToolTip.text: enabled ? qsTr("Undo: %1").arg(Session.project.undoLabel) : qsTr("Nothing to undo: edit the project or run a fit first")
             Accessible.name: qsTr("Undo the last change")
             onClicked: Session.project.undo()
         },
         EaElements.ToolButton {
             objectName: "appBar.button.redo"
             visible: !window.compactAppBar
-            enabled: false
+            enabled: Session.project !== null && Session.project.canRedo
             fontIcon: "ed:redo"
-            ToolTip.text: qsTr("Redo is not available yet")
+            ToolTip.text: enabled ? qsTr("Redo: %1").arg(Session.project.redoLabel) : qsTr("Nothing to redo: undo a change first; a fit is redone by fitting again")
             Accessible.name: qsTr("Redo the last undone change")
+            onClicked: Session.project.redo()
         },
         EaElements.ToolButton {
             objectName: "appBar.button.reset"
@@ -852,6 +852,18 @@ EaComponents.ApplicationWindow {
     Shortcut {
         sequences: [StandardKey.Save]
         onActivated: window.saveProject()
+    }
+    // Not while a text field has the focus: it keeps its own undo.
+    readonly property bool textFocused: window.activeFocusItem !== null && window.activeFocusItem.cursorPosition !== undefined
+    Shortcut {
+        sequences: [StandardKey.Undo]
+        enabled: !window.textFocused && Session.project !== null && Session.project.canUndo
+        onActivated: Session.project.undo()
+    }
+    Shortcut {
+        sequences: [StandardKey.Redo, "Ctrl+Shift+Z"]
+        enabled: !window.textFocused && Session.project !== null && Session.project.canRedo
+        onActivated: Session.project.redo()
     }
     Shortcut {
         sequences: ["Ctrl+Shift+S"]

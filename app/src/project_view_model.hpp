@@ -396,9 +396,11 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     // The Correlations tab: the last fit's parameter correlations for the shown experiment.
     Q_PROPERTY(edi_app::CorrelationViewModel* correlations READ correlations CONSTANT)
     Q_PROPERTY(QString lastError READ lastError NOTIFY lastErrorChanged)
-    // The app bar's Undo (edi ADR-0024): the newest recorded change — an edit of the aliases or
-    // constraints, or a fit — is undone, so they undo in the order they were made.
+    // The app bar's Undo and Redo (edi ADR-0147): the newest step either way, named by what it changed.
     Q_PROPERTY(bool canUndo READ canUndo NOTIFY canUndoChanged)
+    Q_PROPERTY(bool canRedo READ canRedo NOTIFY canRedoChanged)
+    Q_PROPERTY(QString undoLabel READ undoLabel NOTIFY canUndoChanged)
+    Q_PROPERTY(QString redoLabel READ redoLabel NOTIFY canRedoChanged)
     // A calculation is in flight or owed (edi ADR-0020): the pattern, the texts and the report show the last
     // published one until `recalculated`.
     Q_PROPERTY(bool calculating READ calculating NOTIFY calculatingChanged)
@@ -1175,6 +1177,10 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     QString rename_experiment(edi::Project& project, edi::ExperimentBase& experiment, const std::string& name) override;
     bool canUndo() const { return can_undo_; }
     Q_INVOKABLE void undo();
+    bool canRedo() const { return can_redo_; }
+    QString undoLabel() const { return undo_label_; }
+    QString redoLabel() const { return redo_label_; }
+    Q_INVOKABLE void redo();
     bool fitUndoAvailable() const;
     // A Text tab's apply (edi ADR-0017 §7): the project file `file` replaced by `text`, read as opening the project
     // reads it, on a copy (edi::project_with_file_text); the read project replaces this one in one Undo step. The
@@ -1309,6 +1315,7 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     void experimentModelsChanged();
     void lastErrorChanged();
     void canUndoChanged();
+    void canRedoChanged();
     // Each edit, as it is made: what keeps unsaved work follows it (the web app, edi ADR-0052 §9).
     void edited();
     void refused(const QString& message);
@@ -1784,7 +1791,11 @@ class ProjectViewModel : public QObject, public ProjectEditor {
         bool setting = false;        // it leaves a shown dataset out of the template
         bool report = false;         // a setting no calculation reads
         bool loaded = false;         // measured data was loaded
+        // The scan's template as the change left it, kept when the step is undone so Redo puts it back.
+        mutable std::shared_ptr<const edi::Project> template_after;
     };
+    // What Undo or Redo names the step by.
+    static QString stepLabel(const edi::History::Step* step);
     static const StepExtra* extraOf(const edi::History::Step* step) {
         return step == nullptr ? nullptr : static_cast<const StepExtra*>(step->extra.get());
     }
@@ -1919,6 +1930,9 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     OptionListModel* new_structure_calc_method_options_ = nullptr;
     edi::ExperimentTypeTokens new_experiment_type_;
     bool can_undo_ = false;
+    bool can_redo_ = false;
+    QString undo_label_;
+    QString redo_label_;
     void syncUndo();
     // A change the user just made whose calculation has not come back yet. When that calculation is refused and the
     // one before it was not, the change is undone and the reason shown in the message window; a project that cannot

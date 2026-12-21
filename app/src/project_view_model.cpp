@@ -12049,6 +12049,7 @@ std::vector<edi::History::Step> ProjectViewModel::keptOverRun(std::vector<edi::H
             kept->setting = extra->setting;
             kept->report = extra->report;
             kept->loaded = extra->loaded;
+            kept->template_after = extra->template_after;
         }
         return kept;
     };
@@ -12599,6 +12600,7 @@ void ProjectViewModel::undo() {
         if (extra != nullptr) {
             edited = extra->file;
             if (extra->scan_template) {
+                if (scan_template_) extra->template_after = std::make_shared<const edi::Project>(*scan_template_);
                 scan_template = std::make_shared<edi::Project>(*extra->scan_template);
                 keepSavedPlace(*scan_template);
                 scan_template->report_files = project_->report_files;
@@ -12978,10 +12980,139 @@ void ProjectViewModel::syncUndo() {
         history_.drop(newestStep());
     }
     const bool can_undo = !running && history_.next_undo() != nullptr;
-    if (can_undo != can_undo_) {
+    const QString undo_label = can_undo ? stepLabel(history_.next_undo()) : QString();
+    if (can_undo != can_undo_ || undo_label != undo_label_) {
         can_undo_ = can_undo;
+        undo_label_ = undo_label;
         emit canUndoChanged();
+        if (retired_) return;
     }
+    // A fit goes forward again only by fitting again.
+    const StepExtra* next = extraOf(history_.next_redo());
+    const bool can_redo = !running && history_.next_redo() != nullptr && (next == nullptr || !next->fit);
+    const QString redo_label = can_redo ? stepLabel(history_.next_redo()) : QString();
+    if (can_redo != can_redo_ || redo_label != redo_label_) {
+        can_redo_ = can_redo;
+        redo_label_ = redo_label;
+        emit canRedoChanged();
+    }
+}
+
+QString ProjectViewModel::stepLabel(const edi::History::Step* step) {
+    const StepExtra* extra = extraOf(step);
+    if (extra != nullptr && extra->fit) return tr("Fit");
+    if (extra != nullptr && extra->loaded) return tr("Load data");
+    if (extra != nullptr && !extra->file.isEmpty()) return tr("Text edit");
+    if (extra != nullptr && extra->report) return tr("Report settings");
+    std::set<edi::Section> sections;
+    for (const edi::Slot& slot : step->changes) sections.insert(slot.section);
+    if (sections.size() != 1) return tr("Edit");
+    switch (*sections.begin()) {
+        case edi::Section::Order: return tr("Structures and experiments");
+        case edi::Section::Metadata: return tr("Project details");
+        case edi::Section::Settings: return tr("Fit settings");
+        case edi::Section::StructureView: return tr("Structure view");
+        case edi::Section::Report: case edi::Section::ReportFiles: return tr("Report");
+        case edi::Section::Charts: return tr("Charts");
+        case edi::Section::Scan: return tr("Scan");
+        case edi::Section::Relations: return tr("Aliases and constraints");
+        case edi::Section::Sets: return tr("Experiment sets");
+        case edi::Section::FitRecord: return tr("Fit results");
+        case edi::Section::StructureName: case edi::Section::ExperimentName: return tr("Name");
+        case edi::Section::Cell: return tr("Cell");
+        case edi::Section::Sites: return tr("Atom sites");
+        case edi::Section::Magnetic: return tr("Magnetic structure");
+        case edi::Section::Peak: return tr("Peak profile");
+        case edi::Section::Instrument: return tr("Instrument");
+        case edi::Section::Links: return tr("Linked structures");
+        case edi::Section::Background: return tr("Background");
+        case edi::Section::Exclusions: return tr("Excluded regions");
+        case edi::Section::Data: case edi::Section::DataSource: return tr("Measured data");
+        default: return tr("Edit");
+    }
+}
+
+void ProjectViewModel::redo() {
+    const PublicationScope publication(*this);
+    if (fit_undo_invoking_) return;
+    closeDragUndo();
+    if (const QString critical = criticalEditRefusal(true); !critical.isEmpty()) { setLastError(critical); return; }
+    syncUndo();
+    if (retired_ || !can_redo_) return;
+    const QPointer<ProjectViewModel> self(this);
+    const edi::History::Step& step = *history_.next_redo();
+    const edi::History::Id going = step.id;
+    const std::shared_ptr<edi::History::Extra> step_extra = step.extra;  // kept while it is put back
+    const auto* extra = static_cast<const StepExtra*>(step_extra.get());
+    const std::string folder = step.folder;
+    std::vector<edi::Slot> changes = step.changes;
+    // Data a load brought is not held by the step: it is read again from its file, which must still give it.
+    std::vector<edi::DataRead> read;
+    try {
+        for (const edi::DataToRead& each : edi::data_to_read(changes, edi::Side::After))
+            read.push_back({each.entity, edi::read_again(*each.source)});
+    } catch (const std::exception& refusal) {
+        const QString message = tr("Redo needs the measured data from its file again, which cannot be read: %1")
+                                    .arg(QString::fromUtf8(refusal.what()));
+        setLastError(message);
+        announceRefused(message);
+        return;
+    }
+    if (!read.empty()) changes = edi::with_data(std::move(changes), edi::Side::After, read);
+    const auto holds = [&changes](edi::Section section) {
+        return std::any_of(changes.begin(), changes.end(),
+                           [section](const edi::Slot& slot) { return slot.section == section; });
+    };
+    const bool fit_record = holds(edi::Section::FitRecord) || holds(edi::Section::FitShare);
+    const bool data = holds(edi::Section::Data) || holds(edi::Section::Scan);
+    const edi::Edit edit = edi::Edit::restore_step(*project_, changes, edi::Side::After, folder);
+    std::shared_ptr<edi::Project> scan_template;
+    if (extra != nullptr && extra->template_after) {
+        scan_template = std::make_shared<edi::Project>(*extra->template_after);
+        keepSavedPlace(*scan_template);
+        scan_template->report_files = project_->report_files;
+        template_change_ = [scan_template](edi::Project& project) { project = *scan_template; };
+    }
+    bool redone = false;
+    if (extra != nullptr && extra->report) {
+        redone = write_report_settings(edit, true).isEmpty();
+    } else {
+        const bool setting = std::exchange(applying_setting_, extra != nullptr && extra->setting);
+        redone = applyEdit(edit, !applying_setting_, true).applied;
+        if (!self) return;
+        applying_setting_ = setting;
+    }
+    if (!self) return;
+    template_change_ = nullptr;
+    // cppcheck-suppress identicalConditionAfterEarlyExit ; the calls above can delete it
+    if (retired_) return;
+    if (redone && scan_template && scan_ && current_dataset_ >= 0) viewDatasetNow(current_dataset_, true);
+    if (!self || retired_) return;
+    if (redone && fit_record) {
+        if (scan_template_) scan_template_->fit_result.scan_results = project_->fit_result.scan_results;
+        if (fit_ != nullptr) {
+            fit_->sync();
+            if (!self || retired_) return;
+        }
+        syncCorrelations();
+    }
+    if (redone && data) {
+        syncLoadState();
+        syncDatasets();
+    }
+    if (!self || retired_) return;
+    if (redone && history_.next_redo() != nullptr && history_.next_redo()->id == going) {
+        history_.redone(going);
+        one_way_.reset();
+    }
+    // At what was last saved, the project has nothing left to save; anywhere else it has.
+    const bool modified = unrecorded_change_ || history_.modified();
+    if (redone && modified != modified_) {
+        modified_ = modified;
+        emit modifiedChanged();
+        if (!self || retired_) return;
+    }
+    syncUndo();
 }
 
 void ProjectViewModel::setModified(bool modified, bool recorded) {

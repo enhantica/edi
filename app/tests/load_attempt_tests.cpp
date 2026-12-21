@@ -1958,6 +1958,116 @@ private slots:
         }
     }
 
+    // Redo puts an undone step back and names it as Undo did; a new edit drops it, and a fit is not redone
+    // (edi ADR-0147).
+    void redoPutsAnUndoneStepBack() {
+        auto held = edi::load_project(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_lbco-hrpt/project");
+        QTemporaryDir folder;
+        QVERIFY(folder.isValid());
+        held.path = folder.path().toStdString();
+        held.metadata.path = held.path;
+        held.minimizer_max_iterations = 3;
+        ProjectViewModel model(std::move(held), nullptr);
+        QTRY_VERIFY_WITH_TIMEOUT(!model.calculating(), 20000);
+        QVERIFY(!model.canRedo() && !model.modified());
+        const QString title = model.title();
+        model.setTitle(QStringLiteral("First"));
+        QTRY_VERIFY_WITH_TIMEOUT(model.readyForEdit(), 20000);
+        QCOMPARE(model.undoLabel(), QStringLiteral("Project details"));
+        ParameterItem* length = model.parameterNamed(QStringLiteral("lbco.cell.length_a"));
+        QVERIFY(length);
+        const double before = length->value();
+        length->setValue(before + 0.01);
+        QTRY_VERIFY_WITH_TIMEOUT(model.readyForEdit(), 20000);
+        QCOMPARE(model.undoLabel(), QStringLiteral("Cell"));
+
+        model.undo();
+        QTRY_VERIFY_WITH_TIMEOUT(model.readyForEdit(), 20000);
+        QCOMPARE(model.parameterNamed(QStringLiteral("lbco.cell.length_a"))->value(), before);
+        QVERIFY(model.canRedo());
+        QCOMPARE(model.redoLabel(), QStringLiteral("Cell"));
+        model.undo();
+        QTRY_VERIFY_WITH_TIMEOUT(model.readyForEdit(), 20000);
+        QCOMPARE(model.title(), title);
+        QVERIFY(!model.modified());
+        QCOMPARE(model.redoLabel(), QStringLiteral("Project details"));
+
+        model.redo();
+        QTRY_VERIFY_WITH_TIMEOUT(model.readyForEdit(), 20000);
+        QCOMPARE(model.title(), QStringLiteral("First"));
+        QVERIFY(model.modified());
+        model.redo();
+        QTRY_VERIFY_WITH_TIMEOUT(model.readyForEdit(), 20000);
+        QCOMPARE(model.parameterNamed(QStringLiteral("lbco.cell.length_a"))->value(), before + 0.01);
+        QVERIFY(!model.canRedo());
+        // Undo then Redo leave the project as it was.
+        edi::Project first = model.project();
+        const edi::Capture redone = edi::capture(first, edi::Footprint::document());
+        model.undo();
+        QTRY_VERIFY_WITH_TIMEOUT(model.readyForEdit(), 20000);
+        model.redo();
+        QTRY_VERIFY_WITH_TIMEOUT(model.readyForEdit(), 20000);
+        edi::Project again = model.project();
+        QVERIFY(edi::changed_slots(redone, edi::capture(again, edi::Footprint::document())).empty());
+
+        // A new edit after an Undo drops what could be redone.
+        model.undo();
+        QTRY_VERIFY_WITH_TIMEOUT(model.readyForEdit(), 20000);
+        QVERIFY(model.canRedo());
+        model.setTitle(QStringLiteral("Second"));
+        QTRY_VERIFY_WITH_TIMEOUT(model.readyForEdit(), 20000);
+        QVERIFY(!model.canRedo());
+
+        QVERIFY(model.fit()->available());
+        QSignalSpy running(model.fit(), &FitViewModel::runningChanged);
+        model.fit()->start();
+        QVERIFY(QTest::qWaitFor([&] { return running.count() >= 2 && !model.fit()->running(); }, 120000));
+        QTRY_VERIFY_WITH_TIMEOUT(model.readyForEdit(), 20000);
+        QCOMPARE(model.undoLabel(), QStringLiteral("Fit"));
+        model.undo();
+        QTRY_VERIFY_WITH_TIMEOUT(model.readyForEdit(), 20000);
+        QVERIFY(!model.canRedo());
+    }
+
+    // Redo of a load reads the data again from its file, and is refused, changing nothing, once the file changed.
+    void redoOfALoadReadsItsFileAgain() {
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        const QString path = root.filePath(QStringLiteral("pattern.xye"));
+        QVERIFY(write(path, "10.0 100 10\n10.5 120 11\n11.0 90 9\n11.5 95 10\n"));
+        Session session(nullptr);
+        ProjectViewModel* project = freshProject(session);
+        QVERIFY(project);
+        QVERIFY(project->createExperiment());
+        QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
+        const bool started = project->loadDataInto(project->experimentModels().constFirst(), QUrl::fromLocalFile(path));
+        QVERIFY2(wait_for_load_answered(*project, started), qPrintable(project->lastError()));
+        QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
+        const auto digest = [project] {
+            return edi::columns_digest(edi::measured_columns(*project->project().experiments.front()));
+        };
+        const std::string loaded = digest();
+        QCOMPARE(project->undoLabel(), QStringLiteral("Load data"));
+        project->undo();
+        QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
+        QVERIFY(digest() != loaded);
+        QCOMPARE(project->redoLabel(), QStringLiteral("Load data"));
+        project->redo();
+        QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
+        QCOMPARE(digest(), loaded);
+        QCOMPARE(project->project().experiments.front()->data->intensity_meas.size(), std::size_t{4});
+
+        project->undo();
+        QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
+        const std::string empty = digest();
+        QVERIFY(write(path, "10.0 100 10\n10.5 120 11\n11.0 90 9\n11.5 96 10\n"));
+        project->redo();
+        QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
+        QCOMPARE(digest(), empty);
+        QVERIFY(project->canRedo());
+        QVERIFY2(project->lastError().contains(QStringLiteral("pattern.xye")), qPrintable(project->lastError()));
+    }
+
     // Experiments added from a data file or from an experiment file keep in their step the file they can be read
     // again from (edi ADR-0147), which gives the data each holds.
     void addedExperimentsKeepWhereTheirDataCanBeRead() {
