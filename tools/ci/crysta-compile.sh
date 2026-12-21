@@ -76,6 +76,9 @@ if [ "$PLATFORM" = wasm32 ]; then
   configure emcmake cmake "${options[@]}" -DCMAKE_BUILD_TYPE=Release -DCRYSTA_WASM_THREADS=ON -DCRYSTA_WASM_SIMD=ON \
     -DCRYSTA_OPENMP=OFF -DCRYSTA_SLEEF=ON -DCRYSTA_REQUIRE_SIMD=ON -DCMAKE_DISABLE_FIND_PACKAGE_doctest=ON \
     -DCRYSTA_EIGEN_FETCH=ON
+  # The browser build has every source the pull request's compile jobs left to it (ADR-0150).
+  "$PYTHON" "$ROOT/tools/ci/portable_compile.py" --project crysta --root "$WORK/source" \
+    --compiled "$WORK/build/compile_commands.json" --on web/wasm
 else
   configure cmake "${options[@]}" -DCMAKE_BUILD_TYPE=RelWithDebInfo \
     -DCMAKE_CXX_FLAGS_RELWITHDEBINFO="-O2 -DNDEBUG" \

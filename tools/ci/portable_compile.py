@@ -13,7 +13,12 @@ compiles. A changed header that no source includes compiles on its own.
 A product file that did not compile here, by the compiler's own record of what it read, fails the
 job, unless a target of a CMake file has it, or includes it through a source it has, for another
 platform's build only, by the file's name or the branch around the include. The log names those
-files and builds.
+files and builds, and each of those builds checks its own configuration has them:
+
+    python tools/ci/portable_compile.py --project edi|crysta [--root DIR] --compiled FILE --on S/P
+
+fails when a source the pull request left to system S and processor P (mac/arm, web/wasm) is in no
+target of the build whose compile_commands.json (or list of source names) FILE is.
 
 The same build then compiles standard C++20 and refuses code only GCC accepts, with the first
 source's own flags, each refusal for its expected error. Nothing is linked, so another platform's
@@ -232,11 +237,24 @@ def moved(root: Path, base: str, project: str, build: Path, now: dict) -> set[st
     return {name for name, commands in now.items() if commands != before.get(name)}
 
 
+def tracked_files(root: Path) -> list[str]:
+    """The files of a checkout, or of an exported tree, which has no git."""
+    if (root / '.git').exists():
+        return git(root, 'ls-files', '-z').split('\0')
+    names = (path.relative_to(root) for path in root.rglob('*') if path.is_file())
+    # Not the build trees or environments an export may hold.
+    return sorted(
+        name.as_posix()
+        for name in names
+        if name.parts[0] != 'build' and not any(part.startswith('.') for part in name.parts)
+    )
+
+
 class Tree:
     """The repository's C++ files, what each includes and the platforms that compile each."""
 
     def __init__(self, root: Path) -> None:
-        tracked = git(root, 'ls-files', '-z').split('\0')
+        tracked = tracked_files(root)
         names = [
             name for name in tracked if Path(name).suffix in SUFFIXES and (root / name).is_file()
         ]
@@ -612,6 +630,38 @@ def compile_change(project: str, root: Path, base: str, build: Path) -> None:
     print('portable-compile: every changed file compiles')
 
 
+# What the pull request's two jobs compile; a source for none of these is a release build's.
+PULL_REQUEST = {('linux', 'clang', 'x86'), ('windows', 'msvc', 'x86')}
+
+
+def configured(root: Path, commands: Path) -> set[str]:
+    """The sources a configured build compiles: its compile_commands.json, or a list of names."""
+    if commands.suffix != '.json':
+        return set(commands.read_text(encoding='utf-8').split())
+    entries = json.loads(commands.read_text(encoding='utf-8'))
+    files = (Path(entry['directory'], entry['file']).resolve() for entry in entries)
+    return {file.relative_to(root).as_posix() for file in files if file.is_relative_to(root)}
+
+
+def handed(project: str, root: Path, commands: Path, system: str, arch: str) -> list[str]:
+    """The product sources the pull request leaves to this platform that its build does not have.
+
+    The pull request's jobs pass a source listed for other platforms only; the build of those
+    platforms then shows, from its own configuration, that a target of it has the source.
+    """
+    tree, compiled = Tree(root), configured(root, commands)
+    return [
+        name
+        for name in sorted(tree.own)
+        if name.startswith(PRODUCT[project])
+        and Path(name).suffix not in HEADERS
+        and (platforms := tree.platforms(name))
+        and not platforms & PULL_REQUEST
+        and any(platform[0] == system and platform[2] == arch for platform in platforms)
+        and name not in compiled
+    ]
+
+
 def compile_objects(build: Path, alone: Alone, outputs: list[str]) -> list[str]:
     """Compile the objects, every one of them after one fails, so one run lists every error."""
     if not outputs:
@@ -628,8 +678,23 @@ def main() -> None:
     parser.add_argument('--base', default='', help='the commit to compare with (default: none)')
     parser.add_argument('--root', type=Path, default=ROOT)
     parser.add_argument('--project', choices=('edi', 'crysta'), required=True)
-    parser.add_argument('--work', type=Path, required=True)
+    parser.add_argument('--work', type=Path, help='where the change compiles')
+    parser.add_argument('--compiled', type=Path, help="a release build's compile_commands.json")
+    parser.add_argument(
+        '--on', help="with --compiled: that build's system/processor, e.g. mac/arm"
+    )
     args = parser.parse_args()
+    if args.compiled:
+        system, arch = args.on.split('/')
+        missing = handed(args.project, args.root.resolve(), args.compiled.resolve(), system, arch)
+        for name in missing:
+            print(f'portable-compile: {name} is left to this build, and no target here has it')
+        if missing:
+            raise SystemExit(1)
+        print(f'portable-compile: this build has every source left to {args.on}')
+        return
+    if not args.work:
+        parser.error('--work or --compiled is needed')
     compile_change(args.project, args.root.resolve(), args.base, args.work.resolve())
 
 

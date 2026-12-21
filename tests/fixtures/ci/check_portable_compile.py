@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import json
 import subprocess
 import sys
 from pathlib import Path
@@ -207,3 +208,45 @@ def test_a_control_needs_its_own_error(project, monkeypatch, sample, expected):
     monkeypatch.setattr(portable_compile, 'REFUSED', {'the sample': (sample, expected)})
     with pytest.raises(SystemExit, match='control: the sample is not refused'):
         compiled(root, base)
+
+
+def macos_build(root: Path, *sources: str) -> Path:
+    """The compile_commands.json of a configured macOS build with these sources."""
+    build = root / 'build-mac'
+    build.mkdir(exist_ok=True)
+    entries = [{'directory': str(build), 'file': str(root / name)} for name in sources]
+    (build / 'compile_commands.json').write_text(json.dumps(entries))
+    return build / 'compile_commands.json'
+
+
+def test_the_macos_build_has_what_the_pull_request_left_it(project):
+    root, _ = project
+    commands = macos_build(root, 'core/one.cpp', 'app/mac_listed.mm')
+    assert portable_compile.handed('edi', root, commands, 'mac', 'arm') == []
+    assert portable_compile.handed('edi', root, commands, 'web', 'wasm') == []
+
+
+def test_a_source_left_to_a_build_that_does_not_have_it_is_named(project):
+    # The target call is still in a CMake file, but the configured build left it out.
+    root, _ = project
+    commands = macos_build(root, 'core/one.cpp')
+    assert portable_compile.handed('edi', root, commands, 'mac', 'arm') == ['app/mac_listed.mm']
+    names = root / 'build-mac/sources.txt'
+    names.write_text('core/one.cpp\napp/mac_listed.mm\n')
+    assert portable_compile.handed('edi', root, names, 'mac', 'arm') == []
+
+
+def test_an_exported_tree_is_read_without_git(project, tmp_path):
+    root, _ = project
+    exported = tmp_path / 'exported'
+    exported.mkdir()
+    archive = subprocess.run(
+        ['git', '-C', str(root), 'archive', 'HEAD'], capture_output=True, check=True
+    )
+    subprocess.run(['tar', '-x', '-C', str(exported)], input=archive.stdout, check=True)
+    (exported / 'build').mkdir()
+    (exported / 'build/stray.mm').write_text('int stray();\n')
+    commands = macos_build(exported, 'core/one.cpp')
+    assert portable_compile.handed('edi', exported, commands, 'mac', 'arm') == [
+        'app/mac_listed.mm'
+    ]

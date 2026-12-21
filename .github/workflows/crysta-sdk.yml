@@ -228,6 +228,12 @@ jobs:
           (cd "$RUNNER_TEMP/crysta" && pixi run -e cpp-ci --skip-deps ccache --show-stats)
           [ "$sdk_status" -eq 0 ] || exit "$sdk_status"
           ls -l "$out"
+      # The Apple build has every source the pull request's compile jobs left to it (ADR-0150).
+      - name: Check the SDK build has the sources left to it
+        if: steps.have.outputs.sdk != 'true' && matrix.platform == 'osx-arm64'
+        run: |
+          '${{ steps.sdk-python.outputs.python-path }}' tools/ci/portable_compile.py --project crysta \
+            --root "$RUNNER_TEMP/crysta" --compiled "$RUNNER_TEMP/crysta/build/sdk-pack-sources.txt" --on mac/arm
       # crysta's tracked record holds its review history too; the SDK carries the public names alone.
       - name: Put the generated interface record into the SDK
         if: steps.have.outputs.sdk != 'true'

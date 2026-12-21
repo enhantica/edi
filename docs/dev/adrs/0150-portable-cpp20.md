@@ -31,9 +31,12 @@ conditional expression that copies a type without a copy constructor. crysta and
    changed source, every source that names a changed header, one source for each header that includes it in turn, and
    the sources whose compile command a CMake change moved. A new crysta pin compiles every source that reaches a crysta
    header, and a change to the compiling environment's lock compiles everything. A header no source includes compiles
-   alone. A changed product file the compiler did not read fails the job, unless a CMake file lists it for another
-   platform's build only; the log names it, and the release's builds compile it. The same build, with the same flags, must also
-   compile a standard sample and refuse samples only GCC accepts, each with its expected error.
+   alone. A changed product file the compiler did not read fails the job, unless a CMake target lists it for another
+   platform's build only; the log names it. That build, which a release needs (macOS, WebAssembly, crysta's Apple SDK),
+   fails when its own configuration has no target with a source left to it. The same build, with the same flags, must also
+   compile a standard sample and refuse samples only GCC accepts, each with its expected error. Each job stores which
+   change it compiled, from which crysta commit or the whole commit, and a new crysta pin takes an earlier
+   qualification only when both jobs compiled the same change or the whole commit.
 
 ## Consequences
 
