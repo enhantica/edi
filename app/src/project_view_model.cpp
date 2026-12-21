@@ -11961,7 +11961,8 @@ void ProjectViewModel::StepRecorder::written() noexcept {
             return;
         }
         // Data no file can give again is not kept in a step: the edit is one-way (edi ADR-0147), and says so.
-        const bool unread = !one_way_ && !edi::takes_data_out(changes) && !owner_->sealData(changes);
+        const bool unread =
+            !one_way_ && !edi::takes_data_out(changes) && !owner_->sealData(changes) && edi::adds_data(changes);
         if (one_way_ || unread || edi::takes_data_out(changes)) {
             if (unread && !no_way_back_said_) {
                 no_way_back_said_ = true;

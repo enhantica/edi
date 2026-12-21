@@ -867,6 +867,42 @@ private slots:
         QCOMPARE(plain.fit()->results()->text(0, QStringLiteral("value")), QStringLiteral("Max iterations"));
     }
 
+    // A fit clears the uncertainty a fixed parameter kept from an earlier fit; its Undo brings it back.
+    void fitUndoBringsBackAClearedUncertainty() {
+        auto held = edi::load_project(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_lbco-hrpt/project");
+        QTemporaryDir folder;
+        QVERIFY(folder.isValid());
+        held.path = folder.path().toStdString();
+        held.metadata.path = held.path;
+        held.minimizer_max_iterations = 3;
+        std::string fixed;
+        for (edi::NamedSlot& slot : edi::named_slots(held)) {
+            if (slot.parameter->free) continue;
+            if (fixed.empty()) {
+                fixed = slot.unique_name;
+                slot.parameter->uncertainty = 0.25;
+            }
+        }
+        QVERIFY(!fixed.empty());
+        const auto uncertainty = [&fixed](edi::Project from) -> std::optional<double> {
+            for (const edi::NamedSlot& slot : edi::named_slots(from))
+                if (slot.unique_name == fixed) return slot.parameter->uncertainty.get();
+            return std::nullopt;
+        };
+        ProjectViewModel model(std::move(held), nullptr);
+        QTRY_VERIFY_WITH_TIMEOUT(!model.calculating(), 20000);
+        QCOMPARE(uncertainty(model.project()), std::optional<double>(0.25));
+        QVERIFY(model.fit()->available());
+        QSignalSpy running(model.fit(), &FitViewModel::runningChanged);
+        model.fit()->start();
+        QVERIFY(QTest::qWaitFor([&] { return running.count() >= 2 && !model.fit()->running(); }, 120000));
+        QTRY_VERIFY_WITH_TIMEOUT(model.readyForEdit(), 20000);
+        QVERIFY(model.canUndo());
+        model.undo();
+        QTRY_VERIFY_WITH_TIMEOUT(model.readyForEdit(), 20000);
+        QCOMPARE(uncertainty(model.project()), std::optional<double>(0.25));
+    }
+
     void autoFitWithNothingFree() {
         auto project = edi::load_project(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_lbco-hrpt/project");
         QTemporaryDir project_dir;

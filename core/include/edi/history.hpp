@@ -76,6 +76,9 @@ const std::string& link_folder(const Project& project) noexcept;
 
 // Whether measured data or reflections the project had are gone or replaced after the changes.
 bool takes_data_out(const std::vector<Slot>& changes);
+// Whether the changes hold measured data the project did not have before them: not the same columns with only the
+// calculation state changed, as a fit leaves them.
+bool adds_data(const std::vector<Slot>& changes);
 
 // A load's data in `changes`, newly there after them, kept as the place `source` gives for its columns instead
 // (edi ADR-0147). False, with nothing changed, when it gives none for some.

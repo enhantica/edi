@@ -810,6 +810,16 @@ bool takes_data_out(const std::vector<Slot>& changes) {
     });
 }
 
+bool adds_data(const std::vector<Slot>& changes) {
+    return std::any_of(changes.begin(), changes.end(), [](const Slot& slot) {
+        if (slot.section != Section::Data || !measured(slot.after) || sourced(slot.after) != nullptr) return false;
+        if (!measured(slot.before)) return true;
+        if (sourced(slot.before) != nullptr) return true;  // its columns are not held to compare
+        return columns_digest(columns_of(static_cast<const Measured&>(*slot.before))) !=
+               columns_digest(columns_of(static_cast<const Measured&>(*slot.after)));
+    });
+}
+
 bool seal_data(std::vector<Slot>& changes,
                const std::function<std::shared_ptr<const DataSource>(const MeasuredColumns& columns)>& source) {
     std::vector<std::pair<Slot*, std::shared_ptr<const DataSource>>> sealed;
