@@ -4421,7 +4421,10 @@ private slots:
         QVERIFY(storage.isValid());
         qputenv("EDI_UI_RECORD_RESULTS", "1");
         const auto unset = qScopeGuard([] { qunsetenv("EDI_UI_RECORD_RESULTS"); });
-        // Each of the tools' answers, after `project` was opened and one message sent.
+        // Each of the tools' answers, after `project` was opened and one message sent. A question the project asks is
+        // answered with `agreed`, and its name kept.
+        bool agreed = false;
+        QStringList asked;
         const auto answers = [&](const QString& project, const QString& receipt, const QJsonArray& tools, QList<QJsonObject>& out) {
             const auto restore = offlinePeer(tools, receipt);
             QQmlApplicationEngine engine;
@@ -4438,6 +4441,11 @@ private slots:
             auto* session = engine.singletonInstance<edi_app::Session*>("edi.app", "Session");
             QVERIFY2(session && session->openProject(QUrl::fromLocalFile(project)), session ? qPrintable(session->lastError()) : "no session");
             QTRY_VERIFY_WITH_TIMEOUT(!session->project()->calculating() && session->project()->viewSettled(), 30000);
+            auto* model = session->project();
+            QObject::connect(model, &edi_app::ProjectViewModel::oneWayAsked, model, [&, model](int question, const QString& name) {
+                asked.append(name);
+                QMetaObject::invokeMethod(model, [&, model, question] { model->answerOneWay(question, agreed); }, Qt::QueuedConnection);
+            });
             auto* assistant = session->assistant();
             assistant->setActionWindow(window);
             assistant->setShowActions(shown);
@@ -4533,6 +4541,32 @@ private slots:
         QCOMPARE(counts.value("skipped").toInt(), 1);
         QCOMPARE(counts.value("converged").toInt() + counts.value("failed").toInt(), 2);
         QVERIFY(!counts.value("outcome").toString().isEmpty());
+
+        // A second fit starts over these results: the user is asked, and the assistant told when they are kept.
+        QVERIFY2(asked.isEmpty(), qPrintable(asked.join(", ")));
+        const auto results = [&scan] {
+            QFile file(scan + "/analysis/results.csv");
+            return file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray();
+        };
+        const QByteArray held = results();
+        QVERIFY(!held.isEmpty());
+        for (const bool yes : {false, true}) {
+            agreed = yes;
+            asked.clear();
+            QList<QJsonObject> again;
+            answers(scan, storage.filePath(yes ? "again" : "kept"),
+                    {QJsonObject{{"tool", "run_fit"}, {"arguments", QJsonObject{}}}}, again);
+            if (QTest::currentTestFailed()) return;
+            const auto said = QJsonDocument(again.at(0)).toJson(QJsonDocument::Compact);
+            QCOMPARE(asked, QStringList{"statusBar.fit.againDialog"});
+            if (yes) {
+                QCOMPARE(again.at(0).value("scan").toObject().value("fitted").toInt(), 2);
+            } else {
+                QVERIFY2(again.at(0).value("status").toString() == "refused" &&
+                             again.at(0).value("message").toString().contains("kept the scan's fit results"), said.constData());
+                QCOMPARE(results(), held);
+            }
+        }
     }
 #endif
     void sessionTitlesUseAvailableColumnWidth() {
