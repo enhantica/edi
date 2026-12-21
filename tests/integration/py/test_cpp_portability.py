@@ -20,32 +20,32 @@ LINT_PAIRS = (
     (
         'pi-macro',
         'src/value.cpp',
-        'double f() { return M_PI; }',
-        'double f() { return std::numbers::pi; }',
+        '#include <cmath>\ndouble f() { return M_PI; }',
+        '#include <numbers>\ndouble f() { return std::numbers::pi; }',
     ),
     (
         'other-macros',
         'src/value.cpp',
-        'double f() { return M_E + M_SQRT2; }',
-        'double f() { return std::numbers::e + std::numbers::sqrt2; }',
+        '#include <cmath>\ndouble f() { return M_E + M_SQRT2; }',
+        '#include <numbers>\ndouble f() { return std::numbers::e + std::numbers::sqrt2; }',
     ),
     (
         'computed-acos',
         'src/value.hpp',
-        'inline double f() { return std::acos( -1.0 ); }',
-        'inline double f() { return std::numbers::pi; }',
+        '#include <cmath>\ninline double f() { return std::acos( -1.0 ); }',
+        '#include <numbers>\ninline double f() { return std::numbers::pi; }',
     ),
     (
         'computed-atan',
         'src/value.hpp',
-        'inline double f() { return 4.0 * std::atan(1); }',
-        'inline double f() { return std::numbers::pi; }',
+        '#include <cmath>\ninline double f() { return 4.0 * std::atan(1); }',
+        '#include <numbers>\ninline double f() { return std::numbers::pi; }',
     ),
     (
         'gnu-builtin',
         'tests/unit/cpp/value.cpp',
         'int f(unsigned n) { return __builtin_popcount(n); }',
-        'int f(unsigned n) { return std::popcount(n); }',
+        '#include <bit>\nint f(unsigned n) { return std::popcount(n); }',
     ),
     (
         'gnu-extension',
@@ -56,8 +56,8 @@ LINT_PAIRS = (
     (
         'conditional-escape',
         'tools/value.cpp',
-        r'char f() { return \'\e\'; }',
-        r'char f() { return \'\x1b\'; }',
+        r"char f() { return '\e'; }",
+        r"char f() { return '\x1b'; }",
     ),
     ('platform-header', 'src/value.cpp', '#include <unistd.h>', '#include <filesystem>'),
 )
@@ -131,6 +131,7 @@ def test_lint_distinguishes_source_from_comments_and_string_text(checkout):
         'src/report.cpp',
         r"""
 // M_PI or std::acos(-1.0) is an example of the retired spelling.
+#include <numbers>
 constexpr auto description = "M_PI, __builtin_popcount, and \\e";
 constexpr auto example = R"(#include <unistd.h>)";
 constexpr auto value = std::numbers::pi;
