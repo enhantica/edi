@@ -12,6 +12,12 @@ import yaml
 
 from tools.ci import ci_shape
 
+LINUX_SDK_ROWS = '[{"platform":"linux-64","runner":"ubuntu-24.04"}]'
+FULL_SDK_ROWS = (
+    '[{"platform":"linux-64","runner":"ubuntu-24.04"},'
+    '{"platform":"osx-arm64","runner":"macos-15"}]'
+)
+
 
 def load_yaml(text):
     if hasattr(yaml, 'CSafeLoader'):
@@ -84,6 +90,79 @@ def test_sdk_lint_refuses_a_runner_matrix_read_at_runtime(monkeypatch):
     problems = ci_shape.runner_problems('crysta-sdk.yml', workflow)
     assert any('crysta-sdk.yml' in problem and 'build' in problem for problem in problems), (
         'Runner lint must refuse the SDK build when the producer reads unknown rows at runtime'
+    )
+
+
+def test_sdk_lint_refuses_a_repository_variable_selecting_hosted_rows():
+    matrix = {
+        'include': (
+            f"${{{{ fromJSON(inputs.linux-only && '{LINUX_SDK_ROWS}' || '{FULL_SDK_ROWS}') }}}}"
+        ),
+    }
+    workflow = {
+        'on': {'workflow_call': {'inputs': {'linux-only': {'type': 'boolean'}}}},
+        'jobs': {
+            'build': {'strategy': {'matrix': matrix}, 'runs-on': '${{ matrix.runner }}'},
+        },
+    }
+    assert not ci_shape.runner_problems('crysta-sdk.yml', workflow), (
+        'The declared input may select between complete hosted SDK rows'
+    )
+
+    matrix['include'] = matrix['include'].replace('inputs.linux-only', 'vars.SDK_LINUX_ONLY')
+    problems = ci_shape.runner_problems('crysta-sdk.yml', workflow)
+    assert any('crysta-sdk.yml' in problem and 'build' in problem for problem in problems), (
+        'The SDK build must refuse a repository variable that selects even exclusively hosted rows'
+    )
+
+
+def test_sdk_lint_requires_a_runner_on_a_newly_added_matrix_combination():
+    new_combination = {'platform': 'osx-arm64', 'runner': 'macos-15'}
+    matrix = {
+        'platform': ['linux-64'],
+        'runner': ['ubuntu-24.04'],
+        'include': [{'platform': 'linux-64', 'sdk': 'linux'}, new_combination],
+    }
+    workflow = {
+        'jobs': {
+            'build': {'strategy': {'matrix': matrix}, 'runs-on': '${{ matrix.runner }}'},
+        },
+    }
+    assert not ci_shape.runner_problems('crysta-sdk.yml', workflow), (
+        'An existing combination can inherit its runner and a new combination can name its own'
+    )
+
+    del new_combination['runner']
+    problems = ci_shape.runner_problems('crysta-sdk.yml', workflow)
+    assert any('crysta-sdk.yml' in problem and 'build' in problem for problem in problems), (
+        'A new macOS combination cannot inherit the Linux runner from the matrix axis'
+    )
+
+
+def test_sdk_lint_requires_build_rows_on_both_routes():
+    first_arm = f"inputs.linux-only && '{LINUX_SDK_ROWS}'"
+    outputs = {'build': f"${{{{ {first_arm} || '{FULL_SDK_ROWS}' }}}}"}
+    workflow = {
+        'on': {'workflow_call': {'inputs': {'linux-only': {'type': 'boolean'}}}},
+        'jobs': {
+            'resolve': {'outputs': outputs},
+            'build': {
+                'needs': 'resolve',
+                'strategy': {
+                    'matrix': {'include': '${{ fromJSON(needs.resolve.outputs.build) }}'}
+                },
+                'runs-on': '${{ matrix.runner }}',
+            },
+        },
+    }
+    assert not ci_shape.runner_problems('crysta-sdk.yml', workflow), (
+        'The SDK build can use a complete hosted matrix on each route'
+    )
+
+    outputs['build'] = f'${{{{ {first_arm} }}}}'
+    problems = ci_shape.runner_problems('crysta-sdk.yml', workflow)
+    assert any('crysta-sdk.yml' in problem and 'build' in problem for problem in problems), (
+        'The SDK build must be refused when the full route supplies no build matrix'
     )
 
 

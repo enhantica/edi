@@ -10,8 +10,12 @@
 #
 # measurement_platform = linux
 # measurement_source = local
-# measured_utc = 2026-12-21T13:49:26Z
+# measured_utc = 2026-12-21T14:20:19Z
 #
+# SDK matrix route controls measured in a standalone checkout (397e81a37).
+# Recorded from: measured test run (3 node(s) measured once, 222856 banked, 0 stale row(s) dropped)
+# Collected tests: 344719; with a reported duration: 117482
+# Module-scoped fixture costs recorded: 266
 # Static runner and timeout-transition controls measured in a standalone checkout (153674bd6).
 # Recorded from: measured test run (2 node(s) measured once, 222854 banked, 0 stale row(s) dropped)
 # Collected tests: 344716; with a reported duration: 117482
@@ -252,12 +256,12 @@
 # so the header cannot disagree with the rows beneath it. Holes now SURVIVE a
 # regeneration: they used to be rewritten as 0.000, which is a
 # measurement nobody took and which passes every tier threshold.
-# inventory_python = 344716
+# inventory_python = 344719
 # inventory_cpp = 79
-# inventory_measured = 222856
+# inventory_measured = 222859
 # inventory_unmeasured = 121939
 # Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
-# inventory_pr_python = 40028
+# inventory_pr_python = 40031
 
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:dark]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:light]
@@ -4168,7 +4172,10 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_ci_source_runtime.py::te
 0.000	tests/integration/py/test_ci_workflow_policy.py::test_job_timeout_accepts_the_cap_and_refuses_the_next_minute[webassembly-above-cap]
 0.000	tests/integration/py/test_ci_workflow_policy.py::test_job_timeout_accepts_the_cap_and_refuses_the_next_minute[webassembly-at-cap]
 0.100	tests/integration/py/test_ci_workflow_policy.py::test_python_cache_can_restore_objects_built_for_a_previous_pin
+0.000	tests/integration/py/test_ci_workflow_policy.py::test_sdk_lint_refuses_a_repository_variable_selecting_hosted_rows
 0.000	tests/integration/py/test_ci_workflow_policy.py::test_sdk_lint_refuses_a_runner_matrix_read_at_runtime
+0.000	tests/integration/py/test_ci_workflow_policy.py::test_sdk_lint_requires_a_runner_on_a_newly_added_matrix_combination
+0.000	tests/integration/py/test_ci_workflow_policy.py::test_sdk_lint_requires_build_rows_on_both_routes
 0.000	tests/integration/py/test_ci_workflow_policy.py::test_timeout_lint_requires_a_successful_measurement_for_a_new_job
 0.630	tests/integration/py/test_ci_workflow_policy.py::test_workflow_lint_refuses_untrusted_runner[group]
 0.470	tests/integration/py/test_ci_workflow_policy.py::test_workflow_lint_refuses_untrusted_runner[indexed-variable]
