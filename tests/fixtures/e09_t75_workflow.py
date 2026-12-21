@@ -388,52 +388,6 @@ def crysta_plan(producer, root, *, event, ref, inputs=None):
         return dict(line.split('=', 1) for line in output.read_text().splitlines())
 
 
-def crysta_macos_host(runner):
-    """Prove the Mac mini route before projecting the hosted arm for the public audit."""
-    route = re.fullmatch(
-        r"""fromJSON\((.+)\s+&&\s+'(\[[^']+\])'\s+\|\|\s+'(\[[^']+\])'\)""",
-        ' '.join(unwrap_expression(runner).split()),
-    )
-    assert route and json.loads(route[2]) == ['self-hosted', 'macOS', 'mac-mini'], (
-        'Crysta macOS may select only the approved Mac mini'
-    )
-    hosted = json.loads(route[3])
-    assert hosted == ['macos-15'], 'Crysta macOS retains the exact hosted fallback'
-    trusted = {
-        'vars.EDI_MAC_MINI_ENABLED': 'true',
-        'matrix.check': 'cpp',
-    }
-    events = ('push', 'schedule', 'workflow_dispatch')
-    branch_refs = ('refs/heads/dev', 'refs/heads/main')
-    for event in events:
-        for ref in branch_refs:
-            assert expression_value(route[1], event, ref=ref, bindings=trusted), (
-                'The opted-in Mac mini runs the C++ check on the trusted branch refs'
-            )
-        for ref in ('refs/heads/task-branch', 'refs/tags/release'):
-            assert not expression_value(route[1], event, ref=ref, bindings=trusted), (
-                'An untrusted workflow ref must use the hosted fallback'
-            )
-    for key, refused in (
-        ('vars.EDI_MAC_MINI_ENABLED', ''),
-        ('matrix.check', 'lto'),
-        ('matrix.check', ''),
-        ('matrix.check', 'seeded'),
-    ):
-        assert not expression_value(route[1], 'push', bindings={**trusted, key: refused}), (
-            'Every opt-in and check guard retains the hosted fallback'
-        )
-    assert not expression_value(route[1], 'push', repository='outside/edi', bindings=trusted), (
-        'Only the edi repository may use the Mac mini'
-    )
-    for event in ('pull_request', 'pull_request_target'):
-        for fork in (True, False):
-            assert not expression_value(
-                route[1], event, ref='refs/heads/dev', fork=fork, bindings=trusted
-            ), 'Every pull request must use the hosted fallback'
-    return hosted[0]
-
-
 def resolve_runner_matrix(job, producer, *, resolver=None, event='push', bindings=None):
     """Resolve runner rows from the bounded workflow inputs and checked planner."""
     matrix = job.get('strategy', {}).get('matrix', {})
@@ -479,11 +433,9 @@ def resolve_runner_matrix(job, producer, *, resolver=None, event='push', binding
                 )[output]
             )
             job = {**job, 'strategy': {**job['strategy'], 'matrix': {**matrix, 'include': rows}}}
-        elif output == 'macos_full' and isinstance(runner, str) and '${{' in runner:
-            job = {**job, 'runs-on': crysta_macos_host(runner)}
         else:
             assert isinstance(runner, str) and '${{' not in runner, (
-                'A full test matrix without the approved Mac mini route uses one fixed runner'
+                'A full test matrix uses one fixed runner'
             )
         return job
     assert include == '${{ fromJSON(needs.plan.outputs.performance) }}', (
