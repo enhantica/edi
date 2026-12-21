@@ -1560,7 +1560,8 @@ private slots:
 
         QVERIFY(project->canUndo());
         project->undo();
-        QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
+        QTRY_VERIFY2_WITH_TIMEOUT(project->readyForEdit(),
+                                  qPrintable(project->editReadinessRefusal(false) + u'|' + project->lastError()), 15000);
         QCOMPARE(project->project().structures.size(), structures);
         QCOMPARE(links(project->project()), copies);
         QCOMPARE(place(project->project()), copied);
@@ -2532,6 +2533,58 @@ private slots:
         const auto& changed = *project->project().experiments[1]->data;
         QCOMPARE(std::ranges::count(changed.intensity_meas.get(), 153.0), 1);
         QCOMPARE(changed.intensity_calc.size(), changed.intensity_meas.get().size());
+    }
+
+    // A value edited at one dataset of a fitted scan is that dataset's start: Undo and Redo move it there.
+    void aStartOfOneDatasetGoesBackAndForth() {
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        Session session(nullptr);
+        QVERIFY2(session.openProject(QUrl::fromLocalFile(copiedScan(root))), qPrintable(session.lastError()));
+        ProjectViewModel* project = session.project();
+        const auto settled = [&] {
+            return !project->fit()->running() && !project->calculating() && project->readyForEdit();
+        };
+        QTRY_VERIFY_WITH_TIMEOUT(settled(), 60000);
+        project->fit()->start();
+        QTRY_VERIFY_WITH_TIMEOUT(settled(), 240000);
+        for (const int dataset : {0, 1}) {
+            project->viewDatasetNow(dataset, true);
+            QTRY_VERIFY_WITH_TIMEOUT(settled(), 60000);
+            edi::Parameter& length = project->project_->structures.front()->cell.length_a;
+            const auto starts = [&] { return project->project().sequential_fit.starts.size(); };
+            const double fitted = length.value.get();
+            const std::string before = project->templateIdentityOf(project->scanTemplateOrModel());
+            QCOMPARE(project->assign_parameter_value(length, fitted + 0.01), QString());
+            QTRY_VERIFY_WITH_TIMEOUT(settled(), 60000);
+            QCOMPARE(project->assign_parameter_value(length, fitted + 0.02), QString());
+            QTRY_VERIFY_WITH_TIMEOUT(settled(), 60000);
+            QCOMPARE(starts(), std::size_t{1});
+            for (const edi::Slot& slot : project->history_.next_undo()->changes)
+                QVERIFY(slot.section == edi::Section::Relations);  // the start alone, no value of the dataset
+            project->undo();
+            QTRY_VERIFY_WITH_TIMEOUT(settled(), 60000);
+            QCOMPARE(length.value.get(), fitted + 0.01);
+            project->undo();
+            QTRY_VERIFY_WITH_TIMEOUT(settled(), 60000);
+            QCOMPARE(length.value.get(), fitted);
+            QCOMPARE(starts(), std::size_t{0});
+            QCOMPARE(project->templateIdentityOf(project->scanTemplateOrModel()), before);
+            project->redo();
+            QTRY_VERIFY_WITH_TIMEOUT(settled(), 60000);
+            QCOMPARE(length.value.get(), fitted + 0.01);
+            // Redo at another dataset leaves that one's value alone.
+            project->undo();
+            QTRY_VERIFY_WITH_TIMEOUT(settled(), 60000);
+            project->viewDatasetNow(2, true);
+            QTRY_VERIFY_WITH_TIMEOUT(settled(), 60000);
+            const double other = length.value.get();
+            project->redo();
+            QTRY_VERIFY_WITH_TIMEOUT(settled(), 60000);
+            QCOMPARE(length.value.get(), other);
+            project->undo();
+            QTRY_VERIFY_WITH_TIMEOUT(settled(), 60000);
+        }
     }
 
     // A scan run is an edit from the first result file it changes: announced, refused or stopped before that it has

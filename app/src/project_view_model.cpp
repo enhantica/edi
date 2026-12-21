@@ -10427,6 +10427,14 @@ void ProjectViewModel::syncOutOfDate() {
 void ProjectViewModel::promoteShownToTemplate() {
     // An edit at a shown dataset reaches the template, over the template's own data file (edi ADR-0017 §19).
     if (!scan_template_) return;
+    if (const auto step = std::exchange(template_step_, nullptr)) {
+        // Undo and Redo: the step is the template's own, so the shown dataset's side of it is not added.
+        edi::Project restored = *scan_template_;
+        step(restored);
+        scan_template_ = std::move(restored);
+        shown_before_edit_.reset();
+        return;
+    }
     edi::Project promoted = promotedTemplate();
     if (template_change_) template_change_(promoted);
     scan_template_ = std::move(promoted);
@@ -10488,15 +10496,13 @@ edi::Project ProjectViewModel::promotedTemplate() {
         if (held == kept.end()) continue;
         edi::Parameter& own = *slot.parameter;
         const edi::Parameter& its = *held->second;
-        if (!found->second.changed) {
-            own.free = its.free.get();
-            own.start_value = its.start_value.get();
-            own.start_uncertainty = its.start_uncertainty.get();
-        }
+        if (!found->second.changed) own.free = its.free.get();
         // While the scan has results the shown values are a point's: an edited one is a start, not the template's.
         if (!found->second.changed || points) {
             own.value = its.value.get();
             own.uncertainty = its.uncertainty.get();
+            own.start_value = its.start_value.get();
+            own.start_uncertainty = its.start_uncertainty.get();
         }
     }
     // Every experiment keeps the template's own file: a series point showed one file of each.
@@ -12216,6 +12222,8 @@ void ProjectViewModel::StepRecorder::written() noexcept {
     edi::History& history = owner_->history_;
     try {
         std::vector<edi::Slot> changes = edi::changed_slots(before_, owner_->captureRecorded(changes_));
+        // The template takes an edit after the shown model: a step noted in between is the template's now.
+        if (extra_ && !changes.empty()) extra_->shown_only = false;
         if (changes.empty() && shown_before_ && owner_->scan_template_) {
             // The shown model alone took it, such as a view the template has no copy of.
             changes = edi::changed_slots(*shown_before_, edi::capture(*owner_->project_, changes_));
@@ -12879,7 +12887,7 @@ void ProjectViewModel::undo() {
         if (extra != nullptr) edited = extra->file;
         const bool to_template = goesToTemplate(extra);
         if (to_template)
-            template_change_ = [&changes, folder = step.folder](edi::Project& project) {
+            template_step_ = [&changes, folder = step.folder](edi::Project& project) {
                 edi::restore_slots(project, changes, edi::Side::Before, folder);
             };
         if (extra != nullptr && extra->report) {
@@ -12892,7 +12900,7 @@ void ProjectViewModel::undo() {
             applying_setting_ = setting;
         }
         if (!self) return;
-        template_change_ = nullptr;
+        template_step_ = nullptr;
         // cppcheck-suppress identicalConditionAfterEarlyExit ; the calls above can delete it
         if (retired_) return;
         if (undone && !newer.empty()) {
@@ -13366,7 +13374,7 @@ void ProjectViewModel::redo() {
     const edi::Edit edit = edi::Edit::restore_step(*project_, changes, edi::Side::After, folder);
     const bool to_template = goesToTemplate(extra);
     if (to_template)
-        template_change_ = [&changes, folder](edi::Project& project) {
+        template_step_ = [&changes, folder](edi::Project& project) {
             edi::restore_slots(project, changes, edi::Side::After, folder);
         };
     bool redone = false;
@@ -13379,7 +13387,7 @@ void ProjectViewModel::redo() {
         applying_setting_ = setting;
     }
     if (!self) return;
-    template_change_ = nullptr;
+    template_step_ = nullptr;
     // cppcheck-suppress identicalConditionAfterEarlyExit ; the calls above can delete it
     if (retired_) return;
     if (redone && to_template && scan_ && current_dataset_ >= 0) viewDatasetNow(current_dataset_, true);
