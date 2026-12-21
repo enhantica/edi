@@ -1090,7 +1090,11 @@ private slots:
                 QCOMPARE(project.one_ways_.size(), std::size_t(2));
             }
             QVERIFY(project.history_.undo_steps().size() <= project.history_.limits().steps);
-            if (later == 3) QVERIFY2(session.save(), qPrintable(session.lastError()));
+            if (later == 3) {  // it waits until the load is decided
+                QVERIFY(!session.save());
+                QVERIFY2(session.lastError().isEmpty(), qPrintable(session.lastError()));
+                QVERIFY(project.modified());
+            }
             // Who hears of the refusal first cannot edit before the change is back.
             if (later == 0 && refusing)
                 connect(&project, &ProjectViewModel::recalculated, &project, [&project] {
@@ -1145,7 +1149,13 @@ private slots:
         QVERIFY2(later == 3 ? std::abs(scale() - held) < 1e-4 * held : scale() == held, qPrintable(QString::number(scale(), 'g', 17)));
         QCOMPARE(project.history_.revision(), revision);
         QCOMPARE(project.history_.redo_steps().size(), std::size_t(1));
-        QVERIFY(project.modified());
+        if (later == 3) {  // was: saved at once, with the refused data, and modified after they went back
+            QTRY_VERIFY_WITH_TIMEOUT(!project.modified(), 60000);
+            QCOMPARE(edi::load_project(dir.path().toStdString()).experiments[0]->data->axis().size(), before);
+            QTRY_VERIFY_WITH_TIMEOUT(ready(), 60000);
+        } else {
+            QVERIFY(project.modified());
+        }
         project.redo();
         QTRY_VERIFY_WITH_TIMEOUT(ready(), 60000);
         QCOMPARE(project.title(), QStringLiteral("Second"));

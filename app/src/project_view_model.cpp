@@ -110,6 +110,19 @@ namespace edi_app {
 
 namespace {
 
+const edi::Footprint kMetadata = edi::Footprint::project({edi::Section::Metadata});
+
+// Whether a calculation reads anything the edit changes: a title or a report setting cannot make one be refused.
+bool calculation_reads(const edi::Project& project, const edi::Footprint& footprint) {
+    using edi::Section;
+    if (footprint.empty()) return true;  // the change is another step's
+    constexpr edi::Sections read{Section::Order,     Section::Settings, Section::Scan,
+                                 Section::Relations, Section::Sets,     Section::FitRecord};
+    if (!(footprint.of_project() & read).empty()) return true;
+    return std::ranges::any_of(project.structures, [&](const auto& each) { return !footprint.of(*each).empty(); }) ||
+           std::ranges::any_of(project.experiments, [&](const auto& each) { return !footprint.of(*each).empty(); });
+}
+
 // Original assistant-owned control receipts have a finite diagnostic role.
 // Ordinary manual loaders keep their existing diagnostic presentation.
 QString original_input_error(const char* text) {
@@ -948,17 +961,17 @@ void ProjectViewModel::setName(const QString& name) {
 
 void ProjectViewModel::setTitle(const QString& title) {
     edi::Project& project = *project_;
-    apply_setting(edi::Edit::assign(project.metadata.title, title.toStdString()));
+    apply_setting(edi::Edit::assign(project.metadata.title, title.toStdString()).within(kMetadata));
 }
 
 void ProjectViewModel::setDescription(const QString& description) {
     edi::Project& project = *project_;
-    apply_setting(edi::Edit::assign(project.metadata.description, description.toStdString()));
+    apply_setting(edi::Edit::assign(project.metadata.description, description.toStdString()).within(kMetadata));
 }
 
 void ProjectViewModel::setAuthors(const QString& authors) {
     edi::Project& project = *project_;
-    apply_setting(edi::Edit::assign(project.metadata.authors, authors.toStdString()));
+    apply_setting(edi::Edit::assign(project.metadata.authors, authors.toStdString()).within(kMetadata));
 }
 
 void ProjectViewModel::setSuRule(const QString& rule) {
@@ -9916,7 +9929,7 @@ QString ProjectViewModel::criticalEditRefusal(bool restoring, bool trial, bool o
         !widget_input_executing_)
         if (const QString lock = trialLockRefusal(); !lock.isEmpty()) return lock;
     if (editing_) return tr("The current project edit is still being published");
-    if (refused_edit_ && !reversing_ && !restoring && !applying_view_)
+    if (refused_edit_ && !reversing_ && !restoring && !applying_view_ && !saving)  // a save waits for it
         return tr("The last change is being undone, as the pattern cannot be calculated with it: try again");
     if (fit_undo_invoking_ && (!fit_undo_input_ || fit_undo_input_->started))
         return tr("The current ordinary fit Undo is still being completed");
@@ -11922,7 +11935,8 @@ ProjectViewModel::EditOutcome ProjectViewModel::writeEdit(const edi::Edit& chang
         if (result.applied && !restoring && !applying_view_ && !scan_projection &&
             (!calculation_refused_ || edit_calculation_)) {
             // An edit no calculation reads, with none due, has nothing to wait for.
-            if (preview_->newest_request() != asked || edit_calculation_ || refused_edit_ || load != 0) {
+            if ((preview_->newest_request() != asked && calculation_reads(*project_, change.footprint())) || edit_calculation_ ||
+                refused_edit_ || load != 0) {
                 EditCalculation next;
                 next.from = action_from_;
                 next.generation = preview_->newest_request();
@@ -14553,6 +14567,7 @@ void ProjectViewModel::published(const edi::PreviewResult& result) {
     if (finishing_scan)
         fit_->finishScanProjection(view_request, projected_dataset_, error.isEmpty(), error);
     if (kept) settleEdits(*kept, {});
+    if (!retired_) tellDecided();
 }
 
 void ProjectViewModel::settleEdits(const EditCalculation& newest, const QString& refusal) {
@@ -14603,6 +14618,28 @@ void ProjectViewModel::settleHistory() {
     if (retired_ || edit_calculation_ || refused_edit_ || recording_ != nullptr || reversing_) return;
     if (const edi::History::Step* newest = history_.next_undo()) history_.settle(newest->id);
     one_ways_.clear();
+    tellDecided();
+}
+
+void ProjectViewModel::whenEditsDecided(std::function<void()> then) {
+    decided_.push_back(std::move(then));
+    tellDecided();
+}
+
+void ProjectViewModel::tellDecided() {
+    if (decided_.empty() || editUndecided()) return;
+    // Queued: this runs inside the publication that decided the change.
+    QMetaObject::invokeMethod(
+        this,
+        [this] {
+            if (retired_ || editUndecided()) return;
+            const QPointer<ProjectViewModel> self(this);
+            for (const auto& then : std::exchange(decided_, {})) {
+                if (!self || self->retired_) return;
+                then();
+            }
+        },
+        Qt::QueuedConnection);
 }
 
 void ProjectViewModel::undoRefusedEdit(EditCalculation edit, const QString& reason) {

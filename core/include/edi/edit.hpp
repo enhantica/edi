@@ -633,6 +633,11 @@ class Edit {
     void operator()() const { (void)apply_result(); }
     // The parts of the project this edit may change: Undo keeps them from before it (edi ADR-0147).
     const Footprint& footprint() const noexcept { return footprint_; }
+    // The same edit, known to write only these parts: a plain field's edit (`assign`) cannot tell whose field it is.
+    Edit within(Footprint footprint) && {
+        footprint_ = std::move(footprint);
+        return std::move(*this);
+    }
 
     // --- One assignment ---------------------------------------------------------------------------
     // `field = value`, for the model's plain fields: a flag, recorded or plain, a number, a text, an

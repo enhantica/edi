@@ -2048,6 +2048,11 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     void awaitCalculation(EditCalculation next);
     // The newest edit stands once no calculation decides it: what a refusal would have needed goes.
     void settleHistory();
+    // Whether a change waits for its calculation, or is about to be taken back; `then` runs once none does.
+    bool editUndecided() const noexcept { return edit_calculation_ || refused_edit_ || reversing_; }
+    void whenEditsDecided(std::function<void()> then);
+    void tellDecided();
+    std::vector<std::function<void()>> decided_;
     std::optional<EditCalculation> edit_calculation_;
     // A change whose calculation refused, until its queued reversal runs or the user's Undo takes it back first.
     std::optional<EditCalculation> refused_edit_;

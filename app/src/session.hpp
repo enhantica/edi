@@ -689,6 +689,7 @@ class Session : public QObject {
     std::shared_ptr<std::function<bool()>> queued_replan_;
     // What a save may still wait for a report being written (edi ADR-0069), its retry included.
     std::chrono::milliseconds folder_wait_left_{0};
+    quint64 save_waits_ = 0;  // the newest save that waits for a change to be calculated
     bool replanning_ = false;
     bool saveWith(const SaveOperation& operation);
     // Save into the folder the project already works in, the one save that replaces a folder's files.

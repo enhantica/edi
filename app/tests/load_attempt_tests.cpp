@@ -1546,6 +1546,7 @@ private slots:
 
         const QString saved = root.filePath(QStringLiteral("copied"));
         session.setNextSaveData(QStringLiteral("copy"));
+        QTRY_VERIFY_WITH_TIMEOUT(!session.project()->editUndecided(), 60000);
         QVERIFY2(session.saveProjectAs(QUrl::fromLocalFile(saved), false, false), qPrintable(session.lastError()));
         QCOMPARE(session.project(), project);
         QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
@@ -1673,6 +1674,7 @@ private slots:
         const QString suffix = zip ? QStringLiteral(".zip") : QString();
         const QString before = places.filePath(QStringLiteral("one/first") + suffix);
         const QString last = places.filePath(QStringLiteral("two/more/last") + suffix);
+        QTRY_VERIFY_WITH_TIMEOUT(!session.project()->editUndecided(), 60000);
         QVERIFY2(saveAs(before, load ? QStringLiteral("linked") : QStringLiteral("copy")), qPrintable(session.lastError()));
         QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
         const QMap<QString, QByteArray> kept = contents(before);
@@ -1762,6 +1764,7 @@ private slots:
         QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
         QCOMPARE(project->title(), QStringLiteral("TextTitle"));
         project->setDescription(QStringLiteral("LaterDescription"));
+        QTRY_VERIFY_WITH_TIMEOUT(!session.project()->editUndecided(), 60000);
         QVERIFY2(session.saveProjectAs(QUrl::fromLocalFile(last), false, false), qPrintable(session.lastError()));
         QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
         project->undo();
@@ -1806,6 +1809,7 @@ private slots:
         QVERIFY(project->createExperiment());
         QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
         const QString first = root.filePath(QStringLiteral("first")), moved = root.filePath(QStringLiteral("moved"));
+        QTRY_VERIFY_WITH_TIMEOUT(!session.project()->editUndecided(), 60000);
         if (!untitled) QVERIFY2(session.saveProjectAs(QUrl::fromLocalFile(first), false, false), qPrintable(session.lastError()));
         project = session.project();
         QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
@@ -2730,6 +2734,7 @@ private slots:
         Session session(nullptr);
         ProjectViewModel* project = freshProject(session);
         QVERIFY(project && project->createExperiment());
+        QTRY_VERIFY_WITH_TIMEOUT(!session.project()->editUndecided(), 60000);
         QVERIFY2(session.saveProjectAs(QUrl::fromLocalFile(root.filePath(QStringLiteral("project"))), false, false),
                  qPrintable(session.lastError()));
         project = session.project();
@@ -3570,6 +3575,7 @@ private slots:
         QCOMPARE(project->project().experiments.size(), std::size_t{2});
         QTemporaryDir root;
         QVERIFY(root.isValid());
+        QTRY_VERIFY_WITH_TIMEOUT(!session.project()->editUndecided(), 60000);
         QVERIFY2(session.saveProjectAs(QUrl::fromLocalFile(root.filePath(QStringLiteral("typed"))), false, false),
                  qPrintable(session.lastError()));
         project = session.project();
@@ -3579,7 +3585,7 @@ private slots:
             QFile saved(root.filePath(QStringLiteral("typed/") + QString::fromStdString(relative)));
             QVERIFY2(saved.open(QIODevice::ReadOnly), qPrintable(saved.fileName()));
             const QByteArray written = saved.readAll();
-            QVERIFY2(written.contains("_data.intensity_meas_su") && written.contains(" 120 11\n"), written.constData());
+            QVERIFY2(written.contains("_data.intensity_meas_su") && written.contains(" 120 11 0 0 incl\n"), written.constData());
         }
     }
 
@@ -3598,6 +3604,7 @@ private slots:
         QVERIFY(project->setNewExperimentType(QStringLiteral("beamMode"), QStringLiteral("time-of-flight")));
         QVERIFY(project->createExperiment());
         const QString first = root.filePath(QStringLiteral("first")), moved = root.filePath(QStringLiteral("moved"));
+        QTRY_VERIFY_WITH_TIMEOUT(!session.project()->editUndecided(), 60000);
         QVERIFY2(session.saveProjectAs(QUrl::fromLocalFile(first), false, false), qPrintable(session.lastError()));
         project = session.project();
         QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
@@ -3648,6 +3655,7 @@ private slots:
         QVERIFY(project->setNewExperimentType(QStringLiteral("beamMode"), QStringLiteral("time-of-flight")));
         QVERIFY(project->createExperiment());
         const QString first = root.filePath(QStringLiteral("first")), moved = root.filePath(QStringLiteral("moved"));
+        QTRY_VERIFY_WITH_TIMEOUT(!session.project()->editUndecided(), 60000);
         QVERIFY2(session.saveProjectAs(QUrl::fromLocalFile(first), false, false), qPrintable(session.lastError()));
         project = session.project();
         QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
@@ -3693,6 +3701,7 @@ private slots:
         QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
         QCOMPARE(calibration(project->project()), loaded);
         QCOMPARE(calibration(*project->templateSnapshot()), loaded);
+        QTRY_VERIFY_WITH_TIMEOUT(!session.project()->editUndecided(), 60000);
         QVERIFY2(session.saveProjectAs(QUrl::fromLocalFile(moved), false, false), qPrintable(session.lastError()));
         QCOMPARE(session.project(), project);
         QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
@@ -4180,6 +4189,7 @@ private slots:
             });
         };
         const auto before = links(project->project());
+        QTRY_VERIFY_WITH_TIMEOUT(!session.project()->editUndecided(), 60000);
         QVERIFY2(session.save(), qPrintable(session.lastError()));
         QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
         QCOMPARE(project->hasLinkedData(), !copy);
@@ -4427,6 +4437,7 @@ private slots:
             QVERIFY2(wait_for_load_answered(*project, project->loadDatasets(experiment, answer.files, true, false, answer.origins)),
                      qPrintable(project->lastError()));
             QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
+            QTRY_VERIFY_WITH_TIMEOUT(!session.project()->editUndecided(), 60000);
             QVERIFY2(session.save(), qPrintable(session.lastError()));
         }
         QVERIFY(!QFileInfo::exists(saved + QStringLiteral("/scans")));
@@ -4623,6 +4634,7 @@ private slots:
             QVERIFY2(wait_for_load_answered(*project, project->loadDatasets(experiment, answer.files, scan, false, answer.origins)),
                      qPrintable(project->lastError()));
             QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
+            QTRY_VERIFY_WITH_TIMEOUT(!session.project()->editUndecided(), 60000);
             QVERIFY2(session.save(), qPrintable(session.lastError()));
         }
         edi::online::set_cache_root(caches.filePath(QStringLiteral("cold")).toStdString());
@@ -4900,6 +4912,7 @@ private slots:
         QCOMPARE(edi::parameter_entries(opened).size(), parameters);
         QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
         project->setName(QStringLiteral("without its folder"));
+        QTRY_VERIFY_WITH_TIMEOUT(!later.project()->editUndecided(), 60000);
         QVERIFY2(later.save(), qPrintable(later.lastError()));
 
         Session again(nullptr);
@@ -4984,6 +4997,7 @@ private slots:
             QVERIFY2(session.saveProjectAs(QUrl::fromLocalFile(at("far/own")), true, false), qPrintable(session.lastError()));
             QTRY_VERIFY_WITH_TIMEOUT(session.project()->readyForEdit(), 15000);
             session.project()->setName(QStringLiteral("saved again"));
+            QTRY_VERIFY_WITH_TIMEOUT(!session.project()->editUndecided(), 60000);
             QVERIFY2(session.save(), qPrintable(session.lastError()));
         }
         for (const char* place : {"beside", "far/away/copy", "far/own"}) QCOMPARE(found(at(place)), all);
@@ -5019,6 +5033,7 @@ private slots:
             }
             QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
             project->setIncludeDataOnSave(QStringLiteral("linked"));
+            QTRY_VERIFY_WITH_TIMEOUT(!session.project()->editUndecided(), 60000);
             QVERIFY2(session.save(), qPrintable(session.lastError()));
         }
         QCOMPARE(found(alone), all);
@@ -5105,6 +5120,7 @@ private slots:
             project->setDescription(description);
             QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
             project->setIncludeDataOnSave(QStringLiteral("linked"));
+            QTRY_VERIFY_WITH_TIMEOUT(!session.project()->editUndecided(), 60000);
             QVERIFY2(session.saveProjectAs(QUrl::fromLocalFile(beside), true, true), qPrintable(session.lastError()));
         }
         // What an archive opens with: the measured intensities, or the place it misses.
@@ -5153,6 +5169,7 @@ private slots:
             QTRY_VERIFY2_WITH_TIMEOUT(project->missingDataFile().isEmpty(), qPrintable(project->lastError()), 15000);
             QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
             project->setIncludeDataOnSave(QStringLiteral("linked"));
+            QTRY_VERIFY_WITH_TIMEOUT(!session.project()->editUndecided(), 60000);
             QVERIFY2(session.save(), qPrintable(session.lastError()));
         }
         QCOMPARE(opened(alone), QStringLiteral("authored"));
@@ -6441,6 +6458,7 @@ private slots:
             QVERIFY(project);
             QVERIFY(project->createExperiment());
             const QString saved = root.filePath(copy ? QStringLiteral("copied") : QStringLiteral("linked"));
+            QTRY_VERIFY_WITH_TIMEOUT(!session.project()->editUndecided(), 60000);
             QVERIFY2(session.saveProjectAs(QUrl::fromLocalFile(saved), false, false), qPrintable(session.lastError()));
             project = session.project();
             QSignalSpy refused(project, &ProjectViewModel::refused);
@@ -6455,6 +6473,7 @@ private slots:
             edi::set_scan_template_file(other, "run02.XYE");
             QCOMPARE(other.sequential_fit.template_file, std::string("run02.XYE"));
             session.setNextSaveData(copy ? QStringLiteral("copy") : QStringLiteral("linked"));
+            QTRY_VERIFY_WITH_TIMEOUT(!session.project()->editUndecided(), 60000);
             QVERIFY2(session.save(), qPrintable(session.lastError()));
             // Read as Open reads it: the project has no structure yet, which only a complete model needs.
             QCOMPARE(edi::scan_datasets(edi::load_project(saved.toStdString(), edi::ProjectLoadMode::Construction)).files, all);
@@ -6480,6 +6499,7 @@ private slots:
             ProjectViewModel* project = freshProject(session);
             QVERIFY(project);
             QVERIFY(project->createExperiment());
+            QTRY_VERIFY_WITH_TIMEOUT(!session.project()->editUndecided(), 60000);
             QVERIFY2(session.saveProjectAs(QUrl::fromLocalFile(root.filePath(copy ? QStringLiteral("copied") : QStringLiteral("linked"))), false, false),
                      qPrintable(session.lastError()));
             project = session.project();
@@ -6891,6 +6911,7 @@ private slots:
         QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
         const QString saved = root.filePath(QStringLiteral("linked"));
         session.setNextSaveData(QStringLiteral("linked"));
+        QTRY_VERIFY_WITH_TIMEOUT(!session.project()->editUndecided(), 60000);
         QVERIFY2(session.saveProjectAs(QUrl::fromLocalFile(saved), false, false), qPrintable(session.lastError()));
         session.closeProject();
         if (served.startsWith(QStringLiteral("two"))) {

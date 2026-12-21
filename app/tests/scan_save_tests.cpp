@@ -141,6 +141,7 @@ private slots:
                                    QStringLiteral("c=10.604450")};
         QCOMPARE(tokens(project->structureAt(0)->text()->text()), expected);
         QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
+        QTRY_VERIFY_WITH_TIMEOUT(!project->calculating(), 60000);
         const auto saved = QUrl::fromLocalFile(root.filePath(QStringLiteral("saved")));
         QVERIFY2(session->saveProjectAs(saved, false, false), qPrintable(session->lastError()));
         QFile written(QDir(saved.toLocalFile()).filePath(file));

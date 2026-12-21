@@ -889,6 +889,26 @@ bool Session::saveWith(const SaveOperation& operation) {
 std::optional<Session::SaveOperation> Session::beginSave(bool wholeTree, bool stores, SaveContinuation again,
                                                         std::function<bool()> replan, quint64 untitled) {
     if (project_ == nullptr) return std::nullopt;
+    // A change whose calculation is refused goes back, so what it made is not saved: the save goes on once that is
+    // decided (edi ADR-0147).
+    if (project_->editUndecided() && !project_->fit()->running()) {
+        if (assistant_save_origin_ != 0 || project_->assistant_save_origin_ != 0) {
+            setLastError(tr("The last change is still being calculated: save again once it is done."));
+            return std::nullopt;
+        }
+        setLastError({});
+        SaveOperation waiting;
+        waiting.id = save_waits_ = ++save_operations_;
+        waiting.project = project_;
+        waiting.replacement = replacement_generation_;
+        waiting.replan = std::move(replan);
+        waiting.untitled = untitled;
+        project_->whenEditsDecided([receiver = QPointer<Session>(this), waiting] {
+            // A save asked for again meanwhile goes on in its place.
+            if (receiver && (receiver->save_waits_ == waiting.id || waiting.untitled != 0)) receiver->queueReplan(waiting);
+        });
+        return std::nullopt;
+    }
     // A save starts only on a project nothing else is changing: no edit still publishing, no failed presentation and
     // no other save (edi ADR-0069). It then holds the project before reading anything from it.
     if (const QString refusal = project_->criticalEditRefusal(false, false, false, true); !refusal.isEmpty()) {
