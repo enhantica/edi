@@ -1548,14 +1548,19 @@ EDIT_WITNESS(texture_structure, retarget_preferred_orientation) {
 }
 
 EDIT_WITNESS(peak_profile, discard_fcj_slots_on_symmetric_profile) {
-    auto fcj = another_fixture("fit_quality/fcj");
+    // A three-point simulation carries the asymmetric slots through the saved file and history.
+    auto& bank = project.experiment();
+    bank.calculation_only = true;
     edi::PdDataBase window;
     window.two_theta = std::vector<double>{25, 25.25, 25.5};
-    window.intensity_meas = std::vector<double>{30, 55, 35};
-    window.intensity_meas_su = std::vector<double>{2, 3, 2};
-    fcj.experiment().data = std::move(window);
-    const auto entity = identify_experiment(fcj);
-    auto oracle = fcj;
+    bank.data = std::move(window);
+    bank.peak.type = "cwl_tch_pseudo_voigt_fcj";
+    bank.peak.asym_fcj_1.emplace(0.08);
+    bank.peak.asym_fcj_1->spec = &edi::spec::peak_asym_fcj_1;
+    bank.peak.asym_fcj_2.emplace(0.12);
+    bank.peak.asym_fcj_2->spec = &edi::spec::peak_asym_fcj_2;
+
+    auto oracle = project;
     auto& peak = oracle.experiment().peak;
     peak.type = "cwl_tch_pseudo_voigt";
     peak.asym_fcj_1.reset();
@@ -1563,8 +1568,8 @@ EDIT_WITNESS(peak_profile, discard_fcj_slots_on_symmetric_profile) {
     peak.broad_lorentz_z.emplace(0.0);
     peak.broad_lorentz_z->spec = &edi::spec::peak_broad_lorentz_z;
     const auto bytes = save_bytes(oracle, outputs / "authored");
-    check_recorded_edit(fcj, outputs, Edit::peak_profile(fcj.experiment(), "cwl_tch_pseudo_voigt"),
-                        {{entity, Section::Peak}}, [&](SavedFiles& expected) { expected = bytes; });
+    check_recorded_edit(project, outputs, Edit::peak_profile(bank, "cwl_tch_pseudo_voigt"),
+                        {{experiment, Section::Peak}}, [&](SavedFiles& expected) { expected = bytes; });
 }
 
 EDIT_WITNESS(assistant_result, adopt_isolated_parameters) {
