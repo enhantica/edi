@@ -84,7 +84,14 @@ def test_undetermined_uncertainty_is_spelled_out(tmp_path, surface):
 def test_staged_fit_holds_a_direction_with_undetermined_uncertainty(tmp_path, case):
     # The owner's determined-parameter rule is implemented by the staged-fit task.
     loaded = edi.Project.load(materialize(tmp_path / case, case))
-    report = loaded.fit_sequence()
+    identifiers = [2] if case == 'zero' else [1, 2]
+    subset = [f'experiment.background[{identifier}].coef' for identifier in identifiers]
+    assert len(loaded.free_parameters) == len(subset), (
+        'The hold witness starts with exactly its declared coefficient directions free'
+    )
+    report = loaded.fit_sequence(givens={'subset': subset})
+    tried = {path for stage in report['stages'] for path in stage['tried']}
+    assert set(subset) <= tried, 'The staged fit actually tries each undetermined direction'
     assert report['held'], 'A released direction with zero or missing s.u. must be held'
     assert all(row['rule'] for row in report['held']), (
         'The sequence names the rule that holds its undetermined parameter'
