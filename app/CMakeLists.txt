@@ -738,7 +738,7 @@ file(GLOB EDI_APP_TEST_SUPPORT CONFIGURE_DEPENDS ${PROJECT_SOURCE_DIR}/tests/uni
 # The implementation's own support for its visible cases in tests/fixtures/app_cases (`edi_app_tests -input tests/fixtures/app_cases`).
 list(APPEND EDI_APP_TEST_SUPPORT ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_drop_events.cpp
             ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_files.cpp ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_project.cpp
-            ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_web_server.cpp ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_web_uploads.cpp)
+            ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_download_server.cpp ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_uploads.cpp)
 # The runner prints the commit it was built from (`<sha>-dirty` when tracked files differed), so the latency
 # bank attributes the frame times it prints to a revision; regenerated on every build, as lib's.
 set(EDI_APP_BUILD_COMMIT_CPP "${CMAKE_BINARY_DIR}/edi_app_build_commit.cpp")

@@ -96,4 +96,4 @@ Q_COREAPP_STARTUP_FUNCTION(register_test_uploads)
 
 }  // namespace
 
-#include "test_web_uploads.moc"
+#include "test_uploads.moc"
