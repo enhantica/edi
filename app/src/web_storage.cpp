@@ -1068,6 +1068,7 @@ void WebStorage::pickSave(const QString& kind, const QString& suggested, const Q
     Q_UNUSED(kind);
     Q_UNUSED(suggested);
     Q_UNUSED(startKey);
+    if (picker_) return picker_(std::move(answer));
     answer(refused(QStringLiteral("saving through the browser is the browser build's")));
 #endif
 }
@@ -1121,6 +1122,7 @@ void WebStorage::write(const QString& key, const QString& kind, const QString& n
     Q_UNUSED(name);
     Q_UNUSED(folder);
     Q_UNUSED(recovery);
+    if (writer_) return writer_(folder, std::move(answer));
     answer(refused(QStringLiteral("the browser's storage is the browser build's")));
 #endif
 }

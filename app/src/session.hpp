@@ -720,7 +720,6 @@ class Session : public QObject {
     // the project to the operation.
     bool saveProjectAsFreshWith(const SaveOperation& operation, const QUrl& target, bool zip, bool copy, bool notify,
                                 const std::shared_ptr<UntitledOperation>& untitled = nullptr, bool replace = false);
-    void saveWebProjectAsWith(const SaveOperation& operation, const QString& kind, bool copy, const QJSValue& tutorialOwnsSave);
     void downloadWebProjectWith(const SaveOperation& operation, const QJSValue& tutorialOwnsSave,
                                 const QString& tutorialDownloadName, bool h5);
     void noteWebProjectSaved(const QString& name, const QString& fingerprint, quint64 generation, const QJSValue& tutorialOwnsSave);
@@ -770,6 +769,9 @@ class Session : public QObject {
     bool openWebCopy(const QString& path, const WebPlace& place,
                      const std::function<bool(const QString&)>& beforeAdoption);
     // Writes `folder` into `place`; `done` hears whether it was written.
+    void saveWebProjectTo(const WebPlace& place, bool copy, const QJSValue& tutorialOwnsSave);
+    void saveWebProjectToWith(const SaveOperation& operation, const WebPlace& place, bool copy,
+                              const QJSValue& tutorialOwnsSave);
     void writeWebPlace(const WebPlace& place, const QString& folder, const std::function<void(bool)>& done);
     // A browser Save, Save as or copy is being written to a place: another waits until it is, whatever project is open
     // by then. Only the write's own completion releases it.

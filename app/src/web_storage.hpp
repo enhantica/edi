@@ -20,6 +20,8 @@ namespace emscripten { class val; }
 
 namespace edi_app {
 
+class TrialLockTests;
+
 // Where the web app keeps a project (edi ADR-0052 §9). The page's own files live in memory; a project's place is one
 // of: the browser's private storage (its origin private file system, kept across reloads), or, in Chrome and Edge, a
 // folder or a .zip on the user's disk reached through the File System Access API. Every place has a record in the
@@ -167,6 +169,11 @@ class WebStorage : public QObject {
     void queueSerial(int job, const QString& key);
     QHash<QString, QList<int>> serial_jobs_;
     QHash<QString, QStringList> loaded_files_;
+#else
+    // Stand in for the browser's picker and disk in a desktop test.
+    friend class TrialLockTests;
+    std::function<void(Answer)> picker_;
+    std::function<void(const QString&, Answer)> writer_;
 #endif
     QHash<int, Reply> jobs_;
     QHash<int, PublishCheck> checks_;

@@ -3606,111 +3606,114 @@ void Session::saveWebProjectAs(const QString& kind, bool copy, const QJSValue& t
         emit webSaveFailed(refusal);
         return;
     }
+    // The browser opens a picker only on the click itself, so the place is picked first; the save then waits for a
+    // change still being calculated, asks its question and is planned again as often as it must, all for that place.
+    SaveOperation asked;
+    asked.project = project_;
+    asked.replacement = replacement_generation_;
+    // A NeXus file is one file like the .zip: the same place kind, told apart by its name.
+    const bool h5 = kind == QStringLiteral("h5");
+    const QString placeKind = h5 ? QStringLiteral("zip") : kind;
+    const QString data = std::exchange(next_save_data_, QString());
+    WebStorage::instance()->pickSave(placeKind, downloadName(h5), web_place_.key,
+                                     [this, asked, kind = placeKind, copy, tutorialOwnsSave,
+                                      data](const WebStorageAnswer& answer) {
+        if (!owns(asked)) return;
+        if (!answer.ok) {
+            if (!answer.cancelled) emit webSaveFailed(answer.message);
+            return;
+        }
+        next_save_data_ = data;
+        setLastError({});
+        saveWebProjectTo(WebPlace{answer.key, kind, answer.name}, copy, tutorialOwnsSave);
+    });
+}
+
+void Session::saveWebProjectTo(const WebPlace& place, bool copy, const QJSValue& tutorialOwnsSave) {
+    if (web_writing_) {
+        emit webSaveFailed(tr("The project is still being saved: save again once it is written."));
+        return;
+    }
     const auto operation = beginSave(
-        true, true, [this, kind, copy, tutorialOwnsSave](const SaveOperation& answered) {
-            saveWebProjectAsWith(answered, kind, copy, tutorialOwnsSave);
+        true, true, [this, place, copy, tutorialOwnsSave](const SaveOperation& answered) {
+            saveWebProjectToWith(answered, place, copy, tutorialOwnsSave);
         },
-        [this, kind, copy, tutorialOwnsSave] {
-            saveWebProjectAs(kind, copy, tutorialOwnsSave);
+        [this, place, copy, tutorialOwnsSave] {
+            saveWebProjectTo(place, copy, tutorialOwnsSave);
             return true;
         });
     if (!operation) {
         if (!last_error_.isEmpty()) emit webSaveFailed(last_error_);
         return;
     }
-    saveWebProjectAsWith(*operation, kind, copy, tutorialOwnsSave);
+    saveWebProjectToWith(*operation, place, copy, tutorialOwnsSave);
 }
 
-void Session::saveWebProjectAsWith(const SaveOperation& operation, const QString& kind, bool copy,
+void Session::saveWebProjectToWith(const SaveOperation& operation, const WebPlace& place, bool copy,
                                    const QJSValue& tutorialOwnsSave) {
     if (!owns(operation)) return;
-    const QString busy = tr("The project is still being saved: save again once it is written.");
-    const QPointer<ProjectViewModel> before = project_;
-    // The picker waits on the user: the project is not held meanwhile, and the answer holds it again before the save
-    // checks its plan.
-    SaveOperation waiting = operation;
-    waiting.hold.reset();
-    // A NeXus file is one file like the .zip: the same place kind, told apart by its name.
-    const bool h5 = kind == QStringLiteral("h5");
-    const QString placeKind = h5 ? QStringLiteral("zip") : kind;
-    WebStorage::instance()->pickSave(placeKind, downloadName(h5), web_place_.key, [this, before, kind = placeKind, copy, busy, waiting, tutorialOwnsSave](
-                                                                               const WebStorageAnswer& answer) mutable {
-        SaveOperation resumed = std::move(waiting);
-        if (answer.ok && owns(resumed) && !hold(resumed)) {
-            emit webSaveFailed(last_error_);
+    if (!copy && !planned(operation)) {
+        queueReplan(operation);  // the project changed while the question was open
+        return;
+    }
+    if (web_writing_) {
+        emit webSaveFailed(tr("The project is still being saved: save again once it is written."));
+        return;
+    }
+    // What a Save writes, staged on a copy of the project in a memory folder of its own.
+    Staged staged;
+    if (!stageCopy(operation, copy ? "copy" : "web",
+                   folderNameFor(place.kind == QStringLiteral("zip") ? project_->name() : place.name), staged) ||
+        !readyToWrite(operation, staged)) {
+        emit webSaveFailed(last_error_);
+        return;
+    }
+    const QPointer<ProjectViewModel> saving = project_;
+    const quint64 revision = project_->revision();
+    const quint64 generation = project_generation_;
+    const QString fingerprint = tutorialOwnsSave.isCallable() && hasProjectSetAside()
+        ? webProjectFingerprint(staged.folder) : QString{};
+    const QPointer<Session> receiver(this);
+    web_writing_ = true;
+    writeWebPlace(place, staged.folder, [this, receiver, saving, revision, generation, fingerprint, staged,
+                                          place, copy, tutorialOwnsSave, held = operation.hold](bool written) {
+        if (!receiver) return;
+        const auto current = [&] {
+            return receiver && saving && saving == project_ && project_generation_ == generation;
+        };
+        web_writing_ = false;
+        if (!current()) {
+            QDir(staged.root).removeRecursively();
             return;
         }
-        if (!copy && answer.ok && owns(resumed) && !planned(resumed)) {
-            queueReplan(resumed);  // the project changed while the place was picked
-            return;
-        }
-        if (before != project_ || project_ == nullptr || !answer.ok || !owns(resumed)) {
-            if (before == project_ && !answer.cancelled) {
-                emit webSaveFailed(answer.message);
-            }
-            return;
-        }
-        if (web_writing_) {
-            emit webSaveFailed(busy);
-            return;
-        }
-        const WebPlace place{answer.key, kind,
-                             answer.name};
-        // What a Save writes, staged on a copy of the project in a memory folder of its own.
-        Staged staged;
-        if (!stageCopy(resumed, copy ? "copy" : "web",
-                       folderNameFor(kind == QStringLiteral("zip") ? project_->name() : place.name), staged) ||
-            !readyToWrite(resumed, staged)) {
-            emit webSaveFailed(last_error_);
-            return;
-        }
-        const QPointer<ProjectViewModel> saving = project_;
-        const quint64 revision = project_->revision();
-        const quint64 generation = project_generation_;
-        const QString fingerprint = tutorialOwnsSave.isCallable() && hasProjectSetAside()
-            ? webProjectFingerprint(staged.folder) : QString{};
-        const QPointer<Session> receiver(this);
-        web_writing_ = true;
-        writeWebPlace(place, staged.folder, [this, receiver, saving, revision, generation, fingerprint, staged,
-                                              place, copy, tutorialOwnsSave, held = resumed.hold](bool written) {
-            if (!receiver) return;
-            const auto current = [&] {
-                return receiver && saving && saving == project_ && project_generation_ == generation;
-            };
-            web_writing_ = false;
-            if (!current()) {
-                QDir(staged.root).removeRecursively();
-                return;
-            }
-            // A copy leaves the project where it is; a moving Save as moves it only if it takes the written snapshot.
-            const auto take = copy || !written ? WebTake::Refused : takeWebSave(staged, revision);
-            if (take == WebTake::Lost) return;
-            if (take == WebTake::Refused) {
-                QDir(staged.root).removeRecursively();
-                if (copy && written) {
-                    // The copy holds the snapshot taken before a fit that started meanwhile; the project stays
-                    // unsaved here either way, and says so while the fit runs.
-                    if (const QString refusal = project_->prepareSave(); !refusal.isEmpty()) {
-                        emit webSaveFailed(
-                            tr("The project was written to its place, but it stays unsaved here: %1").arg(refusal));
-                    } else {
-                        emit webSaved(place.kind);
-                        if (current()) noteWebProjectSaved(place.name, fingerprint, generation, tutorialOwnsSave);
-                    }
+        // A copy leaves the project where it is; a moving Save as moves it only if it takes the written snapshot.
+        const auto take = copy || !written ? WebTake::Refused : takeWebSave(staged, revision);
+        if (take == WebTake::Lost) return;
+        if (take == WebTake::Refused) {
+            QDir(staged.root).removeRecursively();
+            if (copy && written) {
+                // The copy holds the snapshot taken before a fit that started meanwhile; the project stays
+                // unsaved here either way, and says so while the fit runs.
+                if (const QString refusal = project_->prepareSave(); !refusal.isEmpty()) {
+                    emit webSaveFailed(
+                        tr("The project was written to its place, but it stays unsaved here: %1").arg(refusal));
+                } else {
+                    emit webSaved(place.kind);
+                    if (current()) noteWebProjectSaved(place.name, fingerprint, generation, tutorialOwnsSave);
                 }
-                if (!copy) {
-                    emit webSaveFinished(false);
-                }
-                return;
             }
-            leaveTemporaryOrigin();
-            if (!current()) return;
-            setWebPlace(place);
-            if (!current()) return;
-            emit webSaved(place.kind);
-            if (current()) noteWebProjectSaved(place.name, fingerprint, generation, tutorialOwnsSave);
-            if (current()) emit webSaveFinished(true);
-        });
+            if (!copy) {
+                emit webSaveFinished(false);
+            }
+            return;
+        }
+        leaveTemporaryOrigin();
+        if (!current()) return;
+        setWebPlace(place);
+        if (!current()) return;
+        emit webSaved(place.kind);
+        if (current()) noteWebProjectSaved(place.name, fingerprint, generation, tutorialOwnsSave);
+        if (current()) emit webSaveFinished(true);
     });
 }
 

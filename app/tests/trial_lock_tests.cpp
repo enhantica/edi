@@ -43,6 +43,7 @@
 #include "edi/background_estimate.hpp"
 #include "edi/data_load.hpp"
 #include "session.hpp"
+#include "web_storage.hpp"
 #include "structure_view_controller.hpp"
 #include "structure_view_model.hpp"
 
@@ -1241,6 +1242,93 @@ private slots:
         QVERIFY(!session.untitled() && !session.saveGoesOn());
         const double written = edi::load_project(target.toStdString()).experiments[0]->linked_structures[0]->scale.value.get();
         QVERIFY2(std::abs(written - value) < 1e-4 * value, qPrintable(QString::number(written)));
+    }
+    // Save as in the browser while the last change is calculated: its picker opens on the click, once, as a later one
+    // would be refused, and the place picked gets what the calculation leaves.
+    void aBrowserSaveAsPicksItsPlaceAtOnce_data() {
+        QTest::addColumn<QString>("kind");
+        QTest::addColumn<bool>("copy");
+        QTest::addColumn<bool>("refused");
+        QTest::addColumn<bool>("late");
+        QTest::newRow("folder") << QStringLiteral("folder") << false << false << false;
+        QTest::newRow("folder, picked after the calculation") << QStringLiteral("folder") << false << false << true;
+        QTest::newRow("a copy as .zip") << QStringLiteral("zip") << true << false << false;
+        QTest::newRow("NeXus, the change refused") << QStringLiteral("h5") << false << true << false;
+        QTest::newRow("a copy, the change refused") << QStringLiteral("folder") << true << true << false;
+    }
+    void aBrowserSaveAsPicksItsPlaceAtOnce() {
+        QFETCH(QString, kind);
+        QFETCH(bool, copy);
+        QFETCH(bool, refused);
+        QFETCH(bool, late);
+        QTemporaryDir dir, places;
+        QVERIFY(dir.isValid() && places.isValid());
+        const QString made = refusingSimulationCopy(dir.path(), refused);
+        QVERIFY2(made.isEmpty(), qPrintable(made));
+        Session session(nullptr);
+        QVERIFY2(session.openProject(QUrl::fromLocalFile(dir.path())), qPrintable(session.lastError()));
+        ProjectViewModel& project = *session.project();
+        QTRY_VERIFY_WITH_TIMEOUT(!project.calculating() && project.readyForEdit(), 60000);
+        const auto scale_of = [](const edi::Project& in) {
+            return in.experiments[0]->linked_structures[0]->scale.value.get();
+        };
+        const double before = scale_of(project.project());
+
+        const QString target = places.filePath(QStringLiteral("picked"));
+        int asked = 0, written = 0;
+        bool waited = false;
+        WebStorage::Answer pick;
+        WebStorage& storage = *WebStorage::instance();
+        storage.picker_ = [&](WebStorage::Answer answer) { ++asked; pick = std::move(answer); };
+        storage.writer_ = [&](const QString& folder, WebStorage::Answer answer) {
+            ++written;
+            std::filesystem::copy(folder.toStdString(), target.toStdString(), std::filesystem::copy_options::recursive);
+            WebStorageAnswer done;
+            done.ok = true;
+            answer(done);
+        };
+        const auto restored = qScopeGuard([&storage] { storage.picker_ = nullptr; storage.writer_ = nullptr; });
+        const auto picked = [&] {
+            WebStorageAnswer given;
+            given.ok = true;
+            given.key = QStringLiteral("place-1");
+            given.kind = kind == QLatin1String("folder") ? kind : QStringLiteral("zip");
+            given.name = QStringLiteral("picked");
+            std::exchange(pick, {})(given);
+        };
+        QSignalSpy saved(&session, &Session::webSaved), failed(&session, &Session::webSaveFailed);
+        const auto click = [&] {
+            if (asked != 0 || !project.editUndecided()) return;
+            session.saveWebProjectAs(kind, copy);
+            waited = project.editUndecided() && asked == 1 && written == 0;
+            if (!late && pick) picked();
+        };
+        if (refused) {
+            const QUrl data = QUrl::fromLocalFile(QString::fromUtf8(EDI_SOURCE_DIR) + "/app/tutorials/files/hrpt.xye");
+            connect(&project, &ProjectViewModel::canUndoChanged, &project, click, Qt::QueuedConnection);
+            QVERIFY(!wait_for_load_answered(project, project.loadData(0, data)));
+        } else {
+            for (const edi::NamedSlot& slot : edi::named_slots(*project.assistantProject()))
+                if (slot.parameter == &project.project().experiments[0]->linked_structures[0]->scale)
+                    project.parameterNamed(QString::fromStdString(slot.unique_name))->setValue(before * 2);
+            click();
+        }
+        QVERIFY(waited);
+        QTRY_VERIFY_WITH_TIMEOUT(!project.editUndecided() && !project.calculating(), 60000);
+        if (late) {
+            QCOMPARE(written, 0);
+            QVERIFY(pick);
+            picked();
+        }
+        QTRY_COMPARE_WITH_TIMEOUT(saved.count(), 1, 60000);
+        QVERIFY2(failed.isEmpty(), qPrintable(failed.value(0).value(0).toString()));
+        QCOMPARE(asked, 1);
+        QCOMPARE(written, 1);
+        const edi::Project held = edi::load_project(target.toStdString());
+        QCOMPARE(held.experiments[0]->calculation_only, refused || project.project().experiments[0]->calculation_only);
+        const double value = refused ? before : before * 2;
+        QVERIFY2(std::abs(scale_of(held) - value) < 1e-4 * value, qPrintable(QString::number(scale_of(held))));
+        QCOMPARE(project.modified(), copy && !refused);
     }
     // A text that can be read and not calculated: who applied it hears the refusal once, after it went back.
     void aConfirmedTextThatStopsTheCalculationIsNotApplied() {
