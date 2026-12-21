@@ -1356,13 +1356,18 @@ private slots:
     void aTextAppliedAfterAQuestionGoesOn_data() {
         QTest::addColumn<bool>("leaving");
         QTest::addColumn<bool>("yes");
-        for (const bool leaving : {false, true})
+        QTest::addColumn<bool>("typing");
+        for (const bool leaving : {false, true}) {
             for (const bool yes : {false, true})
-                QTest::addRow("%s, %s", leaving ? "leaving" : "apply", yes ? "yes" : "no") << leaving << yes;
+                QTest::addRow("%s, %s", leaving ? "leaving" : "apply", yes ? "yes" : "no") << leaving << yes << false;
+            // Typed on while the text just confirmed is calculated: that is another edit, and stays.
+            QTest::addRow("%s, typing on", leaving ? "leaving" : "apply") << leaving << true << true;
+        }
     }
     void aTextAppliedAfterAQuestionGoesOn() {
         QFETCH(bool, leaving);
         QFETCH(bool, yes);
+        QFETCH(bool, typing);
         edi_app::use_fresh_settings();
         QQmlApplicationEngine engine;
         edi_app::configure_engine(engine);
@@ -1423,10 +1428,23 @@ private slots:
         QCOMPARE(asked.count(), 1);
         QCOMPARE(window->property("went").toInt() + window->property("stayed").toInt(), 0);
         project->answerOneWay(asked.at(0).at(0).toInt(), yes);
+        const QString longer = changed + QStringLiteral("# more\n");
+        if (typing) {
+            QVERIFY(project->textApplyAsked());  // not calculated yet
+            editor->setProperty("text", longer);
+        }
         QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
         QCOMPARE(value(), yes ? 125.0 : 120.0);
         // Applied, the text stands once the pattern is calculated with it, and only then is it said.
         QTRY_VERIFY_WITH_TIMEOUT(!project->calculating() && !project->textApplyAsked(), 15000);
+        if (typing) {
+            QCOMPARE(editor->property("text").toString(), longer);
+            QVERIFY(tab->property("dirty").toBool());
+            QVERIFY(tab->property("refusal").toString().isEmpty());
+            QCOMPARE(window->property("went").toInt(), 0);
+            QCOMPARE(window->property("stayed").toInt(), leaving ? 1 : 0);
+            return;
+        }
         QCOMPARE(window->property("went").toInt(), leaving && yes ? 1 : 0);
         QCOMPARE(window->property("stayed").toInt(), leaving && !yes ? 1 : 0);
         QCOMPARE(tab->property("dirty").toBool(), !yes);

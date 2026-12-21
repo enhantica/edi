@@ -5454,12 +5454,17 @@ QJSValue remainingProcedureCallback(const PanelUsageFrame& f, uint operation,
     if (operation == 67) {  // the answer to a question a text's Apply asked
         const auto outcome = arg(0);
         projectWrite(f, "tab", "refusal", outcome);
-        if (outcome.strictlyEquals(QJSValue(QString{}))) projectInvoke(f, "tab", "showBlock");
+        // What was typed since the answer is another edit, and stays.
+        if (outcome.strictlyEquals(QJSValue(QString{})) &&
+            assistantContextField(f, "textEdit", "text").strictlyEquals(captured(0)))
+            projectInvoke(f, "tab", "showBlock");
         return {};
     }
     if (operation == 68) {  // the same for an Apply that something waits on: it goes on, or stays
         const auto outcome = arg(0);
-        const bool applied = outcome.strictlyEquals(QJSValue(QString{}));
+        const bool applied = outcome.strictlyEquals(QJSValue(QString{})) &&
+                             (captured(1).isUndefined() ||
+                              assistantContextField(f, "textEdit", "text").strictlyEquals(captured(1)));
         const QString next = applied ? QStringLiteral("leave") : QStringLiteral("stay");
         const auto action = textIndex(f, captured(0), QJSValue(next));
         if (panelUsageTruth(action)) projectCall(f, action, {outcome});
@@ -5541,7 +5546,7 @@ void ApplicationInfo::textTabApplyEdit() const {
     const auto refusal = panelUsageMemberCall(f, tab, "applyTo", {source, text});
     projectWrite(f, "tab", "refusal", refusal);
     if (refusal.strictlyEquals(QJSValue(QString{}))) projectInvoke(f, "tab", "showBlock");
-    else (void)textApplyWaits(f, 67, {});
+    else (void)textApplyWaits(f, 67, {text});
 }
 void ApplicationInfo::textTabAskLeave(const QJSValue& apply, const QJSValue& leave, const QJSValue& drop, const QJSValue& stay) const {
     const auto f = panelUsageEngine(this);
@@ -5649,8 +5654,11 @@ void ApplicationInfo::textDiscardApplied() const {
     panelUsageGlobalCall(f, "close", {});
     const auto actions = assistantContextField(f, "discardDialog", "actions");
     const auto apply = textIndex(f, actions, QJSValue(QStringLiteral("apply")));
+    // The text shown, when it is the one applied: a block left with its edit is applied while another is shown.
+    const auto draft = panelUsageTruth(assistantContextField(f, "tab", "dirty")) ? assistantContextField(f, "textEdit", "text")
+                                                                                 : QJSValue(QJSValue::UndefinedValue);
     const auto refusal = panelUsageTruth(apply) ? projectCall(f, apply) : QJSValue(QString{});
-    if (!refusal.strictlyEquals(QJSValue(QString{})) && textApplyWaits(f, 68, {actions})) {
+    if (!refusal.strictlyEquals(QJSValue(QString{})) && textApplyWaits(f, 68, {actions, draft})) {
         projectWrite(f, "discardDialog", "actions", QJSValue(f->newObject()));
         return;
     }
