@@ -34,7 +34,7 @@ permissions:
 
 jobs:
   plan:
-    timeout-minutes: 3
+    timeout-minutes: 5
     runs-on: ubuntu-24.04
     outputs:
       python_full: ${{ steps.plan.outputs.python_full }}
@@ -55,7 +55,7 @@ jobs:
           echo "macos_full=[${python:1:${#python}-2},{\"check\":\"cpp\"},{\"check\":\"lto\"}]" >> "$GITHUB_OUTPUT"
 
   checks:
-    timeout-minutes: 236
+    timeout-minutes: 237
     needs: plan
     if: github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false)) && inputs.linux
     name: checks · ${{ matrix.platform }}
@@ -346,7 +346,7 @@ jobs:
     name: tidy · Linux
     environment: crysta-sdk
     runs-on: ubuntu-24.04
-    timeout-minutes: 75
+    timeout-minutes: 76
     defaults:
       run:
         shell: python3 tools/ci/public_log.py {0}
@@ -476,7 +476,7 @@ jobs:
           key: *python-full-cache-key
 
   python-full:
-    timeout-minutes: 43
+    timeout-minutes: 44
     needs: [plan, python-full-cache]
     if: >-
       ${{ !cancelled() && needs.plan.result == 'success' &&
@@ -569,7 +569,7 @@ jobs:
   # The tests that need AVX-512, whole, on the first of six machines that has it. The qualification names them when none
   # does, and a release at that commit is then refused.
   avx512:
-    timeout-minutes: 42
+    timeout-minutes: 43
     needs: [plan, python-full-cache]
     if: github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false)) && inputs.linux
     name: avx512 · Linux · ${{ matrix.try }}/6
@@ -857,7 +857,7 @@ jobs:
             pixi run -e cpp-ci --skip-deps slow-seeded-series
 
   full-macos:
-    timeout-minutes: 82
+    timeout-minutes: 83
     needs: plan
     if: github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false)) && inputs.macos
     name: full · macOS · ${{ matrix.check || format('{0} {1}', matrix.group, matrix.shard) }}
@@ -921,7 +921,7 @@ jobs:
     name: cppcheck · Linux
     environment: crysta-sdk
     runs-on: ubuntu-24.04
-    timeout-minutes: 78
+    timeout-minutes: 79
     defaults:
       run:
         shell: python3 tools/ci/public_log.py {0}
@@ -978,7 +978,7 @@ jobs:
     name: release · Linux
     environment: crysta-sdk
     runs-on: ubuntu-24.04
-    timeout-minutes: 80
+    timeout-minutes: 81
     defaults:
       run:
         shell: python3 tools/ci/public_log.py {0}
@@ -1007,7 +1007,7 @@ jobs:
       matrix:
         include: ${{ fromJSON(inputs.macos && '[{"platform":"Linux","runner":"ubuntu-24.04"},{"platform":"macOS","runner":"macos-15"}]' || '[{"platform":"Linux","runner":"ubuntu-24.04"}]') }}
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 74
+    timeout-minutes: 75
     defaults:
       run:
         shell: python3 tools/ci/public_log.py {0}
@@ -1073,7 +1073,7 @@ jobs:
     name: coverage
     environment: crysta-sdk
     runs-on: ubuntu-24.04
-    timeout-minutes: 39
+    timeout-minutes: 40
     defaults:
       run:
         shell: python3 tools/ci/public_log.py {0}
@@ -1113,7 +1113,7 @@ jobs:
     name: wheels · Linux
     environment: crysta-sdk
     runs-on: ubuntu-24.04
-    timeout-minutes: 120
+    timeout-minutes: 120  # started by hand; no recent run
     defaults:
       run:
         shell: python3 tools/ci/public_log.py {0}

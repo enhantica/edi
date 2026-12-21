@@ -25,7 +25,7 @@ permissions:
 
 jobs:
   publish:
-    timeout-minutes: 51
+    timeout-minutes: 52
     if: github.ref == 'refs/heads/main' && github.repository == 'enhantica/edi' && github.event.pull_request.head.repo.fork == false
     environment: crysta-sdk
     runs-on: ubuntu-24.04
@@ -236,7 +236,7 @@ jobs:
 
   # Each of the three sites is its own job, so a failed one is run again alone.
   publish-docs:
-    timeout-minutes: 5
+    timeout-minutes: 5  # runs for a release; none since it was added
     needs: publish
     if: github.ref == 'refs/heads/main' && github.repository == 'enhantica/edi' && github.event.pull_request.head.repo.fork == false
     runs-on: ubuntu-24.04
@@ -253,7 +253,7 @@ jobs:
   # app.easydiffraction.org carries released web apps only: this release's own archive, whose build.json names it.
   # The publish job checked its files before the release carried them; here they are the bytes SHA256SUMS names.
   publish-webapp:
-    timeout-minutes: 15
+    timeout-minutes: 15  # runs for a release; none since it was added
     needs: publish
     if: github.ref == 'refs/heads/main' && github.repository == 'enhantica/edi' && github.event.pull_request.head.repo.fork == false
     environment: public-site
@@ -288,7 +288,7 @@ jobs:
   # published release (edi ADR-0071): every release asks it for its own, so users get the update as soon as the
   # release is out rather than after the next nightly run.
   publish-downloads:
-    timeout-minutes: 3
+    timeout-minutes: 5
     needs: publish
     if: github.ref == 'refs/heads/main' && github.repository == 'enhantica/edi' && github.event.pull_request.head.repo.fork == false
     environment: public-site

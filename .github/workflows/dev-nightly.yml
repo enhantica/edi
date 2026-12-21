@@ -72,7 +72,7 @@ jobs:
     if: github.repository == 'enhantica/edi' && github.event_name == 'schedule'
     permissions:
       contents: read
-    timeout-minutes: 5
+    timeout-minutes: 5  # no green run yet
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v5

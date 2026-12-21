@@ -22,7 +22,7 @@ permissions:
 jobs:
   resolve:
     # A pull request that moves the pin waits here for the pin's own run.
-    timeout-minutes: 250
+    timeout-minutes: 250  # waits up to four hours for the run that builds the archives
     runs-on: ubuntu-24.04
     if: github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false))
     steps:

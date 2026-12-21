@@ -143,11 +143,13 @@ on Linux before any macOS jobs start.
 Every job runs on a GitHub-hosted machine named in its workflow. `tools/ci/ci_shape.py` refuses
 any other label, a runner group and a repository variable that chooses the machine.
 
-A job's time limit is at most 1.5 times its longest successful run, so a stuck job ends soon and
-frees its machine. `tools/ci/job-durations.json` holds those times with the runs they come from, and
-`tools/ci/ci_shape.py` refuses a longer limit or a job without an entry. Limits up to five minutes
-are always allowed. Jobs that wait for another run, and jobs that have not passed yet, have their
-limit and its reason in the same file.
+A job's time limit is at most 1.5 times its longest successful run, rounded up to a whole minute, so
+a stuck job ends soon and frees its machine. The cap is never below five minutes, because starting a
+runner and restoring a cache take minutes whatever the job. `tools/ci/job-durations.json` holds
+those times with the runs they come from, and `tools/ci/ci_shape.py` refuses a longer limit or a job
+without an entry. Jobs that wait for another run, and jobs that have not passed yet, have their
+limit and its reason in the same file and beside the limit in the workflow. A job that passes for
+the first time gets the measured cap.
 
 ## Crysta Linux Python preparation
 

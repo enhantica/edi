@@ -18,6 +18,7 @@ Prints each problem and exits 1.
 from __future__ import annotations
 
 import json
+import math
 import re
 import sys
 import tomllib
@@ -439,15 +440,15 @@ def runner_problems(filename: str, workflow: dict) -> list[str]:
     return found
 
 
-def job_cap(key: str, table: dict) -> float | None:
+def job_cap(key: str, table: dict) -> int | None:
     """The longest limit a job may have, None for a job without an entry."""
     for listed in ('waits', 'unmeasured'):
         if key in table[listed]:
             return table[listed][key]['limit']
     if key not in table['measured']:
         return None
-    # GitHub counts whole minutes, and a few of them hold no machine for long.
-    return max(5, 1.5 * table['measured'][key]['minutes'])
+    # GitHub counts whole minutes; starting a runner and restoring a cache take a few of them.
+    return max(5, math.ceil(1.5 * table['measured'][key]['minutes']))
 
 
 def runner_timeouts(filename: str, workflow: dict) -> list[str]:
@@ -475,7 +476,7 @@ def runner_timeouts(filename: str, workflow: dict) -> list[str]:
                 found.append(f'{name} has no measured duration in {DURATIONS.name}')
             elif limit > cap:
                 found.append(
-                    f'{name} may run {limit} minutes, over the {cap:g} allowed by {DURATIONS.name}'
+                    f'{name} may run {limit} minutes, over the {cap} allowed by {DURATIONS.name}'
                 )
     return found
 

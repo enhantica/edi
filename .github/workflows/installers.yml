@@ -71,7 +71,7 @@ concurrency:
 jobs:
   # The crysta commit this run builds and tests: pixi.toml's pin, read once and passed on (edi ADR-0083).
   pin:
-    timeout-minutes: 3
+    timeout-minutes: 5
     if: inputs.verify_published_preview == '' && (github.event_name != 'pull_request' || (github.base_ref == 'main' && github.head_ref == 'dev' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false))
     runs-on: ubuntu-24.04
     outputs:
@@ -128,7 +128,7 @@ jobs:
       platforms: ${{ inputs.windows_only && 'win-64' || 'linux-64 osx-arm64 win-64' }}
 
   preview-version:
-    timeout-minutes: 3
+    timeout-minutes: 5
     if: >-
       inputs.verify_published_preview == '' && github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false))
       && inputs.prepare_preview_release && inputs.preview_run == ''
@@ -551,7 +551,7 @@ jobs:
     if: github.event_name == 'workflow_dispatch' && inputs.capture_pages && inputs.verify_published_preview == ''
     name: installer pages · ${{ matrix.runner == 'windows-2025' && 'Windows' || matrix.runner == 'macos-15' && 'macOS' || 'Linux' }}
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 40
+    timeout-minutes: 40  # started by hand; no recent run
     strategy:
       fail-fast: false
       matrix:
@@ -596,7 +596,7 @@ jobs:
 
           retention-days: 7  # page captures inspected within days
   qualify-release:
-    timeout-minutes: 3
+    timeout-minutes: 5
     name: record qualified release inputs
     needs: installers
     if: >-
@@ -623,7 +623,7 @@ jobs:
   # The lessons on the wheel the release will publish, when the release is qualified: a lesson that fails only with the
   # installed wheel shows up then, not during the publish.
   qualify-lessons:
-    timeout-minutes: 30
+    timeout-minutes: 30  # runs for a release; none since it was added
     name: lessons on the planned wheel
     needs: installers
     if: >-
@@ -643,7 +643,7 @@ jobs:
         run: python website/notebook_wheel.py --delivery delivery
 
   draft-preview-release:
-    timeout-minutes: 11
+    timeout-minutes: 12
     name: Create or update the prerelease draft
     needs: installers
     if: >-
@@ -728,7 +728,7 @@ jobs:
   # A failed or cancelled preview release deletes the draft it reserved, so no draft is left holding a version that
   # is never published (edi ADR-0071).
   remove-failed-preview-draft:
-    timeout-minutes: 3
+    timeout-minutes: 5
     name: Remove the draft of a failed preview release
     needs: [preview-version, installers, draft-preview-release]
     if: >-
@@ -930,7 +930,7 @@ jobs:
     name: Wait for the published testing feed
     needs: publish-installers
     runs-on: ubuntu-24.04
-    timeout-minutes: 23
+    timeout-minutes: 23  # waits for the published feed, up to 21 minutes
     permissions:
       contents: read
     steps:

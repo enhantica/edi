@@ -24,7 +24,7 @@ permissions:
 jobs:
   # On Linux, before any platform runner is asked for: the commit, the recipe and the archives to build.
   resolve:
-    timeout-minutes: 3
+    timeout-minutes: 5
     runs-on: ubuntu-24.04
     if: github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false))
     environment: crysta-sdk
@@ -69,7 +69,7 @@ jobs:
           fi
 
   build:
-    timeout-minutes: ${{ matrix.platform == 'osx-arm64' && 78 || matrix.platform == 'win-64' && 115 || 74 }}
+    timeout-minutes: ${{ matrix.platform == 'osx-arm64' && 79 || matrix.platform == 'win-64' && 115 || 74 }}
     needs: resolve
     name: crysta SDK · ${{ matrix.platform }}
     if: github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false))
@@ -308,7 +308,7 @@ jobs:
 
   # The same commit for the browser and with ThreadSanitizer. Their commit's tests are the Linux SDK's.
   compiled:
-    timeout-minutes: 25
+    timeout-minutes: 26
     needs: resolve
     name: crysta SDK · ${{ matrix.platform }}
     if: github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false)) && needs.resolve.outputs.compile != '[]'
