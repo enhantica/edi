@@ -21,6 +21,9 @@ add_library(small OBJECT core/one.cpp core/two.cpp core/other.cpp core/engine.cp
 if(APPLE)
     target_sources(small PRIVATE app/mac_listed.mm)
 endif()
+# target_sources(small PRIVATE app/mac_only.mm)
+set_source_files_properties(app/mac_only.mm PROPERTIES COMPILE_DEFINITIONS A=1)
+set(UNUSED app/mac_only.mm)
 """
 FILES = {
     'CMakeLists.txt': CMAKE,
@@ -38,7 +41,7 @@ FILES = {
     'core/engine.hpp': '#pragma once\n#if __has_include("crysta/engine.hpp")\n'
     '#include "crysta/engine.hpp"\n#endif\n',
     'core/engine.cpp': '#include "engine.hpp"\nint engine() { return ENGINE; }\n',
-    'pixi.toml': 'CRYSTA_COMMIT = "' + 'a' * 40 + '"\n',
+    'pixi.toml': "[activation.env]\n  CRYSTA_COMMIT = '" + 'a' * 40 + "'\n",
     'pixi.lock': 'environments:\n  app:\n    packages:\n    - conda: clang-1\n',
 }
 REFUSED = {'a missing name': ('int f() { return absent; }\n', "'absent' was not declared")}
@@ -167,7 +170,7 @@ def test_another_platforms_file_in_no_target_fails(project):
 
 def test_a_new_crysta_pin_compiles_what_uses_crysta(project, capsys):
     root, base = project
-    commit(root, pixi_dot_toml='CRYSTA_COMMIT = "' + 'b' * 40 + '"\n')
+    commit(root, pixi_dot_toml="[activation.env]\n  CRYSTA_COMMIT = '" + 'b' * 40 + "'\n")
     assert compiled(root, base) == {'engine.cpp'}
     assert 'the crysta pin moved' in capsys.readouterr().out
 

@@ -11,8 +11,9 @@ commit itself as base, or when the lock of the environment that compiles changed
 compiles. A changed header that no source includes compiles on its own.
 
 A product file that did not compile here, by the compiler's own record of what it read, fails the
-job, unless a CMake file lists it, or a source it lists includes it, for another platform's build
-only, by the file's name or the branch around the include. The log names those files and builds.
+job, unless a target of a CMake file has it, or includes it through a source it has, for another
+platform's build only, by the file's name or the branch around the include. The log names those
+files and builds.
 
 The same build then compiles standard C++20 and refuses code only GCC accepts, with the first
 source's own flags, each refusal for its expected error. Nothing is linked, so another platform's
@@ -31,8 +32,10 @@ from collections import defaultdict
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT / 'tools/checks'))
+sys.path[:0] = [str(ROOT / 'tools/checks'), str(ROOT / 'tools/ci')]
 from cpp_portability import SUFFIXES, compiled_on, split  # noqa: E402 - the lint's own platforms
+from crysta_sdk import RefusedError  # noqa: E402 - the SDK's own pin reader
+from crysta_sdk import pinned as read_pin  # noqa: E402
 
 WINDOWS = os.name == 'nt'
 HERE = ('windows', 'msvc', 'x86') if WINDOWS else ('linux', 'clang', 'x86')
@@ -256,7 +259,7 @@ class Tree:
                     if f'/{target}'.endswith('/' + spelled) and target != name:
                         seen = self.users[target].get(name, frozenset())
                         self.users[target][name] = seen | platforms
-        self.listed = listed(root, tracked)
+        self.listed = members(root, tracked)
 
     def reaching(self, header: str, compiled: set[str]) -> set[str]:
         """The sources that name a header, and one for each header that names it."""
@@ -303,43 +306,99 @@ class Tree:
         return reached
 
 
-def listed(root: Path, tracked: list[str]) -> set[str]:
-    """The files a CMake file names, by their path from its folder or from the root."""
-    found = set()
-    texts = [
-        (Path(name).parent, (root / name).read_text(encoding='utf-8', errors='replace'))
-        for name in tracked
-        if BUILD_FILE.fullmatch(name) and name.endswith(('CMakeLists.txt', '.cmake'))
-    ]
-    for name in tracked:
-        if Path(name).suffix not in SUFFIXES:
-            continue
-        for folder, text in texts:
-            if Path(name).name not in text:
-                continue
-            near = (
-                Path(name).relative_to(folder).as_posix()
-                if Path(name).is_relative_to(folder)
-                else name
-            )
-            if re.search(
-                rf'(?<![\w./-])(?:\$\{{\w+\}}/)?(?:{re.escape(near)}|{re.escape(name)})\b', text
-            ):
-                found.add(name)
-                break
+# The commands whose arguments are a target's sources.
+TARGET_COMMANDS = {
+    'add_library',
+    'add_executable',
+    'target_sources',
+    'qt_add_library',
+    'qt_add_executable',
+    'qt_add_plugin',
+    'qt_add_qml_module',
+    'nanobind_add_module',
+    'pybind11_add_module',
+    'python_add_library',
+}
+CMAKE_COMMENT = re.compile(r'#\[(=*)\[.*?\]\1\]|"(?:\\.|[^"\\])*"|#[^\n]*', re.DOTALL)
+CMAKE_COMMAND = re.compile(r'\b(\w+)\s*\(')
+CMAKE_ARGUMENT = re.compile(r'"((?:\\.|[^"\\])*)"|([^\s()"]+)')
+FOLDER_VARIABLE = re.compile(
+    r'\$\{(?:CMAKE_CURRENT_SOURCE_DIR|CMAKE_CURRENT_LIST_DIR|PROJECT_SOURCE_DIR|CMAKE_SOURCE_DIR|'
+    r'\w+_SOURCE_DIR)\}/?'
+)
+
+
+def commands(text: str) -> list[tuple[str, list[str]]]:
+    """A CMake file's commands with their arguments, comments left out."""
+    text = CMAKE_COMMENT.sub(lambda m: m.group() if m.group().startswith('"') else ' ', text)
+    found = []
+    for match in CMAKE_COMMAND.finditer(text):
+        depth, end = 1, match.end()
+        while depth and end < len(text):
+            depth += {'(': 1, ')': -1}.get(text[end], 0)
+            end += 1
+        arguments = text[match.end() : end - 1]
+        words = [a or b for a, b in CMAKE_ARGUMENT.findall(arguments)]
+        found.append((match[1].lower(), words))
     return found
 
 
+def members(root: Path, tracked: list[str]) -> set[str]:
+    """The files some target lists as a source, in any configuration, by CMake's own commands.
+
+    A source counts when it is an argument of a target command, directly or through a variable set
+    or appended to; a comment, a source property or an unused variable is no membership.
+    """
+    files = [name for name in tracked if name.endswith(('CMakeLists.txt', '.cmake'))]
+    parsed = [
+        (name, commands((root / name).read_text(encoding='utf-8', errors='replace')))
+        for name in files
+    ]
+    variables: dict[str, list[tuple[str, str]]] = defaultdict(list)
+    for name, found in parsed:
+        for command, words in found:
+            if command == 'set' and words:
+                variables[words[0]] += [(name, word) for word in words[1:]]
+            elif command == 'list' and len(words) > 1 and words[0].upper() == 'APPEND':
+                variables[words[1]] += [(name, word) for word in words[2:]]
+    reference = re.compile(r'\$\{(\w+)\}')
+
+    def expand(name: str, word: str, seen: frozenset = frozenset()) -> list[tuple[str, str]]:
+        only = reference.fullmatch(word)
+        if only and only[1] in variables and only[1] not in seen:
+            return [
+                item
+                for where, value in variables[only[1]]
+                for item in expand(where, value, seen | {only[1]})
+            ]
+        return [(name, word)]
+
+    sources = set()
+    for name, found in parsed:
+        for command, words in found:
+            if command not in TARGET_COMMANDS:
+                continue
+            for where, given in (item for word in words for item in expand(name, word)):
+                path = FOLDER_VARIABLE.sub('', given)
+                sources |= {
+                    os.path.normpath(candidate).replace('\\', '/')
+                    for candidate in (Path(where).parent / path, Path(path))
+                }
+    return sources & set(tracked)
+
+
 def pinned(root: Path, commit: str) -> str:
-    """The crysta commit edi pins at a commit, empty when none is read."""
-    text = subprocess.run(
+    """The crysta commit edi pins at a commit, read as the SDK reads it; empty when none is."""
+    shown = subprocess.run(
         ['git', '-C', str(root), 'show', f'{commit}:pixi.toml'],
         capture_output=True,
         text=True,
         check=False,
-    ).stdout
-    match = re.search(r'^CRYSTA_COMMIT\s*=\s*"([0-9a-f]{40})"', text, re.MULTILINE)
-    return match[1] if match else ''
+    )
+    try:
+        return read_pin(shown.stdout)
+    except (RefusedError, ValueError):
+        return ''
 
 
 def locked(root: Path, commit: str) -> str:
