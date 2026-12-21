@@ -2180,6 +2180,7 @@ ProjectViewModel::LinkedInventory ProjectViewModel::linkedInventory() const {
     // Every input the project links instead of holding (edi ADR-0069): a scan's folder outside the project, and
     // experiments reading their own file or a collection's. One inventory for the plan and the default rule.
     LinkedInventory inventory;
+    QSet<QString> counted;  // a file several experiments or the scan read is counted once
     const edi::Project& project = scan_template_ ? *scan_template_ : *project_;
     const std::string& base = project.scan_data_root.empty() ? project.path : project.scan_data_root;
     // The scan as the project declares it, listed or not: a folder that is missing is still a linked dependency.
@@ -2194,8 +2195,11 @@ ProjectViewModel::LinkedInventory ProjectViewModel::linkedInventory() const {
             inventory.linked = true;
             inventory.missing = !QFileInfo::exists(folder);  // an HDF5 series is a file
             if (scan_ && scan_session_ != nullptr) {
-                for (const std::string& file : edi::scan_data_files(scan_session_->datasets())) {
-                    inventory.bytes += QFileInfo(QDir(folder).filePath(QString::fromStdString(file))).size();
+                for (const std::string& file : edi::scan_source_files(scan_session_->datasets())) {
+                    const QString path = QDir::cleanPath(QString::fromStdString(file));
+                    if (counted.contains(path)) continue;
+                    counted.insert(path);
+                    inventory.bytes += QFileInfo(path).size();
                     ++inventory.files;
                 }
                 inventory.scanBytes = inventory.bytes;
@@ -2224,9 +2228,11 @@ ProjectViewModel::LinkedInventory ProjectViewModel::linkedInventory() const {
             continue;
         }
         inventory.linked = true;
+        inventory.missing = inventory.missing || !edi::holds_measured_data(*experiment);
+        if (counted.contains(QDir::cleanPath(file))) continue;
+        counted.insert(QDir::cleanPath(file));
         inventory.bytes += QFileInfo(file).size();
         ++inventory.files;
-        inventory.missing = inventory.missing || !edi::holds_measured_data(*experiment);
     }
     return inventory;
 }
@@ -2422,9 +2428,10 @@ QString ProjectViewModel::linkedInputsKey(bool wholeTree, QJsonObject* frames) c
         const bool listed = std::any_of(project.experiments.begin(), project.experiments.end(), [](const auto& each) {
             return each->data_file_count && *each->data_file_count > 1;
         });
-        if (frames != nullptr && !listed && outside_project(base, folder)) {
-            for (const std::string& file : edi::scan_data_files(scan_session_->datasets())) {
-                const QString each = QDir::cleanPath(QDir(folder).filePath(QString::fromStdString(file)));
+        // An HDF5 series is named below by its size and time, as the experiments reading it.
+        if (frames != nullptr && !listed && outside_project(base, folder) && edi::hdf5_series_experiment(project) == nullptr) {
+            for (const std::string& file : edi::scan_source_files(scan_session_->datasets())) {
+                const QString each = QDir::cleanPath(QString::fromStdString(file));
                 frames->insert(each, QJsonObject{{QStringLiteral("sha256"), file_sha256(each)},
                                                  {QStringLiteral("outside"), true}});
             }
@@ -2960,7 +2967,8 @@ QString ProjectViewModel::includeDataInto(edi::Project& written, const QString& 
             return each.file_count && *each.file_count > 1;
         });
         // Every file of every point: a series of joint fits has one per experiment.
-        for (const std::string& file : edi::scan_data_files(scan_session_->datasets())) {
+        for (const std::string& path : edi::scan_source_files(scan_session_->datasets())) {
+            const std::string file = QDir(source).relativeFilePath(QString::fromStdString(path)).toStdString();
             const QString each = QString::fromStdString(file);
             const QString to = QDir(target).filePath(each);
             // The copy must have the SHA-256 the frame had as the save started (linkedInputsKey): a frame rewritten

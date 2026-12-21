@@ -3601,6 +3601,30 @@ private slots:
         QVERIFY(reopened.project()->seriesFileChanged(reopened.project()->linkedInputsKey(true), true).isEmpty());
     }
 
+    // A series in one HDF5 file is that one file for the project's size and for a save's receipt: its points are keys
+    // inside it, never files of a folder, and the file is counted once however many experiments read it.
+    void aSeriesFileCountsAsTheOneFileItIs() {
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        const QString source = root.filePath(QStringLiteral("run.h5"));
+        QVERIFY(QFile::copy(QStringLiteral(EDI_SOURCE_DIR "/app/tests/fixtures/series_3_patterns.h5"), source));
+        edi_app::Session session(nullptr);
+        QCOMPARE(openWithSeries(session, source, false), QString());
+        auto* project = session.project();
+        QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 60000);
+        const auto inventory = project->linkedInventory();
+        QVERIFY(inventory.linked);
+        QCOMPARE(inventory.files, 1);
+        QCOMPARE(inventory.bytes, QFileInfo(source).size());
+        QCOMPARE(inventory.scanFiles, 1);
+        QCOMPARE(inventory.scanBytes, QFileInfo(source).size());
+        QJsonObject frames;
+        (void)project->linkedInputsKey(true, &frames);
+        for (auto entry = frames.begin(); entry != frames.end(); ++entry) {
+            QVERIFY2(!entry.key().startsWith(source + QLatin1Char('/')), qPrintable(entry.key()));
+        }
+    }
+
     // The copied file has the planned size, so only the time it last changed tells that it was written meanwhile.
     void saveRefusesASeriesFileWrittenDuringTheCopy() {
         QTemporaryDir root;
