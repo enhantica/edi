@@ -11303,13 +11303,42 @@ struct AssistantViewModel::State {
         const QString reason = fit->unavailableReason();
         return {{"status", "unavailable"}, {"message", reason.isEmpty() ? fallback : reason + QStringLiteral(".")}};
     }
-    void native_start_visible_sequence(edi::FitSequenceOptions options) {
+    // Downloads a shown fit's linked data, then starts it again once nothing is calculating.
+    void visible_sequence_fetch(edi::FitSequenceOptions options) {
+        const QPointer<AssistantViewModel> receiver(&owner);
+        project->fetchCollectionData([this, receiver, asked = native_call->record, wanted = std::move(options)](const QString& download_error) mutable {
+            if (!receiver || receiver->state_.get() != this || !native_call || native_call->record != asked || !project) return;
+            if (!download_error.isEmpty()) {
+                native_finish(false, {{"status", "refused"}, {"message", bounded_error(download_error)}});
+                return;
+            }
+            visible_sequence_after_calculation(std::move(wanted), asked, 0);
+        });
+    }
+    // Within the minute's bound, as held write calls wait for a calculation.
+    void visible_sequence_after_calculation(edi::FitSequenceOptions options, const std::shared_ptr<NativeRecord>& record, int tries) {
+        if (!native_call || native_call->record != record || !project) return;
+        if (project->calculating() && tries < 600) {
+            const QPointer<AssistantViewModel> receiver(&owner);
+            QTimer::singleShot(100, &owner, [this, receiver, record, tries, wanted = std::move(options)]() mutable {
+                if (receiver && receiver->state_.get() == this) visible_sequence_after_calculation(std::move(wanted), record, tries + 1);
+            });
+            return;
+        }
+        native_start_visible_sequence(std::move(options), true);
+    }
+    void native_start_visible_sequence(edi::FitSequenceOptions options, bool fetched = false) {
         auto* fit = project->fit();
         if (!native_call) return;
-        // An experiment to fit whose linked data are not in the project is refused here, before anything is fetched or
-        // shown; one the request leaves out does not matter.
+        // An experiment to fit whose linked data are not in the project has them downloaded first, as a user's Fit
+        // does, and the shown fit starts once they are calculated; data that cannot come is refused before anything
+        // is shown. One the request leaves out does not matter.
         if (project->needsCollectionData())
             if (const auto missing = edi::fit_sequence_missing_data(*project->assistantProject(), options); !missing.empty()) {
+                if (!fetched && project->hasOnlineLinks()) {
+                    visible_sequence_fetch(std::move(options));
+                    return;
+                }
                 native_finish(false, {{"status", "refused"}, {"message", bounded_error(QString::fromStdString(missing))}});
                 return;
             }
