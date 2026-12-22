@@ -332,6 +332,12 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     // Create experiment adds an experiment without data, beside experiments with data too: a fit skips it, a
     // calculation covers it. A scan project keeps its one template experiment.
     Q_PROPERTY(bool canCreateExperiment READ canCreateExperiment NOTIFY canCreateExperimentChanged)
+    // The experiment Create experiment loads files into before its Create is pressed, null until the first file is
+    // chosen, and the files loaded into it: a path or a web address, the folder of several (edi ADR-0149).
+    Q_PROPERTY(edi_app::ExperimentViewModel* draftExperiment READ draftExperiment NOTIFY draftExperimentChanged)
+    Q_PROPERTY(QString draftInstrumentFile READ draftInstrumentFile NOTIFY draftInstrumentFileChanged)
+    Q_PROPERTY(QString draftDataFile READ draftDataFile NOTIFY draftDataFileChanged)
+    Q_PROPERTY(int draftDataCount READ draftDataCount NOTIFY draftDataCountChanged)
     // The type a new experiment takes when measured data is loaded for one (no experiment selected): chosen on
     // the Experiment page's selectors before the import, as the data fixes the type afterwards (ADR-0068).
     Q_PROPERTY(edi_app::OptionListModel* newExperimentSampleFormOptions READ newExperimentSampleFormOptions CONSTANT)
@@ -890,6 +896,15 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     // (setNewExperimentType; powder, constant wavelength, neutron, Bragg until chosen), linked to every structure. One
     // undoable step, as a load of experiments is.
     Q_INVOKABLE bool createExperiment();
+    // Create experiment's files: the first one chosen creates the experiment, and finishExperimentDraft makes
+    // it and every edit since one undo step. A refused file goes back alone. `keep` false takes everything back, as if
+    // it was never made.
+    Q_INVOKABLE bool beginExperimentDraft();
+    Q_INVOKABLE void finishExperimentDraft(bool keep);
+    ExperimentViewModel* draftExperiment() const;
+    QString draftInstrumentFile() const { return draft_ && !draft_->instruments.empty() ? draft_->instruments.back().path : QString(); }
+    QString draftDataFile() const { return draft_ && !draft_->data.empty() ? draft_->data.back().path : QString(); }
+    int draftDataCount() const { return draft_ && !draft_->data.empty() ? draft_->data.back().count : 0; }
     // Duplicate experiment: a copy of the current experiment with its data (edi::experiment_copy) named
     // `<name>_copy`, selected. Refused in a scan project, as Create experiment is. One undoable step.
     Q_INVOKABLE bool duplicateExperiment();
@@ -1347,6 +1362,10 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     void patternBraggRowsChanged();
     void canLoadStructureChanged();
     void canCreateExperimentChanged();
+    void draftExperimentChanged();
+    void draftInstrumentFileChanged();
+    void draftDataFileChanged();
+    void draftDataCountChanged();
     void newExperimentSampleFormTokenChanged();
     void newExperimentBeamModeTokenChanged();
     void newExperimentRadiationProbeTokenChanged();
@@ -1864,6 +1883,7 @@ class ProjectViewModel : public QObject, public ProjectEditor {
         bool setting = false;        // it leaves a shown dataset out of the template
         bool report = false;         // a setting no calculation reads
         bool loaded = false;         // measured data was loaded
+        bool created = false;        // Create experiment, with the files loaded in its dialog
     };
     // What Undo or Redo names the step by.
     static QString stepLabel(const edi::History::Step* step);
@@ -2073,6 +2093,35 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     OptionListModel* new_structure_kind_options_ = nullptr;
     OptionListModel* new_structure_calc_method_options_ = nullptr;
     edi::ExperimentTypeTokens new_experiment_type_;
+    // The experiment Create experiment's dialog loads files into (beginExperimentDraft). Each edit until the dialog
+    // closes is a step of its own, so a refused file goes back alone; Create makes them one.
+    struct DraftFile {
+        edi::History::Id step = 0;  // the load's; 0 when no step holds it
+        QString path{};
+        int count = 1;
+    };
+    struct ExperimentDraft {
+        edi::History::Id step = 0;        // the experiment's; 0 once an edit with no way back took it
+        edi::History::Revision from = 0;  // the project's revision before it
+        std::size_t first = 0;            // its place among the experiments; the ones a load adds follow it
+        std::vector<DraftFile> instruments{};  // the files loaded, the last one in the experiment
+        std::vector<DraftFile> data{};
+    };
+    std::optional<ExperimentDraft> draft_;
+    // The first step made after `before`, 0 when there is none.
+    edi::History::Id stepAfter(edi::History::Id before) const;
+    void joinDraft(edi::History::Id first, edi::History::Id last);
+    // Each of the draft's properties told anew.
+    void announceDraft();
+    // What Undo or a refused calculation took back leaves the draft: a file, or the experiment and the draft with it.
+    void syncDraft();
+    // What a load was asked for: the files chosen, and where the first came from when it was downloaded.
+    struct ChosenFiles {
+        QStringList files{};
+        CollectionOrigin origin{};
+    };
+    void noteDraftData(ChosenFiles chosen, edi::History::Id step);
+    ChosenFiles publishing_files_;  // of the load being published
     bool can_undo_ = false;
     bool can_redo_ = false;
     QString undo_label_;
@@ -2457,6 +2506,7 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     struct DataLoadOrder {
         QPointer<ExperimentViewModel> target;  // null for a new experiment
         QStringList files;
+        CollectionOrigin origin;  // of the first file, when they were downloaded
         std::vector<DataReadOrder> reads;
         std::optional<PreparedScan> scan;
         std::function<bool()> second;
@@ -2528,6 +2578,7 @@ class ProjectViewModel : public QObject, public ProjectEditor {
         std::map<std::string, ReadOutcome> outcomes;
         std::vector<ReadPreview> previews;
         std::optional<LoadPlan> plan;
+        ChosenFiles chosen;
         // Where the one file came from when it may be linked (ADR-0130): a collection entry or a web address, and the
         // size of the bytes received.
         CollectionOrigin origin;

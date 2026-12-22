@@ -1433,6 +1433,21 @@ void History::commit_one_way(std::vector<Step> left) noexcept {
     }
 }
 
+bool History::join(Id first, Id last) {
+    const auto place = [this](Id id) { return std::ranges::find(undo_, id, &Step::id); };
+    const auto from = place(first);
+    const auto to = place(last);
+    if (from == undo_.end() || to == undo_.end() || to < from) return false;
+    if (std::any_of(from, to + 1, [&](const Step& step) { return step.folder != from->folder; })) return false;
+    std::vector<Slot> all = from->changes;
+    for (auto step = from + 1; step <= to; ++step) all = joined_slots(std::move(all), step->changes);
+    from->changes = std::move(all);
+    from->to = to->to;
+    std::erase_if(unsettled_, [&](const Unsettled& each) { return each.id >= first && each.id <= last; });
+    undo_.erase(from + 1, to + 1);
+    return true;
+}
+
 bool History::take_back(Id id) {
     if (undo_.empty() || undo_.back().id != id || undo_.back().to != revision_) return false;
     revision_ = undo_.back().from;

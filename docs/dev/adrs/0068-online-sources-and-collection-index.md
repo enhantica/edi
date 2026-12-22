@@ -126,4 +126,4 @@ no database server.
 ## Amendment, 2026-12: button names
 
 The group buttons say what they load: Load structure and Load experiment (Load where the whole label does not fit).
-The Datasets group has one Load data button; Create experiment's sections use Load data and Load resolution.
+The Datasets group has one Load data button; Create experiment's sections use Load data and Load instrument file.

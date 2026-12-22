@@ -10,8 +10,10 @@ import EasyApplication.Gui.Elements as EaElements
 import edi.app
 
 // Create experiment and Type of <experiment> (the owner, 2026-12-07). Create has three sections: Type (the six type
-// selectors), Data (Load data, optional) and Instrument resolution (Load resolution, optional); created without data,
-// the experiment simulates. Type of <experiment> shows the same selectors for an experiment, locked where its data fix
+// selectors), Instrument file and Data (both optional); created without data, the experiment simulates. It stays open
+// while files load, the instrument file first as it gives the wavelength or the d-to-TOF conversion the data need. The
+// first file chosen creates the experiment, Create keeps it with its files as one undo step, and Cancel takes it back
+// (ProjectViewModel.beginExperimentDraft, edi ADR-0149). Type of <experiment> shows the same selectors for an experiment, locked where its data fix
 // them; a choice applies at once, as one undoable step. App dialog buttons, short texts, no divider lines.
 AppDialog {
     id: dialog
@@ -21,10 +23,14 @@ AppDialog {
     property ExperimentViewModel experiment: null
     property int experimentIndex: -1
     property bool creating: true
-    // Load data in Create experiment: the Experiments group's menu, into a new experiment of the chosen type.
+    // The experiment its files load into, once one was chosen.
+    readonly property ExperimentViewModel draft: creating && project ? project.draftExperiment : null
+    // A menu or a question about a file is open, or a file is still loading: Create waits for it.
+    property bool waiting: false
+    // The Experiments group's menus, to open under the button.
     signal loadDataRequested(Item anchor)
-    // Load instrument file in Create experiment, the same way.
-    signal loadInstrumentRequested
+    signal loadInstrumentRequested(Item anchor)
+    signal cancelled
 
     function openCreate() {
         creating = true;
@@ -45,9 +51,15 @@ AppDialog {
     title: creating ? qsTr("Create experiment") : Session.categoryTitle("experiment_type")
     // Modeless in a tutorial, whose card and Next are outside it.
     modal: !AppState.tutorialRunning
-    enterAccepts: true
+    enterAccepts: !waiting
     // Type of <experiment> applies each choice at once and closes on OK (the approved design, 2026-12-07).
     standardButtons: creating ? Dialog.Ok | Dialog.Cancel : Dialog.Ok
+    function setOk() {
+        const ok = standardButton(Dialog.Ok);
+        if (ok)
+            ok.enabled = !creating || !waiting;
+    }
+    onWaitingChanged: setOk()
     onAboutToShow: {
         const ok = standardButton(Dialog.Ok);
         if (ok) {
@@ -55,74 +67,147 @@ AppDialog {
             // Named so a lesson step can point at it.
             ok.objectName = creating ? "experiments.createDialog.create" : "experiments.typeDialog.ok";
         }
+        setOk();
     }
-    onAccepted: if (creating && project)
-        project.createExperiment()
+    onAccepted: {
+        if (!creating || !project)
+            return;
+        if (draft)
+            project.finishExperimentDraft(true);
+        else
+            project.createExperiment();
+    }
+    onRejected: {
+        if (!creating)
+            return;
+        cancelled();
+        if (project)
+            project.finishExperimentDraft(false);
+    }
 
     Column {
+        id: column
         spacing: AppSizes.groupContentSpacing * 1.5
         width: EaStyle.Sizes.sideBarContentWidth
 
         Section {
-            visible: dialog.creating
             text: qsTr("Type")
+            topPadding: 0
         }
         ExperimentTypeGroup {
+            id: typeGroup
             objectName: dialog.creating ? "experiments.createDialog.type" : "experiments.typeDialog.type"
             project: dialog.project
-            creating: dialog.creating
-            experiment: dialog.experiment
-            experimentIndex: dialog.experimentIndex
+            creating: dialog.creating && dialog.draft === null
+            drafting: dialog.draft !== null
+            experiment: dialog.draft ?? dialog.experiment
+            experimentIndex: dialog.draft === null ? dialog.experimentIndex : dialog.project.currentExperiment === dialog.draft ? dialog.project.currentExperimentIndex : -1
         }
         Section {
-            visible: dialog.creating
-            text: qsTr("Data")
-        }
-        EaElements.Label {
-            visible: dialog.creating
-            width: parent.width
-            wrapMode: Text.WordWrap
-            color: EaStyle.Colors.textSecondary
-            font.pixelSize: EaStyle.Sizes.textMinorPixelSize
-            text: qsTr("Optional. Without data the experiment simulates its pattern.")
-        }
-        EaElements.SideBarButton {
-            id: loadData
-            objectName: "experiments.createDialog.loadData"
-            visible: dialog.creating
-            width: parent.width
-            fontIcon: "ed:upload"
-            text: qsTr("Load data")
-            // The experiment is made first, of the chosen type, and the data menu then loads into it: every route (file,
-            // folder, web, browser) has an experiment to load into.
-            onClicked: {
-                dialog.close();
-                if (dialog.project && dialog.project.createExperiment())
-                    dialog.loadDataRequested(loadData);
-            }
-        }
-        Section {
-            visible: dialog.creating
             text: qsTr("Instrument file")
         }
-        EaElements.SideBarButton {
-            objectName: "experiments.createDialog.loadResolution"
-            visible: dialog.creating
-            width: parent.width
-            // A single crystal has no instrument resolution (ADR-0129).
-            enabled: dialog.project !== null && dialog.project.newExperimentSampleFormToken === "powder"
-            fontIcon: "ed:upload"
+        Note {
+            text: qsTr("Optional. Without a file the instrument starts from default values.")
+        }
+        FileRow {
+            buttonName: "experiments.createDialog.loadResolution"
+            fieldName: "experiments.createDialog.instrumentPath"
+            // A single crystal has no instrument resolution (ADR-0129), and a scan's files take none.
+            readonly property bool scan: dialog.project !== null && dialog.project.scan && !dialog.project.series
+            enabled: dialog.project !== null && !scan && (dialog.draft ? dialog.draft.canLoadInstrument : dialog.project.newExperimentSampleFormToken === "powder")
             text: qsTr("Load instrument file")
-            ToolTip.text: enabled ? "" : qsTr("Only a powder experiment has an instrument file")
-            onClicked: {
-                dialog.close();
-                if (dialog.project && dialog.project.createExperiment())
-                    dialog.loadInstrumentRequested();
-            }
+            disabledReason: scan ? qsTr("Load the instrument file before the files of a scan") : qsTr("Only a powder experiment has an instrument file")
+            path: dialog.project ? dialog.project.draftInstrumentFile : ""
+            onClicked: anchor => dialog.loadInstrumentRequested(anchor)
+        }
+        Section {
+            text: qsTr("Data")
+        }
+        Note {
+            text: qsTr("Optional. Without data the experiment simulates its pattern.")
+        }
+        FileRow {
+            buttonName: "experiments.createDialog.loadData"
+            fieldName: "experiments.createDialog.dataPath"
+            text: qsTr("Load data")
+            path: dialog.project ? dialog.project.draftDataFile : ""
+            count: dialog.project ? dialog.project.draftDataCount : 0
+            onClicked: anchor => dialog.loadDataRequested(anchor)
         }
     }
 
+    // Twice the gap above a section's title as below it, as Preferences' group titles.
     component Section: EaElements.Label {
+        visible: dialog.creating
+        topPadding: column.spacing
         font.bold: true
+    }
+    component Note: EaElements.Label {
+        visible: dialog.creating
+        width: column.width
+        wrapMode: Text.WordWrap
+        color: EaStyle.Colors.textSecondary
+        font.pixelSize: EaStyle.Sizes.textMinorPixelSize
+    }
+    // The button that opens a load menu, as wide as the first type selector, and the file loaded beside it.
+    component FileRow: Row {
+        id: fileRow
+        property alias text: button.text
+        property string disabledReason: ""
+        property string buttonName: ""
+        property string fieldName: ""
+        // A local path or a web address; the folder of several files.
+        property string path: ""
+        property int count: 1
+        readonly property string wholePath: count > 1 ? (path === "" ? qsTr("%1 files").arg(count) : qsTr("%1 files in %2").arg(count).arg(path)) : path
+        signal clicked(Item anchor)
+
+        visible: dialog.creating
+        spacing: AppSizes.inputSpacing
+
+        EaElements.SideBarButton {
+            id: button
+            objectName: fileRow.buttonName
+            width: typeGroup.cellWidth
+            fontIcon: "ed:upload"
+            ToolTip.text: enabled ? "" : fileRow.disabledReason
+            onClicked: fileRow.clicked(button)
+
+            // The menu's caret, as Load experiment draws it.
+            EaElements.Label {
+                anchors.right: parent.right
+                anchors.rightMargin: EaStyle.Sizes.fontPixelSize * 0.75
+                anchors.verticalCenter: parent.verticalCenter
+                readonly property var resolvedIcon: EaStyle.Fonts.icon("fa-solid:caret-down")
+                font.family: resolvedIcon.family
+                font.styleName: resolvedIcon.style
+                font.pixelSize: EaStyle.Sizes.smallIconPixelSize
+                color: button.enabled ? EaStyle.Colors.themeForeground : EaStyle.Colors.themeForegroundDisabled
+                text: resolvedIcon.text
+            }
+        }
+        EaElements.TextField {
+            id: field
+            objectName: fileRow.fieldName
+            // In a browser the file is a copy in memory, so only its name says anything.
+            readonly property string shownPath: fileRow.path.includes("://") ? fileRow.path : WebFiles.available ? fileRow.path.split("/").pop() : ApplicationInfo.shownLocalPath(fileRow.path)
+            width: column.width - button.width - fileRow.spacing
+            height: button.height
+            readOnly: true
+            horizontalAlignment: Text.AlignLeft
+            placeholderText: qsTr("No file")
+            // Cut in its middle, so that the start and the file's name show; the whole of it is the tooltip.
+            text: pathMetrics.elidedText
+            fullText: fileRow.wholePath
+            shortened: fileRow.wholePath !== ""
+            toolTipSelfExplanatory: true
+            TextMetrics {
+                id: pathMetrics
+                font: field.font
+                elide: Text.ElideMiddle
+                elideWidth: field.width - field.leftPadding - field.rightPadding - 1
+                text: fileRow.count > 1 ? (fileRow.path === "" ? fileRow.wholePath : qsTr("%1 files in %2").arg(fileRow.count).arg(field.shownPath)) : field.shownPath
+            }
+        }
     }
 }

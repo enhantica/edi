@@ -1340,6 +1340,11 @@ are required; source repair is not final browser or scientific acceptance.
   **Create experiment** adds a new experiment without data, selected, named `experiment1`, `experiment2`, …:
   powder, constant wavelength, neutron, Bragg, linked to every structure of the project. Each is one step of the
   app bar's Undo.
+- **Create experiment's dialog** has the sections Type, Instrument file and Data (the owner, 2026-12-22). The
+  instrument file comes first, as it gives the wavelength or the d-to-TOF conversion the data need. Each file has the
+  Load button, as wide as a type selector, and a read-only field with its path, cut in the middle with the whole path
+  as its tooltip. The button opens the same menu as the table's cell, and the dialog stays open while files load. The
+  experiment and its files are one Undo step (ADR-0149). Loaded files fix the type: Cancel starts again.
 - **An experiment without data is a simulation**: its pattern is calculated over a grid whose start, end and step
   (2θ or TOF) are editable, from defaults per beam mode (2θ 10–150° by 0.05°, TOF 2000–20000 µs by 10 µs).
 - **Load ▾** (the owner, 2026-10-06; its one word 2026-12-10) is in the Datasets cell of an experiment made with Create

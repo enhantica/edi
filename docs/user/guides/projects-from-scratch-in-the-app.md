@@ -18,6 +18,10 @@ On the Experiment page, **Create experiment** adds an experiment named `experime
 `experiment2`, and so on), linked to every structure of the project. Until it has data it is a
 simulation: choose its type, and the start, end and step of the range its pattern is calculated over.
 
+The dialog can also load an instrument file and measured data. It stays open while they load and shows each
+file's path. **Create** adds the experiment with its files, and one **Undo** takes them back together. **Cancel**
+leaves the project as it was.
+
 ## Its data
 
 **Load ▾** in the experiment's Datasets cell reads a plain text file with two or three columns,

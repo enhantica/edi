@@ -76,6 +76,11 @@ parameters records 30 628 correlations, which take 26 MB as rows.
     for a listed term is always written, so it is read back as zero. A Text edit that deletes the line of a listed
     term is refused, naming it. A project saved by an older version with a listed term set to zero cannot be told
     from one that lost the line: it opens with the listed value and the message.
+17. **Create experiment is one step with its files.** Its dialog stays open while an instrument file and data load.
+    The first file chosen creates the experiment, as a load needs one to read for. Until the dialog closes each file is
+    a step of its own, so a file the calculation refuses goes back alone, and of two that do not fit together the one
+    chosen last. Another choice replaces a file without a question. Create makes the steps one, and Cancel takes them
+    back, with the redo steps they took.
 
 ## Consequences
 

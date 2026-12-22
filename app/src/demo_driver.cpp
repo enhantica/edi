@@ -1319,7 +1319,7 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
     // The report of the project EDI_DEMO_REPORT_PROJECT names, shown once and again after a visit to Analysis, for
     // the time the page takes to show and whether a return rebuilds it (edi ADR-0036). Run only when asked
     // (`--demo-only report-open-`).
-    // The Atom type dialog (edi ADR-0149) from the first site's Type cell, light and dark. Run only when asked
+    // The Atom type dialog (edi ADR-0151) from the first site's Type cell, light and dark. Run only when asked
     // (`--demo-only atom-type-`).
     if (only.startsWith(QLatin1String("atom-type-"))) {
         steps_.push_back({"atom-type-1-light", QStringList{"resize:1280x768", "theme:light"} + start +
@@ -8080,6 +8080,14 @@ bool DemoDriver::perform(const QString& action) {
             }
         }
         return true;
+    }
+    if (action == QLatin1String("draft-experiment")) {
+        // What choosing a line of Create experiment's load menus does before its file chooser opens.
+        QQmlEngine* engine = qmlEngine(window_.contentItem());
+        auto* session = engine ? engine->singletonInstance<Session*>("edi.app", "Session") : nullptr;
+        if (session != nullptr && session->project() != nullptr && session->project()->beginExperimentDraft()) return true;
+        fail(QStringLiteral("step %1: no experiment was created").arg(steps_[current_].image));
+        return false;
     }
     if (action.startsWith(QLatin1String("load-instrument:"))) {
         QQmlEngine* engine = qmlEngine(window_.contentItem());
