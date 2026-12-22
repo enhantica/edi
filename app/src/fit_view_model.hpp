@@ -233,10 +233,11 @@ class FitViewModel : public QObject {
     bool nativeActive() const noexcept {
         return nativeRunning() || (waiting_for_data_ && native_completion_) || (scan_ending_ && scan_ending_->completion);
     }
-    void startNative(std::function<void(const edi::FitReport&, bool)> completion, std::uint64_t attempt = 0);
+    void startNative(std::function<void(const edi::FitReport&, bool)> completion, std::uint64_t attempt = 0,
+                     quint64 owner = 0);
     // The assistant's standard fitting sequence (edi ADR-0124): the same native start, adopted once as one fit.
     void startNativeSequence(edi::FitSequenceOptions options, std::function<void(const edi::FitReport&, bool)> completion,
-                             std::uint64_t attempt);
+                             std::uint64_t attempt, quint64 owner = 0);
     // The project as the last adopted sequence found it, once: its Undo restores that whole state.
     bool continuable() const { return continuable_; }
     bool canReset() const { return can_reset_; }
@@ -482,7 +483,8 @@ class FitViewModel : public QObject {
     void ended(const edi::FitReport& given);
     void presentEnded(const edi::FitReport& report, bool automatic_results, std::uint64_t attempt);
     void startNativeFit(std::optional<edi::FitSequenceOptions> sequence,
-                        std::function<void(const edi::FitReport&, bool)> completion, std::uint64_t attempt);
+                        std::function<void(const edi::FitReport&, bool)> completion, std::uint64_t attempt,
+                        quint64 owner = 0);
     void startWithData(std::uint64_t attempt, std::optional<edi::FitSequenceOptions> sequence = std::nullopt);
     void startPrepared(std::uint64_t attempt, std::optional<edi::FitSequenceOptions> sequence);
     void startImpl(std::uint64_t attempt, std::optional<edi::FitSequenceOptions> sequence);
@@ -496,6 +498,9 @@ class FitViewModel : public QObject {
     void invalidateFitUndo() noexcept { undo_attempt_ = history_attempt_ = 0; }
     std::uint64_t attempt_serial_ = 0, latest_attempt_ = 0, submitted_attempt_ = 0;
     std::uint64_t undo_attempt_ = 0, history_attempt_ = 0, finished_attempt_ = 0, native_attempt_ = 0;
+    // The assistant's prepared fit: its owner, whether it was admitted to the trial, opened it, and a worker took it.
+    quint64 native_owner_ = 0;
+    bool native_trial_admitted_ = false, native_opened_trial_ = false, native_admitted_ = false;
     // What the assistant's Undo of a rejected fit restores (Edit::undo_fit_to, edi ADR-0055). accepted_fit_ is the
     // project as the latest adopted single or joint fit left it. A starting fit records its attempt, the project as it
     // starts and the accepted state before it; its adoption makes that record the one its Undo restores.
@@ -554,7 +559,14 @@ class FitViewModel : public QObject {
     bool presenting_ = false, submitted_single_joint_ = false;
     friend class AssistantViewModel;
     friend class TrialLockTests;
-    std::uint64_t prepareNativeCompletion(std::function<void(const edi::FitReport&, bool)> completion, std::uint64_t attempt);
+    // `owner` is the assistant's: its fit is admitted to its trial as it starts (startWithData).
+    std::uint64_t prepareNativeCompletion(std::function<void(const edi::FitReport&, bool)> completion,
+                                          std::uint64_t attempt, quint64 owner = 0);
+    // Whether the assistant's fit `attempt` ends its trial when it ends without an accepted fit: it opened the trial,
+    // or a worker took it. A fit refused before either leaves an earlier trial as it was.
+    bool nativeFitSettles(std::uint64_t attempt) const noexcept {
+        return attempt != 0 && attempt == native_attempt_ && (native_opened_trial_ || native_admitted_);
+    }
     void discardNativePreparation(std::uint64_t token) noexcept;
     std::uint64_t native_completion_serial_ = 0;
     std::function<void(const edi::FitReport&, bool)> native_completion_;

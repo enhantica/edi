@@ -2409,9 +2409,17 @@ private slots:
         QTest::newRow("as-written") << false;
         QTest::newRow("changed-since") << true;
     }
-    // A fit the assistant starts is its trial's even as the first thing it does after an accepted fit: stopped, the
-    // accepted project comes back and the history is as it was; finished, its step is the assistant's.
+    void anAssistantFitIsItsTrialsFromItsStart_data() {
+        QTest::addColumn<bool>("visible");
+        QTest::newRow("its own start") << false;
+        QTest::newRow("the Fit button its shown action presses") << true;
+    }
+
+    // A fit the assistant starts is its trial's from its start, by either route, even as the first thing it does after
+    // an accepted fit: stopped, the accepted project comes back and the history is as it was; finished, its step is the
+    // assistant's. A fit that ends before it opened a trial or a worker took it leaves an earlier trial as it was.
     void anAssistantFitIsItsTrialsFromItsStart() {
+        QFETCH(bool, visible);
         QTemporaryDir copy;
         QVERIFY(!lbcoCopy(copy).isEmpty());
         Session session(nullptr);
@@ -2423,6 +2431,15 @@ private slots:
             edi::Project held = project.project();
             return edi::capture(held, edi::Footprint::document());
         };
+        bool done = false;
+        const auto finished = [&done](const edi::FitReport&, bool) { done = true; };
+        // As the assistant starts its fit: through the native start, or by preparing its completion and pressing Fit.
+        const auto start = [&](std::uint64_t attempt) {
+            done = false;
+            if (!visible) return fit.startNative(finished, attempt, 11);
+            fit.prepareNativeCompletion(finished, attempt, 11);
+            fit.startUserFit(true);
+        };
         QTRY_VERIFY_WITH_TIMEOUT(ready(), 30000);
         fit.accepted_fit_ = std::make_shared<const edi::Project>(project.project());
         fit.accepted_step_ = project.newestStep();
@@ -2432,23 +2449,38 @@ private slots:
         fit.manual_since_accepted_ = false;
 
         // Stopped: as the assistant's Stop does, the rollback is asked for while the fit runs.
-        QVERIFY(fit.admitAssistantFit(11));
-        QVERIFY(project.history_.trial_open() && fit.candidate_);
-        bool done = false;
-        fit.startNative([&](const edi::FitReport&, bool) { done = true; });
+        QVERIFY(!project.history_.trial_open());
+        std::uint64_t attempt = fit.beginAttempt();
+        start(attempt);
         QVERIFY(fit.nativeActive());
+        QVERIFY(project.history_.trial_open() && fit.candidate_);
         fit.restoreAcceptedOnStop(11);
         fit.cancel();
         QTRY_VERIFY_WITH_TIMEOUT(done && ready(), 240000);
+        QVERIFY(fit.nativeFitSettles(attempt));
         QTRY_VERIFY_WITH_TIMEOUT(!project.history_.trial_open() && !fit.candidate_, 30000);
         QVERIFY(edi::changed_slots(state(), accepted).empty());
         QCOMPARE(project.history_.undo_steps().size(), steps);
 
+        // Refused before a worker took it, with a trial already open: the fit does not end that trial.
+        project.openTrial();
+        fit.markCandidate(11);
+        QVERIFY(project.history_.trial_open());
+        fit.available_ = false;
+        attempt = fit.beginAttempt();
+        start(attempt);
+        QVERIFY(!fit.nativeActive() && !fit.nativeFitSettles(attempt));
+        QVERIFY(project.history_.trial_open() && fit.candidate_);
+        fit.discardNativePreparation(fit.native_completion_serial_);
+        fit.dropCandidate();
+        fit.available_ = true;
+        QTRY_VERIFY_WITH_TIMEOUT(ready(), 30000);
+
         // Finished: the fit's step is labelled as the assistant's, though the native job ended before adoption.
+        fit.accepted_fit_ = std::make_shared<const edi::Project>(project.project());
+        fit.accepted_step_ = project.newestStep();
         fit.manual_since_accepted_ = false;
-        QVERIFY(fit.admitAssistantFit(11));
-        done = false;
-        fit.startNative([&](const edi::FitReport&, bool) { done = true; });
+        start(fit.beginAttempt());
         QTRY_VERIFY_WITH_TIMEOUT(done && ready(), 240000);
         QCOMPARE(project.undoLabel(), QStringLiteral("Fit (assistant)"));
         fit.setAssistantBusy(false);

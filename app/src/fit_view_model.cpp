@@ -698,31 +698,37 @@ std::uint64_t FitViewModel::beginAttempt() noexcept {
     latest_attempt_ = !owner_.retired_ && attempt_serial_ != UINT64_MAX ? ++attempt_serial_ : 0;
     return latest_attempt_;
 }
-std::uint64_t FitViewModel::prepareNativeCompletion(std::function<void(const edi::FitReport&, bool)> completion, std::uint64_t attempt) {
+std::uint64_t FitViewModel::prepareNativeCompletion(std::function<void(const edi::FitReport&, bool)> completion,
+                                                    std::uint64_t attempt, quint64 owner) {
     if (!attempt || attempt != latest_attempt_) throw std::runtime_error("The original fit attempt is no longer current");
     if (nativeRunning() || waiting_for_data_ || scan_ending_ || native_completion_ || native_completion_serial_ == UINT64_MAX)
         throw std::runtime_error("A native fit is already owned or its completion identity is exhausted");
     native_attempt_ = attempt;
+    native_owner_ = owner;
+    native_trial_admitted_ = native_opened_trial_ = native_admitted_ = false;
     native_completion_ = std::move(completion); // Callback ownership precedes either real start entrance.
     return ++native_completion_serial_;
 }
 void FitViewModel::discardNativePreparation(std::uint64_t token) noexcept {
     if (native_completion_serial_ == token && !nativeActive()) native_completion_ = {};
 }
-void FitViewModel::startNative(std::function<void(const edi::FitReport&, bool)> completion, std::uint64_t attempt) {
-    startNativeFit(std::nullopt, std::move(completion), attempt);
+void FitViewModel::startNative(std::function<void(const edi::FitReport&, bool)> completion, std::uint64_t attempt,
+                               quint64 owner) {
+    startNativeFit(std::nullopt, std::move(completion), attempt, owner);
 }
 
 void FitViewModel::startNativeSequence(edi::FitSequenceOptions options,
-                                       std::function<void(const edi::FitReport&, bool)> completion, std::uint64_t attempt) {
-    startNativeFit(std::move(options), std::move(completion), attempt);
+                                       std::function<void(const edi::FitReport&, bool)> completion,
+                                       std::uint64_t attempt, quint64 owner) {
+    startNativeFit(std::move(options), std::move(completion), attempt, owner);
 }
 
 void FitViewModel::startNativeFit(std::optional<edi::FitSequenceOptions> sequence,
-                                  std::function<void(const edi::FitReport&, bool)> completion, std::uint64_t attempt) {
+                                  std::function<void(const edi::FitReport&, bool)> completion, std::uint64_t attempt,
+                                  quint64 owner) {
     if (!attempt) attempt = beginAttempt();
     save_patterns_ = true;
-    const auto token = prepareNativeCompletion(std::move(completion), attempt);
+    const auto token = prepareNativeCompletion(std::move(completion), attempt, owner);
     const QPointer<FitViewModel> self(this);
     try { startWithData(attempt, std::move(sequence)); }
     catch (...) {
@@ -843,6 +849,11 @@ void FitViewModel::startAuto() {
 
 void FitViewModel::startWithData(std::uint64_t attempt, std::optional<edi::FitSequenceOptions> sequence) {
     if (waiting_for_data_ || nativeRunning()) return;
+    // The assistant's fit, by either of its routes (its own start, or the visible Fit button its action presses), is
+    // its trial's from here, before the fit takes its start state or waits for data (edi ADR-0055).
+    if (native_completion_ && attempt != 0 && attempt == native_attempt_ && native_owner_ != 0 &&
+        !std::exchange(native_trial_admitted_, true))
+        native_opened_trial_ = admitAssistantFit(native_owner_);
     // The wall time runs from Start: a download of linked data and the preparation are part of the wait.
     if (!running_) {
         clock_.start();
@@ -1023,6 +1034,7 @@ void FitViewModel::startImpl(std::uint64_t attempt, std::optional<edi::FitSequen
         patterns_saved_ = 0;
     }
     if (!admitted && submitted_attempt_ == attempt) submitted_attempt_ = 0;
+    if (admitted && attempt == native_attempt_) native_admitted_ = true;
     if (owner_.retired_) return;
     if (admitted) {
         unprepared.dismiss();
