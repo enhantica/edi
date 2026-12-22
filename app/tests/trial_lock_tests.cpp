@@ -4,7 +4,9 @@
 #include <QDirIterator>
 #include <QFileInfo>
 #include <QJSEngine>
+#include <QCryptographicHash>
 #include <QJsonArray>
+#include <QJsonDocument>
 #include <QJsonObject>
 #include <QEvent>
 #include <QEventLoop>
@@ -1341,6 +1343,97 @@ private slots:
     // A browser chooser asked for after the user's click has passed, as at the end of a save or a calculation, waits
     // for a click of its own: the window is asked, its OK opens the chooser inside that click, one waiting chooser at
     // a time, and Cancel answers as the chooser's own cancel would. While the click is live it opens at once.
+    // Requests that replace the project are one order: the newest wins whichever is read first. An example asked for
+    // after a browser Open makes that Open's late read inert; a browser Open after an example makes the example's.
+    void aNewerExampleOrOpenWinsInEitherOrder() {
+        QTemporaryDir source, dir, places;
+        QVERIFY(source.isValid() && dir.isValid() && places.isValid());
+        const QString archive = source.filePath(QStringLiteral("project.zip"));
+        const QString fixture =
+            QStringLiteral(EDI_SOURCE_DIR "/tests/fixtures/project_archive/pd-neut-cwl_cosio-d20_scan-3f.zip");
+        QVERIFY(QFile::copy(fixture, archive));
+        QFile bytesFile(archive);
+        QVERIFY(bytesFile.open(QIODevice::ReadOnly));
+        const QByteArray bytes = bytesFile.readAll();
+        bytesFile.close();
+        const QString id = QStringLiteral("pd-neut-cwl_cosio-d20_scan-213f");
+        const QString sha = QString::fromLatin1(QCryptographicHash::hash(bytes, QCryptographicHash::Sha256).toHex());
+        const QJsonObject file{{"path", "project.zip"}, {"format", "zip"}, {"bytes", bytes.size()}, {"sha256", sha}};
+        const QJsonObject entry{
+            {"id", id}, {"kind", "project"}, {"name", "A scan example"}, {"files", QJsonArray{file}}};
+        QFile index(source.filePath(QStringLiteral("index.json")));
+        QVERIFY(index.open(QIODevice::WriteOnly));
+        index.write(
+            QJsonDocument(QJsonObject{{"schema", "edi-data-index/1"}, {"entries", QJsonArray{entry}}}).toJson());
+        index.close();
+        const QByteArray oldSources = qgetenv("EDI_ONLINE_SOURCES");
+        const auto restoreSources = qScopeGuard([&] { qputenv("EDI_ONLINE_SOURCES", oldSources); });
+        qputenv("EDI_ONLINE_SOURCES",
+                ("easydiffraction=" + QUrl::fromLocalFile(source.path()).toString() + "/").toUtf8());
+
+        const QString made = refusingSimulationCopy(dir.path(), false);
+        QVERIFY2(made.isEmpty(), qPrintable(made));
+        const QString next = places.filePath(QStringLiteral("next"));
+        const QString made_next = refusingSimulationCopy(next, false);
+        QVERIFY2(made_next.isEmpty(), qPrintable(made_next));
+        Session session(nullptr);
+        QVERIFY2(session.openProject(QUrl::fromLocalFile(dir.path())), qPrintable(session.lastError()));
+        QTRY_VERIFY_WITH_TIMEOUT(session.project()->readyForEdit(), 60000);
+        QString staged;
+        WebStorage::Answer answer;
+        WebStorage& storage = *WebStorage::instance();
+        storage.opener_ = [&](const QString& root, WebStorage::Answer given) {
+            staged = root;
+            answer = std::move(given);
+        };
+        const auto cleared = qScopeGuard([&] { storage.opener_ = nullptr; });
+        QJSEngine engine;
+        engine.globalObject().setProperty(QStringLiteral("picks"), engine.newArray());
+        const QJSValue picked = engine.evaluate(QStringLiteral("(function (pick) { picks.push(pick); })"));
+        const auto last = [&] {
+            const QJSValue picks = engine.globalObject().property(QStringLiteral("picks"));
+            const int count = picks.property(QStringLiteral("length")).toInt();
+            return count == 0 ? 0 : picks.property(static_cast<quint32>(count - 1)).toInt();
+        };
+        WebStorageAnswer chosen;
+        chosen.ok = true;
+        chosen.kind = QStringLiteral("folder");
+        chosen.key = QStringLiteral("next");
+        chosen.name = QStringLiteral("next");
+        chosen.path = next;
+        QSignalSpy finished(&session, &Session::exampleOpenFinished);
+
+        // The Open first, then the example: the Open's read arrives while the example is read, and opens nothing.
+        const QPointer<ProjectViewModel> first(session.project());
+        session.pickWebProject(QStringLiteral("folder"), picked);
+        QVERIFY(answer);
+        QVERIFY(session.openExample(id));
+        const QString root = staged;
+        answer(chosen);
+        QVERIFY(!session.picked_web_);
+        QVERIFY(!QDir(root).exists());
+        QCOMPARE(session.project(), first.data());
+        QTRY_COMPARE_WITH_TIMEOUT(finished.count(), 1, 30000);
+        QVERIFY2(finished.at(0).at(1).toBool(), qPrintable(session.lastError()));
+        const QPointer<ProjectViewModel> example(session.project());
+        QVERIFY(example && example != first);
+        QTRY_VERIFY_WITH_TIMEOUT(example->readyForEdit(), 60000);
+
+        // The example first, then the Open: the Open is answered and opens, and the example's read opens nothing.
+        QVERIFY(session.openExample(id));
+        session.pickWebProject(QStringLiteral("folder"), picked);
+        answer(chosen);
+        QVERIFY2(session.picked_web_, qPrintable(session.lastError()));
+        session.openPickedWebProject(last());
+        QTRY_VERIFY_WITH_TIMEOUT(session.project() != nullptr && session.project() != example.data(), 30000);
+        const QPointer<ProjectViewModel> opened(session.project());
+        // The replacement ended the example quietly, as a Close does; its read, when it comes, opens nothing.
+        QVERIFY(!session.openingExample());
+        QTest::qWait(2000);
+        QCOMPARE(finished.count(), 1);
+        QCOMPARE(session.project(), opened.data());
+    }
+
     void aChooserAfterTheClickWaitsForAnother() {
         WebStorage& storage = *WebStorage::instance();
         bool live = false;

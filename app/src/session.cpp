@@ -1923,6 +1923,9 @@ bool Session::openExampleNamed(const QString& exampleId) {
     const QPointer<Session> receiver(this);
     const bool aside = aside_next_;
     const quint64 request = ++example_request_;
+    // In the one order of requests that replace the project: a later Open, import or example makes this one inert,
+    // and this one makes any earlier one inert, whichever is read first.
+    const quint64 open = ++open_request_;
     const auto binding = replacement_generation_;
     const QPointer<ProjectViewModel> before(project_);
     opening_example_ = true;
@@ -1953,9 +1956,9 @@ bool Session::openExampleNamed(const QString& exampleId) {
     };
     // Still this request, against the project it was made for: a newer example request owns the outcome, and a
     // project replaced in between is not replaced again.
-    const auto current = [receiver, request, binding, before] {
-        return receiver && receiver->example_request_ == request && receiver->replacement_generation_ == binding &&
-               receiver->project_ == before;
+    const auto current = [receiver, request, open, binding, before] {
+        return receiver && receiver->example_request_ == request && receiver->open_request_ == open &&
+               receiver->replacement_generation_ == binding && receiver->project_ == before;
     };
     collection_examples_->whenRead(exampleId, [receiver, exampleId, aside, request, before, finish, current] {
         if (!receiver || receiver->example_request_ != request) return;
