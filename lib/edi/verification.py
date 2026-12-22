@@ -345,17 +345,40 @@ def load_fullprof_calc_profile(
         background_x, background_y = _parse_fullprof_background(str(base / background_file))
     background = np.interp(x, background_x + zero_shift, background_y)
     tolerance = (_printed_step(icalc) + _printed_step(background_y)) / 2
-    _BACKGROUND_ONLY[_grid_key(x)] = np.abs(icalc - background) <= tolerance
-    return x, icalc - background
+    grid = x.view(ReferenceGrid)
+    grid.background_only = np.abs(icalc - background) <= tolerance
+    return grid, icalc - background
 
 
-# Per reference grid, the points where FullProf's Icalc equals its background within the
-# precision both files print. Filled by load_fullprof_calc_profile, read by _included_mask.
-_BACKGROUND_ONLY: dict[bytes, np.ndarray] = {}
+class ReferenceGrid(np.ndarray):
+    """A reference's x grid, with the points where FullProf wrote only its background.
+
+    ``background_only`` marks the points where Icalc equals the background within the precision
+    both files print. It belongs to one reference: two references can share a grid.
+    """
+
+    background_only: np.ndarray | None = None
 
 
-def _grid_key(x: np.ndarray) -> bytes:
-    return np.asarray(x, dtype=float).tobytes()
+# The experiments given a reference's grid, by identity, each with that grid and its
+# background-only points. The experiment is kept so that its identity stays its own.
+_REFERENCE_GRIDS: dict[int, tuple[object, np.ndarray, np.ndarray]] = {}
+
+
+def _remember_reference(experiment: object, x: np.ndarray) -> None:
+    """Keep the background-only points of the reference this experiment now follows."""
+    _REFERENCE_GRIDS.pop(id(experiment), None)
+    flags = getattr(x, 'background_only', None)
+    if flags is not None:
+        _REFERENCE_GRIDS[id(experiment)] = (experiment, np.array(x, dtype=float), flags)
+
+
+def _background_only(experiment: object, grid: np.ndarray) -> np.ndarray | None:
+    """The background-only points of the experiment's reference, if its grid is unchanged."""
+    kept = _REFERENCE_GRIDS.get(id(experiment))
+    if kept is None or kept[0] is not experiment or not np.array_equal(kept[1], grid):
+        return None
+    return kept[2]
 
 
 def _printed_step(values: np.ndarray) -> float:
@@ -615,6 +638,7 @@ def set_reference_as_measured(experiment: object, x: np.ndarray, y: np.ndarray) 
     Stores ``x`` as the experiment grid and ``y`` as the measured intensities, so the engine
     calculates on exactly the reference grid. Standard uncertainties default to ones.
     """
+    _remember_reference(experiment, x)
     x = np.asarray(x, dtype=float)
     y = np.asarray(y, dtype=float)
     su = list(np.ones_like(y))
@@ -634,6 +658,7 @@ def use_reference_grid(experiment: object, x: np.ndarray) -> None:
     The engine then calculates on exactly the points FullProf calculated. The intensities are
     zero and the uncertainties one: they only fill the data block, nothing reads them.
     """
+    _remember_reference(experiment, x)
     x = np.asarray(x, dtype=float)
     zeros = [0.0] * x.size
     ones = [1.0] * x.size
@@ -661,8 +686,8 @@ def _included_mask(experiment: object, size: int) -> np.ndarray:
         msg = f'grid has {grid.size} points, expected {size}.'
         raise ValueError(msg)
     mask = _not_excluded(experiment, grid)
-    background_only = _BACKGROUND_ONLY.get(_grid_key(grid))
-    if background_only is not None and background_only.size == size:
+    background_only = _background_only(experiment, grid)
+    if background_only is not None:
         for index in _background_only_ends(mask, background_only):
             mask[index] = False
     return mask
