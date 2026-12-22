@@ -284,49 +284,36 @@ Item {
             verify(type !== null && wyckoff !== null, "Both real atom selectors are present in the measured row");
             const names = group.sites.wyckoffNames;
             verify(names.length > 0, "The genuine current space group supplies its closed-selector position names");
-            const symbols = ApplicationInfo.elementSymbols;
-            compare(type.count, symbols.length, "The type selector exposes the declared element vocabulary");
-            let widestType = 0, widestPosition = 0;
             const positionFont = Qt.font({family: EaStyle.Fonts.fontFamily,
                 pixelSize: EaStyle.Sizes.fontPixelSize});
-            for (let i = 0; i < symbols.length; ++i) {
-                compare(type.textAt(i), symbols[i], "Every measured type option is the actual public catalogue entry");
-                widestType = Math.max(widestType, advance(symbols[i], type.font));
-            }
+            let widestPosition = 0;
             for (const name of names)
                 widestPosition = Math.max(widestPosition, advance(name, positionFont));
-            const pieces = Render.texts(type.contentItem).filter(item => item.font.family === EaStyle.Fonts.iconsFamily);
-            verify(pieces.length === 1, "The type selector has its genuine single atom-category glyph");
-            const glyph = advance(pieces[0].text, pieces[0].font);
-            const result = [];
-            for (const selector of [type, wyckoff]) {
-                verify(selector.indicator !== null && selector.indicator.visible, "The actual selector retains its declared arrow");
-                compare(selector.indicator.text, "\uf0d7", "The pinned base selector's arrow is the declared caret glyph");
-                compare(selector.indicator.font.family, EaStyle.Fonts.iconsFamily,
-                    "The selector arrow uses its declared icon face");
-                const arrow = advance("\uf0d7", selector.indicator.font);
-                verify(Math.abs(selector.indicator.width - arrow) < 1,
-                    "The arrow's own width fits exactly its independently measured glyph");
-                compare(selector.padding, 0, "The pinned template selector has no unspecified base padding");
-                compare(selector.spacing, 0, "The pinned template selector has no unspecified extra spacing");
-                verify(!selector.mirrored, "This authored left-to-right fixture retains its declared layout direction");
-                compare(selector.leftPadding, 0, "The genuine selector has its source-declared left padding");
-                verify(Math.abs(selector.rightPadding - arrow) < 1,
-                    "The genuine selector reserves only its declared arrow on the right");
-                const isType = selector === type;
-                // IconLine's half-em gap plus the type content's extra half-em;
-                // the pinned ComboBox supplies its own padding, spacing and arrow.
-                const text = isType ? widestType + glyph + EaStyle.Sizes.fontPixelSize : widestPosition;
-                const natural = text + arrow; // Pinned base padding/spacing are independently required to be zero.
-                const minimum = Math.max(naturalInk(head[isType ? 2 : 6]), natural,
-                    isType ? EaStyle.Sizes.fontPixelSize * 4.5 : 0);
-                // Preserve the type vocabulary/chrome ceiling. WP instead has
-                // its FIRST group's explicit widest-name/header plus 2.5-em width.
-                const maximum = isType ? minimum + EaStyle.Sizes.tableColumnSpacing * 6 + arrow
-                    : Math.max(widestPosition, advance("WP", positionFont)) + EaStyle.Sizes.fontPixelSize * 2.5;
-                result.push({column: isType ? 2 : 6, minimum, maximum});
-            }
-            return result;
+            const typeInk = Render.texts(type.parent);
+            const label = typeInk.find(item => item.text === Probe.rows(group.sites)[0].typeSymbol);
+            const glyphs = typeInk.filter(item => item !== label);
+            verify(glyphs.length === 1 && label, "The Type cell displays one atom glyph and its current symbol");
+            const glyph = glyphs[0];
+            const labelStart = label.mapToItem(type.parent, 0, 0).x;
+            const glyphEnd = glyph.mapToItem(type.parent, advance(glyph.text, glyph.font), 0).x;
+            verify(labelStart >= glyphEnd - 0.6, "The current type is spaced clear of its atom glyph");
+            const typeWidth = Math.max(naturalInk(head[2]), labelStart + advance(label.text, label.font));
+            const typeCeiling = Math.max(typeWidth, EaStyle.Sizes.fontPixelSize * 4.5) + EaStyle.Sizes.tableColumnSpacing * 6;
+
+            verify(wyckoff.indicator !== null && wyckoff.indicator.visible, "The Wyckoff selector retains its declared arrow");
+            compare(wyckoff.indicator.text, "\uf0d7", "The Wyckoff selector keeps the pinned caret");
+            compare(wyckoff.indicator.font.family, EaStyle.Fonts.iconsFamily, "The Wyckoff caret uses its declared icon face");
+            const arrow = advance("\uf0d7", wyckoff.indicator.font);
+            verify(Math.abs(wyckoff.indicator.width - arrow) < 1, "The caret width fits its glyph");
+            compare(wyckoff.padding, 0, "The Wyckoff selector keeps the pinned padding");
+            compare(wyckoff.spacing, 0, "The Wyckoff selector keeps the pinned spacing");
+            compare(wyckoff.leftPadding, 0, "The Wyckoff selector keeps its left padding");
+            verify(Math.abs(wyckoff.rightPadding - arrow) < 1, "The Wyckoff selector reserves its caret width");
+            return [
+                {column: 2, minimum: typeWidth, maximum: typeCeiling},
+                {column: 6, minimum: Math.max(naturalInk(head[6]), widestPosition + arrow),
+                    maximum: Math.max(widestPosition, advance("WP", positionFont)) + EaStyle.Sizes.fontPixelSize * 2.5}
+            ];
         }
         function fixedColumns(data, head) {
             const fixed = [];

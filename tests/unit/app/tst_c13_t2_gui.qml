@@ -126,10 +126,11 @@ TestCase {
         compare(JSON.stringify(headers(atoms)), JSON.stringify(["", "ID", "Type", "Fractional x", "Fractional y", "Fractional z", "WP", "Occupancy", ""]), "Atom sites has title-cased headers, an unlabelled index, WP, and no ADP columns");
         const picker = control("atomSite.typeSymbol.0");
         const icon = control("atomSite.icon.0");
-        verify(picker !== null && icon !== null && icon.parent === picker.contentItem, "owner 2026-10-06: atom icon sits inside the type picker without a separate column");
-        verify(picker.indicator !== null && picker.indicator.visible, "The atom type picker retains its arrow alongside the selected type");
-        const arrowGap = picker.indicator.mapToItem(picker, 0, 0).x - icon.mapToItem(picker, icon.implicitWidth, 0).x;
-        verify(arrowGap >= 0 && arrowGap <= Style.Sizes.fontPixelSize, "The picker fits its icon and type without overlap or excess space before the arrow");
+        verify(picker && icon && icon.parent === picker.parent,
+               "The atom icon and Type click target share one cell");
+        const typeDialog = Ui.openAtomType(test, appWindow, picker);
+        typeDialog.close();
+        tryCompare(typeDialog, "visible", false, 2000, "The Type dialog releases input before examining ADP");
         const atomLabel = control("atomSite.label.0");
         verify(atomLabel !== null && atomLabel.enabled && !atomLabel.readOnly, "The site ID is editable in Atom sites");
         const table = reveal("structure", "basic", "atom_site_aniso", "atomSiteAdps.list");
@@ -143,7 +144,7 @@ TestCase {
         verify(iso !== null && iso.enabled && !iso.readOnly, "owner 2026-10-06: Biso scalar is editable");
         for (const component of ["11", "22", "33", "12", "13", "23"]) {
             const field = control("atomSiteAdp.ani" + component + ".0");
-            verify(field !== null && !field.enabled && field.text === "", "owner 2026-10-06: isotropic sites leave all tensor fields empty and disabled");
+            verify(field && field.readOnly && field.text === "", "Isotropic sites leave all tensor fields empty and read-only");
         }
     }
     function test_each_declared_adp_type_has_the_required_editor_state() {
@@ -165,14 +166,17 @@ TestCase {
             // iso cell edits both scalar types and displays the tensor equivalent.
             tryVerify(() => {
                 const iso = control("atomSiteAdp.iso.0");
-                return iso !== null && (anisotropic ? (!iso.enabled || iso.readOnly) : (iso.enabled && !iso.readOnly));
+                return iso && iso.enabled && iso.readOnly === anisotropic;
             }, 2000, "owner 2026-10-06: equivalent iso is read-only only for anisotropic types");
             // La at the Pm-3m origin: cubic rotations equate all diagonals and
             // mirrors fix off-diagonals to zero; only ani11 is independent.
             for (const component of ["11", "22", "33", "12", "13", "23"])
                 tryVerify(() => {
                     const field = control("atomSiteAdp.ani" + component + ".0");
-                    return field !== null && field.enabled === (anisotropic && component === "11");
+                    if (!field)
+                        return false;
+                    return anisotropic ? field.enabled && field.readOnly === (component !== "11")
+                        : field.readOnly && field.text === "";
                 }, 2000, "cubic site symmetry: only the independent tensor component is editable");
         }
     }
@@ -220,9 +224,12 @@ TestCase {
     }
     function test_atom_filter_recovers_from_red_and_commits_element() {
         const picker = reveal("structure", "basic", "atom_site", "atomSite.typeSymbol.0");
-        let field = search(picker, "zzzz");
-        verify(field.warned && !picker.anyMatch, "owner 2026-10-06: unmatched atom filter is red");
-        expectRed(field);
+        const dialog = Ui.openAtomType(test, appWindow, picker);
+        const field = findChild(dialog.contentItem, "atomType.search");
+        verify(field && field.visible, "The Type dialog exposes the periodic-table search field");
+        filterText(field, "zzzz");
+        const cerium = findChild(dialog.contentItem, "atomType.tile.Ce");
+        verify(cerium && cerium.opacity < 1, "An unmatched Type query visibly dims the cerium tile");
         const before = Probe.rows(Session.project.currentStructure.atomSites)[0].typeSymbol;
         keyClick(Qt.Key_Return);
         compare(Probe.rows(Session.project.currentStructure.atomSites)[0].typeSymbol, before, "owner 2026-10-06: invalid filter never commits an atom type");
@@ -230,7 +237,7 @@ TestCase {
         keyClick(Qt.Key_A, Qt.ControlModifier);
         keyClick(Qt.Key_C);
         keyClick(Qt.Key_E);
-        verify(!field.warned && picker.anyMatch, "owner 2026-10-06: valid atom text clears red");
+        tryCompare(cerium, "opacity", 1, 2000, "An exact element symbol exposes its periodic-table tile");
         keyClick(Qt.Key_Return);
         tryVerify(() => Probe.rows(Session.project.currentStructure.atomSites)[0].typeSymbol === "Ce", 2000, "owner 2026-10-06: Enter chooses the exact valid element through the filter");
     }

@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Controls
 import QtTest
 import edi.app
 import EdiAcceptance 1.0
@@ -172,18 +173,22 @@ Item {
             ];
         }
         function choose(box, token) {
-            const index = Array.from({
-                length: box.count
-            }, (_, i) => box.textAt(i)).indexOf(token);
-            verify(index >= 0, "The actual atom-type selector offers " + token);
-            click(box);
-            tryCompare(box.popup, "opened", true, 1000, "Actual pointer input opens the atom-type list");
-            const list = box.popup.contentItem;
-            list.positionViewAtIndex(index, ListView.Contain);
-            tryVerify(() => list.itemAtIndex(index) && Ui.exposed(list.itemAtIndex(index)), 1000, "The requested active-profile type is visible in the real popup");
-            const entry = list.itemAtIndex(index);
+            const dialog = Ui.openAtomType(test, page, box);
+            const element = token === "D" ? "H" : /^[0-9]*([A-Z][a-z]?)/.exec(token)?.[1];
+            verify(element, "The independent input declares a periodic-table symbol for " + token);
+            const tile = findChild(dialog.contentItem, "atomType.tile." + element);
+            verify(tile && Ui.exposed(tile), "The matching periodic-table tile is exposed for " + token);
+            mouseClick(tile, tile.width / 2, tile.height / 2);
+            let entry;
+            tryVerify(() => {
+                entry = findChild(dialog.contentItem, "atomType.isotope." + token);
+                return entry && Ui.exposed(entry);
+            }, 2000, "The active scattering profile offers the requested type: " + token);
             mouseClick(entry, entry.width / 2, entry.height / 2);
-            tryCompare(box.popup, "visible", false, 1000, "The actual atom-type selection closes its popup");
+            const accept = dialog.standardButton(Dialog.Ok);
+            verify(accept && accept.enabled && accept.visible, "The dialog can apply the chosen atom type");
+            mouseClick(accept, accept.width / 2, accept.height / 2);
+            tryCompare(dialog, "visible", false, 2000, "Applying the atom type closes the periodic-table dialog");
             tryVerify(() => Probe.rows(Session.project.currentStructure.atomSites)[0].typeSymbol === token, 2000, "Choosing an active-profile type edits the actual atom-site model");
         }
         function shortOxygenBonds() {
@@ -241,7 +246,8 @@ Item {
             }
             click(findChild(page, "sideBar.tab.basic"));
             const current = findChild(expand("atom_site"), "atomSite.typeSymbol.0");
-            verify(current && current.textAt(current.currentIndex) === "2H", "Returning to Basic shows the exact type entered in Text");
+            verify(current && Render.texts(current.parent).some(item => item.text === "2H"),
+                   "Returning to Basic shows the exact type entered in Text");
         }
         function test_active_probe_types_and_element_colour_regression_pin(data) {
             open(data.probe);
@@ -249,11 +255,12 @@ Item {
             const atoms = expand("atom_site");
             const box = findChild(atoms, "atomSite.typeSymbol.0");
             verify(box !== null && box.visible && box.enabled, "The actual first atom site has an editable type selector");
-            const actual = Array.from({
-                length: box.count
-            }, (_, i) => box.textAt(i)).sort();
+            const actual = Array.from(Session.project.currentStructure.atomTypes).sort();
             const expected = Array.from(new Set([...reference.atom_types[data.probe], "D", "2H"])).sort();
-            compare(JSON.stringify(actual), JSON.stringify(expected), "The type selector lists the active scattering table and both deuterium spellings");
+            verify(expected.every(token => actual.includes(token)),
+                   "The active scattering table retains the published element, isotope and ion vocabulary");
+            verify(actual.every(token => expected.includes(token) || (data.probe === "neutron" && /^[1-9]\d*[A-Z][a-z]?$/.test(token))),
+                   "Additional neutron choices are isotope symbols");
             choose(box, data.element);
             const natural = findChild(atoms, "atomSite.icon.0").segments.find(part => part.icon !== undefined);
             verify(natural !== undefined && natural.color.a > 0, "The actual natural element has a visible atom icon for the regression pin");

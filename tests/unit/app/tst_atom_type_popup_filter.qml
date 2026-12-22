@@ -12,128 +12,98 @@ TestCase {
     name: "AtomTypePopupFilter"
     when: windowShown
     property var app
-    property var box
+    property var dialog
     property var field
-    property real fullHeight
+
     Component { id: windowFactory; Main {} }
 
     function init() {
-        const checksBindings = qtest_results.functionName === "test_search_has_no_binding_loop";
-        if (checksBindings)
-            failOnWarning(/SearchableComboBox\.qml.*binding loop/i);
-        app = windowFactory.createObject(null, checksBindings ? {width: 1280, height: 800} : {});
+        failOnWarning(/AtomTypeDialog\.qml.*binding loop/i);
+        app = windowFactory.createObject(null, {width: 1280, height: 800, visible: true});
         verify(app !== null, "The Type search needs the actual Structure page");
         app.requestActivate();
         tryCompare(app, "active", true, 2000, "The Type search receives keyboard input in its own window");
-        const source = checksBindings ? "../../fixtures/e04_t1/editable-project"
-                                      : "../../../docs/user/cli/pd-neut-cwl_lbco-hrpt_start-2/project";
-        verify(Session.openProject(Qt.resolvedUrl(source)), "Open a real neutron project with a searchable Type list");
+        const source = "../../../docs/user/cli/pd-neut-cwl_lbco-hrpt_start-2/project";
+        verify(Session.openProject(Qt.resolvedUrl(source)), "Open a real neutron project for the Type dialog");
         Ui.click(test, Probe, app, "appBar.tab.structure");
         Ui.click(test, Probe, app, "sideBar.tab.basic");
         Ui.expandGroup(test, Probe, app, "group.atom_site");
-        box = Ui.control(Probe, app, "atomSite.typeSymbol.0");
-        verify(box !== null && box.enabled, "The first atom's real Type list is reachable");
-        mouseClick(box);
-        if (qtest_results.functionName === "test_atom_type_dialog_searches_isotopes")
-            return;
-        tryCompare(box.popup, "opened", true, 2000, "Opening the real atom Type list exposes its popup");
-        field = Ui.find(box.popup.contentItem.headerItem, "comboBox.search");
-        verify(field !== null && field.visible, "The atom Type list contains its search field");
-        fullHeight = box.popup.height;
+        const cell = Ui.control(Probe, app, "atomSite.typeSymbol.0");
+        dialog = Ui.openAtomType(test, app, cell);
+        field = findChild(dialog.contentItem, "atomType.search");
+        verify(field && field.visible, "The periodic-table dialog exposes its search field");
     }
 
     function cleanup() {
-        box = field = null;
+        field = dialog = null;
         Session.closeProject();
-        app.destroy();
+        if (app)
+            app.destroy();
+        app = null;
     }
 
     function search(text) {
         field.forceActiveFocus();
-        tryCompare(field, "activeFocus", true, 1000, "The real popup search field receives input");
+        tryCompare(field, "activeFocus", true, 2000, "The real Type search field receives keyboard input");
         verify(SettingsProof.type(field, text), "The Type search receives the typed query");
-        tryCompare(box, "searchText", text, 1000,
-                   "Entering text in the popup's search field updates the actual Type filter");
+        tryCompare(field, "text", text, 2000, "The query appears in the search field");
+    }
+
+    function tile(symbol) {
+        const selected = findChild(dialog.contentItem, "atomType.tile." + symbol);
+        verify(selected && selected.visible, "The periodic table contains the " + symbol + " tile");
+        return selected;
     }
 
     function test_atom_type_dialog_searches_isotopes() {
-        let dialog;
-        tryVerify(() => {
-            dialog = Probe.objectsWithProperty(app, "title")
-                .find(item => item.title === "Atom type" && item.opened && item.contentItem);
-            return dialog !== undefined;
-        }, 2000, "Opening a site's Type control shows the approved Atom type dialog");
-        verify(dialog.modal, "The Atom type picker is modal");
-        const area = dialog.contentItem;
+        compare(dialog.title, "Atom type", "The centered chooser has the approved title");
+        verify(dialog.modal, "The atom type picker is modal");
         const boundary = dialog.parent;
         verify(boundary && Math.abs(dialog.x + (dialog.width - boundary.width) / 2) <= 1
                && Math.abs(dialog.y + (dialog.height - boundary.height) / 2) <= 1,
-               "The Atom type picker is centered over the app");
-        const searchField = Render.descendants(area).find(item => item.visible
-            && typeof item.placeholderText === "string" && /search/i.test(item.placeholderText));
-        verify(searchField, "The periodic-table picker exposes its own search field");
-        searchField.forceActiveFocus();
-        tryCompare(searchField, "activeFocus", true, 2000, "The isotope search field receives keyboard input");
-        verify(SettingsProof.type(searchField, "7li"), "A lowercase mass-and-symbol query reaches the picker");
+               "The atom type picker is centered over the app");
+        search("7li");
+        const lithium = tile("Li");
+        const oxygen = tile("O");
+        verify(lithium.opacity > oxygen.opacity, "A query for lithium-7 distinguishes lithium from an unrelated tile");
+        const point = Ui.clickPoint(lithium);
+        verify(point, "The matching lithium tile is clickable");
+        mouseClick(lithium, point.x, point.y);
         let isotope;
-        let tile;
         tryVerify(() => {
-            const labels = Render.texts(area);
-            isotope = labels.find(item => /^(?:7|⁷)Li$/.test(item.text));
-            tile = labels.find(item => item.text === "Li");
-            return isotope && tile;
-        }, 2000, "Searching 7li shows the lithium tile and its lithium-7 isotope row");
-        verify(isotope.mapToItem(area, 0, 0).x > tile.mapToItem(area, 0, 0).x
-               && tile.mapToItem(area, 0, 0).y > searchField.mapToItem(area, 0, 0).y,
+            isotope = findChild(dialog.contentItem, "atomType.isotope.7Li");
+            return isotope && Ui.rendered(isotope);
+        }, 2000, "The selected element visibly lists the published lithium-7 entry");
+        const area = dialog.contentItem;
+        verify(isotope.mapToItem(area, 0, 0).x > lithium.mapToItem(area, 0, 0).x
+               && lithium.mapToItem(area, 0, 0).y > field.mapToItem(area, 0, 0).y,
                "The isotope table is to the right of the periodic table beneath the search");
+        verify(Render.texts(isotope).some(item => /^[1-9]\\d*$/.test(item.text)),
+               "The isotope table visibly numbers its rows");
+        field.forceActiveFocus();
         keyClick(Qt.Key_Return);
         tryVerify(() => Probe.rows(Session.project.currentStructure.atomSites)[0].typeSymbol === "7Li",
-                  2000, "Selecting the search result applies the specific isotope to the atom site");
+                  2000, "Enter applies the exact isotope to the atom site");
         tryCompare(dialog, "visible", false, 2000, "Choosing an isotope closes the centered picker");
     }
 
-    function test_unknown_type_has_an_explanation() {
+    function test_unknown_query_preserves_the_site_and_search_can_recover() {
+        const before = Probe.rows(Session.project.currentStructure.atomSites)[0].typeSymbol;
+        const cerium = tile("Ce");
+        const cobalt = tile("Co");
+        const placement = [cerium.x, cerium.y, cobalt.x, cobalt.y, dialog.height];
         search("zzzunknownatom");
-        tryVerify(() => Render.texts(box.popup.contentItem).some(item =>
-            /no .*match|no matching|no .*found/i.test(item.text)),
-            1500, "A filtered Type list with no matches visibly explains the empty list");
-    }
-
-    function test_narrow_filter_reduces_popup_height() {
-        search("Co");
-        tryVerify(() => box.popup.height < fullHeight, 1500,
-                  "The Type popup shrinks when only a few types match the search");
-    }
-
-    function test_search_has_no_binding_loop() {
-        const header = box.popup.contentItem.headerItem;
-        const unfilteredHeight = header.height;
-        verify(unfilteredHeight > 0, "The open selector lays out its search header");
-        search("zzzunknownatom");
-        tryVerify(() => !box.anyMatch && header.height > unfilteredHeight, 1500,
-                  "No matches adds an explanation to the open search header");
-        field.clear();
-        tryVerify(() => box.anyMatch && header.height === unfilteredHeight, 1500,
-                  "Clearing the query restores the open search header");
-    }
-
-    function test_prefix_precedes_substrings_and_selects_existing_type() {
-        search("D");
-        const types = Array.from({length: box.count}, (_, index) => box.textAt(index));
-        verify(types.some(text => /^d/i.test(text)) && types.some(text => /^[^d].*d/i.test(text)),
-               "The neutron Type fixture contains both prefix and substring matches for D");
-        verify(waitForRendering(app.contentItem), "The typed search order appears in a rendered frame");
-        const popup = box.popup.contentItem;
-        const ranked = Render.descendants(popup).filter(item => item.visible && item.opacity > 0
-            && item.height > 0 && typeof item.clicked === "function"
-            && typeof item.text === "string" && /d/i.test(item.text) && Ui.rendered(item));
-        ranked.sort((left, right) => left.mapToItem(popup, 0, 0).y - right.mapToItem(popup, 0, 0).y);
-        verify(ranked.length > 0, "The filtered opening rows render at the top of the Type list");
-        verify(/^d/i.test(ranked[0].text),
-               "Types starting with D must precede substring matches, but the first match is " + ranked[0].text);
-        const wanted = ranked[0].text;
-        mouseClick(ranked[0]);
-        tryVerify(() => Probe.rows(Session.project.currentStructure.atomSites)[0].typeSymbol === wanted, 1500,
-                  "Selecting a reordered match assigns the type displayed in that row");
+        verify(cerium.opacity < 1 && cobalt.opacity < 1, "An unmatched query visibly dims nonmatching elements");
+        keyClick(Qt.Key_Return);
+        compare(Probe.rows(Session.project.currentStructure.atomSites)[0].typeSymbol, before,
+                "Submitting an unmatched query preserves the existing atom type");
+        verify(dialog.opened, "The chooser stays open so the unmatched query can be corrected");
+        search("cerium");
+        verify(cerium.opacity > cobalt.opacity, "The corrected full element name distinguishes the matching tile");
+        compare([cerium.x, cerium.y, cobalt.x, cobalt.y, dialog.height], placement,
+                "Filtering preserves periodic positions and the dialog height");
+        keyClick(Qt.Key_Return);
+        tryVerify(() => Probe.rows(Session.project.currentStructure.atomSites)[0].typeSymbol === "Ce",
+                  2000, "Enter applies the element selected by its full name");
     }
 }

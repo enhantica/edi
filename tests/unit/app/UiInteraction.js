@@ -289,6 +289,18 @@ function parameterPopupName(control) {
     return control.objectName + (control.opensPopup === true ? ".menu.popup" : ".popup");
 }
 
+function openAtomType(test, root, cell) {
+    scrollIntoView(cell);
+    let point;
+    test.tryVerify(() => cell && cell.enabled && (point = clickPoint(cell)) !== null,
+                   3000, "The atom site's Type cell is an exposed click target");
+    test.mouseClick(cell, point.x, point.y);
+    const dialog = test.findChild(root, "atomType.dialog");
+    test.verify(dialog !== null, "The Type cell opens the Atom type dialog");
+    test.tryCompare(dialog, "opened", true, 2000, "The Atom type dialog completes opening");
+    return dialog;
+}
+
 function openedParameterPopup(test, control) {
     let popup = null;
     test.tryVerify(() => {
