@@ -1421,7 +1421,7 @@ private slots:
         QCOMPARE(left(), QStringList({id, id + QStringLiteral(".lock")}));
         session = std::make_unique<Session>(nullptr);
         QCOMPARE(session->recoveryOffers().size(), 1);
-        QCOMPARE(session->recoveryOffers().at(0).toMap().value(QStringLiteral("id")).toString(), id);
+        QCOMPARE(session->recoveryOffers().at(0).id, id);
         if (end == QLatin1String("quit, then discarded")) {
             // Discard returns while the deletion is held on the entry's thread, and the folder goes after.
             std::atomic<bool> removing{false}, release{false};
@@ -1777,8 +1777,8 @@ private slots:
         QVERIFY(session);
         QCOMPARE(session->recoveryOffers().size(), 2);
         QHash<QString, QString> folders;
-        for (const QVariant& offer : session->recoveryOffers())
-            folders.insert(offer.toMap().value("id").toString(), offer.toMap().value("folder").toString());
+        for (const RecoveryOffer& offer : session->recoveryOffers())
+            folders.insert(offer.id, offer.folder);
         QSignalSpy failed(session, &Session::loadFailed);
         // The real window, created and then shown as the app shows it.
         QQmlComponent component(&engine);

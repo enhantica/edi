@@ -4027,13 +4027,11 @@ bool Session::retireRecovery(std::shared_ptr<RecoveryEntry> entry) {
     return marked;
 }
 
-QVariantList Session::recoveryOffers() const {
-    QVariantList offers;
+QList<RecoveryOffer> Session::recoveryOffers() const {
+    QList<RecoveryOffer> offers;
     for (const auto& entry : recovery_offers_)
-        offers.append(QVariantMap{
-            {QStringLiteral("id"), entry->id()},
-            {QStringLiteral("written"), entry->written()},
-            {QStringLiteral("folder"), QDir::toNativeSeparators(QFileInfo(entry->project()).absolutePath())}});
+        offers.append({entry->id(), entry->written(),
+                       QDir::toNativeSeparators(QFileInfo(entry->project()).absolutePath())});
     return offers;
 }
 

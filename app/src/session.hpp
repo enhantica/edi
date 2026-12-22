@@ -200,7 +200,7 @@ class Session : public QObject {
     Q_PROPERTY(bool untitled READ untitled NOTIFY untitledChanged)
     // The recovery copies of untitled projects a stop left on the desktop, newest first: each {id, written}, its lock
     // held by this app until it is opened, discarded or kept for later (edi ADR-0052, "The recovery copy").
-    Q_PROPERTY(QVariantList recoveryOffers READ recoveryOffers NOTIFY recoveryOffersChanged)
+    Q_PROPERTY(QList<edi_app::RecoveryOffer> recoveryOffers READ recoveryOffers NOTIFY recoveryOffersChanged)
     // The open untitled operation's id (ADR-0100), 0 when none is open.
     Q_PROPERTY(quint64 untitledOperationId READ untitledOperationId NOTIFY untitledOperationChanged)
     // The selected figure palette (Preferences): a project created or opened takes its first colour positions in it
@@ -416,7 +416,7 @@ class Session : public QObject {
                                         bool h5 = false);
     // The unsaved state kept for the open project is no longer wanted (its changes were discarded).
     Q_INVOKABLE void discardKeptChanges();
-    QVariantList recoveryOffers() const;
+    QList<RecoveryOffer> recoveryOffers() const;
     // Opens the offered recovery copy `id` as an untitled, modified project with an empty history; the copy is then
     // that project's own. A copy that does not load stays offered, and the error names its folder.
     Q_INVOKABLE bool openRecovery(const QString& id);

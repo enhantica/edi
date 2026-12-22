@@ -1,7 +1,9 @@
 #pragma once
 
 #include <QDateTime>
+#include <QObject>
 #include <QString>
+#include <QtQml/qqmlregistration.h>
 #include <atomic>
 #include <condition_variable>
 #include <functional>
@@ -14,6 +16,21 @@
 #include "edi/model.hpp"
 
 namespace edi_app {
+
+/// A recovery copy the app offers to open at start.
+struct RecoveryOffer {
+    Q_GADGET
+    QML_VALUE_TYPE(recoveryOffer)
+    Q_PROPERTY(QString id MEMBER id CONSTANT)
+    Q_PROPERTY(QDateTime written MEMBER written CONSTANT)
+    Q_PROPERTY(QString folder MEMBER folder CONSTANT)
+
+public:
+    QString id;
+    QDateTime written;
+    QString folder;  // where the project was, in the system's own separators
+    bool operator==(const RecoveryOffer&) const = default;
+};
 
 /// The recovery copy of an untitled project on the desktop (edi ADR-0052, "The recovery copy"): a normal project
 /// folder `<app data>/recovery/<id>/project`, owned by the one app that holds the lock `<app data>/recovery/<id>.lock`.
