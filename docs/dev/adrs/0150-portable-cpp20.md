@@ -38,7 +38,7 @@ conditional expression that copies a type without a copy constructor. crysta and
    error. Each job stores what it did with the change from the base's crysta commit, or with the whole commit: compiled
    it, found nothing to compile, or skipped a commit older than the job. A new crysta pin takes an earlier qualification
    only with both jobs' records from that same run, uploaded by each job's latest execution, which passed, for the
-   same change or the whole commit.
+   same change or the whole commit. The qualification itself counts the same way: by its job's latest execution.
 
 ## Consequences
 

@@ -67,20 +67,33 @@ class Run:
         self.artifacts: list[dict] = []
         self.logs: dict[int, dict[int, str]] = {}
 
-    def compile(self, compiler, attempt, conclusion='success', records=()):
-        """One execution of a compile job, and the records its log names as uploaded."""
+    def job(self, name, attempt, conclusion='success', records=()):
+        """One execution of a job, and the records its log names as uploaded."""
         job = {
             'id': len(self.jobs) + 100,
-            'name': f'crysta / compile · {compiler}',
+            'name': name,
             'run_attempt': attempt,
             'conclusion': conclusion,
         }
         self.jobs.append(job)
         self.logs[job['id']] = {}
-        for name in records:
-            artifact = {'id': len(self.artifacts) + 1000, 'name': name}
+        for title in records:
+            artifact = {
+                'id': len(self.artifacts) + 1000,
+                'name': title,
+                'expired': False,
+                'created_at': f'2026-12-22T00:00:{len(self.artifacts):02d}Z',
+                'workflow_run': {'id': QUALIFYING, 'repository_id': 1, 'head_repository_id': 1},
+            }
             self.artifacts.append(artifact)
-            self.logs[job['id']][artifact['id']] = name
+            self.logs[job['id']][artifact['id']] = title
+
+    def compile(self, compiler, attempt, conclusion='success', records=()):
+        self.job(f'crysta / compile · {compiler}', attempt, conclusion, records)
+
+    def qualify(self, attempt, conclusion='success', *, upload=True):
+        title = f'crysta-qualification-linux-{OLD}'
+        self.job(f'qualification · linux · {OLD}', attempt, conclusion, [title] if upload else [])
 
     def both(self, base, result='checked'):
         for compiler in ('Clang', 'MSVC'):
@@ -93,12 +106,16 @@ def qualified(monkeypatch):
     import crysta_pin  # noqa: PLC0415 - the module under test, patched below
 
     made = Run()
+    made.qualify(1)
     monkeypatch.setenv('GITHUB_RUN_ID', '1')
     monkeypatch.setattr(crysta_pin, 'testing', lambda *_: None)
-    monkeypatch.setattr(crysta_pin, 'of', lambda *_: (QUALIFYING, 1))
     monkeypatch.setattr(crysta_pin, 'recipe', lambda: 'r')
     monkeypatch.setattr(crysta_pin, 'trusted', lambda *_: ('7', 'p'))
-    monkeypatch.setattr(crysta_pin, 'artifacts', lambda *_: [])
+    monkeypatch.setattr(
+        crysta_pin,
+        'artifacts',
+        lambda _repo, name: [a for a in made.artifacts if a['name'] == name],
+    )
 
     def api(path, key):
         assert f'/runs/{QUALIFYING}/' in path
@@ -122,6 +139,28 @@ def record(compiler, base, result='checked'):
 @pytest.mark.usefixtures('qualified')
 def test_an_existing_pin_takes_any_qualification():
     assert run() == 'false'
+
+
+def test_a_qualification_a_later_failed_attempt_superseded_does_not_count(qualified):
+    qualified.both(NEW)
+    qualified.qualify(2, 'failure', upload=False)
+    assert run() == 'true'
+    assert run(changed=True, base=NEW) == 'true'
+
+
+def test_a_qualification_a_partial_rerun_carried_still_counts(qualified):
+    # Attempt 2 reran only MSVC's compile job: the qualification's latest execution is attempt 1's.
+    qualified.both(NEW)
+    qualified.compile('MSVC', 2, records=[record('MSVC', NEW)])
+    assert run(changed=True, base=NEW) == 'false'
+
+
+def test_a_qualification_its_job_did_not_upload_does_not_count(qualified):
+    qualified.jobs.clear()
+    qualified.qualify(1, upload=False)
+    qualified.artifacts.append({**qualified.artifacts[0], 'id': 9})
+    qualified.artifacts.pop(0)
+    assert run() == 'true'
 
 
 def test_a_changed_pin_needs_both_compilers_on_its_change(qualified):

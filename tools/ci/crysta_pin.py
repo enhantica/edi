@@ -32,9 +32,10 @@ from pathlib import Path
 from crysta_archives import DEADLINE, PAUSE, gh, recipe
 from crysta_parts import api, latest, stored_by, uploads
 from crysta_sdk import COMPILED, NATIVE, RefusedError, pinned
-from crysta_sdk_reuse import index_name, newest, trusted
+from crysta_sdk_reuse import index_name, listed, trusted
 
 QUALIFIED = 'crysta-qualification-{set}-{sha}'
+QUALIFYING = 'qualification · {set} · {sha}'  # the job that stores it
 TESTING = 'crysta-testing-{set}-{sha}'
 MACHINE = 'crysta-avx512-{sha}'
 # What crysta.yml's compile jobs store: what they did (`checked` or `nothing` to compile, or
@@ -51,13 +52,23 @@ def artifacts(repo: str, name: str) -> list[dict]:
 
 
 def of(repo: str, pattern: str, sha: str, asked: str) -> tuple[int, int] | None:
-    """The run and attempt that stored this for the commit; the full set holds the Linux one."""
+    """The run and attempt that qualified the commit; the full set holds the Linux one.
+
+    A qualification counts by the qualification job's latest execution in its run, which must have
+    passed and whose own log names the artifact's upload: one an earlier attempt left behind does
+    not count once a later attempt failed, while a job a partial rerun carried still does.
+    """
     for name in dict.fromkeys((asked, 'full')):
         title = pattern.format(set=name, sha=sha)
-        if artifact := newest(artifacts(repo, title), title):
+        for artifact in listed(artifacts(repo, title), title):
             run = artifact['workflow_run']['id']
-            record = json.loads(gh('api', f'repos/{repo}/actions/runs/{run}'))
-            return run, record['run_attempt']
+            jobs = latest(
+                api(f'repos/{repo}/actions/runs/{run}/jobs?filter=all&per_page=100', 'jobs')
+            )
+            job = jobs.get(QUALIFYING.format(set=name, sha=sha))
+            passed = job is not None and job.get('conclusion') == 'success'
+            if passed and uploads(repo, job).get(artifact.get('id')) == title:
+                return run, job['run_attempt']
     return None
 
 
