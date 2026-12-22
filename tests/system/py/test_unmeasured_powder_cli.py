@@ -9,9 +9,11 @@ import subprocess
 import sys
 from pathlib import Path
 
+import edi
 import gemmi
 import pytest
 
+from tests.fixtures import unmeasured_visibility
 from tests.fixtures.unmeasured_powder import (
     BEAM_MODES,
     YAP,
@@ -120,3 +122,34 @@ def test_yap_retains_the_original_zero_uncertainties_and_fit():
         'The fitted SPODI sample count, residuals and parameters match the retained references: '
         + '; '.join(deviations)
     )
+
+
+@pytest.mark.parametrize('mode', ['neutron', 'tof'])
+def test_cli_calculates_only_measured_channels_without_an_authored_region(tmp_path, mode):
+    project = unmeasured_visibility.materialize(tmp_path / 'project', mode, region=False)
+    record = project / 'experiments/bank.edi'
+    assert read_regions(read_block(record)) == [], (
+        'The CLI input carries the raw dead channel without an authored exclusion'
+    )
+    calculate(project)
+    block = read_block(record)
+    series = block.find(['_data_calc.x', '_data_calc.intensity_calc'])
+    rows = unmeasured_visibility.samples(mode)
+    assert [(float(x), y == '.') for x, y in series] == [(x, su == 0) for x, _, su in rows], (
+        'In-place calc publishes values for the same positive-weight channels used by the fit'
+    )
+    assert read_regions(block) == [], 'In-place calculation leaves the authored region table alone'
+
+
+def test_cli_series_uses_the_later_scan_files_mask(tmp_path):
+    project = edi.Project.load(unmeasured_visibility.materialize_scan(tmp_path / 'scan'))
+    project.analysis.template_file = 'later.xye'
+    project.experiments[0].excluded_regions = []
+    saved = tmp_path / 'later'
+    project.save_as(saved)
+    calculate(saved)
+    block = read_block(saved / 'experiments/bank.edi')
+    calculated = block.find(['_data_calc.x', '_data_calc.intensity_calc'])
+    assert [(float(x), y == '.') for x, y in calculated] == [
+        (x, su == 0) for x, _, su in unmeasured_visibility.later_samples()
+    ], 'The command uses the selected scan file and its own dead channel'

@@ -7,6 +7,7 @@ import edi
 import numpy as np
 import pytest
 
+from tests.fixtures import unmeasured_visibility
 from tests.fixtures.project_exports import powder
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -103,3 +104,59 @@ def test_fullprof_tof_round_trip_masks_only_the_exported_singleton(tmp_path):
     assert_only_channel_excluded(project, dead)
     exported = Path(project.export('FullProf', tmp_path / 'exported', fixed=True))
     assert_only_channel_excluded(edi.Project.load(exported), dead)
+
+
+def assert_observation_population(observed, expected):
+    missing = expected.difference(observed)
+    extra = set(observed).difference(expected)
+    assert (missing, extra, len(observed)) == (set(), set(), len(expected)), (
+        'The FullProf interchange preserves every included channel without restoring a dead one'
+    )
+
+
+def test_fullprof_authored_singleton_at_a_dead_channel_keeps_the_neighbours(tmp_path):
+    rows = powder.observations('tof')
+    dead, counts, sigma = rows[250]
+    region = (
+        'loop_\n_excluded_region.id\n_excluded_region.start\n_excluded_region.end\n'
+        f'1 {dead} {dead}\n'
+    )
+    native = powder.write_project(
+        tmp_path / 'native', 'tof', experiment=powder.experiment_text('tof', sections=region)
+    )
+    project = edi.Project.load(native)
+    control = Path(project.export('FullProf', tmp_path / 'fullprof', fixed=True))
+    lines = control.read_text(encoding='ascii').splitlines()
+    index = next(i for i, line in enumerate(lines) if line.startswith('! Excluded regions'))
+    lines[index + 1] = f'{dead} {dead}'
+    control.write_text('\n'.join(lines) + '\n', encoding='ascii')
+    path = control.parent / 'pattern_1.dat'
+    original = path.read_text(encoding='ascii')
+    marked = original.replace(f'\n{dead} {counts} {sigma}\n', f'\n{dead} {counts} 0\n')
+    assert marked != original, 'The FullProf input declares the singleton on the explicit zero row'
+    path.write_text(marked, encoding='ascii')
+    project = edi.Project.load(control)
+    project.calculate()
+    data = project.experiments[0].data
+    observed = [x for x, y in zip(data.axis(), data.intensity_calc, strict=True) if np.isfinite(y)]
+    assert_observation_population(observed, {x for x, _, _ in rows if x != dead})
+
+
+def test_fullprof_tof_round_trip_keeps_dead_edge_channels_out(tmp_path):
+    folder = unmeasured_visibility.materialize_fullprof_edges(tmp_path / 'fullprof-edges')
+    project = edi.Project.load(folder)
+    experiment = project.experiments[0]
+    experiment.linked_structure.scale.value = 0
+    experiment.background_terms[0].coef.free = True
+    fit = project.analysis.fit()
+    rows = unmeasured_visibility.tof_edge_samples()
+    included = [(x, y, su) for x, y, su in rows if su > 0]
+    weight = sum(1 / su**2 for _, _, su in included)
+    mean = sum(y / su**2 for _, y, su in included) / weight
+    chi = sum(((y - mean) / su) ** 2 for _, y, su in included)
+    data = experiment.data
+    kept = [x for x, y in zip(data.axis(), data.intensity_calc, strict=True) if np.isfinite(y)]
+    assert_observation_population(kept, {x for x, _, _ in included})
+    assert fit.reduced_chi_square == pytest.approx(chi / (len(included) - 1)), (
+        'Fit quality uses only the authored measured population after FullProf readback'
+    )

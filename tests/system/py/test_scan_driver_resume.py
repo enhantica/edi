@@ -15,6 +15,7 @@ from pathlib import Path
 import pytest
 
 from tests.conftest import crysta_reference_prefix, crysta_reference_source
+from tests.fixtures.scan_template.observations import scan_rows
 
 ROOT = Path(__file__).resolve().parents[3]
 FIXTURE = ROOT / 'tests/fixtures/scan_template/project'
@@ -57,16 +58,7 @@ def row_cells(row):
 
 
 def input_columns(file):
-    # Independent ASCII convention: scan_template/REFERENCE.md.
-    points = []
-    for line in file.read_text().splitlines():
-        try:
-            point = tuple(map(float, line.split()))
-        except ValueError:
-            continue
-        if len(point) == 3:
-            points.append((round(point[0], 4), point[1], 1.0 if point[2] < 0.0001 else point[2]))
-    return [list(column) for column in zip(*points, strict=True)]
+    return [list(column) for column in zip(*scan_rows(file), strict=True)]
 
 
 def assert_resume_work(work):

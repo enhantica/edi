@@ -20,6 +20,7 @@ from tests.fixtures.scan_app.build_probe import (
     fixture_fingerprint,
     validate_current_inputs,
 )
+from tests.fixtures.scan_template.observations import scan_rows, scan_uncertainties
 
 ROOT = Path(__file__).resolve().parents[3]
 FULL = ROOT / 'docs/user/cli/pd-neut-cwl_cosio-d20_scan-162f/project'
@@ -55,19 +56,7 @@ def copy_project(source, destination, mode='sequential', iterations=None):
 
 
 def measured(path):
-    columns = []
-    for line in path.read_text().splitlines():
-        try:
-            values = tuple(map(float, line.split()))
-        except ValueError:
-            continue
-        if len(values) == 3:
-            columns.append((
-                round(values[0], 4),
-                values[1],
-                max(1.0, values[2]) if values[2] < 0.0001 else values[2],
-            ))
-    return columns
+    return scan_rows(path)
 
 
 def template_measured(path):
@@ -87,10 +76,10 @@ def template_measured(path):
         if len(values) != len(tags):
             raise ValueError('Follow: saved template data must match their declared columns')
         x, y, sigma = [values[index] for index in wanted]
-        columns.append((round(x, 4), y, max(1.0, sigma) if sigma < 0.0001 else sigma))
+        columns.append((round(x, 4), y, sigma))
     if not columns:
         raise ValueError('Follow: the independent saved template must contain measured data')
-    return columns
+    return scan_uncertainties(columns)
 
 
 def columns_hash(columns):

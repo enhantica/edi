@@ -39,6 +39,14 @@ sites:
     executing_projects: [pd-xray-cwl_ceo2-round-robin_sample]
     why: The CLI fits a disposable byte-identical copy of the measured Le Mans example.
     assertion_feed: The locked calibration and the published volume-weighted sample size.
+  - file: tests/integration/py/test_unmeasured_powder_import.py
+    generated_projects: unmeasured_visibility.py
+    why: A fit follows the TOF FullProf export, reimport and native save.
+    assertion_feed: The input uncertainties and observed counts determine the included weighted residual.
+  - file: tests/integration/py/test_unmeasured_visibility.py
+    generated_projects: unmeasured_visibility.py
+    why: The fit tests remove the authored singleton after loading fixed-scale powder projects.
+    assertion_feed: The input uncertainties determine the population and the weighted constant background.
   - file: tests/system/py/test_unmeasured_powder_cli.py
     catalogue: true
     executing_projects: [pd-neut-cwl_yap-spodi_3k]

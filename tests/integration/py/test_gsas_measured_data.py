@@ -164,7 +164,10 @@ def test_zero_intensity_and_zero_error_do_not_create_weighted_points(tmp_path):
         + 'BANK 3 5 5 RALF 32000 640 32000 0.02000 FXYE\n'
         '1010 160 10\n1030 0 3\n1050 220 0\n1070 100 0.001\n1090 140 5\n',
     )
-    assert_rows(rows(experiment(file, TOF)), ((1010, 8, 0.5), (1070, 5, 0.00005), (1090, 7, 0.25)))
+    assert_rows(
+        rows(experiment(file, TOF)),
+        ((1010, 8, 0.5), (1050, 11, 0), (1070, 5, 0.00005), (1090, 7, 0.25)),
+    )
 
 
 def test_multiple_banks_ignore_the_incident_monitor(tmp_path):

@@ -15,6 +15,8 @@ from pathlib import Path
 
 import pytest
 
+from tests.fixtures.scan_template.observations import scan_rows
+
 ROOT = Path(__file__).resolve().parents[3]
 MODULE = 'edi'
 FIXTURE = ROOT / 'tests/fixtures/scan_template/project'
@@ -103,17 +105,7 @@ def assert_tag(value, filename, project_dir):
 
 
 def numeric_rows(path):
-    rows = []
-    for line in path.read_text().splitlines():
-        try:
-            columns = tuple(map(float, line.split()))
-        except ValueError:
-            continue
-        if len(columns) == 3:
-            # Independent ASCII import convention: diffraction-lib bragg_pd.py,
-            # commit 0d9f10e412a0cd08d4dd0af95845dd9bb597dcdf.
-            x, y, sigma = columns
-            rows.append((round(x, 4), y, 1.0 if sigma < 0.0001 else sigma))
+    rows = scan_rows(path)
     assert rows, 'Template dataset: independent measured-data files must contain numeric rows'
     return rows
 
