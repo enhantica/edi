@@ -260,8 +260,10 @@ def reference_spec(expected: dict, key: str) -> dict | None:
 
 
 # The staged fit's own rules (ADR-0124): a term is kept only when determined, when it lowers
-# chi-square and when the engine takes it. A hold by one differs from FullProf by the rule alone,
-# so it is credited when a stage of the run records it, with or without a reference value.
+# chi-square and when the engine takes it. A hold by one differs from FullProf by the rule
+# alone, so it reconciles the reference's count when the run records that hold on the term
+# and the reference fits that same direction; a hold the reference has no value for is noted,
+# and the count difference it leaves stays a difference.
 STAGE_RULES = frozenset({
     'undetermined',
     'not_lower',
@@ -274,21 +276,78 @@ STAGE_RULES = frozenset({
 
 
 def stage_recorded(report: dict, path: str, rule: str) -> bool:
-    """A stage of the report that names `rule` and held, dropped or tried `path`."""
+    """A stage of the report holds `path` by `rule` itself, not only beside it.
+
+    The term is named by the rule (in the reason), removed by a retry, or held by one of the
+    stage's fits; or the stage ended by the rule (a clause of its reason, its reduced set's
+    included) after trying it, which holds what it tried.
+    """
     for stage in report.get('stages', []) + report.get('terminal_trials', []):
         reason = str(stage.get('reason', ''))
         if rule not in reason:
             continue
-        named = {*stage.get('tried', []), *stage.get('pending', [])}
-        if path in named or path in stage.get('retry_removed', []) or path in reason:
+        if path in reason or path in stage.get('retry_removed', []):
+            return True
+        if any(path in fit.get('held', []) for fit in stage.get('fits', [])):
+            return True
+        clauses = [clause.removeprefix('reduced_set_failed:') for clause in reason.split('; ')]
+        if path in stage.get('tried', []) and any(c.split(':', 1)[0] == rule for c in clauses):
             return True
     return False
+
+
+def block_names(case: str) -> tuple[list[str], list[str]]:
+    """The experiment and structure data block names of the case's committed project."""
+    project = CASES / case / 'project'
+    structures = []
+    for file in sorted((project / 'structures').glob('*.edi')):
+        found = re.search(r'(?m)^data_(\S+)', file.read_text(encoding='utf-8'))
+        structures.append(found[1] if found else file.stem)
+    return sorted(experiment_names(case)), structures
+
+
+def archive_name(case: str, path: str) -> str | None:
+    """The FullProf archive's name for a report path (its parameter_codes key), by its grammar."""
+    experiments, structures = block_names(case)
+    def block(named: str | None, names: list[str]) -> str | None:
+        return named if named else (names[0] if len(names) == 1 else None)
+    exp = r'(?:experiments\[([^\]]+)\]|experiment)'
+    struct = r'(?:structures\[([^\]]+)\]|structure)'
+    if match := re.match(rf'^{struct}\.(?:atom_sites|atom_site_aniso)\[([^\]]+)\]\.(\w+)$', path):
+        name = block(match[1], structures)
+        return f'{name}.atom_site.{match[2]}.{match[3]}' if name else None
+    if match := re.match(rf'^{struct}\.cell\.(\w+)$', path):
+        name = block(match[1], structures)
+        return f'{name}.cell.{match[2]}' if name else None
+    if match := re.match(rf'^{exp}\.(\w+)\[([^\]]+)\]\.(\w+)$', path):
+        name = block(match[1], experiments)
+        return f'{name}.{match[2]}.{match[3]}.{match[4]}' if name else None
+    if match := re.match(rf'^{exp}\.(\w+)\.(\w+)$', path):
+        name = block(match[1], experiments)
+        category = 'peak' if match[2] in ('instrument_profile', 'peak_profile') else match[2]
+        field = re.sub(r'^asym_bb_', 'asym_beba_', match[3])
+        return f'{name}.{category}.{field}' if name else None
+    return None
+
+
+def archive_refined(case: str, expected: dict, path: str) -> dict | None:
+    """FullProf's refined value of this direction in the case's own archive, when it refined it."""
+    artifact = (expected.get('source') or {}).get('artifact')
+    name = archive_name(case, path)
+    if not artifact or not name:
+        return None
+    record = load((CASES / case / artifact).resolve(), {})
+    code = (record.get('parameter_codes') or {}).get(name) if isinstance(record, dict) else None
+    refined = (record.get('fullprof_parameters') or {}).get(str(code)) if code else None
+    if isinstance(refined, dict) and finite(refined.get('value')):
+        return {'value': refined['value'], 'name': name, 'code': code}
+    return None
 
 
 def credit_stage_hold(
     case: str, report: dict, row: dict, spec: dict | None, key: str, ledger: dict
 ) -> int:
-    """1 when a hold by a staged-fit rule is credited, else 0 with the failure noted."""
+    """1 when a hold by a staged-fit rule reconciles a reference direction, else 0."""
     path, rule = str(row.get('path', '')), str(row.get('rule', ''))
     if key in ledger['credited']:
         ledger['failed'].append(
@@ -298,10 +357,22 @@ def credit_stage_hold(
     if not stage_recorded(report, path, rule.split(':', 1)[0]):
         ledger['failed'].append(f'{path} held by {rule}, but no stage of the report records it')
         return 0
+    refined = ledger['archive'](path) if spec is None else None
+    if spec is None and refined is None:
+        ledger['questions'].append(
+            f'{case} {path}: held by {rule} by the staged fit; the reference records no '
+            f'refined value for this direction, so the hold does not account for a count difference'
+        )
+        return 0
     ledger['credited'].add(key)
     if spec is not None:
         ledger['owned'].add(key)
-    reference = f'the reference fits it to {spec["value"]}' if spec else 'no reference value'
+        reference = f'the reference fits it to {spec["value"]}'
+    else:
+        reference = (
+            f'FullProf refined it as {refined["name"]} (code {refined["code"]}) '
+            f'to {refined["value"]}'
+        )
     ledger['questions'].append(f'{case} {path}: held by {rule} by the staged fit; {reference}')
     return 1
 
@@ -355,7 +426,13 @@ def hold_dispositions(
                 row,
                 spec,
                 key or path,
-                {'credited': credited, 'owned': owned, 'failed': failed, 'questions': questions},
+                {
+                    'credited': credited,
+                    'owned': owned,
+                    'failed': failed,
+                    'questions': questions,
+                    'archive': lambda held: archive_refined(case, expected, held),
+                },
             )
             continue
         if spec is None:
