@@ -118,11 +118,27 @@ def check_saved_profile_and_file_uncertainties(saved):
     assert width.group(1) == '0.02295(47)', (
         'Gaussian U and its uncertainty use the same two-digit upward rounding as the other fields'
     )
-    raw_su = re.compile(r'(?<!\S)[+-]?\d[.\deE+-]*\(\d*\.\d+(?:[eE][+-]?\d+)?\)(?!\S)')
+    for tag, token in (
+        ('sample_form', 'powder'),
+        ('radiation_probe', 'neutron'),
+        ('scattering_type', 'bragg'),
+    ):
+        assert re.search(
+            rf'^_experiment_type\.{tag}[ \t]+{token}[ \t]*$', profile, re.MULTILINE
+        ), f'CIF saves the ordinary {tag} value without quotes'
+    assert re.search(
+        r'^_experiment_type\.beam_mode[ \t]+(["\'])constant wavelength\1[ \t]*$',
+        profile,
+        re.MULTILINE,
+    ), 'CIF quotes the beam mode containing a space'
+    number = r'[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?'
+    su_token = re.compile(rf'(?<!\S)(?P<quote>["\']?){number}\(({number})\)(?P=quote)(?!\S)')
     for path in saved.rglob('*.edi'):
-        assert not raw_su.search(path.read_text(encoding='utf-8')), (
-            f'The saved project must have no raw floating-point uncertainty token in {path.name}'
-        )
+        for token in su_token.finditer(path.read_text(encoding='utf-8')):
+            assert not token['quote'], f'CIF numeric tokens stay bare in {path.name}'
+            assert token[2] == '0' or re.fullmatch(r'[1-9]\d', token[2]), (
+                f'Every nonzero saved numeric uncertainty has two bracket digits in {path.name}'
+            )
 
 
 @pytest.mark.parametrize('free_scales', [False, True])

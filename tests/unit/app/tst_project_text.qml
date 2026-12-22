@@ -114,6 +114,8 @@ Item {
                    "Both Text controls stay at the top left");
             fuzzyCompare(apply.width, apply.height, 1, "The Text apply button is square");
             fuzzyCompare(apply.height, show.height, 1, "The Text apply button matches the Editable selector's height");
+            verify(/^ed:(?:apply|confirm|check)(?:-.*)?$/.test(apply.fontIcon),
+                   "The Text action displays an apply glyph");
             compare(apply.toolTip, "Apply the text to the project", "The apply control explains its action");
             click(apply);
             tryCompare(block.cell.lengthA, "value", 5.4317, 1000, "A valid text edit reaches the real model");
