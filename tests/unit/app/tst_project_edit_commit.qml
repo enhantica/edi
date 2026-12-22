@@ -109,30 +109,57 @@ TestCase {
             return editor && !editor.readOnly;
         }, 5000, "The Structure Text tab exposes the editable project block");
         const structure = Session.project.currentStructure;
+        const structureFile = "structures/phase.edi";
         const newValue = 5.4317;
-        const edited = editor.text.replace(/(_cell\.length_a\s+)\S+/, "$1" + newValue);
+        const lengthItem = /(^_cell\.length_a[ \t]+)\S+/m;
+        const edited = editor.text.replace(lengthItem, (_, tag) => tag + newValue);
         verify(edited !== editor.text, "The accepted edit changes the independently selected cell length");
         editor.text = edited;
         Ui.click(test, Probe, appWindow, "appBar.button.save");
-        tryCompare(structure.cell.lengthA, "value", newValue, 5000,
-                   "App-bar Save applies the changed Text tab to the model");
+        tryCompare(structure.cell.lengthA, "value", newValue, 5000, "App-bar Save applies the changed Text tab to the model");
         tryCompare(Session.project, "modified", false, 5000, "App-bar Save finishes writing the edited project");
-        const written = SettingsProof.text(projectUrl, "project.edi");
-        verify(written.startsWith("#\\#CIF_2.0\n"), "The saved project keeps the required CIF 2.0 header");
+        const written = SettingsProof.fileObservation(projectUrl, structureFile);
+        verify(written.exists, "App-bar Save leaves the edited structure document on disk");
+        verify(/^data_phase[ \t]*$/m.test(written.text), "The saved file contains the edited Structure data block");
+        const savedLength = written.text.match(/^_cell\.length_a[ \t]+(\S+)/m);
+        verify(savedLength !== null, "The edited structure document contains its saved cell length");
+        compare(Number(savedLength[1].replace(/\([^()]+\)$/, "")), newValue, "The edited cell length is written to the structure document");
 
-        const invalid = editor.text.replace(/(_cell\.length_a\s+)\S+/, "$1not_a_number");
-        verify(invalid !== editor.text, "The rejected edit replaces a numeric field with an invalid token");
-        const lines = invalid.split("\n");
-        const line = 1 + lines.findIndex(value => value.includes("not_a_number"));
-        verify(line > 0, "The expected diagnostic line comes from the actual authored edit");
-        editor.text = invalid;
-        Ui.click(test, Probe, appWindow, "appBar.button.save");
-        const reportedLine = new RegExp("\\bline\\s+" + line + "\\b", "i");
-        tryVerify(() => Probe.rows(Session.loadWarnings).some(row => reportedLine.test(row.message)),
-                  5000, "Save reports the source line of the refused text edit in Messages");
-        compare(editor.text, invalid, "The refused edit remains available for correction");
-        compare(structure.cell.lengthA.value, newValue, "Refusing invalid text preserves the last applied value");
-        compare(SettingsProof.text(projectUrl, "project.edi"), written,
-                "Refusing invalid text leaves the saved project record intact");
+        const accepted = editor.text;
+        const refusals = [
+            {
+                draft: accepted + "\n_cel1.length_a 'unclosed_structure_value\n",
+                marker: "unclosed_structure_value",
+                reason: /unterminated.*quoted/i
+            },
+            {
+                draft: accepted.replace(lengthItem, "$1not_a_number"),
+                marker: "not_a_number",
+                reason: /invalid number.*not_a_number/i
+            }
+        ];
+        for (const {
+            draft,
+            marker,
+            reason
+        } of refusals) {
+            const line = 1 + draft.split("\n").findIndex(value => value.includes(marker));
+            verify(line > 0, "The expected diagnostic line comes from the authored edit: " + marker);
+            editor.text = draft;
+            Ui.click(test, Probe, appWindow, "appBar.button.save");
+            let refusal;
+            tryVerify(() => {
+                refusal = Probe.rows(Session.loadWarnings).find(row => row.severity === "error" && row.message.includes(structureFile) && reason.test(row.message));
+                return !!refusal;
+            }, 5000, "Messages explains why Save refused the structure edit: " + marker);
+            compare(editor.text, draft, "The refused edit remains available for correction: " + marker);
+            compare(structure.cell.lengthA.value, newValue, "Refusing invalid text preserves the last applied value: " + marker);
+            const afterRefusal = SettingsProof.fileObservation(projectUrl, structureFile);
+            compare(afterRefusal.base64, written.base64, "Refusing invalid text leaves the edited structure bytes intact: " + marker);
+            const reportedLine = new RegExp("\\bline\\s+" + line + "\\b", "i");
+            verify(reportedLine.test(refusal.message), "Messages names edited line " + line + ": " + refusal.message);
+            editor.text = accepted;
+            tryVerify(() => !Probe.rows(Session.loadWarnings).some(row => row.severity === "error" && row.message.includes(structureFile)), 5000, "Restoring the accepted text clears its refusal before the next edit");
+        }
     }
 }
