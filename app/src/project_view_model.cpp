@@ -12882,16 +12882,23 @@ QString ProjectViewModel::applyTextRefusal(const QString& file, const QString& g
     // The structure reader also holds imported ISODISTORT loops. The readback below checks those items.
     const bool structure_file = file.startsWith(QStringLiteral("structures/"));
     const bool block_file = structure_file || file.startsWith(QStringLiteral("experiments/"));
-    for (const std::string& id : edi::text_category_ids(applied_text)) {
-        if (!(structure_file && id.starts_with("iso_")) && edi::category_label(id).empty()) {
-            // The category's first tag as the lexer reads it, so a comment spelling it earlier does not count.
-            const std::vector<edi::UnappliedItem> tags = edi::text_tag_items(applied_text, block_file);
-            const std::string prefix = edi::ascii_lower("_" + id + ".");
-            const auto tag = std::find_if(tags.begin(), tags.end(), [&prefix](const edi::UnappliedItem& item) { return item.name.starts_with(prefix); });
-            const int line = tag == tags.end() ? 0 : shown_line(applied_text, shown, tag->block, tag->line);
-            const QString refusal = tr("Unknown category '_%1'").arg(QString::fromStdString(id));
-            return line > 0 ? tr("Line %1: ").arg(line) + refusal : refusal;
+    // The scan reads the text with the lexer (text_tag_items), which refuses a text it cannot read (an unterminated
+    // quoted value, say) as the reader below would: that refusal, with its line, is the answer then, whatever the
+    // category names say.
+    try {
+        for (const std::string& id : edi::text_category_ids(applied_text)) {
+            if (!(structure_file && id.starts_with("iso_")) && edi::category_label(id).empty()) {
+                // The category's first tag as the lexer reads it, so a comment spelling it earlier does not count.
+                const std::vector<edi::UnappliedItem> tags = edi::text_tag_items(applied_text, block_file);
+                const std::string prefix = edi::ascii_lower("_" + id + ".");
+                const auto tag = std::find_if(tags.begin(), tags.end(), [&prefix](const edi::UnappliedItem& item) { return item.name.starts_with(prefix); });
+                const int line = tag == tags.end() ? 0 : shown_line(applied_text, shown, tag->block, tag->line);
+                const QString refusal = tr("Unknown category '_%1'").arg(QString::fromStdString(id));
+                return line > 0 ? tr("Line %1: ").arg(line) + refusal : refusal;
+            }
         }
+    } catch (const std::exception& refusal) {
+        return read_refusal(refusal.what());
     }
     // What the reader only warns about in this file (an item it does not know, a value it reads in another way) is
     // not applied either: the text is applied only as it is read. A warning about another file (a value of another
