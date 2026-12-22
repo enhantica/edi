@@ -1,5 +1,6 @@
 """A whole-series consumer associates each rank warning with its own uncertainty."""
 
+import csv
 import math
 import re
 from pathlib import Path
@@ -222,8 +223,8 @@ def test_scan_text_shows_saved_terminal_seed_and_change(tmp_path):
     [
         ('max_iter_exhausted', 'linked', 'max_iter'),
         ('no_accepted_step', 'linked', 'no_step'),
-        ('refused', 'linked', 'refused'),
-        ('refused', 'single', 'refused'),
+        pytest.param('refused', 'linked', 'unavailable', id='refused-linked-refused'),
+        pytest.param('refused', 'single', 'unavailable', id='refused-single-refused'),
     ],
 )
 def test_continue_reports_the_retained_terminal_outcome(tmp_path, kind, banks, status):
@@ -242,6 +243,15 @@ def test_continue_reports_the_retained_terminal_outcome(tmp_path, kind, banks, s
     assert not result.converged, 'Continue returns the non-converged terminal outcome'
     assert result.iterations == 3, 'The terminal result retains the three recorded solver steps'
     if kind == 'refused':
+        point_column = 'point' if banks == 'linked' else 'file_path'
+        with (root / 'analysis/results.csv').open(newline='') as stream:
+            terminal = next(
+                row for row in csv.DictReader(stream) if Path(row[point_column]).stem == 'p2'
+            )
+        assert (terminal['fit_result.success'], terminal['fit_result.termination']) == (
+            'False',
+            'refused',
+        ), 'The saved terminal scan row remains an unsuccessful refusal'
         assert not any('background[' in row for row in text.splitlines()), (
             'The terminal text table shows no fallback coefficients as fitted'
         )
@@ -271,4 +281,6 @@ def test_continue_reports_the_retained_terminal_outcome(tmp_path, kind, banks, s
             assert observed == pytest.approx(tuple(map(float, (value, error, seed))), abs=0.01), (
                 f'The finite terminal {bank} keeps its fitted value, uncertainty and start'
             )
-    assert machine['status'] == status, 'The terminal report preserves the recorded stopping cause'
+    assert machine['status'] == status, (
+        'The terminal report uses the public status for the retained outcome'
+    )
