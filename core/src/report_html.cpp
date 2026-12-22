@@ -769,8 +769,10 @@ private:
             return parameter.free && parameter.su_cell == kUndefinedSu;
         });
         if (undefined) {
+            const bool rank = std::any_of(model_.parameters.begin(), model_.parameters.end(),
+                                          [](const auto& parameter) { return parameter.free && parameter.su_rank; });
             out_ += "<li><span class=\"term\">" + std::string(kUndefinedSu) + "</span>" + std::string(kUndefinedSuNote) +
-                    "</li>\n";
+                    (rank ? "; " + std::string(kRankSuNote) : std::string()) + "</li>\n";
         }
         const bool flagged = std::any_of(model_.parameters.begin(), model_.parameters.end(), [](const auto& parameter) {
             return parameter.free && (parameter.su_poor || !parameter.su_partner.empty());

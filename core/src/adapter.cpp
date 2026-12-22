@@ -14930,6 +14930,7 @@ void settle_scan_results(FitResultRecord& record, ScanRunResults& scan, const st
 
 // crysta's dropped-direction count and the parameters loading on them, by engine label for the record and by the
 // identity paths `uncertainty` uses for the caller (one path per label, in crysta's order).
+// A series names a point's own column `<point>:<label>`: no path holds it, so only the result's own labels resolve.
 void carry_rank(FitResultBase& outcome, const crysta::FitResultBase& result) {
     outcome.rank_deficiency = result.rank_deficiency;
     outcome.engine_undetermined_columns = result.undetermined_columns;

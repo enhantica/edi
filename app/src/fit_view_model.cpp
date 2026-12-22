@@ -168,16 +168,20 @@ void FitResultListModel::setRecord(const edi::Project& project, const QString& s
     if (intensities.le_bail > 0)
         row(icon, label, tr("%1 (%2, shared from the data)").arg(intensities.le_bail).arg(method("le_bail")));
     row(QStringLiteral("ruler"), tr("Goodness-of-fit (%1)").arg(chi_label()), chi(result.reduced_chi_square));
-    // The free parameters the fit left without an s.u.: the data cannot separate them (cosio-d20 with Gs free: U, W and
-    // Gs, as Gs sec² = Gs + Gs tan²), so one of them should be fixed (decision 2026-12-11). The shared rule decides
-    // (edi::su_undetermined), as the parameter table does.
+    // The free parameters the fit left without a usable s.u., as the parameter table marks them (edi::su_undetermined).
+    // Where the fit's rank shows why, the data cannot separate them (cosio-d20 with Gs free: U, W and Gs, as
+    // Gs sec² = Gs + Gs tan²), so one of them should be fixed (decision 2026-12-11); otherwise (a zero s.u. from an exact
+    // fit) no advice.
     QStringList undetermined;
+    QStringList other;
     for (const edi::NamedParameter& named : edi::named_parameters(project)) {
         const edi::Parameter& parameter = *named.parameter;
         if (!edi::su_undetermined(parameter, named.unique_name, result.undefined_su_names)) continue;
         const QString name = parameter_short_name(parameter);
         const QString shown = name.isEmpty() ? QString::fromStdString(named.unique_name) : name;
-        if (!undetermined.contains(shown)) undetermined << shown;
+        QStringList& list =
+            edi::su_rank_undetermined(parameter, named.unique_name, result.undefined_su_names) ? undetermined : other;
+        if (!list.contains(shown)) list << shown;
     }
     if (undetermined.size() == 1)
         row(QStringLiteral("exclamation-triangle"), tr("Undetermined"),
@@ -185,6 +189,9 @@ void FitResultListModel::setRecord(const edi::Project& project, const QString& s
     else if (undetermined.size() > 1)
         row(QStringLiteral("exclamation-triangle"), tr("Undetermined"),
             tr("%1: the data cannot separate them, so they have no s.u.; fix one of them").arg(undetermined.join(QStringLiteral(", "))));
+    if (!other.isEmpty())
+        row(QStringLiteral("exclamation-triangle"), tr("Undetermined"),
+            tr("%1: the fit gave no usable s.u. (none, or zero)").arg(other.join(QStringLiteral(", "))));
     setTableRows(rows);
     agreement_->setRecord(project);
 }

@@ -303,9 +303,15 @@ void ParameterItem::refreshStart() {
         }
     }
     if (suUndefined()) {
-        reasons << QString::fromUtf8(edi::kUndefinedSuNote.data(), static_cast<qsizetype>(edi::kUndefinedSuNote.size())) +
-                       tr(": it cannot be told apart from another parameter. Fix it, or constrain it to the other, and fit "
-                          "again.");
+        QString note = QString::fromUtf8(edi::kUndefinedSuNote.data(), static_cast<qsizetype>(edi::kUndefinedSuNote.size()));
+        // The advice only where the fit's rank shows the data cannot tell it apart.
+        const edi::Project* project = editor_.currentProject();
+        if (project != nullptr &&
+            edi::su_rank_undetermined(*parameter_, full_name_.toStdString(), project->fit_result.undefined_su_names)) {
+            note += tr(": it cannot be told apart from another parameter. Fix it, or constrain it to the other, and fit "
+                       "again.");
+        }
+        reasons << note;
     }
     const QString reason = reasons.join(QLatin1Char('\n'));
     if (start != start_text_ || change != change_text_ || direction != change_direction_ || reason != su_reason_) {

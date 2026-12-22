@@ -179,11 +179,19 @@ std::string iteration_header(const std::string& variant) {
 // shared by the streaming progress line and the `full` parameter table — and it is public so the
 // contract can be exercised on constructed values rather than only on whatever a live fit happens
 // to produce.
+bool su_rank_undetermined(std::optional<double> su, std::string_view name, const std::vector<std::string>& undetermined) {
+    if (su.has_value() && std::isnan(*su)) return true;
+    return std::find(undetermined.begin(), undetermined.end(), name) != undetermined.end();
+}
+
+bool su_rank_undetermined(const Parameter& parameter, std::string_view name, const std::vector<std::string>& undetermined) {
+    return parameter.free.get() && su_rank_undetermined(parameter.uncertainty.get(), name, undetermined);
+}
+
 bool su_undetermined(std::optional<double> su, std::string_view name, const std::vector<std::string>& undetermined,
                      bool fitted) {
-    if (su.has_value() && std::isnan(*su)) return true;
     if (fitted && (!su.has_value() || *su == 0.0)) return true;
-    return std::find(undetermined.begin(), undetermined.end(), name) != undetermined.end();
+    return su_rank_undetermined(su, name, undetermined);
 }
 
 bool su_undetermined(const Parameter& parameter, std::string_view name, const std::vector<std::string>& undetermined) {
@@ -1194,6 +1202,7 @@ std::string parameter_table(const FitResultBase& outcome, const Project* project
     };
     std::vector<Row> rows;
     bool any_undefined = false;
+    bool any_rank = false;
     // The flagged rows' reasons, as notes under the table: the app shows these s.u. values red (edi ADR-0085).
     std::vector<std::string> flagged;
     int name_width = kNameWidth;
@@ -1240,6 +1249,7 @@ std::string parameter_table(const FitResultBase& outcome, const Project* project
         if (su_undetermined(su_held, path, outcome.undetermined_columns, true)) {
             su_cell = padded_left(std::string(kUndefinedSu), su_width);
             any_undefined = true;
+            any_rank = any_rank || su_rank_undetermined(su_held, path, outcome.undetermined_columns);
         }
         name_width = std::max(name_width, shown_width(name) + 1);
         path_width = std::max(path_width, shown_width(path) + 1);
@@ -1276,7 +1286,8 @@ std::string parameter_table(const FitResultBase& outcome, const Project* project
         out << meaning << '\n';
     }
     if (any_undefined) {
-        out << "  - " << kUndefinedSu << ' ' << kUndefinedSuNote << '\n';
+        out << "  - " << kUndefinedSu << ' ' << kUndefinedSuNote << (any_rank ? "; " : "")
+            << (any_rank ? kRankSuNote : std::string_view()) << '\n';
     }
     if (!flagged.empty()) {
         out << "  - !       a poorly determined or strongly correlated parameter:\n";
