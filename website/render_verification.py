@@ -196,6 +196,7 @@ def _outcome(text: str, error: str | None) -> dict:
     if passed:
         cause = None
     elif known:
+        # The notebook expects this difference, and fails when it changes.
         cause = known.group(1).strip()
     elif error is not None:
         cause = f'The run that built this page stopped at a check: {" ".join(error.split())}'
@@ -206,6 +207,7 @@ def _outcome(text: str, error: str | None) -> dict:
     return {
         'metrics': {name: float(v) for name, v, _ in rows[:METRICS]} if complete else None,
         'passed': passed,
+        'stated': bool(known) and error is None,
         'cause': None if cause is None else html.escape(cause, quote=False),
     }
 
@@ -394,7 +396,9 @@ def _pattern_sections(case: dict, notebook: dict, result: dict, against: str) ->
             continue
         outcome = result['outcomes'][index]
         if outcome['cause'] is not None:
-            parts.append(_warning('Does not agree', outcome['cause']))
+            stated = f'Differs from {against}, as expected'
+            heading = stated if outcome['stated'] else 'Does not agree'
+            parts.append(_warning(heading, outcome['cause']))
         if outcome['metrics'] is not None:
             parts.append(_numbers(outcome['metrics']))
         if index < len(patterns):
@@ -409,12 +413,13 @@ def _warning(title: str, text: str) -> str:
 
 INTRO = (
     'Each page switches on a group of features together, calculates the pattern with '
-    'EasyDiffraction and compares it with the one an independent program calculates for the same '
-    'model. It shows the two patterns, their difference, and three numbers: the profile '
-    "difference (the root-mean-square difference as a share of the reference's), the largest "
-    'difference at one point (as a share of the highest peak) and the ratio of the two areas. '
-    'Both patterns are calculated; no measured data is compared, and only the points the other '
-    'program calculated are used.\n'
+    'EasyDiffraction and compares it with the one an independent program calculated. The pages '
+    "against FullProf use the values of FullProf's input, with nothing fitted; the published "
+    'study compares two separately refined models. Each page shows the two patterns, their '
+    'difference, and three numbers: the profile difference (the root-mean-square difference as '
+    "a share of the reference's), the largest difference at one point (as a share of the "
+    'highest peak) and the ratio of the two areas. Both patterns are calculated; no measured '
+    'data is compared, and only the points the other program calculated are used.\n'
 )
 
 

@@ -4,15 +4,16 @@
 # when it has several, and the "What was compared" rows (part of the model, EasyDiffraction, the reference program).
 # The experiment type comes from the notebook's name.
 #
-# `agreement: close` marks a page where the two programs use a known different model, so a few percent is expected;
-# the page says why in its lead. Without it a page agrees when every check in its notebook passes.
+# A page agrees when every check in its notebook passes. A comparison its notebook states as a known discrepancy shows
+# as differing, with the reason the notebook gives. `agreement: close` marks a page whose checks pass while a small
+# difference has a known cause; its lead names the cause.
 groups:
   - title: Neutron powder, CW
     cases:
       - case: pd-neut-cwl_LaB6_combined
         title: LaB₆, all corrections
         checks: Peak shape and asymmetry, preferred orientation, absorption, isotopes and anisotropic displacements
-        agreement: close
+        patterns: [Every correction, Without the asymmetry]
         lead: >-
           LaB<sub>6</sub> with <sup>11</sup>B, calculated with every constant-wavelength correction at once. Every value
           is the one in FullProf's input and nothing is fitted. The programs integrate the axial-divergence asymmetry
@@ -64,22 +65,21 @@ groups:
           - [Scattering lengths, Sears 1992, Sears 1992]
   - title: X-ray powder, CW
     cases:
-      - case: pd-xray-cwl_PbSO4-LiF_combined
-        title: PbSO₄ and LiF, laboratory source
+      - case: pd-xray-cwl_PbSO4_combined
+        title: PbSO₄, laboratory source
         checks: Form factors and dispersion, the Kα doublet, polarization, absorption and asymmetry
-        agreement: close
-        patterns: ["Asymmetry, anglesite", "Absorption, lithium fluoride"]
         lead: >-
-          Two patterns with the Cu Kα doublet and a monochromator. FullProf's peak shape for anglesite is one
-          EasyDiffraction does not have, so its widths, mixing and asymmetry are fitted to FullProf's calculated pattern,
-          and small differences remain at the peaks. Nothing is fitted for lithium fluoride.
+          Anglesite with the Cu Kα doublet, a monochromator, an absorbing cylinder and asymmetric peaks at once. Every
+          value is the one in FullProf's input and nothing is fitted. FullProf's asymmetry coefficients mean something
+          else than EasyDiffraction's, so they are converted.
         compared:
           - [Form factors, "International Tables, 4 Gaussians (it1992)", Same]
           - [Dispersion, Sasaki 1989, FullProf's lab-line table]
           - [Wavelengths, "1.54056 Å and 1.54440 Å, ratio 0.5", "Lambda1, Lambda2, Ratio"]
           - [Polarization, "K = 0.5, 2θ<sub>m</sub> = 26.565°, twice the scale", Cthm = 0.8]
-          - [Asymmetry (anglesite), "Pseudo-Voigt with Bérar–Baldinozzi (fitted)", "TCH pseudo-Voigt, Asy1 and Asy3"]
-          - [Absorption (lithium fluoride), "Hewat cylinder, μR = 0.9", muR = 0.9]
+          - [Absorption, "Hewat cylinder, μR = 0.9", muR = 0.9]
+          - [Peak shape, "Pseudo-Voigt, one width and one mixing", Npr 5]
+          - [Asymmetry, "Bérar–Baldinozzi, four converted coefficients", "Asy1 to Asy4"]
   - title: Magnetic order
     cases:
       - case: pd-neut-cwl_CeB6_two-k
@@ -103,7 +103,6 @@ groups:
         title: SrCo₂Fe₁₆O₂₇, published study
         checks: Three neutron banks and a synchrotron pattern of a magnetic hexaferrite against the paper's curves
         against: TOPAS
-        agreement: close
         patterns: ["Neutrons, high-angle bank", "Neutrons, 90° bank", "Neutrons, low-angle bank", Synchrotron X-rays]
         lead: >-
           A joint refinement of four patterns beside the calculated TOPAS curves released with the

@@ -32,7 +32,7 @@ carries the `.pcr` stem because `fp2k` reads `<stem>.dat` by default.
 
 **Pattern calculations.** The references of the site's Verification pages that switch on a group of features
 together (`pd-neut-cwl_lab6_combined`, `pd-neut-cwl_yalo3-al2o3_combined`, `pd-neut-tof_si_combined`,
-`pd-neut-cwl_ceb6_two-k`) are FullProf pattern calculations (`Job` 3 or -3). FullProf reads no data file and the
+`pd-neut-cwl_ceb6_two-k`, `pd-xray-cwl_pbso4_combined`) are FullProf pattern calculations (`Job` 3, -3 or 2). FullProf reads no data file and the
 background is zero, so these folders hold no `.dat` and no `.bac`.
 
 **Per-project provenance** — origin, instrument source, occupancy table, scale, file digests and the
