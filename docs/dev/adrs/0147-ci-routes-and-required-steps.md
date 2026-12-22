@@ -1,6 +1,6 @@
 # 0147. CI routes, their required jobs and steps, and every test's outcome
 
-- **Status:** Accepted
+- **Status:** Accepted; its section "crysta is built and tested once per commit" superseded by [ADR-0148](0148-crysta-built-in-its-own-public-repository.md)
 - **Date:** 2026-12-17
 - **Implementation:** 🟡 In place. The candidate's time on GitHub's machines is not measured yet.
 - **Priority:** High

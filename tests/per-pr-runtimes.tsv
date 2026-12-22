@@ -12,6 +12,7 @@
 # measurement_source = local
 # measured_utc = 2026-12-22T03:41:11Z
 #
+# Recorded from: merge of runtime banks 0859a5920 and 78c7232dc (dev); existing measurements retained
 # Recorded from: merge of runtime banks 653bc2741 and 8555f9405 (dev); existing measurements retained
 # Recorded from: measured test run (125 node(s) measured once, 222839 banked, 20 stale row(s) dropped)
 # Collected tests: 344824; with a reported duration: 117585
@@ -35,6 +36,13 @@
 # Recorded from: measured test run (11 node(s) measured once, 222448 banked, 0 stale row(s) dropped)
 # Collected tests: 316006; with a reported duration: 117152
 # Module-scoped fixture costs recorded: 257
+#
+# measured_utc = 2026-12-21T12:12:24Z
+#
+# Recorded from: measured test run (9 node(s) measured once, 222834 banked, 0 stale row(s) dropped)
+# Collected tests: 344703; with a reported duration: 117479
+# Module-scoped fixture costs recorded: 266
+#
 # measured_utc = 2026-12-19T19:24:22Z
 # Recorded from: 86bb6a96c bank with three modules moved to full CI and the serial Linux colour scan remeasured at 0.078 s
 # Collected tests: 344144; with a reported duration: 117317
@@ -214,12 +222,12 @@
 # so the header cannot disagree with the rows beneath it. Holes now SURVIVE a
 # regeneration: they used to be rewritten as 0.000, which is a
 # measurement nobody took and which passes every tier threshold.
-# inventory_python = 352408
+# inventory_python = 352417
 # inventory_cpp = 79
-# inventory_measured = 223469
-# inventory_unmeasured = 129018
+# inventory_measured = 223477
+# inventory_unmeasured = 129019
 # Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
-# inventory_pr_python = 40393
+# inventory_pr_python = 40402
 
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:dark]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:light]
@@ -232890,6 +232898,15 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_cosio_heidi_collection.p
 0.010	tests/integration/py/test_cryspy_project_import.py::test_cryspy_refuses_constraint_marks_instead_of_discarding_the_relation[8.479343(100)A+]
 0.010	tests/integration/py/test_cryspy_project_import.py::test_cryspy_refuses_unconverted_scalar_and_loop_items[_unsupported_model_value 0.37-_unsupported_model_value]
 0.010	tests/integration/py/test_cryspy_project_import.py::test_cryspy_refuses_unconverted_scalar_and_loop_items[loop_\n_unsupported_model_label\n_unsupported_model_value\none 0.37-_unsupported_model_label]
+UNMEASURED:failed-in-this-run	tests/integration/py/test_crysta_repository_transition.py::test_consumer_workflows_contain_no_crysta_producer
+0.000	tests/integration/py/test_crysta_repository_transition.py::test_desk_sdk_fetch_has_the_shared_archive_reader
+0.020	tests/integration/py/test_crysta_repository_transition.py::test_private_source_address_is_resolved_from_the_setting
+0.000	tests/integration/py/test_crysta_repository_transition.py::test_producer_detection_follows_the_called_workflow[crysta-pin.yml]
+0.000	tests/integration/py/test_crysta_repository_transition.py::test_producer_detection_follows_the_called_workflow[crysta-sdk.yml]
+0.000	tests/integration/py/test_crysta_repository_transition.py::test_producer_detection_follows_the_called_workflow[crysta.yml]
+0.160	tests/integration/py/test_crysta_repository_transition.py::test_source_fetch_explains_a_missing_organization_setting
+0.170	tests/integration/py/test_crysta_repository_transition.py::test_source_fetch_reports_the_organization_setting[crysta-private]
+0.170	tests/integration/py/test_crysta_repository_transition.py::test_source_fetch_reports_the_organization_setting[crysta]
 0.150	tests/integration/py/test_crysta_source_archive.py::test_local_source_export_refuses_links_outside_the_committed_tree[absolute]
 0.160	tests/integration/py/test_crysta_source_archive.py::test_local_source_export_refuses_links_outside_the_committed_tree[outside-file]
 0.160	tests/integration/py/test_crysta_source_archive.py::test_local_source_export_refuses_links_outside_the_committed_tree[parent-relative]

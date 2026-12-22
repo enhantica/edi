@@ -185,6 +185,7 @@ nav:
           - "ADR-0145 Pattern columns in .edi files and patterns as CSV": dev/adrs/0145-pattern-columns-and-csv.md
           - "ADR-0146 Project exports to other programs": dev/adrs/0146-project-exports-to-other-programs.md
           - "ADR-0147 CI routes and required steps": dev/adrs/0147-ci-routes-and-required-steps.md
+          - "ADR-0148 crysta built in its own public repository": dev/adrs/0148-crysta-built-in-its-own-public-repository.md
           - dev/adrs/template.md
       - Design:
           - dev/design/api-types.md
