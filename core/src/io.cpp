@@ -3566,8 +3566,7 @@ BraggPdExperiment parse_experiment_block(const Block& block, const std::string& 
             Parameter parameter = parse_parameter(*listed, where);
             parameter.spec = &term;
             if (listed_term_messages != nullptr) {
-                char shown[32];
-                std::snprintf(shown, sizeof shown, "%.10g", static_cast<double>(parameter.value));
+                const std::string shown = display_text(uid_of(term), static_cast<double>(parameter.value));
                 const std::string* file = block.find("_instrument_file.name");
                 listed_term_messages->push_back(
                     fs::path(where).filename().string() + " has no " + tag + "; it takes " + shown +
