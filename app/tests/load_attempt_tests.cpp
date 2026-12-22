@@ -3228,6 +3228,40 @@ private slots:
         QVERIFY(told.count() >= 2);
     }
 
+    // Experiments that do not stand in their files' order are saved, saved again and opened in the project's order: the
+    // order the save adds to the project's record is its own, not a change someone else made meanwhile.
+    void experimentsOutOfFileOrderAreSavedAgain() {
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        const QUrl folder = QUrl::fromLocalFile(root.filePath(QStringLiteral("project")));
+        const auto names = [](const ProjectViewModel* project) {
+            QStringList all;
+            for (const auto& experiment : project->project().experiments) all << QString::fromStdString(experiment->name.value());
+            return all;
+        };
+        Session session(nullptr);
+        QVERIFY2(session.openProject(QUrl::fromLocalFile(
+                     QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_y2o3-spodi/project"))),
+                 qPrintable(session.lastError()));
+        QVERIFY2(session.saveProjectAs(folder, false, false), qPrintable(session.lastError()));
+        ProjectViewModel* project = session.project();
+        QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 60000);
+        QVERIFY(project->createExperiment());
+        QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit() && !project->editUndecided(), 60000);
+        const QStringList order = names(project);
+        QCOMPARE(order.size(), 2);
+        QVERIFY(order.first() > order.last());
+        QVERIFY2(session.save(), qPrintable(session.lastError()));
+        QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit() && !project->modified(), 60000);
+        project->setTitle(QStringLiteral("Saved again"));
+        QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit() && !project->editUndecided(), 60000);
+        QVERIFY2(session.save(), qPrintable(session.lastError()));
+        QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit() && !project->modified(), 60000);
+        QVERIFY2(session.openProject(folder), qPrintable(session.lastError()));
+        QCOMPARE(names(session.project()), order);
+        QCOMPARE(session.project()->title(), QStringLiteral("Saved again"));
+    }
+
     // An experiment not created yet leaves no trace: cancelled, or set aside with its project for a tutorial, it gives
     // back the undo and redo steps, the saved mark and the experiments there were. Created, it is one step (edi ADR-0149).
     void aCancelledExperimentLeavesNoTrace() {
