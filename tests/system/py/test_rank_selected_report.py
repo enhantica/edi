@@ -69,7 +69,7 @@ def test_report_projects_the_same_selected_scan_point(tmp_path, kind, surface):
             assert not row[6], "The notebook clears the template's prior s.u. for this fixed input"
         else:
             cells = [
-                [c.get_text(' ', strip=True) for c in row.find_all('td', recursive=False)]
+                [c.get_text('', strip=True) for c in row.find_all('td', recursive=False)]
                 for row in soup.select('tr')
             ]
             length = next(row[1] for row in cells if len(row) == 2 and row[0] == 'b')

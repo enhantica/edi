@@ -59,9 +59,22 @@ def test_partially_determined_moment_keeps_independent_uncertainty(tmp_path, sta
         axis.free = True
         axis.uncertainty = su
     project.report.html = False
-    project.save_as(tmp_path / 'partial-fit')
+    saved = tmp_path / 'partial-fit'
+    project.save_as(saved)
+    analysis = saved / 'analysis/analysis.edi'
+    # A held fit stores the correlation of each determined pair, even when it is zero.
+    analysis.write_text(
+        analysis.read_text() + '\nloop_\n'
+        '_fit_parameter_correlation.id\n'
+        '_fit_parameter_correlation.source_kind\n'
+        '_fit_parameter_correlation.parameter_unique_name_i\n'
+        '_fit_parameter_correlation.parameter_unique_name_j\n'
+        '_fit_parameter_correlation.correlation\n'
+        '1 deterministic structure.atom_site_moment.Co.crystalaxis_y '
+        'structure.atom_site_moment.Co.crystalaxis_z 0\n'
+    )
     if state == 'reopened':
-        reopened = edi.Project.load(tmp_path / 'partial-fit')
+        reopened = edi.Project.load(saved)
         moment = reopened.structures['structure'].atom_site_moment['Co']
         assert moment.crystalaxis_x.value == 0.0, (
             'Reload keeps the independent orthogonal geometry'
