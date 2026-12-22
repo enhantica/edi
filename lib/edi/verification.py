@@ -34,6 +34,8 @@ _IGOR_ICALC_COLUMN = 2
 _IGOR_MIN_COLUMNS = 3
 _IGOR_FIELD_WIDTH = 12
 _IGOR_FIELDS = 4
+# A pattern calculation (``Job`` 3, no data file) names two waves and writes two columns.
+_IGOR_CALCULATED_WAVES = 2
 
 # A FullProf ``.prf`` tab-separated (Prf=-3) profile data row has exactly these columns:
 # 2Theta/TOF, Yobs, Ycal, Yobs-Ycal, Backg. Reflection-marker rows carry a trailing ``(h k l)``
@@ -141,15 +143,19 @@ def _parse_igor_profile(lines: list[str]) -> tuple[list[float], list[float]]:
     x_values: list[float] = []
     icalc: list[float] = []
     started = False
-    width = _IGOR_FIELD_WIDTH * _IGOR_FIELDS
+    icalc_column, columns = _IGOR_ICALC_COLUMN, _IGOR_FIELDS
     for line in lines:
         text = line.strip()
+        if text.startswith('WAVES') and text.count(',') + 1 == _IGOR_CALCULATED_WAVES:
+            icalc_column, columns = 1, _IGOR_CALCULATED_WAVES
+            continue
         if text == 'BEGIN':
             started = True
             continue
         if text == 'END':
             break
         row_text = line.rstrip('\r\n')
+        width = _IGOR_FIELD_WIDTH * columns
         if len(row_text) >= width and not row_text[width:].strip():
             fields = [
                 row_text[index : index + _IGOR_FIELD_WIDTH]
@@ -157,10 +163,10 @@ def _parse_igor_profile(lines: list[str]) -> tuple[list[float], list[float]]:
             ]
         else:
             fields = text.split()
-        if not started or len(fields) < _IGOR_MIN_COLUMNS:
+        if not started or len(fields) < min(columns, _IGOR_MIN_COLUMNS):
             continue
         try:
-            row = (float(fields[0]), float(fields[_IGOR_ICALC_COLUMN]))
+            row = (float(fields[0]), float(fields[icalc_column]))
         except ValueError:
             continue
         x_values.append(row[0])
@@ -302,7 +308,7 @@ def _parse_fullprof_background(path: str) -> tuple[np.ndarray, np.ndarray]:
 def load_fullprof_calc_profile(
     project_dir: str,
     profile_file: str,
-    background_file: str,
+    background_file: str | None,
     zero_shift: float,
 ) -> tuple[np.ndarray, np.ndarray]:
     """Load the Bragg-only profile from FullProf calculated + background files.
@@ -320,8 +326,9 @@ def load_fullprof_calc_profile(
         Reference sub-folder name (under the committed reference directory).
     profile_file : str
         File name of the FullProf calculated-profile ``.prf`` file.
-    background_file : str
-        File name of the FullProf ``.bac`` background file.
+    background_file : str | None
+        File name of the FullProf ``.bac`` background file, or ``None`` for a pattern FullProf
+        calculated with no background.
     zero_shift : float
         The FullProf ``Zero`` offset that realigns the ``.bac`` axis onto the profile axis.
 
@@ -332,7 +339,10 @@ def load_fullprof_calc_profile(
     """
     base = bundled_reference_dir() / project_dir
     x, icalc = _parse_fullprof_calc_profile(str(base / profile_file))
-    background_x, background_y = _parse_fullprof_background(str(base / background_file))
+    if background_file is None:
+        background_x, background_y = x, np.zeros_like(x)
+    else:
+        background_x, background_y = _parse_fullprof_background(str(base / background_file))
     background = np.interp(x, background_x + zero_shift, background_y)
     tolerance = (_printed_step(icalc) + _printed_step(background_y)) / 2
     _BACKGROUND_ONLY[_grid_key(x)] = np.abs(icalc - background) <= tolerance
