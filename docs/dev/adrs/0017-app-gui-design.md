@@ -1505,6 +1505,13 @@ grey, never a disabled control, so its tooltip opens too (the owner, 2026-12-16)
 | Fix `last` in gui-components | Deferred: the base is consumed unmodified (ADR-0015 §1); reported upstream as gui-components#55. |
 
 
+### 22. A dialog's buttons
+
+The acting button (OK, Apply, Connect, Add) is the rightmost, with the dismissing one (Cancel, Close) at its left:
+the standard box lays its buttons out so, and a hand-built footer keeps the order (the owner, 2026-12-20, on the
+Account dialog). Checked across the app on 2026-12-22: every `DialogButtonBox`, the Account dialog (Add account at the
+left, then Close, Connect at the right edge) and the magnetic popup (Cancel, then Add).
+
 ### Native Text-tab edit transactions
 
 ApplicationInfo executes TextTab's block presentation, kept-edit/refusal map operations, apply and leave/discard/return transactions. The original maps and action record stay on the view, and Session/BlockText retain actual text application and output preservation. An answer consumes the original action record before invoking it. Source changes retain their captured file/block/source/text references; a Show choice shares the same original continuation value for leave and drop. Native callbacks retain function arity, distinct/shared identity, creation scope and deletion strictness. Qt's existing queue owns guards for non-capturing QML-scope callbacks. No edit store, controller, parser or evaluated script is added.
