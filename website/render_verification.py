@@ -238,9 +238,11 @@ def _compared_range(grid: list[float], left_out: list[str], against: str) -> str
     shown = (lambda v: f'{v:,.0f}') if tof else (lambda v: f'{v:.2f}')
     unit = ' \u00b5s' if tof else '°'
     axis = 'TOF' if tof else '2θ'
+    # Only a FullProf input lists regions it leaves out.
+    excluded = ', less its excluded regions' if against == 'FullProf' else ''
     text = (
         f'Compared over {axis} {shown(grid[0])}{unit} to {shown(grid[-1])}{unit}: the points '
-        f'{against} calculated, less its excluded regions.'
+        f'{against} calculated{excluded}.'
     )
     if left_out:
         points = ', '.join(f'{v}{unit}' for v in left_out)
@@ -258,7 +260,9 @@ def _chips(types: list[str], prefix: str) -> str:
 def _agreement_chip(state: str, *, against: str = '') -> str:
     tone, label = AGREEMENT[state]
     if against and state != 'not run':
-        label += f' with {against}'
+        # A page agrees with, is close to or differs from the other program.
+        joined = {'agrees': 'with', 'close': 'to', 'differs': 'from'}[state]
+        label += f' {joined} {against}'
     return f'<span class="ed-agreement ed-agreement--{tone}">{label}</span>'
 
 
