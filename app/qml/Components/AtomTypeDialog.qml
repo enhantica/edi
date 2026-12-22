@@ -206,6 +206,17 @@ AppDialog {
                 required property var modelData
                 readonly property bool held: dialog.typed[modelData.symbol] === true
                 readonly property bool chosen: modelData.symbol === dialog.element
+    // Whose numbers the b_c and cross-section columns hold, at the heading's right: nothing is written under the
+    // table (ADR-0149 §3).
+    EaElements.Label {
+        objectName: "atomType.valuesSource"
+        x: isotopeArea.x + isotopeArea.width - width
+        anchors.verticalCenter: searchField.verticalCenter
+        visible: dialog.valuesSource !== ""
+        color: EaStyle.Colors.textSecondary
+        font.pixelSize: EaStyle.Sizes.textMinorPixelSize
+        text: dialog.valuesSource === "structure" ? qsTr("Values: this structure's own scattering lengths") : qsTr("Values: %1").arg(dialog.valuesSource)
+    }
                 readonly property bool dimmed: !dialog.matches(modelData)
                 objectName: `atomType.tile.${modelData.symbol}`
                 x: (modelData.column - 1) * (dialog.tile + dialog.gap)
@@ -268,17 +279,6 @@ AppDialog {
         readonly property real lengthWidth: dialog.em * 7.5
         width: isotopeTable.numberColumnWidth + keyWidth + valueWidth + lengthWidth + 2 * valueWidth + 5 * EaStyle.Sizes.tableColumnSpacing + 2 * isotopeTable.rowPadding + 2 * EaStyle.Sizes.borderThickness
         height: Math.min(dialog.tableHeight, isotopeTable.contentHeight)
-        // Whose numbers the b_c and cross-section columns hold.
-        EaElements.Label {
-            objectName: "atomType.valuesSource"
-            anchors.top: parent.bottom
-            anchors.topMargin: dialog.gap
-            anchors.right: parent.right
-            visible: dialog.valuesSource !== ""
-            color: EaStyle.Colors.textSecondary
-            font.pixelSize: EaStyle.Sizes.textMinorPixelSize
-            text: dialog.valuesSource === "structure" ? qsTr("Values: this structure's own scattering lengths") : qsTr("Values: %1").arg(dialog.valuesSource)
-        }
         DataTable {
             id: isotopeTable
             objectName: "atomType.isotopes"

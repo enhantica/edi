@@ -30,7 +30,8 @@ periodic table, and beside it the isotopes of the chosen element with their abun
    first, the isotopes by mass number, then the ions. The numbers are those of the one neutron table the structure
    reads — its own declared lengths when a neutron experiment selects no source, else the first linked neutron
    experiment's source, else the default table for an unlinked structure (crysta's `neutron_table_rows`) — and a
-   line under the table names it ("Values: rauch2003ext"); a type that table has no number for (an ion, a length the
+   label at the right of the table's heading, level with the element's name, names it ("Values: rauch2003ext";
+   nothing is written under the table); a type that table has no number for (an ion, a length the
    structure does not declare) shows none. An absorber's b_c is complex. The abundances are IUPAC's, as
    `periodictable` 2.1.0 carries them (`data/isotopes/abundances.tsv`, its provenance beside it); the scattering
    values never come from there. A structure linked to X-ray experiments alone lists the element and its ions,
