@@ -2306,8 +2306,8 @@ std::string FitSequenceRun::State::admission(const Trial& judged, Covariance& co
     covariance = {};
     const auto& result = judged.fitted.result;
     if (result.status == FitStatus::ERROR) return "engine_refusal";
-    if (const auto rule = unfinished_rule(result); !rule.empty()) return "not_converged:" + rule;
-    if (!std::isfinite(judged.fitted.wss)) return "non_finite_objective";
+    const auto unfinished = unfinished_rule(result);
+    if (!std::isfinite(judged.fitted.wss)) return unfinished.empty() ? "non_finite_objective" : "not_converged:" + unfinished;
     // Every dataset the candidate changes counts, fitted or not: a missing measure of one leaves the check without its sum.
     const auto change = bank_change(result, judged.candidate);
     double wss = judged.fitted.wss, baseline = baseline_wss(result);
@@ -2321,10 +2321,13 @@ std::string FitSequenceRun::State::admission(const Trial& judged, Covariance& co
         wss = sum(change.after);
         baseline = sum(change.before);
     }
-    if (!std::isfinite(baseline) || !std::isfinite(wss)) return "check_unavailable:objective";
+    if (!std::isfinite(baseline) || !std::isfinite(wss))
+        return unfinished.empty() ? "check_unavailable:objective" : "not_converged:" + unfinished;
     const bool rose = !judged.may_rise && wss > baseline + 1e-12 * std::max(1.0, baseline);
     // The comparison's refits may still bring it down, so what the other checks name comes first there.
+    // A stage fit that ended above where it began is worse whether or not it finished: it is undone, not handed back.
     if (rose && !judged.from_start) return "objective_rose";
+    if (!unfinished.empty()) return "not_converged:" + unfinished;
     const bool lower = wss < baseline - 1e-9 * std::max(1.0, baseline);
     // A freed parameter never raises the objective, so an unchanged one keeps the simpler tie.
     if (judged.unties && !lower) return "not_lower";

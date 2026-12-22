@@ -108,7 +108,7 @@ an estimate is due; it is never fitted to be measured.
   project's own limit when that is larger: the limit can raise the budget, never cut it. The reintroduction, the plateau, the
   one fit and the refit each count as a stage. A stage of more than 20 is marked as an anomaly in the report and
   the sequence goes on. One that uses them all without meeting a stop rule ends the sequence at the last accepted stage, as
-  `handed_back` with `not_converged:<rule>`; no other fit follows, whichever stage it was. Datasets fitted one by one have the
+  `handed_back` with `not_converged:<rule>`; no other fit follows, whichever stage it was. A stage fit that ends above the chi-square it started from, finished or not, is rejected as `objective_rose` instead: an unfinished fit that has already gone worse is undone, not handed back. Datasets fitted one by one have the
   budget and the anomaly each, so a quick one does not hide a slow one: each fit gives each dataset what that dataset has
   left, never the least that any of them has. Only the ends crysta reports are told apart: a stop
   rule met, no accepted step, the limit. It detects neither a diverging fit nor a singular matrix. The report gives every
