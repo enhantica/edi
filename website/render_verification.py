@@ -159,14 +159,19 @@ def _outputs(notebook: dict) -> list[dict]:
 
 
 def _patterns(notebook: dict) -> list[dict]:
-    """Each comparison view the run showed, with the text printed before and after it."""
+    """Each comparison view the run showed, with the text around it and the error that ended it."""
     patterns, before = [], ''
     for output in _outputs(notebook):
-        if output.get('output_type') == 'stream':
+        kind = output.get('output_type')
+        if kind == 'stream':
             text = _text(output.get('text', ''))
             before += text
             if patterns:
                 patterns[-1]['after'] += text
+            continue
+        if kind == 'error':
+            if patterns:
+                patterns[-1]['error'] = output.get('evalue', '')
             continue
         match = FRAME.search(_text(output.get('data', {}).get('text/html', '')))
         if match is not None:
@@ -176,38 +181,51 @@ def _patterns(notebook: dict) -> list[dict]:
                 'attributes': match.group(1),
                 'before': before,
                 'after': '',
+                'error': None,
             })
             before = ''
     return patterns
 
 
+def _outcome(text: str, error: str | None) -> dict:
+    """One comparison's numbers, whether it agrees, and why not, from what the run printed."""
+    rows = METRIC.findall(text)
+    complete = len(rows) >= METRICS
+    passed = error is None and complete and all(mark == '✅' for _, _, mark in rows)
+    known = re.search(r'Known discrepancy: (.+)', text)
+    if passed:
+        cause = None
+    elif known:
+        cause = known.group(1).strip()
+    elif error is not None:
+        cause = f'The run that built this page stopped at a check: {" ".join(error.split())}'
+    elif complete:
+        cause = 'A number is outside the limit its notebook sets.'
+    else:
+        cause = 'Its notebook has no agreement check.'
+    return {
+        'metrics': {name: float(v) for name, v, _ in rows[:METRICS]} if complete else None,
+        'passed': passed,
+        'cause': None if cause is None else html.escape(cause, quote=False),
+    }
+
+
 def results(notebook: dict) -> dict:
-    """The numbers of each pattern, and whether every check of the run passed."""
-    failed = any(o.get('output_type') == 'error' for o in _outputs(notebook))
-    texts = [pattern['after'] for pattern in _patterns(notebook)]
-    if len(texts) < 2:
-        # A page with one pattern has its numbers wherever they were printed, also without a chart.
-        texts = [''.join(_text(o.get('text', '')) for o in _outputs(notebook))]
-    metrics, passed = [], not failed
-    for text in texts:
-        rows = METRIC.findall(text)
-        complete = len(rows) >= METRICS
-        passed = passed and complete and all(mark == '✅' for _, _, mark in rows)
-        metrics.append({name: float(v) for name, v, _ in rows[:METRICS]} if complete else None)
-    return {'passed': passed and bool(metrics), 'metrics': metrics, 'failed': failed}
-
-
-def _cause(notebook: dict) -> str:
-    """Why a page does not agree: the reason its notebook states, else the check that failed."""
-    printed = ''.join(_text(o.get('text', '')) for o in _outputs(notebook))
-    known = re.search(r'Known discrepancy: (.+)', printed)
-    if known:
-        return html.escape(known.group(1).strip(), quote=False)
+    """The outcome of each comparison, in the order shown, and whether all of them agree."""
     errors = [o.get('evalue', '') for o in _outputs(notebook) if o.get('output_type') == 'error']
-    failed = html.escape(' '.join(errors[0].split()), quote=False) if errors else ''
-    if not failed:
-        return 'The notebook has no agreement check for one of its patterns.'
-    return f'The run that built this page stopped at a check: {failed}'
+    patterns = _patterns(notebook)
+    if len(patterns) < 2:
+        # A page with one pattern has its numbers wherever they were printed, also without a chart.
+        printed = ''.join(_text(o.get('text', '')) for o in _outputs(notebook))
+        outcomes = [_outcome(printed, errors[0] if errors else None)]
+    else:
+        outcomes = [_outcome(pattern['after'], pattern['error']) for pattern in patterns]
+    return {
+        'passed': not errors and all(outcome['passed'] for outcome in outcomes),
+        'metrics': [outcome['metrics'] for outcome in outcomes],
+        'failed': bool(errors),
+        'outcomes': outcomes,
+    }
 
 
 def _chart(pattern: dict, case: str, number: int) -> str:
@@ -354,8 +372,6 @@ def _case_page(
     elif notebook is None:
         parts.append(NOT_RUN)
     else:
-        if state == 'differs':
-            parts.append(f'!!! warning "Does not agree"\n\n    {_cause(notebook)}\n')
         parts += _pattern_sections(case, notebook, result, against)
     rows = [f'| Quantity | EasyDiffraction | {against} |', '| --- | --- | --- |']
     rows += [f'| {name} | {ours} | {theirs} |' for name, ours, theirs in case['compared']]
@@ -364,24 +380,31 @@ def _case_page(
 
 
 def _pattern_sections(case: dict, notebook: dict, result: dict, against: str) -> list[str]:
-    """Each pattern's numbers, compared range and chart, under its title if there are several."""
+    """Each comparison: its title if there are several, its warning, numbers, range and chart."""
     patterns = _patterns(notebook)
     titles = case.get('patterns', [None])
     if len(patterns) != len(titles) and not result['failed']:
         raise SystemExit(f'{case["case"]}: {len(patterns)} patterns run, {len(titles)} listed')
-    if not patterns:
-        return [_numbers(metrics) for metrics in result['metrics'] if metrics is not None]
     parts = []
-    for number, (title, pattern, metrics) in enumerate(
-        zip(titles, patterns, result['metrics'], strict=False), start=1
-    ):
+    for index, title in enumerate(titles):
         if title:
             parts.append(f'## {title}\n')
-        if metrics is not None:
-            parts.append(_numbers(metrics))
-        chart, (grid, left_out) = _chart(pattern, case['case'], number)
-        parts.append(_compared_range(grid, left_out, against) + chart)
+        if index >= len(result['outcomes']):
+            parts.append(_warning('Not compared', 'The run stopped before this pattern.'))
+            continue
+        outcome = result['outcomes'][index]
+        if outcome['cause'] is not None:
+            parts.append(_warning('Does not agree', outcome['cause']))
+        if outcome['metrics'] is not None:
+            parts.append(_numbers(outcome['metrics']))
+        if index < len(patterns):
+            chart, (grid, left_out) = _chart(patterns[index], case['case'], index + 1)
+            parts.append(_compared_range(grid, left_out, against) + chart)
     return parts
+
+
+def _warning(title: str, text: str) -> str:
+    return f'!!! warning "{title}"\n\n    {text}\n'
 
 
 INTRO = (
