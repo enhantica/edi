@@ -162,6 +162,19 @@ std::vector<std::pair<double, double>> finite_ranges(const std::vector<std::pair
     return out;
 }
 
+// A pattern's intensities, one per x: NaN past their end, and at a point that was not measured where a measured one has the
+// same x. No excluded range holds that x (edi::unmeasured_regions), so nothing else would leave the point out of a view.
+void measured_intensities(const edi::PdDataBase& data, std::vector<double>& x, std::vector<double>& intensity) {
+    x = data.axis();
+    intensity = data.intensity_meas.get();
+    intensity.resize(x.size(), kNaN);
+    const std::vector<double>& su = data.intensity_meas_su.get();
+    const std::vector<edi::PointExclusion> rows = edi::point_exclusions(x, su);
+    const std::vector<std::pair<double, double>> ranges = edi::unmeasured_regions(x, su);
+    for (std::size_t row = 0; row < x.size(); ++row)
+        if (rows[row].unmeasured && !edi::in_excluded_ranges(ranges, x[row])) intensity[row] = kNaN;
+}
+
 // The regions every dataset of a scan shares: the user's. The points a dataset did not measure are its own.
 std::vector<std::pair<double, double>> shared_exclusions(const edi::ExperimentBase& experiment) {
     return finite_ranges(edi::excluded_region_ranges(experiment.excluded_regions));
@@ -359,11 +372,7 @@ void ScanViewModel::setJoint(const edi::Project* project) {
             Pattern pattern;
             labels.append(QString::fromStdString(experiment->name));
             if (experiment->data) {
-                const std::vector<double>& x = experiment->data->axis();
-                const std::vector<double>& y = experiment->data->intensity_meas.get();
-                pattern.x.assign(x.begin(), x.end());
-                pattern.intensity.assign(y.begin(), y.end());
-                pattern.intensity.resize(pattern.x.size(), kNaN);
+                measured_intensities(*experiment->data, pattern.x, pattern.intensity);
             }
             std::vector<double> xs;
             conversion_of(*experiment, xs, pattern.d);
@@ -769,14 +778,11 @@ void ScanViewModel::readNext() {
                 try {
                     const edi::PdDataBase data = edi::read_scan_dataset(directory, file, mode, known);
                     const std::vector<double>& x = data.axis();
-                    const std::vector<double>& y = data.intensity_meas.get();
                     if (std::none_of(x.begin(), x.end(), [](double value) { return std::isfinite(value); })) {
                         throw std::runtime_error("the pattern has no x range");
                     }
                     read.unmeasured = edi::unmeasured_regions(x, data.intensity_meas_su.get());
-                    read.x.assign(x.begin(), x.end());
-                    read.intensity.assign(y.begin(), y.end());
-                    read.intensity.resize(read.x.size(), kNaN);
+                    measured_intensities(data, read.x, read.intensity);
                 } catch (const std::exception& refusal) {
                     read.error = QString::fromStdString(file) + QStringLiteral(": ") + QString::fromUtf8(refusal.what());
                     done.push_back(std::move(read));

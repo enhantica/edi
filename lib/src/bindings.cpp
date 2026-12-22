@@ -5589,6 +5589,14 @@ NB_MODULE(_edi, m) {
             "The runs of points the measured powder data mark as never measured (an uncertainty of zero beside "
             "positive ones), as (start, end) pairs. No fit takes them; they are worked out from the data and are "
             "not among excluded_regions, which are the user's own.")
+        .def(
+            "_included_points",
+            [](const edi::ExperimentBase& self) {
+                nb::list out;
+                for (const edi::PointExclusion& row : edi::point_exclusions(self)) out.append(!row.out());
+                return out;
+            },
+            "Whether a fit takes each row of the powder data.")
         // The regions crysta detects in a measured powder pattern (edi ADR-0126 §4): a
         // constant-wavelength pattern's direct beam, a time-of-flight pattern's unreliable ends, the points that were
         // not measured, as (start, end) rows; excluded_regions.auto_detect() keeps those of measured points.

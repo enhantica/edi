@@ -10,6 +10,7 @@
 #include <locale>
 #include <sstream>
 #include <stdexcept>
+#include <tuple>
 #include <utility>
 
 #include "edi/data_load.hpp"
@@ -476,10 +477,25 @@ void to_d_axis(PatternSource& source, const PdDataBase& data, const PowderReflnD
     if (!source.d_available) {
         return;
     }
-    for (ExcludedBand& band : source.excluded) {
-        const double a = d_at(native, d, band.x_min), b = d_at(native, d, band.x_max);
-        band = {std::min(a, b), std::max(a, b)};
+    std::vector<ExcludedBand> bands;
+    for (const ExcludedBand& band : source.excluded) {
+        double a = d_at(native, d, band.x_min), b = d_at(native, d, band.x_max);
+        if (!std::isfinite(a) || !std::isfinite(b)) {
+            // Padding from before a time-of-flight offset, where no d-spacing exists: the band's rows that have one.
+            std::vector<double> inside;
+            for (std::size_t row = 0; row < native.size(); ++row) {
+                if (native[row] >= band.x_min && native[row] <= band.x_max && std::isfinite(d[row])) {
+                    inside.push_back(d[row]);
+                }
+            }
+            if (inside.empty()) {
+                continue;
+            }
+            std::tie(a, b) = full_range(inside);
+        }
+        bands.push_back({std::min(a, b), std::max(a, b)});
     }
+    source.excluded = std::move(bands);
     source.x_title = axis_title("data.d_spacing");
     source.x_item = "data.d_spacing";
     source.x = data.d_spacing.buffer();
@@ -1077,12 +1093,16 @@ PatternPresentation present_pattern(const PatternSource& given, const PatternVie
         return std::any_of(source.excluded.begin(), source.excluded.end(),
                            [value](const ExcludedBand& band) { return value >= band.x_min && value <= band.x_max; });
     };
+    // A row that was not measured is out by its own uncertainty: no band holds one at a measured row's x.
+    const std::vector<PointExclusion> points =
+        source.su && source.su->size() == x.size() ? point_exclusions(x, *source.su) : std::vector<PointExclusion>(x.size());
+    const auto left_out = [&](std::size_t row) { return points[row].unmeasured || excluded(x[row]); };
     std::pair<double, double> range = full_range(x);
     if (view.included_only) {
         std::vector<double> included;
-        for (const double value : x) {
-            if (!excluded(value)) {
-                included.push_back(value);
+        for (std::size_t row = 0; row < x.size(); ++row) {
+            if (!left_out(row)) {
+                included.push_back(x[row]);
             }
         }
         if (!included.empty()) {
@@ -1104,7 +1124,7 @@ PatternPresentation present_pattern(const PatternSource& given, const PatternVie
     }
     const auto masked = [&](std::vector<double> values) {
         for (std::size_t i = 0; i < values.size() && i < x.size(); ++i) {
-            if (excluded(x[i])) {
+            if (left_out(i)) {
                 values[i] = kNaN;
             }
         }

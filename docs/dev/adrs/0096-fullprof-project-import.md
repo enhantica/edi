@@ -139,8 +139,12 @@ The rule also counts the channels after the calculation range: the Co2SiO4 patte
 150.05 to 180, and fp2k leaves 149.9953 out; with the exclusion from 150.2 it fits it.
 
 An exclusion with equal bounds names one channel, the nearest one in the file. Edges are matched to every channel the
-file has, before any row is left out. A zero uncertainty the data file gives beside positive ones marks a point that was
-not measured, which no fit takes (ADR-0126); where the PCR already excludes it, the row is left out as before. A
+file has. An exclusion that holds no channel is not written, because its edges could take in a measured channel when read
+back on a grid of unequal steps. A zero uncertainty the data file gives beside positive ones marks a point that was not
+measured: the row is kept in the data and no fit takes it (ADR-0126), whether or not the PCR excludes it. Only a positive
+uncertainty the file gives counts here, not one derived from the counts of an XYDATA row with two columns. Without any, an
+XYDATA zero is read as 1, as in a plain data file. In the other formats it is accepted only where the PCR excludes the
+point, and is kept there with an uncertainty of 1. A
 one-channel exclusion is written as an interval inside that channel's bin, because FullProf needs one that is not empty.
 
 Use FullProf's inversion-centred setting for bare origin-choice space-group symbols.

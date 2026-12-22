@@ -604,10 +604,7 @@ def _included_mask(experiment: object, size: int) -> np.ndarray:
     if grid.size != size:
         msg = f'grid has {grid.size} points, expected {size}.'
         raise ValueError(msg)
-    mask = np.ones(size, dtype=bool)
-    for start, end in (*experiment.excluded_regions, *experiment.unmeasured_regions):
-        mask &= ~((grid >= start) & (grid <= end))
-    return mask
+    return np.asarray(experiment._included_points(), dtype=bool)
 
 
 def restrict_to_included(experiment: object, values: np.ndarray) -> np.ndarray:

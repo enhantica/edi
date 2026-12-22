@@ -1483,6 +1483,21 @@ std::ofstream output_file(const fs::path& path) {
     return out;
 }
 
+// The ranges no fit takes that hold a channel. One that holds none leaves nothing out and is not written: FullProf gives an
+// edge between two channels to the one before it, so it would leave that one out.
+std::vector<std::pair<double, double>> written_exclusions(const Bank& bank) {
+    const auto& axis = bank.data().axis();
+    std::vector<std::pair<double, double>> written;
+    for (const auto& [start, end] : unfitted_ranges(*bank.model)) {
+        const auto [first, last] = std::minmax(start, end);
+        const auto channel = std::lower_bound(axis.begin(), axis.end(), first);
+        if (channel != axis.end() && *channel <= last) {
+            written.emplace_back(first, last);
+        }
+    }
+    return written;
+}
+
 void write_data(const Bank& bank, const fs::path& folder) {
     auto out = output_file(folder / bank.file);
     const auto& data = bank.data();
@@ -1698,7 +1713,7 @@ void write_pcr(Project& project, const fs::path& folder, bool fixed) {
     out << "\n!Nph Dum Ias Nre Cry Opt Aut\n" << project.structures.size()
         << " 0 0 0 0 1 1\n!Job Npr Nba Nex Nsc Nor Iwg Ilo Res Ste Uni Cor Anm Int\n";
     for (const auto& bank : banks) {
-        out << bank.job << ' ' << bank.npr << ' ' << bank.nba << ' ' << unfitted_ranges(*bank.model).size()
+        out << bank.job << ' ' << bank.npr << ' ' << bank.nba << ' ' << written_exclusions(bank).size()
             << ' ' << bank.neutron_lengths.size() << ' ' << static_cast<int>(bank.texture)
             << " 0 0 " << bank.res << " 0 " << static_cast<int>(bank.tof()) << " 0 0 0\n";
     }
@@ -1752,7 +1767,7 @@ void write_pcr(Project& project, const fs::path& folder, bool fixed) {
             write_background(out, banks[i], codes, i + 1);
         }
         // The points that were not measured too: their uncertainty is written as 1.
-        const auto exclusions = unfitted_ranges(*banks[i].model);
+        const auto exclusions = written_exclusions(banks[i]);
         if (!exclusions.empty()) {
             out << "! Excluded regions (LowT HighT) for Pattern# " << i + 1 << '\n';
             const auto& axis = banks[i].data().axis();
@@ -1769,17 +1784,12 @@ void write_pcr(Project& project, const fs::path& folder, bool fixed) {
                         return std::midpoint(included, following);
                     };
                     const auto after = std::upper_bound(axis.begin(), axis.end(), last);
-                    if (channel < after) {
-                        start = locate_edge(std::next(channel));
-                        end = locate_edge(after);
-                        // FullProf requires a nonempty coordinate interval even
-                        // when both edges select a single measured channel.
-                        if (start == end) {
-                            start = std::midpoint(*channel, end);
-                        }
-                    } else {
-                        start = end = axis.back() + 2. * banks[i].step;
-                        end += banks[i].step;
+                    start = locate_edge(std::next(channel));
+                    end = locate_edge(after);
+                    // FullProf requires a nonempty coordinate interval even
+                    // when both edges select a single measured channel.
+                    if (start == end) {
+                        start = std::midpoint(*channel, end);
                     }
                 } else if (first == last && channel != axis.end() && *channel == first) {
                     // One channel, as an interval that is not empty and ends before the next one.

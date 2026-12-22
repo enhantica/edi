@@ -1435,18 +1435,15 @@ void ProjectViewModel::noteLoaded(const QString& name, const edi::DataLoadOutcom
         emit information(tr("%1 of %2 set to %3")
                              .arg(QString::fromStdString(value.label), name,
                                   QString::fromStdString(edi::statistic_text(value.item, value.value))));
-    // A constant-wavelength pattern's region is its direct beam; a time-of-flight pattern's are its noisy ends. In either,
-    // points that were not measured have their own, added also when nothing else is replaced.
+    // A constant-wavelength pattern's region is its direct beam; a time-of-flight pattern's are its noisy ends.
     const char* variant = outcome.noisy_ends ? "time-of-flight" : "";
+    const int replaced = static_cast<int>(outcome.regions_replaced);
+    if (replaced > 0 && outcome.regions.empty())
+        emit information(tr("The %n excluded region(s) of %1 removed: the new data ask for none", nullptr, replaced).arg(name));
     for (const auto& [start, end] : outcome.regions) {
         const QString from = QString::fromStdString(edi::display_text("excluded_region.start", start, variant));
         const QString to = QString::fromStdString(edi::display_text("excluded_region.end", end, variant));
-        const int replaced = static_cast<int>(outcome.regions_replaced);
-        if (std::find(outcome.unmeasured.begin(), outcome.unmeasured.end(), std::pair(start, end)) != outcome.unmeasured.end())
-            emit information(replaced == 0 ? tr("Excluded region %1 to %2 added to %3: not measured").arg(from, to, name)
-                                           : tr("Excluded region %1 to %2, not measured, replaced the %n excluded region(s) of %3",
-                                                nullptr, replaced).arg(from, to, name));
-        else if (outcome.noisy_ends)
+        if (outcome.noisy_ends)
             emit information(replaced == 0 ? tr("Excluded region %1 to %2 added to %3 for a noisy end").arg(from, to, name)
                                            : tr("Excluded region %1 to %2 for a noisy end replaced the %n excluded region(s) of %3",
                                                 nullptr, replaced).arg(from, to, name));
@@ -1454,6 +1451,13 @@ void ProjectViewModel::noteLoaded(const QString& name, const edi::DataLoadOutcom
             emit information(replaced == 0 ? tr("Excluded region %1 to %2 added to %3 for the direct beam").arg(from, to, name)
                                            : tr("Excluded region %1 to %2 for the direct beam replaced the %n excluded region(s) of %3",
                                                 nullptr, replaced).arg(from, to, name));
+    }
+    // The points that were not measured are no region of the experiment, so they are named apart from what the step did.
+    for (const auto& [start, end] : outcome.unmeasured) {
+        const QString from = QString::fromStdString(edi::display_text("excluded_region.start", start, variant));
+        const QString to = QString::fromStdString(edi::display_text("excluded_region.end", end, variant));
+        emit information(start == end ? tr("The point of %1 at %2 was not measured: no fit takes it").arg(name, from)
+                                      : tr("The points of %1 from %2 to %3 were not measured: no fit takes them").arg(name, from, to));
     }
     if (outcome.background_estimated)
         emit information(outcome.background_note.empty()

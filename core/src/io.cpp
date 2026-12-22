@@ -4349,12 +4349,11 @@ BraggPdExperiment parse_experiment_block(const Block& block, const std::string& 
         }
     }
     if (experiment.data && !experiment.calculation_only) {
-        const std::vector<double>& axis = experiment.data->axis();
         const std::vector<double>& su = experiment.data->intensity_meas_su.get();
-        const auto unfitted = unfitted_ranges(experiment);
+        const std::vector<PointExclusion> rows = point_exclusions(experiment);
         for (std::size_t i = 0; i < su.size(); ++i) {
             // A zero beside positive ones marks a point no fit takes (ADR-0126). Zeros alone are no uncertainties.
-            if (su[i] == 0.0 && !in_excluded_ranges(unfitted, axis[i])) {
+            if (su[i] == 0.0 && !rows[i].out()) {
                 fail_domain(where, "non-positive-sigma", "non-positive " + std::string(kDataSigma) + " '0'");
             }
         }
@@ -4364,7 +4363,7 @@ BraggPdExperiment parse_experiment_block(const Block& block, const std::string& 
 }
 
 // By crysta's rules: every time-of-flight calibration must grow with d, for the bank and each special
-// reflection row, with both grid ends on that branch; and the Ikeda-Carpenter domain: the rate times,
+// reflection row, with both ends of the measured points on that branch; and the Ikeda-Carpenter domain: the rate times,
 // the widths and slow time over the fast time and the storage, over the experiment's own grid when it
 // has one, else beta_0 alone (and alpha_0 when alpha_1 is 0). Run where an experiment is read and
 // again once its linked data file is, and on every imported project.
@@ -4380,10 +4379,9 @@ static void refuse_ikeda_carpenter_rate_times(const BraggPdExperiment& experimen
     double tof_min = std::numeric_limits<double>::quiet_NaN();
     double tof_max = tof_min;
     if (grid_known) {
-        const auto [lo, hi] = std::minmax_element(experiment.data->time_of_flight->begin(),
-                                                  experiment.data->time_of_flight->end());
-        tof_min = *lo;
-        tof_max = *hi;
+        // A point that was not measured needs no d-spacing: a file can be padded from before the offset (ADR-0126).
+        std::tie(tof_min, tof_max) =
+            measured_axis_ends(*experiment.data->time_of_flight, experiment.data->intensity_meas_su.get());
     }
     const auto& peak = experiment.peak;
     const auto& instrument = experiment.instrument;

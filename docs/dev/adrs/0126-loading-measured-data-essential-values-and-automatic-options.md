@@ -151,19 +151,29 @@ background and the scale belong to the loaded data, in the order regions, backgr
    not measured when its uncertainty is exactly zero in a pattern that has some positive uncertainty, whatever its counts.
    A point with a nonzero uncertainty is never excluded for this reason.
 
-   These points are not a choice and not rows of the project. `excluded_region` holds the user's regions only; the runs of
-   unmeasured points are worked out from the data wherever they are needed, and one function gives both together
-   (`unfitted_ranges`, named alike in the engine). The fit, the background estimate, the calculated values
-   and their status, the charts, the report and every export leave out the same points. So:
+   These points are not a choice and not rows of the project. `excluded_region` holds the user's regions only. One function,
+   `point_exclusions`, says for each row of the data whether it is out and why: it lies in a region of the user's, or it was
+   not measured. The fit, the background estimate, the calculated values and their status, the charts, the report, the scan
+   views and every export ask it. The ranges of unmeasured points are made from its answer only to be listed, drawn or
+   written to another program. So:
+
+   - Of two rows at one x, the measured one stays in the fit and the other is left out. No range holds that x, since it
+     would take both. A plain or NeXus file, which keeps one row for each x, keeps the measured one.
+   - An unmeasured point needs no d-spacing. A time-of-flight file can be padded from before the calibration's offset: the
+     calibration is checked over the measured points, when a project or a file is read, when the popup's answers are taken
+     and for each file of a scan. A measured point there is refused. In a NeXus file on a Q axis an unmeasured
+     channel at Q = 0 becomes the angle 0.
 
    - The popup's box covers only the direct beam and the noisy ends. The unmeasured points are left out whether or not it is
-     checked, and the note under the box says so. Messages names them. This holds for a NeXus axis in Q or d too, once the
+     checked, and the note under the box says so. Messages names each run in a line of its own, also one that a stored region
+     covers, apart from what the box did to the stored regions. This holds for a NeXus axis in Q or d too, once the
      answers convert it.
    - The sidebar lists them after the user's regions, as rows named *not measured* that cannot be edited or removed. The
      report's table of excluded regions lists them too. In Python they are `experiment.unmeasured_regions`.
    - A saved project does not list them. Its data keep the zeros they come from, and `_data.calc_status` marks them `excl`.
-   - Data that replace others bring their own unmeasured points, and the user's regions stay, one with exactly the bounds
-     of an unmeasured run included.
+   - Data that replace others bring their own unmeasured points, and the user's regions stay.
+   - A stored region equal to an unmeasured run is the user's. A file does not tell one somebody drew from one an earlier
+     build stored, so it stays, can be edited and removed, and still applies when other data measure that point.
    - Each file of a scan or of a series of joint fits is judged by its own points, together with the user's regions.
 
    **Only an uncertainty the file gives can be zero for this reason.** One rule reads it for every format
@@ -183,8 +193,8 @@ background and the scale belong to the loaded data, in the order regions, backgr
    excludes it there, so a copy read back has that region as one of its own.
 
 6. **Messages.** Each step says what it did: the value set with its unit, the region added or what it replaced, with
-   its reason (the direct beam, a noisy end, not measured), the
-   background estimated (with why the calculated peaks were used or not, as ADR-0040 §7), and the scale's own notes
+   its reason (the direct beam, a noisy end), the regions removed when the new data ask for none, the points that were not
+   measured, the background estimated (with why the calculated peaks were used or not, as ADR-0040 §7), and the scale's own notes
    (ADR-0094 §2 and §3).
 
 ## Consequences

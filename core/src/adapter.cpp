@@ -5495,12 +5495,15 @@ void to_experiment_axis(const nexus::Layout& layout, const InstrumentPreset& kno
         throw std::invalid_argument(layout.axis + " is " + what + " in " + layout.units +
                                     "; turning it into time of flight needs the d-to-TOF conversion, which neither "
                                     "the file nor the experiment gives");
-    for (double& x : rows.x) {
+    const std::vector<PointExclusion> points = point_exclusions(rows.x, rows.sigma);
+    for (std::size_t row = 0; row < rows.x.size(); ++row) {
+        double& x = rows.x[row];
         const double q = layout.kind == Axis::Q ? x : 2.0 * kPi / x;
         if (cw) {
             const double lambda = *known.wavelength;
             const double sine = q * lambda / (4.0 * kPi);
-            if (!(sine <= 1.0 && sine > 0.0)) {
+            // Q = 0 is the angle 0, which has no d-spacing: only a point that was not measured can lie there.
+            if (!(sine <= 1.0 && (sine > 0.0 || (sine == 0.0 && points[row].unmeasured)))) {
                 std::ostringstream text;
                 text << layout.axis << ": " << what << " = " << x << " " << layout.units
                      << " is unreachable at wavelength " << lambda << " Å (past Bragg's 2θ = 180°)";
@@ -6110,7 +6113,7 @@ namespace {
 
 // A NeXus pattern's rows taken as crysta's plain-data reader takes a file's (ADR-0130): a non-finite row skipped,
 // y <= 0 dropped, a missing sigma sqrt(max(y, 1)), a sigma below 1e-4 made 1 unless `keep_sigma`, a repeated x keeping
-// its first row, then sorted by x. A row whose sigma is zero beside rows that have one was not measured, and is kept,
+// its first row (its first measured one, when there is one), then sorted by x. A row whose sigma is zero beside rows that have one was not measured, and is kept,
 // unless the reader `derived` the sigmas from the counts.
 PlainDataRows plain_rows_of(const nexus::Rows& rows, const std::string& path, bool keep_sigma = false, bool derived = false) {
     struct Row {
@@ -6119,7 +6122,7 @@ PlainDataRows plain_rows_of(const nexus::Rows& rows, const std::string& path, bo
     };
     PlainDataRows out;
     std::vector<Row> kept;
-    std::unordered_set<double> seen;
+    std::unordered_map<double, std::size_t> seen;  // the kept row at each x
     const bool weighted =
         !derived && std::any_of(rows.sigma.begin(), rows.sigma.end(), [](double sigma) { return sigma > 0.0; });
     for (std::size_t i = 0; i < rows.x.size() && i < rows.y.size(); ++i) {
@@ -6136,13 +6139,17 @@ PlainDataRows plain_rows_of(const nexus::Rows& rows, const std::string& path, bo
             ++out.nonpositive;
             continue;
         }
-        if (!seen.insert(x).second) {
-            ++out.duplicates;
+        const bool as_given = keep_sigma && given > 0.0;
+        const Row row = supplied ? Row{x, y, as_given ? given : crysta::supplied_uncertainty(given, weighted), false}
+                                 : Row{x, y, std::sqrt(std::max(y, 1.0)), true};
+        const auto [held, fresh] = seen.try_emplace(x, kept.size());
+        if (fresh) {
+            kept.push_back(row);
             continue;
         }
-        const bool as_given = keep_sigma && given > 0.0;
-        kept.push_back(supplied ? Row{x, y, as_given ? given : crysta::supplied_uncertainty(given, weighted), false}
-                                : Row{x, y, std::sqrt(std::max(y, 1.0)), true});
+        ++out.duplicates;
+        // One that was not measured gives way to one that was.
+        if (kept[held->second].sigma == 0.0 && row.sigma > 0.0) kept[held->second] = row;
     }
     if (kept.empty()) throw IoError(path + " holds no data rows");
     std::vector<std::size_t> order(kept.size());
@@ -8254,13 +8261,13 @@ std::pair<std::vector<double>, std::vector<double>> series_experiment_d(
     const double quadratic = point_value(cells_of, key, "instrument.d_to_tof_quadratic",
                                          instrument.calib_d_to_tof_quadratic.value.get());
     // The points this file did not measure are not part of the row, and no fit takes them.
-    const std::vector<std::pair<double, double>> unmeasured = unmeasured_regions(x, data.intensity_meas_su.get());
+    const std::vector<PointExclusion> rows = point_exclusions(x, data.intensity_meas_su.get());
     std::vector<double> d;
     std::vector<double> intensity;
     d.reserve(x.size());
     intensity.reserve(x.size());
     for (std::size_t i = 0; i < std::min(x.size(), y.size()); ++i) {
-        if (in_excluded_ranges(unmeasured, x[i])) continue;
+        if (rows[i].unmeasured) continue;
         d.push_back(crysta::measured_point_d_spacing(kind, x[i], offset, linear, quadratic, wavelength));
         intensity.push_back(y[i] / scale);
     }
@@ -12788,6 +12795,19 @@ std::vector<std::pair<double, double>> direct_beam_regions(bool constant_wavelen
     return crysta::detect_direct_beam_regions(
         constant_wavelength ? crysta::BeamModeEnum::ConstantWavelength : crysta::BeamModeEnum::TimeOfFlight, x, y,
         uncertainty);
+}
+
+std::vector<PointExclusion> point_exclusions(const std::vector<double>& x, const std::vector<double>& uncertainty,
+                                             const std::vector<std::pair<double, double>>& excluded) {
+    std::vector<PointExclusion> rows;
+    rows.reserve(x.size());
+    for (const crysta::PointExclusion& row : crysta::point_exclusions(x, uncertainty, excluded))
+        rows.push_back({row.region, row.unmeasured});
+    return rows;
+}
+
+std::pair<double, double> measured_axis_ends(const std::vector<double>& x, const std::vector<double>& uncertainty) {
+    return crysta::measured_axis_ends(x, uncertainty);
 }
 
 std::vector<std::pair<double, double>> unmeasured_regions(const std::vector<double>& x,
@@ -18973,8 +18993,8 @@ std::vector<MagneticPeak> magnetic_mark_candidates(const Project& project, std::
     const std::vector<double>& x = data.axis();
     // The mask is what a fit leaves out, whether or not anything has been calculated.
     std::vector<bool> included(x.size(), true);
-    const std::vector<std::pair<double, double>> unfitted = unfitted_ranges(source);
-    for (std::size_t i = 0; i < x.size(); ++i) included[i] = !in_excluded_ranges(unfitted, x[i]);
+    const std::vector<PointExclusion> rows = point_exclusions(source);
+    for (std::size_t i = 0; i < x.size(); ++i) included[i] = !rows[i].out();
     const KEngine k(project, project.structures[parent]->name.value());  // bound to the phase
     const std::string parent_name = project.structures[parent]->name.value();
     const crysta::Structure& structure = engine_structure(k.engine, parent_name);
@@ -19064,7 +19084,7 @@ MagneticPeak magnetic_peak_near(const Project& project, std::size_t experiment, 
     const std::vector<double>& axis = source.data->axis();
     const std::vector<double>& y = source.data->intensity_meas.get();
     if (axis.size() != y.size() || axis.size() < 3) return exact;
-    const auto excluded = [unfitted = unfitted_ranges(source)](double at) { return in_excluded_ranges(unfitted, at); };
+    const std::vector<PointExclusion> rows = point_exclusions(source);
     // The nearest measured maximum whose own half width holds the click (reviews 30 and 31): maxima are taken
     // outward from the click, nearest first, with no cap, since the width varies along the pattern (a TOF width
     // can grow as d²). The first that holds the click is the nearest such one.
@@ -19072,7 +19092,7 @@ MagneticPeak magnetic_peak_near(const Project& project, std::size_t experiment, 
     const crysta::Structure& structure = engine_structure(k.engine, project.structures[parent]->name.value());
     const auto& engine_experiment = k.engine.experiments.at(experiment);
     const auto maximum = [&](std::size_t i) {
-        return i > 0 && i + 1 < axis.size() && !excluded(axis[i]) && !excluded(axis[i - 1]) && !excluded(axis[i + 1]) &&
+        return i > 0 && i + 1 < axis.size() && !rows[i].out() && !rows[i - 1].out() && !rows[i + 1].out() &&
                std::isfinite(y[i]) && std::isfinite(y[i - 1]) && std::isfinite(y[i + 1]) &&
                // above the sample before and not below the one after: a flat run gives none, a plateau counts once
                y[i] > y[i - 1] && y[i] >= y[i + 1];

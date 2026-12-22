@@ -324,6 +324,14 @@ std::vector<std::pair<double, double>> unmeasured_runs(const ExperimentBase& exp
     return unmeasured_regions(experiment.data->axis(), experiment.data->intensity_meas_su.get(), excluded);
 }
 
+std::vector<PointExclusion> point_exclusions(const ExperimentBase& experiment) {
+    if (!experiment.data) return {};
+    static const std::vector<double> kNone;
+    return point_exclusions(experiment.data->axis(),
+                            detectable(experiment) ? experiment.data->intensity_meas_su.get() : kNone,
+                            excluded_region_ranges(experiment.excluded_regions));
+}
+
 std::vector<std::pair<double, double>> unfitted_ranges(const ExperimentBase& experiment) {
     std::vector<std::pair<double, double>> ranges = excluded_region_ranges(experiment.excluded_regions);
     const std::vector<std::pair<double, double>> runs = unmeasured_runs(experiment, ranges);
@@ -467,9 +475,8 @@ DataLoadOutcome apply_load_options(Project& project, std::size_t index, const Da
             }
         }
         // The points that were never measured are not a choice and no row of the experiment: no fit takes them, whatever
-        // the step did. They are only reported.
-        outcome.unmeasured = unmeasured_runs(experiment, excluded_region_ranges(experiment.excluded_regions));
-        outcome.regions.insert(outcome.regions.end(), outcome.unmeasured.begin(), outcome.unmeasured.end());
+        // the step did. They are only reported, those inside a stored region too.
+        outcome.unmeasured = unmeasured_runs(experiment);
     }
     // 2. The background: one estimate for the data now held, as every calculation in Auto runs first (ADR-0040 §5),
     // on a copy where no other experiment is due, so nothing else is estimated or refused; only this experiment's

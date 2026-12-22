@@ -94,7 +94,21 @@ std::vector<DetectedRegion> detect_excluded_regions(const ExperimentBase& experi
 std::vector<std::pair<double, double>> direct_beam_regions(bool constant_wavelength, const std::vector<double>& x,
                                                            const std::vector<double>& y,
                                                            const std::vector<double>& uncertainty = {});
-/// crysta's runs of points with an uncertainty of zero, less those `excluded` covers already.
+/// Why a fit leaves out a row of the measured data, by crysta's rule (ADR-0126). Both can hold.
+struct PointExclusion {
+    bool region = false;      ///< it lies in an excluded region, which is the user's
+    bool unmeasured = false;  ///< its uncertainty is zero beside a positive one
+    bool out() const { return region || unmeasured; }
+};
+/// One answer for each row. Whatever asks whether a row is in the fit asks this; the ranges below are for a list, a
+/// chart's bands or another program's file. Of two rows at one x the measured one stays.
+std::vector<PointExclusion> point_exclusions(const std::vector<double>& x, const std::vector<double>& uncertainty,
+                                             const std::vector<std::pair<double, double>>& excluded = {});
+std::vector<PointExclusion> point_exclusions(const ExperimentBase& experiment);
+/// The smallest and largest x of the measured rows: a row that was not measured needs no d-spacing.
+std::pair<double, double> measured_axis_ends(const std::vector<double>& x, const std::vector<double>& uncertainty);
+/// crysta's runs of points with an uncertainty of zero, less those `excluded` covers already. An x that a measured row
+/// shares is in none.
 std::vector<std::pair<double, double>> unmeasured_regions(const std::vector<double>& x,
                                                           const std::vector<double>& uncertainty,
                                                           const std::vector<std::pair<double, double>>& excluded = {});
@@ -103,8 +117,8 @@ std::vector<std::pair<double, double>> unmeasured_regions(const std::vector<doub
 std::vector<std::pair<double, double>> unmeasured_runs(const ExperimentBase& experiment,
                                                        const std::vector<std::pair<double, double>>& excluded = {});
 /// What a fit of `experiment` leaves out: its excluded regions, which are the user's, then the runs of points that were
-/// never measured outside them, worked out from the data it holds now and never stored (ADR-0126). Whatever shows or
-/// writes the points left out asks this. As rows, for a file that lists them.
+/// never measured outside them, worked out from the data it holds now and never stored (ADR-0126). As ranges, to show or
+/// write them, and as rows, for a file that lists them.
 std::vector<std::pair<double, double>> unfitted_ranges(const ExperimentBase& experiment);
 ItemVec<ExcludedRegion> unfitted_rows(const ExperimentBase& experiment);
 /// The choices a measured-data load applies with the data (ADR-0126 §2): three plain steps, each on unless unchecked.
@@ -126,10 +140,10 @@ DataLoadOptions default_load_options(const ExperimentBase& loaded);
 /// What applying the options did, for Messages.
 struct DataLoadOutcome {
     std::vector<EssentialValue> essentials;        ///< the values written, as written
-    std::vector<std::pair<double, double>> regions;  ///< the excluded regions added, then `unmeasured`
-    std::size_t regions_replaced = 0;                ///< the excluded regions they replaced
+    std::vector<std::pair<double, double>> regions;  ///< the excluded regions added
+    std::size_t regions_replaced = 0;                ///< the excluded regions the step took away
     bool noisy_ends = false;  ///< the measured points' regions are a time-of-flight pattern's noisy ends, not a direct beam
-    std::vector<std::pair<double, double>> unmeasured;  ///< the runs of points that were never measured
+    std::vector<std::pair<double, double>> unmeasured;  ///< the runs never measured, one a stored region covers included
     bool background_estimated = false;
     bool background_kept = false;  ///< the step was off on an experiment estimating its background: the points stay
     std::string background_note;   ///< why the calculated peaks were used or not, or why no estimate was made

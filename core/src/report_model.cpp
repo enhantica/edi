@@ -669,9 +669,9 @@ ReportTable data_table(const BraggPdExperiment& experiment) {
                           data.intensity_bkg.size() == axis.size();
     const bool status = computed && data.calc_status.size() == axis.size();
     std::vector<bool> excluded(axis.size(), false);
-    const std::vector<std::pair<double, double>> unfitted = unfitted_ranges(experiment);
+    const std::vector<PointExclusion> rows = point_exclusions(experiment);
     for (std::size_t row = 0; row < axis.size(); ++row) {
-        excluded[row] = (status && data.calc_status[row] == "excl") || in_excluded_ranges(unfitted, axis[row]);
+        excluded[row] = (status && data.calc_status[row] == "excl") || rows[row].out();
     }
     const bool any_excluded = std::find(excluded.begin(), excluded.end(), true) != excluded.end();
     // Every intensity column keeps one number of decimals for all its rows, chosen from the largest measured value

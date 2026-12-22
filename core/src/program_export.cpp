@@ -341,8 +341,8 @@ void Ties::require_placed(Project& project, const std::string& where,
 
 std::vector<bool> excluded_points(const std::vector<double>& x, const BraggPdExperiment& experiment) {
     std::vector<bool> out(x.size(), false);
-    const std::vector<std::pair<double, double>> unfitted = unfitted_ranges(experiment);
-    for (std::size_t i = 0; i < x.size(); ++i) out[i] = in_excluded_ranges(unfitted, x[i]);
+    const std::vector<PointExclusion> rows = point_exclusions(experiment);
+    for (std::size_t i = 0; i < x.size() && i < rows.size(); ++i) out[i] = rows[i].out();
     return out;
 }
 
