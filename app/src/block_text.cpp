@@ -151,7 +151,8 @@ void BlockText::compute() const {
     }
     valid_ = true;
     try {
-        text_ = QString::fromStdString(source_());
+        // The CIF 2.0 heading a save writes first is not shown (the owner, 2026-12-18); an apply puts it back.
+        text_ = QString::fromStdString(edi::without_cif2_heading(source_()));
         error_.clear();
     } catch (const std::exception& refusal) {
         text_.clear();

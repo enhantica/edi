@@ -5084,6 +5084,17 @@ static std::string with_cif2_heading(const std::string& file, std::string block)
     return block;
 }
 
+bool has_cif2_heading(const std::string& text) { return cif_lexer::cif2_heading_end(text) != std::string::npos; }
+
+std::string without_cif2_heading(const std::string& text) {
+    const std::size_t end = cif_lexer::cif2_heading_end(text);
+    return end == std::string::npos ? text : text.substr(end);
+}
+
+std::string with_cif2_heading_line(const std::string& text) {
+    return has_cif2_heading(text) ? text : std::string(kCif2Heading) + '\n' + text;
+}
+
 static std::vector<std::string> data_block_texts(const std::string& text, bool preserve_cif2 = false) {
     const std::vector<std::size_t> starts = data_block_starts(text);
     if (starts.size() <= 1) return {text};

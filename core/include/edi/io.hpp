@@ -190,6 +190,12 @@ std::vector<std::string> data_block_names(const std::string& text);
 // A file's text cut into its data blocks as the reader cuts it, anything before the first header kept with the first;
 // a text of one block or none comes back whole.
 std::vector<std::string> data_block_sections(const std::string& text);
+/// Whether `text` opens with the CIF 2.0 heading `#\#CIF_2.0` (after an optional byte-order mark), and the text
+/// without that line. A save writes the heading first; the Text tab never shows it (the owner, 2026-12-18), and an
+/// apply of a text without it puts it back when the file has it (ProjectViewModel::applyText).
+bool has_cif2_heading(const std::string& text);
+std::string without_cif2_heading(const std::string& text);
+std::string with_cif2_heading_line(const std::string& text);
 // ADR-0134: the membership rows made true again after blocks were removed or replaced: a row naming no block goes, and
 // an experiment left with one unlabelled block loses its row, as a reopen reads it.
 void settle_experiment_datasets(Project& project);

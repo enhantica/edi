@@ -12803,10 +12803,15 @@ void ProjectViewModel::keepStructureView() {
     setModified(true);
 }
 
-QString ProjectViewModel::applyText(const QString& file, const QString& text) {
+QString ProjectViewModel::applyText(const QString& file, const QString& given) {
+    // The Text tab never shows the CIF 2.0 heading (BlockText): a text without it gets the file's back, so a CIF2
+    // list in it still reads.
+    const std::string applied_text = edi::has_cif2_heading(savedFile(file.toStdString()))
+                                         ? edi::with_cif2_heading_line(given.toStdString())
+                                         : given.toStdString();
     // The structure reader also holds imported ISODISTORT loops. The readback below checks those items.
     const bool structure_file = file.startsWith(QStringLiteral("structures/"));
-    for (const std::string& id : edi::text_category_ids(text.toStdString())) {
+    for (const std::string& id : edi::text_category_ids(applied_text)) {
         if (!(structure_file && id.starts_with("iso_")) && edi::category_label(id).empty()) {
             return tr("Unknown category '_%1'").arg(QString::fromStdString(id));
         }
@@ -12824,7 +12829,7 @@ QString ProjectViewModel::applyText(const QString& file, const QString& text) {
     const std::string applied = file.toStdString();
     try {
         read = edi::project_with_file_text(
-            *project_, applied, text.toStdString(),
+            *project_, applied, applied_text,
             edi::SourcedWarningSink([&](const std::string& source, const std::string& warning) {
                 if (source.empty() || source == applied) {
                     warnings.append(QString::fromStdString(warning));
@@ -12843,7 +12848,7 @@ QString ProjectViewModel::applyText(const QString& file, const QString& text) {
     // An item given twice is refused too: which one would apply is not the user's to guess.
     try {
         const edi::UnappliedItems refused =
-            edi::unapplied_items(*read, file.toStdString(), text.toStdString(),
+            edi::unapplied_items(*read, file.toStdString(), applied_text,
                                  file == QLatin1String("reports/report.edi") ? edi::report_settings_text(*project_)
                                                                              : savedFile(file.toStdString()),
                                  mode_families);

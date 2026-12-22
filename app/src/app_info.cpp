@@ -3575,6 +3575,17 @@ void ApplicationInfo::projectWindowClosing(const QJSValue& close) const {
     assistantMemberWrite(frame, close, "accepted", QJSValue(false));
     projectInvoke(frame, "AppState", "afterChanges", {projectGuardedClosure(frame, 23)});
 }
+    // A Text tab's unapplied edit is applied first (the owner, 2026-12-18); a text the reader refuses stops the save,
+    // and the tab comes back showing the edit with the reason, the line named.
+    const auto textEdit = assistantContextField(frame, "AppState", "textEdit");
+    if (!textEdit.isNull() && !textEdit.isUndefined()) {
+        panelUsageMemberCall(frame, textEdit, "applyEdit", {});
+        if (!panelUsageReady(frame)) return;
+        if (panelUsageTruth(panelUsageRead(frame, textEdit, "dirty"))) {
+            panelUsageMemberCall(frame, textEdit, "stayRequested", {});
+            return;
+        }
+    }
 void ApplicationInfo::projectChangesQuestion(const QJSValue& action, const QJSValue& abandoned, bool setAside, const QString& closing) const {
     const auto frame = panelUsageEngine(this);
     const auto asked = assistantContextField(frame, "Session", "project");
