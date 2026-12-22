@@ -10,242 +10,11 @@
 #
 # measurement_platform = linux
 # measurement_source = local
-# measured_utc = 2026-12-21T14:22:58Z
+# measured_utc = 2026-12-22T03:41:11Z
 #
-# SDK consumer platform coverage remeasured in a standalone checkout (d6156400f).
-# Recorded from: measured test run (1 node(s) measured once, 222858 banked, 0 stale row(s) dropped)
-# Collected tests: 344719; with a reported duration: 117482
-# Module-scoped fixture costs recorded: 266
-# SDK matrix route controls measured in a standalone checkout (397e81a37).
-# Recorded from: measured test run (3 node(s) measured once, 222856 banked, 0 stale row(s) dropped)
-# Collected tests: 344719; with a reported duration: 117482
-# Module-scoped fixture costs recorded: 266
-# Static runner and timeout-transition controls measured in a standalone checkout (153674bd6).
-# Recorded from: measured test run (2 node(s) measured once, 222854 banked, 0 stale row(s) dropped)
-# Collected tests: 344716; with a reported duration: 117482
-# Module-scoped fixture costs recorded: 266
-# Compiler cache scope test remeasured in a standalone checkout.
-# Recorded from: measured test run (1 node(s) measured once, 222854 banked, 0 stale row(s) dropped)
-# Collected tests: 344715; with a reported duration: 117483
-# Module-scoped fixture costs recorded: 266
-# Job timeout boundaries measured in a standalone checkout against the committed rounding policy.
-# Recorded from: measured test run (13 node(s) measured once, 222842 banked, 3 stale row(s) dropped)
-# Collected tests: 344715; with a reported duration: 117483
-# Module-scoped fixture costs recorded: 266
-# Workflow policy tests measured in a standalone checkout against passing controls.
-# Recorded from: measured test run (11 node(s) measured once, 222448 banked, 0 stale row(s) dropped)
-# Collected tests: 316006; with a reported duration: 117152
-# Module-scoped fixture costs recorded: 257
-#
-# measured_utc = 2026-12-19T19:24:22Z
-#
-# Recorded from: 86bb6a96c bank with three modules moved to full CI and the serial Linux colour scan remeasured at 0.078 s
-# Collected tests: 344144; with a reported duration: 117317
-# Module-scoped fixture costs recorded: 263
-#
-# measured_utc = 2026-12-19T18:23:49Z
-#
-# measured_utc = 2026-12-20T02:27:15Z
-#
-# Recorded from: measured test run (1 node(s) measured once, 222851 banked, 0 stale row(s) dropped)
-# Collected tests: 316471; with a reported duration: 117367
-# Module-scoped fixture costs recorded: 265
-#
-# Recorded from: median of three serial Linux doctest duration runs for the publication refusal gate.
-# Recorded from: scoped serial pytest measurement of Save publication and pattern CSV gates.
-# Recorded from: scoped serial pytest measurement of the Save registry and display-source gates.
-# Recorded from: scoped serial pytest measurement of the Linux decimal-comma and Save menu source gates.
-# Recorded from: scoped serial pytest measurement of the project export adaptation gates.
-# Recorded from: focused serial pytest --durations=0 of the decimal comma export case (1 new node).
-# Recorded from: scoped TOPAS, GSAS-II, Jana2020 and MAUD gate measurement (12 new nodes and 1 previously unmeasured node).
-# Recorded from: scoped MAUD import and Jana2020 gate verification
-# Recorded from: independent TOPAS and MAUD readback collection
-# Recorded from: APS published GSAS-II powder import collection
-# Recorded from: expanded GSAS-II acceptance receipt collection
-# Recorded from: focused GSAS-II magnetic gate adaptation
-# Recorded from: focused Width and fit limits gate collection; exporter pending
-# Recorded from: focused Supplemental powder gate collection; exporter pending
-# Recorded from: focused Jana2020 gate collection; exporter pending
-# Recorded from: focused MAUD gate collection; exporter pending
-# Recorded from: focused TOPAS gate collection; exporter pending
-# Recorded from: focused GSAS-II export gate collection; exporter pending
-# Recorded from: two focused serial Linux pytest duration records for CSV and CIF
-#
-# Recorded from: focused serial pytest --durations=0 of the file menu lint cases
-# 6 measured structural cases. 24 GUI cases await the matching Qt runner.
-# Recorded from: isolated serial pytest replay of the release presentation cases
-# Focused collection: 10 cases measured, 0 stale row(s) dropped
-# Then merged with development rows (measured_utc 2026-12-17T12:54:03Z).
-#
-# Recorded from: identity-final.log over b7965cd57 (36 focused nodes)
-# Recorded from: cli-path-geometry.log over b7965cd57 (1 focused nodes)
-# Recorded from: clean-bank.log over b7965cd57 (110 focused nodes)
-# Recorded from: parity.log over b7965cd57 (1 focused nodes)
-# Recorded from: aliases-final.log over b7965cd57 (12 focused nodes)
-# Recorded from: cadence.log over b7965cd57 (1 focused nodes)
-# Collected tests: 316147; with a reported duration: 117218
-# Module-scoped fixture costs recorded: 259
-#
-# Recorded from: measured test run (11 node(s) measured once, 222504 banked, 0 stale row(s) dropped)
-# Collected tests: 316059; with a reported duration: 117159
-# Module-scoped fixture costs recorded: 260
-#
-# Previous measurement receipts
-# Recorded from: measured test run (2 node(s) measured once, 222510 banked, 0 stale row(s) dropped)
-# Collected tests: 316057; with a reported duration: 117156
-# Module-scoped fixture costs recorded: 260
-#
-# Recorded from: measured test run (27 node(s) measured once, 222485 banked, 2 stale row(s) dropped)
-# Collected tests: 316057; with a reported duration: 117155
-# Module-scoped fixture costs recorded: 260
-#
-# Recorded from: measured test run (5 node(s) measured once, 222492 banked, 0 stale row(s) dropped)
-# Collected tests: 316044; with a reported duration: 117154
-# Module-scoped fixture costs recorded: 260
-#
-# Recorded from: measured test run (11 node(s) measured once, 222486 banked, 0 stale row(s) dropped)
-# Collected tests: 316044; with a reported duration: 117154
-# Module-scoped fixture costs recorded: 260
-#
-# Recorded from: measured test run (13 node(s) measured once, 222483 banked, 0 stale row(s) dropped)
-# Collected tests: 316044; with a reported duration: 117153
-# Module-scoped fixture costs recorded: 260
-#
-# Recorded from: measured test run (9 node(s) measured once, 222482 banked, 11 stale row(s) dropped)
-# Collected tests: 316040; with a reported duration: 117150
-# Module-scoped fixture costs recorded: 259
-#
-# Recorded from: measured test run (48 node(s) measured once, 222448 banked, 0 stale row(s) dropped)
-# Collected tests: 316043; with a reported duration: 117146
-# Module-scoped fixture costs recorded: 258
-#
-# Recorded from: focused native test run locale-base-final.log
-# Collected tests: 316079; with a reported duration: 117143
-# Module-scoped fixture costs recorded: 258
-# Recorded from: seq5-final.log on edi 883aad2c0 (three scoped cases, four OpenMP threads)
-# Recorded from: seq4-verified.log on edi 9c80a9ea9 (11 scoped cases, four OpenMP threads)
-# Recorded from: BEER serial durations on edi 4b92adaee with the live-path repairs (one OpenMP thread)
-# Recorded from: tests-seq28 BEER serial durations on edi 116525492 (3 BEER nodes)
-# Recorded from: tests-seq79-final-measure.log on edi 0b68397b3 with crysta 09e0b0dee (2 verified release gate measurements)
-# Recorded from: tests-seq78-release-rebase.log on edi 29b581ea0 with crysta 47566c4b (58 release gate nodes)
-# Recorded from: tests-seq20-tiered.log (CW width mode, focused serial replay)
-# Recorded from: m239-durations.txt on edi 7bea5e879 with crysta 6738e1fd0 (5 new top-level calc, fit and results-file nodes)
-# Recorded from: tests-seq77-system.log on release branch 25d524121 (LBCO fit/save)
-# Recorded from: focused fast-descent release gates (tests-seq75-measure.log, seq75-schema-measure.log)
-# Collected tests: 316047; with a reported duration: 117118
-# Module-scoped fixture costs recorded: 255
-# Recorded from: seq73-evidence/scoped.log on edi 2fe74aa16 with crysta 47566c4b
-# Recorded from: tests-seq70/final.log on edi daed2fcb5 and crysta 375eebde (publication witnesses and controls)
-# Recorded from: tests-seq70/interruption.log on edi daed2fcb5 and crysta 375eebde (interrupted folder Save)
-# Recorded from: tests-seq69/final.log on edi daed2fcb5 and crysta 375eebde (15 project lock nodes)
-# Recorded from: tests-seq66/exact.log on edi 55b586c88 and crysta 464bebe2
-# Recorded from: tests-seq66/prebuilt.log (scoped product publication replay)
-# Recorded from: seq65-final-baseline.log on edi 1c3c27c8b (publication gates)
-# Collected tests: 316011; with a reported duration: 117089
-# Module-scoped fixture costs recorded: 253
-# Recorded from: seq65-cpp-final.log on edi 1c3c27c8b (scoped linked-scan replay)
-# Recorded from: tests-seq64/publication-final.log on edi 70a4e7a09 (3 changed fit nodes)
-# Collected tests: 315969; with a reported duration: 117086
-# Module-scoped fixture costs recorded: 253
-# Recorded from: tests-seq63/example-membership-qt.log (four reclassified nodes unmeasured)
-# Collected tests: 315966; with a reported duration: 117083
-# Module-scoped fixture costs recorded: 253
-# Recorded from: tests-seq63/candidate-final-python.log and output-final.log
-# Collected tests: 315966; with a reported duration: 117084
-# Module-scoped fixture costs recorded: 253
-# Recorded from: tests-seq62/after-smoke-final.log on edi dfa6b7098 (31 changed output nodes)
-# Collected tests: 315931; with a reported duration: 117054
-# Module-scoped fixture costs recorded: 252
-# Recorded from: tests-seq61/after-bank.log on edi 2a0c9b2a4 (34 scoped output nodes)
-# Collected tests: 315932; with a reported duration: 117026
-# Module-scoped fixture costs recorded: 252
-# Recorded from: tests-seq60/focused.log on edi c1418a169 (renamed calc output node)
-# Collected tests: 315911; with a reported duration: 117006
-# Module-scoped fixture costs recorded: 252
-# Recorded from: candidate-green.log on edi 4dbcba8ba (14 scoped calc output nodes)
-# Collected tests: 315911; with a reported duration: 117005
-# Module-scoped fixture costs recorded: 252
-# Recorded from: picker-durations.log on edi a8a833f0e (one new scoped picker node)
-# Recorded from: final.log (20 scoped catalogue fixed-point nodes; previous bank retained)
-# Recorded from: edi-timings.txt at f5d62ac7b (26 scoped nodes; prior bank retained)
-# Merged task and development runtime inventories by node and fixture key without remeasurement.
-# Task bank rendered 2026-12-10T04:46:15Z.
-# Task bank rendered 2026-12-10T04:31:40Z.
-# Task bank rendered 2026-12-09T21:56:26Z.
-# Task bank rendered 2026-12-09T16:21:46Z.
-# Rows merged by node id from two records, both kept:
-# Recorded from: scoped linked-scan red-first replay
-#   Collected tests: 287554; with a reported duration: 95817; Module-scoped fixture costs recorded: 247
-# Recorded from: focused Linux deferred NeXus and retained collection replay (final-edi-native.log, final-existing-collection.log)
-#   Collected tests: 288075; with a reported duration: 96030; Module-scoped fixture costs recorded: 248
-# Then merged with development rows (measured_utc 2026-12-09T05:03:03Z, "Merged task and development runtime inventories").
-# Magnetic structure actor rows reconciled to the merged native cases.
-# Development bank rendered 2026-12-09T06:37:29Z.
-# Combined bank from dd1976d3a and 3cb809d6b by node and fixture key, without remeasurement.
-# On overlapping measurements keep the newer bank, using dev on a date tie.
-# Development bank rendered 2026-12-09T23:23:30Z.
-# Recorded from: focused plain-data picker remeasurement, existing inventory carried
-# Collected tests: 288065; with a reported duration: 103737
-# Development bank rendered 2026-12-10T02:51:23Z.
-# Recorded from: focused NeXus chooser replay, existing inventory carried
-# Collected tests: 288065; with a reported duration: 103740
-# Module-scoped fixture costs recorded: 250
-# Development bank rendered 2026-12-10T04:02:44Z.
-# Recorded from: banked rows (nothing added; 9 stale row(s) dropped)
-# Collected tests: 295585; with a reported duration: 108770
-# Module-scoped fixture costs recorded: 251
-# The two overlapping magnetic actor holes retain the development failure reasons.
-# Join of this branch and Edi dev 5cbbb1d43: rows from both sides; both sides' receipts kept.
-# Three-way bank join of Edi 27bc79283 and 2fa68b3cb using 3cb809d6b as the base.
-# Retain the higher observed fixture cost when both parents changed the same key.
-# Keep existing measurement receipts and declared holes from both branches.
-# Recorded from: build/seq45-lamn-tests.log
-# Recorded from: focused seq49 fixed Edi Python replay (E04-T76-seq49-green.log)
-# D1B high-temperature scoped replay exceeded the integration timing bound.
-# Both parent inventories retained by case identity; overlapping timings use an observed parent value.
-# Three focused From web regression nodes failed on the pre-fix app; runtime stays unmeasured until green.
-# Banked join records and focused schema, profile and FullProf pytest receipts.
-# Final release train union by node and fixture key, keeping banked measurements and declared holes.
-# Joined test collection. Existing measurements were retained by identity.
-# Collected cases without a measurement are explicitly declared unmeasured.
-# Final release train union by node and fixture key, keeping banked measurements and declared holes.
-# Three HDF5 lifecycle cases were collected and left unmeasured during the static-only train join.
-# Review 31 HDF5 gates failed on 6642aef46; runtimes await a passing replay.
-# Recorded from: focused ADR-0134 grouped WISH calculator round-trip at Edi f165758f4.
-# Recorded from: six scoped Edi CLI cases on a535553ac using the 6f60fd0b9 extension; five expected-red rows await green measurements.
-# Three focused instrument Banks App gates failed on the pre-fix route and remain unmeasured.
-# Recorded from: focused Qt linked-scan progress replay with pytest --durations=0
-# Recorded from: one serial doctest --duration=true run of the four fit sequence stepper cases
-# Recorded from: one serial doctest --duration=true run of the three background estimate bound cases
-# Recorded from: one serial pytest --durations=0 run of each renderer of the table values after a fit
-# Recorded from: CoSiO expected-red release Qt host; no pytest duration credited
-#
-# Recorded from: focused frozen CLI catalogue replay
-# Collected tests: 344417; with a reported duration: 117354
-# Recorded from: measured test run (125 node(s) measured once, 222631 banked, 0 stale row(s) dropped)
-# Collected tests: 316372; with a reported duration: 117279
-# Module-scoped fixture costs recorded: 264
-# Recorded from: focused serial pytest --durations=0 of the undo test (1 node, 2026-12-18)
-# Recorded from: focused serial pytest --durations=0 of the replaced-rows undo test (2 nodes, 2026-12-18)
-# Recorded from: focused serial pytest --durations=0 of the kept-result and prior-fit undo tests (2 nodes, 2026-12-18)
-# Recorded from: focused serial pytest --durations=0 of the physical-retry checker tests (4 nodes, 2026-12-18)
-# Recorded from: focused serial pytest --durations=0 of the independent-reference hold checker tests (2 nodes, 2026-12-18)
-# Recorded from: focused serial pytest --durations=0 of the calculation-only pair agreement tests (2 nodes, 2026-12-19)
-#
-# Recorded from: isolated FullProf population checks with edi a1eb6ba90
-#
-# Recorded from: isolated FullProf catalogue provenance checks over edi ecbf3b236
-#
-#
-#
-#
-#
-#
-#
-#
-#
-#
-#
+# Recorded from: measured test run (125 node(s) measured once, 222839 banked, 20 stale row(s) dropped)
+# Collected tests: 344824; with a reported duration: 117585
+# Module-scoped fixture costs recorded: 267
 #
 # Breaches are decided PER TIER against the table
 # below, which the loader validates against the code constants - a manifest must state
@@ -260,12 +29,12 @@
 # so the header cannot disagree with the rows beneath it. Holes now SURVIVE a
 # regeneration: they used to be rewritten as 0.000, which is a
 # measurement nobody took and which passes every tier threshold.
-# inventory_python = 344719
+# inventory_python = 344824
 # inventory_cpp = 79
-# inventory_measured = 222859
-# inventory_unmeasured = 121939
+# inventory_measured = 222961
+# inventory_unmeasured = 121942
 # Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
-# inventory_pr_python = 40031
+# inventory_pr_python = 40136
 
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:dark]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:light]
@@ -237543,13 +237312,6 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_issue_forms.py::test_iss
 0.340	tests/integration/py/test_known_red_cadence.py::test_registry_normalizes_only_exact_known_call_failures[nodes3-test_setup-True-1-False-Linux]
 0.270	tests/integration/py/test_known_red_cadence.py::test_registry_normalizes_only_exact_known_call_failures[nodes4-test_calls[old]-False-1-False-Linux]
 0.280	tests/integration/py/test_known_red_cadence.py::test_registry_normalizes_only_exact_known_call_failures[nodes5-test_calls[old]-True-1-False-macOS]
-0.020	tests/integration/py/test_known_red_cadence.py::test_strict_release_and_main_do_not_load_the_registry[pull_request-dev-None-inputs2-True]
-0.020	tests/integration/py/test_known_red_cadence.py::test_strict_release_and_main_do_not_load_the_registry[pull_request-main-None-inputs3-False]
-0.020	tests/integration/py/test_known_red_cadence.py::test_strict_release_and_main_do_not_load_the_registry[push--refs/heads/dev-inputs0-True]
-0.020	tests/integration/py/test_known_red_cadence.py::test_strict_release_and_main_do_not_load_the_registry[push--refs/heads/main-inputs1-False]
-0.020	tests/integration/py/test_known_red_cadence.py::test_strict_release_and_main_do_not_load_the_registry[workflow_dispatch--refs/heads/dev-inputs4-True]
-0.020	tests/integration/py/test_known_red_cadence.py::test_strict_release_and_main_do_not_load_the_registry[workflow_dispatch--refs/heads/dev-inputs5-True]
-0.020	tests/integration/py/test_known_red_cadence.py::test_strict_release_and_main_do_not_load_the_registry[workflow_dispatch--refs/heads/dev-inputs6-False]
 0.030	tests/integration/py/test_known_red_cadence.py::test_trusted_ci_routes_load_the_registry_except_focused_replay[pull_request-dev-None-inputs2-True]
 0.030	tests/integration/py/test_known_red_cadence.py::test_trusted_ci_routes_load_the_registry_except_focused_replay[pull_request-main-None-inputs3-True]
 0.030	tests/integration/py/test_known_red_cadence.py::test_trusted_ci_routes_load_the_registry_except_focused_replay[push--refs/heads/dev-inputs0-True]
@@ -240154,6 +239916,13 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_provider_installer.py::t
 0.000	tests/integration/py/test_published_prompt_evidence.py::test_published_trial_refuses_changes_to_the_annotated_original_reference[tolerance]
 UNMEASURED:failed-in-this-run	tests/integration/py/test_python_path_roundtrip.py::test_python_paths_round_trip_through_save_import_and_scan
 UNMEASURED:not-completed-in-this-run	tests/integration/py/test_python_path_roundtrip.py::test_python_refuses_a_path_cp1252_cannot_represent_before_creating_it
+0.760	tests/integration/py/test_rank_deficiency.py::test_analytic_null_space_counts_and_marks_only_participating_columns[partial-1-dropped0]
+0.480	tests/integration/py/test_rank_deficiency.py::test_analytic_null_space_counts_and_marks_only_participating_columns[two_directions-2-dropped1]
+UNMEASURED:failed-in-this-run	tests/integration/py/test_rank_deficiency.py::test_staged_fit_holds_a_direction_with_undetermined_uncertainty[near]
+UNMEASURED:failed-in-this-run	tests/integration/py/test_rank_deficiency.py::test_staged_fit_holds_a_direction_with_undetermined_uncertainty[zero]
+0.030	tests/integration/py/test_rank_deficiency.py::test_undetermined_uncertainty_is_spelled_out[model]
+0.190	tests/integration/py/test_rank_deficiency.py::test_undetermined_uncertainty_is_spelled_out[notebook]
+UNMEASURED:failed-in-this-run	tests/integration/py/test_rank_deficiency.py::test_undetermined_uncertainty_is_spelled_out[report]
 0.050	tests/integration/py/test_reflection_admission.py::test_absence_diagnostic_reports_independent_count_and_mean[above-exclude]
 0.070	tests/integration/py/test_reflection_admission.py::test_absence_diagnostic_reports_independent_count_and_mean[above-include]
 0.070	tests/integration/py/test_reflection_admission.py::test_absence_diagnostic_reports_independent_count_and_mean[below-exclude]
@@ -244845,6 +244614,7 @@ UNMEASURED:not-completed-in-this-run	tests/system/app/test_post_release_stabilit
 UNMEASURED:not-completed-in-this-run	tests/system/app/test_post_release_stability.py::test_user_stability[d_asymmetric_unit_keeps_cobalt_sites]
 UNMEASURED:not-completed-in-this-run	tests/system/app/test_post_release_stability.py::test_user_stability[e_magnetic_cif_menu_and_drop:0-menu]
 UNMEASURED:not-completed-in-this-run	tests/system/app/test_post_release_stability.py::test_user_stability[e_magnetic_cif_menu_and_drop:1-drop]
+1.410	tests/system/app/test_rank_deficiency_display.py::test_parameter_table_names_undetermined_uncertainties
 0.145	tests/system/app/test_release_application_behavior.py::test_release_application_behavior[examples]
 UNMEASURED:failed-in-this-run	tests/system/app/test_release_application_behavior.py::test_release_application_behavior[test_calculation_range_is_powder_only]
 UNMEASURED:failed-in-this-run	tests/system/app/test_release_application_behavior.py::test_release_application_behavior[test_dataset_choice_layout]
@@ -325978,7 +325748,6 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_cosio_heidi_case.py::test_pyt
 UNMEASURED:failed-in-this-run	tests/system/py/test_cosio_heidi_case.py::test_three_temperature_case_links_three_distinct_structures_and_datasets
 UNMEASURED:failed-in-this-run	tests/system/py/test_crysta_workflow_boundary.py::test_crysta_job_group_receives_subject_and_reports_it_in_each_job
 UNMEASURED:failed-in-this-run	tests/system/py/test_crysta_workflow_boundary.py::test_diagnostic_dispatch_is_a_distinct_non_pin_workflow
-0.290	tests/system/py/test_crysta_workflow_boundary.py::test_release_performance_compares_both_platforms_with_crysta_26_18
 UNMEASURED:failed-in-this-run	tests/system/py/test_crysta_workflow_boundary.py::test_sdk_producer_is_called_with_one_explicit_crysta_subject
 UNMEASURED:failed-in-this-run	tests/system/py/test_crysta_workflow_boundary.py::test_skip_input_covers_files_the_edi_verification_reads
 0.770	tests/system/py/test_crystallite_shape_freedom.py::test_cli_rejects_or_fixes_redundant_shape_flags[cubic-m3-ellipsoid-angle_1]
@@ -334746,6 +334515,121 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_query_operation_ownership.py:
 0.180	tests/system/py/test_query_operation_ownership.py::test_older_index_reply_cannot_replace_the_current_query[failure-old-first]
 0.190	tests/system/py/test_query_operation_ownership.py::test_older_index_reply_cannot_replace_the_current_query[success-new-first]
 0.190	tests/system/py/test_query_operation_ownership.py::test_older_index_reply_cannot_replace_the_current_query[success-old-first]
+0.250	tests/system/py/test_rank_catalogue_regression.py::test_catalogue_regression_inventory_keeps_every_committed_fit_input
+1.790	tests/system/py/test_rank_catalogue_regression.py::test_catalogue_regression_preserves_pinned_values_and_uncertainties[consumer-pd-neut-cwl_ceb6-d20]
+1.040	tests/system/py/test_rank_catalogue_regression.py::test_catalogue_regression_preserves_pinned_values_and_uncertainties[consumer-pd-neut-cwl_cosio-d20]
+0.970	tests/system/py/test_rank_catalogue_regression.py::test_catalogue_regression_preserves_pinned_values_and_uncertainties[consumer-pd-neut-cwl_cosio-d20_2k]
+0.830	tests/system/py/test_rank_catalogue_regression.py::test_catalogue_regression_preserves_pinned_values_and_uncertainties[consumer-pd-neut-cwl_cosio-d20_start-1]
+1.140	tests/system/py/test_rank_catalogue_regression.py::test_catalogue_regression_preserves_pinned_values_and_uncertainties[consumer-pd-neut-cwl_cosio-d20_start-4]
+0.970	tests/system/py/test_rank_catalogue_regression.py::test_catalogue_regression_preserves_pinned_values_and_uncertainties[consumer-pd-neut-cwl_ho2banio5-d1b]
+0.840	tests/system/py/test_rank_catalogue_regression.py::test_catalogue_regression_preserves_pinned_values_and_uncertainties[consumer-pd-neut-cwl_hs-hrpt]
+0.920	tests/system/py/test_rank_catalogue_regression.py::test_catalogue_regression_preserves_pinned_values_and_uncertainties[consumer-pd-neut-cwl_lab6-11b-echidna_basic]
+0.770	tests/system/py/test_rank_catalogue_regression.py::test_catalogue_regression_preserves_pinned_values_and_uncertainties[consumer-pd-neut-cwl_lab6-11b-echidna_tch-fcj]
+1.610	tests/system/py/test_rank_catalogue_regression.py::test_catalogue_regression_preserves_pinned_values_and_uncertainties[consumer-pd-neut-cwl_lab6-echidna_fcj-asymmetry]
+0.740	tests/system/py/test_rank_catalogue_regression.py::test_catalogue_regression_preserves_pinned_values_and_uncertainties[consumer-pd-neut-cwl_lamn-3t2]
+0.840	tests/system/py/test_rank_catalogue_regression.py::test_catalogue_regression_preserves_pinned_values_and_uncertainties[consumer-pd-neut-cwl_lbco-hrpt]
+1.110	tests/system/py/test_rank_catalogue_regression.py::test_catalogue_regression_preserves_pinned_values_and_uncertainties[consumer-pd-neut-cwl_lbco-hrpt_le-bail]
+0.830	tests/system/py/test_rank_catalogue_regression.py::test_catalogue_regression_preserves_pinned_values_and_uncertainties[consumer-pd-neut-cwl_lbco-hrpt_start-2]
+0.760	tests/system/py/test_rank_catalogue_regression.py::test_catalogue_regression_preserves_pinned_values_and_uncertainties[consumer-pd-neut-cwl_lbco-hrpt_start-4]
+0.970	tests/system/py/test_rank_catalogue_regression.py::test_catalogue_regression_preserves_pinned_values_and_uncertainties[consumer-pd-neut-cwl_lmo-echidna]
+0.880	tests/system/py/test_rank_catalogue_regression.py::test_catalogue_regression_preserves_pinned_values_and_uncertainties[consumer-pd-neut-cwl_pbso4_beba-asymmetry]
+0.930	tests/system/py/test_rank_catalogue_regression.py::test_catalogue_regression_preserves_pinned_values_and_uncertainties[consumer-pd-neut-cwl_y2o3-spodi]
+0.730	tests/system/py/test_rank_catalogue_regression.py::test_catalogue_regression_preserves_pinned_values_and_uncertainties[consumer-pd-neut-cwl_y2o3_beta-adp]
+1.330	tests/system/py/test_rank_catalogue_regression.py::test_catalogue_regression_preserves_pinned_values_and_uncertainties[consumer-pd-neut-cwl_yalo3-al2o3-spodi]
+1.200	tests/system/py/test_rank_catalogue_regression.py::test_catalogue_regression_preserves_pinned_values_and_uncertainties[consumer-pd-neut-cwl_yap-spodi_3k]
+3.010	tests/system/py/test_rank_catalogue_regression.py::test_catalogue_regression_preserves_pinned_values_and_uncertainties[consumer-pd-neut-tof_cecoal-polaris_chebyshev]
+0.980	tests/system/py/test_rank_catalogue_regression.py::test_catalogue_regression_preserves_pinned_values_and_uncertainties[consumer-pd-neut-tof_ceo2-pearl]
+0.810	tests/system/py/test_rank_catalogue_regression.py::test_catalogue_regression_preserves_pinned_values_and_uncertainties[consumer-pd-neut-tof_ceo2-pearl_polynomial]
+0.760	tests/system/py/test_rank_catalogue_regression.py::test_catalogue_regression_preserves_pinned_values_and_uncertainties[consumer-pd-neut-tof_diamond-dream_basic]
+0.830	tests/system/py/test_rank_catalogue_regression.py::test_catalogue_regression_preserves_pinned_values_and_uncertainties[consumer-pd-neut-tof_diamond-dream_mcstas]
+0.790	tests/system/py/test_rank_catalogue_regression.py::test_catalogue_regression_preserves_pinned_values_and_uncertainties[consumer-pd-neut-tof_fe_pseudo-voigt]
+1.480	tests/system/py/test_rank_catalogue_regression.py::test_catalogue_regression_preserves_pinned_values_and_uncertainties[consumer-pd-neut-tof_ferrite-austenite-beer]
+1.150	tests/system/py/test_rank_catalogue_regression.py::test_catalogue_regression_preserves_pinned_values_and_uncertainties[consumer-pd-neut-tof_ferrite-austenite-beer_joint]
+2.170	tests/system/py/test_rank_catalogue_regression.py::test_catalogue_regression_preserves_pinned_values_and_uncertainties[consumer-pd-neut-tof_lamn-pol-str]
+1.780	tests/system/py/test_rank_catalogue_regression.py::test_catalogue_regression_preserves_pinned_values_and_uncertainties[consumer-pd-neut-tof_ncaf-wish-2bank_start-3]
+1.880	tests/system/py/test_rank_catalogue_regression.py::test_catalogue_regression_preserves_pinned_values_and_uncertainties[consumer-pd-neut-tof_ncaf-wish-3bank_start-5]
+1.190	tests/system/py/test_rank_catalogue_regression.py::test_catalogue_regression_preserves_pinned_values_and_uncertainties[consumer-pd-neut-tof_si-sepd]
+1.980	tests/system/py/test_rank_catalogue_regression.py::test_catalogue_regression_preserves_pinned_values_and_uncertainties[consumer-pd-neut-tof_si-sepd_ikeda-carpenter]
+1.230	tests/system/py/test_rank_catalogue_regression.py::test_catalogue_regression_preserves_pinned_values_and_uncertainties[consumer-pd-neut-tof_si-sepd_start-2]
+0.970	tests/system/py/test_rank_catalogue_regression.py::test_catalogue_regression_preserves_pinned_values_and_uncertainties[consumer-pd-neut-tof_si-sepd_start-5]
+3.410	tests/system/py/test_rank_catalogue_regression.py::test_catalogue_regression_preserves_pinned_values_and_uncertainties[consumer-pd-neut-xray-cwl_pbso4-d1a-lab]
+1.140	tests/system/py/test_rank_catalogue_regression.py::test_catalogue_regression_preserves_pinned_values_and_uncertainties[consumer-pd-xray-cwl_ceo2-round-robin]
+1.030	tests/system/py/test_rank_catalogue_regression.py::test_catalogue_regression_preserves_pinned_values_and_uncertainties[consumer-pd-xray-cwl_ceo2-round-robin_sample]
+1.190	tests/system/py/test_rank_catalogue_regression.py::test_catalogue_regression_preserves_pinned_values_and_uncertainties[consumer-pd-xray-cwl_lam7o3-p021]
+0.870	tests/system/py/test_rank_catalogue_regression.py::test_catalogue_regression_preserves_pinned_values_and_uncertainties[consumer-pd-xray-cwl_lif_single]
+2.920	tests/system/py/test_rank_catalogue_regression.py::test_catalogue_regression_preserves_pinned_values_and_uncertainties[consumer-pd-xray-cwl_pbso4-lab]
+3.300	tests/system/py/test_rank_catalogue_regression.py::test_catalogue_regression_preserves_pinned_values_and_uncertainties[consumer-pd-xray-cwl_pbso4-lab_pawley]
+1.850	tests/system/py/test_rank_catalogue_regression.py::test_catalogue_regression_preserves_pinned_values_and_uncertainties[consumer-pd-xray-cwl_pbso4-lab_round-robin]
+0.900	tests/system/py/test_rank_catalogue_regression.py::test_catalogue_regression_preserves_pinned_values_and_uncertainties[consumer-sc-neut-cwl_pr2nio4-5c2]
+0.970	tests/system/py/test_rank_catalogue_regression.py::test_catalogue_regression_preserves_pinned_values_and_uncertainties[consumer-sc-neut-cwl_pr2nio4-5c2_basic]
+0.800	tests/system/py/test_rank_catalogue_regression.py::test_catalogue_regression_preserves_pinned_values_and_uncertainties[consumer-sc-neut-cwl_tb2ti2o7-heidi]
+0.840	tests/system/py/test_rank_catalogue_regression.py::test_catalogue_regression_preserves_pinned_values_and_uncertainties[consumer-sc-neut-cwl_tb2ti2o7-heidi_anisotropic-adp]
+0.780	tests/system/py/test_rank_catalogue_regression.py::test_catalogue_regression_preserves_pinned_values_and_uncertainties[consumer-sc-neut-cwl_tb2ti2o7-heidi_basic]
+0.690	tests/system/py/test_rank_catalogue_regression.py::test_catalogue_regression_preserves_pinned_values_and_uncertainties[consumer-sc-neut-cwl_tb2ti2o7-heidi_exclusions]
+0.890	tests/system/py/test_rank_catalogue_regression.py::test_catalogue_regression_preserves_pinned_values_and_uncertainties[consumer-sc-neut-cwl_tb2ti2o7-heidi_isotropic-extinction]
+1.740	tests/system/py/test_rank_catalogue_regression.py::test_catalogue_regression_preserves_pinned_values_and_uncertainties[consumer-sc-neut-tof_taurine-senju]
+0.740	tests/system/py/test_rank_catalogue_regression.py::test_catalogue_regression_preserves_pinned_values_and_uncertainties[consumer-sc-neut-tof_taurine-unknown_basic]
+1.040	tests/system/py/test_rank_catalogue_regression.py::test_catalogue_regression_preserves_pinned_values_and_uncertainties[engine-pd-neut-cwl_ceb6-d20]
+0.640	tests/system/py/test_rank_catalogue_regression.py::test_catalogue_regression_preserves_pinned_values_and_uncertainties[engine-pd-neut-cwl_cosio-d20]
+0.620	tests/system/py/test_rank_catalogue_regression.py::test_catalogue_regression_preserves_pinned_values_and_uncertainties[engine-pd-neut-cwl_cosio-d20_2k]
+0.550	tests/system/py/test_rank_catalogue_regression.py::test_catalogue_regression_preserves_pinned_values_and_uncertainties[engine-pd-neut-cwl_cosio-d20_start-1]
+0.480	tests/system/py/test_rank_catalogue_regression.py::test_catalogue_regression_preserves_pinned_values_and_uncertainties[engine-pd-neut-cwl_cosio-d20_start-4]
+0.770	tests/system/py/test_rank_catalogue_regression.py::test_catalogue_regression_preserves_pinned_values_and_uncertainties[engine-pd-neut-cwl_ho2banio5-d1b]
+0.490	tests/system/py/test_rank_catalogue_regression.py::test_catalogue_regression_preserves_pinned_values_and_uncertainties[engine-pd-neut-cwl_hs-hrpt]
+0.470	tests/system/py/test_rank_catalogue_regression.py::test_catalogue_regression_preserves_pinned_values_and_uncertainties[engine-pd-neut-cwl_lab6-11b-echidna_basic]
+0.450	tests/system/py/test_rank_catalogue_regression.py::test_catalogue_regression_preserves_pinned_values_and_uncertainties[engine-pd-neut-cwl_lab6-11b-echidna_tch-fcj]
+0.810	tests/system/py/test_rank_catalogue_regression.py::test_catalogue_regression_preserves_pinned_values_and_uncertainties[engine-pd-neut-cwl_lab6-echidna_fcj-asymmetry]
+0.530	tests/system/py/test_rank_catalogue_regression.py::test_catalogue_regression_preserves_pinned_values_and_uncertainties[engine-pd-neut-cwl_lamn-3t2]
+0.490	tests/system/py/test_rank_catalogue_regression.py::test_catalogue_regression_preserves_pinned_values_and_uncertainties[engine-pd-neut-cwl_lbco-hrpt]
+0.810	tests/system/py/test_rank_catalogue_regression.py::test_catalogue_regression_preserves_pinned_values_and_uncertainties[engine-pd-neut-cwl_lbco-hrpt_le-bail]
+0.500	tests/system/py/test_rank_catalogue_regression.py::test_catalogue_regression_preserves_pinned_values_and_uncertainties[engine-pd-neut-cwl_lbco-hrpt_start-2]
+0.490	tests/system/py/test_rank_catalogue_regression.py::test_catalogue_regression_preserves_pinned_values_and_uncertainties[engine-pd-neut-cwl_lbco-hrpt_start-4]
+0.560	tests/system/py/test_rank_catalogue_regression.py::test_catalogue_regression_preserves_pinned_values_and_uncertainties[engine-pd-neut-cwl_lmo-echidna]
+0.570	tests/system/py/test_rank_catalogue_regression.py::test_catalogue_regression_preserves_pinned_values_and_uncertainties[engine-pd-neut-cwl_pbso4_beba-asymmetry]
+0.570	tests/system/py/test_rank_catalogue_regression.py::test_catalogue_regression_preserves_pinned_values_and_uncertainties[engine-pd-neut-cwl_y2o3-spodi]
+0.490	tests/system/py/test_rank_catalogue_regression.py::test_catalogue_regression_preserves_pinned_values_and_uncertainties[engine-pd-neut-cwl_y2o3_beta-adp]
+0.850	tests/system/py/test_rank_catalogue_regression.py::test_catalogue_regression_preserves_pinned_values_and_uncertainties[engine-pd-neut-cwl_yalo3-al2o3-spodi]
+0.820	tests/system/py/test_rank_catalogue_regression.py::test_catalogue_regression_preserves_pinned_values_and_uncertainties[engine-pd-neut-cwl_yap-spodi_3k]
+2.480	tests/system/py/test_rank_catalogue_regression.py::test_catalogue_regression_preserves_pinned_values_and_uncertainties[engine-pd-neut-tof_cecoal-polaris]
+2.400	tests/system/py/test_rank_catalogue_regression.py::test_catalogue_regression_preserves_pinned_values_and_uncertainties[engine-pd-neut-tof_cecoal-polaris_chebyshev]
+0.640	tests/system/py/test_rank_catalogue_regression.py::test_catalogue_regression_preserves_pinned_values_and_uncertainties[engine-pd-neut-tof_ceo2-pearl]
+0.580	tests/system/py/test_rank_catalogue_regression.py::test_catalogue_regression_preserves_pinned_values_and_uncertainties[engine-pd-neut-tof_ceo2-pearl_polynomial]
+0.520	tests/system/py/test_rank_catalogue_regression.py::test_catalogue_regression_preserves_pinned_values_and_uncertainties[engine-pd-neut-tof_diamond-dream_basic]
+0.740	tests/system/py/test_rank_catalogue_regression.py::test_catalogue_regression_preserves_pinned_values_and_uncertainties[engine-pd-neut-tof_diamond-dream_mcstas]
+0.450	tests/system/py/test_rank_catalogue_regression.py::test_catalogue_regression_preserves_pinned_values_and_uncertainties[engine-pd-neut-tof_fe_pseudo-voigt]
+0.780	tests/system/py/test_rank_catalogue_regression.py::test_catalogue_regression_preserves_pinned_values_and_uncertainties[engine-pd-neut-tof_ferrite-austenite-beer]
+0.810	tests/system/py/test_rank_catalogue_regression.py::test_catalogue_regression_preserves_pinned_values_and_uncertainties[engine-pd-neut-tof_ferrite-austenite-beer_joint]
+1.510	tests/system/py/test_rank_catalogue_regression.py::test_catalogue_regression_preserves_pinned_values_and_uncertainties[engine-pd-neut-tof_lamn-pol-str]
+3.930	tests/system/py/test_rank_catalogue_regression.py::test_catalogue_regression_preserves_pinned_values_and_uncertainties[engine-pd-neut-tof_lbco-si-mcstas]
+1.550	tests/system/py/test_rank_catalogue_regression.py::test_catalogue_regression_preserves_pinned_values_and_uncertainties[engine-pd-neut-tof_ncaf-wish-2bank_start-3]
+1.450	tests/system/py/test_rank_catalogue_regression.py::test_catalogue_regression_preserves_pinned_values_and_uncertainties[engine-pd-neut-tof_ncaf-wish-3bank_start-5]
+3.300	tests/system/py/test_rank_catalogue_regression.py::test_catalogue_regression_preserves_pinned_values_and_uncertainties[engine-pd-neut-tof_ncaf-wish-5bank_start-fullprof]
+0.840	tests/system/py/test_rank_catalogue_regression.py::test_catalogue_regression_preserves_pinned_values_and_uncertainties[engine-pd-neut-tof_si-sepd]
+1.790	tests/system/py/test_rank_catalogue_regression.py::test_catalogue_regression_preserves_pinned_values_and_uncertainties[engine-pd-neut-tof_si-sepd_ikeda-carpenter]
+0.940	tests/system/py/test_rank_catalogue_regression.py::test_catalogue_regression_preserves_pinned_values_and_uncertainties[engine-pd-neut-tof_si-sepd_start-2]
+0.690	tests/system/py/test_rank_catalogue_regression.py::test_catalogue_regression_preserves_pinned_values_and_uncertainties[engine-pd-neut-tof_si-sepd_start-5]
+2.480	tests/system/py/test_rank_catalogue_regression.py::test_catalogue_regression_preserves_pinned_values_and_uncertainties[engine-pd-neut-xray-cwl_pbso4-d1a-lab]
+0.900	tests/system/py/test_rank_catalogue_regression.py::test_catalogue_regression_preserves_pinned_values_and_uncertainties[engine-pd-xray-cwl_ceo2-round-robin]
+0.750	tests/system/py/test_rank_catalogue_regression.py::test_catalogue_regression_preserves_pinned_values_and_uncertainties[engine-pd-xray-cwl_ceo2-round-robin_sample]
+0.970	tests/system/py/test_rank_catalogue_regression.py::test_catalogue_regression_preserves_pinned_values_and_uncertainties[engine-pd-xray-cwl_lam7o3-p021]
+0.600	tests/system/py/test_rank_catalogue_regression.py::test_catalogue_regression_preserves_pinned_values_and_uncertainties[engine-pd-xray-cwl_lif_single]
+2.550	tests/system/py/test_rank_catalogue_regression.py::test_catalogue_regression_preserves_pinned_values_and_uncertainties[engine-pd-xray-cwl_pbso4-lab]
+2.390	tests/system/py/test_rank_catalogue_regression.py::test_catalogue_regression_preserves_pinned_values_and_uncertainties[engine-pd-xray-cwl_pbso4-lab_pawley]
+1.300	tests/system/py/test_rank_catalogue_regression.py::test_catalogue_regression_preserves_pinned_values_and_uncertainties[engine-pd-xray-cwl_pbso4-lab_round-robin]
+0.460	tests/system/py/test_rank_catalogue_regression.py::test_catalogue_regression_preserves_pinned_values_and_uncertainties[engine-sc-neut-cwl_pr2nio4-5c2]
+0.470	tests/system/py/test_rank_catalogue_regression.py::test_catalogue_regression_preserves_pinned_values_and_uncertainties[engine-sc-neut-cwl_pr2nio4-5c2_basic]
+0.480	tests/system/py/test_rank_catalogue_regression.py::test_catalogue_regression_preserves_pinned_values_and_uncertainties[engine-sc-neut-cwl_tb2ti2o7-heidi]
+0.450	tests/system/py/test_rank_catalogue_regression.py::test_catalogue_regression_preserves_pinned_values_and_uncertainties[engine-sc-neut-cwl_tb2ti2o7-heidi_anisotropic-adp]
+0.450	tests/system/py/test_rank_catalogue_regression.py::test_catalogue_regression_preserves_pinned_values_and_uncertainties[engine-sc-neut-cwl_tb2ti2o7-heidi_basic]
+0.430	tests/system/py/test_rank_catalogue_regression.py::test_catalogue_regression_preserves_pinned_values_and_uncertainties[engine-sc-neut-cwl_tb2ti2o7-heidi_exclusions]
+0.450	tests/system/py/test_rank_catalogue_regression.py::test_catalogue_regression_preserves_pinned_values_and_uncertainties[engine-sc-neut-cwl_tb2ti2o7-heidi_isotropic-extinction]
+1.050	tests/system/py/test_rank_catalogue_regression.py::test_catalogue_regression_preserves_pinned_values_and_uncertainties[engine-sc-neut-tof_taurine-senju]
+0.420	tests/system/py/test_rank_catalogue_regression.py::test_catalogue_regression_preserves_pinned_values_and_uncertainties[engine-sc-neut-tof_taurine-unknown_basic]
+0.000	tests/system/py/test_rank_deficiency_result.py::test_degenerate_fit_exposes_undetermined_uncertainties[exact]
+0.000	tests/system/py/test_rank_deficiency_result.py::test_degenerate_fit_exposes_undetermined_uncertainties[near]
+0.950	tests/system/py/test_rank_deficiency_result.py::test_published_cif_keeps_values_without_finite_errors_for_dropped_columns
+0.000	tests/system/py/test_rank_deficiency_result.py::test_python_consumer_preserves_named_rank_diagnostics[exact]
+0.000	tests/system/py/test_rank_deficiency_result.py::test_python_consumer_preserves_named_rank_diagnostics[near]
 0.005	tests/system/py/test_rendering_setup.py::test_actual_qt_renderer_reference_is_available
 0.000	tests/system/py/test_rendering_setup.py::test_detected_rendering_setup_in_the_app[test_default_uses_detected_renderer]
 0.000	tests/system/py/test_rendering_setup.py::test_detected_rendering_setup_in_the_app[test_develop_reports_detection]
@@ -341667,7 +341551,6 @@ UNMEASURED:not-completed-in-this-run	tests/test_save_as_folder_guard.py::test_tw
 0.160	tests/test_saved_magnetic_results.py::test_saves_keep_the_calculated_results[True]
 0.670	tests/test_threaded_project_lock.py::test_a_thread_waiting_for_a_held_project_lets_the_holder_finish[load]
 UNMEASURED:not-completed-in-this-run	tests/test_threaded_project_lock.py::test_a_thread_waiting_for_a_held_project_lets_the_holder_finish[save]
-1.110	tests/test_threaded_project_lock.py::test_a_thread_waiting_for_a_held_project_lets_the_holder_finish[save_as]
 4.580	tests/test_undo_fit_restores_intensities.py::test_undo_restores_the_fitted_intensities
 8.260	tests/test_undo_sequence_restores_replaced_rows.py::test_undo_after_a_kept_stage_result_restores_the_rows_before_the_sequence
 5.350	tests/test_undo_sequence_restores_replaced_rows.py::test_undo_after_a_replacement_following_a_prior_fit_stops_at_that_fit
@@ -342648,8 +342531,8 @@ UNMEASURED:failed-in-this-run	tests/unit/py/test_assistant_sequence_policy.py::t
 0.000	tests/unit/py/test_c06_t2_reconciliation_boundary.py::test_c06_t2_cost_within_display_resolution_reconciles
 0.000	tests/unit/py/test_c06_t2_reconciliation_boundary.py::test_c06_t2_reviewers_five_percent_window_is_closed
 0.000	tests/unit/py/test_c06_t2_reconciliation_boundary.py::test_c06_t2_zero_floor_absorbs_at_most_sub_resolution_noise
-0.000	tests/unit/py/test_c06_t8_report_schema.py::test_c06_t8_current_readers_accept_nine_and_refuse_eight[test_c09_t10_streamed_progress.py]
-0.010	tests/unit/py/test_c06_t8_report_schema.py::test_c06_t8_current_readers_accept_nine_and_refuse_eight[test_c09_t9_output_contract_and_cli.py]
+0.000	tests/unit/py/test_c06_t8_report_schema.py::test_c06_t8_current_readers_accept_ten_and_refuse_nine[test_c09_t10_streamed_progress.py]
+0.020	tests/unit/py/test_c06_t8_report_schema.py::test_c06_t8_current_readers_accept_ten_and_refuse_nine[test_c09_t9_output_contract_and_cli.py]
 0.090	tests/unit/py/test_c06_t8_report_schema.py::test_c06_t8_report_projection_preserves_all_captured_bytes
 UNMEASURED:failed-in-this-run	tests/unit/py/test_c09_t17_seeded_scale_no_fit.py::test_fullprof_project_uses_pinned_fractional_occupancy_and_scale[pd-neut-tof_ncaf-wish_jorgensen-von-dreele]
 UNMEASURED:failed-in-this-run	tests/unit/py/test_c09_t17_seeded_scale_no_fit.py::test_fullprof_project_uses_pinned_fractional_occupancy_and_scale[pd-neut-tof_si-sepd_jorgensen-von-dreele-size-strain]
@@ -344329,20 +344212,11 @@ UNMEASURED:not-completed-in-this-run	tests/unit/py/test_project_save_owned_alias
 0.000	tests/unit/py/test_release_presentation.py::test_release_title_shows_the_tag_and_full_date[2027.12.0-2027-12-31-v2027.12.0 \xb7 31 Dec 2027-True]
 0.000	tests/unit/py/test_release_presentation.py::test_release_title_shows_the_tag_and_full_date[2028.02.9-2028-02-29-v2028.02.9 \xb7 29 Feb 2028-False]
 0.000	tests/unit/py/test_release_presentation.py::test_release_title_shows_the_tag_and_full_date[2028.02.9-2028-02-29-v2028.02.9 \xb7 29 Feb 2028-True]
-0.000	tests/unit/py/test_release_presentation.py::test_unrecognized_sections_are_refused
 0.000	tests/unit/py/test_release_presentation.py::test_whats_new_excludes_prereleases_and_drafts[draft-only]
 0.020	tests/unit/py/test_release_presentation.py::test_whats_new_excludes_prereleases_and_drafts[recorded]
-0.000	tests/unit/py/test_release_presentation.py::test_whats_new_links_the_release_title_directly_to_its_change_sections[False-False-False]
-0.000	tests/unit/py/test_release_presentation.py::test_whats_new_links_the_release_title_directly_to_its_change_sections[False-False-True]
 0.000	tests/unit/py/test_release_presentation.py::test_whats_new_links_the_release_title_directly_to_its_change_sections[False-False]
-0.001	tests/unit/py/test_release_presentation.py::test_whats_new_links_the_release_title_directly_to_its_change_sections[False-True-False]
-0.000	tests/unit/py/test_release_presentation.py::test_whats_new_links_the_release_title_directly_to_its_change_sections[False-True-True]
 0.000	tests/unit/py/test_release_presentation.py::test_whats_new_links_the_release_title_directly_to_its_change_sections[False-True]
-0.001	tests/unit/py/test_release_presentation.py::test_whats_new_links_the_release_title_directly_to_its_change_sections[True-False-False]
-0.001	tests/unit/py/test_release_presentation.py::test_whats_new_links_the_release_title_directly_to_its_change_sections[True-False-True]
 0.000	tests/unit/py/test_release_presentation.py::test_whats_new_links_the_release_title_directly_to_its_change_sections[True-False]
-0.001	tests/unit/py/test_release_presentation.py::test_whats_new_links_the_release_title_directly_to_its_change_sections[True-True-False]
-0.000	tests/unit/py/test_release_presentation.py::test_whats_new_links_the_release_title_directly_to_its_change_sections[True-True-True]
 0.000	tests/unit/py/test_release_presentation.py::test_whats_new_links_the_release_title_directly_to_its_change_sections[True-True]
 0.000	tests/unit/py/test_release_presentation.py::test_whats_new_orders_published_releases_by_version
 0.000	tests/unit/py/test_release_presentation.py::test_whats_new_preserves_handwritten_sections_from_published_notes
@@ -345265,6 +345139,7 @@ UNMEASURED:not-completed-in-this-run	tests/unit/py/test_web_science_identity.py:
 # module-cost: 2.564	tests/system/py/test_public_save_boundary.py
 # module-cost: 21.241	tests/system/py/test_pytest_child_environment.py
 # module-cost: 2.940	tests/system/py/test_query_operation_ownership.py
+# module-cost: 1.291	tests/system/py/test_rank_deficiency_result.py
 # module-cost: 33.845	tests/system/py/test_rendering_setup.py
 # module-cost: 3.103	tests/system/py/test_report_browser_readiness.py
 # module-cost: 3.672	tests/system/py/test_report_completion.py

@@ -10,7 +10,6 @@ import json
 import math
 import subprocess
 import sys
-from operator import itemgetter
 
 import pytest
 
@@ -23,6 +22,31 @@ from tests.integration.py.test_e05_t1_fit_result import (
 from tests.system.py.test_c09_t9_output_contract_and_cli import _crysta_cli  # noqa: PLC2701
 
 CAPTURES = json.loads(BASELINE.read_text())['cases']
+
+
+# Whole seeded fits measured above the bounded system tier when run serially.
+# Keep the rest of the same catalogue in PR CI. The slow cadence uses the identical fit.
+SLOW_CASES = {
+    'consumer-pd-neut-tof_cecoal-polaris',
+    'consumer-pd-neut-tof_ho2bacuo5-wish',
+    'consumer-pd-neut-tof_lbco-si-mcstas',
+    'consumer-pd-neut-tof_ncaf-wish-5bank_start-5',
+    'consumer-pd-neut-tof_ncaf-wish-5bank_start-fullprof',
+    'consumer-pd-neut-tof_ncaf-wish',
+    'consumer-pd-xray-cwl_sucrose-11bm',
+    'engine-pd-neut-tof_ho2bacuo5-wish',
+    'engine-pd-neut-tof_ncaf-wish-5bank_start-5',
+    'engine-pd-neut-tof_ncaf-wish',
+    'engine-pd-xray-cwl_sucrose-11bm',
+}
+
+
+def catalogue_cases(*, slow):
+    for surface in ('engine', 'consumer'):
+        for case in CAPTURES:
+            case_id = f'{surface}-{case["id"]}'
+            if (case_id in SLOW_CASES) == slow:
+                yield pytest.param(case, surface, id=case_id)
 
 
 def determined_capture(case, surface):
@@ -42,11 +66,17 @@ def test_catalogue_regression_inventory_keeps_every_committed_fit_input():
     assert len(CAPTURES) == len({case['id'] for case in CAPTURES}), (
         'Regression pin identities are unique'
     )
+    assert {
+        f'{surface}-{case["id"]}' for surface in ('engine', 'consumer') for case in CAPTURES
+    } >= SLOW_CASES, 'The slow cadence names only registered surface and fit pairs'
 
 
-@pytest.mark.parametrize('case', CAPTURES, ids=itemgetter('id'))
-@pytest.mark.parametrize('surface', ['engine', 'consumer'])
+@pytest.mark.parametrize(('case', 'surface'), catalogue_cases(slow=False))
 def test_catalogue_regression_preserves_pinned_values_and_uncertainties(case, surface, tmp_path):
+    compare_catalogue_fit(case, surface, tmp_path)
+
+
+def compare_catalogue_fit(case, surface, tmp_path):
     if not determined_capture(case, surface):
         pytest.skip('The committed capture already contains undetermined fitted uncertainties')
     quantities = {

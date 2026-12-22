@@ -7,6 +7,14 @@ sites:
     generated_projects: rank_deficiency/catalogue.py
     why: Every determined example is rerun from its complete pre-change input tree.
     assertion_feed: The committed pre-change SDK values and uncertainties are labelled regression pins.
+  - file: tests/system/slow/rank_catalogue_regression.py
+    generated_projects: rank_deficiency/catalogue.py
+    why: The long fits use the complete pre-change input trees in the slow scientific cadence.
+    assertion_feed: The same committed pre-change SDK values and uncertainties serve as regression pins.
+  - file: tests/system/py/test_rank_deficiency_result.py
+    generated_projects: rank_deficiency/project.py
+    why: A real fit provides the published CIF. The Python result assertions share each fit on the controlled null space.
+    assertion_feed: Analytic null vector (1,-1) and a declared near-singular linear design.
   - file: tests/integration/py/test_rank_deficiency.py
     generated_projects: rank_deficiency/project.py
     assertion_feed: Analytic null vector (1,-1), a declared near-singular linear design, and closed-form full-rank covariance.
