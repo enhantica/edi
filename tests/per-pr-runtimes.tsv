@@ -10,8 +10,9 @@
 #
 # measurement_platform = linux
 # measurement_source = local
-# measured_utc = 2026-12-22T13:53:50Z
+# measured_utc = 2026-12-22T15:17:36Z
 #
+# Recorded from: scoped serial E04-T105-tests-seq7-runtimes.log
 # Recorded from: scoped serial edi-runtimes.log, previous runtime rows retained
 # Recorded from: merge of runtime banks 64b6c4e4b and 63a28d29b; existing measurements retained
 # SDK consumer platform coverage remeasured in a standalone checkout (d6156400f).
@@ -217,8 +218,8 @@
 # measurement nobody took and which passes every tier threshold.
 # inventory_python = 352329
 # inventory_cpp = 79
-# inventory_measured = 223376
-# inventory_unmeasured = 129032
+# inventory_measured = 223381
+# inventory_unmeasured = 129027
 # Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
 # inventory_pr_python = 40314
 
@@ -244651,9 +244652,9 @@ UNMEASURED:failed-in-this-run	tests/system/app/test_archive_linked_data.py::test
 UNMEASURED:failed-in-this-run	tests/system/app/test_archive_linked_data.py::test_release_linked_archive_open_and_locate[zip-26.20]
 UNMEASURED:failed-in-this-run	tests/system/app/test_assistant_cif_attachment.py::test_assistant_reads_the_selected_cif[iso-8859-1]
 0.005	tests/system/app/test_assistant_cif_attachment.py::test_assistant_reads_the_selected_cif[utf-8]
-UNMEASURED:failed-in-this-run	tests/system/app/test_assistant_cif_attachment.py::test_attachment_name_recovers_from_a_mistyped_id
+0.003	tests/system/app/test_assistant_cif_attachment.py::test_attachment_name_recovers_from_a_mistyped_id
 UNMEASURED:not-completed-in-this-run	tests/system/app/test_assistant_cif_attachment.py::test_binary_cif_refusal_explains_why_it_is_unreadable
-UNMEASURED:failed-in-this-run	tests/system/app/test_assistant_cif_attachment.py::test_duplicate_attachment_is_explained_in_plain_words
+1.020	tests/system/app/test_assistant_cif_attachment.py::test_duplicate_attachment_is_explained_in_plain_words
 0.000	tests/system/app/test_assistant_project_replacement.py::test_assistant_answers_project_replacement_dialog[quiet-never_saved]
 0.007	tests/system/app/test_assistant_project_replacement.py::test_assistant_answers_project_replacement_dialog[quiet-saved]
 0.000	tests/system/app/test_assistant_project_replacement.py::test_assistant_answers_project_replacement_dialog[shown-never_saved]
@@ -245239,20 +245240,20 @@ UNMEASURED:failed-in-this-run	tests/system/app/test_rendered_caption_capitalisat
 UNMEASURED:failed-in-this-run	tests/system/app/test_replaced_data_drawn.py::test_replaced_data[c_replacement_retires_old_quality_and_status]
 UNMEASURED:baseline-native-replay-pending	tests/system/app/test_replaced_data_drawn.py::test_replaced_data[d_linking_first_structure_refreshes_the_visible_curve]
 UNMEASURED:baseline-native-replay-pending	tests/system/app/test_replaced_data_drawn.py::test_replaced_data[e_first_measured_file_rescales_the_visible_chart]
-UNMEASURED:failed-in-this-run	tests/system/app/test_report_and_parameter_views.py::test_native_workflow[test_account_removal_actions_use_the_motif_font]
+2.380	tests/system/app/test_report_and_parameter_views.py::test_native_workflow[test_account_removal_actions_use_the_motif_font]
 UNMEASURED:failed-in-this-run	tests/system/app/test_report_and_parameter_views.py::test_native_workflow[test_app_bar_save_applies_text_and_refuses_a_bad_edit]
-UNMEASURED:failed-in-this-run	tests/system/app/test_report_and_parameter_views.py::test_native_workflow[test_assistant_account_connect_is_rightmost]
+4.220	tests/system/app/test_report_and_parameter_views.py::test_native_workflow[test_assistant_account_connect_is_rightmost]
 UNMEASURED:failed-in-this-run	tests/system/app/test_report_and_parameter_views.py::test_native_workflow[test_atom_type_dialog_searches_isotopes]
 2.640	tests/system/app/test_report_and_parameter_views.py::test_native_workflow[test_group_edits_and_undo]
 UNMEASURED:failed-in-this-run	tests/system/app/test_report_and_parameter_views.py::test_native_workflow[test_keyboard_selects_isotope_of_another_element]
 UNMEASURED:failed-in-this-run	tests/system/app/test_report_and_parameter_views.py::test_native_workflow[test_plain_fit_reports_a_nonphysical_total_width]
-UNMEASURED:failed-in-this-run	tests/system/app/test_report_and_parameter_views.py::test_native_workflow[test_project_and_assistant_share_empty_colour_and_use_the_robot_title]
+4.850	tests/system/app/test_report_and_parameter_views.py::test_native_workflow[test_project_and_assistant_share_empty_colour_and_use_the_robot_title]
 UNMEASURED:failed-in-this-run	tests/system/app/test_report_and_parameter_views.py::test_native_workflow[test_read_only_tensor_marks_explain_their_different_origins]
 UNMEASURED:failed-in-this-run	tests/system/app/test_report_and_parameter_views.py::test_native_workflow[test_shared_value_mark_surfaces_dark]
 UNMEASURED:failed-in-this-run	tests/system/app/test_report_and_parameter_views.py::test_native_workflow[test_shared_value_mark_surfaces_light]
 UNMEASURED:failed-in-this-run	tests/system/app/test_report_and_parameter_views.py::test_native_workflow[test_unchanged_report_survives_switching_pages]
 UNMEASURED:failed-in-this-run	tests/system/app/test_report_and_parameter_views.py::test_native_workflow[test_unshareable_rows_explain_why]
-UNMEASURED:failed-in-this-run	tests/system/app/test_report_and_parameter_views.py::test_native_workflow[test_wide_stack_keeps_clearance_at_both_extremes]
+UNMEASURED:unlisted-threshold-breach	tests/system/app/test_report_and_parameter_views.py::test_native_workflow[test_wide_stack_keeps_clearance_at_both_extremes]
 UNMEASURED:failed-in-this-run	tests/system/app/test_shown_assistant_create_draft.py::test_shown_create_leaves_previous_project_draft_behind
 UNMEASURED:failed-in-this-run	tests/system/app/test_shown_press_hits.py::test_shown_press[context-cover]
 UNMEASURED:failed-in-this-run	tests/system/app/test_shown_press_hits.py::test_shown_press[context-decoration]
@@ -352709,7 +352710,7 @@ UNMEASURED:not-completed-in-this-run	tests/unit/py/test_web_science_identity.py:
 # module-cost: 6.489	tests/integration/py/test_tutorial_strategy.py
 # module-cost: 2.933	tests/integration/py/test_weight_fraction_app.py
 # module-cost: 15.223	tests/system/app/test_archive_linked_data.py
-# module-cost: 4.815	tests/system/app/test_assistant_cif_attachment.py
+# module-cost: 16.337	tests/system/app/test_assistant_cif_attachment.py
 # module-cost: 101.383	tests/system/app/test_assistant_project_replacement.py
 # module-cost: 41.084	tests/system/app/test_assistant_save_as_collision.py
 # module-cost: 183.858	tests/system/app/test_assistant_sequence_capture_replay.py

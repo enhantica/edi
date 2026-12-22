@@ -223,11 +223,12 @@ def test_xray_isotope_calculates_with_the_neutral_elements_form_factor(tmp_path,
 
 
 def test_missing_default_neutron_isotope_names_the_working_sears_source(tmp_path):
+    # Edi may call the default the MVP1 table. Crysta's structured gate checks its source ID.
     for source in (None, 'rauch2003ext'):
         missing = _input(tmp_path / f'missing-{source}', '238Pu', source=source)
         with pytest.raises(
             (KeyError, ValueError, RuntimeError),
-            match=r'(?is)(?=.*238Pu)(?=.*rauch2003ext)(?=.*sears1992)',
+            match=r'(?is)(?=.*238Pu)(?=.*(?:MVP1 table|rauch2003ext))(?=.*sears1992)',
         ):
             engine.Project.load(missing).analysis.calculate()
 
