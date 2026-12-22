@@ -3,6 +3,8 @@ import QtQuick.Controls
 import QtTest
 import EasyApplication.Gui.Style as Style
 import "NativeTurn.js" as Turn
+import "RenderedTable.js" as Render
+import "UiInteraction.js" as Ui
 import edi.app
 import EdiAcceptance 1.0
 import ReportAcceptance 1.0
@@ -83,17 +85,16 @@ TestCase {
         return Probe.rows(visibleRows).filter(row => row.parameter.uid === "instrument_profile.broad_gauss_w")
             .map(row => row.parameter.blockName).sort();
     }
-    function badgeFindings(value, glyph, ink, surface) {
+    function badgeFindings(value, ink, surface) {
         verify(value && value.visible && value.text.length > 0, surface + " renders the parameter value");
         tryCompare(value, "color", ink, 1000, surface + " settles to exactly the required value ink");
-        const text = value.text;
-        const number = text.slice(0, -1);
-        const separate = Probe.objectsWithProperty(value, "visible").some(item =>
-            item !== value && item.visible && /^valueBadge\./.test(item.objectName));
-        return !separate && text.endsWith(glyph) && /^[+\u2212-]?\d+(?:\.\d+)?(?:e[+\u2212-]?\d+)?$/i.test(number)
-            ? [] : [surface + " must render a single status glyph immediately after the numeric text: " + text];
+        const motif = Style.Fonts.icon("ed:assistant").family;
+        const embedded = String(value.text).match(/[\uE000-\uF8FF]/g) || [];
+        const separate = Render.texts(value).filter(item => item !== value && item.font.family === motif);
+        return embedded.length + separate.length === 1
+            ? [] : [surface + " must render one motif mark with the parameter value"];
     }
-    function checkValueSurfaces(bank, uid, glyph) {
+    function checkValueSurfaces(bank, uid, sharedMark) {
         const index = rowIndex(bank, uid);
         const cell = findChild(table, "parameters.value." + index);
         verify(cell !== null, "The Analysis table materializes the parameter value");
@@ -113,17 +114,21 @@ TestCase {
             const theme = dark ? Style.Colors.DarkTheme : Style.Colors.LightTheme;
             Style.Colors.theme = theme;
             tryCompare(Style.Colors, "isDarkPalette", dark, 1000, "The selected palette is active before reading value ink");
-            const ink = glyph === "\ue000" ? AppColors.shared : Style.Colors.themeForegroundMinor;
-            if (glyph === "\ue000")
+            const ink = sharedMark ? AppColors.shared : Style.Colors.themeForegroundMinor;
+            if (sharedMark)
                 verify(ink.b > ink.g && ink.g > ink.r, "The Shared token is indigo in the active theme");
             const mode = dark ? " in dark mode" : " in light mode";
-            issues.push(...badgeFindings(cell, glyph, ink, "Analysis value cell" + mode));
-            issues.push(...badgeFindings(field, glyph, ink, "Experiment value field" + mode));
-            cell.openContextMenu(cell);
-            tryVerify(() => cell.contextMenu.opened, 1000, "The real parameter popup opens");
-            const editor = findChild(cell.contextMenu, cell.objectName + ".popup.value");
+            const meaning = sharedMark ? /shared/i : /user.*constraint|constraint.*width_tie/i;
+            for (const [value, surface] of [[cell, "Analysis value cell"], [field, "Experiment value field"]]) {
+                issues.push(...badgeFindings(value, ink, surface + mode));
+                verify(meaning.test(value.ToolTip.text), surface + " names its own mark in the tooltip" + mode);
+            }
+            const popup = Ui.parameterPopup(this, cell);
+            const editor = findChild(popup, cell.objectName + ".popup.value");
             verify(editor, "The opened parameter popup contains the visible value field");
-            if (glyph === "\ue000") {
+            verify(meaning.test(Render.texts(popup.contentItem).map(item => item.text).join(" ")),
+                   "The parameter popup explains the selected mark" + mode);
+            if (sharedMark) {
                 tryCompare(editor, "activeFocus", true, 1000, "A shared value opens ready to edit");
                 verify(/\d$/.test(editor.text) && !/[\ue000\ue001]/.test(editor.text),
                     "The focused shared value editor contains only the number");
@@ -132,9 +137,9 @@ TestCase {
                 shared.forceActiveFocus(Qt.TabFocusReason);
                 tryCompare(editor, "activeFocus", false, 1000, "The popup value returns to display when focus moves");
             }
-            issues.push(...badgeFindings(editor, glyph, ink, "Parameter popup value" + mode));
-            cell.contextMenu.close();
-            tryVerify(() => !cell.contextMenu.visible, 1000, "The parameter popup closes before changing theme");
+            issues.push(...badgeFindings(editor, ink, "Parameter popup value" + mode));
+            popup.close();
+            tryVerify(() => !popup.visible, 1000, "The parameter popup closes before changing theme");
         }
         return issues;
     }
@@ -165,7 +170,7 @@ TestCase {
             compare(parameter.free, false, "Checking Shared preserves a fixed group");
             compare(parameter.value, 1.3, "The clicked member supplies the common value");
         });
-        const badgeIssues = checkValueSurfaces("alpha", uid, "\ue000");
+        const badgeIssues = checkValueSurfaces("alpha", uid, true);
         Session.project.undo();
         tryVerify(() => shownGroup().length === 3, 2000, "Undo restores the three separate Analysis rows");
         parameters = members();
@@ -237,7 +242,7 @@ TestCase {
         Preferences.analysisShowByConstraint = false;
         verify(!shownGroup().includes("zeta"), "Analysis initially hides the user-dependent copy");
         Preferences.analysisShowByConstraint = true;
-        const badgeIssues = checkValueSurfaces("zeta", "instrument_profile.broad_gauss_w", "\ue001");
+        const badgeIssues = checkValueSurfaces("zeta", "instrument_profile.broad_gauss_w", false);
         for (const bank of ["zeta", "alpha", "third"]) {
             const index = rowIndex(bank, "instrument_profile.broad_gauss_w");
             const box = findChild(table, "parameters.shared." + index);

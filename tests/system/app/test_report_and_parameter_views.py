@@ -32,6 +32,8 @@ CASES = (
         'tst_hexaferrite_views.qml',
         'HexaferriteViews::test_wide_stack_keeps_clearance_at_both_extremes',
     ),
+    ('tst_parametric_sharing.qml', 'ParametricSharing::test_group_edits_and_undo'),
+    ('tst_parametric_sharing.qml', 'ParametricSharing::test_unshareable_rows_explain_why'),
     (
         'tst_powder_calculation.qml',
         'PowderCalculation::test_plain_fit_reports_a_nonphysical_total_width',
