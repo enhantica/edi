@@ -639,7 +639,7 @@ std::vector<std::string> out_of_range_parameters(const std::string& failure) {
         if (!failure.starts_with(prefix)) continue;
         std::istringstream paths(failure.substr(prefix.size()));
         for (std::string path; paths >> path;)
-            if (!path.starts_with("phase:")) held.push_back(path);  // the failing phase rides with the paths
+            if (!path.starts_with("bank:") && !path.starts_with("phase:")) held.push_back(path);  // the bank and phase ride with the paths
     }
     return held;
 }
@@ -797,9 +797,12 @@ std::vector<std::string> physical_failures(Project& accepted, Project& candidate
             continue;
         }
         const auto fitted = [&](double x) { return x >= low && x <= high && included(x); };
+        // Every width finding names its bank and its phase, whatever terms moved (`bank:<name> phase:<id>` last), so
+        // two phases or two banks failing alike stay two findings and one with no term to name is still said.
+        const std::string where = " bank:" + name + " phase:";
         // The moved terms the failing width of `structure_id` reads: the bank's instrument terms and that phase's own
         // (another phase's negative term is not what this width holds), the negative ones alone when there are any;
-        // none moved (a cell moved it) names the width itself.
+        // none moved (a cell moved it) leaves the paths empty.
         const auto width_failure = [&](const std::string& kind, const std::string& structure_id) -> std::string {
             std::vector<const MovedWidth*> terms;
             for (const MovedWidth& term : moved_widths[name]) {
@@ -807,15 +810,13 @@ std::vector<std::string> physical_failures(Project& accepted, Project& candidate
                 if (term.phase.empty() || datablock_key(term.phase, "structure") == datablock_key(structure_id, "structure"))
                     terms.push_back(&term);
             }
-            if (terms.empty()) return "width:" + name;
             const bool some_negative = std::any_of(terms.begin(), terms.end(), [](const MovedWidth* term) { return term->value < 0; });
             std::string paths;
             for (const MovedWidth* term : terms) {
                 if (some_negative && !(term->value < 0)) continue;
                 paths += (paths.empty() ? "" : " ") + term->path;
             }
-            // The phase rides last, so two phases failing on the same instrument terms stay two findings.
-            return (kind == "broad_gauss" ? "width_gauss:" : "width_lorentz:") + paths + " phase:" + structure_id;
+            return (kind == "broad_gauss" ? "width_gauss:" : "width_lorentz:") + paths + where + structure_id;
         };
         bool any = false;
         std::vector<std::string> bank_failures;
@@ -831,7 +832,7 @@ std::vector<std::string> physical_failures(Project& accepted, Project& candidate
             const bool gauss_failed = gauss <= 0, lorentz_failed = lorentz < 0;
             if (gauss_failed) add(width_failure("broad_gauss", structure_id));
             if (lorentz_failed) add(width_failure("broad_lorentz", structure_id));
-            if (!gauss_failed && !lorentz_failed && !valid) add("width:" + name);
+            if (!gauss_failed && !lorentz_failed && !valid) add("width:" + where.substr(1) + structure_id);
         };
         // Each phase's widths over the range, every failure kept: the plain fit reports them all, the staged fit
         // stops at the first (`first_only`).
@@ -853,7 +854,7 @@ std::vector<std::string> physical_failures(Project& accepted, Project& candidate
                 try {
                     widths = reflection_widths(candidate, bank, structure_id, hkl, d);
                 } catch (const std::exception&) {
-                    if (inside) add("width:" + name);  // crysta cannot evaluate a width there (a tensor not positive definite)
+                    if (inside) add("width:" + where.substr(1) + structure_id);  // crysta cannot evaluate a width there (a tensor not positive definite)
                     continue;
                 }
                 if (widths.size() != chosen.size()) {

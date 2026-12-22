@@ -13564,11 +13564,11 @@ void ProjectViewModel::judgeFit() {
             if (item->path() == wanted) return item;
         return nullptr;
     };
+    // Said even when no shown parameter stands for the path (nothing to paint red then): a finding is never dropped.
     const auto warn = [&](const std::string& path, const QString& message) {
         const ParameterItem* item = item_of(path);
-        if (item == nullptr || item->parameter() == nullptr) return;
-        warnings[item->path()] = {item->parameter()->value.get(), message};
-        messages.append(tr("After the fit, %1: %2.").arg(item->fullName(), message));
+        if (item != nullptr && item->parameter() != nullptr) warnings[item->path()] = {item->parameter()->value.get(), message};
+        messages.append(tr("After the fit, %1: %2.").arg(item != nullptr ? item->fullName() : QString::fromStdString(path), message));
     };
     try {
         for (const std::string& failure : edi::fit_value_failures(*project_)) {
@@ -13580,35 +13580,46 @@ void ProjectViewModel::judgeFit() {
             else if (kind == "extinction") warn(path, tr("the extinction is negative"));
             else if (kind == "non_finite") warn(path, tr("the value is not a number"));
         }
-        // Every failing experiment and phase (edi ADR-0150): its own terms red, one line each; a width the check
-        // cannot evaluate or judge is said in words, with no term to mark.
+        // Every failing experiment and phase (edi ADR-0150): its own terms red, one line each. A finding names its
+        // experiment and phase besides its terms (`bank:` and `phase:` ride with the paths), so one with no term to
+        // mark (a cell moved the width, crysta cannot evaluate it, no shown parameter stands for a path) is still
+        // said, in words, where it belongs.
         for (const std::string& width : edi::fit_width_check(*project_)) {
-            if (width.starts_with("width_gauss:") || width.starts_with("width_lorentz:")) {
-                const bool gauss = width.starts_with("width_gauss:");
-                const QString reason = gauss ? tr("the Gaussian width squared is not positive somewhere in the fitted range")
-                                             : tr("the Lorentzian width is not positive somewhere in the fitted range");
-                QStringList names;
-                QString phase;
-                for (const QString& path : QString::fromStdString(width.substr(width.find(':') + 1)).split(u' ', Qt::SkipEmptyParts)) {
-                    if (path.startsWith(QStringLiteral("phase:"))) {
-                        phase = path.mid(6);
-                        continue;
-                    }
-                    const ParameterItem* item = item_of(path.toStdString());
-                    if (item == nullptr || item->parameter() == nullptr) continue;
-                    warnings[item->path()] = {item->parameter()->value.get(), reason};
-                    names.append(item->fullName());
-                }
-                if (!names.isEmpty())
-                    messages.append(phase.isEmpty() ? tr("After the fit, %1: %2.").arg(names.join(QStringLiteral(", ")), reason)
-                                                    : tr("After the fit, %1 (phase %2): %3.").arg(names.join(QStringLiteral(", ")), phase, reason));
-            } else if (width.starts_with("width:")) {
-                messages.append(tr("After the fit, %1: a peak width is not valid somewhere in the fitted range.")
-                                    .arg(QString::fromStdString(width.substr(width.find(':') + 1))));
-            } else if (width.starts_with("check_unavailable:width:")) {
+            if (width.starts_with("check_unavailable:width:")) {
                 messages.append(tr("After the fit, %1: the peak widths could not be checked.")
                                     .arg(QString::fromStdString(width.substr(width.rfind(':') + 1))));
+                continue;
             }
+            const std::string kind = width.substr(0, width.find(':'));
+            if (kind != "width_gauss" && kind != "width_lorentz" && kind != "width") continue;
+            const QString reason = kind == "width_gauss" ? tr("the Gaussian width squared is not positive somewhere in the fitted range")
+                                   : kind == "width_lorentz" ? tr("the Lorentzian width is not positive somewhere in the fitted range")
+                                                             : tr("a peak width is not valid somewhere in the fitted range");
+            QStringList names;
+            QString bank;
+            QString phase;
+            for (const QString& path : QString::fromStdString(width.substr(width.find(':') + 1)).split(u' ', Qt::SkipEmptyParts)) {
+                if (path.startsWith(QStringLiteral("bank:"))) {
+                    bank = path.mid(5);
+                    continue;
+                }
+                if (path.startsWith(QStringLiteral("phase:"))) {
+                    phase = path.mid(6);
+                    continue;
+                }
+                const ParameterItem* item = item_of(path.toStdString());
+                if (item == nullptr || item->parameter() == nullptr) continue;
+                warnings[item->path()] = {item->parameter()->value.get(), reason};
+                names.append(item->fullName());
+            }
+            const QString terms = names.join(QStringLiteral(", "));
+            if (!names.isEmpty())
+                messages.append(phase.isEmpty() ? tr("After the fit, %1: %2.").arg(terms, reason)
+                                                : tr("After the fit, %1 (phase %2): %3.").arg(terms, phase, reason));
+            else if (!phase.isEmpty())
+                messages.append(tr("After the fit, %1, phase %2: %3.").arg(bank, phase, reason));
+            else
+                messages.append(tr("After the fit, %1: %2.").arg(bank.isEmpty() ? QString::fromStdString(width.substr(width.find(':') + 1)) : bank, reason));
         }
     } catch (const std::exception&) {
         // A project the check cannot read is judged by its calculation alone.
