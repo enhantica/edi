@@ -26,6 +26,7 @@
 #include "edi/project_archive.hpp"
 #include "edi/safe_names.hpp"
 #include "edi/selectors.hpp"
+#include "edi/sharing.hpp"
 #include "edi/symmetry.hpp"
 
 namespace edi {
@@ -511,26 +512,52 @@ void overlay_series_point(std::vector<Edit::ScanValue>& values, const Project& s
     }
 }
 
-void overlay_point_starts(std::vector<Edit::ScanValue>& values, const Project& scan,
-                          const std::vector<std::string>& files, int place) {
-    const auto& starts = scan.sequential_fit.starts;
-    if (starts.empty() || place < 0 || place >= static_cast<int>(files.size())) return;
-    const std::string& shown = files[static_cast<std::size_t>(place)];
-    // As the fit uses them (crysta apply_point_starts): the point's own, by exact name, and in a Joint fit of the
-    // scan, where sharing is in effect, a shared name's start at every point.
+namespace {
+// The pending starts that hold at point `shown`, by the unique name of every parameter they set. As the fit uses them
+// (crysta apply_point_starts): the point's own, by exact name, and in a Joint fit of the scan, where sharing is in
+// effect, a shared name's start at every point. A shared name's start sets each parameter that shares it.
+std::map<std::string, double> pending_starts_at(const Project& scan, const std::string& shown) {
+    std::map<std::string, double> pending;
     const bool series_shared = fit_kind(scan) == "parametric";
     std::set<std::string> shared;
     for (const auto& row : scan.sequential_fit.shared) shared.insert(row->parameter_unique_name.value());
-    for (const auto& start : starts) {
+    for (const auto& start : scan.sequential_fit.starts) {
         const std::string& name = start->parameter_unique_name.value();
         if (!(series_shared && shared.contains(name)) && start->point.value() != shown) continue;
-        for (Edit::ScanValue& each : values) {
-            if (each.unique_name != name) continue;
-            each.value = start->value.get();
-            each.uncertainty.reset();
-            each.fitted = each.template_fit = false;  // a pending edit, not a fit result: no Start or Change either
-            each.start.reset();
-        }
+        pending[name] = start->value.get();
+        if (!shared.contains(name)) continue;
+        auto& project = const_cast<Project&>(scan);  // only read
+        const std::vector<NamedSlot> slots = named_slots(project);
+        const auto leader = std::ranges::find(slots, name, &NamedSlot::unique_name);
+        if (leader == slots.end()) continue;
+        const std::vector<Parameter*> group = shared_group(project, *leader->parameter);
+        for (const NamedSlot& slot : slots)
+            if (std::ranges::find(group, slot.parameter) != group.end()) pending[slot.unique_name] = start->value.get();
+    }
+    return pending;
+}
+}  // namespace
+
+void overlay_point_starts(std::vector<Edit::ScanValue>& values, const Project& scan,
+                          const std::vector<std::string>& files, int place) {
+    if (scan.sequential_fit.starts.empty() || place < 0 || place >= static_cast<int>(files.size())) return;
+    const std::map<std::string, double> pending = pending_starts_at(scan, files[static_cast<std::size_t>(place)]);
+    // A pending edit is no fit's result: a value alone, without s.u., Start or mark.
+    for (Edit::ScanValue& each : values)
+        if (const auto found = pending.find(each.unique_name); found != pending.end())
+            each = {.unique_name = each.unique_name, .value = found->second, .uncertainty = {}, .start = {}};
+}
+
+void show_point_starts(Project& project, const std::string& point) {
+    const std::map<std::string, double> pending = pending_starts_at(project, point);
+    FitResultRecord& record = project.fit_result;
+    if (!record.shown_undefined_su_names) record.shown_undefined_su_names = record.undefined_su_names;
+    for (const NamedSlot& slot : named_slots(project)) {
+        if (!pending.contains(slot.unique_name)) continue;
+        slot.parameter->uncertainty = std::nullopt;
+        slot.parameter->start_value = std::nullopt;
+        std::erase(record.shown_fitted_names, slot.unique_name);
+        std::erase(*record.shown_undefined_su_names, slot.unique_name);
     }
 }
 

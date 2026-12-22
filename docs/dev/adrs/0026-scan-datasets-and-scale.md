@@ -99,6 +99,9 @@ start file must also have no row. A run record that cannot be read names no fit,
 The names a fit's rank left undetermined belong to that fit. A dataset's view takes them only for values it shows from
 that fit, so no other dataset, pending edit or fixed input is marked by them.
 
+An edit of a shown value and a view built again go by the same list of pending starts, so both leave the value alone,
+without an s.u., Start or mark. A shared value's start does so for every parameter that shares it.
+
 What moves a dataset from one state to another:
 
 | Event | What it does |
@@ -107,13 +110,18 @@ What moves a dataset from one state to another:
 | Scan started, or stopped before its first result | Nothing: the run before stays the last one |
 | First result written, by a fresh run, a Continue or a run in reverse | The single fit ends for every dataset; each shows its row, or no fit |
 | Later results, and a Continue that adds columns | Only the rows change |
-| Results read again | The rows, with their banks and extracted intensities, are the folder's. The run record is too, unless the app holds a newer one than the record it read before |
+| Results read again | The rows, with their banks and extracted intensities, are the folder's. The run record is too, unless the app holds a newer one than the record it read before, or it names another app's single fit |
 | Undo, Redo, the assistant's rollback | The run record of the state restored is put in place first, then the dataset is shown from it |
 | Save, recovery copy | The template, with a run record that names the file of its single fit |
 | Reopen, recovery | The states are decided again from the files |
 
 The app holds a newer run record than the folder's after a single fit before any scan, and from a run's first result to
 its end. Another app's record replaces it, as its bytes differ from those read before.
+
+The name of a single fit's file belongs to the template that holds the fit. A record read again while the template stays
+open can end that single fit, when it says a scan came last, but its name for another app's single fit is not taken, and
+the next save writes this template's own. The record alone cannot tell whose template it goes with: a folder opened after
+another app fitted a file, and before that app saved, still shows the older template's fit under the newer name.
 
 The app keeps which fit the dataset on screen was drawn from. It is noted when a view of a stored state has been put in
 the model, not when it is asked for, and a running fit's values leave it unset. When results have been read again, and

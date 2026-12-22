@@ -14177,8 +14177,10 @@ QString ProjectViewModel::stageScan(const edi::Project& staged, StagedScan& scan
         moved = identity != scan.listing->run().identity;
         run.identity = std::move(identity);
     }
+    // The folder's record can name another app's single fit, which this template does not hold.
+    const bool renamed = scan.listing->run().last_single && scan.listing->run().single_file != run.single_file;
     if (!run.identity.empty() && (!scan.listing->run().invalid || run.unwritten) &&
-        (single || moved || run.unwritten || (scanProcessed() && scan.listing->run().identity.empty()))) {
+        (single || renamed || moved || run.unwritten || (scanProcessed() && scan.listing->run().identity.empty()))) {
         if (const QString refusal = scan.listing->writeRun(staged, run); !refusal.isEmpty()) {
             return refusal;
         }

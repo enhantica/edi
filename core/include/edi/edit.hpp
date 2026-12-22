@@ -589,6 +589,10 @@ inline std::shared_ptr<BackgroundPointChange> prepare_background_point(
     return prepared;
 }
 
+/// The shown point's pending starts in the model itself, whose values the edit just wrote: no s.u., Start or mark of an
+/// earlier fit stays beside them, as overlay_point_starts leaves none in a view built from the files (edi ADR-0026).
+void show_point_starts(Project& project, const std::string& point);
+
 class Edit {
    public:
     /// Add one prepared scientific graph to the SAME empty project. Collection
@@ -957,6 +961,7 @@ class Edit {
             row.parameter_unique_name = unique_name;
             row.value = value;
             starts.push_back(std::move(row));
+            show_point_starts(project, point);
         });
     }
     // ADR-0116: share or unshare parameters, by unique name, in one edit: a row's Shared box and the Shared header menu
@@ -996,6 +1001,7 @@ class Edit {
                     project.sequential_fit.starts.push_back(std::move(row));
                 }
             }
+            show_point_starts(project, *at);
         });
     }
     // ADR-0116: a shared group's free flag and value, set on every member in one edit.

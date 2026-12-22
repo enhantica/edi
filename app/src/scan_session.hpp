@@ -12,7 +12,6 @@
 #include <memory>
 #include <filesystem>
 #include <optional>
-#include <span>
 #include <string>
 #include <unordered_map>
 #include <vector>
@@ -221,10 +220,8 @@ class ScanSession : public QObject {
     // One results generation: each scan state file's size and modification time (absent: none), taken
     // under the publication lock the index was read under.
     Stamps indexed_stamp_;
-    Stamps details_stamp_;  // the files a row's details are in (kDetailFiles), as the index was read
     std::optional<std::string> record_;  // the run record's bytes as last read or written
     Stamps stampOf(const edi::Project& project) const;
-    static Stamps stamps_of(const edi::Project& project, std::span<const char* const> names);
     void noteIndexedStamp(const edi::Project& project);
     void noteRunStamp(const edi::Project& project);
     // The analysis folder the stamp belongs to: the open project's own, never a staged copy's.
