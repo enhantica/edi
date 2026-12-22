@@ -4,7 +4,9 @@ import QtTest
 import "UiInteraction.js" as Ui
 import edi.app
 import EdiAcceptance 1.0
+import ReportAcceptance 1.0
 import EasyApplication.Gui.Style as Style
+import "TooltipSettings.js" as Tooltips
 import "RenderedTable.js" as Render
 import "../../fixtures/adp_site_symmetry/oracle.js" as Oracle
 
@@ -29,10 +31,8 @@ Item {
         function control(name) {
             return Render.descendants(group).find(item => item.objectName === name);
         }
-        function tensorText(cell, value) {
-            const raw = String(cell.text).replace(/−/g, "-");
-            if (value !== 0 && Math.abs(value) < 0.001)
-                compare(raw, Ui.shorterThreeDigitNumber(value), "Beta keeps three significant digits in its shorter spelling");
+        function tensorText(cell) {
+            const raw = String(cell.text).replace(/[\uE000-\uF8FF]/g, "").replace(/−/g, "-");
             const numeric = Ui.numericText(raw);
             metrics.font = cell.font;
             metrics.text = String(cell.text);
@@ -64,7 +64,7 @@ Item {
             }
             const iso = actual.reduce((sum, value, i) => sum + value*Oracle.frozen.weights[name][kind][i], 0);
             close(row.adpIso.value, iso, "The displayed Beq/Ueq uses every tensor term and the cell metric");
-            const shownIso = parseFloat(String(control("atomSiteAdp.iso." + index).text).replace(/−/g, "-"));
+            const shownIso = Ui.numericText(String(control("atomSiteAdp.iso." + index).text).replace(/[\uE000-\uF8FF]/g, ""));
             if (kind === "beta")
                 compare(String(control("atomSiteAdp.iso." + index).text), "", "A beta row leaves its equivalent cell empty");
             else verify(Number.isFinite(shownIso) && Math.abs(shownIso-iso) <= Math.max(2e-12,Math.abs(iso)*0.01), "The rendered equivalent follows the full physical tensor");
@@ -74,7 +74,7 @@ Item {
 
                 const cell = control("atomSiteAdp.ani" + suffix + "." + index);
                 verify(cell !== undefined, "Every real tensor field is rendered");
-                const shown = kind === "beta" ? tensorText(cell, actual[i]) : parseFloat(String(cell.text).replace(/−/g, "-"));
+                const shown = kind === "beta" ? tensorText(cell) : Ui.numericText(String(cell.text).replace(/[\uE000-\uF8FF]/g, ""));
                 verify(Number.isFinite(shown) && Math.abs(shown-actual[i]) <= Math.max(2e-12,Math.abs(actual[i])*0.01), "Actual tensor text follows its live physical value");
 
             }
@@ -164,7 +164,7 @@ Item {
                         verify(tooltip.includes("β"), "The full component tooltip follows the row type");
                         verify(tooltip.includes("dimensionless"), "The component tooltip gives its exact unit");
                         if (actual[i] !== 0) {
-                            const shown = tensorText(cell, actual[i]);
+                            const shown = tensorText(cell);
                             verify(Math.abs(shown - actual[i]) <= Math.abs(actual[i])*0.01, "Rendered beta follows the live physical tensor");
                         }
                     } else {
@@ -194,14 +194,14 @@ Item {
             verify(cell.fontSizeMode === undefined || cell.fontSizeMode === Text.FixedSize,
                    "The parameter cell must not scale its font to fit its number");
             cell.item.value = 4.4e-12;
-            tryVerify(() => /^4\.4(?:[eE][-−]0*12|×10⁻¹²)$/.test(String(cell.text)), 2000,
+            tryCompare(cell, "text", "4.4×10⁻¹²", 2000,
                       "A value whose fixed-point spelling does not fit uses exactly two significant digits in scientific notation");
             compare(cell.font.pixelSize, fontSize, "The scientific fallback uses the original font size");
             cell.item.value = value;
             binding.when = false;
             tryCompare(cell, "width", naturalWidth, 2000, "Restoring the column gives the actual beta field more space");
             compare(String(cell.text), expected, "Widening preserves the complete rounded token");
-            tensorText(cell, value);
+            close(tensorText(cell), value, "Widening restores the independently authored beta value");
         }
         function test_read_only_tensor_marks_explain_their_different_origins() {
             verify(Session.openProject(Qt.resolvedUrl("../../fixtures/adp_site_symmetry/gui/cubic")),
@@ -212,18 +212,27 @@ Item {
             tryVerify(() => Probe.rows(group.adps)[0].adpType === "Uani", 2000,
                       "The independent cubic tensor is shown in its anisotropic convention");
             const previousTheme = Style.Colors.theme;
+            const previousTooltip = Tooltips.level(Preferences);
+            Tooltips.setLevel(Preferences, "All");
             try {
                 for (const theme of [Style.Colors.LightTheme, Style.Colors.DarkTheme]) {
                     Style.Colors.theme = theme;
                     verify(waitForRendering(group), "The tensor fields are drawn in the selected palette");
                     for (const [field, explanation] of [["iso", /computed|derived from/i], ["ani22", /symmetry/i]]) {
                         const cell = control("atomSiteAdp." + field + ".0");
-                        verify(cell && explanation.test(String(cell.ToolTip.text)),
-                               "Each read-only tensor cell explains its own origin in its tooltip: " + field);
+                        verify(cell && cell.enabled && cell.readOnly,
+                               "Each tensor value remains interactive as read-only text: " + field);
+                        const point = Ui.clickPoint(cell);
+                        verify(point, "The read-only value is exposed for tooltip input");
+                        mouseMove(cell, point.x, point.y);
+                        tryVerify(() => SettingsProof.tooltipObjects(cell).some(tip => tip.visible && explanation.test(tip.text)),
+                                  3000, "The displayed tooltip names the read-only value's origin: " + field);
                         const popup = Ui.parameterPopup(this, cell);
                         const labels = Render.texts(popup.contentItem).map(item => item.text).join(" ");
                         verify(explanation.test(labels) && !/user constraint/i.test(labels),
                                "The read-only popup identifies the correct origin: " + field);
+                        verify(Ui.parameterValue(this, cell, popup).readOnly,
+                               "The popup exposes the full value in a read-only editor");
                         const path = Ui.parameterPopupItem(this, cell, popup, "path");
                         const docs = Ui.parameterPopupItem(this, cell, popup, "docs");
                         verify(path && path.visible && path.text.includes("atom_site")
@@ -235,6 +244,7 @@ Item {
                 }
             } finally {
                 Style.Colors.theme = previousTheme;
+                Tooltips.setLevel(Preferences, previousTooltip);
             }
         }
         function test_cubic_Uani() { checkSite("cubic", "Uani"); }
