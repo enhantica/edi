@@ -3020,7 +3020,7 @@ jobs:
         env:
           EDI_BROWSER_STORAGE_SCENARIOS: recovery-save,recovery-discard
         run: |
-          pixi run --skip-deps bash -eu -c '
+          python3 tools/ci/outcomes.py run recovery-write -- pixi run --skip-deps bash -eu -c '
             source tools/ci/wasm-env.sh
             wasm_check_driver_node browser-recovery
             chrome="$EDI_WASM_TOOLCHAIN/chrome-$EDI_WASM_CHROME/chrome-headless-shell/linux-$EDI_WASM_CHROME/chrome-headless-shell-linux64/chrome-headless-shell"
