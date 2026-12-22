@@ -3228,6 +3228,69 @@ private slots:
         QVERIFY(told.count() >= 2);
     }
 
+    // An experiment not created yet leaves no trace: cancelled, or set aside with its project for a tutorial, it gives
+    // back the undo and redo steps, the saved mark and the experiments there were. Created, it is one step (edi ADR-0149).
+    void aCancelledExperimentLeavesNoTrace() {
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        Session session(nullptr);
+        QVERIFY2(session.openProject(QUrl::fromLocalFile(
+                     QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_lbco-hrpt/project"))),
+                 qPrintable(session.lastError()));
+        QVERIFY2(session.saveProjectAs(QUrl::fromLocalFile(root.filePath(QStringLiteral("project"))), false, false),
+                 qPrintable(session.lastError()));
+        ProjectViewModel* project = session.project();
+        QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 60000);
+        project->setTitle(QStringLiteral("First"));
+        QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 60000);
+        project->setTitle(QStringLiteral("Second"));
+        QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 60000);
+        project->undo();
+        QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 60000);
+        const std::size_t experiments = project->project().experiments.size();
+        const auto untouched = [&] {
+            return project->project().experiments.size() == experiments && project->title() == QStringLiteral("First") &&
+                   project->canUndo() && project->canRedo() && project->modified() && !project->draftExperiment();
+        };
+        QVERIFY(untouched());
+
+        const QString data = root.filePath(QStringLiteral("a.xye"));
+        QVERIFY(write(data, "20 10 1\n30 12 1\n40 11 1\n50 10 1\n"));
+        const auto draft = [&] {
+            if (!project->beginExperimentDraft() || !project->draftExperiment()) return false;
+            return wait_for_load_answered(*project, project->loadDataInto(project->draftExperiment(), QUrl::fromLocalFile(data)));
+        };
+        QVERIFY2(draft(), qPrintable(project->lastError()));
+        QCOMPARE(project->project().experiments.size(), experiments + 1);
+        QCOMPARE(project->draftDataCount(), 1);
+        QVERIFY(!project->canUndo() && !project->canRedo());
+        QVERIFY(!session.save());
+        QVERIFY(project->finishExperimentDraft(false));
+        QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 60000);
+        QVERIFY(untouched());
+
+        QVERIFY2(draft(), qPrintable(project->lastError()));
+        QVERIFY2(session.setProjectAside(), qPrintable(session.lastError()));
+        QVERIFY2(session.restoreProjectSetAside(), qPrintable(session.lastError()));
+        QCOMPARE(session.project(), project);
+        QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 60000);
+        QVERIFY(untouched());
+
+        QVERIFY2(draft(), qPrintable(project->lastError()));
+        QTRY_VERIFY_WITH_TIMEOUT(!project->draftWaiting(), 60000);
+        QVERIFY(project->finishExperimentDraft(true));
+        QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 60000);
+        QCOMPARE(project->project().experiments.size(), experiments + 1);
+        QVERIFY(!project->canRedo());
+        project->undo();
+        QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 60000);
+        QCOMPARE(project->project().experiments.size(), experiments);
+        QCOMPARE(project->title(), QStringLiteral("First"));
+        project->redo();
+        QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 60000);
+        QCOMPARE(project->project().experiments.size(), experiments + 1);
+    }
+
     // Redo puts an undone step back and names it as Undo did; a new edit drops it (edi ADR-0149).
     void redoPutsAnUndoneStepBack() {
         auto held = edi::load_project(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_lbco-hrpt/project");
