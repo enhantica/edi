@@ -176,7 +176,7 @@ AppDialog {
     // A bit wider than the first 40 units, so the contact fields and the two links fit (owner, 2026-11-19).
     // Once sent, only the thanks and the buttons are left: as wide as they are, at most a message dialog's line
     // (AppSizes.messagesDialogContentWidth), so it is no wider than the other message dialogs (the owner, 2026-11-23).
-    contentWidth: dialog.sent ? Math.min(AppSizes.messagesDialogContentWidth, Math.max(AppSizes.unit * 20, Math.ceil(statusMetrics.advanceWidth), actions.implicitWidth), roomWidth - AppSizes.unit * 6) : Math.min(AppSizes.unit * 48, roomWidth - AppSizes.unit * 6)
+    contentWidth: dialog.sent ? Math.min(AppSizes.messagesDialogContentWidth, Math.max(Math.ceil(statusMetrics.advanceWidth), actions.implicitWidth), roomWidth - AppSizes.unit * 6) : Math.min(AppSizes.unit * 48, roomWidth - AppSizes.unit * 6)
     TextMetrics {
         id: statusMetrics
         font: status.font
@@ -481,6 +481,7 @@ AppDialog {
                     id: unavailable
 
                     objectName: "feedback.unavailable"
+                    color: EaStyle.Colors.themeForegroundMinor
                     visible: dialog.endpoint === ""
                     width: parent.width
                     wrapMode: Text.WordWrap
@@ -495,6 +496,8 @@ AppDialog {
             visible: dialog.sending || dialog.lastStatus >= 0
             width: parent.width
             wrapMode: Text.WordWrap
+            // Sending and sent are status lines, in the secondary colour; a failure reads as the message it is.
+            color: dialog.sending || dialog.sent ? EaStyle.Colors.themeForegroundMinor : EaStyle.Colors.themeForeground
             // A failed message keeps its text, to send again.
             // The service's or the network's own reason when one came; "no connection" only when nothing more is known.
             text: dialog.sending ? qsTr("Sending...") : dialog.sent ? qsTr("Your message was sent. Thank you!") + (dialog.lastDetail !== "" ? " " + qsTr("But %1.").arg(dialog.lastDetail) : "") : dialog.lastStatus === 429 ? qsTr("Too many messages were sent from here recently. Please try again later.") : dialog.lastStatus === 0 && dialog.lastDetail !== "" ? qsTr("The message was not sent: %1").arg(dialog.lastDetail) : dialog.lastStatus === 0 ? qsTr("No connection to the feedback service. Check your connection and try again.") : dialog.lastDetail !== "" ? qsTr("The feedback service did not take the message (%1): %2").arg(dialog.lastStatus).arg(dialog.lastDetail) : qsTr("Sending failed (%1). Please try again later.").arg(dialog.lastStatus)

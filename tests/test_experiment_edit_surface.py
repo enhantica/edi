@@ -524,9 +524,9 @@ APP_CONTROLS = {
         ${row.objectName}.polarisation ${row.objectName}.radiationProbe
         ${row.objectName}.sampleForm ${row.objectName}.scatteringType experimentType
     """,
+    # Download moved from the Experiment sidebar to the main chart's empty state.
     'Pages/Experiment/DataStatusRows.qml': """
-        experiments.collectionDataPending experiments.dataFileNotFound
-        experiments.dataNotFound experiments.downloadData experiments.locateFile
+        experiments.dataFileNotFound experiments.dataNotFound experiments.locateFile
         experiments.locateFolder
     """,
     'Pages/Experiment/PeakGroup.qml': """

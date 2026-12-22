@@ -615,7 +615,7 @@ EaElements.StatusBar {
         parent: Overlay.overlay
         modal: true
         title: qsTr("Nothing is selected")
-        contentWidth: Math.min(AppSizes.messagesDialogContentWidth, AppSizes.unit * 28)
+        contentWidth: Math.min(AppSizes.unit * 28, AppSizes.fittedWidth([autoFitText]))
         contentHeight: autoFitText.implicitHeight
         EaElements.Label {
             id: autoFitText
@@ -674,7 +674,7 @@ EaElements.StatusBar {
         // -1 files: a linked scan whose datasets are counted only as its fit reads them.
         title: files < 0 ? qsTr("Save the pattern files?") : qsTr("Save %1 pattern files?").arg(files)
         standardButtons: Dialog.Yes | Dialog.No | Dialog.Cancel
-        contentWidth: AppSizes.messagesDialogContentWidth
+        contentWidth: AppSizes.fittedWidth([patternOutputText])
         contentHeight: patternOutputText.implicitHeight
         onAboutToShow: {
             standardButton(Dialog.Yes).text = qsTr("Continue");

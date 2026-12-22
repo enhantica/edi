@@ -180,9 +180,21 @@ TestCase {
         else if (field === "x_min") e.backgroundXMin = 3.375;
         else e.backgroundXMax = 160.625;
         ready();
-        verify(JSON.stringify(rows(kind)) !== before,
+        const published = rows(kind);
+        verify(JSON.stringify(published) !== before,
                "A declared series basis change must re-estimate coefficients, not reinterpret old ones");
-        console.log("BACKGROUND_REVIEW3_BASIS " + JSON.stringify({kind: kind, field: field, rows: rows(kind)}));
+        const edited = {origin: e.backgroundOrigin, x_min: e.backgroundXMin, x_max: e.backgroundXMax};
+        const expected = {origin: 105.25, x_min: 3.375, x_max: 160.625};
+        compare(edited[field], expected[field], "Experiment shows the authored new polynomial basis after calculation");
+        compare(e.backgroundEstimateMode, "auto", "Experiment retains its automatic background mode");
+        const analysis = Probe.rows(Session.project.parameters);
+        for (const [index, term] of Probe.rows(e.backgroundTerms).entries()) {
+            const row = analysis.find(candidate => candidate.parameter === term.coef);
+            verify(row !== undefined, "Analysis exposes each current Experiment coefficient after the worker replaces rows");
+            compare(row.value, published[index][2], "Analysis and Experiment read the same published coefficient");
+            compare(term.order, published[index][1], "Experiment exposes the order belonging to the current coefficient");
+        }
+        console.log("BACKGROUND_REVIEW3_BASIS " + JSON.stringify({kind: kind, field: field, rows: published}));
     }
     function mixedFit(kind, mode) {
         const input = open(kind, mode, true, true);

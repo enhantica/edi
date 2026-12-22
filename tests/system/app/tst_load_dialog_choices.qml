@@ -77,9 +77,12 @@ TestCase {
         for (const name of names)
             verify(SettingsProof.write(location, name, "20 10 1\n40 12 1\n60 11 1\n"),
                    "The multi-file dialog receives a real one-pattern input: " + name);
-        experiments().askDatasets(Session.project.currentExperiment,
-                                  names.map(name => SettingsProof.childUrl(location, name)));
-        return dialog("datasets.choice");
+        const files = names.map(name => SettingsProof.childUrl(location, name));
+        experiments().askDatasets(Session.project.currentExperiment, files);
+        const popup = dialog("datasets.choice");
+        const open = Probe.objectsNamed(app, "datasets.choice").filter(candidate => candidate.opened);
+        compare(open.length, 1, "Several local files produce exactly one organization dialog");
+        return popup;
     }
 
     function origin(item, root) {
@@ -104,8 +107,9 @@ TestCase {
                 const note = items.find(item => typeof item.text === "string" && item.text.startsWith(prefix));
                 verify(note !== undefined && note.visible && note.opacity === 1 && note.width > 0 && note.height > 0,
                        "Every approved description stays visible while selecting " + selected + ": " + prefix);
-                compare(String(note.color), String(Style.Colors.themeForegroundDisabled),
-                        "The description uses the subdued label colour");
+                // Descriptions formerly used disabled ink. The readable hint role is textSecondary.
+                compare(String(note.color), String(Style.Colors.textSecondary),
+                        "The description uses the shared enabled hint colour");
                 const choice = buttons[index];
                 const choiceText = origin(choice.contentItem, root);
                 const noteText = origin(note, root);
@@ -133,10 +137,11 @@ TestCase {
         const popup = patternChoices();
         compare(popup.title, "Load 43802 patterns as", "The title holds the pattern count from the authored NeXus shape");
         const all = findChild(popup.contentItem, "datasets.fileSeries.all");
-        compare(all.text, "Sequential fit: one experiment for all patterns",
-                "The approved first choice does not repeat the number from the title");
+        // A multi-pattern file keeps its first-pattern choice but names the whole-file layout.
+        compare(all.text, "One experiment, the patterns as a scan",
+                "The first choice describes the scan without naming a fitting mode");
         layout(popup, 43802, ["datasets.fileSeries.all", "datasets.fileSeries.first"],
-               [[0, "First fit the first pattern in Single mode."],
+               [[0, "For a sequential fit: each pattern is a point of the scan."],
                 [1, "The experiment gets the first pattern in the file."]], "datasets.fileSeries.copy");
         popup.reject();
     }
@@ -144,12 +149,38 @@ TestCase {
     function test_dataset_choice_layout() {
         const popup = datasetChoices(["run01_bank1.xye", "run01_bank2.xye", "run02_bank1.xye", "run02_bank2.xye"]);
         compare(popup.title, "Load 4 datasets as", "The title names the four independently supplied files");
-        tryCompare(popup, "previewValid", true, 4000, "The authored files form valid groups before any choice is clicked");
-        verify(waitForPolish(popup.contentItem), "The resolved grouping preview has been laid out");
-        layout(popup, 4, ["datasets.separate", "datasets.scan", "datasets.series"],
-               [[0, "Each file becomes an experiment of its own,"],
-                [1, "First fit the template dataset in Single mode."],
-                [2, "Each experiment shows its first point."]], "datasets.copy");
+        // Before: fit-mode labels with instructions under each radio. After: organization labels alone.
+        const root = popup.contentItem;
+        const buttons = ["separate", "scan", "series"].map(key => findChild(root, "datasets." + key));
+        verify(buttons.every(button => button?.visible), "The shared dialog exposes every organization choice");
+        compare(buttons.map(button => button.text),
+                ["One experiment per file", "One experiment, the files as a scan",
+                 "One experiment per file name pattern, each a scan"],
+                "The organization labels describe the fate of the files");
+        const [separate, scan, seriesChoice] = buttons;
+        const groups = findChild(root, "datasets.series.groups");
+        verify(groups !== null, "The datasets dialog has a grouping preview under the series choice");
+        verify(!groups.visible, "The preview is hidden when the dialog opens on separate experiments");
+        const compactHeight = popup.height;
+        for (const button of [separate, scan, seriesChoice, separate]) {
+            click(button);
+            tryCompare(button, "checked", true, 2000, "Pointer input selects the intended organization");
+            verify(waitForPolish(root), "The dialog finishes layout after choosing an organization");
+            const labels = Render.descendants(root).filter(item => item.visible && item.opacity > 0 &&
+                                                                  typeof item.text === "string");
+            verify(!labels.some(item => /^(?:Each file becomes|First fit the template|Each experiment shows|Analysis starts)/.test(item.text)),
+                   "No fitting instructions or extra Analysis note appear under the organization choices");
+            if (button === seriesChoice) {
+                tryVerify(() => groups.visible && groups.opacity > 0 && groups.text.includes("2 points, 2 experiments:"),
+                          4000, "The series choice shows the two points in each of the two authored file patterns");
+                tryVerify(() => popup.height > compactHeight, 2000, "The dialog grows to fit the grouping preview");
+            } else {
+                verify(!groups.visible, "Separate experiments and a single scan hide the grouping preview");
+                tryCompare(popup, "height", compactHeight, 2000, "Without the preview the dialog uses its compact height");
+            }
+        }
+        const copy = findChild(root, "datasets.copy");
+        verify(copy?.visible && copy.text === "Copy data into the project", "Local files share one storage choice");
         popup.reject();
     }
 
@@ -158,35 +189,32 @@ TestCase {
         const root = popup.contentItem;
         const groups = findChild(root, "datasets.series.groups");
         verify(groups !== null, "The datasets dialog has a grouping preview under the series choice");
-        tryVerify(() => /do not split into one pattern per experiment/.test(groups.text),
-                  4000, "The preview explains that these files form only one name pattern");
-        verify(waitForPolish(root), "The grouping preview lays out before selecting the series");
-        const height = popup.height;
-        const previewHeight = groups.height;
-        verify(previewHeight > 0, "The grouping preview reserves room for the reason");
-        verify(groups.visible && groups.opacity === 0, "The initial joint choice reserves the grouping space without painting the reason");
-        click(findChild(root, "datasets.series"));
-        tryVerify(() => groups.visible && groups.opacity === 1, 2000, "The series choice makes the refusal reason visible");
-        verify(!popup.standardButton(Dialog.Ok).enabled, "The invalid series cannot be accepted");
-        verify(waitForPolish(root), "The refusal has finished laying out under the series choice");
-        compare(popup.height, height, "Showing the refusal preserves dialog height");
+        verify(!groups.visible, "The refusal preview is hidden when the dialog opens on separate experiments");
+        const compactHeight = popup.height;
+        const seriesChoice = findChild(root, "datasets.series");
         for (const id of ["datasets.scan", "datasets.separate"]) {
+            click(seriesChoice);
+            tryCompare(seriesChoice, "checked", true, 2000, "Pointer input selects the series organization");
+            tryVerify(() => groups.visible && groups.opacity > 0 && groups.height > 0 &&
+                      /do not split into one pattern per experiment/.test(groups.text),
+                      4000, "The series choice gives the refusal reason room and explains the single name pattern");
+            verify(!popup.standardButton(Dialog.Ok).enabled, "The invalid series cannot be accepted");
+            tryVerify(() => popup.height > compactHeight, 2000, "The dialog grows to fit the refusal reason");
+
             click(findChild(root, id));
-            tryVerify(() => groups.visible && groups.opacity === 0, 2000,
-                      "Another choice keeps the grouping space without painting the reason");
+            tryCompare(groups, "visible", false, 2000, "Another choice hides the refusal preview");
             verify(popup.standardButton(Dialog.Ok).enabled, "Another choice can proceed with these files");
-            verify(waitForPolish(root), "The alternate choice has finished laying out");
-            compare(groups.height, previewHeight, "The transparent preview occupies the same room");
-            compare(popup.height, height, "Hiding the refusal preserves dialog height");
+            tryCompare(popup, "height", compactHeight, 2000, "Hiding the refusal restores the compact dialog height");
         }
         popup.reject();
     }
 
-    function test_one_pattern_asks_about_copy_in_measured_data() {
+    function test_one_pattern_asks_about_copy_in_measured_dialog() {
         const file = Probe.repoUrl("tests/fixtures/online_sources/three_points.xye");
         experiments().loadDataFile(Session.project.currentExperiment, file);
         const options = dialog("dataLoad.options");
-        verify(openDialog("datasets.fileSeries") === undefined, "A one-pattern file needs no earlier patterns dialog");
+        verify(openDialog("datasets.choice") === undefined && openDialog("datasets.fileSeries") === undefined,
+               "A one-pattern file needs no dataset organization dialog");
         const copy = findChild(options.contentItem, "dataLoad.copy");
         verify(copy !== null && copy.visible && copy.enabled,
                "The single-pattern Load measured data dialog still asks where to store the data");

@@ -300,7 +300,6 @@ QtObject {
                 return;
             }
             delivery.project.noteDownloaded(counted.file, counted.entry.origin);
-            delivery.project.setDataJoin(delivery.joining ? target : null);
             delivery.delivered();
             delivery.seriesReady(counted.file, target, patterns);
         }

@@ -882,12 +882,7 @@ class Edit {
     // undeclared again (its default applies), the state an Undo gives back to a project that never declared one.
     static Edit fitting_mode(Project& project, std::string mode) {
         return Edit([&project, mode = std::move(mode)] {
-            const auto change = [&](Project& target) {
-                if (mode.empty()) target.fitting_mode.clear();
-                else set_fitting_mode(target, mode);
-                // Stored groups take effect in the new mode (ADR-0116).
-                (void)settle_parametric_shared(target);
-            };
+            const auto change = [&](Project& target) { switch_fitting_mode(target, mode); };
             check_relation_change(project, change);
             change(project);
         });
@@ -2611,10 +2606,11 @@ class Edit {
     }
     // An experiment made with Create experiment replaced in its place by `replacement`: the same experiment with
     // measured data read from a file (Load data), or as it was before (its undo). The new name is checked against
-    // the other experiments'.
-    static Edit load_data(Project& project, const ExperimentBase& experiment, BraggPdExperiment replacement) {
+    // the other experiments'. A `mode` is the project's fitting mode from then on, as fitting_mode takes it.
+    static Edit load_data(Project& project, const ExperimentBase& experiment, BraggPdExperiment replacement,
+                          std::optional<std::string> mode = std::nullopt) {
         auto next = std::make_shared<BraggPdExperiment>(std::move(replacement));
-        return Edit(ResultOperation{}, [&project, &experiment, next] {
+        return Edit(ResultOperation{}, [&project, &experiment, next, mode = std::move(mode)] {
             std::vector<ItemVec<BraggPdExperiment>::Ptr> all(project.experiments.begin(), project.experiments.end());
             const auto found = std::find_if(all.begin(), all.end(), [&experiment](const auto& held) {
                 return held.get() == &experiment;
@@ -2640,6 +2636,7 @@ class Edit {
                     member->dataset_id = inserted->name.value();
                 }
             }
+            if (mode) switch_fitting_mode(project, *mode);
             return AppliedResult{nullptr, inserted.get()};
         });
     }
@@ -3098,6 +3095,13 @@ class Edit {
     }
     // A structure's name as links spell it: an empty one is `structure` (the loader's rule).
     static std::string spelled_structure(const std::string& id) { return id.empty() ? std::string("structure") : id; }
+    // An empty mode is the undeclared one.
+    static void switch_fitting_mode(Project& project, const std::string& mode) {
+        if (mode.empty()) project.fitting_mode.clear();
+        else set_fitting_mode(project, mode);
+        // Stored groups take effect in the new mode (ADR-0116).
+        (void)settle_parametric_shared(project);
+    }
     static void require_region(const ExperimentBase& experiment, std::size_t row) {
         if (row >= experiment.excluded_regions.size()) {
             throw std::out_of_range("the experiment has no excluded region " + std::to_string(row));

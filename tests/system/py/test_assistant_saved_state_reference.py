@@ -172,13 +172,13 @@ def test_unusable_skill_steps_fail_the_same_running_app_replay(tmp_path, monkeyp
         text = text.replace('ui:experiments.create', 'ui:independent.absent.skill.target')
     elif fault == 'reordered':
         text = text.replace('ui:experiments.create', 'ui:temporary-skill-placeholder')
-        text = text.replace('ui:experiments.load.experimentFile', 'ui:experiments.create')
-        text = text.replace('ui:temporary-skill-placeholder', 'ui:experiments.load.experimentFile')
+        text = text.replace('ui:experiments.load.dataFiles', 'ui:experiments.create')
+        text = text.replace('ui:temporary-skill-placeholder', 'ui:experiments.load.dataFiles')
     guide.write_text(text, encoding='utf-8')
     expected = {
         'missing': 'independent.absent.skill.target',
         'disabled': 'experiments.create',
-        'reordered': 'experiments.load.experimentFile',
+        'reordered': 'experiments.load.dataFiles',
     }[fault]
     with pytest.raises(
         AssertionError, match=re.escape('skill step is not reachable: ' + expected)

@@ -24,7 +24,7 @@ AppDialog {
     title: qsTr("Choose Crystal parent")
     modal: true
     standardButtons: Dialog.Ok | Dialog.Cancel
-    contentWidth: AppSizes.messagesDialogContentWidth
+    contentWidth: AppSizes.fittedWidth(fields.children)
     contentHeight: fields.implicitHeight
 
     Component.onCompleted: {

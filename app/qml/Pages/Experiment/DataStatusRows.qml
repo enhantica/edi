@@ -11,15 +11,14 @@ import EasyApplication.Gui.Elements as EaElements
 import edi.app
 
 // What the Experiments group says under its table about data it cannot use yet (ADR-0069): a
-// scan folder or a data file that is not where the project says, with Locate…, and a collection's data not downloaded
-// yet.
+// scan folder or a data file that is not where the project says, with Locate….
 Column {
     id: group
 
     property ProjectViewModel project: null
 
     spacing: AppSizes.groupContentSpacing
-    visible: project !== null && (project.missingDataFolder !== "" || project.missingDataFile !== "" || project.pendingCollectionData !== "")
+    visible: project !== null && (project.missingDataFolder !== "" || project.missingDataFile !== "")
 
     // A scan whose data folder cannot be found (ADR-0069): the project still opens; this line says which folder
     // and Locate folder… points the scan at its new place.
@@ -69,24 +68,6 @@ Column {
                 locateFileDialog.experiment = group.project.currentExperiment;
                 locateFileDialog.open();
             }
-        }
-    }
-    // Data from a collection that is not here yet (edi ADR-0069): it is downloaded when a fit starts, or now.
-    Row {
-        objectName: "experiments.collectionDataPending"
-        visible: group.project !== null && group.project.pendingCollectionData !== ""
-        spacing: EaStyle.Sizes.fontPixelSize
-        EaElements.Label {
-            anchors.verticalCenter: parent.verticalCenter
-            width: EaStyle.Sizes.sideBarContentWidth - downloadButton.width - parent.spacing
-            wrapMode: Text.Wrap
-            text: group.project !== null ? qsTr("Not downloaded yet: %1. It is downloaded when a fit starts.").arg(group.project.pendingCollectionData) : ""
-        }
-        EaElements.Button {
-            id: downloadButton
-            objectName: "experiments.downloadData"
-            text: qsTr("Download")
-            onClicked: group.project.downloadCollectionData()
         }
     }
     FileDialog {

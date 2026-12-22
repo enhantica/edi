@@ -4,6 +4,7 @@ import csv
 import math
 import re
 import shutil
+import tempfile
 from pathlib import Path
 
 import numpy as np
@@ -13,6 +14,14 @@ BANKS = ('zeta', 'alpha')
 CELLS = (4.1, 4.16, 4.08)
 SCALES = ((2.0, 5.0), (2.6, 4.2), (1.7, 6.0))
 GRID = np.linspace(12, 105, 721)
+MIXED_CASE_BANK_FILES = {
+    f'run{run:02d}.bank{bank}.xye': ''.join(
+        f'{x} {100 * run + 10 * bank + point} {point + 1}\n'
+        for point, x in enumerate((20, 35, 50), start=1)
+    ).encode()
+    for run in (1, 2)
+    for bank in (1, 2)
+}
 
 
 def structure(name='phase', *, a=4.1, free=True):
@@ -363,3 +372,34 @@ def derived_series(source, root, engine):
             )
     declare_series(root)
     return root
+
+
+def mixed_case_linked_project(root):
+    project = base_project(root)
+    data = project / 'linked-patterns'
+    data.mkdir()
+    for leaf, content in MIXED_CASE_BANK_FILES.items():
+        name = 'run02.bank1.XYE' if leaf == 'run02.bank1.xye' else leaf
+        (data / name).write_bytes(content)
+    declare_series(project, mode='joint')
+    analysis = project / 'analysis/analysis.edi'
+    analysis.write_text(
+        analysis
+        .read_text()
+        .replace('_sequential_fit.data_dir scan', '_sequential_fit.data_dir linked-patterns')
+        .replace('"*_b5.xy"', '"run*.bank1.xye"')
+        .replace('"*_b1.xy"', '"run*.bank2.xye"')
+    )
+    return project
+
+
+def project_files(name):
+    if name != 'linked-mixed-case':
+        return {}
+    with tempfile.TemporaryDirectory() as root:
+        project = mixed_case_linked_project(Path(root) / name)
+        return {
+            path.relative_to(project).as_posix(): path.read_bytes()
+            for path in project.rglob('*')
+            if path.is_file()
+        }

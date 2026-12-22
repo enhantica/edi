@@ -20,6 +20,17 @@ def prepare_inputs(mailbox):
 
     shutil.copyfile(files / 'values.xye', files / 'second.xye')
 
+    selections = {}
+    for count in (1, 2):
+        folder = mailbox / f'{count}-data-files'
+        folder.mkdir()
+        paths = []
+        for index in range(count):
+            path = folder / f'added-{index}.xye'
+            path.write_text(f'21.5 {70 + index} 1\n22.75 {80 + index} 1\n25.125 {90 + index} 1\n')
+            paths.append(path.as_uri())
+        selections[count] = {'folder': folder.as_uri(), 'files': paths}
+
     # SaveGSS RALF/FXYE names the 20 microsecond bins. Its Mantid header records that the stored
     # intensities and uncertainties are rates multiplied by 20; CENTRED is the input witness.
     gsas = centred_pattern(metadata=GEOMETRY)
@@ -76,6 +87,7 @@ def prepare_inputs(mailbox):
     return {
         'families': {'powder': POWDER, 'single crystal': REFLECTIONS, 'instrument': INSTRUMENT},
         'directory': files.as_uri(),
+        'selections': selections,
         'paths': {file.name: file.as_uri() for file in files.iterdir()},
         'rows': {
             'text': text_rows,
@@ -139,6 +151,20 @@ def workflow_host(tmp_path_factory):
 
 def test_datasets_add_opens_the_shared_measured_menu(workflow_host):
     workflow_host.check('families', 'datasets-add')
+
+    checks = [('separate_files', state) for state in ('ordinary', 'replace-scan')]
+    checks += [
+        ('add_intent', f'{source}-{amount}')
+        for source in ('file', 'folder')
+        for amount in ('one', 'many')
+    ]
+    failures = []
+    for case, state in checks:
+        try:
+            workflow_host.check(case, state)
+        except AssertionError as error:
+            failures.append(str(error))
+    assert not failures, 'Every picker mode and pending Add is exercised: ' + '\n'.join(failures)
 
 
 @pytest.mark.parametrize('kind', ['powder', 'single crystal', 'instrument'])

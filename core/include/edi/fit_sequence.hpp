@@ -185,14 +185,20 @@ struct FitSequenceReport {
     std::optional<FitSequenceTrialAgreement> trial;
 };
 
+/// The parameters of one stage fit, counted on the copy it runs on, so with the rows and relations the sequence added:
+/// the ones it varies and the ones it could vary but holds.
+struct FitSequenceCounts {
+    int free = 0;
+    int fixed = 0;
+};
+
 struct FitSequenceCallbacks {
     IterationCallback on_iteration;
     CancelCallback should_cancel;
     std::function<void(const FitSequenceStageOutcome&)> on_stage;
     PreambleCallback on_start;  ///< once per run: the starting record of its first fit over the whole scope
-    /// Given what writes the adopted fit's results files, for a caller that does it later; without it they are written
-    /// when the result is. No other fit of the sequence touches them.
-    std::function<void(std::function<void()>)> on_record;
+    /// Before each fit over the whole scope: how many parameters it frees and holds.
+    std::function<void(const FitSequenceCounts&)> on_counts;
 };
 
 /// Whether the sequence can fit the project's fitting mode: a single or joint fit, with no scan declared. Checked
@@ -271,9 +277,11 @@ private:
 FitSequenceReport run_fit_sequence(Project& project, const FitSequenceOptions& options,
                                    const FitSequenceCallbacks& callbacks = {});
 
-/// Writes onto `live` what a sequence left on `fitted`, the copy it ran on: the relations, every parameter's value,
-/// s.u. and free flag, and the fit record. Throws std::logic_error when the two projects do not map.
-void adopt_fit_sequence(Project& live, Project& fitted, bool publish_patterns = false);
+/// Writes onto `live` what a fit or a sequence left on `fitted`, the copy it ran on: the relations, the background's
+/// rows, type and estimate, every parameter's value, s.u. and free flag, and the fit record. Throws std::logic_error when the two projects do not map.
+/// With `publish_patterns` the fitted pattern goes with them; a fitted model without one is refused, or, with
+/// `pattern_required` off, taken as it is.
+void adopt_fit_sequence(Project& live, Project& fitted, bool publish_patterns = false, bool pattern_required = true);
 
 /// Makes an ended run's report the one of a run stopped before its result was adopted: the rows of its fits stay, the
 /// result does not.

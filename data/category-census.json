@@ -3908,6 +3908,11 @@
           "member": "Project::archive",
           "type": "std::string",
           "items": []
+        },
+        {
+          "member": "Project::single_fit_experiment",
+          "type": "std::string",
+          "items": []
         }
       ],
       "owner": "Project"
@@ -7884,6 +7889,16 @@
       "not_storage": "a fit report"
     },
     {
+      "member": "IterationRecord::degrees_of_freedom",
+      "type": "double",
+      "not_storage": "a fit report"
+    },
+    {
+      "member": "IterationRecord::observation_weight",
+      "type": "double",
+      "not_storage": "a fit report"
+    },
+    {
       "member": "ParametricIterate::iteration",
       "type": "int",
       "not_storage": "a fit report"
@@ -8175,6 +8190,11 @@
     },
     {
       "member": "FitResultBase::rwp",
+      "type": "double",
+      "not_storage": "a fit report"
+    },
+    {
+      "member": "FitResultBase::observation_weight",
       "type": "double",
       "not_storage": "a fit report"
     },
@@ -8911,6 +8931,11 @@
     },
     {
       "member": "Project::scan_data_root",
+      "type": "std::string",
+      "category": "project"
+    },
+    {
+      "member": "Project::single_fit_experiment",
       "type": "std::string",
       "category": "project"
     },

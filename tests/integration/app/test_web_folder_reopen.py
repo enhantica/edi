@@ -81,13 +81,15 @@ def web_fixture(tmp_path, monkeypatch):
         yield base, payloads, requests, cache
 
 
-def folder_host(mailbox, base, project, *, collection=None, collection_url=None):
+def folder_host(
+    mailbox, base, project, *, collection=None, collection_url=None, full_window=False
+):
     mailbox.mkdir(exist_ok=True)
     (mailbox / 'web-address-origin').write_text(base, encoding='utf-8')
     (mailbox / 'saved-project-url').write_text(project.as_uri(), encoding='utf-8')
     return run_online_host(
         mailbox,
-        load_groups_only=True,
+        load_groups_only=not full_window,
         session_type='WebFolderReopenSession',
         failure_entries=False,
         collection_root=collection,
@@ -201,6 +203,48 @@ def check_original_scan_link(link, route, base, series):
         )
 
 
+def test_cold_nexus_download_keeps_each_pattern(tmp_path, web_fixture):
+    base, payloads, requests, cache = web_fixture
+    leaf = 'series_two_theta.h5'
+    series = (FIXTURE / leaf).read_bytes()
+    payloads[f'/{leaf}'] = series
+    project = tmp_path / 'block-linked-nexus'
+    with folder_host(tmp_path / 'creation', base, project) as qt:
+        qt.check('save_block_linked_nexus')
+    check_original_scan_link(saved_scan_link(project), 'nexus', base, series)
+
+    shutil.rmtree(cache)
+    downloaded = cache / 'data' / digest(series)
+    before_open = len(requests)
+    with folder_host(tmp_path / 'cold-reopen', base, project, full_window=True) as qt:
+        download_address = qt.mailbox / 'downloaded-file-directory'
+        download_address.write_text(downloaded.as_uri(), encoding='utf-8')
+        qt.check('download_block_linked_nexus')
+    assert any(path == f'/{leaf}' and span for path, span in requests[before_open:]), (
+        'The cold scan actually reads verified blocks before Download'
+    )
+    assert (downloaded / leaf).read_bytes() == series, (
+        'Download preserves the exact bytes supplied by the linked source'
+    )
+
+
+def check_remote_organization(qt, route):
+    source = 'database' if route == 'database' else 'address'
+    checks = [('online_add_intent', f'{source}-{size}') for size in ('one', 'many')]
+    if source == 'database':
+        checks.append(('database_separate', ''))
+    failures = []
+    for case, state in checks:
+        try:
+            qt.check(case, state)
+        except AssertionError as error:
+            failures.append(str(error))
+    assert not failures, (
+        'The remote source retains its requested load organization and target: '
+        + '\n'.join(failures)
+    )
+
+
 @pytest.mark.parametrize('route', ['nexus', 'web', 'database'])
 def test_undo_save_as_copy_restores_the_complete_link(tmp_path, web_fixture, route):
     tmp_path = tmp_path.resolve()
@@ -211,7 +255,10 @@ def test_undo_save_as_copy_restores_the_complete_link(tmp_path, web_fixture, rou
     payloads[series_path] = series
     payloads['/undo-database/index.json'] = json.dumps({
         'schema': 'edi-data-index/1',
-        'entries': [powder_entry('undo-scan', 'data', PATTERNS)],
+        'entries': [
+            powder_entry('undo-scan', 'data', PATTERNS),
+            powder_entry('undo-one', 'data', {'run01.xye': PATTERNS['run01.xye']}),
+        ],
     }).encode()
     payloads.update({f'/undo-database/data/{leaf}': body for leaf, body in PATTERNS.items()})
 
@@ -243,8 +290,16 @@ def test_undo_save_as_copy_restores_the_complete_link(tmp_path, web_fixture, rou
         directory = '/mixed/' if route == 'web' else '/undo-database/data/'
         members = {directory + leaf for leaf in PATTERNS}
     before_open = len(requests)
-    with folder_host(tmp_path / 'cold-link', base, copied, collection_url=collection) as qt:
+    with folder_host(
+        tmp_path / 'cold-link',
+        base,
+        copied,
+        collection_url=collection,
+        full_window=True,
+    ) as qt:
         qt.check('reopen_scan_after_copy_undo', route)
+        if route != 'nexus':
+            check_remote_organization(qt, route)
     assert members <= {path for path, _ in requests[before_open:]}, (
         'Cold opening the restored link reads every original data member from its source'
     )

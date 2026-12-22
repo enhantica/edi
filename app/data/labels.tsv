@@ -296,17 +296,17 @@ data_source.member	Data member
 data_source.path	Data path		
 data_source.url	Data address		
 datasets.copy	Copy data into the project		
-datasets.fileSeries.all	Sequential fit: one experiment for all patterns		
+datasets.fileSeries.all	One experiment, the patterns as a scan		
 datasets.fileSeries.copy	Copy data into the project		
 datasets.fileSeries.first	First pattern only		
 datasets.fileSeries.first.note	The experiment gets the first pattern in the file. The others are not loaded.		
 datasets.header.fitted	Fitted		
 datasets.load	Load data		ed:upload
 datasets.replaceScan	Replace the scan		
-datasets.scan	Sequential fit: one experiment for all datasets		
-datasets.scan.note	First fit the template dataset in Single mode. When it is ready, choose Sequential in Analysis to fit the folder. Evolution is available as soon as the scan is loaded.		
-datasets.series	Series of joint fits: one experiment per file name pattern, each point fitted jointly		
-datasets.series.note	Each experiment shows its first point. Choose Sequential in Analysis to fit the points one after another.		
+datasets.scan	One experiment, the files as a scan		
+datasets.scan.note	For a sequential fit: each file is a point of the scan.		
+datasets.series	One experiment per file name pattern, each a scan		
+datasets.series.note	For a sequential fit of several banks or detectors together.		
 diagnostics	Diagnostics		
 edi	File header		file-code
 edi.schema_version	Schema version		
@@ -381,29 +381,19 @@ experiment_type.scattering_type=total	Total
 experiments.create	Create experiment	Create	plus-circle
 experiments.createDialog.loadData	Load data		ed:upload
 experiments.createDialog.loadResolution	Load instrument file		ed:upload
-experiments.downloadData	Download		
 experiments.duplicate	Duplicate experiment	Duplicate	clone
 experiments.header.datasets	Datasets		
 experiments.header.fitted	Fitted		
 experiments.header.instrument	Instrument file		
 experiments.header.name	Name		
 experiments.header.type	Type		
-experiments.instrument.cif	CIF…		ed:data-source
 experiments.instrument.export	Save instrument file as…		ed:save
-experiments.instrument.fullprof-irf	FullProf…		ed:data-source
-experiments.instrument.gsas-ii-instprm	GSAS-II…		ed:data-source
-experiments.instrument.gsas-prm	GSAS…		ed:data-source
-experiments.instrument.maud	MAUD…		ed:data-source
+experiments.instrumentFile	From a file on this computer…		ed:data-source
 experiments.load	Load experiment	Load	upload
-experiments.load.data.gsas	GSAS…		ed:data-source
-experiments.load.data.nexus	NeXus / HDF5…		ed:data-source
-experiments.load.data.raw	Instrument raw…		ed:data-source
-experiments.load.data.reflections	Reflections…		ed:data-source
-experiments.load.data.text	Text columns…		ed:data-source
-experiments.load.dataAddress	From web address…		globe
-experiments.load.dataFolder	Folder as a series…		folder-open
-experiments.load.dataSeries	Several files as a series…		clone
-experiments.load.dataWeb	From online database…		globe
+experiments.load.dataAddress	From web address…		ed:online-sources
+experiments.load.dataFiles	From files on this computer…		ed:data-source
+experiments.load.dataFolder	From a folder on this computer…		ed:open-folder
+experiments.load.dataWeb	From EasyDiffraction database…		ed:online-sources
 experiments.load.experimentAddress	From web address…		globe
 experiments.load.experimentFile	From file…		file
 experiments.load.experimentWeb	From online database…		globe
@@ -551,10 +541,8 @@ header.change	Change
 header.component	Component		
 header.data_file	Data file		
 header.dataset	Dataset		
-header.formula	Formula		
 header.group	Group		
 header.h_k_l	h k l		
-header.id	ID		
 header.indexed	Indexed		
 header.irrep	Irrep		
 header.last_modified	Last modified		
@@ -777,12 +765,13 @@ magnetic_form_factor.j2_coefficient	C₂
 magnetic_form_factor.j4_coefficient	C₄		
 magnetic_form_factor.j6_coefficient	C₆		
 magnetic_form_factor.type_symbol	Type		
+mainArea.downloadData	Download		ed:updates
 mainArea.project.tab.description	Project		archive
 mainArea.report.tab.report	Report		clipboard-list
 mainArea.saveData.all	All datasets…		ed:stacked
 mainArea.saveData.progress	Saving patterns		
 mainArea.saveData.progress.cancel	Cancel		ed:close
-mainArea.saveData.this	This dataset		ed:pattern
+mainArea.saveData.this	This dataset…		ed:pattern
 mainArea.tab.correlations	Correlations		th
 mainArea.tab.evolution	Evolution		chart-line
 mainArea.tab.map	Map		th-large

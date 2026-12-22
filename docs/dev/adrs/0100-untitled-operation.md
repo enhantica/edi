@@ -49,6 +49,9 @@ could reach a later request or another project.
    there, moves it back if it is not the approved one, and removes it only while it still is, after the new folder
    is in place.
 7. **Browser.** The first save writes into a stage of its own, `stage-<id>-<uuid>`, never the untitled place's key.
+   With a folder picked on the disk as Location, the stage is the new project folder made in it (ADR-0052 decision 9):
+   the same claim, checks and publication, asked once more before the folder is made; a publish that is lost or
+   rejected leaves the folder and says so, as that decision asks.
    Each stage has one claim record, `claim:<stage>`, naming the untitled place, the operation and the stage; no other
    stage ever writes it. It is taken once, live, before the stage is written; a revoke that came first left it
    revoked, and then it is never taken. After the stage is written, one IndexedDB transaction checks the claim and,

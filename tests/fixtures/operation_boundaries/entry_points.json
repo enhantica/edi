@@ -219,6 +219,11 @@
           "proof": "tests/system/py/test_held_edit_loss_guards.py",
           "overloads": 1
         },
+        "pickWebFolder": {
+          "domain": "untitled-operation",
+          "proof": "tests/system/manual/project_browser_storage.mjs",
+          "overloads": 1
+        },
         "createProjectWithOutcome": {
           "domain": "project-replacement",
           "proof": "tests/system/py/test_held_edit_loss_guards.py",
@@ -495,7 +500,7 @@
           "proof": "tests/system/py/test_linked_experiment_payloads.py",
           "overloads": 1
         },
-        "loadDatasetFolder": {
+        "listDatasetFolder": {
           "domain": "dataset-load",
           "proof": "tests/system/py/test_browser_dataset_copy.py",
           "overloads": 1
@@ -953,11 +958,6 @@
         "setDataJoin": {
           "domain": "dataset-admission",
           "proof": "tests/integration/py/test_plain_data_picker.py",
-          "overloads": 1
-        },
-        "joinsData": {
-          "domain": "read-only query",
-          "proof": null,
           "overloads": 1
         },
         "cancelFilePatterns": {

@@ -365,6 +365,8 @@ Flickable {
         };
     }
     readonly property var levels: levelPlan.levels
+    // The width that shows every level's cards on one line, with the gap before each and the scroll bar's room.
+    readonly property real naturalWidth: gap + Math.max(rootShown ? 1 : 0, ...levels.map(level => level.length)) * (nodeWidth + gap) + Math.max(scrollRoom, scrollBarReserve)
     function levelTitle(l) {
         const span = levelPlan.spans[l] ?? [l + 1, l + 1];
         if (span[0] === 1)

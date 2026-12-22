@@ -271,47 +271,53 @@ def test_experiment_data_header_and_link_are_declared():
     menu = object_id(experiments, 'dataMenu')
     component = text('Components/LoadFileMenu.qml')
     menu_check = """
-const observed={file:[],web:[],address:[],series:[]};
+const observed={file:[],folder:[],web:[],address:[]};
 for (const [accepted,adding] of [[false,true],[true,false],[true,true]]) {
     for (const route of Object.keys(observed)) {
         const calls=[];
-        const dataMenu={target:{id:'original'},adding};
-        const group={project:{setDataJoin:target=>calls.push(['join',target?.id ?? null])},
-            confirmScanReplacement:proceed=>{
-                calls.push(['confirm']);
-                dataMenu.target={id:'replacement'};
-                if (accepted) proceed();
-            },
-            set seriesWanted(value){calls.push(['series',value])}};
+        const original={id:'original'};
+        const project={id:'owner'};
+        const dataMenu={target:original,adding};
+        const group={project,confirmScanReplacement:proceed=>{
+            calls.push(['confirm']);
+            dataMenu.target={id:'replacement'};
+            dataMenu.adding=!adding;
+            if (accepted) proceed();
+        }};
         const onlineLoad={
             openFor:(kind,target,joins)=>calls.push(['database',kind,target.id,joins])};
         const webAddress={
             openFor:(kind,target,joins)=>calls.push(['address',kind,target.id,joins])};
-        dataMenu.join=function(target) { const {adding}=dataMenu; JOIN }
-        const target=dataMenu.target;
-        const family={key:'text'};
+        const dataFolderDialog={id:'picker'};
+        const families=[{key:'text'},{key:'nexus'}];
         const ApplicationInfo={
-            chooseExperimentData:chosen=>calls.push(['choose',chosen.id])
+            chooseExperimentData:(chosen,types,joins)=>
+                calls.push(['choose',chosen.id,types.map(type=>type.key),joins]),
+            chooseDatasetFolder:(dialog,owner,chosen,joins)=>
+                calls.push(['folder',dialog.id,owner.id,chosen.id,joins])
         };
-        const handlers={file:FILE,web:()=>WEB,address:()=>ADDRESS,series:SERIES};
-        handlers[route](route==='series'?[family]:family);
+        with (dataMenu) {
+            const handlers={file:FILE,folder:()=>FOLDER,web:()=>WEB,address:()=>ADDRESS};
+            handlers[route](families);
+        }
         observed[route].push(calls);
     }
 }
 return observed;
-""".replace('JOIN', function_body(object_id(experiments, 'dataMenu'), 'join'))
+"""
     for route, signal in (
-        ('FILE', 'onFamilyChosen'),
+        ('FILE', 'onFilesChosen'),
+        ('FOLDER', 'onFolderChosen'),
         ('WEB', 'onOnlineChosen'),
         ('ADDRESS', 'onAddressChosen'),
-        ('SERIES', 'onSeriesChosen'),
     ):
         menu_check = menu_check.replace(route, property_value(menu, signal))
     assert re.search(r'toolTip:.*several', component, re.IGNORECASE), (
         'The shared file action explains that several files invoke the grouping choice'
     )
     assert all(
-        f'qsTr("{label}")' in component for label in ('From online database…', 'From web address…')
+        f'qsTr("{label}")' in component
+        for label in ('From EasyDiffraction database…', 'From web address…')
     ), 'The shared menu labels database search and direct address separately'
 
     empty_check = (
@@ -381,8 +387,8 @@ return observed;
     assert observations[0] == {
         'file': [
             [['confirm']],
-            [['confirm'], ['join', None], ['choose', 'original']],
-            [['confirm'], ['join', 'original'], ['choose', 'original']],
+            [['confirm'], ['choose', 'original', ['text', 'nexus'], False]],
+            [['confirm'], ['choose', 'original', ['text', 'nexus'], True]],
         ],
         'web': [
             [['confirm']],
@@ -394,14 +400,14 @@ return observed;
             [['confirm'], ['address', 'data', 'original', False]],
             [['confirm'], ['address', 'data', 'original', True]],
         ],
-        'series': [
+        'folder': [
             [['confirm']],
-            [['confirm'], ['series', True], ['choose', 'original']],
-            [['confirm'], ['series', True], ['choose', 'original']],
+            [['confirm'], ['folder', 'picker', 'owner', 'original', False]],
+            [['confirm'], ['folder', 'picker', 'owner', 'original', True]],
         ],
     }, (
         'Each measured-data action waits for confirmation, retains the initiating row and '
-        'publishes only its own file, database, address or series intent'
+        'publishes only its own file, folder, database or address intent'
     )
     assert observations[1] == [
         [False, 'other.edi', 'full file name', 'datasets.file.2', [['row', True, True, False]]],

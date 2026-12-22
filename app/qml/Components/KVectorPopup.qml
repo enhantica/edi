@@ -153,6 +153,7 @@ AppDialog {
             Layout.fillWidth: true
             wrapMode: Text.Wrap
             visible: popup.searching
+            color: EaStyle.Colors.themeForegroundMinor
             text: popup.searchProgress
         }
         // The ranked vectors, in the app's table (DataTable, as Excluded regions and the parameter table): the row

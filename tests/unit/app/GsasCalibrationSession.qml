@@ -13,10 +13,8 @@ GsasMeasuredSession {
     function chooseFiles(project, files, asSeries) {
         openPage({page: AppState.Page.Experiment, group: "experiments"});
         const group = pageControl("group.experiments");
-        if (asSeries)
-            group.askSeries(files);
-        else
-            group.askDatasets(project.currentExperiment, files);
+        // The separate series entry gave way to choosing an organization in the one files dialog.
+        group.askDatasets(project.currentExperiment, files);
         let choice;
         tryVerify(() => {
             settle();
@@ -168,7 +166,8 @@ GsasMeasuredSession {
         verify(Session.openProject(gsasInput.project), "The copied series reopens with its own data and calibration");
         const reopened = Session.project;
         verify(reopened.series, "The reopened project keeps the series of joint fits");
-        compare(reopened.analysis.fittingMode, "sequential", "The series fits its groups jointly at each sequential point");
+        // Loading formerly selected Sequential. The saved series starts in Single until chosen otherwise.
+        compare(reopened.analysis.fittingMode, "single", "Loading and reopening the grouped scans retain Single");
         compare(reopened.seriesPointCount, 2, "Both copied joint points remain available");
         compare(reopened.bankLabels.length, 2, "The two copied groups remain separate");
         for (let point = 0; point < 2; ++point) {

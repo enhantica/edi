@@ -3539,7 +3539,7 @@ void ApplicationInfo::saveCurrentProject() const {
     if (panelUsageTruth(assistantContextField(frame, "Session", "untitled"))) { projectInvoke(frame, "AppState", "requestUntitledSave"); return; }
     if (panelUsageTruth(assistantContextField(frame, "Session", "needsSaveAs"))) { projectInvoke(frame, "window", "saveProjectAs"); return; }
     const auto saved = projectInvoke(frame, "Session", "save");
-    if (!panelUsageTruth(saved) && !projectFieldIs(frame, "Session", "lastError", QJSValue(QString{}))) projectInvoke(frame, "saveError", "open");
+    if (!panelUsageTruth(saved) && !projectFieldIs(frame, "Session", "lastError", QJSValue(QString{}))) projectInvoke(frame, "saveError", "present");
 }
 void ApplicationInfo::saveCurrentProjectAs(const QJSValue& intent) const {
     const auto frame = panelUsageEngine(this);
@@ -3730,7 +3730,7 @@ void ApplicationInfo::acceptUnsavedProject() const {
         }
     } else {
         panelUsageGlobalCall(frame, "abandonAction", {});
-        if (!projectFieldIs(frame, "Session", "lastError", QJSValue(QString{}))) projectInvoke(frame, "saveError", "open");
+        if (!projectFieldIs(frame, "Session", "lastError", QJSValue(QString{}))) projectInvoke(frame, "saveError", "present");
     }
 }
 void ApplicationInfo::projectWebSaveFinished(const QJSValue& saved) const {
@@ -3883,7 +3883,7 @@ void ApplicationInfo::acceptProjectSavePicker(bool zip) const {
     const auto selected = panelUsageContextRead(frame, "selectedFile");
     const auto copy = assistantContextField(frame, "saveAsChoice", "copy");
     const bool saved = panelUsageTruth(projectInvoke(frame, "window", "finishAssistantSaveAs", {selected, QJSValue(zip), copy}));
-    if (!saved) projectInvoke(frame, "saveError", "open");
+    if (!saved) projectInvoke(frame, "saveError", "present");
     projectInvoke(frame, "AppState", "saveAsFinished", {QJSValue(saved)});
 }
 namespace {
@@ -4755,10 +4755,13 @@ void ApplicationInfo::textCellRefit() const {
 }
 
 namespace {
-QJSValue pickerRecord(const PanelUsageFrame& f, const QJSValue& project, const QJSValue& experiment = {}, bool data = false) {
+QJSValue pickerRecord(const PanelUsageFrame& f, const QJSValue& project, const QJSValue& experiment = {}, bool data = false, bool joining = false) {
     const auto literal = panelUsageLiteral(f);
     panelUsageWrite(f, literal.value, "project", project);
-    if (data) panelUsageWrite(f, literal.value, "experiment", experiment);
+    if (data) {
+        panelUsageWrite(f, literal.value, "experiment", experiment);
+        panelUsageWrite(f, literal.value, "joining", QJSValue(joining));
+    }
     return panelUsageComplete(f, literal);
 }
 bool pickerSessionProject(const PanelUsageFrame& f, const QJSValue& original) {
@@ -4837,7 +4840,7 @@ QJSValue ApplicationInfo::takeStructureWebIntent(const QJSValue& request) const 
         || !pickerSessionProject(f, original)) return consentNull();
     return original;
 }
-void ApplicationInfo::chooseDatasetFolder(QObject* picker, QObject* project, QObject* experiment) const {
+void ApplicationInfo::chooseDatasetFolder(QObject* picker, QObject* project, QObject* experiment, bool joining) const {
     auto* owner = qobject_cast<edi_app::ProjectViewModel*>(project);
     auto* target = qobject_cast<edi_app::ExperimentViewModel*>(experiment);
     if (!picker || !owner || !target || owner->listingDatasetFolder()) return;
@@ -4849,6 +4852,7 @@ void ApplicationInfo::chooseDatasetFolder(QObject* picker, QObject* project, QOb
         projectWrite(f, "group", "webRequest", QJSValue(0));
         projectWrite(f, "group", "webRequestProject", currentProject);
         projectWrite(f, "group", "webDataExperiment", selected);
+        projectWrite(f, "group", "webDataJoining", QJSValue(joining));
         const auto request = projectInvoke(f, "WebFiles", "openDatasetFolder");
         projectWrite(f, "group", "webRequest", request);
         return;
@@ -4856,6 +4860,7 @@ void ApplicationInfo::chooseDatasetFolder(QObject* picker, QObject* project, QOb
     dataset_folder_picker_ = picker;
     dataset_folder_project_ = owner;
     dataset_folder_experiment_ = target;
+    dataset_folder_joining_ = joining;
     QMetaObject::invokeMethod(picker, "open", Qt::QueuedConnection);
 }
 void ApplicationInfo::acceptDatasetFolder(QObject* picker, QObject* currentProject, const QUrl& folder) const {
@@ -4865,15 +4870,16 @@ void ApplicationInfo::acceptDatasetFolder(QObject* picker, QObject* currentProje
     dataset_folder_picker_.clear();
     if (owner && owner == currentProject && target) {
         auto* project = qobject_cast<edi_app::ProjectViewModel*>(owner.data());
-        if (project) project->loadDatasetFolder(qobject_cast<edi_app::ExperimentViewModel*>(target.data()), folder);
+        if (project) project->listDatasetFolder(qobject_cast<edi_app::ExperimentViewModel*>(target.data()), folder, dataset_folder_joining_);
     }
 }
-void ApplicationInfo::chooseExperimentData(const QJSValue& experiment, const QJSValue& families) const {
+void ApplicationInfo::chooseExperimentData(const QJSValue& experiment, const QJSValue& families, bool joining) const {
     const auto f = panelUsageEngine(this);
     if (panelUsageTruth(assistantContextField(f, "WebFiles", "available"))) {
         projectWrite(f, "group", "webRequest", QJSValue(0));
         projectWrite(f, "group", "webRequestProject", assistantContextField(f, "group", "project"));
         projectWrite(f, "group", "webDataExperiment", experiment);
+        projectWrite(f, "group", "webDataJoining", QJSValue(joining));
         const auto group = panelUsageContextRead(f, "group");
         projectWrite(f, "group", "dataFamilies", families);
         const auto filter = assistantContextField(f, "group", "dataFilter");
@@ -4885,7 +4891,7 @@ void ApplicationInfo::chooseExperimentData(const QJSValue& experiment, const QJS
         projectWrite(f, "group", "dataFamilies", families);
         const auto dialog = panelUsageContextRead(f, "dataDialog");
         const auto project = assistantContextField(f, "group", "project");
-        assistantMemberWrite(f, dialog, "intent", pickerRecord(f, project, experiment, true));
+        assistantMemberWrite(f, dialog, "intent", pickerRecord(f, project, experiment, true, joining));
         projectWrite(f, "dataDialog", "experiment", experiment);
         projectWrite(f, "dataDialog", "project", assistantContextField(f, "group", "project"));
         projectInvoke(f, "dataDialog", "open");
@@ -4896,22 +4902,25 @@ void ApplicationInfo::formDatasetFolderOpened(const QJSValue& request, const QJS
     if (!projectFieldIs(f, "group", "webRequest", request)) return;
     const auto target = assistantContextField(f, "group", "webDataExperiment");
     const auto owner = assistantContextField(f, "group", "webRequestProject");
+    const auto joining = assistantContextField(f, "group", "webDataJoining");
     projectWrite(f, "group", "webRequest", QJSValue(0));
     projectWrite(f, "group", "webDataExperiment", consentNull());
     const auto current = assistantContextField(f, "group", "project");
     if (current.isNull() || target.isNull() || !current.strictlyEquals(owner)
         || !current.strictlyEquals(assistantContextField(f, "Session", "project"))) return;
-    panelUsageMemberCall(f, current, "loadDatasetFolder", {target, folder, QJSValue(true)});
+    panelUsageMemberCall(f, current, "listDatasetFolder", {target, folder, joining});
 }
 void ApplicationInfo::formFilesOpened(const QJSValue& request, const QJSValue& files, bool experiments) const {
     const auto f = panelUsageEngine(this);
     if (!projectFieldIs(f, "group", "webRequest", request)) return;
     projectWrite(f, "group", "webRequest", QJSValue(0));
     QJSValue experiment;
+    QJSValue joining(false);
     bool data = false;
     if (experiments) {
         experiment = assistantContextField(f, "group", "webDataExperiment");
         data = !experiment.isNull();
+        if (data) joining = assistantContextField(f, "group", "webDataJoining");
         projectWrite(f, "group", "webDataExperiment", consentNull());
     }
     if (assistantContextField(f, "group", "project").isNull()) return;
@@ -4920,12 +4929,12 @@ void ApplicationInfo::formFilesOpened(const QJSValue& request, const QJSValue& f
     const auto project = assistantContextField(f, "group", "project");
     // More than one measured file asks how to load them, as from the desktop chooser.
     if (data && panelUsageRead(f, files, "length").toInt() > 1) {
-        projectInvoke(f, "group", "askDatasets", {experiment, files});
+        projectInvoke(f, "group", "askDatasets", {experiment, files, QJSValue(), QJSValue(), joining});
         return;
     }
     if (!experiments || data) {
         const auto first = panelUsageIndex(f, files, 0);
-        if (experiments) projectInvoke(f, "group", "loadDataFile", {experiment, first});
+        if (experiments) projectInvoke(f, "group", "loadDataFile", {experiment, first, joining});
         else panelUsageMemberCall(f, project, "loadStructure", {first});
     } else panelUsageMemberCall(f, project, "loadExperiments", {files});
 }
@@ -4944,7 +4953,7 @@ void ApplicationInfo::acceptExperimentDataFile() const {
     if (!editorLife(f, life) || !panelUsageContextRead(f, "intent").isNull() || original.isNull()
         || panelUsageRead(f, original, "experiment").isNull() || !pickerProject(f, original)) return;
     const auto experiment = panelUsageRead(f, original, "experiment");
-    projectInvoke(f, "group", "loadDataFile", {experiment, file});
+    projectInvoke(f, "group", "loadDataFile", {experiment, file, panelUsageRead(f, original, "joining")});
 }
 void ApplicationInfo::formPickerDestroyed() const {
     const auto f = panelUsageEngine(this);
@@ -7262,12 +7271,18 @@ QJSValue ApplicationInfo::tableColumnWidths() const {
     double fixed = 0, texts = 0, shrinkable = 0;
     const double cap = std::max(0.0, width * share);
     const double textLimit = std::max(0.0, cap - padding);
+    // A table that drops text columns keeps the others at least this wide, so no title is cut (DataTable.columnMinimums).
+    const auto minimums = tableNumbers(panelUsageContextRead(f, "columnMinimums"));
+    const auto minimumOf = [&](std::size_t index) { return index < minimums.size() ? std::min(minimums[index], fitted[index]) : 0.0; };
+    const auto textOf = [&](std::size_t index) { return std::max(capped(fitted[index], index, textLimit), minimumOf(index)); };
+    double leastTexts = 0;
     for (std::size_t index = 0; index < count; ++index) {
         fits[index] = columns[index] == -1;
         if (fits[index]) {
             ++fitting;
-            const double text = capped(fitted[index], index, textLimit);
+            const double text = textOf(index);
             texts += text;
+            leastTexts += minimumOf(index);
             if (index < caps.size() && caps[index]) shrinkable += text;
         } else if (columns[index] > 0) fixed += columns[index];
     }
@@ -7291,16 +7306,19 @@ QJSValue ApplicationInfo::tableColumnWidths() const {
     // A name keeps its start and an ellipsis.
     const double textFloor = 5 * panelUsageRead(f, sizes, "fontPixelSize").toNumber();
     const double textScale = texts > room && shrinkable > 0 ? std::clamp((room - (texts - shrinkable)) / shrinkable, 0.0, 1.0) : 1;
+    // Columns with a minimum share what is left above it.
+    const double aboveMinimum = texts > room && texts > leastTexts ? std::clamp((room - leastTexts) / (texts - leastTexts), 0.0, 1.0) : 1;
     // Rounded down, a column loses up to a pixel and cuts its widest text; rounded up where every column has the room.
     const bool roomy = texts + (margin + 1) * fitting <= room;
     const double spread = !spreadColumns.empty() ? std::max(0.0, room - texts - margin * fitting) / static_cast<double>(spreadColumns.size()) : 0;
     for (std::size_t index = 0; index < count; ++index) {
         if (!fits[index]) { widths[index] = columns[index]; continue; }
         const bool spreads = std::find(spreadColumns.cbegin(), spreadColumns.cend(), static_cast<double>(index)) != spreadColumns.cend();
-        double text = capped(fitted[index], index, textLimit);
-        if (index < caps.size() && caps[index]) text = std::max(std::min(text, textFloor), text * textScale);
+        double text = textOf(index);
+        if (minimumOf(index) > 0) text = minimumOf(index) + (text - minimumOf(index)) * aboveMinimum;
+        else if (index < caps.size() && caps[index]) text = std::max(std::min(text, textFloor), text * textScale);
         // The cap bounds a column's own text; the spare width a spread column is given comes on top of it, as on main.
-        widths[index] = capped(roomy ? std::ceil(text + margin) : std::floor(text + margin), index, cap) + (spreads ? std::floor(spread) : 0);
+        widths[index] = capped(roomy ? std::ceil(text + margin) : std::floor(text + margin), index, std::max(cap, minimumOf(index))) + (spreads ? std::floor(spread) : 0);
     }
     if (fillerIndex >= 0 && static_cast<std::size_t>(fillerIndex) < count) {
         double used = 0;
@@ -9347,7 +9365,7 @@ QJSValue reportProcedureCallback(const PanelUsageFrame& f, uint operation,
         panelUsageMemberCall(f, saved(0), "saveReport", {font});
         const auto refusal = projectInvoke(f, "Session", "writeBackReports");
         if (!refusal.strictlyEquals(QJSValue(QStringLiteral("")))) {
-            projectWrite(f, "saveError", "message", refusal); projectInvoke(f, "saveError", "open");
+            projectWrite(f, "saveError", "message", refusal); projectInvoke(f, "saveError", "present");
         }
         return {};
     }
@@ -9440,7 +9458,7 @@ QJSValue ApplicationInfo::savedReportRow(const QJSValue& format) const {
     return selected;
 }
 void ApplicationInfo::reportExportFailure(const QJSValue& message) const {
-    const auto f = panelUsageEngine(this); projectWrite(f, "saveError", "message", message); projectInvoke(f, "saveError", "open");
+    const auto f = panelUsageEngine(this); projectWrite(f, "saveError", "message", message); projectInvoke(f, "saveError", "present");
 }
 void ApplicationInfo::reportExportChanged(int event) const {
     const auto f = panelUsageEngine(this);
@@ -12032,7 +12050,9 @@ QJSValue lifecycleCallback(const PanelUsageFrame& f, uint op,
         const auto outcome = panelUsageDeferredMemberCall(f, session, "createProjectWithOutcome", [&] {
             QJSValueList args{saved(2), saved(3), saved(4), assistantContextField(f, "Preferences", "newProjectSuRule"), saved(5), saved(6), QJSValue(assistantContextField(f, "Preferences", "newReportLibraries").strictlyEquals(QJSValue(QStringLiteral("embedded")))), !panelUsageRead(f, original, "assistant").isNull() ? panelUsageRead(f, panelUsageRead(f, original, "assistant"), "id") : QJSValue(QStringLiteral("")), saved(8)};
             // Only a dialog that answers an untitled request sends its id: an ordinary Create carries none.
-            if (saved(7).toNumber() > 0) args.append(saved(7));
+            const bool picked = !saved(10).toString().isEmpty();  // a folder the browser picked
+            if (saved(7).toNumber() > 0 || picked) args.append(saved(7));
+            if (picked) args.append(saved(10));
             return args;
         });
         if (!panelUsageTruth(panelUsageRead(f, outcome, "success")) && panelUsageTruth(panelUsageRead(f, outcome, "current")) && panelUsageTruth(projectInvoke(f, "Session", "creationOutcomeCurrent", {outcome})) && assistantRelation(f, panelUsageRead(f, panelUsageRead(f, outcome, "error"), "length"), QJSValue(0), 1) && panelUsageRead(f, original, "assistant").isNull()) return projectInvoke(f, "AppState", "createFailed");
@@ -12150,12 +12170,17 @@ void ApplicationInfo::windowWebDownloaded(const QJSValue& name, const QJSValue& 
     if (panelUsageTruth(fromFile)) text = panelUsageAdd(f, text, panelUsageAdd(f, QJSValue(QStringLiteral(" ")), mainText(f, QT_TRANSLATE_NOOP("Main", "To replace the original file, have the browser ask where to save downloads and choose that file."))));
     projectInvoke(f, "webNotice", "show", {text});
 }
-void ApplicationInfo::windowFailure(int kind, const QJSValue& message) const {
-    const auto f = panelUsageEngine(this); const char* popup = kind == 0 ? "webFilesError" : kind == 3 || kind == 4 ? "fitError" : "refusal";
+void ApplicationInfo::windowFailure(int kind, const QJSValue& message, const QJSValue& details) const {
+    const auto f = panelUsageEngine(this); const char* popup = kind == 0 || kind == 5 ? "webFilesError" : kind == 3 || kind == 4 ? "fitError" : "refusal";
     // A fit refused before it ran, or one that ran and whose results could not be read back: the title names which.
     if (kind == 3 || kind == 4) { const auto target = panelUsageContextRead(f, popup); assistantMemberWrite(f, target, "title", mainText(f, kind == 3 ? QT_TRANSLATE_NOOP("Main", "The fit did not run") : QT_TRANSLATE_NOOP("Main", "The fit ran, but its results could not be read"))); }
+    if (kind == 0 || kind == 5) { const auto target = panelUsageContextRead(f, popup); assistantMemberWrite(f, target, "title", mainText(f, kind == 0 ? QT_TRANSLATE_NOOP("Main", "The browser could not use the file") : QT_TRANSLATE_NOOP("Main", "The project was not saved"))); }
     if (kind == 1 || kind == 2) { const auto target = panelUsageContextRead(f, popup); assistantMemberWrite(f, target, "title", mainText(f, kind == 1 ? QT_TRANSLATE_NOOP("Main", "The project was not opened") : QT_TRANSLATE_NOOP("Main", "The change was not made"))); }
-    projectWrite(f, popup, "message", message); projectInvoke(f, popup, "open");
+    // A file that could not be read: the reader's reason is the details, under one sentence.
+    const bool read = kind == 0 || kind == 1;
+    projectWrite(f, popup, "message", read ? mainText(f, QT_TRANSLATE_NOOP("Main", "EasyDiffraction could not read it.")) : message);
+    projectWrite(f, popup, "details", read ? message : details.isString() ? details : QJSValue(QString()));
+    projectInvoke(f, popup, "present");
 }
 void ApplicationInfo::windowBrowserWarningReady() const {
     const auto f = panelUsageEngine(this); const auto button = panelUsageGlobalCall(f, "standardButton", {assistantContextField(f, "Dialog", "Apply")});
@@ -12256,11 +12281,12 @@ void ApplicationInfo::createProjectDialogEvent(int kind) const {
     const bool unsaved = panelUsageTruth(assistantContextField(f, "WebFiles", "available")) || assistantContextField(f, "createDialog", "showsLocation").strictlyEquals(QJSValue(false));
     const auto location = unsaved ? QJSValue(QStringLiteral("")) : assistantContextField(f, "createDialog", "projectLocation");
     const auto title = assistantContextField(f, "createDialog", "projectTitle"), authors = assistantContextField(f, "createDialog", "projectAuthors");
+    const auto folder = assistantContextField(f, "createDialog", "projectWebFolder");
     assistantMemberWrite(f, panelUsageRead(f, panelUsageContextRead(f, "EaGlobals"), "Vars"), "showProjectDescriptionDialog", QJSValue(false));
     // The untitled operation this dialog answered and its Replace confirmation, as they were at its OK (ADR-0100).
     const auto untitled = assistantContextField(f, "createDialog", "untitledId");
     const auto replace = QJSValue(panelUsageTruth(assistantContextField(f, "createDialog", "replaceExisting")));
-    const auto qt = panelUsageContextRead(f, "Qt"); panelUsageMemberCall(f, qt, "callLater", {panelUsageClosure(f, 387, {life, original, name, description, location, title, authors, untitled.isNumber() ? untitled : QJSValue(0), replace, createGeneration(f)})});
+    const auto qt = panelUsageContextRead(f, "Qt"); panelUsageMemberCall(f, qt, "callLater", {panelUsageClosure(f, 387, {life, original, name, description, location, title, authors, untitled.isNumber() ? untitled : QJSValue(0), replace, createGeneration(f), folder.isString() ? folder : QJSValue(QStringLiteral(""))})});
 }
 void ApplicationInfo::windowSaveChoiceOpened() const {
     const auto f = panelUsageEngine(this); if (panelUsageTruth(panelUsageContextRead(f, "nativeAcceptButton"))) assistantMemberWrite(f, panelUsageContextRead(f, "nativeAcceptButton"), "objectName", QJSValue(QStringLiteral("saveAs.accept")));

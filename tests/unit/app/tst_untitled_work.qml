@@ -62,12 +62,22 @@ TestCase {
         const p = draft();
         Ui.click(test, Probe, app, "appBar.tab.structure");
         Ui.click(test, Probe, app, "structures.create");
-        compare(p.structures.count, 1, "Structure is usable before a project is named");
+        const structureDialog = findChild(app, "structures.createDialog");
+        verify(structureDialog !== null, "Create opens the structure type dialog");
+        tryCompare(structureDialog, "opened", true, 2000, "The structure type dialog finishes opening");
+        compare(p.structures.count, 0, "Opening the type dialog leaves the untitled structure list empty");
+        press(structureDialog.standardButton(Dialog.Ok));
+        tryCompare(p.structures, "count", 1, 2000, "Confirming the default structure type adds usable untitled work");
+        tryCompare(structureDialog, "visible", false, 2000, "The structure dialog releases modal input before navigation");
         p.currentStructure.cell.lengthA.value = 7.125;
         verify(AppState.experimentPageEnabled, "Adding a structure enables Experiment before naming the project");
         Ui.click(test, Probe, app, "appBar.tab.experiment");
         Ui.click(test, Probe, app, "experiments.create");
-        compare(p.experiments.count, 1, "Experiment is usable before a project is named");
+        const dialog = Ui.experimentDialog(test, app, "experiments.createDialog");
+        compare(p.experiments.count, 0, "Opening the type dialog leaves the untitled experiment list empty");
+        press(dialog.standardButton(Dialog.Ok));
+        tryCompare(p.experiments, "count", 1, 2000, "Confirming the default experiment type adds usable untitled work");
+        tryCompare(dialog, "visible", false, 2000, "The experiment dialog releases modal input before the next action");
         verify(p.modified, "Actual untitled edits enable ordinary Save and unsaved-work protection");
         return p;
     }

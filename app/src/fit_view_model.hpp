@@ -23,6 +23,7 @@
 #include <utility>
 #include <vector>
 
+#include "edi/background_estimate.hpp"
 #include "edi/fit_job.hpp"
 #include "edi/model.hpp"
 #include "edi/scan.hpp"
@@ -240,7 +241,7 @@ class FitViewModel : public QObject {
     void startNative(std::function<void(const edi::FitReport&, bool)> completion, std::uint64_t attempt = 0);
     // The assistant's standard fitting sequence (edi ADR-0124): the same native start, adopted once as one fit.
     void startNativeSequence(edi::FitSequenceOptions options, std::function<void(const edi::FitReport&, bool)> completion,
-                             std::uint64_t attempt);
+                             std::uint64_t attempt = 0);
     // With Show actions the assistant runs the sequence one fit at a time, as a user would: it plans here, ticks the
     // next fit's boxes and presses Fit, which runs that fit alone. `fit_ended` is told the outcomes of the stages that
     // ended with it, none when the stage has another fit to run; the last step, finishStagedSequence, adopts the sequence as startNativeSequence does. Null when a fit is running.
@@ -409,6 +410,8 @@ class FitViewModel : public QObject {
     Q_INVOKABLE bool undo();
     // After every publication of the project: what the mode and the start state allow now.
     void sync();
+    // The project's single fit takes the experiment shown, where it has several.
+    void noteShownExperiment();
     // The project closes: the fit stops and delivers nothing more. Before the worker goes.
     void close();
 
@@ -549,6 +552,11 @@ class FitViewModel : public QObject {
     void startImpl(std::uint64_t attempt, std::optional<edi::FitSequenceOptions> sequence);
     void refuse(const QString& why);
     void finishDataWait(edi::FitStatus status, const QString& reason);
+    /// Whether a calculation on its way can estimate a background.
+    bool backgroundOnItsWay() const;
+    /// Calls `then` once no calculation is on its way: at once, or from the event loop.
+    void onceCalculated(std::uint64_t waiting, std::function<void()> then);
+    std::uint64_t nextWait();
     friend class ProjectViewModel;
     // Fixed correlation only: never a history of attempts or a scientific snapshot.
     std::uint64_t beginAttempt() noexcept;
@@ -582,6 +590,14 @@ class FitViewModel : public QObject {
     void setStagedText(const QString& text, const QString& end = {});
     bool staged_abandoning_ = false;  // the running stage was stopped; the sequence closes when it ends
     void stagedFitEnded(const std::vector<edi::FitSequenceStageOutcome>& outcomes);
+    // A background the last adopted fit estimated again: as it was before, and what the fit left, so its Undo puts the
+    // earlier one back unless it was changed since.
+    struct ReplacedBackground {
+        std::string experiment;
+        edi::BackgroundState before;
+        std::uint64_t fitted = 0;
+    };
+    std::vector<ReplacedBackground> replaced_backgrounds_;
     // Whether the assistant changed the project since the accepted fit (markCandidate), and which session did.
     bool candidate_ = false, stop_rollback_ = false, manual_since_accepted_ = false, restoring_ = false;
     int fit_writing_ = 0;
@@ -658,7 +674,9 @@ class FitViewModel : public QObject {
     void showRestoredRecord();
 
     edi::Project& project_;
+    std::optional<std::string> fit_target_;  // the experiment a fit that waited for a download was asked for
     std::uint64_t collection_wait_ = 0;  // the newest fit waiting for collection data
+    QMetaObject::Connection settling_;   // its listener for the calculation on its way
     bool waiting_for_data_ = false;
     void setWaitingForData(bool waiting);
     ProjectViewModel& owner_;

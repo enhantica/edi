@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <array>
+#include <chrono>
 #include <cmath>
 #include <coroutine>
 #include <exception>
@@ -268,25 +269,30 @@ void select_scope(Project& project, const FitSequenceOptions& options) {
                 return experiment->name.value() == name;
             }))
             throw std::invalid_argument("invalid_scope: no fitted experiment is named " + name);
-    if (!options.experiments.empty())
+    std::vector<std::string> scope = options.experiments;
+    if (scope.empty()) {
+        if (const auto shown = single_fit_index(project)) scope.emplace_back(project.experiments[*shown]->name.value());
+        else if (experiments.size() == 1) scope.emplace_back(experiments.front()->name.value());
+    }
+    if (scope.size() == 1) {
+        // One experiment is the single mode's fit of it, with that mode's scope (ADR-0081 point 5).
+        if (std::none_of(experiments.begin(), experiments.end(), [&](const auto* experiment) {
+                return experiment->name.value() == scope.front();
+            }))
+            throw std::invalid_argument("missing_prerequisite: experiment '" + scope.front() +
+                                        "' has no measured data; load its data, or choose another experiment to fit");
+        project.fitting_mode = "single";
+        project.single_fit_experiment = scope.front();
+    }
+    if (!scope.empty())
         for (auto& experiment : project.experiments)
-            if (!contains(options.experiments, experiment->name.value())) experiment->calculation_only = true;
-}
-
-bool links(const Project& project, const BraggPdExperiment& experiment, const std::string& structure) {
-    return std::any_of(experiment.linked_structures.begin(), experiment.linked_structures.end(),
-                       [&](const auto& link) {
-                           const auto& name = link->structure_id.value();
-                           return link->enabled.get() && (name == structure ||
-                               (name.empty() && project.structures.size() == 1 &&
-                                project.structures.front()->name.value() == structure));
-                       });
+            if (!contains(scope, experiment->name.value())) experiment->calculation_only = true;
 }
 
 bool in_scope(const Project& project, const ParameterEntry& entry, const std::vector<const BraggPdExperiment*>& experiments) {
     return std::any_of(experiments.begin(), experiments.end(), [&](const auto* experiment) {
         return entry.block_kind == "experiment" ? experiment->name.value() == entry.block_name
-                                                : links(project, *experiment, entry.block_name);
+                                                : detail::takes_structure(project, *experiment, entry.block_name);
     });
 }
 
@@ -540,7 +546,7 @@ FitSequencePlan plan_selected(Project& project, const FitSequenceOptions& option
     const auto calibration_anchor = [&](const BraggPdExperiment& bank) {
         for (const auto& phase : project.structures) {
             const std::string structure(phase->name.value());
-            if (!links(project, bank, structure)) continue;
+            if (!detail::takes_structure(project, bank, structure)) continue;
             bool present = false, fixed_cell = true;
             for (const auto& entry : entries) {
                 if (entry.walk.block_kind != "structure" || entry.walk.block_name != structure ||
@@ -550,7 +556,7 @@ FitSequencePlan plan_selected(Project& project, const FitSequenceOptions& option
             }
             if (present && fixed_cell) return true;
             for (const auto* other : experiments)
-                if (other != &bank && links(project, *other, structure) && anchored_axis(*other, false)) return true;
+                if (other != &bank && detail::takes_structure(project, *other, structure) && anchored_axis(*other, false)) return true;
         }
         return false;
     };
@@ -578,7 +584,7 @@ FitSequencePlan plan_selected(Project& project, const FitSequenceOptions& option
                                        [&](const auto* item) { return item->name.value() == walk.block_name; });
         if (phase == project.structures.end() || bank == experiments.end() || !magnetic_only(**phase)) return false;
         return std::none_of(project.structures.begin(), project.structures.end(), [&](const auto& other) {
-            return other != *phase && links(project, **bank, std::string(other->name.value())) && !magnetic_only(*other);
+            return other != *phase && detail::takes_structure(project, **bank, std::string(other->name.value())) && !magnetic_only(*other);
         });
     };
     for (const auto& stage : stage_order(plan.family, xray)) {
@@ -644,7 +650,7 @@ FitSequencePlan plan_selected(Project& project, const FitSequenceOptions& option
                             cell.push_back(entry.walk.path);
                     if (cell.empty()) continue;
                     const auto anchor = std::find_if(experiments.begin(), experiments.end(), [&](const auto* linked) {
-                        return links(project, *linked, structure->name.value()) && anchored_axis(*linked, true);
+                        return detail::takes_structure(project, *linked, structure->name.value()) && anchored_axis(*linked, true);
                     });
                     if (anchor == experiments.end()) unanchored.push_back({"cell", {}, {}, "no_anchor"});
                     else {
@@ -867,8 +873,9 @@ void clear_result(FitSequenceReport& report) {
     report.reduced_chi_square_start = std::numeric_limits<double>::quiet_NaN();
 }
 
+// `start_only` asks for the fit's starting record alone, over the whole scope, and takes no descent step.
 FitOutcome fit_once(Project& candidate, const FitSequenceCallbacks& callbacks, const std::string& mode, int iterations,
-                    std::map<std::string, int> bank_limits = {}) {
+                    std::map<std::string, int> bank_limits = {}, bool start_only = false) {
     FitOutcome outcome;
     std::optional<detail::BankIterationLimits> own_limits;
     if (!bank_limits.empty()) {
@@ -876,7 +883,7 @@ FitOutcome fit_once(Project& candidate, const FitSequenceCallbacks& callbacks, c
         own_limits.emplace(std::move(bank_limits));
     }
     // A fit the sequence may not keep leaves the project's results files alone.
-    detail::FitRecordLater record_later(detail::FitRecordLater::AtEnd::Drop);
+    detail::FitRecordLater record_later;
     // The mode picks the entry: several datasets fit jointly, or each alone with its own structures when the project
     // says independent (ADR-0081); the pooled result is the sequence's objective either way.
     candidate.fitting_mode = mode;
@@ -890,10 +897,16 @@ FitOutcome fit_once(Project& candidate, const FitSequenceCallbacks& callbacks, c
         held_outside_scope.insert(entry.path);
         entry.parameter->free = false;
     }
-    outcome.result = mode == "joint" ? candidate.fit_joint(callbacks.on_iteration, callbacks.on_start, callbacks.should_cancel)
-                     : mode == "independent"
-                         ? candidate.fit_independent(callbacks.on_iteration, callbacks.on_start, {}, {}, callbacks.should_cancel, {})
-                         : candidate.fit(callbacks.on_iteration, callbacks.on_start, callbacks.should_cancel);
+    const CancelCallback should_cancel = start_only ? CancelCallback([] { return true; }) : callbacks.should_cancel;
+    if (mode == "independent") {
+        require_fittable_free(candidate);
+        outcome.result = detail::fit_experiments_independently(
+            candidate, callbacks.on_iteration, callbacks.on_start, should_cancel, {},
+            start_only ? detail::IndependentProgress::StartOnly : detail::IndependentProgress::Pooled);
+    } else {
+        outcome.result = mode == "joint" ? candidate.fit_joint(callbacks.on_iteration, callbacks.on_start, should_cancel)
+                                         : candidate.fit(callbacks.on_iteration, callbacks.on_start, should_cancel);
+    }
     outcome.write_record = record_later.take();
     candidate.minimizer_max_iterations = declared;
     if (!held_outside_scope.empty())
@@ -1544,7 +1557,7 @@ std::vector<std::string> tie_magnetic_scales(Project& trial, const FitSequenceOp
     for (const auto* experiment : fitted_experiments(trial)) {
         std::vector<const Structure*> nuclear, magnetic;
         for (const auto& structure : trial.structures) {
-            if (!links(trial, *experiment, std::string(structure->name.value()))) continue;
+            if (!detail::takes_structure(trial, *experiment, std::string(structure->name.value()))) continue;
             (magnetic_only(*structure) ? magnetic : nuclear).push_back(structure.get());
         }
         if (magnetic.empty() || nuclear.size() != 1) continue;
@@ -1589,14 +1602,48 @@ std::vector<std::string> tie_magnetic_scales(Project& trial, const FitSequenceOp
     return added;
 }
 
+// Whether two backgrounds are one model whose values alone may differ: the type, its domain, and the points' positions
+// or the terms' orders.
+bool same_background_basis(const ExperimentBase& a, const ExperimentBase& b) {
+    const auto same_point = [](const auto& x, const auto& y) {
+        return x->id.value() == y->id.value() && x->position.get() == y->position.get();
+    };
+    const auto same_term = [](const auto& x, const auto& y) {
+        return x->id.value() == y->id.value() && x->order.get() == y->order.get();
+    };
+    return a.background_type == b.background_type && a.background_origin == b.background_origin &&
+           a.background_x_min == b.background_x_min && a.background_x_max == b.background_x_max &&
+           std::equal(a.background.begin(), a.background.end(), b.background.begin(), b.background.end(), same_point) &&
+           std::equal(a.background_terms.begin(), a.background_terms.end(), b.background_terms.begin(),
+                      b.background_terms.end(), same_term);
+}
+
+bool same_background_values(const ExperimentBase& a, const ExperimentBase& b) {
+    return same_background_basis(a, b) &&
+           std::equal(a.background.begin(), a.background.end(), b.background.begin(),
+                      [](const auto& x, const auto& y) { return x->intensity.value.get() == y->intensity.value.get(); }) &&
+           std::equal(a.background_terms.begin(), a.background_terms.end(), b.background_terms.begin(),
+                      [](const auto& x, const auto& y) { return x->coef.value.get() == y->coef.value.get(); });
+}
+
+bool same_relations(const Project& a, const Project& b) {
+    return std::equal(a.aliases.begin(), a.aliases.end(), b.aliases.begin(), b.aliases.end(),
+                      [](const auto& x, const auto& y) {
+                          return x->id.value() == y->id.value() && x->parameter_unique_name == y->parameter_unique_name;
+                      }) &&
+           std::equal(a.constraints.begin(), a.constraints.end(), b.constraints.begin(), b.constraints.end(),
+                      [](const auto& x, const auto& y) {
+                          return x->id.value() == y->id.value() && x->expression == y->expression &&
+                                 x->enabled.get() == y->enabled.get();
+                      });
+}
+
 void publish_backgrounds(Project& to, const Project& from) {
     for (std::size_t i = 0; i < to.experiments.size(); ++i) {
         auto& target = *to.experiments[i];
         const auto& source = *from.experiments[i];
         if (target.name.value() != source.name.value()) throw std::logic_error("The fitted experiments do not match");
-        if (target.background.size() != source.background.size()) target.background = source.background;
-        if (target.background_terms.size() != source.background_terms.size())
-            target.background_terms = source.background_terms;
+        if (!same_background_basis(target, source)) restore_background(target, capture_background(source));
     }
 }
 
@@ -1632,13 +1679,13 @@ struct SequenceAdoption {
     Project image;
     Project& live;
     std::vector<std::pair<Parameter*, Parameter*>> parameters;
-    std::vector<std::size_t> background_points, background_terms, extracted;
+    std::vector<std::size_t> backgrounds, extracted;
+    std::vector<std::size_t> mode_families;
     bool relations;
 
     SequenceAdoption(Project& target, Project& source)
         : image(target), live(target),
-          relations(detail::relation_inputs(target.aliases, target.constraints) !=
-                    detail::relation_inputs(source.aliases, source.constraints)) {
+          relations(!same_relations(target, source)) {
         if (image.experiments.size() != source.experiments.size())
             throw std::logic_error("The fitted experiments do not match");
         publish_backgrounds(image, source);
@@ -1658,81 +1705,89 @@ struct SequenceAdoption {
         for (std::size_t i = 0; i < image.experiments.size(); ++i) {
             if (source.experiments[i]->calculation_only) clear_fit_share(*image.experiments[i]);
             else copy_fit_share(*image.experiments[i], *source.experiments[i]);
-            if (live.experiments[i]->background.size() != image.experiments[i]->background.size())
-                background_points.push_back(i);
-            if (live.experiments[i]->background_terms.size() != image.experiments[i]->background_terms.size())
-                background_terms.push_back(i);
-            if (!live.experiments[i]->extracted_intensities.empty() || !image.experiments[i]->extracted_intensities.empty())
-                extracted.push_back(i);
-        }
-        // One Undo returns the rows to what they were before the sequence (ADR-0114 §1), whichever stage's fit the
-        // published result came from: a Le Bail or Pawley sequence that replaced the rows keeps the live ones whole,
-        // a row it only moved starts from its live value, and a start left by a fit before the sequence is not
-        // replayed.
-        for (const auto i : extracted) {
-            const auto& before = live.experiments[i]->extracted_intensities;
-            auto& after = image.experiments[i]->extracted_intensities;
-            bool same = before.size() == after.size();
-            for (std::size_t row = 0; same && row < before.size(); ++row)
-                same = before[row]->structure_id.value() == after[row]->structure_id.value() &&
-                       before[row]->index_h.get() == after[row]->index_h.get() &&
-                       before[row]->index_k.get() == after[row]->index_k.get() &&
-                       before[row]->index_l.get() == after[row]->index_l.get();
-            auto& snapshot = image.experiments[i]->extracted_intensities_before_fit;
-            snapshot.reset();
-            if (same) {
-                for (std::size_t row = 0; row < before.size(); ++row) {
-                    Parameter& fitted = after[row]->f_squared;
-                    const Parameter& was = before[row]->f_squared;
-                    if (fitted.value.get() != was.value.get() || fitted.uncertainty.get() != was.uncertainty.get()) {
-                        fitted.start_value = was.value.get();
-                        fitted.start_uncertainty = was.uncertainty.get();
-                    } else {
-                        fitted.start_value.reset();
-                        fitted.start_uncertainty.reset();
-                    }
-                }
-                continue;
-            }
-            std::vector<ExtractedIntensity> rows;
-            rows.reserve(before.size());
-            for (const auto& row : before) {
-                rows.push_back(*row);
-                rows.back().f_squared.start_value.reset();
-                rows.back().f_squared.start_uncertainty.reset();
-            }
-            snapshot = std::move(rows);
+            if (!same_background_basis(*live.experiments[i], *image.experiments[i])) backgrounds.push_back(i);
+            take_extracted(i);
         }
         for (std::size_t i = 0; i < image_entries.size(); ++i) {
             const auto& entry = image_entries[i];
             entry.parameter->free = source_entries[i].parameter->free.get();
             if (entry.category == "background" &&
-                std::any_of(background_points.begin(), background_points.end(), [&](std::size_t index) {
-                    return image.experiments[index]->name.value() == entry.block_name;
-                })) continue;
-            if (entry.category == "background" &&
-                std::any_of(background_terms.begin(), background_terms.end(), [&](std::size_t index) {
+                std::any_of(backgrounds.begin(), backgrounds.end(), [&](std::size_t index) {
                     return image.experiments[index]->name.value() == entry.block_name;
                 })) continue;
             const auto found = live_paths.find(entry.path);
             if (found == live_paths.end() || !found->second)
                 throw std::logic_error("The fit image has a parameter outside its prepared rows");
             parameters.emplace_back(found->second, entry.parameter);
-            // The start one Undo returns to is the live value, whichever stage's fit the published result came
-            // from; a parameter the sequence left as it was carries no start.
-            Parameter& fitted = *entry.parameter;
-            const Parameter& was = *found->second;
-            if (fitted.value.get() != was.value.get() || fitted.uncertainty.get() != was.uncertainty.get()) {
-                fitted.start_value = was.value.get();
-                fitted.start_uncertainty = was.uncertainty.get();
-            } else {
-                fitted.start_value.reset();
-                fitted.start_uncertainty.reset();
-            }
+            start_from(*entry.parameter, *found->second);
         }
-        // An auto-mode background the fit refined is the background now (ADR-0040), as after a single fit: the record
-        // is taken on the adopted points and flags, or the next calculation reads them as edited by hand.
-        for (const auto& experiment : image.experiments) record_fitted_background(*experiment);
+        // What the fitted copy's estimate came from goes with its rows. An auto-mode background the fit refined is the
+        // background now (ADR-0040), as after a single fit: the record is taken on the adopted points and flags, or the
+        // next calculation reads them as edited by hand. A background the fit left alone keeps its own record.
+        for (std::size_t i = 0; i < image.experiments.size(); ++i) {
+            auto& bank = *image.experiments[i];
+            const auto& fitted = *source.experiments[i];
+            bank.background_estimate_mode = fitted.background_estimate_mode;
+            bank.background_estimate_inputs = fitted.background_estimate_inputs;
+            bank.background_estimate_points = fitted.background_estimate_points;
+            if (!same_background_values(*live.experiments[i], bank)) record_fitted_background(bank);
+        }
+        // A moment's components follow its spherical form, and a symmetry-mode family its amplitudes.
+        for (std::size_t i = 0; i < image.structures.size(); ++i) {
+            auto& staged = *image.structures[i];
+            for (std::size_t row = 0; row < staged.atom_site_moment.size(); ++row) {
+                auto& to = *target.structures[i]->atom_site_moment[row];
+                auto& from = *staged.atom_site_moment[row];
+                for (const auto member : {&AtomSiteMoment::crystalaxis_x, &AtomSiteMoment::crystalaxis_y,
+                                          &AtomSiteMoment::crystalaxis_z})
+                    if (std::none_of(parameters.begin(), parameters.end(),
+                                     [&](const auto& pair) { return pair.first == &(to.*member); }))
+                        parameters.emplace_back(&(to.*member), &(from.*member));
+            }
+            if (!staged.mode_amplitudes.empty() && staged.magnetic.get() != target.structures[i]->magnetic.get())
+                mode_families.push_back(i);
+        }
+    }
+
+    // The start one Undo returns to is the live value, whichever stage's fit the published result came from; a
+    // parameter the sequence left as it was carries no start.
+    static void start_from(Parameter& fitted, const Parameter& was) {
+        if (fitted.value.get() != was.value.get() || fitted.uncertainty.get() != was.uncertainty.get()) {
+            fitted.start_value = was.value.get();
+            fitted.start_uncertainty = was.uncertainty.get();
+        } else {
+            fitted.start_value.reset();
+            fitted.start_uncertainty.reset();
+        }
+    }
+
+    // The rows of a Le Bail or Pawley fit: one by one while they are the same reflections, else all at once. Undo
+    // returns them to what they were before the sequence (ADR-0114 §1): moved rows from their starts, replaced rows
+    // whole, without the starts an earlier fit left.
+    void take_extracted(std::size_t index) {
+        auto& held = live.experiments[index]->extracted_intensities;
+        auto& wanted = image.experiments[index]->extracted_intensities;
+        auto& before_fit = image.experiments[index]->extracted_intensities_before_fit;
+        before_fit.reset();
+        const bool same = std::equal(held.begin(), held.end(), wanted.begin(), wanted.end(), [](const auto& x, const auto& y) {
+            return x->structure_id.value() == y->structure_id.value() && x->index_h.get() == y->index_h.get() &&
+                   x->index_k.get() == y->index_k.get() && x->index_l.get() == y->index_l.get();
+        });
+        if (!same) {
+            extracted.push_back(index);
+            auto& rows = before_fit.emplace();
+            rows.reserve(held.size());
+            for (const auto& row : held) {
+                rows.push_back(*row);
+                rows.back().f_squared.start_value.reset();
+                rows.back().f_squared.start_uncertainty.reset();
+            }
+            return;
+        }
+        for (std::size_t row = 0; row < held.size(); ++row) {
+            start_from(wanted[row]->f_squared, held[row]->f_squared);
+            parameters.emplace_back(&held[row]->f_squared, &wanted[row]->f_squared);
+        }
     }
 
     void exchange() noexcept {
@@ -1753,13 +1808,21 @@ struct SequenceAdoption {
             exchange_written(target->free, source->free);
             std::swap(target->dependence, source->dependence);
         }
-        for (const auto i : background_points) std::swap(live.experiments[i]->background, image.experiments[i]->background);
-        for (const auto i : background_terms) std::swap(live.experiments[i]->background_terms, image.experiments[i]->background_terms);
-        for (const auto i : extracted) {
-            std::swap(live.experiments[i]->extracted_intensities, image.experiments[i]->extracted_intensities);
+        for (const auto i : backgrounds) {
+            auto& target = *live.experiments[i];
+            auto& staged = *image.experiments[i];
+            std::swap(target.background_type, staged.background_type);
+            std::swap(target.background, staged.background);
+            std::swap(target.background_terms, staged.background_terms);
+            std::swap(target.background_origin, staged.background_origin);
+            std::swap(target.background_x_min, staged.background_x_min);
+            std::swap(target.background_x_max, staged.background_x_max);
+        }
+        for (const auto i : mode_families) std::swap(live.structures[i]->magnetic, image.structures[i]->magnetic);
+        for (const auto i : extracted) std::swap(live.experiments[i]->extracted_intensities, image.experiments[i]->extracted_intensities);
+        for (std::size_t i = 0; i < image.experiments.size(); ++i)
             std::swap(live.experiments[i]->extracted_intensities_before_fit,
                       image.experiments[i]->extracted_intensities_before_fit);
-        }
         if (relations) {
             std::swap(live.aliases, image.aliases);
             std::swap(live.constraints, image.constraints);
@@ -1772,6 +1835,8 @@ struct SequenceAdoption {
             auto& staged = *image.experiments[i];
             exchange_columns(target, staged, FitResultBankCategory::columns);
             std::swap(target.admission, staged.admission);
+            std::swap(target.background_estimate_mode, staged.background_estimate_mode);
+            std::swap(target.background_estimate_inputs, staged.background_estimate_inputs);
             std::swap(target.background_estimate_points, staged.background_estimate_points);
             // The prepared image keeps the live phase links in the same order.
             for (std::size_t phase = 0; phase < staged.linked_structures.size(); ++phase)
@@ -1863,6 +1928,12 @@ struct FitSequenceRun::State {
     State(const State&) = delete;
     State& operator=(const State&) = delete;
 
+    // What the run has taken so far: the time spent in its calls, the plan's included, without a caller's own between
+    // two of them, and the iterations of the fits it reports. First, so that the clock starts before the plan.
+    std::chrono::steady_clock::time_point entered = std::chrono::steady_clock::now();
+    std::chrono::steady_clock::duration spent{};
+    int iterations = 0, probe_iterations = 0;
+
     Project* live = nullptr;                          // the caller's project, written when the run finishes
     const FitSequenceCallbacks none;                  // between calls
     const FitSequenceCallbacks* callbacks = &none;    // the callbacks of the current call
@@ -1947,7 +2018,7 @@ struct FitSequenceRun::State {
             if (!state.options.shown || state.waiting->mode != "independent") return;
             try {
                 Project scope(candidate);
-                for (const auto& bank : detail::fit_experiments_independently(scope, {}, {}, {}, detail::IndependentRun::Scope).banks)
+                for (const auto& bank : detail::fit_experiments_independently(scope, {}, {}, {}, {}, detail::IndependentProgress::Scope).banks)
                     state.waiting->fitted.push_back(bank.name);
             } catch (const std::exception&) {  // NOLINT(bugprone-empty-catch): the fit itself says what is wrong
             }
@@ -1984,7 +2055,7 @@ struct FitSequenceRun::State {
     // parameters: a retry may make the other member of a mixed site the independent one.
     std::vector<std::string> stage_tried_initial, stage_independents;
     std::optional<FitResultBase> accepted_result;
-    std::function<void()> accepted_record;  // writes its results files
+    std::function<void()> write_record;  // the accepted fit's results files
     std::set<std::string> accepted_population;
     double accepted_wss = std::numeric_limits<double>::infinity();
     // The project before any relation of the sequence, as the first fit's starting record gives it, and its weighted
@@ -2043,6 +2114,8 @@ struct FitSequenceRun::State {
                        const std::string&)>
         adopt;
     std::function<Part<FitSequenceReport>(std::string, FitSequenceStageOutcome&)> fell_back;
+    std::function<void(Project&)> report_counts;  // tells the caller what the next fit frees and holds
+    std::function<void(const FitResultBase&)> count_iterations;
     std::function<bool()> cancelled;
     std::function<void(const FitResultBase&)> begin_from;
     std::function<void(const Project&)> sample_start;
@@ -2173,7 +2246,7 @@ std::optional<BankMetric> FitSequenceRun::State::measure_bank(const Project& pro
             // The background counts as it stands here: neither estimated again nor compared with its estimate.
             for (const auto& experiment : still.experiments) set_background_estimate_mode(*experiment, "manual");
             still.fitting_mode = mode;
-            for (const auto& metric : detail::fit_experiments_independently(still, {}, {}, {}, detail::IndependentRun::Start).pre_fit_banks)
+            for (const auto& metric : detail::fit_experiments_independently(still, {}, {}, {}, {}, detail::IndependentProgress::StartOnly).pre_fit_banks)
                 if (metric.name == bank) return metric;
         } catch (const std::exception&) {  // NOLINT(bugprone-empty-catch): another parameter may do
         }
@@ -2320,7 +2393,7 @@ FitSequenceRun::State::State(Project& project, const FitSequenceOptions& given)
             if (entry.block_kind == "experiment") owner_of[entry.path] = entry.block_name;
             else if (entry.block_kind == "structure")
                 for (const auto* experiment : fitted_experiments(*accepted))
-                    if (links(*accepted, *experiment, entry.block_name)) owner_of[entry.path] = experiment->name.value();
+                    if (detail::takes_structure(*accepted, *experiment, entry.block_name)) owner_of[entry.path] = experiment->name.value();
         }
     report.experiments = bank_names;
     starts = values_of(*accepted);  // the report's Start column: the values before the sequence
@@ -2391,6 +2464,12 @@ FitSequenceRun::State::State(Project& project, const FitSequenceOptions& given)
         const std::string reason = lower ? "one_fit_lower" : given_reason;
         if (!any_accepted && status != "completed") co_return restore(status, reason);
         if (status == "completed" || status == "handed_back") list_held();
+        // The record is the last accepted fit's; its iterations are the whole run's, and so is its time, set at the end.
+        if (accepted_result) {
+            accepted_result->iterations = iterations;
+            accepted_result->multistart_probe_iterations = probe_iterations;
+            accepted->fit_result.iterations = iterations;
+        }
         report.result = accepted_result;
         report.status = status;
         report.reason = reason;
@@ -2477,21 +2556,25 @@ FitSequenceRun::State::State(Project& project, const FitSequenceOptions& given)
         std::string refused;
         try {
             adopt_fit_sequence(*live, *accepted);
-            if (accepted_record) {
-                if (callbacks->on_record) {
-                    callbacks->on_record(std::exchange(accepted_record, {}));
-                } else {
-                    try {
-                        accepted_record();
-                    } catch (const std::exception&) {  // NOLINT(bugprone-empty-catch): the record never undoes the fit
-                    }
-                }
-            }
         } catch (const std::exception& error) {
             clear_result(report);
             refused = std::string("internal_error: ") + error.what();
         }
         if (!refused.empty()) co_return restore("refused", refused);
+        // Taken after the project has the result, so that the time covers everything the run did for it.
+        if (report.result) {
+            report.result->elapsed_ms =
+                std::chrono::duration<double, std::milli>(spent + (std::chrono::steady_clock::now() - entered)).count();
+            accepted->fit_result.fitting_time = live->fit_result.fitting_time = report.result->elapsed_ms / 1000.0;
+        }
+        if (detail::FitRecordLater::active()) {
+            detail::FitRecordLater::keep(std::move(write_record));
+        } else if (write_record) {
+            try {
+                write_record();
+            } catch (const std::exception&) {  // NOLINT(bugprone-empty-catch): the record never undoes the fit
+            }
+        }
         co_return report;
     };
 
@@ -2514,9 +2597,9 @@ FitSequenceRun::State::State(Project& project, const FitSequenceOptions& given)
         accepted_free.insert(released.begin(), released.end());
         accepted_population = std::move(covariance.population);
         accepted_wss = fit.wss;
-        accepted_record = std::move(fit.write_record);
         take_banks(admitted_banks);
         accepted_result = std::move(fit.result);
+        write_record = std::move(fit.write_record);
         accepted = std::move(candidate);
         any_accepted = true;
         trial_kept = true;
@@ -2527,6 +2610,25 @@ FitSequenceRun::State::State(Project& project, const FitSequenceOptions& given)
         outcome.reason = reason;
         record(outcome);
         co_return co_await finish("handed_back", outcome.reason);
+    };
+    report_counts = [this](Project& candidate) {
+        if (!callbacks->on_counts) return;
+        refresh_fittability(candidate);  // a relation the stage added makes its target a dependent
+        const auto experiments = fitted_experiments(candidate);
+        const auto hidden = candidate.hidden_parameters();
+        FitSequenceCounts counts;
+        for (const auto& entry : parameter_entries(candidate)) {
+            if (!entry.parameter || entry.parameter->fit_blocker != FitBlocker::None || entry.parameter->fit_method_idle ||
+                !in_scope(candidate, entry, experiments) ||
+                std::find(hidden.begin(), hidden.end(), entry.parameter) != hidden.end())
+                continue;
+            ++(entry.parameter->free ? counts.free : counts.fixed);
+        }
+        callbacks->on_counts(counts);
+    };
+    count_iterations = [this](const FitResultBase& result) {
+        iterations += result.iterations;
+        probe_iterations += result.multistart_probe_iterations;
     };
     cancelled = [this] { return callbacks->should_cancel && callbacks->should_cancel(); };
     // Tried keeps every direction an attempt of this stage freed as its own parameter, in the stage's order; a
@@ -2555,7 +2657,7 @@ FitSequenceRun::State::State(Project& project, const FitSequenceOptions& given)
             for (auto& entry : parameter_entries(untouched))
                 if (entry.parameter) entry.parameter->free = free.contains(entry.path);
             untouched.fitting_mode = mode;
-            begin_from(detail::fit_experiments_independently(untouched, {}, {}, {}, detail::IndependentRun::Start));
+            begin_from(detail::fit_experiments_independently(untouched, {}, {}, {}, {}, detail::IndependentProgress::StartOnly));
             return;
         }
         begin_from(fit_once(untouched, {{}, [] { return true; }, {}, {}, {}}, mode, kIterationCeiling).result);
@@ -2622,6 +2724,7 @@ FitSequenceRun::State::State(Project& project, const FitSequenceOptions& given)
                 }))
                 co_return "relation_only";
         }
+        report_counts(*candidate);
         outcome.cell_anchors.clear();
         // A fit's starting record with the sequence's own start in it, on that fit's parameter count: the relations
         // just added may have moved a value, which is not where the project started.
@@ -2663,7 +2766,7 @@ FitSequenceRun::State::State(Project& project, const FitSequenceOptions& given)
             if (!stage.cell_anchors.empty()) {
                 Project baseline(*candidate);
                 // Ask the native provider for its exact starting mask and WSS without taking a descent step.
-                const auto probe = fit_once(baseline, {{}, [] { return true; }, {}, pooled().on_start, {}}, mode, kIterationCeiling).result;
+                const auto probe = fit_once(baseline, {{}, {}, {}, pooled().on_start, {}}, mode, kIterationCeiling, {}, true).result;
                 begin_from(probe);
                 outcome.chi_square_before = from_start(probe.pre_fit).reduced_chi_square;
             }
@@ -2749,6 +2852,7 @@ FitSequenceRun::State::State(Project& project, const FitSequenceOptions& given)
             }
             fitted = fit_once(*candidate, pooled(), mode, iterations_left(*accepted, outcome),
                               mode == "independent" ? bank_limits(*accepted, outcome, bank_names) : std::map<std::string, int>());
+            count_iterations(fitted.result);
             if (std::isfinite(fitted.wss)) trial = std::make_shared<const Project>(*candidate);
             note_trial(stage.name, fitted, *candidate);
             begin_from(fitted.result);
@@ -3289,6 +3393,7 @@ FitSequenceRun::State::State(Project& project, const FitSequenceOptions& given)
                 try {
                     if (untied) sample_start(*untied);
                     if (!cancelled()) {
+                        report_counts(*candidate);
                         fitted = fit_once(*candidate, quiet, mode, iterations_left(*origin, outcome),
                                           mode == "independent" ? bank_limits(*origin, outcome, bank_names) : std::map<std::string, int>());
                         if (std::isfinite(fitted.wss)) {
@@ -3356,6 +3461,7 @@ FitSequenceRun::State::State(Project& project, const FitSequenceOptions& given)
             accepted_free.clear();
             released_in.clear();
             report.relations_added = ties;
+            count_iterations(fitted.result);
             adopt(std::move(candidate), std::move(fitted), std::move(covariance), released, "one_fit");
         }
         else
@@ -3375,6 +3481,15 @@ FitSequenceRun::State::State(Project& project, const FitSequenceOptions& given)
         if (!any_accepted) {
             // Stages ran and none was kept: the project is handed back as it was, with why. Refused is for a run
             // that had nothing to fit.
+            // A run whose every fit the engine refused, such as for a constraint that ties another experiment, is
+            // refused with the engine's reason.
+            const auto engine = std::find_if(report.stages.begin(), report.stages.end(), [](const auto& stage) {
+                return stage.reason.starts_with("engine_refusal: ");
+            });
+            if (engine != report.stages.end() && std::all_of(report.stages.begin(), report.stages.end(), [](const auto& stage) {
+                    return stage.status == "skipped" || stage.reason.starts_with("engine_refusal: ");
+                }))
+                co_return restore("refused", engine->reason);
             std::string why;
             for (const auto& stage : report.stages)
                 if (stage.status == "undone" || stage.status == "rejected") why = stage.reason.substr(0, stage.reason.find_first_of(":;"));
@@ -3469,6 +3584,7 @@ void FitSequenceRun::State::go_on() {
 FitSequenceRun::FitSequenceRun(Project& project, const FitSequenceOptions& options)
     : state_(std::make_unique<State>(project, options)) {
     state_->live = &project;  // a sequence with no fit to wait for ends in begin()
+    state_->spent = std::chrono::steady_clock::now() - state_->entered;
 }
 FitSequenceRun::~FitSequenceRun() = default;
 FitSequenceRun::FitSequenceRun(FitSequenceRun&&) noexcept = default;
@@ -3558,9 +3674,11 @@ std::vector<FitSequenceStageOutcome> FitSequenceRun::run_fit(Project& project, c
     state.callbacks = &callbacks;
     const FinalAction between([&state] { state.callbacks = &state.none; });
     state.before_fit = state.report;
+    state.entered = std::chrono::steady_clock::now();
     begin();
     if (state.waiting) state.go_on();
     begin();
+    state.spent += std::chrono::steady_clock::now() - state.entered;
     return std::exchange(state.ended, {});
 }
 
@@ -3572,10 +3690,12 @@ FitSequenceStageOutcome FitSequenceRun::run_stage(Project& project, std::size_t 
         throw std::logic_error("Fit sequence stages run in order, one at a time");
     state.live = &project;
     state.callbacks = &callbacks;
+    state.entered = std::chrono::steady_clock::now();
     const FinalAction between([&state] { state.callbacks = &state.none; });
     if (!state.part) state.begin_next();
     while (state.waiting) state.go_on();
     state.ended.clear();
+    state.spent += std::chrono::steady_clock::now() - state.entered;
     return state.stage_outcome;
 }
 
@@ -3584,6 +3704,7 @@ const FitSequenceReport& FitSequenceRun::finish(Project& project, const FitSeque
     if (state.finished) return state.report;
     state.live = &project;
     state.callbacks = &callbacks;
+    state.entered = std::chrono::steady_clock::now();
     const FinalAction between([&state] { state.callbacks = &state.none; });
     while (!state.finished) {
         while (state.waiting) state.go_on();
@@ -3615,7 +3736,7 @@ json::Value strings(const std::vector<std::string>& list) {
 
 }  // namespace
 
-void adopt_fit_sequence(Project& live, Project& fitted, bool publish_patterns) {
+void adopt_fit_sequence(Project& live, Project& fitted, bool publish_patterns, bool pattern_required) {
     SequenceAdoption prepared(live, fitted);
     if (!publish_patterns) {
         prepared.exchange();
@@ -3623,7 +3744,7 @@ void adopt_fit_sequence(Project& live, Project& fitted, bool publish_patterns) {
         return;
     }
     auto calculated = stage_computed(fitted, {});
-    if (!calculated.refusal.empty())
+    if (pattern_required && !calculated.refusal.empty())
         throw std::logic_error("The fitted pattern is unavailable");
     auto previous = stage_computed(live, {});
     prepared.exchange();

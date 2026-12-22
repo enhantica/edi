@@ -58,7 +58,7 @@ const selectedFamily=SELECTED_FAMILY;
 const seriesRequest=73;
 const initiator={id:'initiator',canLoadData:true,calculationOnly:true,sampleForm:SAMPLE_FORM};
 const datasetsCell={height:24};
-const dataMenu={target:null,adding:false,popup:()=>{}};
+const dataMenu={target:null,adding:false,opened:false,popup(){this.opened=true}};
 const other={id:'other',canLoadData:true,calculationOnly:true};
 const original={currentExperimentIndex:4,currentExperiment:initiator,
     setDataJoin:target=>calls.push(['join',target?.id ?? null]),
@@ -75,10 +75,14 @@ const foreign={currentExperimentIndex:7,
     loadDataInto:(experiment,file)=>calls.push(['loaded','foreign',experiment.id,file]),
     loadDataIntoNewExperiment:file=>calls.push(['loaded-new','foreign',file])};
 const group={project:original,webRequest:0,webRequestProject:null,webDataExperiment:null,
+    webDataJoining:false, countedFile:null, waitingExperiment:null,
     dataFamilies:[], get dataFilter() { return DATA_FILTER; },
+    fileTypes:families=>FILE_TYPES,
+    typeFilters:families=>TYPE_FILTERS,
     pickerLife:{alive:true},
     dropWaitingChoice:()=>{},
-    askFileSeries:(experiment,file,patterns)=>calls.push(['asked',experiment.id,file,patterns]),
+    askFileSeries:(experiment,file,patterns,copy,joining)=>
+        calls.push(['asked',experiment.id,file,patterns,joining]),
     confirmScanReplacement:proceed=>proceed()};
 const Session={get project(){return group.project}};
 const qsTr=text=>text;
@@ -87,17 +91,18 @@ const DialogFolders={remember:()=>{}};
 const WebFiles={available:BROWSER,
     openFiles:(filter,multiple)=>{calls.push(['web',filter,multiple]);return 41;}};
 const dataDialog={intent:null,experiment:null,project:null,visible:false,
+    selectedNameFilter:{index:0},
     selectedFile:pickedFile,selectedFiles:[pickedFile],
     get families() { return group.dataFamilies; },
     open:()=>calls.push(['desktop',dataDialog.experiment.id])};
 group.loadDataFile=LOAD_DATA_FILE;
 group.openDataMenu=function(experiment,anchor,replacing,adding=false) OPEN_MENU
-dataMenu.join=function(target) { const {adding}=dataMenu; JOIN }
+group.loadInto=(experiment,joining,start)=>LOAD_INTO;
 function click() {
     const row={experiment:original.currentExperiment,datasetCount:DATASET_COUNT};
     if (ENABLED) {
         CLICK;
-        with(dataMenu) (ACTION)(selectedFamily);
+        if (dataMenu.opened) with(dataMenu) (ACTION)([selectedFamily]);
     }
 }
 function accept() { with(dataDialog) ACCEPTED }
@@ -148,7 +153,9 @@ console.log(JSON.stringify({calls,openingCalls,desktopFilters}));
         'DATA_FILTER': property_value(text, 'dataFilter'),
         'LOAD_DATA_FILE': block(text, 'function loadDataFile('),
         'OPEN_MENU': function_body(text, 'openDataMenu'),
-        'JOIN': function_body(by_id(text, 'dataMenu'), 'join'),
+        'LOAD_INTO': function_body(text, 'loadInto'),
+        'TYPE_FILTERS': function_body(text, 'typeFilters'),
+        'FILE_TYPES': function_body(text, 'fileTypes'),
         'BEFORE': 'original.currentExperiment=null;' if no_target else '',
         'DATASET_COUNT': '2' if grouped else '1',
         'ENABLED': property_value(entry, 'editable' if grouped else 'enabled'),
@@ -157,7 +164,7 @@ console.log(JSON.stringify({calls,openingCalls,desktopFilters}));
             if grouped
             else '(' + property_value(entry, 'onClicked') + ')(datasetsCell)'
         ),
-        'ACTION': property_value(menu, 'onFamilyChosen'),
+        'ACTION': property_value(menu, 'onFilesChosen'),
         'ACCEPTED': property_value(dialog, 'onAccepted'),
         'RECEIVED': block(existing_scope, 'function onFilesOpened('),
         'FAILED': block(existing_scope, 'function onFailed('),
@@ -169,11 +176,7 @@ console.log(JSON.stringify({calls,openingCalls,desktopFilters}));
     for token, value in substitutions.items():
         program = program.replace(token, value)
     observed = javascript(program)
-    calls = [
-        call
-        for index, call in enumerate(observed['calls'])
-        if call[0] != 'join' or index < observed['openingCalls']
-    ]
+    calls = observed['calls']
     if no_target:
         assert ['created'] not in calls, (
             'Measured-data input without a selected experiment must never create an experiment'
@@ -191,10 +194,8 @@ console.log(JSON.stringify({calls,openingCalls,desktopFilters}));
         expected = [chooser]
     else:
         expected = [['desktop', 'initiator']]
-    if not no_target:
-        expected[:0] = [['join', None], ['join', 'initiator' if grouped else None]]
     if scenario == 'series':
-        expected.append(['asked', 'initiator', 'chosen.nxs', 3])
+        expected.append(['asked', 'initiator', 'chosen.nxs', 3, grouped])
     elif not no_target and scenario not in {
         'foreign-project',
         'closed-project',
@@ -203,17 +204,21 @@ console.log(JSON.stringify({calls,openingCalls,desktopFilters}));
         'empty-cancelled',
         'empty-failed',
     }:
-        expected.append(['loaded', 'original', 'initiator', 'chosen.dat'])
+        expected.extend((
+            ['join', 'initiator' if grouped else None],
+            ['loaded', 'original', 'initiator', 'chosen.dat'],
+        ))
     assert calls == expected, (
         'Load data routing: the real click opens its chooser, targets its initiating row '
         'and project through the retained experiment object after row changes, '
-        'and sets the grouped add intent before opening the chooser; '
+        'and applies the captured grouped Add intent only when delivering the answer; '
         'a multi-pattern file asks the initiating row how to load before any load; '
         'foreign, failed, cancelled, duplicate and empty-target results are refused'
     )
     if not no_target:
-        assert observed['desktopFilters'] == [name_filter, 'All files (*)'], (
-            'The actual data dialog offers the chosen family followed by All files'
+        aggregate = 'All supported files (' + ' '.join('*' + suffix for suffix in extensions) + ')'
+        assert observed['desktopFilters'] == [aggregate, name_filter, 'All files (*)'], (
+            'The actual data dialog starts with the aggregate even for one applicable family'
         )
 
 
@@ -299,20 +304,20 @@ def picker_control():
     ('old', 'new', 'browser', 'scenario'),
     [
         (
-            'ApplicationInfo.chooseExperimentData(experiment, [family]);',
-            'return;',
+            'ApplicationInfo.chooseExperimentData(experiment, families, joining)',
+            'undefined',
             True,
             'accepted',
         ),
         (
-            'ApplicationInfo.chooseExperimentData(experiment, [family]);',
-            'ApplicationInfo.chooseExperimentData(other, [family]);',
+            'ApplicationInfo.chooseExperimentData(experiment, families, joining)',
+            'ApplicationInfo.chooseExperimentData(other, families, joining)',
             False,
             'accepted',
         ),
         (
-            'ApplicationInfo.chooseExperimentData(experiment, [family]);',
-            'return;',
+            'ApplicationInfo.chooseExperimentData(experiment, families, joining)',
+            'undefined',
             False,
             'accepted',
         ),
@@ -348,10 +353,10 @@ def picker_control():
         ),
         ('project-identity', '', True, 'foreign-project'),
         (
-            'ApplicationInfo.chooseExperimentData(experiment, [family]);',
+            'ApplicationInfo.chooseExperimentData(experiment, families, joining)',
             (
                 'group.webRequestProject=group.project;group.webDataExperiment=experiment;'
-                'group.webRequest=WebFiles.openFiles(family.extensions.join(","),false);'
+                'group.webRequest=WebFiles.openFiles(families[0].extensions.join(","),false);'
             ),
             True,
             'accepted',

@@ -215,7 +215,7 @@ SideBarGroup {
         property string message: ""
         title: qsTr("The report was not saved")
         standardButtons: Dialog.Ok
-        contentWidth: AppSizes.messagesDialogContentWidth
+        contentWidth: AppSizes.fittedWidth([saveErrorText])
         contentHeight: saveErrorText.implicitHeight
 
         EaElements.Label {

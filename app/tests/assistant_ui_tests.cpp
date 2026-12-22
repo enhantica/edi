@@ -1599,11 +1599,15 @@ private slots:
         QVERIFY2(connect->isEnabled(), "Connect is enabled for the selected, not connected account");
         auto* close = item("assistant.closeAccounts");
         QVERIFY(close);
-        QVERIFY2(connect->x() < close->x(), "Connect sits beside Close, on its left");
+        QVERIFY2(close->x() < connect->x(), "Close comes first and Connect, the action, is rightmost");
         auto* destination = item("assistant.accountDestination");
         QVERIFY2(destination && destination->isVisible(), "The selected account's destination sentence shows under the table");
         QVERIFY2(destination->property("text").toString().contains("Messages and project data go to Anthropic"),
                  qPrintable(destination->property("text").toString()));
+        // An explanation under the table, so in the secondary text colour, not the values' colour.
+        // ADR-0140's secondary text: #696969 in the light theme, #b1b1b1 in the dark one.
+        const QString ink = destination->property("color").value<QColor>().name();
+        QVERIFY2(ink == "#696969" || ink == "#b1b1b1", qPrintable(ink));
     }
 #endif
     // One tool list for every provider: each runtime's names for edi's tools, as edi derives them, are the names that
@@ -3101,10 +3105,11 @@ private slots:
         QVERIFY(menu);
         QTRY_VERIFY(menu->property("visible").toBool());
         QCOMPARE(menu->property("target").value<QObject*>(), project.currentExperiment());
-        QTRY_VERIFY(findItem("experiments.load.data.text"));
-        auto* textColumns = findItem("experiments.load.data.text");
-        QCOMPARE(textColumns->property("text").toString(), QString("Text columns…"));
-        QVERIFY(textColumns->isEnabled());
+        // The local-files source takes the place of the Text columns menu action.
+        QTRY_VERIFY(findItem("experiments.load.dataFiles"));
+        auto* localFiles = findItem("experiments.load.dataFiles");
+        QCOMPARE(localFiles->property("text").toString(), QString("From files on this computer…"));
+        QVERIFY(localFiles->isEnabled());
         QVERIFY2(click("experiments.load.dataWeb"), qPrintable(diagnostic));
         auto* popup = root->findChild<QObject*>("onlineLoad");
         QVERIFY(popup);
@@ -3468,7 +3473,7 @@ private slots:
             auto* title = qobject_cast<QQuickItem*>(group->property("titleArea").value<QObject*>());
             if (hits(title)) observed << "unfold";
             else if (hits(find("experiments.loadData.0"))) observed << "load-data";
-            else if (hits(find("experiments.load.data.text"))) observed << "text-columns";
+            else if (hits(find("experiments.load.dataFiles"))) observed << "local-files";
         });
         const auto loaded = [&] {
             return !project->assistantProject()->experiments[0]->calculation_only;
@@ -3480,7 +3485,7 @@ private slots:
         QTRY_VERIFY2_WITH_TIMEOUT(loaded(), qPrintable(assistant->lastError() + " cues=" + observed.join(",")), 20000);
         QTRY_COMPARE_WITH_TIMEOUT(assistant->state(), QString("idle"), 10000);
         QVERIFY(observed.contains("loaded"));
-        const QStringList expected = show ? QStringList{"unfold", "load-data", "text-columns", "loaded"} : QStringList{"loaded"};
+        const QStringList expected = show ? QStringList{"unfold", "load-data", "local-files", "loaded"} : QStringList{"loaded"};
         QCOMPARE(observed, expected);
         qInfo().noquote() << "load_data" << (show ? "shown:" : "ordinary:") << observed.join(" -> ");
         // Compare the displayed measurement with the same file through the user's ordinary loader.

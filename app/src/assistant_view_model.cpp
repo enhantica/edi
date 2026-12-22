@@ -4434,14 +4434,8 @@ struct AssistantViewModel::State {
         const QVariant names=combo->property("searchNames");
         return names.isValid() ? names.toStringList() : canonical_options(combo);
     }
-    // The measured-data menu's lines (LoadFileMenu), and the one that offers a file: its family's, or the first when no
-    // family lists its type.
-    static constexpr QLatin1StringView data_lines{"experiments.load.data."};
-    static QString data_line(const std::string& name, bool crystal) {
-        const auto& families=edi::measured_file_families(crystal?edi::SampleFormEnum::SINGLE_CRYSTAL:edi::SampleFormEnum::POWDER);
-        const auto* family=edi::file_family_of(families,name);
-        return data_lines+QString::fromStdString((family?*family:families.front()).key);
-    }
+    // The measured-data menu's line for files on this computer (LoadFileMenu).
+    static constexpr QLatin1StringView data_line{"experiments.load.dataFiles"};
     static QString input_reader_hint(const QString& name) {
         const auto suffix=QFileInfo(name).suffix().toLower();
         if(suffix=="cif" || suffix=="mcif" || suffix=="edi")return "structure";
@@ -4712,6 +4706,7 @@ struct AssistantViewModel::State {
         bool settled = false, done = false;
     };
     std::shared_ptr<ShownStep> shown_step;
+    QElapsedTimer actions_revealed;  // since the action controls were asked for, until the first step takes it
     // Everything a callback could replace between a step's failure and its end.
     struct StepOwner {
         QPointer<AssistantViewModel> receiver;
@@ -5210,6 +5205,7 @@ struct AssistantViewModel::State {
                 emit owner.chatRevealRequestedChanged();
                 if(!receiver || receiver->state_.get()!=this || !proof.publication_current() || native_serial!=serial)return;
             }
+            actions_revealed.start();
             emit owner.actionControlsRequested();
         }
         if(!receiver || receiver->state_.get()!=this || !proof.publication_current() || native_serial!=serial)return;
@@ -5422,6 +5418,11 @@ struct AssistantViewModel::State {
         gui_control.clear();gui_target.clear();
         auto step=std::make_shared<ShownStep>();
         step->record=native_call->record;step->key=key;step->looked.start();
+        // The first step waits since its controls were asked for, not since the window got to show them.
+        if(actions_revealed.isValid()) {
+            if(const auto since=actions_revealed.elapsed();since<qint64{4}*step_look_ms)step->still=step->total=std::min(since,qint64{2}*step_look_ms);
+            actions_revealed.invalidate();
+        }
         shown_step=step;
         (void)step_look(*step);
         return step;
@@ -10651,7 +10652,7 @@ struct AssistantViewModel::State {
         gui_control.clear();gui_target.clear();shown_step.reset();native_report.reset();
         gui_wait.record=record;gui_wait.dialog.start();
         if(!gui_wait.timer) {
-            gui_wait.timer=new QTimer(&owner);gui_wait.timer->setInterval(step_look_ms);
+            gui_wait.timer=new QTimer(&owner);gui_wait.timer->setTimerType(Qt::PreciseTimer);gui_wait.timer->setInterval(step_look_ms);
             QObject::connect(gui_wait.timer,&QTimer::timeout,&owner,[this]{gui_wait_check();});
         }
         gui_wait.timer->start();
@@ -10732,8 +10733,11 @@ struct AssistantViewModel::State {
             if((create && ((create->project && create->project->calculating()) || create->confirmation_accepted)) ||
                 (native_fit && native_fit->nativeActive()) || (creation && creation->ticket) || (save && (save->submitting || save->ticket)))return;
             step->total+=passed;
-            // A change since the last look is as old as that look, or as a look is long.
-            step->still=step_look(*step)?std::min(passed,qint64{step_look_ms}):step->still+std::min(passed,qint64{2}*step_look_ms);
+            // A change since the last look is as old as that look, up to 1 s.
+            // In a busy window one look comes late: its time counts, up to 2 s, so a longer freeze alone ends no step.
+            // In its first second the window is still getting to the step: what moves then starts no new wait.
+            const bool changed=step_look(*step) && step->total>qint64{2}*step_look_ms;
+            step->still=changed?std::min(passed,qint64{2}*step_look_ms):step->still+std::min(passed,qint64{4}*step_look_ms);
             // The last look is at the limit itself.
             gui_wait.timer->setInterval(static_cast<int>(std::clamp(std::min(shown_step_ms-step->still,shown_total_ms-step->total),qint64{20},qint64{step_look_ms})));
             if(step->still<shown_step_ms && step->total<shown_total_ms)return;
@@ -14419,8 +14423,7 @@ struct AssistantViewModel::State {
             else if(name=="load_data") {
                 // Measured data load from the experiment's own Data file cell, not from Load ▾ (which loads experiments).
                 add({Kind::Navigate,QString("experiments.loadData.%1").arg(individual_member_index(run))});
-                add({Kind::Navigate,data_line(run->measurement_source->relative_name,
-                    run->operation_view && run->operation_view->sampleFormToken()==QLatin1StringView("single crystal"))});
+                add({Kind::Navigate,data_line});
             }
             else if(name=="create_experiment") {
                 // Create experiment opens its dialog; the experiment is made by the dialog's Create.
@@ -14795,7 +14798,7 @@ struct AssistantViewModel::State {
         if (!originalCurrent || !run->ordinary || !run->project || !widget_input ||
             (!run->structure_source && !run->measurement_source))
             throw std::runtime_error("The admitted original file load is unavailable");
-        const bool measured=run->inputs.at(run->step).target.startsWith(data_lines);
+        const bool measured=run->inputs.at(run->step).target==data_line;
         const auto target_name=measured?run->inputs.at(run->step).target:QStringLiteral("structures.load.file");
         const QPointer<QQuickItem> load(create_widget_named(run,target_name));
         if(!receiver || receiver->state_.get()!=this)return;
@@ -15295,7 +15298,7 @@ struct AssistantViewModel::State {
         if (step.target.startsWith("$value.") || step.target.startsWith("$background.") || step.target=="$background_names") { create_widget_child(run, step); return; }
         if((structure_app_action(run->individual_tool) || run->individual_tool=="edit_experiment") && step.kind==AssistantWidgetInput::Kind::FileLoadCue) {structure_cue(run,step);return;}
         if (step.target.startsWith("appBar.tab.")) run->page = step.target.mid(11);
-        if (step.target == "structures.load.file" || step.target.startsWith(data_lines)) { create_widget_load_structure(run); return; }
+        if (step.target == "structures.load.file" || step.target == data_line) { create_widget_load_structure(run); return; }
         if (const auto* route=side_step(step) || step.target.startsWith("appBar.tab.")?nullptr:step.route; route && *route->group) {
             const QPointer<QQuickItem> group(sidebar_group(*route));
             if((!group || !sidebar_group_ready(group)) && create_widget_missing_target(run,step))return;
@@ -15594,7 +15597,7 @@ struct AssistantViewModel::State {
             add(Kind::Navigate,"experiments.type.0");
             add(Kind::Choose,"experiments.typeDialog.type.beamMode");add(Kind::Choose,"experiments.typeDialog.type.radiationProbe");
             add(Kind::Navigate,"experiments.typeDialog.ok");
-            add(Kind::Navigate,"experiments.loadData.0");add(Kind::Navigate,data_line(data_name,false));add(Kind::Text,"experiments.name.0",QString::fromStdString(experiment.name.value()));
+            add(Kind::Navigate,"experiments.loadData.0");add(Kind::Navigate,data_line);add(Kind::Text,"experiments.name.0",QString::fromStdString(experiment.name.value()));
             for(const auto tier:{CategoryListModel::Basic,CategoryListModel::Extras})for(const auto* category:experiment_order) {
                 if(category_presentation(QString::fromStdString(category->id)).tier!=tier)continue;
                 if(category->id=="background") {

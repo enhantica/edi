@@ -363,6 +363,25 @@ EaComponents.ListView {
     // table (the owner, 2026-11-23; the layout check's limit).
     readonly property real contentGap: AppSizes.tableCellMargin * 2 + EaStyle.Sizes.tableColumnSpacing
     readonly property real columnSpacing: EaStyle.Sizes.tableColumnSpacing
+    // The columns a table gives up when they do not all fit, the first first, each step a list (ADR-0103 decision 2).
+    // Empty: every column stays.
+    property var dropOrder: []
+    // Which of `shown` a table drops: the next step of dropOrder while the rest, each `widthOf(column)` wide, pass
+    // `roomFor(dropped)`, the room those columns have.
+    function droppedFor(shown: var, widthOf: var, roomFor: var): var {
+        let dropped = [];
+        for (const step of dropOrder) {
+            const kept = shown.filter(column => !dropped.includes(column));
+            if (kept.reduce((total, column) => total + widthOf(column), 0) <= roomFor(dropped))
+                break;
+            dropped = dropped.concat(step.filter(column => !dropped.includes(column)));
+        }
+        return dropped;
+    }
+    // The titles of a table whose text columns drop. Each column keeps at least its whole title and five characters, which
+    // the titles alone give, so the columns shown are known before any row is measured (T6).
+    property var columnTitles: []
+    readonly property var columnMinimums: columnTitles.map(title => title === "" ? 0 : Math.max(5 * EaStyle.Sizes.fontPixelSize, Math.ceil(metrics.advanceWidth(title))))
     property var columns: kindModel ? columnKinds.map((kind, index) => typeof kind === "number" ? kind : kind === "index" ? numberColumnWidth : kind === "control" ? (pitchedButtons ? AppSizes.iconButtonPitch - columnSpacing : controlColumnWidth + (index < columnKinds.length - 1 ? AppSizes.tableCellMargin : 0)) : kind === "mark" ? AppSizes.tableControlWidth : -1) : []
     // A row ending in icon buttons alone: they stand the app bar's pitch apart (AppSizes.iconButtonPitch).
     property bool pitchedButtons: false

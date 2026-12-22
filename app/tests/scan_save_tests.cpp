@@ -4765,7 +4765,11 @@ private slots:
             return session.lastError();
         auto* project = session.project();
         if (!QTest::qWaitFor([&] { return project->readyForEdit(); }, 60000)) return QStringLiteral("not ready");
-        project->loadDatasetFolder(project->experimentModels().constFirst(), QUrl::fromLocalFile(folder));
+        QObject::connect(project, &edi_app::ProjectViewModel::datasetFolderListed, project,
+                         [project, copy](edi_app::ExperimentViewModel* experiment, const QList<QUrl>& files) {
+                             project->loadDatasets(experiment, files, true, copy);
+                         }, Qt::SingleShotConnection);
+        project->listDatasetFolder(project->experimentModels().constFirst(), QUrl::fromLocalFile(folder));
         if (!QTest::qWaitFor([&] { return project->dataLoadQuestion().active; }, 60000)) return QStringLiteral("no question");
         QSignalSpy settled(project, &edi_app::ProjectViewModel::dataLoadSettled);
         if (!project->applyDataLoad({}, false, false, false, copy)) return project->lastError();
