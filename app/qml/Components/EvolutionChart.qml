@@ -626,10 +626,11 @@ Item {
         color: EaStyle.Colors.orange
         text: qsTr("Out of date: the template changed after this run")
     }
-    EaElements.Label {
+    EmptyStateLabel {
+        objectName: "evolution.waiting"
         anchors.centerIn: plot
         visible: chart.fitted && chart.evolution !== null && chart.evolution.count === 0
-        color: EaStyle.Colors.themeForegroundMinor
+        width: Math.min(implicitWidth, parent.width - 2 * chart.sideMargin)
         text: qsTr("No fitted values yet: the scan's results appear here as the datasets are fitted")
     }
     EmptyStateLabel {

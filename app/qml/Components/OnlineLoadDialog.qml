@@ -368,14 +368,19 @@ AppDialog {
                 visible: !searchRow.narrow || alternative.offered || messageLabel.text !== ""
                 width: searchRow.narrow ? column.width : Math.floor(column.width - 2 * (searchRow.buttonWidth + searchRow.spacing))
                 height: searchRow.narrow && !alternative.offered ? messageLabel.implicitHeight : searchButton.height
-                EaElements.Label {
+                // The empty state ("Nothing found") and the progress in the empty state's colour; a result's message
+                // is highlighted.
+                EmptyStateLabel {
                     id: messageLabel
                     objectName: "onlineLoad.message"
+                    compact: true
                     anchors.verticalCenter: parent.verticalCenter
                     width: parent.width
                     visible: text !== "" && !alternative.offered
+                    horizontalAlignment: Text.AlignLeft
+                    wrapMode: Text.NoWrap
                     elide: Text.ElideRight
-                    color: dialog.search.progress === "" && (dialog.search.message !== "" || delivery.message !== "") ? EaStyle.Colors.themeForegroundHighlight : EaStyle.Colors.themeForegroundMinor
+                    color: dialog.search.progress === "" && (dialog.search.message !== "" || delivery.message !== "") ? EaStyle.Colors.themeForegroundHighlight : EaStyle.Colors.textTitle
                     text: dialog.search.progress !== "" ? dialog.search.progress : dialog.search.message !== "" ? dialog.search.message : delivery.message !== "" ? delivery.message : dialog.search.searched && dialog.search.results.count === 0 && dialog.search.total <= 0 ? qsTr("Nothing found") : ""
                     HoverHandler {
                         id: messageHover
