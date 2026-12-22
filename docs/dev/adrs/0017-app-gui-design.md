@@ -470,6 +470,13 @@ and `stepMaximum`.
   (`AppSizes.textViewContinueClearance`). Report, which has no Continue, has no such margin
   (`TextTab.underContinue: false`).
 
+**The Text tab's controls and heading (the owner, 2026-12-18).** On every sidebar Text tab the Show selector and a
+square apply button, the selector's height, with the icon set's apply glyph and the tooltip "Apply the text to the
+project", sit at the left of the top row. The tab never shows the `#\#CIF_2.0` line a save writes first: `BlockText`
+drops it, and an apply of a text without it gets the file's heading back (`ProjectViewModel::applyText`), so a CIF2
+list still reads. The app bar's Save applies a changed Text tab first; a text the reader refuses stops the save, the
+tab comes back showing the edit with the reason, which names the CIF line, and the edit is kept.
+
 ### 8. Datablock colours and iconified names
 
 Every datablock has a colour and an icon, as in easydiffractionbeta (ideas 12 and 20), from
