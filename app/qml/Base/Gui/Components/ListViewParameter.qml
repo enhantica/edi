@@ -102,9 +102,8 @@ EaElements.TextInput {
 
     // The popup that edits (ADR-0061): its top line's coloured short name, and the Shared toggle, shown in a joint fit.
     property var nameSegments: []
-    // The value's mark and what it means (ValueBadge), on a line of the popup; empty for a value without one.
-    property string markGlyph: ""
-    property string markText: ""
+    // The value's mark and what it means (ValueBadge), on a line of the popup; none for a value without one.
+    property ValueBadge markBadge: null
     property bool sharedShown: false
     // While a fit runs the menu still opens and shows the value, but nothing in it edits (the owner, 2026-12-11).
     property bool editsLocked: false
@@ -343,23 +342,23 @@ EaElements.TextInput {
                             }
                         }
                     }
-                    // The value's mark, spelled out (the owner, 2026-12-16): the glyph in the value's colour, then its words.
+                    // The value's mark, spelled out (the owner, 2026-12-16): the mark in the value's colour, then its words.
                     Row {
                         id: markRow
                         objectName: control.objectName + ".popup.mark"
-                        visible: control.markText !== ""
+                        visible: control.markBadge !== null && control.markBadge.shown
                         spacing: 0.5 * EaStyle.Sizes.fontPixelSize
                         width: Math.min(control.naturalRowWidth(markRow, spacing), control.menuRowRoom)
 
-                        EaElements.Label {
+                        ValueMark {
                             anchors.verticalCenter: parent.verticalCenter
+                            badge: control.markBadge
                             color: control.color
-                            text: control.markGlyph
                         }
                         EaElements.Label {
                             anchors.verticalCenter: parent.verticalCenter
                             color: EaStyle.Colors.themeForegroundMinor
-                            text: control.markText
+                            text: control.markBadge !== null ? control.markBadge.title : ""
                         }
                     }
 

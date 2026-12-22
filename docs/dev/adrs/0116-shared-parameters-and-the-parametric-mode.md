@@ -56,18 +56,26 @@ equality (TOPAS, GSAS-II, FullProf, Jana); general fitting tools put a Share col
    - The words follow the app's: Evolution's box reads "Common" / "Per experiment", and the selector above the charts
      names experiments, never banks.
 
-8. **Colours and marks** (amended 2026-12-08 and 2026-12-16). Free check boxes take the free value's green; Shared's
-   check boxes are indigo. A shared value is indigo, a value a constraint or another value gives is grey (the Analysis
-   page hides those rows); no magenta. After the value's digits, in its colour, one small mark of one design (the owner,
-   2026-12-16): a rounded square with the sign cut out, drawn in the bundled Edi Sans at private-use code points
-   (`tools/fonts/build_fallback_fonts.py`, outlines in `badge_icons.json`): a **chain link** for a shared value, a
-   **head and shoulders** for a value a user constraint sets, a **mirror** for one symmetry fixes or ties, a **square
-   root** for one computed from other values (an anisotropic site's Iso/eq, which crysta derives from the tensor and
-   no user wrote: `Parameter::computed`, set where crysta's relation names no declaring constraint). The marks carry no
-   numbers and appear wherever a parameter value shows: tables, fields, sliders and their popups, through one component
-   (`ValueBadge`), which also holds each mark's words: the tooltip adds them to the parameter's name, and the popup
-   shows the glyph and the words on a line under the path. A derived cell (|M|, a weight fraction) carries the computed
-   mark. Each colour has a light and a dark tone and does not depend on the palette.
+8. **Colours and marks** (amended 2026-12-08, 2026-12-16 and 2026-12-22). Free check boxes take the free value's green;
+   Shared's check boxes are indigo. A shared value is indigo, a value a constraint or another value gives is grey (the
+   Analysis page hides those rows); no magenta. After the value's digits, in its colour, one small mark of one design
+   (the owner, 2026-12-16): a rounded square with the sign cut out, four icons of the app's own icon set
+   ([ADR-0127](0127-shared-icon-fonts.md); `value-shared`, `value-user-constraint`, `value-symmetry`,
+   `value-computed` in enhantica/motif, Solid with the sign cut out of the filled square, Light and Technical as
+   strokes, following the selected icon style): a **chain link** for a shared value, a **head and shoulders** for a
+   value a user constraint sets, a **mirror** for one symmetry fixes or ties, a **square root** for one computed from
+   other values (an anisotropic site's Iso/eq, which crysta derives from the tensor and no user wrote:
+   `Parameter::computed`, set where crysta's relation names no declaring constraint). The marks carry no numbers and
+   appear wherever a parameter value shows: tables, fields, sliders and their popups, through one model (`ValueBadge`:
+   the kind, its icon and its words) and one drawing (`ValueMark`: the icon at the small icon size, its drawn middle on
+   the middle of a capital, as ADR-0017 §10 places every icon beside text). The value stays plain text; the host keeps
+   the mark's width in its right padding, so the digits and the mark together sit where the digits alone did, and the
+   mark hides beside the text being edited. The tooltip adds the mark's words to the parameter's name, and keeps them
+   under the value where a narrow cell or the tooltip level shows the value alone: what the mark means is data about
+   the value, not help. The popup shows the mark and the words on a line under the path. A derived cell (|M|, a weight
+   fraction) carries the computed mark. Each colour has a light and a dark tone and does not depend on the palette.
+   (Until 2026-12-22 the marks were private-use glyphs of the bundled Edi Sans, appended to the value's text; the
+   motif repository was outside the task's reach.)
 9. **Sidebar**. While the table shows Shared, the sidebar's Auto and Full widths grow by that
    column, from the same width rule, so no other column gives way.
 10. **A running fit.** A Joint fit of a scan redraws the selected pattern, Meas vs calc and Evolution from each iteration

@@ -288,6 +288,7 @@ qt_add_qml_module(edi_app_module
         qml/Components/ParameterCell.qml
         qml/Components/ParameterField.qml
         qml/Components/ValueBadge.qml
+        qml/Components/ValueMark.qml
         qml/Components/ParameterGrid.qml
         qml/Components/PaletteStrip.qml
         qml/Components/KVectorPopup.qml

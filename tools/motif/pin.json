@@ -1,14 +1,14 @@
 {
-  "commit": "a92331ff8cf62c76fc354c8719983069c7b19430",
+  "commit": "2d0f33653e0ea716f4b80d955933b85f22c733ff",
   "files": {
-    "dist/IconGlyphs.js": "8ceb77b0f81feee34e294e18efeca523dadd64e1c60ef8658105e1938cbfb421",
-    "dist/ed-light.ttf": "f3cf6c4ef22a8ac7bc18ff4df3508f1808429fe12a83d6c36e7d4da8e3e84ef7",
-    "dist/ed-light.woff2": "69ea6dc44969a084a2717f900db7af7c615b0a7d9f94defa4068d14aec02f9bd",
-    "dist/ed-solid.ttf": "606246ceb75da9e5c3c3eb648594b951a475a03426b3085b23c13873f07ae37c",
-    "dist/ed-solid.woff2": "cebc271a4b7ceb21fd05c0e2149b797b1fe5de86d9d9bbeac1ffcd3862e112ef",
-    "dist/ed-tech.ttf": "3f58b9cbb317251d034e334514657e6e634ff21f8ed08c85e35a5e18144519c3",
-    "dist/ed-tech.woff2": "977383ddda8d0d6bc1d2c9db9daed2bf264ba6bdd62e0fedcbc18d41a4ae643a",
-    "dist/icons.json": "40d196ccfea2795a9ac4474783ca0c8fab50ba5b71961f41b70d57c0f14af92a",
+    "dist/IconGlyphs.js": "ddb942c543edca145cf23e5e88888dc6771111ed62c05a1238908bb5ba8ef236",
+    "dist/ed-light.ttf": "b56574fd423865c04ba7f34d1e986f6f145097bb0febc40039c3e2ec384ce64c",
+    "dist/ed-light.woff2": "325f629394694f648662fe64d9c61cd48e224514e5ba12582d59cd50637ab2de",
+    "dist/ed-solid.ttf": "bec9a23b858fd8fcebe81021b1c09a912b6cb05ffb8ae34e50fcc2f723aede89",
+    "dist/ed-solid.woff2": "7a15dc5bf8eaccc9981859b05dab70a7ba15b960628e89129899989c479a63c2",
+    "dist/ed-tech.ttf": "54087dc9b069986d6d4bf85d1461adb20887420f6e77fc077301fc3650705049",
+    "dist/ed-tech.woff2": "e3d0edd440790339569ce31a62dd4588028a60cb85bb4ddabe6d2be5fe180bee",
+    "dist/icons.json": "3d8738e72134887d68cec597f9ae46edd67db9f63cf849f089764c81e2ae2d14",
     "dist/report-icons.js": "25fff8906baac8977d8a3dda0c2f817c3d34f037296911de2e964660ff7a82cc"
   }
 }

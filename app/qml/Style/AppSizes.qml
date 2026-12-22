@@ -137,9 +137,13 @@ QtObject {
         }
         return 1;
     }
-    // The badge glyph after a shared or constrained value (ValueBadge), at its widest weight: the Value column holds it
-    // besides the value, never the Start column (the owner, 2026-12-08).
-    readonly property real valueBadgeSpace: Math.ceil(autoBold.advanceWidth("\uE000"))
+    // The mark after a shared or constrained value (ValueMark): one glyph of the icon face at the small icon size. The
+    // Value column holds it besides the value, never the Start column (the owner, 2026-12-08).
+    readonly property real valueBadgeSpace: Math.ceil(markMetrics.advanceWidth(EaStyle.Fonts.icon("ed:value-shared").text))
+    readonly property FontMetrics markMetrics: FontMetrics {
+        font.family: EaStyle.Fonts.icon("ed:value-shared").family
+        font.pixelSize: EaStyle.Sizes.smallIconPixelSize
+    }
     readonly property real autoValueColumn: Math.ceil(autoBold.advanceWidth("-0.00000")) + 2 * tableCellMargin
     readonly property real autoUncertaintyColumn: Math.ceil(autoPlain.advanceWidth("0.00000")) + 2 * tableCellMargin
     readonly property real autoChangeColumn: Math.ceil(autoPlain.advanceWidth("\u2212100.0%")) + 2 * tableCellMargin

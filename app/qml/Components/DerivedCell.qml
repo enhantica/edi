@@ -53,16 +53,25 @@ EaComponents.ListViewParameter {
 
     // A value wider than its column shows fewer digits, then two digits times a power of ten, never a smaller font
     // (NumberText.rowValue; ADR-0017 §21); the popup and the hover text keep the value whole.
-    readonly property string fittedValue: NumberText.rowValue(NumberText.numberOf(shownValue), shownValue, width - leftPadding - rightPadding - badgeSpace, cellMetrics)
+    readonly property string fittedValue: NumberText.rowValue(NumberText.numberOf(shownValue), shownValue, width - leftPadding - rightPadding, cellMetrics)
     font.pixelSize: EaStyle.Sizes.fontPixelSize
-    implicitWidth: Math.ceil(NumberText.renderedWidth(shownValue, cellMetrics)) + leftPadding + rightPadding + badgeSpace
-    // Computed from other values: the square-root mark after the digits (ValueBadge), spelled out in the popup.
+    implicitWidth: Math.ceil(NumberText.renderedWidth(shownValue, cellMetrics)) + leftPadding + rightPadding
+    // Computed from other values: the square-root mark after the digits (ValueBadge, drawn by ValueMark in the room
+    // the right padding keeps for it), spelled out in the popup.
     readonly property ValueBadge valueBadge: ValueBadge {
         givenKind: cell.shownValue !== "" && cell.shownValue !== "—" ? "computed" : ""
     }
-    readonly property real badgeSpace: valueBadge.glyph === "" ? 0 : Math.ceil(cellMetrics.advanceWidth(valueBadge.glyph))
-    markGlyph: valueBadge.glyph
-    markText: valueBadge.title
+    readonly property real badgeSpace: Math.ceil(mark.implicitWidth)
+    rightPadding: padding + badgeSpace
+    markBadge: valueBadge
+    ValueMark {
+        id: mark
+        badge: cell.valueBadge
+        color: cell.color
+        pixelSize: cell.font.pixelSize
+        x: mark.textEnd(cell)
+        y: mark.lineTop(cell)
+    }
     // The whole value and whether the cell shows less than it: its one tooltip carries the whole while shortened.
     readonly property string fullText: fullValue !== "" ? fullValue : shownValue
     // The shortest form still wider than the cell: the hover carries the whole value then too (as ParameterCell).
@@ -79,7 +88,7 @@ EaComponents.ListViewParameter {
     fitTitle: qsTr("Free")
     horizontalAlignment: columnAlignment
     parameter: ({
-            "value": cell.fittedValue + cell.valueBadge.glyph,
+            "value": cell.fittedValue,
             "error": cell.uncertainty,
             "fittable": true,
             "fit": false,

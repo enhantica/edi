@@ -72,9 +72,11 @@ EaComponents.ListViewParameter {
     property int columnAlignment: Text.AlignHCenter
     // The most significant digits of a value without an uncertainty (NumberText.shown).
     property int significantDigits: 6
-    // The room for the digits: the badge glyph after them takes its own advance (the columns hold it besides).
-    readonly property real badgeSpace: valueBadge.glyph === "" ? 0 : Math.ceil(fullMetrics.advanceWidth(valueBadge.glyph))
-    readonly property real room: width - leftPadding - rightPadding - badgeSpace
+    // The room for the digits: the mark after them takes its own width, kept in the right padding (the columns hold
+    // it besides), so the text is laid out in the room the mark leaves and the two sit together where the text alone did.
+    readonly property real badgeSpace: Math.ceil(mark.implicitWidth)
+    rightPadding: padding + badgeSpace
+    readonly property real room: width - leftPadding - rightPadding
     // The value as the project file and the Text tab spell it (edi ADR-0051); a parameter the dictionary does not know
     // by the app's rule for numbers.
     readonly property bool written: item !== null && item.fileValue !== ""
@@ -108,8 +110,8 @@ EaComponents.ListViewParameter {
     // every digit.
     // The value as written, at the full size, and its padding: the column fits its content, never the field's
     // background (the owner, 2026-11-23). A width that followed a shortened text would change the room it is
-    // shortened for. The badge's room is its fixed space, not the reserve, which follows the cell's own width.
-    implicitWidth: Math.ceil(NumberText.renderedWidth(valueText, fullMetrics)) + 2 * padding + badgeSpace
+    // shortened for. The mark's room is its fixed space, not the reserve, which follows the cell's own width.
+    implicitWidth: Math.ceil(NumberText.renderedWidth(valueText, fullMetrics)) + leftPadding + rightPadding
     font.pixelSize: EaStyle.Sizes.fontPixelSize
     readonly property bool overflows: contentWidth > width - leftPadding - rightPadding
     horizontalAlignment: overflows ? Text.AlignLeft : columnAlignment
@@ -134,13 +136,22 @@ EaComponents.ListViewParameter {
     color: !usable && muteDisabledValue ? EaStyle.Colors.textReadOnly : warned ? EaStyle.Colors.red : valueBadge.constrained ? EaStyle.Colors.textReadOnly : item && item.shared ? AppColors.shared : !usable ? EaStyle.Colors.textReadOnly : item && item.free && canFit ? EaStyle.Colors.textFitted : EaStyle.Colors.textEditable
     readOnly: !usable
 
-    // The mark after a shared, constrained, symmetry-set or computed value: a glyph after the idle text (ValueBadge);
-    // the popup and the tooltip say what it means.
+    // The mark after a shared, constrained, symmetry-set or computed value (ValueBadge): drawn after the idle text, in
+    // the value's colour (ValueMark); the popup and the tooltip say what it means.
     readonly property ValueBadge valueBadge: ValueBadge {
         item: cell.item
     }
-    markGlyph: valueBadge.glyph
-    markText: valueBadge.title
+    markBadge: valueBadge
+    ValueMark {
+        id: mark
+        badge: cell.valueBadge
+        color: cell.color
+        pixelSize: cell.font.pixelSize
+        // After the idle text only, never beside the text being edited.
+        visible: !cell.activeFocus && cell.valueBadge.shown
+        x: mark.textEnd(cell)
+        y: mark.lineTop(cell)
+    }
     // The help the hover text shows: a caller's where it sets `helpToolTip`, else the item's label and `.edi` name
     // (edi ADR-0051), then the mark's words on a line of their own.
     readonly property string helpText: {
@@ -154,7 +165,8 @@ EaComponents.ListViewParameter {
     // help where it sets `helpToolTip`, else the item's label and `.edi` name (edi ADR-0051). While the cell draws the value
     // smaller or cut, every digit of the value shows instead of the name, and above a caller's help where the tooltip level
     // allows help. With room but fewer digits than the number has, they show above the name or the help, and alone where the
-    // level hides those.
+    // level hides those. The mark's words stay under the value in every form: what the mark means is data about the
+    // value, not help.
     // It is made only when it can show: a table makes and drops whole rows to measure them, and a popup per cell was a
     // third of a row's cost.
     readonly property bool reduced: !activeFocus && (shownValue !== valueText || contentWidth > width)
@@ -168,7 +180,7 @@ EaComponents.ListViewParameter {
                 readonly property bool ownHelp: cell.helpToolTip && cell.ToolTip.text !== ""
                 readonly property bool helpAllowed: EaGlobals.Vars.toolTipAllowed(selfExplanatory, !cell.usable)
                 readonly property bool valueAlone: cell.reduced && !(ownHelp && helpAllowed) || cell.rounded && !helpAllowed
-                text: valueAlone ? cell.fullValue : EaGlobals.Vars.toolTipComposed(cell.helpText, cell.fullValue, cell.reduced || cell.rounded)
+                text: valueAlone ? (cell.valueBadge.title === "" ? cell.fullValue : cell.fullValue + "\n" + cell.valueBadge.title) : EaGlobals.Vars.toolTipComposed(cell.helpText, cell.fullValue, cell.reduced || cell.rounded)
                 requested: cell.hovered && !cell.activeFocus && !cell.warned && !cell.popupOpen
                 // The value in full is data, shown at every tooltip level; help follows the level.
                 data: valueAlone
@@ -178,7 +190,7 @@ EaComponents.ListViewParameter {
 
     // The value and its uncertainty as text, by the app's one rule for numbers in cells (NumberText).
     parameter: item ? {
-        "value": cell.shownValue + valueBadge.glyph,
+        "value": cell.shownValue,
         "error": cell.written ? item.fileSu : item.hasUncertainty ? NumberText.error(item.uncertainty, 0, item.value) : "",
         "enabled": cell.usable,
         "fittable": cell.canFit || cell.fitBlocked,

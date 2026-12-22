@@ -36,14 +36,26 @@ EaElements.ParamTextField {
     // mark (edi ADR-0116; the owner, 2026-12-08).
     color: warned ? EaStyle.Colors.red : valueBadge.constrained ? EaStyle.Colors.textReadOnly : item && item.shared ? AppColors.shared : !enabled || readOnly ? EaStyle.Colors.textReadOnly : item && item.free && canFit ? EaStyle.Colors.textFitted : EaStyle.Colors.textEditable
 
-    // The mark after a shared, constrained, symmetry-set or computed value: a glyph after the idle text, before the
-    // units (ValueBadge); the tooltip and the popup say what it means.
+    // The mark after a shared, constrained, symmetry-set or computed value (ValueBadge): drawn after the idle text,
+    // before the units, in the value's colour (ValueMark), in the room the right padding keeps for it; the tooltip and
+    // the popup say what it means.
     readonly property ValueBadge valueBadge: ValueBadge {
         item: field.item
     }
-    readonly property real badgeSpace: valueBadge.glyph === "" ? 0 : Math.ceil(fullMetrics.advanceWidth(valueBadge.glyph))
+    readonly property real badgeSpace: Math.ceil(mark.implicitWidth)
+    markSpace: badgeSpace
+    ValueMark {
+        id: mark
+        badge: field.valueBadge
+        color: field.color
+        pixelSize: field.font.pixelSize
+        // After the idle text only, never beside the text being edited.
+        visible: !field.activeFocus && field.valueBadge.shown
+        x: mark.textEnd(field)
+        y: mark.lineTop(field)
+    }
     // What the field shows while not edited.
-    readonly property string idleText: shownValue + valueBadge.glyph
+    readonly property string idleText: shownValue
 
     // A value symmetry fixes or ties is read-only text, never disabled: its popup and tooltip still open, as a table
     // cell's do (the owner, 2026-12-16).
@@ -74,7 +86,7 @@ EaElements.ParamTextField {
     // In the popup's editor a value wider than the field is drawn smaller while it is not edited, its text unchanged
     // (ADR-0017 §21); a page field keeps its font and shows fewer digits instead (pageValue).
     readonly property string valueText: value
-    readonly property real room: width - leftPadding - rightPadding - badgeSpace
+    readonly property real room: width - leftPadding - rightPadding
     property string shownValue: valueText
     readonly property FontMetrics fullMetrics: FontMetrics {
         font.family: EaStyle.Fonts.fontFamily
@@ -104,8 +116,10 @@ EaElements.ParamTextField {
 
     // The base text field owns the popup (edi ADR-0076 point 6): the value in full while shown smaller or with fewer digits
     // than it has, whatever room there is, then the hint,
-    // else the item's label and `.edi` name (edi ADR-0051). A warning steps it aside and shows instead.
+    // else the item's label and `.edi` name (edi ADR-0051). A warning steps it aside and shows instead. The mark's
+    // words stay under the value where the level hides help: what the mark means is data about the value.
     warned: warningText !== ""
+    dataNote: valueBadge.title
     // The popup opens under the field, where the tooltips would cover it.
     readonly property bool popupOpen: (popupCell.item as EaComponents.ListViewParameter)?.contextMenu?.visible ?? false
     ToolTip.text: {
@@ -115,7 +129,7 @@ EaElements.ParamTextField {
         return valueBadge.title === "" ? help : help === "" ? valueBadge.title : help + "\n" + valueBadge.title;
     }
     fullText: item !== null ? NumberText.plainFull(item.value) : valueText
-    shortened: !popupOpen && !activeFocus && (NumberText.hidesDigits(item, pageValue) || font.pixelSize < EaStyle.Sizes.fontPixelSize || contentWidth > room + badgeSpace)
+    shortened: !popupOpen && !activeFocus && (NumberText.hidesDigits(item, pageValue) || font.pixelSize < EaStyle.Sizes.fontPixelSize || contentWidth > room)
     WarningToolTip {
         text: field.warningText
         requested: field.warned && !field.popupOpen && (field.hovered || field.activeFocus)
