@@ -14,8 +14,6 @@
 # data. The curves therefore differ by 3 to 7 %. Both include the background.
 
 # %%
-import tempfile
-import zipfile
 from pathlib import Path
 
 import numpy as np
@@ -24,24 +22,22 @@ from edi import Project
 from edi import verification as verify
 
 # %% [markdown]
-# ## Load the refined project and the TOPAS curves
+# ## Load the refined model and the TOPAS curves
 #
-# The project's measured intensities are replaced by zeros, so only the points are kept.
+# The model is the saved refinement without its measured patterns. The points are the ones the
+# paper's supplement gives with each TOPAS curve.
 
 # %%
 ROOT = Path(verify.bundled_reference_dir()).parents[2]
-ARCHIVE = ROOT / 'website/surfaces/docs/assets/lessons/hexaferrite_superhrpd.zip'
+MODEL_DIR = ROOT / 'knowledge/comparison/pd-neut-tof-xray-cwl_srco2fe16o27/model'
 TOPAS_DIR = ROOT / 'knowledge/comparison/pd-neut-tof-xray-cwl_srco2fe16o27/topas'
 BANKS = ('high_angle', 'ninety_degree', 'low_angle', 'sxrd')
 
-work = Path(tempfile.mkdtemp())
-with zipfile.ZipFile(ARCHIVE) as archive:
-    archive.extractall(work)
-project = Project.load(str(work / 'hexaferrite_superhrpd'))
+project = Project.load(str(MODEL_DIR))
 topas = {bank: np.loadtxt(TOPAS_DIR / f'{bank}.txt.gz') for bank in BANKS}
 for bank in BANKS:
-    experiment = project.experiments[bank]
-    verify.use_reference_grid(experiment, np.asarray(experiment.data.axis(), dtype=float))
+    axis = np.loadtxt(TOPAS_DIR / f'{bank}_axis.txt.gz')
+    verify.use_reference_grid(project.experiments[bank], axis)
 
 # %% [markdown]
 # ## Calculate the four patterns
@@ -71,16 +67,17 @@ LIMITS = {
 def compare(bank: str) -> None:
     """Show one pattern beside the TOPAS curve."""
     experiment = project.experiments[bank]
-    calc_edi = np.asarray(experiment.data.intensity_calc)
+    reference = verify.restrict_to_included(experiment, topas[bank])
+    calc_edi = verify.restrict_to_included(experiment, experiment.data.intensity_calc)
     verify.show_pattern_comparison(
         project,
         experiment,
-        reference=topas[bank],
+        reference=reference,
         candidate=calc_edi,
         reference_label='TOPAS',
     )
     verify.assert_patterns_agree(
-        [(f'{verify.engine_label("crysta")} vs TOPAS', topas[bank], calc_edi)],
+        [(f'{verify.engine_label("crysta")} vs TOPAS', reference, calc_edi)],
         tolerances=LIMITS[bank],
     )
 
