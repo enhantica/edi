@@ -568,6 +568,65 @@ ExperimentWorkflowSession {
 
     SignalSpy { id: loadInformation; signalName: "information" }
 
+    function check_unmeasured_regions_data() {
+        return Object.keys(inputs().unmeasured).map(tag => ({tag}));
+    }
+
+    function check_unmeasured_regions(data) {
+        const fixture = inputs().unmeasured[data.tag];
+        resetProject(false);
+        const project = Session.project;
+        verify(project.createExperiment(), "A new powder experiment receives the measured file");
+        if (fixture.beamMode === "time-of-flight")
+            verify(project.setExperimentType(project.currentExperimentIndex, "beamMode", fixture.beamMode),
+                   "TOF observations use a time-of-flight experiment");
+        openPage();
+        settled.target = project;
+        settled.clear();
+        loadInformation.target = project;
+        loadInformation.clear();
+        verify(project.loadDataInto(project.currentExperiment, fixture.path),
+               "The normal data-load route schedules the constructed powder pattern");
+        const panel = options();
+        compare(panel.question.hasRegions, fixture.intervals.length > 0,
+                "The dialog reports proposals exactly when there are unmeasured points");
+        for (const field of panel.essentials) {
+            const value = field.item.endsWith("setup_wavelength") ? "1.54" :
+                field.item.endsWith("calib_d_to_tof_linear") ? "4000" : "0";
+            panel.checkEssential(field.item, value);
+        }
+        click(stepControl(panel, "background"));
+        click(stepControl(panel, "scale"));
+        answer(panel, "OK");
+        tryCompare(settled, "count", 1, 5000, "The load settles after accepting the dialog");
+        compare(settled.signalArguments[0][1], true, "The observations and exclusions are accepted");
+        const experiment = project.currentExperiment;
+        if (fixture.observations)
+            compare(measured(experiment), fixture.observations,
+                    "Loading preserves the measured rows and their explicit uncertainties");
+        const intervals = Probe.rows(experiment.excludedRegions).sort((a, b) => a.start - b.start);
+        const proposed = fixture.legacyReason ? intervals.filter(region =>
+            region.start === fixture.intervals[0][0] && region.end === fixture.intervals[0][1]) : intervals;
+        compare(proposed.map(region => [region.start, region.end]), fixture.intervals,
+                "The exclusions cover just the contiguous padding and the isolated unmeasured point");
+        const messages = loadInformation.signalArguments.map(args => String(args[0]))
+            .filter(message => /excluded region/i.test(message));
+        compare(messages.filter(message => /\bnot measured\b/i.test(message)).length,
+                fixture.intervals.length, "Each unmeasured interval has the reason not measured in Messages");
+        if (fixture.legacyReason) {
+            const legacy = intervals.filter(region => region !== proposed[0]);
+            if (fixture.beamMode === "time-of-flight")
+                verifyWishRegions(legacy);
+            else {
+                compare(legacy.length, 1, "The mixed CW pattern still has one direct-beam region");
+                verifyBeamInterval(legacy[0]);
+            }
+            compare(messages.filter(message => message.toLowerCase().includes(fixture.legacyReason)).length,
+                    legacy.length, "Each beam or noisy-end proposal keeps its own reason in Messages");
+        }
+        compare(messages.length, intervals.length, "Messages identifies every applied exclusion exactly once");
+    }
+
     function check_tof_load_message_data() {
         return ["added", "replaced"].map(tag => ({tag}));
     }

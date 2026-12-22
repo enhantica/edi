@@ -8,6 +8,7 @@ from pathlib import Path
 import pytest
 
 from tests.fixtures import wish_banks
+from tests.fixtures.unmeasured_powder import BEAM_MODES, observations, write_xye
 from tests.integration.app.online_load_host import run_online_host
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -23,7 +24,7 @@ def write_wish_pattern(mailbox):
             if line.strip():
                 tof, _, intensity, uncertainty = line.split()
                 stream.write(f'{tof} {intensity} {uncertainty}\n')
-    return measured.as_uri()
+    return measured
 
 
 def wavelength_refusal_inputs(mailbox):
@@ -114,6 +115,40 @@ def prepared_setups(project, before, links, grid):
     return prepared
 
 
+def region_patterns(mailbox, d20):
+    wish = write_wish_pattern(mailbox)
+    unmeasured = {}
+    for tag, beam_mode in zip(('cwl', 'tof'), BEAM_MODES, strict=True):
+        for padded in (True, False):
+            case = tag + ('-padded' if padded else '-measured')
+            rows, intervals = observations(beam_mode, padded)
+            path = mailbox / f'{case}.xye'
+            write_xye(path, rows)
+            unmeasured[case] = {
+                'beamMode': beam_mode,
+                'path': path.as_uri(),
+                'observations': rows,
+                'intervals': intervals,
+            }
+    for tag, beam_mode, source, interior in (
+        ('cwl', BEAM_MODES[0], d20, 40),
+        ('tof', BEAM_MODES[1], wish.read_text(encoding='utf-8'), 100000),
+    ):
+        rows = [tuple(map(float, row.split())) for row in source.splitlines() if row.strip()]
+        index = min(range(len(rows)), key=lambda index: abs(rows[index][0] - interior))
+        coordinate, counts, _ = rows[index]
+        rows[index] = (coordinate, counts, 0)
+        path = mailbox / f'{tag}-mixed.xye'
+        write_xye(path, rows)
+        unmeasured[f'{tag}-mixed'] = {
+            'beamMode': beam_mode,
+            'path': path.as_uri(),
+            'intervals': [(coordinate, coordinate)],
+            'legacyReason': 'direct beam' if tag == 'cwl' else 'noisy end',
+        }
+    return {'wish': wish.as_uri(), 'unmeasured': unmeasured}
+
+
 @pytest.fixture(scope='module')
 def options_host(tmp_path_factory):
     mailbox = tmp_path_factory.mktemp('measured-data-options')
@@ -153,7 +188,7 @@ def options_host(tmp_path_factory):
             'directory': data_folder.as_uri(),
             'measured': measured.as_uri(),
             'second': second.as_uri(),
-            'wish': write_wish_pattern(mailbox),
+            **region_patterns(mailbox, data),
             'refusal': wavelength_refusal_inputs(mailbox),
             'shared_xray': prepared_shared_xray(mailbox),
             'series': series,
@@ -284,3 +319,10 @@ def test_main_tab_refuses_shared_wavelength_when_another_bank_needs_it(options_h
 @pytest.mark.parametrize('route', ['missing-target', 'nonlocal-scan'])
 def test_copied_series_publication_keeps_files_during_an_unrelated_refusal(options_host, route):
     options_host.check('copied_series_publication', route)
+
+
+@pytest.mark.parametrize(
+    'case', ['cwl-padded', 'tof-padded', 'cwl-measured', 'tof-measured', 'cwl-mixed', 'tof-mixed']
+)
+def test_load_dialog_reports_unmeasured_regions(options_host, case):
+    options_host.check('unmeasured_regions', case)

@@ -6,6 +6,8 @@ from pathlib import Path
 import edi
 import pytest
 
+from tests.fixtures.unmeasured_powder import BEAM_MODES, observations
+
 ROOT = Path(__file__).resolve().parents[3]
 D20_DATA = ROOT / 'docs/user/cli/pd-neut-cwl_cosio-d20_2k/project/experiments/d20.edi'
 
@@ -111,3 +113,17 @@ def test_single_crystal_load_does_not_exclude_reflections(tmp_path):
         scattering_type='bragg',
     )
     assert detect(experiment) == (), 'Single-crystal reflections remain unexcluded'
+
+
+@pytest.mark.parametrize('beam_mode', BEAM_MODES, ids=['cwl', 'tof'])
+@pytest.mark.parametrize('padded', [True, False], ids=['padded', 'measured'])
+def test_python_detects_runs_and_keeps_measured_points(tmp_path, beam_mode, padded):
+    rows, expected = observations(beam_mode, padded)
+    project = load_powder(tmp_path, rows, beam_mode=beam_mode)
+    experiment = project.experiments['pattern']
+    assert tuple(experiment.data.intensity_meas_su) == tuple(su for _, _, su in rows), (
+        'Python loads explicit uncertainties, including zero uncertainty and measured zero counts'
+    )
+    assert sorted(detect(experiment)) == expected, (
+        'Python proposes both padded ends and the isolated unmeasured point only'
+    )
