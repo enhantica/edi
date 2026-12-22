@@ -165,7 +165,9 @@ an estimate is due; it is never fitted to be measured.
     measured without a fit is measured on its background as it stands, never on a new estimate.
   - An undetermined parameter is held at zero where zero is neutral (a width, mixing or asymmetry term, a moment component or
     mode amplitude, a strain-model coefficient), else at its value before the stage that released it, and the rest is
-    fitted again. The value never comes from the fit that found it undetermined. A tensor diagonal held at
+    fitted again. The value never comes from the fit that found it undetermined. A term that starts from the project's
+    value and does not lower the objective (`not_lower`, an FCJ aperture) is held at that value, not at zero: the pattern
+    already had what it gives (CeO₂ round robin: S/L at 0 took χ² from 5.51 to 12.38). A tensor diagonal held at
     the zero it started from, with both its off-diagonal terms held at zero too, leaves the atom no displacement along
     that axis, and the tensor check judges the other axes (taurine's S1 starts from a zero tensor, and its adp_33 is
     determined while adp_22 is not).
