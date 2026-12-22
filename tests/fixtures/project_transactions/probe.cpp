@@ -2046,10 +2046,15 @@ void boundary_untitled_publish(WebStorage*, const QString&, quint64 id, const QS
     publications.push_back({id, stage, folder, std::move(check), std::move(answer)});
 }
 void boundary_drop(WebStorage*, const QString& key) { drops.append(key); }
-bool boundary_download(const QByteArray& bytes, const QString&) {
+bool boundary_download(const QByteArray& bytes, const QString&, std::function<void(bool)> handed,
+                       std::function<bool()> wanted) {
     if (!browser || !boundaryDownload) return false;
-    ownerCoreAttempt();
-    sealBrowserDownload(bytes);
+    const bool accepted = !wanted || wanted();
+    if (accepted) {
+        ownerCoreAttempt();
+        sealBrowserDownload(bytes);
+    }
+    if (handed) handed(accepted);
     return true;
 }
 // Fixture definitions follow their dependency order.

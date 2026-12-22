@@ -240,6 +240,86 @@ try {
       }
       throw Error('Actual browser storage must durably contain '+name);
     };
+    const recoveryRace=async save=>{
+      await page.waitForFunction(()=>typeof globalThis.ediStorage?.writeBrowser==='function');
+      await evaluate(()=>{
+        const storage=globalThis.ediStorage;
+        const race=window.__recoveryRace={jobs:[],answers:{},key:null,release:null};
+        const write=storage.writeBrowser, enqueue=storage.runs.set, answer=storage.answer;
+        storage.runs.set=function(job,run){
+          race.jobs.push(job);
+          return enqueue.call(this,job,run);
+        };
+        storage.answer=(job,value)=>{
+          answer(job,value);
+          if(race.jobs.includes(job))race.answers[job]=value;
+        };
+        storage.writeBrowser=async(parts,files)=>{
+          await write(parts,files);
+          if(parts[0]==='edi'&&parts[1]==='recovery'&&!race.key){
+            // Write the real OPFS files, then hold the recovery transaction before its IndexedDB record commits.
+            race.key=parts[2];
+            await new Promise(resolve=>{race.release=resolve;});
+          }
+        };
+      });
+      const name='recovery-race-saved';
+      let held;
+      try {
+        await click(/^Structure$/,'tab');
+        await pointer('structures.create');
+        await pointer('structures.createDialog.create');
+        await page.waitForFunction(()=>typeof window.__recoveryRace.release==='function');
+        held=await evaluate(()=>({key:window.__recoveryRace.key,jobs:[...window.__recoveryRace.jobs],answers:window.__recoveryRace.answers}));
+        assert.equal(held.jobs.length,1,'The untitled structure starts one recovery write before the terminal action');
+        assert.deepEqual(held.answers,{},'The recovery write is still pending when the terminal action begins');
+        const prefix=`edi/recovery/${held.key}/`;
+        const files=await readFiles();
+        assert(files[prefix+'project.edi'],'The paused write has already put an untitled project document in OPFS');
+        held.structures=Object.fromEntries(Object.entries(files).filter(([path])=>path.startsWith(prefix+'structures/'))
+          .map(([path,bytes])=>[path.slice(prefix.length),bytes]));
+        assert(Object.keys(held.structures).length>0,'The in-flight copy contains the structure authored through the real dialog');
+        if(save){
+          await pointer('appBar.button.save');
+          await edit('createProject.name',name);
+          await pointer('createProject.accept');
+        }else{
+          await pointer('appBar.button.reset');
+          await pointer('unsavedChanges.discard');
+        }
+        await page.waitForFunction(()=>window.__recoveryRace.jobs.length>1);
+        assert.equal(await evaluate(()=>Object.keys(window.__recoveryRace.answers).length),0,
+          'The user action reaches storage while the old recovery write is still held');
+      }finally{
+        await evaluate(()=>window.__recoveryRace.release?.());
+      }
+      await page.waitForFunction(()=>window.__recoveryRace.jobs.every(job=>job in window.__recoveryRace.answers));
+      const answers=await evaluate(()=>window.__recoveryRace.jobs.map(job=>window.__recoveryRace.answers[job]));
+      assert.equal(answers.length,2,'The recovery write and the chosen terminal action both report completion');
+      assert.equal(answers[1].ok,true,'The chosen Save or Discard succeeds after the recovery write is released');
+      if(save){
+        assert.equal(answers[1].outcome,'published','First Save publishes the new named browser project');
+        const [saved]=await awaitStored(name);
+        for(const [member,bytes] of Object.entries(held.structures)){
+          assert.equal(saved[member],bytes,'The named project retains the authored structure: '+member);
+        }
+      }
+      const assertRecoveryGone=async()=>{
+        const record=await evaluate(async key=>(await globalThis.ediStorage.record(key))??null,held.key);
+        const files=await readFiles();
+        assert.equal(record,null,'The old untitled recovery is absent from the durable index');
+        assert(!Object.keys(files).some(path=>path.startsWith('edi/recovery/')),
+          'The old recovery write cannot leave a copy in OPFS after Save or Discard');
+        if(!save)assert(!Object.keys(files).some(path=>path.startsWith('edi/projects/')),
+          'Discard does not publish a named project in OPFS');
+      };
+      await assertRecoveryGone();
+      await page.reload();
+      await page.waitForFunction(()=>typeof globalThis.ediStorage?.record==='function');
+      await assertRecoveryGone();
+      if(save)await awaitStored(name);
+      return {key:held.key,answers,structures:Object.keys(held.structures),namedProject:save?name:null};
+    };
     const native=async name=>evaluate(name=>{try{return window.ediControlGeometry(name);}catch(error){
       if(/no visible item/.test(error.message))return {visible:false,exists:true};
       if(/no item is named/.test(error.message))return {visible:false,exists:false};throw error;
@@ -316,6 +396,10 @@ try {
     await page.waitForFunction(expected=>window.ediBuildInfo?.build===expected&&typeof window.ediControlGeometry==='function',mode);
     assert.equal(await evaluate(()=>window.ediBuildInfo.build),mode,'The actual page runs the requested packed thread kit');
     await activate();
+    if(scenario==='recovery-save'||scenario==='recovery-discard'){
+      receipts[scenario]=await recoveryRace(scenario==='recovery-save');
+      console.log(mode,scenario,'PASS');continue;
+    }
     if(scenario.startsWith('example')){
       // Find the real catalogue row through its actual search field, then real pointer input.
       await click(/Examples$/,'button');await edit('examples.search','sc-neut-cwl_tb2ti2o7-heidi');
