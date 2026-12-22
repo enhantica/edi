@@ -1,21 +1,43 @@
 # SPDX-License-Identifier: BSD-3-Clause
 """Public comparisons and the developer verification cases they extend."""
 
-import ast
+import hashlib
 import html
+import io
 import json
 import re
-import subprocess
-from itertools import starmap
+import runpy
+import tomllib
+from contextlib import redirect_stdout
 from pathlib import Path
-from urllib.parse import unquote, urlsplit
 
+import numpy as np
+import pytest
 import yaml
+from bs4 import BeautifulSoup
+from edi import (
+    ExperimentFactory,
+    Project,
+    _display,  # noqa: PLC2701 - observe the report before IPython
+)
+from edi import verification as verify
+
+from tests.fixtures.public_verification import (
+    FEATURES,
+    LAB6,
+    MAGNETIC,
+    SILICON,
+    STUDY,
+    TOF_SHAPES,
+    XRAY,
+    YAP,
+    run_verification_notebook,
+)
 
 ROOT = Path(__file__).resolve().parents[3]
 DEV_TREE = ROOT / 'docs/dev/verification'
 SITE = ROOT / 'website'
-COLAB_PREFIX = '/github/enhantica/edi-sites/blob/deploy-docs/'
+PUBLIC_TREE = ROOT / 'docs/user/verification'
 DEVELOPER_CASES = frozenset([
     'pd-neut-cwl_LBCO_basic',
     'pd-neut-cwl_LBCO_preferred-orientation',
@@ -30,6 +52,8 @@ DEVELOPER_CASES = frozenset([
     'pd-neut-cwl_YAP_multiphase',
     'pd-neut-cwl_cosio-d20_biso-tied',
     'pd-neut-tof_Fe_pseudo-voigt',
+    'pd-neut-tof_Ho2BaCuO5_symmetry-modes',
+    'pd-neut-tof-xray-cwl_SrCo2Fe16O27_topas',
     'pd-neut-tof_NCAF_jorgensen-von-dreele',
     'pd-neut-tof_Si_jorgensen-von-dreele-size-strain',
     'pd-neut-tof_Si_jorgensen-von-dreele',
@@ -49,7 +73,6 @@ TOLERANCE_FIELDS = (
     'max_intensity_ratio',
     'min_correlation',
 )
-DEFAULT_LIMITS = (2.5, 6.0, 0.99, 1.01, 0.999)
 # Regression pins from the developer notebooks retained by this task.
 DEVELOPER_LIMITS = (
     ('pd-neut-cwl_LBCO_basic', (0.11, 0.45, 0.999, 1.001, 0.99999)),
@@ -77,12 +100,83 @@ DEVELOPER_LIMITS = (
     ('pd-xray-cwl_LiF_single_polarization', (0.1, 0.1, 0.9995, 1.0005, 0.999999)),
     ('pd-xray-cwl_PbSO4_round-robin', (1.2, 1.0, 0.995, 1.001, 0.99993)),
 )
-MEASURED_SUFFIXES = {'.dat', '.gss', '.raw', '.xye'}
-MEASURED_ATTRIBUTES = {
-    'intensity_meas',
-    'intensity_meas_su',
-    'set_reference_as_measured',
-    'set_measured_pattern',
+TOPAS = ROOT / 'knowledge/comparison/pd-neut-tof-xray-cwl_srco2fe16o27/topas'
+# Little-endian float64 axis digests measured directly from the four pdCIF loops of in5078sup2.zip.
+STUDY_AXES = {
+    'high_angle': 'c974a940f4c497cee8c0e6381b610ee9702eafbe6d639794a79e91b3a85d3651',
+    'ninety_degree': 'a849676dd5053d7c1ef9463a38ba86a028a73638413afe9b903dfc5a44f6b3fa',
+    'low_angle': '10f66198a86d81fa1dcd786a66233ab6aec65ccfcbb5266ec669b61190f46d0f',
+    'sxrd': 'aeb90a28a48bcdd97cb809ba9cf03c2fc2633b22e684dd3c96f499af453f9824',
+}
+BANKS = tuple(STUDY_AXES)
+FULLPROF = ROOT / 'knowledge/verification/fullprof'
+# File, background file and Zero, excluded intervals recorded by the independent FullProf runs.
+FULLPROF_CASES = {
+    LAB6: [
+        ('pd-neut-cwl_lab6_combined/lab6.prf', None, 0, ()),
+        ('pd-neut-cwl_lab6_combined/lab6_symmetric.prf', None, 0, ()),
+    ],
+    YAP: [('pd-neut-cwl_yalo3-al2o3_combined/yap.prf', None, 0, ())],
+    SILICON: [
+        (
+            'pd-neut-tof_si_combined/si.prf',
+            None,
+            0,
+            ((9000, 10000), (16000, 18000), (29000, 40000)),
+        )
+    ],
+    TOF_SHAPES: [
+        (
+            'pd-neut-tof_fe_pseudo-voigt/fe_1.prf',
+            'fe_1.bac',
+            -10.29183,
+            ((20000, 40000), (130000, 180000)),
+        ),
+        (
+            'pd-neut-tof_si-sepd_jorgensen/arg_si.prf',
+            'arg_si.bac',
+            -8.56733,
+            ((0, 5000), (10000, 100000)),
+        ),
+    ],
+    XRAY: [
+        (
+            'pd-xray-cwl_pbso4-lab_round-robin/pbsox.prf',
+            'pbsox.bac',
+            0.00363,
+            ((0, 10), (154, 180)),
+        ),
+        (
+            'pd-xray-cwl_lif_doublet-absorption-polarization/lif_doublet_absorption_polarized.prf',
+            'lif_doublet_absorption_polarized.bac',
+            0,
+            (),
+        ),
+    ],
+    MAGNETIC: [
+        (
+            'pd-neut-cwl_ceb6_two-k/ceb6.prf',
+            None,
+            0,
+            ((0, 6), (33.5, 35), (48.5, 50), (60.3, 62), (64, 180)),
+        )
+    ],
+}
+# First public bounds are regression pins (edi 68dc9bd15). Matching prior cases keep their limits.
+PUBLIC_LIMITS = {
+    LAB6: [(2.7, 2.3, 0.9995, 1.0005, 0.9996), (0.03, 0.02, 0.9995, 1.0005, 0.9999999)],
+    YAP: [(0.01, 0.01, 0.9998, 1.0002, 0.99999999)],
+    SILICON: [(0.08, 0.08, 0.9985, 1.0015, 0.9999999)],
+    TOF_SHAPES: [
+        (0.05, 0.05, 0.9998, 1.0004, 0.9999999),
+        (0.19, 0.12, 0.99933, 1.00067, 0.99999928),
+    ],
+    XRAY: [(1.2, 1.0, 0.995, 1.001, 0.99993), (0.1, 0.1, 0.9995, 1.0005, 0.999999)],
+    MAGNETIC: [(1.4, 1.0, 0.985, 1.015, 0.99995)],
+    STUDY: [
+        (profile, point, 0.985, 1.015, 0.997)
+        for profile, point in [(3.7, 4.6), (2.7, 4.1), (3.8, 7.5), (7.4, 5.7)]
+    ],
 }
 
 
@@ -98,164 +192,299 @@ def _renderer(monkeypatch, tmp_path):
     return render_verification, docs
 
 
-def _cases(renderer):
-    return [case for group in renderer.records() for case in group['cases']]
-
-
-def _committed_paths():
-    return set(
-        subprocess.check_output(
-            ['git', 'ls-tree', '-r', '-z', '--name-only', 'HEAD'],
-            cwd=ROOT,
-            text=True,
-        ).split('\0')
-    )
-
-
-def _download(page):
-    match = re.search(r'Download Notebook\]\(([^)]+)\)', page)
-    assert match, 'Each public verification page offers its notebook for download'
-    return match[1]
-
-
-def _code(notebook):
-    return '\n'.join(
-        ''.join(cell['source']) for cell in notebook['cells'] if cell['cell_type'] == 'code'
-    )
-
-
-def _staged_reference_paths(tree):
-    for node in ast.walk(tree):
-        if isinstance(node, ast.Assign) and any(
-            isinstance(target, ast.Name) and target.id == 'FILES' for target in node.targets
-        ):
-            return ast.literal_eval(node.value)
-    return []
-
-
-def test_feature_group_pages_publish_matching_download_and_colab_notebooks(monkeypatch, tmp_path):
-    records = yaml.safe_load((SITE / 'verification.yml').read_text(encoding='utf-8'))
-    cases = [case for group in records['groups'] for case in group['cases']]
-    ids = {case['case'] for case in cases}
-    assert len(cases) == len(ids) == 7, 'Publish one verification page per agreed feature group'
-    renderer, docs = _renderer(monkeypatch, tmp_path)
-    renderer.render_verification(skip=True)
-    assert {page.stem for page in renderer.PAGES.glob('*.md')} == {'index', *ids}, (
-        'The verification build must publish all feature-group pages and their index'
-    )
-
-    committed = _committed_paths()
-    for case_id in ids:
-        page_path = renderer.PAGES / f'{case_id}.md'
-        page = page_path.read_text(encoding='utf-8')
-        assert 'What was compared' in page, 'Each public page lists the features it compares'
-        # Source links are written relative to the Markdown file. The site rewrites them
-        # when it emits directory URLs.
-        target = (page_path.parent / unquote(_download(page))).resolve()
-        expected = renderer.ASSETS / f'{case_id}.ipynb'
-        assert target == expected and target.is_file(), (
-            'Each download resolves to the published notebook for that exact comparison'
-        )
-        match = re.search(r'Open in Google Colab\]\(([^)]+)\)', page)
-        assert match, 'Each public verification page has an Open in Google Colab link'
-        colab = urlsplit(match[1])
-        assert colab.hostname == 'colab.research.google.com', 'Colab opens a Colab notebook'
-        assert unquote(colab.path) == COLAB_PREFIX + expected.relative_to(docs).as_posix(), (
-            'Colab and Download Notebook open the same verification notebook'
-        )
-
-        notebook = json.loads(target.read_text(encoding='utf-8'))
-        assert all(not cell.get('outputs') for cell in notebook['cells']), (
-            'Published notebook downloads can repeat the comparison from clean inputs'
-        )
-        tree = ast.parse(_code(notebook))
-        _assert_reference_only(tree, committed, case_id)
-        _assert_retained_bounds(case_id, tree)
-
-
-def _called(node, member):
+def _without_widening(actual, expected):
+    rms, peak, low, high, corr = actual
+    old_rms, old_peak, old_low, old_high, old_corr = expected
     return (
-        isinstance(node, ast.Call)
-        and isinstance(node.func, ast.Attribute)
-        and node.func.attr == member
+        rms <= old_rms
+        and peak <= old_peak
+        and low >= old_low
+        and high <= old_high
+        and corr >= old_corr
     )
 
 
-def _depends_on(expression, name, bindings, seen=frozenset()):
-    for node in ast.walk(expression):
-        if not isinstance(node, ast.Name):
-            continue
-        if node.id == name:
-            return True
-        if (
-            node.id in bindings
-            and node.id not in seen
-            and _depends_on(bindings[node.id], name, bindings, seen | {node.id})
-        ):
-            return True
-    return False
+def _bound_values(tolerances):
+    limits = tolerances if tolerances is not None else verify.AgreementTolerances()
+    return tuple(getattr(limits, field) for field in TOLERANCE_FIELDS)
 
 
-def _assert_fullprof_flow(tree, inputs, case_id):
-    assignments = [node for node in ast.walk(tree) if isinstance(node, ast.Assign)]
-    bindings = {
-        target.id: node.value
-        for node in assignments
-        for target in node.targets
-        if isinstance(target, ast.Name)
-    }
-    for node in assignments:
-        if not _called(node.value, 'load_fullprof_calc_profile'):
-            continue
-        folder, profile, *_ = node.value.args
-        folder = ast.literal_eval(bindings.get(getattr(folder, 'id', None), folder))
-        profile = ast.literal_eval(bindings.get(getattr(profile, 'id', None), profile))
-        reference_file = f'knowledge/verification/fullprof/{folder}/{profile}'
-        assert reference_file in inputs, (
-            f'{case_id}: the loaded FullProf calculation must be its committed export'
+def _prf_columns(path):
+    text = path.read_text()
+    if text.startswith('IGOR'):
+        waves = text.splitlines()[1].split(',')
+        column = next(i for i, field in enumerate(waves) if field.strip() == 'Icalc')
+        body = text.split('BEGIN', 1)[1].split('END', 1)[0].strip()
+        # The precision is visible in the exports, including rows where fields touch.
+        rows = [
+            re.findall(r'[-+]?\d+\.\d{3}|[-+]?\d+\.\d{2}', line)
+            for line in body.splitlines()
+            if line.strip()
+        ]
+        return np.asarray([[float(row[0]), float(row[column])] for row in rows]).T
+    body = text.split('T.O.F.', 1)[1].splitlines()[1:]
+    return np.asarray([
+        [float(row[0]), float(row[2])]
+        for line in body
+        if '(' not in line and (row := line.split())
+    ]).T
+
+
+def _fullprof_profile(row):
+    filename, background, zero, exclusions = row
+    path = FULLPROF / filename
+    x, signal = _prf_columns(path)
+    if background:
+        lines = path.with_name(background).read_text().splitlines()
+        if 'Background of:' in lines[0] and not lines[0].lstrip().startswith('!'):
+            start, step, *_ = lines[0].split()
+            y = np.fromstring(' '.join(lines[1:]), sep=' ')
+            bx = float(start) + float(step) * np.arange(len(y))
+        else:
+            bx, y = np.loadtxt(lines, comments='!').T
+        signal -= np.interp(x, bx + zero, y)
+    included = np.ones(x.size, dtype=bool)
+    for lower, upper in exclusions:
+        included &= (x < lower) | (x > upper)
+    # Pin only the observed terminal uncalculated samples of these particular exports below.
+    terminal = {
+        'lab6.prf': [164.0],
+        'lab6_symmetric.prf': [164.0],
+        'yap.prf': [150.0],
+    }.get(path.name, [])
+    included &= ~np.isin(x, terminal)
+    return x, signal, included
+
+
+def _study_profile(bank):
+    x = np.loadtxt(TOPAS / f'{bank}_axis.txt.gz', dtype='<f8')
+    assert hashlib.sha256(x.tobytes()).hexdigest() == STUDY_AXES[bank], (
+        'Each TOPAS axis preserves the order and coordinates of its published supplement loop'
+    )
+    return x, np.loadtxt(TOPAS / f'{bank}.txt.gz'), np.ones(len(x), dtype=bool)
+
+
+def _chart_data(document):
+    chart = BeautifulSoup(document, 'html.parser').select_one('[data-comparison]')
+    assert chart is not None, 'The delivered report view contains the comparison traces'
+    return json.loads(chart['data-comparison'])
+
+
+def _comparison_receipt(monkeypatch):
+    charts, calls, experiments, loaded_observations = [], [], [], []
+    show = verify.show_pattern_comparison
+    load = Project.load
+
+    def observe_load(*args, **kwargs):
+        project = load(*args, **kwargs)
+        loaded_observations.extend(
+            name
+            for name, experiment in project.experiments.items()
+            if np.any(experiment.data.intensity_meas)
         )
-        grid, signal = node.targets[0].elts
-        assert any(
-            _called(call, 'use_reference_grid') and _depends_on(call.args[1], grid.id, bindings)
-            for call in ast.walk(tree)
-        ), f'{case_id}: seed the calculation from the grid returned by the reference export'
+        return project
 
-        charts = [call for call in ast.walk(tree) if _called(call, 'show_pattern_comparison')]
-        assert charts, f'{case_id}: the reference calculation must be shown on a comparison chart'
-        for chart in charts:
-            curves = {keyword.arg: keyword.value for keyword in chart.keywords}
-            assert _depends_on(curves['reference'], signal.id, bindings), (
-                f'{case_id}: the reference curve must flow from the calculated export'
+    def observe_view(view):
+        charts.append(_chart_data(view.html))
+        return view
+
+    def observe_grid(project, experiment, **kwargs):
+        experiments.append((
+            experiment.name,
+            np.asarray(experiment.data.axis()),
+            np.asarray(experiment.data.intensity_calc),
+            np.asarray(experiment.data.intensity_meas),
+        ))
+        return show(project, experiment, **kwargs)
+
+    monkeypatch.setattr(Project, 'load', staticmethod(observe_load))
+    monkeypatch.setattr(_display, '_shown', observe_view)
+    monkeypatch.setattr(verify, 'show_pattern_comparison', observe_grid)
+    _record_checks(monkeypatch, calls)
+    return charts, calls, experiments, loaded_observations
+
+
+def _record_checks(monkeypatch, calls):
+    check = verify.assert_patterns_agree
+
+    def observe(comparisons, **kwargs):
+        output = io.StringIO()
+        with redirect_stdout(output):
+            result = check(comparisons, **kwargs)
+        calls.extend(
+            (reference, candidate, _bound_values(kwargs.get('tolerances')), output.getvalue())
+            for _, reference, candidate in comparisons
+        )
+        return result
+
+    monkeypatch.setattr(verify, 'assert_patterns_agree', observe)
+
+
+def _observed_comparisons(monkeypatch, case):
+    charts, calls, experiments, loaded_observations = _comparison_receipt(monkeypatch)
+    page = runpy.run_path(str(PUBLIC_TREE / f'{case}.py'))
+    if case == LAB6:
+        # The convergence control is calculated and scored without a second public chart.
+        experiment = page['symmetric'].experiment
+        experiments.append((
+            experiment.name,
+            np.asarray(experiment.data.axis()),
+            np.asarray(experiment.data.intensity_calc),
+            np.asarray(experiment.data.intensity_meas),
+        ))
+    return charts, calls, experiments, loaded_observations
+
+
+NOTEBOOK_IMPORT = (
+    'from pytest import MonkeyPatch\n'
+    'from tests.integration.py.test_public_verification_pages import '
+    '_comparison_receipt, _record_checks\n'
+)
+FITTED_DEVELOPER = {'pd-neut-cwl_PbSO4_beba-asymmetry', 'pd-xray-cwl_PbSO4_round-robin'}
+
+
+@pytest.fixture(scope='module')
+def verification_runs():
+    public, developer = {}, {}
+    for case in FEATURES:
+        if case == XRAY:
+            public[case] = run_verification_notebook(
+                PUBLIC_TREE / f'{case}.py',
+                ROOT,
+                NOTEBOOK_IMPORT + '_receipt = _comparison_receipt(MonkeyPatch())',
+                '_receipt',
             )
-            assert not _depends_on(curves['candidate'], signal.id, bindings), (
-                f'{case_id}: EasyDiffraction must calculate the candidate independently'
-            )
+        else:
+            with pytest.MonkeyPatch.context() as monkeypatch:
+                public[case] = _observed_comparisons(monkeypatch, case)
+    for case in FITTED_DEVELOPER:
+        developer[case] = run_verification_notebook(
+            DEV_TREE / f'{case}.py',
+            ROOT,
+            NOTEBOOK_IMPORT + '_calls = []\n_record_checks(MonkeyPatch(), _calls)',
+            '[values for _, _, values, _ in _calls]',
+        )
+    return public, developer
 
 
-def _assert_reference_only(tree, committed, case_id):
-    inputs = _staged_reference_paths(tree)
-    assert inputs and set(inputs) <= committed, (
-        f'{case_id}: the portable comparison must obtain all its inputs from committed files'
+@pytest.fixture(params=FEATURES)
+def public_comparison(request, verification_runs):
+    return request.param, verification_runs[0][request.param]
+
+
+def test_public_comparison_uses_the_archived_grid_and_calculated_intensities(  # noqa: PLR0914
+    public_comparison,
+):
+    case, (charts, calls, experiments, loaded_observations) = public_comparison
+    assert not loaded_observations, (
+        'The public notebook never loads a project with measured intensities'
     )
-    assert any(
-        path.endswith(('.prf', '.tsv', '.txt.gz', '.csv', '.npz', '.npy')) for path in inputs
-    ), f'{case_id}: the notebook must ship a calculated reference output with its inputs'
-    assert all(Path(path).suffix.lower() not in MEASURED_SUFFIXES for path in inputs), (
-        f'{case_id}: the downloaded notebook must leave measured diffraction files behind'
+    expected = (
+        [_study_profile(bank) for bank in BANKS]
+        if case == STUDY
+        else [_fullprof_profile(row) for row in FULLPROF_CASES[case]]
     )
-    _assert_fullprof_flow(tree, inputs, case_id)
-    for node in ast.walk(tree):
-        if isinstance(node, ast.Attribute):
-            assert node.attr not in MEASURED_ATTRIBUTES, (
-                f'{case_id}: the comparison reads calculated profiles without measured intensities'
+    assert len(charts) == len(expected) - (case == LAB6), (
+        'Each public pattern supplies a chart, including every bank and comparison variant'
+    )
+    assert len(calls) == len(experiments) == len(expected), (
+        'Every external profile supplies one exercised agreement check'
+    )
+    for index, (call, experiment, oracle) in enumerate(
+        zip(calls, experiments, expected, strict=True)
+    ):
+        name, effective_axis, calculated, observed = experiment
+        x, intensity, included = oracle
+        reference, candidate, _, _ = call
+        assert case != STUDY or name == BANKS[index], (
+            'Keep the curve assigned to its bank in the paper'
+        )
+        np.testing.assert_array_equal(effective_axis, x, err_msg='Calculate on the external grid')
+        np.testing.assert_allclose(
+            reference,
+            intensity[included],
+            rtol=0,
+            atol=1e-8,
+            err_msg='Score the independent Icalc column on the selected samples',
+        )
+        np.testing.assert_array_equal(
+            candidate,
+            np.asarray(calculated)[included],
+            err_msg='Score the independently calculated engine curve',
+        )
+        if index < len(charts):
+            chart = charts[index]
+            np.testing.assert_array_equal(
+                chart['x'], x[included], err_msg='Plot exactly the compared samples'
             )
-        if isinstance(node, ast.Constant) and isinstance(node.value, str):
-            value = node.value.lower()
-            assert Path(value).suffix not in MEASURED_SUFFIXES, (
-                f'{case_id}: a local path must not supply measured data absent from the download'
+            np.testing.assert_array_equal(
+                reference,
+                chart['reference']['y'],
+                err_msg='Plot the same reference that was scored',
             )
-            assert Path(value).name not in {'fp2k', 'fp2k.exe', 'fullprof.exe'}, (
-                f'{case_id}: FullProf runs when the reference is authored, outside notebook tests'
+            np.testing.assert_array_equal(
+                candidate,
+                chart['candidate']['y'],
+                err_msg='Plot the same candidate that was scored',
+            )
+        if case == XRAY and index == 0:
+            np.testing.assert_allclose(
+                observed,
+                intensity,
+                rtol=0,
+                atol=1e-8,
+                err_msg='The anglesite fit target consists only of FullProf Icalc',
+            )
+        else:
+            assert not np.any(observed), 'Measured intensities stay out of public comparisons'
+
+
+def test_public_comparison_reports_the_checked_limits_and_metrics(public_comparison):
+    case, (charts, calls, _, _) = public_comparison
+    assert len(calls) == len(PUBLIC_LIMITS[case]), (
+        'Every comparison has effective agreement limits'
+    )
+    area_mismatches = []
+    for index, ((reference, candidate, limits, output), bound) in enumerate(
+        zip(calls, PUBLIC_LIMITS[case], strict=True)
+    ):
+        assert _without_widening(limits, bound), (
+            'Use the effective bounds without relaxing a checked limit'
+        )
+        delta = np.asarray(candidate) - reference
+        values = (
+            100 * np.linalg.norm(delta) / np.linalg.norm(reference),
+            100 * np.max(np.abs(delta)) / np.max(np.abs(reference)),
+        )
+        for label, value in zip(('Profile diff (%)', 'Max deviation (%)'), values, strict=True):
+            assert re.search(rf'{re.escape(label)}[^\n]*\s{value:.2f}\s+[✅❌]', output), (
+                'The reported metric follows the samples selected for that chart'
+            )
+        if case == STUDY:
+            x = charts[index]['x']
+            ratio = np.trapezoid(candidate, x) / np.trapezoid(reference, x)
+            if not re.search(rf'Area ratio[^\n]*\s{ratio:.6f}\s+[✅❌]', output):
+                area_mismatches.append(BANKS[index])
+    assert not area_mismatches, (
+        'The reported area ratios integrate the curves on the nonuniform TOPAS axes: '
+        + ', '.join(area_mismatches)
+    )
+
+
+def test_public_two_phase_displacements_follow_both_live_constraints():
+    page = runpy.run_path(str(PUBLIC_TREE / f'{YAP}.py'))
+    project = page['project']
+    yap, alumina = (project.structures[name].atom_sites for name in ('yalo3', 'al2o3'))
+    for leader, dependents in (
+        (yap['Y'].adp_iso, (yap['Al'].adp_iso, alumina['Al1'].adp_iso)),
+        (yap['O1'].adp_iso, (yap['O2'].adp_iso, alumina['O1'].adp_iso)),
+    ):
+        new_value = leader.value + 0.17
+        leader.value = new_value
+        project.analysis.calculate()
+        for dependent in dependents:
+            assert dependent.user_constrained and dependent.value == pytest.approx(new_value), (
+                'Every declared dependent Biso follows a changed source, including across phases'
             )
 
 
@@ -277,87 +506,145 @@ def test_developer_site_keeps_the_single_feature_verification_cases():
     )
 
 
-def test_disagreement_explains_the_cause_next_to_the_compared_range(monkeypatch, tmp_path):
+def test_disagreement_explains_the_cause_next_to_the_compared_range(  # noqa: PLR0914
+    monkeypatch, tmp_path
+):
     renderer, _ = _renderer(monkeypatch, tmp_path)
-    case = next(case for case in _cases(renderer) if '-cwl_' in case['case'])
-    cause = 'The reference integrates the asymmetric tail with a different quadrature.'
-    # The agreement table reports an out-of-tolerance profile difference while the other
-    # metrics pass. The notebook itself completed and therefore still has a chart.
-    stream = (
-        '  Profile diff (%)  < 2.50  3.00 ❌\n'
-        '  Max deviation (%)  < 6.00  4.00 ✅\n'
-        '  Area ratio  (0.99, 1.01)  1.0000 ✅\n'
-        '  Shape correlation  > 0.999  0.9999 ✅\n'
-        f'  Known discrepancy: {cause}\n'
+    case = next(
+        case for group in renderer.records() for case in group['cases'] if case['case'] == LAB6
     )
-    payload = html.escape(json.dumps({'x': [20.13, 22.37, 24.63]}), quote=True)
-    view = f'<html><head></head><body data-comparison="{payload}"></body></html>'
-    iframe = f'<iframe srcdoc="{html.escape(view, quote=True)}"></iframe>'
-    notebook = {
-        'cells': [
-            {
-                'outputs': [
-                    {'output_type': 'stream', 'text': stream},
-                    {
-                        'output_type': 'display_data',
-                        'data': {
-                            'text/html': iframe,
-                        },
-                    },
-                ]
-            }
-        ]
-    }
-    stem = case['case']
+    case = {**case, 'patterns': ['First pattern', 'Second pattern']}
+    cause = 'FullProf uses a different quadrature for the axial-divergence tail.'
+    outputs = []
+    for grid, scale, reason in [
+        ([20.13, 22.37, 24.63], 1.001, None),
+        ([41.78, 42.12, 46.25], 1.25, cause),
+    ]:
+        reference = np.asarray([2.0, 12.0, 3.0])
+        candidate = reference * scale
+        data = {
+            'x': grid,
+            'reference': {'y': reference.tolist()},
+            'candidate': {'y': candidate.tolist()},
+        }
+        payload = html.escape(json.dumps(data), quote=True)
+        view = f'<html><head></head><body data-comparison="{payload}"></body></html>'
+        outputs.append({
+            'output_type': 'display_data',
+            'data': {
+                'text/html': f'<iframe srcdoc="{html.escape(view, quote=True)}"></iframe>',
+            },
+        })
+        stream = io.StringIO()
+        with redirect_stdout(stream):
+            verify.assert_patterns_agree(
+                [('FullProf', reference, candidate)],
+                known_discrepancy=reason is not None,
+                reason=reason,
+            )
+        outputs.append({'output_type': 'stream', 'text': stream.getvalue()})
     monkeypatch.setattr(renderer, 'records', lambda: [{'cases': [case]}])
-    monkeypatch.setattr(renderer, '_nav_titles', lambda: {stem: case['title']})
+    monkeypatch.setattr(renderer, '_nav_titles', lambda: {LAB6: case['title']})
     renderer.RUN.mkdir()
-    (renderer.RUN / f'{stem}.ipynb').write_text(json.dumps(notebook), encoding='utf-8')
+    (renderer.RUN / f'{LAB6}.ipynb').write_text(json.dumps({'cells': [{'outputs': outputs}]}))
     renderer.render_verification(require_outputs=True)
-    page = (renderer.PAGES / f'{stem}.md').read_text(encoding='utf-8')
-    assert re.search(r'differs|does not agree', page, re.IGNORECASE), (
-        'A reader must see that the compared profile disagrees'
+    page = (renderer.PAGES / f'{LAB6}.md').read_text()
+    first, _, tail = page.partition('## Second pattern')
+    first = first.partition('## First pattern')[2]
+    second = tail.partition('## What was compared')[0]
+    for section, start, end, profile, peak, ratio in [
+        (first, '20.13', '24.63', '0.10 %', '0.10 %', '1.0010'),
+        (second, '41.78', '46.25', '25.00 %', '25.00 %', '1.2500'),
+    ]:
+        cards = BeautifulSoup(section, 'html.parser').select('.ed-verification-number strong')
+        assert [card.get_text() for card in cards] == [profile, peak, ratio], (
+            'Each comparison displays its own three numeric results'
+        )
+        assert start in section and end in section, 'Each comparison states its own chart range'
+    assert cause not in first and cause in second, 'The cause belongs to the failing comparison'
+    assert 'warning' not in first and 'warning' in second, (
+        'Only the failing chart carries the warning'
     )
-    assert '20.13' in page and '24.63' in page, (
-        'The page states the endpoints of the reference grid that the comparison used'
-    )
-    assert '3.00 %' in page, 'The displayed profile difference retains the failing metric'
-    assert cause in page, 'The page states the cause of the disagreement from the comparison'
 
 
-def _limits(tree):
-    for node in ast.walk(tree):
-        if not (
-            isinstance(node, ast.Call)
-            and isinstance(node.func, ast.Attribute)
-            and node.func.attr == 'AgreementTolerances'
-        ):
-            continue
-        fields = {keyword.arg: ast.literal_eval(keyword.value) for keyword in node.keywords}
-        yield tuple(starmap(fields.get, zip(TOLERANCE_FIELDS, DEFAULT_LIMITS, strict=True)))
-
-
-def _assert_retained_bounds(case, tree):
+@pytest.mark.parametrize('case', sorted({name for name, _ in DEVELOPER_LIMITS}))
+def test_retained_profile_regressions_keep_their_agreement_bounds(
+    monkeypatch, case, verification_runs
+):
+    if case in FITTED_DEVELOPER:
+        limits = verification_runs[1][case]
+    else:
+        calls = []
+        _record_checks(monkeypatch, calls)
+        runpy.run_path(str(DEV_TREE / f'{case}.py'))
+        limits = [values for _, _, values, _ in calls]
     expected = [bounds for name, bounds in DEVELOPER_LIMITS if name == case]
-    if not expected:
-        return
-    actual = list(_limits(tree))
-    assert len(actual) == len(expected), (
-        f'{case}: retain each developer profile comparison with its independent limits'
+    assert len(limits) == len(expected), 'Retain every previously bounded developer comparison'
+    for actual, previous in zip(limits, expected, strict=True):
+        assert _without_widening(actual, previous), 'Preserve the effective developer bounds'
+
+
+def test_pages_publisher_runs_verification_before_strict_site_build():
+    workflow = yaml.safe_load((ROOT / '.github/workflows/pages.yml').read_text())['jobs']
+    docs = workflow['docs']['steps']
+    commands = [step.get('run', '') for step in docs]
+    execute = next(
+        (i for i, command in enumerate(commands) if 'verification-run' in command), None
     )
-    for (rms, peak, low, high, corr), (old_rms, old_peak, old_low, old_high, old_corr) in zip(
-        actual, expected, strict=True
-    ):
-        assert (
-            rms <= old_rms
-            and peak <= old_peak
-            and low >= old_low
-            and high <= old_high
-            and corr >= old_corr
-        ), f'{case}: retain or tighten each earlier profile verification bound'
+    build = next(
+        (
+            i
+            for i, command in enumerate(commands)
+            if 'site-build' in command and '--require-outputs' in command
+        ),
+        None,
+    )
+    upload = next(
+        (i for i, step in enumerate(docs) if step.get('with', {}).get('path') == 'website/_build'),
+        None,
+    )
+    assert (
+        execute is not None
+        and build is not None
+        and upload is not None
+        and execute < build < upload
+    ), 'The docs artifact is built in strict mode after the verification notebooks execute'
+    task = tomllib.loads((ROOT / 'pixi.toml').read_text())['tasks']['verification-run']['cmd']
+    assert task[-2:] == ['website/run_notebooks.py', '--verification'], (
+        'The publishing task selects the real verification notebook runner'
+    )
+    publish = '\n'.join(step.get('run', '') for step in workflow['publish-docs']['steps'])
+    assert 'pages_update.py' in publish and 'push_deploy_branch.sh site deploy-docs' in publish, (
+        'The docs artifact is assembled into the publication tree for Colab'
+    )
 
 
-def test_retained_profile_regressions_keep_their_agreement_bounds():
-    for case in sorted({name for name, _ in DEVELOPER_LIMITS}):
-        tree = ast.parse((DEV_TREE / f'{case}.py').read_text(encoding='utf-8'))
-        _assert_retained_bounds(case, tree)
+@pytest.mark.parametrize('same_grid', [True, False], ids=['shared-grid', 'same-count'])
+def test_fullprof_terminal_sample_belongs_to_its_own_reference(monkeypatch, tmp_path, same_grid):
+    directory = tmp_path / 'case'
+    directory.mkdir()
+    monkeypatch.setattr(verify, 'bundled_reference_dir', lambda: tmp_path)
+    for name, grid, values in [
+        ('background.prf', [14, 15, 16], [1, 6, 0]),
+        ('calculated.prf', [14, 15, 16] if same_grid else [21, 22, 23], [2, 8, 3]),
+    ]:
+        rows = '\n'.join(f'{x:.3f} {y:.2f}' for x, y in zip(grid, values, strict=True))
+        (directory / name).write_text(f'IGOR\nWAVES TwoTheta, Icalc\nBEGIN\n{rows}\nEND\n')
+
+    first_x, first_y = verify.load_fullprof_calc_profile('case', 'background.prf', None, 0)
+    second_x, second_y = verify.load_fullprof_calc_profile('case', 'calculated.prf', None, 0)
+    first, second = (
+        ExperimentFactory.from_dict({
+            'instrument': {'calib_d_to_tof_linear': 7000.0},
+            'linked_structure': {'scale': 1.0},
+        })
+        for _ in range(2)
+    )
+    verify.use_reference_grid(first, first_x)
+    verify.use_reference_grid(second, second_x)
+    assert list(verify.restrict_to_included(first, first_y)) == [1, 6], (
+        'Omit the background-only endpoint after loading a profile that calculates it'
+    )
+    assert list(verify.restrict_to_included(second, second_y)) == [2, 8, 3], (
+        'Keep the calculated endpoint when another reference has the same sample count'
+    )

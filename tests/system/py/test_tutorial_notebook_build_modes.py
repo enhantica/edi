@@ -1,5 +1,6 @@
 """Owner 17dfac195: local conversion, skipped placeholders and strict publication."""
 
+import ast
 import json
 import os
 import re
@@ -8,15 +9,18 @@ import shutil
 import subprocess
 import sys
 import tomllib
-from urllib.parse import urlparse
+from pathlib import Path
+from urllib.parse import unquote, urljoin, urlparse
 
 import pytest
 import yaml
 from bs4 import BeautifulSoup
 
+from tests.fixtures.public_verification import FEATURES
 from tests.fixtures.tutorial_cases.assistant_hub import local_page
 from tests.fixtures.tutorial_cases.assistant_versions import USER_BASE
 from tests.fixtures.tutorial_cases.contract import ROOT
+from tests.fixtures.tutorial_cases.install_cell import python_syntax
 from tests.fixtures.tutorial_cases.pipeline import executed_inputs, stage
 
 UNRUN = '3.3'
@@ -43,11 +47,12 @@ def mode_builds(tmp_path_factory):
         ('local', []),
         ('strict', ['--require-outputs']),
         ('skip', ['--no-notebooks']),
+        ('dev', ['--no-notebooks']),
     ]:
         root = stage(tmp_path_factory.mktemp('notebook-' + mode) / 'source')
         for source in (ROOT / 'docs/user/tutorials').glob('*.py'):
             shutil.copy2(source, root / 'docs/user/tutorials' / source.name)
-        if mode != 'skip':
+        if mode in {'local', 'strict'}:
             templates = root / 'docs/user/tutorials'
             executed_inputs(root, unrun=UNRUN_CONTROL)
             notebooks = root / 'build/lessons'
@@ -66,7 +71,7 @@ def mode_builds(tmp_path_factory):
                 str(root / 'website/build.py'),
                 'surfaces',
                 '--base-url',
-                USER_BASE,
+                USER_BASE + ('dev/' if mode == 'dev' else ''),
                 *flags,
             ],
             cwd=root,
@@ -201,3 +206,75 @@ def test_publishing_and_ci_docs_checks_explicitly_require_notebook_outputs(filen
         '--require-outputs' in command and '--no-notebooks' not in command
         for command in site_commands
     ), 'Gate 3: Pages and the CI docs check explicitly require outputs and never skip notebooks'
+
+
+@pytest.mark.parametrize('mode', ['local', 'dev'])
+def test_public_verification_html_opens_the_same_notebook_in_download_and_colab(  # noqa: PLR0914
+    mode_builds, mode
+):
+    source, result = mode_builds[mode]
+    output = source / 'website/_build'
+    prefix = 'dev/' if mode == 'dev' else ''
+    deployed = output / 'physics/verification'
+    assert {page.parent.name for page in deployed.glob('*/index.html')} == set(FEATURES), (
+        'The emitted verification pages match the seven independently declared feature groups'
+    )
+    tracked = set(
+        subprocess.check_output(['git', '-C', str(ROOT), 'ls-files', '-z'], text=True).split('\0')
+    )
+    for case, required_rows in FEATURES.items():
+        page = deployed / case / 'index.html'
+        main = BeautifulSoup(page.read_text(), 'html.parser').select_one('main')
+        assert required_rows <= {
+            cell.get_text(' ', strip=True) for cell in main.select('tbody tr td:first-child')
+        }, 'Each emitted verification page lists the features it promises to check'
+        download = next(
+            (a for a in main.select('a[href]') if 'Download Notebook' in a.get_text()), None
+        )
+        colab = next(
+            (a for a in main.select('a[href]') if 'Open in Google Colab' in a.get_text()), None
+        )
+        assert download and colab and download.has_attr('download'), (
+            'The public HTML supplies both the notebook download and Open in Colab'
+        )
+        deploy_path = f'{prefix}assets/verification/{case}.ipynb'
+        page_url = USER_BASE + prefix + page.parent.relative_to(output).as_posix() + '/'
+        expected = output / f'assets/verification/{case}.ipynb'
+        assert (
+            urljoin(page_url, download['href']) == USER_BASE + deploy_path and expected.is_file()
+        ), 'The browser resolves the download to the same case in the emitted site'
+        parsed = urlparse(colab['href'])
+        assert parsed.netloc == 'colab.research.google.com' and unquote(parsed.path) == (
+            '/github/enhantica/edi-sites/blob/deploy-docs/' + deploy_path
+        ), 'Colab opens that same notebook under its root or dev publication path'
+        notebook = json.loads(expected.read_text())
+        assert all(not cell.get('outputs') for cell in notebook['cells']), (
+            'The emitted download starts with clean, unexecuted inputs'
+        )
+        code = '\n'.join(
+            ''.join(cell['source']) for cell in notebook['cells'] if cell['cell_type'] == 'code'
+        )
+        tree = ast.parse(python_syntax(code))
+        source_tree = ast.parse((ROOT / f'docs/user/verification/{case}.py').read_text())
+        assert [ast.dump(node) for node in tree.body[-len(source_tree.body) :]] == [
+            ast.dump(node) for node in source_tree.body
+        ], 'The downloadable code belongs to the case named by the page'
+        files = next(
+            (
+                ast.literal_eval(node.value)
+                for node in ast.walk(tree)
+                if isinstance(node, ast.Assign)
+                and any(
+                    isinstance(target, ast.Name) and target.id == 'FILES'
+                    for target in node.targets
+                )
+            ),
+            [],
+        )
+        assert files and set(files) <= tracked, 'The portable notebook fetches committed inputs'
+        assert all(Path(path).suffix not in {'.dat', '.gss', '.raw', '.xye'} for path in files), (
+            'The portable public notebook ships no measured diffraction files'
+        )
+    assert result.returncode == 0, (
+        'The deployable verification site builds: ' + result.stderr[-2500:]
+    )

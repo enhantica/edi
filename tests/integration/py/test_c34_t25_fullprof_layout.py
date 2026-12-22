@@ -455,6 +455,10 @@ def test_no_unaccounted_project_homes_or_invented_instruments():
         'pd-neut-cwl_lbco-hrpt_preferred-orientation',
         'pd-neut-cwl_cosio-d20_biso-tied',
         'pd-neut-cwl_y2o3_beta-adp',
+        'pd-neut-cwl_ceb6_two-k',
+        'pd-neut-cwl_lab6_combined',
+        'pd-neut-cwl_yalo3-al2o3_combined',
+        'pd-neut-tof_si_combined',
     }
     catalogue = json.loads(
         (ROOT / 'tests/fixtures/example_catalogue/catalogue-selection.json').read_text()

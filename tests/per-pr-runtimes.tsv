@@ -10,7 +10,7 @@
 #
 # measurement_platform = linux
 # measurement_source = local
-# measured_utc = 2026-12-22T19:55:23Z
+# measured_utc = 2026-12-22T20:55:43Z
 #
 # Recorded from: slowest of three isolated replays of the compact peak-profile gate
 #
@@ -217,6 +217,10 @@
 # Recorded from: scoped serial measurement of fourteen browser omitted input cases
 # Recorded from: focused verification page test run; carried existing inventory
 #
+# Recorded from: measured test run (49 node(s) measured once, 223553 banked, 2 stale row(s) dropped)
+# Collected tests: 352384; with a reported duration: 118073
+# Module-scoped fixture costs recorded: 269
+#
 # Breaches are decided PER TIER against the table
 # below, which the loader validates against the code constants - a manifest must state
 # the contract it is actually governed by, not a number that governs nothing.
@@ -230,12 +234,12 @@
 # so the header cannot disagree with the rows beneath it. Holes now SURVIVE a
 # regeneration: they used to be rewritten as 0.000, which is a
 # measurement nobody took and which passes every tier threshold.
-# inventory_python = 352343
+# inventory_python = 352384
 # inventory_cpp = 259
-# inventory_measured = 223559
+# inventory_measured = 223600
 # inventory_unmeasured = 129043
 # Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
-# inventory_pr_python = 40328
+# inventory_pr_python = 40369
 
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:dark]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:light]
@@ -2779,7 +2783,7 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_background_term_ids.py::
 0.110	tests/integration/py/test_c09_t14_refinable_su_grammar.py::test_c09_t14_writer_tokens_always_reparse_bit_exactly[None-100]
 0.090	tests/integration/py/test_c09_t14_refinable_su_grammar.py::test_c09_t14_writer_tokens_always_reparse_bit_exactly[None-383.2]
 0.180	tests/integration/py/test_c09_t16_verification_notebooks.py::test_ci_runs_notebooks_for_every_result_changing_surface
-0.100	tests/integration/py/test_c09_t16_verification_notebooks.py::test_fullprof_files_resolve_and_feed_every_page_comparison
+0.090	tests/integration/py/test_c09_t16_verification_notebooks.py::test_fullprof_files_resolve_and_feed_every_page_comparison
 0.010	tests/integration/py/test_c09_t16_verification_notebooks.py::test_owner_added_bank_flow_refuses_wrong_reference_or_candidate[candidate-oracle]
 0.010	tests/integration/py/test_c09_t16_verification_notebooks.py::test_owner_added_bank_flow_refuses_wrong_reference_or_candidate[other-bank]
 0.010	tests/integration/py/test_c09_t16_verification_notebooks.py::test_owner_added_bank_flow_refuses_wrong_reference_or_candidate[reference-candidate]
@@ -240622,10 +240626,48 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_provider_installer.py::t
 0.170	tests/integration/py/test_public_trial_provenance.py::test_exported_trial_provenance_requires_its_real_committed_document[pending]
 0.170	tests/integration/py/test_public_trial_provenance.py::test_exported_trial_provenance_requires_its_real_committed_document[uncommitted]
 0.000	tests/integration/py/test_public_trial_provenance.py::test_production_prompt_links_cite_the_truthful_historical_summary_outside_prompt_text
-0.040	tests/integration/py/test_public_verification_pages.py::test_developer_site_keeps_the_single_feature_verification_cases
-UNMEASURED:failed-in-this-run	tests/integration/py/test_public_verification_pages.py::test_disagreement_explains_the_cause_next_to_the_compared_range
-UNMEASURED:failed-in-this-run	tests/integration/py/test_public_verification_pages.py::test_feature_group_pages_publish_matching_download_and_colab_notebooks
-0.020	tests/integration/py/test_public_verification_pages.py::test_retained_profile_regressions_keep_their_agreement_bounds
+0.030	tests/integration/py/test_public_verification_pages.py::test_developer_site_keeps_the_single_feature_verification_cases
+0.230	tests/integration/py/test_public_verification_pages.py::test_disagreement_explains_the_cause_next_to_the_compared_range
+0.030	tests/integration/py/test_public_verification_pages.py::test_fullprof_terminal_sample_belongs_to_its_own_reference[same-count]
+0.000	tests/integration/py/test_public_verification_pages.py::test_fullprof_terminal_sample_belongs_to_its_own_reference[shared-grid]
+0.030	tests/integration/py/test_public_verification_pages.py::test_pages_publisher_runs_verification_before_strict_site_build
+0.000	tests/integration/py/test_public_verification_pages.py::test_public_comparison_reports_the_checked_limits_and_metrics[pd-neut-cwl_CeB6_two-k]
+0.000	tests/integration/py/test_public_verification_pages.py::test_public_comparison_reports_the_checked_limits_and_metrics[pd-neut-cwl_LaB6_combined]
+0.000	tests/integration/py/test_public_verification_pages.py::test_public_comparison_reports_the_checked_limits_and_metrics[pd-neut-cwl_YAP-Al2O3_combined]
+UNMEASURED:failed-in-this-run	tests/integration/py/test_public_verification_pages.py::test_public_comparison_reports_the_checked_limits_and_metrics[pd-neut-tof-xray-cwl_SrCo2Fe16O27_study]
+0.000	tests/integration/py/test_public_verification_pages.py::test_public_comparison_reports_the_checked_limits_and_metrics[pd-neut-tof_Si_combined]
+0.000	tests/integration/py/test_public_verification_pages.py::test_public_comparison_reports_the_checked_limits_and_metrics[pd-neut-tof_peak-shapes]
+0.000	tests/integration/py/test_public_verification_pages.py::test_public_comparison_reports_the_checked_limits_and_metrics[pd-xray-cwl_PbSO4-LiF_combined]
+0.000	tests/integration/py/test_public_verification_pages.py::test_public_comparison_uses_the_archived_grid_and_calculated_intensities[pd-neut-cwl_CeB6_two-k]
+0.370	tests/integration/py/test_public_verification_pages.py::test_public_comparison_uses_the_archived_grid_and_calculated_intensities[pd-neut-cwl_LaB6_combined]
+0.230	tests/integration/py/test_public_verification_pages.py::test_public_comparison_uses_the_archived_grid_and_calculated_intensities[pd-neut-cwl_YAP-Al2O3_combined]
+0.200	tests/integration/py/test_public_verification_pages.py::test_public_comparison_uses_the_archived_grid_and_calculated_intensities[pd-neut-tof-xray-cwl_SrCo2Fe16O27_study]
+UNMEASURED:failed-in-this-run	tests/integration/py/test_public_verification_pages.py::test_public_comparison_uses_the_archived_grid_and_calculated_intensities[pd-neut-tof_Si_combined]
+0.040	tests/integration/py/test_public_verification_pages.py::test_public_comparison_uses_the_archived_grid_and_calculated_intensities[pd-neut-tof_peak-shapes]
+0.080	tests/integration/py/test_public_verification_pages.py::test_public_comparison_uses_the_archived_grid_and_calculated_intensities[pd-xray-cwl_PbSO4-LiF_combined]
+0.210	tests/integration/py/test_public_verification_pages.py::test_public_two_phase_displacements_follow_both_live_constraints
+0.080	tests/integration/py/test_public_verification_pages.py::test_retained_profile_regressions_keep_their_agreement_bounds[pd-neut-cwl_LBCO_basic]
+0.130	tests/integration/py/test_public_verification_pages.py::test_retained_profile_regressions_keep_their_agreement_bounds[pd-neut-cwl_LBCO_preferred-orientation]
+0.070	tests/integration/py/test_public_verification_pages.py::test_retained_profile_regressions_keep_their_agreement_bounds[pd-neut-cwl_LaB6_11B]
+0.120	tests/integration/py/test_public_verification_pages.py::test_retained_profile_regressions_keep_their_agreement_bounds[pd-neut-cwl_LaB6_absorption]
+0.070	tests/integration/py/test_public_verification_pages.py::test_retained_profile_regressions_keep_their_agreement_bounds[pd-neut-cwl_LaB6_basic]
+0.070	tests/integration/py/test_public_verification_pages.py::test_retained_profile_regressions_keep_their_agreement_bounds[pd-neut-cwl_LaB6_fcj-asymmetry]
+0.080	tests/integration/py/test_public_verification_pages.py::test_retained_profile_regressions_keep_their_agreement_bounds[pd-neut-cwl_PbSO4_basic]
+0.000	tests/integration/py/test_public_verification_pages.py::test_retained_profile_regressions_keep_their_agreement_bounds[pd-neut-cwl_PbSO4_beba-asymmetry]
+0.080	tests/integration/py/test_public_verification_pages.py::test_retained_profile_regressions_keep_their_agreement_bounds[pd-neut-cwl_Y2O3_beta-adp]
+0.070	tests/integration/py/test_public_verification_pages.py::test_retained_profile_regressions_keep_their_agreement_bounds[pd-neut-cwl_Y2O3_isotropic-adp]
+0.120	tests/integration/py/test_public_verification_pages.py::test_retained_profile_regressions_keep_their_agreement_bounds[pd-neut-cwl_YAP_multiphase]
+0.060	tests/integration/py/test_public_verification_pages.py::test_retained_profile_regressions_keep_their_agreement_bounds[pd-neut-tof_Fe_pseudo-voigt]
+0.150	tests/integration/py/test_public_verification_pages.py::test_retained_profile_regressions_keep_their_agreement_bounds[pd-neut-tof_NCAF_jorgensen-von-dreele]
+0.100	tests/integration/py/test_public_verification_pages.py::test_retained_profile_regressions_keep_their_agreement_bounds[pd-neut-tof_Si_jorgensen-von-dreele-size-strain]
+0.110	tests/integration/py/test_public_verification_pages.py::test_retained_profile_regressions_keep_their_agreement_bounds[pd-neut-tof_Si_jorgensen-von-dreele]
+0.100	tests/integration/py/test_public_verification_pages.py::test_retained_profile_regressions_keep_their_agreement_bounds[pd-neut-tof_Si_jorgensen]
+0.060	tests/integration/py/test_public_verification_pages.py::test_retained_profile_regressions_keep_their_agreement_bounds[pd-neut-tof_diamond_dream]
+0.210	tests/integration/py/test_public_verification_pages.py::test_retained_profile_regressions_keep_their_agreement_bounds[pd-xray-cwl_LiF_doublet]
+0.120	tests/integration/py/test_public_verification_pages.py::test_retained_profile_regressions_keep_their_agreement_bounds[pd-xray-cwl_LiF_single]
+0.230	tests/integration/py/test_public_verification_pages.py::test_retained_profile_regressions_keep_their_agreement_bounds[pd-xray-cwl_LiF_single_absorption]
+0.120	tests/integration/py/test_public_verification_pages.py::test_retained_profile_regressions_keep_their_agreement_bounds[pd-xray-cwl_LiF_single_polarization]
+0.000	tests/integration/py/test_public_verification_pages.py::test_retained_profile_regressions_keep_their_agreement_bounds[pd-xray-cwl_PbSO4_round-robin]
 0.170	tests/integration/py/test_public_workflow_ownership.py::test_each_component_publication_refuses_a_foreign_or_bypassed_transport[artifact]
 0.160	tests/integration/py/test_public_workflow_ownership.py::test_each_component_publication_refuses_a_foreign_or_bypassed_transport[comment-only]
 0.160	tests/integration/py/test_public_workflow_ownership.py::test_each_component_publication_refuses_a_foreign_or_bypassed_transport[foreign-run]
@@ -243459,6 +243501,7 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_tutorial_official_addres
 0.000	tests/integration/py/test_tutorial_official_addresses.py::test_setup_observer_refuses_each_non_user_installation_route[source-build]
 0.010	tests/integration/py/test_tutorial_official_addresses.py::test_setup_observer_refuses_each_non_user_installation_route[version]
 0.000	tests/integration/py/test_tutorial_official_addresses.py::test_setup_observer_refuses_each_non_user_installation_route[wheel-link]
+0.080	tests/integration/py/test_tutorial_pattern_panels.py::test_comparison_difference_keeps_counts_per_pixel_after_plot_resize_zoom_and_reset
 UNMEASURED:failed-in-this-run	tests/integration/py/test_tutorial_pattern_panels.py::test_delivered_report_spec_matches_the_apps_three_framed_panels[360-13-1]
 UNMEASURED:failed-in-this-run	tests/integration/py/test_tutorial_pattern_panels.py::test_delivered_report_spec_matches_the_apps_three_framed_panels[780-19-3]
 0.000	tests/integration/py/test_tutorial_pattern_panels.py::test_panel_observer_rejects_missing_frames_joined_domains_and_shared_trace_axes[bragg-frame]
@@ -333576,7 +333619,7 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_command_publication.py::test_
 0.180	tests/system/py/test_constraint_surfaces.py::test_cli_warns_and_ignores_a_loaded_dependent_free_flag
 0.010	tests/system/py/test_constraint_surfaces.py::test_cosio_scan_projects_restore_the_constraint_and_execute[pd-neut-cwl_cosio-d20_scan-324f]
 0.010	tests/system/py/test_constraint_surfaces.py::test_cosio_scan_projects_restore_the_constraint_and_execute[pd-neut-cwl_cosio-d20_scan-3f]
-0.000	tests/system/py/test_constraint_surfaces.py::test_tied_biso_notebook_executes_its_fullprof_comparison_and_fit
+1.210	tests/system/py/test_constraint_surfaces.py::test_tied_biso_notebook_executes_its_fullprof_comparison_and_fit
 0.010	tests/system/py/test_correlation_selection.py::test_every_finite_lower_pair_of_selected_parameters_remains_visible[inf]
 0.000	tests/system/py/test_correlation_selection.py::test_every_finite_lower_pair_of_selected_parameters_remains_visible[nan]
 0.000	tests/system/py/test_correlation_selection.py::test_every_finite_lower_pair_of_selected_parameters_remains_visible[negative-inf]
@@ -348196,8 +348239,10 @@ UNMEASURED:not-completed-in-this-run	tests/system/py/test_tutorial_ncaf_fields.p
 0.190	tests/system/py/test_tutorial_notebook_build_modes.py::test_both_local_task_entry_points_expose_the_notebook_mode_switches[site-build]
 0.170	tests/system/py/test_tutorial_notebook_build_modes.py::test_both_local_task_entry_points_expose_the_notebook_mode_switches[site-serve]
 0.070	tests/system/py/test_tutorial_notebook_build_modes.py::test_local_build_preserves_existing_outputs_and_hides_install_cells
-0.171	tests/system/py/test_tutorial_notebook_build_modes.py::test_local_build_publishes_unrun_code_with_a_visible_not_run_note
+0.130	tests/system/py/test_tutorial_notebook_build_modes.py::test_local_build_publishes_unrun_code_with_a_visible_not_run_note
 UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_notebook_build_modes.py::test_no_notebooks_build_has_placeholders_and_resolving_tutorial_navigation
+0.750	tests/system/py/test_tutorial_notebook_build_modes.py::test_public_verification_html_opens_the_same_notebook_in_download_and_colab[dev]
+1.050	tests/system/py/test_tutorial_notebook_build_modes.py::test_public_verification_html_opens_the_same_notebook_in_download_and_colab[local]
 UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_notebook_build_modes.py::test_publishing_and_ci_docs_checks_explicitly_require_notebook_outputs[ci.yml]
 0.030	tests/system/py/test_tutorial_notebook_build_modes.py::test_publishing_and_ci_docs_checks_explicitly_require_notebook_outputs[pages.yml]
 0.000	tests/system/py/test_tutorial_notebook_build_modes.py::test_strict_public_build_refuses_the_unrun_case_with_an_execution_instruction
@@ -352906,6 +352951,7 @@ UNMEASURED:not-completed-in-this-run	tests/unit/py/test_web_science_identity.py:
 # module-cost: 14.337	tests/integration/py/test_parameter_table_notation.py
 # module-cost: 0.956	tests/integration/py/test_plain_data_picker.py
 # module-cost: 0.546	tests/integration/py/test_preferences_and_survey.py
+# module-cost: 56.360	tests/integration/py/test_public_verification_pages.py
 # module-cost: 0.069	tests/integration/py/test_report_palette_cardinality.py
 # module-cost: 9.776	tests/integration/py/test_scan_app_contract.py
 # module-cost: 0.373	tests/integration/py/test_scan_extended_contract.py
@@ -353094,7 +353140,7 @@ UNMEASURED:not-completed-in-this-run	tests/unit/py/test_web_science_identity.py:
 # module-cost: 2.733	tests/system/py/test_tutorial_large_population_stages.py
 # module-cost: 43.246	tests/system/py/test_tutorial_navigation.py
 # module-cost: 0.250	tests/system/py/test_tutorial_ncaf_fields.py
-# module-cost: 56.909	tests/system/py/test_tutorial_notebook_build_modes.py
+# module-cost: 223.200	tests/system/py/test_tutorial_notebook_build_modes.py
 # module-cost: 39.089	tests/system/py/test_tutorial_notebook_pipeline.py
 # module-cost: 52.271	tests/system/py/test_tutorial_official_site.py
 # module-cost: 5.339	tests/system/py/test_tutorial_project_ownership.py

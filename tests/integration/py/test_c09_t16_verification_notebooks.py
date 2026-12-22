@@ -21,6 +21,7 @@ from tests.fixtures.verification_pages import PROJECT_PAGES
 ROOT = Path(__file__).resolve().parents[3]
 VERIFICATION = ROOT / 'docs/dev/verification'
 FULLPROF = ROOT / 'knowledge/verification/fullprof'
+COMPARISON_CALLS = {'verify.show_pattern_comparison', 'verify.plot_pattern_comparison'}
 CORPUS_MANIFEST = FULLPROF / 'cw-corpus-manifest.json'
 PAGES = {
     'pd-neut-cwl_LBCO_preferred-orientation': 'pd-neut-cwl_lbco-hrpt_preferred-orientation',
@@ -183,8 +184,7 @@ def _assert_calculated_candidate_flow(page: str, tree: ast.Module) -> None:
         bindings = [
             keyword
             for call in ast.walk(tree)
-            if isinstance(call, ast.Call)
-            and ast.unparse(call.func) == 'verify.plot_pattern_comparison'
+            if isinstance(call, ast.Call) and _call_name(call) in COMPARISON_CALLS
             for keyword in call.keywords
             if keyword.arg == 'candidate'
         ]
@@ -267,8 +267,7 @@ def _normalize_fullprof_aliases(page: str, tree: ast.Module) -> ast.Module:
         candidates = [
             keyword.value.id
             for call in ast.walk(tree)
-            if isinstance(call, ast.Call)
-            and ast.unparse(call.func) == 'verify.plot_pattern_comparison'
+            if isinstance(call, ast.Call) and _call_name(call) in COMPARISON_CALLS
             for keyword in call.keywords
             if keyword.arg == 'candidate' and isinstance(keyword.value, ast.Name)
         ]
@@ -348,7 +347,7 @@ def _assert_fullprof_reference_flow(  # noqa: PLR0914
         expected_plot_candidates.add('calc_random')
     if page == 'pd-xray-cwl_LiF_single_absorption':
         expected_plot_candidates.add('calc_pointwise')
-    plots = [call for call in calls if _call_name(call) == 'verify.plot_pattern_comparison']
+    plots = [call for call in calls if _call_name(call) in COMPARISON_CALLS]
     assert len(plots) == len(expected_plot_candidates), (
         f'{page}: every expected FullProf candidate must have exactly one comparison plot'
     )

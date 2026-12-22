@@ -148,3 +148,57 @@ def test_panel_observer_rejects_missing_frames_joined_domains_and_shared_trace_a
         broken['traces'][0]['xaxis'] = 'x'
     with pytest.raises(AssertionError, match='Gate 9:'):
         assert_app_panel_structure(broken)
+
+
+def test_comparison_difference_keeps_counts_per_pixel_after_plot_resize_zoom_and_reset(tmp_path):
+    reference, candidate = [2, 100, 4, 60, 2], [2, 35, 4, 20, 2]
+    data = {
+        'x': [15, 16, 17, 18, 19],
+        'reference': {'name': 'Independent calculation', 'y': reference},
+        'candidate': {'name': 'EasyDiffraction', 'y': candidate},
+        'difference': {
+            'name': 'Difference',
+            'y': [ours - theirs for ours, theirs in zip(candidate, reference, strict=True)],
+        },
+    }
+    input_file = tmp_path / 'comparison.json'
+    input_file.write_text(json.dumps(data))
+    result = subprocess.run(
+        [
+            'node',
+            str(ROOT / 'tests/fixtures/tutorial_cases/observe_comparison.cjs'),
+            str(ROOT / 'data/report/report.js'),
+            str(input_file),
+        ],
+        text=True,
+        capture_output=True,
+        check=False,
+        timeout=5,
+    )
+    assert result.returncode == 0, (
+        'Observe the delivered Plotly chart and Reset button: ' + result.stderr
+    )
+    states = json.loads(result.stdout)
+    assert states['resized']['height'] != states['first']['height'], (
+        'The observer reached a new chart height'
+    )
+    assert states['zoomed']['main']['range'] != states['resized']['main']['range'], (
+        'Box zoom changes the intensity span before checking both scales'
+    )
+    assert states['reset']['main']['range'] != states['zoomed']['main']['range'], (
+        'The toolbar resets the zoomed intensity range'
+    )
+    mismatches = []
+    for stage, axes in states.items():
+        scales = []
+        for axis in (axes['main'], axes['difference']):
+            low, high = axis['range']
+            bottom, top = axis['domain']
+            scales.append((high - low) / ((top - bottom) * axes['height']))
+        if scales[0] != pytest.approx(scales[1], rel=1e-6):
+            mismatches.append((stage, scales))
+    assert not mismatches, 'Both panes show the same counts per pixel at each interaction'
+    low, high = states['first']['difference']['range']
+    assert low <= min(data['difference']['y']) <= max(data['difference']['y']) <= high, (
+        'The original scale shows the full appreciably disagreeing profile'
+    )
