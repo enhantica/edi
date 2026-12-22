@@ -255,6 +255,23 @@ function drawComparison(figure, pattern, data) {
   const x = [];
   const pieces = [[], [], []];
   const columns = [data.reference.y, data.candidate.y, data.difference.y];
+  // Loops, not Math.max(...values): a scan can have more points than a call takes arguments.
+  const extent = (values, use = () => true) => {
+    let [least, most] = [Infinity, -Infinity];
+    values.forEach((value, i) => {
+      if (!Number.isFinite(value) || !use(i)) return;
+      if (value < least) least = value;
+      if (value > most) most = value;
+    });
+    return [least, most];
+  };
+  const [low, high] = extent(data.x);
+  // The largest difference drawn between two x values, with the point on each side that the line runs to.
+  const largestDifference = (from, to) => {
+    const inView = i => (data.x[i + 1] ?? data.x[i]) >= from && (data.x[i - 1] ?? data.x[i]) <= to;
+    const [least, most] = extent(data.difference.y, inView);
+    return Math.max(0, -least, most);
+  };
   const step = i => data.x[i] - data.x[i - 1];
   for (let i = 0; i < data.x.length; ++i) {
     if (i > 1 && step(i) > 3 * step(i - 1) && (i + 1 >= data.x.length || step(i) > 3 * step(i + 1))) {
@@ -264,16 +281,17 @@ function drawComparison(figure, pattern, data) {
     x.push(data.x[i]);
     pieces.forEach((piece, k) => piece.push(columns[k][i]));
   }
-  // Both panes keep one scale, counts per pixel. The difference pane takes a fifth of the height, or as much more
-  // as its largest difference needs at that scale.
-  const largest = Math.max(0, ...data.difference.y.filter(Number.isFinite).map(Math.abs));
+  // Both panes keep one scale, counts per pixel, and the difference in view is always whole. Its pane takes a fifth
+  // of the height, or as much more as the largest difference in view needs at that scale. It stops at three fifths:
+  // from there the intensity range grows instead, so the patterns keep a readable pane.
   let below = 0.2;
   let above = below + between;
-  const fitPanes = main => {
-    const needed = 2.2 * largest;
+  const fitPanes = (main, from = low, to = high) => {
+    const needed = 2.2 * largestDifference(from, to);
     const span = main[1] - main[0];
-    below = Math.max(0.2, (needed * (1 - between)) / (span + needed));
+    below = Math.min(0.6, Math.max(0.2, (needed * (1 - between)) / (span + needed)));
     above = below + between;
+    return [main[0], main[0] + Math.max(span, (needed * (1 - above)) / below)];
   };
   // The difference axis at the main pane's scale; its ticks are minus and plus a round number that fits, and zero.
   const differenceAxis = main => {
@@ -287,9 +305,6 @@ function drawComparison(figure, pattern, data) {
       'yaxis3.ticktext': [label(-limit), '0', label(limit)],
     };
   };
-  const finite = data.x.filter(Number.isFinite);
-  const low = Math.min(...finite);
-  const high = Math.max(...finite);
   const tof = /tof/i.test(xTitle);
   const layout = {
     height: figure.clientHeight,
@@ -332,19 +347,21 @@ function drawComparison(figure, pattern, data) {
     if (!legend?.getBBox || !size) return;
     const box = legend.getBBox();
     const across = Math.min(1, (box.width + 6) / size.w) * (high - low);
-    const values = [...data.reference.y, ...data.candidate.y].filter(Number.isFinite);
-    const bottom = Math.min(0, ...values);
-    const peakTop = Math.max(...values);
+    const patterns = use => {
+      const [one, other] = [extent(data.reference.y, use), extent(data.candidate.y, use)];
+      return [Math.min(one[0], other[0]), Math.max(one[1], other[1])];
+    };
+    const [least, peakTop] = patterns();
+    const bottom = Math.min(0, least);
     const pad = 0.05 * (peakTop - bottom || 1);
     fitPanes([bottom - pad, peakTop + pad]);
     const covered = Math.min(0.9, (box.height + 6) / (size.h * (1 - above)));
-    const under = (from, to) => Math.max(bottom, ...data.x.flatMap((value, i) =>
-      (value >= from && value <= to ? [data.reference.y[i], data.candidate.y[i]].filter(Number.isFinite) : [])));
+    const under = (from, to) => Math.max(bottom, patterns(i => data.x[i] >= from && data.x[i] <= to)[1]);
     const top = peak => Math.max(peakTop + pad, bottom - pad + (peak + pad - (bottom - pad)) / (1 - covered));
     const leftTop = top(under(low, low + across));
     const rightTop = top(under(high - across, high));
     const leftSide = Math.abs(leftTop - rightTop) <= 0.01 * (peakTop - bottom) ? tof : leftTop < rightTop;
-    const main = [bottom - pad, Math.min(leftTop, rightTop)];
+    const main = fitPanes([bottom - pad, Math.min(leftTop, rightTop)]);
     window.Plotly.relayout(figure, {
       'legend.x': leftSide ? 0 : 1,
       'legend.xanchor': leftSide ? 'left' : 'right',
@@ -364,13 +381,18 @@ function drawComparison(figure, pattern, data) {
     browser: { shapes: [] },
   };
   const toolbar = patternToolbar(figure, shown, traces, layout, { ranges: false, background: false, reset: placeLegend });
-  // A zoom, a pan or a double click changes the main pane's range: the difference follows at the same scale.
+  // A zoom, a pan or a double click changes the ranges: the panes follow at one scale, the difference in view whole.
   figure.on?.('plotly_relayout', () => {
-    const { yaxis, yaxis3 } = figure._fullLayout ?? {};
-    if (!yaxis?.range || !yaxis3?.range) return;
-    const follow = differenceAxis(yaxis.range);
+    const { xaxis, yaxis, yaxis3 } = figure._fullLayout ?? {};
+    if (!xaxis?.range || !yaxis?.range || !yaxis3?.range) return;
+    const main = fitPanes(yaxis.range, ...xaxis.range);
+    const follow = differenceAxis(main);
     const half = follow['yaxis3.range'][1];
-    if (Math.abs(yaxis3.range[1] - half) > 1e-6 * half) window.Plotly.relayout(figure, follow);
+    const near = (value, wanted, size) => Math.abs(value - wanted) <= 1e-6 * size;
+    if (near(yaxis3.range[1], half, half) && near(yaxis.range[1], main[1], half) && near(yaxis3.domain[1], below, 1)) return;
+    window.Plotly.relayout(figure, {
+      'yaxis.range': main, 'yaxis.domain': [above, 1], 'yaxis3.domain': [0, below], ...follow,
+    });
   });
   figure.on?.('plotly_afterplot', () => alignPattern(figure, toolbar));
   alignPattern(figure, toolbar);

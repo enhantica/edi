@@ -60,7 +60,7 @@ code, and that every name follows the edi app (2026-11-08).
    | call | what it shows | report part |
    |---|---|---|
    | `pattern(expt_name=None, x_min=None, x_max=None)` | the measured, calculated and difference pattern with Bragg ticks, or a single crystal's F² chart; `x_min`/`x_max` zoom the x axis | the experiment's figure |
-   | `pattern_comparison(expt_name, reference, candidate, ...)` | two calculated patterns of one experiment, the reference solid and the candidate dashed, and their difference below at the same counts per pixel, also after a zoom | the notebook's verification pages |
+   | `pattern_comparison(expt_name, reference, candidate, ...)` | two calculated patterns of one experiment, the reference solid and the candidate dashed, and their difference below at the same counts per pixel, also after a zoom, with the largest difference in view never cut off | the notebook's verification pages |
    | `structure(struct_name=None)` | the structure view | the structure's figure |
    | `fit.results()` | the fit result: status, iterations, reduced χ², R factors | the Analysis `fit_result` category |
    | `fit.correlations()` | the correlation chart | Correlations |
