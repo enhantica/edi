@@ -83,7 +83,8 @@ QtObject {
     // font, else fewer significant digits, never fewer than two and never a digit before the decimal point dropped (563
     // stays 563); a power of ten only where the plain form does not fit. The font never shrinks: the rows wrap before
     // that (AppSizes.fieldColumns), and a table cell clips what cannot be shortened, the hover text keeping every digit.
-    // `item` is the parameter the text stands for, or the number itself; a unit sign after the digits (°, %) stays.
+    // `item` is the parameter the text stands for, or the number itself; a unit sign after the digits (°, %) stays. A
+    // number written with a power of ten (1.2345×10⁻⁶) loses digits in that form, down to two.
     function rowValue(item, popup, room, metrics) {
         const value = item === null ? NaN : typeof item === "number" ? item : Number(item.value);
         const sign = /( ?[%°])$/.exec(popup);
@@ -92,25 +93,34 @@ QtObject {
             const fitted = rowValue(value, digits, room - renderedWidth(sign[1], metrics), metrics);
             return fitted + sign[1];
         }
-        if (!isFinite(value) || value === 0 || !/^[-+]?[0-9]*\.?[0-9]+$/.test(popup))
+        const written = /^[-+]?[0-9]*\.?[0-9]+$/.test(popup);
+        const exponential = /^[-+]?[0-9]*\.?[0-9]+(×10⁻?[⁰¹²³⁴⁵⁶⁷⁸⁹]+|[eE][-+]?[0-9]+)$/.test(popup);
+        if (!isFinite(value) || value === 0 || !written && !exponential)
             return popup;
         const fits = text => room <= 0 || renderedWidth(text, metrics) <= room;
         if (fits(popup))
             return popup;
         const most = significantDigitsOf(popup);
         const least = Math.min(most, Math.max(2, Math.floor(Math.log10(Math.abs(value))) + 1));
-        for (let digits = most - 1; digits >= least; --digits) {
-            const shorter = plainDigits(value, digits);
-            if (fits(shorter))
-                return shorter;
+        if (written) {
+            for (let digits = most - 1; digits >= least; --digits) {
+                const shorter = plainDigits(value, digits);
+                if (fits(shorter))
+                    return shorter;
+            }
+        } else {
+            // A number written with a power of ten keeps the form and loses digits, never its exponent.
+            for (let digits = most - 1; digits > 2; --digits) {
+                const shorter = poweredDigits(value, digits);
+                if (fits(shorter))
+                    return shorter;
+            }
         }
-        for (let digits = most; digits >= Math.min(most, 2); --digits) {
-            const powered = poweredDigits(value, digits);
-            if (fits(powered))
-                return powered;
-        }
+        // Then two significant digits times a power of ten, the one scientific form a cell shows.
+        const powered = poweredDigits(value, 2);
+        if (!written || fits(powered))
+            return powered;
         const plain = plainDigits(value, least);
-        const powered = poweredDigits(value, Math.min(most, 2));
         return renderedWidth(powered, metrics) < renderedWidth(plain, metrics) ? powered : plain;
     }
 

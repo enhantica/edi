@@ -1017,15 +1017,29 @@ private slots:
     void narrowCellsKeepTheirNumber_data() {
         QTest::addColumn<QByteArray>("cell");
         QTest::addColumn<QString>("shown");
-        QTest::newRow("label") << QByteArray("NumberLabel { number: \"12500000\"") << "12500000";
-        QTest::newRow("numeric text") << QByteArray("TextCell { accepts: \"number\"; value: 10389.8; height: 20") << "10400";
-        QTest::newRow("number written as text") << QByteArray("TextCell { readOnly: true; value: \"-12.34567\"; height: 20") << "-12.34567";
-        QTest::newRow("derived") << QByteArray("DerivedCell { shownValue: \"123.4567°\"; height: 20") << "123.4567°";
-        QTest::newRow("parameter") << QByteArray("ParameterCell { item: Session.project.parameterNamed(\"lbco.cell.length_a\"); height: 20") << QString();
+        // The texts a cell shows as it narrows, each at the width that holds it and nothing longer, worked by hand
+        // from the owner's rule (2026-12-10): the leading digits one at a time, never fewer than two and never one
+        // before the decimal point, then two digits times a power of ten; a number written with a power of ten loses digits in that form.
+        QTest::addColumn<QStringList>("narrowed");
+        QTest::newRow("label") << QByteArray("NumberLabel { number: \"12600000\"") << "12600000"
+                               << QStringList{QStringLiteral("1.3×10⁷")};
+        QTest::newRow("numeric text") << QByteArray("TextCell { accepts: \"number\"; value: 10389.8; height: 20") << "10400"
+                                      << QStringList{QStringLiteral("1×10⁴")};
+        QTest::newRow("number written as text") << QByteArray("TextCell { readOnly: true; value: \"-12.34567\"; height: 20") << "-12.34567"
+                                                << QStringList{QStringLiteral("-12.3457"), QStringLiteral("-12.346"), QStringLiteral("-12.35"),
+                                                               QStringLiteral("-12.3"), QStringLiteral("-12"), QStringLiteral("-1.2×10¹")};
+        QTest::newRow("derived") << QByteArray("DerivedCell { shownValue: \"123.4567°\"; height: 20") << "123.4567°"
+                                 << QStringList{QStringLiteral("123.457°"), QStringLiteral("123.46°"), QStringLiteral("123.5°"),
+                                                QStringLiteral("123°"), QStringLiteral("1.2×10²°")};
+        QTest::newRow("exponential text") << QByteArray("TextCell { readOnly: true; value: \"1.2346×10⁻⁶\"; height: 20") << "1.2346×10⁻⁶"
+                                          << QStringList{QStringLiteral("1.235×10⁻⁶"), QStringLiteral("1.23×10⁻⁶"), QStringLiteral("1.2×10⁻⁶")};
+        QTest::newRow("parameter") << QByteArray("ParameterCell { item: Session.project.parameterNamed(\"lbco.cell.length_a\"); height: 20") << QString()
+                                   << QStringList{};
     }
     void narrowCellsKeepTheirNumber() {
         QFETCH(QByteArray, cell);
         QFETCH(QString, shown);
+        QFETCH(QStringList, narrowed);
         QQmlApplicationEngine engine;
         edi_app::configure_engine(engine);
         auto* session = engine.singletonInstance<edi_app::Session*>("edi.app", "Session");
@@ -1060,6 +1074,17 @@ private slots:
             const QString digits = QString(text).remove(QRegularExpression(QStringLiteral("[^0-9]")));
             const QString kept = QString(narrow).split(QStringLiteral("×")).first().remove(QRegularExpression(QStringLiteral("[^0-9]")));
             QVERIFY2(kept.size() >= 2 && kept.size() < digits.size(), qPrintable(narrow));
+        }
+        // At the width that holds one expected text and nothing longer, the cell shows exactly that text (a derived
+        // cell's mark after it); the mark's room counts with the padding.
+        const QFontMetricsF metrics(item->property("font").value<QFont>());
+        const double badge = item->property("badgeSpace").toDouble();
+        for (const QString& want : narrowed) {
+            item->setWidth(padding + badge + metrics.horizontalAdvance(want) + 1);
+            QCoreApplication::processEvents();
+            const QString got = item->property("text").toString();
+            QVERIFY2(got == want || (got.startsWith(want) && !got.mid(want.size()).contains(QRegularExpression(QStringLiteral("[0-9]")))),
+                     qPrintable(QStringLiteral("%1 at the width of %2").arg(got, want)));
         }
         item->setWidth(400);
         QCoreApplication::processEvents();
