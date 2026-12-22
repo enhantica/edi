@@ -91,6 +91,7 @@ def _renderer(monkeypatch, tmp_path):
     import render_verification  # noqa: PLC0415 - load after adding the website modules
 
     docs = tmp_path / 'docs'
+    (docs / 'physics').mkdir(parents=True)
     monkeypatch.setattr(render_verification, 'RUN', tmp_path / 'runs')
     monkeypatch.setattr(render_verification, 'PAGES', docs / 'physics/verification')
     monkeypatch.setattr(render_verification, 'ASSETS', docs / 'assets/verification')
@@ -307,8 +308,13 @@ def test_disagreement_explains_the_cause_next_to_the_compared_range(monkeypatch,
             }
         ]
     }
-    page, state = renderer._case_page(case, notebook, 'main', skip=False)
-    assert state == 'differs', 'A completed out-of-tolerance comparison still differs'
+    stem = case['case']
+    monkeypatch.setattr(renderer, 'records', lambda: [{'cases': [case]}])
+    monkeypatch.setattr(renderer, '_nav_titles', lambda: {stem: case['title']})
+    renderer.RUN.mkdir()
+    (renderer.RUN / f'{stem}.ipynb').write_text(json.dumps(notebook), encoding='utf-8')
+    renderer.render_verification(require_outputs=True)
+    page = (renderer.PAGES / f'{stem}.md').read_text(encoding='utf-8')
     assert re.search(r'differs|does not agree', page, re.IGNORECASE), (
         'A reader must see that the compared profile disagrees'
     )
