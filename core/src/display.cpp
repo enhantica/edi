@@ -15,6 +15,7 @@
 #include <vector>
 
 #include "crysta/dictionary_items.hpp"
+#include "crysta/identity.hpp"
 #include "crysta/su_format.hpp"
 #include "edi/model.hpp"
 #include "edi/parameter_spec.hpp"
@@ -316,12 +317,15 @@ std::vector<std::string> line_values(const std::string& line) {
     return values;
 }
 
-// A value as the writer spells one: quoted when it is empty or holds a space or a quote.
+// A value as the writer spells one: bare when CIF reads the bare token as a value (crysta's one rule, its ADR-0155:
+// so `data_scan` and every other reserved word is quoted, as an empty value or one with a space or a quote is), else
+// in the quote the value does not hold.
 std::string written_value(const std::string& value) {
-    if (!value.empty() && value.find_first_of(" \t'\"") == std::string::npos) {
+    if (crysta::bare_is_legal(value)) {
         return value;
     }
-    return (value.find('"') == std::string::npos ? "\"" : "'") + value + (value.find('"') == std::string::npos ? "\"" : "'");
+    const char quote = value.find('"') == std::string::npos ? '"' : '\'';
+    return quote + value + quote;
 }
 
 }  // namespace
