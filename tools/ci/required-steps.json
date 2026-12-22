@@ -1041,6 +1041,11 @@
        "!cancelled() && steps.site.outcome == 'success'"
       ]
      },
+     "Check Save and Discard during browser recovery": {
+      "if": [
+       "!cancelled() && steps.site.outcome == 'success'"
+      ]
+     },
      "Check the browser's kept data cache": {
       "if": [
        "!cancelled() && steps.toolchain.outcome == 'success'"

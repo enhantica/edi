@@ -35,6 +35,7 @@
 #include <sys/stat.h>
 #include <unistd.h>
 #include <iostream>
+#include <map>
 #include <mutex>
 #include <new>
 #include <stdexcept>
@@ -1823,27 +1824,26 @@ extern "C" void transaction_real_archive_with_project(const std::string&, const 
 #endif
 std::string transaction_real_directory(const std::string&)
     TRANSACTION_SYMBOL(transaction_real_directory);
-namespace {
-void observeArchiveWrite(const std::string& source, const std::string& target) {
+namespace edi {
+template <typename Write>
+void observe_archive_write(const std::string& source, const std::string& target, bool fresh,
+                           Write write) {
     ownerCoreAttempt();
     sealArchiveWrite(QString::fromStdString(source), QString::fromStdString(target));
     archiveSources.append(QString::fromStdString(source));
     archiveTargets.append(QString::fromStdString(target));
-}
-}  // namespace
-namespace edi {
-void write_project_archive(const std::string& source, const std::string& target) {
-    observeArchiveWrite(source, target);
-    transaction_real_archive(source, target);
+    write();
+    if (fresh && faultArmed) publicationCompleted = true;
     sealCommitted(QString::fromStdString(target));
-    if (faultArmed) publicationCompleted = true;
+    if (!fresh && faultArmed) publicationCompleted = true;
+}
+void write_project_archive(const std::string& source, const std::string& target) {
+    observe_archive_write(source, target, false, [&] { transaction_real_archive(source, target); });
 }
 void write_project_archive(const std::string& source, const std::string& target,
                            const Project& project) {
-    observeArchiveWrite(source, target);
-    transaction_real_archive_with_project(source, target, project);
-    sealCommitted(QString::fromStdString(target));
-    if (faultArmed) publicationCompleted = true;
+    observe_archive_write(source, target, false,
+                          [&] { transaction_real_archive_with_project(source, target, project); });
 }
 std::string fresh_archive_directory(const std::string& kind) {
     stageKinds.append(QString::fromStdString(kind));
@@ -1860,17 +1860,13 @@ std::string transaction_real_archive_bytes_with_replacements(
     TRANSACTION_SYMBOL(transaction_real_archive_bytes_with_replacements);
 namespace edi::detail {
 void write_project_archive_fresh(const std::string& source, const std::string& target) {
-    observeArchiveWrite(source, target);
-    transaction_real_fresh_archive(source, target);
-    if (faultArmed) publicationCompleted = true;
-    sealCommitted(QString::fromStdString(target));
+    observe_archive_write(source, target, true,
+                          [&] { transaction_real_fresh_archive(source, target); });
 }
 void write_project_archive_fresh(const std::string& source, const std::string& target,
                                  const Project& project) {
-    observeArchiveWrite(source, target);
-    transaction_real_fresh_archive_with_project(source, target, project);
-    if (faultArmed) publicationCompleted = true;
-    sealCommitted(QString::fromStdString(target));
+    observe_archive_write(source, target, true,
+                          [&] { transaction_real_fresh_archive_with_project(source, target, project); });
 }
 }  // namespace edi::detail
 namespace edi {
@@ -1879,9 +1875,9 @@ std::string project_archive_bytes(const std::string& source) {
     return transaction_real_archive_bytes(source);
 }
 std::string project_archive_bytes(const std::string& source,
-                                  const std::map<std::string, std::string>& replaced) {
+                                  const std::map<std::string, std::string>& replacements) {
     sealBeforeArchiveBytes();
-    return transaction_real_archive_bytes_with_replacements(source, replaced);
+    return transaction_real_archive_bytes_with_replacements(source, replacements);
 }
 }  // namespace edi
 extern "C" void transaction_real_publish_fresh(const std::string&, const std::string&);
@@ -2055,10 +2051,15 @@ void boundary_untitled_publish(WebStorage*, const QString&, quint64 id, const QS
     publications.push_back({id, stage, folder, std::move(check), std::move(answer)});
 }
 void boundary_drop(WebStorage*, const QString& key) { drops.append(key); }
-bool boundary_download(const QByteArray& bytes, const QString&) {
+bool boundary_download(const QByteArray& bytes, const QString&, std::function<void(bool)> handed,
+                       std::function<bool()> wanted) {
     if (!browser || !boundaryDownload) return false;
-    ownerCoreAttempt();
-    sealBrowserDownload(bytes);
+    const bool accepted = !wanted || wanted();
+    if (accepted) {
+        ownerCoreAttempt();
+        sealBrowserDownload(bytes);
+    }
+    if (handed) handed(accepted);
     return true;
 }
 // Fixture definitions follow their dependency order.
@@ -2083,6 +2084,7 @@ bool boundary_download(const QByteArray& bytes, const QString&) {
 #include "cod_owner_contract.hpp"
 #include "public_save_contract.hpp"
 #include "untitled_recovery.hpp"
+#include "desktop_recovery.hpp"
 // clang-format on
 
 int main(int argc, char** argv) {
@@ -2097,6 +2099,17 @@ int main(int argc, char** argv) {
     edi_app::use_neutral_formats();
     // A block-text worker can still call the write observers after its Session closes.
     const auto drainWorkers = qScopeGuard([] { QThreadPool::globalInstance()->waitForDone(); });
+    if (argc == 3 && QString::fromLocal8Bit(argv[2]).startsWith("desktop-recovery/")) {
+        QCoreApplication::setOrganizationName(edi_app::settings_organisation());
+        QCoreApplication::setApplicationName(QStringLiteral("EasyDiffraction"));
+        try {
+            desktopRecovery(QString::fromLocal8Bit(argv[2]).section('/', 1), QString::fromLocal8Bit(argv[1]));
+            return 0;
+        } catch (const std::exception& error) {
+            std::cerr << error.what() << '\n';
+            return 1;
+        }
+    }
     edi_app::use_fresh_settings();
     try {
         need(argc == 3, "Requires the independent project folder and the named observation group");

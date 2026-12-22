@@ -68,7 +68,8 @@ some are not, for example after **Stop fitting**, which keeps the files fitted s
 fits from the first unfitted file. Once every file is fitted, fitting again fits every file anew,
 each starting from its own latest result, never from another file's. **Reset fits**, between the
 fitting button and Follow, clears every file's result, so the next fit starts every file from the
-template again; it is one Undo step. Undo after a run puts back the results the run replaced.
+template again. Results that are cleared or replaced cannot be brought back with **Undo**, so the app
+asks before Reset fits and before it fits every file anew. Undo still takes back earlier edits.
 
 A scan fit never changes the template: its values stay as they were, each dataset shows its own
 result, and saving after a fit writes the template unchanged.

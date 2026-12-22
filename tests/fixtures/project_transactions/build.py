@@ -653,26 +653,37 @@ def build(root, native, output, *, frozen_inputs=None):  # noqa: PLR0912, PLR091
     native_names = observe_native_publication(prefix, member)
     defined = run([str(prefix / 'bin/llvm-nm'), '--defined-only', str(member)])
     archive_names = {}
-    for scope, spelling, replacement in [
-        ('edi', 'write_project_archive', 'transaction_real_archive'),
-        ('edi', 'fresh_archive_directory', 'transaction_real_directory'),
-        ('edi::detail', 'publish_fresh_project_path', 'transaction_real_publish_fresh'),
-        ('edi::detail', 'write_project_archive_fresh', 'transaction_real_fresh_archive'),
-        ('edi', 'project_archive_bytes', 'transaction_real_archive_bytes'),
+    linker_prefix = '_' if sys.platform == 'darwin' else ''
+    for scope, spelling, replacement, payload, suffix in [
+        ('edi', 'write_project_archive', 'transaction_real_archive', '7ProjectE', '_with_project'),
+        (
+            'edi::detail',
+            'write_project_archive_fresh',
+            'transaction_real_fresh_archive',
+            '7ProjectE',
+            '_with_project',
+        ),
+        (
+            'edi',
+            'project_archive_bytes',
+            'transaction_real_archive_bytes',
+            'mapI',
+            '_with_replacements',
+        ),
     ]:
         matches = observed_function_symbols(defined, probe_defined, scope, spelling)
-        for symbol in matches:
-            delegate = replacement
-            if len(matches) > 1:
-                signature = run([str(prefix / 'bin/llvm-cxxfilt'), symbol]).strip()
-                if signature.endswith('edi::Project const&)'):
-                    delegate += '_with_project'
-                elif '::map<' in signature:
-                    delegate += '_with_replacements'
-            alias = ('_' if sys.platform == 'darwin' else '') + delegate
-            if alias in archive_names.values():
-                raise RuntimeError('Archive overloads require distinct typed observer delegates')
-            archive_names[symbol] = alias
+        if len(matches) != 2 or sum(payload in name for name in matches) != 1:
+            raise RuntimeError(f'Archive observation requires both overloads of {spelling}')
+        for name in matches:
+            archive_names[name] = linker_prefix + replacement + (suffix if payload in name else '')
+    for scope, spelling, replacement in [
+        ('edi', 'fresh_archive_directory', 'transaction_real_directory'),
+        ('edi::detail', 'publish_fresh_project_path', 'transaction_real_publish_fresh'),
+    ]:
+        matches = observed_function_symbols(defined, probe_defined, scope, spelling)
+        if len(matches) != 1:
+            raise RuntimeError('Each archive observation delegates exactly one real definition')
+        archive_names[matches[0]] = linker_prefix + replacement
     subprocess.run(
         [
             str(prefix / 'bin/llvm-objcopy'),

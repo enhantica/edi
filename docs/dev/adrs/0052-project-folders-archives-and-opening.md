@@ -529,3 +529,31 @@ qualification continues to reject every runtime exception.
 
 Pinned upstream source:
 [Qt 6.11.2 QWasmAccessibility](https://github.com/qt/qtbase/blob/v6.11.2/src/plugins/platforms/wasm/qwasmaccessibility.cpp).
+
+## The recovery copy
+
+On the desktop, an untitled project that has changes is kept as a recovery copy 3 s after its last edit, once no fit
+runs, the same timing the web app uses for its own copy (decision 9). The copy is a normal project folder,
+`<app data>/recovery/<id>/project`, written by `save_project`. Links in it are absolute, because untitled work has no
+folder of its own. No new file format.
+
+- **One entry, one owner.** The open untitled project has one entry: its id, its lock, one writer thread and a
+  closed flag. The lock is the file `<app data>/recovery/<id>.lock`, held through the operating system, so an app that
+  is killed lets go of it. Each write is saved whole into a folder of its own beside the copy, off the GUI thread. It
+  is then put in place by two renames, the copy to `.earlier` and the new folder to `project`, while the entry's mutex
+  is held. A stop between them leaves `.earlier`, which the next start renames back. A stop leaves the earlier copy or
+  the new one, never a mix. An entry whose earlier copy cannot be put back is kept and not offered.
+- **Deleted** by a published naming save, or after Don't save once the project is certainly replaced (close, Clear,
+  another project, a tutorial's Keep working) or the app quits, or by Discard. Closing sets the flag under the mutex,
+  so it waits at most for the two renames, and a write that has not reached them puts nothing in place. It then writes
+  the empty file `<id>.closed` beside the lock before it returns. A start that finds that file deletes the entry and
+  never offers it, whatever a stop left in it. When the file cannot be written, closing says so: Discard shows the
+  message and the log names the folder. The folder is renamed to `<id>.gone` and removed on the entry's thread, then
+  the mark, and the lock goes last. A `.gone` folder a stop left is removed at the next start, on a thread of its own.
+  A tutorial that sets the project aside keeps its entry with it.
+- **Offered** at the next start, newest first, if the app can take the entry's lock; an entry another app holds is not
+  offered. The lock stays held while the question is open. Open loads the copy as an untitled project with changes and
+  an empty history, and the entry becomes that project's own. Discard deletes it. Not now lets go of the lock, and the
+  copy is offered again at the next start. A copy that does not load stays, and the message names its folder.
+- A stop between a naming save and the deletion leaves the copy, which is offered once more. That never loses data.
+- Named projects keep no recovery copy. Tests and screenshot runs use a fresh data folder.

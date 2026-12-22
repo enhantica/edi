@@ -4841,6 +4841,7 @@
    ],
    "missing_in": [],
    "sites": [
+    "app/qml/Components/RecoveryDialog.qml",
     "app/qml/Components/StatusBar.qml",
     "app/qml/Components/WarningsDialog.qml",
     "app/qml/Main.qml",
@@ -5012,6 +5013,7 @@
     "app/qml/Base/Gui/Components/ProjectDescriptionDialog.qml",
     "app/qml/Components/AppPreferencesDialog.qml",
     "app/qml/Components/LoadFileMenu.qml",
+    "app/qml/Components/RecoveryDialog.qml",
     "app/qml/Pages/Analysis/SequentialFitGroup.qml",
     "app/qml/Pages/Project/GetStartedGroup.qml"
    ]
