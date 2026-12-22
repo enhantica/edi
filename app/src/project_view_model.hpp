@@ -2485,6 +2485,8 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     bool second_phase_ = false;
     std::optional<PreparedScan> prepared_scan_;
     bool pending_structural_ = false;
+    // A free-flag edit is publishing: it changes no file's categories, so the sidebar's groups need no new save.
+    bool free_flag_edit_ = false;
     bool editing_ = false;
     bool edit_publication_failed_ = false;
     struct RecordedEdit {

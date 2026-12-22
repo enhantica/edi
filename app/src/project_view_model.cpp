@@ -11592,6 +11592,9 @@ QString ProjectViewModel::wavelengthRefusal(const edi::Parameter& parameter, dou
 QString ProjectViewModel::assign_parameter_free(edi::Parameter& parameter, bool free) {
     if (const auto refusal = free_refusal(); !refusal.isEmpty()) return refusal;
     const PublicationScope publication(*this);
+    const QPointer<ProjectViewModel> marked(this);
+    free_flag_edit_ = true;
+    const auto unmark = qScopeGuard([marked] { if (marked) marked->free_flag_edit_ = false; });
     const auto input = widget_input_;
     if (!input) {
         QString pending = fit_ != nullptr && fit_->running() && !(applying_view_ && fit_->scanning())
@@ -13368,8 +13371,10 @@ void ProjectViewModel::publish(bool structural) {
         // The discovered files give the sidebar its generated groups, which only a structural change adds or removes:
         // a fit's result for each followed run changes values, and remaking them saved the whole project on the GUI
         // thread once a run.
+        // A free flag is written inside its value's text, so it adds no group and no row: freeing or fixing the
+        // parameters of a large project one by one saved it whole on the GUI thread after every click.
         if (fitted) makeDiscoveredLater();
-        else if (structural || fit_ == nullptr || !fit_->running()) discovered_files_.reset();
+        else if (structural || ((fit_ == nullptr || !fit_->running()) && !free_flag_edit_)) discovered_files_.reset();
         refreshTextsAndReport();
     }
     if (retired_) return;
