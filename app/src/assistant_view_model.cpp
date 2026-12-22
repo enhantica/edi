@@ -10137,8 +10137,12 @@ struct AssistantViewModel::State {
         // One rule for both fit routes and every way a fit ends: only a fit that opened the trial, or that a worker
         // took, ends it; a refusal before either leaves an earlier trial as it was.
         bool settles=false;
-        try {settles=native_call && native_call->record && native_call->record->tool==QLatin1StringView("run_fit") &&
-                     project && project->fit() && project->fit()->nativeFitSettles(native_call->fit_attempt);}
+        try {
+            const bool fits=native_call && native_call->record &&
+                            (native_call->record->tool==QLatin1StringView("run_fit") ||
+                             native_call->record->tool==QLatin1StringView("run_fit_sequence"));
+            settles=fits && project && project->fit() && project->fit()->nativeFitSettles(native_call->fit_attempt);
+        }
         catch(...) {}
         if(settles && !success && settle_trial(project,generation,false))settled["accepted_restored"]=true;
         const Object& outcome=settled;

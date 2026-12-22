@@ -501,6 +501,7 @@ class FitViewModel : public QObject {
     // The assistant's prepared fit: its owner, whether it was admitted to the trial, opened it, and a worker took it.
     quint64 native_owner_ = 0;
     bool native_trial_admitted_ = false, native_opened_trial_ = false, native_admitted_ = false;
+    bool native_scan_ = false, native_scan_changed_ = false;
     // What the assistant's Undo of a rejected fit restores (Edit::undo_fit_to, edi ADR-0055). accepted_fit_ is the
     // project as the latest adopted single or joint fit left it. A starting fit records its attempt, the project as it
     // starts and the accepted state before it; its adoption makes that record the one its Undo restores.
@@ -563,9 +564,15 @@ class FitViewModel : public QObject {
     std::uint64_t prepareNativeCompletion(std::function<void(const edi::FitReport&, bool)> completion,
                                           std::uint64_t attempt, quint64 owner = 0);
     // Whether the assistant's fit `attempt` ends its trial when it ends without an accepted fit: it opened the trial,
-    // or a worker took it. A fit refused before either leaves an earlier trial as it was.
+    // or a worker took it and, for a scan, changed a result file (the run's first difference takes the trial over). A
+    // fit refused before that leaves an earlier trial as it was.
     bool nativeFitSettles(std::uint64_t attempt) const noexcept {
-        return attempt != 0 && attempt == native_attempt_ && (native_opened_trial_ || native_admitted_);
+        return attempt != 0 && attempt == native_attempt_ &&
+               (native_opened_trial_ || (native_admitted_ && (!native_scan_ || native_scan_changed_)));
+    }
+    // The scan run changed its first result file (ProjectViewModel::runChangedFiles).
+    void noteRunChangedFiles() noexcept {
+        if (native_admitted_ && native_scan_) native_scan_changed_ = true;
     }
     void discardNativePreparation(std::uint64_t token) noexcept;
     std::uint64_t native_completion_serial_ = 0;

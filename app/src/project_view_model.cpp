@@ -10749,6 +10749,7 @@ bool ProjectViewModel::runChangedFiles(bool certain) {
     // Files that cannot be read show no change; a row the run completed is certain.
     if (!certain && !runWroteFiles().value_or(false)) return false;
     run_note_.reset();
+    if (fit_ != nullptr) fit_->noteRunChangedFiles();
     if (cleared_for_run_) ScanSession::dropCleared(*cleared_for_run_);
     cleared_for_run_.reset();
     commitRun({});

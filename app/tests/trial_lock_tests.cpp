@@ -1442,6 +1442,40 @@ private slots:
         QTRY_VERIFY_WITH_TIMEOUT(gone(), 30000);
     }
 
+    // A scan the assistant starts takes its trial over only at its first result file: admitted, it has changed nothing,
+    // and ending then leaves an earlier trial as it was.
+    void aScanFitTakesTheTrialAtItsFirstResult() {
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        const QDir source(QStringLiteral(EDI_SOURCE_DIR "/tests/fixtures/correlations/scan-sequential"));
+        for (const auto& relative : {"project.edi", "structures/phase.edi", "experiments/bank.edi",
+                                     "experiments/scan/01.xy", "experiments/scan/02.xy", "analysis/analysis.edi"}) {
+            const auto target = root.filePath(QString::fromUtf8(relative));
+            QVERIFY(QDir().mkpath(QFileInfo(target).absolutePath()));
+            QVERIFY(QFile::copy(source.filePath(QString::fromUtf8(relative)), target));
+        }
+        Session session(nullptr);
+        QVERIFY2(session.openProject(QUrl::fromLocalFile(root.path())), qPrintable(session.lastError()));
+        ProjectViewModel& project = *session.project();
+        FitViewModel& fit = *project.fit();
+        QTRY_VERIFY_WITH_TIMEOUT(!project.calculating() && project.readyForEdit(), 30000);
+        fit.accepted_fit_ = std::make_shared<const edi::Project>(project.project());
+        fit.accepted_step_ = project.newestStep();
+        fit.manual_since_accepted_ = false;
+        fit.setAssistantBusy(true);
+        project.openTrial();
+        fit.markCandidate(11);
+        QVERIFY(project.history_.trial_open());
+        const std::uint64_t attempt = fit.beginAttempt();
+        bool done = false;
+        fit.startNative([&done](const edi::FitReport&, bool) { done = true; }, attempt, 11);
+        QVERIFY(fit.nativeRunning());
+        QVERIFY(!fit.nativeFitSettles(attempt));  // a worker took it, no result file yet
+        QTRY_VERIFY_WITH_TIMEOUT(done, 60000);
+        QVERIFY(fit.nativeFitSettles(attempt));
+        fit.setAssistantBusy(false);
+    }
+
     // Requests that replace the project are one order: the newest wins whichever is read first. An example asked for
     // after a browser Open makes that Open's late read inert; a browser Open after an example makes the example's.
     void aNewerExampleOrOpenWinsInEitherOrder() {

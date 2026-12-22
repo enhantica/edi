@@ -705,7 +705,7 @@ std::uint64_t FitViewModel::prepareNativeCompletion(std::function<void(const edi
         throw std::runtime_error("A native fit is already owned or its completion identity is exhausted");
     native_attempt_ = attempt;
     native_owner_ = owner;
-    native_trial_admitted_ = native_opened_trial_ = native_admitted_ = false;
+    native_trial_admitted_ = native_opened_trial_ = native_admitted_ = native_scan_ = native_scan_changed_ = false;
     native_completion_ = std::move(completion); // Callback ownership precedes either real start entrance.
     return ++native_completion_serial_;
 }
@@ -1034,7 +1034,11 @@ void FitViewModel::startImpl(std::uint64_t attempt, std::optional<edi::FitSequen
         patterns_saved_ = 0;
     }
     if (!admitted && submitted_attempt_ == attempt) submitted_attempt_ = 0;
-    if (admitted && attempt == native_attempt_) native_admitted_ = true;
+    if (admitted && attempt == native_attempt_) {
+        native_admitted_ = true;
+        native_scan_ = scan;
+        native_scan_changed_ = false;
+    }
     if (owner_.retired_) return;
     if (admitted) {
         unprepared.dismiss();
