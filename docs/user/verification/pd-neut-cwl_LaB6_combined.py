@@ -166,13 +166,22 @@ verify.show_pattern_comparison(
 )
 
 # %% [markdown]
-# **Agreement is close, not exact.** FullProf integrates the axial-divergence asymmetry with its
-# own quadrature and a cutoff near the peak centre. The limits below are the measured differences.
+# **The two differ, for a known reason.** FullProf integrates the axial-divergence asymmetry with
+# its own quadrature and a cutoff near the peak centre. The check below expects this difference and
+# stops the notebook when it grows or goes away. Its pins are regression pins, the measured
+# differences rounded up.
 
 # %%
 verify.assert_patterns_agree(
     [(f'{verify.engine_label("crysta")} vs {FULLPROF_LABEL}', reference, calc_edi)],
-    tolerances=verify.AgreementTolerances(
+    experiment=project.experiment,
+    known_discrepancy=True,
+    reason=(
+        'FullProf integrates the axial-divergence asymmetry with its own quadrature and a cutoff '
+        'near the peak centre. Without the asymmetry the two programs agree, as the second '
+        'comparison shows.'
+    ),
+    pins=verify.AgreementTolerances(
         max_profile_difference_percent=2.7,
         max_deviation_percent=2.3,
         min_intensity_ratio=0.9995,
@@ -185,7 +194,7 @@ verify.assert_patterns_agree(
 # ## The same model without asymmetry
 #
 # With S/L = D/L = 0 in both programs, everything else unchanged, the difference disappears. So it
-# comes from the asymmetry alone.
+# comes from the asymmetry alone. The limits are regression pins too.
 
 # %%
 _, symmetric_fullprof = verify.load_fullprof_calc_profile(
@@ -200,10 +209,18 @@ symmetric_reference = verify.restrict_to_included(symmetric.experiment, symmetri
 symmetric_edi = verify.restrict_to_included(
     symmetric.experiment, symmetric.experiment.data.intensity_calc
 )
+verify.show_pattern_comparison(
+    symmetric,
+    symmetric.experiment,
+    reference=symmetric_reference,
+    candidate=symmetric_edi,
+    reference_label=FULLPROF_LABEL,
+)
 
 # %%
 verify.assert_patterns_agree(
     [(f'{verify.engine_label("crysta")} vs {FULLPROF_LABEL}', symmetric_reference, symmetric_edi)],
+    experiment=symmetric.experiment,
     tolerances=verify.AgreementTolerances(
         max_profile_difference_percent=0.03,
         max_deviation_percent=0.02,

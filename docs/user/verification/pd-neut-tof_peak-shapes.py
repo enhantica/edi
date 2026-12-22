@@ -145,6 +145,7 @@ verify.show_pattern_comparison(
 # %%
 verify.assert_patterns_agree(
     [(f'{verify.engine_label("crysta")} vs {FULLPROF_LABEL}', reference, calc_edi)],
+    experiment=project_fe.experiment,
     tolerances=verify.AgreementTolerances(
         max_profile_difference_percent=0.05,
         max_deviation_percent=0.05,
@@ -283,6 +284,7 @@ verify.show_pattern_comparison(
 # %%
 verify.assert_patterns_agree(
     [(f'{verify.engine_label("crysta")} vs {FULLPROF_LABEL}', reference, calc_edi)],
+    experiment=project_si.experiment,
     tolerances=verify.AgreementTolerances(
         max_profile_difference_percent=0.19,
         max_deviation_percent=0.12,

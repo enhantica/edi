@@ -50,12 +50,9 @@ FULLPROF_ALPHA_1 = 0.597100  # FullProf alph1
 FULLPROF_BETA_0 = 0.042210  # FullProf beta0
 FULLPROF_BETA_1 = 0.009460  # FullProf beta1
 FULLPROF_WDT = 30.0  # FullProf Wdt
-FULLPROF_EXCLUDED_REGIONS = [  # FullProf Excluded regions
-    (0, 3000),
-    (9000, 10000),
-    (16000, 18000),
-    (29000, 40000),
-]
+# FullProf's Excluded regions, less the first one, 0 to 3000: its output starts with a calculated
+# point at 3000, which is compared.
+FULLPROF_EXCLUDED_REGIONS = [(9000, 10000), (16000, 18000), (29000, 40000)]
 
 x, calc_fullprof = verify.load_fullprof_calc_profile(
     FULLPROF_PROJECT_DIR,
@@ -150,9 +147,15 @@ verify.show_pattern_comparison(
     reference_label=FULLPROF_LABEL,
 )
 
+# %% [markdown]
+# The limits are
+# regression pins, the measured differences rounded up: they notice a change, and do not say how
+# good the agreement has to be.
+
 # %%
 verify.assert_patterns_agree(
     [(f'{verify.engine_label("crysta")} vs {FULLPROF_LABEL}', reference, calc_edi)],
+    experiment=project.experiment,
     tolerances=verify.AgreementTolerances(
         max_profile_difference_percent=0.08,
         max_deviation_percent=0.08,

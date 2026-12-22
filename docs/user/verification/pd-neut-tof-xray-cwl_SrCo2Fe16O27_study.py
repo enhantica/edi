@@ -42,12 +42,14 @@ for bank in BANKS:
 # %% [markdown]
 # ## Calculate the four patterns
 #
-# The limits are the measured differences, rounded up.
+# The two models differ, so the check expects the curves to differ too. It stops the notebook when
+# a difference grows or goes away. The pins are regression pins, the measured differences rounded
+# up.
 
 # %%
 project.analysis.calculate()
 
-LIMITS = {
+PINS = {
     bank: verify.AgreementTolerances(
         max_profile_difference_percent=profile,
         max_deviation_percent=point,
@@ -78,7 +80,13 @@ def compare(bank: str) -> None:
     )
     verify.assert_patterns_agree(
         [(f'{verify.engine_label("crysta")} vs TOPAS', reference, calc_edi)],
-        tolerances=LIMITS[bank],
+        experiment=experiment,
+        known_discrepancy=True,
+        reason=(
+            "The paper does not give TOPAS's instrument profile, so EasyDiffraction's profile, "
+            'scale, background and cells were refined on the same data.'
+        ),
+        pins=PINS[bank],
     )
 
 

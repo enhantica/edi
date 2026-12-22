@@ -190,9 +190,15 @@ verify.show_pattern_comparison(
     reference_label=FULLPROF_LABEL,
 )
 
+# %% [markdown]
+# The limits are
+# regression pins, the measured differences rounded up: they notice a change, and do not say how
+# good the agreement has to be.
+
 # %%
 verify.assert_patterns_agree(
     [(f'{verify.engine_label("crysta")} vs {FULLPROF_LABEL}', reference, calc_edi)],
+    experiment=project.experiment,
     tolerances=verify.AgreementTolerances(
         max_profile_difference_percent=0.01,
         max_deviation_percent=0.01,

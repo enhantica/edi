@@ -142,11 +142,14 @@ verify.show_pattern_comparison(
 # %% [markdown]
 # **Agreement is close, not exact.** FullProf's Ce³⁺ form factor (`JCE3`) falls off a little faster
 # than the ⟨j0⟩ EasyDiffraction uses, by up to 1.6 % at these angles. The peaks therefore differ by
-# under 1 % at low angle and by about 3 % at 57°. The limits below are the measured differences.
+# under 1 % at low angle and by about 3 % at 57°. The limits are
+# regression pins, the measured differences rounded up: they notice a change, and do not say how
+# good the agreement has to be.
 
 # %%
 verify.assert_patterns_agree(
     [(f'{verify.engine_label("crysta")} vs {FULLPROF_LABEL}', reference, calc_edi)],
+    experiment=project.experiment,
     tolerances=verify.AgreementTolerances(
         max_profile_difference_percent=1.4,
         max_deviation_percent=1.0,
