@@ -182,7 +182,7 @@ void FitResultListModel::setRecord(const edi::Project& project, const QString& s
         const QString name = parameter_short_name(parameter);
         const QString shown = name.isEmpty() ? QString::fromStdString(named.unique_name) : name;
         QStringList& list =
-            edi::su_rank_undetermined(parameter, named.unique_name, result) ? undetermined : other;
+            edi::su_rank_undetermined_in(result, parameter, named.unique_name) ? undetermined : other;
         if (!list.contains(shown)) list << shown;
     }
     if (undetermined.size() == 1)

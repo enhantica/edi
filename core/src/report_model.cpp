@@ -1478,7 +1478,7 @@ ReportModel build_report(const Project& input, const ReportOptions& options) {
         // one note under the table.
         if (su_undetermined(parameter, named.unique_name, project.fit_result)) {
             row.su_cell = std::string(kUndefinedSu);
-            row.su_rank = su_rank_undetermined(parameter, named.unique_name, project.fit_result);
+            row.su_rank = su_rank_undetermined_in(project.fit_result, parameter, named.unique_name);
         }
     }
     model.relations = relations_of(project);

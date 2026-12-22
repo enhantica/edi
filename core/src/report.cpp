@@ -199,14 +199,14 @@ bool su_undetermined(std::optional<double> su, std::string_view name, const std:
     return su_rank_undetermined(su, name, undetermined);
 }
 
-bool su_rank_undetermined(const Parameter& parameter, std::string_view name, const FitResultRecord& record) {
+bool su_rank_undetermined_in(const FitResultRecord& record, const Parameter& parameter, std::string_view name) {
     static const std::vector<std::string> none;
     return su_rank_undetermined(parameter, name, shown_fitted(record, name) ? none : record.undefined_su_names);
 }
 
 bool su_undetermined(const Parameter& parameter, std::string_view name, const FitResultRecord& record) {
     const bool fitted = parameter.start_value.get().has_value() || shown_fitted(record, name);
-    return parameter.free.get() && (su_rank_undetermined(parameter, name, record) ||
+    return parameter.free.get() && (su_rank_undetermined_in(record, parameter, name) ||
                                     su_undetermined(parameter.uncertainty.get(), name, {}, fitted));
 }
 
