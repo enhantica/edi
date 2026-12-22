@@ -16,6 +16,7 @@ CASES = {
     'joint',
     'measured-only',
     'moment',
+    'partial-moment',
     'scan-zero',
     'pooled-zero',
     'joint-zero',
@@ -72,8 +73,21 @@ Co 1() 2 3
 def materialize(root, case):
     if case in {'perfect', 'equal', 'below'}:
         return constant(root, case)
-    if case == 'moment':
-        return moment(root)
+    if case in {'moment', 'partial-moment'}:
+        moment(root)
+        if case == 'partial-moment':
+            structure = root / 'structures/structure.edi'
+            # The orthogonal moment (0,3,4) has no norm or polar sensitivity
+            # to x at zero. The known y and z s.u. are .2 and .3.
+            structure.write_text(
+                structure.read_text().replace(
+                    'Co 1() 2 3',
+                    '_atom_site_moment.crystalaxis_y_uncertainty\n'
+                    '_atom_site_moment.crystalaxis_z_uncertainty\n'
+                    'Co 0() 3 4 0.2 0.3',
+                )
+            )
+        return root
     if case == 'near':
         return rank_project(root, 'near')
     case, zero, _ = case.partition('-zero')

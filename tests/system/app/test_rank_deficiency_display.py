@@ -33,3 +33,39 @@ def test_fitted_uncertainty_at_the_app_boundary(tmp_path, surface):
     run_release_case(
         tmp_path, 'rank_deficiency', 'RankDeficiency', f'test_fitted_uncertainty_{surface}'
     )
+
+
+@pytest.mark.parametrize('surface', ['summary', 'tooltip'])
+def test_exact_fit_has_no_rank_advice(tmp_path, surface):
+    materialize(tmp_path / 'display-project', 'perfect')
+    run_release_case(
+        tmp_path, 'rank_deficiency', 'RankDeficiency', f'test_exact_fit_without_{surface}_advice'
+    )
+
+
+@pytest.mark.parametrize('state', ['live', 'reopened'])
+def test_partially_determined_moment_keeps_independent_uncertainty(tmp_path, state):
+    source = materialize(tmp_path / 'partial-moment', 'partial-moment')
+    project = edi.Project.load(source)
+    result = project.analysis.fit()
+    assert 'structure.atom_site_moment[Co].crystalaxis_x' in result._undetermined_columns, (
+        'The real fit supplies the unavailable x uncertainty and its fit start'
+    )
+    moment = project.structures['structure'].atom_site_moment['Co']
+    moment.crystalaxis_x.value = 0.0
+    # The independent coordinates carry the prescribed diagonal uncertainties.
+    # This fixture tests propagation of a partial covariance, not its estimation.
+    for axis, su in [(moment.crystalaxis_y, 0.2), (moment.crystalaxis_z, 0.3)]:
+        axis.free = True
+        axis.uncertainty = su
+    project.report.html = False
+    project.save_as(tmp_path / 'partial-fit')
+    if state == 'reopened':
+        reopened = edi.Project.load(tmp_path / 'partial-fit')
+        moment = reopened.structures['structure'].atom_site_moment['Co']
+        assert moment.crystalaxis_x.value == 0.0, (
+            'Reload keeps the independent orthogonal geometry'
+        )
+        assert moment.crystalaxis_y.uncertainty == 0.2, 'Reload preserves the finite y input s.u.'
+        assert moment.crystalaxis_z.uncertainty == 0.3, 'Reload preserves the finite z input s.u.'
+    run_release_case(tmp_path, 'rank_deficiency', 'RankDeficiency', f'test_partial_moment_{state}')

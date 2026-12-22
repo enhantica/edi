@@ -112,6 +112,123 @@ Item {
             checkMomentTooltip();
         }
 
+        function rankAdvice(text) {
+            return /cannot determine|do not determine|cannot separate|told apart|rank deficien|fix it|fix one|constrain it/i.test(text);
+        }
+
+        function test_exact_fit_without_summary_advice() {
+            openDisplayWitness("display-project");
+            const error = displayTable("background", "coef");
+            fitDisplayWitness();
+            compare(error().text.toLowerCase(), "undetermined",
+                    "The fitted exact-zero coefficient still has an undetermined s.u.");
+            const rows = Probe.rows(Session.project.fit.results);
+            verify(rows.some(row => /iterations/i.test(row.metric)),
+                   "The actual fit summary contains the completed fit metrics");
+            const text = rows.map(row => row.metric + " " + row.value).join("\n");
+            verify(!rankAdvice(text), "A full-rank fit gives no rank or fixing advice: " + text);
+        }
+
+        function test_exact_fit_without_tooltip_advice() {
+            openDisplayWitness("display-project");
+            const error = displayTable("background", "coef");
+            fitDisplayWitness();
+            compare(error().text.toLowerCase(), "undetermined",
+                    "The fitted exact-zero coefficient still has an undetermined s.u.");
+            const cell = error();
+            verify(!rankAdvice(cell.ToolTip.text),
+                   "The actual uncertainty tooltip gives no rank or fixing advice: " + cell.ToolTip.text);
+        }
+
+        function checkPartialMoment() {
+            const group = createTemporaryObject(momentPanel, surface,
+                {structure: Session.project.currentStructure, options: Session.project.structureViewOptions});
+            verify(group !== null && waitForPolish(group), "The fitted moment panel lays out");
+            const selector = findChild(group, "atomSiteMoments.form");
+            verify(selector !== null, "The production moment form selector is present");
+            const errors = [];
+            function check(label, actual, target, tolerance) {
+                if (!actual || Math.abs(actual - target) > tolerance)
+                    errors.push(label + " got " + actual + ", expected " + target);
+            }
+            function parse(cell) {
+                if (!cell) return null;
+                const m = cell.ToolTip.text.match(/s\.u\.\s*([0-9]+(?:\.[0-9]+)?)/i);
+                return m ? Number(m[1]) : null;
+            }
+            const norm = Math.hypot(3 * .2, 4 * .3) / 5;
+            const polar = Math.hypot(4 * .2, 3 * .3) / 25 * 180 / Math.PI;
+            const checks = [
+                [["atomSiteMoment.modulus.0", norm, .011]],
+                [["atomSiteMoment.form.1.0", .2, .011], ["atomSiteMoment.form.2.0", .3, .011],
+                 ["atomSiteMoment.formModulus.0", norm, .011]],
+                [["atomSiteMoment.form.0.0", norm, .011], ["atomSiteMoment.form.1.0", polar, .12]]
+            ];
+            for (let index = 0; index < checks.length; ++index) {
+                if (selector.currentIndex !== index)
+                    selector.activated(index);
+                tryCompare(selector, "currentIndex", index, 1000, "The actual moment form changes");
+                verify(waitForPolish(group), "The selected moment form is laid out");
+                for (const [id, value, tolerance] of checks[index])
+                    check(selector.currentText + " " + id, parse(findChild(group, id)), value, tolerance);
+                if (index === 0) {
+                    for (const [id, expected] of [["my", .2], ["mz", .3]]) {
+                        const cell = findChild(group, "atomSiteMoment." + id + ".0");
+                        verify(cell && cell.item, "The crystal-axis parameter remains available");
+                        const shown = String(cell.parameter.error).replace(/\s/g, "");
+                        check(id + " s.u. text", shown ? Number(shown) : null, expected, .00001);
+                    }
+                }
+            }
+            compare(errors.length, 0,
+                    "Independent output uncertainties match the propagated values: " + errors.join("; "));
+        }
+
+        function test_partial_moment_live() {
+            openDisplayWitness("partial-fit");
+            checkPartialMoment();
+        }
+
+        function test_partial_moment_reopened() {
+            openDisplayWitness("partial-fit");
+            Session.closeProject();
+            openDisplayWitness("partial-fit");
+            checkPartialMoment();
+        }
+
+        function selectedParameter(block, uid) {
+            return Probe.rows(Session.project.parameters).map(row => row.parameter).find(parameter =>
+                parameter.blockName === block && parameter.uid === uid);
+        }
+
+        function test_point_projection_fixed() {
+            openDisplayWitness("fixed");
+            tryCompare(Session.project, "currentDatasetIndex", 1, 1500,
+                       "The app shows the declared second fitted point");
+            const parameter = selectedParameter("structure", "cell.length_b");
+            verify(parameter !== undefined, "The selected point exposes the fixed cell length");
+            compare(parameter.value, 6, "The app reads the selected point's recorded fixed length");
+            verify(!parameter.hasUncertainty,
+                   "The app clears the template's prior uncertainty for the selected fixed input");
+        }
+
+        function test_point_projection_two_banks() {
+            openDisplayWitness("two-banks");
+            tryCompare(Session.project, "currentDatasetIndex", 0, 1500,
+                       "The app shows the earlier measured multi-bank point");
+            const parameters = Probe.rows(Session.project.parameters).map(row => row.parameter);
+            const first = parameters.filter(p => p.blockName === "experiment" && p.uid === "background.coef");
+            const second = parameters.filter(p => p.blockName === "other" && p.uid === "background.coef");
+            compare(first.length, 2, "The selected first bank exposes both coefficients");
+            compare(second.length, 2, "The selected second bank exposes both coefficients");
+            verify(first.every(p => p.suUndefined),
+                   "Only the first bank has the selected point's dropped-direction uncertainties");
+            verify(Math.abs(first[0].value + first[1].value - 7) < 0.0002,
+                   "The app shows the identifiable coefficient sum for the measured first bank");
+            verify(second.every(p => p.hasUncertainty && p.uncertainty > 0),
+                   "The independent second bank retains its finite fitted uncertainties");
+        }
+
         function test_parameter_table_names_undetermined_uncertainties() {
             const path = SettingsProof.copyProject(Probe.repoUrl("tests/fixtures/rank_deficiency/near"));
             verify(Session.openProject(path), "The analytic near-degenerate model opens");
