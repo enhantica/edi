@@ -13327,10 +13327,14 @@ void ProjectViewModel::publish(bool structural) {
     const bool view = applying_view_ && !structural;
     view_calculation_ = view;
     const bool fitted = fit_publication_ && !structural;
-    registry_->setSpellingDeferred(view || fitted);
+    // A free flag changes how few fields are written, and spelling them saved the whole project on the GUI thread
+    // twice per click (here and when its calculation lands): it is made off the GUI thread, as a view's is.
+    const bool free_flag = free_flag_edit_ && !structural;
+    free_flag_calculation_ = free_flag;
+    registry_->setSpellingDeferred(view || fitted || free_flag);
     publishRegistry();
     registry_->setSpellingDeferred(false);
-    if (view || fitted) refreshSpellingLater();
+    if (view || fitted || free_flag) refreshSpellingLater();
     followScanDeclaration();
     for (StructureViewModel* structure : structure_models_) {
         structure->sync();
@@ -13799,11 +13803,12 @@ void ProjectViewModel::published(const edi::PreviewResult& result) {
         if (retired_) return;
     }
     const bool view = std::exchange(view_calculation_, false);
-    registry_->setSpellingDeferred(view);
+    const bool spell_later = std::exchange(free_flag_calculation_, false) || view;
+    registry_->setSpellingDeferred(spell_later);
     publishRegistry();
     registry_->setSpellingDeferred(false);
     if (retired_) return;
-    if (view) refreshSpellingLater();
+    if (spell_later) refreshSpellingLater();
     // Refused only because other experiments have no measured data yet: their data are loaded one after another, so the
     // change stays.
     const QString waiting = uncalculated_notice(*project_, result.refusal);

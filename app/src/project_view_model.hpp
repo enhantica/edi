@@ -2487,6 +2487,7 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     bool pending_structural_ = false;
     // A free-flag edit is publishing: it changes no file's categories, so the sidebar's groups need no new save.
     bool free_flag_edit_ = false;
+    bool free_flag_calculation_ = false;  // that edit's calculation spells the fields off the GUI thread too
     bool editing_ = false;
     bool edit_publication_failed_ = false;
     struct RecordedEdit {
