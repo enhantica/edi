@@ -2,6 +2,7 @@
 #ifndef EDI_APP_SCAN_SESSION_HPP
 #define EDI_APP_SCAN_SESSION_HPP
 
+#include <QLockFile>
 #include <QObject>
 #include <QString>
 #include <atomic>
@@ -38,14 +39,8 @@ class ScanSession : public QObject {
         bool invalid = false;      // a provenance file was there but did not read as one (`error` says why)
         QString error{};
         std::string single_file{};  // the dataset the last single fit measured
+        bool first = false;  // a single fit came before any run: the record is the single fit's own, not a run's
     };
-    // The result files a fresh run replaces, as they were (absent: none): a series' bank rows and a Le Bail or Pawley
-    // scan's intensities among them.
-    struct Files {
-        std::optional<std::string> results, provenance, run, skipped, experiments, intensities, intensity_counts;
-        std::string kept;  // where the taken files wait on disk until they are put back
-    };
-
     explicit ScanSession(QObject* parent);
     ~ScanSession() override;
 
@@ -114,27 +109,60 @@ class ScanSession : public QObject {
     // templates.
     static std::string templateIdentity(const edi::Project& project);
 
-    // A fresh run's start or Reset fits: reads the three result files and sets them aside, all or none; the
-    // in-memory provenance goes with them. The refusal, if any; a refusal that could not put everything back says
-    // where the files were kept.
-    QString takeFiles(const edi::Project& project, Files& taken);
-    // A complete scan fitted again: reads the three result files for Undo and leaves them where they are, since the
-    // run starts each dataset from its own row. The refusal, if any.
-    QString copyFiles(const edi::Project& project, Files& copied);
-    // Prepared provenance and bounded rename ledgers precede file writes. committed
-    // latches actual reversal; later cleanup cannot turn it into an unperformed Undo.
-    QString putFiles(const edi::Project& project, const Files& files, bool* committed = nullptr);
-    // The provenance file alone, as it is now (a single fit's Undo restores it), and put back.
+    // The size and digest of each of the seven result files, or that it is absent: a run that leaves them all the same
+    // changed nothing. The refusal, if any.
+    QString noteFiles(const edi::Project& project, QByteArray& note) const;
+    // A fresh run's start or Reset fits: removes the result files, all or none; the in-memory provenance goes with
+    // them. What clearFiles took away, put back when the run it was cleared for does not start. `aside` keeps a copy in the
+    // project until then, so that no refusal, nor the app's end, loses it.
+    struct Cleared {
+        std::vector<std::pair<std::string, std::string>> files;
+        Run run;
+        std::string aside;
+        std::shared_ptr<QLockFile> held;  // while this app has them set aside
+        bool found = false;               // left by an app that ended: result files there by now are newer
+    };
+    // What an app that ended left set aside for a run that wrote nothing, to be put back; what such a run replaced
+    // is let go. `why` when results are set aside and cannot be taken: another app still has them, or they or their
+    // folder cannot be read.
+    struct SetAside {
+        std::optional<Cleared> results;
+        QString why;
+    };
+    SetAside setAside(const edi::Project& project) const;
+    // Refused with files in `taken`: whether they are gone is not known, so `taken` is to be put back.
+    QString clearFiles(const edi::Project& project, Cleared& taken, bool keep = true);
+    // The same without a copy; `cleared`: there was a result file.
+    QString clearFiles(const edi::Project& project, bool& cleared) {
+        Cleared taken;
+        const QString refusal = clearFiles(project, taken, false);
+        cleared = refusal.isEmpty() && !taken.files.empty();
+        return refusal;
+    }
+    // The refusal, if any: `taken` is then still whole, to be put back again.
+    QString putBack(const edi::Project& project, const Cleared& taken);
+    // The run started: what it replaces is let go.
+    static void dropCleared(const Cleared& taken);
+    // Whether the project's folder holds fit results of the scan, even those of a run that finished no dataset.
+    bool holdsResults(const edi::Project& project) const;
     // The provenance file's bytes (absent: none) in `bytes`; false when it is there but cannot be read.
     bool runFile(const edi::Project& project, std::optional<std::string>& bytes) const;
+    // The provenance file replaced in one write set, the earlier one kept in `kept` until the swap is dropped or put
+    // back.
     QString putRunFile(const edi::Project& project, const std::optional<std::string>& bytes);
-    // The provenance file replaced by `bytes` (none: removed), the record it replaces first moved into its own
-    // set-aside directory, `kept`, so it stays on disk. A refusal changes nothing (or says where the record was kept).
-    // The swap is then committed (dropRunFile) or undone (restoreRunFile).
     QString swapRunFile(const edi::Project& project, const std::optional<std::string>& bytes, std::string& kept);
     static void dropRunFile(const std::string& kept);
-    // The record a swap set aside put back in one step; a refusal leaves it in `kept` and says so.
     QString restoreRunFile(const edi::Project& project, const std::string& kept);
+    // How a write of the provenance file ended, as the project's folder holds it: the wanted text, the earlier one, or
+    // neither yet.
+    enum class Written { Published, Refused, Unsettled };
+    // The provenance file replaced by `want` (none: removed), in one write; not written when it is so already.
+    // `earlier` is what it held, `why` the reason unless it is published. The run held in memory stays.
+    Written replaceRunFile(const edi::Project& project, const std::optional<std::string>& want,
+                           std::optional<std::string>& earlier, QString& why);
+    // What an unsettled write came to, once the folder can be settled.
+    Written settleRunFile(const edi::Project& project, const std::optional<std::string>& want, QString& why);
+    static std::string encodeRun(const Run& run);
 
     // The extracted values of a dataset: its row's, or those read in the background; nullptr while unknown or
     // when the read failed (`metadataError` says why).
@@ -177,6 +205,7 @@ class ScanSession : public QObject {
     std::vector<std::optional<std::pair<std::uintmax_t, std::filesystem::file_time_type>>> stampOf(
         const edi::Project& project) const;
     void noteIndexedStamp(const edi::Project& project);
+    void noteRunStamp(const edi::Project& project);
     // The analysis folder the stamp belongs to: the open project's own, never a staged copy's.
     std::filesystem::path stamped_dir_;
     // A series' rule for its results_experiments.csv rows (edi::SeriesBankRule), made once per load when first asked.

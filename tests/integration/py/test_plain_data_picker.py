@@ -34,9 +34,10 @@ def by_id(text, name):
 
 def require_picker(text, browser, scenario='accepted', *, sample_form='powder', grouped=False):  # noqa: PLR0914 - the observer keeps the source seams explicit.
     dialog = by_id(text, 'dataDialog')
+    replacing = scenario == 'retargeted-row'
     entry = (
         item(text, 'experiments.datasets.${row.index}')
-        if grouped
+        if grouped or replacing
         else by_id(text, 'loadDataButton')
     )
     # Keep the old empty-target vectors as refusal controls: Create now owns creation.
@@ -51,16 +52,25 @@ def require_picker(text, browser, scenario='accepted', *, sample_form='powder', 
     family = {'key': key, 'name': label, 'extensions': extensions, 'nameFilter': name_filter}
     menu = by_id(text, 'dataMenu')
     program = """
-let calls=[];
+let calls=[], confirmations=[], proceedWithReplacement;
 const ExperimentViewModel={SingleCrystal:'single crystal'};
 const pickedFile=PICKED_URL;
 const selectedFamily=SELECTED_FAMILY;
 const seriesRequest=73;
-const initiator={id:'initiator',canLoadData:true,calculationOnly:true,sampleForm:SAMPLE_FORM};
+const initiator={id:'initiator',canLoadData:true,
+    calculationOnly:CALCULATION_ONLY,sampleForm:SAMPLE_FORM};
 const datasetsCell={height:24};
 const dataMenu={target:null,adding:false,opened:false,popup(){this.opened=true}};
 const other={id:'other',canLoadData:true,calculationOnly:true};
 const original={currentExperimentIndex:4,currentExperiment:initiator,
+    askReplacing:(experiment,proceed)=>{
+        if (experiment.calculationOnly) proceed();
+        else {
+            confirmations.push(experiment.id);
+            proceedWithReplacement=proceed;
+        }
+    },
+    forgetReplacing:()=>{},
     setDataJoin:target=>calls.push(['join',target?.id ?? null]),
     createExperiment:()=>{
         calls.push(['created']);
@@ -74,16 +84,15 @@ const original={currentExperimentIndex:4,currentExperiment:initiator,
 const foreign={currentExperimentIndex:7,
     loadDataInto:(experiment,file)=>calls.push(['loaded','foreign',experiment.id,file]),
     loadDataIntoNewExperiment:file=>calls.push(['loaded-new','foreign',file])};
-const group={project:original,webRequest:0,webRequestProject:null,webDataExperiment:null,
-    webDataJoining:false, countedFile:null, waitingExperiment:null,
+const group={project:original,scan:false,webRequest:0,webRequestProject:null,
+    webDataExperiment:null,webDataJoining:false,countedFile:null,waitingExperiment:null,
     dataFamilies:[], get dataFilter() { return DATA_FILTER; },
     fileTypes:families=>FILE_TYPES,
     typeFilters:families=>TYPE_FILTERS,
     pickerLife:{alive:true},
     dropWaitingChoice:()=>{},
     askFileSeries:(experiment,file,patterns,copy,joining)=>
-        calls.push(['asked',experiment.id,file,patterns,joining]),
-    confirmScanReplacement:proceed=>proceed()};
+        calls.push(['asked',experiment.id,file,patterns,joining])};
 const Session={get project(){return group.project}};
 const qsTr=text=>text;
 String.prototype.arg=function(value) { return this.replace('%1',value); };
@@ -97,6 +106,7 @@ const dataDialog={intent:null,experiment:null,project:null,visible:false,
     open:()=>calls.push(['desktop',dataDialog.experiment.id])};
 group.loadDataFile=LOAD_DATA_FILE;
 group.openDataMenu=function(experiment,anchor,replacing,adding=false) OPEN_MENU
+group.confirmDataReplacement=function(experiment,adding,proceed) CONFIRM_REPLACEMENT
 group.loadInto=(experiment,joining,start)=>LOAD_INTO;
 function click() {
     const row={experiment:original.currentExperiment,datasetCount:DATASET_COUNT};
@@ -116,10 +126,11 @@ function patternsCounted(request, patterns) COUNTED_BODY
 BEFORE
 click();
 const openingCalls=calls.length;
+if (proceedWithReplacement) proceedWithReplacement();
 let desktopFilters;
 with(dataDialog) desktopFilters=FILTERS;
 SCENARIO
-console.log(JSON.stringify({calls,openingCalls,desktopFilters}));
+console.log(JSON.stringify({calls,confirmations,openingCalls,desktopFilters}));
 """
     route = (
         'deliver(41,[pickedFile]); deliver(41,["duplicate.dat"]);'
@@ -149,19 +160,21 @@ console.log(JSON.stringify({calls,openingCalls,desktopFilters}));
         'BROWSER': json.dumps(browser),
         'PICKED_URL': json.dumps('chosen.nxs' if scenario == 'series' else 'chosen.dat'),
         'SAMPLE_FORM': json.dumps(sample_form),
+        'CALCULATION_ONLY': json.dumps(not (grouped or replacing)),
         'SELECTED_FAMILY': json.dumps(family),
         'DATA_FILTER': property_value(text, 'dataFilter'),
         'LOAD_DATA_FILE': block(text, 'function loadDataFile('),
         'OPEN_MENU': function_body(text, 'openDataMenu'),
+        'CONFIRM_REPLACEMENT': function_body(text, 'confirmDataReplacement'),
         'LOAD_INTO': function_body(text, 'loadInto'),
         'TYPE_FILTERS': function_body(text, 'typeFilters'),
         'FILE_TYPES': function_body(text, 'fileTypes'),
         'BEFORE': 'original.currentExperiment=null;' if no_target else '',
         'DATASET_COUNT': '2' if grouped else '1',
-        'ENABLED': property_value(entry, 'editable' if grouped else 'enabled'),
+        'ENABLED': property_value(entry, 'editable' if grouped or replacing else 'enabled'),
         'CLICK': (
             property_value(entry, 'onClicked')
-            if grouped
+            if grouped or replacing
             else '(' + property_value(entry, 'onClicked') + ')(datasetsCell)'
         ),
         'ACTION': property_value(menu, 'onFilesChosen'),
@@ -177,6 +190,13 @@ console.log(JSON.stringify({calls,openingCalls,desktopFilters}));
         program = program.replace(token, value)
     observed = javascript(program)
     calls = observed['calls']
+    assert observed['confirmations'] == (['initiator'] if replacing else []), (
+        'Replacing measured data asks about the initiating row, while first loads and adds proceed'
+    )
+    if replacing:
+        assert observed['openingCalls'] == 0, (
+            'The file chooser stays closed until measured-data replacement is accepted'
+        )
     if no_target:
         assert ['created'] not in calls, (
             'Measured-data input without a selected experiment must never create an experiment'

@@ -103,6 +103,7 @@ NOT_MODEL = {
     'Membership': 'a collection membership record (ADR-0016)',
     'RowLink': "a row's link to its collection's record",
     'Epoch': 'a stamp: the identity of a write',
+    'EntityId': 'the identity undo and redo follow a structure or an experiment by',
     'CategoryRow': 'the row token of a non-loop category',
     'HolderSlot': "a one-row category's link to the structure it belongs to",
     'Written': 'a cell view',
@@ -232,6 +233,7 @@ NOT_STORAGE = {
 PARTS = {
     'detail::RowLink': "the row's link to its collection",
     'detail::Epoch': "the row's identity as a calculation input",
+    'detail::EntityId': "the object's identity in the undo history",
     'detail::CategoryRow': "the row token of the object's non-loop categories",
     'detail::DataSource': "a handed-out object's link to its experiment",
     'detail::HolderSlot': 'the structure a one-row category belongs to',

@@ -71,8 +71,9 @@ QtObject {
     // (easydiffractionbeta: loading a project enables the workflow pages together).
     property int reached: AppState.Page.Home
 
+    // Start opens the way to Project and Structure: work can begin without a project (edi ADR-0017 §13).
     readonly property bool projectPageEnabled: reached >= AppState.Page.Project || Session.hasProject
-    readonly property bool structurePageEnabled: reached >= AppState.Page.Structure || Session.hasProject
+    readonly property bool structurePageEnabled: projectPageEnabled
     // A page is made once it is reached; its tab is enabled while the project allows it: Experiment, Analysis and
     // Summary (Report) need a structure, Analysis and Summary an experiment too, and removing the last one disables
     // them again (the owner, 2026-10-08). A page stays made while its tab is disabled, so it keeps its state.
@@ -169,7 +170,7 @@ QtObject {
         untitledSaveRequested(id > 0 ? id : 0);
     }
 
-    // Clear returns to Home without a project; opening Project starts untitled work (edi ADR-0017 §13).
+    // Clear returns to Home without a project; opening Structure starts untitled work (edi ADR-0017 §13).
     function reset() {
         ApplicationInfo.resetWorkflow();
     }

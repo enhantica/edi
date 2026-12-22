@@ -46,6 +46,8 @@ struct ScanDatasets {
     /// What keeps the checked views of linked data this listing names (online::VerifiedView): a worker reading
     /// through a copy of the listing keeps its files whatever cache upkeep runs meanwhile. Empty for local data.
     std::shared_ptr<const void> hold;
+    /// An HDF5 series: `directory` is its one file and `files` its point keys, whether or not the file is there now.
+    bool series = false;
     bool joint() const { return !experiments.empty(); }
 };
 
@@ -88,6 +90,10 @@ void recover_scan_publication(const std::string& directory);
 /// Every file of the scan's folder its datasets name: a scan's files, or a series' files of every point, incomplete
 /// points included. What copying a linked scan into the project carries and what its size counts (ADR-0088 point 3).
 std::vector<std::string> scan_data_files(const ScanDatasets& datasets);
+/// The files on disk a scan is read from, by path: each file scan_data_files names, inside the scan's folder, or for
+/// a series in one HDF5 file that one file, whose points are keys inside it and never files of a folder. What a save
+/// receipt hashes, what the project's size counts and what checking the scan reads.
+std::vector<std::string> scan_source_files(const ScanDatasets& datasets);
 
 /// ADR-0088 point 4: for each point key of a series of joint fits, whether a file it was fitted from has changed since:
 /// a `results_experiments.csv` row of the point records a size or modification time the file no longer has, or the

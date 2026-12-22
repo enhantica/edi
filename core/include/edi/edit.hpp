@@ -43,6 +43,7 @@
 #include <vector>
 
 #include "crysta/expression.hpp"
+#include "edi/history.hpp"
 #include "edi/magnetic_cell.hpp"
 #include "edi/background_estimate.hpp"
 #include "edi/calculation.hpp"
@@ -584,7 +585,7 @@ class Edit {
     /// Add one prepared scientific graph to the SAME empty project. Collection
     /// moves are nonthrowing and keep target host linkage. All other fields stay.
     static Edit populate_empty_project(Project& project, std::shared_ptr<EmptyProjectPopulation> prepared) {
-        return Edit([&project, prepared = std::move(prepared)] {
+        return Edit(Footprint::loaded(), [&project, prepared = std::move(prepared)] {
             if (!prepared || prepared->committed_ || !empty_for_population(project) ||
                 prepared->structures_.size() != 1 || prepared->experiments_.size() != 1)
                 throw std::invalid_argument("the original current project is no longer empty");
@@ -599,7 +600,7 @@ class Edit {
     /// Undo only this addition, with exact row identity; never restore a whole
     /// old Project over unrelated metadata/settings or a later scientific owner.
     static Edit undo_empty_population(Project& project, std::shared_ptr<EmptyProjectPopulation> prepared) {
-        return Edit([&project, prepared = std::move(prepared)] {
+        return Edit(Footprint::none(), [&project, prepared = std::move(prepared)] {
             if (!prepared || !prepared->committed_ || prepared->undone_ ||
                 project.structures.size() != 1 || project.experiments.size() != 1 ||
                 project.structures.front() != prepared->structure_ || project.experiments.front() != prepared->experiment_ ||
@@ -637,6 +638,13 @@ class Edit {
         operation_(); return {};
     }
     void operator()() const { (void)apply_result(); }
+    // The parts of the project this edit may change: Undo keeps them from before it (edi ADR-0149).
+    const Footprint& footprint() const noexcept { return footprint_; }
+    // The same edit, known to write only these parts: a plain field's edit (`assign`) cannot tell whose field it is.
+    Edit within(Footprint footprint) && {
+        footprint_ = std::move(footprint);
+        return std::move(*this);
+    }
 
     // --- One assignment ---------------------------------------------------------------------------
     // `field = value`, for the model's plain fields: a flag, recorded or plain, a number, a text, an
@@ -644,14 +652,14 @@ class Edit {
     // `assign`: a parameter's value is written by `value`, under its range, and a background point's
     // position by `background_position`.
     static Edit assign(bool& field, bool value) {
-        return Edit([&field, value] { field = value; });
+        return Edit(Footprint::document(), [&field, value] { field = value; });
     }
     static Edit assign(detail::Written<bool>& field, bool value) {
-        return Edit([&field, value] { field = value; });
+        return Edit(Footprint::document(), [&field, value] { field = value; });
     }
     // One linked structure of an experiment enabled and every other one disabled, in one edit.
     static Edit solo_link(ExperimentBase& experiment, const LinkedStructure* kept) {
-        return Edit([&experiment, kept] {
+        return Edit(Footprint::experiment(experiment), [&experiment, kept] {
             for (const auto& link : experiment.linked_structures) link->enabled = link.get() == kept;
         });
     }
@@ -659,7 +667,7 @@ class Edit {
     // 2026-10-11): every name is resolved before any flag is written. A shared parameter's group takes the flag
     // whole, its hidden copies included (ADR-0116). Its undo is the same edit with the flags as they were.
     static Edit set_free(Project& project, std::vector<std::pair<std::string, bool>> flags) {
-        return Edit([&project, flags = std::move(flags)] {
+        return Edit(Footprint::parameters(), [&project, flags = std::move(flags)] {
             std::map<std::string, Parameter*> by_name;
             for (const NamedSlot& slot : named_slots(project)) {
                 by_name.emplace(slot.unique_name, slot.parameter);
@@ -685,14 +693,19 @@ class Edit {
         });
     }
     static Edit assign(double& field, double value) {
-        return Edit([&field, value] { field = value; });
+        return Edit(Footprint::document(), [&field, value] { field = value; });
     }
     static Edit assign(std::string& field, std::string value) {
-        return Edit([&field, value = std::move(value)] { field = value; });
+        return Edit(Footprint::document(), [&field, value = std::move(value)] { field = value; });
+    }
+    // The structure view the project saves: its settings are edits like any other (edi ADR-0149).
+    static Edit structure_view(Project& project, std::map<std::string, std::string> view) {
+        return Edit(Footprint::project({Section::StructureView}),
+                    [&project, view = std::move(view)] { project.structure_view = view; });
     }
     // Every report setting at once, as `state` holds them (an Undo of one of them).
     static Edit report_settings(Project& project, ReportSettingsState state) {
-        return Edit([&project, state = std::move(state)] {
+        return Edit(Footprint::project({Section::Report, Section::Charts}), [&project, state = std::move(state)] {
             project.report_html = state.html;
             project.report_pdf = state.pdf;
             project.report_cif = state.cif;
@@ -706,33 +719,33 @@ class Edit {
     }
     // The project's report settings (ADR-0036 §7), each absent until stated.
     static Edit assign(std::optional<bool>& field, std::optional<bool> value) {
-        return Edit([&field, value] { field = value; });
+        return Edit(Footprint::document(), [&field, value] { field = value; });
     }
     static Edit assign(std::optional<double>& field, std::optional<double> value) {
-        return Edit([&field, value] { field = value; });
+        return Edit(Footprint::document(), [&field, value] { field = value; });
     }
     static Edit assign(std::optional<std::string>& field, std::optional<std::string> value) {
-        return Edit([&field, value = std::move(value)] { field = value; });
+        return Edit(Footprint::document(), [&field, value = std::move(value)] { field = value; });
     }
     static Edit assign(std::optional<int>& field, std::optional<int> value) {
-        return Edit([&field, value] { field = value; });
+        return Edit(Footprint::document(), [&field, value] { field = value; });
     }
     // A structure's bond cutoffs (`_geom`), which record their writes.
     static Edit assign(detail::Written<std::optional<double>>& field, std::optional<double> value) {
-        return Edit([&field, value] { field = value; });
+        return Edit(Footprint::document(), [&field, value] { field = value; });
     }
     static Edit assign(detail::WrittenText& field, std::string value) {
-        return Edit([&field, value = std::move(value)] { field = value; });
+        return Edit(Footprint::document(), [&field, value = std::move(value)] { field = value; });
     }
     // A parameter's value, under its admissible range (assign_value).
     static Edit value(Parameter& parameter, double value) {
-        return Edit([&parameter, value] { assign_value(parameter, value); });
+        return Edit(Footprint::parameters(), [&parameter, value] { assign_value(parameter, value); });
     }
     // Several parameters' values in one edit, each under its admissible range: a moment edited in another form (edi
     // ADR-0078), whose free components change together.
     static Edit values(std::vector<std::pair<Parameter*, double>> writes,
                        Project* project = nullptr) {
-        return Edit([writes = std::move(writes), project] {
+        return Edit(Footprint::parameters(), [writes = std::move(writes), project] {
             if (project != nullptr) {
                 write_values(*project, writes);
             } else {
@@ -742,7 +755,7 @@ class Edit {
     }
     /// Assign a whole validated assistant batch, resolving and checking every path before the first write.
     static Edit parameter_values(Project& project, std::vector<std::pair<std::string, double>> values) {
-        return Edit([&project, values = std::move(values)] {
+        return Edit(Footprint::parameters(), [&project, values = std::move(values)] {
             std::map<std::string, Parameter*> by_name;
             for (const NamedSlot& slot : named_slots(project)) by_name.emplace(slot.unique_name, slot.parameter);
             std::vector<std::pair<Parameter*, double>> targets;
@@ -765,7 +778,7 @@ class Edit {
     }
     /// Adopt an isolated fit's parameter/result state without replacing the live model's identity-bearing rows.
     static Edit assistant_result(Project& project, std::shared_ptr<const Project> fitted) {
-        return Edit([&project, fitted = std::move(fitted)] {
+        return Edit(Footprint::none(), [&project, fitted = std::move(fitted)] {
             const auto targets = named_slots(project);
             auto source = std::make_shared<Project>(*fitted);
             const auto sources = named_slots(*source);
@@ -795,7 +808,7 @@ class Edit {
     }
     // A background point's fixed position: one recorded assignment, which cannot fail.
     static Edit background_position(LineSegment& point, double position) {
-        return Edit([&point, position] { point.position = position; });
+        return Edit(Footprint::document(), [&point, position] { point.position = position; });
     }
 
     /// Commit one exact preparation, or restore its shared-row Undo, on the owner thread.
@@ -804,7 +817,7 @@ class Edit {
     /// Throws invalid_argument for stale/conflicting input; allocation may throw
     /// before ItemVec's all-or-none commit. A committed latch precedes publication.
     static Edit background_point(Project& project, std::shared_ptr<BackgroundPointChange> prepared, bool undo = false) {
-        return Edit([&project, prepared = std::move(prepared), undo] {
+        return Edit(Footprint::document(), [&project, prepared = std::move(prepared), undo] {
             if (!prepared || !prepared->experiment || (undo ? !prepared->committed || prepared->undone : prepared->committed))
                 throw std::invalid_argument("the background operation is no longer current");
             const auto owner = std::find_if(project.experiments.begin(), project.experiments.end(),
@@ -856,10 +869,10 @@ class Edit {
 
     // --- Validated settings -----------------------------------------------------------------------
     static Edit project_name(Project& project, std::string name) {
-        return Edit([&project, name = std::move(name)] { project.metadata.name = validated_project_name(name); });
+        return Edit(Footprint::project({Section::Metadata}), [&project, name = std::move(name)] { project.metadata.name = validated_project_name(name); });
     }
     static Edit standard_uncertainty_rule(Project& project, std::string rule) {
-        return Edit([&project, rule = std::move(rule)] {
+        return Edit(Footprint::project({Section::Settings}), [&project, rule = std::move(rule)] {
             if (rule == project.su_rule) return;
             if (detail::has_magnetic_mode_families(project)) {
                 Project candidate = project;
@@ -871,16 +884,23 @@ class Edit {
     }
     // Both construction times at once (the demo's pinned timestamps): two assignments that cannot fail.
     static Edit timestamps(Project& project, std::string time) {
-        return Edit([&project, time = std::move(time)] {
+        return Edit(Footprint::none(), [&project, time = std::move(time)] {
             project.metadata.created = time;
             project.metadata.last_modified = time;
+        });
+    }
+    // One side of a step of the history put back (edi ADR-0149). The history holds the change already.
+    static Edit restore_step(Project& project, std::vector<Slot> changes, Side side, std::string folder) {
+        return Edit(Footprint::none(), [&project, changes = std::move(changes), side, folder = std::move(folder)] {
+            restore_slots(project, changes, side, folder);
+            project.adopt_experiments();
         });
     }
     // Two edits as one: the second runs right after the first, under the one publication an Undo of a batch needs.
     static Edit then(Edit first, Edit second) {
         // Both edits are captured by value. MSVC's std::function points into itself, and its move re-points it.
         // NOLINTNEXTLINE(clang-analyzer-cplusplus.NewDeleteLeaks,clang-analyzer-core.StackAddressEscape): the std::function owns both.
-        return Edit([first = std::move(first), second = std::move(second)] {
+        return Edit(first.footprint_ | second.footprint_, [first = std::move(first), second = std::move(second)] {
             first();
             second();
         });
@@ -888,7 +908,7 @@ class Edit {
     // Joint over a declared scan fits every pattern of the scan as one fit. An empty `mode` makes the project's mode
     // undeclared again (its default applies), the state an Undo gives back to a project that never declared one.
     static Edit fitting_mode(Project& project, std::string mode) {
-        return Edit([&project, mode = std::move(mode)] {
+        return Edit(Footprint::document(), [&project, mode = std::move(mode)] {
             const auto change = [&](Project& target) { switch_fitting_mode(target, mode); };
             check_relation_change(project, change);
             change(project);
@@ -897,11 +917,11 @@ class Edit {
     // A Sequential scan's parallel fits (1: the chain); it changes the results, so it is saved and undone as a setting.
     static Edit parallel_fits(Project& project, int count) {
         if (count < 1 || count > 1024) throw std::invalid_argument("parallel fits must be a whole number from 1 to 1024");
-        return Edit([&project, count] { project.sequential_fit.parallel_fits = count; });
+        return Edit(Footprint::project({Section::Scan}), [&project, count] { project.sequential_fit.parallel_fits = count; });
     }
     // Whether the next fit of the scan saves each fitted pattern as CSV (ADR-0145).
     static Edit save_patterns(Project& project, bool on) {
-        return Edit([&project, on] { project.sequential_fit.save_patterns = on; });
+        return Edit(Footprint::project({Section::Scan}), [&project, on] { project.sequential_fit.save_patterns = on; });
     }
     // A value entered while a scan has results is the shown point's own start for the next Fit: the shown value and
     // the point's pending start for the name; the template keeps
@@ -909,7 +929,7 @@ class Edit {
     // the name at any other point goes.
     static Edit point_start(Project& project, Parameter& parameter, std::string point, std::string unique_name,
                             double value, bool shared) {
-        return Edit([&project, &parameter, point = std::move(point), unique_name = std::move(unique_name), value,
+        return Edit(Footprint::relations(), [&project, &parameter, point = std::move(point), unique_name = std::move(unique_name), value,
                      shared] {
             if (shared) {
                 set_group_value(project, parameter, value);
@@ -936,7 +956,7 @@ class Edit {
     // whole series' one start.
     static Edit parameters_shared(Project& project, std::vector<std::string> names, bool shared,
                                   std::optional<std::string> at = std::nullopt) {
-        return Edit([&project, names = std::move(names), shared, at = std::move(at)] {
+        return Edit(Footprint::relations(), [&project, names = std::move(names), shared, at = std::move(at)] {
             std::vector<Parameter*> parameters;
             for (const std::string& name : names) {
                 for (const NamedSlot& slot : named_slots(project)) {
@@ -971,7 +991,7 @@ class Edit {
     }
     // ADR-0116: a shared group's free flag and value, set on every member in one edit.
     static Edit group_free(Project& project, Parameter& parameter, bool free) {
-        return Edit([&project, &parameter, free] {
+        return Edit(Footprint::parameters(), [&project, &parameter, free] {
             check_relation_change(project, [&](Project& candidate) {
                 const auto live = named_slots(project);
                 const auto found = std::ranges::find(live, &parameter, &NamedSlot::parameter);
@@ -983,145 +1003,145 @@ class Edit {
         });
     }
     static Edit group_value(Project& project, Parameter& parameter, double value) {
-        return Edit([&project, &parameter, value] { set_group_value(project, parameter, value); });
+        return Edit(Footprint::parameters(), [&project, &parameter, value] { set_group_value(project, parameter, value); });
     }
     static Edit descent(Project& project, std::string id) {
-        return Edit([&project, id = std::move(id)] { set_descent(project, id); });
+        return Edit(Footprint::project({Section::Settings}), [&project, id = std::move(id)] { set_descent(project, id); });
     }
     static Edit max_iterations(Project& project, int bound) {
-        return Edit([&project, bound] { set_minimizer_max_iterations(project, bound); });
+        return Edit(Footprint::project({Section::Settings}), [&project, bound] { set_minimizer_max_iterations(project, bound); });
     }
     static Edit chi_square_tolerance(Project& project, double tolerance) {
-        return Edit([&project, tolerance] { set_minimizer_chi_square_tolerance(project, tolerance); });
+        return Edit(Footprint::project({Section::Settings}), [&project, tolerance] { set_minimizer_chi_square_tolerance(project, tolerance); });
     }
     static Edit stop_rules(Project& project, std::string rules) {
-        return Edit([&project, rules = std::move(rules)] { set_minimizer_stop_rules(project, rules); });
+        return Edit(Footprint::project({Section::Settings}), [&project, rules = std::move(rules)] { set_minimizer_stop_rules(project, rules); });
     }
     static Edit shift_tolerance(Project& project, double tolerance) {
-        return Edit([&project, tolerance] { set_minimizer_shift_tolerance(project, tolerance); });
+        return Edit(Footprint::project({Section::Settings}), [&project, tolerance] { set_minimizer_shift_tolerance(project, tolerance); });
     }
     static Edit moments_near_zero(Project& project, std::string option) {
-        return Edit([&project, option = std::move(option)] { set_minimizer_moments_near_zero(project, option); });
+        return Edit(Footprint::project({Section::Settings}), [&project, option = std::move(option)] { set_minimizer_moments_near_zero(project, option); });
     }
     // The facility and instrument that measured an experiment (ADR-0054), both at once, as a change of facility
     // may also clear the instrument. "?" states an unknown one.
     static Edit instrument_description(ExperimentBase& experiment, std::string facility, std::string instrument) {
-        return Edit([&experiment, facility = std::move(facility), instrument = std::move(instrument)] {
+        return Edit(Footprint::experiment(experiment), [&experiment, facility = std::move(facility), instrument = std::move(instrument)] {
             experiment.instrument.facility = facility;
             experiment.instrument.name = instrument;
         });
     }
     // ADR-0129: one bank of an instrument file taken into the experiment (apply_instrument_file).
     static Edit instrument_file(ExperimentBase& experiment, std::shared_ptr<const InstrumentFile> file, std::string bank) {
-        return Edit([&experiment, file = std::move(file), bank = std::move(bank)] {
+        return Edit(Footprint::experiment(experiment), [&experiment, file = std::move(file), bank = std::move(bank)] {
             load_initial_instrument(experiment, *file, bank);
         });
     }
     static Edit instrument_banks(std::vector<InstrumentBankLoad> loads, std::shared_ptr<const InstrumentFile> file) {
-        return Edit([loads = std::move(loads), file = std::move(file)] { load_instrument_banks(loads, *file); });
+        return Edit(Footprint::document(), [loads = std::move(loads), file = std::move(file)] { load_instrument_banks(loads, *file); });
     }
     static Edit peak_profile(ExperimentBase& experiment, std::string token) {
-        return Edit([&experiment, token = std::move(token)] { select_peak_profile(experiment, token); });
+        return Edit(Footprint::experiment(experiment), [&experiment, token = std::move(token)] { select_peak_profile(experiment, token); });
     }
     // edi ADR-0143: combined or separate widths (set_width_model, which refuses what it cannot add exactly).
     static Edit width_model(ExperimentBase& experiment, std::string token) {
-        return Edit([&experiment, token = std::move(token)] { set_width_model(experiment, token); });
+        return Edit(Footprint::experiment(experiment), [&experiment, token = std::move(token)] { set_width_model(experiment, token); });
     }
     // ADR-0129: a linked structure's size model, strain model and crystallite shape
     // (select_sample_broadening, which refuses what the structure's Laue class does not offer).
     static Edit size_model(ExperimentBase& experiment, Structure& structure, std::string token) {
-        return Edit([&experiment, &structure, token = std::move(token)] {
+        return Edit(Footprint::experiment(experiment), [&experiment, &structure, token = std::move(token)] {
             select_sample_broadening(experiment, structure, "size_model", token);
         });
     }
     static Edit strain_model(ExperimentBase& experiment, Structure& structure, std::string token) {
-        return Edit([&experiment, &structure, token = std::move(token)] {
+        return Edit(Footprint::experiment(experiment), [&experiment, &structure, token = std::move(token)] {
             select_sample_broadening(experiment, structure, "strain_model", token);
         });
     }
     static Edit crystallite_shape(ExperimentBase& experiment, Structure& structure, std::string token) {
-        return Edit([&experiment, &structure, token = std::move(token)] {
+        return Edit(Footprint::experiment(experiment), [&experiment, &structure, token = std::move(token)] {
             select_sample_broadening(experiment, structure, "shape", token);
         });
     }
     // Any other size and strain choice, an orthorhombic cylinder's axis say.
     static Edit sample_broadening(ExperimentBase& experiment, Structure& structure, std::string item,
                                   std::string token) {
-        return Edit([&experiment, &structure, item = std::move(item), token = std::move(token)] {
+        return Edit(Footprint::experiment(experiment), [&experiment, &structure, item = std::move(item), token = std::move(token)] {
             select_sample_broadening(experiment, structure, item, token);
         });
     }
     static Edit absorption(ExperimentBase& experiment, std::string token) {
-        return Edit([&experiment, token = std::move(token)] { select_absorption(experiment, token); });
+        return Edit(Footprint::experiment(experiment), [&experiment, token = std::move(token)] { select_absorption(experiment, token); });
     }
     static Edit extinction(ExperimentBase& experiment, std::string token) {
-        return Edit([&experiment, token = std::move(token)] { select_extinction(experiment, token); });
+        return Edit(Footprint::experiment(experiment), [&experiment, token = std::move(token)] { select_extinction(experiment, token); });
     }
     static Edit mosaic_distribution(ExperimentBase& experiment, std::string token) {
-        return Edit([&experiment, token = std::move(token)] { select_mosaic_distribution(experiment, token); });
+        return Edit(Footprint::experiment(experiment), [&experiment, token = std::move(token)] { select_mosaic_distribution(experiment, token); });
     }
     // A single crystal's observed threshold and a fit's cutoff (edi ADR-0050); empty clears.
     static Edit reflns_threshold_sigma(ExperimentBase& experiment, std::optional<double> sigma) {
-        return Edit([&experiment, sigma] { set_reflns_threshold_sigma(experiment, sigma); });
+        return Edit(Footprint::experiment(experiment), [&experiment, sigma] { set_reflns_threshold_sigma(experiment, sigma); });
     }
     static Edit reflns_threshold_basis(ExperimentBase& experiment, std::optional<std::string> basis) {
-        return Edit([&experiment, basis = std::move(basis)] { set_reflns_threshold_basis(experiment, basis); });
+        return Edit(Footprint::experiment(experiment), [&experiment, basis = std::move(basis)] { set_reflns_threshold_basis(experiment, basis); });
     }
     static Edit refine_ls_threshold_sigma(Project& project, std::optional<double> sigma) {
-        return Edit([&project, sigma] { set_refine_ls_threshold_sigma(project, sigma); });
+        return Edit(Footprint::project({Section::Settings}), [&project, sigma] { set_refine_ls_threshold_sigma(project, sigma); });
     }
     // The background model, the old type's rows and constants removed (select_background_type).
     static Edit background_type(ExperimentBase& experiment, std::string token) {
-        return Edit([&experiment, token = std::move(token)] { select_background_type(experiment, token); });
+        return Edit(Footprint::experiment(experiment), [&experiment, token = std::move(token)] { select_background_type(experiment, token); });
     }
     // A polynomial or Chebyshev background's terms: one appended at the lowest free order, a term's order, the
     // polynomial's origin and an end of the Chebyshev domain, each under its rule.
     static Edit background_point_ids(ExperimentBase& experiment, std::vector<std::string> ids) {
-        return Edit([&experiment, ids = std::move(ids)] { set_background_point_ids(experiment, ids); });
+        return Edit(Footprint::experiment(experiment), [&experiment, ids = std::move(ids)] { set_background_point_ids(experiment, ids); });
     }
     static Edit background_term_ids(ExperimentBase& experiment, std::vector<std::string> ids) {
-        return Edit([&experiment, ids = std::move(ids)] { set_background_term_ids(experiment, ids); });
+        return Edit(Footprint::experiment(experiment), [&experiment, ids = std::move(ids)] { set_background_term_ids(experiment, ids); });
     }
     // ADR-0040: an estimate's points, recorded as what the estimate with `options` wrote (the estimate is
     // computed before the Edit exists); and the points with the mode and their record as they were, which its
     // Undo puts back. Each is one collection assignment, which checks the ids first, then assignments.
     static Edit background_estimate(ExperimentBase& experiment, BackgroundEstimate estimate,
                                     BackgroundEstimateOptions options) {
-        return Edit([&experiment, estimate = std::make_shared<BackgroundEstimate>(std::move(estimate)),
+        return Edit(Footprint::experiment(experiment), [&experiment, estimate = std::make_shared<BackgroundEstimate>(std::move(estimate)),
                      options = std::move(options)] { apply_background_estimate(experiment, *estimate, options); });
     }
     static Edit restore_background(ExperimentBase& experiment, BackgroundState state) {
-        return Edit([&experiment, state = std::make_shared<BackgroundState>(std::move(state))] {
+        return Edit(Footprint::none(), [&experiment, state = std::make_shared<BackgroundState>(std::move(state))] {
             edi::restore_background(experiment, *state);
         });
     }
     // The estimate settings, each under its rule (ADR-0040).
     static Edit background_estimate_mode(ExperimentBase& experiment, std::string mode) {
-        return Edit([&experiment, mode = std::move(mode)] { set_background_estimate_mode(experiment, mode); });
+        return Edit(Footprint::experiment(experiment), [&experiment, mode = std::move(mode)] { set_background_estimate_mode(experiment, mode); });
     }
     static Edit background_estimate_method(ExperimentBase& experiment, std::string method) {
-        return Edit([&experiment, method = std::move(method)] { set_background_estimate_method(experiment, method); });
+        return Edit(Footprint::experiment(experiment), [&experiment, method = std::move(method)] { set_background_estimate_method(experiment, method); });
     }
     static Edit background_estimate_width(ExperimentBase& experiment, std::optional<double> width) {
-        return Edit([&experiment, width] { set_background_estimate_width(experiment, width); });
+        return Edit(Footprint::experiment(experiment), [&experiment, width] { set_background_estimate_width(experiment, width); });
     }
     static Edit background_estimate_smoothness(ExperimentBase& experiment, std::optional<double> smoothness) {
-        return Edit([&experiment, smoothness] { set_background_estimate_smoothness(experiment, smoothness); });
+        return Edit(Footprint::experiment(experiment), [&experiment, smoothness] { set_background_estimate_smoothness(experiment, smoothness); });
     }
     static Edit background_estimate_n_points(ExperimentBase& experiment, std::optional<int> n_points) {
-        return Edit([&experiment, n_points] { set_background_estimate_n_points(experiment, n_points); });
+        return Edit(Footprint::experiment(experiment), [&experiment, n_points] { set_background_estimate_n_points(experiment, n_points); });
     }
     static Edit background_estimate_tolerance(ExperimentBase& experiment, std::optional<double> tolerance) {
-        return Edit([&experiment, tolerance] { set_background_estimate_tolerance(experiment, tolerance); });
+        return Edit(Footprint::experiment(experiment), [&experiment, tolerance] { set_background_estimate_tolerance(experiment, tolerance); });
     }
     static Edit background_estimate_in_peaks(ExperimentBase& experiment, std::string in_peaks) {
-        return Edit([&experiment, in_peaks = std::move(in_peaks)] { set_background_estimate_in_peaks(experiment, in_peaks); });
+        return Edit(Footprint::experiment(experiment), [&experiment, in_peaks = std::move(in_peaks)] { set_background_estimate_in_peaks(experiment, in_peaks); });
     }
     static Edit background_estimate_max_terms(ExperimentBase& experiment, std::optional<int> max_terms) {
-        return Edit([&experiment, max_terms] { set_background_estimate_max_terms(experiment, max_terms); });
+        return Edit(Footprint::experiment(experiment), [&experiment, max_terms] { set_background_estimate_max_terms(experiment, max_terms); });
     }
     static Edit background_estimate_use_model(ExperimentBase& experiment, std::string use_model) {
-        return Edit([&experiment, use_model = std::move(use_model)] {
+        return Edit(Footprint::experiment(experiment), [&experiment, use_model = std::move(use_model)] {
             set_background_estimate_use_model(experiment, use_model);
         });
     }
@@ -1129,49 +1149,49 @@ class Edit {
     // refuses throws before its experiment is written.
     static Edit refresh_background_estimates(Project& project,
                                              std::vector<std::pair<std::string, std::string>>* reasons = nullptr) {
-        return Edit([&project, reasons] { edi::refresh_background_estimates(project, reasons); });
+        return Edit(Footprint::every({Section::Background}), [&project, reasons] { edi::refresh_background_estimates(project, reasons); });
     }
     static Edit append_background_term(ExperimentBase& experiment) {
-        return Edit([&experiment] { experiment.background_terms.push_back(next_background_term(experiment)); });
+        return Edit(Footprint::experiment(experiment), [&experiment] { experiment.background_terms.push_back(next_background_term(experiment)); });
     }
     static Edit background_term_order(ExperimentBase& experiment, PolynomialTerm& term, int order) {
-        return Edit([&experiment, &term, order] { set_background_term_order(experiment, term, order); });
+        return Edit(Footprint::experiment(experiment), [&experiment, &term, order] { set_background_term_order(experiment, term, order); });
     }
     static Edit background_origin(ExperimentBase& experiment, double origin) {
-        return Edit([&experiment, origin] { set_background_origin(experiment, origin); });
+        return Edit(Footprint::experiment(experiment), [&experiment, origin] { set_background_origin(experiment, origin); });
     }
     static Edit background_domain(ExperimentBase& experiment, bool end, double value) {
-        return Edit([&experiment, end, value] { set_background_domain(experiment, end, value); });
+        return Edit(Footprint::experiment(experiment), [&experiment, end, value] { set_background_domain(experiment, end, value); });
     }
     static Edit scattering_source(ExperimentBase& experiment, ScatteringSourceItem item, std::string token) {
-        return Edit(
+        return Edit(Footprint::experiment(experiment), 
             [&experiment, item, token = std::move(token)] { select_scattering_source(experiment, item, token); });
     }
     // A site's ADP type, its values converted (change_adp_type): crysta computes the new values on a
     // copy, so a refusal writes nothing.
     static Edit adp_type(Structure& structure, AtomSite& site, std::string type) {
-        return Edit([&structure, &site, type = std::move(type)] { change_adp_type(structure, site, type); });
+        return Edit(structure_footprint(structure), [&structure, &site, type = std::move(type)] { change_adp_type(structure, site, type); });
     }
     // A magnetic space group from crysta's table, its operators replacing the structure's (set_magnetic_space_group).
     static Edit magnetic_space_group(Structure& structure, std::string number_bns) {
-        return Edit([&structure, number_bns = std::move(number_bns)] { set_magnetic_space_group(structure, number_bns); });
+        return Edit(structure_footprint(structure), [&structure, number_bns = std::move(number_bns)] { set_magnetic_space_group(structure, number_bns); });
     }
     // A structure's calculation method (select_calc_method) with the scale starts a switch to Rietveld gives its links,
     // one step to undo (edi ADR-0114 §2). `outcome`, when given, receives which links took a start.
     static Edit calc_method(Project& project, Structure& structure, std::string token,
                             const std::shared_ptr<CalcMethodOutcome>& outcome = nullptr) {
-        return Edit([&project, &structure, token = std::move(token), outcome] {
+        return Edit(Footprint::document(), [&project, &structure, token = std::move(token), outcome] {
             CalcMethodOutcome done = select_calc_method(project, structure, token);
             if (outcome) *outcome = std::move(done);
         });
     }
     // Crystal or Magnetic (set_structure_magnetic).
     static Edit structure_magnetic(Structure& structure, bool magnetic) {
-        return Edit([&structure, magnetic] { set_structure_magnetic(structure, magnetic); });
+        return Edit(structure_footprint(structure), [&structure, magnetic] { set_structure_magnetic(structure, magnetic); });
     }
     // A Mode-based structure's amplitude: the values follow it (follow_mode_amplitudes).
     static Edit mode_amplitude(Structure& structure, ModeAmplitude& row, double value) {
-        return Edit([&structure, &row, value] {
+        return Edit(structure_footprint(structure), [&structure, &row, value] {
             check_finite_mode_amplitude(row.value.spec, value);
             const double before = row.value.value.get();
             row.value.value = value;
@@ -1191,23 +1211,23 @@ class Edit {
     // Change the enabled families in one edit, using this structure's parent record.
     static Edit mode_families(Structure& structure, std::vector<std::string> families,
                               std::vector<std::string>* changed_references = nullptr) {
-        return Edit([&structure, families = std::move(families), changed_references] {
+        return Edit(Footprint::document(), [&structure, families = std::move(families), changed_references] {
             set_structure_mode_families(structure, families, changed_references);
         });
     }
     // The transform to the BNS standard (set_magnetic_setting).
     static Edit magnetic_setting(Structure& structure, std::string transform) {
-        return Edit([&structure, transform = std::move(transform)] { set_magnetic_setting(structure, transform); });
+        return Edit(structure_footprint(structure), [&structure, transform = std::move(transform)] { set_magnetic_setting(structure, transform); });
     }
     // The propagation vectors, checked as a whole (set_propagation_vectors).
     static Edit propagation_vectors(Structure& structure, std::vector<std::pair<std::string, std::string>> rows) {
-        return Edit([&structure, rows = std::move(rows)] { set_propagation_vectors(structure, rows); });
+        return Edit(structure_footprint(structure), [&structure, rows = std::move(rows)] { set_propagation_vectors(structure, rows); });
     }
     // Whether a site carries a magnetic moment (edi ADR-0078): marking it adds its moment row, all three
     // components zero; unmarking removes the row.
     // A site's element (set_site_type): its moment and the magnetic form factors follow it.
     static Edit site_type(Structure& structure, AtomSite& site, std::string type_symbol) {
-        return Edit([&structure, &site, type_symbol = std::move(type_symbol)] {
+        return Edit(structure_footprint(structure), [&structure, &site, type_symbol = std::move(type_symbol)] {
             check_structure_change(structure, [&](Structure& candidate) {
                 set_site_type(candidate, candidate_site(candidate, site), type_symbol);
             });
@@ -1215,7 +1235,7 @@ class Edit {
         });
     }
     static Edit moment_site(Structure& structure, const AtomSite& site, bool magnetic) {
-        return Edit([&structure, &site, magnetic] {
+        return Edit(structure_footprint(structure), [&structure, &site, magnetic] {
             const auto update = [&](Structure& target) {
                 auto& moments = target.atom_site_moment;
                 const auto found = std::ranges::find_if(moments, [&](const auto& row) {
@@ -1236,7 +1256,7 @@ class Edit {
     // The magnetic ion of an atom type, whose form factor its moments take; empty: the type's default ion. The
     // type's form-factor row is added for an ion, and removed with its ion when nothing else in it is set.
     static Edit magnetic_ion(Structure& structure, std::string type_symbol, std::string ion) {
-        return Edit([&structure, type_symbol = std::move(type_symbol), ion = std::move(ion)] {
+        return Edit(structure_footprint(structure), [&structure, type_symbol = std::move(type_symbol), ion = std::move(ion)] {
             MagneticFormFactor& row = form_factor_row(structure, type_symbol);
             row.ion = ion;
             fix_unusable_coefficients(structure, type_symbol);
@@ -1245,7 +1265,7 @@ class Edit {
     }
     // The form-factor approximation of an atom type: `j0`, `dipole` or `beyond_dipole`.
     static Edit magnetic_approximation(Structure& structure, std::string type_symbol, std::string approximation) {
-        return Edit([&structure, type_symbol = std::move(type_symbol), approximation = std::move(approximation)] {
+        return Edit(structure_footprint(structure), [&structure, type_symbol = std::move(type_symbol), approximation = std::move(approximation)] {
             if (approximation != "j0" && approximation != "dipole" && approximation != "beyond_dipole") {
                 throw std::invalid_argument("magnetic form-factor approximation '" + approximation +
                                             "' is none of j0, dipole and beyond_dipole");
@@ -1289,19 +1309,19 @@ class Edit {
         }
     }
     static Edit texture_axis_component(PrefOrient& row, detail::Written<int> PrefOrient::*component, int value) {
-        return Edit([&row, component, value] { set_texture_axis_component(row, component, value); });
+        return Edit(Footprint::document(), [&row, component, value] { set_texture_axis_component(row, component, value); });
     }
 
     // --- Renames ----------------------------------------------------------------------------------
     // An id (ItemKey) is refused by its collection before it is written.
     static Edit rename_experiment(Project& project, ExperimentBase& experiment, std::string name) {
-        return Edit([&project, &experiment, name = std::move(name)] {
+        return Edit(Footprint::document(), [&project, &experiment, name = std::move(name)] {
             require_model_owner<BraggPdExperiment>(experiment.name, "the experiment");
             edi::rename_experiment(project, experiment, name);
         });
     }
     static Edit rename_atom_site(Structure& structure, AtomSite& site, std::string id) {
-        return Edit([&structure, &site, id = std::move(id)] {
+        return Edit(Footprint::document(), [&structure, &site, id = std::move(id)] {
             require_model_owner<AtomSite>(site.id, "the atom site");
             check_structure_change(structure, [&](Structure& candidate) {
                 edi::rename_atom_site(candidate, candidate_site(candidate, site), id);
@@ -1310,21 +1330,21 @@ class Edit {
         });
     }
     static Edit structure_name(Structure& structure, std::string name) {
-        return Edit([&structure, name = std::move(name)] {
+        return Edit(Footprint::document(), [&structure, name = std::move(name)] {
             require_model_owner<Structure>(structure.name, "the structure");
             structure.name = name;
         });
     }
     // The structure a texture row corrects, which keys the row in its experiment's collection.
     static Edit texture_structure(PrefOrient& row, std::string id) {
-        return Edit([&row, id = std::move(id)] {
+        return Edit(Footprint::document(), [&row, id = std::move(id)] {
             require_model_owner<PrefOrient>(row.structure_id, "the texture row");
             row.structure_id = id;
         });
     }
     // The structure a linked-structure row names, which keys the row in its experiment's collection.
     static Edit link_structure(LinkedStructure& row, std::string id) {
-        return Edit([&row, id = std::move(id)] {
+        return Edit(Footprint::document(), [&row, id = std::move(id)] {
             require_model_owner<LinkedStructure>(row.structure_id, "the linked structure");
             row.structure_id = id;
         });
@@ -1333,18 +1353,18 @@ class Edit {
     // (append_phase, retarget_phase, remove_phase).
     static Edit append_phase(Project& project, ExperimentBase& experiment, const LinkedStructure& link) {
         // NOLINTNEXTLINE(clang-analyzer-cplusplus.NewDeleteLeaks): the std::function owns the capture.
-        return Edit([&project, &experiment, link = std::make_shared<LinkedStructure>(link)] {
+        return Edit(Footprint::document(), [&project, &experiment, link = std::make_shared<LinkedStructure>(link)] {
             edi::append_phase(project, experiment, *link);
         });
     }
     static Edit retarget_phase(Project& project, ExperimentBase& experiment, LinkedStructure& row, std::string id) {
-        return Edit([&project, &experiment, &row, id = std::move(id)] {
+        return Edit(Footprint::document(), [&project, &experiment, &row, id = std::move(id)] {
             require_model_owner<LinkedStructure>(row.structure_id, "the linked structure");
             edi::retarget_phase(project, experiment, row, id);
         });
     }
     static Edit remove_phase(Project& project, ExperimentBase& experiment, std::size_t index) {
-        return Edit([&project, &experiment, index] { edi::remove_phase(project, experiment, index); });
+        return Edit(Footprint::document(), [&project, &experiment, index] { edi::remove_phase(project, experiment, index); });
     }
     // An alias's or a constraint's id, which keys it in the project's collection.
     static Edit rename_alias(ParameterAlias& alias, std::string id) {
@@ -1352,7 +1372,7 @@ class Edit {
             return change_relation_row(*owner->host(), &Project::aliases, alias,
                                        [id = std::move(id)](ParameterAlias& row) { row.id = id; });
         }
-        return Edit([&alias, id = std::move(id)] {
+        return Edit(Footprint::relations(), [&alias, id = std::move(id)] {
             require_model_owner<ParameterAlias>(alias.id, "the alias");
             alias.id = id;
         });
@@ -1366,26 +1386,26 @@ class Edit {
             return change_relation_row(*owner->host(), &Project::constraints, constraint,
                                        [id = std::move(id)](ParameterConstraint& row) { row.id = id; });
         }
-        return Edit([&constraint, id = std::move(id)] {
+        return Edit(Footprint::relations(), [&constraint, id = std::move(id)] {
             require_model_owner<ParameterConstraint>(constraint.id, "the constraint");
             constraint.id = id;
         });
     }
     static Edit append_alias(Project& project, const ParameterAlias& alias) {
         // NOLINTNEXTLINE(clang-analyzer-cplusplus.NewDeleteLeaks): the std::function owns the capture.
-        return Edit([&project, alias = std::make_shared<ParameterAlias>(alias)] {
+        return Edit(Footprint::relations(), [&project, alias = std::make_shared<ParameterAlias>(alias)] {
             check_relation_change(project, [&](Project& candidate) { candidate.aliases.push_back(*alias); });
             project.aliases.push_back(*alias);
         });
     }
     static Edit erase_alias(Project& project, std::size_t index) {
-        return Edit([&project, index] {
+        return Edit(Footprint::relations(), [&project, index] {
             check_relation_change(project, [&](Project& candidate) { candidate.aliases.erase_at(index); });
             project.aliases.erase_at(index);
         });
     }
     static Edit erase_constraint(Project& project, std::size_t index) {
-        return Edit([&project, index] {
+        return Edit(Footprint::relations(), [&project, index] {
             check_relation_change(project, [&](Project& candidate) { candidate.constraints.erase_at(index); });
             project.constraints.erase_at(index);
         });
@@ -1394,7 +1414,7 @@ class Edit {
     // (check_extract_target, check_extract_pattern). A required rule is a plain `assign`.
     static Edit append_extract_rule(Project& project, const SequentialExtractRule& row) {
         // NOLINTNEXTLINE(clang-analyzer-cplusplus.NewDeleteLeaks): the std::function owns the capture.
-        return Edit([&project, row = std::make_shared<SequentialExtractRule>(row)] {
+        return Edit(Footprint::project({Section::Scan}), [&project, row = std::make_shared<SequentialExtractRule>(row)] {
             check_extract_target(project, nullptr, row->target);
             check_extract_pattern(row->pattern);
             project.sequential_fit.extract.push_back(std::make_shared<SequentialExtractRule>(*row));
@@ -1404,26 +1424,26 @@ class Edit {
         return erasing(project.sequential_fit.extract, index);
     }
     static Edit rename_extract_rule(SequentialExtractRule& rule, std::string id) {
-        return Edit([&rule, id = std::move(id)] {
+        return Edit(Footprint::project({Section::Scan}), [&rule, id = std::move(id)] {
             require_model_owner<SequentialExtractRule>(rule.id, "the extraction rule");
             rule.id = id;
         });
     }
     static Edit extract_rule_target(Project& project, SequentialExtractRule& rule, std::string target) {
-        return Edit([&project, &rule, target = std::move(target)] {
+        return Edit(Footprint::project({Section::Scan}), [&project, &rule, target = std::move(target)] {
             check_extract_target(project, &rule, target);
             rule.target = target;
         });
     }
     static Edit extract_rule_pattern(SequentialExtractRule& rule, std::string pattern) {
-        return Edit([&rule, pattern = std::move(pattern)] {
+        return Edit(Footprint::project({Section::Scan}), [&rule, pattern = std::move(pattern)] {
             check_extract_pattern(pattern);
             rule.pattern = pattern;
         });
     }
     // The rules as they were (an undo of one of these): the whole collection is built before it replaces the live one.
     static Edit restore_extract_rules(Project& project, std::vector<SequentialExtractRule> rows) {
-        return Edit([&project, rows = std::move(rows)] {
+        return Edit(Footprint::none(), [&project, rows = std::move(rows)] {
             std::vector<std::shared_ptr<SequentialExtractRule>> items;
             items.reserve(rows.size());
             for (const SequentialExtractRule& row : rows) items.push_back(std::make_shared<SequentialExtractRule>(row));
@@ -1434,13 +1454,13 @@ class Edit {
     // ADR-0087's switches, each the alias and constraint rows it writes or removes (edi/sharing.hpp): "Phase ratios
     // shared" for `experiment`'s set, and "Same for all experiments" for the leader's parameter `path`.
     static Edit phase_ratios_shared(Project& project, std::string experiment, bool on) {
-        return Edit([&project, experiment = std::move(experiment), on] {
+        return Edit(Footprint::relations(), [&project, experiment = std::move(experiment), on] {
             check_relation_change(project, [&](Project& candidate) { share_phase_ratios(candidate, experiment, on); });
             share_phase_ratios(project, experiment, on);
         });
     }
     static Edit same_for_all_experiments(Project& project, std::string experiment, std::string path, bool on) {
-        return Edit([&project, experiment = std::move(experiment), path = std::move(path), on] {
+        return Edit(Footprint::relations(), [&project, experiment = std::move(experiment), path = std::move(path), on] {
             const auto update = [&](Project& target) {
                 if (on) share_across_experiments(target, experiment, path);
                 else unshare_across_experiments(target, experiment, path);
@@ -1450,7 +1470,7 @@ class Edit {
         });
     }
     static Edit rename_scattering_length(Structure& structure, std::string from, std::string to) {
-        return Edit([&structure, from = std::move(from), to = std::move(to)] {
+        return Edit(structure_footprint(structure), [&structure, from = std::move(from), to = std::move(to)] {
             edi::rename_scattering_length(structure, from, to);
         });
     }
@@ -1474,7 +1494,7 @@ class Edit {
     static Edit append(ItemVec<ParameterConstraint>& rows, const ParameterConstraint& row) {
         if (Project* project = rows.host()) {
             // NOLINTNEXTLINE(clang-analyzer-cplusplus.NewDeleteLeaks): the std::function owns the capture.
-            return Edit([project, row = std::make_shared<ParameterConstraint>(row)] {
+            return Edit(Footprint::document(), [project, row = std::make_shared<ParameterConstraint>(row)] {
                 check_relation_change(*project, [&](Project& candidate) { candidate.constraints.push_back(*row); });
                 project->constraints.push_back(*row);
             });
@@ -1490,7 +1510,7 @@ class Edit {
     }
     // A copy of a site under a new id, with a copy of its tensor row when it has one.
     static Edit duplicate_atom_site(Structure& structure, const AtomSite& source, std::string id) {
-        return Edit([&structure, &source, id = std::move(id)] {
+        return Edit(Footprint::document(), [&structure, &source, id = std::move(id)] {
             for (const auto& existing : structure.atom_sites) {
                 if (existing->id.value() == id) {
                     throw std::invalid_argument("an atom site labelled '" + detail::printable_id(id) +
@@ -1516,7 +1536,7 @@ class Edit {
     }
     // An atom site and, when it is anisotropic, its tensor row: the row would otherwise name no site.
     static Edit erase_atom_site(Structure& structure, std::size_t index) {
-        return Edit([&structure, index] {
+        return Edit(Footprint::document(), [&structure, index] {
             if (index >= structure.atom_sites.size()) {
                 throw std::out_of_range("no atom site at row " + std::to_string(index));
             }
@@ -1563,21 +1583,21 @@ class Edit {
     static Edit erase(ItemVec<BraggPdExperiment>& rows, std::size_t index) { return erasing(rows, index); }
     /// Rename a background row under its collection's uniqueness rule.
     static Edit background_id(LineSegment& point, std::string id) {
-        return Edit([&point, id = std::move(id)] { point.id = id; });
+        return Edit(Footprint::document(), [&point, id = std::move(id)] { point.id = id; });
     }
     static Edit background_id(PolynomialTerm& term, std::string id) {
-        return Edit([&term, id = std::move(id)] { term.id = id; });
+        return Edit(Footprint::document(), [&term, id = std::move(id)] { term.id = id; });
     }
     /// Rename an exclusion row under its collection's uniqueness rule.
     static Edit excluded_region_id(ExcludedRegion& region, std::string id) {
-        return Edit([&region, id = std::move(id)] { region.id = id; });
+        return Edit(Footprint::document(), [&region, id = std::move(id)] { region.id = id; });
     }
     static Edit append_excluded_region(ExperimentBase& experiment, double start, double end) {
         return appending(experiment.excluded_regions, ExcludedRegion(start,end));
     }
     // Several regions at once, one edit and so one Undo step (a time-of-flight pattern's two detected ends, edi ADR-0126).
     static Edit append_excluded_regions(ExperimentBase& experiment, std::vector<std::pair<double, double>> regions) {
-        return Edit(ResultOperation{}, [&experiment, regions = std::move(regions)] {
+        return Edit(Footprint::experiment(experiment), ResultOperation{}, [&experiment, regions = std::move(regions)] {
             ExcludedRegion* last = nullptr;
             for (const auto& [start, end] : regions) {
                 auto inserted = std::make_shared<ExcludedRegion>(start, end);
@@ -1588,10 +1608,10 @@ class Edit {
         });
     }
     static Edit erase_excluded_region(ExperimentBase& experiment, std::size_t row) {
-        return Edit([&experiment, row] { require_region(experiment, row); experiment.excluded_regions.erase_at(row); });
+        return Edit(Footprint::experiment(experiment), [&experiment, row] { require_region(experiment, row); experiment.excluded_regions.erase_at(row); });
     }
     static Edit excluded_region_bound(ExperimentBase& experiment, std::size_t row, bool end, double value) {
-        return Edit([&experiment, row, end, value] {
+        return Edit(Footprint::experiment(experiment), [&experiment, row, end, value] {
             require_region(experiment, row);
             auto& region = *experiment.excluded_regions[row];
             (end ? region.second : region.first) = value;
@@ -1604,7 +1624,7 @@ class Edit {
         return appending(experiment.excluded_regions, region);
     }
     static Edit excluded_region_axis(ExperimentBase& experiment, std::size_t row, std::string axis) {
-        return Edit([&experiment, row, axis = std::move(axis)] {
+        return Edit(Footprint::experiment(experiment), [&experiment, row, axis = std::move(axis)] {
             require_region(experiment, row);
             const std::string checked = check_excluded_region_axis(experiment, axis);
             experiment.excluded_regions[row]->axis = checked;
@@ -1614,7 +1634,7 @@ class Edit {
     // (its merge mode's equivalents; the signed indices themselves without merging): every stored exclusion of that
     // class is erased, whatever representative it was written as, and when none is the clicked indices are added.
     static Edit toggle_excluded_reflection(Project& project, ExperimentBase& experiment, int h, int k, int l) {
-        return Edit([&project, &experiment, h, k, l] {
+        return Edit(Footprint::document(), [&project, &experiment, h, k, l] {
             if (!experiment.reflections) {
                 throw std::invalid_argument("only a single crystal leaves out reflections by their indices");
             }
@@ -1645,7 +1665,7 @@ class Edit {
         });
     }
     static Edit erase_excluded_reflection(ExperimentBase& experiment, std::size_t row) {
-        return Edit([&experiment, row] {
+        return Edit(Footprint::experiment(experiment), [&experiment, row] {
             if (row >= experiment.excluded_reflections.size()) {
                 throw std::out_of_range("the experiment has no excluded reflection " + std::to_string(row));
             }
@@ -1654,10 +1674,10 @@ class Edit {
     }
     // A single crystal's merge mode and absences setting; empty clears.
     static Edit reflns_merge(ExperimentBase& experiment, std::optional<std::string> mode) {
-        return Edit([&experiment, mode = std::move(mode)] { set_reflns_merge(experiment, mode); });
+        return Edit(Footprint::experiment(experiment), [&experiment, mode = std::move(mode)] { set_reflns_merge(experiment, mode); });
     }
     static Edit reflns_absences(ExperimentBase& experiment, std::optional<std::string> absences) {
-        return Edit([&experiment, absences = std::move(absences)] { set_reflns_absences(experiment, absences); });
+        return Edit(Footprint::experiment(experiment), [&experiment, absences = std::move(absences)] { set_reflns_absences(experiment, absences); });
     }
     // An edit followed by the experiment's common scale factor: its enabled phase scales multiplied by the factor
     // that brings its calculation to its data's level, so the two are one step to undo. `experiment` names the
@@ -1666,7 +1686,7 @@ class Edit {
     static Edit rescaled(Project& project, const ExperimentBase& experiment, Edit change,
                          const std::shared_ptr<CommonScaleOutcome>& scaled = nullptr) {
         // NOLINTNEXTLINE(clang-analyzer-cplusplus.NewDeleteLeaks): the std::function owns the lambda; the analyzer does not follow libc++'s release of it
-        return Edit(ResultOperation{}, [&project, &experiment, change = std::move(change), scaled] {
+        return Edit(change.footprint_ | Footprint::every({Section::Links, Section::Background}), ResultOperation{}, [&project, &experiment, change = std::move(change), scaled] {
             AppliedResult applied = change.apply_result();
             const ExperimentBase* target = applied.experiment != nullptr ? applied.experiment : &experiment;
             CommonScaleOutcome done;
@@ -1681,7 +1701,7 @@ class Edit {
         });
     }
     // No change of its own: the common scale alone (the Estimate beside Add linked structure), wrapped by rescaled.
-    static Edit unchanged() { return Edit([] {}); }
+    static Edit unchanged() { return Edit(Footprint::none(), [] {}); }
     // A space-group setting chosen whole (assign_space_group_setting): name, code and IT number never contradict
     // one another. Validate the magnetic edit before updating the derived reflection and broadening rows.
     static Edit space_group_setting(SpaceGroup& group, SpaceGroupSettingName setting, bool declare_number) {
@@ -1699,7 +1719,7 @@ class Edit {
         return space_group_change(group, [number](SpaceGroup& next) { next.it_number = number; });
     }
     static Edit wyckoff_letter(Structure& structure, AtomSite& site, std::string letter) {
-        return Edit([&structure, &site, letter = std::move(letter)] {
+        return Edit(structure_footprint(structure), [&structure, &site, letter = std::move(letter)] {
             check_structure_change(structure, [&](Structure& candidate) {
                 candidate_site(candidate, site).wyckoff_letter = letter;
             });
@@ -1711,7 +1731,7 @@ class Edit {
     // deuterium two values under its two spellings; removing cannot refuse.
     using Lengths = std::map<std::string, double>;
     static Edit scattering_length(Structure& structure, std::string symbol, double length) {
-        return Edit([&structure, symbol = std::move(symbol), length] {
+        return Edit(structure_footprint(structure), [&structure, symbol = std::move(symbol), length] {
             Lengths next = structure.scattering_lengths_fm;
             next[symbol] = length;
             check_deuterium_lengths(next, "the scattering-length table");
@@ -1719,7 +1739,7 @@ class Edit {
         });
     }
     static Edit erase_scattering_length(Structure& structure, std::string symbol) {
-        return Edit([&structure, symbol = std::move(symbol)] {
+        return Edit(structure_footprint(structure), [&structure, symbol = std::move(symbol)] {
             structure.scattering_lengths_fm.modify([&symbol](Lengths& lengths) { lengths.erase(symbol); });
         });
     }
@@ -1728,7 +1748,7 @@ class Edit {
     // empty), which returns the pair to the automatic rule. Declaring refuses, before any change, a rule crysta
     // refuses; removing cannot refuse.
     static Edit bond_rule(Structure& structure, ElementPair pair, std::optional<BondRule> rule) {
-        return Edit([&structure, pair = std::move(pair), rule] {
+        return Edit(structure_footprint(structure), [&structure, pair = std::move(pair), rule] {
             if (rule) {
                 if (const std::string why = bond_rule_refusal(pair, *rule); !why.empty()) {
                     throw std::invalid_argument("bond rule: " + why);
@@ -1747,7 +1767,7 @@ class Edit {
     // --- Loaded blocks ----------------------------------------------------------------------------
     // A loaded structure added (add_loaded_structure's rule: its name is not taken).
     static Edit add_structure(Project& project, const Structure& structure) {
-        return Edit(ResultOperation{}, [&project, structure = std::make_shared<Structure>(structure)] {
+        return Edit(Footprint::document(), ResultOperation{}, [&project, structure = std::make_shared<Structure>(structure)] {
             add_loaded_structure(project, *structure);
             const auto* inserted=project.structures.back().get();
             return AppliedResult{inserted, nullptr,
@@ -1759,7 +1779,7 @@ class Edit {
     // The parent link's free scale and texture move to the first child: free there, fixed on the parent (owner,
     // 2026-11-27), and Undo restores both.
     static Edit add_magnetic_candidates(Project& project, std::shared_ptr<const PreparedMagneticCandidates> prepared) {
-        return Edit([&project, prepared = std::move(prepared)] {
+        return Edit(Footprint::document(), [&project, prepared = std::move(prepared)] {
             validate_magnetic_add(project, *prepared);
             place_magnetic_candidates(project, *prepared);
         });
@@ -1771,7 +1791,7 @@ class Edit {
         auto prepared = std::make_shared<const PreparedMagneticCandidates>(batch);
         validate_magnetic_add(snapshot.project, *prepared);
         return [stamps = snapshot.stamps, prepared = std::move(prepared)](Project& project) {
-            return Edit([&project, stamps, prepared] {
+            return Edit(Footprint::document(), [&project, stamps, prepared] {
                 if (!unchanged_since(project, stamps))
                     throw std::invalid_argument("the project changed during magnetic preparation; add again");
                 place_magnetic_candidates(project, *prepared);
@@ -2116,7 +2136,7 @@ class Edit {
     }
     // A structure removed with every experiment's link to it and texture row for it, all or none.
     static Edit remove_structure(Project& project, std::size_t index) {
-        return Edit([&project, index] {
+        return Edit(Footprint::document(), [&project, index] {
             if (index >= project.structures.size()) {
                 throw std::out_of_range("the project has no structure " + std::to_string(index));
             }
@@ -2190,20 +2210,19 @@ class Edit {
     // keeps showing it; a new one is added and one no longer there removed, as Create and Remove do.
     static Edit replace_project(Project& project, Project replacement) {
         auto next = std::make_shared<const Project>(std::move(replacement));
-        return Edit([&project, next] { replace_into(project, Project(*next)); });  // a copy each time: it runs again
+        return Edit(Footprint::loaded(), [&project, next] { replace_into(project, Project(*next)); });  // a copy each time: it runs again
     }
     // The same replacement, admitting a file of several datasets: its result names the experiments at `produced`
     // (indices into `replacement`'s experiments), the first the load's target, as members of the project after it.
     static Edit replace_project(Project& project, Project replacement, const std::vector<std::size_t>& produced) {
         auto next = std::make_shared<const Project>(std::move(replacement));
         // NOLINTNEXTLINE(bugprone-exception-escape): only libc++'s container growth past max_size() raises length_error here
-        return Edit(ResultOperation{}, [&project, next, produced] {
+        return Edit(Footprint::loaded(), ResultOperation{}, [&project, next, produced] {
+            for (const std::size_t index : produced)
+                if (index >= next->experiments.size()) throw std::out_of_range("a produced experiment is not there");
             replace_into(project, Project(*next));
             AppliedResult result;
-            for (const std::size_t index : produced) {
-                if (index >= project.experiments.size()) throw std::out_of_range("a produced experiment is not there");
-                result.experiments.push_back(project.experiments[index].get());
-            }
+            for (const std::size_t index : produced) result.experiments.push_back(project.experiments[index].get());
             if (!result.experiments.empty()) result.experiment = result.experiments.front();
             return result;
         });
@@ -2260,7 +2279,7 @@ class Edit {
     // structure): each experiment is found by identity first, so one removed since refuses with nothing written.
     static Edit restore_structures(Project& project, StructuresUndo before) {
         // NOLINTNEXTLINE(clang-analyzer-cplusplus.NewDeleteLeaks): the std::function owns the capture.
-        return Edit([&project, before = std::make_shared<StructuresUndo>(std::move(before))] {
+        return Edit(Footprint::none(), [&project, before = std::make_shared<StructuresUndo>(std::move(before))] {
             if (before->related.has_value() != before->fit_result.has_value())
                 throw std::invalid_argument("undo: the structure scientific history is incomplete");
             std::vector<ExperimentBase*> experiments;
@@ -2429,7 +2448,7 @@ class Edit {
 
     static Edit restore_experiment_controls(Project& project,ExperimentControlsUndo state) {
         auto before=std::make_shared<const ExperimentControlsUndo>(std::move(state));
-        return Edit([&project,before] {
+        return Edit(Footprint::none(), [&project,before] {
             const auto found=std::find_if(project.experiments.begin(),project.experiments.end(),[&](const auto& member){return member.get()==before->experiment;});
             if(found==project.experiments.end())throw std::invalid_argument("undo: experiment control owner is no longer in the project");
             const int owners=int(before->peak.has_value())+int(before->regions.has_value())+int(before->absorption.has_value())+int(before->extinction.has_value())+
@@ -2552,7 +2571,7 @@ class Edit {
     static Edit add_experiments(Project& project, std::vector<BraggPdExperiment> experiments,
                                 std::vector<ExperimentDataset> members = {}) {
         auto batch = std::make_shared<std::vector<BraggPdExperiment>>(std::move(experiments));
-        return Edit([&project, batch, members = std::move(members)] {
+        return Edit(Footprint::loaded(), [&project, batch, members = std::move(members)] {
             require_scan_template(project, project.experiments.size() + batch->size());
             std::vector<ItemVec<BraggPdExperiment>::Ptr> all(project.experiments.begin(), project.experiments.end());
             for (const BraggPdExperiment& experiment : *batch) {
@@ -2576,7 +2595,7 @@ class Edit {
     // against the project's. It may join experiments with measured data: a fit skips it.
     static Edit create_experiment(Project& project, BraggPdExperiment experiment) {
         auto created = std::make_shared<BraggPdExperiment>(std::move(experiment));
-        return Edit(ResultOperation{}, [&project, created] {
+        return Edit(Footprint::loaded(), ResultOperation{}, [&project, created] {
             require_scan_template(project, project.experiments.size() + 1);
             const std::string key = KeyTraits<BraggPdExperiment>::canonical(created->name);
             for (const auto& held : project.experiments) {
@@ -2594,7 +2613,7 @@ class Edit {
     // A type change builds a new grid and instrument before either measurements or calibration are installed.
     static Edit replace_experiment(Project& project, const ExperimentBase& experiment, BraggPdExperiment replacement) {
         auto next = std::make_shared<BraggPdExperiment>(std::move(replacement));
-        return Edit(ResultOperation{}, [&project, &experiment, next] {
+        return Edit(Footprint::loaded(), ResultOperation{}, [&project, &experiment, next] {
             if (const std::string refusal = experiment_type_refusal(experiment); !refusal.empty()) {
                 throw std::invalid_argument(refusal);
             }
@@ -2606,6 +2625,7 @@ class Edit {
                 throw std::invalid_argument("the experiment is not in the project");
             }
             auto inserted = std::make_shared<BraggPdExperiment>(*next);
+            inserted->entity.take(experiment.entity.value());
             *found = inserted;
             project.experiments.assign(std::move(all));
             return AppliedResult{nullptr, inserted.get()};
@@ -2617,7 +2637,7 @@ class Edit {
     static Edit load_data(Project& project, const ExperimentBase& experiment, BraggPdExperiment replacement,
                           std::optional<std::string> mode = std::nullopt) {
         auto next = std::make_shared<BraggPdExperiment>(std::move(replacement));
-        return Edit(ResultOperation{}, [&project, &experiment, next, mode = std::move(mode)] {
+        return Edit(Footprint::loaded(), ResultOperation{}, [&project, &experiment, next, mode = std::move(mode)] {
             std::vector<ItemVec<BraggPdExperiment>::Ptr> all(project.experiments.begin(), project.experiments.end());
             const auto found = std::find_if(all.begin(), all.end(), [&experiment](const auto& held) {
                 return held.get() == &experiment;
@@ -2634,6 +2654,7 @@ class Edit {
             }
             require_free_group_name(project, next->name, &experiment);
             auto inserted = std::make_shared<BraggPdExperiment>(*next);
+            inserted->entity.take(experiment.entity.value());
             // The replacement stays in its experiment under its own name (ADR-0134).
             const std::string before = KeyTraits<BraggPdExperiment>::canonical(experiment.name);
             *found = inserted;
@@ -2643,6 +2664,8 @@ class Edit {
                     member->dataset_id = inserted->name.value();
                 }
             }
+            // A fit describes the data it was made on.
+            if (!project.fit_result.result_kind.empty()) clear_fit_result(project);
             if (mode) switch_fitting_mode(project, *mode);
             return AppliedResult{nullptr, inserted.get()};
         });
@@ -2652,7 +2675,7 @@ class Edit {
     // experiment with measured data, whose points are its data's, and above `kMaximumGridPoints`.
     static constexpr std::size_t kMaximumGridPoints = 1000000;
     static Edit data_range(ExperimentBase& experiment, double start, double end, double step) {
-        return Edit([&experiment, start, end, step] {
+        return Edit(Footprint::experiment(experiment, kExperimentSections | Sections{Section::Data}), [&experiment, start, end, step] {
             if (!experiment.calculation_only) {
                 throw std::invalid_argument("the experiment '" + experiment.name +
                                             "' holds measured data, whose points set its range");
@@ -2693,7 +2716,7 @@ class Edit {
     }
     // One experiment removed; a scan project keeps its template experiment.
     static Edit erase_experiment(Project& project, std::size_t index) {
-        return Edit([&project, index] {
+        return Edit(Footprint::loaded(), [&project, index] {
             if (index >= project.experiments.size()) {
                 throw std::out_of_range("the project has no experiment " + std::to_string(index));
             }
@@ -2705,7 +2728,7 @@ class Edit {
     // Experiments removed, all or none (an undo of their addition): each is found by identity first, so one
     // removed since refuses with nothing written.
     static Edit erase_experiments(Project& project, std::vector<const ExperimentBase*> experiments) {
-        return Edit([&project, experiments = std::move(experiments)] {
+        return Edit(Footprint::loaded(), [&project, experiments = std::move(experiments)] {
             std::vector<ItemVec<BraggPdExperiment>::Ptr> kept(project.experiments.begin(), project.experiments.end());
             for (const ExperimentBase* gone : experiments) {
                 const auto found = std::find_if(kept.begin(), kept.end(),
@@ -2734,7 +2757,7 @@ class Edit {
                           ScanIntensities intensities = std::nullopt) {
         auto shown = std::make_shared<PdDataBase>(std::move(data));
         auto rows = std::make_shared<const ScanIntensities>(std::move(intensities));
-        return Edit([&project, &experiment, values = std::move(values), shown, rows] {
+        return Edit(Footprint::none(), [&project, &experiment, values = std::move(values), shown, rows] {
             auto prepared = detail::prepare_scan_view(project, experiment, values, *shown);
             prepared.commit();
             put_scan_intensities(project, *rows);
@@ -2748,7 +2771,7 @@ class Edit {
                             ScanIntensities intensities = std::nullopt) {
         auto shown = std::make_shared<std::vector<PdDataBase>>(std::move(data));
         auto rows = std::make_shared<const ScanIntensities>(std::move(intensities));
-        return Edit([&project, values = std::move(values), shown, rows] {
+        return Edit(Footprint::none(), [&project, values = std::move(values), shown, rows] {
             if (shown->size() != project.experiments.size()) {
                 throw std::invalid_argument("a series point has " + std::to_string(shown->size()) +
                                             " datasets for " + std::to_string(project.experiments.size()) +
@@ -2779,7 +2802,7 @@ class Edit {
     // numeric/optional/flag writes and those moves cannot fail. The door's completion then
     // re-derives every mark and implied value.
     static Edit restore_relations(Project& project, RelationsUndo before) {
-        return Edit([&project, before = std::move(before)] {
+        return Edit(Footprint::none(), [&project, before = std::move(before)] {
             std::map<std::string, Parameter*> by_name;
             for (const NamedSlot& slot : named_slots(project)) {
                 by_name.emplace(slot.unique_name, slot.parameter);
@@ -2856,7 +2879,7 @@ class Edit {
     // serialized execution, after Input observers and BEFORE the live assignment.
     static Edit constraint_append(Project& project, const ParameterConstraint& complete) {
         // NOLINTNEXTLINE(clang-analyzer-cplusplus.NewDeleteLeaks): the std::function owns the capture.
-        return Edit(ResultOperation{}, [&project, complete = std::make_shared<ParameterConstraint>(complete)] {
+        return Edit(Footprint::relations(), ResultOperation{}, [&project, complete = std::make_shared<ParameterConstraint>(complete)] {
             {
                 Project candidate = project;
                 candidate.constraints.push_back(std::make_shared<ParameterConstraint>(*complete));
@@ -2871,7 +2894,7 @@ class Edit {
         });
     }
     static Edit constraint_expression(Project& project, ParameterConstraint& member, std::string text) {
-        return Edit([&project, &member, text = std::move(text)] {
+        return Edit(Footprint::relations(), [&project, &member, text = std::move(text)] {
             std::size_t at = 0;
             while (at < project.constraints.size() && project.constraints[at].get() != &member) ++at;
             if (at == project.constraints.size()) throw std::invalid_argument("The constraint is no longer in this project");
@@ -2887,7 +2910,7 @@ class Edit {
         });
     }
     static Edit constraint_enabled(Project& project, ParameterConstraint& member, bool enabled) {
-        return Edit([&project, &member, enabled] {
+        return Edit(Footprint::relations(), [&project, &member, enabled] {
             std::size_t at = 0;
             while (at < project.constraints.size() && project.constraints[at].get() != &member) ++at;
             if (at == project.constraints.size()) throw std::invalid_argument("The constraint is no longer in this project");
@@ -2907,7 +2930,7 @@ class Edit {
     // follows). It is worked out on a copy, which may refuse with nothing written, and the restored
     // parameters are then written: assignments, which cannot fail.
     static Edit undo_fit(Project& project) {
-        return Edit([&project] {
+        return Edit(Footprint::none(), [&project] {
             Project restored = project;
             restore_fit_start(restored);
             detail::check_mode_amplitude_edit(project, restored);
@@ -2926,7 +2949,7 @@ class Edit {
     // this is undo_fit. Worked out on a copy, and the relations prepared, before anything live is written.
     static Edit undo_fit_to(Project& project, std::shared_ptr<const Project> before,
                             std::shared_ptr<const Project> accepted) {
-        return Edit([&project, before = std::move(before), accepted = std::move(accepted)] {
+        return Edit(Footprint::none(), [&project, before = std::move(before), accepted = std::move(accepted)] {
             Project restored = project;
             const bool undone = !restore_fit_start(restored).was_no_op;
             restore_kept_state(project, std::move(restored), undone ? accepted : nullptr, undone ? before : nullptr);
@@ -3004,7 +3027,7 @@ class Edit {
 
     template <typename Change>
     static Edit space_group_change(SpaceGroup& group, Change change) {
-        return Edit([&group, change = std::move(change)] {
+        return Edit(Footprint::every(kStructureSections | Sections{Section::Links, Section::FitShare}), [&group, change = std::move(change)] {
             Structure* structure = group.holder.structure;
             const auto complete = [](Structure& target) {
                 if (!target.magnetic->space_group_declared) {
@@ -3053,7 +3076,7 @@ class Edit {
 
     template <typename Row, typename Change>
     static Edit change_relation_row(Project& project, ItemVec<Row> Project::* collection, Row& row, Change change) {
-        return Edit([&project, collection, &row, change = std::move(change)] {
+        return Edit(Footprint::relations(), [&project, collection, &row, change = std::move(change)] {
             const auto& rows = project.*collection;
             const auto found = std::ranges::find_if(rows, [&](const auto& member) { return member.get() == &row; });
             if (found == rows.end()) throw std::invalid_argument("The relation row is no longer in this project");
@@ -3063,15 +3086,28 @@ class Edit {
         });
     }
 
-    explicit Edit(std::function<void()> operation) : operation_(std::move(operation)) {}
-    Edit(ResultOperation, std::function<AppliedResult()> operation) : result_operation_(std::move(operation)) {}
+    // Every factory names what it may change, so one that names nothing does not compile (edi ADR-0149).
+    Edit(Footprint footprint, std::function<void()> operation)
+        : footprint_(std::move(footprint)), operation_(std::move(operation)) {}
+    Edit(Footprint footprint, ResultOperation /*tag*/, std::function<AppliedResult()> operation)
+        : footprint_(std::move(footprint)), result_operation_(std::move(operation)) {}
+
+    // A structure's own parts, and the rows its experiments keep for it, which follow its space group and method.
+    static Footprint structure_footprint(const Structure& structure) {
+        return Footprint::structure(structure) | Footprint::every({Section::Links, Section::FitShare});
+    }
+    // A row does not know whose it is. Only an experiment brings data.
+    template <typename Row>
+    static Footprint row_footprint() {
+        return std::is_same_v<Row, BraggPdExperiment> ? Footprint::loaded() : Footprint::document();
+    }
 
     // The row factories' one body each, for the model row types above only: nothing outside this
     // class names them.
     template <typename Row>
     static Edit appending(ItemVec<Row>& rows, const Row& row) {
         // NOLINTNEXTLINE(clang-analyzer-cplusplus.NewDeleteLeaks): the std::function owns the capture.
-        return Edit(ResultOperation{}, [&rows, row = std::make_shared<Row>(row)] {
+        return Edit(row_footprint<Row>(), ResultOperation{}, [&rows, row = std::make_shared<Row>(row)] {
             auto inserted=std::make_shared<Row>(*row);
             if constexpr (std::is_same_v<Row, AtomSite>) {
                 if (Structure* structure = rows.holder()) {
@@ -3089,7 +3125,7 @@ class Edit {
     }
     template <typename Row>
     static Edit erasing(ItemVec<Row>& rows, std::size_t index) {
-        return Edit([&rows, index] { rows.erase_at(index); });
+        return Edit(row_footprint<Row>(), [&rows, index] { rows.erase_at(index); });
     }
     // A project that declares a scan fits its one template experiment against each file (edi ADR-0017 §19): an
     // edit that would leave it another number of experiments is refused.
@@ -3124,6 +3160,7 @@ class Edit {
         }
     }
 
+    Footprint footprint_;
     std::function<void()> operation_;
     std::function<AppliedResult()> result_operation_;
 };
