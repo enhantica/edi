@@ -41,6 +41,7 @@
 #include "edi/parameter_walk.hpp"
 #include "crysta/dictionary_items.hpp"
 #include "edi/presentation.hpp"
+#include "edi/pattern_export.hpp"
 #include "edi/scan.hpp"
 #include "edi/structure_scene.hpp"
 #include "edi/su_text.hpp"
@@ -299,10 +300,9 @@ std::optional<ReportCorrelations> correlations_of(const Project& project, const 
 }
 
 // A scan's template dataset as the app shows it (edi ADR-0036 §3): the declared template file, else the first file,
-// as the app opens a scan; with that file's results row, the template takes the row's values and uncertainties (a
-// parameter the results do not record keeps the template's); without one, the template's own. Either way the file's
-// data are loaded, the relations completed and the pattern calculated, so the report draws the structure and the
-// calculated pattern of the dataset it reports. Also the scan's counts.
+// as the app opens a scan; the dataset's model comes from the reader the app and the pattern export use
+// (scan_point_model), so the report shows what they show. Its pattern is calculated, so the report draws the structure
+// and the calculated pattern of the dataset it reports. Also the scan's counts.
 struct ScanTemplate {
     Project project;
     std::string file;
@@ -324,55 +324,19 @@ ScanTemplate scan_template_of(const Project& scan) {
     if (const auto found = places.find(file); found != places.end()) {
         out.place = found->second;
     }
-    std::vector<Edit::ScanValue> values;
-    // The template dataset's extracted intensities, as the app shows the dataset (edi ADR-0114 §6).
-    Edit::ScanIntensities intensities;
-    if (index.error.empty()) {
-        for (const ScanResultIndex::Row& row : index.rows) {
-            if (row.offset >= 0) {
-                ++out.fitted;
-                out.converged += row.converged ? 1 : 0;
-            }
-        }
-        const auto place = places.find(file);
-        if (place != places.end() && index.rows[place->second].offset >= 0) {
-            out.row = index.rows[place->second];
-            const std::vector<std::string> cells = read_scan_row(scan, out.row->offset);
-            intensities = scan_point_intensities(out.project, cells.at(0), true);
-            std::map<std::string, const ScanParameterColumns*> columns;
-            for (const ScanParameterColumns& parameter : index.parameters) {
-                columns.emplace(parameter.name, &parameter);
-            }
-            for (const NamedSlot& slot : named_slots(out.project)) {
-                Edit::ScanValue value{slot.unique_name, slot.parameter->value.get(), slot.parameter->uncertainty.get(), std::nullopt};
-                if (const auto column = columns.find(scan_results_column(slot.unique_name)); column != columns.end()) {
-                    double number = 0.0, uncertainty = 0.0;
-                    const std::string& uncertainty_cell = cells.at(column->second->uncertainty);
-                    if (!parse_scan_number(cells.at(column->second->value), number) ||
-                        (uncertainty_cell != "nan" && !parse_scan_number(uncertainty_cell, uncertainty))) {
-                        throw std::invalid_argument("analysis/results.csv: the row's '" + column->second->name +
-                                                    "' cells are not numbers");
-                    }
-                    // The dataset's fit started from the template's value, as the app's Start column shows.
-                    value.start = value.value;
-                    value.value = number;
-                    // "nan": a free parameter's s.u. is undetermined (NaN, as the app's scan view and a single fit
-                    // leave it), a fixed one has none.
-                    value.uncertainty = uncertainty_cell != "nan" ? std::optional<double>(uncertainty)
-                                        : slot.parameter->free.get()
-                                            ? std::optional<double>(std::numeric_limits<double>::quiet_NaN())
-                                            : std::nullopt;
-                }
-                values.push_back(std::move(value));
-            }
+    if (!index.error.empty()) throw std::invalid_argument(index.error);
+    for (const ScanResultIndex::Row& row : index.rows) {
+        if (row.offset >= 0) {
+            ++out.fitted;
+            out.converged += row.converged ? 1 : 0;
         }
     }
-    ExperimentBase& experiment = out.project.experiment();
-    const nexus::ServingScope pin(out.project.linked_series_file, out.project.linked_series_serving);
-    Edit::scan_view(out.project, experiment, std::move(values),
-                    read_scan_dataset(datasets.directory, file, experiment.effective_beam_mode(),
-                                      experiment_calibration(out.project.experiment())),
-                    std::move(intensities))();
+    if (!out.place) return out;
+    if (index.rows[*out.place].offset >= 0) out.row = index.rows[*out.place];
+    // The dataset as the app shows it and the pattern export writes it, from the same reader; its values start from
+    // the template's, as the app's Start column shows.
+    out.project = scan_point_model(scan, datasets, index, datasets.joint() ? SeriesBankRule(scan) : SeriesBankRule(),
+                                   *out.place, true);
     return out;
 }
 
@@ -1505,6 +1469,7 @@ ReportModel build_report(const Project& input, const ReportOptions& options) {
         // one note under the table.
         if (su_undetermined(parameter, named.unique_name, project.fit_result.undefined_su_names)) {
             row.su_cell = std::string(kUndefinedSu);
+            row.su_rank = su_rank_undetermined(parameter, named.unique_name, project.fit_result.undefined_su_names);
         }
     }
     model.relations = relations_of(project);

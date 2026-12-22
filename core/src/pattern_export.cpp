@@ -460,6 +460,12 @@ std::shared_ptr<const std::string> snapshot_results(const Project& scan) {
     return copy;
 }
 
+// Whether a dataset's fit stored values: a refused fit's row holds none.
+bool row_fitted(const ScanResultIndex& index, std::size_t place) {
+    return place < index.rows.size() && index.rows[place].offset >= 0 &&
+           std::isfinite(index.rows[place].reduced_chi_square);
+}
+
 // The scan as the export reads it: its results from the copy.
 Project reading_snapshot(const Project& scan, const std::string& snapshot) {
     Project reads(scan);
@@ -482,28 +488,25 @@ ScanPatterns::ScanPatterns(const Project& scan, ScanDatasets listing)
     names_ = pattern_file_names(listing_.files, experiment_names(scan_, listing_));
 }
 
-bool ScanPatterns::fitted(std::size_t place) const {
-    // A refused fit's row holds no values.
-    return place < index_.rows.size() && index_.rows[place].offset >= 0 &&
-           std::isfinite(index_.rows[place].reduced_chi_square);
-}
+bool ScanPatterns::fitted(std::size_t place) const { return row_fitted(index_, place); }
 
-std::vector<std::string> ScanPatterns::csv(std::size_t place) const {
-    const std::string& file = listing_.files.at(place);
-    const bool fitted = this->fitted(place);
+Project scan_point_model(const Project& scan, const ScanDatasets& listing, const ScanResultIndex& index,
+                         const SeriesBankRule& rule, std::size_t place, bool start_known) {
+    const std::string& file = listing.files.at(place);
+    const bool fitted = row_fitted(index, place);
     std::vector<std::string> row;
     if (fitted) {
-        row = read_scan_row(scan_, index_.rows[place].offset);
-        if (scan_row_digest(row) != index_.rows[place].digest)
-            throw std::invalid_argument("analysis/results.csv changed while the patterns were saved");
+        row = read_scan_row(scan, index.rows[place].offset);
+        if (scan_row_digest(row) != index.rows[place].digest)
+            throw std::invalid_argument("analysis/results.csv changed while it was read");
     }
-    Project shown(scan_);
-    std::vector<Edit::ScanValue> values = scan_dataset_values(scan_, index_, row);
-    Edit::ScanIntensities intensities = scan_point_intensities(scan_, fitted ? row.front() : std::string(), fitted);
-    const nexus::ServingScope pin(scan_.linked_series_file, scan_.linked_series_serving);
-    if (listing_.joint()) {
+    Project shown(scan);
+    std::vector<Edit::ScanValue> values = scan_dataset_values(scan, index, row, {}, start_known);
+    Edit::ScanIntensities intensities = scan_point_intensities(scan, fitted ? row.front() : std::string(), fitted);
+    const nexus::ServingScope pin(scan.linked_series_file, scan.linked_series_serving);
+    if (listing.joint()) {
         if (fitted) {
-            const auto own = series_point_values(scan_, file, series_point_check(rule_, listing_, index_, place));
+            const auto own = series_point_values(scan, file, series_point_check(rule, listing, index, place));
             for (Edit::ScanValue& value : values) {
                 if (const auto found = own.find(value.unique_name); found != own.end()) {
                     value.value = found->second.value;
@@ -511,23 +514,28 @@ std::vector<std::string> ScanPatterns::csv(std::size_t place) const {
                 }
             }
         }
-        const std::vector<std::string>& files = listing_.point_files.at(place);
+        const std::vector<std::string>& files = listing.point_files.at(place);
         if (files.size() != shown.experiments.size())
             throw std::invalid_argument("it has " + std::to_string(files.size()) + " files for " +
                                         std::to_string(shown.experiments.size()) + " experiments");
         std::vector<PdDataBase> data;
         data.reserve(files.size());
         for (std::size_t e = 0; e < files.size(); ++e)
-            data.push_back(read_scan_dataset(listing_.directory, files[e], shown.experiments[e]->effective_beam_mode()));
+            data.push_back(read_scan_dataset(listing.directory, files[e], shown.experiments[e]->effective_beam_mode()));
         Edit::series_view(shown, std::move(values), std::move(data), std::move(intensities))();
     } else {
         ExperimentBase& experiment = shown.experiment();
         Edit::scan_view(shown, experiment, std::move(values),
-                        read_scan_dataset(listing_.directory, file, experiment.effective_beam_mode(),
+                        read_scan_dataset(listing.directory, file, experiment.effective_beam_mode(),
                                           experiment_calibration(shown.experiment())),
                         std::move(intensities))();
     }
     apply_relations(shown);
+    return shown;
+}
+
+std::vector<std::string> ScanPatterns::csv(std::size_t place) const {
+    Project shown = scan_point_model(scan_, listing_, index_, rule_, place);
     shown.calculate();
     std::vector<std::string> out;
     for (std::size_t e = 0; e < names_.at(place).size(); ++e) out.push_back(experiment_csv(shown, e));

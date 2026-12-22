@@ -79,6 +79,13 @@ std::vector<Edit::ScanValue> scan_dataset_values(const Project& scan, const Scan
 /// is calculated with the template's, as the app shows it. Holds its own copy of the project, so it may be used on
 /// another thread than the project's. Reads the results from a copy it takes when made, so a fit, Reset or Undo
 /// meanwhile changes nothing it writes.
+/// A scan dataset's model as the app shows it: the template with the dataset's results row over it (scan_dataset_values,
+/// and a Joint series' per-experiment values), the dataset's data and extracted intensities, relations applied. Each
+/// value starts from the template's when `start_known`. `rule` is the series' bank rule, read only for a Joint series.
+/// Throws when the row or the data cannot be read.
+Project scan_point_model(const Project& scan, const ScanDatasets& listing, const ScanResultIndex& index,
+                         const SeriesBankRule& rule, std::size_t place, bool start_known = false);
+
 class ScanPatterns {
    public:
     /// Reads the scan's listing and its results index. Throws as scan_datasets does, and when analysis/results.csv is
