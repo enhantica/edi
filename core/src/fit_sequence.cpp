@@ -638,7 +638,8 @@ std::vector<std::string> out_of_range_parameters(const std::string& failure) {
     for (const std::string prefix : {"check_failed:width_gauss:", "check_failed:width_lorentz:"}) {
         if (!failure.starts_with(prefix)) continue;
         std::istringstream paths(failure.substr(prefix.size()));
-        for (std::string path; paths >> path;) held.push_back(path);
+        for (std::string path; paths >> path;)
+            if (!path.starts_with("phase:")) held.push_back(path);  // the failing phase rides with the paths
     }
     return held;
 }
@@ -813,7 +814,8 @@ std::vector<std::string> physical_failures(Project& accepted, Project& candidate
                 if (some_negative && !(term->value < 0)) continue;
                 paths += (paths.empty() ? "" : " ") + term->path;
             }
-            return (kind == "broad_gauss" ? "width_gauss:" : "width_lorentz:") + paths;
+            // The phase rides last, so two phases failing on the same instrument terms stay two findings.
+            return (kind == "broad_gauss" ? "width_gauss:" : "width_lorentz:") + paths + " phase:" + structure_id;
         };
         bool any = false;
         std::vector<std::string> bank_failures;
@@ -824,11 +826,12 @@ std::vector<std::string> physical_failures(Project& accepted, Project& candidate
         // A Gaussian width (U tan^2 + V tan + W, or sigma^2) not positive, or a Lorentzian one (X tan + Y / cos, or
         // gamma) below 0, anywhere in the fitted range: one term may be negative (V usually is), the width may not.
         // Lorentzian 0 is a pure Gaussian. Both families are judged, each failing one named; a line crysta has no
-        // width for while both hold names the width itself.
+        // width for that neither family explains (a width that is not a number among them) names the width itself.
         const auto judge = [&](double gauss, double lorentz, bool valid, const std::string& structure_id) {
-            if (gauss <= 0) add(width_failure("broad_gauss", structure_id));
-            if (lorentz < 0) add(width_failure("broad_lorentz", structure_id));
-            if (gauss > 0 && !(lorentz < 0) && !valid) add("width:" + name);
+            const bool gauss_failed = gauss <= 0, lorentz_failed = lorentz < 0;
+            if (gauss_failed) add(width_failure("broad_gauss", structure_id));
+            if (lorentz_failed) add(width_failure("broad_lorentz", structure_id));
+            if (!gauss_failed && !lorentz_failed && !valid) add("width:" + name);
         };
         // Each phase's widths over the range, every failure kept: the plain fit reports them all, the staged fit
         // stops at the first (`first_only`).

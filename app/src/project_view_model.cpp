@@ -13581,7 +13581,12 @@ void ProjectViewModel::judgeFit() {
         for (const std::string& failure : edi::fit_value_failures(*project_)) {
             const auto colon = failure.find(':');
             const std::string kind = failure.substr(0, colon), path = failure.substr(colon + 1);
+                QString phase;
             if (kind == "scale") warn(path, tr("the scale is not positive"));
+                    if (path.startsWith(QStringLiteral("phase:"))) {
+                        phase = path.mid(6);
+                        continue;
+                    }
             else if (kind == "adp_iso") warn(path, tr("the displacement is negative"));
             else if (kind == "occupancy") warn(path, tr("the occupancy is outside 0 to 1"));
             else if (kind == "extinction") warn(path, tr("the extinction is negative"));
@@ -13601,7 +13606,9 @@ void ProjectViewModel::judgeFit() {
                     warnings[item->path()] = {item->parameter()->value.get(), reason};
                     names.append(item->fullName());
                 }
-                if (!names.isEmpty()) messages.append(tr("After the fit, %1: %2.").arg(names.join(QStringLiteral(", ")), reason));
+                if (!names.isEmpty())
+                    messages.append(phase.isEmpty() ? tr("After the fit, %1: %2.").arg(names.join(QStringLiteral(", ")), reason)
+                                                    : tr("After the fit, %1 (phase %2): %3.").arg(names.join(QStringLiteral(", ")), phase, reason));
             } else if (width.starts_with("width:")) {
                 messages.append(tr("After the fit, %1: a peak width is not valid somewhere in the fitted range.")
                                     .arg(QString::fromStdString(width.substr(width.find(':') + 1))));
