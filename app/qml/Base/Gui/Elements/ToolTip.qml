@@ -38,6 +38,9 @@ T.ToolTip {
     // A tooltip that shows data (a value being dragged, a correlation, a cut-short cell) rather than help: shown
     // whatever the tooltip level, at once (owner record 2026-11-11, item 5).
     property bool data: false
+    // A value's mark (ValueBadge), drawn after the text in the text's colour with its words under it: a slider's value
+    // carries the mark of the parameter it moves, as the tables do (edi ADR-0116 §8).
+    property ValueBadge markBadge: null
     visible: created && requested && text !== "" && (data || EaGlobals.Vars.toolTipAllowed(selfExplanatory, parent !== null && !parent.enabled))
     delay: data ? 0 : EaGlobals.Vars.toolTipDelay
     Component.onCompleted: created = true
@@ -114,26 +117,51 @@ T.ToolTip {
             }
         }
 
-        // Main text
-        EaElements.Label {
-            // Wider than the shared width, the text wraps into as few lines as it needs, of balanced length: the
-            // natural width shared out over them, with a little room for a word that does not split evenly.
-            readonly property bool wraps: implicitWidth > control.maxTextWidth
-            readonly property int lines: Math.ceil(implicitWidth / control.maxTextWidth)
+        // Main text, with a value's mark after it and the mark's words under it where a caller gives one.
+        Column {
+            id: mainText
 
-            width: wraps ? Math.min(control.maxTextWidth, Math.ceil(implicitWidth / lines) + EaStyle.Sizes.fontPixelSize * 2) : implicitWidth
-            wrapMode: Text.Wrap
-            // A few lines at most, never a whole log: a tooltip of hundreds of lines was taller than the window and its
-            // shadow larger than a texture may be, redrawn at every frame (the owner, 2026-11-23).
-            maximumLineCount: 12
-            elide: Text.ElideRight
-            text: control.text.length > 2000 ? control.text.slice(0, 2000) : control.text
-            textFormat: control.textFormat
-            horizontalAlignment: wraps ? Text.AlignLeft : Text.AlignHCenter
+            readonly property bool marked: control.markBadge !== null && control.markBadge.shown
 
-            font: control.font
+            Row {
+                anchors.horizontalCenter: parent.horizontalCenter
 
-            color: control.textColor
+                EaElements.Label {
+                    // Wider than the shared width, the text wraps into as few lines as it needs, of balanced length: the
+                    // natural width shared out over them, with a little room for a word that does not split evenly.
+                    readonly property bool wraps: implicitWidth > control.maxTextWidth
+                    readonly property int lines: Math.ceil(implicitWidth / control.maxTextWidth)
+
+                    width: wraps ? Math.min(control.maxTextWidth, Math.ceil(implicitWidth / lines) + EaStyle.Sizes.fontPixelSize * 2) : implicitWidth
+                    wrapMode: Text.Wrap
+                    // A few lines at most, never a whole log: a tooltip of hundreds of lines was taller than the window and its
+                    // shadow larger than a texture may be, redrawn at every frame (the owner, 2026-11-23).
+                    maximumLineCount: 12
+                    elide: Text.ElideRight
+                    text: control.text.length > 2000 ? control.text.slice(0, 2000) : control.text
+                    textFormat: control.textFormat
+                    horizontalAlignment: wraps ? Text.AlignLeft : Text.AlignHCenter
+
+                    font: control.font
+
+                    color: control.textColor
+                }
+                ValueMark {
+                    badge: mainText.marked ? control.markBadge : null
+                    color: control.textColor
+                    pixelSize: control.font.pixelSize
+                }
+            }
+            EaElements.Label {
+                anchors.horizontalCenter: parent.horizontalCenter
+                visible: mainText.marked
+                width: Math.min(implicitWidth, control.maxTextWidth)
+                wrapMode: Text.Wrap
+                horizontalAlignment: Text.AlignHCenter
+                text: mainText.marked ? control.markBadge.title : ""
+                font: control.font
+                color: EaStyle.Colors.themeForegroundMinor
+            }
         }
 
         // Bottom buttons

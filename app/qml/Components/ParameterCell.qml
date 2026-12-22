@@ -165,8 +165,8 @@ EaComponents.ListViewParameter {
     // help where it sets `helpToolTip`, else the item's label and `.edi` name (edi ADR-0051). While the cell draws the value
     // smaller or cut, every digit of the value shows instead of the name, and above a caller's help where the tooltip level
     // allows help. With room but fewer digits than the number has, they show above the name or the help, and alone where the
-    // level hides those. The mark's words stay under the value in every form: what the mark means is data about the
-    // value, not help.
+    // level hides those. The mark's words stay under the value in every form, and show with the value where the level
+    // hides help: what the mark means is data about the value, not help.
     // It is made only when it can show: a table makes and drops whole rows to measure them, and a popup per cell was a
     // third of a row's cost.
     readonly property bool reduced: !activeFocus && (shownValue !== valueText || contentWidth > width)
@@ -179,7 +179,7 @@ EaComponents.ListViewParameter {
             EaElements.ToolTip {
                 readonly property bool ownHelp: cell.helpToolTip && cell.ToolTip.text !== ""
                 readonly property bool helpAllowed: EaGlobals.Vars.toolTipAllowed(selfExplanatory, !cell.usable)
-                readonly property bool valueAlone: cell.reduced && !(ownHelp && helpAllowed) || cell.rounded && !helpAllowed
+                readonly property bool valueAlone: cell.reduced && !(ownHelp && helpAllowed) || (cell.rounded || cell.valueBadge.shown) && !helpAllowed
                 text: valueAlone ? (cell.valueBadge.title === "" ? cell.fullValue : cell.fullValue + "\n" + cell.valueBadge.title) : EaGlobals.Vars.toolTipComposed(cell.helpText, cell.fullValue, cell.reduced || cell.rounded)
                 requested: cell.hovered && !cell.activeFocus && !cell.warned && !cell.popupOpen
                 // The value in full is data, shown at every tooltip level; help follows the level.

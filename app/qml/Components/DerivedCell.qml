@@ -122,8 +122,12 @@ EaComponents.ListViewParameter {
         active: cell.hovered && !cell.popupOpen && (cell.helpText !== "" || cell.shortened)
         sourceComponent: Component {
             EaElements.ToolTip {
-                text: EaGlobals.Vars.toolTipComposed(cell.helpText, cell.fullText, cell.shortened)
+                readonly property bool helpAllowed: EaGlobals.Vars.toolTipAllowed(selfExplanatory, !cell.enabled)
+                // Where the level hides help, the value whole and the mark's words still show: data about the value.
+                readonly property bool valueAlone: (cell.shortened || cell.valueBadge.shown) && !helpAllowed
+                text: valueAlone ? (cell.valueBadge.title === "" ? cell.fullText : cell.fullText + "\n" + cell.valueBadge.title) : EaGlobals.Vars.toolTipComposed(cell.helpText, cell.fullText, cell.shortened)
                 requested: cell.hovered && !cell.popupOpen
+                data: valueAlone
             }
         }
     }
