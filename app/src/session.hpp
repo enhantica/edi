@@ -880,6 +880,7 @@ class Session : public QObject {
     QTimer* recovery_timer_ = nullptr;
     std::shared_ptr<RecoveryEntry> recovery_;
     std::vector<std::shared_ptr<RecoveryEntry>> recovery_offers_, recovery_closed_;
+    void retireRecovery(std::shared_ptr<RecoveryEntry> entry);
     bool recovery_discarded_ = false;  // Don't save: nothing more is written, and a quit deletes the copy
     bool untitled_ = false;
     // False when the session went away or the value changed again while it was announced.

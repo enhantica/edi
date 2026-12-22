@@ -3943,13 +3943,19 @@ void Session::closeRecovery() {
     recovery_timer_->stop();
     recovery_discarded_ = false;
     if (!recovery_) return;
-    recovery_->close();
-    // Its writer may still finish a write it started, which then puts nothing in place: the entry is let go once idle,
-    // and at the latest when the app quits.
+    retireRecovery(std::exchange(recovery_, nullptr));
+}
+
+void Session::retireRecovery(std::shared_ptr<RecoveryEntry> entry) {
+    entry->close();
+    // Its thread deletes it, and letting go of it would wait for that thread: an entry is let go once its folder is
+    // gone and the thread idle, and at the latest when the app quits.
     recovery_closed_.erase(std::remove_if(recovery_closed_.begin(), recovery_closed_.end(),
-                                          [](const auto& entry) { return entry.use_count() == 1 && entry->idle(); }),
+                                          [](const auto& closed) {
+                                              return closed.use_count() == 1 && closed->removed() && closed->idle();
+                                          }),
                            recovery_closed_.end());
-    recovery_closed_.push_back(std::exchange(recovery_, nullptr));
+    recovery_closed_.push_back(std::move(entry));
 }
 
 QVariantList Session::recoveryOffers() const {
@@ -4006,9 +4012,9 @@ void Session::discardRecovery(const QString& id) {
     const auto found = std::find_if(recovery_offers_.begin(), recovery_offers_.end(),
                                     [&id](const auto& entry) { return entry->id() == id; });
     if (found == recovery_offers_.end()) return;
-    const std::shared_ptr<RecoveryEntry> entry = *found;
+    std::shared_ptr<RecoveryEntry> entry = *found;
     recovery_offers_.erase(found);
-    entry->close();
+    retireRecovery(std::move(entry));
     emit recoveryOffersChanged();
 }
 

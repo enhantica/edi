@@ -1418,8 +1418,19 @@ private slots:
         QCOMPARE(session->recoveryOffers().size(), 1);
         QCOMPARE(session->recoveryOffers().at(0).toMap().value(QStringLiteral("id")).toString(), id);
         if (end == QLatin1String("quit, then discarded")) {
+            // Discard returns while the deletion is held on the entry's thread, and the folder goes after.
+            std::atomic<bool> removing{false}, release{false};
+            const auto releaseAtEnd = qScopeGuard([&release] { release = true; });
+            session->recovery_offers_.front()->before_remove_for_test = [&removing, &release] {
+                removing = true;
+                while (!release) std::this_thread::yield();
+            };
             session->discardRecovery(id);
-            QVERIFY(session->recoveryOffers().isEmpty() && gone());
+            QVERIFY(session->recoveryOffers().isEmpty());
+            QTRY_VERIFY_WITH_TIMEOUT(removing.load(), 30000);
+            QVERIFY(!gone());
+            release = true;
+            QTRY_VERIFY_WITH_TIMEOUT(gone(), 30000);
             return;
         }
         if (end == QLatin1String("quit, then kept for later")) {
