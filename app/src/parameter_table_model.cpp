@@ -4,6 +4,7 @@
 #include <cmath>
 
 #include <algorithm>
+#include <tuple>
 
 #include "category_list_model.hpp"
 #include "parameter_item.hpp"
@@ -63,6 +64,12 @@ void ParameterTableModel::setIntensityCounts(int pawley, int le_bail) {
     }
 }
 
+void ParameterTableModel::setFitCounts(std::optional<std::pair<int, int>> counts) {
+    if (counts == fit_counts_) return;
+    fit_counts_ = counts;
+    sync();
+}
+
 void ParameterTableModel::sync() {
     QList<Row> rows;
     int free_count = 0;
@@ -97,7 +104,8 @@ void ParameterTableModel::sync() {
     }
     setTableRows(rows);
     // Free, fixed (could be freed) and not fittable partition the rows (edi ADR-0053).
-    const int fixed_count = count() - free_count - not_fittable_count;
+    int fixed_count = count() - free_count - not_fittable_count;
+    if (fit_counts_) std::tie(free_count, fixed_count) = *fit_counts_;
     if (free_count != free_count_) {
         free_count_ = free_count;
         emit freeCountChanged();

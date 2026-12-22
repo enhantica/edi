@@ -34,6 +34,8 @@ class ParameterRegistry : public QObject {
     ParameterRegistry(ProjectEditor& editor, QObject* parent);
 
     void rebuild(edi::Project& project);
+    /// Whether a calculation or a fit replaced background rows since rebuild: the items of those rows name rows that are gone.
+    bool backgroundReplaced(const edi::Project& project) const;
     void publish(edi::Project& project);
     /// The fields' values alone, during a slider drag: the spelling, fittability and warnings follow on release.
     void publishValues();
@@ -75,6 +77,7 @@ class ParameterRegistry : public QObject {
     void refreshDefiniteness(const edi::Project& project);
     ProjectEditor& editor_;
     QList<ParameterItem*> items_;
+    std::vector<std::weak_ptr<const void>> background_rows_;
     std::map<std::pair<const edi::Parameter*, std::string>, ParameterItem*> by_key_;
     std::unordered_map<const edi::Parameter*, ParameterItem*> by_parameter_;
 };

@@ -132,7 +132,7 @@ Column {
         parent: Overlay.overlay
         title: qsTr("Change the background type?")
         standardButtons: Dialog.Ok | Dialog.Cancel
-        contentWidth: AppSizes.messagesDialogContentWidth
+        contentWidth: AppSizes.fittedWidth([typeQuestionText])
         contentHeight: typeQuestionText.implicitHeight
 
         EaElements.Label {

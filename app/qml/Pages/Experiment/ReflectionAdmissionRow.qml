@@ -50,6 +50,7 @@ Column {
     }
     EaElements.Label {
         objectName: "reflns.admissionSummary"
+        color: EaStyle.Colors.themeForegroundMinor
         visible: row.admission !== null && row.admission.available
         width: EaStyle.Sizes.sideBarContentWidth
         wrapMode: Text.WordWrap

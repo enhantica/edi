@@ -422,7 +422,8 @@ def observe_browser_boundaries(prefix, output, observed, observer_object, probe_
             {
                 'pickOpen': 'boundary_open',
                 'load': 'boundary_load',
-                'pickSave': 'boundary_pick',
+                'pickFolder': 'boundary_pick_folder',
+                'pickFile': 'boundary_pick_file',
                 'write': 'boundary_write',
                 'publishUntitled': 'boundary_untitled_publish',
                 'dropRecovery': 'boundary_drop',
@@ -458,7 +459,7 @@ def observe_browser_boundaries(prefix, output, observed, observer_object, probe_
             ]
             if len(actual) != 1 or len(targets) != 1:
                 raise RuntimeError(
-                    'Every browser boundary requires one compiled method and observer'
+                    f'{scope}::{method} requires one compiled method and {observer} observer'
                 )
             signature = (
                 run([str(prefix / 'bin/llvm-cxxfilt'), actual[0]]).strip().partition('(')[2]
@@ -660,9 +661,18 @@ def build(root, native, output, *, frozen_inputs=None):  # noqa: PLR0912, PLR091
         ('edi', 'project_archive_bytes', 'transaction_real_archive_bytes'),
     ]:
         matches = observed_function_symbols(defined, probe_defined, scope, spelling)
-        if len(matches) != 1:
-            raise RuntimeError('Each archive observation delegates exactly one real definition')
-        archive_names[matches[0]] = ('_' if sys.platform == 'darwin' else '') + replacement
+        for symbol in matches:
+            delegate = replacement
+            if len(matches) > 1:
+                signature = run([str(prefix / 'bin/llvm-cxxfilt'), symbol]).strip()
+                if signature.endswith('edi::Project const&)'):
+                    delegate += '_with_project'
+                elif '::map<' in signature:
+                    delegate += '_with_replacements'
+            alias = ('_' if sys.platform == 'darwin' else '') + delegate
+            if alias in archive_names.values():
+                raise RuntimeError('Archive overloads require distinct typed observer delegates')
+            archive_names[symbol] = alias
     subprocess.run(
         [
             str(prefix / 'bin/llvm-objcopy'),

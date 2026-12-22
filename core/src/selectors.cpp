@@ -115,7 +115,7 @@ std::vector<std::string> applicable_fitting_modes(const Project& project) {
         return {"sequential", "independent", "joint", "single"};
     }
     if (project.experiments.size() > 1) {
-        return {"joint", "independent"};  // independent: each experiment alone (ADR-0081)
+        return {"single", "joint", "independent"};  // single: the shown experiment; independent: each alone (ADR-0081)
     }
     return {"single"};
 }

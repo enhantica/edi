@@ -178,7 +178,7 @@ AppDialog {
         modal: true
         title: qsTr("Change the structure")
         standardButtons: Dialog.Ok | Dialog.Cancel
-        contentWidth: AppSizes.messagesDialogContentWidth
+        contentWidth: AppSizes.fittedWidth([confirmText])
         onAccepted: dialog.applyPending()
         onRejected: {
             dialog.pendingAxis = "";
@@ -186,6 +186,7 @@ AppDialog {
         }
 
         EaElements.Label {
+            id: confirmText
             width: confirm.contentWidth
             wrapMode: Text.Wrap
             text: dialog.pendingToken === "magnetic" ? qsTr("The structure takes the grey group of its space group and gets magnetic moments. Undo brings the crystal back.") : qsTr("The structure loses its magnetic moments, form factors and magnetic modes. If the crystal setting has different symmetry operations, distortion modes are cleared and their values are kept on the sites and cell. Undo restores the previous description.")

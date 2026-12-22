@@ -428,12 +428,13 @@ TestCase {
             for (const scroll of [0, 100, 220]) {
                 host.contentY = scroll;
                 wait(0);
-                if (!host.group.layer.enabled)
+                // The old gate assumed texture layers on every backend. Software drawing omits them.
+                if (host.group.layer.enabled !== RenderingInfo.keepsLayers)
                     failures.push("collapsed=" + collapsed + " scroll=" + scroll);
             }
         }
         host.destroy();
-        verify(failures.length === 0, "GroupBox retains a layer at expanded and folded rest and while crossing its scrolling parent's clip: " + failures.join(", "));
+        verify(failures.length === 0, "GroupBox follows the active renderer's layer policy at rest and while crossing its scrolling parent's clip: " + failures.join(", "));
     }
     function test_supported_only_selectors() {
         start();

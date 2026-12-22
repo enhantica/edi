@@ -676,7 +676,8 @@ ExperimentWorkflowSession {
                    "The measured-data chooser is available before its route is opened");
             chooser.currentFolder = inputs().directory;
             chooser.selectedFile = file;
-            click(dataAction(project, "data.text"));
+            // The local-files source replaces the Text columns menu action.
+            click(dataAction(project, "dataFiles"));
             tryCompare(chooser, "visible", true, 3000, "The real menu opens the prepared chooser");
             compare(String(chooser.selectedFile), file, "The chooser carries the requested input file");
             chooser.accept();

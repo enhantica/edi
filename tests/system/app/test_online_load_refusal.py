@@ -2,6 +2,7 @@
 
 import importlib
 import json
+from pathlib import Path
 
 import pytest
 
@@ -60,14 +61,7 @@ RUNS = {
     'run01.xye': TEXT_PATTERNS['01-first.dat'],
     'run02.xye': TEXT_PATTERNS['02-second.dat'],
 }
-JOINT_FILES = {
-    f'run{run:02d}.bank{bank}.xye': ''.join(
-        f'{x} {100 * run + 10 * bank + point} {point + 1}\n'
-        for point, x in enumerate((20, 35, 50), start=1)
-    ).encode()
-    for run in (1, 2)
-    for bank in (1, 2)
-}
+JOINT_FILES = cases.MIXED_CASE_BANK_FILES
 REVIEW_FOLDERS = {
     'header-only': {**RUNS, 'run02.xye': HEADER_ONLY},
     'mixed-case': {
@@ -76,12 +70,41 @@ REVIEW_FOLDERS = {
         **REFLECTION_LISTS,
     },
     'joint-runs': JOINT_FILES,
-    'joint-header-only': {**JOINT_FILES, 'run02.bank2.xye': HEADER_ONLY},
+    # Screening leaves one bank. The explicit local selection keeps one bad member.
+    'joint-header-only': dict.fromkeys(JOINT_FILES, HEADER_ONLY)
+    | {name: rows for name, rows in JOINT_FILES.items() if '.bank1.' in name},
+    'joint-explicit-header-only': {**JOINT_FILES, 'run02.bank2.xye': HEADER_ONLY},
     'partial-structures': {
         '01-good.cif': cubic_lbco(3.88),
         '02-truncated.cif': b'data_truncated\n_cell_length_a\n',
     },
 }
+
+
+MEASURED_FOLDER = Path(__file__).resolve().parents[2] / 'fixtures/app_cases/measured_folder'
+UNREADABLE_MEASUREMENTS = ('90-aborted.xye', '91-unreadable.dat')
+READABLE_MEASUREMENTS = ('01-powder.raw', '02-observed.xye')
+
+
+def measured_folder(count):
+    return {
+        leaf: (MEASURED_FOLDER / leaf).read_bytes()
+        for leaf in UNREADABLE_MEASUREMENTS + READABLE_MEASUREMENTS[:count]
+    }
+
+
+def measured_index(contents):
+    files = [
+        {
+            'path': leaf,
+            'format': Path(leaf).suffix[1:],
+            'bytes': len(payload),
+            'sha256': digest(payload),
+        }
+        for leaf, payload in sorted(contents.items())
+    ]
+    entries = [{'id': 'measurement-folder', 'kind': 'data', 'files': files}]
+    return json.dumps({'schema': 'edi-data-index/1', 'entries': entries}).encode()
 
 
 @pytest.fixture
@@ -131,6 +154,16 @@ def online_project(tmp_path, monkeypatch):
             for case, extra in FOLDER_CASES.items()
         }
         folders.update(REVIEW_FOLDERS)
+        for count in range(3):
+            case = f'readable-{count}'
+            contents = folders[case] = measured_folder(count)
+            payloads[f'/index-{case}/index.json'] = measured_index(contents)
+            payloads[f'/missing-{case}/'] = ''.join(
+                f'<a href="{leaf}">{leaf}</a>' for leaf in ('00-gone.xye', *contents)
+            ).encode()
+            for leaf, body in contents.items():
+                payloads[f'/index-{case}/{leaf}'] = body
+                payloads[f'/missing-{case}/{leaf}'] = body
         for case, contents in folders.items():
             folder = tmp_path / case
             folder.mkdir()
@@ -257,7 +290,7 @@ def test_header_only_later_pattern_refuses_without_publication(online_project, r
     if route == 'web-linked':
         assert {'/header-only/run01.xye', '/header-only/run02.xye'} <= {
             path for path, _ in requests
-        }, 'Both same-extension patterns reach the web scan, including the header-only file'
+        }, 'Both file bodies are fetched; the dialog admits only the one with observations'
 
 
 @pytest.mark.parametrize('storage', ['copied', 'linked'])
@@ -272,7 +305,7 @@ def test_web_folder_as_joint_series(online_project, variant):
     qt.check('web_joint_series', variant)
     folder = 'joint-runs' if variant == 'good' else 'joint-header-only'
     assert {f'/{folder}/{file}' for file in JOINT_FILES} <= {path for path, _ in requests}, (
-        'The web joint-series route receives every bank of every authored run'
+        'Screening checks every listed bank file before the dialog counts measurements'
     )
 
 
@@ -313,21 +346,7 @@ def test_linked_series_refuses_both_spellings_of_one_file(tmp_path, online_proje
 
 def test_joint_fit_of_all_linked_mixed_case_points_retains_its_refusal(tmp_path):
     library = importlib.import_module('edi')
-    root = cases.base_project(tmp_path / 'project')
-    data = tmp_path / 'linked-patterns'
-    data.mkdir()
-    for leaf, content in JOINT_FILES.items():
-        name = 'run02.bank1.XYE' if leaf == 'run02.bank1.xye' else leaf
-        (data / name).write_bytes(content)
-    cases.declare_series(root, mode='joint')
-    analysis = root / 'analysis/analysis.edi'
-    analysis.write_text(
-        analysis
-        .read_text()
-        .replace('_sequential_fit.data_dir scan', '_sequential_fit.data_dir ../linked-patterns')
-        .replace('"*_b5.xy"', '"run*.bank1.xye"')
-        .replace('"*_b1.xy"', '"run*.bank2.xye"')
-    )
+    root = cases.mixed_case_linked_project(tmp_path / 'linked-mixed-case')
     project = library.Project.load(root)
     with pytest.raises(
         (ValueError, RuntimeError),
@@ -400,3 +419,32 @@ def test_web_folder_with_one_listed_raw_is_still_a_folder(online_project, kind):
     assert folder in paths and folder + leaf in paths, (
         'The web folder requests its only RAW candidate before deciding what it holds'
     )
+
+
+@pytest.mark.parametrize('source', ['desktop', 'html', 'indexed'])
+@pytest.mark.parametrize('count', [0, 1, 2])
+def test_folder_counts_readable_measurements(online_project, source, count):
+    qt, requests, _ = online_project
+    start = len(requests)
+    qt.check('folder_readability', f'{source}-{count}')
+    if source == 'desktop':
+        return
+    prefix = 'index-' if source == 'indexed' else ''
+    root = f'/{prefix}readable-{count}/'
+    paths = {path for path, _ in requests[start:]}
+    assert {root + leaf for leaf in measured_folder(count)} <= paths, (
+        'The loader checks the contents of every listed candidate on this route'
+    )
+    if source == 'indexed':
+        assert root + 'index.json' in paths, 'The same candidates come from the web index'
+    else:
+        assert root in paths, 'The same candidates come from the HTML listing'
+
+        # A listed member returning 404 used to refuse the entire HTML folder.
+        missing_root = f'/missing-readable-{count}/'
+        start = len(requests)
+        qt.check('folder_readability', f'html-missing-{count}')
+        missing_paths = {path for path, _ in requests[start:]}
+        listed = (missing_root, missing_root + '00-gone.xye')
+        expected = {*listed, *(missing_root + leaf for leaf in measured_folder(count))}
+        assert expected <= missing_paths, 'Screening continues after the listed 404'

@@ -14,7 +14,7 @@ AppDialog {
 
     objectName: "crash.popup"
     title: qsTr("The last session ended unexpectedly")
-    contentWidth: AppSizes.messagesDialogContentWidth
+    contentWidth: AppSizes.fittedWidth([crashText, crashButtons.implicitWidth])
     contentHeight: column.implicitHeight
 
     // Shown once the window is up when the run log found a crashed run.
@@ -30,11 +30,13 @@ AppDialog {
         spacing: EaStyle.Sizes.fontPixelSize
 
         EaElements.Label {
+            id: crashText
             width: parent.width
             wrapMode: Text.WordWrap
             text: qsTr("%1 did not close normally last time. You can send us the log of that session, so we can find the problem.").arg(ApplicationInfo.name)
         }
         Row {
+            id: crashButtons
             anchors.right: parent.right
             spacing: EaStyle.Sizes.fontPixelSize
 

@@ -20,7 +20,25 @@ namespace edi_app {
 
 ParameterRegistry::ParameterRegistry(ProjectEditor& editor, QObject* parent) : QObject(parent), editor_(editor) {}
 
+namespace {
+std::vector<std::shared_ptr<const void>> background_rows(const edi::Project& project) {
+    std::vector<std::shared_ptr<const void>> rows;
+    for (const auto& experiment : project.experiments) {
+        for (const auto& point : experiment->background) rows.push_back(point);
+        for (const auto& term : experiment->background_terms) rows.push_back(term);
+    }
+    return rows;
+}
+}  // namespace
+
+bool ParameterRegistry::backgroundReplaced(const edi::Project& project) const {
+    return !std::ranges::equal(background_rows(project), background_rows_,
+                               [](const std::shared_ptr<const void>& now, const std::weak_ptr<const void>& built) { return now == built.lock(); });
+}
+
 void ParameterRegistry::rebuild(edi::Project& project) {
+    const auto rows = background_rows(project);
+    background_rows_.assign(rows.begin(), rows.end());
     const QPointer<ParameterRegistry> receiver(this);
     const auto filePublication=beginFileText(project);
     const auto releaseFileText=qScopeGuard([receiver]{if(receiver)--receiver->file_text_publication_depth_;});

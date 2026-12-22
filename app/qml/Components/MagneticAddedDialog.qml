@@ -24,7 +24,7 @@ AppDialog {
     // and keeps the standard padding. AppDialog centres it on whole pixels (owner, 2026-11-28: too wide, then too
     // narrow).
     title: qsTr("Magnetic structures added")
-    contentWidth: Math.min(AppSizes.messagesDialogContentWidth, Math.max(AppSizes.unit * 20, entriesWidth))
+    contentWidth: AppSizes.fittedWidth([entriesWidth])
     readonly property real entriesWidth: {
         let widest = 0;
         for (const entry of dialog.entries)

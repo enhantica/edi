@@ -95,7 +95,7 @@ Row {
                 objectName: "mainArea.saveData.this"
                 labelWidth: csvMenu.labelWidth
                 fontIcon: "ed:pattern"
-                text: qsTr("This dataset")
+                text: qsTr("This dataset…")
                 onTriggered: save.saveShown()
             }
             LoadMenuItem {
@@ -177,7 +177,7 @@ Row {
         modal: true
         title: save.planned ? qsTr("Save %1 pattern files?").arg(save.planned.allFiles()) : ""
         standardButtons: Dialog.Yes | Dialog.Cancel
-        contentWidth: AppSizes.messagesDialogContentWidth
+        contentWidth: AppSizes.fittedWidth([sizeText])
         contentHeight: sizeText.implicitHeight
         onAboutToShow: standardButton(Dialog.Yes).text = qsTr("Continue")
         onAccepted: save.chooseFolder()
@@ -222,6 +222,8 @@ Row {
             id: progressText
             objectName: "mainArea.saveData.progress.text"
             width: progressDialog.contentWidth
+            // The progress is a status line; a refusal reads as the message it is.
+            color: progressDialog.refusal === "" ? EaStyle.Colors.themeForegroundMinor : EaStyle.Colors.themeForeground
             text: !save.patterns ? "" : progressDialog.refusal !== "" ? progressDialog.refusal : save.patterns.finishing ? qsTr("Saving…") : qsTr("%1 of %2 datasets").arg(save.patterns.done).arg(save.patterns.total)
         }
         Connections {

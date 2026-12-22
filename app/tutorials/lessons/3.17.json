@@ -135,15 +135,15 @@
           "text": "Click **Load** in the **Instrument file** cell of the sample's row.",
           "page": "experiment",
           "target": "experiments.loadInstrument.0",
-          "check": "menu:experiments.instrument.fullprof-irf",
+          "check": "menu:experiments.instrumentFile",
           "tab": "basic"
         },
         {
           "title": "Load the instrument file",
-          "text": "Choose **FullProf…** and open `lemans.irf`.",
+          "text": "Choose **From a file on this computer…** and open `lemans.irf`.",
           "page": "experiment",
-          "target": "experiments.instrument.fullprof-irf",
-          "check": "menu-closed:experiments.instrument.fullprof-irf;instrument-file:lemans.irf",
+          "target": "experiments.instrumentFile",
+          "check": "menu-closed:experiments.instrumentFile;instrument-file:lemans.irf",
           "tab": "basic"
         },
         {
@@ -172,7 +172,7 @@
         },
         {
           "title": "Choose the online database",
-          "text": "Choose **From online database…** to find the sample's pattern.",
+          "text": "Choose **From EasyDiffraction database…** to find the sample's pattern.",
           "page": "experiment",
           "target": "experiments.load.dataWeb",
           "check": "web-dialog:data"

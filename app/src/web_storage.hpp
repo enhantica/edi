@@ -32,7 +32,8 @@ namespace edi_app {
 struct WebStorageAnswer {
     bool ok = false;
     bool cancelled = false;
-    QString message;
+    QString message;  // one sentence
+    QString details;  // what else there is to say
     QString key;
     QString kind;
     QString name;
@@ -109,9 +110,15 @@ class WebStorage : public QObject {
     // under root/<its name>, an archive as root/<its name>. With disk access the answer's `key` names the new place on
     // the disk; without it the copy is the browser's (kind "browser", no key yet).
     void pickOpen(const QString& kind, const QString& root, Answer answer);
-    // Asks the user where on the disk to save, a "folder" or a "zip" named `suggested`, starting where the place
-    // `startKey` is. The answer's `key` names the new place, recorded once it is first written.
-    void pickSave(const QString& kind, const QString& suggested, const QString& startKey, Answer answer);
+    // Asks the user for the folder on the disk in which a project folder is to be made (ADR-0052), starting where the
+    // place `startKey` is; the answer's `key` and `name` are that folder's.
+    void pickFolder(const QString& startKey, Answer answer);
+    // Gives the new place `key` the project folder `name` inside the picked folder `parentKey`. Nothing is made yet: the
+    // first write or publishUntitled of `key` makes it, and refuses a name already taken there.
+    static void newFolderIn(const QString& parentKey, const QString& name, const QString& key);
+    // Asks the user for the archive file to save, named `suggested`, starting where the place `startKey` is. The
+    // answer's `key` names the new place, recorded once it is first written.
+    void pickFile(const QString& suggested, const QString& startKey, Answer answer);
     // Writes the project folder `folder` (in memory) into the place `key` of `kind`, named `name`: every file, then
     // the files the place had from it before and no longer has are removed. A "zip" place gets the folder's archive.
     // With `recovery` the folder is the project's unsaved state, kept beside the place until it is dropped.
@@ -127,9 +134,10 @@ class WebStorage : public QObject {
     };
     using PublishCheck = std::function<PublishVerdict()>;
     // An untitled project's first save (ADR-0100): writes `folder` into the stage `stage` and publishes it as the
-    // browser place `stage` named `name`, in place of the untitled place `untitledKey`, only while the claim is still
+    // place `stage` named `name` (in the browser, or the folder newFolderIn gave `stage`), in place of the untitled place `untitledKey`, only while the claim is still
     // operation `op`'s and `check`, asked inside the publishing transaction, says "go". The answer's `outcome` is
-    // "published", "lost" or "rejected" (with `message`), as that transaction committed; a failed write revokes the
+    // "published", "lost" or "rejected", as that transaction committed, with a `message` for "rejected" and for a
+    // folder left on the disk; a failed write revokes the
     // claim and answers a refusal.
     void publishUntitled(const QString& untitledKey, quint64 op, const QString& stage, const QString& name,
                          const QString& folder, PublishCheck check, Answer answer);
