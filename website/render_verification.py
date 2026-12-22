@@ -1,19 +1,21 @@
 # SPDX-License-Identifier: BSD-3-Clause
 """Write the Physics > Verification pages from the run verification notebooks.
 
-Each case is a notebook under docs/dev/verification. ``pixi run verification-run`` writes it into
-build/verification with two hidden cells, the install cell and one that fetches the reference
-files when the notebook runs outside this repository, and runs it there (run_notebooks.py). This
-step reads the run notebooks: the numbers come from the agreement table each case prints, the
-chart is the comparison view its first ``project.display.pattern_comparison()`` call
-showed (edi ADR-0079), and the
-text around them from website/verification.yml. A case not run shows a note instead.
+Each page is a notebook under docs/user/verification that switches on a group of features
+together. The single-feature cases of docs/dev/verification stay on the development site. ``pixi
+run verification-run`` writes each notebook into build/verification with two hidden cells, the
+install cell and one that fetches the reference files when the notebook runs outside this
+repository, and runs it there (run_notebooks.py). This step reads the run notebooks: every
+pattern's numbers come from the agreement table printed after it, its chart is the comparison view
+``project.display.pattern_comparison()`` showed (edi ADR-0079), and the text around them comes
+from website/verification.yml. A page not run shows a note instead.
 """
 
 from __future__ import annotations
 
 import html
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -25,22 +27,22 @@ from prepare_notebooks import notebook_from_source
 from render_experiments import TYPE_TOKENS, badge
 from render_notebook_pages import FRAME, colab_url
 from render_notebook_pages import _buttons as buttons  # noqa: PLC2701 - same site, same rules
-from render_notebook_pages import _docs_ref as docs_ref  # noqa: PLC2701 - same site, same rules
 from render_notebook_pages import (
     _view_fonts as view_fonts,  # noqa: PLC2701 - same site, same rules
 )
 
 ROOT = Path(__file__).resolve().parents[1]
 DOCS = ROOT / 'website/surfaces/docs'
-CASES = ROOT / 'docs/dev/verification'
+CASES = ROOT / 'docs/user/verification'
 RUN = ROOT / 'build/verification'
 RECORDS = ROOT / 'website/verification.yml'
 PAGES = DOCS / 'physics/verification'
 ASSETS = DOCS / 'assets/verification'
 RAW = 'https://raw.githubusercontent.com/enhantica/edi/{ref}/{path}'
-# A case reads its FullProf project from this folder, and some read a delivered project too.
+# The FullProf projects a page reads, and every other repository path it names.
 REFERENCE = re.compile(r"^FULLPROF_PROJECT_DIR = '([^']+)'", re.MULTILINE)
-DELIVERED = re.compile(r"^PROJECT_DIR = ROOT / '([^']+)'", re.MULTILINE)
+REPOSITORY_PATH = re.compile(r"'((?:docs|knowledge|website)/[^'\n]+)'")
+METRICS = 4
 # One row of the agreement table assert_patterns_agree prints (lib/edi/verification.py).
 METRIC = re.compile(
     r'(Profile diff \(%\)|Max deviation \(%\)|Area ratio|Shape correlation)\s+.*?'
@@ -65,6 +67,18 @@ AGREEMENT = {
 }
 
 
+def docs_ref() -> str:
+    """The version a page's notebook fetches its reference files from.
+
+    EDI_DOCS_REF (a tag, say) when set, else the built commit.
+    """
+    ref = os.environ.get('EDI_DOCS_REF', '').strip()
+    if ref:
+        return ref
+    command = ['git', '-C', str(ROOT), 'rev-parse', 'HEAD']
+    return subprocess.check_output(command, text=True).strip()
+
+
 def records() -> list[dict]:
     """The groups of verification cases, each case with its type tokens from its id."""
     groups = yaml.safe_load(RECORDS.read_text(encoding='utf-8'))['groups']
@@ -82,9 +96,10 @@ def _repository_files(case: str) -> list[str]:
     """The repository files a case reads, which its notebook fetches when run elsewhere."""
     text = (CASES / f'{case}.py').read_text(encoding='utf-8')
     folders = [f'knowledge/verification/fullprof/{name}' for name in REFERENCE.findall(text)]
-    folders += DELIVERED.findall(text)
+    folders += REPOSITORY_PATH.findall(text)
     if not folders:
         raise SystemExit(f'{case}: no reference folder found')
+    folders = list(dict.fromkeys(folders))
     listed = subprocess.check_output(
         ['git', '-C', str(ROOT), 'ls-files', '--', *folders], text=True
     )
@@ -131,7 +146,7 @@ def write_sources(ids: list[str]) -> list[Path]:
 
 def seed(folder: Path) -> None:
     """A run's folder sees the repository's references and delivered projects, as a checkout."""
-    for name in ('knowledge', 'docs'):
+    for name in ('knowledge', 'docs', 'website'):
         (folder / name).symlink_to(ROOT / name, target_is_directory=True)
 
 
@@ -143,64 +158,89 @@ def _outputs(notebook: dict) -> list[dict]:
     return [o for cell in notebook['cells'] for o in cell.get('outputs', [])]
 
 
-def results(notebook: dict) -> dict:
-    """The run's numbers, from the first agreement table, and whether every check passed."""
-    outputs = _outputs(notebook)
-    printed = '\n'.join(
-        _text(o.get('text', '')) for o in outputs if o.get('output_type') == 'stream'
-    )
-    rows = METRIC.findall(printed)
-    failed = any(o.get('output_type') == 'error' for o in outputs)
-    if len(rows) < 4:
-        return {'passed': False, 'metrics': None, 'failed': failed}
-    first = {name: float(value) for name, value, _ in rows[:4]}
-    return {
-        'passed': not failed and all(mark == '✅' for _, _, mark in rows),
-        'metrics': first,
-        'failed': failed,
-    }
-
-
-def _chart(notebook: dict, case: str) -> str:
-    """The case's first comparison view, written to a file of its own and loaded when in view."""
+def _patterns(notebook: dict) -> list[dict]:
+    """Each comparison view the run showed, with the text printed before and after it."""
+    patterns, before = [], ''
     for output in _outputs(notebook):
-        page = _text(output.get('data', {}).get('text/html', ''))
-        match = FRAME.search(page)
-        if match is None:
+        if output.get('output_type') == 'stream':
+            text = _text(output.get('text', ''))
+            before += text
+            if patterns:
+                patterns[-1]['after'] += text
             continue
-        source = match.group(2) if match.group(2) is not None else match.group(3)
-        document = html.unescape(source)
-        document = document.replace('</head>', view_fonts() + '</head>', 1)
-        folder = ASSETS / 'views'
-        folder.mkdir(parents=True, exist_ok=True)
-        (folder / f'{case}.html').write_text(document, encoding='utf-8')
-        compared = re.search(r'data-comparison="([^"]*)"', document)
-        grid = json.loads(html.unescape(compared.group(1)))['x'] if compared else []
-        printed = ''.join(
-            _text(o.get('text', ''))
-            for o in _outputs(notebook)
-            if o.get('output_type') == 'stream'
-        )
-        left_out = re.findall(r"FullProf's point at (\S+) holds its background alone", printed)
-        return _compared_range(grid, case, left_out) + (
-            '<div class="ed-notebook-output ed-verification-chart" markdown="0">\n'
-            f'<iframe {match.group(1)}loading="lazy" '
-            f'src="../../../assets/verification/views/{case}.html"></iframe>\n</div>\n'
-        )
-    raise SystemExit(f'{case}: the run notebook shows no comparison view')
+        match = FRAME.search(_text(output.get('data', {}).get('text/html', '')))
+        if match is not None:
+            source = match.group(2) if match.group(2) is not None else match.group(3)
+            patterns.append({
+                'document': html.unescape(source),
+                'attributes': match.group(1),
+                'before': before,
+                'after': '',
+            })
+            before = ''
+    return patterns
 
 
-def _compared_range(grid: list[float], case: str, left_out: list[str]) -> str:
+def results(notebook: dict) -> dict:
+    """The numbers of each pattern, and whether every check of the run passed."""
+    failed = any(o.get('output_type') == 'error' for o in _outputs(notebook))
+    texts = [pattern['after'] for pattern in _patterns(notebook)]
+    if len(texts) < 2:
+        # A page with one pattern has its numbers wherever they were printed, also without a chart.
+        texts = [''.join(_text(o.get('text', '')) for o in _outputs(notebook))]
+    metrics, passed = [], not failed
+    for text in texts:
+        rows = METRIC.findall(text)
+        complete = len(rows) >= METRICS
+        passed = passed and complete and all(mark == '✅' for _, _, mark in rows)
+        metrics.append({name: float(v) for name, v, _ in rows[:METRICS]} if complete else None)
+    return {'passed': passed and bool(metrics), 'metrics': metrics, 'failed': failed}
+
+
+def _cause(notebook: dict) -> str:
+    """Why a page does not agree: the reason its notebook states, else the check that failed."""
+    printed = ''.join(_text(o.get('text', '')) for o in _outputs(notebook))
+    known = re.search(r'Known discrepancy: (.+)', printed)
+    if known:
+        return html.escape(known.group(1).strip(), quote=False)
+    errors = [o.get('evalue', '') for o in _outputs(notebook) if o.get('output_type') == 'error']
+    failed = html.escape(' '.join(errors[0].split()), quote=False) if errors else ''
+    if not failed:
+        return 'The notebook has no agreement check for one of its patterns.'
+    return f'The run that built this page stopped at a check: {failed}'
+
+
+def _chart(pattern: dict, case: str, number: int) -> str:
+    """One comparison view, written to a file of its own and loaded when in view."""
+    document = pattern['document'].replace('</head>', view_fonts() + '</head>', 1)
+    folder = ASSETS / 'views'
+    folder.mkdir(parents=True, exist_ok=True)
+    name = f'{case}-{number}.html'
+    (folder / name).write_text(document, encoding='utf-8')
+    compared = re.search(r'data-comparison="([^"]*)"', document)
+    grid = json.loads(html.unescape(compared.group(1)))['x'] if compared else []
+    left_out = re.findall(
+        r"FullProf's point at (\S+) holds its background alone", pattern['before']
+    )
+    return (
+        '<div class="ed-notebook-output ed-verification-chart" markdown="0">\n'
+        f'<iframe {pattern["attributes"]}loading="lazy" '
+        f'src="../../../assets/verification/views/{name}"></iframe>\n</div>\n'
+    ), (grid, left_out)
+
+
+def _compared_range(grid: list[float], left_out: list[str], against: str) -> str:
     """The sentence naming the range the numbers and the chart cover."""
     if not grid:
         return ''
-    tof = '-tof_' in case
+    # A 2θ range ends at 180° at most, a time of flight in the thousands.
+    tof = grid[-1] > 180
     shown = (lambda v: f'{v:,.0f}') if tof else (lambda v: f'{v:.2f}')
     unit = ' \u00b5s' if tof else '°'
     axis = 'TOF' if tof else '2θ'
     text = (
         f'Compared over {axis} {shown(grid[0])}{unit} to {shown(grid[-1])}{unit}: the points '
-        'FullProf calculated, less its excluded regions.'
+        f'{against} calculated, less its excluded regions.'
     )
     if left_out:
         points = ', '.join(f'{v}{unit}' for v in left_out)
@@ -225,7 +265,7 @@ def _agreement_chip(state: str, *, against: str = '') -> str:
 def _state(case: dict, result: dict | None) -> str:
     if result is None:
         return 'not run'
-    if not result['passed'] or result['metrics'] is None:
+    if not result['passed']:
         return 'differs'
     return case.get('agreement', 'agrees')
 
@@ -263,10 +303,9 @@ def _download_assets(case: dict, ref: str) -> tuple[str, str]:
     (ASSETS / f'{stem}.ipynb').write_text(
         json.dumps(notebook, ensure_ascii=False, indent=1) + '\n', encoding='utf-8'
     )
-    files = [
-        name for name in _repository_files(stem) if name.startswith('knowledge/verification/')
-    ]
-    archive = ASSETS / f'{stem}-fullprof.zip'
+    files = [name for name in _repository_files(stem) if name.startswith('knowledge/')]
+    against = case.get('against', 'FullProf')
+    archive = ASSETS / f'{stem}-{against.lower()}.zip'
     with zipfile.ZipFile(archive, 'w', zipfile.ZIP_DEFLATED) as bundle:
         for name in files:
             info = zipfile.ZipInfo(name.removeprefix('knowledge/verification/fullprof/'))
@@ -279,25 +318,20 @@ def _download_assets(case: dict, ref: str) -> tuple[str, str]:
 def _case_page(
     case: dict, notebook: dict | None, ref: str, base_url: str | None, *, skip: bool
 ) -> tuple[str, str]:
-    stem = case['case']
     result = results(notebook) if notebook is not None else None
     state = _state(case, result)
     against = case.get('against', 'FullProf')
     notebook_file, archive = _download_assets(case, ref)
-    row = buttons(f'{stem}.ipynb', f'../../assets/verification/{notebook_file}', ref)
-    colab = (
-        f'[:simple-googlecolab: Open in Google Colab]'
-        f'({colab_url(f"assets/verification/{notebook_file}", base_url)})'
-        '{ .md-button .ed-tutorial-button target="_blank" rel="noopener" }\n'
+    # Colab opens the notebook as the site serves it.
+    row = buttons(
+        f'../../assets/verification/{notebook_file}',
+        colab_url(f'assets/verification/{notebook_file}', base_url),
     )
     files = (
         f'[:fa5-download: {against} files](../../assets/verification/{archive})'
         '{ .md-button .ed-tutorial-button download }\n'
     )
     row = row.replace('ed-tutorial-buttons"', 'ed-tutorial-buttons ed-verification-buttons"', 1)
-    # Colab opens the notebook as the site serves it, not the helper's tutorials link.
-    row = re.sub(r'\[:simple-googlecolab:[^\n]*\n', '', row)
-    row = row.replace('markdown>\n', 'markdown>\n' + colab, 1)
     row = row.replace('</div>\n', files + '</div>\n', 1)
     parts = [
         '---\ntemplate: physics.html\n---\n',
@@ -316,34 +350,50 @@ def _case_page(
     elif notebook is None:
         parts.append(NOT_RUN)
     else:
-        if result['metrics'] is not None:
-            parts.append(_numbers(result['metrics']))
         if state == 'differs':
-            parts.append(
-                '!!! warning "Does not agree"\n\n'
-                '    A check in this case failed in the run that built this page. '
-                'Download the notebook to see which one.\n'
-            )
-        parts.append(_chart(notebook, stem))
+            parts.append(f'!!! warning "Does not agree"\n\n    {_cause(notebook)}\n')
+        parts += _pattern_sections(case, notebook, result, against)
     rows = [f'| Quantity | EasyDiffraction | {against} |', '| --- | --- | --- |']
     rows += [f'| {name} | {ours} | {theirs} |' for name, ours, theirs in case['compared']]
     parts.append('## What was compared\n\n' + '\n'.join(rows) + '\n')
     return '\n'.join(parts), state
 
 
+def _pattern_sections(case: dict, notebook: dict, result: dict, against: str) -> list[str]:
+    """Each pattern's numbers, compared range and chart, under its title if there are several."""
+    patterns = _patterns(notebook)
+    titles = case.get('patterns', [None])
+    if len(patterns) != len(titles) and not result['failed']:
+        raise SystemExit(f'{case["case"]}: {len(patterns)} patterns run, {len(titles)} listed')
+    if not patterns:
+        return [_numbers(metrics) for metrics in result['metrics'] if metrics is not None]
+    parts = []
+    for number, (title, pattern, metrics) in enumerate(
+        zip(titles, patterns, result['metrics'], strict=False), start=1
+    ):
+        if title:
+            parts.append(f'## {title}\n')
+        if metrics is not None:
+            parts.append(_numbers(metrics))
+        chart, (grid, left_out) = _chart(pattern, case['case'], number)
+        parts.append(_compared_range(grid, left_out, against) + chart)
+    return parts
+
+
 INTRO = (
-    'Each case calculates a pattern with EasyDiffraction and compares it with an independent '
-    'program, using the same structure and instrument. Each page shows the two patterns, their '
-    'difference, and three numbers: the profile difference (the root-mean-square difference as a '
-    "share of the reference's), the largest difference at one point (as a share of the highest "
-    'peak) and the ratio of the two areas. Both patterns are calculated; no measured data '
-    'is used, and only the points FullProf calculated are compared.\n'
+    'Each page switches on a group of features together, calculates the pattern with '
+    'EasyDiffraction and compares it with the one an independent program calculates for the same '
+    'model. It shows the two patterns, their difference, and three numbers: the profile '
+    "difference (the root-mean-square difference as a share of the reference's), the largest "
+    'difference at one point (as a share of the highest peak) and the ratio of the two areas. '
+    'Both patterns are calculated; no measured data is compared, and only the points the other '
+    'program calculated are used.\n'
 )
 
 
 def _index(rows: list[str]) -> str:
     table = [
-        '| Case | What it checks | Compared with | Agreement |',
+        '| Page | What it checks | Compared with | Agreement |',
         '| --- | --- | --- | --- |',
         *rows,
     ]
@@ -369,7 +419,7 @@ def _nav_titles() -> dict[str, str]:
 def render_verification(
     *, require_outputs: bool = False, skip: bool = False, base_url: str | None = None
 ) -> None:
-    """Write the Overview and one page per case, with their downloads and chart files."""
+    """Write the Overview and the pages, with their downloads and chart files."""
     groups = records()
     shutil.rmtree(PAGES, ignore_errors=True)
     shutil.rmtree(ASSETS, ignore_errors=True)
@@ -396,4 +446,5 @@ def render_verification(
                 f'| [{case["title"]}]({stem}.md)<br>{_chips(case["types"], "../../")} '
                 f'| {case["checks"]} | {against} | {_agreement_chip(state)} |'
             )
+    rows.append('| Single crystal | No page yet | | not yet |')
     (PAGES / 'index.md').write_text(_index(rows), encoding='utf-8')

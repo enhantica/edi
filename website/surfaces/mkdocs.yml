@@ -279,31 +279,15 @@ nav:
   - Verification:
     - physics/verification/index.md
     - Neutron powder, CW:
-      - LBCO, basic: physics/verification/pd-neut-cwl_LBCO_basic.md
-      - LBCO, preferred orientation: physics/verification/pd-neut-cwl_LBCO_preferred-orientation.md
-      - LaB₆, basic: physics/verification/pd-neut-cwl_LaB6_basic.md
-      - LaB₆, ¹¹B: physics/verification/pd-neut-cwl_LaB6_11B.md
-      - LaB₆, absorption: physics/verification/pd-neut-cwl_LaB6_absorption.md
-      - LaB₆, FCJ asymmetry: physics/verification/pd-neut-cwl_LaB6_fcj-asymmetry.md
-      - PbSO₄, basic: physics/verification/pd-neut-cwl_PbSO4_basic.md
-      - PbSO₄, Bérar–Baldinozzi asymmetry: physics/verification/pd-neut-cwl_PbSO4_beba-asymmetry.md
-      - Y₂O₃, isotropic ADPs: physics/verification/pd-neut-cwl_Y2O3_isotropic-adp.md
-      - Y₂O₃, anisotropic ADPs: physics/verification/pd-neut-cwl_Y2O3_beta-adp.md
-      - YAlO₃ and Al₂O₃, two phases: physics/verification/pd-neut-cwl_YAP_multiphase.md
-      - Co₂SiO₄, tied Biso: physics/verification/pd-neut-cwl_cosio-d20_biso-tied.md
+      - LaB₆, all corrections: physics/verification/pd-neut-cwl_LaB6_combined.md
+      - YAlO₃ and Al₂O₃, two phases: physics/verification/pd-neut-cwl_YAP-Al2O3_combined.md
     - Neutron powder, TOF:
-      - Fe, pseudo-Voigt: physics/verification/pd-neut-tof_Fe_pseudo-voigt.md
-      - Si, Jorgensen: physics/verification/pd-neut-tof_Si_jorgensen.md
-      - Si, Jorgensen–Von Dreele: physics/verification/pd-neut-tof_Si_jorgensen-von-dreele.md
-      - Si, size and strain: physics/verification/pd-neut-tof_Si_jorgensen-von-dreele-size-strain.md
-      - NCAF, Jorgensen–Von Dreele: physics/verification/pd-neut-tof_NCAF_jorgensen-von-dreele.md
-      - Diamond, DREAM: physics/verification/pd-neut-tof_diamond_dream.md
+      - Si, size and strain: physics/verification/pd-neut-tof_Si_combined.md
+      - Other peak shapes: physics/verification/pd-neut-tof_peak-shapes.md
     - X-ray powder, CW:
-      - LiF, single wavelength: physics/verification/pd-xray-cwl_LiF_single.md
-      - LiF, polarization: physics/verification/pd-xray-cwl_LiF_single_polarization.md
-      - LiF, absorption: physics/verification/pd-xray-cwl_LiF_single_absorption.md
-      - LiF, Kα doublet: physics/verification/pd-xray-cwl_LiF_doublet.md
-      - PbSO₄, X-ray round robin: physics/verification/pd-xray-cwl_PbSO4_round-robin.md
+      - PbSO₄ and LiF, laboratory source: physics/verification/pd-xray-cwl_PbSO4-LiF_combined.md
+    - CeB₆, magnetic order: physics/verification/pd-neut-cwl_CeB6_two-k.md
+    - SrCo₂Fe₁₆O₂₇, published study: physics/verification/pd-neut-tof-xray-cwl_SrCo2Fe16O27_study.md
 - About:
   - about/index.md
   - Get in touch: about/community.md

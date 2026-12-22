@@ -19,8 +19,8 @@ This reference explains the models and numerical conventions used to calculate a
 
 ## See how the calculations compare
 
-[Verification](verification/index.md) calculates patterns with EasyDiffraction and compares them with FullProf's for
-the same structures and instruments, case by case.
+[Verification](verification/index.md) calculates patterns with EasyDiffraction and compares them with those of
+FullProf, or of a published study, for the same model. Each page checks a group of features together.
 
 ## Ask an AI assistant about the physics
 

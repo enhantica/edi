@@ -12,7 +12,7 @@ stays in the written notebook. ``EDI_COLLECTION`` points the downloads at anothe
 
 ``--lessons`` runs the learning path's lesson notebooks instead (edi ADR-0119), each written from
 its record by ``tools/docs/lesson_pages.py`` into ``build/lessons`` and run there the same way.
-``--verification`` runs the Physics > Verification cases of docs/dev/verification, each written
+``--verification`` runs the Physics > Verification pages of docs/user/verification, each written
 into ``build/verification`` by ``render_verification.py`` and run beside the repository's
 reference files.
 """
