@@ -1363,11 +1363,12 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
         steps_.push_back({"create-files-6-undone", {"appBar.button.undo", "wait-settled"}});
         steps_.push_back({"create-files-7-redone", {"appBar.button.redo", "wait-settled"}});
         steps_.push_back({"create-files-8-second-loaded", QStringList{"experiments.create"} + files});
-        steps_.push_back({"create-files-9-cancelled", {"choose:Cancel", "wait-settled"}});
+        // By name: the load's own question can still be closing, with a Cancel of its own.
+        steps_.push_back({"create-files-9-cancelled", {"experiments.createDialog.cancel", "wait-settled"}});
         steps_.push_back({"create-files-10-single-crystal", {"experiments.create", "experiments.createDialog.type.sampleForm", "choose:single crystal"}});
         // The narrowest window the app supports: the dialog scrolls.
-        steps_.push_back({"create-files-11-narrow", {"choose:Cancel", "resize:360x640", "experiments.create", "wait-settled"}});
-        steps_.push_back({"create-files-11-closed", {"choose:Cancel", "resize:1280x800"}});
+        steps_.push_back({"create-files-11-narrow", {"experiments.createDialog.cancel", "resize:360x640", "experiments.create", "wait-settled"}});
+        steps_.push_back({"create-files-11-closed", {"experiments.createDialog.cancel", "resize:1280x800"}});
         // An instrument file the calculation refuses after the data loaded: the data stay.
         const QString refused = qEnvironmentVariable("EDI_DEMO_CREATE_REFUSED");
         if (!refused.isEmpty()) {

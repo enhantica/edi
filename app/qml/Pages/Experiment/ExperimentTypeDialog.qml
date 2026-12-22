@@ -85,6 +85,9 @@ AppDialog {
             // Named so a lesson step can point at it.
             ok.objectName = creating ? "experiments.createDialog.create" : "experiments.typeDialog.ok";
         }
+        const cancel = standardButton(Dialog.Cancel);
+        if (cancel)
+            cancel.objectName = "experiments.createDialog.cancel";
         setOk();
     }
     onAccepted: {
