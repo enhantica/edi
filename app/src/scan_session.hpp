@@ -39,6 +39,7 @@ class ScanSession : public QObject {
         bool invalid = false;      // a provenance file was there but did not read as one (`error` says why)
         QString error{};
         std::string single_file{};  // the dataset the last single fit measured
+        bool first = false;  // a single fit came before any run: the record is the single fit's own, not a run's
     };
     explicit ScanSession(QObject* parent);
     ~ScanSession() override;

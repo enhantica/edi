@@ -12757,6 +12757,8 @@ QString ProjectViewModel::adoptFit(bool staged, bool accepted) {
         record.after = {held->run_file, held->run};
         record.after.run.last_single = true;
         record.after.run.single_file = file;
+        // Whether a run came before: the record that was there tells, never its optional time.
+        record.after.run.first = held->run_file ? held->run.first : true;
         if (scanProcessed()) record.after.text = ScanSession::encodeRun(record.after.run);
     }
     step.changes = shown ? edi::changed_slots(*shown, edi::capture(*project_, edi::Footprint::document()))
@@ -13027,9 +13029,9 @@ void ProjectViewModel::recordOpenedFit() {
         StepExtra::RunRecord& record = extra->run.emplace();
         record.known = scan_session_->runFile(*project_, record.after.text);
         record.after.run = scan_session_->run();
-        // A scan run records its time; a record without one is the single fit's own, before any run, and Undo
-        // takes it away.
-        if (record.after.run.seconds >= 0.0) {
+        // A record that says the single fit came first is its own, before any run, and Undo takes it away; any
+        // other keeps the run it names. Its time is optional and tells neither.
+        if (!record.after.run.first) {
             record.before.run = record.after.run;
             record.before.run.last_single = false;
             record.before.run.single_file.clear();

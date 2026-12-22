@@ -3262,7 +3262,16 @@ private slots:
 
     // A dataset's fit saved and opened again is one Undo step with its run record: Undo leaves the scan's run as it
     // was before the fit, Redo names the fit again, and a Save after either keeps that record.
+    // The earlier run's record comes back whether or not it holds the run's time, which is optional (an older or
+    // processed scan has none) and never tells a run from none.
+    void aReopenedDatasetFitGoesWithItsRunRecord_data() {
+        QTest::addColumn<bool>("timed");
+        QTest::newRow("timed run") << true;
+        QTest::newRow("run without a time") << false;
+    }
+
     void aReopenedDatasetFitGoesWithItsRunRecord() {
+        QFETCH(bool, timed);
         QTemporaryDir root;
         QVERIFY(root.isValid());
         const QString place = copiedScan(root);
@@ -3279,11 +3288,28 @@ private slots:
         QTRY_VERIFY_WITH_TIMEOUT(settled(), 60000);
         project->fit()->start();
         QTRY_VERIFY_WITH_TIMEOUT(settled() && project->fit()->scanFitted() == 3, 240000);
+        const auto reopen = [&] {
+            if (!session.openProject(QUrl::fromLocalFile(place))) return false;
+            project = session.project();
+            return QTest::qWaitFor([&] { return settled(); }, 60000);
+        };
+        if (!timed) {
+            QVERIFY2(session.save(), qPrintable(session.lastError()));
+            QJsonObject run = QJsonDocument::fromJson(record()).object();
+            QVERIFY(run.contains(QStringLiteral("seconds")));
+            run.remove(QStringLiteral("seconds"));
+            QFile file(place + QStringLiteral("/analysis/scan-run.json"));
+            QVERIFY(file.open(QIODevice::WriteOnly | QIODevice::Truncate));
+            QVERIFY(file.write(QJsonDocument(run).toJson()) > 0);
+            file.close();
+            QVERIFY2(reopen(), qPrintable(session.lastError()));
+        }
         project->analysis()->setFittingMode(QStringLiteral("single"));
         QTRY_VERIFY_WITH_TIMEOUT(settled(), 60000);
         QVERIFY(project->viewDataset(1));
         QTRY_VERIFY_WITH_TIMEOUT(settled(), 60000);
         const QByteArray scanned = record();
+        QVERIFY(timed == scanned.contains("seconds"));
         project->fit()->start();
         QVERIFY(project->fit()->running());
         QTRY_VERIFY_WITH_TIMEOUT(settled(), 240000);
@@ -3292,11 +3318,6 @@ private slots:
         QVERIFY2(session.save(), qPrintable(session.lastError()));
         QCOMPARE(record(), single);
 
-        const auto reopen = [&] {
-            if (!session.openProject(QUrl::fromLocalFile(place))) return false;
-            project = session.project();
-            return QTest::qWaitFor([&] { return settled(); }, 60000);
-        };
         const auto both = [&](bool undo) {
             undo ? project->undo() : project->redo();
             return QTest::qWaitFor([&] { return settled(); }, 60000);
@@ -3426,6 +3447,7 @@ private slots:
         QVERIFY2(session.save(), qPrintable(session.lastError()));
         const QByteArray single = record();
         QVERIFY2(single.contains("single") && !single.contains("seconds"), single.constData());
+        QVERIFY2(QJsonDocument::fromJson(single).object().value(QStringLiteral("first")).toBool(), single.constData());
 
         const auto reopen = [&] {
             if (!session.openProject(QUrl::fromLocalFile(place))) return false;
