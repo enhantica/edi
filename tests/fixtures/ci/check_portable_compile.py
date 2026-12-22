@@ -317,3 +317,18 @@ def test_the_records_a_removed_build_saved_are_read(web, tmp_path):
     read = portable_compile.built_read(moved, saved)
     assert read == {'app/src/web_page.cpp', 'app/src/web_only.hpp'}
     assert portable_compile.handed('edi', moved, read, 'web', 'wasm') == ['app/src/web_tool.cpp']
+
+
+def test_the_job_reads_only_its_own_records_in_a_reused_folder(project):
+    # An earlier build in the same folder compiled every source; this change compiles one.cpp.
+    root, base = project
+    build = root / 'build'
+    portable_compile.configure('edi', root, build)
+    subprocess.run(['ninja', '-C', build], check=True, stdout=subprocess.DEVNULL)
+    one = '#include "shared.hpp"\nint one() { return shared() + 1; }\n'
+    commit(root, core__one_dot_cpp=one)
+    assert portable_compile.compile_change('edi', root, base, build) == 'checked'
+    everything = portable_compile.read_files(root, build)
+    own = portable_compile.read_files(root, build, ('portable_changed',))
+    assert 'core/two.cpp' in everything
+    assert own == {'core/one.cpp', 'core/shared.hpp'}

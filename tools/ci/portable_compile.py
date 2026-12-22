@@ -649,7 +649,9 @@ def compile_change(project: str, root: Path, base: str, build: Path) -> str:
     print(f'portable-compile: {count}, {len(outputs)} objects to compile', flush=True)
     problems = compile_objects(build, alone, outputs)
     problems += controls(build, alone, min(compiled[min(chosen or compiled)]))
-    read = read_files(root, build) | {os.path.normcase(name).replace('\\', '/') for name in chosen}
+    # Only the records of the objects this job compiled: a reused build folder keeps older ones.
+    recorded_here = read_files(root, build, ('portable_changed',)) if outputs else set()
+    read = recorded_here | {os.path.normcase(name).replace('\\', '/') for name in chosen}
     # A failed compile leaves no record of the files it read.
     if 'the changed C++ does not compile' not in problems:
         problems += unread(files, read, tree, project)
