@@ -90,9 +90,14 @@ std::string change_percent(double current, double previous);
 inline constexpr std::string_view kUndefinedSu = "undetermined";
 inline constexpr std::string_view kUndefinedSuNote =
     "the data do not determine it at the fitted value, so its standard uncertainty cannot be computed";
-// Whether a fitted parameter's s.u. reads undetermined: it is NaN, or the fit named the parameter among `undetermined`
-// (by the name the caller holds it by). The app's table, the report model and the text report share it.
-bool su_undetermined(std::optional<double> su, std::string_view name, const std::vector<std::string>& undetermined);
+// Whether a parameter's s.u. reads undetermined: the fit named it among `undetermined` (by the name the caller holds it
+// by), its s.u. is NaN, or it was fitted and its s.u. is zero or missing. `fitted` tells a fitted parameter from a free
+// one no fit has reached yet, whose zero or missing s.u. means nothing. Every surface that shows an s.u. asks this.
+bool su_undetermined(std::optional<double> su, std::string_view name, const std::vector<std::string>& undetermined,
+                     bool fitted);
+// The same for a model parameter: it is free, and it was fitted when the fit recorded its start value (a reopened
+// project keeps it, an undo clears it).
+bool su_undetermined(const Parameter& parameter, std::string_view name, const std::vector<std::string>& undetermined);
 
 // The app's and the report's choice between a number's two forms: `mantissa` times ten to `power` in plain decimals,
 // unless "×10ⁿ" is strictly shorter as shown, each superscript counting one ("4680", "10000", "0.00056", but

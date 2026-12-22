@@ -76,7 +76,7 @@ Column {
         if (typeof su !== "number")
             return "";
         if (!isFinite(su))
-            return parts[10] ? qsTr("Undefined") : "";
+            return parts[10] ? qsTr("undetermined") : "";
         return su > 0 ? NumberText.error(su, 0, value) : "";
     }
     // The spherical form's items; the Cartesian one has none. An item's full name, as its crystal-axis component's.

@@ -27,6 +27,7 @@
 #include "edi/categories.hpp"
 #include "edi/edits.hpp"
 #include "edi/io.hpp"
+#include "edi/report.hpp"
 #include "edi/selectors.hpp"
 #include "edi/structure_scene.hpp"
 #include "edi/symmetry.hpp"
@@ -812,6 +813,18 @@ QList<double> AtomSiteMomentListModel::components(int row, const QString& form) 
     for (std::size_t i = 0; i < 81 && !has_su; i += 10) {
         has_su = covariance[i] != 0.0;  // a diagonal entry: some input has an s.u. (or none known)
     }
+    // A component whose s.u. reads undetermined (the parameter table's rule) leaves every form without one.
+    bool input_undetermined = false;
+    if (project != nullptr) {
+        const std::vector<edi::Parameter*> inputs = const_cast<edi::AtomSiteMoment*>(moment)->moment_inputs();  // NOLINT(cppcoreguidelines-pro-type-const-cast)
+        for (const edi::NamedParameter& named : edi::named_parameters(*project)) {
+            if (std::find(inputs.begin(), inputs.end(), named.parameter) != inputs.end() &&
+                edi::su_undetermined(*named.parameter, named.unique_name, project->fit_result.undefined_su_names)) {
+                input_undetermined = true;
+                break;
+            }
+        }
+    }
     const bool spherical_inputs =
         form == QLatin1String("spherical") && moment->spherical_form.get();
     const auto values = spherical_inputs ? std::array<double, 3>{moment->spherical_modulus.value,
@@ -836,11 +849,11 @@ QList<double> AtomSiteMomentListModel::components(int row, const QString& form) 
         out.append(value);
     }
     for (std::size_t k = 0; k < 3; ++k) {
-        out.append(has_su && (undetermined & (1 << k)) == 0 ? values_su[k] : nan);
+        out.append(has_su && !input_undetermined && (undetermined & (1 << k)) == 0 ? values_su[k] : nan);
     }
     out.append(spherical[0]);
     // A fitted zero moment keeps the bound on |M| in every form; without a fit's covariance it is NaN there.
-    out.append(has_su ? spherical_su[0] : nan);
+    out.append(has_su && !input_undetermined ? spherical_su[0] : nan);
     // Keep unavailable uncertainties distinct from a project with no uncertainty inputs.
     out.append(fitted && has_su ? 1.0 : 0.0);
     out.append(undetermined);

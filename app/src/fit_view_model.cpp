@@ -25,6 +25,7 @@
 #include "edi/fittability.hpp"
 #include "edi/io.hpp"
 #include "edi/pattern_export.hpp"
+#include "edi/report.hpp"
 #include "edi/selectors.hpp"
 #include "label_registry.hpp"
 #include "project_view_model.hpp"
@@ -168,16 +169,12 @@ void FitResultListModel::setRecord(const edi::Project& project, const QString& s
         row(icon, label, tr("%1 (%2, shared from the data)").arg(intensities.le_bail).arg(method("le_bail")));
     row(QStringLiteral("ruler"), tr("Goodness-of-fit (%1)").arg(chi_label()), chi(result.reduced_chi_square));
     // The free parameters the fit left without an s.u.: the data cannot separate them (cosio-d20 with Gs free: U, W and
-    // Gs, as Gs sec² = Gs + Gs tan²), so one of them should be fixed (decision 2026-12-11). Named by crysta's list or by
-    // an s.u. that is not a number.
+    // Gs, as Gs sec² = Gs + Gs tan²), so one of them should be fixed (decision 2026-12-11). The shared rule decides
+    // (edi::su_undetermined), as the parameter table does.
     QStringList undetermined;
     for (const edi::NamedParameter& named : edi::named_parameters(project)) {
         const edi::Parameter& parameter = *named.parameter;
-        if (!parameter.free.get()) continue;
-        const std::optional<double> su = parameter.uncertainty.get();
-        const bool listed = std::find(result.undefined_su_names.begin(), result.undefined_su_names.end(), named.unique_name) !=
-                            result.undefined_su_names.end();
-        if (!listed && !(su.has_value() && std::isnan(*su))) continue;
+        if (!edi::su_undetermined(parameter, named.unique_name, result.undefined_su_names)) continue;
         const QString name = parameter_short_name(parameter);
         const QString shown = name.isEmpty() ? QString::fromStdString(named.unique_name) : name;
         if (!undetermined.contains(shown)) undetermined << shown;
@@ -1321,11 +1318,10 @@ void FitViewModel::noteShownExperiment() {
 void FitViewModel::sync() {
     noteShownExperiment();
     syncScanState();
-    bool undefined = !project_.fit_result.undefined_su.empty();
+    bool undefined = false;
     for (const edi::NamedSlot& slot : edi::named_slots(project_)) {
         if (undefined) break;
-        const std::optional<double> su = slot.parameter->uncertainty.get();
-        undefined = slot.parameter->free.get() && su.has_value() && std::isnan(*su);
+        undefined = edi::su_undetermined(*slot.parameter, slot.unique_name, project_.fit_result.undefined_su_names);
     }
     if (undefined != any_undefined_su_) {
         any_undefined_su_ = undefined;

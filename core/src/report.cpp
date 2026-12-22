@@ -179,9 +179,16 @@ std::string iteration_header(const std::string& variant) {
 // shared by the streaming progress line and the `full` parameter table — and it is public so the
 // contract can be exercised on constructed values rather than only on whatever a live fit happens
 // to produce.
-bool su_undetermined(std::optional<double> su, std::string_view name, const std::vector<std::string>& undetermined) {
+bool su_undetermined(std::optional<double> su, std::string_view name, const std::vector<std::string>& undetermined,
+                     bool fitted) {
     if (su.has_value() && std::isnan(*su)) return true;
+    if (fitted && (!su.has_value() || *su == 0.0)) return true;
     return std::find(undetermined.begin(), undetermined.end(), name) != undetermined.end();
+}
+
+bool su_undetermined(const Parameter& parameter, std::string_view name, const std::vector<std::string>& undetermined) {
+    return parameter.free.get() &&
+           su_undetermined(parameter.uncertainty.get(), name, undetermined, parameter.start_value.get().has_value());
 }
 
 std::string change_percent(double current, double previous) {
@@ -1193,10 +1200,13 @@ std::string parameter_table(const FitResultBase& outcome, const Project* project
     int path_width = kLabelWidth;
     // The s.u. column widens to hold "undetermined" when a row reads it.
     int su_width = 10;
+    // Every row is a fitted parameter, so a missing s.u. is an undetermined one.
+    const auto su_of = [&outcome](const std::string& path) {
+        const auto found = outcome.uncertainty.find(path);
+        return found == outcome.uncertainty.end() ? std::nullopt : std::optional<double>(found->second);
+    };
     for (const auto& [path, value] : outcome.values) {
-        const auto su = outcome.uncertainty.find(path);
-        if (su_undetermined(su == outcome.uncertainty.end() ? std::nullopt : std::optional<double>(su->second), path,
-                            outcome.undetermined_columns)) {
+        if (su_undetermined(su_of(path), path, outcome.undetermined_columns, true)) {
             su_width = std::max(su_width, static_cast<int>(kUndefinedSu.size()) + 2);
         }
     }
@@ -1204,8 +1214,8 @@ std::string parameter_table(const FitResultBase& outcome, const Project* project
     for (const auto& [path, value] : outcome.values) {
         const auto start_it = outcome.start.find(path);
         const double start = start_it == outcome.start.end() ? value : start_it->second;
-        const auto esd_it = outcome.uncertainty.find(path);
-        const double su = esd_it == outcome.uncertainty.end() ? 0.0 : esd_it->second;
+        const std::optional<double> su_held = su_of(path);
+        const double su = su_held.value_or(std::numeric_limits<double>::quiet_NaN());
         // The dictionary's label and units name the row; the identity path stays its identity.
         const auto uid_it = uids.find(path);
         const std::string uid = uid_it != uids.end() ? uid_it->second : item_of(path);
@@ -1227,7 +1237,7 @@ std::string parameter_table(const FitResultBase& outcome, const Project* project
         } else if (!in_decimal_range(value)) {
             value_cell = padded_left(table_number(value, {}, false), 13);
         }
-        if (su_undetermined(su, path, outcome.undetermined_columns)) {
+        if (su_undetermined(su_held, path, outcome.undetermined_columns, true)) {
             su_cell = padded_left(std::string(kUndefinedSu), su_width);
             any_undefined = true;
         }
