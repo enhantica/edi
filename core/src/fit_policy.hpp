@@ -122,6 +122,7 @@ struct PresentAgreement {
     std::optional<double> chi_square;
     double observation_weight = 0.0;  // sum of w yobs^2, the Rwp denominator
     std::size_t n_points = 0;
+    std::optional<double> rp;  // sum |yobs - ycalc| / sum |yobs| over the same points
 };
 PresentAgreement present_agreement(const Project& alone);
 

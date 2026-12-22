@@ -845,7 +845,14 @@ FitResultBase fit_experiments_independently(Project& project, const IterationCal
             combined.n_points_fitted += one.held->n_points;
             record.n_data_points += points;
             dof += points;
-            pooled_rp = false;  // its |y - ycalc| is not measured here
+            // A held experiment adds its own |y - ycalc| on the same points the fit would use.
+            const auto [measured, summed] = observed_sum(one.copy);
+            if (one.held->rp && summed == one.held->n_points && measured > 0.0) {
+                misfit += *one.held->rp * measured;
+                observed += measured;
+            } else {
+                pooled_rp = false;
+            }
         }
         if (!one.fitted) {
             continue;
