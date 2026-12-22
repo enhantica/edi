@@ -1511,7 +1511,17 @@ private slots:
         QVERIFY(journal("swapping"));
         Session session(nullptr);
         QCOMPARE(session.recoveryOffers().size(), 1);
+        // Whoever hears of the project first finds it untitled, modified, with no history and owning its entry.
+        int heard = 0;
+        bool firstHeard = false;
+        connect(&session, &Session::projectChanged, &session, [&] {
+            if (heard++ > 0 || session.project() == nullptr) return;
+            const ProjectViewModel& opened = *session.project();
+            firstHeard = session.untitled() && opened.modified() && !opened.canUndo() && !opened.canRedo() &&
+                         session.recovery_ && session.recovery_->id() == id && session.recovery_offers_.empty();
+        });
         QVERIFY2(session.openRecovery(id), qPrintable(session.lastError()));
+        QVERIFY(heard > 0 && firstHeard);
         ProjectViewModel& project = *session.project();
         QVERIFY(session.untitled() && project.modified());
         QVERIFY(!project.canUndo() && !project.canRedo());

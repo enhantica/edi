@@ -3068,7 +3068,7 @@ bool Session::open(const QString& directory,const QString& example,const std::fu
     return commit();
 }
 
-bool Session::openCopy(const QString& source,const QString& target,const QString& example,const std::function<bool()>& afterOpen,bool noHistory) {
+bool Session::openCopy(const QString& source,const QString& target,const QString& example,const std::function<bool()>& afterOpen,std::shared_ptr<RecoveryEntry> recovery) {
     const PendingOpenSource pending(*this,source);
     const QPointer<Session> receiver(this);const QPointer<ProjectViewModel> before(project_);
     const auto binding=replacement_generation_;const auto pathBinding=path_generation_;
@@ -3115,7 +3115,12 @@ bool Session::openCopy(const QString& source,const QString& target,const QString
             warnings.append(QString::fromStdString(warning));
         }
         opened = new ProjectViewModel(std::move(project), this, colour_scheme_);
-        if (noHistory) opened->forgetHistory();  // before anything hears of it
+        if (recovery) {
+            // A recovery copy is untitled, modified, has no history and owns its entry before anything hears of it.
+            opened->forgetHistory();
+            opened->markUnsaved();
+            opening_recovery_ = {opened, std::move(recovery)};
+        }
         // A project whose relations do not hold opens; its calculation says why. Noted here so a later edit
         // announces the problem only when it changes.
         opened->noteOpenedRelations();
@@ -3207,6 +3212,13 @@ bool Session::replaceProject(ProjectViewModel* project, const QStringList& warni
     } else {
         closeRecovery();
     }
+    const bool recovering = project != nullptr && opening_recovery_.model == project && opening_recovery_.entry;
+    if (recovering) {
+        recovery_ = opening_recovery_.entry;
+        recovery_offers_.erase(std::remove(recovery_offers_.begin(), recovery_offers_.end(), recovery_),
+                               recovery_offers_.end());
+    }
+    opening_recovery_ = {};
     recovery_discarded_ = false;
     // A web open still being read no longer replaces anything, and a save's question about the data is no longer
     // asked: its answer finds no question and changes nothing.
@@ -3219,8 +3231,9 @@ bool Session::replaceProject(ProjectViewModel* project, const QStringList& warni
     // In the web app a project starts in the browser's own storage; an open from the disk or from a stored place
     // names its place once it is open.
     web_place_ = {};
-    // A project replacing the untitled one is its own; startUntitledProject marks a new one.
-    if(!setUntitled(false) || !current())return false;
+    // A project replacing the untitled one is its own, unless it is a recovery copy; startUntitledProject marks a new
+    // one.
+    if(!setUntitled(recovering) || !current())return false;
     web_from_file_ = false;web_source_path_.clear();
     if (project != nullptr && WebFiles::available()) {
         web_place_ = {newWebKey(), QStringLiteral("browser"), folderNameFor(project->name())};
@@ -4005,7 +4018,7 @@ bool Session::openRecovery(const QString& id) {
         if (!current()) return false;
         releaseTemporaryRoots({});
         return current();
-    }, true);
+    }, entry);
     if (!opened && copyOwner && recovery_ != entry) {
         setLastError(
             tr("The recovery copy in %1 could not be opened: %2").arg(QDir::toNativeSeparators(source), last_error_));

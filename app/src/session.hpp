@@ -542,7 +542,8 @@ class Session : public QObject {
               const std::function<bool(const QString&)>& beforeAdoption = {});
     // Opens `source` (a read-only folder) from a writable copy at `target`: the project and its results are copied, and
     // a scan's data files linked, not duplicated.
-    bool openCopy(const QString& source,const QString& target,const QString& example,const std::function<bool()>& afterOpen = {}, bool noHistory = false);
+    bool openCopy(const QString& source,const QString& target,const QString& example,const std::function<bool()>& afterOpen = {},
+                  std::shared_ptr<RecoveryEntry> recovery = {});
     bool replaceProject(ProjectViewModel* project, const QStringList& warnings, const QString& example, bool nativePrepared=false, bool* committed=nullptr, quint64* committedReplacement=nullptr, bool ordinaryEmptyCreate=false, const QString& openedFrom={}, const std::shared_ptr<SessionResetInputs>& resetInputs={}, const QStringList& warningSources={});
     void setLastError(const QString& error);
     void setOpenedArchive(const QString& name);
@@ -880,6 +881,11 @@ class Session : public QObject {
     void closeRecovery();
     QTimer* recovery_timer_ = nullptr;
     std::shared_ptr<RecoveryEntry> recovery_;
+    // A recovery copy being opened, and the model it opens as: the replacement that publishes that model takes it.
+    struct OpeningRecovery {
+        QPointer<ProjectViewModel> model;
+        std::shared_ptr<RecoveryEntry> entry;
+    } opening_recovery_;
     std::vector<std::shared_ptr<RecoveryEntry>> recovery_offers_, recovery_closed_;
     bool retireRecovery(std::shared_ptr<RecoveryEntry> entry);
     bool recovery_discarded_ = false;  // Don't save: nothing more is written, and a quit deletes the copy
