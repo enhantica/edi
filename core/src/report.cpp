@@ -1186,6 +1186,13 @@ std::string parameter_table(const FitResultBase& outcome, const Project* project
     std::vector<std::string> flagged;
     int name_width = kNameWidth;
     int path_width = kLabelWidth;
+    // The s.u. column widens to hold "undetermined" when a row reads it.
+    int su_width = 10;
+    for (const auto& [path, su] : outcome.uncertainty) {
+        if (std::isnan(su) && outcome.values.contains(path)) {
+            su_width = std::max(su_width, static_cast<int>(kUndefinedSu.size()) + 2);
+        }
+    }
     // std::map iterates sorted by identity path, which is the stable display order.
     for (const auto& [path, value] : outcome.values) {
         const auto start_it = outcome.start.find(path);
@@ -1204,17 +1211,17 @@ std::string parameter_table(const FitResultBase& outcome, const Project* project
         // A value with an s.u. is rounded by it, as a file writes it, and the s.u. by the uncertainty rule, never by
         // the value's own format.
         std::string value_cell = number_of(uid, value, 13, variant);
-        std::string su_cell = number_of(uid, su, 10, variant);
+        std::string su_cell = number_of(uid, su, su_width, variant);
         if (!uid.empty() && std::isfinite(su) && su > 0.0 && std::isfinite(value)) {
             const FileText fitted = fitted_text(uid, value, su, rule);
             const auto [value_text, su_text] = table_value_su(value, fitted.value, fitted.su, false);
             value_cell = padded_left(value_text, 13);
-            su_cell = padded_left(su_text, 10);
+            su_cell = padded_left(su_text, su_width);
         } else if (!in_decimal_range(value)) {
             value_cell = padded_left(table_number(value, {}, false), 13);
         }
         if (std::isnan(su)) {
-            su_cell = padded_left(std::string(kUndefinedSu), 10);
+            su_cell = padded_left(std::string(kUndefinedSu), su_width);
             any_undefined = true;
         }
         name_width = std::max(name_width, shown_width(name) + 1);
@@ -1238,7 +1245,7 @@ std::string parameter_table(const FitResultBase& outcome, const Project* project
     out << "  ";
     append_padded(out, "name", name_width);
     append_padded(out, "parameter", path_width);
-    out << std::setw(13) << "start" << std::setw(13) << "value" << std::setw(10) << "s.u." << "   change\n";
+    out << std::setw(13) << "start" << std::setw(13) << "value" << std::setw(su_width) << "s.u." << "   change\n";
     for (const Row& row : rows) {
         out << "  ";
         append_padded(out, row.name, name_width);

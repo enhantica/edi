@@ -85,8 +85,9 @@ std::string format_change(double current, double previous);
 // tables draw it as an icon.
 std::string change_percent(double current, double previous);
 
-// The s.u. cell of a parameter whose s.u. the fit could not compute, and the note that explains it.
-inline constexpr std::string_view kUndefinedSu = "undefined";
+// The s.u. cell of a parameter whose s.u. the fit could not compute, and the note that explains it. A zero or missing
+// s.u. counts as undetermined (owner record 2026-12-20 19:30).
+inline constexpr std::string_view kUndefinedSu = "undetermined";
 inline constexpr std::string_view kUndefinedSuNote =
     "the data do not determine it at the fitted value, so its standard uncertainty cannot be computed";
 

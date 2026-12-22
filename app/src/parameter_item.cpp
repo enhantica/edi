@@ -218,7 +218,7 @@ void ParameterItem::refreshFileText() {
         } else {
             value = QString::fromStdString(edi::table_number(number, text.value, true));
         }
-        // An s.u. the fit could not compute reads "undefined", as the report writes it (owner record 2026-11-08).
+        // An s.u. the fit could not compute reads "undetermined", as the report writes it (owner records 2026-11-08, 2026-12-20).
         if (suUndefined()) su = QString::fromUtf8(edi::kUndefinedSu.data(), static_cast<qsizetype>(edi::kUndefinedSu.size()));
         // A crystallite shape or spheroid chosen with no size broadening starts so large that it adds none (1e12 nm,
         // 1e9 µm, edi's select_sample_broadening); its sizes read ∞ rather than that number (owner records 2026-12-06).

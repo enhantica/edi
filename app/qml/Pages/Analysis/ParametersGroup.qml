@@ -478,8 +478,8 @@ SideBarGroup {
             // width that followed them moved the sidebar back and forth (the owner's sweep, 2026-11-23).
             readonly property real typicalValue: Math.ceil(boldMetrics.advanceWidth("-0.00000")) + 2 * AppSizes.tableCellMargin
             readonly property real typicalUncertainty: Math.ceil(unitMetrics.advanceWidth("0.00000")) + 2 * AppSizes.tableCellMargin
-            // The word an undefined s.u. reads and its warning icon before it, with a cell's margins.
-            readonly property real undefinedSuWidth: Math.ceil(unitMetrics.advanceWidth(qsTr("undefined")) + EaStyle.Sizes.mediumIconPixelSize + EaStyle.Sizes.fontPixelSize * 0.3) + 2 * AppSizes.tableCellMargin
+            // The word an undetermined s.u. reads and its warning icon before it, with a cell's margins.
+            readonly property real undefinedSuWidth: Math.ceil(unitMetrics.advanceWidth(qsTr("undetermined")) + EaStyle.Sizes.mediumIconPixelSize + EaStyle.Sizes.fontPixelSize * 0.3) + 2 * AppSizes.tableCellMargin
             readonly property real typicalChange: Math.ceil(unitMetrics.advanceWidth("+100.0%")) + 2 * AppSizes.tableCellMargin
             FontMetrics {
                 id: boldMetrics
@@ -947,10 +947,10 @@ SideBarGroup {
                     objectName: `parameters.su.${row.index}`
                     visible: table.shows(5)
                     horizontalAlignment: Text.AlignRight
-                    number: !row.parameter ? "" : row.parameter.suUndefined ? qsTr("undefined") : row.parameter.fileValue !== "" ? row.parameter.fileSu : row.parameter.hasUncertainty ? NumberText.error(row.parameter.uncertainty, 0, row.parameter.value) : ""
+                    number: !row.parameter ? "" : row.parameter.suUndefined ? qsTr("undetermined") : row.parameter.fileValue !== "" ? row.parameter.fileSu : row.parameter.hasUncertainty ? NumberText.error(row.parameter.uncertainty, 0, row.parameter.value) : ""
                     full: row.parameter && row.parameter.hasUncertainty && !row.parameter.suUndefined ? NumberText.plainFull(row.parameter.uncertainty) : ""
                     // Red after a fit for a poorly determined or strongly correlated parameter, its reasons on hover
-                    // (edi ADR-0085); an undefined s.u. in the warning colour with its icon (owner record 2026-11-29).
+                    // (edi ADR-0085); an undetermined s.u. in the warning colour with its icon (owner record 2026-11-29).
                     color: row.parameter && row.parameter.suUndefined ? EaStyle.Colors.orange : row.parameter && row.parameter.suFlagged ? EaStyle.Colors.red : EaStyle.Colors.textSecondary
                     basePixelSize: EaStyle.Sizes.textMinorPixelSize
 

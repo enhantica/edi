@@ -1474,7 +1474,7 @@ ReportModel build_report(const Project& input, const ReportOptions& options) {
             row.value_cell = table_number(row.value, shortest(row.value), true);
             if (row.su) row.su_cell = table_number(*row.su, shortest(*row.su), true);
         }
-        // An s.u. the fit could not compute (crysta's su_undefined; owner record 2026-11-08) reads "undefined", with
+        // An s.u. the fit could not compute (crysta's su_undefined; owner record 2026-11-08) reads "undetermined" (owner record 2026-12-20), with
         // one note under the table.
         const auto& undefined = project.fit_result.undefined_su;
         const std::string engine_name = row.entry.empty() ? row.name : row.entry + "." + row.name;
