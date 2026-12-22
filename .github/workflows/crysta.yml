@@ -32,6 +32,10 @@ permissions:
   contents: read
   actions: read
 
+env:
+  # The private source repository's name, so a rename changes no workflow (ADR-0148).
+  CRYSTA_SOURCE: ${{ vars.CRYSTA_SOURCE }}
+
 jobs:
   plan:
     timeout-minutes: 5
@@ -59,7 +63,7 @@ jobs:
     needs: plan
     if: github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false)) && inputs.linux
     name: checks · ${{ matrix.platform }}
-    environment: crysta-sdk
+    environment: crysta-source
     strategy:
       fail-fast: false
       matrix:
@@ -96,7 +100,7 @@ jobs:
         with:
           sha: ${{ inputs.crysta-sha }}
           app-id: ${{ vars.ENHANTICA_APP_ID }}
-          private-key: ${{ secrets.CRYSTA_READ_KEY }}
+          private-key: ${{ secrets.CRYSTA_SOURCE_KEY }}
           # crysta's tests read its history, branches and tags, as its own CI checks it out.
           full-history: 'true'
       - &subject
@@ -344,7 +348,7 @@ jobs:
     # One run over every file: run-clang-tidy takes all the runner's cores. In parts each runner
     # spent most of its time installing and building, not checking.
     name: tidy · Linux
-    environment: crysta-sdk
+    environment: crysta-source
     runs-on: ubuntu-24.04
     timeout-minutes: 76
     defaults:
@@ -392,7 +396,7 @@ jobs:
       github.repository == 'enhantica/edi' &&
       (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false)) &&
       inputs.linux
-    environment: crysta-sdk
+    environment: crysta-source
     runs-on: ubuntu-22.04
     concurrency:
       group: crysta-python-full-ubuntu22-${{ inputs.crysta-sha }}
@@ -485,7 +489,7 @@ jobs:
           (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false)) &&
           inputs.linux }}
     name: python full · Linux · ${{ matrix.group }} ${{ matrix.shard }}
-    environment: crysta-sdk
+    environment: crysta-source
     strategy:
       fail-fast: false
       # Only the files of crysta's nightly group read the web observers and the SIMD witness, whose
@@ -573,7 +577,7 @@ jobs:
     needs: [plan, python-full-cache]
     if: github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false)) && inputs.linux
     name: avx512 · Linux · ${{ matrix.try }}/6
-    environment: crysta-sdk
+    environment: crysta-source
     strategy:
       fail-fast: false
       max-parallel: 1
@@ -603,7 +607,7 @@ jobs:
         with:
           sha: ${{ inputs.crysta-sha }}
           app-id: ${{ vars.ENHANTICA_APP_ID }}
-          private-key: ${{ secrets.CRYSTA_READ_KEY }}
+          private-key: ${{ secrets.CRYSTA_SOURCE_KEY }}
           # crysta's tests read its history, branches and tags, as its own CI checks it out.
           full-history: 'true'
       - name: The crysta commit under test
@@ -716,7 +720,7 @@ jobs:
     needs: plan
     if: github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false)) && inputs.linux
     name: browser observers
-    environment: crysta-sdk
+    environment: crysta-source
     runs-on: ubuntu-24.04
     defaults:
       run:
@@ -744,7 +748,7 @@ jobs:
     needs: plan
     if: github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false)) && inputs.linux
     name: edi verification
-    environment: crysta-sdk
+    environment: crysta-source
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     defaults:
@@ -807,7 +811,7 @@ jobs:
       fail-fast: false
       matrix:
         check: [cpp, scalar, lto, seeded]
-    environment: crysta-sdk
+    environment: crysta-source
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     defaults:
@@ -861,7 +865,7 @@ jobs:
     needs: plan
     if: github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false)) && inputs.macos
     name: full · macOS · ${{ matrix.check || format('{0} {1}', matrix.group, matrix.shard) }}
-    environment: crysta-sdk
+    environment: crysta-source
     strategy:
       fail-fast: false
       matrix:
@@ -919,7 +923,7 @@ jobs:
     needs: plan
     if: github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false)) && inputs.linux
     name: cppcheck · Linux
-    environment: crysta-sdk
+    environment: crysta-source
     runs-on: ubuntu-24.04
     timeout-minutes: 79
     defaults:
@@ -944,7 +948,7 @@ jobs:
     needs: plan
     if: github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false)) && inputs.linux
     name: ${{ matrix.name }}
-    environment: crysta-sdk
+    environment: crysta-source
     strategy:
       fail-fast: false
       matrix:
@@ -976,7 +980,7 @@ jobs:
     needs: plan
     if: github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false)) && inputs.linux
     name: release · Linux
-    environment: crysta-sdk
+    environment: crysta-source
     runs-on: ubuntu-24.04
     timeout-minutes: 81
     defaults:
@@ -1001,7 +1005,7 @@ jobs:
     needs: plan
     if: github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false)) && inputs.linux
     name: performance · ${{ matrix.platform }}
-    environment: crysta-sdk
+    environment: crysta-source
     strategy:
       fail-fast: false
       matrix:
@@ -1022,7 +1026,7 @@ jobs:
         with:
           sha: ${{ inputs.crysta-sha }}
           app-id: ${{ vars.ENHANTICA_APP_ID }}
-          private-key: ${{ secrets.CRYSTA_READ_KEY }}
+          private-key: ${{ secrets.CRYSTA_SOURCE_KEY }}
           base: ${{ matrix.part == '' && '31d0f0950d764af3b774997b8c664409941e3f6a' || '' }}
       - *subject
       # The pinned setup every job starts with; the launcher then serves crysta main's manifest too.
@@ -1071,7 +1075,7 @@ jobs:
     needs: plan
     if: github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false)) && inputs.linux
     name: coverage
-    environment: crysta-sdk
+    environment: crysta-source
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     defaults:
@@ -1111,7 +1115,7 @@ jobs:
     needs: plan
     if: github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false)) && inputs.wheels
     name: wheels · Linux
-    environment: crysta-sdk
+    environment: crysta-source
     runs-on: ubuntu-24.04
     timeout-minutes: 120  # started by hand; no recent run
     defaults:

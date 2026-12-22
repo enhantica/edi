@@ -28,7 +28,7 @@ STORE = './.github/actions/store'
 SETUP_PIXI = './.github/actions/setup-pixi'
 # The steps of the actions everything here relies on, as reviewed: `--digests` prints them.
 REVIEWED = {
-    SOURCE: '080fe142cc468648981e6ad58148d72b9eb8af40cd7549da4de0b637c75a10b0',
+    SOURCE: 'ea789e81ba4078304150e5cd945df73c05e3dbbdbe22beb71d48e791b0a0e0e9',
     STORE: '3a5f79da740f88e4bf413bd0669db82e786b2c3ff36b5b9c651b2ed5fce2d389',
     SETUP_PIXI: '3bdf6a55edec85f8bfb25d5d8216f92ad04760d075561885ba67c1135274eaad',
 }
