@@ -40,7 +40,7 @@ class ParameterRegistry : public QObject {
     /// The fields' values alone, during a slider drag: the spelling, fittability and warnings follow on release.
     void publishValues();
     const QList<ParameterItem*>& items() const { return items_; }
-    // A finished fit's values that are not physical, by path, each with the value and the reason (edi ADR-0151): the
+    // A finished fit's values that are not physical, by path, each with the value and the reason (edi ADR-0152): the
     // cell is red while it holds that value.
     struct FitWarning {
         double value = 0.0;

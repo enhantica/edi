@@ -537,7 +537,7 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     // Make the experiment at `group` current: its dataset shown last, else its first.
     Q_INVOKABLE void selectExperimentGroup(int group);
     ParameterTableModel* parameters() const { return parameters_; }
-    // The finished fit's values that are not physical, in plain words, one line each (edi ADR-0151).
+    // The finished fit's values that are not physical, in plain words, one line each (edi ADR-0152).
     QStringList fitMessages() const { return fit_messages_; }
     AnalysisViewModel* analysis() const { return analysis_; }
     FitViewModel* fit() const { return fit_; }
@@ -1404,7 +1404,7 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     void savingChanged();
     // A calculation was published; each experiment's pattern holds its outcome (Session's message list).
     void recalculated();
-    // A finished fit was judged (edi ADR-0151): `fitMessages` names each value that is not physical.
+    // A finished fit was judged (edi ADR-0152): `fitMessages` names each value that is not physical.
     void fitChecked();
     // A Text tab's edit was refused, or its refusal left (`textRefusals`).
     void textRefusalsChanged();

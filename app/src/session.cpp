@@ -2887,7 +2887,7 @@ bool Session::projectSetAsideModified() const {
     return aside_ && !aside_->project.isNull() && aside_->project->modified();
 }
 
-// The finished fit's values that are not physical (edi ADR-0151): one line each, replaced by the next fit's.
+// The finished fit's values that are not physical (edi ADR-0152): one line each, replaced by the next fit's.
 void Session::syncFitMessages() {
     const QString prefix = QStringLiteral("fit-result:");
     for (const QString& key : warnings_->keys(prefix)) warnings_->withdraw(key);

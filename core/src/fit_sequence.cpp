@@ -653,7 +653,7 @@ bool larson_anisotropic(const std::vector<const BraggPdExperiment*>& experiments
 }
 
 // One parameter's value judged on its own (ADR-0124): `<kind>:<path>` for a value that is not physical, else empty.
-// The staged fit's check and the plain fit's judgement (ADR-0151) read this one predicate.
+// The staged fit's check and the plain fit's judgement (ADR-0152) read this one predicate.
 std::string scalar_failure(const ParameterEntry& entry, double value, const std::vector<const BraggPdExperiment*>& experiments) {
     if (!std::isfinite(value)) return "non_finite:" + entry.path;
     if (entry.category == "linked_structure" && entry.name == "scale" && value <= 0) return "scale:" + entry.path;

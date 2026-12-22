@@ -584,7 +584,7 @@ class StructureViewModel : public QObject {
     QString derivedPropagationVector() const;
     QString propagationNotDerived() const;
     QStringList atomTypes() const { return atom_types_; }
-    // The types of `element` in the linked neutron experiments' table (edi ADR-0150): rows of key, massNumber,
+    // The types of `element` in the linked neutron experiments' table (edi ADR-0151): rows of key, massNumber,
     // bReal, bImag (fm), incoherent and absorption (barn), the natural mixture first.
     Q_INVOKABLE QVariantList isotopes(const QString& element) const;
     // The text typed in a site's Type list, trimmed, when `offered` (the list) does not hold it and the structure

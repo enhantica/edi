@@ -7,7 +7,7 @@ import EasyApplication.Gui.Elements as EaElements
 import EasyApplication.Gui.Components as EaComponents
 import edi.app
 
-// The atom type picker (edi ADR-0150; the owner's design in edi #490): a search field over the periodic table at the
+// The atom type picker (edi ADR-0151; the owner's design in edi #490): a search field over the periodic table at the
 // left, and at the right the chosen element with its isotopes as the linked neutron experiments' table holds them, with
 // each isotope's natural abundance (IUPAC) and the table's scattering values. A tile is dimmed while the typed text
 // matches neither its symbol nor its name, and disabled when the table has no value for the element. A typed isotope
@@ -214,7 +214,7 @@ AppDialog {
         }
     }
     // Whose numbers the b_c and cross-section columns hold, at the heading's right: nothing is written under the
-    // table (ADR-0150 §3).
+    // table (ADR-0151 §3).
     EaElements.Label {
         objectName: "atomType.valuesSource"
         x: isotopeArea.x + isotopeArea.width - width

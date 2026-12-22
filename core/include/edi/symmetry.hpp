@@ -134,7 +134,7 @@ bool atom_type_computes(const Project& project, const Structure& structure, cons
 // Fills the tables' type lists atom_types reads, for the default sources: called once off the GUI thread at start.
 void warm_atom_types();
 
-// One type of an element in a neutron table (edi ADR-0150 §4): the key the table spells it by ("Fe", "57Fe", "D"),
+// One type of an element in a neutron table (edi ADR-0151 §4): the key the table spells it by ("Fe", "57Fe", "D"),
 // its mass number (0 for the natural mixture), b_c in fm with an absorber's imaginary part, and the incoherent and
 // absorption cross-sections in barn.
 struct IsotopeRow {
