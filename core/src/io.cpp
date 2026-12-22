@@ -8881,13 +8881,27 @@ UnappliedItems unapplied_items(const Project& read, const std::string& given, co
     const auto among = [](const std::vector<std::string>& names, const std::string& name) {
         return std::ranges::find(names, name) != names.end();
     };
+    const auto listed = [](const std::vector<UnappliedItem>& items, const std::string& name) {
+        return std::ranges::any_of(items, [&name](const UnappliedItem& item) { return item.name == name; });
+    };
+    // The text's tags with the line each is on, so a refusal can say where: comments and values hold no tag.
+    const auto given_items = [block](const std::string& section) {
+        std::vector<std::pair<std::string, int>> items;
+        for (const Token& token : tokenize(section, "text")) {
+            if (!is_tag(token)) continue;
+            const int line = static_cast<int>(std::count(section.begin(), section.begin() + static_cast<std::ptrdiff_t>(token.offset), '\n')) + 1;
+            items.emplace_back(ascii_lower(detail::current_edi_name(token.text, block)), line);
+        }
+        return items;
+    };
     UnappliedItems refused;
     // An experiment file of several datasets holds one block per dataset (ADR-0134): an item is repeated only within
     // its own block, and each bank may state the same tags.
     std::vector<std::string> sections = block ? data_block_texts(text, true) : std::vector<std::string>{};
     const bool banks = sections.size() >= 2;
     if (!banks) sections = {text};
-    for (const std::string& section : sections) {
+    for (std::size_t index = 0; index < sections.size(); ++index) {
+        const std::string& section = sections[index];
         // A bank's items are checked against that bank as written and as held, never against a sibling that states
         // the same tag.
         const std::vector<std::size_t> header = banks ? data_block_starts(section) : std::vector<std::size_t>{};
@@ -8897,11 +8911,12 @@ UnappliedItems unapplied_items(const Project& read, const std::string& given, co
         const std::vector<std::string> bank_held =
             banks ? given_item_names(with_cif2_heading(current, block_section(current, bank)), block) : held;
         std::set<std::string> seen;
-        for (const std::string& name : given_item_names(section, block)) {
+        for (const auto& [name, line] : given_items(section)) {
+            const UnappliedItem item{name, bank, static_cast<int>(index), line};
             // The header's version is the one item a text may repeat, as the reader allows.
             if (!seen.insert(name).second) {
-                if (name != "_edi.schema_version" && !among(refused.repeated, name)) {
-                    refused.repeated.push_back(name);
+                if (name != "_edi.schema_version" && !listed(refused.repeated, name)) {
+                    refused.repeated.push_back(item);
                 }
                 continue;
             }
@@ -8913,8 +8928,8 @@ UnappliedItems unapplied_items(const Project& read, const std::string& given, co
                                   ((mode_families.consumed_reference && name == detail::kModeReferenceKey) ||
                                    among(mode_families.consumed_uncertainties, name));
             if (!consumed && !among(bank_kept, name) && !(output && among(bank_held, name)) &&
-                !among(refused.unknown, name)) {
-                refused.unknown.push_back(name);
+                !listed(refused.unknown, name)) {
+                refused.unknown.push_back(item);
             }
         }
     }

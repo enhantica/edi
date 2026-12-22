@@ -575,9 +575,18 @@ std::string report_settings_text(const Project& project);
 // What an apply of `text`, a new text of the project file `relative`, would not apply as given, each item by its current
 // name in lower case: the items `read` (the project read with it) does not write back, which an apply would lose, an
 // output item counting only when `current` (the file now) holds it; and the items given more than once.
+/// An item a text states that the read does not write back, or one its block states twice: the name as given, the
+/// block it is in (its index among the text's blocks and its name, empty for a file of one block) and the line of that
+/// block's text, counted as the reader counts it (the file's CIF 2.0 heading first), the item is on.
+struct UnappliedItem {
+    std::string name;
+    std::string block_name;
+    int block = 0;
+    int line = 0;
+};
 struct UnappliedItems {
-    std::vector<std::string> unknown;
-    std::vector<std::string> repeated;
+    std::vector<UnappliedItem> unknown;
+    std::vector<UnappliedItem> repeated;
 };
 /// The reader's refusal of `text` read as one block of the file `where` (an experiment's when `experiment`), or empty
 /// when it reads: how the Text tab tells which block of a file of several a refusal names its line in.

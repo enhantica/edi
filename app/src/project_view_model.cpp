@@ -12895,10 +12895,6 @@ QString ProjectViewModel::applyTextRefusal(const QString& file, const QString& g
                                          : given.toStdString();
     // A refusal names the line of the text as the tab shows it, when the tab gave that text.
     const std::string shown = shown_text.isEmpty() ? given.toStdString() : shown_text.toStdString();
-    const auto at_line = [&](const std::string& token, int occurrence, const QString& refusal) {
-        const int line = token_line(shown, token, occurrence);
-        return line > 0 ? tr("Line %1: ").arg(line) + refusal : refusal;
-    };
     const auto read_refusal = [&](const char* what) {
         return with_shown_line(QString::fromUtf8(what), applied_text, shown, file.toStdString());
     };
@@ -12948,18 +12944,29 @@ QString ProjectViewModel::applyTextRefusal(const QString& file, const QString& g
                                  file == QLatin1String("reports/report.edi") ? edi::report_settings_text(*project_)
                                                                              : savedFile(file.toStdString()),
                                  mode_families);
-        const auto listed = [](const std::vector<std::string>& names) {
+        const auto listed = [](const std::vector<edi::UnappliedItem>& items) {
             QStringList list;
-            for (const std::string& name : names) {
-                list.append(QString::fromStdString(name));
+            for (const edi::UnappliedItem& item : items) {
+                list.append(QString::fromStdString(item.name));
             }
             return list.join(QStringLiteral(", "));
         };
+        // The check says which block the first item is in and its line there; the line is mapped to the shown text.
+        const auto at_item = [&](const edi::UnappliedItem& item, const QString& refusal) {
+            const int line = shown_line(applied_text, shown, item.block, item.line);
+            return line > 0 ? tr("Line %1: ").arg(line) + refusal : refusal;
+        };
         if (!refused.unknown.empty()) {
-            return at_line(refused.unknown.front(), 1, tr("Not an item this file holds: %1").arg(listed(refused.unknown)));
+            const edi::UnappliedItem& first = refused.unknown.front();
+            return at_item(first, first.block_name.empty()
+                                      ? tr("Not an item this file holds: %1").arg(listed(refused.unknown))
+                                      : tr("Not an item block %1 holds: %2").arg(QString::fromStdString(first.block_name), listed(refused.unknown)));
         }
         if (!refused.repeated.empty()) {
-            return at_line(refused.repeated.front(), 2, tr("An item given more than once: %1").arg(listed(refused.repeated)));
+            const edi::UnappliedItem& first = refused.repeated.front();
+            return at_item(first, first.block_name.empty()
+                                      ? tr("An item given more than once: %1").arg(listed(refused.repeated))
+                                      : tr("An item block %1 gives more than once: %2").arg(QString::fromStdString(first.block_name), listed(refused.repeated)));
         }
     } catch (const std::exception& refusal) {
         return read_refusal(refusal.what());

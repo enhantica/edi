@@ -480,9 +480,11 @@ list still reads. The app bar's Save is enabled by an unapplied edit as by any c
 a text the reader refuses stops the save, the tab comes back showing the edit with the reason, and the edit is kept. A
 refusal names the line of the text as the tab shows it (the hidden heading and the output categories the apply puts
 back do not count; a file of several blocks is read a block at a time, and the refusal's line is found in the block the
-reader refuses on its own), or the first line holding an unknown category or item; Messages carries the refusal, "The
-text of structures/lbco.edi was not applied. Line 12: …", while the edit stands, until the text is applied or the edit
-dropped.
+reader refuses on its own), or the first line holding an unknown category; an item the file does not hold, or one a
+block states twice, is placed by the check itself (its block and the line in it), and a file of several blocks names
+the block ("Not an item block d2 holds: …"); Messages carries the refusal, "The text of structures/lbco.edi was not
+applied. Line 12: …", while the edit stands, until the text is applied, the edit dropped or the text typed back to the
+block's.
 
 ### 8. Datablock colours and iconified names
 
