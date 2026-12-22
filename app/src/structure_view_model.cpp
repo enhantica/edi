@@ -808,20 +808,30 @@ QList<double> AtomSiteMomentListModel::components(int row, const QString& form) 
     const bool fitted = project != nullptr && project->fit_result.held();
     // Every form's s.u. comes from crysta's one function on the components' and the cell's
     // covariance; an undefined input makes the values that depend on it undefined (NaN), never 0.
-    const std::array<double, 81> covariance = moment_covariance(project, structure_, *moment);
+    std::array<double, 81> covariance = moment_covariance(project, structure_, *moment);
     bool has_su = fitted;
     for (std::size_t i = 0; i < 81 && !has_su; i += 10) {
         has_su = covariance[i] != 0.0;  // a diagonal entry: some input has an s.u. (or none known)
     }
-    // A component whose s.u. reads undetermined (the parameter table's rule) leaves every form without one.
-    bool input_undetermined = false;
+    // An input whose s.u. reads undetermined (the parameter table's rule) enters crysta's propagation as undefined, so
+    // exactly the values that depend on it lose their s.u. The inputs in the covariance's order: the crystal-axis
+    // components, then the cell.
     if (project != nullptr) {
-        const std::vector<edi::Parameter*> inputs = const_cast<edi::AtomSiteMoment*>(moment)->moment_inputs();  // NOLINT(cppcoreguidelines-pro-type-const-cast)
+        const edi::Cell& cell_row = structure_.cell;
+        const std::array<const edi::Parameter*, 9> inputs{
+            &moment->crystalaxis_x, &moment->crystalaxis_y, &moment->crystalaxis_z,
+            &cell_row.length_a,     &cell_row.length_b,     &cell_row.length_c,
+            &cell_row.angle_alpha,  &cell_row.angle_beta,   &cell_row.angle_gamma};
         for (const edi::NamedParameter& named : edi::named_parameters(*project)) {
-            if (std::find(inputs.begin(), inputs.end(), named.parameter) != inputs.end() &&
-                edi::su_undetermined(*named.parameter, named.unique_name, project->fit_result.undefined_su_names)) {
-                input_undetermined = true;
-                break;
+            const auto found = std::find(inputs.begin(), inputs.end(), named.parameter);
+            if (found == inputs.end() ||
+                !edi::su_undetermined(*named.parameter, named.unique_name, project->fit_result.undefined_su_names)) {
+                continue;
+            }
+            const auto i = static_cast<std::size_t>(found - inputs.begin());
+            for (std::size_t j = 0; j < 9; ++j) {
+                covariance[9 * i + j] = std::numeric_limits<double>::quiet_NaN();
+                covariance[9 * j + i] = std::numeric_limits<double>::quiet_NaN();
             }
         }
     }
@@ -849,11 +859,11 @@ QList<double> AtomSiteMomentListModel::components(int row, const QString& form) 
         out.append(value);
     }
     for (std::size_t k = 0; k < 3; ++k) {
-        out.append(has_su && !input_undetermined && (undetermined & (1 << k)) == 0 ? values_su[k] : nan);
+        out.append(has_su && (undetermined & (1 << k)) == 0 ? values_su[k] : nan);
     }
     out.append(spherical[0]);
     // A fitted zero moment keeps the bound on |M| in every form; without a fit's covariance it is NaN there.
-    out.append(has_su && !input_undetermined ? spherical_su[0] : nan);
+    out.append(has_su ? spherical_su[0] : nan);
     // Keep unavailable uncertainties distinct from a project with no uncertainty inputs.
     out.append(fitted && has_su ? 1.0 : 0.0);
     out.append(undetermined);
