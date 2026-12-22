@@ -1041,12 +1041,13 @@ TestCase {
             if (typeof parent.pressDelay === "number")
                 pressDelay = Math.max(pressDelay, parent.pressDelay + 1);
         mouseClick(load, loadPoint.x, loadPoint.y, undefined, undefined, pressDelay);
+        // Before: the Reflections format action. After: the common local-files source.
         let action;
         tryVerify(() => {
             action = Probe.objectsWithProperty(appWindow, "objectName")
-                .find(item => item.objectName === "experiments.load.data.reflections" && item.enabled && Ui.exposed(item));
+                .find(item => item.objectName === "experiments.load.dataFiles" && item.enabled && Ui.exposed(item));
             return action !== undefined;
-        }, 2000, "The created experiment's data cell opens an enabled Reflections action");
+        }, 2000, "The created experiment's data cell opens an enabled local-files action");
         const point = Ui.clickPoint(action);
         mouseClick(action, point.x, point.y);
         let dialog;

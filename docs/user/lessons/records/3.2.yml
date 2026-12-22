@@ -260,7 +260,7 @@ steps:
     tab: basic
     check: menu:experiments.load.dataWeb
   - title: Choose the online database
-    text: Choose **From online database…**
+    text: Choose **From EasyDiffraction database…**
     page: experiment
     target: experiments.load.dataWeb
     tab: basic

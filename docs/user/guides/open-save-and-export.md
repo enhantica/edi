@@ -26,7 +26,11 @@ opens the same folder, and every part can hand it on as one `.zip` file that the
 - **Open project…** asks whether to open a project **Folder** or a **Zip archive** (a `.zip` or a NeXus `.h5`), then
   your browser asks which.
 - In **Chrome and Edge** the project stays where it is on your computer: **Save** writes the folder, the `.zip` or the
-  `.h5` back. **Save project as…** asks for a folder, a `.zip` or a `.h5` on your computer, as the desktop app does.
+  `.h5` back. **Save project as…** asks for a folder, a `.zip` or a `.h5` on your computer, as the desktop app does:
+  choose the folder in which the new project folder is created; a name already taken there is refused. **Create
+  project** asks for its Location the same way, with **Choose…** next to the field. A folder that is not available
+  yet, such as a cloud folder (OneDrive, for example) still syncing, is refused with a message: wait until it is
+  available, or choose another folder.
 - In **Firefox and Safari**, and for an example or a new project in any browser, the project is kept in your browser
   and its Location reads *In this browser only*. **Save** writes it there; the first time, edi reminds you that the
   browser may clear it. **Save project as…** can only save a copy as a `.zip` or a `.h5`: the browser downloads it

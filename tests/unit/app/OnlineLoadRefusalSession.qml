@@ -31,6 +31,7 @@ WebAddressSession {
         const choice = openChoice("datasets.choice", "Load 2 datasets as");
         MeasuredLoad.run(this, app, project, () => chooseOrganization(choice, "separate"),
                          {uncheck: ["excludedRegions", "background", "scale"]});
+        compare(project.analysis.fittingMode, "single", "Loading separate web datasets leaves Analysis in Single");
         checkLoadedFolder(project, before, ["01-good.dat", "02-gsas.gss"], false);
     }
 
@@ -128,7 +129,7 @@ WebAddressSession {
         click(menuAction(route));
         let dialogs = [];
         tryVerify(() => (dialogs = SettingsProof.projectFileDialogs(app, true)).length === 1,
-                  4000, "Folder as a series opens the production folder picker");
+                  4000, "The local folder source opens the production folder picker");
         verify(SettingsProof.chooseProjectLocation(dialogs[0], folder, true),
                "The real folder picker submits the supplied directory for enumeration");
     }
@@ -140,13 +141,6 @@ WebAddressSession {
 
     function folderPath(kind) {
         return JSON.parse(SettingsProof.fileObservation(mailbox, "folder-paths.json").text)[kind];
-    }
-
-    function chooseLocalFiles(folder, files) {
-        openPage({page: AppState.Page.Experiment, group: "experiments"});
-        // Continue From file at the accepted multi-file boundary of the desktop chooser.
-        pageControl("group.experiments").askDatasets(Session.project.currentExperiment,
-            files.map(leaf => SettingsProof.childUrl(folder, leaf)));
     }
 
     function check_mixed_folder(data) {
@@ -192,24 +186,21 @@ WebAddressSession {
         const record = message => refusal = message;
         project.refused.connect(record);
         try {
-            if (local && scan && succeeds) {
-                MeasuredLoad.run(this, app, project, () => chooseLocalFolder(folder),
-                                 {uncheck: ["excludedRegions", "background", "scale"]});
-                checkLoadedFolder(project, before[0], files, scan);
-                return;
-            }
             let question;
             let address;
-            if (local && scan) {
+            if (local) {
+                // Before: the folder went straight to a scan or used a simulated file selection.
+                // After: the real folder picker offers both organizations for admissible inputs.
                 chooseLocalFolder(folder);
-                tryVerify(() => {
-                    settle();
-                    question = datasetQuestion();
-                    return question !== undefined || refusal !== "";
-                }, 10000, "The local scan examines the entire selected folder before publishing");
-            } else if (local) {
-                chooseLocalFiles(folder, files);
-                question = openChoice("datasets.choice", title);
+                if (succeeds) {
+                    question = openChoice("datasets.choice", title);
+                } else {
+                    tryVerify(() => {
+                        settle();
+                        question = datasetQuestion();
+                        return question !== undefined || refusal !== "";
+                    }, 10000, "The selected folder is either offered for organization or refused with a reason");
+                }
             } else {
                 address = submitFolder(url, true);
                 question = openChoice("datasets.choice", title);
@@ -220,6 +211,7 @@ WebAddressSession {
             if (succeeds) {
                 MeasuredLoad.run(this, app, project, () => chooseOrganization(question, data.organization),
                                  {uncheck: ["excludedRegions", "background", "scale"]});
+                compare(project.analysis.fittingMode, "single", "Loading the folder leaves Analysis in Single");
                 checkLoadedFolder(project, before[0], files, scan);
             } else {
                 if (question)
@@ -239,12 +231,96 @@ WebAddressSession {
         }
     }
 
+    function check_folder_readability_data() {
+        const cases = [];
+        for (const source of ["desktop", "html", "indexed", "html-missing"])
+            for (const count of [0, 1, 2])
+                cases.push({tag: source + "-" + count, source, count});
+        return cases;
+    }
+
+    function check_folder_readability(data) {
+        prepareMeasured();
+        const project = Session.project;
+        const before = snapshot(project);
+        const desktop = data.source === "desktop";
+        const folder = "readable-" + data.count;
+        const missed = ["90-aborted.xye", "91-unreadable.dat"];
+        const missing = data.source === "html-missing";
+        if (missing)
+            missed.push("00-gone.xye");
+        const namesSkipped = text => missed.every(name => String(text).includes(name));
+        const options = findChild(app, "dataLoad.options");
+        let address;
+        let refusal = "";
+        const recordRefusal = message => refusal = message;
+        const settlements = [];
+        const record = (id, loaded) => settlements.push([id, loaded]);
+        project.dataLoadSettled.connect(record);
+        project.refused.connect(recordRefusal);
+        try {
+            if (desktop)
+                chooseLocalFolder(folderPath(folder));
+            else
+                address = submitFolder(origin() + "/" +
+                                       (data.source === "indexed" ? "index-" : missing ? "missing-" : "") + folder + "/", true);
+            tryVerify(() => {
+                settle();
+                return datasetQuestion() || options?.opened || refusal !== "" ||
+                       (address?.opened && address.error !== "") || settlements.length > 0;
+            }, 12000, "The folder presents its outcome based on the number of readable measurements");
+            const question = datasetQuestion();
+            // The old paths could count named files. Only readable measurements now count on any source.
+            if (data.count === 0) {
+                verify(!question && !options?.opened && settlements.length === 0,
+                       "Zero readable measurements are refused without asking a question or starting a load");
+                if (desktop) {
+                    verify(refusal !== "", "The desktop folder reports its refusal");
+                    verify(namesSkipped(refusal.split("\n").slice(1).join("\n")), refusal);
+                } else {
+                    verify(address.opened && address.error !== "", "The address reports its own folder refusal");
+                    verify(namesSkipped(address.search.detail), address.search.detail);
+                    address.reject();
+                }
+                compare(snapshot(project), before, "A refusal keeps the project and Undo unchanged");
+                return;
+            }
+
+            verify(refusal === "" && !(address?.opened && address.error !== ""), "Readable data are not refused");
+            if (data.count === 1) {
+                verify(!question, "One readable RAW file skips the organization question even beside unreadable files");
+                MeasuredLoad.confirm(this, app);
+                tryVerify(() => {
+                    settle();
+                    return settlements.length === 1 && !project.loadingData &&
+                           JSON.stringify(measured()) === JSON.stringify([[12.5, 20, 2], [15, 48, 4], [17.5, 128, 8]]);
+                }, 10000, "The single experiment receives the exact GSAS observations");
+                compare(project.experiments.count, before[0]);
+            } else {
+                verify(!!question, "Two readable files of different formats offer the shared organization question");
+                compare(question.title, "Load 2 datasets as", "All skipped files are excluded from the count");
+                MeasuredLoad.run(this, app, project, () => chooseOrganization(question, "separate"));
+                // These are source filenames for separate experiments. Copied scans use converted filenames.
+                checkLoadedFolder(project, before[0], ["01-powder.raw", "02-observed.xye"], false);
+            }
+            compare(settlements.length, 1);
+            verify(settlements[0][1], "One load publishes the readable folder's data");
+            verify(!project.scan && !project.series);
+            compare(project.analysis.fittingMode, "single");
+            skippedMeasurements(missed);
+        } finally {
+            project.dataLoadSettled.disconnect(record);
+            project.refused.disconnect(recordRefusal);
+        }
+    }
+
     function checkLoadedFolder(project, originalCount, files, scan) {
         compare(project.scan, scan, "The selected organization creates the requested scan or separate experiments");
         const start = scan ? 0 : originalCount;
         compare(project.experiments.count, start + files.length,
                 "The folder contributes exactly one row for each powder measurement");
         const expected = {
+            "02-observed.xye": [[20, 25, 5], [35, 36, 6], [50, 49, 7]],
             "01-first.dat": [[20, 25, 5], [35, 36, 6], [50, 49, 7]],
             "02-second.dat": [[25, 9, 3], [40, 16, 4], [55, 25, 5]],
             "03-different.xy": [[30, 100, 10], [45, 121, 11], [60, 144, 12]],
@@ -257,7 +333,8 @@ WebAddressSession {
             "run02.XYE": [[25, 9, 3], [40, 16, 4], [55, 25, 5]]
         };
         const gsas = [[12.5, 20, 2], [15, 48, 4], [17.5, 128, 8]];
-        for (const leaf of ["04-bank.gss", "03-bank.h5", "02-gsas.gss", "03-gsas.txt", "01-powder.xye", "02-powder.xye"])
+        for (const leaf of ["04-bank.gss", "03-bank.h5", "02-gsas.gss", "03-gsas.txt",
+                            "01-powder.raw", "01-powder.xye", "02-powder.xye"])
             expected[leaf] = gsas;
         const nativeAxis = [[10.04, 100, 10], [10.21, 400, 20]];
         const seen = [];
@@ -297,13 +374,23 @@ WebAddressSession {
             address.reject();
         } else {
             let refusal = "";
+            let selected;
             const record = message => refusal = message;
+            const listed = (experiment, files) => {
+                if (experiment === project.currentExperiment)
+                    selected = Array.from(files, file => String(file).split("/").pop()).sort();
+            };
             project.refused.connect(record);
+            project.datasetFolderListed.connect(listed);
             try {
-                chooseLocalFiles(folderPath("series-among-files"), ["01-first.dat", "02-second.dat", leaf]);
+                chooseLocalFolder(folderPath("series-among-files"));
+                tryVerify(() => selected !== undefined, 8000, "The folder picker enumerates the authored selection");
+                compare(selected, ["01-first.dat", "02-second.dat", leaf],
+                        "The local batch contains the two powder files and the NeXus series");
                 tryVerify(() => specific(refusal), 10000,
                           "The refusal names the series and tells how to load it on its own");
             } finally {
+                project.datasetFolderListed.disconnect(listed);
                 project.refused.disconnect(record);
             }
         }
@@ -323,41 +410,92 @@ WebAddressSession {
         return ["local-copied", "local-linked", "web-linked", "joint-local"].map(tag => ({tag}));
     }
 
+    function skippedMeasurements(names) {
+        tryVerify(() => {
+            settle();
+            return Probe.rows(Session.loadWarnings).some(row => {
+                const details = String(row.details ?? String(row.message).split("\n").slice(1).join("\n"));
+                return names.every(name => details.includes(name));
+            });
+        }, 5000, "One Details entry names the discarded measurements");
+    }
+
     function check_header_only_pattern(data) {
         prepareMeasured();
         const project = Session.project;
         const before = snapshot(project);
-        const joint = data.tag === "joint-local";
-        const leaf = joint ? "run02.bank2.xye" : "run02.xye";
-        const specific = text => namesEmptyPattern(text, leaf);
-        if (data.tag === "web-linked") {
-            const url = origin() + "/header-only/";
-            const address = submitFolder(url, false);
-            const question = openChoice("datasets.choice", "Load 2 datasets as");
-            tryCompare(address, "opened", false, 3000, "The address window gives way to the linked scan choice");
-            chooseOrganization(question, "scan", false);
-            addressRefusal(address, url, specific);
-            address.reject();
-        } else {
+        if (data.tag === "joint-local") {
+            // Explicitly selecting all four files still sends the header-only file to the joint-series reader.
             let refusal = "";
             const record = message => refusal = message;
             project.refused.connect(record);
             try {
-                if (joint) {
-                    project.loadSeriesOfJointFits(project.currentExperiment,
-                                                  jointFiles(folderPath("joint-header-only")), true);
-                } else {
-                    project.loadDatasetFolder(project.currentExperiment, folderPath("header-only"),
-                                              data.tag === "local-copied");
-                }
+                project.loadSeriesOfJointFits(project.currentExperiment,
+                                              jointFiles(folderPath("joint-explicit-header-only")), true);
                 finishOptionsIfOffered(() => refusal !== "");
-                tryVerify(() => specific(refusal), 10000,
-                          "The local refusal names the last same-extension file and says it has no measurements");
+                tryVerify(() => namesEmptyPattern(refusal, "run02.bank2.xye"), 10000,
+                          "The explicit joint-series selection still names the header-only file");
+                compare(snapshot(project), before, "Refusing an explicit joint series leaves the project and Undo intact");
             } finally {
                 project.refused.disconnect(record);
             }
+            return;
         }
-        compare(snapshot(project), before, "An empty later pattern cannot publish a scan, series, or Undo entry");
+
+        // These folder actors formerly expected two datasets and a refused scan.
+        // The readable file now reaches the ordinary options and loads alone with the chosen storage.
+        const web = data.tag === "web-linked";
+        const copy = data.tag === "local-copied";
+        const options = findChild(app, "dataLoad.options");
+        let address;
+        let settlements = [];
+        const record = (id, loaded) => settlements.push([id, loaded]);
+        project.dataLoadSettled.connect(record);
+        try {
+            if (web)
+                address = submitFolder(origin() + "/header-only/", false);
+            else
+                chooseLocalFolder(folderPath("header-only"));
+            tryVerify(() => {
+                settle();
+                return options?.opened || datasetQuestion() || (address?.opened && address.error !== "");
+            }, 12000, "The folder delivers the one readable pattern to the measured-data options");
+            verify(options?.opened && !datasetQuestion(), "One readable pattern skips the organization question");
+            const storage = findChild(options.contentItem, "dataLoad.copy");
+            if (!web) {
+                verify(storage?.visible && storage.enabled, "The local measurement offers Copy or Link");
+                if (storage.checked !== copy) {
+                    // The early click could hit Scale while the single-file dialog was still laying out.
+                    verify(waitForPolish(options.contentItem), "The storage choice finishes layout before input");
+                    app.update();
+                    verify(waitForRendering(options.contentItem), "The storage indicator is rendered before input");
+                    const indicator = storage.indicator;
+                    const point = indicator.mapToItem(storage, indicator.width / 2, indicator.height / 2);
+                    mouseClick(storage, point.x, point.y);
+                }
+                compare(storage.checked, copy, "The single readable measurement uses the requested storage");
+            }
+            MeasuredLoad.confirm(this, app);
+            const expected = [[20, 25, 5], [35, 36, 6], [50, 49, 7]];
+            tryVerify(() => {
+                settle();
+                return settlements.length === 1 && !project.loadingData &&
+                       JSON.stringify(measured()) === JSON.stringify(expected);
+            }, 12000, "The single experiment receives the exact readable observations");
+            compare(settlements, [[project.startedDataLoad(), true]]);
+            compare(project.experiments.count, before[0]);
+            verify(!project.scan && !project.series, "One readable measurement creates no scan or joint series");
+            compare(project.analysis.fittingMode, "single");
+            compare(project.hasLinkedData(), !copy, "The admitted file keeps the chosen storage");
+            skippedMeasurements(["run02.xye"]);
+            project.undo();
+            tryVerify(() => {
+                settle();
+                return JSON.stringify(snapshot(project)) === JSON.stringify(before);
+            }, 8000, "One Undo restores the prior data, fitting mode, and Undo position");
+        } finally {
+            project.dataLoadSettled.disconnect(record);
+        }
     }
 
     function check_mixed_case_reopen_data() {
@@ -368,12 +506,15 @@ WebAddressSession {
         const location = prepareMeasured();
         const project = Session.project;
         const files = ["run01.xye", "run02.XYE"];
-        MeasuredLoad.run(this, app, project,
-                         () => project.loadDatasetFolder(project.currentExperiment, folderPath("mixed-case"), data.copy),
+        // A folder formerly implied a scan. The same witness now selects Scan and its storage policy.
+        chooseLocalFolder(folderPath("mixed-case"));
+        const question = openChoice("datasets.choice", "Load 2 datasets as");
+        MeasuredLoad.run(this, app, project, () => chooseOrganization(question, "scan", data.copy),
                          {uncheck: ["excludedRegions", "background", "scale"]});
+        compare(project.analysis.fittingMode, "single", "The newly loaded scan starts in Single");
         checkLoadedFolder(project, 0, files, true);
         if (!data.copy)
-            project.includeDataOnSave = "linked";
+            Session.setNextSaveData("linked");
         verify(Session.save(), "The scan saves using the requested storage mode");
         const analysis = SettingsProof.text(location, "analysis/analysis.edi");
         const match = analysis.match(/^_sequential_fit\.data_dir\s+([^\r\n]+)$/m);
@@ -425,24 +566,33 @@ WebAddressSession {
         const before = snapshot(project);
         const url = origin() + (data.refuses ? "/joint-header-only/" : "/joint-runs/");
         const address = submitFolder(url, true);
-        const question = openChoice("datasets.choice", "Load 4 datasets as");
-        tryCompare(address, "opened", false, 3000, "The web folder hands its four files to the joint-series choice");
+        // Previously all four named files went to the series worker. The two unusable bank files are now screened out.
+        const question = openChoice("datasets.choice", data.refuses ? "Load 2 datasets as" : "Load 4 datasets as");
+        tryCompare(address, "opened", false, 3000, "The web folder hands only its readable files to organization");
         if (data.refuses) {
-            const settled = [];
-            const record = (id, loaded) => settled.push([id, loaded]);
-            project.dataLoadSettled.connect(record);
-            try {
-                chooseOrganization(question, "series");
-                const load = project.startedDataLoad();
-                verify(load > 0, "The late series refusal starts a numbered worker load");
-                addressRefusal(address, url, text => namesEmptyPattern(text, "run02.bank2.xye"));
-                tryVerify(() => settled.some(outcome => outcome[0] === load && outcome[1] === false),
-                          3000, "The same series worker ends with a refused settlement");
-                compare(snapshot(project), before, "The refused joint series leaves the original project and Undo intact");
-                address.reject();
-            } finally {
-                project.dataLoadSettled.disconnect(record);
-            }
+            compare(Array.from(question.files, file => String(file).split("/").pop()).sort(),
+                    ["run01.bank1.xye", "run02.bank1.xye"], "Only the first bank's measurements reach the dialog");
+            const root = question.contentItem;
+            const series = findChild(root, "datasets.series");
+            const explanation = findChild(root, "datasets.series.groups");
+            verify(series?.enabled, "The series organization can explain why the remaining files do not group");
+            verify(explanation !== null && !explanation.visible,
+                   "The web folder's refusal preview starts hidden on separate experiments");
+            verify(waitForPolish(root), "The web folder's initial organization choices have finished laying out");
+            const compactHeight = question.height;
+            click(series);
+            tryCompare(series, "checked", true, 2000, "Pointer input selects the web folder's series organization");
+            tryVerify(() => explanation.visible && explanation.opacity > 0 &&
+                           /file names do not split into one pattern per experiment/i.test(explanation.text),
+                      5000, "The remaining files form a single bank and cannot make a joint series");
+            compare(question.standardButton(Dialog.Ok).enabled, false, "The invalid grouping cannot start a series load");
+            tryVerify(() => question.height > compactHeight, 2000, "The dialog grows to fit the web folder's refusal reason");
+            skippedMeasurements(["run01.bank2.xye", "run02.bank2.xye"]);
+            click(findChild(root, "datasets.separate"));
+            tryCompare(explanation, "visible", false, 2000, "Separate experiments hide the web folder's refusal preview");
+            tryCompare(question, "height", compactHeight, 2000, "The web folder dialog returns to its compact height");
+            question.reject();
+            compare(snapshot(project), before, "The incomplete groups leave the original project and Undo intact");
             return;
         }
         MeasuredLoad.run(this, app, project, () => chooseOrganization(question, "series"),
@@ -561,52 +711,114 @@ WebAddressSession {
     function check_gsas_folder(data) {
         prepareMeasured();
         const project = Session.project;
-        let confirm;
-        if (data.tag === "local") {
-            confirm = () => chooseLocalFolder(folderPath("gsas-only"));
+        const before = snapshot(project);
+        const local = data.tag === "local";
+        if (local) {
+            chooseLocalFolder(folderPath("gsas-only"));
         } else {
             const address = openAddress("data");
+            verify(storageControls(address)[0]?.checked, "The web address offers copying as its initial storage choice");
             const folder = data.tag === "web-raw" ? "/raw-folder/" : "/gsas-only/";
             submitAddress(address, origin() + folder);
-            const question = openChoice("datasets.choice", "Load 2 datasets as");
-            const scan = findChild(question.contentItem, "datasets.scan");
-            verify(scan?.visible && scan.enabled, "The web GSAS folder offers loading as a scan");
-            click(scan);
-            verify(storageControls(question)[0]?.checked, "The web GSAS folder sets copy without editing the storage choice");
-            confirm = () => click(question.standardButton(Dialog.Ok));
         }
-        MeasuredLoad.run(this, app, project, confirm, {uncheck: ["excludedRegions", "background", "scale"]});
-        checkLoadedFolder(project, 1, ["01-powder.xye", "02-powder.xye"], true);
+        // The local picker used to start a scan immediately. Both sources now ask how the two datasets are used.
+        const question = openChoice("datasets.choice", "Load 2 datasets as");
+        const scan = findChild(question.contentItem, "datasets.scan");
+        verify(scan?.visible && scan.enabled, "The GSAS folder offers loading as a scan");
+        click(scan);
+        if (local) {
+            const copy = storageControls(question)[0];
+            verify(copy?.checked && !copy.enabled, "The local GSAS scan requires native copies");
+        } else {
+            compare(storageControls(question).length, 0, "The GSAS scan does not ask for storage again after the default copy choice");
+        }
+        compare(snapshot(project), before, "Choosing the scan leaves the original measurements and Undo intact until confirmation");
+        MeasuredLoad.run(this, app, project, () => click(question.standardButton(Dialog.Ok)),
+                         {uncheck: ["excludedRegions", "background", "scale"]});
+        checkLoadedFolder(project, before[0], ["01-powder.xye", "02-powder.xye"], true);
     }
 
     function check_raw_too_few_data() {
         return [{tag: "local"}, {tag: "web"}];
     }
 
+    function noReadableRaw(text) {
+        return /folder.*no.*(?:data files|measurements)/i.test(text) ||
+               (/folder/i.test(text) && /\.raw/i.test(text) && /GSAS/i.test(text));
+    }
+
     function check_raw_too_few(data) {
         prepareMeasured();
         const project = Session.project;
         const before = snapshot(project);
-        const minimum = text => /at least two.*(?:dataset|measurement)/i.test(text);
-        if (data.tag === "web") {
-            const url = origin() + "/raw-too-few/";
-            const address = submitFolder(url, true);
-            addressRefusal(address, url, text => minimum(text) && /\.raw/i.test(text) && /GSAS/i.test(text));
-            address.reject();
-        } else {
-            let refusal = "";
-            const record = message => refusal = message;
-            project.refused.connect(record);
-            try {
-                chooseLocalFolder(folderPath("raw-too-few"));
-                tryVerify(() => minimum(refusal), 8000,
-                          "A local folder with one measured RAW file explains the same minimum");
-            } finally {
-                project.refused.disconnect(record);
+        const local = data.tag === "local";
+        const ignored = "02-instrument.raw";
+        let refusal = "";
+        let selected;
+        const record = message => refusal = message;
+        const listed = (experiment, files) => {
+            if (experiment === project.currentExperiment)
+                selected = Array.from(files, file => String(file).split("/").pop());
+        };
+        project.refused.connect(record);
+        project.datasetFolderListed.connect(listed);
+        try {
+            if (local) {
+                chooseLocalFolder(folderPath("raw-only-binary"));
+                tryVerify(() => noReadableRaw(refusal), 8000,
+                          "A folder with zero readable measurements is refused");
+                const error = findChild(app, "refusal.dialog");
+                if (error?.opened)
+                    error.accept();
+                refusal = "";
+            } else {
+                const url = origin() + "/raw-only-binary/";
+                const empty = submitFolder(url, true);
+                addressRefusal(empty, url, noReadableRaw);
+                empty.reject();
             }
+            verify(!datasetQuestion(), "Zero readable measurements never opens the organization dialog");
+            compare(snapshot(project), before, "Refusing the zero-readable folder keeps the project and Undo unchanged");
+
+            // Before, both tests expected the old scan minimum. One usable file now takes the single-file path.
+            let address;
+            if (local) {
+                chooseLocalFolder(folderPath("raw-too-few"));
+                tryVerify(() => selected !== undefined, 8000, "The native folder enumerates its readable measurement");
+                compare(selected, ["01-powder.raw"], "The unrelated binary RAW is excluded from the measurement list");
+            } else {
+                address = submitFolder(origin() + "/raw-too-few/", true);
+            }
+            const note = address ? findChild(address.contentItem, "webAddress.note") : null;
+            const options = findChild(app, "dataLoad.options");
+            const expected = [[12.5, 20, 2], [15, 48, 4], [17.5, 128, 8]];
+            const published = () => !project.loadingData && JSON.stringify(measured()) === JSON.stringify(expected);
+            const outcome = () => {
+                settle();
+                return options?.opened || published() || refusal !== "" || !!datasetQuestion() ||
+                       (address?.opened && note?.visible && note.opacity > 0);
+            };
+            tryVerify(outcome, 8000, "The folder starts loading its single readable measurement");
+            verify(!datasetQuestion(), "One readable measurement skips the dataset organization question");
+            if (options?.opened)
+                MeasuredLoad.confirm(this, app, {uncheck: ["excludedRegions", "background", "scale"]});
+            tryVerify(published, 8000, "The single admitted file gives the exact authored measured rows: " +
+                      (note?.text || refusal));
+            compare(project.experiments.count, before[0], "The one readable file loads as the selected experiment");
+            verify(!project.scan && !project.series, "One folder measurement does not become a scan or series");
+            project.undo();
+            tryVerify(() => {
+                settle();
+                return JSON.stringify(snapshot(project)) === JSON.stringify(before);
+            }, 8000, "One Undo restores the original project and its Undo position");
+
+            const notice = row => String(row.details ?? String(row.message).split("\n").slice(1).join("\n"));
+            tryVerify(() => Probe.rows(Session.loadWarnings).some(row => notice(row).includes(ignored)), 5000,
+                      "Message details name the ignored binary RAW file");
+        } finally {
+            project.datasetFolderListed.disconnect(listed);
+            project.refused.disconnect(record);
         }
-        verify(!datasetQuestion(), "One measured file and one binary file do not open the folder load choices");
-        compare(snapshot(project), before, "The RAW folder refusal leaves the measured project and Undo unchanged");
     }
 
     function check_superseded_address_data() {
@@ -680,7 +892,7 @@ WebAddressSession {
         const url = origin() + "/raw-only-" + data.tag + "/";
         if (data.tag === "binary") {
             const address = submitFolder(url, true);
-            addressRefusal(address, url, text => /folder/i.test(text) && /\.raw/i.test(text) && /GSAS/i.test(text));
+            addressRefusal(address, url, noReadableRaw);
             compare(snapshot(project), before, "Refusing the only binary RAW preserves the observations and Undo");
             address.reject();
         } else {

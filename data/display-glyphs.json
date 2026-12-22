@@ -3793,7 +3793,6 @@
    ],
    "missing_in": [],
    "sites": [
-    "app/qml/Components/LoadFileMenu.qml",
     "app/qml/Pages/Analysis/AliasesGroup.qml",
     "app/qml/Pages/Analysis/ConstraintsGroup.qml",
     "app/qml/Pages/Analysis/SequentialExtractGroup.qml",
@@ -4498,6 +4497,7 @@
    "missing_in": [],
    "sites": [
     "app/qml/Components/AppPreferencesDialog.qml",
+    "app/qml/Components/ErrorDialog.qml",
     "app/qml/Components/InfoDialog.qml",
     "app/qml/Components/WarningsDialog.qml",
     "app/qml/Components/WorkflowPage.qml",
@@ -5995,7 +5995,9 @@
    "missing_in": [],
    "sites": [
     "app/qml/Components/AppPreferencesDialog.qml",
-    "app/qml/Components/OnlineLoadDialog.qml"
+    "app/qml/Components/MainView.qml",
+    "app/qml/Components/OnlineLoadDialog.qml",
+    "app/src/project_view_model.cpp"
    ]
   },
   {

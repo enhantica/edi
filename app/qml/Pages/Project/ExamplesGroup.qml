@@ -33,6 +33,7 @@ SideBarGroup {
         // Why no example can be opened: every online source holding the projects failed (ADR-0068).
         EaElements.Label {
             objectName: "examples.notice"
+            color: EaStyle.Colors.themeForegroundMinor
             visible: Session.examplesNotice !== ""
             width: parent.width
             wrapMode: Text.WordWrap

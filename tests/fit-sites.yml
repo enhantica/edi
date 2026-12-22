@@ -41,6 +41,10 @@ sites:
   - file: tests/system/app/test_gsas_measured_refusal.py
     generated_projects: gsas_measured/refusal_projects.py
     why: A fit of a project that refers to a GSAS file in place must refuse before it reads the file.
+  - file: tests/system/app/test_online_load_refusal.py
+    generated_projects: joint_series/cases.py
+    why: The generated linked series exercises refusal of a joint fit with a bank extension that differs in case.
+    assertion_feed: The refusal names the mismatched file and the supported Copy data into the project route.
   - file: tests/system/py/test_cylinder_size_fit.py
     generated_projects: sample_broadening/cylinder_series/generate.py
     why: The cylinder series fits full independent size-distribution profiles generated on demand.

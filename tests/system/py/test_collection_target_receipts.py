@@ -109,18 +109,22 @@ def test_each_terminal_receipt_requires_its_original_exact_targets(
         )
     if scenario == 'retry':
         assert row['retryIssued'] and len(row['partialTargets']) == 2, (
-            'The retry begins only after an actual terminal partial completion of two originals'
+            'The retry begins after a partial transport has settled for the two original targets'
         )
-        expected_x = [[17.5, 4, 0.5], [18, 9, 1.25], [18.5, 16, 2.5]]
-        assert [target['rows'] for target in row['partialTargets']] == [expected_x, []], (
-            'Partial completion observes the filled first object '
-            'and the still-empty same-ID second'
+        # ADR-0130 prepares on a copy. An unavailable file prevents that preparation
+        # from being applied even when an earlier transport supplied verified bytes.
+        assert all(
+            target['present'] and target['sameDeclaration'] and not target['rows']
+            for target in row['partialTargets']
+        ), (
+            'The failed preparation leaves both original objects and declarations intact '
+            'without publishing a partial set of rows'
         )
         assert all(report['error'] for report in row['reports'][:2]), (
-            'One filled equal-ID object cannot satisfy either original two-object request'
+            'The partial transport cannot satisfy either original two-object request'
         )
-        assert row['reports'][-1]['wantedCount'] == 1 and not row['reports'][-1]['error'], (
-            'A later real request retries the unfilled original object and reports its own result'
+        assert row['reports'][-1]['wantedCount'] == 2 and not row['reports'][-1]['error'], (
+            'A later request retries both unfilled original objects and reports its own result'
         )
         assert [target['rows'] for target in row['finalTargets']] == [expected_x, expected_x], (
             'Retry fills both original objects with independently authored rows, '

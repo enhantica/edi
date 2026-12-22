@@ -56,7 +56,8 @@ def replacement_observations(request, tmp_path_factory):
         env=env,
         capture_output=True,
         text=True,
-        timeout=120,
+        # Allow time for display startup and each selected case in the same process.
+        timeout=60 * (1 + len(selected)),
         check=False,
     )
     output = result.stdout + result.stderr

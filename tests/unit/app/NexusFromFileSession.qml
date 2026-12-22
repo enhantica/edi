@@ -22,14 +22,13 @@ OnlineLoadSession {
         resetProject(false);
         const project = Session.project;
         verify(project.createExperiment(), "NeXus / HDF5 starts with a selected powder experiment");
-        const action = menuAction({ page: AppState.Page.Experiment, group: "experiments", action: "data.nexus" });
-        const hint = action.hint;
+        const action = menuAction({ page: AppState.Page.Experiment, group: "experiments", action: "dataFile" });
         const chooser = Probe.objectsWithProperty(app, "selectedFile").find(
             item => item.fileMode !== undefined && /load measured/i.test(item.title));
         verify(chooser !== undefined, "The load group owns the measured-data chooser");
         chooser.currentFolder = input.directory;
         click(action);
-        tryCompare(chooser, "visible", true, 3000, "NeXus / HDF5 opens the real measured-data chooser");
+        tryCompare(chooser, "visible", true, 3000, "The local-files source opens the real measured-data chooser");
         tryVerify(() => findChild(app, "fileDialogListView") !== null, 3000,
                   "The chooser exposes its file list");
         const list = findChild(app, "fileDialogListView");
@@ -48,17 +47,18 @@ OnlineLoadSession {
         click(list.itemAtIndex(index));
         tryVerify(() => String(chooser.selectedFile) === file, 3000,
                   "The chooser publishes the exact NeXus file selected from its ready list");
-        return {project, chooser, hint};
+        return {project, chooser};
     }
 
     function check_nexus_formats() {
         const input = fixtureInputs();
-        const {chooser, hint} = chooseFile(input, input.single);
-        const formats = chooser.nameFilters.join(" ").match(/\*\.[a-z0-9]+/gi) ?? [];
-        const extensions = hint.match(/\.[a-z0-9]+/gi) ?? [];
-        verify(formats.includes("*.nxs"), "The measured-data filter explicitly admits NeXus files");
-        verify(formats.every(format => extensions.includes(format.slice(1))),
-               "Every format named by the powder chooser also appears in the NeXus / HDF5 hint");
+        const {chooser} = chooseFile(input, input.single);
+        // Before: the NeXus menu hint repeated the extensions. After: they are in the chooser.
+        verify(chooser.nameFilters.includes("NeXus / HDF5 (*.nxs *.nx5 *.h5 *.hdf5 *.hdf)"),
+               "The file type list shows the complete NeXus family");
+        verify(chooser.nameFilters[0].startsWith("All supported files (") &&
+               chooser.nameFilters[0].includes("*.nxs"),
+               "The aggregate filter opens first and also admits NeXus files");
         chooser.reject();
     }
 
@@ -70,7 +70,8 @@ OnlineLoadSession {
             const controls = Render.descendants(dialog.contentItem).concat(footer).filter(
                     item => item.visible && typeof item.clicked === "function" && typeof item.text === "string");
             const first = controls.find(item => /\bfirst\b/i.test(item.text));
-            const series = controls.find(item => /\b(series|all|sequential)\b/i.test(item.text) && item !== first);
+            // The whole-file choice now describes a scan instead of naming a fitting mode.
+            const series = controls.find(item => item.objectName === "datasets.fileSeries.all");
             if (first && series)
                 return {dialog, first, series};
         }

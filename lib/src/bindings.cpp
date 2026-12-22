@@ -7464,6 +7464,9 @@ NB_MODULE(_edi, m) {
                 {
                     nb::gil_scoped_release release;
                     report = edi::run_fit_sequence(self, options, callbacks);
+                    // The pattern left beside the record is the fitted one, as the app leaves it: a due background
+                    // estimate waits for the next calculation.
+                    if (!report.project_restored) self.refresh_calculated_pattern(edi::DueEstimates::Defer);
                 }
                 nb::object result = json.attr("loads")(edi::fit_sequence_report_json(report));
                 result["table"] = edi::fit_sequence_report_text(report);

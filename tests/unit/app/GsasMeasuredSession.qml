@@ -519,8 +519,9 @@ ExperimentWorkflowSession {
             else
                 project.loadDatasets(project.currentExperiment, input.fitting.files.slice(0, 2), true, true);
         });
-        if (!series)
-            project.analysis.fittingMode = "sequential";
+        // Only a scan used to need a mode selection. Both organizations now load in Single.
+        compare(project.analysis.fittingMode, "single", "The loaded observations leave Analysis in Single");
+        project.analysis.fittingMode = "sequential";
         verify(Session.save(), "Ordinary Save writes the native XYE copies and scan declaration");
         Session.closeProject();
         for (const leaf of input.fitting.names)

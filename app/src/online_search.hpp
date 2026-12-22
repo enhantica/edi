@@ -11,10 +11,12 @@
 #include <QtQml/qqmlregistration.h>
 
 #include <cstdint>
+#include <array>
 #include <functional>
 #include <memory>
 
 #include "collection_origin.hpp"
+#include "data_file_types.hpp"
 #include "edi/online_fetch.hpp"
 #include "edi/online_index.hpp"
 #include "edi/online_location.hpp"
@@ -267,7 +269,9 @@ private:
     /// The paging properties, told together after any of them moved.
     void pagingChanged();
     /// `named` keeps the message as it is: it begins with a file name, never capitalised.
-    void fail(const QString& message, bool unreachable, bool named = false);
+    void fail(const QString& message, bool unreachable, bool named = false, const QString& detail = {});
+    // A folder without a file edi can read; its files are named in `detail`.
+    void failFolder(const FolderLeftOut& left);
     void setBusy(bool busy);
     /// The journal abbreviations, once per session, from the EasyDiffraction source when it is enabled.
     void loadJournals();
@@ -285,10 +289,10 @@ private:
     /// The rows of a resolved address for this kind: each file, and for a folder of measured data one row of all.
     std::vector<edi::online::Entry> webEntries(const edi::online::Location& location) const;
     /// Download `files` for Load N datasets as; `ids` names each file's collection entry, in order. `folder` is the web
-    /// folder whose row they all are, else empty. With `from_listing` their names alone chose them, and what they hold
-    /// decides after the download; an index's entry keeps all its files.
+    /// folder whose row they all are, else empty. A `whole` folder or entry was chosen by its names alone, and what its
+    /// files hold decides after the download; `indexed` when an index lists them.
     void downloadFiles(const std::vector<edi::online::File>& files, const QStringList& ids, const QString& folder, QObject* project, QObject* target,
-                       bool from_listing = false);
+                       bool whole = false, bool indexed = false);
 
     QPointer<OnlineSourcesModel> sources_;
     OnlineResultsModel* results_;
@@ -303,6 +307,13 @@ private:
     double progress_share_ = -1;
     int progress_file_ = 0, progress_files_ = 0;
     bool busy_ = false, unreachable_ = false, searched_ = false;
+    // What the load in flight is for; its end ends the load.
+    QPointer<QObject> load_project_, load_target_;
+    bool load_for_project_ = false, load_for_target_ = false;
+    void ownLoad(QObject* project, QObject* target);
+    bool gone() const;
+    bool ended(int generation);
+    std::array<QMetaObject::Connection, 2> load_watch_;
     int generation_ = 0;
     // The requests of the current generation; a new one stops them (nextGeneration).
     std::shared_ptr<FetchStop> stop_ = std::make_shared<FetchStop>();
@@ -329,8 +340,8 @@ private:
     std::vector<std::shared_ptr<QTemporaryDir>> delivered_folders_;
 };
 
-// Leaves out the files of a downloaded folder that hold no measured data: a .raw file without a BANK record is an
-// instrument's own (ADR-0136). Each file's origin goes with it.
-void keep_folder_measurements(QList<QUrl>& files, QList<CollectionOrigin>& origins);
+// Leaves out the files of a folder that the load's reader refuses as every one of `kinds`, on a worker. Each file's
+// origin goes with it.
+FolderLeftOut keep_folder_measurements(const std::vector<edi::DataKind>& kinds, QList<QUrl>& files, QList<CollectionOrigin>& origins);
 
 }  // namespace edi_app
