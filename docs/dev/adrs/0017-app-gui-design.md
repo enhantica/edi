@@ -105,7 +105,9 @@ The decisions it rests on, unchanged here:
   2026-11-17).
 
   The view never switches tabs by itself. A shown tab with nothing to draw shows its empty state, with no view and no
-  toolbar: Structure says "No structure", Pattern "No pattern". The tabs the user cannot pick are disabled
+  toolbar: Structure says "No structure", Pattern "No pattern". Every empty state and connecting text on every page and
+  panel ("No project yet", "No assistant connected", "Connecting…") is one component, `EmptyStateLabel`, in one
+  colour, the title grey (the owner, 2026-12-12 and 2026-12-21). The tabs the user cannot pick are disabled
   (Structure without a structure, Pattern without an experiment, Correlations before a fit, Stacked and Map without a
   scan or a joint fit, Evolution outside a scan). The divider between the main view and the sidebar belongs to the
   main view, so it stays put while the pages slide. The block selector above the views lists the structures on the

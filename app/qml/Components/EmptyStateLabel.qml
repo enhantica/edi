@@ -5,11 +5,12 @@ import edi.app
 import EasyApplication.Gui.Style as EaStyle
 import EasyApplication.Gui.Elements as EaElements
 
-// A main view's empty state, as the base page draws its own ("No structure"; EasyApp's ContentPage): plain
-// text in the second font family, three font units, extra light, in the disabled colour, centred and wrapped. Every
-// chart's empty state uses it (owner, 2026-10-11).
+// A page's or a panel's empty state ("No project yet", "No structure yet", "No assistant connected") and its connecting
+// text: plain text in the second font family, three font units, extra light, centred and wrapped, in the title grey,
+// information rather than a disabled control (the owner, 2026-12-12). One colour from this one component on every page
+// and panel (the owner, 2026-12-21); every chart's empty state uses it too (owner, 2026-10-11).
 EaElements.Label {
-    enabled: false
+    color: EaStyle.Colors.textTitle
     horizontalAlignment: Text.AlignHCenter
     wrapMode: Text.WordWrap
     font: ApplicationInfo.bundledFont(EaStyle.Fonts.secondFontFamily, EaStyle.Sizes.fontPixelSize * 3, "ExtraLight", Font.ExtraLight)
