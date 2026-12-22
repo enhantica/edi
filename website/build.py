@@ -341,6 +341,18 @@ def _write_redirects(root: Path, base_url: str, *, skip_notebooks: bool = False)
 DOCS_HOSTS = {'easydiffraction.org', 'www.easydiffraction.org', 'enhantica.github.io'}
 
 
+def _own_page(root: Path, base_url: str | None, value: str) -> bool:
+    """Whether an absolute address is a page or file of this build, outside its dev/ folder."""
+    if not base_url or not value.startswith(base_url):
+        return False
+    target = (root / unquote(urlsplit(value[len(base_url) :]).path)).resolve()
+    if target.is_dir():
+        target /= 'index.html'
+    return (
+        target.is_file() and target.is_relative_to(root) and target.parts[len(root.parts)] != 'dev'
+    )
+
+
 def _check_links(root: Path, base_url: str | None) -> None:
     prefix = urlsplit(base_url).path.rstrip('/') if base_url else ''
     errors = []
@@ -356,6 +368,7 @@ def _check_links(root: Path, base_url: str | None) -> None:
                 parsed = urlsplit(value)
                 # The public site does not link to the contributor docs (owner, 2026-11-10): no
                 # page outside dev/ points into /dev/, on this site's hosts or by a relative path.
+                # A site published under /dev/ still names its own pages there.
                 public = self.file.relative_to(root).parts[:1] != ('dev',)
                 local = (self.file.parent / unquote(parsed.path)).resolve()
                 into_dev = (parsed.netloc in DOCS_HOSTS and '/dev/' in parsed.path + '/') or (
@@ -364,7 +377,7 @@ def _check_links(root: Path, base_url: str | None) -> None:
                     and parsed.path
                     and local.is_relative_to(root / 'dev')
                 )
-                if public and into_dev:
+                if public and into_dev and not _own_page(root, base_url, value):
                     dev_links.append(f'{self.file.relative_to(root)}: {value}')
                 if parsed.scheme or parsed.netloc or not parsed.path:
                     continue
