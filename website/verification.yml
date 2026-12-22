@@ -71,7 +71,9 @@ groups:
         lead: >-
           Anglesite with the Cu Kα doublet, a monochromator, an absorbing cylinder and asymmetric peaks at once. Every
           value is the one in FullProf's input and nothing is fitted. FullProf's asymmetry coefficients mean something
-          else than EasyDiffraction's, so they are converted.
+          else than EasyDiffraction's, so they are converted. They are those of the YAlO<sub>3</sub> and
+          Al<sub>2</sub>O<sub>3</sub> page: the round robin's own were fitted with another peak shape, and with this one
+          they make some calculated peaks negative above 145°.
         compared:
           - [Form factors, "International Tables, 4 Gaussians (it1992)", Same]
           - [Dispersion, Sasaki 1989, FullProf's lab-line table]

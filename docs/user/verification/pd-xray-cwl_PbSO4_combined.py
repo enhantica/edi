@@ -14,7 +14,9 @@
 # `2θ_m = acos(√Cthm)`, so the pattern uses `K = 0.5` and twice FullProf's scale.
 #
 # **Asymmetry.** FullProf's four Bérar-Baldinozzi coefficients use another combination of the same
-# two angular functions, so they are converted.
+# two angular functions, so they are converted. The coefficients are those of the YAlO3 and Al2O3
+# page: the round robin's own were fitted with another peak shape, and with this one they make some
+# calculated peaks negative above 145°.
 
 # %%
 from edi import ExperimentFactory
