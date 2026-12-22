@@ -1,14 +1,15 @@
 # SPDX-License-Identifier: BSD-3-Clause
-"""The matrix credits a staged fit's own holds when a stage records them (ADR-0124)."""
+"""A staged fit's own holds are information in the matrix and change no verdict (ADR-0124)."""
 
 from __future__ import annotations
 
 import importlib.util
 from pathlib import Path
 
+import pytest
+
 ROOT = Path(__file__).resolve().parents[1]
 CASE = 'pd-neut-cwl_lamn-3t2'
-BACKGROUND = 'experiment.background[5].coef'
 
 
 def _matrix():
@@ -20,76 +21,39 @@ def _matrix():
     return module
 
 
-def _report(
-    *fits: tuple[str, list[str]], path: str = BACKGROUND, rule: str = 'undetermined'
-) -> dict:
-    stage = {'name': 'background', 'status': 'reduced', 'tried': [path], 'accepted': []}
+def _held(path: str, value: float, rule: str = 'undetermined') -> dict:
     return {
-        'held': [{'path': path, 'rule': rule, 'value': 0.871}],
+        'held': [{'path': path, 'rule': rule, 'value': value}],
         'parameters': [],
-        'stages': [{'name': 'scale', 'status': 'skipped', 'tried': []}, stage],
-        'fits': [
-            {'stage': 'background', 'stage_index': 1, 'reason': reason, 'held': held}
-            for reason, held in fits
-        ],
+        'stages': [],
+        'fits': [],
     }
 
 
-def _dispositions(report: dict, case: str = CASE) -> tuple[int, list[str], list[str]]:
+@pytest.mark.parametrize('rule', ['undetermined', 'not_lower', 'objective_rose', 'engine_refusal'])
+def test_a_staged_fit_hold_is_information_and_credits_no_count(rule):
     matrix = _matrix()
+    case, path = 'pd-neut-tof_ceo2-pearl_polynomial', 'experiment.instrument_profile.rise_alpha_1'
     expected = matrix.load(matrix.CASES / case / 'expected.json', {})
     failed, questions = [], []
-    credited, _ = matrix.hold_dispositions(case, report, expected, failed, questions)
-    return credited, failed, questions
-
-
-def test_a_hold_without_proof_that_the_reference_refined_it_stays_open():
-    credited, failed, questions = _dispositions(
-        _report((f'check_failed:undetermined:{BACKGROUND}', []), ('', [BACKGROUND]))
-    )
-    assert (credited, failed) == (0, [])
+    credited = matrix.hold_dispositions(case, _held(path, 0.0, rule), expected, failed, questions)
+    assert credited == (0, set())
+    assert failed == []
     assert len(questions) == 1
-    assert 'no FullProf archive shows that the reference refined it' in questions[0]
+    assert questions[0].endswith('information only')
 
 
-def test_a_hold_is_credited_when_the_archive_gives_its_value_a_deviation():
-    case, path = (
-        'pd-neut-tof_cecoal-polaris_chebyshev',
-        'experiment.instrument_profile.broad_lorentz_gamma_1',
-    )
-    refused = _report(('objective_rose', []), path=path, rule='objective_rose')
-    credited, failed, _ = _dispositions(refused, case)
-    assert (credited, failed) == (1, [])
-
-
-def test_another_attempts_reason_credits_nothing():
-    other = 'experiment.background[4].coef'
-    failure = [f'{BACKGROUND} held by undetermined, but no fit of the report records it']
-    # The first fit failed for another term; this one went at the retry, for another rule.
-    for fits in (
-        [(f'check_failed:undetermined:{other}', []), ('objective_rose', [other])],
-        [(f'check_failed:undetermined:{other}', [BACKGROUND]), ('', [BACKGROUND, other])],
-        [('objective_rose', []), ('', [BACKGROUND])],
-        [('', [])],
-    ):
-        credited, failed, _ = _dispositions(_report(*fits))
-        assert (credited, failed) == (0, failure)
-
-
-def test_two_holds_under_one_fullprof_code_are_one_direction():
+def test_a_count_difference_fails_once_and_a_held_value_is_still_compared():
     matrix = _matrix()
-    ledger = {'credited': set(), 'owned': set(), 'failed': [], 'questions': [], 'codes': set()}
-    ledger['archive'] = lambda *_: {'value': 1.0, 'name': 'shared', 'code': 7}
-    report = _report(('not_lower', []), rule='not_lower')
-    report['stages'][1]['tried'] = ['a', 'b']
-    credited = [
-        matrix.credit_stage_hold(
-            CASE, report, {'path': path, 'rule': 'not_lower'}, None, path, ledger
-        )
-        for path in ('a', 'b')
+    case = 'pd-neut-tof_ceo2-pearl_polynomial'
+    count = matrix.load(matrix.CASES / case / 'expected.json', {})['quantities']['n_free']['value']
+    report = _held('experiment.instrument_profile.rise_alpha_1', 9.0)
+    report |= {'n_free': int(count) - 1, 'n_points': 1, 'reduced_chi_square': 1.0, 'rwp': 0.1}
+    failed = matrix.compare(case, report)['failed']
+    assert [row for row in failed if row.startswith('n_free')] == [
+        f'n_free {int(count) - 1} vs {count}'
     ]
-    assert credited == [1, 0]
-    assert ledger['failed'] == []
+    assert any(row.startswith('param.rise_alpha_1.value 9.0 vs') for row in failed)
 
 
 def test_a_held_path_maps_to_the_record_label():
