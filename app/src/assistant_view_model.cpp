@@ -5058,11 +5058,23 @@ struct AssistantViewModel::State {
         }
         native_finish(true,widget_sequence_progress(run,QObject::tr("Visible parameter entries completed with ordinary per-change Undo"),true));
     }
+    // Set while a look reads the window without changing it: its many searches share one walk.
+    mutable const QList<QQuickItem*>* look_items=nullptr;
     QList<QQuickItem*> widget_items() const {
+        if (look_items) return *look_items;
         if (!action_window || !action_window->contentItem()) return {};
         // Preserve QObject encounter order and visit visual-only descendants
         // exactly once, even when their parent was already emitted as a QObject.
-        auto items = action_window->findChildren<QQuickItem*>();
+        // findChildren's order, but qobject_cast to QQuickItem reads one flag where findChildren casts
+        // each object through its meta-object, which was most of a shown click's time in a large project.
+        QList<QQuickItem*> items;
+        const auto collect=[&items](const auto& self,const QObject* parent)->void {
+            for(QObject* child:parent->children()) {
+                if(auto* item=qobject_cast<QQuickItem*>(child))items.append(item);
+                self(self,child);
+            }
+        };
+        collect(collect,action_window);
         QSet<QQuickItem*> emitted(items.cbegin(),items.cend()), visited;
         QList<QQuickItem*> pending{action_window->contentItem()};
         while(!pending.isEmpty()) {
@@ -10662,6 +10674,9 @@ struct AssistantViewModel::State {
     // Where the shown step's own control changed since the last look: its page, tab and group and its table's place; its
     // popup or dialog; its size, place and value; the edits the project took. Nothing else in the window counts.
     bool step_look(ShownStep& step) {
+        const QList<QQuickItem*> items=widget_items();
+        look_items=&items;
+        const auto unlook=qScopeGuard([this]{look_items=nullptr;});
         const auto run=native_widget;const auto create=native_create_widget;
         const auto shown=[](const QObject* popup) {return popup?QStringLiteral("%1%2;").arg(int(popup->property("visible").toBool())).arg(int(popup->property("opened").toBool())):QStringLiteral("-;");};
         QString facts;
