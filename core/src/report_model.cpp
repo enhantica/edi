@@ -17,6 +17,7 @@
 #include <map>
 #include <numeric>
 #include <unordered_map>
+#include <unordered_set>
 #include <memory>
 #include <optional>
 #include <sstream>
@@ -728,7 +729,27 @@ std::string own_file(const Project& project, const BraggPdExperiment& experiment
     }
 }
 
+// The free parameters whose s.u. reads undetermined after a fit (su_undetermined), as the parameter table marks them.
+std::unordered_set<const Parameter*> undetermined_parameters(const Project& project) {
+    std::unordered_set<const Parameter*> out;
+    for (const NamedParameter& named : named_parameters(project)) {
+        const Parameter& parameter = *named.parameter;
+        if (parameter.free.get() &&
+            su_undetermined(parameter.uncertainty.get(), named.unique_name, project.fit_result.undefined_su_names)) {
+            out.insert(named.parameter);
+        }
+    }
+    return out;
+}
+
 ReportExperiment experiment_of(const Project& project, const BraggPdExperiment& experiment, const std::string& rule) {
+    // A table cell with no s.u. column of its own says when its value's s.u. is undetermined.
+    const std::unordered_set<const Parameter*> undetermined = undetermined_parameters(project);
+    const auto cell = [&](const Parameter& parameter) {
+        std::string text = value_of(parameter, rule).text;
+        if (undetermined.contains(&parameter)) text += " (" + std::string(kUndefinedSu) + ")";
+        return text;
+    };
     auto& walked = const_cast<BraggPdExperiment&>(experiment);  // NOLINT(cppcoreguidelines-pro-type-const-cast)
     ReportExperiment out;
     out.id = experiment.name.value();
@@ -801,19 +822,19 @@ ReportExperiment experiment_of(const Project& project, const BraggPdExperiment& 
                 next.table.columns = {header(axis), header("background.intensity")};
                 for (const auto& point : experiment.background) {
                     next.table.rows.push_back(
-                        {formatted("background.position", point->position.get()), value_of(point->intensity, rule).text});
+                        {formatted("background.position", point->position.get()), cell(point->intensity)});
                 }
             } else {
                 next.table.columns = {header("background.order"), header("background.coef")};
                 for (const auto& term : experiment.background_terms) {
-                    next.table.rows.push_back({std::to_string(term->order.get()), value_of(term->coef, rule).text});
+                    next.table.rows.push_back({std::to_string(term->order.get()), cell(term->coef)});
                 }
             }
         } else if (listed.id == "linked_structure") {
             next.table.columns = {header("linked_structure.structure_id"), header("linked_structure.scale")};
             // A disabled link is in no report table: the view's links.
             for (const LinkedStructure* link : ActiveView::links_of(experiment)) {
-                next.table.rows.push_back({link->structure_id.value(), value_of(link->scale, rule).text});
+                next.table.rows.push_back({link->structure_id.value(), cell(link->scale)});
             }
         } else if (listed.id == "excluded_region") {
             // A time-of-flight region by its own variant: its units and format.
@@ -835,8 +856,8 @@ ReportExperiment experiment_of(const Project& project, const BraggPdExperiment& 
                         return link->enabled.get() && link->structure_id.value() == row->structure_id.value();
                     });
                 if (!enabled) continue;
-                next.table.rows.push_back({row->structure_id.value(), value_of(row->march_r, rule).text,
-                                           value_of(row->march_random_fract, rule).text});
+                next.table.rows.push_back({row->structure_id.value(), cell(row->march_r),
+                                           cell(row->march_random_fract)});
             }
         } else if (listed.id == edi::microstructure::kCategory || listed.id == edi::microstructure::kShapeCategory) {
             // ADR-0129: one row per field a structure's models read, or a free one, as the page shows them.
