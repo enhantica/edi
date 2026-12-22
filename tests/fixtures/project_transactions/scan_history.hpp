@@ -23,8 +23,8 @@ ParameterItem& historyParameter(ProjectViewModel& view, const QString& name) {
     return *item;
 }
 
-QJsonObject shownHistory(ProjectViewModel& view) {
-    auto& item = historyParameter(view, scanHistoryFirst);
+QJsonObject shownHistory(ProjectViewModel& view, const QString& name = scanHistoryFirst) {
+    auto& item = historyParameter(view, name);
     bool numeric = false;
     const auto displayedSeed = item.startText().toDouble(&numeric);
     return {{"index", view.currentDatasetIndex()},
@@ -49,21 +49,9 @@ void selectHistory(ProjectViewModel& view, int index) {
     waitHistory(view, index);
 }
 
-QJsonObject standaloneScanHistory(const QString& source, const QString& operation) {
-    QTemporaryDir temp;
-    need(temp.isValid(), "The scan history fixture has an isolated project folder");
-    const auto root = copy(source, temp.filePath("project"));
-    bool finished = false, adopted = false;
-    QQmlEngine engine;
-    edi_app::configure_engine(engine);
-    Session session(nullptr);
-    need(session.openProject(QUrl::fromLocalFile(root)),
-         "The scan project opens before the separate fit");
-    auto& view = *session.project();
-    const int fitted = operation == "other-file" ? 0 : 1;
+void fitHistoryPoint(ProjectViewModel& view, int fitted) {
     selectHistory(view, fitted);
-    const auto before = shownHistory(view);
-    const auto priorRows = image(root).value("analysis/results.csv");
+    bool finished = false, adopted = false;
     view.fit()->startNative([&](const edi::FitReport& report, bool presented) {
         adopted = !report.scan && report.adopted() && presented;
         finished = true;
@@ -74,6 +62,23 @@ QJsonObject standaloneScanHistory(const QString& source, const QString& operatio
     const auto* scan = view.scanSession();
     need(scan && scan->run().last_single && scan->place(scan->run().single_file) == fitted,
          "The scan run record names the actual standalone fit's file");
+}
+
+QJsonObject standaloneScanHistory(const QString& source, const QString& operation) {
+    QTemporaryDir temp;
+    need(temp.isValid(), "The scan history fixture has an isolated project folder");
+    const auto root = copy(source, temp.filePath("project"));
+    QQmlEngine engine;
+    edi_app::configure_engine(engine);
+    Session session(nullptr);
+    need(session.openProject(QUrl::fromLocalFile(root)),
+         "The scan project opens before the separate fit");
+    auto& view = *session.project();
+    const int fitted = operation == "other-file" ? 0 : 1;
+    selectHistory(view, fitted);
+    const auto before = shownHistory(view);
+    const auto priorRows = image(root).value("analysis/results.csv");
+    fitHistoryPoint(view, fitted);
     QJsonObject states{
         {"before", before},
         {"accepted", shownHistory(view)},
@@ -132,7 +137,8 @@ QJsonObject standaloneScanHistory(const QString& source, const QString& operatio
     return states;
 }
 
-QJsonObject recoverScanTemplate(const QString& source, const QString& route) {
+QJsonObject recoverScanTemplate(const QString& source, const QString& route,
+                                bool namedFit = false) {
     QTemporaryDir temp;
     need(temp.isValid(), "The scan recovery fixture has isolated working and recovery folders");
     qputenv("EDI_APP_DATA_DIR", temp.filePath("data").toUtf8());
@@ -156,13 +162,19 @@ QJsonObject recoverScanTemplate(const QString& source, const QString& route) {
     auto& view = *session.project();
     selectHistory(view, 1);
     view.setTitle("Kept from the selected point");
-    historyParameter(view, scanHistorySecond).setValue(9.5);
-    waitHistory(view, 1);
+    if (namedFit) {
+        fitHistoryPoint(view, 1);
+        need(!view.scanProcessed(), "No scan row can supply the standalone result in recovery");
+    } else {
+        historyParameter(view, scanHistorySecond).setValue(9.5);
+        waitHistory(view, 1);
+    }
     need(view.modified(), "The open project has unsaved work for the recovery writer");
     const auto shown = shownHistory(view);
     const double pending = historyParameter(view, scanHistorySecond).value();
     const auto originalRows = image(root).value("analysis/results.csv");
-    need(!originalRows.isEmpty(), "The input has a separately inspectable result table");
+    need(namedFit || !originalRows.isEmpty(),
+         "The input has a separately inspectable result table");
 
     QString snapshot;
     if (browser) {
@@ -188,6 +200,24 @@ QJsonObject recoverScanTemplate(const QString& source, const QString& route) {
     }
     const auto recovered =
         edi::load_project(snapshot.toStdString(), edi::ProjectLoadMode::Construction);
+    if (namedFit) {
+        const auto run =
+            QJsonDocument::fromJson(image(snapshot).value("analysis/scan-run.json")).object();
+        const auto reopened = copy(snapshot, temp.filePath("reopened"));
+        session.closeProject();
+        need(session.openProject(QUrl::fromLocalFile(reopened)),
+             "The recovered files open without an additional Save");
+        auto& next = *session.project();
+        selectHistory(next, 0);
+        const auto other = shownHistory(next);
+        selectHistory(next, 1);
+        return {{"shown", shown},
+                {"recovered", historyCells(recovered)},
+                {"run", run},
+                {"other", other},
+                {"reopened", shownHistory(next)},
+                {"scanProcessed", next.scanProcessed()}};
+    }
     return {{"shown", shown},
             {"pending", pending},
             {"recovered", historyCells(recovered)},

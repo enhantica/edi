@@ -47,3 +47,29 @@ can differ, as in the Taurine example. No recipe is altered to obtain a match.
 The comparison bounds, relative `5e-9` and absolute `5e-10`, come from the
 existing machine-record parity contract in `tests/fixtures/e05_t1/README.md`.
 Determined-fit admission uses the frozen capture, never the candidate's new flags.
+
+## Analysis projection across scan and recovery events
+
+The transaction observer distinguishes the template coefficient and Start (3.75 and 2.5), the two
+stored points (13 and 17, with Starts 5.5 and 6.25), the next published point (23, Start 11), a held
+point edit (29), and a provisional iterate (31). The fixture generator authors these values. The
+standalone fit is actually run on the near-collinear observations, and its own admitted result
+supplies the comparison for later views of that file.
+
+| State or event | Expected projection and retained record |
+| --- | --- |
+| Named standalone fit followed by a stop before a result write | Keep the fitted file, its Start, and its s.u. through reindex and completion. |
+| First result of a partial reverse run | Retire the earlier standalone identity. Show the written row at its file, and template fallback at the file not yet visited. |
+| Continue adds columns while the previous run record is on disk | Show the new row during live publication and completion. Reindexing cannot make the earlier standalone fit current again. |
+| Reopen with unnamed provenance | An older single-fit record without a file, or neither a record nor a result table, permits fallback on the template dataset. Malformed provenance and a result table without a run record supply no such fallback. |
+| Another app changes the run record | Replace the earlier named identity when the folder communicates a different record. |
+| Desktop or browser recovery before any scan row | Preserve both the template's fitted values and the name of the fitted file. Reopening assigns that fit to the same file. |
+| A new stored row is indexed while the measured file cannot be read | Keep the last successfully drawn values during refusal. Draw the new row once the same generation can be read. |
+| A provisional iterate followed by a worker error | Remove the provisional values and draw the accepted stored row, even with no change in result bytes. |
+| Only a linked-bank row changes | Refresh the changed bank while preserving the main row and the first bank's values. |
+| Held edit across refresh, Save and release | Keep the pending value with no fitted Start or s.u. |
+| File B shows a pending start, fixed input, or fallback after file A's rank-deficient fit | The warning and rank advice remain with A. B's fitted cells use their own stored uncertainty. |
+
+The source and lifetime expectations come from edi ADR-0026 and the Review 12 findings. The
+observer supplies controlled result bytes at the worker publication boundary and calls the app's
+ordinary read, history, completion and recovery paths.

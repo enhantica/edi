@@ -18,6 +18,7 @@
 #include <QQmlComponent>
 #include <QQmlExpression>
 #include <QRegularExpression>
+#include <QSaveFile>
 #include <QScopeGuard>
 #include <QTemporaryDir>
 #include <QThread>
@@ -61,6 +62,7 @@
 #include "crysta/background_estimate.hpp"
 #include "edi/io.hpp"
 #include "edi/parameter_walk.hpp"
+#include "edi/pattern_export.hpp"
 #include "edi/project_archive.hpp"
 #include "edi/scan.hpp"
 #include "experiment_view_model.hpp"
@@ -2087,6 +2089,7 @@ bool boundary_download(const QByteArray& bytes, const QString&, std::function<vo
 #include "untitled_recovery.hpp"
 #include "desktop_recovery.hpp"
 #include "scan_history.hpp"
+#include "scan_projection.hpp"
 // clang-format on
 
 int main(int argc, char** argv) {
@@ -2125,6 +2128,14 @@ int main(int argc, char** argv) {
             rows.append(recoverScanTemplate(source, group.section('/', 1)));
         else if (group.startsWith("returned-scan-history/"))
             rows.append(returnScanHistory(source, group.section('/', 1)));
+        else if (group.startsWith("scan-run-projection/"))
+            rows.append(runProjection(source, group.section('/', 1)));
+        else if (group.startsWith("recover-named-fit/"))
+            rows.append(recoverScanTemplate(source, group.section('/', 1), true));
+        else if (group.startsWith("scan-projection-refresh/"))
+            rows.append(refreshedProjection(source, group.section('/', 1)));
+        else if (group.startsWith("scan-projection-rank/"))
+            rows.append(foreignRankProjection(source, group.section('/', 1)));
         else if (group.startsWith("tutorial/"))
             rows.append(tutorialOwnership(source, group.split('/')));
         else if (group.startsWith("operation-files/"))

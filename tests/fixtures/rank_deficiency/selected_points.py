@@ -566,3 +566,73 @@ def scan_history(root, *, started=True, mode='single', held=False):
             point[fields[-1]] = str(start)
         joint.write_rows(path, fields, points)
     return root
+
+
+def scan_projection(root, event):
+    """Author the file generations delivered to the real scan and Analysis read boundaries."""
+    if event == 'bank-replaced':
+        terminal_history(root, 'max_iter_exhausted', 'linked')
+        path = root / 'analysis/results_experiments.csv'
+        fields, banks = joint.csv_rows(path)
+        row = next(row for row in banks if row['point'] == 'p2' and row['experiment'] == 'other')
+        row['background.1.coef'] = '21.50'
+        row['background.1.coef.uncertainty'] = '0.625'
+        joint.write_rows(root / 'published-banks.csv', fields, banks)
+        return root
+
+    no_rows = {
+        'stopped-before-write',
+        'legacy',
+        'legacy-single-record',
+        'malformed',
+        'named-recovery',
+    }
+    standalone = no_rows | {
+        'partial-reverse',
+        'continue-widened',
+        'external-run-record',
+        'unnamed-with-rows',
+        'pending',
+        'fixed',
+        'fallback',
+    }
+    mode = (
+        'single' if event in standalone else ('joint' if event == 'live-error' else 'sequential')
+    )
+    scan_history(root, mode=mode, started=event not in no_rows)
+    if event == 'partial-reverse':
+        analysis = root / 'analysis/analysis.edi'
+        text = analysis.read_text().replace(
+            '_sequential_fit.template_file p0.xy',
+            '_sequential_fit.template_file p0.xy\n_sequential_fit.reverse true',
+        )
+        analysis.write_text(text)
+
+    path = root / 'analysis/results.csv'
+    if path.exists():
+        fields, points = joint.csv_rows(path)
+        if event == 'fixed':
+            # B's result fitted the slope only. The first coefficient was a fixed input of B.
+            fields = [
+                name
+                for name in fields
+                if not name.endswith(('background.1.coef', 'background.1.coef.uncertainty'))
+            ]
+            fields.append('input.experiment.background.1.coef')
+            points[0][fields[-1]] = '19.5'
+            joint.write_rows(path, fields, [{name: points[0][name] for name in fields}])
+        elif event in {'fallback', 'unnamed-with-rows'}:
+            joint.write_rows(path, fields, points[1:])
+        elif event in {'partial-reverse', 'continue-widened', 'read-refused', 'held-edit'}:
+            points[1].update({
+                'experiment.background.1.coef': '23',
+                'experiment.background.1.coef.uncertainty': '0.625',
+                'start.experiment.background.1.coef': '11',
+            })
+            if event == 'partial-reverse':
+                points = points[1:]
+            if event == 'continue-widened':
+                legacy = [field for field in fields if not field.startswith('start.')]
+                joint.write_rows(path, legacy, [{name: points[0][name] for name in legacy}])
+            joint.write_rows(root / 'published.csv', fields, points)
+    return root

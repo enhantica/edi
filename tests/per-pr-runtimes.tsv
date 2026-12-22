@@ -10,8 +10,9 @@
 #
 # measurement_platform = linux
 # measurement_source = local
-# measured_utc = 2026-12-22T20:43:24Z
+# measured_utc = 2026-12-22T21:12:50Z
 #
+# Recorded from: scan projection matrix collection without a current observer runtime
 # Recorded from: scan history and recovery collection without a current observer runtime
 # Recorded from: focused scan history replay and native before-and-after history test
 # Recorded from: merge of runtime banks 713e5dade and e0d36cdd4 (dev); existing measurements retained
@@ -245,10 +246,10 @@
 # so the header cannot disagree with the rows beneath it. Holes now SURVIVE a
 # regeneration: they used to be rewritten as 0.000, which is a
 # measurement nobody took and which passes every tier threshold.
-# inventory_python = 352535
+# inventory_python = 352552
 # inventory_cpp = 260
 # inventory_measured = 223712
-# inventory_unmeasured = 129083
+# inventory_unmeasured = 129100
 # Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
 # inventory_pr_python = 40509
 
@@ -342219,6 +342220,8 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_project_transactions.py::test
 UNMEASURED:failed-in-this-run	tests/system/py/test_project_transactions.py::test_publication_is_followed_only_by_an_infallible_prepared_live_commit[zip-as-folder-dirty]
 UNMEASURED:failed-in-this-run	tests/system/py/test_project_transactions.py::test_publication_is_followed_only_by_an_infallible_prepared_live_commit[zip-save-zip-clean]
 UNMEASURED:failed-in-this-run	tests/system/py/test_project_transactions.py::test_publication_is_followed_only_by_an_infallible_prepared_live_commit[zip-save-zip-dirty]
+UNMEASURED:not-completed-in-this-run	tests/system/py/test_project_transactions.py::test_recovery_keeps_the_named_standalone_fit_before_any_scan_rows[browser]
+UNMEASURED:not-completed-in-this-run	tests/system/py/test_project_transactions.py::test_recovery_keeps_the_named_standalone_fit_before_any_scan_rows[desktop]
 0.970	tests/system/py/test_project_transactions.py::test_required_browser_cleanup_failures_retain_inventory_and_retry[list-experiments-NotAllowedError]
 0.820	tests/system/py/test_project_transactions.py::test_required_browser_cleanup_failures_retain_inventory_and_retry[list-experiments-UnknownError]
 0.770	tests/system/py/test_project_transactions.py::test_required_browser_cleanup_failures_retain_inventory_and_retry[list-structures-NotAllowedError]
@@ -342256,8 +342259,23 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_project_transactions.py::test
 UNMEASURED:failed-in-this-run	tests/system/py/test_project_transactions.py::test_scan_bookkeeping_finishes_before_publication_and_preserves_the_prepared_snapshot[web-save-folder-dirty]
 UNMEASURED:failed-in-this-run	tests/system/py/test_project_transactions.py::test_scan_bookkeeping_finishes_before_publication_and_preserves_the_prepared_snapshot[zip-as-folder-clean]
 UNMEASURED:failed-in-this-run	tests/system/py/test_project_transactions.py::test_scan_bookkeeping_finishes_before_publication_and_preserves_the_prepared_snapshot[zip-as-folder-dirty]
+UNMEASURED:not-completed-in-this-run	tests/system/py/test_project_transactions.py::test_scan_cells_do_not_inherit_the_rank_warning_of_another_file[fallback]
+UNMEASURED:not-completed-in-this-run	tests/system/py/test_project_transactions.py::test_scan_cells_do_not_inherit_the_rank_warning_of_another_file[fixed]
+UNMEASURED:not-completed-in-this-run	tests/system/py/test_project_transactions.py::test_scan_cells_do_not_inherit_the_rank_warning_of_another_file[pending]
+UNMEASURED:not-completed-in-this-run	tests/system/py/test_project_transactions.py::test_scan_projection_tracks_successfully_drawn_inputs[bank-replaced]
+UNMEASURED:not-completed-in-this-run	tests/system/py/test_project_transactions.py::test_scan_projection_tracks_successfully_drawn_inputs[held-edit]
+UNMEASURED:not-completed-in-this-run	tests/system/py/test_project_transactions.py::test_scan_projection_tracks_successfully_drawn_inputs[live-error]
+UNMEASURED:not-completed-in-this-run	tests/system/py/test_project_transactions.py::test_scan_projection_tracks_successfully_drawn_inputs[read-refused]
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_project_transactions.py::test_scan_recovery_writes_the_template_while_another_fit_is_shown[browser]
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_project_transactions.py::test_scan_recovery_writes_the_template_while_another_fit_is_shown[desktop]
+UNMEASURED:not-completed-in-this-run	tests/system/py/test_project_transactions.py::test_scan_run_transitions_keep_the_right_fit_for_each_file[continue-widened]
+UNMEASURED:not-completed-in-this-run	tests/system/py/test_project_transactions.py::test_scan_run_transitions_keep_the_right_fit_for_each_file[external-run-record]
+UNMEASURED:not-completed-in-this-run	tests/system/py/test_project_transactions.py::test_scan_run_transitions_keep_the_right_fit_for_each_file[legacy-single-record]
+UNMEASURED:not-completed-in-this-run	tests/system/py/test_project_transactions.py::test_scan_run_transitions_keep_the_right_fit_for_each_file[legacy]
+UNMEASURED:not-completed-in-this-run	tests/system/py/test_project_transactions.py::test_scan_run_transitions_keep_the_right_fit_for_each_file[malformed]
+UNMEASURED:not-completed-in-this-run	tests/system/py/test_project_transactions.py::test_scan_run_transitions_keep_the_right_fit_for_each_file[partial-reverse]
+UNMEASURED:not-completed-in-this-run	tests/system/py/test_project_transactions.py::test_scan_run_transitions_keep_the_right_fit_for_each_file[stopped-before-write]
+UNMEASURED:not-completed-in-this-run	tests/system/py/test_project_transactions.py::test_scan_run_transitions_keep_the_right_fit_for_each_file[unnamed-with-rows]
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_project_transactions.py::test_standalone_scan_fit_keeps_its_dataset_history[only-result]
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_project_transactions.py::test_standalone_scan_fit_keeps_its_dataset_history[other-file]
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_project_transactions.py::test_standalone_scan_fit_keeps_its_dataset_history[redo]
