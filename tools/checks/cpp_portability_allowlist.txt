@@ -38,7 +38,7 @@ tests/fixtures/project_transactions/native_publication.hpp:4: platform-header: U
 tests/fixtures/project_transactions/probe.cpp:34: platform-header: Unix transaction probe observes native file operations.
 tests/fixtures/project_transactions/probe.cpp:35: platform-header: Unix transaction probe observes native file operations.
 tests/fixtures/project_transactions/probe.cpp:36: platform-header: Unix transaction probe observes native file operations.
-tests/fixtures/project_transactions/probe.cpp:1820: compiler-extension: Unix transaction probe names the symbols its observed library exports.
+tests/fixtures/project_transactions/probe.cpp:1822: compiler-extension: Unix transaction probe names the symbols its observed library exports.
 tests/fixtures/scan_app/io_faults.cpp:1: platform-header: Unix scan fixture injects native I/O failures.
 tests/fixtures/scan_app/io_faults.cpp:3: platform-header: Unix scan fixture injects native I/O failures.
 tests/fixtures/scan_app/io_faults.cpp:5: platform-header: Unix scan fixture injects native I/O failures.
