@@ -201,7 +201,7 @@ def test_stage_determination_commits_equality_or_restores_the_start(tmp_path, ca
     held = {row['path'] for row in report['held']}
     if case == 'equal':
         assert COEF not in held and coefficient.free and coefficient.value == value, (
-            'The owner rule keeps a released coefficient at exactly twice its s.u.'
+            'A staged fit keeps a released coefficient at exactly twice its s.u.'
         )
     else:
         assert COEF in held and not coefficient.free and coefficient.value == start, (

@@ -1,4 +1,4 @@
-"""ADR-0057's version projection preserves captured quantities and closed readers."""
+"""The versioned machine record preserves captured quantities and closed readers."""
 
 from __future__ import annotations
 
@@ -46,7 +46,7 @@ def _restore_capture(text):
         rows = text.splitlines()
         index = next(i for i, line in enumerate(rows) if line.startswith('rwp='))
         assert rows[index + 1 : index + 4] == UNKNOWN.splitlines(), (
-            'ADR-0057 places the three new rows directly after Rwp'
+            'The fit record places the three rows directly after Rwp'
         )
         text = text.replace(UNKNOWN, '')
     return text.replace('schema=9\n', 'schema=8\n', 1)
@@ -59,7 +59,7 @@ def _restore_mapping(mapping):
         index = keys.index('rwp')
         expected = [line.split('=', 1) for line in UNKNOWN.splitlines()]
         assert keys[index + 1 : index + 4] == [key for key, _value in expected], (
-            'ADR-0057 places the three new rows directly after Rwp'
+            'The fit record places the three rows directly after Rwp'
         )
         for key, value in expected:
             assert mapping.pop(key) == value, 'Unobserved stop metadata must be explicit'

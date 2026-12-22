@@ -26,7 +26,7 @@ def constant(root, case):
     offsets = [-1, -1, -1, 3]
     mean = {'perfect': 4, 'equal': 2, 'below': 1.875}[case]
     # With one constant column, X'X=4. SSE=12 and 3 dof give s.u.=1;
-    # at mean=2 this is exactly the owner's inclusive boundary.
+    # at mean=2 this is exactly the inclusive significance boundary.
     return background_project(
         root,
         {

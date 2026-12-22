@@ -52,7 +52,7 @@ def test_undetermined_uncertainty_is_spelled_out(tmp_path, surface):
 
 @pytest.mark.parametrize('case', ['zero', 'near'])
 def test_staged_fit_holds_a_direction_with_undetermined_uncertainty(tmp_path, case):
-    # The owner's determined-parameter rule is implemented by the staged-fit task.
+    # A staged fit holds released parameters with undetermined uncertainties.
     loaded = edi.Project.load(materialize(tmp_path / case, case))
     identifiers = [2] if case == 'zero' else [1, 2]
     subset = [f'experiment.background[{identifier}].coef' for identifier in identifiers]

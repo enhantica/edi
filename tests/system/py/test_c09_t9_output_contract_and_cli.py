@@ -52,7 +52,7 @@ REL_EPSILON = 5e-9
 ABS_EPSILON = 5e-10
 NUMBER = re.compile(r'[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?')
 ELAPSED = re.compile(r'[+-]?\d+\.\d{3}')
-# ADR-0057 schema 10 adds two rank diagnostics after the zero-column row.
+# Schema 10 adds two rank diagnostics after the zero-column row.
 # The shared compact order excludes crysta's cutoff policy and edi's extension.
 SHARED_COMPACT_KEYS = (
     'schema',
@@ -196,7 +196,7 @@ def _parse_record(text: str) -> tuple[list[str], dict[str, str]]:
         keys.append(key)
         values[key] = value
     assert keys[:2] == ['schema', 'record']
-    # ADR-0057 uses schema 10 for the shared records.
+    # The shared records use schema 10.
     assert values['schema'] == '10', (
         "the _parse_record requirement must hold: values['schema'] == '10'"
     )
@@ -210,7 +210,7 @@ def _assert_number(value: str) -> None:
 
 
 def _assert_stop_metadata(values):
-    assert values['stopping_rule'], 'ADR-0057 stop names cannot be empty'
+    assert values['stopping_rule'], 'The shared record requires a nonempty stop name'
     for field in ('stopping_value', 'last_shift_su'):
         if values[field] != 'nan':
             _assert_number(values[field])

@@ -24,7 +24,7 @@ from tests.system.py.test_c09_t9_output_contract_and_cli import _crysta_cli  # n
 CAPTURES = json.loads(BASELINE.read_text())['cases']
 
 
-# Whole seeded fits measured above the bounded system tier when run serially.
+# These complete seeded fits exceeded the runtime limit for the system tier when run serially.
 # Keep the rest of the same catalogue in PR CI. The slow cadence uses the identical fit.
 SLOW_CASES = {
     'consumer-pd-neut-tof_cecoal-polaris',
