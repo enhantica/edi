@@ -11342,6 +11342,8 @@ struct AssistantViewModel::State {
             });
             return;
         }
+        // The download was this call's own step: the project it now checks its clicks against is the one with the data.
+        if (native_call->receipt) native_call->receipt->stamps = edi::work_stamps(*project->assistantProject());
         native_start_visible_sequence(std::move(options), true);
     }
     void native_start_visible_sequence(edi::FitSequenceOptions options, bool fetched = false) {
