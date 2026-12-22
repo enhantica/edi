@@ -3119,7 +3119,6 @@ bool Session::openCopy(const QString& source,const QString& target,const QString
             // A recovery copy is untitled, modified, has no history and owns its entry before anything hears of it.
             opened->forgetHistory();
             opened->markUnsaved();
-            opening_recovery_ = {opened, std::move(recovery)};
         }
         // A project whose relations do not hold opens; its calculation says why. Noted here so a later edit
         // announces the problem only when it changes.
@@ -3137,10 +3136,13 @@ bool Session::openCopy(const QString& source,const QString& target,const QString
     });
     retainTemporaryRoots({QString::fromStdString(opened->project().scan_data_root)});
     connect(opened,&QObject::destroyed,this,[this]{releaseTemporaryRoots({});},Qt::QueuedConnection);
-    const auto commit=[receiver,before,binding,pathBinding,opened,warnings,sources,example,source=source,afterOpen,adopted] {
+    const auto commit=[receiver,before,binding,pathBinding,opened,warnings,sources,example,source=source,afterOpen,adopted,recovery] {
         if(!receiver || !opened || receiver->project_!=before || receiver->replacement_generation_!=binding ||
             pathBinding==UINT64_MAX || receiver->path_generation_!=pathBinding)return false;
         const PendingOpenSource opening(*receiver,source);
+        // A recovery copy's entry is claimed for this replacement only, and becomes the project's as it is published.
+        if(recovery)receiver->opening_recovery_={opened,recovery};
+        const auto unclaim=qScopeGuard([receiver]{if(receiver)receiver->opening_recovery_={};});
         if(!receiver->replaceProject(opened,warnings,example,false,adopted.get(),nullptr,false,source,{},sources))return false;
         return !afterOpen || afterOpen();
     };
@@ -3212,13 +3214,9 @@ bool Session::replaceProject(ProjectViewModel* project, const QStringList& warni
     } else {
         closeRecovery();
     }
-    const bool recovering = project != nullptr && opening_recovery_.model == project && opening_recovery_.entry;
-    if (recovering) {
-        recovery_ = opening_recovery_.entry;
-        recovery_offers_.erase(std::remove(recovery_offers_.begin(), recovery_offers_.end(), recovery_),
-                               recovery_offers_.end());
-    }
-    opening_recovery_ = {};
+    const std::shared_ptr<RecoveryEntry> recovered =
+        project != nullptr && opening_recovery_.model == project ? opening_recovery_.entry : nullptr;
+    const bool recovering = recovered != nullptr;
     recovery_discarded_ = false;
     // A web open still being read no longer replaces anything, and a save's question about the data is no longer
     // asked: its answer finds no question and changes nothing.
@@ -3271,6 +3269,11 @@ bool Session::replaceProject(ProjectViewModel* project, const QStringList& warni
     // Before anything can read the next project: work queued for the replaced one sees a new generation.
     ++project_generation_;
     project_ = target;
+    if (recovered) {
+        recovery_ = recovered;
+        recovery_offers_.erase(std::remove(recovery_offers_.begin(), recovery_offers_.end(), recovered),
+                               recovery_offers_.end());
+    }
     if(committed)*committed=true;
     if(committedReplacement)*committedReplacement=replacement;
 #if EDI_APP_ASSISTANT
