@@ -254,6 +254,53 @@ def reference_spec(expected: dict, key: str) -> dict | None:
     return None
 
 
+# The staged fit's own rules (ADR-0124): a term is kept only when determined, when it lowers
+# chi-square and when the engine takes it. A hold by one differs from FullProf by the rule alone,
+# so it is credited when a stage of the run records it, with or without a reference value.
+STAGE_RULES = frozenset({
+    'undetermined',
+    'not_lower',
+    'objective_rose',
+    'correlated',
+    'negative',
+    'engine_refusal',
+    'missing_covariance',
+})
+
+
+def stage_recorded(report: dict, path: str, rule: str) -> bool:
+    """A stage of the report that names `rule` and held, dropped or tried `path`."""
+    for stage in report.get('stages', []) + report.get('terminal_trials', []):
+        reason = str(stage.get('reason', ''))
+        if rule not in reason:
+            continue
+        named = {*stage.get('tried', []), *stage.get('pending', [])}
+        if path in named or path in stage.get('retry_removed', []) or path in reason:
+            return True
+    return False
+
+
+def credit_stage_hold(
+    case: str, report: dict, row: dict, spec: dict | None, key: str, ledger: dict
+) -> int:
+    """1 when a hold by a staged-fit rule is credited, else 0 with the failure noted."""
+    path, rule = str(row.get('path', '')), str(row.get('rule', ''))
+    if key in ledger['credited']:
+        ledger['failed'].append(
+            f'{path} held by {rule} is listed again: a direction is credited once'
+        )
+        return 0
+    if not stage_recorded(report, path, rule.split(':', 1)[0]):
+        ledger['failed'].append(f'{path} held by {rule}, but no stage of the report records it')
+        return 0
+    ledger['credited'].add(key)
+    if spec is not None:
+        ledger['owned'].add(key)
+    reference = f'the reference fits it to {spec["value"]}' if spec else 'no reference value'
+    ledger['questions'].append(f'{case} {path}: held by {rule} by the staged fit; {reference}')
+    return 1
+
+
 def hold_dispositions(
     case: str, report: dict, expected: dict, failed: list[str], questions: list[str]
 ) -> tuple[int, set[str]]:
@@ -282,10 +329,8 @@ def hold_dispositions(
     # The report names a fitted parameter by its canonical path, as a held row does.
     fitted = {str(parameter.get('path', '')) for parameter in report.get('parameters', [])}
     reconciled, owned, credited = 0, set(), set()
-    for row in report.get('held', []):
-        rule, path = str(row.get('rule', '')), str(row.get('path', ''))
-        if not rule:
-            continue
+    for row in (row for row in report.get('held', []) if row.get('rule')):
+        rule, path = str(row['rule']), str(row.get('path', ''))
         if path in fitted:
             failed.append(f'{path} held by {rule} yet reported as fitted')
             continue
@@ -298,6 +343,16 @@ def hold_dispositions(
         label = held_label(path, structures, experiments)
         key = f'param.{label}.value' if label else ''
         spec = reference_spec(expected, key) if key else None
+        if rule.split(':', 1)[0] in STAGE_RULES:
+            reconciled += credit_stage_hold(
+                case,
+                report,
+                row,
+                spec,
+                key or path,
+                {'credited': credited, 'owned': owned, 'failed': failed, 'questions': questions},
+            )
+            continue
         if spec is None:
             failed.append(
                 f'{path} held by {rule}: expected.json records no reference value for '
@@ -354,6 +409,35 @@ def one_fit_problem(report: dict) -> str | None:
     return None
 
 
+# A held path of an indexed category and its record label; a background point or term is numbered
+# from 1 in the path and from 0 in the record.
+INDEXED_LABELS = (
+    (
+        r'^(?:structures\[([^\]]+)\]|structure)\.iso_magneticmode\[(\d+)\]\.value$',
+        'structures',
+        lambda index: f'iso_magneticmode.{index}.value',
+    ),
+    (
+        r'^(?:experiments\[([^\]]+)\]|experiment)\.background\[(\d+)\]\.\w+$',
+        'experiments',
+        lambda index: f'background[{int(index) - 1}]',
+    ),
+    (
+        r'^(?:experiments\[([^\]]+)\]|experiment)\.microstructure_strain_coefficient\[[^\]]+\]\.(\w+)$',
+        'experiments',
+        lambda name: f'microstructure_strain_coefficient.{name}',
+    ),
+)
+
+
+def indexed_label(path: str, structures: int, experiments: int) -> str | None:
+    for pattern, blocks, label in INDEXED_LABELS:
+        if match := re.match(pattern, path):
+            many = (structures if blocks == 'structures' else experiments) > 1
+            return (f'{match[1]}.' if many and match[1] else '') + label(match[2])
+    return None
+
+
 def held_label(path: str, structures: int, experiments: int) -> str | None:
     """The machine record's label for a held parameter's path, by the report's own grammar."""
     # A path names its block as structures[name] or experiments[name], or as the bare structure or
@@ -367,6 +451,8 @@ def held_label(path: str, structures: int, experiments: int) -> str | None:
     if match:
         prefix = f'{match[1]}.' if structures > 1 and match[1] else ''
         return f'{prefix}cell_{match[2]}'
+    if label := indexed_label(path, structures, experiments):
+        return label
     match = re.match(r'^(?:experiments\[([^\]]+)\]|experiment)\.\w+\.(\w+)$', path)
     if match:
         prefix = f'{match[1]}.' if experiments > 1 and match[1] else ''
@@ -438,6 +524,19 @@ def report_parameters(case: str, report: dict) -> dict:
     return parameters
 
 
+def beer_holds(report: dict) -> list[str]:
+    """The catalogue names of what the staged fit held as undetermined, which the oracle checks."""
+    names = []
+    for row in report.get('held', []):
+        if str(row.get('rule', '')).startswith('undetermined'):
+            path = str(row.get('path', ''))
+            name = re.sub(
+                r'\[([^\]]+)\]', r'.\1', re.sub(r'^experiments\[([^\]]+)\]', r'\1', path)
+            )
+            names.append(name)
+    return names
+
+
 def beer_comparison(case: str, report: dict) -> tuple[list[str], list[str], dict]:
     try:
         oracles = reference_oracles()
@@ -447,7 +546,11 @@ def beer_comparison(case: str, report: dict) -> tuple[list[str], list[str], dict
             CASES / case / 'project', reference, evidence=evidence['banks']
         )
         failed, questions = oracles.compare_beer_report(
-            report, reference, comparable_inputs=not problems, evidence=evidence
+            report,
+            reference,
+            comparable_inputs=not problems,
+            evidence=evidence,
+            archived_holds=beer_holds(report),
         )
     except (ImportError, OSError, ValueError, KeyError, TypeError, StopIteration) as error:
         return [f'independent BEER comparison unavailable: {error}'], [], {}
@@ -460,6 +563,12 @@ SCALE_ONLY_CASES = {'pd-neut-cwl_lab6-echidna_fcj-asymmetry'}
 SCALE_ONLY_TOLERANCE = 0.02
 
 
+def skip_reasons(stage: dict) -> set[str]:
+    # The release stage has nothing to free where no FCJ pair is tied.
+    release = stage.get('name') == 'asymmetry_release'
+    return {'no_eligible_parameter', 'no_tie'} if release else {'no_eligible_parameter'}
+
+
 def scale_only_problems(case: str, report: dict) -> list[str]:
     """Only the scale stage accepted; chi-square and Rwp within 2 % of their pins."""
     problems = []
@@ -467,7 +576,7 @@ def scale_only_problems(case: str, report: dict) -> list[str]:
         if stage.get('name') == 'scale':
             if stage.get('status') != 'accepted':
                 problems.append(f'scale-only case: scale stage {stage.get("status")}')
-        elif stage.get('status') != 'skipped' or stage.get('reason') != 'no_eligible_parameter':
+        elif stage.get('status') != 'skipped' or stage.get('reason') not in skip_reasons(stage):
             problems.append(
                 f'scale-only case: stage {stage.get("name")} {stage.get("status")}'
                 f' ({stage.get("reason") or "no reason"}), not skipped for no eligible parameter'
@@ -511,7 +620,9 @@ def compare(case: str, report: dict) -> dict:
         'n_points_fitted': report.get('n_points'),
         **{f'bank.{bank["name"]}.rwp': bank.get('rwp') for bank in report.get('banks', [])},
     }
-    failed, questions, evidence = (
+    failed, questions = [], []
+    reconciled, held_keys = hold_dispositions(case, report, expected, failed, questions)
+    failed[:0], questions[:0], evidence = (
         beer_comparison(case, report) if case == BEER_CASE else ([], [], {})
     )
     if case in SCALE_ONLY_CASES:
@@ -519,7 +630,6 @@ def compare(case: str, report: dict) -> dict:
     pins, unmatched = [], []
     if expected.get('schema') != 1:
         failed.append('missing or invalid example expectations')
-    reconciled, held_keys = hold_dispositions(case, report, expected, failed, questions)
     limit = lower_objective_limit(
         case, report, quantities.get('n_free', {}).get('value'), failed, reconciled
     )
