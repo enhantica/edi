@@ -4,6 +4,8 @@
 
 Every parameter is fixed. `Job` is 3, a pattern calculation: FullProf reads no data file, so the folder has no `.dat`, and the grid is the one the `.pcr` declares. The background is zero, so the `Icalc` of the `.prf` is the Bragg profile alone and there is no `.bac`.
 
+`lab6_symmetric` is the same input with `S_L` and `D_L` at zero, run the same way. It shows how much of the difference between the programs comes from the asymmetry.
+
 ## Occupancy convention
 
 Every `Occ` is **site occupancy x site multiplicity / general multiplicity**.
@@ -22,6 +24,9 @@ FullProf.2k 8.40 (Feb2026-ILL), `fp2k` sha256 `b8cb5cdb00ef55f2fef9004ef070324a4
 - `lab6.pcr` `f6d335f0058d9c898a1a3e350816d434ea0206ada15cd3a8d2aec08f29b3f9e9`
 - `lab6.prf` `6011e33e5307a670d35f3b43582b39237b587984eb4ca9c006265173ae5ad958`
 - `lab6.sum` `177e4b7bc49f03a4f8f04004cf8bc3b8bc5b0c16a4bd66be75381915eb5b7813`
+- `lab6_symmetric.pcr` `3aec7e9cc1e61215fb5b8fba9d0d04365f79d29710e70e8999ece85ffbbc2c03`
+- `lab6_symmetric.prf` `8aaecc87d263a6f6ada4510a11b24dfbc086c111cf3b6df1b9bb9da87e7e383b`
+- `lab6_symmetric.sum` `7cda71b1b90eb753e9dfb8302c07a4c861e17d831a67ddff8eaba22d8be9f6ab`
 
 ## Evidence
 
