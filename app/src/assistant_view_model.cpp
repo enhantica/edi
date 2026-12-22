@@ -4454,6 +4454,23 @@ struct AssistantViewModel::State {
         bool retired = false, stale = false, archived = false, input_issued = false;
     };
     // The attached files, by name and id, for a refusal that names a wrong file_id (the owner, 2026-12-20).
+    // The attached file a tool names by its id, else by its name (the owner, 2026-12-20: a model dropped characters of an
+    // id and gave the file up). One lookup for reading and both loads, so a name two files share picks none of them:
+    // `ambiguous`, and the refusal lists the files to choose from.
+    struct AttachedFile { bool found=false; bool ambiguous=false; Object entry; };
+    static AttachedFile attached_file(const NativeReceipt& receipt,const QString& id_or_name) {
+        AttachedFile out;
+        for(const bool by_name:{false,true}) {
+            for(const auto& value:receipt.selected_context.value("files").toArray()) {
+                const auto entry=value.toObject();
+                if((by_name?entry.value("name"):entry.value("id"))!=id_or_name)continue;
+                if(out.found){out.ambiguous=true;return out;}
+                out.entry=entry;out.found=true;
+            }
+            if(out.found)break;
+        }
+        return out;
+    }
     static QString attached_files_list(const NativeReceipt& receipt) {
         QStringList files;
         for(const auto& value:receipt.selected_context.value("files").toArray()) {
@@ -10630,20 +10647,10 @@ struct AssistantViewModel::State {
             auto file_id=generic_id(args.value("file_id"));
             const auto offset=static_cast<quint64>(args.value("offset").toDouble());
             const auto requested=static_cast<quint64>(args.value("max_bytes").toDouble());
-            Object descriptor;
-            bool found=false;
-            // The id, or the file's name (the owner, 2026-12-20: a model dropped characters of an id and gave the file
-            // up); a miss names the attached files to choose from.
-            for(const bool by_name:{false,true}) {
-                for(const auto& value:receipt->selected_context.value("files").toArray()) {
-                    const auto entry=value.toObject();
-                    if((by_name?entry.value("name"):entry.value("id"))!=file_id)continue;
-                    if(found)throw ActionRefusal("input_unavailable","file_id",unknownFile,attached_files_list(*receipt));
-                    descriptor=entry;found=true;
-                }
-                if(found)break;
-            }
-            if(!found)throw ActionRefusal("input_unavailable","file_id",unknownFile,attached_files_list(*receipt));
+            const auto attached=attached_file(*receipt,file_id);
+            if(!attached.found || attached.ambiguous)throw ActionRefusal("input_unavailable","file_id",unknownFile,attached_files_list(*receipt));
+            const Object descriptor=attached.entry;
+            const bool found=true;
             file_id=descriptor.value("id").toString();
             const auto path=generic_input_paths.value(file_id);
             const auto expected=receipt->selected_hashes.value(file_id);
@@ -13550,15 +13557,10 @@ struct AssistantViewModel::State {
         QString file_id;
         if(name=="load_structure" || name=="load_data") {
             if(!args.value("file_id").isString() || args.value("file_id").toString().isEmpty()) {prepare_refusal("input_required","file_id");return;}
-            file_id=generic_id(args.value("file_id"));bool found=false,readable=false;
-            for(const bool by_name:{false,true}) {
-                for(const auto& value:receipt->selected_context.value("files").toArray()) {
-                    const auto row=value.toObject();
-                    if((by_name?row.value("name"):row.value("id"))!=file_id)continue;
-                    found=true;readable=row.value("text_readable").toBool();file_id=row.value("id").toString();break;
-                }
-                if(found)break;
-            }
+            const auto attached=attached_file(*receipt,generic_id(args.value("file_id")));
+            const bool found=attached.found && !attached.ambiguous;
+            const bool readable=found && attached.entry.value("text_readable").toBool();
+            if(found)file_id=attached.entry.value("id").toString();
             if(!found){prepare_refusal("input_unavailable","file_id",QObject::tr("No attached file has this file_id now. Use a file_id or a file name from the current attached files.")+" "+attached_files_list(*receipt));return;}
             if(!readable){prepare_refusal("unsupported_input","file_id",QObject::tr("The file is not text, so it cannot be loaded. Attach a text file instead."));return;}
         }
