@@ -85,7 +85,7 @@ static QString neutronLabel() {
     return QString::fromStdString(edi::option_label("experiment_type.radiation_probe", "neutron"));
 }
 static QString powderLabel() { return QString::fromStdString(edi::option_label("experiment_type.sample_form", "powder")); }
-#if defined(Q_OS_LINUX)  // only the Linux question card test asks for it
+#ifndef __EMSCRIPTEN__  // the browser build runs none of the tests that ask for it
 static QString wavelengthLabel() { return QString::fromStdString(edi::label("instrument.setup_wavelength")); }
 #endif
 
