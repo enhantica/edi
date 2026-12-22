@@ -2158,7 +2158,185 @@
    }
   }
  },
- "retired": [],
+ "retired": [
+  {
+   "route": "crysta pin",
+   "workflow": "crysta-pin.yml",
+   "job": null,
+   "date": "2026-12-22",
+   "reason": "crysta is built and tested in its own public repository, and edi reads its releases (ADR-0148)"
+  },
+  {
+   "route": "crysta pin full",
+   "workflow": "crysta-pin.yml",
+   "job": null,
+   "date": "2026-12-22",
+   "reason": "crysta is built and tested in its own public repository, and edi reads its releases (ADR-0148)"
+  },
+  {
+   "workflow": "crysta-pin.yml",
+   "job": "pin",
+   "date": "2026-12-22",
+   "reason": "crysta is built and tested in its own public repository, and edi reads its releases (ADR-0148)"
+  },
+  {
+   "workflow": "crysta-pin.yml",
+   "job": "crysta-sdk / resolve",
+   "date": "2026-12-22",
+   "reason": "crysta is built and tested in its own public repository, and edi reads its releases (ADR-0148)"
+  },
+  {
+   "workflow": "crysta-pin.yml",
+   "job": "crysta-sdk / crysta SDK",
+   "date": "2026-12-22",
+   "reason": "crysta is built and tested in its own public repository, and edi reads its releases (ADR-0148)"
+  },
+  {
+   "workflow": "crysta-pin.yml",
+   "job": "crysta / plan",
+   "date": "2026-12-22",
+   "reason": "crysta is built and tested in its own public repository, and edi reads its releases (ADR-0148)"
+  },
+  {
+   "workflow": "crysta-pin.yml",
+   "job": "crysta / checks · Linux",
+   "date": "2026-12-22",
+   "reason": "crysta is built and tested in its own public repository, and edi reads its releases (ADR-0148)"
+  },
+  {
+   "workflow": "crysta-pin.yml",
+   "job": "crysta / checks · macOS",
+   "date": "2026-12-22",
+   "reason": "crysta is built and tested in its own public repository, and edi reads its releases (ADR-0148)"
+  },
+  {
+   "workflow": "crysta-pin.yml",
+   "job": "crysta / tidy · Linux",
+   "date": "2026-12-22",
+   "reason": "crysta is built and tested in its own public repository, and edi reads its releases (ADR-0148)"
+  },
+  {
+   "workflow": "crysta-pin.yml",
+   "job": "crysta / Prepare Linux Python compiler cache",
+   "date": "2026-12-22",
+   "reason": "crysta is built and tested in its own public repository, and edi reads its releases (ADR-0148)"
+  },
+  {
+   "workflow": "crysta-pin.yml",
+   "job": "crysta / python full · Linux",
+   "date": "2026-12-22",
+   "reason": "crysta is built and tested in its own public repository, and edi reads its releases (ADR-0148)"
+  },
+  {
+   "workflow": "crysta-pin.yml",
+   "job": "crysta / avx512 · Linux",
+   "date": "2026-12-22",
+   "reason": "crysta is built and tested in its own public repository, and edi reads its releases (ADR-0148)"
+  },
+  {
+   "workflow": "crysta-pin.yml",
+   "job": "crysta / browser observers",
+   "date": "2026-12-22",
+   "reason": "crysta is built and tested in its own public repository, and edi reads its releases (ADR-0148)"
+  },
+  {
+   "workflow": "crysta-pin.yml",
+   "job": "crysta / edi verification",
+   "date": "2026-12-22",
+   "reason": "crysta is built and tested in its own public repository, and edi reads its releases (ADR-0148)"
+  },
+  {
+   "workflow": "crysta-pin.yml",
+   "job": "crysta / cpp full · Linux · cpp",
+   "date": "2026-12-22",
+   "reason": "crysta is built and tested in its own public repository, and edi reads its releases (ADR-0148)"
+  },
+  {
+   "workflow": "crysta-pin.yml",
+   "job": "crysta / cpp full · Linux · scalar",
+   "date": "2026-12-22",
+   "reason": "crysta is built and tested in its own public repository, and edi reads its releases (ADR-0148)"
+  },
+  {
+   "workflow": "crysta-pin.yml",
+   "job": "crysta / cpp full · Linux · lto",
+   "date": "2026-12-22",
+   "reason": "crysta is built and tested in its own public repository, and edi reads its releases (ADR-0148)"
+  },
+  {
+   "workflow": "crysta-pin.yml",
+   "job": "crysta / cpp full · Linux · seeded",
+   "date": "2026-12-22",
+   "reason": "crysta is built and tested in its own public repository, and edi reads its releases (ADR-0148)"
+  },
+  {
+   "workflow": "crysta-pin.yml",
+   "job": "crysta / full · macOS",
+   "date": "2026-12-22",
+   "reason": "crysta is built and tested in its own public repository, and edi reads its releases (ADR-0148)"
+  },
+  {
+   "workflow": "crysta-pin.yml",
+   "job": "crysta / cppcheck · Linux",
+   "date": "2026-12-22",
+   "reason": "crysta is built and tested in its own public repository, and edi reads its releases (ADR-0148)"
+  },
+  {
+   "workflow": "crysta-pin.yml",
+   "job": "crysta / asan · Linux",
+   "date": "2026-12-22",
+   "reason": "crysta is built and tested in its own public repository, and edi reads its releases (ADR-0148)"
+  },
+  {
+   "workflow": "crysta-pin.yml",
+   "job": "crysta / asan pool · Linux",
+   "date": "2026-12-22",
+   "reason": "crysta is built and tested in its own public repository, and edi reads its releases (ADR-0148)"
+  },
+  {
+   "workflow": "crysta-pin.yml",
+   "job": "crysta / asan · macOS",
+   "date": "2026-12-22",
+   "reason": "crysta is built and tested in its own public repository, and edi reads its releases (ADR-0148)"
+  },
+  {
+   "workflow": "crysta-pin.yml",
+   "job": "crysta / release · Linux",
+   "date": "2026-12-22",
+   "reason": "crysta is built and tested in its own public repository, and edi reads its releases (ADR-0148)"
+  },
+  {
+   "workflow": "crysta-pin.yml",
+   "job": "crysta / performance · Linux",
+   "date": "2026-12-22",
+   "reason": "crysta is built and tested in its own public repository, and edi reads its releases (ADR-0148)"
+  },
+  {
+   "workflow": "crysta-pin.yml",
+   "job": "crysta / performance · macOS",
+   "date": "2026-12-22",
+   "reason": "crysta is built and tested in its own public repository, and edi reads its releases (ADR-0148)"
+  },
+  {
+   "workflow": "crysta-pin.yml",
+   "job": "crysta / coverage",
+   "date": "2026-12-22",
+   "reason": "crysta is built and tested in its own public repository, and edi reads its releases (ADR-0148)"
+  },
+  {
+   "workflow": "crysta-pin.yml",
+   "job": "qualification",
+   "date": "2026-12-22",
+   "reason": "crysta is built and tested in its own public repository, and edi reads its releases (ADR-0148)"
+  },
+  {
+   "workflow": "crysta-pin.yml",
+   "job": "pin",
+   "step": "Refuse a commit enhantica/crysta does not have",
+   "date": "2026-12-22",
+   "reason": "crysta is built and tested in its own public repository, and edi reads its releases (ADR-0148)"
+  }
+ ],
  "other_workflows": {
   "branch-artifacts.yml": "cleans up the artifacts of deleted branches",
   "coverage.yml": "a measurement, not a gate",
