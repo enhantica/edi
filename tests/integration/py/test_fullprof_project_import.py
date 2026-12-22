@@ -257,11 +257,14 @@ def test_fullprof_combines_nuclear_and_magnetic_overlays():
     )
     native = project.experiments[0].data
     calculated = np.interp(reference_x, native.axis(), native.intensity_calc)
+    # cosio.sum reports N-P+C = 1417 with no free parameters or constraints.
     included = np.isfinite(calculated) & (reference_x >= 8.0953) & (reference_x <= 149.9953)
-    assert included.sum() == 1418, (
-        'A nuclear and magnetic FullProf overlay becomes one linked structure with '
-        'the reference profile.'
+    assert included.sum() == 1417, (
+        'Calculated membership agrees with the 1417 channels in the archived FullProf summary'
     )
+    assert (
+        included[reference_x == 149.8953].item() and not included[reference_x == 149.9953].item()
+    ), 'Fit coverage stops before the channel at the leading edge of the final excluded interval'
     assert (
         np.linalg.norm(calculated[included] - reference_y[included])
         / np.linalg.norm(reference_y[included])

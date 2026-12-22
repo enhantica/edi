@@ -12,6 +12,7 @@ from pathlib import Path
 import edi
 import gemmi
 import pytest
+from edi.verification import restrict_to_included
 
 from tests.fixtures import unmeasured_visibility
 from tests.fixtures.unmeasured_powder import (
@@ -77,9 +78,14 @@ def test_cli_preserves_automatic_exclusions_on_save(tmp_path, beam_mode, padded)
     output = tmp_path / 'calculated'
     calculate(project, '--output', str(output))
     block = read_block(output / record.relative_to(project))
-    assert read_regions(block) == expected, (
-        'The explicit calculation output saves both padded runs and the exact singleton'
+    assert read_regions(block) == [], 'Explicit calculation output saves no derived region rows'
+    experiment = edi.Project.load(output).experiments[0]
+    assert list(experiment.unmeasured_regions) == expected, (
+        'Reopening explicit calculation output lists the padded ends and exact singleton'
     )
+    assert restrict_to_included(experiment, experiment.data.axis()).tolist() == [
+        x for x, _, su in rows if su > 0
+    ], 'Reopening explicit calculation output retains only measured fit points'
     _, _, axis = TEMPLATES[beam_mode]
     measured = block.find([f'_data.{axis}', '_data.intensity_meas', '_data.intensity_meas_su'])
     assert [tuple(map(float, row)) for row in measured] == rows, (

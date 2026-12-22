@@ -6,6 +6,7 @@ from pathlib import Path
 import edi
 import numpy as np
 import pytest
+from edi.verification import restrict_to_included
 
 from tests.fixtures import unmeasured_visibility
 from tests.fixtures.project_exports import powder
@@ -43,8 +44,14 @@ def source_with_dead_channel(tmp_path, program):
 
 def assert_only_channel_excluded(project, dead):
     project.calculate()
-    data = project.experiments[0].data
+    experiment = project.experiments[0]
+    data = experiment.data
     axis = np.asarray(data.axis())
+    np.testing.assert_array_equal(
+        restrict_to_included(experiment, axis),
+        axis[axis != dead],
+        err_msg='Exactly the dead channel is outside the fit population',
+    )
     masked = axis[~np.isfinite(data.intensity_calc)]
     np.testing.assert_array_equal(
         masked, [dead], err_msg='Exactly the dead channel is masked in the calculated pattern'
@@ -80,9 +87,11 @@ def assert_topas_export_masks_only_channel(control, dead):
 def test_unmeasured_singleton_survives_program_round_trip(tmp_path, program):
     control, dead = source_with_dead_channel(tmp_path, program)
     project = edi.Project.load(control)
-    assert tuple(project.experiments[0].excluded_regions) == ((dead, dead),), (
-        'An imported explicit zero s.u. produces exactly the sampled point as a region'
+    experiment = project.experiments[0]
+    assert tuple(experiment.unmeasured_regions) == ((dead, dead),), (
+        'An imported explicit zero s.u. lists exactly the sampled point as an unmeasured run'
     )
+    assert not experiment.excluded_regions, 'Import leaves the stored user region table empty'
     assert_only_channel_excluded(project, dead)
     exported = Path(project.export(program, tmp_path / 'exported', fixed=True))
     if program == 'TOPAS':

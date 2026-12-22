@@ -20,6 +20,7 @@ from pathlib import Path
 
 import edi
 import pytest
+from edi.verification import restrict_to_included
 
 from tests.fixtures.lab_measured.files import (
     ill_ins3,
@@ -140,11 +141,17 @@ def test_only_supplied_zero_uncertainty_proposes_an_exclusion(tmp_path):
         [row for row in rows(derived) if row[0] != 10.25],
         [(10, 100, 10), (10.5, 64, 8), (10.75, 49, 7)],
     )
-    assert tuple(supplied.excluded_regions) == ((10.25, 10.25),), (
+    assert tuple(supplied.unmeasured_regions) == ((10.25, 10.25),), (
         'The same zero count with a supplied zero uncertainty does propose a singleton'
     )
-    assert tuple(derived.excluded_regions) == (), (
+    assert tuple(derived.unmeasured_regions) == (), (
         'An uncertainty derived from that measured zero never proposes an unmeasured interval'
+    )
+    assert not supplied.excluded_regions and not derived.excluded_regions, (
+        'A supplied zero creates a derived run without writing a user region'
+    )
+    assert restrict_to_included(supplied, supplied.data.axis()).tolist() == [10, 10.5, 10.75], (
+        'Only the row with explicit zero uncertainty is omitted from the admitted fit population'
     )
 
 

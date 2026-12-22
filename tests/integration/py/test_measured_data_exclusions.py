@@ -5,6 +5,7 @@ from pathlib import Path
 
 import edi
 import pytest
+from edi.verification import restrict_to_included
 
 from tests.fixtures.unmeasured_powder import BEAM_MODES, observations, plain_bragg_rows
 
@@ -31,8 +32,9 @@ def detect(experiment):
     detect_regions = getattr(experiment.excluded_regions, 'auto_detect', None)
     assert callable(detect_regions), 'Powder experiments expose automatic exclusion to Python'
     detected = tuple(detect_regions())
-    assert tuple(experiment.excluded_regions) == detected, (
-        'Python publishes the same intervals that automatic exclusion returns'
+    derived = getattr(experiment, 'unmeasured_regions', ())
+    assert sorted([*experiment.excluded_regions, *derived]) == sorted(detected), (
+        'The detector returns both stored measured regions and data-derived unmeasured runs'
     )
     return detected
 
@@ -139,3 +141,9 @@ def test_python_detects_runs_and_keeps_measured_points(tmp_path, beam_mode, padd
     assert sorted(detect(experiment)) == expected, (
         'Python proposes both padded ends and the isolated unmeasured point only'
     )
+    assert list(experiment.unmeasured_regions) == expected and not experiment.excluded_regions, (
+        'The padded and isolated runs are listed separately from stored user regions'
+    )
+    assert restrict_to_included(experiment, experiment.data.axis()).tolist() == [
+        x for x, _, su in admitted if su > 0
+    ], 'The included population omits only the unmeasured observations'

@@ -205,7 +205,10 @@ sites:
   - file: tests/system/py/test_beer_fullprof_agreement.py
     case: beer-ferrite-austenite
   - file: tests/system/py/test_yap_agreement.py
-    case: yap-spodi-3k
+    catalogue: true
+    executing_projects: [pd-neut-cwl_yap-spodi_3k]
+    why: The YAP agreement fit uses a private copy of the delivered model with its original padding.
+    assertion_feed: The pinned corpus authenticates the projected recipe, and the archived FullProf refinements supply residual and parameter references.
 
   # Active-participant variants of the two-phase scale vehicle; only admission is
   # asserted, using the independent Bragg dilation truth table, never fitted values.

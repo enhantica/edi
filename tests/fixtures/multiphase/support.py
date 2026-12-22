@@ -127,12 +127,17 @@ def enable(row, *, value):
     raise AssertionError(message)
 
 
-def stage_delivered_corpus_project(delivered, case_id, destination):
-    """Prove the delivered fit inputs equal one pinned case, then stage that case privately."""
+def assert_delivered_corpus_projection(
+    delivered, case_id, *, experiment_bytes=pre_catalogue_bytes
+):
+    """Prove the delivered recipe projects to one pinned case."""
     corpus = corpus_case_dir(case_id) / 'project'
     for child in ('experiments', 'structures', 'analysis'):
 
         def contents(root, *, descriptive=False):
+            read_delivered = (
+                experiment_bytes if root.name == 'experiments' else pre_catalogue_bytes
+            )
             # SDK exports can carry native CIF line endings; all other recipe bytes stay exact.
             if descriptive and root.name == 'experiments':
                 files = (
@@ -144,7 +149,7 @@ def stage_delivered_corpus_project(delivered, case_id, destination):
                 files = (file for file in root.rglob('*') if file.is_file())
             return {
                 file.relative_to(root).as_posix(): (
-                    pre_catalogue_bytes(file)
+                    read_delivered(file)
                     if descriptive
                     else file.read_bytes().replace(b'\r\n', b'\n')
                     if file.suffix == '.edi'
@@ -156,6 +161,12 @@ def stage_delivered_corpus_project(delivered, case_id, destination):
         assert contents(delivered / child, descriptive=True) == contents(corpus / child), (
             'FullProf agreement must keep the delivered data and recipe equal to its pinned case'
         )
+    return corpus
+
+
+def stage_delivered_corpus_project(delivered, case_id, destination):
+    """Prove the delivered fit inputs equal one pinned case, then stage that case privately."""
+    corpus = assert_delivered_corpus_projection(delivered, case_id)
     shutil.copytree(delivered, destination)
     for child in ('experiments', 'structures'):
         shutil.rmtree(destination / child)

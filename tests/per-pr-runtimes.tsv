@@ -10,7 +10,7 @@
 #
 # measurement_platform = linux
 # measurement_source = local
-# measured_utc = 2026-12-22T22:05:56Z
+# measured_utc = 2026-12-22T22:45:51Z
 #
 # Recorded from: release recovery collection without a current observer runtime
 # Recorded from: slowest of three isolated replays of the compact peak-profile gate
@@ -220,6 +220,8 @@
 # Collected tests: 352362; with a reported duration: 118045
 # Module-scoped fixture costs recorded: 268
 # Recorded from: focused powder fit, calculation and interchange tests.
+# Recorded from: focused serial powder and scan tests (14 measured rows).
+# Collected tests: 352632; with a reported duration: 118056
 #
 # Breaches are decided PER TIER against the table
 # below, which the loader validates against the code constants - a manifest must state
@@ -236,8 +238,8 @@
 # measurement nobody took and which passes every tier threshold.
 # inventory_python = 352373
 # inventory_cpp = 259
-# inventory_measured = 223569
-# inventory_unmeasured = 129063
+# inventory_measured = 223577
+# inventory_unmeasured = 129055
 # Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
 # inventory_pr_python = 40356
 
@@ -236982,7 +236984,7 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_fitting_mode_weights.py:
 0.010	tests/integration/py/test_free_header_declaration.py::test_analysis_free_header_declares_the_owner_radio_popup
 0.350	tests/integration/py/test_frozen_writer_bytes.py::test_c11_t4_existing_tof_writer_goldens_remain_byte_exact
 0.990	tests/integration/py/test_frozen_writer_bytes.py::test_c11_t56_datablock_bytes_match_pre_fix_regression_pins
-0.040	tests/integration/py/test_fullprof_project_import.py::test_fullprof_combines_nuclear_and_magnetic_overlays
+0.250	tests/integration/py/test_fullprof_project_import.py::test_fullprof_combines_nuclear_and_magnetic_overlays
 0.000	tests/integration/py/test_fullprof_project_import.py::test_fullprof_companion_error_names_the_file
 0.050	tests/integration/py/test_fullprof_project_import.py::test_fullprof_imports_phase_profile_and_isis_ralf_observations
 0.020	tests/integration/py/test_fullprof_project_import.py::test_fullprof_imports_tof_absorption_and_float32_range
@@ -238000,7 +238002,7 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_issue_forms.py::test_iss
 0.150	tests/integration/py/test_lab_measured_data.py::test_lab_data_are_copied_into_the_project[rasx]
 0.060	tests/integration/py/test_lab_measured_data.py::test_lab_data_are_copied_into_the_project[raw]
 0.220	tests/integration/py/test_lab_measured_data.py::test_lab_data_are_copied_into_the_project[xrdml]
-UNMEASURED:failed-in-this-run	tests/integration/py/test_lab_measured_data.py::test_only_supplied_zero_uncertainty_proposes_an_exclusion
+0.000	tests/integration/py/test_lab_measured_data.py::test_only_supplied_zero_uncertainty_proposes_an_exclusion
 0.000	tests/integration/py/test_lab_measured_data.py::test_ras_attenuator_column_other_than_one_is_refused
 0.000	tests/integration/py/test_lab_measured_data.py::test_ras_counts_and_tube_lines
 0.000	tests/integration/py/test_lab_measured_data.py::test_ras_cps_of_a_continuous_scan_uses_the_time_per_step
@@ -239508,7 +239510,7 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_maud_asymmetry.py::test_
 0.010	tests/integration/py/test_measured_data_exclusions.py::test_d20_excludes_the_beam_and_its_low_angle_shoulder
 0.050	tests/integration/py/test_measured_data_exclusions.py::test_python_detects_runs_and_keeps_measured_points[measured-cwl]
 0.000	tests/integration/py/test_measured_data_exclusions.py::test_python_detects_runs_and_keeps_measured_points[measured-tof]
-0.000	tests/integration/py/test_measured_data_exclusions.py::test_python_detects_runs_and_keeps_measured_points[padded-cwl]
+0.030	tests/integration/py/test_measured_data_exclusions.py::test_python_detects_runs_and_keeps_measured_points[padded-cwl]
 0.000	tests/integration/py/test_measured_data_exclusions.py::test_python_detects_runs_and_keeps_measured_points[padded-tof]
 0.000	tests/integration/py/test_measured_data_exclusions.py::test_single_crystal_load_does_not_exclude_reflections
 0.000	tests/integration/py/test_measured_data_exclusions.py::test_synthetic_scan_requires_a_completed_beam_at_its_start[near-start-peak]
@@ -244201,15 +244203,15 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_ui_gate_repair_models.py
 0.000	tests/integration/py/test_unified_native_packaging.py::test_shared_process_qualification_uses_outer_locked_python_and_exact_installed_wheel[macos]
 0.000	tests/integration/py/test_unified_native_packaging.py::test_shared_process_qualification_uses_outer_locked_python_and_exact_installed_wheel[windows]
 0.110	tests/integration/py/test_unified_native_packaging.py::test_wheel_carries_nested_runtime_notices_and_hashes_every_one_in_record
-UNMEASURED:failed-in-this-run	tests/integration/py/test_unmeasured_powder_import.py::test_fullprof_authored_singleton_at_a_dead_channel_keeps_the_neighbours
-UNMEASURED:failed-in-this-run	tests/integration/py/test_unmeasured_powder_import.py::test_fullprof_tof_round_trip_keeps_dead_edge_channels_out
+0.130	tests/integration/py/test_unmeasured_powder_import.py::test_fullprof_authored_singleton_at_a_dead_channel_keeps_the_neighbours
+UNMEASURED:over-tier-budget-in-focused-replay	tests/integration/py/test_unmeasured_powder_import.py::test_fullprof_tof_round_trip_keeps_dead_edge_channels_out
 UNMEASURED:failed-in-this-run	tests/integration/py/test_unmeasured_powder_import.py::test_fullprof_tof_round_trip_masks_only_the_exported_singleton
-UNMEASURED:failed-in-this-run	tests/integration/py/test_unmeasured_powder_import.py::test_unmeasured_singleton_survives_program_round_trip[FullProf]
-UNMEASURED:failed-in-this-run	tests/integration/py/test_unmeasured_powder_import.py::test_unmeasured_singleton_survives_program_round_trip[TOPAS]
-UNMEASURED:failed-in-this-run	tests/integration/py/test_unmeasured_visibility.py::test_later_scan_file_publishes_its_own_mask_after_region_removal
-UNMEASURED:failed-in-this-run	tests/integration/py/test_unmeasured_visibility.py::test_removed_region_stays_excluded_in_fit_and_published_output[neutron]
-UNMEASURED:failed-in-this-run	tests/integration/py/test_unmeasured_visibility.py::test_removed_region_stays_excluded_in_fit_and_published_output[tof]
-UNMEASURED:failed-in-this-run	tests/integration/py/test_unmeasured_visibility.py::test_scan_keeps_the_user_singleton_when_a_later_file_measures_it
+0.050	tests/integration/py/test_unmeasured_powder_import.py::test_unmeasured_singleton_survives_program_round_trip[FullProf]
+0.100	tests/integration/py/test_unmeasured_powder_import.py::test_unmeasured_singleton_survives_program_round_trip[TOPAS]
+0.040	tests/integration/py/test_unmeasured_visibility.py::test_later_scan_file_publishes_its_own_mask_after_region_removal
+0.880	tests/integration/py/test_unmeasured_visibility.py::test_removed_region_stays_excluded_in_fit_and_published_output[neutron]
+0.780	tests/integration/py/test_unmeasured_visibility.py::test_removed_region_stays_excluded_in_fit_and_published_output[tof]
+0.870	tests/integration/py/test_unmeasured_visibility.py::test_scan_keeps_the_user_singleton_when_a_later_file_measures_it
 0.210	tests/integration/py/test_wasm_ci_inputs.py::test_browser_build_and_tests_follow_full_matrix[pull_request-dev-None-False-False]
 0.240	tests/integration/py/test_wasm_ci_inputs.py::test_browser_build_and_tests_follow_full_matrix[pull_request-main-None-False-False]
 0.200	tests/integration/py/test_wasm_ci_inputs.py::test_browser_build_and_tests_follow_full_matrix[pull_request-main-None-False-True]
@@ -348550,8 +348552,8 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_uniaxial_axis_admission.py::t
 0.280	tests/system/py/test_unmeasured_powder_cli.py::test_cli_calculates_only_measured_channels_without_an_authored_region[tof]
 0.840	tests/system/py/test_unmeasured_powder_cli.py::test_cli_preserves_automatic_exclusions_on_save[measured-cwl]
 0.770	tests/system/py/test_unmeasured_powder_cli.py::test_cli_preserves_automatic_exclusions_on_save[measured-tof]
-1.730	tests/system/py/test_unmeasured_powder_cli.py::test_cli_preserves_automatic_exclusions_on_save[padded-cwl]
-0.730	tests/system/py/test_unmeasured_powder_cli.py::test_cli_preserves_automatic_exclusions_on_save[padded-tof]
+3.060	tests/system/py/test_unmeasured_powder_cli.py::test_cli_preserves_automatic_exclusions_on_save[padded-cwl]
+4.110	tests/system/py/test_unmeasured_powder_cli.py::test_cli_preserves_automatic_exclusions_on_save[padded-tof]
 1.520	tests/system/py/test_unmeasured_powder_cli.py::test_cli_series_uses_the_later_scan_files_mask
 1.870	tests/system/py/test_unmeasured_powder_cli.py::test_yap_retains_the_original_zero_uncertainties_and_fit
 UNMEASURED:failed-in-this-run	tests/system/py/test_untitled_recovery.py::test_desktop_offer_requires_the_lock_and_recovers_after_a_kill[discard]
@@ -348901,7 +348903,7 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_xray_doublet_pages.py::test_p
 0.010	tests/system/py/test_yap_agreement.py::test_delivered_yap_project_has_both_phases_and_physical_occupancies
 0.000	tests/system/py/test_yap_agreement.py::test_verification_page_executes_the_owner_reference_comparison
 2.930	tests/system/py/test_yap_agreement.py::test_yap_fit_agrees_with_every_other_fullprof_parameter_and_rwp
-0.010	tests/system/py/test_yap_agreement.py::test_yap_project_reproduces_the_external_instrument_and_profile_settings
+0.020	tests/system/py/test_yap_agreement.py::test_yap_project_reproduces_the_external_instrument_and_profile_settings
 0.010	tests/system/py/test_yap_fullprof.py::test_fullprof_reference_retains_every_non_asymmetry_parameter_and_occupancy
 0.010	tests/system/py/test_yap_fullprof.py::test_yalo3_single_phase_control_calculates_from_the_external_structure
 131.830	tests/system/slow/test_fit_sequence_one_fit.py::test_a_stage_whose_refit_fails_is_undone_and_the_sequence_goes_on
