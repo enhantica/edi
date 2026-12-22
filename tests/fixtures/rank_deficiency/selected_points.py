@@ -1,12 +1,14 @@
 """Authored observations for series and selected-point result projections."""
 
 import csv
+import shutil
 from math import radians, sin
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
 import edi
 
+from tests.fixtures.joint_series import cases as joint
 from tests.fixtures.rank_deficiency.lifecycles import materialize as linear
 
 ROW_PATH = 'structure.cell.length_b'
@@ -110,18 +112,18 @@ def select_scan_point(root, chosen):
     return edi.Project.load(root)
 
 
-def parallel_scan(root, banks):
+def parallel_scan(root, banks, *, count=4, parallel=2):
     linked = banks == 'linked'
     series(root, two_banks=linked, full_rank=True)
     analysis = root / 'analysis/analysis.edi'
     settings = analysis.read_text().replace(
         '_fitting_mode.type joint', '_fitting_mode.type sequential'
     )
-    analysis.write_text(settings + '\n_sequential_fit.parallel_fits 2\n')
+    analysis.write_text(settings + f'\n_sequential_fit.parallel_fits {parallel}\n')
     scan = root / 'scan'
     first = scan / ('p0_a.xy' if linked else 'p0.xy')
     base = [line.split() for line in first.read_text().splitlines()]
-    for index in range(4):
+    for index in range(count):
         for suffix, offset in (('_a', 0), ('_b', 4)) if linked else (('', 0),):
             (scan / f'p{index}{suffix}.xy').write_text(
                 ''.join(
@@ -139,6 +141,107 @@ def fitted_parallel_scan(root, stage, banks):
     return select_scan_point(root, f'p{index}{suffix}.xy')
 
 
+def _continue_input(root, banks):
+    keys = tuple(f'p{index}' for index in range(8))
+    parallel_scan(root, banks, count=len(keys), parallel=1)
+    suffix = '' if banks == 'single' else '_a'
+    select_scan_point(root, f'{keys[0]}{suffix}.xy')
+    later = {
+        file: file.read_bytes()
+        for file in (root / 'scan').iterdir()
+        if not file.name.startswith(keys[0])
+    }
+    for file in later:
+        file.unlink()
+    return keys, later
+
+
+def legacy_continue_scan(root, banks):
+    keys, later = _continue_input(root, banks)
+    edi.Project.load(root).analysis.fit()
+    for file, data in later.items():
+        file.write_bytes(data)
+    point_file = root / 'analysis/results.csv'
+    fields, rows = joint.csv_rows(point_file)
+    fields = [name for name in fields if not name.startswith('start.')]
+    joint.write_rows(point_file, fields, [{name: row[name] for name in fields} for row in rows])
+    return keys
+
+
+def undo_scan(root):
+    joint.generated_series(root, edi, keys=joint.POINTS[:2])
+    edi.Project.load(root).analysis.fit()
+    selected = joint.POINTS[1]
+    points = root / 'analysis/results.csv'
+    fields, rows = joint.csv_rows(points)
+    row = next(row for row in rows if row['point'] == selected)
+    # The fit establishes independent, finite covariance in both kinds of slot.
+    # Author the fitted-zero case without relying on numerical roundoff in a noisy fit.
+    shared = 'phase.cell.length_a'
+    assert float(row[f'{shared}.uncertainty']) > 0, 'The shared cell is determined by the fit'
+    row[f'{shared}.uncertainty'] = '0'
+    row[f'start.{shared}'] = str(joint.CELLS[0])
+    scale = 'linked_structure.phase.scale'
+    row[f'start.zeta.{scale}'] = str(joint.SCALES[0][0])
+    row[f'start.alpha.{scale}'] = ''
+    for name in (f'start.{shared}', f'start.zeta.{scale}', f'start.alpha.{scale}'):
+        if name not in fields:
+            fields.append(name)
+    for result in rows:
+        for name in fields:
+            result.setdefault(name, '')
+    joint.write_rows(points, fields, rows)
+    banks = root / 'analysis/results_experiments.csv'
+    fields, rows = joint.csv_rows(banks)
+    for row in rows:
+        if row['point'] == selected:
+            assert float(row[f'{scale}.uncertainty']) > 0, 'Each scale is determined by its bank'
+            row[f'{scale}.uncertainty'] = '0'
+    joint.write_rows(banks, fields, rows)
+    (root / 'analysis/results-provenance.csv').unlink(missing_ok=True)
+    return select_scan_point(root, f'{selected}_b5.xy')
+
+
+def _prepared_width_input(root):
+    source = Path(__file__).parents[1] / 'parametric_series/cubic'
+    shutil.copytree(source, root)
+    analysis = root / 'analysis/analysis.edi'
+    analysis.write_text(
+        '_edi.schema_version 3\n_fitting_mode.type sequential\n'
+        '_minimizer.max_iterations 100\n_minimizer.chi_square_tolerance 1e-12\n'
+        '_sequential_fit.data_dir scan\n_sequential_fit.parallel_fits 1\n'
+        'loop_\n_sequential_fit_experiment.experiment_id\n'
+        '_sequential_fit_experiment.file_pattern\nzeta "*_zeta.xy"\nalpha "*_alpha.xy"\n'
+    )
+    zeta = root / 'experiments/0_zeta.edi'
+    profile = (
+        zeta
+        .read_text()
+        .replace('broad_gauss_u 0.1()', 'broad_gauss_u 0.12')
+        .replace('broad_gauss_v -0.02()', 'broad_gauss_v -0.03')
+        .replace('broad_gauss_w 0.17()', 'broad_gauss_w 0.15()')
+    )
+    zeta.write_text(profile)
+    (root / 'experiments/1_alpha.edi').write_text(
+        profile.replace('data_zeta', 'data_alpha').replace(
+            'broad_gauss_w 0.15()', 'broad_gauss_w 0.15'
+        )
+    )
+    # Repeat the frozen first point so the width oracle is 0.15 for either dataset.
+    scan = root / 'scan'
+    measured = (scan / 'p0.xy').read_bytes()
+    for file in scan.glob('*.xy'):
+        file.unlink()
+    for file in ('p0_zeta.xy', 'p0_alpha.xy', 'p1_zeta.xy', 'p1_alpha.xy'):
+        (scan / file).write_bytes(measured)
+
+
+def prepared_width_scan(root):
+    _prepared_width_input(root)
+    edi.Project.load(root).analysis.fit()
+    return select_scan_point(root, 'p1_zeta.xy')
+
+
 def refused_export_scan(root):
     project = fitted_start_scan(root, 'prior')
     (root / 'scan/p2.xy').write_bytes((root / 'scan/p1.xy').read_bytes())
@@ -147,8 +250,12 @@ def refused_export_scan(root):
         reader = csv.DictReader(stream)
         fitted = list(reader)
         fields = reader.fieldnames
+    attempted_seed = 'start.experiment.background.1.coef'
+    if attempted_seed not in fields:
+        fields.append(attempted_seed)
     refused = dict(fitted[-1])
     refused.update({
+        attempted_seed: '73',
         'file_path': 'scan/p2.xy',
         'fit_result.reduced_chi_square': 'nan',
         'fit_result.success': 'False',
@@ -293,6 +400,12 @@ def project_files(case):
             start_scan(root, 'prior')
         elif case.startswith('parallel-'):
             parallel_scan(root, case.rsplit('-', 1)[-1])
+        elif case.startswith('continue-'):
+            _continue_input(root, case.removeprefix('continue-'))
+        elif case == 'undo-scan':
+            joint.generated_series(root, edi, keys=joint.POINTS[:2])
+        elif case == 'prepared-width':
+            _prepared_width_input(root)
         elif case == 'refused':
             parallel_scan(root, 'linked')
         elif case == 'two-banks':

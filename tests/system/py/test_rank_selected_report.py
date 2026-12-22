@@ -143,6 +143,11 @@ def check_saved_fit_report(soup, *, notebook=False):
 def test_refused_template_point_has_status_without_fitted_values(tmp_path, surface):
     root = tmp_path / 'report-refused'
     refused_export_scan(root)
+    with (root / 'analysis/results.csv').open(newline='') as stream:
+        raw = next(row for row in csv.DictReader(stream) if row['file_path'] == 'scan/p2.xy')
+    assert raw['start.experiment.background.1.coef'] == '73', (
+        'The refused row carries a distinguishable attempted seed that the report must suppress'
+    )
     project = select_scan_point(root, 'p2.xy')
     project.report.html_offline = False
     if surface == 'html':

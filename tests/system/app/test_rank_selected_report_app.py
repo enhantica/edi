@@ -13,10 +13,13 @@ from tests.fixtures.rank_deficiency.selected_points import (
     fitted_parallel_scan,
     fitted_point_project,
     fitted_start_scan,
+    legacy_continue_scan,
     legacy_results,
     linked_refusal,
+    prepared_width_scan,
     refused_export_scan,
     select_scan_point,
+    undo_scan,
 )
 from tests.system.app.test_release_application_behavior import run_release_case
 from tests.system.py.test_rank_selected_report import (
@@ -155,3 +158,111 @@ def test_refused_linked_point_keeps_template_banks_and_intensities_in_analysis(t
     assert patterns[0] == patterns[1], (
         'The refused point draws the template despite stale bank and intensity records'
     )
+
+
+@pytest.mark.parametrize('banks', ['single', 'linked'])
+def test_continue_adopts_rows_after_a_legacy_header_widens(tmp_path, banks):
+    root = tmp_path / f'continue-{banks}'
+    keys = legacy_continue_scan(root, banks)
+    run_release_case(
+        tmp_path, 'rank_deficiency', 'RankDeficiency', f'test_continue_legacy_{banks}'
+    )
+    with (root / 'analysis/results.csv').open(newline='') as stream:
+        reader = csv.DictReader(stream)
+        seeds = [name for name in reader.fieldnames if name.startswith('start.')]
+        rows = list(reader)
+    assert seeds, 'Continue widens the legacy results with the saved seeds'
+    if banks == 'linked':
+        names = [row['point'] for row in rows]
+    else:
+        names = [Path(row['file_path']).stem for row in rows]
+    assert names == list(keys), 'Continue keeps the retained point and writes every new point once'
+    assert all(not rows[0][name] for name in seeds), 'The retained legacy point has unknown seeds'
+    assert all(row[name] for row in rows[1:] for name in seeds), (
+        'Each newly adopted fit has a seed for every fitted slot'
+    )
+
+
+def test_reset_undo_restores_selected_shared_and_bank_fit_cells(tmp_path):
+    root = tmp_path / 'undo-scan'
+    undo_scan(root)
+    result_files = [
+        root / 'analysis' / name for name in ('results.csv', 'results_experiments.csv')
+    ]
+    saved = [path.read_bytes() for path in result_files]
+    run_release_case(
+        tmp_path, 'rank_deficiency', 'RankDeficiency', 'test_reset_undo_restores_scan_cells'
+    )
+    cells = json.loads((root / 'undo-cells.json').read_text())
+    assert [path.read_bytes() for path in result_files] == saved, (
+        'Undo restores the exact point and bank files before projecting Analysis'
+    )
+    project = edi.Project.load(root)
+    project.report.html_offline = False
+    view = project.display.fit.results()
+    report = table_rows(named_table(BeautifulSoup(view.html, 'html.parser'), FIT_HEADERS))
+    targets = {
+        'shared': (['phase', 'cell', '', 'length_a'], 4.1, 4.16),
+        'bank': (['zeta', 'linked_structure', 'phase', 'scale'], 2.0, 2.6),
+        'seedless': (['alpha', 'linked_structure', 'phase', 'scale'], None, 4.2),
+    }
+    for key, (identity, expected_start, expected_value) in targets.items():
+        restored = cells['restored'][key]
+        assert restored['undefinedSu'] and not restored['advice'], (
+            f'Undo restores the fitted zero s.u. independently of rank advice for {key}'
+        )
+        assert restored == cells['before'][key], (
+            f'Undo restores all the original {key} Analysis cells'
+        )
+        row = next(row for row in report if row[1:5] == identity)
+        start, value, su, change = row[6:]
+        assert su.casefold() == 'undetermined', 'The reopened HTML shows the same fitted zero s.u.'
+        assert (restored['value'], float(value)) == pytest.approx(
+            (expected_value, expected_value), rel=0.005
+        ), f'Analysis and HTML restore the authored {key} value'
+        if expected_start is None:
+            assert not any((start, change, restored['start'], restored['change'])), (
+                'The restored fitted bank slot preserves its unknown Start and Change'
+            )
+            continue
+        assert (float(restored['start']), float(start)) == pytest.approx((
+            expected_start,
+            expected_start,
+        )), f'Analysis and HTML restore the saved {key} Start'
+        percent = (expected_value - expected_start) / expected_start * 100
+        assert (
+            float(restored['change'].rstrip('% ')),
+            float(change.rstrip('↑% ')),
+        ) == pytest.approx((percent, percent), abs=0.15), (
+            f'Analysis and HTML restore the {key} Change from its seed'
+        )
+
+
+def test_analysis_and_report_use_the_admitted_gaussian_width_start(tmp_path):
+    root = tmp_path / 'prepared-width'
+    prepared_width_scan(root)
+    run_release_case(tmp_path, 'rank_deficiency', 'RankDeficiency', 'test_prepared_width_seed')
+    shown = json.loads((root / 'width-cells.json').read_text())
+    with (root / 'analysis/results.csv').open(newline='') as stream:
+        row = next(row for row in csv.DictReader(stream) if row['point'] == 'p1')
+    recorded = row.get('start.zeta.instrument_profile.broad_gauss_w', '')
+    assert recorded, 'The terminal result saves the edited bank width seed'
+    seed = float(recorded)
+    assert seed == pytest.approx(0.1), (
+        'The seed is the width admitted by the solver after the edit'
+    )
+    project = edi.Project.load(root)
+    project.report.html_offline = False
+    view = project.display.fit.results()
+    report = table_rows(named_table(BeautifulSoup(view.html, 'html.parser'), FIT_HEADERS))
+    row = next(row for row in report if row[1] == 'zeta' and row[4] == 'broad_gauss_w')
+    start, value, _su, change = row[6:]
+    assert (shown['value'], float(value)) == pytest.approx((0.15, 0.15), abs=0.002), (
+        'Analysis and HTML recover the Gaussian width of the frozen profile'
+    )
+    assert (float(shown['start']), float(start)) == pytest.approx((seed, seed)), (
+        'Analysis and HTML read the saved positive width seed'
+    )
+    assert (float(shown['change'].rstrip('% ')), float(change.rstrip('↑% '))) == pytest.approx(
+        (50, 50), abs=0.3
+    ), 'The displayed width Change comes from the admitted 0.1 seed'

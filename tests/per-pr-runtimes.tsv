@@ -10,8 +10,9 @@
 #
 # measurement_platform = linux
 # measurement_source = local
-# measured_utc = 2026-12-22T16:59:47Z
+# measured_utc = 2026-12-22T17:31:47Z
 #
+# Recorded from: focused legacy Continue, Reset Undo and admitted width replay
 # Recorded from: focused scan seed and refusal replay
 # Recorded from: focused serial replay (9 failed-in-run rows)
 # Recorded from: focused review gates (2 timings, 6 failed-in-run rows)
@@ -227,12 +228,12 @@
 # so the header cannot disagree with the rows beneath it. Holes now SURVIVE a
 # regeneration: they used to be rewritten as 0.000, which is a
 # measurement nobody took and which passes every tier threshold.
-# inventory_python = 352489
+# inventory_python = 352493
 # inventory_cpp = 79
 # inventory_measured = 223529
-# inventory_unmeasured = 129039
+# inventory_unmeasured = 129043
 # Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
-# inventory_pr_python = 40474
+# inventory_pr_python = 40478
 
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:dark]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:light]
@@ -245216,9 +245217,12 @@ UNMEASURED:not-completed-in-this-run	tests/system/app/test_post_release_stabilit
 3.000	tests/system/app/test_rank_deficiency_display.py::test_partially_determined_moment_keeps_independent_uncertainty[live]
 2.220	tests/system/app/test_rank_deficiency_display.py::test_partially_determined_moment_keeps_independent_uncertainty[reopened]
 2.590	tests/system/app/test_rank_selected_report_app.py::test_all_datasets_and_report_use_saved_fit_after_editing_start
+UNMEASURED:failed-in-this-run	tests/system/app/test_rank_selected_report_app.py::test_analysis_and_report_use_the_admitted_gaussian_width_start
 3.940	tests/system/app/test_rank_selected_report_app.py::test_app_reads_the_selected_report_point[fixed]
 1.960	tests/system/app/test_rank_selected_report_app.py::test_app_reads_the_selected_report_point[two-banks]
 0.750	tests/system/app/test_rank_selected_report_app.py::test_bulk_export_uses_template_for_a_readable_refused_point
+UNMEASURED:failed-in-this-run	tests/system/app/test_rank_selected_report_app.py::test_continue_adopts_rows_after_a_legacy_header_widens[linked]
+UNMEASURED:failed-in-this-run	tests/system/app/test_rank_selected_report_app.py::test_continue_adopts_rows_after_a_legacy_header_widens[single]
 UNMEASURED:failed-in-this-run	tests/system/app/test_rank_selected_report_app.py::test_legacy_fitted_scan_zero_su_is_distinct_from_unfitted_and_edited
 UNMEASURED:failed-in-this-run	tests/system/app/test_rank_selected_report_app.py::test_parallel_scan_only_shows_starts_supported_by_the_saved_fit[first-linked]
 UNMEASURED:failed-in-this-run	tests/system/app/test_rank_selected_report_app.py::test_parallel_scan_only_shows_starts_supported_by_the_saved_fit[first-single]
@@ -245230,6 +245234,7 @@ UNMEASURED:failed-in-this-run	tests/system/app/test_rank_selected_report_app.py:
 UNMEASURED:failed-in-this-run	tests/system/app/test_rank_selected_report_app.py::test_report_and_analysis_agree_on_selected_point_start[bank]
 UNMEASURED:failed-in-this-run	tests/system/app/test_rank_selected_report_app.py::test_report_and_analysis_agree_on_selected_point_start[prior]
 UNMEASURED:failed-in-this-run	tests/system/app/test_rank_selected_report_app.py::test_report_and_analysis_agree_on_selected_point_start[resume]
+UNMEASURED:failed-in-this-run	tests/system/app/test_rank_selected_report_app.py::test_reset_undo_restores_selected_shared_and_bank_fit_cells
 0.145	tests/system/app/test_release_application_behavior.py::test_release_application_behavior[examples]
 UNMEASURED:failed-in-this-run	tests/system/app/test_release_application_behavior.py::test_release_application_behavior[test_calculation_range_is_powder_only]
 UNMEASURED:failed-in-this-run	tests/system/app/test_release_application_behavior.py::test_release_application_behavior[test_dataset_choice_layout]

@@ -350,6 +350,94 @@ Item {
             }
         }
 
+        function continueLegacyScan(banks) {
+            openDisplayWitness("continue-" + banks);
+            const fit = Session.project.fit;
+            tryCompare(fit, "scanFitted", 1, 2500, "Continue opens a scan with one retained fit");
+            compare(fit.scanTotal, 8, "The retained fit has seven files still to run");
+            const unreadable = signalSpy.createObject(surface, {target: fit, signalName: "resultsUnreadable"});
+            const run = signalSpy.createObject(surface, {target: fit, signalName: "runningChanged"});
+            verify(unreadable.valid && run.valid, "The live fit exposes refusals and running state");
+            let acceptedLive = false;
+            const onFitted = () => { if (fit.running && fit.scanFitted > 1) acceptedLive = true; };
+            fit.scanFittedChanged.connect(onFitted);
+            Preferences.engineThreads = 1;
+            verify(fit.available, "Continue is ready with the partial result loaded");
+            fit.start();
+            tryVerify(() => run.count >= 2 && !fit.running, 20000, "Continue runs and settles");
+            compare(unreadable.count, 0, "The running index accepts the first row with added seed columns");
+            compare(fit.outcome, "success", "Continue completes without stopping the worker");
+            compare(fit.scanFitted, 8, "The app adopts all newly written rows");
+            verify(acceptedLive, "Rows are adopted while the worker is still running");
+            fit.scanFittedChanged.disconnect(onFitted);
+            unreadable.destroy();
+            run.destroy();
+        }
+
+        function test_continue_legacy_single() { continueLegacyScan("single"); }
+        function test_continue_legacy_linked() { continueLegacyScan("linked"); }
+
+        function scanCoefficientCells() {
+            const slots = [
+                ["phase", "cell.length_a", "shared"],
+                ["zeta", "linked_structure.scale", "bank"],
+                ["alpha", "linked_structure.scale", "seedless"],
+            ];
+            const cells = {};
+            for (const [block, uid, key] of slots) {
+                const parameter = selectedParameter(block, uid);
+                verify(parameter !== undefined, "Each selected structure or bank slot is present: " + block);
+                cells[key] = {value: parameter.value, start: parameter.startText,
+                              change: parameter.changeText, undefinedSu: parameter.suUndefined,
+                              advice: rankAdvice(parameter.suReason)};
+            }
+            return cells;
+        }
+
+        function test_reset_undo_restores_scan_cells() {
+            openDisplayWitness("undo-scan");
+            const project = Session.project;
+            const index = project.currentDatasetIndex;
+            compare(index, 1, "The selected second point remains the Undo target");
+            tryCompare(project.fit, "scanFitted", 2, 2500, "Both fitted points are available before Reset");
+            const before = scanCoefficientCells();
+            project.fit.reset();
+            tryCompare(project.fit, "scanFitted", 0, 5000, "Reset clears the fitted scan");
+            tryVerify(() => !project.calculating && Probe.datasetReady(project)
+                          && selectedParameter("phase", "cell.length_a")?.suUndefined === false,
+                      5000, "Reset settles on the selected template without a fitted uncertainty");
+            compare(project.currentDatasetIndex, index, "Reset preserves the selected point");
+            verify(project.canUndo, "The application's Undo owns the Reset operation");
+            project.undo();
+            tryCompare(project.fit, "scanFitted", 2, 5000, "Undo reinstates the two saved rows");
+            tryVerify(() => !project.calculating && Probe.datasetReady(project),
+                      5000, "Undo has published the restored selected point");
+            compare(project.currentDatasetIndex, index, "Undo keeps the same selected point");
+            const restored = scanCoefficientCells();
+            verify(SettingsProof.write(Probe.referenceUrl("undo-scan"), "undo-cells.json",
+                                       JSON.stringify({before, restored})),
+                   "Capture Analysis cells on the same selection around Reset and Undo");
+        }
+
+        function test_prepared_width_seed() {
+            openDisplayWitness("prepared-width");
+            const project = Session.project;
+            tryCompare(project, "currentDatasetIndex", 1, 2000, "Select the second fitted point");
+            const width = project.currentExperiment.peak.parameterNamed("broad_gauss_w");
+            verify(width !== undefined && width.free, "The first bank has a free Gaussian width");
+            width.value = 0;
+            tryCompare(width, "value", 0, 3000, "The edited point enters a zero width before refit");
+            fitDisplayWitness();
+            tryVerify(() => !project.calculating && Probe.datasetReady(project),
+                      5000, "The prepared width's fit is ready to display");
+            compare(project.currentDatasetIndex, 1, "The refit returns to the edited terminal point");
+            const fitted = project.currentExperiment.peak.parameterNamed("broad_gauss_w");
+            verify(SettingsProof.write(Probe.referenceUrl("prepared-width"), "width-cells.json",
+                                       JSON.stringify({value: fitted.value, start: fitted.startText,
+                                                       change: fitted.changeText})),
+                   "Capture the active bank's admitted start and displayed change");
+        }
+
         function test_export_saved_fit() {
             openDisplayWitness("export");
             tryCompare(Session.project, "currentDatasetIndex", 1, 1500,
