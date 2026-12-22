@@ -636,3 +636,58 @@ def scan_projection(root, event):
                 joint.write_rows(path, legacy, [{name: points[0][name] for name in legacy}])
             joint.write_rows(root / 'published.csv', fields, points)
     return root
+
+
+def scan_pending_history(root, kind):
+    """Keep row, template and pending value distinct, including the series-wide start."""
+    if kind == 'named':
+        return scan_projection(root, 'pending')
+    scan_history(root, mode='joint')
+    structure = root / 'structures/structure.edi'
+    structure.write_text(
+        structure.read_text().replace('_cell.length_a 4.156885', '_cell.length_a 4.156885()')
+    )
+    analysis = root / 'analysis/analysis.edi'
+    analysis.write_text(
+        analysis.read_text()
+        + '\nloop_\n_parametric_fit_shared.parameter_unique_name\nstructure.cell.length_a\n'
+    )
+    results = root / 'analysis/results.csv'
+    fields, points = joint.csv_rows(results)
+    shared = 'structure.cell.length_a'
+    columns = [shared, f'start.{shared}', f'{shared}.uncertainty']
+    for row, cells in zip(
+        points, [('4.16', '4.14', '0.025'), ('4.18', '4.125', '0.045')], strict=True
+    ):
+        row.update(zip(columns, cells, strict=True))
+    joint.write_rows(results, fields + columns, points)
+    return root
+
+
+def intensity_result_generation(root):
+    """A partial sequential scan with a separately published extraction and row count."""
+    terminal_history(root, 'max_iter_exhausted', 'linked')
+    structure = root / 'structures/structure.edi'
+    structure.write_text(
+        structure.read_text().replace('"P m -3 m"', '"P 1"') + '\n_structure.calc_method pawley\n'
+    )
+    for bank in ('experiment', 'other'):
+        experiment = root / f'experiments/{bank}.edi'
+        experiment.write_text(
+            experiment.read_text().replace('structure 0\n', 'structure 1\n')
+            + '\nloop_\n_extracted_intensity.structure_id\n_extracted_intensity.index_h\n'
+            '_extracted_intensity.index_k\n_extracted_intensity.index_l\n'
+            '_extracted_intensity.f_squared\nstructure 1 0 0 9\n'
+        )
+    analysis = root / 'analysis'
+    (analysis / 'results_intensities.csv').write_text(
+        'point,experiment,structure,h,k,l,f_squared,f_squared_su\n'
+        'p0,experiment,structure,1,0,0,6,0.2\np0,other,structure,1,0,0,7,0.2\n'
+        'p2,experiment,structure,1,0,0,8,0.3\n'
+        'p2,other,structure,1,0,0,10,0.3\n'
+    )
+    (analysis / 'results_intensity_counts.csv').write_text(
+        'point,experiment,structure,rows\np0,experiment,structure,1\np0,other,structure,1\n'
+        'p2,experiment,structure,1\np2,other,structure,1\n'
+    )
+    return root

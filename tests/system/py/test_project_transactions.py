@@ -28,7 +28,12 @@ from tests.fixtures.project_save.boundaries import (
     special_position,
 )
 from tests.fixtures.project_save.reference import six_digits
-from tests.fixtures.rank_deficiency.selected_points import scan_history, scan_projection
+from tests.fixtures.rank_deficiency.selected_points import (
+    intensity_result_generation,
+    scan_history,
+    scan_pending_history,
+    scan_projection,
+)
 from tests.fixtures.scan_app.build_probe import fingerprint
 from tests.fixtures.scan_screen.harness import pinned_browser, prepare_browser_toolchain
 from tests.integration.py.test_anisotropic_adps import loop_rows
@@ -1630,4 +1635,81 @@ def test_scan_cells_do_not_inherit_the_rank_warning_of_another_file(observer, tm
         )
     assert not shown['undefined'] and not shown['rankAdvice'], (
         f'Rank advice from file A stays out of the {cell} cell of file B'
+    )
+
+
+@pytest.mark.parametrize('kind', ['named', 'shared'])
+def test_scan_start_edit_drops_fit_cells_immediately_and_tracks_history(observer, tmp_path, kind):
+    source = scan_pending_history(tmp_path / 'project', kind)
+    row = observe(observer, f'scan-pending-history/{kind}', tmp_path, source=source)[0]
+    original = row['before']
+    if kind == 'named':
+        assert fit_cells(original)[1:] == (17.0, 'nan', True) and original['rankAdvice'], (
+            'The owning file shows its standalone Start and rank warning before the edit'
+        )
+    else:
+        assert fit_cells(original) == (4.18, 4.125, 0.045, False), (
+            'The shared cell starts from the authored finite scan fit'
+        )
+    for phase in ('immediate', 'settled', 'redo'):
+        expected = 29.0 if kind == 'named' else 4.23
+        assert (
+            row[phase]['index'] == 1
+            and fit_cells(row[phase]) == (expected, None, None, False)
+            and not row[phase]['rankAdvice']
+        ), f'{phase} shows the pending value without the previous fit cells or rank advice'
+    assert row['undo'] == original, (
+        'Undo of the point edit restores its fitted Value, Start, s.u. and warning'
+    )
+    if kind == 'shared':
+        assert row['otherPoint']['index'] == 0 and fit_cells(row['otherPoint']) == (
+            4.23,
+            None,
+            None,
+            False,
+        ), 'The shared pending start follows the series to a second stored point'
+
+
+@pytest.mark.parametrize('route', ['save', 'fit'])
+@pytest.mark.parametrize('detail', ['intensities', 'counts'])
+@pytest.mark.parametrize('change', ['replaced', 'removed'])
+def test_scan_preflight_detects_an_extraction_only_disk_change(
+    observer, tmp_path, route, detail, change
+):
+    source = intensity_result_generation(tmp_path / 'project')
+    row = observe(
+        observer, f'scan-intensity-preflight/{route}/{detail}/{change}', tmp_path, source=source
+    )[0]
+    assert not row['admitted'] and f'analysis/{row["file"]} changed on disk' in row['refusal'], (
+        'The ordinary preflight reads the changed extraction generation and refuses this operation'
+    )
+    assert row['bytesKept'], 'The refusal preserves the entire externally published generation'
+    if detail == 'intensities' and change == 'replaced':
+        assert (row['selected'], row['shown']) == (2, 800), (
+            'The refused operation redraws the same selected point with the new extracted value'
+        )
+
+
+def test_another_apps_standalone_fit_cannot_relabel_the_open_template(observer, tmp_path):
+    source = scan_projection(tmp_path / 'project', 'pending')
+    row = observe(observer, 'standalone-fit-external-reader', tmp_path, source=source)[0]
+    assert row['templateKept'] and row['scanRowsKept'], (
+        'The separate app fits file B and preserves the saved template and scan rows of file A'
+    )
+    owner, writer = row['owner'], row['writer']
+    assert (owner['index'], owner['start'], writer['index'], writer['start']) == (0, 13, 1, 17), (
+        'Both processes actually fitted their own selected file from different Starts'
+    )
+    assert fit_cells(owner) != fit_cells(writer) and owner['value'] != writer['value'], (
+        'The two fits provide distinguishable values and provenance'
+    )
+    if row['runChanged']:
+        assert 'analysis/scan-run.json changed on disk' in row['refusal'], (
+            'Save notices the run record published by the other app'
+        )
+    assert row['ownerAfter'] == owner, (
+        'The open template keeps the fit paired with file A through the normal Save preflight'
+    )
+    assert row['otherAfter']['index'] == 1 and fit_cells(row['otherAfter']) == STORED_A, (
+        'The first app shows file B from its stored row while the new template is unsaved'
     )

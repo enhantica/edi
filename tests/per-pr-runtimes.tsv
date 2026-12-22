@@ -10,8 +10,9 @@
 #
 # measurement_platform = linux
 # measurement_source = local
-# measured_utc = 2026-12-22T21:12:50Z
+# measured_utc = 2026-12-22T21:51:45Z
 #
+# Recorded from: review 13 observer collection without a current observer runtime
 # Recorded from: scan projection matrix collection without a current observer runtime
 # Recorded from: scan history and recovery collection without a current observer runtime
 # Recorded from: focused scan history replay and native before-and-after history test
@@ -246,10 +247,10 @@
 # so the header cannot disagree with the rows beneath it. Holes now SURVIVE a
 # regeneration: they used to be rewritten as 0.000, which is a
 # measurement nobody took and which passes every tier threshold.
-# inventory_python = 352552
+# inventory_python = 352563
 # inventory_cpp = 260
 # inventory_measured = 223712
-# inventory_unmeasured = 129100
+# inventory_unmeasured = 129111
 # Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
 # inventory_pr_python = 40509
 
@@ -342014,6 +342015,7 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_project_transactions.py::test
 UNMEASURED:failed-in-this-run	tests/system/py/test_project_transactions.py::test_all_save_intents_share_authority_even_when_the_picker_aliases_the_current_place[True-True-True-intents7-zip]
 UNMEASURED:failed-in-this-run	tests/system/py/test_project_transactions.py::test_all_save_intents_share_authority_even_when_the_picker_aliases_the_current_place[True-True-True-intents8-folder]
 UNMEASURED:failed-in-this-run	tests/system/py/test_project_transactions.py::test_all_save_intents_share_authority_even_when_the_picker_aliases_the_current_place[True-True-True-intents8-zip]
+UNMEASURED:not-completed-in-this-run	tests/system/py/test_project_transactions.py::test_another_apps_standalone_fit_cannot_relabel_the_open_template
 0.190	tests/system/py/test_project_transactions.py::test_app_save_to_preserves_every_due_background_cell_and_publishes_only_current_arrays[absent-empty-desktop-chebyshev]
 0.160	tests/system/py/test_project_transactions.py::test_app_save_to_preserves_every_due_background_cell_and_publishes_only_current_arrays[absent-empty-desktop-line-segment]
 0.160	tests/system/py/test_project_transactions.py::test_app_save_to_preserves_every_due_background_cell_and_publishes_only_current_arrays[absent-empty-desktop-polynomial]
@@ -342262,6 +342264,14 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_project_transactions.py::test
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_project_transactions.py::test_scan_cells_do_not_inherit_the_rank_warning_of_another_file[fallback]
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_project_transactions.py::test_scan_cells_do_not_inherit_the_rank_warning_of_another_file[fixed]
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_project_transactions.py::test_scan_cells_do_not_inherit_the_rank_warning_of_another_file[pending]
+UNMEASURED:not-completed-in-this-run	tests/system/py/test_project_transactions.py::test_scan_preflight_detects_an_extraction_only_disk_change[removed-counts-fit]
+UNMEASURED:not-completed-in-this-run	tests/system/py/test_project_transactions.py::test_scan_preflight_detects_an_extraction_only_disk_change[removed-counts-save]
+UNMEASURED:not-completed-in-this-run	tests/system/py/test_project_transactions.py::test_scan_preflight_detects_an_extraction_only_disk_change[removed-intensities-fit]
+UNMEASURED:not-completed-in-this-run	tests/system/py/test_project_transactions.py::test_scan_preflight_detects_an_extraction_only_disk_change[removed-intensities-save]
+UNMEASURED:not-completed-in-this-run	tests/system/py/test_project_transactions.py::test_scan_preflight_detects_an_extraction_only_disk_change[replaced-counts-fit]
+UNMEASURED:not-completed-in-this-run	tests/system/py/test_project_transactions.py::test_scan_preflight_detects_an_extraction_only_disk_change[replaced-counts-save]
+UNMEASURED:not-completed-in-this-run	tests/system/py/test_project_transactions.py::test_scan_preflight_detects_an_extraction_only_disk_change[replaced-intensities-fit]
+UNMEASURED:not-completed-in-this-run	tests/system/py/test_project_transactions.py::test_scan_preflight_detects_an_extraction_only_disk_change[replaced-intensities-save]
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_project_transactions.py::test_scan_projection_tracks_successfully_drawn_inputs[bank-replaced]
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_project_transactions.py::test_scan_projection_tracks_successfully_drawn_inputs[held-edit]
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_project_transactions.py::test_scan_projection_tracks_successfully_drawn_inputs[live-error]
@@ -342276,6 +342286,8 @@ UNMEASURED:not-completed-in-this-run	tests/system/py/test_project_transactions.p
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_project_transactions.py::test_scan_run_transitions_keep_the_right_fit_for_each_file[partial-reverse]
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_project_transactions.py::test_scan_run_transitions_keep_the_right_fit_for_each_file[stopped-before-write]
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_project_transactions.py::test_scan_run_transitions_keep_the_right_fit_for_each_file[unnamed-with-rows]
+UNMEASURED:not-completed-in-this-run	tests/system/py/test_project_transactions.py::test_scan_start_edit_drops_fit_cells_immediately_and_tracks_history[named]
+UNMEASURED:not-completed-in-this-run	tests/system/py/test_project_transactions.py::test_scan_start_edit_drops_fit_cells_immediately_and_tracks_history[shared]
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_project_transactions.py::test_standalone_scan_fit_keeps_its_dataset_history[only-result]
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_project_transactions.py::test_standalone_scan_fit_keeps_its_dataset_history[other-file]
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_project_transactions.py::test_standalone_scan_fit_keeps_its_dataset_history[redo]

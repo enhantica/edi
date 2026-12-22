@@ -14,6 +14,7 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QMap>
+#include <QProcess>
 #include <QQmlApplicationEngine>
 #include <QQmlComponent>
 #include <QQmlExpression>
@@ -2136,6 +2137,14 @@ int main(int argc, char** argv) {
             rows.append(refreshedProjection(source, group.section('/', 1)));
         else if (group.startsWith("scan-projection-rank/"))
             rows.append(foreignRankProjection(source, group.section('/', 1)));
+        else if (group.startsWith("scan-pending-history/"))
+            rows.append(pendingScanHistory(source, group.section('/', 1)));
+        else if (group.startsWith("scan-intensity-preflight/"))
+            rows.append(intensityScanPreflight(source, group.split('/')));
+        else if (group == "standalone-fit-external-writer")
+            rows.append(externalStandaloneWriter(source));
+        else if (group == "standalone-fit-external-reader")
+            rows.append(externalStandaloneReader(source));
         else if (group.startsWith("tutorial/"))
             rows.append(tutorialOwnership(source, group.split('/')));
         else if (group.startsWith("operation-files/"))

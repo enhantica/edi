@@ -244,3 +244,166 @@ QJsonObject foreignRankProjection(const QString& source, const QString& cell) {
     }
     return {{"owning", owning}, {"before", before}, {"shown", shownRankCells(view)}};
 }
+
+QJsonObject pendingScanHistory(const QString& source, const QString& kind) {
+    QTemporaryDir temp;
+    need(temp.isValid(), "Pending history has an isolated project folder");
+    Session session(nullptr);
+    need(session.openProject(QUrl::fromLocalFile(copy(source, temp.filePath("project")))),
+         "The scan opens before editing its shown result");
+    auto& view = *session.project();
+    const bool shared = kind == "shared";
+    const auto name =
+        shared ? QStringLiteral("structure.cell.length_a") : QString::fromLatin1(scanHistoryFirst);
+    if (shared) {
+        selectHistory(view, 1);
+        need(historyParameter(view, name).isShared(),
+             "The fitted cell is the authored shared parameter");
+    } else {
+        fitHistoryPoint(view, 1);
+    }
+
+    QJsonObject observations{{"before", shownRankCells(view, name)}};
+    historyParameter(view, name).setValue(shared ? 4.23 : 29.0);
+    // Sample the publisher's cells in this turn, before even pumping events.
+    observations["immediate"] = shownRankCells(view, name);
+    waitHistory(view, 1);
+    observations["settled"] = shownRankCells(view, name);
+    need(view.canUndo(), "The point-start edit is admitted as an ordinary history step");
+    view.undo();
+    waitHistory(view, 1);
+    observations["undo"] = shownRankCells(view, name);
+    need(view.canRedo(), "Undo exposes the same point-start edit to Redo");
+    view.redo();
+    waitHistory(view, 1);
+    observations["redo"] = shownRankCells(view, name);
+    if (shared) {
+        selectHistory(view, 0);
+        observations["otherPoint"] = shownRankCells(view, name);
+    }
+    return observations;
+}
+
+QJsonObject intensityScanPreflight(const QString& source, const QStringList& route) {
+    QTemporaryDir temp;
+    need(temp.isValid(), "The preflight exercise has an isolated project folder");
+    const auto root = copy(source, temp.filePath("project"));
+    Session session(nullptr);
+    need(session.openProject(QUrl::fromLocalFile(root)), "The partial scan opens for Continue");
+    auto& view = *session.project();
+    selectHistory(view, 2);
+    const auto& intensities = view.project().experiment().extracted_intensities;
+    need(intensities.size() == 1 && intensities[0]->f_squared.value.get() == 8.0,
+         "The shown point initially holds its own extracted value");
+    auto& fit = *view.fit();
+    if (route[1] == "fit")
+        need(fit.available() && !fit.replacesResults(),
+             "Continue is ready and does not ask to replace existing rows");
+    const auto before = image(root);
+    const bool counts = route[2] == "counts";
+    const auto file = counts ? QStringLiteral("results_intensity_counts.csv")
+                             : QStringLiteral("results_intensities.csv");
+    const auto name = "analysis/" + file;
+    const auto path = root + "/" + name;
+    if (route[3] == "removed")
+        need(QFile::remove(path), "Only the selected extraction file is removed");
+    else {
+        auto bytes = projectionFixture(root, name);
+        if (counts)
+            bytes.replace("p2,experiment,structure,1\n", "p2,experiment,structure,2\n");
+        else
+            bytes.replace(",8,0.3\n", ",800,0.3\n");
+        need(bytes != before.value(name), "The replacement differs from the indexed file");
+        replaceProjectionFile(path, bytes);
+    }
+    auto unchanged = before;
+    auto published = image(root);
+    unchanged.remove(name);
+    published.remove(name);
+    need(unchanged == published, "The external writer only changes the selected extraction file");
+    const auto externallyPublished = image(root);
+
+    QString refusal;
+    bool admitted = false;
+    if (route[1] == "save") {
+        admitted = session.save();
+        refusal = session.lastError();
+    } else {
+        const auto connection = QObject::connect(&fit, &FitViewModel::refused, &session,
+                                                 [&](const QString& error) { refusal = error; });
+        fit.start();
+        admitted = fit.running();
+        QObject::disconnect(connection);
+    }
+    if (fit.running()) fit.cancel();
+    if (!admitted) waitProjection(view);
+    const auto& shown = view.project().experiment().extracted_intensities;
+    return {
+        {"file", file},
+        {"refusal", refusal},
+        {"admitted", admitted},
+        {"bytesKept", image(root) == externallyPublished},
+        {"selected", view.currentDatasetIndex()},
+        {"shown", shown.size() == 1 ? QJsonValue(shown[0]->f_squared.value.get()) : QJsonValue()}};
+}
+
+QJsonObject externalStandaloneWriter(const QString& root) {
+    Session session(nullptr);
+    need(session.openProject(QUrl::fromLocalFile(root)),
+         "The separate app opens the same saved project");
+    auto& view = *session.project();
+    fitHistoryPoint(view, 1);
+    return shownHistory(view);
+}
+
+QJsonObject externalStandaloneReader(const QString& source) {
+    QTemporaryDir temp;
+    need(temp.isValid(), "Both processes use the same isolated project folder");
+    const auto root = copy(source, temp.filePath("project"));
+    Session session(nullptr);
+    need(session.openProject(QUrl::fromLocalFile(root)), "The first app opens the scan");
+    fitHistoryPoint(*session.project(), 0);
+    need(session.save(), "The first app saves the fitted inputs paired with file A");
+    session.closeProject();
+    need(session.openProject(QUrl::fromLocalFile(root)),
+         "The first app opens the paired saved result before the other app starts");
+    auto& view = *session.project();
+    selectHistory(view, 0);
+    const auto owner = shownHistory(view);
+    const auto prior = image(root);
+
+    // Give each app its own Session singleton and event loop; only the folder is shared.
+    QProcess writer;
+    auto environment = QProcessEnvironment::systemEnvironment();
+    environment.insert("XDG_CONFIG_HOME", temp.filePath("writer-config"));
+    environment.insert("EDI_APP_DATA_DIR", temp.filePath("writer-data"));
+    writer.setProcessEnvironment(environment);
+    writer.start(QCoreApplication::applicationFilePath(),
+                 {root, "standalone-fit-external-writer"});
+    pumpUntil([&] { return writer.state() == QProcess::NotRunning; },
+              "The separate app finishes fitting file B");
+    need(writer.error() != QProcess::FailedToStart &&
+             writer.exitStatus() == QProcess::NormalExit && writer.exitCode() == 0,
+         qPrintable(QString::fromUtf8(writer.readAllStandardError())));
+    const auto rows = QJsonDocument::fromJson(writer.readAllStandardOutput()).array();
+    need(rows.size() == 1 && rows[0].isObject(), "The other app reports its fitted file");
+    const auto afterWriter = image(root);
+    const bool templateKept =
+        afterWriter.value("analysis/analysis.edi") == prior.value("analysis/analysis.edi") &&
+        afterWriter.value("experiments/experiment.edi") ==
+            prior.value("experiments/experiment.edi");
+    const auto saveRefusal = view.prepareSave();
+    waitProjection(view);
+    const auto after = shownHistory(view);
+    selectHistory(view, 1);
+    return {{"owner", owner},
+            {"writer", rows[0]},
+            {"ownerAfter", after},
+            {"otherAfter", shownHistory(view)},
+            {"refusal", saveRefusal},
+            {"runChanged",
+             prior.value("analysis/scan-run.json") != afterWriter.value("analysis/scan-run.json")},
+            {"templateKept", templateKept},
+            {"scanRowsKept",
+             prior.value("analysis/results.csv") == afterWriter.value("analysis/results.csv")}};
+}
