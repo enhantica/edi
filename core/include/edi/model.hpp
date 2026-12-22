@@ -5517,6 +5517,20 @@ struct BankMetric {
     double chi_square = 0.0;   // that bank's raw chi-square
 };
 
+// One point of a parametric series: its own free parameters (the shared ones are the series result's), by identity
+// path for the caller and by engine label for the record, with its own dropped directions and the parameters loading on
+// them.
+struct SeriesPointResult {
+    std::string point;  // its file, or its dataset key for several banks
+    std::map<std::string, double> values;
+    std::map<std::string, double> uncertainty;
+    std::vector<std::string> undetermined_columns;
+    std::map<std::string, double> engine_values;
+    std::map<std::string, double> engine_uncertainty;
+    std::vector<std::string> engine_undetermined_columns;
+    std::size_t rank_deficiency = 0;
+};
+
 struct FitResultBase {
     std::map<std::string, double> values;  // edi-owned identity path -> refined value
     std::map<std::string, double> uncertainty;     // edi-owned identity path -> refined standard uncertainty
@@ -5619,11 +5633,13 @@ struct FitResultBase {
     std::uint64_t structure_factor_evaluations = 0;
     // The directions crysta's covariance dropped, and the free parameters loading on them, whose s.u. are
     // undetermined: by identity path for the caller, by engine label for the record. The count is unset when crysta
-    // had no covariance to count from (a scan resumed with nothing left to fit). A series names another scan point's
-    // own parameter `<point>:<path>`, since the result's values are its last point's.
+    // had no covariance to count from (a scan resumed with nothing left to fit).
     std::optional<std::size_t> rank_deficiency = 0;
     std::vector<std::string> undetermined_columns;
     std::vector<std::string> engine_undetermined_columns;
+    // A parametric series' points in their order; `values` and the rest are its last point's view, `n_free` the
+    // series' own count.
+    std::vector<SeriesPointResult> series_points;
 };
 
 // The least-squares concrete result: the leaf every fit entry point hands back — edi has one minimizer

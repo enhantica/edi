@@ -8124,6 +8124,46 @@
       "not_storage": "a fit report"
     },
     {
+      "member": "SeriesPointResult::point",
+      "type": "std::string",
+      "not_storage": "a fit report"
+    },
+    {
+      "member": "SeriesPointResult::values",
+      "type": "std::map<std::string, double>",
+      "not_storage": "a fit report"
+    },
+    {
+      "member": "SeriesPointResult::uncertainty",
+      "type": "std::map<std::string, double>",
+      "not_storage": "a fit report"
+    },
+    {
+      "member": "SeriesPointResult::undetermined_columns",
+      "type": "std::vector<std::string>",
+      "not_storage": "a fit report"
+    },
+    {
+      "member": "SeriesPointResult::engine_values",
+      "type": "std::map<std::string, double>",
+      "not_storage": "a fit report"
+    },
+    {
+      "member": "SeriesPointResult::engine_uncertainty",
+      "type": "std::map<std::string, double>",
+      "not_storage": "a fit report"
+    },
+    {
+      "member": "SeriesPointResult::engine_undetermined_columns",
+      "type": "std::vector<std::string>",
+      "not_storage": "a fit report"
+    },
+    {
+      "member": "SeriesPointResult::rank_deficiency",
+      "type": "std::size_t",
+      "not_storage": "a fit report"
+    },
+    {
       "member": "FitResultBase::values",
       "type": "std::map<std::string, double>",
       "not_storage": "a fit report"
@@ -8331,6 +8371,11 @@
     {
       "member": "FitResultBase::engine_undetermined_columns",
       "type": "std::vector<std::string>",
+      "not_storage": "a fit report"
+    },
+    {
+      "member": "FitResultBase::series_points",
+      "type": "std::vector<SeriesPointResult>",
       "not_storage": "a fit report"
     },
     {

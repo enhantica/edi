@@ -573,6 +573,13 @@ std::string machine_report(const Project& /*project*/, const FitResultBase& outc
     // parameter identity on every surface, or the per-parameter rows could never be compared.
     report.values = outcome.engine_values;
     report.uncertainty = outcome.engine_uncertainty;
+    // A parametric series lists every point's own parameters under its point and counts them all, as crysta does.
+    std::vector<crysta::FitResultBase::SeriesPoint> points;
+    for (const SeriesPointResult& point : outcome.series_points) {
+        points.push_back({point.point, point.engine_values, point.engine_uncertainty, point.engine_undetermined_columns,
+                          point.rank_deficiency});
+    }
+    crysta::apply_series_points(report, std::move(points), outcome.n_free);
     for (const BankMetric& bank : outcome.banks) {
         report.banks.push_back({bank.name, bank.n_points, bank.rwp, bank.chi_square});
     }
@@ -1209,24 +1216,44 @@ std::string parameter_table(const FitResultBase& outcome, const Project* project
     int path_width = kLabelWidth;
     // The s.u. column widens to hold "undetermined" when a row reads it.
     int su_width = 10;
+    // The rows: the result's own parameters, then a series' earlier points' own ones, under their point.
     // Every row is a fitted parameter, so a missing s.u. is an undetermined one.
-    const auto su_of = [&outcome](const std::string& path) {
-        const auto found = outcome.uncertainty.find(path);
-        return found == outcome.uncertainty.end() ? std::nullopt : std::optional<double>(found->second);
+    struct RowInput {
+        std::string shown, path;
+        double value;
+        std::optional<double> start, su;
+        const std::vector<std::string>* undetermined;
     };
+    const auto su_in = [](const std::map<std::string, double>& map, const std::string& path) {
+        const auto found = map.find(path);
+        return found == map.end() ? std::nullopt : std::optional<double>(found->second);
+    };
+    std::vector<RowInput> inputs;
+    // std::map iterates sorted by identity path, which is the stable display order.
     for (const auto& [path, value] : outcome.values) {
-        if (su_undetermined(su_of(path), path, outcome.undetermined_columns, true)) {
+        inputs.push_back({path, path, value, su_in(outcome.start, path), su_in(outcome.uncertainty, path),
+                          &outcome.undetermined_columns});
+    }
+    // An earlier point shows only its undetermined parameters; the rest are in its results row.
+    for (std::size_t k = 0; k + 1 < outcome.series_points.size(); ++k) {
+        const SeriesPointResult& point = outcome.series_points[k];
+        for (const auto& [path, value] : point.values) {
+            if (std::ranges::find(point.undetermined_columns, path) == point.undetermined_columns.end()) continue;
+            inputs.push_back({point.point + ":" + path, path, value, std::nullopt, su_in(point.uncertainty, path),
+                              &point.undetermined_columns});
+        }
+    }
+    for (const RowInput& input : inputs) {
+        if (su_undetermined(input.su, input.path, *input.undetermined, true)) {
             su_width = std::max(su_width, static_cast<int>(kUndefinedSu.size()) + 2);
         }
     }
-    for (const std::string& column : outcome.undetermined_columns) {
-        if (!outcome.values.contains(column)) su_width = std::max(su_width, static_cast<int>(kUndefinedSu.size()) + 2);
-    }
-    // std::map iterates sorted by identity path, which is the stable display order.
-    for (const auto& [path, value] : outcome.values) {
-        const auto start_it = outcome.start.find(path);
-        const double start = start_it == outcome.start.end() ? value : start_it->second;
-        const std::optional<double> su_held = su_of(path);
+    for (const RowInput& input : inputs) {
+        const std::string& path = input.path;
+        const double value = input.value;
+        // An earlier point's start is its own fit's, not recorded here: its row shows none.
+        const double start = input.start.value_or(value);
+        const std::optional<double> su_held = input.su;
         const double su = su_held.value_or(std::numeric_limits<double>::quiet_NaN());
         // The dictionary's label and units name the row; the identity path stays its identity.
         const auto uid_it = uids.find(path);
@@ -1249,13 +1276,13 @@ std::string parameter_table(const FitResultBase& outcome, const Project* project
         } else if (!in_decimal_range(value)) {
             value_cell = padded_left(table_number(value, {}, false), 13);
         }
-        if (su_undetermined(su_held, path, outcome.undetermined_columns, true)) {
+        if (su_undetermined(su_held, path, *input.undetermined, true)) {
             su_cell = padded_left(std::string(kUndefinedSu), su_width);
             any_undefined = true;
-            any_rank = any_rank || su_rank_undetermined(su_held, path, outcome.undetermined_columns);
+            any_rank = any_rank || su_rank_undetermined(su_held, path, *input.undetermined);
         }
         name_width = std::max(name_width, shown_width(name) + 1);
-        path_width = std::max(path_width, shown_width(path) + 1);
+        path_width = std::max(path_width, shown_width(input.shown) + 1);
         std::string reasons;
         const crysta::DictionaryItem* item = uid.empty() ? nullptr : crysta::find_dictionary_item(uid);
         if (item != nullptr && !item->near_zero && std::isfinite(su) && su > 0.0 && std::fabs(su) > std::fabs(value)) {
@@ -1266,37 +1293,11 @@ std::string parameter_table(const FitResultBase& outcome, const Project* project
                 reasons += (reasons.empty() ? "" : "; ") + su_correlated_text(mark->second);
             }
         }
-        if (!reasons.empty()) flagged.push_back(std::string(path).append(": ").append(reasons));
+        if (!reasons.empty()) flagged.push_back(std::string(input.shown).append(": ").append(reasons));
         std::string line = in_decimal_range(start) ? number_of(uid, start, 13, variant)
                                                    : padded_left(table_number(start, {}, false), 13);
         line.append(value_cell).append(su_cell).append(reasons.empty() ? "   " : " ! ").append(format_change(value, start));
         rows.push_back({name, path, line});
-    }
-    // Another scan point's undetermined parameter, `<point>:<path>`: its own value, no s.u. and no start.
-    for (const std::string& column : outcome.undetermined_columns) {
-        if (outcome.values.contains(column)) continue;
-        for (const auto& [path, engine] : outcome.engine_labels) {
-            if (column.size() <= path.size() + 1 || !column.ends_with(path) ||
-                column[column.size() - path.size() - 1] != ':') {
-                continue;
-            }
-            const auto own = outcome.engine_values.find(column.substr(0, column.size() - path.size()) + engine);
-            const double value = own != outcome.engine_values.end() ? own->second
-                                                                     : std::numeric_limits<double>::quiet_NaN();
-            const auto uid_it = uids.find(path);
-            const std::string uid = uid_it != uids.end() ? uid_it->second : item_of(path);
-            const std::string name = uid.empty() ? std::string() : label(uid);
-            any_undefined = true;
-            any_rank = true;
-            name_width = std::max(name_width, shown_width(name) + 1);
-            path_width = std::max(path_width, shown_width(column) + 1);
-            std::string line = padded_left("", 13);
-            line.append(padded_left(table_number(value, {}, false), 13))
-                .append(padded_left(std::string(kUndefinedSu), su_width))
-                .append("   ");
-            rows.push_back({name, column, line});
-            break;
-        }
     }
     out << "  ";
     append_padded(out, "name", name_width);

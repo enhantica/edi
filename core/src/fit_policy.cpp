@@ -195,14 +195,10 @@ ParameterKey key_of(const ParameterEntry& entry) {
     return {entry.block_kind, entry.block_name, entry.category, entry.row_label, entry.name};
 }
 
-// One path in the project's own form; a scan point's own `<point>:<path>` keeps its point.
+// One path in the project's own form.
 std::string translated(const std::string& path, const std::map<std::string, std::string>& paths) {
-    if (const auto found = paths.find(path); found != paths.end()) return found->second;
-    if (const std::size_t colon = path.rfind(':'); colon != std::string::npos) {
-        if (const auto found = paths.find(path.substr(colon + 1)); found != paths.end())
-            return path.substr(0, colon + 1) + found->second;
-    }
-    return path;
+    const auto found = paths.find(path);
+    return found != paths.end() ? found->second : path;
 }
 
 std::map<std::string, double> translated(const std::map<std::string, double>& values,
@@ -286,6 +282,11 @@ FitResultBase fit_measured_experiments(Project& project, const IterationCallback
     result.uncertainty = translated(result.uncertainty, paths);
     result.start = translated(result.start, paths);
     result.undetermined_columns = translated(result.undetermined_columns, paths);
+    for (SeriesPointResult& point : result.series_points) {
+        point.values = translated(point.values, paths);
+        point.uncertainty = translated(point.uncertainty, paths);
+        point.undetermined_columns = translated(point.undetermined_columns, paths);
+    }
     project.fit_result = measured.fit_result;
     for (const auto& target : project.experiments) {
         for (const auto& source : measured.experiments) {

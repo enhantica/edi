@@ -162,6 +162,7 @@ NOT_MODEL = {
     'JointRoundScope': "a fit's progress hook, held while the fit runs, never stored",
     'BankMetric': 'a fit report',
     'FitResultBase': 'a fit report',
+    'SeriesPointResult': 'a fit report',
     'LeastSquaresFitResult': 'a fit report',
     'MagneticDescription': (
         "a structure's magnetic description held as written, one value crysta reads and writes"

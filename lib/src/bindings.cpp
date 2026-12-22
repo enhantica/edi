@@ -6406,6 +6406,22 @@ NB_MODULE(_edi, m) {
         // s.u. they leave undetermined — as crysta's own Python result spells them.
         .def_ro("_rank_deficiency", &edi::FitResultBase::rank_deficiency)
         .def_ro("_undetermined_columns", &edi::FitResultBase::undetermined_columns)
+        // A parametric series' points: each one's own parameters, s.u., rank and undetermined parameters by
+        // identity path, as crysta's `_series_points` gives them by label; empty for any other fit.
+        .def_prop_ro("_series_points",
+                     [](const edi::FitResultBase& self) {
+                         nb::list points;
+                         for (const edi::SeriesPointResult& point : self.series_points) {
+                             nb::dict entry;
+                             entry["point"] = point.point;
+                             entry["values"] = point.values;
+                             entry["uncertainty"] = point.uncertainty;
+                             entry["undetermined_columns"] = point.undetermined_columns;
+                             entry["rank_deficiency"] = point.rank_deficiency;
+                             points.append(entry);
+                         }
+                         return points;
+                     })
         .def_ro("converged", &edi::FitResultBase::converged)
         .def_ro("patterns_saved", &edi::FitResultBase::patterns_saved,
                 "How many CSV files a scan's fit wrote in analysis/patterns (sequential_fit.save_patterns).")
