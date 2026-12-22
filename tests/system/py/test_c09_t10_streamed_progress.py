@@ -204,6 +204,7 @@ def test_c09_t10_human_cli_flushes_each_injected_callback_before_summary(
         cli.edi, 'iteration_line', lambda row, _previous, _variant: f'ROW {row.iteration}'
     )
     monkeypatch.setattr(cli.edi, 'summary_line', lambda _outcome, _variant: 'SUMMARY\n')
+    monkeypatch.setattr(cli.edi, 'sample_broadening_summary', lambda _project: '')
     monkeypatch.setattr(cli.edi, 'parameter_table', lambda _outcome, _project: 'PARAMETERS\n')
     spy = _FlushSpy()
     monkeypatch.setattr(cli.sys, 'stdout', spy)
