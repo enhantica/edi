@@ -234,7 +234,7 @@ function drawPattern(figure, pattern) {
 
 // Two calculated patterns of one experiment and their difference (a notebook's comparison view, edi ADR-0079): the
 // reference as a thin solid line, the candidate dashed, both named in the legend, the difference below on the same x
-// axis with a scale of its own. The colours are the experiment chart's measured, calculated and residual ones.
+// axis and at the same counts per pixel. The colours are the experiment chart's measured, calculated and residual ones.
 function drawComparison(figure, pattern, data) {
   if (!window.Plotly) {
     notice(figure, 'The chart needs plotly.js, which could not be loaded.');
@@ -248,9 +248,7 @@ function drawComparison(figure, pattern, data) {
   const margin = { l: 16, r: 16, t: 48, b: 16 };
   const gap = parseFloat(getComputedStyle(figure).fontSize) || 16;
   const plotHeight = figure.clientHeight - margin.t - margin.b;
-  const share = 0.22;
-  const below = Math.max(0, share - gap / plotHeight / 2);
-  const above = Math.min(1, share + gap / plotHeight / 2);
+  const between = gap / plotHeight;
   const xTitle = pattern.x?.title ?? '';
   // Where an excluded region removed points, the lines break instead of joining across it: a step more than three
   // times both neighbouring steps starts a new piece.
@@ -266,12 +264,20 @@ function drawComparison(figure, pattern, data) {
     x.push(data.x[i]);
     pieces.forEach((piece, k) => piece.push(columns[k][i]));
   }
-  // The difference at the main pane's counts per pixel, the pane widened only when the difference would not fit; its
-  // ticks are minus and plus a round number that fits, and zero.
+  // Both panes keep one scale, counts per pixel. The difference pane takes a fifth of the height, or as much more
+  // as its largest difference needs at that scale.
   const largest = Math.max(0, ...data.difference.y.filter(Number.isFinite).map(Math.abs));
-  const differenceAxis = (main, size) => {
-    const perPixel = (main[1] - main[0]) / (size.h * (1 - above));
-    const half = Math.max((perPixel * size.h * below) / 2, largest * 1.1) || 1;
+  let below = 0.2;
+  let above = below + between;
+  const fitPanes = main => {
+    const needed = 2.2 * largest;
+    const span = main[1] - main[0];
+    below = Math.max(0.2, (needed * (1 - between)) / (span + needed));
+    above = below + between;
+  };
+  // The difference axis at the main pane's scale; its ticks are minus and plus a round number that fits, and zero.
+  const differenceAxis = main => {
+    const half = ((main[1] - main[0]) * below) / (1 - above) / 2 || 1;
     const power = 10 ** Math.floor(Math.log10(half * 0.9));
     const limit = [5, 2, 1].map(f => f * power).find(m => m <= half * 0.9);
     const label = value => Number(value.toPrecision(3)).toLocaleString('en-US');
@@ -304,6 +310,7 @@ function drawComparison(figure, pattern, data) {
       ...axis,
       title: { text: 'Difference' },
       domain: [0, below],
+      fixedrange: true,  // it follows the main pane's scale; the x zoom still covers both
     },
     xaxis: { ...axis, anchor: 'y', showticklabels: false },
     xaxis3: { ...axis, anchor: 'y3', matches: 'x', title: { text: xTitle } },
@@ -324,13 +331,13 @@ function drawComparison(figure, pattern, data) {
     const size = figure._fullLayout?._size;
     if (!legend?.getBBox || !size) return;
     const box = legend.getBBox();
-    const paneHeight = size.h * (1 - above);
-    const covered = Math.min(0.9, (box.height + 6) / paneHeight);
     const across = Math.min(1, (box.width + 6) / size.w) * (high - low);
     const values = [...data.reference.y, ...data.candidate.y].filter(Number.isFinite);
     const bottom = Math.min(0, ...values);
     const peakTop = Math.max(...values);
     const pad = 0.05 * (peakTop - bottom || 1);
+    fitPanes([bottom - pad, peakTop + pad]);
+    const covered = Math.min(0.9, (box.height + 6) / (size.h * (1 - above)));
     const under = (from, to) => Math.max(bottom, ...data.x.flatMap((value, i) =>
       (value >= from && value <= to ? [data.reference.y[i], data.candidate.y[i]].filter(Number.isFinite) : [])));
     const top = peak => Math.max(peakTop + pad, bottom - pad + (peak + pad - (bottom - pad)) / (1 - covered));
@@ -342,7 +349,9 @@ function drawComparison(figure, pattern, data) {
       'legend.x': leftSide ? 0 : 1,
       'legend.xanchor': leftSide ? 'left' : 'right',
       'yaxis.range': main,
-      ...differenceAxis(main, size),
+      'yaxis.domain': [above, 1],
+      'yaxis3.domain': [0, below],
+      ...differenceAxis(main),
     });
   };
   window.Plotly.newPlot(figure, traces, sizedChart(layout), { responsive: true, displaylogo: false, displayModeBar: false });
@@ -355,6 +364,14 @@ function drawComparison(figure, pattern, data) {
     browser: { shapes: [] },
   };
   const toolbar = patternToolbar(figure, shown, traces, layout, { ranges: false, background: false, reset: placeLegend });
+  // A zoom, a pan or a double click changes the main pane's range: the difference follows at the same scale.
+  figure.on?.('plotly_relayout', () => {
+    const { yaxis, yaxis3 } = figure._fullLayout ?? {};
+    if (!yaxis?.range || !yaxis3?.range) return;
+    const follow = differenceAxis(yaxis.range);
+    const half = follow['yaxis3.range'][1];
+    if (Math.abs(yaxis3.range[1] - half) > 1e-6 * half) window.Plotly.relayout(figure, follow);
+  });
   figure.on?.('plotly_afterplot', () => alignPattern(figure, toolbar));
   alignPattern(figure, toolbar);
 }
