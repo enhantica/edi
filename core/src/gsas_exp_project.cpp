@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <charconv>
 #include <cmath>
 #include <cstdio>
 #include <filesystem>
@@ -590,7 +591,8 @@ std::vector<detail::SharedShiftGroup> atom_constraints(const Exp& exp, Project& 
                 const auto factor = parse_number(Exp::cut(term, 8, 16), Grammar::fortran);
                 const auto structure = structures.find(std::atoi(phase.c_str()));
                 std::size_t index = 0;
-                if (std::sscanf(atom.c_str(), "%zx", &index) != 1 || structure == structures.end() || !factor || *factor == 0.) {
+                const bool hex = std::from_chars(atom.data(), atom.data() + atom.size(), index, 16).ec == std::errc{};
+                if (!hex || structure == structures.end() || !factor || *factor == 0.) {
                     exp.file.fail("the constraint term '" + term + "' is not read", record->second);
                 }
                 auto& held = project.structures;
