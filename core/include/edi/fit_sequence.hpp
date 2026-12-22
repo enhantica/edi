@@ -207,9 +207,11 @@ void adopt_fit_sequence(Project& live, Project& fitted, bool publish_patterns = 
 /// The report as canonical JSON, and as the plain-text table the panel and Python show.
 /// The widths of a finished plain fit, judged on its result over each fitted range as the sequence judges a stage
 /// (the owner, 2026-12-18): empty when every Gaussian width squared and Lorentzian width is positive wherever the
-/// data is fitted, else `width_gauss:<paths>` or `width_lorentz:<paths>` naming the width terms, the negative ones
-/// first, `width:<experiment>` when none of its terms is free, or `check_unavailable:width:<experiment>`.
-std::string fit_width_check(Project& fitted);
+/// data is fitted, else one entry per failing experiment and phase: `width_gauss:<paths>` or `width_lorentz:<paths>`
+/// naming the width terms that width reads (the experiment's instrument terms and that phase's own), the negative
+/// ones alone when there are any; `width:<experiment>` for a width crysta cannot evaluate or that no term holds; or
+/// `check_unavailable:width:<experiment>` when the experiment's reflections or data leave nothing to judge.
+std::vector<std::string> fit_width_check(Project& fitted);
 /// The values of a finished fit that are not physical, each as `<kind>:<path>`: `scale` zero or negative, `adp_iso`
 /// negative, `occupancy` outside 0 to 1, an isotropic `extinction` negative, or `non_finite`; every one in scope,
 /// in the parameters' order, so the app marks each value red and says why (the owner, 2026-12-18).

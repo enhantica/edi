@@ -13484,20 +13484,27 @@ void ProjectViewModel::judgeFit() {
             else if (kind == "extinction") warn(path, tr("the extinction is negative"));
             else if (kind == "non_finite") warn(path, tr("the value is not a number"));
         }
-        const std::string width = edi::fit_width_check(*project_);
-        if (width.starts_with("width_gauss:") || width.starts_with("width_lorentz:")) {
-            const bool gauss = width.starts_with("width_gauss:");
-            const QString reason = gauss ? tr("the Gaussian width squared is not positive somewhere in the fitted range")
-                                         : tr("the Lorentzian width is not positive somewhere in the fitted range");
-            std::vector<std::string> paths;
-            for (const QString& path : QString::fromStdString(width.substr(width.find(':') + 1)).split(u' ', Qt::SkipEmptyParts))
-                paths.push_back(path.toStdString());
-            QStringList names;
-            for (const std::string& path : paths) {
-                const ParameterItem* item = item_of(path);
-                if (item == nullptr || item->parameter() == nullptr) continue;
-                warnings[item->path()] = {item->parameter()->value.get(), reason};
-                names.append(item->fullName());
+        // Every failing experiment and phase (edi ADR-0150): its own terms red, one line each; a width the check
+        // cannot evaluate or judge is said in words, with no term to mark.
+        for (const std::string& width : edi::fit_width_check(*project_)) {
+            if (width.starts_with("width_gauss:") || width.starts_with("width_lorentz:")) {
+                const bool gauss = width.starts_with("width_gauss:");
+                const QString reason = gauss ? tr("the Gaussian width squared is not positive somewhere in the fitted range")
+                                             : tr("the Lorentzian width is not positive somewhere in the fitted range");
+                QStringList names;
+                for (const QString& path : QString::fromStdString(width.substr(width.find(':') + 1)).split(u' ', Qt::SkipEmptyParts)) {
+                    const ParameterItem* item = item_of(path.toStdString());
+                    if (item == nullptr || item->parameter() == nullptr) continue;
+                    warnings[item->path()] = {item->parameter()->value.get(), reason};
+                    names.append(item->fullName());
+                }
+                if (!names.isEmpty()) messages.append(tr("After the fit, %1: %2.").arg(names.join(QStringLiteral(", ")), reason));
+            } else if (width.starts_with("width:")) {
+                messages.append(tr("After the fit, %1: a peak width is not valid somewhere in the fitted range.")
+                                    .arg(QString::fromStdString(width.substr(width.find(':') + 1))));
+            } else if (width.starts_with("check_unavailable:width:")) {
+                messages.append(tr("After the fit, %1: the peak widths could not be checked.")
+                                    .arg(QString::fromStdString(width.substr(width.rfind(':') + 1))));
             }
             if (!names.isEmpty()) messages.append(tr("After the fit, %1: %2.").arg(names.join(QStringLiteral(", ")), reason));
         }

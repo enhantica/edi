@@ -643,15 +643,42 @@ std::vector<std::string> out_of_range_parameters(const std::string& failure) {
     return held;
 }
 
+// Whether the bank `name` models extinction with Larson's anisotropic form, whose coefficients are judged together.
+bool larson_anisotropic(const std::vector<const BraggPdExperiment*>& experiments, const std::string& name) {
+    const auto bank = std::find_if(experiments.begin(), experiments.end(), [&](const auto* experiment) {
+        return experiment->name.value() == name;
+    });
+    return bank != experiments.end() && (*bank)->extinction.type == "larson-anisotropic";
+}
+
+// One parameter's value judged on its own (ADR-0124): `<kind>:<path>` for a value that is not physical, else empty.
+// The staged fit's check and the plain fit's judgement (ADR-0150) read this one predicate.
+std::string scalar_failure(const ParameterEntry& entry, double value, const std::vector<const BraggPdExperiment*>& experiments) {
+    if (!std::isfinite(value)) return "non_finite:" + entry.path;
+    if (entry.category == "linked_structure" && entry.name == "scale" && value <= 0) return "scale:" + entry.path;
+    if (entry.category == "atom_site" && entry.name == "adp_iso" && value < 0) return "adp_iso:" + entry.path;
+    if (entry.category == "atom_site" && entry.name == "occupancy" && (value < 0 || value > 1)) return "occupancy:" + entry.path;
+    if (entry.category == "extinction" && value < 0 && !larson_anisotropic(experiments, entry.block_name))
+        return "extinction:" + entry.path;
+    return {};
+}
+
+// A width term that moved: its path, its kind (broad_gauss or broad_lorentz), the phase whose row holds it (empty
+// for an instrument term, which every phase of the bank reads) and its value.
+struct MovedWidth {
+    std::string path, kind, phase;
+    double value = 0.0;
+};
+
 // `every` judges every parameter in scope as moved (a finished fit, judged on its result alone: the owner,
-// 2026-12-18); `widths_only` leaves the per-parameter checks to the caller and judges the widths over the fitted range.
-std::string physical_check(Project& accepted, Project& candidate, bool every = false, bool widths_only = false) {
+// 2026-12-18); `widths_only` leaves the per-parameter checks to the caller and judges the widths over the fitted range,
+// every failing bank and phase named (`first_only` off), where a stage stops at the first.
+std::vector<std::string> physical_failures(Project& accepted, Project& candidate, bool every, bool widths_only, bool first_only) {
     const auto before = values_of(accepted);
     const auto experiments = fitted_experiments(candidate);
     const auto entries = parameter_entries(candidate);
     std::set<std::string> changed_cells, changed_profiles, changed_tensors, changed_extinction;
-    // The width terms that moved, by bank and kind, the negative ones first: what a negative width holds.
-    std::map<std::string, std::map<std::string, std::vector<std::string>>> moved_widths;
+    std::map<std::string, std::vector<MovedWidth>> moved_widths;  // by bank
     std::map<std::string, std::map<std::string, double>> tensors;
     for (const auto& entry : entries) {
         if (!entry.parameter || !in_scope(candidate, entry, experiments)) continue;
@@ -665,7 +692,9 @@ std::string physical_check(Project& accepted, Project& candidate, bool every = f
             if (moved) changed_tensors.insert(prefix);
         }
         if (!moved) continue;
-        if (!std::isfinite(value)) return "non_finite:" + entry.path;
+        // A value that is not a number is the caller's finding when only the widths are judged here: the scan of the
+        // banks still runs.
+        if (!std::isfinite(value) && !widths_only) return {"non_finite:" + entry.path};
         if (entry.category == "cell") changed_cells.insert(entry.block_name);
         // Anything a width reads: the profile, every size and strain term (shape, coefficients, the isotropic terms)
         // and the beam. A cell move reaches the widths through d and the direction, below.
@@ -675,24 +704,14 @@ std::string physical_check(Project& accepted, Project& candidate, bool every = f
             changed_profiles.insert(entry.block_name);
         for (const std::string kind : {"broad_gauss", "broad_lorentz"}) {
             if (!entry.name.starts_with(kind)) continue;
-            auto& terms = moved_widths[entry.block_name][kind];
-            terms.insert(value < 0 ? terms.begin() : terms.end(), entry.path);
+            const bool phase_term = entry.category.starts_with(edi::microstructure::kCategory);
+            moved_widths[entry.block_name].push_back({entry.path, kind, phase_term ? entry.row_label : std::string(), value});
         }
         if (widths_only) continue;
-        if (entry.category == "linked_structure" && entry.name == "scale" && value <= 0) return "scale:" + entry.path;
-        if (entry.category == "atom_site" && entry.name == "adp_iso" && value < 0) return "adp_iso:" + entry.path;
-        if (entry.category == "atom_site" && entry.name == "occupancy" && (value < 0 || value > 1))
-            return "occupancy:" + entry.path;
-        if (entry.category == "extinction") {
-            const auto bank = std::find_if(experiments.begin(), experiments.end(), [&](const auto* experiment) {
-                return experiment->name.value() == entry.block_name;
-            });
-            if (bank != experiments.end() && (*bank)->extinction.type == "larson-anisotropic") {
-                if (entry.name.starts_with("coefficient_")) changed_extinction.insert(entry.block_name);
-            } else if (value < 0) {
-                return "extinction:" + entry.path;
-            }
-        }
+        if (entry.category == "extinction" && entry.name.starts_with("coefficient_") &&
+            larson_anisotropic(experiments, entry.block_name))
+            changed_extinction.insert(entry.block_name);
+        if (const std::string failure = scalar_failure(entry, value, experiments); !failure.empty()) return {failure};
     }
     for (const auto* bank : experiments) {
         for (const auto& link : bank->linked_structures) {
@@ -711,7 +730,7 @@ std::string physical_check(Project& accepted, Project& candidate, bool every = f
         if (!nonnegative_quadratic(coefficient(model.coefficient_11), coefficient(model.coefficient_22),
                                    coefficient(model.coefficient_33), coefficient(model.coefficient_12) / 2,
                                    coefficient(model.coefficient_13) / 2, coefficient(model.coefficient_23) / 2))
-            return "extinction:" + name;
+            return {"extinction:" + name};
     }
     for (const auto& structure : candidate.structures) {
         if (widths_only || !changed_cells.contains(structure->name.value())) continue;
@@ -723,7 +742,7 @@ std::string physical_check(Project& accepted, Project& candidate, bool every = f
               gamma > 0 && gamma < 180 &&
               fit_sequence_rules::positive_definite(1, 1, 1, std::cos(gamma * deg),
                                                      std::cos(beta * deg), std::cos(alpha * deg))))
-            return "cell:" + structure->name.value();
+            return {"cell:" + structure->name.value()};
     }
     for (const auto& prefix : changed_tensors) {
         if (widths_only) break;
@@ -734,10 +753,12 @@ std::string physical_check(Project& accepted, Project& candidate, bool every = f
         };
         if (!fit_sequence_rules::positive_definite(get("adp_11"), get("adp_22"), get("adp_33"), get("adp_12"),
                                                    get("adp_13"), get("adp_23")))
-            return "adp_tensor:" + prefix;
+            return {"adp_tensor:" + prefix};
     }
 
+    std::vector<std::string> failures;
     for (const auto index : fit_context(candidate)) {
+        if (first_only && !failures.empty()) break;
         const auto& bank = *candidate.experiments[index];
         const std::string name(bank.name.value());
         if (!bank.data || bank.calculation_only || !changed_profiles.contains(name)) continue;
@@ -745,7 +766,10 @@ std::string physical_check(Project& accepted, Project& candidate, bool every = f
         const auto source = capture_pattern(candidate, index);
         const auto& refln = bank.refln;
         if (!source.current || !source.x || source.x->empty() || refln.position.empty() ||
-            refln.position.size() != refln.d_spacing.size()) return unavailable;
+            refln.position.size() != refln.d_spacing.size()) {
+            failures.push_back(unavailable);
+            continue;
+        }
         const auto included = [&](double x) {
             return std::isfinite(x) && std::none_of(source.excluded.begin(), source.excluded.end(),
                 [&](const auto& band) { return x >= band.x_min && x <= band.x_max; });
@@ -759,36 +783,41 @@ std::string physical_check(Project& accepted, Project& candidate, bool every = f
         // duplicate formula here once missed Z and every directional model. Every reflection is evaluated, as one
         // whose first line falls outside the fitted range may have its second line inside.
         std::map<std::string, std::vector<std::size_t>> rows_of;
-        for (std::size_t row = 0; row < refln.position.size(); ++row) {
+        bool rows_usable = true;
+        for (std::size_t row = 0; row < refln.position.size() && rows_usable; ++row) {
             const double x = refln.position[row];
-            if (!std::isfinite(x)) return unavailable;
-            if (row >= refln.structure_id.size() || row >= refln.index_h.size() || row >= refln.index_k.size() ||
-                row >= refln.index_l.size()) return unavailable;
             const double d = refln.d_spacing[row];
-            if (!std::isfinite(d) || d <= 0) return unavailable;
-            rows_of[refln.structure_id[row]].push_back(row);
+            rows_usable = std::isfinite(x) && std::isfinite(d) && d > 0 && row < refln.structure_id.size() &&
+                          row < refln.index_h.size() && row < refln.index_k.size() && row < refln.index_l.size();
+            if (rows_usable) rows_of[refln.structure_id[row]].push_back(row);
+        }
+        if (!rows_usable) {
+            failures.push_back(unavailable);
+            continue;
         }
         const auto fitted = [&](double x) { return x >= low && x <= high && included(x); };
-        // The moved terms of that width, the negative ones if any; none moved (a cell moved it) holds nothing.
-        const auto width_failure = [&](const std::string& kind) -> std::string {
-            const auto found = moved_widths.find(name);
-            if (found == moved_widths.end() || !found->second.contains(kind)) return "width:" + name;
-            const auto negative = [&](const std::string& item) {
-                for (const auto& entry : entries)
-                    if (entry.path == item && entry.parameter) return entry.parameter->value < 0;
-                return false;
-            };
-            const auto& terms = found->second.at(kind);
-            const bool some_negative = negative(terms.front());
+        // The moved terms the failing width of `structure_id` reads: the bank's instrument terms and that phase's own
+        // (another phase's negative term is not what this width holds), the negative ones alone when there are any;
+        // none moved (a cell moved it) names the width itself.
+        const auto width_failure = [&](const std::string& kind, const std::string& structure_id) -> std::string {
+            std::vector<const MovedWidth*> terms;
+            for (const MovedWidth& term : moved_widths[name]) {
+                if (term.kind != kind) continue;
+                if (term.phase.empty() || datablock_key(term.phase, "structure") == datablock_key(structure_id, "structure"))
+                    terms.push_back(&term);
+            }
+            if (terms.empty()) return "width:" + name;
+            const bool some_negative = std::any_of(terms.begin(), terms.end(), [](const MovedWidth* term) { return term->value < 0; });
             std::string paths;
-            for (const auto& path : terms) {
-                if (some_negative && !negative(path)) break;
-                paths += (paths.empty() ? "" : " ") + path;
+            for (const MovedWidth* term : terms) {
+                if (some_negative && !(term->value < 0)) continue;
+                paths += (paths.empty() ? "" : " ") + term->path;
             }
             return (kind == "broad_gauss" ? "width_gauss:" : "width_lorentz:") + paths;
         };
         bool any = false;
-        for (const auto& [structure_id, rows] : rows_of) {
+        // Each phase's widths over the range, the first failure of each phase kept (the staged fit stops at it).
+        const auto phase_failure = [&](const std::string& structure_id, const std::vector<std::size_t>& rows) -> std::string {
             // A reflection whose first line is in range must have widths there; one outside is read only for a
             // doublet's second line, which may fall inside, and adds nothing when crysta has no width for it.
             for (const bool inside : {true, false}) {
@@ -820,7 +849,7 @@ std::string physical_check(Project& accepted, Project& candidate, bool every = f
                         // (X tan + Y / cos, or gamma) below 0, anywhere in the fitted range: one term may be negative
                         // (V usually is), the width may not. Lorentzian 0 is a pure Gaussian.
                         const char* kind = widths[i].gauss <= 0 ? "broad_gauss" : widths[i].lorentz < 0 ? "broad_lorentz" : nullptr;
-                        if (kind) return width_failure(kind);
+                        if (kind) return width_failure(kind, structure_id);
                         if (!widths[i].valid) return "width:" + name;
                     }
                     if (widths[i].second && fitted(refln.position[chosen[i]] + widths[i].second_shift)) {
@@ -829,10 +858,23 @@ std::string physical_check(Project& accepted, Project& candidate, bool every = f
                     }
                 }
             }
+            return {};
+        };
+        for (const auto& [structure_id, rows] : rows_of) {
+            const std::string failure = phase_failure(structure_id, rows);
+            if (failure.empty()) continue;
+            if (std::find(failures.begin(), failures.end(), failure) == failures.end()) failures.push_back(failure);
+            if (first_only) break;
         }
-        if (!any) return unavailable;
+        if (!any && failures.empty()) failures.push_back(unavailable);
     }
-    return {};
+    return failures;
+}
+
+// A stage's judgement: the first value or width that is not physical, as `<kind>:<path>` (ADR-0124), or empty.
+std::string physical_check(Project& accepted, Project& candidate, bool every = false, bool widths_only = false) {
+    const std::vector<std::string> failures = physical_failures(accepted, candidate, every, widths_only, true);
+    return failures.empty() ? std::string() : failures.front();
 }
 
 // ADR-0124 limits how much a joint stage may raise an individual dataset's weighted sum of squares.
@@ -2076,29 +2118,15 @@ std::pair<const char*, const char*> suggested_action(const FitSequenceReport& re
 
 }  // namespace
 
-std::string fit_width_check(Project& fitted) { return physical_check(fitted, fitted, true, true); }
+std::vector<std::string> fit_width_check(Project& fitted) { return physical_failures(fitted, fitted, true, true, false); }
 
 std::vector<std::string> fit_value_failures(Project& fitted) {
     std::vector<std::string> failures;
     const auto experiments = fitted_experiments(fitted);
     for (const auto& entry : parameter_entries(fitted)) {
         if (!entry.parameter || !in_scope(fitted, entry, experiments)) continue;
-        const double value = entry.parameter->value;
-        if (!std::isfinite(value)) {
-            failures.push_back("non_finite:" + entry.path);
-        } else if (entry.category == "linked_structure" && entry.name == "scale" && value <= 0) {
-            failures.push_back("scale:" + entry.path);
-        } else if (entry.category == "atom_site" && entry.name == "adp_iso" && value < 0) {
-            failures.push_back("adp_iso:" + entry.path);
-        } else if (entry.category == "atom_site" && entry.name == "occupancy" && (value < 0 || value > 1)) {
-            failures.push_back("occupancy:" + entry.path);
-        } else if (entry.category == "extinction" && value < 0) {
-            const auto bank = std::find_if(experiments.begin(), experiments.end(), [&](const auto* experiment) {
-                return experiment->name.value() == entry.block_name;
-            });
-            if (bank == experiments.end() || (*bank)->extinction.type != "larson-anisotropic")
-                failures.push_back("extinction:" + entry.path);
-        }
+        const std::string failure = scalar_failure(entry, entry.parameter->value, experiments);
+        if (!failure.empty()) failures.push_back(failure);
     }
     return failures;
 }
