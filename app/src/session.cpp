@@ -3211,8 +3211,7 @@ bool Session::replaceProject(ProjectViewModel* project, const QStringList& warni
     if (std::exchange(aside_next_, false)) {
         keep = SetAside{project_,         opened_example_,  temporary_folder_, archive_location_,
                         opened_archive_,  read_only_source_, read_only_copy_,  web_copy_,
-                        web_place_,       web_from_file_};
-        keep->empty = project_ == nullptr;
+                        web_place_,       web_from_file_,   project_ == nullptr, false, nullptr};
     }
     keep_timer_->stop();
     // The untitled project's recovery copy goes with it, now that it is certainly replaced; a tutorial keeps it with
