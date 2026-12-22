@@ -243,13 +243,13 @@ def test_continue_reports_the_retained_terminal_outcome(tmp_path, kind, banks, s
     assert result.iterations == 3, 'The terminal result retains the three recorded solver steps'
     if kind == 'refused':
         assert not any('background[' in row for row in text.splitlines()), (
-            'The terminal text table shows no fallback coefficients as refined'
+            'The terminal text table shows no fallback coefficients as fitted'
         )
         assert not result.values and not result.uncertainty, (
             'The refused terminal outcome publishes no fitted values or uncertainties'
         )
         assert machine['n_free'] == '0', (
-            'The refused terminal machine report lists no refined slots'
+            'The refused terminal machine report lists no fitted slots'
         )
     else:
         assert result.reduced_chi_square == pytest.approx(1.25), (
