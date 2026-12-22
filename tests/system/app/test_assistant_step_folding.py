@@ -85,21 +85,16 @@ def test_different_finished_steps_share_one_expandable_row(main_actor, tmp_path)
     ], 'Opening the summary must expose both original expandable steps in their execution order'
 
 
-def test_group_of_failed_steps_shows_the_failure_icon(main_actor, tmp_path):
+def test_group_with_a_failed_step_shows_the_failure_icon(main_actor, tmp_path):
     actor = main_actor([
         [
             {'message_stream': {'chunk': FIRST_REPLY, 'count': 1}},
+            native.tool_call('inspect_project', 'inspect-saved-project'),
+            native.tool_call('list_parameters', 'list-saved-parameters'),
             native.tool_call(
                 'read_selected_file',
                 'missing-data',
                 file_id='missing-data',
-                offset=0,
-                max_bytes=1024,
-            ),
-            native.tool_call(
-                'read_selected_file',
-                'missing-structure',
-                file_id='missing-structure',
                 offset=0,
                 max_bytes=1024,
             ),
@@ -111,16 +106,16 @@ def test_group_of_failed_steps_shows_the_failure_icon(main_actor, tmp_path):
     )
     actor.until(lambda row: not row['ui']['project']['calculating'])
     actor.connect()
-    actor.request('Read the measurement and structure attachments.')
-    actor.until(lambda row: len(actor.responses()) == 2 and row['ui']['state'] == 'idle')
-    assert all(not row['result']['success'] for row in actor.responses()), (
-        'Both actions must have genuinely failed before reading the collapsed group'
+    actor.request('Inspect this project and its parameters, and read the measurement attachment.')
+    actor.until(lambda row: len(actor.responses()) == 3 and row['ui']['state'] == 'idle')
+    assert [row['result']['success'] for row in actor.responses()] == [True, True, False], (
+        'The supported project actions must finish alongside the refused attachment read'
     )
-    actor.until(lambda _: len(step_rows(actor) or ()) == 1)
-    group = step_rows(actor)[0]
-    assert 'ed:fit-failed-or-was-refused' in group['icons'], (
+    rows = step_rows(actor) or ()
+    groups = [row for row in rows if re.search(r'\b\d+\s+steps\b', row['caption'], re.IGNORECASE)]
+    assert len(groups) == 1 and 'ed:fit-failed-or-was-refused' in groups[0]['icons'], (
         'The collapsed summary must display the standard failure icon for failed steps'
     )
-    assert 'ed:fit-converged' not in group['icons'], (
-        'A group containing only failed steps must not display a success tick'
+    assert 'ed:fit-converged' not in groups[0]['icons'], (
+        'The mixed-result summary must not display a success tick'
     )
