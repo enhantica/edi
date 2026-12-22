@@ -122,6 +122,11 @@ are notebook calls, not report sections; the owner asked for all three in edi's 
 
 The line-segment background table uses the experiment's native axis label and units, as the App table does.
 
+**The preview shows its top at once and stays built (the owner, 2026-12-18).** Each record's figure, each category's
+tables and each evolution chart are made only once they come within a screen of the view, and are then kept; a save
+makes every one, as the PDF takes the figures. The preview keeps the model it last drew while its page is hidden, so
+a page shown again with the report unchanged rebuilds nothing; a new model updates its records in place.
+
 ## Consequences
 
 - The HTML report, the Report page, the PDF and a notebook show the same numbers, charts and order, and the CLI,

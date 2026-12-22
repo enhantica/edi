@@ -21,10 +21,31 @@ Flickable {
 
     property ReportViewModel report: null
     // Whether the preview is drawn. Reading the model builds the report, so a preview that is not drawn reads
-    // nothing and holds no sections: opening a project builds its report only when the Report page is shown.
+    // nothing: opening a project builds its report only when the Report page is shown.
     property bool drawn: true
-    readonly property var model: report && drawn ? report.model : ({})
+    // Every table and figure at once, whatever is in view: a save takes the figures of the whole report.
+    property bool everything: false
+    // The report's model while the preview is drawn, else the model last drawn, so a page shown again with the report
+    // unchanged keeps its sections, tables and figures (the owner, 2026-12-18: the page was made again on every
+    // opening); none without a report.
+    readonly property var liveModel: report && drawn ? report.model : null
+    property var model: ({})
+    onLiveModelChanged: {
+        if (liveModel !== null)
+            model = liveModel;
+        else if (!report)
+            model = {};
+    }
     readonly property var sections: model.sections ?? []
+    // Whether `item` is within a screen of the view, by `top` and `height` on the content: what is made now; the rest
+    // is made as it scrolls near (the owner, 2026-12-18: the page shows its top at once). The extra arguments only
+    // make the binding follow the scroll and the layout.
+    function near(item: Item, top: real, height: real, ...layout): bool {
+        if (preview.everything)
+            return true;
+        const y = item.mapToItem(preview.contentItem, 0, 0).y;
+        return y < top + 2 * height && y + Math.max(item.height, 1) > top - height;
+    }
     // An evolution chart's height to its width: the Evolution tab's at the app's default window size, so a report's
     // chart has the axes' proportions the app shows (the owner, 2026-10-14).
     readonly property real evolutionAspect: 1.05
@@ -220,13 +241,18 @@ Flickable {
             }
 
             // Made a slice at a time, as the categories are: a report's charts and structure views, made at once, held
-            // the window on the Report page's first show.
+            // the window on the Report page's first show. And only once near the view, then kept.
             Loader {
                 id: figure
+                readonly property bool nearView: preview.near(figureBox, preview.contentY, preview.height, record.y, column.height)
+                property bool wanted: false
+                onNearViewChanged: if (nearView)
+                    wanted = true
+                Component.onCompleted: wanted = nearView
                 asynchronous: true
-                active: preview.charts
+                active: preview.charts && wanted
                 width: parent.width
-                height: active ? Math.round(width * 0.7) : 0
+                height: preview.charts ? Math.round(width * 0.7) : 0
                 sourceComponent: record.section === "structures" ? structureFigure : record.modelData.single_crystal ? singleCrystalFigure : patternFigure
             }
             // Every figure in the same border (the owner, 2026-11-24), its control buttons inside it.
@@ -281,7 +307,16 @@ Flickable {
                 id: categorySlot
                 required property var modelData
                 required property int index
+                // Made once it comes within a screen of the view, and kept.
+                readonly property bool nearView: preview.near(categorySlot, preview.contentY, preview.height, record.y, column.height)
+                property bool wanted: false
+                onNearViewChanged: if (nearView)
+                    wanted = true
+                Component.onCompleted: wanted = nearView
                 width: parent ? parent.width : 0
+                // A slot not made yet keeps a line's height, so the ones under it have a place to scroll to.
+                height: status === Loader.Ready ? item.implicitHeight : preview.em * 2
+                active: wanted
                 asynchronous: true
                 sourceComponent: CategoryBlock {
                     category: categorySlot.modelData
@@ -426,7 +461,14 @@ Flickable {
                     id: analysisSlot
                     required property var modelData
                     required property int index
+                    readonly property bool nearView: preview.near(analysisSlot, preview.contentY, preview.height, column.height)
+                    property bool wanted: false
+                    onNearViewChanged: if (nearView)
+                        wanted = true
+                    Component.onCompleted: wanted = nearView
                     width: parent ? parent.width : 0
+                    height: status === Loader.Ready ? item.implicitHeight : preview.em * 2
+                    active: wanted
                     asynchronous: true
                     sourceComponent: CategoryBlock {
                         category: analysisSlot.modelData
@@ -520,9 +562,15 @@ Flickable {
                         // so a save never waits for the chart itself to be made.
                         readonly property var reportSeries: modelData
 
+                        readonly property bool nearView: preview.near(evolutionSlot, preview.contentY, preview.height, column.height)
+                        property bool wanted: false
+                        onNearViewChanged: if (nearView)
+                            wanted = true
+                        Component.onCompleted: wanted = nearView
                         y: index * (evolutionCharts.chartHeight + evolutionCharts.spacing)
                         width: evolutionCharts.chartWidth
                         height: evolutionCharts.chartHeight
+                        active: wanted
                         asynchronous: true
                         Rectangle {
                             z: 1
