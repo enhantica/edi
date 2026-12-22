@@ -209,7 +209,7 @@ QJsonObject returnScanHistory(const QString& source, const QString& route) {
     need(session.openProject(QUrl::fromLocalFile(root)),
          "The reader opens while the result table is absent");
     auto& view = *session.project();
-    waitHistory(view, 1);
+    selectHistory(view, 1);
     need(view.projected_dataset_ == 1,
          "The reader has actually projected the selected template fallback");
     const auto before = shownHistory(view);

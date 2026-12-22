@@ -551,12 +551,8 @@ def scan_history(root, *, started=True, mode='single', held=False):
             '_fitting_mode.type joint',
             f'_fitting_mode.type {mode}',
         )
-        + (
-            '_sequential_fit.template_file p1.xy\n'
-            if held
-            else '_sequential_fit.template_file p0.xy\n'
-        )
-        + '\nloop_\n_fit_parameter.id\n_fit_parameter.start_value\n'
+        + '_sequential_fit.template_file p0.xy\n'
+        '\nloop_\n_fit_parameter.id\n_fit_parameter.start_value\n'
         '_fit_parameter.start_uncertainty\nexperiment.background.1 2.5 0.0625\n'
     )
     if started:
