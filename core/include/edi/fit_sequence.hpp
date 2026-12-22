@@ -159,6 +159,7 @@ struct FitSequenceReport {
     std::string reason;              ///< the stop or hand-back reason
     bool project_restored = false;   ///< the project is as it was before the sequence
     FitSequenceFamily family = FitSequenceFamily::PowderCw;
+    std::string mode;  ///< how the datasets were fitted: single, joint or independent
     std::size_t n_points = 0;
     std::size_t n_free = 0;
     double reduced_chi_square = std::numeric_limits<double>::quiet_NaN();

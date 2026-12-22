@@ -275,7 +275,9 @@ an estimate is due; it is never fitted to be measured.
   the end are compared on one count (the start record alone has no free parameter, which made a lower sum read as
   a higher reduced χ²); acceptance stays on the weighted sum of squares, and the value is in the report JSON and
   text only, never in the `.edi` file (2026-12-19, owner). The sequence's start, and each stage's, is computed before
-  any relation is added, so a tie that moves a value does not change the reported start (2026-12-20). The
+  any relation is added, so a tie that moves a value does not change the reported start (2026-12-20). With several
+  datasets the report says how they were fitted, `fitting_mode` (single, joint or independent) in the JSON and a line
+  in the text and the closing table, since a pooled χ² alone reads as one shared fit (2026-12-22). The
   A run whose stages ran but kept nothing is a hand-back, never a refusal: its reason is the last undone stage's when
   that is a hand-back reason (`missing_covariance`, …), else `no_remaining_subset`; refused is for a run with nothing
   to fit. Such a run reports the last fit's agreement as a trial, `trial` in the JSON with the datasets it covered and

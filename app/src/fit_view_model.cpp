@@ -1168,6 +1168,11 @@ QString FitViewModel::stagedTables(const edi::FitSequenceReport& report, const Q
         return value && std::isfinite(*value) ? QString::fromStdString(edi::shown_text(uid, *value, form) + " " + edi::units_label(uid, form)) : QStringLiteral("—");
     };
     QString text;
+    // Several datasets: say whether each stage fitted them one by one or together, as the χ² below pools them either way.
+    if (report.experiments.size() > 1 && report.mode == "independent")
+        text += tr("The datasets were fitted independently: each stage fits each dataset on its own; the χ² below pools them.") + QStringLiteral("\n\n");
+    else if (report.experiments.size() > 1 && report.mode == "joint")
+        text += tr("The datasets were fitted jointly: each stage fits them all together.") + QStringLiteral("\n\n");
     const auto rows = report.in_order();
     if (std::all_of(rows.begin(), rows.end(), [](const auto* outcome) { return outcome->status == "skipped"; }))
         text = tr("No fit ran: %1.").arg(report.reason.empty() ? words(report.status) : staged_said(report.reason, items)) + QLatin1Char('\n');

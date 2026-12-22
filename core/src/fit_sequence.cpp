@@ -2401,6 +2401,7 @@ FitSequenceRun::State::State(Project& project, const FitSequenceOptions& given)
     for (const auto* experiment : fitted_experiments(*accepted)) bank_names.emplace_back(experiment->name.value());
     joint = bank_names.size() > 1;
     mode = fit_kind(project) == "independent" ? "independent" : joint ? "joint" : "single";
+    report.mode = mode;
     if (mode == "independent")
         for (const auto& entry : parameter_entries(*accepted)) {
             if (entry.block_kind == "experiment") owner_of[entry.path] = entry.block_name;
@@ -3933,6 +3934,7 @@ std::string fit_sequence_report_json(const FitSequenceReport& report) {
         {"reason", report.reason},
         {"project_restored", report.project_restored},
         {"family", family_token(report.family)},
+        {"fitting_mode", report.mode},
         {"scope", strings(report.experiments)},
         {"n_points", static_cast<double>(report.n_points)},
         {"n_free", static_cast<double>(report.n_free)},
@@ -3992,6 +3994,7 @@ std::string fit_sequence_report_text(const FitSequenceReport& report) {
     if (!report.experiments.empty()) {
         out << "Datasets ";
         list(report.experiments);
+        if (report.experiments.size() > 1 && !report.mode.empty()) out << " (fitted " << (report.mode == "independent" ? "independently" : "jointly") << ")";
         out << "\n";
     }
     out << "Reduced chi-square: ";
