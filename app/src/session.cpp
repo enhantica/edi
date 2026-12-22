@@ -3211,9 +3211,10 @@ bool Session::replaceProject(ProjectViewModel* project, const QStringList& warni
         const QPointer<Session> open(this);
         const QPointer<ProjectViewModel> leaving(project_);
         const bool left = leaving->leaveExperimentDraft();
-        if (!open || !leaving || project_ != leaving) return false;
-        if (!left) {
-            setLastError(leaving->lastError());
+        if (!open) return false;
+        if (!left || !leaving || project_ != leaving) {
+            aside_next_ = false;
+            if (!left && leaving) setLastError(leaving->lastError());
             return false;
         }
     }
