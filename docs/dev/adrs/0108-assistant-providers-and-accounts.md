@@ -598,6 +598,11 @@ unchanged, else that click is the approval of what the sentence names, for that 
 account the button is Disconnect, which ends the connection without signing out. Approval is remembered per account:
 switching accounts drops the session's approval, so another account's never stands in for the one connecting. It stays the one account surface.
 
+Each row's Sign out carries the icon set's leaving arrow (`ed:external-link`) and Remove from edi its bin
+(`ed:discard`), drawn as the set's other icons are; the Font Awesome door of `ed:sign-out` matched nothing around it
+(the owner, 2026-12-20). The footer keeps Connect rightmost with Close at its left (ADR-0017 §22). The panel's title,
+"AI assistant", starts with the app bar's robot (`ed:assistant`), sized and spaced like a sidebar tab's icon.
+
 A verified GitHub Enterprise Cloud Copilot account shows `Work account · <host>` in the assistant panel. The panel
 shows one notice for that account and host when it connects. “Messages, attachments and project data go to your
 organisation's GitHub Copilot at <host>, under its policies.” The notice stays visible until the panel closes.
