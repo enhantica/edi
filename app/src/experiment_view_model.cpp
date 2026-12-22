@@ -1702,8 +1702,13 @@ bool ExperimentViewModel::exportInstrument(const QString& path) {
         if (!format || !format->write) throw edi::IoError(path.toStdString() + " is not an instrument file edi writes");
         edi::write_instrument_file(experiment_, target.toStdString(), format->key);
         if (download) {
+            // Exported once the browser's save chooser has the file: a cancelled chooser exports nothing.
+            const QPointer<ExperimentViewModel> self(this);
             QFile written(target);
-            if (!written.open(QIODevice::ReadOnly) || !WebFiles::download(written.readAll(), name))
+            if (!written.open(QIODevice::ReadOnly) ||
+                !WebFiles::download(written.readAll(), name, [self, target](bool handed) {
+                    if (handed && self) emit self->instrumentExported(target);
+                }))
                 throw edi::IoError("cannot hand " + name.toStdString() + " to the browser");
         }
     } catch (const std::exception& error) {
@@ -1711,7 +1716,7 @@ bool ExperimentViewModel::exportInstrument(const QString& path) {
         return false;
     }
     setLastError({});
-    emit instrumentExported(target);
+    if (!download) emit instrumentExported(target);
     return true;
 }
 

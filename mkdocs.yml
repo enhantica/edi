@@ -186,6 +186,7 @@ nav:
           - "ADR-0146 Project exports to other programs": dev/adrs/0146-project-exports-to-other-programs.md
           - "ADR-0147 CI routes and required steps": dev/adrs/0147-ci-routes-and-required-steps.md
           - "ADR-0148 crysta built in its own public repository": dev/adrs/0148-crysta-built-in-its-own-public-repository.md
+          - "ADR-0149 Undo and redo: one history in the core": dev/adrs/0149-undo-and-redo.md
           - "ADR-0150 Portable C++20": dev/adrs/0150-portable-cpp20.md
           - dev/adrs/template.md
       - Design:

@@ -409,7 +409,7 @@ class ApplicationInfo : public QObject {
     Q_INVOKABLE void openWorkflowPage(const QJSValue& page) const;
     Q_INVOKABLE void resetWorkflow() const;
     // The Structure page opened with no project: an untitled one starts (Session::startUntitledProject).
-    void startUntitledOnProjectPage(const QJSValue& page) const;
+    Q_INVOKABLE void startUntitledOnProjectPage(const QJSValue& page) const;
     Q_INVOKABLE void saveCurrentProject() const;
     Q_INVOKABLE void saveCurrentProjectAs(const QJSValue& intent) const;
     Q_INVOKABLE QJSValue finishProjectSaveAs(const QJSValue& target, const QJSValue& zip, const QJSValue& copy) const;
@@ -421,6 +421,7 @@ class ApplicationInfo : public QObject {
     Q_INVOKABLE void abandonUnsavedProjectAction() const;
     Q_INVOKABLE void acceptUnsavedProject() const;
     Q_INVOKABLE void projectWebSaveFinished(const QJSValue& saved) const;
+    Q_INVOKABLE void projectDeferredSaveSettled(bool saved) const;
     // The untitled operation `id` ended as `state` (ADR-0100): a guard Save's waiting action runs if it was saved.
     Q_INVOKABLE void projectUntitledSettled(const QJSValue& id, const QJSValue& state) const;
     Q_INVOKABLE void discardUnsavedProject() const;

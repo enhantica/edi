@@ -118,7 +118,8 @@ EaElements.StatusBar {
         room: !bar.onHome && bar.items.indexOf(projectItem) < bar.roomFor
         keyIcon: "ed:project"
         keyText: Session.categoryTitle("metadata")
-        valueText: bar.project && !Session.untitled ? bar.project.name : qsTr("Undefined")
+        // Hidden until the project has a name.
+        valueText: bar.project && !Session.untitled ? bar.project.name : ""
         ToolTip.text: qsTr("Current project")
     }
     StatusBarItem {
@@ -198,8 +199,11 @@ EaElements.StatusBar {
         width: Math.min(implicitWidth, Math.max(0, bar.width - 2 * EaStyle.Sizes.fontPixelSize))
         height: Math.max((assistantGroup.area ? assistantGroup.area.implicitHeight : 0), (assistantGroup.area ? assistantGroup.area.iconExtent : 0), visibleStop.implicitHeight)
         // After the fit area and before the tutorial strip (the owner, 2026-11-02).
-        anchors.right: openingProgress.visible ? openingProgress.left : tutorialStrip.visible ? tutorialStrip.left : parent.right
-        anchors.rightMargin: openingProgress.visible || tutorialStrip.visible ? fitArea.spacing : EaStyle.Sizes.fontPixelSize
+        // A sibling is anchored to only once both are the bar's: the items are moved there as they are made.
+        readonly property bool besideOpening: openingProgress.visible && openingProgress.parent === parent
+        readonly property bool besideTutorial: tutorialStrip.visible && tutorialStrip.parent === parent
+        anchors.right: besideOpening ? openingProgress.left : besideTutorial ? tutorialStrip.left : parent.right
+        anchors.rightMargin: besideOpening || besideTutorial ? fitArea.spacing : EaStyle.Sizes.fontPixelSize
         anchors.verticalCenter: parent.verticalCenter
         Rectangle {
             id: assistantRule
@@ -319,8 +323,10 @@ EaElements.StatusBar {
         objectName: "statusBar.fit"
         parent: bar
         // Left of the assistant's group when it shows, else of the tutorial strip, else at the bar's right end.
-        anchors.right: assistantGroup.visible ? assistantGroup.left : tutorialStrip.visible ? tutorialStrip.left : parent.right
-        anchors.rightMargin: assistantGroup.visible || tutorialStrip.visible ? spacing : EaStyle.Sizes.fontPixelSize
+        readonly property bool besideAssistant: assistantGroup.visible && assistantGroup.parent === parent
+        readonly property bool besideTutorial: tutorialStrip.visible && tutorialStrip.parent === parent
+        anchors.right: besideAssistant ? assistantGroup.left : besideTutorial ? tutorialStrip.left : parent.right
+        anchors.rightMargin: besideAssistant || besideTutorial ? spacing : EaStyle.Sizes.fontPixelSize
         anchors.verticalCenter: parent.verticalCenter
         spacing: AppSizes.statusItemSpacing
         // Shown whenever the Analysis page is, for its Fit button, and while a fit runs or after one; hidden while a
@@ -379,12 +385,12 @@ EaElements.StatusBar {
             iconColor: outdated ? EaStyle.Colors.orange : FitOutcomes.color(outcome, EaStyle.Colors.statusBarIconForeground)
             valueColor: outdated ? EaStyle.Colors.orange : FitOutcomes.textColor(outcome)
             // The last fit's results table, also for a project opened with one.
-            clickable: bar.fit !== null && bar.fit.results.count > 0
+            clickable: bar.fit !== null && (bar.fit.results.count > 0 || outcome === "notApplied")
             framed: clickable
             // A hand-back names its stage here; the word above stays short.
             readonly property string meaning: outcome === "handedBack" && bar.fit.status !== "" ? qsTr("%1; the stages before it are kept").arg(bar.fit.status) : FitOutcomes.meaning(outcome)
-            ToolTip.text: outdated ? qsTr("These results are from before your parameter changes: click to see them") : clickable ? qsTr("%1: click to see the results").arg(meaning) : meaning
-            onClicked: fitResultsDialog.open()
+            ToolTip.text: outdated ? qsTr("These results are from before your parameter changes: click to see them") : outcome === "notApplied" ? qsTr("%1: click to try again").arg(meaning) : clickable ? qsTr("%1: click to see the results").arg(meaning) : meaning
+            onClicked: outcome === "notApplied" ? unappliedFitDialog.open() : fitResultsDialog.open()
         }
         Row {
             objectName: "statusBar.fit.values"
@@ -581,8 +587,9 @@ EaElements.StatusBar {
         id: openingProgress
         objectName: "statusBar.opening"
         parent: bar
-        anchors.right: tutorialStrip.visible ? tutorialStrip.left : parent.right
-        anchors.rightMargin: tutorialStrip.visible ? fitArea.spacing : EaStyle.Sizes.fontPixelSize
+        readonly property bool besideTutorial: tutorialStrip.visible && tutorialStrip.parent === parent
+        anchors.right: besideTutorial ? tutorialStrip.left : parent.right
+        anchors.rightMargin: besideTutorial ? fitArea.spacing : EaStyle.Sizes.fontPixelSize
         anchors.verticalCenter: parent.verticalCenter
         visible: bar.opening && !bar.onHome
         width: Math.max(EaStyle.Sizes.fontPixelSize * 20, Math.ceil(openingProgress.textWidth + 2 * openingProgress.height))
@@ -642,6 +649,65 @@ EaElements.StatusBar {
             patternOutputDialog.files = files;
             patternOutputDialog.size = size;
             patternOutputDialog.open();
+        }
+    }
+    // Every edit Undo cannot take back asks here first (edi ADR-0149). The window's overlay is read on the bar: a
+    // Connections has no window, and a question made without a parent never showed.
+    readonly property Item questionLayer: Overlay.overlay
+    Connections {
+        target: bar.project
+        function onOneWayAsked(question, name, title, consequence) {
+            const project = bar.project;
+            const dialog = noWayBackComponent.createObject(bar.questionLayer, {
+                objectName: name,
+                title: title,
+                consequence: consequence,
+                answer: yes => {
+                    if (project === bar.project)
+                        project.answerOneWay(question, yes);
+                }
+            }) as NoWayBackDialog;
+            dialog.open();
+        }
+    }
+    Component {
+        id: noWayBackComponent
+        NoWayBackDialog {}
+    }
+    // A fit whose run record could not be written waits here (edi ADR-0149). Closed, it opens again from the status.
+    Connections {
+        target: bar.project
+        function onUnappliedFitChanged() {
+            if (bar.project.unappliedFit !== "")
+                unappliedFitDialog.open();
+            else
+                unappliedFitDialog.close();
+        }
+    }
+    AppDialog {
+        id: unappliedFitDialog
+
+        objectName: "statusBar.fit.unappliedDialog"
+        parent: Overlay.overlay
+        modal: true
+        title: qsTr("The fit is not applied")
+        standardButtons: Dialog.Retry | Dialog.Discard
+        contentWidth: AppSizes.messagesDialogContentWidth
+        contentHeight: unappliedFitText.implicitHeight
+        onAboutToShow: standardButton(Dialog.Retry).text = qsTr("Try again")
+        onAccepted: if (bar.project !== null)
+            bar.project.applyUnappliedFit()
+        onDiscarded: {
+            close();
+            if (bar.project !== null)
+                bar.project.discardUnappliedFit();
+        }
+        EaElements.Label {
+            id: unappliedFitText
+            objectName: "statusBar.fit.unappliedDialog.text"
+            width: unappliedFitDialog.contentWidth
+            wrapMode: Text.Wrap
+            text: qsTr("The scan's run record, analysis/scan-run.json, could not be written: %1\n\nThe project is as it was before the fit, and the result is kept. Try again once the file can be written, or save the project to another folder first.").arg(bar.project !== null ? bar.project.unappliedFit : "")
         }
     }
     AppDialog {

@@ -1707,15 +1707,10 @@ Rectangle {
             scanSaveWithPendingCount(root, 0);
             compare(scanTemplateCell(root), template, "Reset retains the saved template");
             Session.project.undo();
-            tryVerify(() => scanRows(root).length === 6 && Session.project.fit.canReset, 5000,
-                "Undo of Reset restores the previously published results");
-            compare(scanRows(root), first, "Undo of Reset reproduces the previous result generation");
-            scanSelect(1);
-            compare(scanCell().value, 4.217, "Undo of Reset restores the edit only in the running model");
-            scanSaveWithPendingCount(root, 1);
-            Session.project.fit.reset();
-            tryVerify(() => !Session.project.fit.canReset && scanRows(root).length === 0, 5000,
-                "Reset again removes the restored results");
+            tryVerify(() => Session.project.readyForEdit(), 5000,
+                "Any remaining template Undo settles before observing the cleared scan");
+            compare(scanRows(root), [], "Undo cannot republish the results removed by Reset");
+            verify(!Session.project.fit.canReset, "Undo keeps the scan's reset result state");
             scanSaveWithPendingCount(root, 0);
             fitCompleteScan(root);
             compare(scanRows(root), first, "Fit after Reset reproduces the untouched template fit");

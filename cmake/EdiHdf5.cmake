@@ -66,13 +66,39 @@ function(edi_hdf5_targets)
         # The browser's file system has no file locks.
         set(HDF5_USE_FILE_LOCKING OFF)
     endif()
-    # Vendored code: none of edi's warnings or -Werror, and no install rules of its own in edi's packages.
+    # Vendored code: none of edi's warnings or -Werror, and no install rules of its own in edi's packages. HDF5 sets
+    # no warning level of its own (on MSVC its /W3 would clash with the /w below).
+    set(HDF5_ENABLE_ALL_WARNINGS OFF)
     set(CMAKE_COMPILE_WARNING_AS_ERROR OFF)
     set(CMAKE_SKIP_INSTALL_RULES ON)
     FetchContent_MakeAvailable(edi_hdf5 edi_highfive)
     # With install rules skipped HDF5's build folder has no install script, which edi's own install would still
     # include and fail on; outside "all", CMake leaves the folder out of the install.
     set_property(DIRECTORY ${edi_hdf5_SOURCE_DIR} PROPERTY EXCLUDE_FROM_ALL TRUE)
+    # edi cannot fix HDF5's or zlib's source, so a build shows none of their warnings either: every target they
+    # compile, in every folder they add, builds with warnings off.
+    set(folders ${edi_hdf5_SOURCE_DIR})
+    FetchContent_GetProperties(HDF5_ZLIB)
+    if(hdf5_zlib_POPULATED)
+        list(APPEND folders ${hdf5_zlib_SOURCE_DIR})
+    endif()
+    set(seen)
+    while(folders)
+        list(POP_FRONT folders folder)
+        if(folder IN_LIST seen)
+            continue()
+        endif()
+        list(APPEND seen ${folder})
+        get_property(below DIRECTORY ${folder} PROPERTY SUBDIRECTORIES)
+        list(APPEND folders ${below})
+        get_property(targets DIRECTORY ${folder} PROPERTY BUILDSYSTEM_TARGETS)
+        foreach(target IN LISTS targets)
+            get_target_property(type ${target} TYPE)
+            if(type MATCHES "^(STATIC_LIBRARY|SHARED_LIBRARY|MODULE_LIBRARY|OBJECT_LIBRARY|EXECUTABLE)$")
+                target_compile_options(${target} PRIVATE $<IF:$<C_COMPILER_ID:MSVC>,/w,-w>)
+            endif()
+        endforeach()
+    endwhile()
     if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
         # No plugins, so HDF5's dl calls go to stubs that fail and a consumer of the static core needs no libdl.
         target_compile_definitions(hdf5-static PRIVATE

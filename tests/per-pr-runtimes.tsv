@@ -21,6 +21,18 @@
 #
 # measured_utc = 2026-12-21T22:57:38Z
 #
+# Recorded from: slowest of three isolated replays of the compact peak-profile gate
+#
+# Recorded from: scoped Edit factory census and native saved-byte history replay
+#
+# Recorded from: scoped serial GUI replay after confirming Create structure
+#
+# Recorded from: scoped serial edi dev GUI replay of the fresh-start untitled work gate
+#
+# Recorded from: scoped serial pre-fix project history, series, trial and recovery gates
+# Collected tests: 316704; with a reported duration: 117391
+# Module-scoped fixture costs recorded: 267
+#
 # Recorded from: merge of runtime banks 64b6c4e4b and 63a28d29b; existing measurements retained
 # SDK consumer platform coverage remeasured in a standalone checkout (d6156400f).
 # Recorded from: measured test run (1 node(s) measured once, 222858 banked, 0 stale row(s) dropped)
@@ -226,12 +238,12 @@
 # so the header cannot disagree with the rows beneath it. Holes now SURVIVE a
 # regeneration: they used to be rewritten as 0.000, which is a
 # measurement nobody took and which passes every tier threshold.
-# inventory_python = 352332
-# inventory_cpp = 79
-# inventory_measured = 223395
-# inventory_unmeasured = 129016
+# inventory_python = 352359
+# inventory_cpp = 259
+# inventory_measured = 223577
+# inventory_unmeasured = 129041
 # Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
-# inventory_pr_python = 40317
+# inventory_pr_python = 40344
 
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:dark]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:light]
@@ -934,14 +946,13 @@ UNMEASURED:failed-in-this-run	tests/integration/app/test_magnetic_preview.py::te
 0.640	tests/integration/app/test_nexus_from_file.py::test_from_file_loads_the_requested_nexus_patterns[single]
 0.031	tests/integration/app/test_nexus_project_archive.py::test_native_hdf5_save_has_lossless_project
 0.020	tests/integration/app/test_nexus_project_archive.py::test_native_hdf5_save_has_plottable_data
-UNMEASURED:failed-in-this-run	tests/integration/app/test_nexus_series_lifecycle.py::test_replace_linked_series_from_another_folder_with_the_same_leaf_and_undo
 UNMEASURED:failed-in-this-run	tests/integration/app/test_nexus_series_lifecycle.py::test_same_size_carried_series_change_refuses_publication[report-write-back]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_nexus_series_lifecycle.py::test_same_size_carried_series_change_refuses_publication[save-as]
-UNMEASURED:failed-in-this-run	tests/integration/app/test_nexus_series_lifecycle.py::test_save_as_copies_a_local_hdf5_series_and_reopens_without_the_source[archive]
-UNMEASURED:failed-in-this-run	tests/integration/app/test_nexus_series_lifecycle.py::test_save_as_copies_a_local_hdf5_series_and_reopens_without_the_source[folder]
+UNMEASURED:baseline-replay-exceeds-tier-bound	tests/integration/app/test_nexus_series_lifecycle.py::test_save_as_copies_a_local_hdf5_series_and_reopens_without_the_source[archive]
+UNMEASURED:baseline-replay-exceeds-tier-bound	tests/integration/app/test_nexus_series_lifecycle.py::test_save_as_copies_a_local_hdf5_series_and_reopens_without_the_source[folder]
 UNMEASURED:not-completed-in-this-run	tests/integration/app/test_nexus_series_lifecycle.py::test_save_does_not_read_all_bytes_of_a_linked_hdf5_series
 UNMEASURED:not-completed-in-this-run	tests/integration/app/test_nexus_series_lifecycle.py::test_saved_web_hdf5_reopens_as_a_series_from_its_warm_cache
-UNMEASURED:not-completed-in-this-run	tests/integration/app/test_nexus_series_lifecycle.py::test_undo_first_twelve_pattern_load_restores_an_empty_experiment
+UNMEASURED:baseline-replay-exceeds-tier-bound	tests/integration/app/test_nexus_series_lifecycle.py::test_undo_first_twelve_pattern_load_restores_an_empty_experiment
 UNMEASURED:not-completed-in-this-run	tests/integration/app/test_onboarding_capture.py::test_native_capture_is_accepted_by_the_preview_consumer
 0.000	tests/integration/app/test_onboarding_capture.py::test_popup_commit_refuses_wrong_order_and_uncommitted_values[inline-open the popup]
 0.000	tests/integration/app/test_onboarding_capture.py::test_popup_commit_refuses_wrong_order_and_uncommitted_values[missing-open-open the popup]
@@ -1850,6 +1861,186 @@ UNMEASURED:failed-in-this-run	tests/integration/cpp/test_ceria_instrument_transf
 UNMEASURED:failed-in-this-run	tests/integration/cpp/test_ceria_instrument_transfer.cpp::The ILL ceria calibration transfers to the broadened measurement
 UNMEASURED:failed-in-this-run	tests/integration/cpp/test_ceria_instrument_transfer.cpp::The ISIS ceria calibration transfers to the broadened measurement
 UNMEASURED:over-bound-in-focused-run	tests/integration/cpp/test_d1b_fullprof_modes.cpp::D1B high-temperature mode fit reaches the FullProf summary
+0.370	tests/integration/cpp/test_edit_factory_contract.cpp::Edit factories absorption/drop_cylinder_correction
+0.545	tests/integration/cpp/test_edit_factory_contract.cpp::Edit factories add_experiments/append_two_nonmeasured_banks
+0.683	tests/integration/cpp/test_edit_factory_contract.cpp::Edit factories add_magnetic_candidates/publish_candidate_with_parent_disabled
+0.386	tests/integration/cpp/test_edit_factory_contract.cpp::Edit factories add_structure/insert_independently_named_phase
+0.425	tests/integration/cpp/test_edit_factory_contract.cpp::Edit factories adp_type/convert_isotropic_b_to_u
+0.319	tests/integration/cpp/test_edit_factory_contract.cpp::Edit factories alias_parameter/retarget_free_parameter
+0.363	tests/integration/cpp/test_edit_factory_contract.cpp::Edit factories append/alias_collection
+0.337	tests/integration/cpp/test_edit_factory_contract.cpp::Edit factories append/constraint_collection
+0.418	tests/integration/cpp/test_edit_factory_contract.cpp::Edit factories append/line_segment
+0.450	tests/integration/cpp/test_edit_factory_contract.cpp::Edit factories append/link_collection
+0.421	tests/integration/cpp/test_edit_factory_contract.cpp::Edit factories append/sample_broadening_collection
+0.439	tests/integration/cpp/test_edit_factory_contract.cpp::Edit factories append/site_collection
+0.443	tests/integration/cpp/test_edit_factory_contract.cpp::Edit factories append/size_coefficient_collection
+0.435	tests/integration/cpp/test_edit_factory_contract.cpp::Edit factories append/strain_coefficient_collection
+0.400	tests/integration/cpp/test_edit_factory_contract.cpp::Edit factories append/texture_collection
+0.384	tests/integration/cpp/test_edit_factory_contract.cpp::Edit factories append_alias/declared_third_alias
+0.355	tests/integration/cpp/test_edit_factory_contract.cpp::Edit factories append_background_term/next_polynomial_order
+0.382	tests/integration/cpp/test_edit_factory_contract.cpp::Edit factories append_excluded_region/default_axis
+0.339	tests/integration/cpp/test_edit_factory_contract.cpp::Edit factories append_excluded_region/reciprocal_axis_interval
+0.363	tests/integration/cpp/test_edit_factory_contract.cpp::Edit factories append_excluded_regions/two_distinct_regions
+0.329	tests/integration/cpp/test_edit_factory_contract.cpp::Edit factories append_extract_rule/optional_third_rule
+0.503	tests/integration/cpp/test_edit_factory_contract.cpp::Edit factories append_phase/add_second_valid_phase
+0.374	tests/integration/cpp/test_edit_factory_contract.cpp::Edit factories assign/optional_flag
+0.421	tests/integration/cpp/test_edit_factory_contract.cpp::Edit factories assign/optional_integer
+0.393	tests/integration/cpp/test_edit_factory_contract.cpp::Edit factories assign/optional_number
+0.366	tests/integration/cpp/test_edit_factory_contract.cpp::Edit factories assign/optional_text
+0.314	tests/integration/cpp/test_edit_factory_contract.cpp::Edit factories assign/plain_flag
+0.350	tests/integration/cpp/test_edit_factory_contract.cpp::Edit factories assign/plain_number
+0.360	tests/integration/cpp/test_edit_factory_contract.cpp::Edit factories assign/plain_text
+0.382	tests/integration/cpp/test_edit_factory_contract.cpp::Edit factories assign/recorded_flag
+0.382	tests/integration/cpp/test_edit_factory_contract.cpp::Edit factories assign/recorded_optional_number
+0.373	tests/integration/cpp/test_edit_factory_contract.cpp::Edit factories assign/recorded_text
+0.219	tests/integration/cpp/test_edit_factory_contract.cpp::Edit factories assistant_result/adopt_isolated_parameters
+0.403	tests/integration/cpp/test_edit_factory_contract.cpp::Edit factories background_domain/chebyshev_upper_end
+0.373	tests/integration/cpp/test_edit_factory_contract.cpp::Edit factories background_estimate/apply_independently_specified_anchors
+0.329	tests/integration/cpp/test_edit_factory_contract.cpp::Edit factories background_estimate_in_peaks/drop_inside_peaks
+0.317	tests/integration/cpp/test_edit_factory_contract.cpp::Edit factories background_estimate_max_terms/more_background_terms
+0.372	tests/integration/cpp/test_edit_factory_contract.cpp::Edit factories background_estimate_method/arpls_instead_of_snip
+0.431	tests/integration/cpp/test_edit_factory_contract.cpp::Edit factories background_estimate_mode/manual_clears_auto_record
+0.342	tests/integration/cpp/test_edit_factory_contract.cpp::Edit factories background_estimate_n_points/more_background_points
+0.349	tests/integration/cpp/test_edit_factory_contract.cpp::Edit factories background_estimate_smoothness/increase_smoothness
+0.370	tests/integration/cpp/test_edit_factory_contract.cpp::Edit factories background_estimate_tolerance/tighter_background_tolerance
+0.323	tests/integration/cpp/test_edit_factory_contract.cpp::Edit factories background_estimate_use_model/subtract_existing_background
+0.329	tests/integration/cpp/test_edit_factory_contract.cpp::Edit factories background_estimate_width/decrease_filter_window
+0.418	tests/integration/cpp/test_edit_factory_contract.cpp::Edit factories background_id/line_segment
+0.323	tests/integration/cpp/test_edit_factory_contract.cpp::Edit factories background_id/polynomial_term
+0.344	tests/integration/cpp/test_edit_factory_contract.cpp::Edit factories background_origin/nonzero_polynomial_origin
+0.362	tests/integration/cpp/test_edit_factory_contract.cpp::Edit factories background_point/prepare_then_insert_one_anchor
+0.331	tests/integration/cpp/test_edit_factory_contract.cpp::Edit factories background_point_ids/ordered_line_labels
+0.376	tests/integration/cpp/test_edit_factory_contract.cpp::Edit factories background_position/interior_background_point
+0.306	tests/integration/cpp/test_edit_factory_contract.cpp::Edit factories background_term_ids/polynomial_row_labels
+0.316	tests/integration/cpp/test_edit_factory_contract.cpp::Edit factories background_term_order/move_quadratic_to_fourth_order
+0.445	tests/integration/cpp/test_edit_factory_contract.cpp::Edit factories background_type/clear_line_rows_for_origin
+0.491	tests/integration/cpp/test_edit_factory_contract.cpp::Edit factories bond_rule/encode_la_oxygen_range
+0.441	tests/integration/cpp/test_edit_factory_contract.cpp::Edit factories calc_method/use_le_bail_on_unlinked_phase
+0.357	tests/integration/cpp/test_edit_factory_contract.cpp::Edit factories chi_square_tolerance/smaller_tolerance
+0.362	tests/integration/cpp/test_edit_factory_contract.cpp::Edit factories constraint_append/validated_inactive_row
+0.375	tests/integration/cpp/test_edit_factory_contract.cpp::Edit factories constraint_enabled/activate_one_declaration
+0.384	tests/integration/cpp/test_edit_factory_contract.cpp::Edit factories constraint_expression/inactive_rule_expression
+0.503	tests/integration/cpp/test_edit_factory_contract.cpp::Edit factories create_experiment/insert_simulation_bank
+0.408	tests/integration/cpp/test_edit_factory_contract.cpp::Edit factories crystallite_shape/choose_cubic_prism
+0.348	tests/integration/cpp/test_edit_factory_contract.cpp::Edit factories data_range/change_simulation_grid
+0.336	tests/integration/cpp/test_edit_factory_contract.cpp::Edit factories descent/registered_ladder
+0.414	tests/integration/cpp/test_edit_factory_contract.cpp::Edit factories duplicate_atom_site/duplicate_co_row
+0.355	tests/integration/cpp/test_edit_factory_contract.cpp::Edit factories erase/alias_collection
+0.401	tests/integration/cpp/test_edit_factory_contract.cpp::Edit factories erase/constraint_collection
+0.462	tests/integration/cpp/test_edit_factory_contract.cpp::Edit factories erase/line_segment
+0.469	tests/integration/cpp/test_edit_factory_contract.cpp::Edit factories erase/link_collection
+0.229	tests/integration/cpp/test_edit_factory_contract.cpp::Edit factories erase/measured_experiment_collection
+0.338	tests/integration/cpp/test_edit_factory_contract.cpp::Edit factories erase/polynomial_term_collection
+0.426	tests/integration/cpp/test_edit_factory_contract.cpp::Edit factories erase/sample_broadening_collection
+0.357	tests/integration/cpp/test_edit_factory_contract.cpp::Edit factories erase/site_collection
+0.490	tests/integration/cpp/test_edit_factory_contract.cpp::Edit factories erase/size_coefficient_collection
+0.484	tests/integration/cpp/test_edit_factory_contract.cpp::Edit factories erase/strain_coefficient_collection
+0.384	tests/integration/cpp/test_edit_factory_contract.cpp::Edit factories erase/texture_collection
+0.368	tests/integration/cpp/test_edit_factory_contract.cpp::Edit factories erase/unlinked_structure_collection
+0.336	tests/integration/cpp/test_edit_factory_contract.cpp::Edit factories erase_alias/earlier_alias
+0.354	tests/integration/cpp/test_edit_factory_contract.cpp::Edit factories erase_atom_site/delete_middle_co_row
+0.354	tests/integration/cpp/test_edit_factory_contract.cpp::Edit factories erase_constraint/preserve_sibling_rule
+0.333	tests/integration/cpp/test_edit_factory_contract.cpp::Edit factories erase_excluded_reflection/remove_saved_index
+0.344	tests/integration/cpp/test_edit_factory_contract.cpp::Edit factories erase_excluded_region/keep_other_region
+0.193	tests/integration/cpp/test_edit_factory_contract.cpp::Edit factories erase_experiment/measured_experiment_by_index
+0.193	tests/integration/cpp/test_edit_factory_contract.cpp::Edit factories erase_experiments/measured_experiment_by_identity
+0.324	tests/integration/cpp/test_edit_factory_contract.cpp::Edit factories erase_extract_rule/keep_pressure_rule
+0.378	tests/integration/cpp/test_edit_factory_contract.cpp::Edit factories erase_scattering_length/remove_override
+0.298	tests/integration/cpp/test_edit_factory_contract.cpp::Edit factories excluded_region_axis/select_reciprocal_axis
+0.314	tests/integration/cpp/test_edit_factory_contract.cpp::Edit factories excluded_region_bound/change_upper_limit
+0.406	tests/integration/cpp/test_edit_factory_contract.cpp::Edit factories excluded_region_id/rename_exclusion
+0.298	tests/integration/cpp/test_edit_factory_contract.cpp::Edit factories extinction/drop_extinction_correction
+0.329	tests/integration/cpp/test_edit_factory_contract.cpp::Edit factories extract_rule_pattern/decimal_capture
+0.351	tests/integration/cpp/test_edit_factory_contract.cpp::Edit factories extract_rule_target/third_field
+0.314	tests/integration/cpp/test_edit_factory_contract.cpp::Edit factories fitting_mode/independent_scan
+0.327	tests/integration/cpp/test_edit_factory_contract.cpp::Edit factories group_free/fix_lattice_length
+0.370	tests/integration/cpp/test_edit_factory_contract.cpp::Edit factories group_value/independent_lattice_parameter
+0.551	tests/integration/cpp/test_edit_factory_contract.cpp::Edit factories instrument_banks/place_two_distinct_wavelengths
+0.358	tests/integration/cpp/test_edit_factory_contract.cpp::Edit factories instrument_description/independent_labels
+0.534	tests/integration/cpp/test_edit_factory_contract.cpp::Edit factories instrument_file/load_named_wavelength_bank
+0.520	tests/integration/cpp/test_edit_factory_contract.cpp::Edit factories link_structure/replace_link_target_only
+0.447	tests/integration/cpp/test_edit_factory_contract.cpp::Edit factories load_data/first_measured_file
+0.460	tests/integration/cpp/test_edit_factory_contract.cpp::Edit factories magnetic_approximation/move_cobalt_from_j0_to_dipole
+0.475	tests/integration/cpp/test_edit_factory_contract.cpp::Edit factories magnetic_ion/declare_trivalent_cobalt
+0.858	tests/integration/cpp/test_edit_factory_contract.cpp::Edit factories magnetic_setting/shift_type_iv_origin
+0.532	tests/integration/cpp/test_edit_factory_contract.cpp::Edit factories magnetic_space_group/select_triclinic_grey_group
+0.360	tests/integration/cpp/test_edit_factory_contract.cpp::Edit factories max_iterations/finite_bound
+0.603	tests/integration/cpp/test_edit_factory_contract.cpp::Edit factories mode_amplitude/change_occupancy_by_reference_matrix
+0.510	tests/integration/cpp/test_edit_factory_contract.cpp::Edit factories mode_families/enable_single_occupancy_family
+0.437	tests/integration/cpp/test_edit_factory_contract.cpp::Edit factories moment_site/mark_cobalt_moment
+0.369	tests/integration/cpp/test_edit_factory_contract.cpp::Edit factories moments_near_zero/try_zero
+0.393	tests/integration/cpp/test_edit_factory_contract.cpp::Edit factories mosaic_distribution/lorentzian_distribution
+0.355	tests/integration/cpp/test_edit_factory_contract.cpp::Edit factories parallel_fits/scan_workers
+0.371	tests/integration/cpp/test_edit_factory_contract.cpp::Edit factories parameter_values/change_named_wavelength
+0.402	tests/integration/cpp/test_edit_factory_contract.cpp::Edit factories parameters_shared/persist_one_shared_parameter
+0.537	tests/integration/cpp/test_edit_factory_contract.cpp::Edit factories peak_profile/discard_fcj_slots_on_symmetric_profile
+0.733	tests/integration/cpp/test_edit_factory_contract.cpp::Edit factories phase_ratios_shared/release_two_phase_ratios
+0.331	tests/integration/cpp/test_edit_factory_contract.cpp::Edit factories point_start/unshared_scan_point_changes_its_pending_start
+0.363	tests/integration/cpp/test_edit_factory_contract.cpp::Edit factories populate_empty_project/add_prepared_calculation_graph
+0.424	tests/integration/cpp/test_edit_factory_contract.cpp::Edit factories project_name/new_name
+0.432	tests/integration/cpp/test_edit_factory_contract.cpp::Edit factories propagation_vectors/declare_nonzero_propagation
+0.435	tests/integration/cpp/test_edit_factory_contract.cpp::Edit factories refine_ls_threshold_sigma/fitting_threshold
+0.327	tests/integration/cpp/test_edit_factory_contract.cpp::Edit factories reflns_absences/include_systematic_absences
+0.362	tests/integration/cpp/test_edit_factory_contract.cpp::Edit factories reflns_merge/retain_signed_indices
+0.344	tests/integration/cpp/test_edit_factory_contract.cpp::Edit factories reflns_threshold_basis/explicit_amplitude_basis
+0.282	tests/integration/cpp/test_edit_factory_contract.cpp::Edit factories reflns_threshold_sigma/observed_threshold
+0.476	tests/integration/cpp/test_edit_factory_contract.cpp::Edit factories refresh_background_estimates/match_crysta_on_the_saved_input
+UNMEASURED:failed-in-this-run	tests/integration/cpp/test_edit_factory_contract.cpp::Edit factories reject an invalid produced dataset without a write
+UNMEASURED:failed-in-this-run	tests/integration/cpp/test_edit_factory_contract.cpp::Edit factories remove_phase/remove_only_selected_link_and_texture
+0.438	tests/integration/cpp/test_edit_factory_contract.cpp::Edit factories remove_structure/remove_its_link_and_texture
+0.327	tests/integration/cpp/test_edit_factory_contract.cpp::Edit factories rename_alias/declared_alias_id
+0.392	tests/integration/cpp/test_edit_factory_contract.cpp::Edit factories rename_atom_site/change_label_without_changing_species
+0.383	tests/integration/cpp/test_edit_factory_contract.cpp::Edit factories rename_constraint/declared_inactive_rule_id
+0.370	tests/integration/cpp/test_edit_factory_contract.cpp::Edit factories rename_experiment/collected_block_name
+0.305	tests/integration/cpp/test_edit_factory_contract.cpp::Edit factories rename_extract_rule/rule_id
+0.487	tests/integration/cpp/test_edit_factory_contract.cpp::Edit factories rename_scattering_length/change_override_key
+0.366	tests/integration/cpp/test_edit_factory_contract.cpp::Edit factories replace_experiment/replace_one_calculation_grid
+0.359	tests/integration/cpp/test_edit_factory_contract.cpp::Edit factories replace_project/metadata_text
+0.378	tests/integration/cpp/test_edit_factory_contract.cpp::Edit factories replace_project/produced_dataset
+UNMEASURED:failed-in-this-run	tests/integration/cpp/test_edit_factory_contract.cpp::Edit factories report_settings/chart_and_report_controls
+0.516	tests/integration/cpp/test_edit_factory_contract.cpp::Edit factories rescaled/change_setting_and_apply_reference_scale
+0.215	tests/integration/cpp/test_edit_factory_contract.cpp::Edit factories restore_background/restore_polynomial_origin
+0.225	tests/integration/cpp/test_edit_factory_contract.cpp::Edit factories restore_experiment_controls/restore_two_exclusion_rows
+0.242	tests/integration/cpp/test_edit_factory_contract.cpp::Edit factories restore_extract_rules/restore_two_rules_after_external_removal
+0.273	tests/integration/cpp/test_edit_factory_contract.cpp::Edit factories restore_relations/restore_inactive_alias_and_constraint_rows
+0.243	tests/integration/cpp/test_edit_factory_contract.cpp::Edit factories restore_step/prepared_parameter_step
+0.245	tests/integration/cpp/test_edit_factory_contract.cpp::Edit factories restore_structures/restore_structure_and_phase_rows
+UNMEASURED:failed-in-this-run	tests/integration/cpp/test_edit_factory_contract.cpp::Edit factories retarget_phase/move_link_and_texture_to_other_phase
+0.657	tests/integration/cpp/test_edit_factory_contract.cpp::Edit factories same_for_all_experiments/remove_wavelength_sharing_relation
+0.421	tests/integration/cpp/test_edit_factory_contract.cpp::Edit factories sample_broadening/rotate_uniaxial_size_axis
+0.367	tests/integration/cpp/test_edit_factory_contract.cpp::Edit factories save_patterns/turn_off_pattern_files
+0.240	tests/integration/cpp/test_edit_factory_contract.cpp::Edit factories scan_view/show_selected_dataset_parameters
+0.399	tests/integration/cpp/test_edit_factory_contract.cpp::Edit factories scattering_length/change_existing_length
+0.346	tests/integration/cpp/test_edit_factory_contract.cpp::Edit factories scattering_source/choose_independent_neutron_table
+0.241	tests/integration/cpp/test_edit_factory_contract.cpp::Edit factories series_view/show_joint_dataset_parameters
+0.375	tests/integration/cpp/test_edit_factory_contract.cpp::Edit factories set_free/fix_named_lattice_length
+0.368	tests/integration/cpp/test_edit_factory_contract.cpp::Edit factories shift_tolerance/smaller_shift
+0.437	tests/integration/cpp/test_edit_factory_contract.cpp::Edit factories site_type/replace_species
+0.421	tests/integration/cpp/test_edit_factory_contract.cpp::Edit factories size_model/choose_isotropic_for_one_phase
+0.481	tests/integration/cpp/test_edit_factory_contract.cpp::Edit factories solo_link/disable_other_phase
+0.655	tests/integration/cpp/test_edit_factory_contract.cpp::Edit factories space_group_code/change_diamond_origin
+0.284	tests/integration/cpp/test_edit_factory_contract.cpp::Edit factories space_group_name/choose_triclinic_inversion
+0.310	tests/integration/cpp/test_edit_factory_contract.cpp::Edit factories space_group_number/clear_explicit_number
+0.377	tests/integration/cpp/test_edit_factory_contract.cpp::Edit factories space_group_setting/explicit_inversion_group_number
+0.355	tests/integration/cpp/test_edit_factory_contract.cpp::Edit factories standard_uncertainty_rule/alternate_iucr_rule
+0.366	tests/integration/cpp/test_edit_factory_contract.cpp::Edit factories stop_rules/choose_shift
+0.485	tests/integration/cpp/test_edit_factory_contract.cpp::Edit factories strain_model/choose_isotropic_for_one_phase
+0.426	tests/integration/cpp/test_edit_factory_contract.cpp::Edit factories structure_magnetic/return_to_crystal_without_moments
+0.328	tests/integration/cpp/test_edit_factory_contract.cpp::Edit factories structure_name/rename_block_and_its_references
+0.408	tests/integration/cpp/test_edit_factory_contract.cpp::Edit factories structure_view/atom_scale
+0.314	tests/integration/cpp/test_edit_factory_contract.cpp::Edit factories texture_axis_component/change_march_axis
+0.395	tests/integration/cpp/test_edit_factory_contract.cpp::Edit factories texture_structure/retarget_preferred_orientation
+0.350	tests/integration/cpp/test_edit_factory_contract.cpp::Edit factories then/settings_and_metadata
+0.199	tests/integration/cpp/test_edit_factory_contract.cpp::Edit factories timestamps/construction_dates
+0.302	tests/integration/cpp/test_edit_factory_contract.cpp::Edit factories toggle_excluded_reflection/remove_equivalent_opposite_index
+0.189	tests/integration/cpp/test_edit_factory_contract.cpp::Edit factories unchanged/empty_operation
+0.204	tests/integration/cpp/test_edit_factory_contract.cpp::Edit factories undo_empty_population/remove_prepared_calculation_graph
+0.234	tests/integration/cpp/test_edit_factory_contract.cpp::Edit factories undo_fit/restore_saved_parameter_start
+0.237	tests/integration/cpp/test_edit_factory_contract.cpp::Edit factories undo_fit_to/restore_accepted_trial_values
+0.390	tests/integration/cpp/test_edit_factory_contract.cpp::Edit factories value/measured_wavelength
+0.405	tests/integration/cpp/test_edit_factory_contract.cpp::Edit factories values/change_wavelength_by_pointer
+0.447	tests/integration/cpp/test_edit_factory_contract.cpp::Edit factories width_model/declare_separate_instrument_and_sample_widths
+0.395	tests/integration/cpp/test_edit_factory_contract.cpp::Edit factories wyckoff_letter/declare_second_cubic_site_letter
 0.017	tests/integration/cpp/test_fit_sequence_stepper.cpp::A fit sequence run refuses an unknown scope and steps only in order
 0.036	tests/integration/cpp/test_fit_sequence_stepper.cpp::Cancelling a stepped fit sequence restores the project the way the single call does
 0.747	tests/integration/cpp/test_fit_sequence_stepper.cpp::Finishing a stepped fit sequence gives the single call's report and project
@@ -244723,6 +244914,19 @@ UNMEASURED:failed-in-this-run	tests/system/app/test_claude_account_journey.py::t
 0.700	tests/system/app/test_claude_account_journey.py::test_first_turn_reaches_the_connected_runtime_after_attaching_files[copilot]
 0.790	tests/system/app/test_claude_account_journey.py::test_refused_conversation_open_keeps_the_account_connected
 0.005	tests/system/app/test_disabled_phase_projection.py::test_active_phase_projection_reaches_every_scientific_consumer
+UNMEASURED:failed-in-this-run	tests/system/app/test_edit_history.py::test_fit_undo_clears_the_status_and_redo_restores_the_accepted_fit
+UNMEASURED:failed-in-this-run	tests/system/app/test_edit_history.py::test_history_matches_the_revision_model_across_saves_and_branches
+UNMEASURED:failed-in-this-run	tests/system/app/test_edit_history.py::test_keyboard_undo_stays_local_to_text_until_focus_leaves_it
+UNMEASURED:failed-in-this-run	tests/system/app/test_edit_history.py::test_refused_text_edit_preserves_the_saved_state_and_redo_branch
+4.340	tests/system/app/test_edit_history.py::test_reopen_keeps_a_deliberate_zero_for_a_listed_angle
+UNMEASURED:failed-in-this-run	tests/system/app/test_edit_history.py::test_reopen_repairs_an_omitted_legacy_calibrated_angle
+3.300	tests/system/app/test_edit_history.py::test_save_as_and_reopen_migrate_a_legacy_experiment_archive
+UNMEASURED:failed-in-this-run	tests/system/app/test_edit_history.py::test_text_edit_refuses_deleting_a_listed_angle
+UNMEASURED:failed-in-this-run	tests/system/app/test_edit_history.py::test_text_edit_undo_and_redo_preserve_saved_bytes[editable]
+UNMEASURED:failed-in-this-run	tests/system/app/test_edit_history.py::test_text_edit_undo_and_redo_preserve_saved_bytes[joint]
+UNMEASURED:baseline-replay-exceeds-tier-bound	tests/system/app/test_edit_history.py::test_tutorial_keyboard_navigation_is_warning_free_offscreen
+UNMEASURED:failed-in-this-run	tests/system/app/test_edit_history.py::test_undo_restores_the_original_position_and_id_of_a_removed_row
+UNMEASURED:failed-in-this-run	tests/system/app/test_edit_history.py::test_undoing_report_text_keeps_the_later_published_report
 UNMEASURED:not-completed-in-this-run	tests/system/app/test_feedback_attachment_typing.py::test_typing_with_a_real_attachment_stays_responsive
 UNMEASURED:awaiting-candidate-run	tests/system/app/test_gsas_measured_refusal.py::test_app_gsas_copies_refusals_and_plain_headers[test_copies_folder_scan_and_joint_series]
 UNMEASURED:awaiting-candidate-run	tests/system/app/test_gsas_measured_refusal.py::test_app_gsas_copies_refusals_and_plain_headers[test_copies_gsas]
@@ -245257,6 +245461,12 @@ UNMEASURED:failed-in-this-run	tests/system/app/test_rendered_caption_capitalisat
 UNMEASURED:failed-in-this-run	tests/system/app/test_replaced_data_drawn.py::test_replaced_data[c_replacement_retires_old_quality_and_status]
 UNMEASURED:baseline-native-replay-pending	tests/system/app/test_replaced_data_drawn.py::test_replaced_data[d_linking_first_structure_refreshes_the_visible_curve]
 UNMEASURED:baseline-native-replay-pending	tests/system/app/test_replaced_data_drawn.py::test_replaced_data[e_first_measured_file_rescales_the_visible_chart]
+UNMEASURED:failed-in-this-run	tests/system/app/test_series_edit_history.py::test_moved_linked_series_keeps_the_link_after_template_undo
+UNMEASURED:failed-in-this-run	tests/system/app/test_series_edit_history.py::test_redo_first_series_requires_the_original_source_bytes
+UNMEASURED:failed-in-this-run	tests/system/app/test_series_edit_history.py::test_replacing_same_named_measured_series_is_one_way
+3.720	tests/system/app/test_series_edit_history.py::test_save_as_copies_every_joint_series_member[archive]
+4.510	tests/system/app/test_series_edit_history.py::test_save_as_copies_every_joint_series_member[folder]
+2.810	tests/system/app/test_series_edit_history.py::test_save_as_missing_joint_series_member_leaves_no_partial_copy
 UNMEASURED:failed-in-this-run	tests/system/app/test_shown_assistant_create_draft.py::test_shown_create_leaves_previous_project_draft_behind
 UNMEASURED:failed-in-this-run	tests/system/app/test_shown_press_hits.py::test_shown_press[context-cover]
 UNMEASURED:failed-in-this-run	tests/system/app/test_shown_press_hits.py::test_shown_press[context-decoration]
@@ -245283,6 +245493,8 @@ UNMEASURED:not-completed-in-this-run	tests/system/app/test_stability_feedback.py
 0.000	tests/system/app/test_table_values_after_fit.py::test_table_draws_the_fitted_value[opengl-table-kept-open]
 0.000	tests/system/app/test_table_values_after_fit.py::test_table_draws_the_fitted_value[software-fit-on-the-extra-tab]
 0.000	tests/system/app/test_table_values_after_fit.py::test_table_draws_the_fitted_value[software-table-kept-open]
+UNMEASURED:failed-in-this-run	tests/system/app/test_trial_edit_history.py::test_taking_over_a_trial_preserves_the_reachable_revision_chain[trimmed]
+UNMEASURED:failed-in-this-run	tests/system/app/test_trial_edit_history.py::test_taking_over_a_trial_preserves_the_reachable_revision_chain[whole]
 UNMEASURED:failed-in-this-run	tests/system/app/test_ui_responsiveness.py::test_actual_watchdog_and_blocking_control[e58-banks]
 UNMEASURED:failed-in-this-run	tests/system/app/test_ui_responsiveness.py::test_actual_watchdog_and_blocking_control[e58-pages]
 UNMEASURED:failed-in-this-run	tests/system/app/test_ui_responsiveness.py::test_actual_watchdog_and_blocking_control[e58-pattern]
@@ -245304,6 +245516,7 @@ UNMEASURED:failed-in-this-run	tests/system/app/test_untitled_work.py::test_untit
 UNMEASURED:failed-in-this-run	tests/system/app/test_untitled_work.py::test_untitled_work[f_dialog_hints:location]
 UNMEASURED:failed-in-this-run	tests/system/app/test_untitled_work.py::test_untitled_work[f_dialog_hints:name]
 UNMEASURED:failed-in-this-run	tests/system/app/test_untitled_work.py::test_untitled_work[f_dialog_hints:title]
+UNMEASURED:scoped-replay-exceeds-tier-bound	tests/system/app/test_untitled_work.py::test_untitled_work[start_structure_and_save_without_a_named_project]
 0.025	tests/system/app/test_work_report_export.py::test_repeated_inspection_report_is_smaller_and_keeps_reader_evidence[2026.11.22]
 3.390	tests/system/app/test_work_report_export.py::test_repeated_inspection_report_is_smaller_and_keeps_reader_evidence[main]
 UNMEASURED:not-completed-in-this-run	tests/system/py/e11_t5_original_controls/test_current_original.py::test_current_original_ordinary[composer_ime_clear]
@@ -248603,6 +248816,8 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_calc_output_snapshot.py::test
 0.010	tests/system/py/test_calc_output_snapshot.py::test_output_refuses_an_existing_destination[project-calc]
 0.010	tests/system/py/test_calc_output_snapshot.py::test_output_refuses_an_existing_destination[project-fit]
 0.150	tests/system/py/test_calc_output_snapshot.py::test_two_concurrent_calcs_publish_exactly_one_complete_output
+0.480	tests/system/py/test_calibrated_angle_roundtrip.py::test_calibrated_angle_survives_the_python_save_and_reopen[explicit-zero]
+UNMEASURED:failed-in-this-run	tests/system/py/test_calibrated_angle_roundtrip.py::test_calibrated_angle_survives_the_python_save_and_reopen[omitted]
 0.000	tests/system/py/test_case_examples.py::test_actual_badge_text_matches_the_model_tags_without_title_or_origin[case-only]
 0.000	tests/system/py/test_case_examples.py::test_actual_badge_text_matches_the_model_tags_without_title_or_origin[collection-extras]
 1.760	tests/system/py/test_case_examples.py::test_app_example_calculation_chips_and_filter[test_fit_method_chips]
@@ -345269,7 +345484,7 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_single_crystal_pattern.py::te
 0.730	tests/system/py/test_single_crystal_taurine_converged.py::test_actual_taurine_fit_matches_all_fullprof_parameters_and_uncertainties
 0.040	tests/system/py/test_single_crystal_taurine_converged.py::test_converged_artifacts_and_parameter_conventions_are_independent
 1.420	tests/system/py/test_single_crystal_taurine_converged.py::test_shared_taurine_matches_the_prior_explicit_equalities
-3.905	tests/system/py/test_slider_pointer_release.py::test_real_analysis_slider_has_one_release_and_one_undo
+UNMEASURED:failed-in-this-run	tests/system/py/test_slider_pointer_release.py::test_real_analysis_slider_has_one_release_and_one_undo
 UNMEASURED:failed-in-this-run	tests/system/py/test_slider_release_contract.py::test_held_adjustment_defers_text_context_and_one_undo[cell]
 UNMEASURED:failed-in-this-run	tests/system/py/test_slider_release_contract.py::test_held_adjustment_defers_text_context_and_one_undo[profile]
 UNMEASURED:failed-in-this-run	tests/system/py/test_slider_release_contract.py::test_held_adjustment_defers_text_context_and_one_undo[wavelength]
@@ -348329,6 +348544,9 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_uniaxial_axis_admission.py::t
 UNMEASURED:failed-in-this-run	tests/system/py/test_uniaxial_axis_admission.py::test_uniaxial_entrances_refuse_invalid_axes_before_use[zero-fullprof]
 UNMEASURED:failed-in-this-run	tests/system/py/test_uniaxial_axis_admission.py::test_uniaxial_entrances_refuse_invalid_axes_before_use[zero-gsas]
 0.020	tests/system/py/test_uniaxial_axis_admission.py::test_uniaxial_entrances_refuse_invalid_axes_before_use[zero-live]
+UNMEASURED:failed-in-this-run	tests/system/py/test_untitled_recovery.py::test_desktop_offer_requires_the_lock_and_recovers_after_a_kill[discard]
+UNMEASURED:failed-in-this-run	tests/system/py/test_untitled_recovery.py::test_desktop_offer_requires_the_lock_and_recovers_after_a_kill[open]
+UNMEASURED:failed-in-this-run	tests/system/py/test_untitled_recovery.py::test_desktop_offer_requires_the_lock_and_recovers_after_a_kill[save]
 UNMEASURED:failed-in-this-run	tests/system/py/test_untitled_recovery.py::test_untitled_edits_reach_autosave
 UNMEASURED:failed-in-this-run	tests/system/py/test_untitled_recovery.py::test_untitled_recovery_restores_science_and_save_state
 0.000	tests/system/py/test_user_action_logging.py::test_real_user_action_receipts[shared_control_has_one_private_info_receipt:affiliation]
@@ -351697,6 +351915,7 @@ UNMEASURED:not-completed-in-this-run	tests/unit/py/test_e11_t5_runtime_publicati
 UNMEASURED:not-completed-in-this-run	tests/unit/py/test_e11_t5_runtime_publication.py::test_reuse_fully_revalidates_original_source_before_any_blocking_read[wrong_flavour]
 UNMEASURED:not-completed-in-this-run	tests/unit/py/test_e11_t5_runtime_publication.py::test_reuse_fully_revalidates_original_source_before_any_blocking_read[wrong_metadata]
 UNMEASURED:not-completed-in-this-run	tests/unit/py/test_e11_t5_runtime_publication.py::test_reuse_fully_revalidates_original_source_before_any_blocking_read[wrong_target]
+0.080	tests/unit/py/test_edit_history_contract.py::test_each_edit_factory_overload_has_an_executable_history_witness
 0.000	tests/unit/py/test_frozen_stamp_projection.py::test_frozen_codec_projection_refuses_unrelated_source_or_field_changes[active-field]
 0.000	tests/unit/py/test_frozen_stamp_projection.py::test_frozen_codec_projection_refuses_unrelated_source_or_field_changes[reintroduced-slot]
 0.000	tests/unit/py/test_frozen_stamp_projection.py::test_frozen_codec_projection_refuses_unrelated_source_or_field_changes[source-hash]
@@ -352743,6 +352962,7 @@ UNMEASURED:not-completed-in-this-run	tests/unit/py/test_web_science_identity.py:
 # module-cost: 1.215	tests/system/app/test_shown_press_hits.py
 # module-cost: 0.603	tests/system/app/test_stability_feedback.py
 # module-cost: 76.143	tests/system/app/test_table_values_after_fit.py
+# module-cost: 56.142	tests/system/app/test_trial_edit_history.py
 # module-cost: 0.781	tests/system/app/test_untitled_work.py
 # module-cost: 39.055	tests/system/app/test_work_report_export.py
 # module-cost: 2.769	tests/system/py/test_adoption_listener_boundaries.py
@@ -352872,7 +353092,7 @@ UNMEASURED:not-completed-in-this-run	tests/unit/py/test_web_science_identity.py:
 # module-cost: 71.426	tests/system/py/test_sidebar_defaults.py
 # module-cost: 13.305	tests/system/py/test_simulation_parameter_filters.py
 # module-cost: 0.734	tests/system/py/test_single_crystal_pattern.py
-# module-cost: 12.615	tests/system/py/test_slider_pointer_release.py
+# module-cost: 14.538	tests/system/py/test_slider_pointer_release.py
 # module-cost: 5.110	tests/system/py/test_slider_release_contract.py
 # module-cost: 28.755	tests/system/py/test_stacked_line_quality.py
 # module-cost: 8.957	tests/system/py/test_staging_cleanup.py
@@ -352906,6 +353126,7 @@ UNMEASURED:not-completed-in-this-run	tests/unit/py/test_web_science_identity.py:
 # module-cost: 85.543	tests/system/py/test_tutorial_screenshot_pages.py
 # module-cost: 23.062	tests/system/py/test_tutorial_structure_toolbars.py
 # module-cost: 77.682	tests/system/py/test_tutorial_subset_catalogue.py
+# module-cost: 19.139	tests/system/py/test_untitled_recovery.py
 # module-cost: 14.812	tests/system/py/test_user_action_logging.py
 # module-cost: 3.795	tests/system/py/test_visible_web_controls.py
 # module-cost: 0.020	tests/system/py/test_web_archive_permissions.py

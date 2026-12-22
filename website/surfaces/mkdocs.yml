@@ -99,6 +99,7 @@ nav:
     - Data formats: user-guide/data-formats.md
     - Online sources: user-guide/online-sources.md
     - Parameters: user-guide/parameters.md
+    - Undo and redo: user-guide/undo-and-redo.md
     - Glossary: user-guide/glossary.md
   - Analysis workflow:
     - user-guide/analysis-workflow/index.md

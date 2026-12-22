@@ -15,10 +15,12 @@
 #include <QPointer>
 #include <QQmlEngine>
 #include <algorithm>
+#include <memory>
 #include <cstdlib>
 #include <cstdint>
 
 #if defined(Q_OS_WASM)
+#include <QtGui/private/qwasmlocalfileaccess_p.h>
 #include <emscripten.h>
 #include <emscripten/val.h>
 
@@ -623,6 +625,28 @@ EM_JS(void, edi_storage_stage, (int job, const char* path, const char* data, int
         S.staged.set(job, []);
     }
     S.staged.get(job).push([ UTF8ToString(path), HEAPU8.slice(data, data + size) ]);
+});
+
+// The browser's save chooser for `name`, then the staged bytes written where the user chose; a cancelled chooser
+// answers {cancelled}.
+EM_JS(void, edi_storage_save_file, (int job, const char* name_utf8), {
+    const S = globalThis.ediStorage;
+    const name = UTF8ToString(name_utf8);
+    const files = S.staged.get(job) || [];
+    S.staged.delete(job);
+    (async () => {
+        const handle = await showSaveFilePicker({suggestedName : name});
+        const writable = await handle.createWritable();
+        await writable.write(files.length ? files[0][1] : new Uint8Array());
+        await writable.close();
+        return {ok : true, name : handle.name};
+    })().then(value => S.answer(job, value), error => S.fail(job, error));
+});
+
+// Whether the user's click is still live (the browser's transient activation); a browser that cannot tell is trusted.
+EM_JS(int, edi_storage_user_active, (), {
+    const activation = navigator.userActivation;
+    return activation === undefined || activation.isActive ? 1 : 0;
 });
 
 EM_JS(void, edi_storage_pick_open, (int job, const char* kind_utf8, const char* root_utf8), {
@@ -1305,25 +1329,77 @@ void WebStorage::refresh() {
 #endif
 }
 
+bool WebStorage::activated() const {
+#if defined(Q_OS_WASM)
+    return edi_storage_user_active() != 0;
+#else
+    return !activation_ || activation_();
+#endif
+}
+
+void WebStorage::onClick(const QString& what, std::function<void()> act, std::function<void()> declined,
+                         std::function<bool()> wanted) {
+    if (wanted && !wanted()) return;
+    if (waiting_clicks_.empty() && activated()) return act();
+    waiting_clicks_.push_back({what, std::move(act), std::move(declined), std::move(wanted)});
+    if (waiting_clicks_.size() == 1) emit clickNeeded(what);
+}
+
+void WebStorage::askNext() {
+    while (!waiting_clicks_.empty() && waiting_clicks_.front().wanted && !waiting_clicks_.front().wanted())
+        waiting_clicks_.pop_front();
+    if (!waiting_clicks_.empty()) emit clickNeeded(waiting_clicks_.front().what);
+}
+
+void WebStorage::clicked() {
+    if (waiting_clicks_.empty()) return;
+    const WaitingClick waiting = std::move(waiting_clicks_.front());
+    waiting_clicks_.pop_front();
+    const QPointer<WebStorage> self(this);
+    if (!waiting.wanted || waiting.wanted()) waiting.act();
+    if (self) askNext();
+}
+
+void WebStorage::declineClick() {
+    if (waiting_clicks_.empty()) return;
+    const WaitingClick waiting = std::move(waiting_clicks_.front());
+    waiting_clicks_.pop_front();
+    const QPointer<WebStorage> self(this);
+    if (waiting.declined) waiting.declined();
+    if (self) askNext();
+}
+
+static WebStorageAnswer cancelledAnswer() {
+    WebStorageAnswer answer;
+    answer.cancelled = true;
+    return answer;
+}
+
 // NOLINTNEXTLINE(performance-unnecessary-value-param): the browser build moves `answer` into its job.
 void WebStorage::pickOpen(const QString& kind, const QString& root, Answer answer) {
+    const auto held = std::make_shared<Answer>(std::move(answer));
+    onClick(tr("Choose the project to open"), [this, kind, root, held] {
 #if defined(Q_OS_WASM)
-    edi_storage_pick_open(begin(std::move(answer)), kind.toUtf8().constData(), root.toUtf8().constData());
+        edi_storage_pick_open(begin(std::move(*held)), kind.toUtf8().constData(), root.toUtf8().constData());
 #else
-    Q_UNUSED(kind);
-    Q_UNUSED(root);
-    answer(refused(QStringLiteral("opening through the browser is the browser build's")));
+        if (opener_) return opener_(root, std::move(*held));
+        (*held)(refused(QStringLiteral("opening through the browser is the browser build's")));
 #endif
+    }, [held] { (*held)(cancelledAnswer()); });
 }
 
 // NOLINTNEXTLINE(performance-unnecessary-value-param): the browser build moves `answer` into its job.
 void WebStorage::pickFolder(const QString& startKey, Answer answer) {
+    const auto held = std::make_shared<Answer>(std::move(answer));
+    onClick(tr("Choose the folder to save in"), [this, startKey, held] {
 #if defined(Q_OS_WASM)
-    edi_storage_pick_folder(begin(std::move(answer)), startKey.toUtf8().constData());
+        edi_storage_pick_folder(begin(std::move(*held)), startKey.toUtf8().constData());
 #else
-    Q_UNUSED(startKey);
-    answer(refused(QStringLiteral("choosing a folder through the browser is the browser build's")));
+        Q_UNUSED(startKey);
+        if (picker_) return picker_(std::move(*held));
+        (*held)(refused(QStringLiteral("choosing a folder through the browser is the browser build's")));
 #endif
+    }, [held] { (*held)(cancelledAnswer()); });
 }
 
 void WebStorage::newFolderIn(const QString& parentKey, const QString& name, const QString& key) {
@@ -1338,13 +1414,45 @@ void WebStorage::newFolderIn(const QString& parentKey, const QString& name, cons
 
 // NOLINTNEXTLINE(performance-unnecessary-value-param): the browser build moves `answer` into its job.
 void WebStorage::pickFile(const QString& suggested, const QString& startKey, Answer answer) {
+    const auto held = std::make_shared<Answer>(std::move(answer));
+    onClick(tr("Choose where to save %1").arg(suggested), [this, suggested, startKey, held] {
 #if defined(Q_OS_WASM)
-    edi_storage_pick_file(begin(std::move(answer)), suggested.toUtf8().constData(), startKey.toUtf8().constData());
+        edi_storage_pick_file(begin(std::move(*held)), suggested.toUtf8().constData(), startKey.toUtf8().constData());
 #else
-    Q_UNUSED(suggested);
-    Q_UNUSED(startKey);
-    answer(refused(QStringLiteral("saving through the browser is the browser build's")));
+        Q_UNUSED(suggested);
+        Q_UNUSED(startKey);
+        if (picker_) return picker_(std::move(*held));
+        (*held)(refused(QStringLiteral("saving through the browser is the browser build's")));
 #endif
+    }, [held] { (*held)(cancelledAnswer()); });
+}
+
+void WebStorage::saveFile(const QByteArray& data, const QString& name, std::function<void(bool)> handed,
+                          std::function<bool()> wanted) {
+    const auto told = std::make_shared<std::function<void(bool)>>(std::move(handed));
+    const auto tell = [told](bool given) {
+        if (*told) std::exchange(*told, {})(given);
+    };
+    onClick(
+        tr("Save %1").arg(name),
+        [this, data, name, tell] {
+            const Answer answered = [tell](const WebStorageAnswer& answer) { tell(answer.ok); };
+#if defined(Q_OS_WASM)
+            if (diskAccess()) {
+                const int job = begin(answered);
+                edi_storage_stage(job, "", data.constData(), static_cast<int>(data.size()));
+                edi_storage_save_file(job, name.toUtf8().constData());
+                return;
+            }
+            // No chooser the page can hear (the browser downloads the file, or asks in a dialog of its own): handed.
+            QWasmLocalFileAccess::saveFile(data, name.toStdString());
+            tell(true);
+#else
+            if (saver_) return saver_(data, name, answered);
+            tell(false);
+#endif
+        },
+        [tell] { tell(false); }, std::move(wanted));
 }
 
 // The browser build moves `answer` into its job.
@@ -1396,6 +1504,7 @@ void WebStorage::write(const QString& key, const QString& kind, const QString& n
     Q_UNUSED(name);
     Q_UNUSED(folder);
     Q_UNUSED(recovery);
+    if (writer_) return writer_(folder, std::move(answer));
     answer(refused(QStringLiteral("the browser's storage is the browser build's")));
 #endif
 }

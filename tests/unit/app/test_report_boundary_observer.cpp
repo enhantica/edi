@@ -35,18 +35,23 @@ class ReportBoundaryProof : public QObject {
     Q_OBJECT
 public:
     using QObject::QObject;
-    Q_INVOKABLE QVariantMap scanTemporary(const QUrl& location, const QUrl& outside,
-                                          const QString& route, const QString& alias, bool linked,
-                                          int which, bool late) const {
+    Q_INVOKABLE QVariantMap scanTemporary(const QString& route, const QString& alias, bool linked,
+                                          int which, bool late, int presentMask) const {
         namespace fs = std::filesystem;
-        const fs::path root(location.toLocalFile().toStdString()),
-            external(outside.toLocalFile().toStdString());
+        const QTemporaryDir location, outside;
+        if (!location.isValid() || !outside.isValid())
+            return {{"setupError", "Cannot create independent scan publication directories"}};
+        const fs::path root(location.path().toStdString()), external(outside.path().toStdString());
+        const QUrl outsideUrl = QUrl::fromLocalFile(outside.path());
         const char* names[] = {"results.csv", "results-provenance.csv", "scan-run.json",
-                               "scan-notes.csv"};
+                               "scan-notes.csv", "results_experiments.csv",
+                               "results_intensities.csv", "results_intensity_counts.csv"};
         try {
             fs::create_directories(root / "analysis");
-            for (const auto* name : names)
-                std::ofstream(root / "analysis" / name) << "previous " << name << '\n';
+            for (std::size_t index = 0; index < std::size(names); ++index) {
+                if (presentMask & (1 << index))
+                    std::ofstream(root / "analysis" / names[index]) << "previous " << names[index] << '\n';
+            }
             std::ofstream(root / "analysis/carried") << "independent carried artifact";
             if (linked) {
                 fs::rename(root / "analysis", external / "analysis");
@@ -57,29 +62,31 @@ public:
             const bool moduleWriter = route == "writeRun" || route == "putRunFile" ||
                                       route == "swapRunFile" || route == "restoreRunFile" ||
                                       route == "dropRunFile";
+            const bool clearing = route == "clearFiles";
             const auto temporary = moduleWriter
                 ? (linked ? root / ("." + std::string(names[which]) + ".tmp")
                           : root / "analysis" / (std::string(names[which]) + ".tmp"))
                 : root / "analysis" / (std::string(names[which]) + ".edi-staged");
-            if (alias == "hard")
-                fs::create_hard_link(sentinel, temporary);
-            else if (alias == "symbolic")
-                fs::create_symlink(sentinel, temporary);
-            else if (alias == "carried")
+            if (alias == "hard" || alias == "symbolic") {
+                const auto entry = clearing ? root / "analysis" / names[which] : temporary;
+                if (clearing) fs::remove(entry);
+                if (alias == "hard") fs::create_hard_link(sentinel, entry);
+                else fs::create_symlink(sentinel, entry);
+            } else if (alias == "carried")
                 std::ofstream(temporary) << "retained ordinary staged bytes";
-            const auto before = inventory(outside);
-            auto published = inventory(
+            const auto before = inventory(outsideUrl);
+            const auto published = inventory(
                 QUrl::fromLocalFile(QString::fromStdString((root / "analysis").string())));
             edi::Project project;
             project.path = root.string();
             edi_app::ScanSession session(nullptr);
             QString refusal;
-            QVariantMap keptBefore, keptAfter, wantedFiles;
+            bool cleared = false;
             std::string kept;
             if (late) {
                 qputenv("EDI_REPORT_FAULT_DIR",
                         QByteArray::fromStdString((root / "analysis").string()));
-                qputenv("EDI_REPORT_FAULT_KIND", "scan-rename");
+                qputenv("EDI_REPORT_FAULT_KIND", clearing ? "scan-clear" : "scan-rename");
                 qputenv("EDI_REPORT_FAULT_LOG",
                         QByteArray::fromStdString((root / "failure-receipt").string()));
             }
@@ -89,18 +96,8 @@ public:
                 run.seconds = 1.25;
                 run.outcome = "success";
                 refusal = session.writeRun(project, run);
-            } else if (route == "putFiles" || route.startsWith("putFilesMask:")) {
-                edi_app::ScanSession::Files wanted;
-                const int mask=route=="putFiles"?15:route.mid(QStringLiteral("putFilesMask:").size()).toInt();
-                const std::string bytes[]={"new results\n","new provenance\n","{}\n","new notes\n"};
-                std::optional<std::string>* fields[]={&wanted.results,&wanted.provenance,&wanted.run,&wanted.skipped};
-                for(int index=0;index<4;++index)if(mask&(1<<index)) {
-                    *fields[index]=bytes[index];
-                    wantedFiles[names[index]]=QString::fromLatin1(QCryptographicHash::hash(
-                        QByteArray::fromStdString(bytes[index]),QCryptographicHash::Sha256).toHex());
-                }
-                wantedFiles["carried"]=published.value("carried");
-                refusal = session.putFiles(project, wanted);
+            } else if (clearing) {
+                refusal = session.clearFiles(project, cleared);
             } else if (route == "putRunFile")
                 refusal = session.putRunFile(project, std::string("{}\n"));
             else if (route == "swapRunFile" || route == "restoreRunFile" ||
@@ -109,21 +106,10 @@ public:
                 if (refusal.isEmpty() && route == "restoreRunFile")
                     refusal = session.restoreRunFile(project, kept);
                 if (refusal.isEmpty() && route != "restoreRunFile") session.dropRunFile(kept);
-            } else if (route == "takeFiles") {
-                edi_app::ScanSession::Files taken;
-                refusal = session.takeFiles(project, taken);
-                if (refusal.isEmpty()) {
-                    if (late) {
-                        published = inventory(QUrl::fromLocalFile(QString::fromStdString((root / "analysis").string())));
-                        keptBefore = inventory(QUrl::fromLocalFile(QString::fromStdString(taken.kept)));
-                    }
-                    refusal = session.putFiles(project, taken);
-                    if (late) keptAfter = inventory(QUrl::fromLocalFile(QString::fromStdString(taken.kept)));
-                }
             } else if (route == "removeRunFile")
                 refusal = session.putRunFile(project, std::nullopt);
             clearFailure();
-            auto after = inventory(outside);
+            auto after = inventory(outsideUrl);
             auto final = inventory(
                 QUrl::fromLocalFile(QString::fromStdString((root / "analysis").string())));
             // Temporary names are owned workspace; compare published files separately on refusal.
@@ -141,10 +127,10 @@ public:
                     {"after", after},
                     {"publishedBefore", filtered(published)},
                     {"publishedAfter", filtered(final)},
-                    {"wanted", wantedFiles},
+                    {"cleared", cleared},
                     {"refusal", refusal},
                     {"receipt", fs::exists(root / "failure-receipt")},
-                    {"kept", keptBefore == keptAfter},
+                    {"retainedResults", fs::exists(root / "analysis/.edi-set-aside")},
                     {"carried", final.value("carried") == published.value("carried")}};
         } catch (const std::exception& error) {
             clearFailure();
