@@ -307,7 +307,7 @@ void ParameterItem::refreshStart() {
         // The advice only where the fit's rank shows the data cannot tell it apart.
         const edi::Project* project = editor_.currentProject();
         if (project != nullptr &&
-            edi::su_rank_undetermined(*parameter_, full_name_.toStdString(), project->fit_result.undefined_su_names)) {
+            edi::su_rank_undetermined(*parameter_, full_name_.toStdString(), project->fit_result)) {
             note += tr(": it cannot be told apart from another parameter. Fix it, or constrain it to the other, and fit "
                        "again.");
         }

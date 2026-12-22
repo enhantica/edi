@@ -182,7 +182,7 @@ void FitResultListModel::setRecord(const edi::Project& project, const QString& s
         const QString name = parameter_short_name(parameter);
         const QString shown = name.isEmpty() ? QString::fromStdString(named.unique_name) : name;
         QStringList& list =
-            edi::su_rank_undetermined(parameter, named.unique_name, result.undefined_su_names) ? undetermined : other;
+            edi::su_rank_undetermined(parameter, named.unique_name, result) ? undetermined : other;
         if (!list.contains(shown)) list << shown;
     }
     if (undetermined.size() == 1)
@@ -2160,6 +2160,9 @@ void FitViewModel::scanEnded(const ScanEnding& ending, const QString& projection
     setRunning(false);
     if (owner_.retired_) return;
     setScanning(false);
+    if (owner_.retired_) return;
+    // Results put back, or a record written, after the last dataset was drawn.
+    owner_.refreshShownResult();
     if (owner_.retired_) return;
     if (summary_failure) std::rethrow_exception(summary_failure);
     if (owner_.out_of_date_held_) owner_.syncOutOfDate();

@@ -173,6 +173,11 @@ std::string iteration_header(const std::string& variant) {
            right_aligned(metric_header("fit_result.reduced_chi_square"), kChiWidth) + "   change";
 }
 
+// Whether a shown scan dataset's stored fit gave the parameter's value and s.u.
+bool shown_fitted(const FitResultRecord& record, std::string_view name) {
+    return std::ranges::find(record.shown_fitted_names, name) != record.shown_fitted_names.end();
+}
+
 }  // namespace
 
 // The seam-S18 presentation contract; see report.hpp for the rule. This is its ONE implementation,
@@ -194,10 +199,15 @@ bool su_undetermined(std::optional<double> su, std::string_view name, const std:
     return su_rank_undetermined(su, name, undetermined);
 }
 
+bool su_rank_undetermined(const Parameter& parameter, std::string_view name, const FitResultRecord& record) {
+    static const std::vector<std::string> none;
+    return su_rank_undetermined(parameter, name, shown_fitted(record, name) ? none : record.undefined_su_names);
+}
+
 bool su_undetermined(const Parameter& parameter, std::string_view name, const FitResultRecord& record) {
-    const bool fitted = parameter.start_value.get().has_value() ||
-                        std::ranges::find(record.shown_fitted_names, name) != record.shown_fitted_names.end();
-    return parameter.free.get() && su_undetermined(parameter.uncertainty.get(), name, record.undefined_su_names, fitted);
+    const bool fitted = parameter.start_value.get().has_value() || shown_fitted(record, name);
+    return parameter.free.get() && (su_rank_undetermined(parameter, name, record) ||
+                                    su_undetermined(parameter.uncertainty.get(), name, {}, fitted));
 }
 
 std::string change_percent(double current, double previous) {
