@@ -93,6 +93,8 @@ class ScanLayer : public QQuickPaintedItem {
     // height = (1 - s) + s / N, the i-th in order with its baseline at i s / N (edi::stacked_placement), so the stack
     // fills the plot exactly.
     Q_PROPERTY(double spacing MEMBER spacing_ WRITE setSpacing NOTIFY spacingChanged)
+    // The pixels kept clear under the lowest baseline and over the tallest pattern (edi::stacked_placement's margin).
+    Q_PROPERTY(double edgeMargin MEMBER edge_margin_ WRITE setEdgeMargin NOTIFY edgeMarginChanged)
     // How tall each stacked pattern is, on the vertical axis.
     Q_PROPERTY(double patternHeight READ patternHeight NOTIFY placementChanged)
     // The top of the highest stacked pattern on the vertical axis: 1, the plot's top, with any patterns.
@@ -155,6 +157,7 @@ class ScanLayer : public QQuickPaintedItem {
     void setBusy(bool busy);
     void setActive(bool active);
     void setSpacing(double spacing);
+    void setEdgeMargin(double pixels);
     void setLabelled(bool labelled);
     void setDisabledColour(const QColor& colour);
     void setCurrentColour(const QColor& colour);
@@ -253,6 +256,7 @@ class ScanLayer : public QQuickPaintedItem {
     void busyChanged();
     void activeChanged();
     void spacingChanged();
+    void edgeMarginChanged();
     void placementChanged();
     void stackTopChanged();
     void displayMinChanged();
@@ -337,6 +341,8 @@ class ScanLayer : public QQuickPaintedItem {
     double faded_ = 0.3;
     bool busy_ = false;
     bool active_ = true, stale_ = false;
+    double edge_margin_ = 0.0;
+    double placed_margin_ = 0.0;
     double spacing_ = 0.75;  // Wide
     bool labelled_ = false;
     QColor disabled_colour_ = QColor(0xBB, 0xBB, 0xBB);

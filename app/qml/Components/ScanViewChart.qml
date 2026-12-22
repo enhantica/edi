@@ -360,6 +360,8 @@ Item {
             xMax: axisX.max
             yMin: axisY.min
             yMax: axisY.max
+            // Half an em kept clear under the lowest trace and over the tallest peak (ADR-0041 §4).
+            edgeMargin: chart.em * 0.5
             scale: Preferences.patternYScale
             colourScheme: chart.stackedPalette
             // A joint fit's experiments at their positions; a scan's datasets at those the structures leave free.

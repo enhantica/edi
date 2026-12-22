@@ -120,14 +120,17 @@ StackedSpacing stacked_spacing_or_default(std::string_view name);
 double stacked_spacing_share(StackedSpacing spacing);
 
 /// `count` stacked patterns on a plot `plot_height` tall at spacing `s` in [0, 1] (the linear rule, the owner,
-/// 2026-10-26): each pattern `height` = H (1 - s) + (H / N) s tall, and the i-th from the bottom with its baseline at
-/// i × `step`, step = s H / N, so the top pattern ends at H. s = 0 puts every baseline on one line; s = 1 makes the
-/// patterns H / N tall, each starting where the one below ends. No patterns: the plot's height and no step.
+/// 2026-10-26), inside a `margin` kept clear at the plot's bottom and top (the owner, 2026-12-18: the lowest trace
+/// was cut at the bottom and the tallest peak at the top): over the height H left, each pattern `height` = H (1 - s)
+/// + (H / N) s tall, and the i-th from the bottom with its baseline at `bottom` + i × `step`, step = s H / N, so the
+/// top pattern ends a margin under the plot's top. s = 0 puts every baseline on one line; s = 1 makes the patterns
+/// H / N tall, each starting where the one below ends. No patterns: the height left and no step.
 struct StackedPlacement {
     double height = 0.0;
     double step = 0.0;
+    double bottom = 0.0;
 };
-StackedPlacement stacked_placement(std::size_t count, double plot_height, double s);
+StackedPlacement stacked_placement(std::size_t count, double plot_height, double s, double margin = 0.0);
 
 /// The scan views' colour maps (data/colormaps/PROVENANCE.md; ADR-0041), in the order the app lists them; Blue-Red is
 /// the default.

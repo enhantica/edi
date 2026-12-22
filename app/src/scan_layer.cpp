@@ -511,6 +511,13 @@ void ScanLayer::setSpacing(double spacing) {
     place();
 }
 
+void ScanLayer::setEdgeMargin(double pixels) {
+    if (edge_margin_ == pixels) return;
+    edge_margin_ = pixels;
+    emit edgeMarginChanged();
+    place();
+}
+
 void ScanLayer::setScale(const QString& scale) {
     if (scale != scale_) {
         scale_ = scale;
@@ -524,6 +531,8 @@ void ScanLayer::geometryChange(const QRectF& next, const QRectF& previous) {
     QQuickPaintedItem::geometryChange(next, previous);
     lines_->setSize(next.size());
     top_->setSize(next.size());  // a child of the lines, over them at the same place
+    // The margin is pixels on the plot's height, so a new height places the stack again.
+    if (next.height() != previous.height()) place();
     redraw();
 }
 
@@ -650,12 +659,16 @@ void ScanLayer::measure() {
 }
 
 // The stacked baselines (edi ADR-0041 §4): the datasets in the order of their rows, each the spacing's height tall and
-// the i-th at i steps (edi::stacked_placement on the plot's height, 1), so the stack fills the plot exactly.
+// the i-th at i steps (edi::stacked_placement on the plot's height, 1), so the stack fills the plot but for the margin
+// kept clear at its bottom and top (edgeMargin).
 void ScanLayer::place() {
     const std::vector<double> rows = model_ ? model_->rows() : std::vector<double>{};
-    if (placed_spacing_ == spacing_ && placed_rows_ == rows) return;
+    // The margin on the plot's height of 1: the pixels asked for, at most a tenth of the plot each side.
+    const double margin = height() > 0.0 ? std::min(0.1, std::max(0.0, edge_margin_) / height()) : 0.0;
+    if (placed_spacing_ == spacing_ && placed_margin_ == margin && placed_rows_ == rows) return;
     placed_rows_ = rows;
     placed_spacing_ = spacing_;
+    placed_margin_ = margin;
     std::vector<std::size_t> order;
     for (std::size_t set = 0; set < rows.size(); ++set) {
         if (std::isfinite(rows[set])) {
@@ -664,13 +677,13 @@ void ScanLayer::place() {
     }
     std::stable_sort(order.begin(), order.end(), [&rows](std::size_t a, std::size_t b) { return rows[a] < rows[b]; });
     const double count = static_cast<double>(order.size());
-    const edi::StackedPlacement placement = edi::stacked_placement(order.size(), 1.0, spacing_);
+    const edi::StackedPlacement placement = edi::stacked_placement(order.size(), 1.0, spacing_, margin);
     pattern_height_ = placement.height;
     baselines_.assign(rows.size(), std::numeric_limits<double>::quiet_NaN());
     for (std::size_t i = 0; i < order.size(); ++i) {
-        baselines_[order[i]] = static_cast<double>(i) * placement.step;
+        baselines_[order[i]] = placement.bottom + static_cast<double>(i) * placement.step;
     }
-    const double top = std::max(0.0, count - 1.0) * placement.step + pattern_height_;
+    const double top = placement.bottom + std::max(0.0, count - 1.0) * placement.step + pattern_height_;
     if (top != stack_top_) {
         stack_top_ = top;
         emit stackTopChanged();

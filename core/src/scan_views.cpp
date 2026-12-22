@@ -392,13 +392,15 @@ StackedSpacing stacked_spacing_or_default(std::string_view name) {
 
 double stacked_spacing_share(StackedSpacing spacing) { return 0.25 * static_cast<double>(spacing); }
 
-StackedPlacement stacked_placement(std::size_t count, double plot_height, double s) {
+StackedPlacement stacked_placement(std::size_t count, double plot_height, double s, double margin) {
+    const double clear = std::clamp(margin, 0.0, plot_height / 2.0);
+    const double left = plot_height - 2.0 * clear;
     if (count == 0) {
-        return {plot_height, 0.0};
+        return {left, 0.0, clear};
     }
     const double share = std::clamp(s, 0.0, 1.0);
-    const double each = plot_height / static_cast<double>(count);
-    return {plot_height * (1.0 - share) + each * share, share * each};
+    const double each = left / static_cast<double>(count);
+    return {left * (1.0 - share) + each * share, share * each, clear};
 }
 
 const std::vector<std::string>& scan_colour_map_names() {

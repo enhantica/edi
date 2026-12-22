@@ -53,7 +53,9 @@ asked for the same views for a joint fit, where the WISH banks line up on the d 
    Medium, Wide and Separate, s = 0, 0.25, 0.5, 0.75 and 1. For N patterns each is h = H (1 − s) + (H / N) s tall and
    the i-th from the bottom has its baseline at i s H / N, so the stack always fills the plot: Overlay puts every
    baseline on one line at the plot's full height, Separate gives each pattern its own band H / N tall
-   (`edi::stacked_placement`). Wide is the default for any number of patterns. A project keeps its step (ADR-0031 §1,
+   (`edi::stacked_placement`). Half an em is kept clear under the lowest baseline and over the tallest pattern,
+   so neither the lowest trace nor the tallest peak is cut by the plot's edge (the owner, 2026-12-18; the layer's
+   `edgeMargin`, placed on the plot's height again whenever it changes). Wide is the default for any number of patterns. A project keeps its step (ADR-0031 §1,
    in the app's settings keyed by its folder), so it reopens at the step it was left at. The rule replaces the
    offset and height boxes of 2026-10-24, whose 10 % offset already shrank each of 162 patterns to a sliver. Each
    pattern spans its own lowest to highest value, so every pattern has the same height; at Separate it spans its values
