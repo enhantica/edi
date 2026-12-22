@@ -10,6 +10,7 @@ import pytest
 
 from tests.fixtures.multiphase import support as case
 from tests.fixtures.project_categories.historical_bytes import native_edi_bytes
+from tests.fixtures.report_units.iucr_reference import rounded_pair
 from tests.fixtures.weight_fractions.single_phase_bytes import COLUMN, historical_single_fraction
 
 
@@ -76,28 +77,21 @@ def test_hill_howard_values_uncertainties_and_warm_scale_changes(tmp_path):
 
 
 def check_saved_fraction(token, wanted):
-    match = re.fullmatch(r'([-+\d.eE]+)\(([-+\d.eE]+)\)', token)
-    assert match, 'Each free-scale fraction must save its numeric value and standard uncertainty'
+    match = re.fullmatch(r'([-+\d.]+)\(([1-9]\d)\)', token)
+    assert match, 'Each free-scale fraction must save its s.u. as two significant bracket digits'
     value, uncertainty = match.groups()
-    sigma = Decimal(uncertainty)
-    if re.fullmatch(r'\d+', uncertainty):
-        sigma *= Decimal(10) ** Decimal(value).as_tuple().exponent
+    sigma = Decimal(uncertainty) * Decimal(10) ** Decimal(value).as_tuple().exponent
     decoded = float(value), float(sigma)
     assert all(math.isfinite(number) for number in decoded), (
         'A saved derived value and its propagated uncertainty must be finite'
     )
     assert decoded[1] > 0, 'A saved nonzero propagated uncertainty must be positive'
     assert decoded == wanted, (
-        'The saved fraction and standard uncertainty must each round-trip exactly'
+        'The saved fraction and standard uncertainty must match independent two-digit rounding'
     )
 
 
-@pytest.mark.parametrize('free_scales', [False, True])
-def test_derived_weight_fraction_and_su_are_written_to_edi(tmp_path, free_scales):
-    project = weighted_project(tmp_path / 'input', free_scales=free_scales)
-    before = [(item.value, item.uncertainty) for item in fractions(project)]
-    saved = tmp_path / 'saved'
-    project.save_as(saved)
+def saved_fraction_tokens(saved):
     text = '\n'.join(p.read_text() for p in (saved / 'experiments').glob('*.edi'))
     assert '_linked_structure.weight_fraction' in text, (
         'Saved experiment must carry the derived linked-structure weight fraction'
@@ -114,18 +108,30 @@ def test_derived_weight_fraction_and_su_are_written_to_edi(tmp_path, free_scales
     column = headers.index('_linked_structure.weight_fraction')
     rows = [line.split() for line in lines[start:] if line.strip()][:2]
     assert len(rows) == 2, 'Saved weight fractions must cover both linked structures'
+    return [row[column] for row in rows]
+
+
+@pytest.mark.parametrize('free_scales', [False, True])
+def test_derived_weight_fraction_and_su_are_written_to_edi(tmp_path, free_scales):
+    project = weighted_project(tmp_path / 'input', free_scales=free_scales)
+    before = [(item.value, item.uncertainty) for item in fractions(project)]
+    saved = tmp_path / 'saved'
+    project.save_as(saved)
+    tokens = saved_fraction_tokens(saved)
     if free_scales:
-        for row, wanted in zip(rows, before, strict=True):
-            token = row[column]
+        wanted_fractions, propagated = expected((2.75, 0.375))
+        for token, fraction in zip(tokens, wanted_fractions, strict=True):
+            wanted = rounded_pair(fraction, propagated, 'iucr_99')
             check_saved_fraction(token, wanted)
             # Exercise missing, zero, truncated and wrong-convention s.u. channels on
             # the actual writer's token; reopening recomputes this dependent quantity.
-            value, _sigma = token.split('(', 1)
-            for changed in (value, value + '(0)', value + '(nan)', value + '(99)'):
+            value, sigma = token.split('(', 1)
+            wrong_digits = '98' if sigma == '99)' else '99'
+            for changed in (value, value + '(0)', value + '(nan)', value + f'({wrong_digits})'):
                 with pytest.raises(AssertionError):
                     check_saved_fraction(changed, wanted)
     else:
-        assert all(re.fullmatch(r'[-+\d.eE]+', row[column]) for row in rows), (
+        assert all(re.fullmatch(r'[-+\d.eE]+', token) for token in tokens), (
             'Fractions built only from fixed scales must save bare derived values'
         )
         assert all(error is None or error == 0 for _value, error in before), (
