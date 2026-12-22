@@ -11,12 +11,17 @@ from pathlib import Path
 import gemmi
 import pytest
 
-from tests.fixtures.unmeasured_powder import BEAM_MODES, observations
+from tests.fixtures.unmeasured_powder import (
+    BEAM_MODES,
+    YAP,
+    YAP_EXPERIMENT,
+    observations,
+    yap_unmeasured_points,
+)
 from tools.checks.cli_projects import run_project
 
 ROOT = Path(__file__).resolve().parents[3]
 EXAMPLES = ROOT / 'docs/user/cli'
-YAP = 'pd-neut-cwl_yap-spodi_3k'
 TEMPLATES = {
     'constant wavelength': ('pd-neut-cwl_cosio-d20_2k', 'd20', 'two_theta'),
     'time-of-flight': ('pd-neut-tof_ceo2-pearl', 'pearl', 'time_of_flight'),
@@ -62,10 +67,8 @@ def test_cli_preserves_automatic_exclusions_on_save(tmp_path, beam_mode, padded)
 
 
 def test_yap_retains_the_original_zero_uncertainties_and_fit():
-    archive = ROOT / 'knowledge/fitting/fullprof' / YAP / 'yap_3k.dat'
-    original = [tuple(map(float, row.split())) for row in archive.read_text().splitlines()]
-    unmeasured = [x for x, counts, su in original if counts == 0 and su == 0]
-    path = EXAMPLES / YAP / 'project/experiments/spodi.edi'
+    unmeasured = yap_unmeasured_points()
+    path = ROOT / YAP_EXPERIMENT
     block = gemmi.cif.read_file(str(path)).sole_block()
     observations = block.find([
         '_data.two_theta',
