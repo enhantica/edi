@@ -328,8 +328,20 @@ std::vector<Edit::ScanValue> scan_dataset_values(const Project& scan, const Scan
     for (const ScanParameterColumns& parameter : index.parameters) columns.emplace(parameter.name, &parameter);
     std::map<std::string, std::size_t> inputs;
     for (const ScanFactorColumn& input : index.inputs) inputs.emplace(input.name, input.value);
+    std::map<std::string, std::size_t> starts;
+    for (const ScanFactorColumn& start : index.starts) starts.emplace(start.name, start.value);
     for (Edit::ScanValue& value : values) {
         const std::string column = scan_results_column(value.unique_name);
+        // What this dataset's fit started from, where crysta saved it with the row (a bank's own too); never inferred.
+        if (const auto start = starts.find(column);
+            start != starts.end() && start->second < row.size() && !row[start->second].empty()) {
+            double number = 0.0;
+            if (!parse_scan_number(row[start->second], number)) {
+                throw std::invalid_argument("analysis/results.csv: the row's 'start." + start->first +
+                                            "' cell is not a number");
+            }
+            value.start = number;
+        }
         const auto found = columns.find(column);
         if (found == columns.end()) {
             // A parameter the results do not record keeps the template's value; its s.u. belonged to an
@@ -513,7 +525,8 @@ void overlay_point_starts(std::vector<Edit::ScanValue>& values, const Project& s
             if (each.unique_name != name) continue;
             each.value = start->value.get();
             each.uncertainty.reset();
-            each.fitted = false;  // a pending edit, not a fit result
+            each.fitted = false;  // a pending edit, not a fit result: no Start or Change either
+            each.start.reset();
         }
     }
 }

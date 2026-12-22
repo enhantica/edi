@@ -63,8 +63,8 @@ struct ScanViewValue {
     std::string unique_name;
     double value = 0.0;
     std::optional<double> uncertainty;
-    // The value the fit of this dataset started from, for the Start and Change columns; none where it is not known,
-    // which for saved scan results is always: they do not record what each fit started from.
+    // The value the fit of this dataset started from, for the Start and Change columns, as crysta saved it with the
+    // dataset's results row; none where the row records none (an older file, a refused fit, a pending edit).
     std::optional<double> start;
     // Its value and s.u. are the dataset's stored fit result, not the template's or a pending edit: a fitted s.u. that
     // is zero or missing then reads undetermined (FitResultRecord::shown_fitted_names).

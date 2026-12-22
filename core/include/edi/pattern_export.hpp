@@ -69,8 +69,8 @@ PatternOutput estimate_fit_patterns(const Project& scan, std::size_t datasets, s
 
 /// A scan dataset's parameter values as its results row records them, over the template's: a parameter the results do
 /// not record keeps the template's value, or the fixed input the dataset's fit used. An empty row gives the template's
-/// values. No value has a start: the saved results do not record what each fit started from (a batch's start, the
-/// point's own earlier row, an edit), so Start and Change stay blank.
+/// values. A value's start is what the dataset's fit started from, where crysta saved it with the row (`start.`
+/// cells); an older row, or one without that cell, leaves Start and Change blank.
 std::vector<Edit::ScanValue> scan_dataset_values(const Project& scan, const ScanResultIndex& index,
                                                  const std::vector<std::string>& row);
 

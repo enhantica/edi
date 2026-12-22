@@ -6879,15 +6879,17 @@ void check_scan_header(const Project& project, ScanResultIndex& index) {
     });
     const auto recorded = historical ? SeriesBankRule(project).recorded_point_columns(header) : header;
     std::set<std::string> migrated;
-    // The fixed inputs a fit used, values without an s.u. column.
+    // The fixed inputs a fit used and the values it started from, values without an s.u. column.
     index.inputs.clear();
+    index.starts.clear();
     for (std::size_t i = 0; i < header.size(); ++i) {
-        if (!taken.contains(i) && header[i].starts_with("input.")) {
+        const bool input = header[i].starts_with("input.");
+        if (!taken.contains(i) && (input || header[i].starts_with("start."))) {
             const std::string& name = recorded[i];
             if (!migrated.insert(name).second) {
                 refuse("more than one saved column names '" + name + "'");
             }
-            index.inputs.push_back({name.substr(6), i});
+            (input ? index.inputs : index.starts).push_back({name.substr(6), i});
             taken.insert(i);
         }
     }
