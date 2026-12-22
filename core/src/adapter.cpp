@@ -7929,6 +7929,9 @@ std::map<std::string, std::map<std::string, double>> point_experiment_cells(cons
             double value = 0.0;
             if (!names[c].empty() && parse_scan_number(cells[c], value) && std::isfinite(value)) {
                 row.emplace(names[c], value);
+            } else if (cells[c] == "nan" && names[c].ends_with(".uncertainty")) {
+                // The fit gave the point no s.u. here: undetermined, which the tables mark.
+                row.emplace(names[c], std::numeric_limits<double>::quiet_NaN());
             }
         }
     }
@@ -14930,18 +14933,27 @@ void settle_scan_results(FitResultRecord& record, ScanRunResults& scan, const st
 
 // crysta's dropped-direction count and the parameters loading on them, by engine label for the record and by the
 // identity paths `uncertainty` uses for the caller (one path per label, in crysta's order).
-// A series names a point's own column `<point>:<label>`: no path holds it, so only the result's own labels resolve.
+// A series names a point's own column `<point>:<label>`; it becomes `<point>:<path>`, so it never marks the
+// parameter the result's own values hold. Each point's own s.u. is kept under the same key.
 void carry_rank(FitResultBase& outcome, const crysta::FitResultBase& result) {
     outcome.rank_deficiency = result.rank_deficiency;
     outcome.engine_undetermined_columns = result.undetermined_columns;
+    // The path of an engine key, `<point>:<path>` for a point's own one; empty when no fitted label matches.
+    const auto path_of = [&outcome](const std::string& key) -> std::string {
+        for (const auto& [path, engine] : outcome.engine_labels) {
+            if (engine == key) return path;
+            if (key.size() > engine.size() + 1 && key.ends_with(engine) && key[key.size() - engine.size() - 1] == ':')
+                return key.substr(0, key.size() - engine.size()) + path;
+        }
+        return {};
+    };
     outcome.undetermined_columns.clear();
     for (const std::string& label : result.undetermined_columns) {
-        for (const auto& [path, engine] : outcome.engine_labels) {
-            if (engine == label) {
-                outcome.undetermined_columns.push_back(path);
-                break;
-            }
-        }
+        if (std::string path = path_of(label); !path.empty()) outcome.undetermined_columns.push_back(std::move(path));
+    }
+    for (const auto& [key, su] : result.uncertainty) {
+        if (key.find(':') == std::string::npos) continue;
+        if (std::string path = path_of(key); !path.empty() && path != key) outcome.uncertainty[path] = su;
     }
 }
 
@@ -16348,6 +16360,11 @@ FitResultBase Project::fit_scan(const IterationCallback& on_iteration,
         std::vector<detail::RefinedValue> refined;
         refined.reserve(result.values.size());
         for (const auto& [label, value] : result.values) {
+            // A series point's own value, `<point>:<label>`: carried by its point (carry_rank), not a model value.
+            if (const std::size_t colon = label.rfind(':');
+                colon != std::string::npos && result.values.contains(label.substr(colon + 1))) {
+                continue;
+            }
             std::optional<detail::ResolvedParameter> resolved =
                 joint ? detail::resolve_joint_project_label(*this, label)
                       : detail::resolve_project_label(*this, experiment(), label);

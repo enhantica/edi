@@ -1219,6 +1219,9 @@ std::string parameter_table(const FitResultBase& outcome, const Project* project
             su_width = std::max(su_width, static_cast<int>(kUndefinedSu.size()) + 2);
         }
     }
+    for (const std::string& column : outcome.undetermined_columns) {
+        if (!outcome.values.contains(column)) su_width = std::max(su_width, static_cast<int>(kUndefinedSu.size()) + 2);
+    }
     // std::map iterates sorted by identity path, which is the stable display order.
     for (const auto& [path, value] : outcome.values) {
         const auto start_it = outcome.start.find(path);
@@ -1268,6 +1271,32 @@ std::string parameter_table(const FitResultBase& outcome, const Project* project
                                                    : padded_left(table_number(start, {}, false), 13);
         line.append(value_cell).append(su_cell).append(reasons.empty() ? "   " : " ! ").append(format_change(value, start));
         rows.push_back({name, path, line});
+    }
+    // Another scan point's undetermined parameter, `<point>:<path>`: its own value, no s.u. and no start.
+    for (const std::string& column : outcome.undetermined_columns) {
+        if (outcome.values.contains(column)) continue;
+        for (const auto& [path, engine] : outcome.engine_labels) {
+            if (column.size() <= path.size() + 1 || !column.ends_with(path) ||
+                column[column.size() - path.size() - 1] != ':') {
+                continue;
+            }
+            const auto own = outcome.engine_values.find(column.substr(0, column.size() - path.size()) + engine);
+            const double value = own != outcome.engine_values.end() ? own->second
+                                                                     : std::numeric_limits<double>::quiet_NaN();
+            const auto uid_it = uids.find(path);
+            const std::string uid = uid_it != uids.end() ? uid_it->second : item_of(path);
+            const std::string name = uid.empty() ? std::string() : label(uid);
+            any_undefined = true;
+            any_rank = true;
+            name_width = std::max(name_width, shown_width(name) + 1);
+            path_width = std::max(path_width, shown_width(column) + 1);
+            std::string line = padded_left("", 13);
+            line.append(padded_left(table_number(value, {}, false), 13))
+                .append(padded_left(std::string(kUndefinedSu), su_width))
+                .append("   ");
+            rows.push_back({name, column, line});
+            break;
+        }
     }
     out << "  ";
     append_padded(out, "name", name_width);

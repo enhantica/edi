@@ -195,13 +195,20 @@ ParameterKey key_of(const ParameterEntry& entry) {
     return {entry.block_kind, entry.block_name, entry.category, entry.row_label, entry.name};
 }
 
+// One path in the project's own form; a scan point's own `<point>:<path>` keeps its point.
+std::string translated(const std::string& path, const std::map<std::string, std::string>& paths) {
+    if (const auto found = paths.find(path); found != paths.end()) return found->second;
+    if (const std::size_t colon = path.rfind(':'); colon != std::string::npos) {
+        if (const auto found = paths.find(path.substr(colon + 1)); found != paths.end())
+            return path.substr(0, colon + 1) + found->second;
+    }
+    return path;
+}
+
 std::map<std::string, double> translated(const std::map<std::string, double>& values,
                                          const std::map<std::string, std::string>& paths) {
     std::map<std::string, double> out;
-    for (const auto& [path, value] : values) {
-        const auto found = paths.find(path);
-        out.emplace(found != paths.end() ? found->second : path, value);
-    }
+    for (const auto& [path, value] : values) out.emplace(translated(path, paths), value);
     return out;
 }
 
@@ -209,10 +216,7 @@ std::map<std::string, double> translated(const std::map<std::string, double>& va
 std::vector<std::string> translated(const std::vector<std::string>& listed, const std::map<std::string, std::string>& paths) {
     std::vector<std::string> out;
     out.reserve(listed.size());
-    for (const std::string& path : listed) {
-        const auto found = paths.find(path);
-        out.push_back(found != paths.end() ? found->second : path);
-    }
+    for (const std::string& path : listed) out.push_back(translated(path, paths));
     return out;
 }
 
