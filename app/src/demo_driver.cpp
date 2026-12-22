@@ -1319,6 +1319,16 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
     // The report of the project EDI_DEMO_REPORT_PROJECT names, shown once and again after a visit to Analysis, for
     // the time the page takes to show and whether a return rebuilds it (edi ADR-0036). Run only when asked
     // (`--demo-only report-open-`).
+    // The Atom type dialog (edi ADR-0149) from the first site's Type cell, light and dark. Run only when asked
+    // (`--demo-only atom-type-`).
+    if (only.startsWith(QLatin1String("atom-type-"))) {
+        steps_.push_back({"atom-type-1-light", QStringList{"resize:1280x768", "theme:light"} + start +
+                                                   open_example("pd-neut-cwl_cosio-d20") +
+                                                   QStringList{"appBar.tab.structure", basic, "atomSite.typeSymbol.0",
+                                                               "wait:atomType.search"}});
+        steps_.push_back({"atom-type-2-dark", {"theme:dark"}});
+        steps_.push_back({"atom-type-3-closed", {"theme:light", "choose:Cancel"}});
+    }
     if (only.startsWith(QLatin1String("report-open-"))) {
         const QString project = qEnvironmentVariable("EDI_DEMO_REPORT_PROJECT");
         steps_.push_back({"report-open-1-first", {"resize:1280x960", "open-project:" + project, "wait-settled",
