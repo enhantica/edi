@@ -266,13 +266,15 @@ void RecoveryEntry::run() {
         // of the copy comes back first, and stays if it cannot.
         const fs::path earlier = entry / ".earlier";
         bool put = false;
-        if (written && fs::exists(earlier, ec)) {
-            if (fs::exists(project, ec)) fs::remove_all(earlier, ec);
-            else fs::rename(earlier, project, ec);
-        }
-        if (written && !fs::exists(earlier, ec)) {
+        // A copy is in place beside it: the earlier one is only a leftover.
+        if (written && fs::exists(earlier, ec) && fs::exists(project, ec)) fs::remove_all(earlier, ec);
+        if (written) {
             const std::lock_guard guard(put_);
-            if (!closed_) {
+            // The earlier copy comes back under the same decision as the new one: not once the entry is deleted.
+            if (!closed_ && fs::exists(earlier, ec) && !fs::exists(project, ec)) fs::rename(earlier, project, ec);
+            if (!closed_ && fs::exists(earlier, ec)) {
+                qCWarning(lcApp, "recovery copy not put in place: its earlier copy is still beside it");
+            } else if (!closed_) {
                 ec.clear();
                 const bool replacing = fs::exists(project, ec);
                 if (replacing) fs::rename(project, earlier, ec);
@@ -283,8 +285,6 @@ void RecoveryEntry::run() {
                 if (!put && replacing && !fs::exists(project, back)) fs::rename(earlier, project, back);
                 if (!put) qCWarning(lcApp, "recovery copy not put in place: %s", ec.message().c_str());
             }
-        } else if (written) {
-            qCWarning(lcApp, "recovery copy not put in place: its earlier copy is still beside it");
         }
         if (put && after_put_for_test) after_put_for_test();
         if (put) fs::remove_all(earlier, ec);

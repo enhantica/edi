@@ -11,6 +11,9 @@
 #include <QEvent>
 #include <QEventLoop>
 #include <QPointer>
+#include <QQmlApplicationEngine>
+#include <QQmlComponent>
+#include <QQuickWindow>
 #include <QRegularExpression>
 #include <QSignalSpy>
 #include <QTemporaryDir>
@@ -1709,6 +1712,129 @@ private slots:
         QVERIFY(earlierKept);
         QVERIFY(holds(entry->project(), "last-4904"));
         QVERIFY(!QFileInfo::exists(earlier));
+
+        // Refused again, so only the earlier copy is left; a write that started before the entry is deleted never
+        // puts it back afterwards.
+        entry->during_put_for_test = [&entryFolder] {
+            entryFolder.setPermissions(QFileDevice::ReadOwner | QFileDevice::ExeOwner);
+        };
+        entry->write(edi::empty_project("refused-4905", {}));
+        entry->join();
+        QVERIFY(entryFolder.setPermissions(permissions));
+        QVERIFY(!QFileInfo::exists(entry->project()) && holds(earlier, "last-4904"));
+        entry->during_put_for_test = nullptr;
+        std::atomic<bool> reached{false}, go{false}, restored{true};
+        const auto releaseAtEnd = qScopeGuard([&go] { go = true; });
+        entry->before_put_for_test = [&reached, &go] {
+            reached = true;
+            while (!go) std::this_thread::yield();
+        };
+        entry->before_remove_for_test = [&] { restored = QFileInfo::exists(entry->project()); };
+        entry->write(edi::empty_project("late-4906", {}));
+        QTRY_VERIFY_WITH_TIMEOUT(reached.load(), 30000);
+        QVERIFY(entry->close());
+        go = true;
+        QTRY_VERIFY_WITH_TIMEOUT(entry->idle() && entry->removed(), 30000);
+        QVERIFY(!restored.load());
+    }
+
+    // The offer at start, as the window shows it. A copy that cannot be opened says so once, in the offer, naming
+    // its folder; OK or Escape keep it and let go of its lock, so another app can take it, and the next copy is
+    // asked. A Discard that cannot be recorded says so and waits for OK.
+    void theRecoveryOfferSaysWhatItCouldNotDo() {
+        QTemporaryDir data;
+        QVERIFY(data.isValid());
+        const QByteArray oldData = qgetenv("EDI_APP_DATA_DIR");
+        const auto restoreData = qScopeGuard([&] { qputenv("EDI_APP_DATA_DIR", oldData); });
+        qputenv("EDI_APP_DATA_DIR", data.path().toUtf8());
+        QString intact, damaged;
+        {
+            const auto first = RecoveryEntry::create();
+            QVERIFY(first);
+            first->write(edi::empty_project("intact-4911", {}));
+            first->join();
+            intact = first->id();
+            const auto second = RecoveryEntry::create();
+            QVERIFY(second);
+            second->write(edi::empty_project("damaged-4912", {}));
+            second->join();
+            damaged = second->id();
+            QFile file(second->project() + QStringLiteral("/project.edi"));
+            QVERIFY(file.open(QIODevice::WriteOnly | QIODevice::Truncate) && file.write("not a project\n") > 0);
+            // The newer copy, asked first.
+            QVERIFY(file.setFileTime(QDateTime::currentDateTime().addSecs(60), QFileDevice::FileModificationTime));
+        }  // a stop: both are left for the next start
+
+        QQmlApplicationEngine engine;
+        configure_engine(engine);
+        auto* session = engine.singletonInstance<Session*>("edi.app", "Session");
+        QVERIFY(session);
+        QCOMPARE(session->recoveryOffers().size(), 2);
+        QSignalSpy failed(session, &Session::loadFailed);
+        QQmlComponent component(&engine);
+        component.setData(R"(
+            import QtQuick
+            import QtQuick.Controls
+            import edi.app
+            ApplicationWindow {
+                width: 900; height: 700; visible: true
+                property alias recovery: dialog
+                RecoveryDialog { id: dialog }
+                function press(name) {
+                    const which = { open: Dialog.Open, discard: Dialog.Discard, ok: Dialog.Ok }[name];
+                    const button = dialog.standardButton(which);
+                    if (!button)
+                        return false;
+                    button.click();
+                    return true;
+                }
+            })", QUrl());
+        QScopedPointer<QObject> window(component.create());
+        QVERIFY2(window, qPrintable(component.errorString()));
+        auto* dialog = window->property("recovery").value<QObject*>();
+        QVERIFY(dialog);
+        const auto asking = [&](const QString& id, const char* state) {
+            return dialog->property("opened").toBool() && dialog->property("offerId").toString() == id &&
+                   (state == nullptr ? !dialog->property("notice").toBool() : dialog->property(state).toBool());
+        };
+        const auto press = [&](const char* name) {
+            QVariant pressed;
+            return QMetaObject::invokeMethod(window.data(), "press", Q_RETURN_ARG(QVariant, pressed),
+                                             Q_ARG(QVariant, QString::fromLatin1(name))) &&
+                   pressed.toBool();
+        };
+
+        // The damaged copy: Open fails, and the offer itself says so, once.
+        QTRY_VERIFY_WITH_TIMEOUT(asking(damaged, nullptr), 30000);
+        QVERIFY(press("open"));
+        QTRY_VERIFY_WITH_TIMEOUT(asking(damaged, "failed"), 30000);
+        QCOMPARE(failed.count(), 0);
+        QVERIFY(session->lastError().contains(damaged));
+        // Escape keeps it as OK does: its lock is let go, so another app can take it.
+        QTest::keyClick(qobject_cast<QQuickWindow*>(window.data()), Qt::Key_Escape);
+        QTRY_VERIFY_WITH_TIMEOUT(asking(intact, nullptr), 30000);
+        {
+            const auto taken = RecoveryEntry::claimLeft();
+            QCOMPARE(taken.size(), std::size_t{1});
+            QCOMPARE(taken.front()->id(), damaged);
+        }
+
+        // The intact copy: its Discard cannot be recorded, and the offer says so and waits.
+        const QString root = data.filePath(QStringLiteral("recovery"));
+        QFile rootFolder(root);
+        const auto permissions = rootFolder.permissions();
+        const auto restore = qScopeGuard([&] { rootFolder.setPermissions(permissions); });
+        QVERIFY(rootFolder.setPermissions(QFileDevice::ReadOwner | QFileDevice::ExeOwner));
+        QVERIFY(press("discard"));
+        QTRY_VERIFY_WITH_TIMEOUT(asking(intact, "refused"), 30000);
+        QString message;
+        QVERIFY(QMetaObject::invokeMethod(dialog, "message", Q_RETURN_ARG(QString, message)));
+        QVERIFY2(message.contains(intact), qPrintable(message));
+        for (int turn = 0; turn < 10; ++turn) QCoreApplication::processEvents();
+        QVERIFY(asking(intact, "refused"));  // until OK
+        QVERIFY(press("ok"));
+        QTRY_VERIFY_WITH_TIMEOUT(!dialog->property("opened").toBool(), 30000);
+        QVERIFY(rootFolder.setPermissions(permissions));
     }
 
     // Keep working at a tutorial's end closes the project it set aside without saving: that project's recovery copy is

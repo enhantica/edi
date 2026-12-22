@@ -435,8 +435,10 @@ EaComponents.ApplicationWindow {
         parent: Overlay.overlay
         anchors.fill: parent
         wordmark: homePage.wordmark
-        Component.onCompleted: if (Preferences.introAnimationOn)
-            Qt.callLater(homeIntro.start)
+        Component.onCompleted: if (Preferences.introAnimationOn) {
+            homeIntro.pending = true;
+            Qt.callLater(homeIntro.start);
+        }
     }
 
     contentArea: [
@@ -1083,7 +1085,7 @@ EaComponents.ApplicationWindow {
 
     // The copies of untitled projects edi stopped before saving, offered once the start's intro is over.
     RecoveryDialog {
-        waiting: homeIntro.running
+        waiting: homeIntro.running || homeIntro.pending
     }
 
     // Save as (edi ADR-0052): the format and whether to keep working where the project is (a copy) come from Get

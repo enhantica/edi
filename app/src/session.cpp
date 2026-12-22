@@ -4025,11 +4025,10 @@ bool Session::openRecovery(const QString& id) {
         releaseTemporaryRoots({});
         return current();
     }, entry);
-    if (!opened && copyOwner && recovery_ != entry) {
+    // The recovery question says so itself, naming the folder: no second message about the same open.
+    if (!opened && copyOwner && recovery_ != entry)
         setLastError(
             tr("The recovery copy in %1 could not be opened: %2").arg(QDir::toNativeSeparators(source), last_error_));
-        emit loadFailed(last_error_, report(nullptr));
-    }
     return opened;
 }
 

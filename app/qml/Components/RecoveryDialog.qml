@@ -24,6 +24,9 @@ AppDialog {
     property string folder: ""
     property var written: null
     property bool failed: false
+    // The copy could not be marked deleted: it stays where it is, and a later start may offer it again.
+    property bool refused: false
+    readonly property bool notice: failed || refused
     // Copies already answered in this session, and whether one was opened: no further question then.
     property var answered: []
     property bool done: false
@@ -31,8 +34,8 @@ AppDialog {
     objectName: "recovery"
     modal: true
     closePolicy: Popup.CloseOnEscape
-    title: failed ? qsTr("Copy not opened") : qsTr("Open the unsaved project?")
-    standardButtons: failed ? Dialog.Ok : Dialog.Open | Dialog.Discard | Dialog.Cancel
+    title: failed ? qsTr("Copy not opened") : refused ? qsTr("Copy not deleted") : qsTr("Open the unsaved project?")
+    standardButtons: notice ? Dialog.Ok : Dialog.Open | Dialog.Discard | Dialog.Cancel
     contentWidth: recoveryRow.implicitWidth
     contentHeight: recoveryRow.implicitHeight
 
@@ -48,11 +51,19 @@ AppDialog {
             return when.toLocaleTimeString(Qt.locale(), Locale.ShortFormat);
         return when.toLocaleString(Qt.locale(), Locale.ShortFormat);
     }
+    // A folder name is shown as it is, never read as markup.
+    function escaped(text: string): string {
+        return text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+    }
+    // The time shown is the copy's own: the last one kept before edi stopped.
     function message(): string {
+        const folder = dialog.escaped(dialog.folder);
         if (dialog.failed)
-            return qsTr("The copy could not be opened. It stays in<br><b>%1</b>").arg(dialog.folder);
-        const line = qsTr("An untitled project was not saved when edi stopped at <b>%1</b>.").arg(dialog.stopTime());
-        return line + "<br>" + qsTr("Its last copy can be opened.");
+            return qsTr("The copy could not be opened. It stays in<br><b>%1</b>").arg(folder);
+        if (dialog.refused)
+            return qsTr("The copy could not be deleted. It stays in<br><b>%1</b>").arg(folder);
+        const line = qsTr("An untitled project was not saved when edi stopped.");
+        return line + "<br>" + qsTr("Its last copy, from <b>%1</b>, can be opened.").arg(dialog.stopTime());
     }
     function offerNext() {
         if (dialog.waiting || dialog.done || dialog.opened)
@@ -66,6 +77,7 @@ AppDialog {
             dialog.folder = offer.folder;
             dialog.written = offer.written;
             dialog.failed = false;
+            dialog.refused = false;
             dialog.open();
             return;
         }
@@ -81,10 +93,15 @@ AppDialog {
             Session.keepRecoveryForLater(offers[i].id);
     }
 
-    onAccepted: {
-        if (dialog.failed) {
+    // A copy that is not opened is kept for the next start and its lock let go, whichever way the notice is closed.
+    function settleNotice() {
+        if (dialog.failed)
             Session.keepRecoveryForLater(dialog.offerId);
-            dialog.answer();
+        dialog.answer();
+    }
+    onAccepted: {
+        if (dialog.notice) {
+            dialog.settleNotice();
             return;
         }
         if (Session.openRecovery(dialog.offerId)) {
@@ -97,12 +114,21 @@ AppDialog {
         Qt.callLater(dialog.open);
     }
     onDiscarded: {
-        Session.discardRecovery(dialog.offerId);
-        dialog.answer();
+        if (Session.discardRecovery(dialog.offerId)) {
+            dialog.answer();
+            return;
+        }
+        // Asked again, now to say the copy stays where it is.
+        dialog.refused = true;
+        dialog.close();
+        Qt.callLater(dialog.open);
     }
     onRejected: {
-        if (!dialog.failed)
-            Session.keepRecoveryForLater(dialog.offerId);
+        if (dialog.notice) {
+            dialog.settleNotice();
+            return;
+        }
+        Session.keepRecoveryForLater(dialog.offerId);
         dialog.answer();
     }
     onAboutToShow: {
@@ -134,12 +160,15 @@ AppDialog {
             font.family: resolvedIcon.family
             font.styleName: resolvedIcon.style
             font.pixelSize: EaStyle.Sizes.mediumIconPixelSize
-            color: dialog.failed ? EaStyle.Colors.red : EaStyle.Colors.orange
+            color: dialog.notice ? EaStyle.Colors.red : EaStyle.Colors.orange
             text: resolvedIcon.text
         }
         EaElements.Label {
             objectName: "recovery.text"
             anchors.verticalCenter: parent.verticalCenter
+            // A long folder wraps within the window rather than widening the dialog past it.
+            width: Math.min(implicitWidth, EaStyle.Sizes.fontPixelSize * 48)
+            wrapMode: Text.WrapAtWordBoundaryOrAnywhere
             textFormat: Text.StyledText
             text: dialog.message()
         }
