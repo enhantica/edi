@@ -93,20 +93,22 @@ void overlay_point_starts(std::vector<Edit::ScanValue>& values, const Project& s
 
 /// A dataset's values as the app, the report and the pattern export show them: its results row over the template's,
 /// started from `start`'s row (scan_start_place; none known for kScanStartUnknown), a Joint series point's
-/// per-experiment rows, then its pending starts.
+/// per-experiment rows, then, for the app's live view (`pending_starts`), its pending starts.
 std::vector<Edit::ScanValue> scan_point_values(const Project& scan, const ScanDatasets& listing,
                                                const ScanResultIndex& index, int place, int start,
                                                const std::vector<std::string>& row,
                                                const std::vector<std::string>& start_row, const SeriesPointCheck& own,
-                                               const SeriesPointCheck& from);
+                                               const SeriesPointCheck& from, bool pending_starts = true);
 
 /// The patterns of a scan's datasets, each recalculated from the parameters its fit stored; a dataset without a result
 /// is calculated with the template's, as the app shows it. Holds its own copy of the project, so it may be used on
 /// another thread than the project's. Reads the results from a copy it takes when made, so a fit, Reset or Undo
 /// meanwhile changes nothing it writes.
-/// A scan dataset's model as the app shows it: the template with the dataset's values over it (scan_point_values), the
-/// dataset's data and extracted intensities, relations applied. `rule` is the series' bank rule, read only for a Joint
-/// series. Throws when a row or the data cannot be read.
+/// A scan dataset's saved results as the export and the report give them (edi ADR-0145): the template with the
+/// dataset's values over it (scan_point_values, without the pending starts the app shows), the dataset's data and
+/// extracted intensities, relations applied. A fit that produced no values (a refusal) leaves the template's, as the
+/// app shows an unfitted dataset. `rule` is the series' bank rule, read only for a Joint series. Throws when a row or
+/// the data cannot be read.
 Project scan_point_model(const Project& scan, const ScanDatasets& listing, const ScanResultIndex& index,
                          const SeriesBankRule& rule, std::size_t place);
 

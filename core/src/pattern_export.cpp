@@ -563,23 +563,21 @@ std::vector<Edit::ScanValue> scan_point_values(const Project& scan, const ScanDa
                                                const ScanResultIndex& index, int place, int start,
                                                const std::vector<std::string>& row,
                                                const std::vector<std::string>& start_row, const SeriesPointCheck& own,
-                                               const SeriesPointCheck& from) {
+                                               const SeriesPointCheck& from, bool pending_starts) {
     std::vector<Edit::ScanValue> values =
         scan_dataset_values(scan, index, row, start_row, start != kScanStartUnknown);
     overlay_series_point(values, scan, listing, place, start, own, from);
-    overlay_point_starts(values, scan, listing.files, place);
+    if (pending_starts) overlay_point_starts(values, scan, listing.files, place);
     return values;
 }
 
 Project scan_point_model(const Project& scan, const ScanDatasets& listing, const ScanResultIndex& index,
                          const SeriesBankRule& rule, std::size_t place) {
     const std::string& file = listing.files.at(place);
+    // Only a fit that produced values has a row to show; a refusal's holds none.
     const auto read_row = [&scan, &index](int at) {
         std::vector<std::string> row;
-        if (at < 0 || static_cast<std::size_t>(at) >= index.rows.size() ||
-            index.rows[static_cast<std::size_t>(at)].offset < 0) {
-            return row;
-        }
+        if (at < 0 || !row_fitted(index, static_cast<std::size_t>(at))) return row;
         const ScanResultIndex::Row& indexed = index.rows[static_cast<std::size_t>(at)];
         row = read_scan_row(scan, indexed.offset);
         if (scan_row_digest(row) != indexed.digest)
@@ -595,8 +593,10 @@ Project scan_point_model(const Project& scan, const ScanDatasets& listing, const
     const std::vector<std::string> row = read_row(point);
     Project shown(scan);
     const nexus::ServingScope pin(scan.linked_series_file, scan.linked_series_serving);
+    // A point with no values of its own reads no bank rows either.
+    const int own = row.empty() ? -1 : point;
     std::vector<Edit::ScanValue> values =
-        scan_point_values(scan, listing, index, point, start, row, read_row(start), check(point), check(start));
+        scan_point_values(scan, listing, index, own, start, row, read_row(start), check(own), check(start), false);
     Edit::ScanIntensities intensities =
         scan_point_intensities(scan, row.empty() ? std::string() : row.front(), !row.empty());
     if (listing.joint()) {
