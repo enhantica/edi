@@ -758,7 +758,9 @@ TestCase {
         }
         const shift = (to - from) / pointer.width * span;
         tryVerify(() => Math.abs(layer.xMin - (left - shift)) < 1e-6 * Math.max(1, span) && Math.abs((layer.xMax - layer.xMin) - span) < 1e-6 * Math.max(1, span), 2000, "A rightward move must translate the x interval left by its independent pointer-distance conversion without zooming");
-        verify(Math.abs(layer.yMin - bottom) < 1e-6 && Math.abs(layer.yMax - top) < 1e-6, "A horizontal move must retain the selected y interval as on the pattern chart");
+        verify(Math.abs(layer.yMin - bottom) < 1e-6 && Math.abs(layer.yMax - top) < 1e-6,
+               "A horizontal move must retain the selected y interval. Expected [" + bottom + ", " + top
+               + "], got [" + layer.yMin + ", " + layer.yMax + "]");
         mouseClick(reset, reset.width / 2, reset.height / 2);
         tryVerify(() => [layer.xMin, layer.xMax, layer.yMin, layer.yMax].every((value, i) => Math.abs(value - initial[i]) < 1e-6), 2000, "Reset must restore the full single-crystal axes after box zoom and move");
         verify(Session.openProject(Probe.referenceUrl("powder")), "The pointer-mode parity control must open the unchanged powder project");
@@ -949,6 +951,7 @@ TestCase {
             verify(ok !== null && ok.visible, "ADR-0126: the measured-data options expose OK");
             tryCompare(ok, "enabled", true, 2000, "ADR-0126: the supplied essentials permit the load to proceed");
             mouseClick(ok, ok.width / 2, ok.height / 2);
+            tryCompare(options, "visible", false, 5000, "The measured-data options window must finish closing after OK");
             tryCompare(loadSettlements, "count", 1, 15000, "ADR-0110: the measured-data load reaches its terminal outcome");
             const settlement = loadSettlements.signalArguments[0];
             compare(settlement[0], loadId, "ADR-0110: settlement belongs to the reflection action's own load");
