@@ -5960,9 +5960,9 @@ std::vector<std::string> scan_data_files(const ScanDatasets& datasets) {
 std::vector<std::string> scan_source_files(const ScanDatasets& datasets) {
     std::error_code error;
     // A series is its one file even when the file is gone: its keys are never files.
-    const bool file =
+    const bool one_file =
         nexus::has_hdf5_extension(datasets.directory) && std::filesystem::is_regular_file(datasets.directory, error);
-    if (datasets.series || file) {
+    if (datasets.series || one_file) {
         return {datasets.directory};
     }
     std::vector<std::string> paths;
