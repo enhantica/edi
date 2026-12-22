@@ -130,6 +130,10 @@ QtObject {
         const parts = /^(.*)[eE]([-+]?)0*([0-9]+)$/.exec(text);
         if (parts === null)
             return text;
+        // The mantissa keeps `digits` digits: 1.0×10⁴, never 1×10⁴, for a number asked for two.
+        const shown = parts[1].replace(/[^0-9]/g, "").length;
+        if (shown < digits)
+            parts[1] += (parts[1].includes(".") ? "" : ".") + "0".repeat(digits - shown);
         const raised = parts[3].split("").map(digit => "⁰¹²³⁴⁵⁶⁷⁸⁹"[Number(digit)]).join("");
         return parts[1] + "×10" + (parts[2] === "-" ? "⁻" : "") + raised;
     }

@@ -1020,18 +1020,20 @@ private slots:
         QTest::addColumn<QString>("shown");
         // The texts a cell shows as it narrows, each at the width that holds it and nothing longer, worked by hand
         // from the owner's rule (2026-12-10): the leading digits one at a time, never fewer than two and never one
-        // before the decimal point, then two digits times a power of ten; a number written with a power of ten loses digits in that form.
+        // before the decimal point, then two digits times a power of ten (1.0×10⁴, its second digit kept); a number
+        // written with a power of ten loses digits in that form.
         QTest::addColumn<QStringList>("narrowed");
         QTest::newRow("label") << QByteArray("NumberLabel { number: \"12600000\"") << "12600000"
                                << QStringList{QStringLiteral("1.3×10⁷")};
         QTest::newRow("numeric text") << QByteArray("TextCell { accepts: \"number\"; value: 10389.8; height: 20") << "10400"
-                                      << QStringList{QStringLiteral("1×10⁴")};
+                                      << QStringList{QStringLiteral("1.0×10⁴")};
         QTest::newRow("number written as text") << QByteArray("TextCell { readOnly: true; value: \"-12.34567\"; height: 20") << "-12.34567"
                                                 << QStringList{QStringLiteral("-12.3457"), QStringLiteral("-12.346"), QStringLiteral("-12.35"),
-                                                               QStringLiteral("-12.3"), QStringLiteral("-12"), QStringLiteral("-1.2×10¹")};
-        QTest::newRow("derived") << QByteArray("DerivedCell { shownValue: \"123.4567°\"; height: 20") << "123.4567°"
-                                 << QStringList{QStringLiteral("123.457°"), QStringLiteral("123.46°"), QStringLiteral("123.5°"),
-                                                QStringLiteral("123°"), QStringLiteral("1.2×10²°")};
+                                                               QStringLiteral("-12.3"), QStringLiteral("-12")};
+        // The power of ten comes only where it is narrower than the plain digits: -1.2×10¹ is wider than -12, so a
+        // short number never reaches it; a long one does.
+        QTest::newRow("derived") << QByteArray("DerivedCell { shownValue: \"1234567.8°\"; height: 20") << "1234567.8°"
+                                 << QStringList{QStringLiteral("1234568°"), QStringLiteral("1.2×10⁶°")};
         QTest::newRow("exponential text") << QByteArray("TextCell { readOnly: true; value: \"1.2346×10⁻⁶\"; height: 20") << "1.2346×10⁻⁶"
                                           << QStringList{QStringLiteral("1.235×10⁻⁶"), QStringLiteral("1.23×10⁻⁶"), QStringLiteral("1.2×10⁻⁶")};
         QTest::newRow("parameter") << QByteArray("ParameterCell { item: Session.project.parameterNamed(\"lbco.cell.length_a\"); height: 20") << QString()
@@ -1085,7 +1087,13 @@ private slots:
             QCoreApplication::processEvents();
             const QString got = item->property("text").toString();
             QVERIFY2(got == want || (got.startsWith(want) && !got.mid(want.size()).contains(QRegularExpression(QStringLiteral("[0-9]")))),
-                     qPrintable(QStringLiteral("%1 at the width of %2").arg(got, want)));
+                     qPrintable(QStringLiteral("%1 at the width of %2 (%3 px for %4; the cell's content %5 px in %6 %7 px)")
+                                    .arg(got, want)
+                                    .arg(metrics.horizontalAdvance(want))
+                                    .arg(metrics.horizontalAdvance(got))
+                                    .arg(item->property("contentWidth").toDouble())
+                                    .arg(item->property("font").value<QFont>().family())
+                                    .arg(item->property("font").value<QFont>().pixelSize())));
         }
         item->setWidth(400);
         QCoreApplication::processEvents();
