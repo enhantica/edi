@@ -55,6 +55,8 @@ def desktop_child(observer, mode, root):
         [observer['binary'], str(root), f'desktop-recovery/{mode}'],
         env={
             **os.environ,
+            # This gate measures recovery and lock ownership across processes.
+            'EDI_HOME_INTRO': '0',
             'XDG_CONFIG_HOME': str(root / 'config'),
             'XDG_DATA_HOME': str(root / 'data'),
             'XDG_CACHE_HOME': str(root / 'cache'),
@@ -108,7 +110,8 @@ def test_desktop_offer_requires_the_lock_and_recovers_after_a_kill(
                 if line.startswith('DESKTOP_RECOVERY '):
                     receipt = Path(line.removeprefix('DESKTOP_RECOVERY ').strip())
             assert receipt and (receipt / 'project.edi').is_file(), (
-                'The live desktop app must publish a complete recovery project:\n' + ''.join(lines)
+                'The live desktop app must publish a complete recovery project '
+                f'(writer exit status {writer.poll()}):\n' + ''.join(lines)
             )
             assert writer.poll() is None, 'The process that wrote the copy still owns its lock'
             assert receipt.parent.with_suffix('.lock').is_file(), (
