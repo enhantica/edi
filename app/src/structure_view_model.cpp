@@ -1570,6 +1570,21 @@ void StructureViewModel::syncAtomTypes() {
     }
 }
 
+QVariantList StructureViewModel::isotopes(const QString& element) const {
+    QVariantList out;
+    const edi::Project* project = editor_.currentProject();
+    if (project == nullptr) return out;
+    for (const edi::IsotopeRow& row : edi::atom_type_isotopes(*project, structure_, element.toStdString())) {
+        out.append(QVariantMap{{QStringLiteral("key"), QString::fromStdString(row.key)},
+                               {QStringLiteral("massNumber"), row.mass_number},
+                               {QStringLiteral("bReal"), row.b_real_fm},
+                               {QStringLiteral("bImag"), row.b_imag_fm},
+                               {QStringLiteral("incoherent"), row.incoherent_xs},
+                               {QStringLiteral("absorption"), row.absorption_xs}});
+    }
+    return out;
+}
+
 QString StructureViewModel::typedAtomType(const QString& text, const QStringList& offered) const {
     QString type = text.trimmed();
     const edi::Project* project = editor_.currentProject();

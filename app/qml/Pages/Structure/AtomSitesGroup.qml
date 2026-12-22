@@ -18,6 +18,12 @@ Column {
 
     property StructureViewModel structure: null
     readonly property AtomSiteListModel sites: structure ? structure.atomSites : null
+    AtomTypeDialog {
+        id: typeDialog
+        parent: Overlay.overlay
+        structure: group.structure
+        onChosen: (siteRow, key) => group.sites.setText(siteRow, "typeSymbol", key)
+    }
     readonly property bool hasModeRows: structure !== null && structure.modeBased
     readonly property bool positionsFromModes: structure !== null && structure.modeFamilies.indexOf("displ") >= 0
     readonly property bool occupanciesFromModes: structure !== null && structure.modeFamilies.indexOf("occ") >= 0
@@ -107,76 +113,40 @@ Column {
             // is shown as it is. A typed type the list does not hold but the structure computes with (13C with
             // X-rays) is taken with Enter, as the Text tab takes it (the owner, 2026-11-25). Each entry carries its
             // element-coloured atom icon.
-            ComboCell {
-                SearchableComboBox {
-                    id: typeBox
-                    horizontalAlignment: Text.AlignLeft
-                    objectName: `atomSite.typeSymbol.${row.index}`
-                    // Set by the modes: shown, not chosen here.
-                    readOnly: group.hasModeRows
-                    inTable: true
+            // The type opens the Atom type dialog (edi ADR-0149): the element on the periodic table and the isotope or ion
+            // the linked experiments' tables hold, in place of the type list (the owner, 2026-12-20).
+            Item {
+                id: typeCell
+                height: parent ? parent.height : 0
+                IconLine {
+                    id: typeLine
                     anchors.verticalCenter: parent.verticalCenter
-                    searchThreshold: 0
-                    noMatchText: qsTr("No type matches")
-                    readonly property var types: group.structure ? group.structure.atomTypes : ApplicationInfo.elementSymbols
-                    model: types
-                    typedEntry: group.structure ? group.structure.typedAtomType(searchText, types) : ""
-                    onTypedAccepted: text => group.sites.setText(row.index, "typeSymbol", text)
-                    currentIndex: types.indexOf(row.typeSymbol)
-                    displayText: row.typeSymbol
-                    popup.width: Math.max(width, EaStyle.Sizes.fontPixelSize * 8)
-                    // The site's atom icon in its element's colour just before the type, as the Analysis page's parameter
-                    // names carry it (the owner, 2026-10-03 and 2026-10-06).
-                    contentItem: Item {
-                        implicitWidth: typeLine.implicitWidth
-                        clip: true
-
-                        IconLine {
-                            id: typeLine
-                            objectName: `atomSite.icon.${row.index}`
-                            // The box's own text colour: editable, or read only under modes.
-                            textColor: typeBox.foregroundColor
-                            anchors.verticalCenter: parent.verticalCenter
-                            segments: [
-                                {
-                                    "icon": row.fractX ? ParameterNames.categoryIcon(row.fractX.category, row.fractX.categoryIcon) : "",
-                                    "color": AppColors.element(row.typeSymbol)
-                                },
-                                {
-                                    "text": row.typeSymbol
-                                }
-                            ]
+                    x: AppSizes.tableCellMargin
+                    segments: [
+                        {
+                            "icon": row.fractX ? ParameterNames.categoryIcon(row.fractX.category, row.fractX.categoryIcon) : "",
+                            "color": AppColors.element(row.typeSymbol)
+                        },
+                        {
+                            "text": row.typeSymbol
                         }
+                    ]
+                }
+                MouseArea {
+                    id: typeMouse
+                    objectName: `atomSite.typeSymbol.${row.index}`
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    enabled: !group.hasModeRows
+                    cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
+                    onClicked: {
+                        row.activated();
+                        typeDialog.openFor(row.index, row.typeSymbol);
                     }
-                    delegate: EaElements.MenuItem {
-                        id: typeEntry
-
-                        required property int index
-                        required property string modelData
-                        readonly property bool matching: typeBox.matches(modelData)
-
-                        objectName: `atomSite.typeSymbol.${row.index}.entry.${index}`
-                        width: typeEntry.parent !== null ? typeEntry.parent.width : 0
-                        height: matching ? EaStyle.Sizes.comboBoxHeight : 0
-                        opacity: matching ? 1 : 0
-                        highlighted: typeBox.highlightedIndex === index
-                        hoverEnabled: typeBox.hoverEnabled
-                        text: modelData
-                        contentItem: IconLine {
-                            segments: [
-                                {
-                                    "icon": row.fractX ? ParameterNames.categoryIcon(row.fractX.category, row.fractX.categoryIcon) : "",
-                                    "color": AppColors.element(typeEntry.modelData)
-                                },
-                                {
-                                    "text": typeEntry.modelData
-                                }
-                            ]
-                        }
-                    }
-                    onActivated: index => ApplicationInfo.scientificSelectorChanged(index, 0, () => {
-                            currentIndex = Qt.binding(() => typeBox.types.indexOf(row.typeSymbol));
-                        })
+                }
+                EaElements.ToolTip {
+                    visible: typeMouse.containsMouse && typeMouse.enabled
+                    text: qsTr("Choose the atom type")
                 }
             }
             ParameterCell {

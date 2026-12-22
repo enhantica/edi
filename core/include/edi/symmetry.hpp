@@ -134,6 +134,22 @@ bool atom_type_computes(const Project& project, const Structure& structure, cons
 // Fills the tables' type lists atom_types reads, for the default sources: called once off the GUI thread at start.
 void warm_atom_types();
 
+// One type of an element in a neutron table (crysta ADR-0067 §2): the key the table spells it by ("Fe", "57Fe", "D"),
+// its mass number (0 for the natural mixture), b_c in fm with an absorber's imaginary part, and the incoherent and
+// absorption cross-sections in barn.
+struct IsotopeRow {
+    std::string key;
+    int mass_number = 0;
+    double b_real_fm = 0.0;
+    double b_imag_fm = 0.0;
+    double incoherent_xs = 0.0;
+    double absorption_xs = 0.0;
+};
+// The types of `element` the neutron table of the experiments linking `structure` holds, the natural mixture first
+// and then by mass number: the first linked neutron experiment's source, else the default neutron source. D and 2H
+// are hydrogen's. Empty for an element the table does not have.
+std::vector<IsotopeRow> atom_type_isotopes(const Project& project, const Structure& structure, const std::string& element);
+
 // Sets a site's ADP type and converts its values, through crysta's conversion (ADR-0027):
 // to an isotropic type the site keeps its equivalent isotropic value; to an anisotropic one it
 // gets a tensor row holding the tensor of its current values, and a row it no longer needs is

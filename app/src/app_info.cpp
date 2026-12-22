@@ -46,6 +46,7 @@
 #include <QImage>
 #include <QDir>
 #include <QFile>
+#include <QHash>
 #include <QFileInfo>
 #include <QMimeDatabase>
 #include <QNetworkAccessManager>
@@ -784,6 +785,51 @@ QStringList ApplicationInfo::elementSymbols() const {
         symbols.append(QString::fromStdString(style.symbol));
     }
     return symbols;
+}
+
+namespace {
+// The rows of a bundled tab-separated table, its comment and header lines left out.
+QList<QStringList> bundled_table_rows(const QString& resource) {
+    QList<QStringList> rows;
+    QFile file(resource);
+    if (!file.open(QIODevice::ReadOnly | QIODevice::Text)) return rows;
+    bool header = true;
+    for (const QByteArray& raw : file.readAll().split('\n')) {
+        const QString line = QString::fromUtf8(raw).trimmed();
+        if (line.isEmpty() || line.startsWith(u'#')) continue;
+        if (std::exchange(header, false)) continue;
+        rows.append(line.split(u'\t'));
+    }
+    return rows;
+}
+}  // namespace
+
+QVariantList ApplicationInfo::periodicTable() const {
+    static const QVariantList table = [] {
+        QVariantList out;
+        for (const QStringList& cells : bundled_table_rows(QStringLiteral(":/edi/isotopes/periodic_table.tsv"))) {
+            if (cells.size() != 5) continue;
+            out.append(QVariantMap{{QStringLiteral("symbol"), cells[0]},
+                                   {QStringLiteral("z"), cells[1].toInt()},
+                                   {QStringLiteral("name"), cells[2]},
+                                   {QStringLiteral("row"), cells[3].toInt()},
+                                   {QStringLiteral("column"), cells[4].toInt()}});
+        }
+        return out;
+    }();
+    return table;
+}
+
+QVariantMap ApplicationInfo::isotopeAbundances(const QString& symbol) const {
+    static const QHash<QString, QVariantMap> abundances = [] {
+        QHash<QString, QVariantMap> out;
+        for (const QStringList& cells : bundled_table_rows(QStringLiteral(":/edi/isotopes/abundances.tsv"))) {
+            if (cells.size() != 4) continue;
+            out[cells[0]].insert(cells[2], cells[3].toDouble());
+        }
+        return out;
+    }();
+    return abundances.value(symbol);
 }
 
 namespace {
@@ -3529,6 +3575,17 @@ void ApplicationInfo::resetWorkflow() const {
 void ApplicationInfo::saveCurrentProject() const {
     const auto frame = panelUsageEngine(this);
     if (assistantContextField(frame, "Session", "project").isNull() || !panelUsageReady(frame)) return;
+    // A Text tab's unapplied edit is applied first (the owner, 2026-12-18); a text the reader refuses stops the save,
+    // and the tab comes back showing the edit with the reason, the line named.
+    const auto textEdit = assistantContextField(frame, "AppState", "textEdit");
+    if (!textEdit.isNull() && !textEdit.isUndefined()) {
+        panelUsageMemberCall(frame, textEdit, "applyEdit", {});
+        if (!panelUsageReady(frame)) return;
+        if (panelUsageTruth(panelUsageRead(frame, textEdit, "dirty"))) {
+            panelUsageMemberCall(frame, textEdit, "stayRequested", {});
+            return;
+        }
+    }
     // An untitled project's first Save is Create project: it names the project and saves it (the owner, 2026-11-19).
     if (panelUsageTruth(assistantContextField(frame, "Session", "untitled"))) { projectInvoke(frame, "AppState", "requestUntitledSave"); return; }
     if (panelUsageTruth(assistantContextField(frame, "Session", "needsSaveAs"))) { projectInvoke(frame, "window", "saveProjectAs"); return; }
@@ -3575,17 +3632,6 @@ void ApplicationInfo::projectWindowClosing(const QJSValue& close) const {
     assistantMemberWrite(frame, close, "accepted", QJSValue(false));
     projectInvoke(frame, "AppState", "afterChanges", {projectGuardedClosure(frame, 23)});
 }
-    // A Text tab's unapplied edit is applied first (the owner, 2026-12-18); a text the reader refuses stops the save,
-    // and the tab comes back showing the edit with the reason, the line named.
-    const auto textEdit = assistantContextField(frame, "AppState", "textEdit");
-    if (!textEdit.isNull() && !textEdit.isUndefined()) {
-        panelUsageMemberCall(frame, textEdit, "applyEdit", {});
-        if (!panelUsageReady(frame)) return;
-        if (panelUsageTruth(panelUsageRead(frame, textEdit, "dirty"))) {
-            panelUsageMemberCall(frame, textEdit, "stayRequested", {});
-            return;
-        }
-    }
 void ApplicationInfo::projectChangesQuestion(const QJSValue& action, const QJSValue& abandoned, bool setAside, const QString& closing) const {
     const auto frame = panelUsageEngine(this);
     const auto asked = assistantContextField(frame, "Session", "project");
@@ -4759,10 +4805,10 @@ void parameterTextRefit(const PanelUsageFrame& f, bool textCell, bool digits) {
 }
 } // namespace
 void ApplicationInfo::parameterCellRefit() const {
-    parameterTextRefit(panelUsageEngine(this), false, false);
+    parameterTextRefit(panelUsageEngine(this), false, true);
 }
 void ApplicationInfo::parameterFieldRefit() const {
-    parameterTextRefit(panelUsageEngine(this), false, true);
+    parameterTextRefit(panelUsageEngine(this), false, false);
 }
 void ApplicationInfo::textCellRefit() const {
     parameterTextRefit(panelUsageEngine(this), true, true);

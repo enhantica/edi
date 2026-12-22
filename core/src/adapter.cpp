@@ -1502,6 +1502,40 @@ void check_deuterium_lengths(const std::map<std::string, double>& lengths, const
     crysta::check_deuterium_lengths(lengths, where);
 }
 
+std::vector<IsotopeRow> atom_type_isotopes(const Project& project, const Structure& structure, const std::string& element) {
+    std::string source;
+    for (const auto& [xray, linked] : linked_sources(project, structure)) {
+        if (!xray) {
+            source = linked;
+            break;
+        }
+    }
+    std::vector<IsotopeRow> rows;
+    std::vector<crysta::NeutronTableRow> table;
+    try {
+        table = crysta::neutron_table_rows(source_or_default(false, source));
+    } catch (const std::exception&) {
+        return rows;  // a source crysta does not know: the loader has already reported it
+    }
+    for (const auto& row : table) {
+        // The key's digits are the mass number; what follows is the element, deuterium under its own letter.
+        std::size_t digits = 0;
+        while (digits < row.key.size() && std::isdigit(static_cast<unsigned char>(row.key[digits]))) ++digits;
+        std::string symbol = row.key.substr(digits);
+        int mass_number = digits > 0 ? std::stoi(row.key.substr(0, digits)) : 0;
+        if (symbol == "D") {
+            symbol = "H";
+            mass_number = 2;
+        }
+        if (symbol != element || (row.key == "2H")) continue;  // 2H is D's second spelling (ADR-0067 §8)
+        rows.push_back({row.key, mass_number, row.b_c.real(), row.b_c.imag(), row.incoherent_xs, row.absorption_xs});
+    }
+    std::stable_sort(rows.begin(), rows.end(), [](const IsotopeRow& a, const IsotopeRow& b) {
+        return a.mass_number < b.mass_number;
+    });
+    return rows;
+}
+
 bool atom_type_computes(const Project& project, const Structure& structure, const std::string& type) {
     const auto sources = linked_sources(project, structure);
     if (sources.empty()) {
@@ -12012,6 +12046,7 @@ void mark_dependents(Project& model, const crysta::RelationGraph& relations,
     for (const NamedSlot& slot : named_slots(model)) {
         if (left.contains(slot.parameter)) continue;
         slot.parameter->dependence = Dependence::Independent;
+        slot.parameter->computed = false;
         by_name.emplace(slot.unique_name, slot.parameter);
     }
     for (const crysta::Relation& relation : relations.relations()) {
@@ -12024,6 +12059,8 @@ void mark_dependents(Project& model, const crysta::RelationGraph& relations,
         }
         Parameter& target = *found->second;
         target.dependence = dependence_of(relation.source);
+        // crysta's own relation names no declaring constraint.
+        target.computed = relation.source == crysta::Dependence::Constrained && relation.constraint_id.empty();
         if (target.free.get()) {
             target.free = false;
             const bool saved_su = from_file && relation.source == crysta::Dependence::Constrained &&
@@ -12046,7 +12083,6 @@ std::string relation_problem(const Project& project) {
         const std::vector<crysta::RelationProblem> problems = crysta::relation_problems(*converted.project);
         if (!problems.empty()) throw coded_refusal(problems);
     } catch (const std::exception& refusal) {
-        slot.parameter->computed = false;
         return refusal.what();
     }
     return {};
@@ -12059,8 +12095,6 @@ std::vector<std::string> added_problems(std::vector<std::string> before, const s
         if (kept == before.end()) {
             added.push_back(problem);
         } else {
-        // crysta's own relation names no declaring constraint.
-        target.computed = relation.source == crysta::Dependence::Constrained && relation.constraint_id.empty();
             before.erase(kept);
         }
     }

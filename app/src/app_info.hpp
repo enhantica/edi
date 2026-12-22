@@ -1072,6 +1072,11 @@ class ApplicationInfo : public QObject {
     // edi::element_of(typeSymbol) in `scheme` ("jmol" or "vesta", the structure view's) — or `fallback` for an
     // element the table does not have. The app holds no element colour of its own.
     QStringList elementSymbols() const;
+    // The periodic table's 118 elements for the Atom type dialog (edi ADR-0149): rows of symbol, z, name, row and
+    // column of the 18-column layout, from data/isotopes/periodic_table.tsv.
+    Q_INVOKABLE QVariantList periodicTable() const;
+    // The natural abundances in percent of `symbol`'s isotopes by mass number (data/isotopes/abundances.tsv, IUPAC).
+    Q_INVOKABLE QVariantMap isotopeAbundances(const QString& symbol) const;
     // The colour at `position` in the palette `scheme` (a token of edi::colour_scheme_from_name, data/palettes; another
     // reads as edi::colour_scheme_or_default does), `count` one past the last position in use, in the theme:
     // edi::figure_colour. The calculated curve's colour in the palette and theme: edi::role_colour.
