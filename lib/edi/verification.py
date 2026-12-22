@@ -752,13 +752,38 @@ class ClosenessMetrics:
     correlation: float
 
 
-def pattern_closeness(reference: np.ndarray, candidate: np.ndarray) -> ClosenessMetrics:
+def _areas(experiment: object, *patterns: np.ndarray) -> list[float]:
+    """Each pattern's area over the experiment's axis, within its included stretches.
+
+    The trapezoid rule between neighbouring points, with nothing added across a gap: neither
+    where grid points were left out nor where an excluded region lies between two points.
+    """
+    grid = np.asarray(experiment.data.axis(), dtype=float)
+    kept = np.flatnonzero(_included_mask(experiment, grid.size))
+    x = grid[kept]
+    widths = np.where(np.diff(kept) == 1, np.diff(x), 0.0)
+    for start, end in experiment.excluded_regions:
+        widths[(x[:-1] < start) & (x[1:] > end)] = 0.0
+    areas = []
+    for pattern in patterns:
+        y = restrict_to_included(experiment, pattern)
+        if y.shape != x.shape:
+            msg = f'pattern has {y.size} points, expected the {x.size} included ones.'
+            raise ValueError(msg)
+        areas.append(float(np.sum(widths * (y[1:] + y[:-1]) / 2)))
+    return areas
+
+
+def pattern_closeness(
+    reference: np.ndarray, candidate: np.ndarray, experiment: object | None = None
+) -> ClosenessMetrics:
     """Score how closely a candidate pattern matches a reference.
 
     Metrics are computed on the **absolute** intensities: the RMS and maximum differences are
     expressed as a percentage of the reference (its RMS and its peak), so the tolerances are
     dataset-independent; the integrated-intensity ratio is one only when the calculated areas
-    agree.
+    agree. With ``experiment`` the areas are integrated over its axis (``_areas``), which an
+    uneven grid needs; without it they are sums over the points.
 
     Raises
     ------
@@ -774,8 +799,11 @@ def pattern_closeness(reference: np.ndarray, candidate: np.ndarray) -> Closeness
         )
         raise ValueError(msg)
 
-    reference_area = float(np.sum(reference))
-    intensity_ratio = float(np.sum(candidate) / reference_area) if reference_area else float('nan')
+    if experiment is None:
+        reference_area, candidate_area = float(np.sum(reference)), float(np.sum(candidate))
+    else:
+        reference_area, candidate_area = _areas(experiment, reference, candidate)
+    intensity_ratio = candidate_area / reference_area if reference_area else float('nan')
 
     difference = reference - candidate
     rms_reference = float(np.sqrt(np.mean(reference**2)))
@@ -930,6 +958,8 @@ def assert_patterns_agree(
     tolerances: AgreementTolerances | None = None,
     known_discrepancy: bool = False,
     reason: str | None = None,
+    pins: AgreementTolerances | None = None,
+    experiment: object | None = None,
 ) -> bool:
     """Assert one or more pattern pairs meet their documented expectation.
 
@@ -944,12 +974,17 @@ def assert_patterns_agree(
       the documented known-bad state. If any comparison has started agreeing within tolerance it
       raises ``AssertionError`` so the now-fixed comparison fails CI and must be re-gated by
       hand. A known-bad comparison cannot mask a regression in an expected-good one: keep
-      expected-good comparisons in their own default (gated) call.
+      expected-good comparisons in their own default (gated) call. ``pins`` bounds how far a
+      known discrepancy may go: outside them it is no longer the one the reason explains, and
+      the call raises.
+
+    ``experiment`` gives the axis the areas are integrated over (:func:`pattern_closeness`).
 
     Raises
     ------
     ValueError
-        If ``known_discrepancy=True`` is given without a non-empty ``reason``.
+        If ``known_discrepancy=True`` is given without a non-empty ``reason``, or ``pins``
+        without ``known_discrepancy``.
     AssertionError
         If the expectation is not met.
     """
@@ -959,13 +994,24 @@ def assert_patterns_agree(
             'explaining the known-bad state (shown on the page).'
         )
         raise ValueError(msg)
+    if pins is not None and not known_discrepancy:
+        msg = '`pins` bounds a known discrepancy; use `tolerances` for patterns that agree.'
+        raise ValueError(msg)
 
     tolerances = tolerances or AgreementTolerances()
     rows: list[list[str]] = []
     failures: list[str] = []
+    changed: list[str] = []
     agreeing: list[str] = []
     for label, reference, candidate in comparisons:
-        checks = _agreement_checks(pattern_closeness(reference, candidate), tolerances)
+        metrics = pattern_closeness(reference, candidate, experiment)
+        checks = _agreement_checks(metrics, tolerances)
+        if pins is not None:
+            changed += [
+                f'{label} · {check.metric} = {check.actual}, pinned {check.expected}'
+                for check in _agreement_checks(metrics, pins)
+                if not check.passed
+            ]
         comparison_failed = False
         for index, check in enumerate(checks):
             rows.append([
@@ -994,6 +1040,9 @@ def assert_patterns_agree(
                 '`assert_patterns_agree(...)` call (without `known_discrepancy`), or tighten '
                 'the tolerance if the match is spurious.'
             )
+            raise AssertionError(msg)
+        if changed:
+            msg = f'The known discrepancy changed: {"; ".join(changed)}.'
             raise AssertionError(msg)
         return True
 
