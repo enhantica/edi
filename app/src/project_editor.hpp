@@ -13,6 +13,7 @@
 
 #include "edi/background_estimate.hpp"
 #include "edi/edit.hpp"
+#include "edi/fittability.hpp"
 
 namespace edi_app {
 
@@ -39,13 +40,25 @@ inline QStringList unmeasured_experiments(const edi::Project& project) {
     return names;
 }
 
+// An experiment whose measured data is linked online and not downloaded yet.
+inline bool awaits_download(const edi::ExperimentBase& experiment) {
+    return !experiment.data && (!experiment.reflections || experiment.reflections->size() == 0) &&
+           !experiment.calculation_only && (!experiment.data_url.empty() || !experiment.collection_id.empty());
+}
+
 // Why the experiments with measured data are not calculated while others lack theirs. Empty when none does, and beside
 // a single crystal, whose own refusal the missing data would hide.
 inline QString uncalculated_notice(const edi::Project& project) {
     for (const auto& experiment : project.experiments)
         if (experiment->reflections) return {};
     const QStringList names = unmeasured_experiments(project);
-    if (names.isEmpty()) return {};
+    if (names.isEmpty()) {
+        QStringList awaited;
+        for (const auto& experiment : project.experiments)
+            if (awaits_download(*experiment)) awaited.append(QString::fromStdString(experiment->name.value()));
+        if (awaited.isEmpty()) return {};
+        return QObject::tr("Not calculated until the data of %1 is downloaded").arg(awaited.join(QStringLiteral(", ")));
+    }
     return (names.size() == 1 ? QObject::tr("Not calculated until %1 has measured data")
                               : QObject::tr("Not calculated until %1 have measured data"))
         .arg(names.join(QStringLiteral(", ")));
@@ -95,6 +108,18 @@ inline QString measured_data_notice(const edi::Project& project) {
                ? QObject::tr("%1 has no measured data: load data to calculate or fit it").arg(names.constFirst())
                : QObject::tr("%1 have no measured data: load data to calculate or fit them")
                      .arg(names.join(QStringLiteral(", ")));
+}
+
+// Why a single fit of the shown experiment cannot run: it has no measured data and none to download, while another
+// experiment has (edi ADR-0081 point 5). Empty otherwise.
+inline QString unfittable_shown_notice(const edi::Project& project) {
+    const auto shown = edi::single_fit_index(project);
+    if (!shown) return {};
+    const edi::ExperimentBase& experiment = *project.experiments[*shown];
+    if (awaits_download(experiment) || (!experiment.calculation_only && !lacks_measured_data(project, experiment)))
+        return {};
+    return QObject::tr("%1 has no measured data: load its data, or select another experiment to fit")
+        .arg(QString::fromStdString(experiment.name.value()));
 }
 
 // Some experiment of the project holds measured data; without any there is nothing to fit (edi ADR-0046).

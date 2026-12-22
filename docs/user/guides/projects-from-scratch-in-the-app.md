@@ -23,8 +23,9 @@ simulation: choose its type, and the start, end and step of the range its patter
 **Load ▾** in the experiment's Datasets cell reads a plain text file with two or three columns,
 `x y` or `x y σ`, separated by spaces, tabs or commas. x is 2θ in degrees for a constant-wavelength
 experiment and time of flight in µs for a time-of-flight one. The menu has a line for
-each kind of file: **Text columns…**, **GSAS…**, **Instrument raw…**, **Bruker…**, **PANalytical…**, **Rigaku…** and
-**NeXus / HDF5…**, with the file types it takes beside it. The file dialog shows those types, or all files. GSAS data
+each place the data can be: **From files on this computer…**, **From a folder on this computer…**,
+**From EasyDiffraction database…** and **From web address…**. The file dialog's list of types names the kinds of file
+edi reads: text columns, GSAS / GSAS-II, instrument raw, Bruker, PANalytical, Rigaku and NeXus / HDF5. GSAS data
 files are always copied into the project, and one of several detector banks gives one dataset per bank.
 Bruker data files (`.raw` versions 1 to 4, and `.brml`) are always copied too. A file of several ranges gives one dataset
 per range, and the tube's Kα1 and Kα2 fill the experiment's wavelengths. A `.raw` file is read by what it holds, so one
@@ -36,7 +37,7 @@ file gives the lines its wave type names, Kα1 and Kα2 or Kα1 alone. Counts th
 detectors write, get √y as their uncertainty. A Rigaku map of many scans at different ω is refused, as it is not a
 powder pattern.
 In the web app the browser's file chooser opens and reads a chosen file whole, up to 50 MB. Load a larger NeXus
-file there from the data collection (**From online database…**) or a web address (**From web address…**), or open a
+file there from the data collection (**From EasyDiffraction database…**) or a web address (**From web address…**), or open a
 project that already holds it.
 
 From a NeXus file edi reads the pattern its `NXentry` names: the entry's default `NXdata` (or its
@@ -57,7 +58,7 @@ reads them too, and both command lines fit projects that use them. The example
 and fits it as the pattern held in the project.
 
 A NeXus file whose signal has two dimensions holds a series, one pattern per row. When you choose one
-with **Load ▾ → NeXus / HDF5…**, edi asks whether to load all its patterns for a sequential fit or the
+with **Load ▾ → From files on this computer…**, edi asks whether to load all its patterns for a sequential fit or the
 first pattern only. All patterns turn the experiment into a scan with one point per row. This needs a
 project holding only that experiment; with several experiments only the first pattern can be loaded.
 **Copy data into the project** copies the file, under `scans/<name>/` once the project is saved;

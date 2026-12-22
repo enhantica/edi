@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
-// Undo and redo (edi ADR-0147): what a step keeps of the project, and the history the steps are in.
+// Undo and redo (edi ADR-0149): what a step keeps of the project, and the history the steps are in.
 //
 // `capture` copies the parts of a project an edit may change, `changed_slots` keeps the ones it did change, with
 // both sides, and `restore_slots` puts one side back. `History` holds the steps, the revisions they lead between and
@@ -81,7 +81,7 @@ bool takes_data_out(const std::vector<Slot>& changes);
 bool adds_data(const std::vector<Slot>& changes);
 
 // A load's data in `changes`, newly there after them, kept as the place `source` gives for its columns instead
-// (edi ADR-0147). False, with nothing changed, when it gives none for some.
+// (edi ADR-0149). False, with nothing changed, when it gives none for some.
 bool seal_data(std::vector<Slot>& changes,
                const std::function<std::shared_ptr<const DataSource>(const MeasuredColumns& columns)>& source);
 // The data one side of `changes` needs read again before it is put back, and the changes with what was read.

@@ -175,7 +175,7 @@ EaComponents.ApplicationWindow {
             Accessible.name: qsTr("Save the project")
             onClicked: window.saveProject()
         },
-        // Undo and Redo: the newest change either way, named by what it changed (edi ADR-0147).
+        // Undo and Redo: the newest change either way, named by what it changed (edi ADR-0149).
         EaElements.ToolButton {
             objectName: "appBar.button.undo"
             enabled: window.undoBlocked === "" && Session.project !== null && Session.project.canUndo
@@ -226,14 +226,14 @@ EaComponents.ApplicationWindow {
         objectName: "update.launchFailed"
         property bool maintenance: false
         title: maintenance ? qsTr("The Maintenance Tool did not open") : qsTr("The updater did not open")
-        contentWidth: AppSizes.messagesDialogContentWidth
+        contentWidth: AppSizes.fittedWidth([updateFailureText])
         contentHeight: updateFailureText.implicitHeight
         standardButtons: Dialog.Ok
         EaElements.Label {
             id: updateFailureText
             text: DesktopUpdates.status
             wrapMode: Text.Wrap
-            width: AppSizes.messagesDialogContentWidth
+            width: updateLaunchFailed.contentWidth
         }
     }
 
@@ -1115,8 +1115,8 @@ EaComponents.ApplicationWindow {
         readonly property bool diskWritable: !WebFiles.available || WebStorage.diskAccess
         title: qsTr("Save project as")
         standardButtons: Dialog.Ok | Dialog.Cancel
-        // About half the usual dialog width, never narrower than its content (owner, 2026-10-25).
-        contentWidth: Math.max(saveAsChoiceColumn.implicitWidth, Math.round(AppSizes.messagesDialogContentWidth / 2))
+        // As wide as its content (the owner, 2026-12-21; it was at least half the usual width).
+        contentWidth: saveAsChoiceColumn.implicitWidth
         contentHeight: saveAsChoiceColumn.implicitHeight
         onAboutToShow: {
             h5 = false;
@@ -1387,8 +1387,8 @@ EaComponents.ApplicationWindow {
         function onWebDownloaded(name, fromFile) {
             ApplicationInfo.windowWebDownloaded(name, fromFile);
         }
-        function onWebSaveFailed(message) {
-            ApplicationInfo.windowFailure(0, message);
+        function onWebSaveFailed(message, details) {
+            ApplicationInfo.windowFailure(5, message, details);
         }
     }
     // Where a save into the browser's storage leaves the project: kept there, which the browser may clear, or, where it
@@ -1402,7 +1402,8 @@ EaComponents.ApplicationWindow {
         parent: Overlay.overlay
         title: kept ? qsTr("Saved in this browser only") : qsTr("Not saved")
         standardButtons: Dialog.Apply | Dialog.Ok
-        contentWidth: AppSizes.messagesDialogContentWidth
+        // The icon, the gap and the text's natural width.
+        contentWidth: AppSizes.fittedWidth([browserSavedIcon.implicitWidth + browserSavedRow.spacing + browserSavedText.implicitWidth])
         contentHeight: browserSavedRow.implicitHeight
         Component.onCompleted: ApplicationInfo.windowBrowserWarningReady()
         onApplied: ApplicationInfo.windowBrowserWarningApplied()
@@ -1413,6 +1414,7 @@ EaComponents.ApplicationWindow {
 
             // Centred on the text, however many lines it wraps to (owner, 2026-10-25).
             EaElements.Label {
+                id: browserSavedIcon
                 objectName: "webStorageWarning.icon"
                 anchors.verticalCenter: parent.verticalCenter
                 readonly property var resolvedIcon: EaStyle.Fonts.icon("ed:messages")
@@ -1423,6 +1425,7 @@ EaComponents.ApplicationWindow {
                 text: resolvedIcon.text
             }
             EaElements.Label {
+                id: browserSavedText
                 objectName: "webStorageWarning.text"
                 width: browserSaved.contentWidth - x
                 wrapMode: Text.Wrap
@@ -1484,7 +1487,7 @@ EaComponents.ApplicationWindow {
     Connections {
         target: AppState
         function onCreateFailed() {
-            createError.open();
+            createError.present();
         }
     }
     ErrorDialog {
@@ -1499,7 +1502,7 @@ EaComponents.ApplicationWindow {
         target: Session
         function onRefused(message) {
             refusalError.message = message;
-            refusalError.open();
+            refusalError.present();
         }
     }
     ErrorDialog {
@@ -1526,7 +1529,7 @@ EaComponents.ApplicationWindow {
         property bool large: false
         property bool linked: false
         title: saveData.linked ? qsTr("Linked data") : qsTr("Large save")
-        contentWidth: AppSizes.messagesDialogContentWidth
+        contentWidth: AppSizes.fittedWidth([saveDataText])
         contentHeight: saveDataText.implicitHeight
         onRejected: Session.answerSaveData(saveData.request, "cancel")
 
@@ -1536,8 +1539,16 @@ EaComponents.ApplicationWindow {
             wrapMode: Text.Wrap
             text: !saveData.linked ? qsTr("This save writes %1 (%2 files).").arg(Qt.locale("C").formattedDataSize(saveData.bytes)).arg(saveData.files) : saveData.large ? qsTr("This save writes %1 (%2 files). Keep the data linked instead?").arg(Qt.locale("C").formattedDataSize(saveData.bytes)).arg(saveData.files) : qsTr("This save writes %1 (%2 files) with the linked data. Copy the data into the project?").arg(Qt.locale("C").formattedDataSize(saveData.bytes)).arg(saveData.files)
         }
-        // One role keeps the buttons in the order written, the save last; an accept role would also take the focus.
+        // One role keeps the buttons in the order written: Cancel first and the save last, as in every dialog; an accept
+        // role would also take the focus.
         footer: EaElements.DialogButtonBox {
+            EaElements.Button {
+                objectName: "save.dataChoice.cancel"
+                fontIcon: "ed:close"
+                text: qsTr("Cancel")
+                DialogButtonBox.buttonRole: DialogButtonBox.ActionRole
+                onClicked: saveData.reject()
+            }
             EaElements.Button {
                 objectName: "save.dataChoice.linked"
                 visible: saveData.linked
@@ -1548,13 +1559,6 @@ EaComponents.ApplicationWindow {
                     saveData.close();
                     Session.answerSaveData(saveData.request, "linked");
                 }
-            }
-            EaElements.Button {
-                objectName: "save.dataChoice.cancel"
-                fontIcon: "ed:close"
-                text: qsTr("Cancel")
-                DialogButtonBox.buttonRole: DialogButtonBox.ActionRole
-                onClicked: saveData.reject()
             }
             EaElements.Button {
                 objectName: "save.dataChoice.copy"

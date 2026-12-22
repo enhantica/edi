@@ -31,6 +31,11 @@ if [ "${1:-all}" != style ]; then
         status=1
         failed+=(load-menus)
     fi
+    # One drawing of the radio button, the base's.
+    if ! python3 tools/checks/radio_buttons.py --self-test || ! python3 tools/checks/radio_buttons.py; then
+        status=1
+        failed+=(radio-buttons)
+    fi
     # Text takes its colour from the text roles of EaStyle.Colors (ADR-0140).
     if ! python3 tools/checks/text_colours.py --self-test || ! python3 tools/checks/text_colours.py; then
         status=1
@@ -48,7 +53,10 @@ if [ "${1:-all}" != style ]; then
         failed+=(ci-shape)
     fi
     if ! PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 pixi run --skip-deps python -m pytest --noconftest \
-        -o addopts= tests/fixtures/ci/check_cadence.py tests/fixtures/ci/check_workflow_conditions.py -q; then
+        -o addopts= tests/fixtures/ci/check_cadence.py tests/fixtures/ci/check_workflow_conditions.py \
+        tests/fixtures/ci/check_required_steps.py tests/fixtures/ci/check_outcomes.py tests/fixtures/ci/check_system_split.py \
+        tests/fixtures/ci/check_caches.py tests/fixtures/ci/check_crysta_known_reds.py \
+        tests/fixtures/ci/check_job_rules.py -q; then
         status=1
         failed+=(ci-cadence)
     fi
@@ -64,10 +72,14 @@ if [ "${1:-all}" != style ]; then
         status=1
         failed+=(lesson-timing)
     fi
-    # The workflows take the app key from edi's own secret, CRYSTA_READ_KEY. An older branch must not bring
-    # back the organisation secret's name.
-    if grep -rn ENHANTICA_APP_KEY .github; then
-        echo "lint: use secrets.CRYSTA_READ_KEY, not ENHANTICA_APP_KEY" >&2
+    # The workflows read crysta's source with CRYSTA_SOURCE_KEY in the environment crysta-source, and mint
+    # every other app token with EDI_APP_KEY. The old names are closed when the repositories are renamed, so
+    # an older branch must not bring them back, nor spell the source repository's address (ADR-0148).
+    # One required step's name still does; it leaves with crysta-pin.yml.
+    if grep -rnE 'ENHANTICA_APP_KEY|CRYSTA_READ_KEY|environment: crysta-sdk|crysta-sdk'"'"' \}\}' .github \
+        || grep -rnE 'enhantica/crysta\b|repositories: crysta$' .github tools/ci --exclude=lint.sh \
+            | grep -v 'Refuse a commit enhantica/crysta does not have'; then
+        echo "lint: read crysta with CRYSTA_SOURCE_KEY and vars.CRYSTA_SOURCE in the environment crysta-source (ADR-0148)" >&2
         status=1
         failed+=(app-key-name)
     fi
@@ -91,6 +103,11 @@ if [ "${1:-all}" != style ]; then
     if ! pixi run --locked -e font-tools check-fallback-fonts; then
         status=1
         failed+=(check-fallback-fonts)
+    fi
+    # The web app carries every built-in font in its main file.
+    if ! python3 tools/ci/web_size.py; then
+        status=1
+        failed+=(web-size)
     fi
 fi
 for task in "${tasks[@]}"; do

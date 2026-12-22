@@ -48,9 +48,11 @@ EM_JS(int, edi_storage_install, (), {
         if (error && error.name === "AbortError") {
             S.answer(job, {cancelled : true});
         } else {
-            S.answer(job, {ok : false, message : String(error && error.message ? error.message : error)});
+            S.answer(job, {ok : false, message : String(error && error.message ? error.message : error), details : error && error.details || ""});
         }
     };
+    // An error whose `message` is one sentence, and whose `details` say the rest.
+    S.error = (message, details) => Object.assign(new Error(message), {details : details});
     S.policy = (operation, value) => {
         const result = Module._edi_storage_policy(operation, Emval.toHandle(value));
         try { return Emval.toValue(result); } finally { __emval_decref(result); }
@@ -157,7 +159,7 @@ EM_JS(int, edi_storage_install, (), {
     S.remove = key => S.store("readwrite", store => store.delete(key));
     // Every tab's writes, drops and an untitled place's publication for one key take turns under its Web Lock, so
     // the files of an old untitled place are never removed while another tab writes them.
-    S.placeLock = (key, body) => navigator.locks ? navigator.locks.request("edi-place:" + key, body) : body();
+    S.placeLock = (key, body) => navigator.locks ? navigator.locks.request("edi-place:" + key, body) : (async () => body())();
     S.publishedElsewhere = () => new Error("this untitled project was already saved under a name in another tab");
     // A record goes back for `key` only while no untitled first save has published that place under a name: a second
     // tab still holding the untitled place never lists it again (ADR-0100). Whether it was put.
@@ -191,27 +193,169 @@ EM_JS(int, edi_storage_install, (), {
         }
         return out;
     };
-    S.copyIn = async (folder, root) => {
+    S.copyIn = async (folder, root, seen) => {
         const files = await S.walk(folder, "", []);
         for (const [path, handle] of files) {
-            const data = new Uint8Array(await (await handle.getFile()).arrayBuffer());
+            const file = await handle.getFile();
+            const data = new Uint8Array(await file.arrayBuffer());
+            if (seen) seen.set(path, await S.digest(data));
             const full = root + "/" + path;
             FS.mkdirTree(full.substring(0, full.lastIndexOf("/")));
             FS.writeFile(full, data);
         }
         return files.map(file => file[0]);
     };
-    S.writeTo = async (folder, files) => {
+    // Into a `fresh` folder only new files are written: a path that has come there meanwhile is another program's.
+    S.writeTo = async (folder, files, fresh) => {
         for (const [path, data] of files) {
+            const appeared = () => new Error(path + " appeared in the folder while it was being written");
             const names = path.split("/");
             let at = folder;
             for (const name of names.slice(0, -1)) {
                 at = await at.getDirectoryHandle(name, {create : true});
             }
-            const writable = await (await at.getFileHandle(names[names.length - 1], {create : true})).createWritable();
+            const name = names[names.length - 1];
+            if (fresh && await S.taken(at, name)) throw appeared();
+            const file = await at.getFileHandle(name, {create : true});
+            const writable = await file.createWritable();
             await writable.write(data);
+            if (fresh && (await file.getFile()).size > 0) {
+                await writable.abort();
+                throw appeared();
+            }
             await writable.close();
         }
+    };
+    // Whether the folder holds a file or a folder of this name.
+    S.taken = async (folder, name) => {
+        try {
+            await folder.getDirectoryHandle(name);
+            return true;
+        } catch (error) {
+            if (S.missing(error)) return false;
+            if (error && error.name === "TypeMismatchError") return true;
+            throw error;
+        }
+    };
+    // What this tab last read or wrote of each place on the disk (ADR-0052 decision 9): by the place's key, each file's
+    // SHA-256 by its path, an archive's under "". A Save changes a file only while it still holds that: an equal size and
+    // time do not say so.
+    S.seen = new Map();
+    S.digest = async data => new Uint8Array(await crypto.subtle.digest("SHA-256", data)).join();
+    S.digestOf = async file => S.digest(await file.arrayBuffer());
+    S.fileAt = async (folder, path) => {
+        const names = path.split("/");
+        try {
+            let at = folder;
+            for (const name of names.slice(0, -1)) at = await at.getDirectoryHandle(name);
+            return await (await at.getFileHandle(names[names.length - 1])).getFile();
+        } catch (error) {
+            if (S.missing(error)) return null;
+            throw error;
+        }
+    };
+    S.stale = (name, paths, begun) => S.error(name + " has changed on the disk, so use Save project as to keep your version.",
+        "It changed since it was opened or saved here" + (paths.length ? " (" + paths.slice(0, 3).join(", ") + (paths.length > 3 ? " and " + (paths.length - 3) + " more" : "") + ")" : "") +
+        ". The version on the disk was kept" + (begun ? ", but some other files were already saved." : " and nothing was saved.") +
+        " Save project as keeps your version under another name; or open the project again to continue from the one on the disk.");
+    // Says of a path whether the project these files are surely never reads it, as notes beside it: it is no `.edi`, lies
+    // outside the project's own folders and its scan folder, and no project text names it. What a stored copy leaves out
+    // (a hidden file, a build folder) is read only from the scan folder or where a project text gives its whole path:
+    // the project's folders hold such files unread, and a .git has ones named as common words.
+    S.neverRead = files => {
+        const plain = text => text.normalize("NFC").toLowerCase();
+        const parts = path => path.split("/").filter(part => part && part !== ".");
+        const texts = files.filter(([path]) => plain(path).endsWith(".edi") || plain(path).endsWith(".cif"))
+                          .map(([, data]) => plain(new TextDecoder().decode(data)));
+        const scans = [];
+        for (const text of texts) {
+            for (const after of text.split("_sequential_fit.data_dir").slice(1)) {
+                // The value, quoted or up to the next space.
+                const value = after.trim();
+                const quote = value[0] === "'" || value[0] === '"' ? value[0] : "";
+                let end = quote ? 1 : 0;
+                while (end < value.length && (quote ? value[end] !== quote : value[end].trim())) ++end;
+                const folder = [];
+                for (const part of parts(value.slice(quote ? 1 : 0, end))) {
+                    if (part === "..") folder.pop();
+                    else folder.push(part);
+                }
+                scans.push(folder);
+            }
+        }
+        const whole = texts.map(text => text.split("/./").join("/").split("//").join("/"));
+        return path => {
+            const names = parts(plain(path));
+            const name = names[names.length - 1];
+            const within = folder => folder.every((part, at) => names[at] === part);
+            if (name === ".ds_store") return true;
+            // A scan reads the files right in its folder.
+            if (scans.some(folder => within(folder) && names.length === folder.length + 1)) return false;
+            if (S.policy(22, {path : path})) return !whole.some(text => text.includes(names.join("/")));
+            return !name.endsWith(".edi") && !["structures", "experiments", "analysis"].includes(names[0]) && !scans.some(within) && !texts.some(text => text.includes(name));
+        };
+    };
+    // Saves into the project's own folder. Every file is checked before the first is changed and again at its turn: one
+    // another tab or program changed, removed or added meanwhile refuses the save, as the next Open would read another project
+    // than this one. Only a file the project never reads (S.neverRead) does not: an added one stays, and one that this save
+    // would put back as it was read stays as the disk has it. Returns the latter.
+    S.saveInto = async (folder, key, files) => {
+        const seen = S.seen.get(key) || new Map();
+        S.seen.set(key, seen);
+        const written = new Map(files);
+        const neverRead = S.neverRead(files);
+        const paths = [...written.keys(), ...S.policy(3, {key : key, paths : files.map(file => file[0])})];
+        // What is left to do for a file: "write", "remove" or "none"; "stale" when the disk has another version, "kept" when that stays.
+        const step = async path => {
+            const file = await S.fileAt(folder, path);
+            const now = file ? await S.digestOf(file) : undefined;
+            if (written.has(path) && now !== undefined && now === await S.digest(written.get(path))) return "none";
+            if (!written.has(path) && now === undefined) return "none";
+            if (now === seen.get(path)) return written.has(path) ? "write" : "remove";
+            const carried = written.has(path) && seen.get(path) === await S.digest(written.get(path));
+            return carried && neverRead(path) ? "kept" : "stale";
+        };
+        const stale = [];
+        for (const path of paths) {
+            if (await step(path) === "stale") stale.push(path);
+        }
+        // A file the project reads that a stored copy leaves out is neither written nor removed here, but has to be as read.
+        const staged = new Set(paths);
+        for (const [path, was] of seen) {
+            if (staged.has(path) || neverRead(path)) continue;
+            const file = await S.fileAt(folder, path);
+            if (!file || await S.digestOf(file) !== was) stale.push(path);
+        }
+        for (const [path] of await S.walk(folder, "", [])) {
+            if (!seen.has(path) && !written.has(path) && !neverRead(path)) stale.push(path);
+        }
+        if (stale.length) throw S.stale(folder.name, stale, false);
+        const kept = [];
+        let begun = false;
+        try {
+            for (const path of paths) {
+                const next = await step(path);
+                if (next === "kept") {
+                    kept.push(path);
+                    continue;
+                }
+                if (next === "stale") throw S.stale(folder.name, [path], begun);
+                if (next === "write") await S.writeTo(folder, [[path, written.get(path)]]);
+                if (next === "remove") await S.removePath(folder, path);
+                begun = begun || next !== "none";
+                if (written.has(path)) seen.set(path, await S.digest(written.get(path)));
+                else seen.delete(path);
+            }
+        } finally {
+            S.policy(2, {key : key, paths : [...seen.keys()]});
+        }
+        return kept;
+    };
+    // The kept changes of a place on the disk carry what their version was read from, so after a reload a Save still
+    // knows what the disk held.
+    S.withSeen = (key, record) => {
+        if (S.seen.has(key)) record.seen = [...S.seen.get(key)];
+        return record;
     };
     // Only an entry proven missing counts as removed; any other refusal fails the write, so the place keeps its
     // known files and the project stays unsaved.
@@ -230,28 +374,81 @@ EM_JS(int, edi_storage_install, (), {
             }
         }
     };
-    // The documents a project save writes in a folder and replaces there (as the app's desktop save does): the entity
-    // documents directly in structures/ and experiments/, and the analysis document. Anything else stays.
-    S.owned = async folder => {
-        const owned = S.policy(13, undefined);
-        for (const category of S.policy(14, undefined)) {
-            let at;
-            try {
-                at = await folder.getDirectoryHandle(category);
-            } catch (error) {
-                if (S.missing(error)) continue;
-                throw error;
-            }
-            for await (const [name, handle] of at.entries()) {
-                const path = S.policy(1, {category : category, name : name, handle : handle});
-                if (path !== null) owned.push(path);
-            }
-        }
-        return owned;
-    };
     S.permitted = async handle => {
         const mode = {mode : "readwrite"};
         return (await handle.queryPermission(mode)) === "granted" || (await handle.requestPermission(mode)) === "granted";
+    };
+    // A folder failure in the user's terms (ADR-0052): not there yet, as a cloud folder still syncing, or not allowed.
+    // A cancelled picker and anything else pass as they came.
+    S.folderProblem = (error, name) => {
+        const code = error && error.name;
+        const folder = name ? "the folder " + name : "the folder";
+        if (code === "NotFoundError" || code === "NotReadableError" || code === "InvalidStateError" || code === "InvalidModificationError")
+            return S.error("T" + folder.slice(1) + " is not available yet: a cloud folder (OneDrive, for example) may still be syncing.", "Wait until it is available, or choose another folder.");
+        if (code === "NotAllowedError" || code === "SecurityError")
+            return S.error("The browser was not allowed to write to " + folder + ".", "Allow it when the browser asks, or choose another folder.");
+        return error;
+    };
+    // Saves into places already on the disk take turns across tabs.
+    S.diskTurn = body => navigator.locks ? navigator.locks.request("edi-disk-save", body) : body();
+    // Every step on a folder of the disk goes through here, so each failure is told the same way.
+    S.onFolder = async (name, steps) => {
+        try {
+            return await steps();
+        } catch (error) {
+            throw S.folderProblem(error, name);
+        }
+    };
+    S.pickFolder = options => S.onFolder("", () => showDirectoryPicker(Object.assign({id : "edi-project", mode : "readwrite"}, options)));
+    S.requirePermission = async folder => {
+        if (!(await S.permitted(folder))) throw new DOMException("denied", "NotAllowedError");
+    };
+    // Project folders still to be made (ADR-0052), by the place's key: the picked folder and the new folder's name.
+    S.fresh = new Map();
+    // Saves that make a folder take turns across tabs, from the check of its name until its place is recorded. The
+    // browser is asked for permission first, so an open question holds up no other tab.
+    S.makeFolder = async (key, body) => {
+        const {parent} = S.fresh.get(key);
+        await S.onFolder(parent.name, () => S.requirePermission(parent));
+        return navigator.locks.request("edi-new-folder", body);
+    };
+    // Makes the new folder of `key` and writes it whole, in the turn of S.makeFolder. A name already taken is refused.
+    // A save that fails later leaves the folder as it is and `left` says so: the browser cannot tell whose files are in
+    // it, and they may be the only copy of the work.
+    S.writeFresh = async (key, files) => {
+        const {parent, name} = S.fresh.get(key);
+        S.fresh.delete(key);
+        const refuse = () => { throw S.error(name + " already exists in " + parent.name + ": choose another name or folder.", "Nothing was saved."); };
+        if (await S.onFolder(parent.name, () => S.taken(parent, name))) refuse();
+        const folder = await S.onFolder(parent.name, () => parent.getDirectoryHandle(name, {create : true}));
+        const left = (message, details) => {
+            const kept = "The folder " + name + " in " + parent.name + " may be incomplete and was left there.";
+            const advice = "Check it before you remove it, or save under another name.";
+            return message ? {message : message, details : (details ? details + " " : "") + kept + " " + advice} : {message : kept, details : advice};
+        };
+        const failed = error => {
+            const said = left(String(error && error.message ? error.message : error), error && error.details);
+            return S.error(said.message, said.details);
+        };
+        // The browser cannot say whether it made the folder: one that came since the check, as from a cloud, shows by
+        // what it holds.
+        let found;
+        try {
+            found = await S.onFolder(name, () => folder.entries().next());
+        } catch (error) {
+            throw failed(error);
+        }
+        if (!found.done) refuse();
+        try {
+            await S.onFolder(name, () => S.writeTo(folder, files, true));
+        } catch (error) {
+            throw failed(error);
+        }
+        S.policy(2, {key : key, paths : files.map(file => file[0])});
+        const seen = new Map();
+        for (const [path, data] of files) seen.set(path, await S.digest(data));
+        S.seen.set(key, seen);
+        return {folder : folder, left : left, failed : failed};
     };
     S.handle = async key => {
         let handle = S.handles.get(key);
@@ -272,7 +469,10 @@ EM_JS(int, edi_storage_install, (), {
     S.openFolder = async (handle, root) => {
         const key = S.key();
         S.handles.set(key, handle);
-        S.policy(2, {key : key, paths : await S.copyIn(handle, S.policy(8, {root : root, name : handle.name}))});
+        const seen = new Map();
+        const paths = await S.onFolder(handle.name, () => S.copyIn(handle, S.policy(8, {root : root, name : handle.name}), seen));
+        S.seen.set(key, seen);
+        S.policy(2, {key : key, paths : paths});
         await S.put(S.policy(12, {key : key, kind : "folder", name : handle.name, handle : handle}));
         return S.policy(18, {key : key, kind : "folder", handle : handle, root : root});
     };
@@ -458,50 +658,60 @@ EM_JS(void, edi_storage_pick_open, (int job, const char* kind_utf8, const char* 
             return await S.upload(kind, root);
         }
         if (kind === "folder") {
-            return await S.openFolder(await showDirectoryPicker({id : "edi-project", mode : "readwrite"}), root);
+            return await S.openFolder(await S.pickFolder(), root);
         }
         const [handle] = await showOpenFilePicker(
             {id : "edi-project", types : [ {description : "edi project archive", accept : {"application/zip" : [".zip"], "application/x-hdf5" : [".h5"]}} ]});
         const file = await handle.getFile();
         const path = root + "/" + file.name;
+        const data = new Uint8Array(await file.arrayBuffer());
         FS.mkdirTree(root);
-        FS.writeFile(path, new Uint8Array(await file.arrayBuffer()));
+        FS.writeFile(path, data);
         // An archive the user does not let the page write is worked on in the browser.
         if (!(await S.permitted(handle))) {
             return {ok : true, kind : "browser", name : file.name, path : path};
         }
         const key = S.key();
         S.handles.set(key, handle);
+        S.seen.set(key, new Map([[ "", await S.digest(data) ]]));
         await S.put(S.policy(12, {key : key, kind : "zip", name : file.name, handle : handle}));
         return {ok : true, key : key, kind : "zip", name : file.name, path : path};
     })().then(value => S.answer(job, value), error => S.fail(job, error));
 });
 
-EM_JS(void, edi_storage_pick_save, (int job, const char* kind_utf8, const char* suggested_utf8, const char* start_utf8), {
+// The folder in which a project folder is to be made (ADR-0052), for edi_storage_new_folder.
+EM_JS(void, edi_storage_pick_folder, (int job, const char* start_utf8), {
     const S = globalThis.ediStorage;
-    const kind = UTF8ToString(kind_utf8);
+    const start = S.handles.get(UTF8ToString(start_utf8));
+    (async () => {
+        const handle = await S.pickFolder({startIn : start || "documents"});
+        const key = S.key();
+        S.handles.set(key, handle);
+        return {ok : true, key : key, kind : "parent", name : handle.name};
+    })().then(value => S.answer(job, value), error => S.fail(job, error));
+});
+
+EM_JS(void, edi_storage_new_folder, (const char* parent_utf8, const char* name_utf8, const char* key_utf8), {
+    const S = globalThis.ediStorage;
+    S.fresh.set(UTF8ToString(key_utf8), {parent : S.handles.get(UTF8ToString(parent_utf8)), name : UTF8ToString(name_utf8)});
+});
+
+EM_JS(void, edi_storage_pick_file, (int job, const char* suggested_utf8, const char* start_utf8), {
+    const S = globalThis.ediStorage;
     const suggested = UTF8ToString(suggested_utf8);
     const start = S.handles.get(UTF8ToString(start_utf8));
     // Where the project is on the disk, else the user's documents; a .zip or a NeXus .h5 is offered under its name.
-    const options = {id : "edi-project", startIn : start || "documents"};
+    const options = {id : "edi-project", startIn : start || "documents", suggestedName : suggested};
+    options.types = suggested.toLowerCase().endsWith(".h5") ? [ {description : "NeXus project", accept : {"application/x-hdf5" : [".h5"]}} ]
+                                                           : [ {description : "Project archive", accept : {"application/zip" : [".zip"]}} ];
     (async () => {
-        let handle;
-        if (kind === "folder") {
-            options.mode = "readwrite";
-            handle = await showDirectoryPicker(options);
-        } else {
-            options.suggestedName = suggested;
-            options.types = suggested.toLowerCase().endsWith(".h5") ? [ {description : "NeXus project", accept : {"application/x-hdf5" : [".h5"]}} ]
-                                                       : [ {description : "Project archive", accept : {"application/zip" : [".zip"]}} ];
-            handle = await showSaveFilePicker(options);
-        }
+        const handle = await showSaveFilePicker(options);
         const key = S.key();
         S.handles.set(key, handle);
-        if (kind === "folder") {
-            // A folder holding another project: its documents the save does not write again are removed with it.
-            S.policy(2, {key : key, paths : await S.owned(handle)});
-        }
-        return {ok : true, key : key, kind : kind, name : handle.name};
+        // The browser asked about replacing the file as it is now.
+        const file = await handle.getFile();
+        S.seen.set(key, new Map([[ "", await S.digestOf(file) ]]));
+        return {ok : true, key : key, kind : "zip", name : handle.name};
     })().then(value => S.answer(job, value), error => S.fail(job, error));
 });
 
@@ -512,52 +722,73 @@ EM_JS(void, edi_storage_write, (int job, const char* key_utf8, const char* kind_
     const name = UTF8ToString(name_utf8);
     const files = S.staged.get(job) || [];
     S.staged.delete(job);
-    S.runs.set(job, () => S.placeLock(key, async () => {
+    const write = () => S.placeLock(key, async () => {
         // An untitled place published under a name is gone for good: nothing is written for its old key, and the
         // answer says so.
         if (await S.record(S.sourceKey(key))) throw S.publishedElsewhere();
         let handle = null;
+        let made = null;  // the new folder on the disk, when this save makes one
+        let keptOnDisk = [];  // files another program changed, which this save left as they are
         const destination = S.policy(15, {kind : kind, recovery : recovery});
         if (destination === "browser") {
             await S.writeBrowser(S.policy(7, {key : key, recovery : recovery}), files);
+        } else if (S.fresh.has(key)) {
+            made = await S.writeFresh(key, files);
+            handle = made.folder;
         } else if (destination === "folder") {
             handle = await S.handle(key);
-            if (!(await S.permitted(handle))) {
-                throw new Error("the browser was not allowed to write to the folder " + handle.name);
-            }
-            await S.writeTo(handle, files);
-            const paths = files.map(file => file[0]);
-            for (const path of S.policy(3, {key : key, paths : paths})) {
-                await S.removePath(handle, path);
-            }
-            S.policy(2, {key : key, paths : paths});
+            await S.onFolder(handle.name, () => S.requirePermission(handle));
+            // One folder can be open in several tabs, each under its own key.
+            keptOnDisk = await S.onFolder(handle.name, () => S.diskTurn(() => S.saveInto(handle, key, files)));
         } else {
             handle = await S.handle(key);
             if (!(await S.permitted(handle))) {
                 throw new Error("the browser was not allowed to write to " + handle.name);
             }
-            const writable = await handle.createWritable();
-            await writable.write(files.length > 0 ? files[0][1] : new Uint8Array());
-            await writable.close();
+            const data = files.length > 0 ? files[0][1] : new Uint8Array();
+            await S.diskTurn(async () => {
+                const seen = S.seen.get(key) || new Map();
+                let file = null;
+                try {
+                    file = await handle.getFile();
+                } catch (error) {
+                    if (!S.missing(error)) throw error;
+                }
+                // Moved or deleted since, it is not made again.
+                if ((file ? await S.digestOf(file) : undefined) !== seen.get("")) throw S.stale(handle.name, [], false);
+                const writable = await handle.createWritable();
+                await writable.write(data);
+                await writable.close();
+                S.seen.set(key, seen.set("", await S.digest(data)));
+            });
         }
         // The record is read and put in one transaction that sees whether the place was published meanwhile; if it
-        // was, the files just written go too.
-        const kept = await S.putUnlessPublished(key, record => S.policy(5, {record : record, key : key, kind : kind, name : name, handle : handle, recovery : recovery}));
+        // was, the files just written to the browser go too.
+        let kept = false;
+        try {
+            kept = await S.putUnlessPublished(key, record => S.withSeen(key, S.policy(5, {record : record, key : key, kind : kind, name : name, handle : handle, recovery : recovery})));
+            if (!kept && made) throw S.publishedElsewhere();
+        } catch (error) {
+            throw made ? made.failed(error) : error;
+        }
+        if (made) S.handles.set(key, handle);
         if (!kept && destination === "browser") {
             const parts = S.policy(7, {key : key, recovery : recovery});
             await S.removeEntry([ parts[0], parts[1] ], key);
         }
         if (!kept) throw S.publishedElsewhere();
-        return {ok : true};
-    }));
+        if (!keptOnDisk.length) return {ok : true};
+        return {ok : true, message : "Saved. Changed on the disk since the project was opened, and left as they are there: " + keptOnDisk.join(", ") + "."};
+    });
+    S.runs.set(job, () => S.fresh.has(key) ? S.makeFolder(key, write) : write());
 });
 
 
-// An untitled project's first save into the browser (ADR-0100). Its files go to a stage of their own (the named
-// place's folder, under the stage key), then one transaction checks the claim on the untitled place and, only if it
+// An untitled project's first save (ADR-0100). Its files go to a stage of their own (the named place's folder in the
+// browser, under the stage key, or the new folder edi_storage_new_folder gave that key), then one transaction checks the claim on the untitled place and, only if it
 // is still this operation's and live, records the named place, removes the untitled one and marks the claim
 // published. A revoke (edi_storage_revoke) is a transaction on the same record, so whichever commits first decides;
-// a lost publish removes its own stage. Every step compares the claim's operation id and stage key.
+// a lost publish removes its own stage, but leaves a folder on the disk and says so. Every step compares the claim's operation id and stage key.
 EM_JS(void, edi_storage_publish_untitled, (int job, const char* untitled_utf8, double op, const char* stage_utf8, const char* name_utf8), {
     const S = globalThis.ediStorage;
     const untitled = UTF8ToString(untitled_utf8);
@@ -594,8 +825,19 @@ EM_JS(void, edi_storage_publish_untitled, (int job, const char* untitled_utf8, d
                 };
             }));
             if (!claimed) return {ok : true, outcome : "lost"};
+            let made = null;  // the new folder on the disk, when it goes there
             try {
-                await S.writeBrowser(S.policy(7, {key : stage, recovery : 0}), files);
+                if (S.fresh.has(stage)) {
+                    // Asked before anything shows in the user's folder, and again when publishing.
+                    const verdict = S.policy(21, {job : job});
+                    if (verdict.outcome !== "go") {
+                        await S.revokeClaim(untitled, op, stage);
+                        return {ok : true, outcome : verdict.outcome, message : verdict.message};
+                    }
+                    made = await S.writeFresh(stage, files);
+                } else {
+                    await S.writeBrowser(S.policy(7, {key : stage, recovery : 0}), files);
+                }
             } catch (error) {
                 await S.revokeClaim(untitled, op, stage).catch(() => undefined);
                 await S.removeStage(stage).catch(() => undefined);
@@ -627,7 +869,7 @@ EM_JS(void, edi_storage_publish_untitled, (int job, const char* untitled_utf8, d
                                 store.put(claim);
                                 return resolve(verdict);
                             }
-                            store.put(S.policy(5, {key : stage, kind : "browser", name : name, recovery : 0}));
+                            store.put(S.policy(5, {key : stage, kind : made ? "folder" : "browser", name : name, handle : made && made.folder, recovery : 0}));
                             store.delete(untitled);
                             store.put({key : S.sourceKey(untitled), untitled : untitled, op : op, stage : stage, state : "published"});
                             claim.state = "published";
@@ -640,17 +882,20 @@ EM_JS(void, edi_storage_publish_untitled, (int job, const char* untitled_utf8, d
                 // Anything left is removed by a later sweep (a stage) or stays as an unlisted recovery folder.
                 try {
                     if (outcome.outcome === "published") {
+                        if (made) S.handles.set(stage, made.folder);
                         for (const part of [ "recovery", "projects" ]) await S.removeEntry([ "edi", part ], untitled);
-                    } else {
+                    } else if (!made) {
                         await S.removeStage(stage);
                     }
                 } catch (error) {
                     console.warn("edi: cleanup after the first save failed", error);
                 }
-                return {ok : true, outcome : outcome.outcome, message : outcome.message || ""};
-            });
+                const message = outcome.message || "";
+                return Object.assign({ok : true, outcome : outcome.outcome}, made && outcome.outcome !== "published" ? made.left(message) : {message : message});
+            }).catch(error => { throw made ? made.failed(error) : error; });
         };
-        return navigator.locks ? navigator.locks.request("edi-stage:" + stage, write) : write();
+        const run = () => S.fresh.has(stage) ? S.makeFolder(stage, write) : write();
+        return navigator.locks ? navigator.locks.request("edi-stage:" + stage, run) : run();
     });
 });
 
@@ -672,6 +917,11 @@ EM_JS(void, edi_storage_load, (int job, const char* key_utf8, int recovery, cons
         if (S.policy(6, {record : record, recovery : recovery})) {
             const folder = await S.opfs(S.policy(7, {key : key, recovery : recovery}), false);
             await S.copyIn(folder, S.policy(8, {root : root, name : record.name}));
+            if (record.kind !== "browser") {
+                // What the disk held, files removed since included, so the next Save removes them there.
+                S.seen.set(key, new Map(record.seen || []));
+                S.policy(2, {key : key, paths : [...S.seen.get(key).keys()]});
+            }
             return S.policy(17, {key : key, record : record, root : root});
         }
         const handle = await S.handle(key);
@@ -679,12 +929,17 @@ EM_JS(void, edi_storage_load, (int job, const char* key_utf8, int recovery, cons
             throw new Error("the browser was not allowed to open " + handle.name);
         }
         if (S.policy(16, {record : record})) {
-            S.policy(2, {key : key, paths : await S.copyIn(handle, S.policy(8, {root : root, name : handle.name}))});
+            const seen = new Map();
+            const paths = await S.onFolder(handle.name, () => S.copyIn(handle, S.policy(8, {root : root, name : handle.name}), seen));
+            S.seen.set(key, seen);
+            S.policy(2, {key : key, paths : paths});
             return S.policy(18, {key : key, kind : "folder", handle : handle, root : root});
         }
         const file = await handle.getFile();
+        const data = new Uint8Array(await file.arrayBuffer());
         FS.mkdirTree(root);
-        FS.writeFile(S.policy(8, {root : root, name : file.name}), new Uint8Array(await file.arrayBuffer()));
+        FS.writeFile(S.policy(8, {root : root, name : file.name}), data);
+        S.seen.set(key, new Map([[ "", await S.digest(data) ]]));
         return S.policy(18, {key : key, kind : "zip", handle : file, root : root});
     })().then(value => S.answer(job, value), error => S.fail(job, error));
 });
@@ -749,7 +1004,10 @@ EM_JS(void, edi_storage_resume, (int job), {
     const next = Promise.resolve().then(run);
     // Queue liveness is independent of answer delivery, matching the original caught tail's microtask order.
     next.then(() => Module._edi_storage_serial_finished(job), () => Module._edi_storage_serial_finished(job));
-    next.then(value => S.answer(job, value), error => S.fail(job, error));
+    // A write asks the user nothing, so an AbortError is the browser's own, as of a record it could not keep: a
+    // failed save, not a cancelled one.
+    next.then(value => S.answer(job, value),
+              error => S.fail(job, error && error.name === "AbortError" ? new Error(error.message) : error));
 });
 
 extern "C" EMSCRIPTEN_KEEPALIVE emscripten::EM_VAL edi_storage_policy(int operation, emscripten::EM_VAL input) {
@@ -781,6 +1039,7 @@ WebStorageAnswer answer_of(const QString& json) {
     answer.ok = object.value(QStringLiteral("ok")).toBool();
     answer.cancelled = object.value(QStringLiteral("cancelled")).toBool();
     answer.message = object.value(QStringLiteral("message")).toString();
+    answer.details = object.value(QStringLiteral("details")).toString();
     answer.key = object.value(QStringLiteral("key")).toString();
     answer.kind = object.value(QStringLiteral("kind")).toString();
     answer.name = object.value(QStringLiteral("name")).toString();
@@ -880,14 +1139,13 @@ emscripten::val WebStorage::policy(int operation, const emscripten::val& args) {
         const auto suffix = val::global("Math").call<val>("random").call<val>("toString", 36).call<val>("slice", 2, 10);
         return storage_add(prefix, suffix);
     }
-    if (operation == 1) {
-        if (!args["handle"]["kind"].strictlyEquals(val("file")) || !args["name"].call<val>("toLowerCase").call<bool>("endsWith", val(".edi"))) return val::null();
-        return storage_path(args["category"], args["name"]);
-    }
     if (operation == 2) { instance()->loaded_files_.insert(storage_text(args["key"]), storage_paths(args["paths"])); return val::undefined(); }
     if (operation == 3) {
         const auto written = storage_paths(args["paths"]); QStringList obsolete;
-        for (const QString& path : instance()->loaded_files_.value(storage_text(args["key"]))) if (!written.contains(path)) obsolete.append(path);
+        for (const QString& path : instance()->loaded_files_.value(storage_text(args["key"]))) {
+            // What a stored copy never holds (a .git, a build folder) is not missing from it: it stays on the disk.
+            if (!written.contains(path) && !edi::stored_member_excluded(path.toStdString())) obsolete.append(path);
+        }
         return storage_array(obsolete);
     }
     if (operation == 4) {
@@ -931,8 +1189,6 @@ emscripten::val WebStorage::policy(int operation, const emscripten::val& args) {
     if (operation == 12) {
         val record = val::object(); record.set("key", args["key"]); record.set("kind", args["kind"]); record.set("name", args["name"]); record.set("handle", args["handle"]); record.set("saved", true); record.set("time", val::global("Date").call<val>("now")); return record;
     }
-    if (operation == 13) return storage_array({QStringLiteral("analysis/analysis.edi")});
-    if (operation == 14) return storage_array({QStringLiteral("structures"), QStringLiteral("experiments")});
     if (operation == 15) {
         if (!(!args["recovery"]) || args["kind"].strictlyEquals(val("browser"))) return val("browser");
         return val(args["kind"].strictlyEquals(val("folder")) ? "folder" : "zip");
@@ -949,6 +1205,7 @@ emscripten::val WebStorage::policy(int operation, const emscripten::val& args) {
         out.set("message", verdict.message.toStdString());
         return out;
     }
+    if (operation == 22) return val(edi::stored_member_excluded(storage_text(args["path"]).toStdString()));
     if (operation == 20) {
         val record = args["record"];
         if (!record || !record["recovery"]) return val(false);
@@ -1132,14 +1389,37 @@ void WebStorage::pickOpen(const QString& kind, const QString& root, Answer answe
 }
 
 // NOLINTNEXTLINE(performance-unnecessary-value-param): the browser build moves `answer` into its job.
-void WebStorage::pickSave(const QString& kind, const QString& suggested, const QString& startKey, Answer answer) {
+void WebStorage::pickFolder(const QString& startKey, Answer answer) {
     const auto held = std::make_shared<Answer>(std::move(answer));
-    onClick(tr("Choose where to save %1").arg(suggested), [this, kind, suggested, startKey, held] {
+    onClick(tr("Choose the folder to save in"), [this, startKey, held] {
 #if defined(Q_OS_WASM)
-        edi_storage_pick_save(begin(std::move(*held)), kind.toUtf8().constData(), suggested.toUtf8().constData(),
-                              startKey.toUtf8().constData());
+        edi_storage_pick_folder(begin(std::move(*held)), startKey.toUtf8().constData());
 #else
-        Q_UNUSED(kind);
+        Q_UNUSED(startKey);
+        if (picker_) return picker_(std::move(*held));
+        (*held)(refused(QStringLiteral("choosing a folder through the browser is the browser build's")));
+#endif
+    }, [held] { (*held)(cancelledAnswer()); });
+}
+
+void WebStorage::newFolderIn(const QString& parentKey, const QString& name, const QString& key) {
+#if defined(Q_OS_WASM)
+    edi_storage_new_folder(parentKey.toUtf8().constData(), name.toUtf8().constData(), key.toUtf8().constData());
+#else
+    Q_UNUSED(parentKey);
+    Q_UNUSED(name);
+    Q_UNUSED(key);
+#endif
+}
+
+// NOLINTNEXTLINE(performance-unnecessary-value-param): the browser build moves `answer` into its job.
+void WebStorage::pickFile(const QString& suggested, const QString& startKey, Answer answer) {
+    const auto held = std::make_shared<Answer>(std::move(answer));
+    onClick(tr("Choose where to save %1").arg(suggested), [this, suggested, startKey, held] {
+#if defined(Q_OS_WASM)
+        edi_storage_pick_file(begin(std::move(*held)), suggested.toUtf8().constData(), startKey.toUtf8().constData());
+#else
+        Q_UNUSED(suggested);
         Q_UNUSED(startKey);
         if (picker_) return picker_(std::move(*held));
         (*held)(refused(QStringLiteral("saving through the browser is the browser build's")));

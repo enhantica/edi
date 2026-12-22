@@ -1,8 +1,13 @@
 name: Desktop installers
+# The release command finds its run by this title; every other run keeps GitHub's own.
+run-name: ${{ inputs.release_plan_run && format('Release installers · plan {0}', inputs.release_plan_run) || '' }}
 
 on:
   workflow_dispatch:
     inputs:
+      commit:
+        description: The commit the release command proved; the run stops before any change when main is elsewhere
+        type: string
       prepare_preview_release:
         description: Build and test all three installers for a new prerelease draft
         default: false
@@ -63,10 +68,14 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'push' }}
   queue: ${{ inputs.verify_published_preview == '' && (inputs.prepare_preview_release || inputs.release_plan_run) && 'max' || 'single' }}
 
+env:
+  # The private source repository's name, so a rename changes no workflow (ADR-0148).
+  CRYSTA_SOURCE: ${{ vars.CRYSTA_SOURCE }}
+
 jobs:
   # The crysta commit this run builds and tests: pixi.toml's pin, read once and passed on (edi ADR-0083).
   pin:
-    timeout-minutes: 3
+    timeout-minutes: 5
     if: inputs.verify_published_preview == '' && (github.event_name != 'pull_request' || (github.base_ref == 'main' && github.head_ref == 'dev' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false))
     runs-on: ubuntu-24.04
     outputs:
@@ -74,6 +83,16 @@ jobs:
       signing: ${{ steps.signing.outputs.runners }}
       notarise_app: ${{ steps.signing.outputs.notarise_app }}
     steps:
+      - name: Check the commit the release asked for
+        if: inputs.commit != ''
+        shell: bash
+        env:
+          COMMIT: ${{ inputs.commit }}
+        run: |
+          if [ "$GITHUB_SHA" != "$COMMIT" ]; then
+            echo "asked for $COMMIT, and main is at $GITHUB_SHA: nothing is started for another commit" >&2
+            exit 1
+          fi
       - uses: actions/checkout@v5
       - id: pin
         run: bash tools/ci/crysta-source.sh
@@ -103,23 +122,61 @@ jobs:
             echo 'runners={}' >> "$GITHUB_OUTPUT"
           fi
 
-  # The crysta SDK, built once per crysta commit (edi ADR-0083).
+  # The pinned crysta commit's archives, from the crysta-pin run that built them (ADR-0147).
   crysta-sdk:
     if: github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false))
     needs: pin
-    uses: ./.github/workflows/crysta-sdk.yml
-    secrets: inherit
+    uses: ./.github/workflows/crysta-archives.yml
     with:
       crysta-sha: ${{ needs.pin.outputs.sha }}
-      # A Windows diagnostic builds and waits for the Windows SDK alone.
-      only: ${{ inputs.windows_only && 'win-64' || '' }}
+      platforms: ${{ inputs.windows_only && 'win-64' || 'linux-64 osx-arm64 win-64' }}
 
+  # The release route's other app tokens (Pages and the release's download repositories), minted read-only by
+  # every preview, so a renamed or missing key stops the preview's draft, not a release (ADR-0148). The
+  # publishers mint their own write tokens.
+  credentials:
+    timeout-minutes: 3  # started by hand; no run yet
+    if: github.repository == 'enhantica/edi' && github.event_name == 'workflow_dispatch' && inputs.prepare_preview_release
+    environment: crysta-source
+    runs-on: ubuntu-24.04
+    permissions: {}
+    steps:
+      - name: Mint an edi-sites token
+        id: sites
+        uses: actions/create-github-app-token@v2
+        with:
+          app-id: ${{ vars.ENHANTICA_APP_ID }}
+          private-key: ${{ secrets.EDI_APP_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: edi-sites
+          permission-contents: read
+      - name: Mint an edi-download token
+        id: download
+        uses: actions/create-github-app-token@v2
+        with:
+          app-id: ${{ vars.ENHANTICA_APP_ID }}
+          private-key: ${{ secrets.EDI_APP_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: edi-download
+          permission-contents: read
+      - name: Read both repositories with them
+        shell: bash
+        env:
+          SITES: ${{ steps.sites.outputs.token }}
+          DOWNLOAD: ${{ steps.download.outputs.token }}
+          OWNER: ${{ github.repository_owner }}
+        run: |
+          GH_TOKEN="$SITES" gh api "repos/$OWNER/edi-sites" --jq .full_name
+          GH_TOKEN="$DOWNLOAD" gh api "repos/$OWNER/edi-download" --jq .full_name
+
+  # The draft is reserved only after the release route's tokens are proven, so a missing key writes no release.
   preview-version:
-    timeout-minutes: 3
+    timeout-minutes: 5
+    needs: credentials
     if: >-
       inputs.verify_published_preview == '' && github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false))
       && inputs.prepare_preview_release && inputs.preview_run == ''
-    environment: crysta-sdk
+    environment: crysta-source
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -163,7 +220,7 @@ jobs:
       && (github.event_name != 'pull_request' || (github.base_ref == 'main' && github.head_ref == 'dev' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false))
     name: installer · ${{ matrix.runner == 'windows-2022' && 'Windows' || matrix.runner == 'macos-15' && 'macOS' || 'Linux' }}
     # Select the environment and signing flag from the same route (edi ADR-0091).
-    environment: ${{ fromJSON(needs.pin.outputs.signing)[matrix.runner] && 'codesign' || 'crysta-sdk' }}
+    environment: ${{ fromJSON(needs.pin.outputs.signing)[matrix.runner] && 'codesign' || 'crysta-source' }}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 90
     strategy:
@@ -280,7 +337,7 @@ jobs:
         with:
           sha: ${{ env.CRYSTA_SOURCE_COMMIT }}
           app-id: ${{ vars.ENHANTICA_APP_ID }}
-          private-key: ${{ secrets.CRYSTA_READ_KEY }}
+          private-key: ${{ secrets.CRYSTA_SOURCE_KEY }}
       - name: Unpack the pinned crysta source
         run: |
           pixi run --manifest-path tools/installer/pixi.toml python tools/ci/crysta_source_export.py "$CRYSTA_SRC" "$CRYSTA_SOURCE_COMMIT" .crysta
@@ -325,7 +382,7 @@ jobs:
           SM_CLIENT_CERT_PASSWORD: ${{ env.EDI_CODESIGN == '1' && runner.os == 'Windows' && secrets.CODESIGN_WIN_CERT_P12_PASSWORD || '' }}
           EDI_CODESIGN_WIN_KEYPAIR_ALIAS: ${{ runner.os == 'Windows' && vars.CODESIGN_WIN_KEYLOCKER_KEYPAIR_ALIAS || '' }}
       - name: Save installer compiler objects
-        if: ${{ !cancelled() && steps.compiler-cache.outcome == 'success' }}
+        if: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/dev' && !cancelled() && steps.compiler-cache.outcome == 'success' }}
         uses: ./.github/actions/store
         with:
           ccache: pixi run --manifest-path tools/installer/pixi.toml python
@@ -538,7 +595,7 @@ jobs:
     if: github.event_name == 'workflow_dispatch' && inputs.capture_pages && inputs.verify_published_preview == ''
     name: installer pages · ${{ matrix.runner == 'windows-2025' && 'Windows' || matrix.runner == 'macos-15' && 'macOS' || 'Linux' }}
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 40
+    timeout-minutes: 40  # started by hand; no recent run
     strategy:
       fail-fast: false
       matrix:
@@ -583,7 +640,7 @@ jobs:
 
           retention-days: 7  # page captures inspected within days
   qualify-release:
-    timeout-minutes: 3
+    timeout-minutes: 5
     name: record qualified release inputs
     needs: installers
     if: >-
@@ -607,15 +664,37 @@ jobs:
           if-no-files-found: error
           retention-days: 90
 
-  draft-preview-release:
-    timeout-minutes: 15
-    name: Create or update the prerelease draft
+  # The lessons on the wheel the release will publish, when the release is qualified: a lesson that fails only with the
+  # installed wheel shows up then, not during the publish.
+  qualify-lessons:
+    timeout-minutes: 30  # runs for a release; none since it was added
+    name: lessons on the planned wheel
     needs: installers
+    if: >-
+      !cancelled() && needs.installers.result == 'success' && inputs.release_plan_run != ''
+      && !inputs.windows_only && !inputs.prepare_preview_release && inputs.preview_run == ''
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.14'
+      - uses: actions/download-artifact@v4
+        with:
+          name: installer-Linux-${{ github.run_attempt }}
+          path: delivery
+      - name: Run the lesson notebooks on the planned wheel
+        run: python website/notebook_wheel.py --delivery delivery
+
+  draft-preview-release:
+    timeout-minutes: 12
+    name: Create or update the prerelease draft
+    needs: [installers, credentials]
     if: >-
       github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false)) && !cancelled() && github.event_name == 'workflow_dispatch' && inputs.prepare_preview_release
       && inputs.verify_published_preview == ''
       && (needs.installers.result == 'success' || (inputs.preview_run != '' && needs.installers.result == 'skipped'))
-    environment: crysta-sdk
+    environment: crysta-source
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -624,6 +703,12 @@ jobs:
       run:
         shell: python3 tools/ci/public_log.py {0}
     steps:
+      # A step and not a condition: a required job's condition is fixed by its base branch (ADR-0147).
+      - name: The release route's tokens were proven
+        shell: bash
+        env:
+          CREDENTIALS: ${{ needs.credentials.result }}
+        run: test "$CREDENTIALS" = success
       - uses: actions/checkout@v5
         with:
           fetch-depth: 0
@@ -658,7 +743,7 @@ jobs:
         with:
           sha: ${{ steps.crysta.outputs.sha }}
           app-id: ${{ vars.ENHANTICA_APP_ID }}
-          private-key: ${{ secrets.CRYSTA_READ_KEY }}
+          private-key: ${{ secrets.CRYSTA_SOURCE_KEY }}
           history: 'true'
           receipts: source-checks
       - name: Check every file that is published
@@ -693,14 +778,14 @@ jobs:
   # A failed or cancelled preview release deletes the draft it reserved, so no draft is left holding a version that
   # is never published (edi ADR-0071).
   remove-failed-preview-draft:
-    timeout-minutes: 3
+    timeout-minutes: 5
     name: Remove the draft of a failed preview release
     needs: [preview-version, installers, draft-preview-release]
     if: >-
       always() && github.event_name == 'workflow_dispatch' && inputs.prepare_preview_release && inputs.preview_run == ''
       && needs.preview-version.result == 'success'
       && (needs.installers.result != 'success' || needs.draft-preview-release.result != 'success')
-    environment: crysta-sdk
+    environment: crysta-source
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -721,7 +806,7 @@ jobs:
     needs: [pin, preview-version, installers]
     if: needs.pin.outputs.notarise_app == '1'
     runs-on: macos-15
-    timeout-minutes: 30
+    timeout-minutes: 5
     permissions:
       contents: read
       actions: read
@@ -869,7 +954,7 @@ jobs:
         with:
           sha: ${{ steps.crysta.outputs.sha }}
           app-id: ${{ vars.ENHANTICA_APP_ID }}
-          private-key: ${{ secrets.CRYSTA_READ_KEY }}
+          private-key: ${{ secrets.CRYSTA_SOURCE_KEY }}
           history: 'true'
           receipts: source-checks
       - name: Check every file that is published
@@ -895,7 +980,7 @@ jobs:
     name: Wait for the published testing feed
     needs: publish-installers
     runs-on: ubuntu-24.04
-    timeout-minutes: 23
+    timeout-minutes: 23  # waits for the published feed, up to 21 minutes
     permissions:
       contents: read
     steps:
@@ -917,7 +1002,7 @@ jobs:
       ${{ !cancelled() && ((github.event_name == 'workflow_dispatch' && inputs.verify_published_preview != '')
       || (needs.publish-installers.result == 'success' && needs.wait-for-test-feed.result == 'success')) }}
     runs-on: macos-15
-    timeout-minutes: 30
+    timeout-minutes: 5
     permissions:
       contents: read
     steps:

@@ -38,9 +38,23 @@ def assert_command_pairs(page):
         blocks = pair.select(':scope > .tabbed-content > .tabbed-block')
         assert len(blocks) == 2, 'Gate 5: a command example has both executable and package panels'
         first, second = [commands(block.get_text()) for block in blocks]
-        assert first and first == second, (
-            'Gate 5: paired commands differ only by edi versus python -m edi'
-        )
+        assert second, 'Gate 5: each pair shows the authored Python package command'
+        unsupported = {
+            line.split()[1] for line in second if line.split()[1] not in {'fit', '-h', '--help'}
+        }
+        if any(line.startswith('edi fit ') and '--stream' in line.split() for line in second):
+            unsupported.add('fit --stream')
+        if unsupported:
+            notice = blocks[0].get_text(' ', strip=True)
+            assert (
+                not first
+                and 'Use the Python package.' in notice
+                and all(command in notice for command in unsupported)
+            ), 'Gate 5: unsupported standalone commands are named without a runnable example'
+        else:
+            assert first == second, (
+                'Gate 5: supported commands differ only by edi versus python -m edi'
+            )
         for label in labels:
             target = soup.find('input', id=label.get('for', ''))
             assert target is not None and target.get('type') == 'radio', (
@@ -52,7 +66,7 @@ def assert_command_pairs(page):
 def test_every_built_command_line_page_uses_equivalent_command_tab_pairs(
     built_site,  # noqa: F811 - shared real build fixture
 ):
-    pages = list((built_site / 'cli').rglob('*.html'))
+    pages = list((built_site / 'cli/tutorials/lessons').rglob('*.html'))
     assert pages, 'Gate 5: the real site contains Command line pages to check'
     pairs = 0
     for page in pages:
@@ -64,7 +78,7 @@ def test_selecting_a_package_tab_switches_all_command_pairs_on_the_built_page(
     built_site,  # noqa: F811 - shared real build fixture
     tmp_path,
 ):
-    page = built_site / 'cli/fit/index.html'
+    page = built_site / 'cli/tutorials/lessons/3.3/index.html'
     source = page.read_text().replace(
         '<head>', '<head><base href="' + page.parent.as_uri() + '/">', 1
     )

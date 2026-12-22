@@ -719,7 +719,7 @@ QString ScanSession::clearFiles(const edi::Project& project, Cleared& taken, boo
         taken.files = std::move(texts);
     } catch (const std::exception& refusal) {
         const QString why = QString::fromUtf8(refusal.what());
-        // What the folder holds decides whether the write failed whole (edi ADR-0147).
+        // What the folder holds decides whether the write failed whole (edi ADR-0149).
         bool whole = !writing;
         if (writing) {
             try {
@@ -851,7 +851,7 @@ ScanSession::Written ScanSession::replaceRunFile(const edi::Project& project, co
     } catch (const std::exception& problem) {
         why = QString::fromUtf8(problem.what());
     }
-    // What happened is what the folder holds, whatever the writer said (edi ADR-0147).
+    // What happened is what the folder holds, whatever the writer said (edi ADR-0149).
     try {
         crysta::output::recover_project_writes(root);
         const std::optional<std::string> now = read_file(record);

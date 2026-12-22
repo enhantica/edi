@@ -6,7 +6,7 @@ import EasyApplication.Gui.Elements as EaElements
 
 import edi.app
 
-// Asked before an edit Undo cannot take back (edi ADR-0147): what it removes; `answer` gets the choice. Made when it is
+// Asked before an edit Undo cannot take back (edi ADR-0149): what it removes; `answer` gets the choice. Made when it is
 // asked, gone once closed.
 AppDialog {
     id: dialog

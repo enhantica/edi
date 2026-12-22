@@ -497,7 +497,7 @@ private slots:
         QCOMPARE(refused.size(), 1);
     }
     // A refused edit gives back both stacks as it found them: the redo step, and the oldest step the bounds took when
-    // the edit was added; and the mark follows the history put back (edi ADR-0147).
+    // the edit was added; and the mark follows the history put back (edi ADR-0149).
     void refusedEditGivesBackBothStacks() {
         QTemporaryDir copy;
         QVERIFY(!lbcoCopy(copy).isEmpty());
@@ -964,7 +964,7 @@ private slots:
         QCOMPARE(project.project().experiments[0]->experiment_type.effective_sample_form(), edi::SampleFormEnum::POWDER);
     }
     // New data over measured data has no way back: the older steps stay without what it replaced, and a refused
-    // calculation brings everything back, the redo steps included (edi ADR-0147).
+    // calculation brings everything back, the redo steps included (edi ADR-0149).
     void dataOverDataHasNoWayBack_data() {
         QTest::addColumn<bool>("refusing");
         QTest::newRow("kept") << false;
@@ -2039,7 +2039,7 @@ private slots:
         QSignalSpy needed(&storage, &WebStorage::clickNeeded);
         QStringList answers;
         const auto pick = [&](const QString& name) {
-            storage.pickSave(QStringLiteral("folder"), name, {}, [&answers, name](const WebStorageAnswer& answer) {
+            storage.pickFile(name, {}, [&answers, name](const WebStorageAnswer& answer) {
                 answers << name + (answer.cancelled ? QStringLiteral(" cancelled") : QStringLiteral(" answered"));
             });
         };
@@ -2595,7 +2595,8 @@ private slots:
         QVERIFY(wait_for_load_answered(project, project.loadDatasets(project.experimentModels().value(0), files, false)));
         const edi::Project& model = *project.assistantProject();
         QCOMPARE(model.experiments.size(), std::size_t(3));
-        QCOMPARE(model.fitting_mode, std::string("joint"));  // a batch is a joint fit (the owner, 2026-11-04)
+        // A batch formerly selected Joint; loading the experiments now leaves Analysis in Single.
+        QCOMPARE(model.fitting_mode, std::string("single"));
         QCOMPARE(project.currentExperimentIndex(), 2);
         int estimated = 0;
         for (const auto& note : notes) estimated += note.at(0).toString().contains("estimated automatically") ? 1 : 0;
@@ -2610,7 +2611,7 @@ private slots:
             QCOMPARE(edi::background_estimate_mode(*alone.experiments[0]), std::string("manual"));
             QVERIFY(std::abs(peakRatioOf(alone) - 1.0) < 1e-6);
         }
-        // The one Undo takes the batch, the joint mode and the shown experiment back (edi ADR-0126).
+        // The one Undo takes the batch, the fitting mode and the shown experiment back (edi ADR-0126).
         project.undo();
         QCOMPARE(project.assistantProject()->experiments.size(), std::size_t(1));
         QCOMPARE(project.assistantProject()->fitting_mode, mode_before);

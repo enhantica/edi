@@ -591,8 +591,8 @@ edi keeps the account list; a runtime only says who is signed in.
 The account button (`connectionButton`) keeps its place, size and states, and opens the Account dialog
 (`accountDialog`, ADR-0057's account card) while connected, and also while not connected, so Connect always opens it
 (with no accounts yet only Add account, which leads to the provider choice): a click on a row selects that account,
-and the dialog's primary Connect, beside Close, connects it, with no second dialog.
-Under the table one sentence says, for the selected account, whose login it uses and which company receives the data,
+and the dialog's primary Connect connects it, with no second dialog.
+Under the table one sentence, in the secondary text colour, says, for the selected account, whose login it uses and which company receives the data,
 in the connect dialog's words. Connect reconnects within the account's remembered approval when what it would send is
 unchanged, else that click is the approval of what the sentence names, for that account alone. For the connected
 account the button is Disconnect, which ends the connection without signing out. Approval is remembered per account:
@@ -632,7 +632,8 @@ chosen, connected or signed out again, and a runtime of that
 account still running is stopped before its folder goes. Sign out runs only in the folder edi made for exactly that account (`<accounts>/<provider>/<id>`),
 checked before the logout starts and again before the folder is deleted. No row is highlighted. The footer has
 Add account on the left, which adds an account of the active provider and opens the connect dialog with "New
-<provider> account…" chosen, where a provider chosen gets a new account too, and Close on the right.
+<provider> account…" chosen, where a provider chosen gets a new account too, then Close, then Connect or Disconnect at the right: dismiss
+before the action, as in every edi dialog.
 Several accounts stay signed in at once, each in its own home; switching never signs out. The ChatGPT sign-in from
 before accounts were recorded is listed as ChatGPT's default login, by the e-mail its saved conversations carry, until
 its first read records it. The dialog takes the Tutorials dialog's width rule: at least the messages dialog's width,

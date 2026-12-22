@@ -179,14 +179,27 @@ TestCase {
     }
     function loadResult(row) { click(onlineControl("id." + row)); }
 
+    function measuredLoadButton(cell) {
+        const button = Render.descendants(cell).find(item =>
+            item !== cell && item.text === "Load" && typeof item.clicked === "function");
+        verify(button && button.enabled, "The empty experiment cell provides its Load button");
+        return button;
+    }
+
     function loadMenu(data) {
         const load = openPage(data);
         const measured = data.action.startsWith("data");
-        if (measured) {
+        if (measured && data.adding) {
+            const group = pageControl("group.datasets");
+            if (group.collapsed)
+                click(group.titleArea);
+            click(pageControl("datasets.load"));
+        } else if (measured) {
             const project = Session.project;
             const empty = !project.scan && project.currentExperiment.calculationOnly;
             const prefix = empty ? "experiments.loadData." : "experiments.datasets.";
-            click(pageControl(prefix + project.currentExperimentGroup));
+            const cell = pageControl(prefix + project.currentExperimentGroup);
+            click(empty ? measuredLoadButton(cell) : cell);
         } else {
             click(load);
         }
@@ -198,12 +211,27 @@ TestCase {
         return menu;
     }
 
+    function closeCompetingLoadMenu(experiment) {
+        const project = Session.project;
+        verify(project.currentExperiment !== experiment && experiment.calculationOnly,
+               "An unrelated blank experiment owns the competing Load menu");
+        const group = pageControl("group.experiments");
+        const menu = findChild(pageItem(), "experiments.load.dataMenu");
+        verify(menu !== null, "The competing experiment has the shared measured-data menu");
+        group.openDataMenu(experiment, group.titleArea, true);
+        settle();
+        tryCompare(menu, "opened", true, 3000, "The unrelated measured-data menu opens while the first answer is held");
+        compare(menu.target, experiment, "The competing menu belongs to the unrelated experiment");
+        menu.close();
+    }
+
     function menuAction(data) {
         const menu = loadMenu(data);
+        const text = data.action === "dataFile" ? "From files on this computer…" :
+            ["web", "experimentWeb"].includes(data.action) ? "From online database…" : null;
         const name = data.group + ".load." + data.action;
-        const database = ["web", "experimentWeb", "dataWeb"].includes(data.action);
         const action = Array.from({length: menu.count}, (_, index) => menu.itemAt(index))
-            .find(item => database ? item.text === "From online database…" : item.objectName === name);
+            .find(item => text ? item.text === text : item.objectName === name);
         verify(action !== undefined, "The chosen Load group offers its requested action");
         return action;
     }
@@ -350,25 +378,22 @@ TestCase {
                 return !menu.visible;
             }, 3000, "The full experiment menu releases the measured-data cell");
             const dataCell = pageControl("experiments.loadData.0");
-            verify(dataCell.enabled && /^Load(?:…|\.\.\.)$/.test(dataCell.text),
-                   "The empty experiment exposes its in-cell measured-data action");
-            click(dataCell);
+            verify(dataCell.enabled && dataCell.caretVisible,
+                   "The empty experiment exposes a measured-data menu in its table cell");
+            click(measuredLoadButton(dataCell));
             const dataMenu = findChild(pageItem(), "experiments.load.dataMenu");
             tryCompare(dataMenu, "opened", true, 3000, "The empty dataset cell opens the separate measured-data menu");
             compare(dataMenu.target, Session.project.currentExperiment,
                     "The row's measured-data menu targets its own experiment");
-            compare(Array.from({length: dataMenu.count - 1}, (_, index) => dataMenu.itemAt(index + 1).text),
-                    ["From file…", "Several files as a series…", "Folder as a series…", "From online database…", "From web address…"],
-                    "The measured-data menu offers the exact file, folder and web actions");
-            for (const [label, hint] of [["From file…", ".xye .xy .dat .txt .csv · .int .hkl"],
-                                        ["From online database…", "EasyDiffraction"],
-                                        ["From web address…", "Link to a file or folder"]]) {
-                const action = Array.from({length: dataMenu.count}, (_, index) => dataMenu.itemAt(index))
-                    .find(item => item.text === label);
-                verify(action && action.enabled, "The dataset menu offers the named action: " + label);
-                verify(Render.texts(action.contentItem).some(item => item.text === hint),
-                       "The dataset menu shows the format or source for " + label);
-            }
+            // Before: format hints and separate series actions. After: just the four data sources.
+            const rows = Array.from({length: dataMenu.count}, (_, index) => dataMenu.itemAt(index))
+                .filter(item => item && item.visible && typeof item.triggered === "function");
+            compare(rows.map(item => item.text),
+                    ["From files on this computer…", "From a folder on this computer…",
+                     "From EasyDiffraction database…", "From web address…"],
+                    "The measured-data menu lists the four sources in order");
+            verify(rows.every(item => item.enabled && (item.hint ?? "") === ""),
+                   "All measured-data source actions are enabled and carry no format or source hint");
             dataMenu.close();
             tryVerify(() => {
                 settle();
@@ -579,10 +604,14 @@ TestCase {
         compare(project.experiments.count, 0, "The selected-target fixture begins before explicit creation");
         openPage({page:AppState.Page.Experiment, group:"experiments"});
         click(pageControl("experiments.create"));
+        const create = Ui.experimentDialog(this, app, "experiments.createDialog");
+        compare(project.experiments.count, 0, "Opening the type dialog leaves the project empty");
+        click(create.standardButton(Dialog.Ok));
+        tryCompare(create, "visible", false, 2000, "Accepting Create releases the experiment page");
         compare(project.experiments.count, 1, "The learner explicitly creates the experiment before importing data");
         verify(project.currentExperiment.calculationOnly && project.canUndo, "The created empty experiment has its own Undo entry");
         const route = {page: AppState.Page.Experiment, group: "experiments",
-                       action: data.local ? "data.text" : "dataWeb"};
+                       action: data.local ? "dataFile" : "dataWeb"};
         if (data.local) {
             click(menuAction(route));
             let chooser;

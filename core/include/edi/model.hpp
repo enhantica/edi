@@ -183,7 +183,7 @@ class Epoch {
     std::uint64_t value_;
 };
 
-// Which structure or experiment an object is, for a step of the history (edi ADR-0147): the same in every copy of the
+// Which structure or experiment an object is, for a step of the history (edi ADR-0149): the same in every copy of the
 // project, and kept when another structure is assigned into it. A copy added beside its source gets its own before a
 // step names either (history.cpp).
 class EntityId {
@@ -5337,6 +5337,10 @@ struct IterationRecord {
     std::map<std::string, double> values{};
     /// Raw objective reported by the engine; absent when unavailable.
     std::optional<double> objective_value{};
+    /// The degrees of freedom `reduced_chi_square` divides by, at the state the record shows; 0 when not given.
+    double degrees_of_freedom = 0.0;
+    /// Sum of w·yobs² over the points used then, the denominator of `rwp`; 0 when not given.
+    double observation_weight = 0.0;
 };
 
 
@@ -5563,6 +5567,8 @@ struct FitResultBase {
     std::size_t patterns_saved = 0;
     std::string patterns_problem;
     double rwp = 0.0;                 // weighted-profile R-factor (global)
+    /// Sum of w·yobs² over the points the fit used, the denominator of `rwp`; 0 when not given.
+    double observation_weight = 0.0;
     double reduced_chi_square = 0.0;  // reduced chi-square (goodness-of-fit)
     int iterations = 0;
     bool converged = false;
@@ -6455,6 +6461,9 @@ class Project : public detail::ProjectAnchor {
     // so scan data are read in place and never copied. Forwarded to crysta's
     // Project::scan_data_root; never persisted.
     std::string scan_data_root;
+    // The experiment the single fitting mode fits in a project of several: the app's shown one, which is refused when it
+    // has no measured data. Empty, or a name no experiment has, is the first with measured data. Never persisted.
+    std::string single_fit_experiment;
     // ADR-0130: the verified cache folder of a linked scan's files, set by prepare_scan; the scan's crysta
     // configuration reads its data there (scan_runtime_config) while `_sequential_fit.data_dir` keeps the saved
     // folder. Empty until the scan's data has been prepared. Never persisted.
@@ -7347,8 +7356,8 @@ struct ProjectStateCategory {
     static constexpr const char* name = "project";
     static constexpr auto columns =
         std::tuple{&Project::path, &Project::scan_data_root, &Project::linked_scan_folder,
-                   &Project::linked_series_file, &Project::archive};
-    static constexpr std::array items{"", "", "", "", ""};
+                   &Project::linked_series_file, &Project::archive, &Project::single_fit_experiment};
+    static constexpr std::array items{"", "", "", "", "", ""};
 };
 static_assert(detail::one_entry_per_column(ProjectStateCategory::columns, ProjectStateCategory::items));
 

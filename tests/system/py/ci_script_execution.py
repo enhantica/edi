@@ -41,10 +41,11 @@ esac
 case "$name" in
   cmake)
     if [ "$1" = -S ]; then mkdir -p "$4"; fi ;;
-  python)
+  python|python3)
     case "$1" in
       tools/ci/crysta_sdk.py) printf 'crysta: isolated SDK\n%s\n' "$SDK" ;;
       -c) printf '%s\n' "$HEAD_SHA" ;;
+      */crysta_source_export.py) mkdir -p "$4" ;;
     esac ;;
   git)
     case " $* " in
@@ -131,7 +132,7 @@ def _observe(path, source, scenario, failure=''):
             witness.write_text("export const BASE='" + '2' * 40 + "';\n")
         bin_dir = root / 'bin'
         bin_dir.mkdir()
-        for name in ('cmake', 'git', 'boundary', 'python'):
+        for name in ('cmake', 'git', 'boundary', 'python', 'python3'):
             program = bin_dir / name
             program.write_text(COMMAND)
             program.chmod(0o755)
@@ -148,6 +149,8 @@ def _observe(path, source, scenario, failure=''):
             'PIXI_PLATFORM': 'linux-64',
             'PIXI_ENVIRONMENT_NAME': 'default',
         }
+        if path.endswith('/crysta-src.sh') and 'crysta_source_export.py' in source:
+            env.update(CRYSTA_SRC=str(root / 'input'), OBJECT_PRESENT='1')
         if scenario == 'consumer':
             env.update(CRYSTA_SDK_DIR=str(consumer), EDI_USE_CONSUMER_BUILD='1')
         elif scenario == 'artifact':
@@ -200,12 +203,16 @@ def platform_source(path, source):
             r'\1',
             source,
         )
-        source = re.sub(
-            r'(?m)(^  osx-arm64 \| macOS-ARM64 \| Darwin-arm64\) PLATFORM=osx-arm64 ;;\n)'
-            r'  osx-arm64-app\) PLATFORM=osx-arm64 ;;(?:  #[^\n]*)?\n',
-            r'\1',
-            source,
-        )
+        if (
+            '  osx-arm64 | macOS-ARM64 | Darwin-arm64) PLATFORM=osx-arm64 ;;'
+            in source.splitlines()
+        ):
+            source = re.sub(
+                r'(?m)^  osx-arm64-app\) PLATFORM=osx-arm64 ;;(?:  #[^\n]*)?\n',
+                '',
+                source,
+                count=1,
+            )
         return '\n'.join(line for line in source.splitlines() if not line.lstrip().startswith('#'))
     tree = ast.parse(source)
     function = next(

@@ -577,7 +577,7 @@ def cli_shard_count(job, step, event, platform, route, full):
     from tools.ci import ci_shard  # noqa: PLC0415 - inspect the actual shard selector
 
     cadence = expression_value(job['env']['CI_CADENCE'], event, **route)
-    assert cadence == ('night' if full else 'pr'), (
+    assert cadence == (('platform' if platform == 'macOS' else 'night') if full else 'pr'), (
         'The CLI shards use the actual full or fast matrix cadence'
     )
     route = {
@@ -604,7 +604,9 @@ def cli_job_runs(job, runners, jobs, event, route):
         return True
     if job['if'] == '${{ !inputs.core_only }}' and all(row[0] == 'self-hosted' for row in runners):
         return True
-    if job.get('environment') != 'crysta-sdk' or any(row[0] != 'github-hosted' for row in runners):
+    if job.get('environment') != 'crysta-source' or any(
+        row[0] != 'github-hosted' for row in runners
+    ):
         return False
     states = {'changes': 'success', 'core': 'success', 'crysta-sdk': 'success'}
     try:
@@ -648,7 +650,9 @@ def assert_registry_wiring(manifest, workflow, *, routes=None):
         scenarios = [((event, ci_route(raw, event, base), True), True) for event, base in routes]
     for (event, route, full), cli_selected in scenarios:
         platforms = registry_platforms(manifest, raw, event, route, full)
-        expected = ['Linux', 'Windows', 'macOS'] if full else ['Linux'] if cli_selected else []
+        fast = route['bindings'].get('needs.changes.outputs.mode') == 'fast'
+        full_hosts = ['Linux', 'Windows'] if routes is None else ['Linux', 'Windows', 'macOS']
+        expected = full_hosts if full else ['Linux'] if fast and cli_selected else []
         assert sorted(platforms) == expected, (
             'CI executes the full CLI registry exactly once per selected OS and skips '
             f'unselected Linux CLI work on {event}: observed {platforms}'
@@ -846,7 +850,7 @@ def test_hosted_registry_wiring_refuses_optional_and_wrong_platform_escapes(esca
     job = {
         'runs-on': '${{ matrix.runner }}',
         'if': 'github.event.pull_request.head.repo.fork == false',
-        'environment': 'crysta-sdk',
+        'environment': 'crysta-source',
         'strategy': {
             'matrix': {
                 'include': [

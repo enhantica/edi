@@ -401,6 +401,22 @@ def test_exact_ralf_starts_use_tabulated_widths(tmp_path, first_width_ticks):
         ), 'A contradictory first width identifies the source file and the header convention'
 
 
+def test_slight_first_bin_width_disagreement_uses_tabulated_edges(tmp_path):
+    # RALF records the header width in 1/32 us. The authored edges are in us.
+    contents = manual_pattern(
+        'BANK 3 4 4 RALF 96000 14.301088 96000 0.00015 FXYE',
+        '3000.000000 4.49025 0.449025',
+        '3000.449025 12 1.5',
+        '3001.199025 7.5 2.5',
+        '3002.449025 1000 1',
+    )
+    file = write_pattern(tmp_path, 'rounded-header.gsa', contents)
+    assert_rows(
+        rows(experiment(file, TOF)),
+        ((3000.2245125, 10, 1), (3000.824025, 16, 2), (3001.824025, 6, 2)),
+    )
+
+
 def test_truncated_bank_names_file_and_both_point_counts(tmp_path):
     file = write_pattern(
         tmp_path,

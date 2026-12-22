@@ -2016,8 +2016,7 @@ void boundary_load(WebStorage*, const QString& key, bool recovery, const QString
                               WebStorage::Answer answer) {
     jobs.push_back({"load", key, "folder", root, recovery, std::move(answer)});
 }
-void boundary_pick(WebStorage*, const QString& kind, const QString&, const QString&,
-                              WebStorage::Answer answer) {
+static void recordSavePicker(const QString& kind, WebStorage::Answer answer) {
     static int picked = 0;
     jobs.push_back({"pickSave",
                     "destination-" + QString::number(++picked),
@@ -2025,6 +2024,12 @@ void boundary_pick(WebStorage*, const QString& kind, const QString&, const QStri
                     {},
                     false,
                     std::move(answer)});
+}
+void boundary_pick_folder(WebStorage*, const QString&, WebStorage::Answer answer) {
+    recordSavePicker("folder", std::move(answer));
+}
+void boundary_pick_file(WebStorage*, const QString&, const QString&, WebStorage::Answer answer) {
+    recordSavePicker("zip", std::move(answer));
 }
 void boundary_write(WebStorage*, const QString& key, const QString& kind,
                                const QString&, const QString& folder, bool recovery,

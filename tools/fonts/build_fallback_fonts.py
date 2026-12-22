@@ -8,6 +8,7 @@ from io import BytesIO
 from math import radians, tan
 from pathlib import Path
 
+from fontTools import subset
 from fontTools.fontBuilder import buildCmapSubTable
 from fontTools.misc.roundTools import otRound
 from fontTools.pens.areaPen import AreaPen
@@ -25,6 +26,23 @@ FONT_TIMESTAMP = 2082844800  # 1970-01-01 in the TrueType epoch.
 # out, at private-use code points, drawn in the value's colour after its digits.
 BADGE_ICONS = Path(__file__).with_name('badge_icons.json')
 BADGES = {0xE000: 'link', 0xE001: 'equals'}
+# The characters the UI faces keep: what edi's own text shows (Latin, Greek, digits, punctuation,
+# super- and subscripts, arrows, the math, technical and crystallography symbols, the badges).
+# Every face is in the web app's main file, so a script edi does not show is left out.
+SHOWN = (
+    (0x0000, 0x036F),  # Latin, IPA, modifier letters, combining marks
+    (0x0370, 0x03FF),  # Greek
+    (0x1D00, 0x1DFF),  # phonetic extensions: small capitals, modifier and subscript letters
+    (0x1E00, 0x1EFF),  # Latin Extended Additional, such as the magnetic irreps' letters
+    (0x2000, 0x20FF),  # punctuation, super- and subscripts, currency
+    (0x2100, 0x24FF),  # letterlike, number forms, arrows, math operators, technical, enclosed
+    (0x2500, 0x27FF),  # box drawing, geometric shapes, symbols, dingbats, math, arrows
+    (0x2980, 0x2AFF),  # math symbols and operators
+    (0x2C60, 0x2C7F),  # Latin Extended-C
+    (0xE000, 0xE0FF),  # the badges
+    (0xFB00, 0xFB06),  # ligatures
+    (0x1D400, 0x1D7FF),  # mathematical letters, which the CIF dictionaries use
+)
 
 
 def rename(font: TTFont, family: str, style: str, *, noto_glyphs: bool = True) -> None:
@@ -182,6 +200,15 @@ def build_face(source: Path, family: str, style: str, donors: tuple[Path, ...]) 
     # The per-pixel advances in this table cover only the original PT glyph order.
     if 'hdmx' in font:
         del font['hdmx']
+    options = subset.Options()
+    options.layout_features = ['*']
+    options.name_IDs = ['*']
+    options.name_languages = ['*']
+    options.notdef_outline = True
+    options.recalc_timestamp = False
+    shrink = subset.Subsetter(options)
+    shrink.populate(unicodes=[code for first, last in SHOWN for code in range(first, last + 1)])
+    shrink.subset(font)
     font['OS/2'].recalcUnicodeRanges(font)
     font['head'].created = FONT_TIMESTAMP
     font['head'].modified = FONT_TIMESTAMP

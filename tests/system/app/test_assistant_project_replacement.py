@@ -6,12 +6,13 @@ import pytest
 
 from tests.system.py import test_e11_t5_dev_native_integration as native
 
+frozen_actor_probe = native.frozen_actor_probe
 EDIT = 'An edit that must survive the assistant project replacement request.'
 WITNESS = 'contentItem.children.find(o => o.objectName === "replacementSaveWitness")'
 
 
 @pytest.fixture(scope='module')
-def replacements(request, tmp_path_factory):
+def replacements(request, tmp_path_factory, frozen_actor_probe):
     selected = {
         (node.callspec.params['saved'], node.callspec.params['show_actions'])
         for node in request.session.items
@@ -22,12 +23,12 @@ def replacements(request, tmp_path_factory):
         cases = [saved for saved in (True, False) if (saved, shown) in selected]
         if cases:
             root = tmp_path_factory.mktemp('assistant-project-replacement')
-            results.update(observe_mode(root, shown, cases))
+            results.update(observe_mode(root, shown, cases, frozen_actor_probe))
     return results
 
 
-def observe_mode(root, shown, saved_cases):
-    lifecycle = native.main_actor.__wrapped__(root)
+def observe_mode(root, shown, saved_cases, frozen_actor_probe):
+    lifecycle = native.main_actor.__wrapped__(root, frozen_actor_probe)
     create = next(lifecycle)
     try:
         actor = create([], show_actions=shown)

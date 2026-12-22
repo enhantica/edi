@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
-// What an edit may change (edi ADR-0147). Every `Edit` names it, and Undo keeps those parts of the project from
+// What an edit may change (edi ADR-0149). Every `Edit` names it, and Undo keeps those parts of the project from
 // before the edit. It is an upper bound: what the edit left as it was is dropped once the edit ran.
 #pragma once
 

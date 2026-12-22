@@ -611,7 +611,7 @@ EaElements.StatusBar {
         parent: Overlay.overlay
         modal: true
         title: qsTr("Nothing is selected")
-        contentWidth: Math.min(AppSizes.messagesDialogContentWidth, AppSizes.unit * 28)
+        contentWidth: Math.min(AppSizes.unit * 28, AppSizes.fittedWidth([autoFitText]))
         contentHeight: autoFitText.implicitHeight
         EaElements.Label {
             id: autoFitText
@@ -651,7 +651,7 @@ EaElements.StatusBar {
             patternOutputDialog.open();
         }
     }
-    // Every edit Undo cannot take back asks here first (edi ADR-0147). The window's overlay is read on the bar: a
+    // Every edit Undo cannot take back asks here first (edi ADR-0149). The window's overlay is read on the bar: a
     // Connections has no window, and a question made without a parent never showed.
     readonly property Item questionLayer: Overlay.overlay
     Connections {
@@ -674,7 +674,7 @@ EaElements.StatusBar {
         id: noWayBackComponent
         NoWayBackDialog {}
     }
-    // A fit whose run record could not be written waits here (edi ADR-0147). Closed, it opens again from the status.
+    // A fit whose run record could not be written waits here (edi ADR-0149). Closed, it opens again from the status.
     Connections {
         target: bar.project
         function onUnappliedFitChanged() {
@@ -729,7 +729,7 @@ EaElements.StatusBar {
         // -1 files: a linked scan whose datasets are counted only as its fit reads them.
         title: files < 0 ? qsTr("Save the pattern files?") : qsTr("Save %1 pattern files?").arg(files)
         standardButtons: Dialog.Yes | Dialog.No | Dialog.Cancel
-        contentWidth: AppSizes.messagesDialogContentWidth
+        contentWidth: AppSizes.fittedWidth([patternOutputText])
         contentHeight: patternOutputText.implicitHeight
         onAboutToShow: {
             standardButton(Dialog.Yes).text = qsTr("Continue");

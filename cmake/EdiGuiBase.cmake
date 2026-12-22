@@ -79,7 +79,8 @@ set(EDI_GUI_BASE_DIR ${gui_components_SOURCE_DIR}/src/EasyApplication)
 # the names in REPLACED, which edi builds from app/qml/Base/<subdir>/ in their place (Style/Fonts for edi's font set,
 # Style/Sizes for a sidebar width the app window sets, Elements/TextInput for its focused colour, Elements/ToolTip for
 # its wrapped text, Elements/Slider for its value as a data tooltip, Elements/CheckIndicator for a toggle animated only
-# when pressed, Elements/Button, CheckBox and ComboBox for a tooltip made only while hovered; ADR-0015 §10, ADR-0029,
+# when pressed, Elements/Button, CheckBox and ComboBox for a tooltip made only while hovered, Elements/RadioButton
+# for a smaller dot and a disabled look; ADR-0015 §10, ADR-0029,
 # ADR-0102 R1).
 function(edi_gui_base_module target uri subdir)
     cmake_parse_arguments(ARG "" "" "TYPES;SINGLETONS;SCRIPTS;REPLACED" ${ARGN})
@@ -115,6 +116,7 @@ function(edi_gui_base_module target uri subdir)
         URI ${uri}
         VERSION 1.0
         NO_PLUGIN
+        ${EDI_QML_NO_CACHEGEN}
         QML_FILES ${files}
     )
 endfunction()
@@ -140,7 +142,7 @@ edi_gui_base_module(edi_gui_elements EasyApplication.Gui.Elements Gui/Elements
           MenuItem ParamComboBox Parameter ParamTextField RadioButton RemotePointer RunningLabel
           ScrollBar ScrollIndicator SideBarButton Slider SliderHandle SpinBox StatusBar
           StatusBarItem TabBar TabButton TextArea TextField TextInput ToolButton ToolTip ToolTipShadow
-    REPLACED AppBarTabButton Button CheckBox CheckIndicator ComboBox DialogButtonBox GroupBox MenuItem ParamComboBox ParamTextField
+    REPLACED AppBarTabButton Button CheckBox CheckIndicator ComboBox DialogButtonBox GroupBox MenuItem ParamComboBox ParamTextField RadioButton
              SideBarButton Slider TabButton TextArea TextField TextInput ToolButton ToolTip)
 # Left out of Components: BasicReport (QtWebEngine), GuideWindow and GuideWindowContainer (they need a
 # host `Gui.Globals` module), JsonListModel (the dict/JSON model edi does not use).
@@ -167,7 +169,9 @@ qt_add_resources(edi_gui_style "edi_gui_base_fonts"
     PREFIX "/qt/qml/EasyApplication/Gui/Resources/Fonts"
     BASE "${EDI_GUI_BASE_DIR}/Gui/Resources/Fonts"
     FILES ${_edi_gui_font_files})
-# edi's faces and their source licences live in app/resources/fonts.
+# edi's faces and their source licences live in app/resources/fonts. Only the faces the app loads are packed: the PT
+# and Noto files are the sources tools/fonts/build_fallback_fonts.py builds them from. tools/ci/web_size.py holds
+# their total to a budget.
 qt_add_resources(edi_gui_style "edi_fonts"
     PREFIX "/qt/qml/EasyApplication/Gui/Resources/Fonts"
     BASE "${PROJECT_SOURCE_DIR}/app/resources/fonts"
@@ -178,9 +182,6 @@ qt_add_resources(edi_gui_style "edi_fonts"
           "${PROJECT_SOURCE_DIR}/app/resources/fonts/PT_Mono/EdiMono-Regular.ttf"
           "${PROJECT_SOURCE_DIR}/app/resources/fonts/Noto_Sans/EdiSans-Light.ttf"
           "${PROJECT_SOURCE_DIR}/app/resources/fonts/Noto_Sans/EdiSans-ExtraLight.ttf"
-          "${PROJECT_SOURCE_DIR}/app/resources/fonts/Noto_Sans/NotoSans-Regular.ttf"
-          "${PROJECT_SOURCE_DIR}/app/resources/fonts/Noto_Sans/NotoSans-Light.ttf"
-          "${PROJECT_SOURCE_DIR}/app/resources/fonts/Noto_Sans/NotoSans-ExtraLight.ttf"
           "${PROJECT_SOURCE_DIR}/app/resources/fonts/Baloo_2/Baloo2-Regular.ttf"
           "${PROJECT_SOURCE_DIR}/app/resources/fonts/Baloo_2/Baloo2-SemiBold.ttf"
           "${PROJECT_SOURCE_DIR}/app/resources/fonts/FontAwesome/Font Awesome 5 Free-Regular-400.otf"

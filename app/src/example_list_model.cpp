@@ -53,7 +53,7 @@ QString label(const QString& value) {
     if (value == QLatin1String("1d"))
         return QString::fromStdString(edi::option_label("experiment_type.dimensionality", "1d"));
     // "Le Bail" is a name, as the tag registry writes it.
-    const QString method = tagDefinition(QStringLiteral("calculation"), value).value("label").toString();
+    QString method = tagDefinition(QStringLiteral("calculation"), value).value("label").toString();
     if (!method.isEmpty()) return method;
     QString result = value;
     if (!result.isEmpty()) result[0] = result[0].toUpper();

@@ -12,6 +12,8 @@ import yaml
 from tests.fixtures.e09_t75_workflow import expanded_jobs, load_workflow, local_action_steps
 
 ROOT = Path(__file__).resolve().parents[3]
+SOURCE_SCOPE = '${{ env.CRYSTA_SOURCE }}'
+SOURCE_OWNER = '${{ github.repository_owner }}'
 CONSUMERS = {
     'audit',
     'notebooks',
@@ -20,6 +22,7 @@ CONSUMERS = {
     'build-linux',
     'build-macos',
     'build-windows',
+    'build-webassembly',
     'test-linux',
     'test-macos',
     'test-windows',
@@ -82,14 +85,27 @@ def crysta_token_permissions(document, root=ROOT):
             assert isinstance(scope, (str, list)) and scope, (
                 f' unit 8: App token step {name} must name its repository scope'
             )
-            repositories = scope if isinstance(scope, list) else scope.replace(',', ' ').split()
-            assert all(isinstance(repo, str) and '${{' not in repo for repo in repositories), (
-                f' unit 8: App token step {name} has an unprovable repository scope'
+            if scope == SOURCE_SCOPE:
+                repositories = [scope]
+            else:
+                repositories = (
+                    scope if isinstance(scope, list) else scope.replace(',', ' ').split()
+                )
+            assert repositories, f'App token step {name} must name its repository scope'
+            assert all(
+                isinstance(repo, str) and repo and (repo == SOURCE_SCOPE or '${{' not in repo)
+                for repo in repositories
+            ), f'App token step {name} has an unprovable repository scope'
+            assert 'crysta' not in repositories, (
+                f'App token step {name} must select the source through CRYSTA_SOURCE'
             )
-            if 'crysta' not in repositories:
+            if SOURCE_SCOPE not in repositories:
                 continue
-            assert repositories == ['crysta'], (
-                f' unit 8: crysta token step {name} must scope access to crysta alone'
+            assert repositories == [SOURCE_SCOPE], (
+                f'App token step {name} must name only the configured source repository'
+            )
+            assert inputs.get('owner') == SOURCE_OWNER, (
+                f'App token step {name} must use the workflow repository owner'
             )
             requested = {
                 key: value for key, value in inputs.items() if key.startswith('permission-')
@@ -106,6 +122,9 @@ def crysta_token_permissions(document, root=ROOT):
 def test_crysta_app_tokens_request_only_contents_read():
     # The contents-only grant applies to the token inside each actual source-action call.
     document = load_workflow(ROOT / '.github/workflows/ci.yml')
+    assert document['env']['CRYSTA_SOURCE'] == '${{ vars.CRYSTA_SOURCE }}', (
+        'CI takes the source repository from the organization setting'
+    )
     crysta_token_permissions(document)
 
 
@@ -124,7 +143,8 @@ def test_crysta_token_permission_counterfactuals(tmp_path, extra):
         'name': 'Select crysta',
         'uses': 'actions/create-github-app-token@v2',
         'with': {
-            'repositories': 'crysta',
+            'owner': SOURCE_OWNER,
+            'repositories': SOURCE_SCOPE,
             'permission-contents': 'read',
             **extra,
         },

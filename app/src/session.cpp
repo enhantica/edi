@@ -937,7 +937,7 @@ std::optional<Session::SaveOperation> Session::beginSave(bool wholeTree, bool st
                                                         std::function<bool()> replan, quint64 untitled) {
     if (project_ == nullptr) return std::nullopt;
     // A change whose calculation is refused goes back, so what it made is not saved: the save goes on once that is
-    // decided (edi ADR-0147).
+    // decided (edi ADR-0149).
     if (project_->editUndecided() && !project_->fit()->running()) {
         if (assistant_save_origin_ != 0 || project_->assistant_save_origin_ != 0) {
             setLastError(tr("The last change is still being calculated: save again once it is done."));
@@ -1280,7 +1280,7 @@ bool Session::openImport(const AwaitedImport& import, const QList<QUrl>& files) 
     try {
         project = QString::fromStdString(edi::imported_project_among(import.program.toStdString(), paths));
         if (project_ != nullptr && project_->modified() && project_->revision() != import.revision)
-            refusal = tr("%1 was not opened: the open project was changed while it was read. Open it again to replace the project.")
+            refusal = tr("%1 was not opened: the open project was changed while it was read.\nOpen it again to replace the project.")
                           .arg(QFileInfo(project).fileName());
     } catch (const std::exception& error) {
         refusal = QString::fromUtf8(error.what());
@@ -1602,11 +1602,12 @@ Session::WebTake Session::takeWebSave(const Staged& staged, quint64 revision) {
     // meanwhile (the newer edits stay unsaved) or a fit started (the fit owns where it works).
     if (project_->revision() != revision) {
         emit webSaveFailed(tr("The project was written to its place, but it stays unsaved here: it changed while it was "
-                              "written. Save again to keep the changes."));
+                              "written."),
+                           tr("Save again to keep the changes."));
         return WebTake::Refused;
     }
     if (const QString refusal = project_->prepareSave(); !refusal.isEmpty()) {
-        emit webSaveFailed(tr("The project was written to its place, but it stays unsaved here: %1").arg(refusal));
+        emit webSaveFailed(tr("The project was written to its place, but it stays unsaved here."), refusal);
         return WebTake::Refused;
     }
     const QPointer<Session> receiver(this);
@@ -1652,7 +1653,7 @@ bool Session::stageCopy(const SaveOperation& operation, const char* purpose, con
                     snapshot->linked_scan_demand->ensure(file, edi::ScanDemand::Slot::ahead);
                 }
             } catch (const std::exception& refusal) {
-                return tr("The scan data could not be downloaded for this save: %1. Retry the "
+                return tr("The scan data could not be downloaded for this save: %1.\nRetry the "
                           "save or keep the data linked.")
                     .arg(QString::fromUtf8(refusal.what()));
             }
@@ -2028,7 +2029,7 @@ bool Session::openExampleNamed(const QString& exampleId) {
             emit receiver->exampleDownloadTotalChanged();
             if (!receiver || receiver->example_request_ != request) return;
             emit receiver->exampleDownloadProgressChanged();
-        });
+        }, current);
     });
     return true;
 }
@@ -2218,11 +2219,12 @@ bool Session::createProject(const QString& name, const QString& description, con
 }
 edi_app::ProjectCreationResult Session::createProjectWithOutcome(const QString& name, const QString& description, const QString& location,
                             const QString& suRule, const QString& title, const QString& authors,
-                            bool reportLibraries, const QString& assistantIntent, bool replace, quint64 untitledId) {
+                            bool reportLibraries, const QString& assistantIntent, bool replace, quint64 untitledId,
+                            const QString& webFolder) {
     const QPointer<Session> receiver(this);
     ProjectCreationOutcome outcome;
     const bool success = createProjectImpl(name, description, location, suRule, title, authors,
-                                          reportLibraries, assistantIntent, &outcome, replace, untitledId);
+                                          reportLibraries, assistantIntent, &outcome, replace, untitledId, webFolder);
     if (!receiver) return {};
     const bool current = (!outcome.has_owner || outcome.owner) && project_ == outcome.owner &&
         replacement_generation_ == outcome.replacement;
@@ -2358,8 +2360,8 @@ bool Session::approveUntitledReplace(quint64 id, const QString& location) {
 }
 
 bool Session::acceptUntitled(quint64 id, const QString& name, const QString& description, const QString& location,
-                             const QString& title, const QString& authors, bool replace) {
-    return acceptUntitledAt(id, {name, description, title, authors, location}, replace, false);
+                             const QString& title, const QString& authors, bool replace, const QString& webFolder) {
+    return acceptUntitledAt(id, {name, description, title, authors, location, webFolder}, replace, false);
 }
 
 bool Session::acceptUntitledAt(quint64 id, const UntitledOperation::Form& form, bool replace, bool zip) {
@@ -2438,7 +2440,7 @@ bool Session::saveUntitledAs(const QUrl& target, bool zip) {
     }
     const UntitledOperation::Form form{project_->name(), project_->description(), project_->title(),
                                        project_->authors(),
-                                       QFileInfo(QDir::cleanPath(target.toLocalFile())).absoluteFilePath()};
+                                       QFileInfo(QDir::cleanPath(target.toLocalFile())).absoluteFilePath(), {}};
     const bool accepted = acceptUntitledAt(id, form, false, zip);
     if (!receiver) return false;
     if (!op->settled()) {  // it goes on, and what waits for this Save as hears of its end
@@ -2525,6 +2527,7 @@ void Session::untitledWrite(const std::weak_ptr<UntitledOperation>& weak, quint6
     const quint64 revision = project_->revision();
     web_writing_ = true;
     qCInfo(lcApp, "project save queued");
+    if (!op->form.webFolder.isEmpty()) WebStorage::newFolderIn(op->form.webFolder, folder, op->destination.stage);
     // Asked inside the publishing transaction (ADR-0100): it publishes only while this operation is open and current,
     // and while what was staged is still the project's; otherwise nothing is published and the untitled place stays.
     const auto check = [receiver, weak, id, revision]() -> WebStorage::PublishVerdict {
@@ -2535,7 +2538,7 @@ void Session::untitledWrite(const std::weak_ptr<UntitledOperation>& weak, quint6
             return {QStringLiteral("lost"), {}};
         if (receiver->project_->revision() != revision)
             return {QStringLiteral("rejected"),
-                    tr("The project changed while it was saved: nothing was saved. Save again to keep the changes.")};
+                    tr("The project changed while it was saved: nothing was saved.\nSave again to keep the changes.")};
         if (const QString refusal = receiver->project_->prepareSave(); !refusal.isEmpty())
             return {QStringLiteral("rejected"), tr("The project was not saved: %1").arg(refusal)};
         return {QStringLiteral("go"), {}};
@@ -2552,22 +2555,25 @@ void Session::untitledWrite(const std::weak_ptr<UntitledOperation>& weak, quint6
             if (!answer.ok || answer.outcome != QLatin1String("published")) {
                 // Nothing was published: the untitled place and its recovery copy are as they were.
                 drop();
+                // A save that gave way says only that it left a folder on the disk, whatever is open by now.
+                if (answer.ok && answer.outcome == QLatin1String("lost") && !answer.message.isEmpty())
+                    emit receiver->webSaveFailed(answer.message, answer.details);
                 if (!holds()) return;
                 if (answer.ok && answer.outcome == QLatin1String("lost")) {
                     receiver->settleUntitled(live, UntitledOperation::State::Superseded);  // a revoke or a tab won
                     return;
                 }
-                const QString why = answer.message;
-                receiver->setLastError(why);
+                receiver->setLastError((answer.message + u' ' + answer.details).trimmed());
                 if (!holds()) return;
-                emit receiver->webSaveFailed(why);
+                emit receiver->webSaveFailed(answer.message, answer.details);
                 if (holds())
                     receiver->settleUntitled(live, UntitledOperation::State::Refused);
                 return;
             }
             // Published: the named place is durable now. An operation that gave way since keeps it as a saved project.
             if (!holds()) return drop();
-            receiver->setWebPlace({live->destination.stage, QStringLiteral("browser"), folder});
+            const QString kind = live->form.webFolder.isEmpty() ? QStringLiteral("browser") : QStringLiteral("folder");
+            receiver->setWebPlace({live->destination.stage, kind, folder});
             if (!holds()) return drop();
             // Changed after the check, the project keeps its newer edits unsaved (takeWebSave says so): it is named and
             // saved where it was published, but nothing that waited for the save runs on those edits.
@@ -2575,7 +2581,7 @@ void Session::untitledWrite(const std::weak_ptr<UntitledOperation>& weak, quint6
             if (take == WebTake::Refused) drop();
             if (take == WebTake::Lost || !holds()) return;
             const bool adopted = take == WebTake::Taken;
-            if (adopted) emit receiver->webSaved(QStringLiteral("browser"));
+            if (adopted) emit receiver->webSaved(kind);
             if (holds()) receiver->untitledSaved(live, adopted);
         });
 }
@@ -2624,7 +2630,7 @@ void Session::untitledSaved(const std::shared_ptr<UntitledOperation>& op, bool a
 bool Session::createProjectImpl(const QString& name, const QString& description, const QString& location,
                             const QString& suRule, const QString& title, const QString& authors,
                             bool reportLibraries, const QString& assistantIntent, ProjectCreationOutcome* outcome, bool replace,
-                            quint64 untitledId) {
+                            quint64 untitledId, const QString& webFolder) {
     const QPointer<Session> receiver(this);
     if (outcome) { outcome->owner = project_; outcome->has_owner = project_ != nullptr; outcome->replacement = replacement_generation_; }
     if (const QString refusal = replacementRefusal(); !refusal.isEmpty()) {
@@ -2650,7 +2656,7 @@ bool Session::createProjectImpl(const QString& name, const QString& description,
         }
         const bool own = id != 0 && id == untitledOperationId();
         const QPointer<ProjectViewModel> project(project_);
-        const bool accepted = own && acceptUntitled(id, name, description, location, title, authors, replace);
+        const bool accepted = own && acceptUntitled(id, name, description, location, title, authors, replace, webFolder);
         if (!receiver) return false;
         const bool saved = accepted && !untitled_;
         if (outcome) { outcome->error = accepted || !own ? QString{} : last_error_; outcome->saved = saved; outcome->path = project ? project->path() : QString{}; }
@@ -2703,6 +2709,7 @@ bool Session::createProjectImpl(const QString& name, const QString& description,
     if (!presented || !current()) return false;
     qCInfo(lcApp, "%s", location.isEmpty() ? "project created, unsaved" : "project created");
     if (location.isEmpty()) {
+        if (!webFolder.isEmpty()) saveNewWebProject(webFolder);
         return true;
     }
     // Over a project folder already at the location, once the user chose Replace: the ordinary save writes into
@@ -2886,6 +2893,7 @@ void Session::syncCalculationMessages() {
     if (project_ != nullptr) {
         for (ExperimentViewModel* experiment : project_->experimentModels()) {
             if (lacks_measured_data(project_->project(), *experiment->experiment())) continue;  // named once, below
+            if (awaits_download(*experiment->experiment())) continue;  // its chart says so
             const QString error = experiment->pattern()->calculationError();
             if (!error.isEmpty() && !refusals.contains(error)) {
                 refusals.append(error);
@@ -2900,6 +2908,8 @@ void Session::syncCalculationMessages() {
     }
     const QString waiting = project_ != nullptr ? uncalculated_notice(project_->project()) : QString();
     for (const QString& refusal : refusals) {
+        if (refusal == waiting && unmeasured_experiments(project_->project()).isEmpty())
+            continue;  // waits for a download, as the Datasets cell and the empty chart say
         if (refusal == waiting)
             warnings_->post(prefix + refusal, refusal, QStringLiteral("warning"));
         else
@@ -3552,7 +3562,7 @@ std::function<bool(const WebStorageAnswer&)> Session::openRequest(const QString&
             if(web_copy_!=root)QDir(root).removeRecursively();
             if(!current())return false;
             if(!answer.cancelled) {
-                setLastError(answer.message);
+                setLastError((answer.message + u' ' + answer.details).trimmed());
                 if(current())emit loadFailed(last_error_, report(nullptr));
             }
             return false;
@@ -3560,7 +3570,7 @@ std::function<bool(const WebStorageAnswer&)> Session::openRequest(const QString&
         if(project_ && project_->modified() && project_->revision()!=revision) {
             if(web_copy_!=root)QDir(root).removeRecursively();
             if(!current())return false;
-            const auto message=tr("%1 was not opened: the open project was changed while it was read. Open it again to replace the project.").arg(answer.name);
+            const auto message=tr("%1 was not opened: the open project was changed while it was read.\nOpen it again to replace the project.").arg(answer.name);
             if(!current())return false;
             setLastError(message);
             if(current())emit loadFailed(last_error_, report(nullptr));
@@ -3679,16 +3689,21 @@ void Session::writeWebPlace(const WebPlace& place, const QString& folder, const 
                 if (place.kind == QStringLiteral("browser")) {
                     WebStorage::instance()->markUnusable();
                     emit webSaveFailed(tr("This browser would not keep the project: its storage is not available here "
-                                          "(a private window, for example) or is full. Use Save project as… to "
-                                          "download it."));
+                                          "(a private window, for example) or is full."),
+                                       tr("Use Save project as… to download it."));
+                } else if (!answer.details.isEmpty()) {
+                    emit webSaveFailed(answer.message, answer.details);
                 } else {
                     emit webSaveFailed(
-                        tr("The project could not be written to %1: %2").arg(place.name, answer.message));
+                        tr("The project could not be written to %1.").arg(place.name), answer.message);
                 }
                 if (!project.isNull() && project == project_) {
                     keepChanges();
                 }
             }
+            // A file another program changed was left as the disk has it: said once for the same files.
+            if (answer.ok && !answer.message.isEmpty())
+                warnings_->post(QStringLiteral("disk-kept:") + answer.message, answer.message, QStringLiteral("warning"));
             if (done) {
                 done(answer.ok);
             }
@@ -3702,6 +3717,20 @@ QString Session::downloadName(bool h5) const {
         if (name.endsWith(QLatin1String(suffix), Qt::CaseInsensitive)) name.chop(static_cast<qsizetype>(qstrlen(suffix)));
     }
     return name + (h5 ? QStringLiteral(".h5") : QStringLiteral(".zip"));
+}
+
+void Session::pickWebFolder(const QJSValue& answered) {
+    WebStorage::instance()->pickFolder({}, [receiver = QPointer<Session>(this), answered](const WebStorageAnswer& answer) {
+        if (!receiver) return;
+        if (!answer.ok && !answer.cancelled) emit receiver->webSaveFailed(answer.message, answer.details);
+        if (receiver && answered.isCallable()) answered.call({answer.key, answer.name});
+    });
+}
+
+Session::WebPlace Session::newWebFolder(const QString& parentKey, const QString& name) {
+    const WebPlace place{QUuid::createUuid().toString(QUuid::WithoutBraces), QStringLiteral("folder"), name};
+    WebStorage::newFolderIn(parentKey, name, place.key);
+    return place;
 }
 
 void Session::saveWebProjectAs(const QString& kind, bool copy, const QJSValue& tutorialOwnsSave) {
@@ -3736,19 +3765,25 @@ void Session::saveWebProjectAs(const QString& kind, bool copy, const QJSValue& t
     // A NeXus file is one file like the .zip: the same place kind, told apart by its name.
     const bool h5 = kind == QStringLiteral("h5");
     const QString placeKind = h5 ? QStringLiteral("zip") : kind;
+    // A folder is made inside the folder the user picks, under the project's name (as the desktop's Save as does).
+    QString suggested = downloadName(h5);
+    const bool folder = placeKind == QStringLiteral("folder");
+    if (folder) suggested.chop(4);  // the ".zip"
     const QString data = std::exchange(next_save_data_, QString());
-    WebStorage::instance()->pickSave(placeKind, downloadName(h5), web_place_.key,
-                                     [this, asked, kind = placeKind, copy, tutorialOwnsSave,
-                                      data](const WebStorageAnswer& answer) {
+    const auto picked = [this, asked, kind = placeKind, folder, suggested, copy, tutorialOwnsSave,
+                         data](const WebStorageAnswer& answer) {
         if (!owns(asked)) return;
         if (!answer.ok) {
-            if (!answer.cancelled) emit webSaveFailed(answer.message);
+            if (!answer.cancelled) emit webSaveFailed(answer.message, answer.details);
             return;
         }
         next_save_data_ = data;
         setLastError({});
-        saveWebProjectTo(WebPlace{answer.key, kind, answer.name}, copy, tutorialOwnsSave);
-    });
+        saveWebProjectTo(folder ? newWebFolder(answer.key, suggested) : WebPlace{answer.key, kind, answer.name}, copy,
+                         tutorialOwnsSave);
+    };
+    if (folder) WebStorage::instance()->pickFolder(web_place_.key, picked);
+    else WebStorage::instance()->pickFile(suggested, web_place_.key, picked);
 }
 
 void Session::saveWebProjectTo(const WebPlace& place, bool copy, const QJSValue& tutorialOwnsSave) {
@@ -3758,7 +3793,7 @@ void Session::saveWebProjectTo(const WebPlace& place, bool copy, const QJSValue&
     }
     const auto operation = beginSave(
         true, true, [this, place, copy, tutorialOwnsSave](const SaveOperation& answered) {
-            saveWebProjectToWith(answered, place, copy, tutorialOwnsSave);
+            saveWebProjectInto(answered, place, copy, tutorialOwnsSave);
         },
         [this, place, copy, tutorialOwnsSave] {
             saveWebProjectTo(place, copy, tutorialOwnsSave);
@@ -3768,11 +3803,23 @@ void Session::saveWebProjectTo(const WebPlace& place, bool copy, const QJSValue&
         if (!last_error_.isEmpty()) emit webSaveFailed(last_error_);
         return;
     }
-    saveWebProjectToWith(*operation, place, copy, tutorialOwnsSave);
+    saveWebProjectInto(*operation, place, copy, tutorialOwnsSave);
 }
 
-void Session::saveWebProjectToWith(const SaveOperation& operation, const WebPlace& place, bool copy,
-                                   const QJSValue& tutorialOwnsSave) {
+void Session::saveNewWebProject(const QString& webFolder) {
+    const auto save = [this, webFolder](const SaveOperation& operation) {
+        if (owns(operation)) saveWebProjectInto(operation, newWebFolder(webFolder, folderNameFor(project_->name())), false, {});
+    };
+    const auto operation = beginSave(true, true, save, [this, webFolder] {
+        saveNewWebProject(webFolder);
+        return true;
+    });
+    if (operation) save(*operation);
+    else if (!last_error_.isEmpty()) emit webSaveFailed(last_error_);
+}
+
+void Session::saveWebProjectInto(const SaveOperation& operation, const WebPlace& place, bool copy,
+                                 const QJSValue& tutorialOwnsSave) {
     if (!owns(operation)) return;
     if (!copy && !planned(operation)) {
         queueReplan(operation);  // the project changed while the question was open
@@ -3818,7 +3865,7 @@ void Session::saveWebProjectToWith(const SaveOperation& operation, const WebPlac
                 // unsaved here either way, and says so while the fit runs.
                 if (const QString refusal = project_->prepareSave(); !refusal.isEmpty()) {
                     emit webSaveFailed(
-                        tr("The project was written to its place, but it stays unsaved here: %1").arg(refusal));
+                        tr("The project was written to its place, but it stays unsaved here."), refusal);
                 } else {
                     emit webSaved(place.kind);
                     if (current()) noteWebProjectSaved(place.name, fingerprint, generation, tutorialOwnsSave);

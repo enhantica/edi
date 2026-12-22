@@ -155,13 +155,16 @@ attachment the model has or will have. No caller in the product needs it: each a
   frame. A slow owner sees fewer frames; the fit's own copy is touched by the fit alone, so its numbers do not move.
 - **Cancel** sets the job's token, which the fit reads through crysta's `should_cancel` between iterations. A cancelled
   fit ends with its partial result, as crysta returns it.
+- **A fit waits for a background on its way.** A calculation that can estimate a background, such as the one linked
+  data asks for once it has arrived, is published before the fit takes its snapshot: its new rows would otherwise
+  count as a write during the fit.
 - **The end writes once.** On the owner thread, a fit that returned a result other than `ERROR` is taken only if
   nothing it depends on was written since the snapshot: the calculation stamps (`unchanged_since`, the comparison
   `publish` makes) and the fit's own inputs, which those stamps do not carry — every parameter's value, uncertainty,
   free flag and fit start write identities (an equal-value write included), the fitting mode, the minimizer settings
   and the banks' joint weights. Then
-  `copy_parameter_states` writes every parameter's value, uncertainty and fit start from the fitted copy, and
-  `publish` writes the pattern the fit's own last calculation left, staged under the stamps the live project now has
+  `adopt_fit_sequence` writes every parameter's value, uncertainty and fit start from the fitted copy, with the rows,
+  domain and record of a background the fit estimated, and `publish` writes the pattern the fit's own last calculation left, staged under the stamps the live project now has
   (`stage_computed`). The live project is then in the state a direct fit would have left. Otherwise nothing is
   written: a refusal or a failed fit reports `ERROR` with its reason, a write during the fit `SUPERSEDED`.
 - **The result is recorded** (the owner, 2026-10-02): `Project::fit` and `Project::fit_joint` record the fit's
@@ -176,6 +179,8 @@ attachment the model has or will have. No caller in the product needs it: each a
   `analysis.edi` takes no schema step.
 - **Undo** is an `Edit` (`Edit::undo_fit`): `restore_fit_start`, which is `undo_fit` without its calculation, runs on
   a copy, and the restored parameters are written onto the project; the door's calculation follows on the worker.
+  A background the fit estimated anew has other rows: the one before it goes back whole, unless it was edited since, and
+  Undo starts no estimate.
 
 The app does not edit the project while a fit runs: the door refuses an edit then.
 

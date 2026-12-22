@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
-// Where a load's measured data can be read again (edi ADR-0147). A step of the history names these places instead of
+// Where a load's measured data can be read again (edi ADR-0149). A step of the history names these places instead of
 // holding the data.
 #pragma once
 

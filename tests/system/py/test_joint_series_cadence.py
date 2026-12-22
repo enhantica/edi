@@ -168,16 +168,20 @@ def test_slow_ci_steps_are_schedule_or_manual_only():
             if 'slow-seeded-series' in step.get('run', ''):
                 actual[name] = (step['run'], step.get('if'))
     expected = dict.fromkeys(
-        ('system', 'system-macos'),
+        ('system', 'cif'),
         (
             'pixi run slow-seeded-series',
             (
                 '${{ !cancelled() && matrix.part == 1 '
-                "&& needs.changes.outputs.test_cadence == 'night' }}"
+                "&& env.SYSTEM_TIER != 'cif' && needs.changes.outputs.test_cadence == 'night' }}"
             ),
         ),
     )
-    assert actual == expected, 'Slow fits execute on the first system shard at night cadence'
+    assert actual == expected, 'Slow fits execute on the first Linux system shard at night cadence'
+    assert {name: jobs[name]['env']['SYSTEM_TIER'] for name in actual} == {
+        'system': 'system',
+        'cif': 'cif',
+    }, 'Only the Linux system job can reach the slow fit step'
     bad = copy.deepcopy(actual)
     key = next(iter(bad))
     bad[key] = (bad[key][0], '${{ true }}')

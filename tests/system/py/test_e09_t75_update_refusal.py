@@ -1,58 +1,36 @@
-"""Review-13 F1: field pagination and successful retry observation."""
+"""A transport or receipt refusal cannot gain credit from an earlier download."""
 
-from __future__ import annotations
-
-import json
 import subprocess
 
-import pytest
-
-from tests.system.py.test_e09_t75_sdk_update import update, update_probe
+from tests.fixtures.e09_t75_archive_take import NAME, archive_take, calls, take_command
 
 
-def test_admitted_field_pagination_changes_the_requested_page(tmp_path):
-    command = (
-        'gh api repos/enhantica/edi/pulls -X GET --raw-field per_page=1 --raw-field page=1; '
-        'gh api repos/enhantica/edi/pulls -X GET --raw-field per_page=1 --raw-field page=2'
+def test_archive_take_refuses_an_exhausted_transport_with_existing_bytes(tmp_path):
+    _, env = archive_take(tmp_path)
+    command = take_command(tmp_path / 'archives')
+    control = subprocess.run(command, env=env, capture_output=True, check=False, timeout=8)
+    assert control.returncode == 0, 'The same destination must begin with a verified archive'
+    (tmp_path / 'calls').unlink()
+    (tmp_path / 'mode').write_text('interrupted')
+    result = subprocess.run(command, env=env, capture_output=True, check=False, timeout=8)
+    assert len([call for call in calls(tmp_path) if call[:2] == ['run', 'download']]) == 3, (
+        'The consumer must reach and exhaust the bounded download attempts'
     )
-    runs, *_ = update(tmp_path, workflow_override=update_probe(command))
-    result = runs[-1]
-    if result.returncode:
-        assert (tmp_path / 'unsupported-commands.jsonl').is_file(), (
-            ' F1a a narrowed field-pagination route must persist its refusal'
-        )
-        return
-    first, second = [json.loads(line) for line in result.stdout.splitlines()]
-    assert len(first) == 1, ' F1a the supported first-page control must return its planted PR'
-    assert second == [], ' F1a the same admitted request fields must select the empty second page'
+    assert result.returncode != 0 and b'download interrupted' in result.stderr, (
+        'A failed transport must be reported even when the destination already existed'
+    )
+    assert b'from run' not in result.stdout, 'A refused transport cannot publish an SDK receipt'
 
 
-def test_successful_updater_retry_cannot_erase_a_transport_refusal(tmp_path, monkeypatch):
-    control = tmp_path / 'control'
-    control.mkdir()
-    runs, state, *_ = update(control, defect='lost-dispatch')
-    assert runs[-1].returncode == 0, ' F1c the ordinary interrupted-dispatch retry must recover'
-    assert state['dispatched'], ' F1c recovery control must cross the dispatch boundary'
-    subject = tmp_path / 'subject'
-    subject.mkdir()
-    real_run = subprocess.run
-    injected = []
-
-    def run(argv, **kwargs):
-        if 'tools/ci/crysta_sdk_update.py' in argv and (subject / 'state.json').exists():
-            data = json.loads((subject / 'state.json').read_text())
-            if data['defect'] is None and data['pushed']:
-                argv = [
-                    'bash',
-                    '-c',
-                    'gh api repos/enhantica/edi/pulls --unknown-format || true; exec "$@"',
-                    'retry-fixture',
-                    *argv,
-                ]
-                injected.append(True)
-        return real_run(argv, **kwargs)
-
-    monkeypatch.setattr(subprocess, 'run', run)
-    with pytest.raises(AssertionError, match='unsupported command form'):
-        update(subject, defect='lost-dispatch')
-    assert injected, ' F1c the swallowed operation must occur inside the successful retry'
+def test_archive_take_checks_downloaded_bytes_before_reporting_success(tmp_path):
+    producer, env = archive_take(tmp_path)
+    command = take_command(tmp_path / 'archives')
+    control = subprocess.run(command, env=env, capture_output=True, check=False, timeout=8)
+    assert control.returncode == 0, 'The independently authored producer record must validate'
+    with (producer / NAME).open('ab') as archive:
+        archive.write(b'bytes that are absent from the producer checksum')
+    result = subprocess.run(command, env=env, capture_output=True, check=False, timeout=8)
+    assert result.returncode != 0 and b'checksum file' in result.stderr, (
+        'A successful transport cannot override a mismatch in the downloaded bytes'
+    )
+    assert b'from run' not in result.stdout, 'Only a verified download earns a run receipt'

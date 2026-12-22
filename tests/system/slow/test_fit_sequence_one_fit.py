@@ -8,7 +8,7 @@ from pathlib import Path
 
 import edi
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[3]
 EXAMPLES = ROOT / 'docs/user/cli'
 CASE = 'pd-neut-tof_ncaf-wish'
 

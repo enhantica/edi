@@ -1,9 +1,11 @@
 # 0083. edi builds crysta's SDK in its own CI
 
-- **Status:** Accepted
+- **Status:** Accepted; points 1 to 3 and 5 superseded by [ADR-0148](0148-crysta-built-in-its-own-public-repository.md)
 - **Date:** 2026-11-10
 - **Implementation:** 🟡 Shared production and native consumers implemented; Windows and final consumer qualification pending
 - **Priority:** High
+- **Amended by:** [ADR-0147](0147-ci-routes-and-required-steps.md). Only `crysta-pin.yml` calls the SDK workflow,
+  also by hand for any crysta commit; every other workflow takes the archives it made.
 - **Supersedes:** ADR-0017 (edi consumes crysta as a pinned, prebuilt C++ SDK)
 - **Forward constraint (binding on new features):** an edi job or product that needs crysta takes the SDK and
   source of the pinned commit from the crysta-sdk workflow; it neither downloads crysta builds nor clones crysta.
@@ -65,8 +67,10 @@ can restore a cache of main. CI therefore keeps built crysta only.
    writes the lists the checks read beside the checkout: the Git blob id of each source file, the SHA-256 of each line a
    person wrote in it with its mark and length, the blob ids of what edi publishes itself, and what the SDK carries. The
    recorded data among crysta's tests, its lock and its licences are listed as whole files only: single lines of them
-   recur in any tool's output. What edi publishes is its commit, not the working folder, and the public sample
-   collection `edi-data`; their files and lines are not source. crysta's own checks read its history, so their jobs
+   recur in any tool's output. What edi publishes is its commit, not the working folder, the public sample
+   collection `edi-data`, and the gui-components commit the app ships unmodified (ADR-0015); their files and lines are
+   not source. A public dependency whose files a stored artifact carries joins that list, so a short line it shares
+   with crysta is not read as crysta's. crysta's own checks read its history, so their jobs
    fetch every branch and tag beside the commit, as crysta's CI does; the lists hold the lines of the commit and of
    those edi pins, and such a job prints what each check found, and the end of a check's output only when it failed
    with no finding.
@@ -105,7 +109,7 @@ can restore a cache of main. CI therefore keeps built crysta only.
    deletes an entry that quotes a source line or cannot be read and any file that is neither an entry nor ccache's own;
    a folder it cannot list refuses the save. The browser toolchain is installed and kept before the source is on the
    runner. Each cache is restored and saved at its own path under its own keys, and the keys are new, so nothing from
-   before these checks is restored.
+   before these checks is restored. Only a run on `dev` saves one (ADR-0147).
 8. **The policy.** `tools/ci/source_publishers.py`, part of the lint job, reads the workflows and follows the local actions
    they use with their inputs: the two phases, the check before each publishing step, the table of caches, the retired
    prefixes and the table of what a job without the source publishes, each by its whole name. The store and source
@@ -116,8 +120,13 @@ can restore a cache of main. CI therefore keeps built crysta only.
 ## Shared production and exact artifact transfer
 
 The producer is only called, with the crysta commit as its input; a person runs it by hand through
-`crysta-diagnostic.yml`, for any crysta commit, and such a run saves no cache. Its resolving job records the engine pin and hashes the workflow, SDK record and packing helpers, source checkout
-action and Pixi launcher before the platform jobs queue. Identical platform, pin and recipe requests serialize, then
+`crysta-pin.yml`, for any crysta commit. Its resolving job records the engine pin and hashes what decides an
+archive's bytes before the platform jobs queue: the compile, pack and record scripts, the Pixi launcher, the
+WebAssembly toolchain script, edi's locked `app` packages for linux-64 (wasm32 and linux-64-tsan compile in that
+environment, not crysta's), and the SDK
+workflow without its comments, step names, time limits and the steps that only fetch, set up, cache or hand files on
+(`tools/ci/crysta_archives.py`). Editing those leaves the recipe alone, so it builds nothing again; a full set of
+archives takes hours (macOS about 2.5 h on 2026-12-18). Identical platform, pin and recipe requests serialize, then
 look for a qualified archive. The pin identifies Crysta's source tree, pack options, Pixi launcher version, frozen
 package lock and qualification code. Each platform job adds its runner image revision to the recipe, including the
 selected Xcode and macOS SDK build or MSVC toolset and Windows SDK where applicable. These are native inputs outside

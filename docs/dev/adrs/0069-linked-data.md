@@ -23,13 +23,13 @@ load several files at once and to keep large data where it is. crysta now lets a
 
 ## Decision
 
-1. Load measured data From file…, From online database… and From web address… take several files. For more than one, "Load N datasets as" offers
-   separate experiments, each a copy of the selected experiment's setup named after its file, or one experiment with a
+1. Load measured data From files…, From a folder…, From EasyDiffraction database… and From web address… take several files.
+   For more than one, "Load N datasets as" offers separate experiments, each a copy of the selected experiment's setup named after its file, or one experiment with a
    scan, the selected experiment its template. Up to five files default to separate experiments, more to a scan.
 2. A scan's files are copied into `scans/<name>` in the saved project, or linked: the scan reads their own folder.
    Separate experiments hold their data, or link it: each reads its own file where it is (`_data_source.path`). Linked
    files from a data collection keep the entry and the file's digest instead (`_data_source.collection_id`,
-   `_data_source.digest`): the app downloads the file when a fit starts (or on Download), checks the digest, and keeps
+   `_data_source.digest`): the app downloads the file when a fit starts (or on Download, shown where the chart would be), checks the digest, and keeps
    it in its cache, which serves the next opening. The rule is the same for every kind of data: a powder pattern
    and a single crystal's reflection file are copied or linked alike, a collection's file by entry and digest, and a
    scan's files are copied or linked as a folder. A scan of collection files is copied until a scan can name its
@@ -77,7 +77,7 @@ load several files at once and to keep large data where it is. crysta now lets a
 5. Data on save (Project page, Extras) says what a save does with a scan's linked files: include them, keep them
    linked, or ask on every save. Included files are copied into the saved project's `scans/<name>` and the written
    project reads them there; the open project points there only once the save succeeded, and a copy (Save a copy)
-   leaves the open project as it was. Saving makes no Undo step: an earlier state names the copies too (ADR-0147).
+   leaves the open project as it was. Saving makes no Undo step: an earlier state names the copies too (ADR-0149).
    No Undo moves the project: one that brings back an earlier state leaves the folder, archive or browser place, the
    times and the names of the last save, and finds linked files from there. The choice is kept by the app for the project's folder, as the last
    selection is (ADR-0031), not in the project's files; until chosen it includes the data up to 20 files and 50 MB
@@ -126,7 +126,8 @@ load several files at once and to keep large data where it is. crysta now lets a
    checked against a receipt of every file, and writes the .zip from that stage.
    Fit and Download wait for the collection files of exactly the experiments that need them, each by its entry and
    digest, through every retry; a request is told it succeeded only once those experiments hold their data, and is
-   refused when one of them leaves the project or names another entry.
+   refused when one of them leaves the project or names another entry. An experiment added, moved or
+   removed meanwhile does not part the others from their data.
 6. A save that would write more than 100 MB asks first, counting what it writes: its generated files; every file
    it carries over when it writes the whole project (another place, a .zip, a browser place), a regenerated file
    counted once; and the linked files when they are included. With linked data: "This save writes 1.2 GB

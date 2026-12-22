@@ -3558,7 +3558,7 @@ BraggPdExperiment parse_experiment_block(const Block& block, const std::string& 
         // without them holds crysta's default 0, fixed, which its writer leaves out again. An instrument file states
         // only the shifts it names: one read as 0 would replace the experiment's own (ADR-0129).
         // A term the file leaves out but the instrument file record lists takes the listed value, with a message: a
-        // missing line never sets a calibrated term to 0 (ADR-0147).
+        // missing line never sets a calibrated term to 0 (ADR-0149).
         const auto from_record = [&](const ParameterSpec& term) -> std::optional<Parameter> {
             const std::string tag = term.edi_names[0];
             const std::optional<std::string> listed = listed_instrument_value(block, tag);
@@ -8928,8 +8928,14 @@ void keep_unedited_mode_values(Structure& edited, const Structure& live, const S
 }
 }  // namespace
 
-UnappliedItems unapplied_items(const Project& read, const std::string& relative, const std::string& text,
+std::string project_relative_name(std::string name) {
+    std::ranges::replace(name, '\\', '/');
+    return name;
+}
+
+UnappliedItems unapplied_items(const Project& read, const std::string& given, const std::string& text,
                                const std::string& current, const ModeFamilyTextResult& mode_families) {
+    const std::string relative = project_relative_name(given);
     const bool block = relative.starts_with("structures/") || relative.starts_with("experiments/");
     const std::string written =
         relative == "reports/report.edi" ? report_settings_text(read) : ScratchSave(read).text(relative);
@@ -9046,17 +9052,18 @@ Project project_with_file_text(const Project& project, const std::string& relati
     return project_with_file_text(project, relative, text, WarningSink{}, changed_modes, mode_families, changed_data);
 }
 
-Project project_with_file_text(const Project& project, const std::string& relative, const std::string& text,
+Project project_with_file_text(const Project& project, const std::string& given, const std::string& text,
                                const WarningSink& on_warning, std::vector<std::string>* changed_modes,
                                ModeFamilyTextResult* mode_families,
                                std::vector<std::string>* changed_data) {
+    const std::string relative = project_relative_name(given);
     const std::vector<std::string> files = saved_file_order(project);
     if (std::find(files.begin(), files.end(), relative) == files.end()) {
         throw IoError("the project has no file " + relative);
     }
     const ScratchSave save(project);
     // A Text edit that deletes the line of a term the instrument file record lists is refused, naming the term: read
-    // without its line the term would take the listed value back unseen (ADR-0147).
+    // without its line the term would take the listed value back unseen (ADR-0149).
     if (relative.starts_with("experiments/")) {
         const auto unstated = [&relative](const std::string& source) {
             std::set<std::string> tags;

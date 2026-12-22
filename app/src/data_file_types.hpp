@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: BSD-3-Clause
 #pragma once
 
+#include <QCoreApplication>
 #include <QString>
 #include <QStringList>
 
 #include <string>
+#include <vector>
 
 #include "edi/file_families.hpp"
 #include "edi/io.hpp"
@@ -30,6 +32,36 @@ inline QStringList hdf5_data_types() {
         if (family.key == "nexus")
             for (const std::string& extension : family.extensions) types.append(QString::fromStdString(extension));
     return types;
+}
+// What a folder's files are read as: the experiment's own kind of data, or any kind for an experiment still to be made.
+inline std::vector<edi::DataKind> folder_data_kinds(const edi::ExperimentBase* experiment) {
+    std::vector<edi::DataKind> kinds;
+    if (experiment != nullptr) {
+        kinds.push_back(edi::data_kind(static_cast<const edi::BraggPdExperiment&>(*experiment)));  // the only kind a project holds
+    } else {
+        kinds.resize(3);
+        kinds[1].beam_mode = edi::BeamModeEnum::TIME_OF_FLIGHT;
+        kinds[2].reflections = true;
+    }
+    for (edi::DataKind& kind : kinds) kind.defer_axis = true;  // the load asks for what a conversion lacks
+    return kinds;
+}
+// The files of a folder that do not load, by name, with the reader's refusal of the first.
+struct FolderLeftOut {
+    QStringList names;
+    QString why;
+};
+// The files a folder's load left out, named: the details of its message or of its refusal.
+inline QString unread_folder_files(const QStringList& names) {
+    return QCoreApplication::translate("DataFiles", "Files edi cannot read: %1").arg(names.join(QStringLiteral(", ")));
+}
+// The same for a folder of which nothing loads: the first file's refusal says why.
+inline QString unread_folder(const FolderLeftOut& left) {
+    return left.names.isEmpty() ? QString() : unread_folder_files(left.names) + QLatin1Char('\n') + left.why;
+}
+// The message of a folder loaded without them: one sentence, then its details.
+inline QString left_out_of_folder(const QStringList& names) {
+    return QCoreApplication::translate("DataFiles", "Some files of the folder were left out") + QLatin1Char('\n') + unread_folder_files(names);
 }
 
 }  // namespace edi_app

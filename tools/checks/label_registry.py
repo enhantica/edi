@@ -21,6 +21,10 @@ And it finds raw names, an item's `snake_case` name shown where words belong:
 - every place in the app that takes the last part of a dotted name looks it up in the registry
   within a few lines, unless the part it shows is no item name (listed below with the reason).
 
+And it holds the rule for "…" (ADR-0017 §4): a button or menu item whose text ends in "…" asks for
+something before it acts, so its handler opens a dialog, a file chooser or a menu. A text that
+reports progress ("Searching…") is no action.
+
 Whether a long form still equals crysta's dictionary is tools/data/build_labels.py --check's.
 
     python tools/checks/label_registry.py [--font <otf>]
@@ -72,6 +76,24 @@ NOT_ITEMS = {
     'app/src/demo_driver.cpp': 'controls found by their objectNames, never shown',
     'app/src/toolbar_row.cpp': 'toolbar controls ranked by their objectNames, never shown',
 }
+# The text of a control, its handler, and the calls that ask the user for something: an `open` of
+# its own, or an app function or signal that opens a dialog or a file chooser. Add a new one here.
+ELLIPSIS_TEXT = re.compile(r'(?m)^ *text: .*…".*$')
+ELLIPSIS_FORM = re.compile(r'"([^"\n]*)…"')
+HANDLER = re.compile(r'\b(?:onTriggered|onClicked|choose): ')
+CONTROL = re.compile(r'(?:Button|MenuItem)$')
+ASKS = re.compile(
+    r'\.(?:open|openFor|popup)\('
+    r'|\b(?:openProject|importProject|exportCopy|saveAsFormatRequested|saveAsNexusRequested'
+    r'|loadFormFiles|filesChosen|folderChosen|onlineChosen|addressChosen|saveShown|saveAll)\('
+)
+# Controls whose own block in the file has no handler.
+ASKS_ELSEWHERE = {
+    'project.load.url': 'disabled; it will ask for the address',
+    'As %1': 'GetStartedGroup connects each exporter to exportCopy, a folder chooser',
+    'Import %1': 'GetStartedGroup connects each importer to importProject, a file chooser',
+}
+
 # Font Awesome names that are also CFF standard strings, whose glyphs carry no name of their own.
 STANDARD_NAMES = {
     'asterisk',
@@ -170,6 +192,40 @@ def raw_names(rows: list[list[str]]) -> list[str]:
                     LOOKUP.search(near)
                     for near in lines[max(0, number - 1 - NEAR) : number + NEAR]
                 )
+            ]
+    return findings
+
+
+def ellipsis_labels() -> list[str]:
+    """The buttons and menu items whose text ends in "…" though they ask for nothing."""
+    findings = []
+    for path in sorted((ROOT / 'app/qml').rglob('*.qml')):
+        text = path.read_text(encoding='utf-8')
+        for match in ELLIPSIS_TEXT.finditer(text):
+            # The object the text belongs to.
+            start, depth = match.start(), 0
+            while depth <= 0 and start > 0:
+                start -= 1
+                depth += {'{': 1, '}': -1}.get(text[start], 0)
+            body = block(text, start)
+            owner = re.search(r'[\w.]*$', text[:start].rstrip())[0]
+            handler = HANDLER.search(body)
+            if not CONTROL.search(owner) and not (handler and handler[0].startswith('choose')):
+                continue
+            name = re.search(r'objectName: "([^"]+)"', body)
+            does = ''
+            if handler:
+                line = body[handler.start() : body.index('\n', handler.start())]
+                does = block(body, handler.start()) if line.endswith('{') else line
+            line_number = text.count('\n', 0, match.start()) + 1
+            findings += [
+                f'{path.relative_to(ROOT).as_posix()}:{line_number}: '
+                f'{form + "…"!r} ends in "…" but asks for nothing before it acts (ADR-0017 §4)'
+                for form in ELLIPSIS_FORM.findall(match[0])
+                if not form.split(' ')[0].endswith('ing')
+                and not ASKS.search(does)
+                and form not in ASKS_ELSEWHERE
+                and (name is None or name[1] not in ASKS_ELSEWHERE)
             ]
     return findings
 
@@ -278,6 +334,7 @@ def main() -> int:
         if len(short) > len(long)
     ]
     findings += raw_names(rows)
+    findings += ellipsis_labels()
     icons = {row[3] for row in rows if row[3]}
     edi_icons = {icon for icon in icons if icon.partition(':')[0] in EDI_PREFIXES}
     edi_names = json.loads(EDI_GLYPHS.read_text(encoding='utf-8'))

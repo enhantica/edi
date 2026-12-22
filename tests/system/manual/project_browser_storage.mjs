@@ -37,6 +37,11 @@ const fixture = join(repo, 'tests/fixtures/project_archive/sc-neut-cwl_tb2ti2o7-
 const documents = spawnSync('python', ['-c', 'import base64,json,sys,zipfile\nwith zipfile.ZipFile(sys.argv[1]) as z: print(json.dumps({n:base64.b64encode(z.read(n)).decode() for n in z.namelist() if not n.endswith("/")}))', fixture], {encoding:'utf8'});
 assert.equal(documents.status, 0, 'Browser input comes from Python zipfile, independently of the app');
 const initial = JSON.parse(documents.stdout);
+const omittedFromStoredCopy = Object.fromEntries(Object.entries({
+  '.git/config': '[core]\n\tbare = false\n',
+  'build/notes.txt': 'Build notes written outside the app',
+  'tools/cache.pyc': 'Local cache written outside the app',
+}).map(([name, text]) => [name, Buffer.from(text).toString('base64')]));
 const observation=JSON.parse(await readFile(join(repo,'tests/fixtures/project_archive/browser_save_observation.json'),'utf8')).controls;
 const offersProjectRecord=options=>options?.types?.some(type=>
   Object.values(type.accept??{}).some(extensions=>Array.isArray(extensions)&&
@@ -75,7 +80,7 @@ print(json.dumps([c for c in candidates if sys.argv[1].encode() in base64.b64dec
   return matches;
 };
 try {
-  for (const scenario of (process.env.EDI_BROWSER_STORAGE_SCENARIOS || 'example-folder,example-zip,upload-fallback,disk-folder,disk-record,disk-zip,example-private,example-private-save,example-warning,example-warning-save-as,disk-chooser-folder-copy,disk-chooser-folder-move,disk-chooser-zip-copy,disk-chooser-zip-move').split(',')) {
+  for (const scenario of (process.env.EDI_BROWSER_STORAGE_SCENARIOS || 'example-folder,example-zip,upload-fallback,disk-folder,disk-record,disk-zip,example-private,example-private-save,example-warning,example-warning-save-as,disk-chooser-folder-copy,disk-chooser-folder-move,disk-chooser-zip-copy,disk-chooser-zip-move,create-in-picked-parent,unavailable-create-parent').split(',')) {
     console.log(mode,scenario,'starting');
     const privateStorage=scenario.startsWith('example-private'),warningScenario=scenario.startsWith('example-warning');
     const chooserScenario=scenario.startsWith('disk-chooser-');
@@ -118,7 +123,17 @@ try {
       } else {
         const pickerFacts=async options=>({suggestedName:options?.suggestedName??null,startIn:typeof options?.startIn==='string'?options.startIn:null,
         sameWorkingDirectory:options?.startIn?.kind==='directory'?await options.startIn.isSameEntry(await window.__storageHandles):false});
-      window.showDirectoryPicker=async options=>{window.__storageDirectoryOptions=await pickerFacts(options);++window.__storagePicks.directory;return await window.__storageHandles;};
+        window.showDirectoryPicker=async options=>{
+          if(scenario==='unavailable-create-parent'){
+            ++window.__storagePicks.directory;
+            throw new DOMException('The selected folder is no longer available','NotFoundError');
+          }
+          window.__storageDirectoryOptions=await pickerFacts(options);
+          ++window.__storagePicks.directory;
+          if(scenario==='create-in-picked-parent' && window.__storagePicks.directory>1)
+            return await window.__storageExportHandles;
+          return await window.__storageHandles;
+        };
         window.showOpenFilePicker=async options=>{
           window.__storageOpenOptions=options;
           ++window.__storagePicks.open;
@@ -128,7 +143,7 @@ try {
         window.showSaveFilePicker=async options=>{window.__storageSaveOptions=await pickerFacts(options);++window.__storagePicks.save;return await (await window.__storageExportHandles).getFileHandle('destination.zip',{create:true});};
 
       }
-    },{initial,scenario,fallback,boundary});
+    },{initial:scenario==='disk-folder'?{...initial,...omittedFromStoredCopy}:initial,scenario,fallback,boundary});
     const navigationError=error=>/Execution context was destroyed|Cannot find context|navigated/i.test(error.message);
     const evaluate=async(expression,arg)=>{
       const deadline=Date.now()+45000;
@@ -400,6 +415,47 @@ try {
       receipts[scenario]=await recoveryRace(scenario==='recovery-save');
       console.log(mode,scenario,'PASS');continue;
     }
+    if(scenario==='create-in-picked-parent' || scenario==='unavailable-create-parent') {
+      const projectName='PickedParentProject';
+      await pointer('project.create');
+      await edit('createProject.name',projectName);
+      await pointer('createProject.chooseLocation');
+      await page.waitForFunction(()=>window.__storagePicks.directory===1,null,{timeout:5000});
+      assert.equal(await evaluate(()=>window.__storagePicks.open),0,
+        'Create Location opens a directory picker without opening a file picker');
+      if(scenario==='unavailable-create-parent') {
+        await control(/(?:folder|location|directory).*(?:unavailable|not available|could not|try again)|(?:unavailable|could not|cannot).*(?:folder|location|directory)/i);
+        const files=await readFiles(true);
+        assert(!Object.keys(files).some(path=>path.includes(projectName)),
+          'An unavailable browser folder leaves no project at the selected destination');
+      } else {
+        const checkStored=async prefix=>{
+          const record=prefix+'/'+projectName+'/project.edi';
+          await page.waitForFunction(async ({prefix,projectName})=>{
+            try {
+              const parent=await (prefix==='selected-folder'?window.__storageHandles:window.__storageExportHandles);
+              const folder=await parent.getDirectoryHandle(projectName);
+              return (await (await folder.getFileHandle('project.edi')).getFile()).size>0;
+            } catch(error) {
+              if(error.name==='NotFoundError')return false;
+              throw error;
+            }
+          },{prefix,projectName});
+          const files=await readFiles(true);
+          assert(Buffer.from(files[record],'base64').toString('utf8').includes(projectName),
+            'The project record is saved inside its own folder under the browser-picked parent');
+        };
+        await pointer('createProject.accept');
+        await checkStored('selected-folder');
+        await click(/^Save project as/);
+        await formatChoice();
+        await chooseDestination(true);
+        await page.waitForFunction(()=>window.__storagePicks.directory===2,null,{timeout:5000});
+        await checkStored('selected-exports');
+      }
+      console.log(mode,scenario,'PASS');
+      continue;
+    }
     if(scenario.startsWith('example')){
       // Find the real catalogue row through its actual search field, then real pointer input.
       await click(/Examples$/,'button');await edit('examples.search','sc-neut-cwl_tb2ti2o7-heidi');
@@ -566,6 +622,12 @@ try {
       assert(candidates.length>0,'Chromium ordinary Save writes the opened real file or folder in place');stored=candidates;await location((scenario==='disk-zip'||scenario==='disk-record')?/^picked\.zip$/:/^test-picked-output$/);
     }
     await clean();
+    if(scenario==='disk-folder'){
+      const disk=await readFiles(true);
+      for(const [path,bytes] of Object.entries(omittedFromStoredCopy))
+        assert.equal(disk['selected-folder/'+path],bytes,'Ordinary Save preserves the original bytes of '+path);
+      stored=stored.map(members=>Object.fromEntries(Object.entries(members).filter(([path])=>!Object.hasOwn(omittedFromStoredCopy,path))));
+    }
     assert.deepEqual(events,before,'Ordinary Save has no download, file chooser or browser dialog');
     assert.deepEqual(await page.evaluate(()=>window.__storagePicks),picksBefore,'Ordinary Save never asks for another disk location');
     if(fallback){
@@ -599,16 +661,25 @@ try {
     assert(Buffer.from(recovered['project.edi'],'base64').toString().includes(unsaved),'Continue where you left off recovers the actual unsaved name after a page reload');
     for(const [member,body] of Object.entries(snapshot))if(member!=='project.edi')assert.equal(recovered[member],body,'Recovery retains every unchanged scientific and report member: '+member);
     if(scenario==='example-folder'||scenario==='example-zip') {
+      let destinationPrefix='';
       if(scenario==='example-folder'){
+        const suggested=await evaluate(()=>window.__storageSaveOptions.suggestedName);
+        assert(suggested?.endsWith('.zip'),'The earlier ZIP copy offers the working project name');
+        const folder=suggested.slice(0,-4);
+        destinationPrefix='selected-folder/'+folder+'/';
         await click(/^Save project as/);await chooseDestination(true);
-        await location(/^test-picked-output$/);
+        await location(new RegExp('^'+folder.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+'$'));
       } else {await exportZip('becomes-working-place',false);await location(/^destination\.zip$/);}
       const external='external-next-save-'+scenario;
       await edit('project.name',external);
       const picks=await page.evaluate(()=>({...window.__storagePicks})),counts={...events};
       await click(/^Save the project$/,'button');
       const deadline=Date.now()+30000;let written=[];
-      while(Date.now()<deadline){try{written=pythonStore(await readFiles(true),external);break;}catch(error){if(!/requested saved or recovery state/.test(error.message))throw error;}await frame();}
+      while(Date.now()<deadline){try{
+        const files=await readFiles(true);
+        const destination=Object.fromEntries(Object.entries(files).filter(([path])=>path.startsWith(destinationPrefix)));
+        written=pythonStore(destination,external);break;
+      }catch(error){if(!/requested saved or recovery state/.test(error.message))throw error;}await frame();}
       assert(written.length>0,'After Save as the picked folder or ZIP becomes the real working place');
       assert.deepEqual(await page.evaluate(()=>window.__storagePicks),picks,'Later Save writes the chosen disk place without another picker');
       assert.deepEqual(events,counts,'Later Save to a writable chosen disk place has no download or dialog');

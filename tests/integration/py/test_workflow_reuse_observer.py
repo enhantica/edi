@@ -13,6 +13,10 @@ ROOT = Path(__file__).resolve().parents[3]
 
 def test_actual_shared_sdk_exposes_all_platform_runners_and_only_source_read_scope():
     job = {'uses': './.github/workflows/crysta-sdk.yml'}
+    workflow = yaml.safe_load((ROOT / job['uses']).read_text())
+    assert workflow['env']['CRYSTA_SOURCE'] == '${{ vars.CRYSTA_SOURCE }}', (
+        'The reusable workflow takes its source repository from the organization setting'
+    )
     runners = self_hosted_runners(job)
     assert {tuple(row) for row in runners} == {
         ('github-hosted', 'Linux', 'X64'),
@@ -29,13 +33,14 @@ def test_actual_shared_sdk_exposes_all_platform_runners_and_only_source_read_sco
     ]
     assert calls == [
         (
-            'sdk/build',
+            f'sdk/{producer}',
             {
                 'sha': '${{ needs.resolve.outputs.sha }}',
                 'app-id': '${{ vars.ENHANTICA_APP_ID }}',
-                'private-key': '${{ secrets.CRYSTA_READ_KEY }}',
+                'private-key': '${{ secrets.CRYSTA_SOURCE_KEY }}',
             },
         )
+        for producer in ('build', 'compiled')
     ], 'Only the requested platform job delegates an exact pinned read to the source action'
     assert dict(expanded)['sdk/resolve']['outputs']['sha'] == '${{ steps.pin.outputs.sha }}', (
         'The resolver exposes the requested revision without acquiring private source'
@@ -51,8 +56,8 @@ def test_actual_shared_sdk_exposes_all_platform_runners_and_only_source_read_sco
     assert tokens[0]['with'] == {
         'app-id': '${{ inputs.app-id }}',
         'private-key': '${{ inputs.private-key }}',
-        'owner': 'enhantica',
-        'repositories': 'crysta',
+        'owner': '${{ github.repository_owner }}',
+        'repositories': '${{ env.CRYSTA_SOURCE }}',
         'permission-contents': 'read',
     }, 'The composite token can only read contents of the intended source repository'
 

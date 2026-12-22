@@ -566,24 +566,29 @@ def _frozen_main_probe(source, parent):
     }
 
 
+@pytest.fixture(scope='module')
+def frozen_actor_probe(tmp_path_factory):
+    supplied = os.environ.get('EDI_ASSISTANT_UI_PROBE')
+    binary = (
+        Path(supplied)
+        if supplied
+        else ROOT
+        / 'build/app/assistant-ui-probe'
+        / ('assistant_real_owner_probe' + ('.exe' if os.name == 'nt' else ''))
+    )
+    assert binary.is_file(), (
+        'Build assistant_real_owner_probe in the single implementation-owned kit, '
+        'then set EDI_ASSISTANT_UI_PROBE to that exact binary'
+    )
+    return _frozen_main_probe(binary, tmp_path_factory.mktemp('assistant-native-probe'))
+
+
 @pytest.fixture
-def main_actor(tmp_path):
+def main_actor(tmp_path, frozen_actor_probe):
     actors = []
+    binary, identity = frozen_actor_probe
 
     def create(turns, *, show_actions=False, hold_final=False):
-        supplied = os.environ.get('EDI_ASSISTANT_UI_PROBE')
-        binary = (
-            Path(supplied)
-            if supplied
-            else ROOT
-            / 'build/app/assistant-ui-probe'
-            / ('assistant_real_owner_probe' + ('.exe' if os.name == 'nt' else ''))
-        )
-        assert binary.is_file(), (
-            'Build assistant_real_owner_probe in the single implementation-owned kit, '
-            'then set EDI_ASSISTANT_UI_PROBE to that exact binary'
-        )
-        binary, identity = _frozen_main_probe(binary, tmp_path.parent)
         folder = tmp_path / ('actor-' + str(len(actors)))
         folder.mkdir()
         (folder / 'selected-probe.json').write_text(json.dumps(identity, indent=2) + '\n')
@@ -1188,7 +1193,7 @@ def test_explicit_manual_native_setup_does_not_import_the_attached_cif(
                     'purpose': 'Retain the explicit user-supplied manual cell value',
                     'values': [
                         {
-                            'path': {'created_structure_parameter': 'cell.length_a'},
+                            'path': 'structure.cell.length_a',
                             'value': override,
                         }
                     ],
@@ -2725,7 +2730,8 @@ def test_ordinary_measurement_picker_keeps_its_original_experiment_intent(
     actor.until(lambda _: not _original_toolbar_pane_state(actor)['visible'])
     qml(actor, 'Session.project.currentExperimentIndex = 0')
     actor.command('click', name='experiments.datasets.0')
-    action = 'experiments.load.data.text'
+    # The local-files source replaces the Text columns action before opening the same chooser.
+    action = 'experiments.load.dataFiles'
     actor.until(lambda row: _unique_input_control(row, action) is not None)
     actor.command('click', name=action)
     if boundary == 'removed':

@@ -121,11 +121,21 @@ def clean_source_policy(tmp_path_factory):
     shutil.copytree(ROOT / '.github/actions', tmp_path / '.github/actions')
     scripts = tmp_path / 'tools/ci'
     scripts.mkdir(parents=True)
-    for name in ('lint.sh', 'portable_paths.py', 'source_publishers.py'):
+    for name in ('lint.sh', 'portable_paths.py', 'source_publishers.py', 'web_size.py'):
         shutil.copyfile(ROOT / 'tools/ci' / name, scripts / name)
+    rules = tmp_path / 'cmake/EdiGuiBase.cmake'
+    rules.parent.mkdir()
+    shutil.copyfile(ROOT / 'cmake/EdiGuiBase.cmake', rules)
+    shutil.copytree(ROOT / 'app/resources/fonts', tmp_path / 'app/resources/fonts')
     checks = tmp_path / 'tools/checks'
     checks.mkdir()
-    for name in ('display_glyphs.py', 'load_menus.py', 'row_buttons.py', 'text_colours.py'):
+    for name in (
+        'display_glyphs.py',
+        'load_menus.py',
+        'radio_buttons.py',
+        'row_buttons.py',
+        'text_colours.py',
+    ):
         shutil.copyfile(ROOT / 'tools/checks' / name, checks / name)
     core = tmp_path / 'core/src'
     core.mkdir(parents=True)

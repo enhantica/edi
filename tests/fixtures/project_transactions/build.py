@@ -422,7 +422,8 @@ def observe_browser_boundaries(prefix, output, observed, observer_object, probe_
             {
                 'pickOpen': 'boundary_open',
                 'load': 'boundary_load',
-                'pickSave': 'boundary_pick',
+                'pickFolder': 'boundary_pick_folder',
+                'pickFile': 'boundary_pick_file',
                 'write': 'boundary_write',
                 'publishUntitled': 'boundary_untitled_publish',
                 'dropRecovery': 'boundary_drop',
@@ -458,7 +459,7 @@ def observe_browser_boundaries(prefix, output, observed, observer_object, probe_
             ]
             if len(actual) != 1 or len(targets) != 1:
                 raise RuntimeError(
-                    'Every browser boundary requires one compiled method and observer'
+                    f'{scope}::{method} requires one compiled method and {observer} observer'
                 )
             signature = (
                 run([str(prefix / 'bin/llvm-cxxfilt'), actual[0]]).strip().partition('(')[2]

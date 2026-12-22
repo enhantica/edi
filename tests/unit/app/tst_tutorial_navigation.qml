@@ -107,19 +107,19 @@ TestCase {
     function placementRow() {
         return gateTurnSelector.startsWith("TutorialNavigation::test_field_has_an_explicit_group_and_tab_predecessor:") || gateTurnSelector.startsWith("TutorialNavigation::test_field_pointer_aims_at_the_input_center:");
     }
-    function geometryRow() {
-        return gateTurnSelector.startsWith("TutorialNavigation::test_callout_is_next_to_its_named_control:") || gateTurnSelector.startsWith("TutorialNavigation::test_pointer_faces_and_reaches_the_named_control:");
+    function sequentialTourRow() {
+        return /^TutorialNavigation::test_(callout_is_next_to_its_named_control|pointer_faces_and_reaches_the_named_control|elapsed_time_never_advances_the_tour|tour_omits_expected_state_lines):/.test(gateTurnSelector);
     }
     function init() {
         gateTurnSelector = Turn.begin(test, Probe);
-        if (!geometryRow() && !placementRow() && geometryIndex >= 0)
+        if (!sequentialTourRow() && !placementRow() && geometryIndex >= 0)
             resetContext();
         tourFitStarted = false;
         requiredFitStarts = 0;
         const viewport = /@(\d+)x(\d+)$/.exec(gateTurnSelector);
         app.width = viewport ? Number(viewport[1]) : 1200;
         app.height = viewport ? Number(viewport[2]) : 800;
-        if ((!geometryRow() || geometryIndex < 0) && !placementRow())
+        if ((!sequentialTourRow() || geometryIndex < 0) && !placementRow())
             AppState.open(AppState.Page.Home);
         app.requestActivate();
         tryVerify(() => app.active, 2000, "Each row receives the same original active tutorial window");
@@ -145,7 +145,7 @@ TestCase {
         placementTutorial = "";
     }
     function cleanup() {
-        if (!geometryRow() && !placementRow())
+        if (!sequentialTourRow() && !placementRow())
             resetContext();
         else if (placementRow()) {
             for (const dialog of Probe.visibleDialogs(app))
@@ -266,7 +266,7 @@ TestCase {
         return tour.steps;
     }
     function reach(index) {
-        const reuse = geometryRow() && geometryIndex >= 0 && index >= geometryIndex;
+        const reuse = sequentialTourRow() && geometryIndex >= 0 && index >= geometryIndex;
         if (!reuse) {
             if (panel.visible)
                 panel.stop();
@@ -573,13 +573,17 @@ TestCase {
         OnboardingProbe.startClock();
         clockTicks = 0;
         sentinel.start();
-        OnboardingProbe.advanceClock(60000);
-        verify(clockTicks > 0, "The injected clock actually fires QML timers during the no-auto-advance witness");
-        progress(data.index + 1, total);
-        sentinel.stop();
-        OnboardingProbe.stopClock();
-        if (data.index + 1 < total)
+        try {
+            OnboardingProbe.advanceClock(60000);
+            verify(clockTicks > 0, "The injected clock actually fires QML timers during the no-auto-advance witness");
+            progress(data.index + 1, total);
+        } finally {
+            sentinel.stop();
+        }
+        if (data.index + 1 < total) {
             next(data.index + 2, total);
+            geometryIndex = data.index + 1;
+        }
     }
     function test_tour_visits_every_workflow_page() {
         reach(0);
@@ -838,7 +842,7 @@ TestCase {
     }
     function verifyLamnProject() {
         const project = Session.project;
-        verify(project !== null, "Lesson 3.12 opens a project");
+        verify(project !== null, "Lesson 3.16 opens a project");
         compare(project.experiments.count, 1, "The shipped 3T2 project contains one experiment");
         const experiment = project.currentExperiment;
         compare(Probe.rows(experiment.linkedStructures).map(row => row.structureId), ["LaMnO3"],
@@ -868,15 +872,16 @@ TestCase {
         const models = JSON.parse(OnboardingProbe.sourceText("tests/fixtures/tutorial_cases/app-tutorials.json")).placementCases;
         const measuredPlacement = id === "lesson-3.2" ? "pd-neut-cwl_lbco-hrpt"
             : id === "lesson-4.1" ? "sc-neut-cwl_tb2ti2o7-heidi" : "";
-        const caseId = measuredPlacement || (scientific || id === "lesson-3.12" ? models[id] : "");
-        if (id === "lesson-3.12")
-            verify(caseId, "The independent roster declares the 3T2 placement project for lesson 3.12");
+        const linkedData = id === "lesson-3.12" ? models[id] : "";
+        const caseId = measuredPlacement || linkedData || (scientific || id === "lesson-3.16" ? models[id] : "");
+        if (id === "lesson-3.16")
+            verify(caseId, "The independent roster declares the 3T2 placement project for lesson 3.16");
         if (caseId) {
             verify(Session.openProject(SettingsProof.copyProject(Probe.repoUrl("docs/user/cli/" + caseId + "/project"))), "Semantic field placement uses the independently declared lesson project and its actual parameter identities");
             finishPages();
             if (id === "lesson-4.1")
                 Session.project.currentExperiment.excludedRegions.append();
-            if (id === "lesson-3.12")
+            if (id === "lesson-3.16")
                 verifyLamnProject();
         } else {
             prepareLessonProject(id);
@@ -899,7 +904,7 @@ TestCase {
             preparePlacementTutorial(data.tutorial);
         const steps = scripts().find(entry => entry.id === data.tutorial).steps;
         const step = steps[data.index];
-        if (data.tutorial === "lesson-3.12") {
+        if (data.tutorial === "lesson-3.16") {
             // Recreate the model state the learner reaches before this card.
             const experiment = Session.project.currentExperiment;
             const earlierChecks = steps.slice(0, data.index).map(card => card.check || "").reverse();
@@ -916,7 +921,7 @@ TestCase {
                 Session.examples.searchText = step.target.slice("examples.open.".length);
         }
         const pageIndex = workflowPages[step.page];
-        if (data.tutorial === "lesson-3.12" && panel.settling && panel.current?.page !== step.page) {
+        if (data.tutorial === "lesson-3.16" && panel.settling && panel.current?.page !== step.page) {
             // Let the preceding card's queued page change run before this row
             // selects its own workflow page.
             OnboardingProbe.advanceClock(1000);
@@ -1049,7 +1054,7 @@ TestCase {
                 continue;
             // Census setup only. Placement assertions never use this to claim reveal.
             if (!tab.checked) {
-                if (panel.tutorial.id === "lesson-3.12") {
+                if (panel.tutorial.id === "lesson-3.16") {
                     tab.click();
                     tryVerify(() => {
                         OnboardingProbe.advanceClock(100);
@@ -1068,7 +1073,7 @@ TestCase {
                 }
             }
             verify(waitForPolish(app), "The target census instantiates the selected tab's real controls");
-            if (panel.tutorial.id === "lesson-3.12" && suffix === "basic" && step.target.startsWith("examples."))
+            if (panel.tutorial.id === "lesson-3.16" && suffix === "basic" && step.target.startsWith("examples."))
                 openCensusGroup("group.examples");
             const adpRow = /^atomSiteAdp\.type\.(\d+)$/.exec(step.target);
             if (adpRow)
@@ -1111,7 +1116,7 @@ TestCase {
         return lessonRows();
     }
     function test_field_has_an_explicit_group_and_tab_predecessor(data) {
-        const lamn = data.tutorial === "lesson-3.12";
+        const lamn = data.tutorial === "lesson-3.16";
         const steps = isolateLessonStep(data, !lamn), step = steps[data.index];
         const findFolded = lamn && step.target === "microstructure.strain_model.0";
         const found = discoverStepControl(step, findFolded);
@@ -1187,7 +1192,7 @@ TestCase {
         const backgroundPosition = step.target.startsWith("background.position.");
         // The lesson selects the row before its position card. Prepare that
         // viewport before measuring the card's first placement.
-        const steps = isolateLessonStep(data, !backgroundPosition && data.tutorial !== "lesson-3.12");
+        const steps = isolateLessonStep(data, !backgroundPosition && data.tutorial !== "lesson-3.16");
         const found = discoverStepControl(steps[data.index]);
         const inputs = Render.descendants(found.item).filter(item =>
             (item instanceof TextInput || item instanceof TextEdit || item instanceof ComboBox)
@@ -2906,22 +2911,23 @@ TestCase {
         }
     }
 
+    // Before: the Text columns format action. After: the common local-files source.
     function test_required_data_menu_observer_tracks_the_unmeasured_experiment() {
         prepareLessonProject("pd-neut-cwl_lbco_simulation");
-        verify(!Session.project.fit.measured, "The Text columns witness starts before any measured observations exist");
+        verify(!Session.project.fit.measured, "The local-files witness starts before any measured observations exist");
         AppState.open(AppState.Page.Experiment);
         finishPages();
         Ui.expandGroup(test, Probe, app, "group.experiments");
-        compare(requiredTargetItems("experiments.load.data.text").length, 0, "The closed measured-data menu contributes no visible Text columns action");
+        compare(requiredTargetItems("experiments.load.dataFiles").length, 0, "The closed measured-data menu contributes no visible local-files action");
         const row = Session.project.currentExperimentGroup;
         press(Ui.control(Probe, app, "experiments.loadData." + row), "The experiment row's measured-data menu");
-        tryVerify(() => requiredTargetItems("experiments.load.data.text").length === 1, 2000, "The actual open menu offers Text columns before measured data exists");
-        const action = requiredTargetItems("experiments.load.data.text")[0];
+        tryVerify(() => requiredTargetItems("experiments.load.dataFiles").length === 1, 2000, "The actual open menu offers the local-files action before measured data exists");
+        const action = requiredTargetItems("experiments.load.dataFiles")[0];
         const menus = Array.from(Probe.visiblePopups(app)).filter(menu => Render.descendants(menu.contentItem).includes(action));
-        compare(menus.length, 1, "The offered Text columns action belongs to one actual original popup");
+        compare(menus.length, 1, "The offered local-files action belongs to one actual original popup");
         SettingsProof.key(menus[0].contentItem, Qt.Key_Escape);
         settleTour();
-        tryVerify(() => requiredTargetItems("experiments.load.data.text").length === 0, 2000, "Genuine Escape retires the actual Text columns menu action");
+        tryVerify(() => requiredTargetItems("experiments.load.dataFiles").length === 0, 2000, "Genuine Escape retires the actual Text columns menu action");
         console.info('TUTORIAL_DATA_MENU_CONTROL ' + JSON.stringify({closed: 0, opened: 1, closed_after: 0}));
     }
     function requiredFitStep(step) {
@@ -2946,7 +2952,7 @@ TestCase {
         const recipeTargets = [];
         function observeRecipeMenu() {
             if (data.recipe && Session.project && Session.project.currentExperiment)
-                recipeFileSeen = recipeFileSeen || requiredTargetItems("experiments.load.data.text").length === 1;
+                recipeFileSeen = recipeFileSeen || requiredTargetItems("experiments.load.dataFiles").length === 1;
         }
         verify(steps.length > 1, "Every required tutorial has a nonempty written journey");
         const authored = scripts().find(entry => entry.id === data.tutorial);
@@ -2963,7 +2969,7 @@ TestCase {
             const scanFit = requiredFitStep(step) && Session.project && Session.project.scan && Session.project.fit.scanMode;
             const fitDatasets = requiredFitStep(step) && Session.project ? (Session.project.scan && !scanFit ? 1 : Session.project.experiments.count) : 0;
             verify(typeof step.target === "string", "Every authored card declares its target field");
-            if (data.tutorial === "lesson-3.12" && step.target === "examples.search") {
+            if (data.tutorial === "lesson-3.16" && step.target === "examples.search") {
                 const group = one(Ui.page(app), "group.examples");
                 if (group.collapsed)
                     Ui.click(test, Probe, app, group.objectName, false, () => OnboardingProbe.advanceClock(1000));
@@ -3099,7 +3105,7 @@ TestCase {
                 compare(targets.filter(target => target === "background.estimate").length, expected.estimate_calls, "Every initial or residual background estimate has its own taught action");
             }
             if (expected.file_required)
-                verify(fileSeen, "The measured-data Text columns alternative is visibly taught before fitting");
+                verify(fileSeen, "The measured-data local-files alternative is visibly taught before fitting");
         }
     }
     function test_required_recipe_observer_positive_control() {
@@ -3114,11 +3120,11 @@ TestCase {
         walkRequiredTutorial(data, panel.steps.length - 1);
     }
     function inspectLamnStep(caseId, step, item, authored) {
-        compare(step.target, authored.target, "The App replays the authored target for lesson 3.12");
-        compare(step.tab || "", authored.tab || "", "The App replays the authored tab for lesson 3.12");
+        compare(step.target, authored.target, "The App replays the authored target for lesson 3.16");
+        compare(step.tab || "", authored.tab || "", "The App replays the authored tab for lesson 3.16");
         if (step.tab) {
             const tab = one(Ui.page(app), "sideBar.tab." + step.tab);
-            verify(tab.checked, "Lesson 3.12 reaches the stated sidebar tab for " + step.target);
+            verify(tab.checked, "Lesson 3.16 reaches the stated sidebar tab for " + step.target);
         }
         if (step.target.startsWith("microstructure.") || step.target.startsWith("microstructure_shape.")) {
             let group = item.parent;
@@ -3160,7 +3166,7 @@ TestCase {
             const stephens = "microstructure_strain_coefficient.LaMnO3.S040";
             const shape = [1, 2, 3].map(index => "microstructure_shape.LaMnO3.length_" + index);
             const expected = [[size, strain], [size, stephens], [stephens, ...shape]][requiredFitStarts];
-            verify(expected !== undefined, "Lesson 3.12 has three distinct fits");
+            verify(expected !== undefined, "Lesson 3.16 has three distinct fits");
             const parameters = Probe.rows(Session.project.parameters);
             const free = parameters.filter(row => row.free).map(row => requiredPath(row.path))
                 .filter(path => /\.experiment\.microstructure(?:_shape|_strain_coefficient)?\.LaMnO3\./.test("." + path));
@@ -3179,7 +3185,7 @@ TestCase {
             const goodness = Probe.rows(item.sourceModel).find(row => row.icon === "ruler");
             verify(goodness !== undefined, "The live fit result table has a goodness-of-fit row");
             verify(Math.abs(Number(goodness.value) - expected) <= 0.01,
-                "The fresh result agrees with the reduced chi-square stated in lesson 3.12: " + goodness.value);
+                "The fresh result agrees with the reduced chi-square stated in lesson 3.16: " + goodness.value);
         }
         if (step.target === "experiment.show.reflectionSizes")
             compare(item.checked, false, "Sizes and strain are initially hidden in this replay");
@@ -3194,7 +3200,7 @@ TestCase {
     }
     function test_required_tutorial_replays_to_its_last_step(data) {
         start(data.tutorial);
-        if (data.tutorial === "lesson-3.12") {
+        if (data.tutorial === "lesson-3.16") {
             const caseId = JSON.parse(OnboardingProbe.sourceText("tests/fixtures/tutorial_cases/app-tutorials.json")).placementCases[data.tutorial];
             verify(caseId, "The independent roster declares the project for the real lesson replay");
             const saved = Preferences.experimentReflectionSizes;

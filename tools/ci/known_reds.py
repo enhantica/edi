@@ -3,44 +3,178 @@
 
 from __future__ import annotations
 
+import json
 import os
 import re
 import sys
 import tomllib
 from dataclasses import dataclass
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 
 LIST = Path(__file__).with_name('known-reds.toml')
+LONGEST = timedelta(days=30)
 NODE = re.compile(r'(?:tests|docs)/[^:\r\n]+::[^\r\n]+')
+# A browser check of tools/ci/browser-checks.json, recorded as browser::<check> (outcomes.py run).
+BROWSER_CHECKS = Path(__file__).with_name('browser-checks.json')
 ISSUE = re.compile(r'https?://|\b[A-Z]+\d*-T\d+\b|#\d+|\bI-\d+\b', re.IGNORECASE)
+# The edi issue that owns a red: its number, or a placeholder until the issue is filed.
+ISSUE_KEY = re.compile(r'[1-9]\d*|pending-[a-z0-9-]+')
 PLATFORMS = ('Linux', 'macOS', 'Windows', 'WebAssembly')
+# How a listed failure looked (see KnownRed): one line of plain text, never a time limit.
+IDENTITY = re.compile(r'[^\n]{1,300}')
+# A test stopped at its time limit; such a failure is never a known red.
+OUT_OF_TIME = 'OutOfTime'
+
+
+def timed_out(error: str) -> bool:
+    """Whether a failure is a time limit: OutOfTime or any exception named for a timeout."""
+    kind = error.partition(' ')[0]
+    return kind == OUT_OF_TIME or 'Timeout' in kind
+
+
+# A browser check ends in one exit status, which cannot tell its own failure from a timeout, a
+# crash or a missing prerequisite inside its driver; so no browser check is ever a known red.
+# Where a Qt Quick test function failed, as its message says.
+QML_LOCATION = re.compile(r'Loc: \[(?:.*?/)?((?:tests|docs)/[^()\]]+\(\d+\))\]')
+# The value lines of a failed Qt Quick comparison.
+COMPARED = re.compile(r'\s*(?:Actual|Expected)\s*\(')
+# A frame of a pytest traceback as the report prints it.
+FRAME = re.compile(r'(?m)^(\S+\.py):(\d+): ')
+
+
+def frame(frames: list[tuple[str, int]], test_file: str) -> str:
+    """Where a test failed: its own file's last frame, else a conftest's, else the deepest."""
+    for wanted in (lambda path: path == test_file, lambda path: Path(path).name == 'conftest.py'):
+        found = [f'{path}:{line}' for path, line in frames if wanted(path)]
+        if found:
+            return found[-1]
+    if not frames:
+        return ''
+    path, line = frames[-1]
+    if Path(path).is_absolute():  # outside the repository: its folder and file, same everywhere
+        path = '/'.join(Path(path).parts[-2:])
+    return f'{path}:{line}'
+
+
+def call_identity(excinfo, item) -> str:
+    """A pytest failure's exception class and the frame it failed at, from the test root."""
+    root = Path(str(item.config.rootpath))
+    test_file = item.nodeid.partition('::')[0]
+    frames = []
+    for entry in excinfo.traceback:
+        path = Path(str(entry.path))
+        shown = path.relative_to(root).as_posix() if path.is_relative_to(root) else path.as_posix()
+        frames.append((shown, entry.lineno + 1))
+    return f'{excinfo.typename} {frame(frames, test_file)}'.strip()
+
+
+def message_identity(test: str, message: str, error_class: str) -> str:
+    """The identity call_identity gives, read back from a recorded failure message."""
+    frames = [(path, int(line)) for path, line in FRAME.findall(message or '')]
+    where = frame(frames, test.partition('::')[0])
+    return f'{error_class} {where}'.strip() if where else ''
+
+
+def qml_identity(message: str) -> str | None:
+    """A Qt Quick failure's last file(line) and what the line before it says failed.
+
+    That is the check's own wording up to its first value: digits become #, absolute paths
+    <path>, and the text stops at the first `=`, `;`, `{` or `[`, so values that vary from run
+    to run do not count.
+    """
+    lines = (message or '').splitlines()
+    for index in range(len(lines) - 1, -1, -1):
+        found = QML_LOCATION.search(lines[index])
+        if found:
+            # A comparison prints its Actual and Expected values between what failed and Loc.
+            above = [line.strip() for line in lines[:index] if not COMPARED.match(line)]
+            said = re.split(r'[=;{\[]', above[-1] if above else '')[0]
+            said = re.sub(r'(?<![\w.])/[^\s\'"]+', '<path>', said)  # a runner's own folders vary
+            return f'{found[1]} {re.sub(r"[0-9]+", "#", said)[:160].strip()}'.strip()
+    return None
+
+
+def row_matches(entry: KnownRed | None, row: dict) -> bool:
+    """Whether a recorded failure is the entry's listed one, by what its producer saw."""
+    if entry is None or row.get('outcome') != 'failed':
+        return False
+    if '.qml::' in row.get('id', ''):
+        return entry.matches('call', qml_identity(row.get('message', '')))
+    return entry.matches(row.get('phase', 'call'), row.get('error'))
+
+
+# The CI checks a [[check]] entry may name, each read by its own check.
+CHECKS = ('per-pr-audit',)
+# Checks whose entries each list one finding, by the line the check reports for it, with its
+# issue; any other finding of the check stays red (crysta's cppcheck and SIMD witness).
+FINDING_CHECKS = ('cppcheck', 'browser-simd')
 
 
 @dataclass(frozen=True)
 class KnownRed:
-    """One exact, time-limited test failure."""
+    """One exact, time-limited test failure, and how it fails.
+
+    `error` (a call) or `setup_error` (a setup) is what the failure looked like when it was listed:
+    for pytest the exception class and the frame it failed at (the test file's last, else a
+    conftest's, else the deepest), as `AssertionError tests/x.py:12`; for a Qt Quick function its
+    `file(line)` and the message line before it, digits as `#`; a browser check has none. An
+    entry matches only a failure that looks the same, so another failure of a listed test stays
+    red; an entry without one matches none, and a time limit is never listed.
+    """
 
     owner: str
     reason: str
     expires: date
     platforms: tuple[str, ...]
     setup_error: str | None = None
+    error: str | None = None
+
+    def matches(self, phase: str, error: str | None) -> bool:
+        """Whether a failure of this phase with this identity is the listed one."""
+        if not error or timed_out(error):
+            return False
+        if self.setup_error is not None:
+            return phase == 'setup' and error == self.setup_error
+        return phase == 'call' and self.error is not None and error == self.error
 
 
 def read(path: Path = LIST, *, today: date | None = None) -> dict[str, KnownRed]:
     """Refuse malformed, duplicate or expired entries, even if a test is deselected."""
     document = tomllib.loads(path.read_text(encoding='utf-8'))
-    if document.keys() - {'test'} or not isinstance(document.get('test', []), list):
+    if document.keys() - {'test', 'check'} or not isinstance(document.get('test', []), list):
         raise ValueError('expected a list of test entries')
+    read_checks(path, today=today)
+    read_findings(path, today=today)
+    rows = document.get('test', [])
+    found = read_rows(rows, today=today)
+    # Every listed red is owned by an issue, so none stays listed with nobody tracking it.
+    for row in rows:
+        if 'issue' not in row:
+            raise ValueError(f'{row["nodeid"]}: give the issue that owns this red')
+    return found
+
+
+def node(nodeid: str) -> bool:
+    """A pytest node id under tests/ or docs/, or browser::<check> for a known browser check."""
+    check = nodeid.removeprefix('browser::')
+    if check != nodeid:
+        return check in json.loads(BROWSER_CHECKS.read_text(encoding='utf-8'))
+    return bool(NODE.fullmatch(nodeid))
+
+
+def read_rows(rows: list, *, today: date | None = None) -> dict[str, KnownRed]:
+    """Validate test entries: exact node, owner, a reason with no issue link, a near expiry."""
     today = today or datetime.now(UTC).date()
     found = {}
-    for row in document.get('test', []):
+    for row in rows:
         fields = ('nodeid', 'owner', 'reason', 'expires', 'platforms')
-        if not isinstance(row, dict) or set(row) - {'setup_error'} != set(fields):
+        if not isinstance(row, dict) or set(row) - {'setup_error', 'issue', 'error'} != set(
+            fields
+        ):
             raise ValueError('each test needs nodeid, owner, reason, expires and platforms')
         nodeid, owner, reason, expires, platforms = (row[key] for key in fields)
-        if not isinstance(nodeid, str) or not NODE.fullmatch(nodeid) or nodeid in found:
+        if not isinstance(nodeid, str) or not node(nodeid) or nodeid in found:
             raise ValueError(f'invalid or duplicate test node id: {nodeid!r}')
         if not all(
             isinstance(value, str) and value.strip() for value in (owner, reason)
@@ -50,6 +184,8 @@ def read(path: Path = LIST, *, today: date | None = None) -> dict[str, KnownRed]
             )
         if type(expires) is not date or today >= expires:
             raise ValueError(f'{nodeid}: expiry {expires!s} must be a future UTC date')
+        if expires - today > LONGEST:
+            raise ValueError(f'{nodeid}: expiry {expires!s} is over {LONGEST.days} days ahead')
         if (
             not isinstance(platforms, list)
             or not platforms
@@ -57,13 +193,82 @@ def read(path: Path = LIST, *, today: date | None = None) -> dict[str, KnownRed]
             or len(platforms) != len(set(platforms))
         ):
             raise ValueError(f'{nodeid}: give distinct platforms from {", ".join(PLATFORMS)}')
+        issue = row.get('issue')
+        if issue is not None and not (isinstance(issue, str) and ISSUE_KEY.fullmatch(issue)):
+            raise ValueError(f'{nodeid}: issue must be an edi issue number or pending-<name>')
         setup_error = row.get('setup_error')
-        if setup_error is not None and (
-            not isinstance(setup_error, str) or not setup_error.isidentifier()
-        ):
-            raise ValueError(f'{nodeid}: setup_error must be an exception class name')
-        found[nodeid] = KnownRed(owner, reason, expires, tuple(platforms), setup_error)
+        error = row.get('error')
+        for field, value in (('setup_error', setup_error), ('error', error)):
+            if value is not None and not (isinstance(value, str) and IDENTITY.fullmatch(value)):
+                raise ValueError(f'{nodeid}: {field} must be one line of how the test failed')
+            if isinstance(value, str) and timed_out(value):
+                raise ValueError(
+                    f'{nodeid}: a test stopped at its time limit is never a known red'
+                )
+        if nodeid.startswith('browser::') and (error or setup_error) is not None:
+            raise ValueError(f'{nodeid}: a browser check cannot tell its own failure apart')
+        found[nodeid] = KnownRed(owner, reason, expires, tuple(platforms), setup_error, error)
     return found
+
+
+def read_checks(path: Path = LIST, *, today: date | None = None) -> dict[str, KnownRed]:
+    """The [[check]] entries: a CI check, not a test, red for a known reason until its expiry."""
+    document = tomllib.loads(path.read_text(encoding='utf-8'))
+    rows = document.get('check', [])
+    if not isinstance(rows, list):
+        raise ValueError('expected a list of check entries')  # noqa: TRY004 - callers catch ValueError
+    found = {}
+    for row in rows:
+        if isinstance(row, dict) and row.get('check') in FINDING_CHECKS:
+            continue  # read_findings
+        if not isinstance(row, dict) or set(row) != {
+            'check',
+            'owner',
+            'reason',
+            'expires',
+            'platforms',
+        }:
+            raise ValueError('each check needs check, owner, reason, expires and platforms')
+        name = row['check']
+        if name not in CHECKS or name in found:
+            raise ValueError(f'unknown or duplicate check: {name!r}; known: {", ".join(CHECKS)}')
+        test = {
+            **{key: row[key] for key in row if key != 'check'},
+            'nodeid': f'tests/{name}::check',
+        }
+        found[name] = read_rows([test], today=today)[f'tests/{name}::check']
+    return found
+
+
+def read_findings(path: Path = LIST, *, today: date | None = None) -> dict:
+    """The [[check]] entries of FINDING_CHECKS: (check, finding) -> its entry, issue required."""
+    document = tomllib.loads(path.read_text(encoding='utf-8'))
+    found = {}
+    for row in document.get('check', []):
+        if not isinstance(row, dict) or row.get('check') not in FINDING_CHECKS:
+            continue
+        keys = {'check', 'owner', 'reason', 'expires', 'platforms', 'error', 'issue'}
+        if set(row) != keys:
+            raise ValueError(f'each {row["check"]} entry needs {", ".join(sorted(keys))}')
+        key = (row['check'], row['error'])
+        if not isinstance(row['error'], str) or not IDENTITY.fullmatch(row['error']):
+            raise ValueError(f'{row["check"]}: error must be one line the check reports')
+        if key in found:
+            raise ValueError(f'duplicate {row["check"]} finding: {row["error"]!r}')
+        test = {k: row[k] for k in ('owner', 'reason', 'expires', 'platforms', 'issue')}
+        test['nodeid'] = f'tests/{row["check"]}::finding'
+        found[key] = read_rows([test], today=today)[test['nodeid']]
+    return found
+
+
+def listed_findings(check: str, path: Path = LIST) -> dict:
+    """The listed findings of one check on this runner: the line it reports -> its entry."""
+    platform = os.environ.get('RUNNER_OS')
+    return {
+        error: entry
+        for (name, error), entry in read_findings(path).items()
+        if name == check and platform in entry.platforms
+    }
 
 
 class Reporter:
@@ -74,20 +279,25 @@ class Reporter:
         self.adjust_exit = adjust_exit
         self.known = {}
         self.new = False
+        self.unlisted: list[str] = []
         self.finished = 0
         self.called = False
+        # How each failed phase failed (call_identity), which an entry must name.
+        self.errors: dict[tuple[str, str], str] = {}
+
+    def pytest_runtest_makereport(self, item, call) -> None:
+        """Note how a failed phase failed."""
+        if call.excinfo is not None:
+            self.errors[item.nodeid, call.when] = call_identity(call.excinfo, item)
 
     def matches(self, report) -> bool:
-        """Match an exact call failure or an explicitly recorded setup exception."""
+        """Match a failure whose phase and identity are the entry's."""
         entry = self.entries.get(report.nodeid)
         if entry is None or not report.failed:
             return False
-        if entry.setup_error is not None:
-            return (
-                report.when == 'setup'
-                and getattr(report, 'crysta_error', None) == entry.setup_error
-            )
-        return report.when == 'call' and not str(report.longrepr).startswith('[XPASS(strict)]')
+        if str(report.longrepr).startswith('[XPASS(strict)]'):
+            return False
+        return entry.matches(report.when, self.errors.get((report.nodeid, report.when)))
 
     def pytest_runtest_logreport(self, report) -> None:
         """Record failures and check that every selected case reached teardown."""
@@ -101,11 +311,13 @@ class Reporter:
             self.known[report.nodeid] = self.entries[report.nodeid]
         else:
             self.new = True
+            self.unlisted.append(f'{report.nodeid} ({report.when})')
 
     def pytest_collectreport(self, report) -> None:
         """Collection errors are always red."""
         if report.failed:
             self.new = True
+            self.unlisted.append(f'{report.nodeid} (collection)')
 
     def known_only(self) -> bool:
         """A session with a recorded failure, a test body, and no unknown failure."""
@@ -121,6 +333,13 @@ class Reporter:
             lines.append(
                 f'{label}: {nodeid} — {entry.owner}, expires {entry.expires}: {entry.reason}'
             )
+        if self.new:
+            # Listed failures stay red here: the part also failed where nothing is listed.
+            lines.append(
+                f'KNOWN RED does not turn this part green: {len(self.known)} listed, '
+                f'{len(self.unlisted)} not listed'
+            )
+            lines.extend(f'NOT LISTED: {failure}' for failure in self.unlisted)
         for line in lines:
             print(line)
         summary = os.environ.get('GITHUB_STEP_SUMMARY')
@@ -166,8 +385,21 @@ def pytest_configure(config) -> None:
         raise pytest.UsageError(f'known reds: {exc}') from exc
 
 
+def finding(argv: list[str]) -> int:
+    """`finding LIST CHECK LINE`: 0 when LINE is a listed finding of CHECK on this runner."""
+    path, check, line = Path(argv[0]), argv[1], argv[2]
+    entry = listed_findings(check, path).get(line)
+    if entry is None:
+        print(f'NOT LISTED: {check}: {line}')
+        return 1
+    print(f'KNOWN RED: {check}: {line} — {entry.owner}, expires {entry.expires}: {entry.reason}')
+    return 0
+
+
 if __name__ == '__main__':
     try:
+        if sys.argv[1:2] == ['finding'] and len(sys.argv) == 5:
+            sys.exit(finding(sys.argv[2:]))
         print(f'known reds: {len(read())} active entries')
     except (ValueError, OSError) as error:
         sys.exit(f'known reds: {error}')

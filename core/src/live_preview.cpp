@@ -20,6 +20,7 @@ struct LivePreview::State {
     Seams seams;
     bool open = true;
     std::uint64_t newest = 0;     // the number of the newest request
+    DueEstimates estimates = DueEstimates::Run;  // what the newest request does with a due background estimate
     std::uint64_t in_flight = 0;  // the generation being calculated, or 0
     work::Ticket ticket = 0;      // its job
     bool owed = false;            // a calculation of the current state is owed
@@ -54,10 +55,15 @@ struct LivePreview::State {
         start(self);
     }
 
+    // `self` by value: the edited hook may delete the LivePreview.
+    static void apply(std::shared_ptr<State> self, const Edit& edit, bool* applied, Edit::AppliedResult* result,
+                      DueEstimates estimates);
+
     static void start(const std::shared_ptr<State>& self) {
         if (!self->open || self->in_flight != 0) return;
         const std::uint64_t generation = self->newest;
         auto snapshot = std::make_shared<WorkSnapshot>(snapshot_for_work(self->live));
+        snapshot->estimates = self->estimates;
         self->trace(work::EventKind::Snapshot, generation);
         if (!self->open) return;
         work::Job job = [self, snapshot, generation](const work::CancelToken& token,
@@ -159,10 +165,18 @@ void LivePreview::apply(const Edit& edit, bool* applied) {
 }
 
 void LivePreview::apply(const Edit& edit, bool* applied, Edit::AppliedResult* result) {
+    State::apply(state_, edit, applied, result, DueEstimates::Run);
+}
+
+void LivePreview::restore(const Edit& edit, bool* applied, Edit::AppliedResult* result) {
+    State::apply(state_, edit, applied, result, DueEstimates::Defer);
+}
+
+void LivePreview::State::apply(const std::shared_ptr<State> self, const Edit& edit, bool* applied,
+                               Edit::AppliedResult* result, DueEstimates estimates) {
     if (applied != nullptr) *applied = false;
     if (result != nullptr) *result = {};
-    const auto self = state_; // The edited hook may retire/delete the LivePreview owner.
-    State& s = *self;
+    State& s = *self;  // the edited hook may retire or delete the LivePreview
     if (!s.open) return;
     s.trace(work::EventKind::Input, s.newest + 1);
     // cppcheck-suppress identicalConditionAfterEarlyExit ; the trace hook can close the preview
@@ -185,6 +199,7 @@ void LivePreview::apply(const Edit& edit, bool* applied, Edit::AppliedResult* re
         result->editor_after=s.live.edits_.record();result->editor_after_epoch=result->editor_after->epoch.value();
     }
     ++s.newest;
+    s.estimates = estimates;
     s.trace(work::EventKind::Applied, s.newest);
     if (!s.open) return;
     if (s.hooks.edited) {
@@ -201,6 +216,7 @@ void LivePreview::recalculate() {
     if (!s.open) return;
     s.trace(work::EventKind::Input, s.newest + 1);
     ++s.newest;
+    s.estimates = DueEstimates::Run;
     s.trace(work::EventKind::Applied, s.newest);
     if (s.open) State::request(self);
 }

@@ -182,21 +182,25 @@ def workflow_routes(event, repository, fork, *, full=True):
     ]
     assert len(tokens) == 1, 'The protected Motif job must mint one repository-scoped token'
     (token,) = tokens
+    assert token['with'].get('private-key') == '${{ secrets.EDI_APP_KEY }}', (
+        'Motif reads use the edi app key'
+    )
     (compare,) = [
         step for step in online['steps'] if step.get('run') == 'pixi run --skip-deps motif-check'
     ]
     (policy,) = [
         step for step in lint['steps'] if step.get('run') == 'bash tools/ci/lint.sh policy'
     ]
-    assert online.get('environment') == 'crysta-sdk' and 'environment' not in lint, (
+    assert online.get('environment') == 'crysta-source' and 'environment' not in lint, (
         'Motif credentials must stay in the reviewed environment while lint stays public'
     )
     assert all(not step.get('uses', '').startswith(mint_action) for step in lint['steps']), (
         'Offline lint must never mint an app token'
     )
-    assert active(lint, event, **context) and active(policy, event, **context), (
-        'Eligible GitHub events must still run the offline Motif policy lint'
-    )
+    assert active(lint, event, **context) is (
+        context['bindings']['needs.changes.outputs.mode'] in {'full', 'fast'}
+    ), 'The offline Motif policy runs on full and fast test routes'
+    assert active(policy, event, **context), 'The policy step is required when lint runs'
     assert online['steps'].index(token) < online['steps'].index(compare), (
         'The protected job must mint the token before comparing the pinned build'
     )
@@ -218,8 +222,8 @@ def workflow_routes(event, repository, fork, *, full=True):
 @pytest.mark.parametrize(
     ('event', 'repository', 'fork', 'has_token', 'full'),
     [
-        ('pull_request', 'enhantica/edi', False, True, True),
-        ('push', 'enhantica/edi', False, True, True),
+        ('pull_request', 'enhantica/edi', False, False, True),
+        ('push', 'enhantica/edi', False, False, True),
         ('workflow_dispatch', 'enhantica/edi', False, True, True),
         ('pull_request', 'enhantica/edi', True, False, True),
         ('push', 'contributor/edi', False, False, True),

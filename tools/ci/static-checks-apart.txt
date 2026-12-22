@@ -1,0 +1,3 @@
+# Files whose Clang Static Analyzer run is a CI part of its own (cpp-tidy.sh apart): analysed with the other checks it
+# alone would hold its part past the 30-minute job limit. Paths are relative to the repository root.
+app/src/app_info.cpp

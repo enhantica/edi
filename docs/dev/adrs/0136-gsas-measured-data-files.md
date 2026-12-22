@@ -37,8 +37,9 @@ multiplied by the bin width and mixes its banks into one pattern. The sources fo
    is compared with the start and first width in the `BANK` record, within their rounding. Mantid writes centres. A file
    that fits neither reading, or both without Mantid's mark, is refused.
 5. **Bin widths.** The step for `CONS`. Starts are taken as written: a width is the distance to the next start, and the last
-   record only closes the bin before it. A first width that contradicts the `BANK` record by more than their rounding is
-   refused. From centres the bins must touch, and the first edge and width come from the `BANK` record. A section of
+   record only closes the bin before it. The `BANK` record's first width is a summary of the data, and the x are the data
+   (GSAS-II reads the x alone): a first width that contradicts the record by more than their rounding and 5 % of the
+   width is refused, because such a record describes other bins than the file holds. From centres the bins must touch, and the first edge and width come from the `BANK` record. A section of
    three or more bins with a constant step or ratio `r` takes the step, or `2x(r-1)/(r+1)`, when its first width agrees
    with the edge before it. Any other bin ends as far after its centre as it starts before it. Rounding adds up from one
    such bin to the next, so the file is refused once it could change a width by more than 5 %.
@@ -77,8 +78,9 @@ multiplied by the bin width and mixes its banks into one pattern. The sources fo
     also holds the patterns in another type is refused as a scan by name. What a file holds counts: a GSAS `.txt` beside
     plain `.txt` files is refused too. A `.raw` file counts when it has a `BANK` record, because diffractometers write
     binary files of that name. A web folder's `.raw` files can be read only after their download, so they are fetched
-    when the folder has no other data, and then chosen by the same rule. If the folder lists only one, a GSAS file is
-    loaded as one experiment. A folder with an edi index keeps all the files of its entry. In a series of joint fits the groups stay as
+    when the folder has no other data, and then chosen by the same rule. A folder with one file edi can read, on this
+    computer or the web, is loaded as one experiment without the datasets dialog; the `.raw` files left out are named in
+    Messages, and a folder with none is refused, its details naming them. A folder with an edi index keeps all the files of its entry. In a series of joint fits the groups stay as
     the dialog showed them: files of several extensions are stored as `<name>.xye` with their extension kept in the
     name.
 12. **FullProf import.** It takes the records from the same reader and keeps FullProf's own units and normalisation (ADR-0096).

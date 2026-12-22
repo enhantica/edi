@@ -23,6 +23,7 @@
 #include <utility>
 #include <vector>
 
+#include "edi/background_estimate.hpp"
 #include "edi/fit_job.hpp"
 #include "edi/history.hpp"
 #include "edi/model.hpp"
@@ -237,7 +238,7 @@ class FitViewModel : public QObject {
                      quint64 owner = 0);
     // The assistant's standard fitting sequence (edi ADR-0124): the same native start, adopted once as one fit.
     void startNativeSequence(edi::FitSequenceOptions options, std::function<void(const edi::FitReport&, bool)> completion,
-                             std::uint64_t attempt, quint64 owner = 0);
+                             std::uint64_t attempt = 0, quint64 owner = 0);
     // The project as the last adopted sequence found it, once: its Undo restores that whole state.
     bool continuable() const { return continuable_; }
     bool canReset() const { return can_reset_; }
@@ -335,7 +336,7 @@ class FitViewModel : public QObject {
     // A scan that would save many patterns (Save patterns on, edi ADR-0145) asks first: patternOutputAsked, answered by
     // startAnswered, which fits with or without saving them.
     Q_INVOKABLE void start();
-    // Whether the next scan fit starts over earlier results, which no Undo brings back (edi ADR-0147).
+    // Whether the next scan fit starts over earlier results, which no Undo brings back (edi ADR-0149).
     Q_INVOKABLE bool replacesResults() const;
     // Whether the next fit may start: asked first when it starts over results, `proceed` once agreed.
     bool mayReplaceResults(std::function<void()> proceed, std::function<void()> declined = {});
@@ -353,6 +354,8 @@ class FitViewModel : public QObject {
     Q_INVOKABLE bool undo();
     // After every publication of the project: what the mode and the start state allow now.
     void sync();
+    // The project's single fit takes the experiment shown, where it has several.
+    void noteShownExperiment();
     // The project closes: the fit stops and delivers nothing more. Before the worker goes.
     void close();
 
@@ -361,7 +364,7 @@ class FitViewModel : public QObject {
     // rollback never overwrites a change the trial did not make. restoreAccepted puts the whole accepted project
     // back over the owner's open candidate as one Undo step and answers whether it did; restoreAcceptedOnStop does it
     // now, or when a running fit ends.
-    // The history keeps the trial's steps apart from its first edit until one of those ends (edi ADR-0147).
+    // The history keeps the trial's steps apart from its first edit until one of those ends (edi ADR-0149).
     void markCandidate(quint64 owner) noexcept;
     void dropCandidate() noexcept;
     // An assistant fit about to start is its trial's, as the assistant's edits are: the trial opens before the fit's
@@ -490,6 +493,11 @@ class FitViewModel : public QObject {
     void startImpl(std::uint64_t attempt, std::optional<edi::FitSequenceOptions> sequence);
     void refuse(const QString& why);
     void finishDataWait(edi::FitStatus status, const QString& reason);
+    /// Whether a calculation on its way can estimate a background.
+    bool backgroundOnItsWay() const;
+    /// Calls `then` once no calculation is on its way: at once, or from the event loop.
+    void onceCalculated(std::uint64_t waiting, std::function<void()> then);
+    std::uint64_t nextWait();
     friend class ProjectViewModel;
     std::optional<QByteArray> replace_agreed_;  // the results the user agreed a fit replaces
     // Fixed correlation only: never a history of attempts or a scientific snapshot.
@@ -513,6 +521,14 @@ class FitViewModel : public QObject {
     };
     std::shared_ptr<const edi::Project> accepted_fit_;
     UndoTarget starting_, undo_target_;
+    // A background the last adopted fit estimated again: as it was before, and what the fit left, so its Undo puts the
+    // earlier one back unless it was changed since.
+    struct ReplacedBackground {
+        std::string experiment;
+        edi::BackgroundState before;
+        std::uint64_t fitted = 0;
+    };
+    std::vector<ReplacedBackground> replaced_backgrounds_;
     // Whether the assistant changed the project since the accepted fit (markCandidate), and which session did.
     bool candidate_ = false, stop_rollback_ = false, manual_since_accepted_ = false, restoring_ = false;
     int fit_writing_ = 0;
@@ -632,7 +648,9 @@ class FitViewModel : public QObject {
     void acceptProject();
 
     edi::Project& project_;
+    std::optional<std::string> fit_target_;  // the experiment a fit that waited for a download was asked for
     std::uint64_t collection_wait_ = 0;  // the newest fit waiting for collection data
+    QMetaObject::Connection settling_;   // its listener for the calculation on its way
     bool waiting_for_data_ = false;
     void setWaitingForData(bool waiting);
     ProjectViewModel& owner_;

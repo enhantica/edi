@@ -54,7 +54,7 @@ AppDialog {
     // A new address was asked for, which replaces the one before it.
     signal submitted
     signal datasetsReady(var files, var experiment, var origins, bool joining, bool copy)
-    signal seriesReady(url file, var experiment, int patterns, bool copy)
+    signal seriesReady(url file, var experiment, int patterns, bool copy, bool joining)
 
     function openFor(kind, experiment, joining = false) {
         dialog.kind = kind;
@@ -109,7 +109,8 @@ AppDialog {
     // Modeless in a tutorial, whose card and Next are outside it.
     modal: !AppState.tutorialRunning
     title: kind === "structure" ? qsTr("Load structure from web address") : kind === "experiment" ? qsTr("Load experiment from web address") : qsTr("Load measured data from web address")
-    contentWidth: AppSizes.messagesDialogContentWidth * 1.35
+    // As wide as its note or check box; at least 30 units, so the address field shows a whole ordinary link, not its start.
+    contentWidth: Math.max(AppSizes.unit * 30, AppSizes.fittedWidth([note, copyBox]))
     contentHeight: column.implicitHeight
     // Closed, a download in flight ends: it neither writes nor reports.
     onClosed: {
@@ -140,12 +141,12 @@ AppDialog {
             dialog.showRefusal(reason);
         }
         onDatasetsReady: (files, experiment, origins) => dialog.datasetsReady(files, experiment, origins, dialog.joining, copyBox.checked)
-        onSeriesReady: (file, experiment, patterns) => dialog.seriesReady(file, experiment, patterns, copyBox.checked)
+        onSeriesReady: (file, experiment, patterns) => dialog.seriesReady(file, experiment, patterns, copyBox.checked, dialog.joining)
     }
 
     Column {
         id: column
-        width: dialog.contentWidth
+        width: dialog.availableWidth
         spacing: EaStyle.Sizes.fontPixelSize * 0.5
 
         EaElements.TextField {

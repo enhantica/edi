@@ -38,8 +38,8 @@ they are needed.
 
 1. **One storage choice.** Linking stays ADR-0069's "Copy data into the project" check box, with its wording, its
    preset (on for at most 20 files and 50 MiB, off above) and its tool tips. A load of one measured data file shows it
-   as the last row of ADR-0126's popup; a load of several keeps it in Load N datasets as. **From folder…** on the
-   computer asks in the popup too: ticked, every file is copied into the project, whatever the number and size.
+   as the last row of ADR-0126's popup; a load of several keeps it in Load N datasets as. **From a folder on this
+   computer…** asks in the popup too: ticked, every file is copied into the project, whatever the number and size.
    Structures, experiments and projects from the web are always copied.
    The route decides where it is asked: for a web address, in the From web address… window, for every kind of data
    there, a NeXus series included, where the box starts ticked because the number of files and their size are not known
@@ -176,7 +176,8 @@ they are needed.
    - each such registration has an id the project keeps beside the file's path, and every read of the series for
      that project (open, missing block, fetch and retry, on any thread) keeps to it: another project serving the
      same cache path never answers it, and a read whose registration has gone refuses;
-   - Download completes the series through `complete_served_series`, the same blocks and checks.
+   - Download completes the series through `complete_served_series`, the same blocks and checks, and the project then
+     reads the whole file: its scan datasets are listed again from it, since the sparse copy is no longer served.
 
    The app runs it off the GUI thread on a copy of the project and applies the result. The single-thread web build
    runs it on the page's thread, where a read that has not arrived ends the run, which starts again once it has.

@@ -1,4 +1,4 @@
-# 0147. Undo and redo: one history in the core
+# 0149. Undo and redo: one history in the core
 
 - **Status:** Accepted
 - **Date:** 2026-12-20

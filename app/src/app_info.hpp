@@ -494,8 +494,8 @@ class ApplicationInfo : public QObject {
     Q_INVOKABLE bool chooseStructureFile() const;
     Q_INVOKABLE QJSValue takeStructureWebIntent(const QJSValue& request) const;
     // `families`: the file families the chooser offers (LoadFileMenu), one or, for a series, all of them.
-    Q_INVOKABLE void chooseExperimentData(const QJSValue& experiment, const QJSValue& families) const;
-    Q_INVOKABLE void chooseDatasetFolder(QObject* picker, QObject* project, QObject* experiment) const;
+    Q_INVOKABLE void chooseExperimentData(const QJSValue& experiment, const QJSValue& families, bool joining = false) const;
+    Q_INVOKABLE void chooseDatasetFolder(QObject* picker, QObject* project, QObject* experiment, bool joining = false) const;
     Q_INVOKABLE void acceptDatasetFolder(QObject* picker, QObject* currentProject, const QUrl& folder) const;
     Q_INVOKABLE void formDatasetFolderOpened(const QJSValue& request, const QJSValue& folder) const;
     Q_INVOKABLE void formFilesOpened(const QJSValue& request, const QJSValue& files, bool experiments) const;
@@ -926,7 +926,7 @@ class ApplicationInfo : public QObject {
     Q_INVOKABLE void windowWebSaved(const QJSValue& kind) const;
     Q_INVOKABLE void windowStorageUnavailable() const;
     Q_INVOKABLE void windowWebDownloaded(const QJSValue& name, const QJSValue& fromFile) const;
-    Q_INVOKABLE void windowFailure(int kind, const QJSValue& message) const;
+    Q_INVOKABLE void windowFailure(int kind, const QJSValue& message, const QJSValue& details = {}) const;
     Q_INVOKABLE void windowBrowserWarningReady() const;
     Q_INVOKABLE void windowBrowserWarningApplied() const;
     Q_INVOKABLE void windowNotice(const QJSValue& message) const;
@@ -1180,6 +1180,7 @@ class ApplicationInfo : public QObject {
     qint64 last_input_ = 0;
     mutable class QNetworkAccessManager* feedback_network_ = nullptr;
     mutable QPointer<QObject> dataset_folder_picker_, dataset_folder_project_, dataset_folder_experiment_;
+    mutable bool dataset_folder_joining_ = false;
     // Counts the unsaved-changes questions: a guard Save on untitled work names its action by the question it answers.
     mutable quint64 unsaved_question_ = 0;
 

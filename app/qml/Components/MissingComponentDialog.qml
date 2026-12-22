@@ -21,7 +21,7 @@ AppDialog {
     parent: Overlay.overlay
     standardButtons: downloadShown ? Dialog.Close : Dialog.Ok
     enterAccepts: true
-    contentWidth: AppSizes.messagesDialogContentWidth
+    contentWidth: AppSizes.fittedWidth(column.children)
     contentHeight: column.implicitHeight
 
     Column {

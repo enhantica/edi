@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
-#if defined(Q_OS_UNIX) || defined(__unix__)
+#if defined(__unix__) || defined(__APPLE__)
 #include <sys/stat.h>
 #endif
 #include <algorithm>
@@ -1865,9 +1865,10 @@ private slots:
         };
         collect(window->contentItem());
         QVERIFY(QMetaObject::invokeMethod(menu, "close"));
-        QVERIFY2(lines.size() >= 6 && lines.contains("experiments.load.data.text") &&
-                     lines.contains("experiments.load.dataSeries") && lines.contains("experiments.load.dataFolder") &&
-                     lines.contains("experiments.load.dataWeb"), qPrintable(lines.join(' ')));
+        // Every line of the menu: files, a folder, a data collection and a web address.
+        QVERIFY2(lines.size() == 4 && lines.contains("experiments.load.dataFiles") &&
+                     lines.contains("experiments.load.dataFolder") && lines.contains("experiments.load.dataWeb") &&
+                     lines.contains("experiments.load.dataAddress"), qPrintable(lines.join(' ')));
         const auto measured = [project] {
             return edi::columns_digest(edi::measured_columns(*project->project().experiments[0]));
         };
@@ -3036,7 +3037,7 @@ private slots:
         QVERIFY(!project->project().experiments.front()->fit_share_held());
     }
 
-    // Data loaded over a fitted experiment's has no way back (edi ADR-0147): Undo offers neither the earlier data nor
+    // Data loaded over a fitted experiment's has no way back (edi ADR-0149): Undo offers neither the earlier data nor
     // their fit.
     void dataReplacedTwiceKeepsTheLast() {
         static QStringList bindingLoops;
@@ -3522,7 +3523,7 @@ private:
 
 private slots:
     // A save that copied a linked file: an earlier state names the copy, with the member it has there, and any other
-    // file where it was (edi ADR-0147).
+    // file where it was (edi ADR-0149).
     void earlierStatesNameTheCopyASaveMade() {
         edi::Project project;
         project.path = "/old/project";
@@ -3752,7 +3753,11 @@ private slots:
             return session.lastError();
         auto* project = session.project();
         if (!QTest::qWaitFor([&] { return project->readyForEdit(); }, 60000)) return QStringLiteral("not ready");
-        project->loadDatasetFolder(project->experimentModels().constFirst(), QUrl::fromLocalFile(folder));
+        QObject::connect(project, &edi_app::ProjectViewModel::datasetFolderListed, project,
+                         [project, copy](edi_app::ExperimentViewModel* experiment, const QList<QUrl>& files) {
+                             project->loadDatasets(experiment, files, true, copy);
+                         }, Qt::SingleShotConnection);
+        project->listDatasetFolder(project->experimentModels().constFirst(), QUrl::fromLocalFile(folder));
         if (!QTest::qWaitFor([&] { return project->dataLoadQuestion().active; }, 60000)) return QStringLiteral("no question");
         QSignalSpy settled(project, &edi_app::ProjectViewModel::dataLoadSettled);
         if (!project->applyDataLoad({}, false, false, false, copy)) return project->lastError();
@@ -3846,7 +3851,7 @@ private slots:
         QCOMPARE(project->datasets()->rowCount(), 3);
         QCOMPARE(openWithSeries(session, second, false), QString());
         QCOMPARE(project->datasets()->rowCount(), 2);
-        QVERIFY(!project->canUndo());  // the second series replaced the first (edi ADR-0147)
+        QVERIFY(!project->canUndo());  // the second series replaced the first (edi ADR-0149)
         QCOMPARE(openWithSeries(session, first, false), QString());
         QCOMPARE(project->datasets()->rowCount(), 3);
         QCOMPARE(openWithSeries(session, second, false), QString());
@@ -4445,7 +4450,7 @@ private slots:
     }
 
     // A scan run and Reset fits have no way back: Undo takes the older edits back and leaves the result files as the
-    // run or the reset made them (edi ADR-0147).
+    // run or the reset made them (edi ADR-0149).
     void undoLeavesTheResultFilesOfAScan() {
         QTemporaryDir root;
         QVERIFY(root.isValid());

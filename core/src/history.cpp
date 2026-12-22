@@ -624,7 +624,7 @@ std::shared_ptr<const SectionState> whole(Owner& owner, Section section) {
 using Measured = Whole<Section::Data, ExperimentBase>;
 using State = std::shared_ptr<const SectionState>;
 
-// A load's data as a step keeps it: where it can be read again, never the columns (edi ADR-0147). It is put back only
+// A load's data as a step keeps it: where it can be read again, never the columns (edi ADR-0149). It is put back only
 // once with_data() has given it what was read. Whether its file held a calculation is the experiment's state, which a
 // calculation clears, so it is kept here and not read again. Without a source the columns are the ones the experiment
 // holds: an edit that left them as they were kept only that state.

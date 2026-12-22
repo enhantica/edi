@@ -115,6 +115,7 @@ qt_add_library(edi_app_module STATIC)
 qt_add_qml_module(edi_app_module
     URI edi.app
     VERSION 1.0
+    ${EDI_QML_NO_CACHEGEN}
     # The chart controller's series properties are Qt Graphs types, and the structure view's instance
     # tables and mesh are Qt Quick 3D types: the module names both dependencies so that its type record
     # resolves them.

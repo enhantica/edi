@@ -631,7 +631,7 @@ class Edit {
         operation_(); return {};
     }
     void operator()() const { (void)apply_result(); }
-    // The parts of the project this edit may change: Undo keeps them from before it (edi ADR-0147).
+    // The parts of the project this edit may change: Undo keeps them from before it (edi ADR-0149).
     const Footprint& footprint() const noexcept { return footprint_; }
     // The same edit, known to write only these parts: a plain field's edit (`assign`) cannot tell whose field it is.
     Edit within(Footprint footprint) && {
@@ -691,7 +691,7 @@ class Edit {
     static Edit assign(std::string& field, std::string value) {
         return Edit(Footprint::document(), [&field, value = std::move(value)] { field = value; });
     }
-    // The structure view the project saves: its settings are edits like any other (edi ADR-0147).
+    // The structure view the project saves: its settings are edits like any other (edi ADR-0149).
     static Edit structure_view(Project& project, std::map<std::string, std::string> view) {
         return Edit(Footprint::project({Section::StructureView}),
                     [&project, view = std::move(view)] { project.structure_view = view; });
@@ -882,7 +882,7 @@ class Edit {
             project.metadata.last_modified = time;
         });
     }
-    // One side of a step of the history put back (edi ADR-0147). The history holds the change already.
+    // One side of a step of the history put back (edi ADR-0149). The history holds the change already.
     static Edit restore_step(Project& project, std::vector<Slot> changes, Side side, std::string folder) {
         return Edit(Footprint::none(), [&project, changes = std::move(changes), side, folder = std::move(folder)] {
             restore_slots(project, changes, side, folder);
@@ -902,12 +902,7 @@ class Edit {
     // undeclared again (its default applies), the state an Undo gives back to a project that never declared one.
     static Edit fitting_mode(Project& project, std::string mode) {
         return Edit(Footprint::document(), [&project, mode = std::move(mode)] {
-            const auto change = [&](Project& target) {
-                if (mode.empty()) target.fitting_mode.clear();
-                else set_fitting_mode(target, mode);
-                // Stored groups take effect in the new mode (ADR-0116).
-                (void)settle_parametric_shared(target);
-            };
+            const auto change = [&](Project& target) { switch_fitting_mode(target, mode); };
             check_relation_change(project, change);
             change(project);
         });
@@ -2631,10 +2626,11 @@ class Edit {
     }
     // An experiment made with Create experiment replaced in its place by `replacement`: the same experiment with
     // measured data read from a file (Load data), or as it was before (its undo). The new name is checked against
-    // the other experiments'.
-    static Edit load_data(Project& project, const ExperimentBase& experiment, BraggPdExperiment replacement) {
+    // the other experiments'. A `mode` is the project's fitting mode from then on, as fitting_mode takes it.
+    static Edit load_data(Project& project, const ExperimentBase& experiment, BraggPdExperiment replacement,
+                          std::optional<std::string> mode = std::nullopt) {
         auto next = std::make_shared<BraggPdExperiment>(std::move(replacement));
-        return Edit(Footprint::loaded(), ResultOperation{}, [&project, &experiment, next] {
+        return Edit(Footprint::loaded(), ResultOperation{}, [&project, &experiment, next, mode = std::move(mode)] {
             std::vector<ItemVec<BraggPdExperiment>::Ptr> all(project.experiments.begin(), project.experiments.end());
             const auto found = std::find_if(all.begin(), all.end(), [&experiment](const auto& held) {
                 return held.get() == &experiment;
@@ -2663,6 +2659,7 @@ class Edit {
             }
             // A fit describes the data it was made on.
             if (!project.fit_result.result_kind.empty()) clear_fit_result(project);
+            if (mode) switch_fitting_mode(project, *mode);
             return AppliedResult{nullptr, inserted.get()};
         });
     }
@@ -3082,7 +3079,7 @@ class Edit {
         });
     }
 
-    // Every factory names what it may change, so one that names nothing does not compile (edi ADR-0147).
+    // Every factory names what it may change, so one that names nothing does not compile (edi ADR-0149).
     Edit(Footprint footprint, std::function<void()> operation)
         : footprint_(std::move(footprint)), operation_(std::move(operation)) {}
     Edit(Footprint footprint, ResultOperation /*tag*/, std::function<AppliedResult()> operation)
@@ -3134,6 +3131,13 @@ class Edit {
     }
     // A structure's name as links spell it: an empty one is `structure` (the loader's rule).
     static std::string spelled_structure(const std::string& id) { return id.empty() ? std::string("structure") : id; }
+    // An empty mode is the undeclared one.
+    static void switch_fitting_mode(Project& project, const std::string& mode) {
+        if (mode.empty()) project.fitting_mode.clear();
+        else set_fitting_mode(project, mode);
+        // Stored groups take effect in the new mode (ADR-0116).
+        (void)settle_parametric_shared(project);
+    }
     static void require_region(const ExperimentBase& experiment, std::size_t row) {
         if (row >= experiment.excluded_regions.size()) {
             throw std::out_of_range("the experiment has no excluded region " + std::to_string(row));

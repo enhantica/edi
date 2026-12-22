@@ -74,15 +74,19 @@ def families(root: Path = ROOT) -> list[tuple[str, dict[str, list[str]]]]:
     text = (root / INSTRUMENT_TABLE).read_text(encoding='utf-8')
     start = text.index('formats{')
     tables.append(('instrument', text[start : text.index('};', start)]))
-    return [
-        (name, {key: re.findall(r'\.\w+', types) for key, _, types in FAMILY.findall(table)})
-        for name, table in tables
-    ]
+    listed = []
+    for name, table in tables:
+        held: dict[str, list[str]] = {}
+        for key, program, types in FAMILY.findall(table):
+            # One line holds both programs' instrument files, as in file_families.cpp.
+            line = 'gsas' if program in {'"GSAS"', '"GSAS-II"'} else key
+            held.setdefault(line, []).extend(re.findall(r'\.\w+', types))
+        listed.append((name, held))
+    return listed
 
 
 def line_names(root: Path = ROOT) -> set[str]:
     """The objectName of every line the app's LoadFileMenus build."""
-    tables = dict(families(root))
     names = set()
     for path in (root / 'app/qml').rglob('*.qml'):
         text = strip_comments(path.read_text(encoding='utf-8'))
@@ -92,12 +96,9 @@ def line_names(root: Path = ROOT) -> set[str]:
             if prefix is None:
                 continue
             if 'LoadFileMenu.InstrumentFile' in body:
-                names |= {f'{prefix[1]}.{key}' for key in tables['instrument']}
+                names.add(f'{prefix[1]}File')
             else:
-                keys = [*tables['powder'], *tables['single_crystal']]
-                names |= {f'{prefix[1]}.{key}' for key in keys}
-                others = ('Series', 'Folder', 'Web', 'Address')
-                names |= {f'{prefix[1]}{line}' for line in others}
+                names |= {f'{prefix[1]}{line}' for line in ('Files', 'Folder', 'Web', 'Address')}
     return names
 
 

@@ -1,44 +1,35 @@
-"""Review-14 F08: a failed publication leaves a local-only proposal for retry."""
+"""Crysta qualification and archive consumption follow separate workflow routes."""
 
-import subprocess
+from pathlib import Path
 
-from tests.system.py.test_e09_t75_sdk_update import update
+from tests.fixtures.e09_t75_workflow import active, load_workflow
+
+WORKFLOWS = Path(__file__).resolve().parents[3] / '.github/workflows'
 
 
-def test_failed_push_retry_publishes_local_proposal_without_deleting_local_work(tmp_path):
-    good = tmp_path / 'control'
-    good.mkdir()
-    runs, state, *_ = update(good)
-    assert runs[-1].returncode == 0 and state['pushed'] and state['dispatched'], (
-        ' I26 complete updater control must publish before dispatch'
+def test_pin_qualification_builds_only_when_needed_and_hands_on_the_same_commit():
+    pin = load_workflow(WORKFLOWS / 'crysta-pin.yml')['jobs']
+    build = pin['crysta-sdk']
+    suite = pin['crysta']
+    qualify = pin['qualification']
+    sha = '${{ needs.pin.outputs.sha }}'
+    assert build['uses'] == './.github/workflows/crysta-sdk.yml' and (
+        build['needs'] == suite['needs'] == 'pin'
+        and build['with']['crysta-sha'] == suite['with']['crysta-sha'] == sha
+    ), 'Archive production and the crysta suite consume the same resolved commit'
+    assert set(qualify['needs']) == {'pin', 'crysta-sdk', 'crysta'}, (
+        'Qualification accounts for both production and the suite'
     )
-    subject = tmp_path / 'subject'
-    subject.mkdir()
-    runs, state, *_ = update(subject, 'lost-push')
-    assert runs[-1].returncode == 0, (
-        f' I26 failed push must be retryable from its local commit: {runs[-1].stderr}'
-    )
-    assert len(state['pushed']) == 1 and state['dispatched'], (
-        ' I26 retry must publish once and dispatch its same committed pin'
-    )
-    assert state['pushed'][0]['sha'] == state['local_proposal'], (
-        ' I26 retry must reconcile the validated retained commit'
-    )
-    result = subprocess.run(
-        [
-            'git',
-            '-C',
-            str(subject / 'edi'),
-            'rev-parse',
-            '--verify',
-            'refs/heads/crysta-sdk/local-unrelated',
-        ],
-        capture_output=True,
-        text=True,
-        check=False,
-        timeout=2,
-    )
-    assert result.returncode == 0, ' I26 remote cleanup cannot delete a local-only branch'
-    assert not (subject / 'unsupported-commands.jsonl').exists(), (
-        ' I26 successful retry cannot swallow an unsupported remote deletion'
+    for run in ('true', 'false'):
+        bindings = {'needs.pin.outputs.run': run, 'needs.pin.outputs.set': 'linux'}
+        assert all(
+            active(job, 'pull_request', bindings=bindings) is (run == 'true')
+            for job in (build, suite, qualify)
+        ), 'A previously qualified Linux pin needs no new build, suite or qualification'
+    consumer = load_workflow(WORKFLOWS / 'crysta-archives.yml')['jobs']['resolve']['steps']
+    assert any(
+        'crysta_archives.py take --sha "$SHA"' in step.get('run', '') for step in consumer
+    ), 'The consumer workflow takes the named pin archive from its producer'
+    assert not (WORKFLOWS / 'crysta-sdk-update.yml').exists(), (
+        'Archive qualification has no parallel branch-mutating updater'
     )
