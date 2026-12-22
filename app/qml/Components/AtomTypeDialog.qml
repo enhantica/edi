@@ -183,9 +183,17 @@ AppDialog {
     function widestText(texts, metrics) {
         return Math.ceil(texts.reduce((width, text) => Math.max(width, metrics.advanceWidth(text)), 0));
     }
+    // Here, as the table's header is made on its own and the widths cannot read it.
+    readonly property var columnTitles: ({
+            "key": qsTr("Isotope"),
+            "abundance": qsTr("Abundance %"),
+            "length": qsTr("b_c (fm)"),
+            "incoherent": qsTr("σ_inc (barn)"),
+            "absorption": qsTr("σ_abs (barn)")
+        })
     // A column as wide as its widest text or its title, with a cell's margins.
-    function columnWidth(role, title) {
-        return Math.max(dialog.widestText(dialog.columnTexts[role], cellMetrics), dialog.widestText([title], titleMetrics)) + 2 * AppSizes.tableCellMargin;
+    function columnWidth(role) {
+        return Math.max(dialog.widestText(dialog.columnTexts[role], cellMetrics), dialog.widestText([dialog.columnTitles[role]], titleMetrics)) + 2 * AppSizes.tableCellMargin;
     }
     FontMetrics {
         id: cellMetrics
@@ -400,11 +408,11 @@ AppDialog {
             id: isotopeArea
             x: dialog.beside ? dialog.tableWidth + dialog.em : 0
             y: dialog.beside ? tableArea.y : chosenRow.y + chosenRow.height + dialog.em * 0.5
-            readonly property real keyWidth: dialog.columnWidth("key", isotopeTitle.text)
-            readonly property real abundanceWidth: dialog.columnWidth("abundance", abundanceTitle.text)
-            readonly property real lengthWidth: dialog.columnWidth("length", lengthTitle.text)
-            readonly property real incoherentWidth: dialog.columnWidth("incoherent", incoherentTitle.text)
-            readonly property real absorptionWidth: dialog.columnWidth("absorption", absorptionTitle.text)
+            readonly property real keyWidth: dialog.columnWidth("key")
+            readonly property real abundanceWidth: dialog.columnWidth("abundance")
+            readonly property real lengthWidth: dialog.columnWidth("length")
+            readonly property real incoherentWidth: dialog.columnWidth("incoherent")
+            readonly property real absorptionWidth: dialog.columnWidth("absorption")
             readonly property real tableWidth: isotopeTable.numberColumnWidthFor(99) + keyWidth + abundanceWidth + lengthWidth + incoherentWidth + absorptionWidth + 5 * EaStyle.Sizes.tableColumnSpacing + 2 * isotopeTable.rowPadding + 2 * EaStyle.Sizes.borderThickness
             // The line over the table: the chosen tile, the longest element name and whose values these are.
             readonly property real headingWidth: EaStyle.Sizes.comboBoxHeight + chosenRow.spacing + dialog.widestText(dialog.elements.filter(entry => dialog.typed[entry.symbol]).map(entry => entry.name), nameMetrics) + dialog.em + (valuesLabel.visible ? valuesLabel.implicitWidth : 0)
@@ -428,29 +436,24 @@ AppDialog {
                         horizontalAlignment: Text.AlignHCenter
                     }
                     EaComponents.ListViewLabel {
-                        id: isotopeTitle
                         horizontalAlignment: Text.AlignLeft
-                        text: qsTr("Isotope")
+                        text: dialog.columnTitles.key
                     }
                     EaComponents.ListViewLabel {
-                        id: abundanceTitle
                         horizontalAlignment: Text.AlignRight
-                        text: qsTr("Abundance %")
+                        text: dialog.columnTitles.abundance
                     }
                     EaComponents.ListViewLabel {
-                        id: lengthTitle
                         horizontalAlignment: Text.AlignRight
-                        text: qsTr("b_c (fm)")
+                        text: dialog.columnTitles.length
                     }
                     EaComponents.ListViewLabel {
-                        id: incoherentTitle
                         horizontalAlignment: Text.AlignRight
-                        text: qsTr("σ_inc (barn)")
+                        text: dialog.columnTitles.incoherent
                     }
                     EaComponents.ListViewLabel {
-                        id: absorptionTitle
                         horizontalAlignment: Text.AlignRight
-                        text: qsTr("σ_abs (barn)")
+                        text: dialog.columnTitles.absorption
                     }
                 }
                 delegate: TableRow {
