@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 #include "scan_session.hpp"
 #include "scan_view_model.hpp"
+#include "edi/pattern_export.hpp"
 
 #include <QCoreApplication>
 #include <QFuture>
@@ -455,7 +456,7 @@ edi::SeriesPointCheck ScanSession::pointCheck(const edi::Project& project, int p
 }
 
 std::vector<std::string> ScanSession::row(const edi::Project& project, int dataset) const {
-    if (dataset < 0 || dataset >= static_cast<int>(index().rows.size()) || index().rows[static_cast<std::size_t>(dataset)].offset < 0) {
+    if (dataset < 0 || !edi::scan_row_fitted(index(), static_cast<std::size_t>(dataset))) {
         return {};
     }
     // The header and the row are read under one hold of the publication lock, so both are the same set's.

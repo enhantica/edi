@@ -10053,7 +10053,8 @@ void ProjectViewModel::startViewRead() {
         DatasetView view;
         view.values = std::move(values);
         try {
-            edi::overlay_series_point(view.values, *project_, datasets, index, own_check);
+            // A dataset without values of its own (unfitted, refused) reads no bank rows either.
+            if (!own_row.empty()) edi::overlay_series_point(view.values, *project_, datasets, index, own_check);
             edi::overlay_point_starts(view.values, *project_, datasets.files, index);
             view.intensities = pointIntensities(scanTemplateOrModel(), own_row);
             readDataset(view, datasets, index, modes, known, serving, recorded);
@@ -10099,7 +10100,7 @@ void ProjectViewModel::startViewRead() {
             if (source) {
                 // A running fit's iterate already holds the point's values: the published rows would put older ones back.
                 if (overlaid && !live_values) {
-                    edi::overlay_series_point(view.values, *source, datasets, index, own_check);
+                    if (!own_row.empty()) edi::overlay_series_point(view.values, *source, datasets, index, own_check);
                     edi::overlay_point_starts(view.values, *source, datasets.files, index);
                 }
                 view.intensities = pointIntensities(*source, own_row);

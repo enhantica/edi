@@ -93,7 +93,8 @@ class ScanSession : public QObject {
     // never holding part of what was read.
     int addRow(const edi::Project& project, const std::vector<std::string>& cells, const std::string& termination,
                QString& error);
-    // The cells of a dataset's row, read at its offset and checked to name that dataset; empty without a row.
+    // The cells of a dataset's row, read at its offset and checked to name that dataset; empty without a row, and for a
+    // fit that produced no values (edi::scan_row_fitted: a refusal's row holds the worker's, not a result).
     std::vector<std::string> row(const edi::Project& project, int dataset) const;
     // How the run ended on a dataset: success, maxIterations, noStep, notConverged (no reason recorded), or ""
     // without a row.
