@@ -111,6 +111,35 @@ def saved_fraction_tokens(saved):
     return [row[column] for row in rows]
 
 
+def has_two_digit_uncertainty(value, bracket):
+    if re.fullmatch(r'[1-9][0-9]', bracket):
+        return True
+    if re.fullmatch(r'[1-9][0-9]0+', bracket):
+        # Integer brackets can have place zeros, as in 54900(1300).
+        _, digits, exponent = Decimal(value).as_tuple()
+        zeros = len(bracket) - 2 - exponent
+        return exponent >= 0 and (zeros <= 0 or not any(digits[-zeros:]))
+    if re.fullmatch(r'[1-9][0-9]0*\.', bracket):
+        # A terminal decimal point makes a whole-number uncertainty explicit.
+        return True
+    if re.fullmatch(r'[0-9]*\.[0-9]+', bracket):
+        return len(bracket.replace('.', '').lstrip('0')) == 2
+    return False
+
+
+def check_file_uncertainties(saved):
+    number = r'[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?'
+    su_token = re.compile(
+        rf'(?<!\S)(?P<quote>["\']?)(?P<value>{number})\((?P<su>{number})\)(?P=quote)(?!\S)'
+    )
+    for path in saved.rglob('*.edi'):
+        for token in su_token.finditer(path.read_text(encoding='utf-8')):
+            assert not token['quote'], f'CIF numeric tokens stay bare in {path.name}'
+            assert token['su'] == '0' or has_two_digit_uncertainty(token['value'], token['su']), (
+                f'Every nonzero numeric uncertainty has two significant digits in {path.name}'
+            )
+
+
 def check_saved_profile_and_file_uncertainties(saved):
     profile = (saved / 'experiments/pattern.edi').read_text(encoding='utf-8')
     width = re.search(r'^_instrument_profile\.broad_gauss_u[ \t]+(\S+)$', profile, re.MULTILINE)
@@ -131,14 +160,32 @@ def check_saved_profile_and_file_uncertainties(saved):
         profile,
         re.MULTILINE,
     ), 'CIF quotes the beam mode containing a space'
-    number = r'[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?'
-    su_token = re.compile(rf'(?<!\S)(?P<quote>["\']?){number}\(({number})\)(?P=quote)(?!\S)')
-    for path in saved.rglob('*.edi'):
-        for token in su_token.finditer(path.read_text(encoding='utf-8')):
-            assert not token['quote'], f'CIF numeric tokens stay bare in {path.name}'
-            assert token[2] == '0' or re.fullmatch(r'[1-9]\d', token[2]), (
-                f'Every nonzero saved numeric uncertainty has two bracket digits in {path.name}'
-            )
+    check_file_uncertainties(saved)
+
+
+def check_exact_cell_uncertainty(tmp_path):
+    nominal, uncertainty = 179.99, 3.04
+    rounded_value, rounded_uncertainty = rounded_pair(nominal, uncertainty, 'iucr_99')
+    assert 0 < nominal < 180 and rounded_value == 180.0, (
+        'Ordinary two-digit rounding would push the authored cell to a degenerate angle'
+    )
+    project = weighted_project(tmp_path / 'boundary-input')
+    gamma = project.structures['alpha'].cell.angle_gamma
+    gamma.value = nominal
+    gamma.free = True
+    gamma.uncertainty = uncertainty
+    saved = tmp_path / 'boundary-saved'
+    project.save_as(saved)
+    text = (saved / 'structures/alpha.edi').read_text(encoding='utf-8')
+    assert re.search(r'^_cell\.angle_gamma[ \t]+179\.99\(3\.1\)[ \t]*$', text, re.MULTILINE), (
+        'The exact-value save keeps gamma 179.99 and writes the two-digit absolute uncertainty 3.1'
+    )
+    check_file_uncertainties(saved)
+    restored = engine.Project.load(saved)
+    gamma = restored.structures['alpha'].cell.angle_gamma
+    assert gamma.value == nominal and gamma.uncertainty == rounded_uncertainty and gamma.free, (
+        'Reopening preserves the exact angle, the rounded uncertainty and the free flag'
+    )
 
 
 @pytest.mark.parametrize('free_scales', [False, True])
@@ -156,6 +203,7 @@ def test_derived_weight_fraction_and_su_are_written_to_edi(tmp_path, free_scales
     tokens = saved_fraction_tokens(saved)
     if free_scales:
         check_saved_profile_and_file_uncertainties(saved)
+        check_exact_cell_uncertainty(tmp_path)
         wanted_fractions, propagated = expected((2.75, 0.375))
         for token, fraction in zip(tokens, wanted_fractions, strict=True):
             wanted = rounded_pair(fraction, propagated, 'iucr_99')

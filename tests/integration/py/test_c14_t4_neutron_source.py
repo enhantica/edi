@@ -166,8 +166,11 @@ def test_named_default_matches_omission_and_independent_table_for_every_element(
 # periodictable 2.1.0 averages Snow et al. Table I, doi:10.1103/PhysRevD.101.062004.
 SNOW_DEUTERIUM = 6.6681
 
-# Sears (1992), 13C: https://www.ncnr.nist.gov/resources/n-lengths/list.html
+# Sears (1992), 13C and 238Pu: https://www.ncnr.nist.gov/resources/n-lengths/list.html
 SEARS_CARBON_13 = 6.19
+SEARS_PLUTONIUM_238 = 14.1
+# Fischer et al. (2008), conclusions: https://doi.org/10.1088/0953-8984/20/04/045221
+FISCHER_CARBON_13 = 6.542
 
 
 def _input(root, symbol, *, source=None, radiation='neutron', boron=False):
@@ -220,17 +223,27 @@ def test_xray_isotope_calculates_with_the_neutral_elements_form_factor(tmp_path,
 
 
 def test_missing_default_neutron_isotope_names_the_working_sears_source(tmp_path):
-    default = _input(tmp_path / 'default', '13C')
-    with pytest.raises((KeyError, ValueError, RuntimeError), match=r'(?is)(?=.*13C)(?=.*Sears)'):
-        engine.Project.load(default).analysis.calculate()
+    for source in (None, 'rauch2003ext'):
+        missing = _input(tmp_path / f'missing-{source}', '238Pu', source=source)
+        with pytest.raises(
+            (KeyError, ValueError, RuntimeError),
+            match=r'(?is)(?=.*238Pu)(?=.*rauch2003ext)(?=.*sears1992)',
+        ):
+            engine.Project.load(missing).analysis.calculate()
 
-    sears = _input(tmp_path / 'sears', '13C', source='sears1992')
-    project = engine.Project.load(sears)
-    project.analysis.calculate()
-    np.testing.assert_allclose(
-        project.experiments[0].data.intensity_calc,
-        _closed_form(SEARS_CARBON_13, boron=False),
-        rtol=2e-7,
-        atol=1e-9,
-        err_msg='Sears supplies the isotope length named by the default-table refusal',
-    )
+    for isotope, source, length in (
+        ('238Pu', 'sears1992', SEARS_PLUTONIUM_238),
+        ('13C', None, FISCHER_CARBON_13),
+        ('13C', 'rauch2003ext', FISCHER_CARBON_13),
+        ('13C', 'sears1992', SEARS_CARBON_13),
+    ):
+        path = _input(tmp_path / f'{isotope}-{source}', isotope, source=source, boron=True)
+        project = engine.Project.load(path)
+        project.analysis.calculate()
+        np.testing.assert_allclose(
+            project.experiments[0].data.intensity_calc,
+            _closed_form(length, boron=True),
+            rtol=2e-7,
+            atol=1e-9,
+            err_msg=f'{source} must calculate {isotope} using its published signed length',
+        )
