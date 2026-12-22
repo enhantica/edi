@@ -245,6 +245,12 @@ qualified. Both computer-browser and scientific import/skills scope remain owed;
 alone do not prove a genuine OS chooser gesture, Windows/Mac or a live subscription tool turn.
 
 
+**A file by its name, and a failure shown as one (the owner, 2026-12-20).** A tool's `file_id` is the attached file's
+id or its name: a model that dropped characters of an id gave the file up three times. A `file_id` that matches
+neither is refused naming the attached files, by name and id, to choose from. Attaching a file already attached says
+so in plain words, "<name> is already attached.", in the panel and to a tool. A folded run of steps shows the
+failure's icon beside the check when a step's tool answered with a failure (`success` false), never a tick alone. The project skill (1.10.16) reads a data file's header and title lines before asking what they state, and does every part of a request it can, saying which part it could not.
+
 ## Explicit effort, remembered choices and sidebar scroll indicators
 
 Owner94ffecaa5 makes the compact effort selector explicit and reuses the FIRST manual-sidebar indicator: pinned EasyApplication SideBarColumn attaches EaElements.ScrollBar with AsNeeded and interactive false. Chat, draft/file overflow, plan and disclosure retain their existing complete contents, reading/tail logic and selection; only the actual shared indicator/settings replace the bare defaults.
