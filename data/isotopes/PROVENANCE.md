@@ -13,7 +13,7 @@ for element in periodictable.elements:
         abundance = element[a].abundance  # percent, 0 for an isotope with no natural abundance
 ```
 
-The app's Atom type dialog shows these beside the scattering values of the experiment's neutron table (edi ADR-0149).
+The app's Atom type dialog shows these beside the scattering values of the experiment's neutron table (edi ADR-0150).
 Scattering values never come from here.
 
 # Periodic table layout

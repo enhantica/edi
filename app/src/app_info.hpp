@@ -1072,7 +1072,7 @@ class ApplicationInfo : public QObject {
     // edi::element_of(typeSymbol) in `scheme` ("jmol" or "vesta", the structure view's) — or `fallback` for an
     // element the table does not have. The app holds no element colour of its own.
     QStringList elementSymbols() const;
-    // The periodic table's 118 elements for the Atom type dialog (edi ADR-0149): rows of symbol, z, name, row and
+    // The periodic table's 118 elements for the Atom type dialog (edi ADR-0150): rows of symbol, z, name, row and
     // column of the 18-column layout, from data/isotopes/periodic_table.tsv.
     Q_INVOKABLE QVariantList periodicTable() const;
     // The natural abundances in percent of `symbol`'s isotopes by mass number (data/isotopes/abundances.tsv, IUPAC).

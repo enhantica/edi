@@ -113,7 +113,7 @@ Column {
             // is shown as it is. A typed type the list does not hold but the structure computes with (13C with
             // X-rays) is taken with Enter, as the Text tab takes it (the owner, 2026-11-25). Each entry carries its
             // element-coloured atom icon.
-            // The type opens the Atom type dialog (edi ADR-0149): the element on the periodic table and the isotope or ion
+            // The type opens the Atom type dialog (edi ADR-0150): the element on the periodic table and the isotope or ion
             // the linked experiments' tables hold, in place of the type list (the owner, 2026-12-20).
             Item {
                 id: typeCell

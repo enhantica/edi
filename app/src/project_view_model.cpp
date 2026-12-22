@@ -13553,7 +13553,7 @@ void ProjectViewModel::publishFit() {
     if (retired_) return;
 }
 
-// A finished plain fit is judged on its result as the staged fit judges a stage (edi ADR-0150; the owner, 2026-12-18):
+// A finished plain fit is judged on its result as the staged fit judges a stage (edi ADR-0151; the owner, 2026-12-18):
 // a value that is not physical is red in its cell while it stands, and Messages names it in plain words.
 void ProjectViewModel::judgeFit() {
     std::map<QString, ParameterRegistry::FitWarning> warnings;
@@ -13580,7 +13580,7 @@ void ProjectViewModel::judgeFit() {
             else if (kind == "extinction") warn(path, tr("the extinction is negative"));
             else if (kind == "non_finite") warn(path, tr("the value is not a number"));
         }
-        // Every failing experiment and phase (edi ADR-0150): its own terms red, one line each. A finding names its
+        // Every failing experiment and phase (edi ADR-0151): its own terms red, one line each. A finding names its
         // experiment and phase besides its terms (`bank:` and `phase:` ride with the paths), so one with no term to
         // mark (a cell moved the width, crysta cannot evaluate it, no shown parameter stands for a path) is still
         // said, in words, where it belongs.
