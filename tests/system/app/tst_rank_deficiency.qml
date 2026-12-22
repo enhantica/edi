@@ -233,6 +233,65 @@ Item {
                    "The independent second bank retains its finite fitted uncertainties");
         }
 
+        function checkPointStart(folder, index, block, value, percent) {
+            openDisplayWitness(folder);
+            tryCompare(Session.project, "currentDatasetIndex", index, 1500,
+                       "Analysis shows the same saved point as the report");
+            const parameter = selectedParameter(block, "background.coef");
+            verify(parameter !== undefined, "Analysis exposes the first coefficient in this bank");
+            compare(parameter.value, value, "The selected point retains its fitted coefficient");
+            if (percent === undefined) {
+                compare(parameter.startText, "", "The resumed point has no known start in Analysis");
+                compare(parameter.changeText, "", "Analysis leaves change blank for an unknown start");
+            } else {
+                compare(Number(parameter.startText.replace(/\s/g, "")), 5,
+                        "Analysis reads the converged predecessor from the matching bank");
+                compare(parseFloat(parameter.changeText), percent,
+                        "Analysis shows the change from that predecessor");
+                compare(parameter.changeDirection, 1, "The selected coefficient increased");
+            }
+        }
+
+        function test_point_start_prior() {
+            checkPointStart("start-prior", 1, "experiment", 6, 20);
+        }
+
+        function test_point_start_bank() {
+            checkPointStart("start-bank", 1, "other", 7, 40);
+        }
+
+        function test_point_start_resume() {
+            checkPointStart("start-resume", 0, "experiment", 5);
+        }
+
+        function test_export_saved_fit() {
+            openDisplayWitness("export");
+            tryCompare(Session.project, "currentDatasetIndex", 1, 1500,
+                       "The project opens on the second fitted dataset");
+            const coefficient = selectedParameter("experiment", "background.coef");
+            verify(coefficient !== undefined, "The selected dataset exposes its background");
+            compare(coefficient.value, 6, "The initial Analysis value is the saved fit");
+            coefficient.value = 25;
+            tryCompare(coefficient, "value", 25, 3000, "The unfitted value is visible in Analysis");
+
+            const patterns = Session.project.patternExport;
+            const written = signalSpy.createObject(surface, {target: patterns, signalName: "saved"});
+            verify(written !== null && written.valid, "The bulk export completion signal is available");
+            patterns.saveAll(Probe.referenceUrl("all-patterns"));
+            tryCompare(written, "count", 1, 10000, "All datasets finish exporting after the edit");
+            written.destroy();
+            const report = Session.project.report;
+            report.writesHtml = true;
+            report.writesPdf = false;
+            report.writesCif = false;
+            report.embedLibraries = false;
+            const saved = signalSpy.createObject(surface, {target: report, signalName: "saved"});
+            report.prepareSave();
+            report.saveReport("sans-serif");
+            tryCompare(saved, "count", 1, 10000, "The real HTML report saves after the edit");
+            saved.destroy();
+        }
+
         function test_parameter_table_names_undetermined_uncertainties() {
             const path = SettingsProof.copyProject(Probe.repoUrl("tests/fixtures/rank_deficiency/near"));
             verify(Session.openProject(path), "The analytic near-degenerate model opens");
@@ -266,4 +325,6 @@ Item {
             }
         }
     }
+
+    Component { id: signalSpy; SignalSpy {} }
 }

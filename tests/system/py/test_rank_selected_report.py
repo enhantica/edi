@@ -10,12 +10,76 @@ from tests.fixtures.rank_deficiency.selected_points import fitted_point_project
 from tests.integration.py.test_parameter_table_notation import HEADERS
 from tests.system.py.test_tutorial_display_tables import document, named_table
 
+FIT_HEADERS = [
+    '#',
+    'datablock',
+    'category',
+    'entry',
+    'parameter',
+    'units',
+    'start',
+    'value',
+    's.u.',
+    'change',
+]
+
 
 def table_rows(table):
     return [
         [cell.get_text('', strip=True) for cell in row.find_all('td', recursive=False)]
         for row in table.select('tbody tr')
     ]
+
+
+def check_report_start_and_change(project, kind):
+    project.report.html_offline = False
+    notebook = project.display.fit.results()
+    block = 'other' if kind == 'bank' else 'experiment'
+    expected_value = {'prior': 6, 'bank': 7, 'resume': 5}[kind]
+    for report in (BeautifulSoup(notebook.html, 'html.parser'), document(notebook)):
+        rows = table_rows(named_table(report, FIT_HEADERS))
+        matches = [row for row in rows if row[1:5] == [block, 'background', '1', 'coef']]
+        assert len(matches) == 1, 'The fitted table identifies the selected bank coefficient'
+        start, value, _su, change = matches[0][6:]
+        assert float(value) == pytest.approx(expected_value), (
+            'The report uses the independently determined coefficient at the selected point'
+        )
+        if kind == 'resume':
+            assert not start and not change, (
+                'The report leaves an unknown resumed start and change blank'
+            )
+        else:
+            assert float(start) == pytest.approx(5), (
+                'The report uses the converged predecessor coefficient from the same bank'
+            )
+            expected_percent = (expected_value - 5) / 5 * 100
+            assert change.endswith('↑') and float(change.rstrip('↑% ')) == pytest.approx(
+                expected_percent
+            ), 'The report shows the positive change from the predecessor'
+
+
+def check_saved_fit_report(soup, *, notebook=False):
+    if notebook:
+        rows = table_rows(named_table(soup, FIT_HEADERS))
+        coefficient = next(
+            row[7] for row in rows if row[1:5] == ['experiment', 'background', '1', 'coef']
+        )
+    else:
+        rows = table_rows(named_table(soup, ['order', 'coefficient']))
+        coefficient = next(value for order, value in rows if order == '0')
+    assert float(coefficient.partition('(')[0]) == pytest.approx(6), (
+        'The report keeps the fitted coefficient even after an unfitted edit'
+    )
+    summary = [
+        [cell.get_text('', strip=True).casefold() for cell in row.find_all(['td', 'th'])]
+        for row in soup.select('tr')
+    ]
+    assert any(row[:2] == ['dataset', 'p1.xy'] for row in summary), (
+        'The statistics belong to the same selected fitted dataset'
+    )
+    assert any(
+        len(row) >= 2 and 'reduced' in row[0] and row[1].startswith('1.7') for row in summary
+    ), 'The statistics retain the saved reduced chi-square of the selected point'
 
 
 def export_point(project, destination, kind):

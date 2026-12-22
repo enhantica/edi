@@ -5,6 +5,7 @@ import re
 
 import edi
 import pytest
+from edi import __main__ as cli
 
 from tests.fixtures.rank_deficiency.selected_points import series
 
@@ -14,63 +15,136 @@ POINT = re.compile(r'(?<!\w)p0(?!\w)')
 TERMINAL = (math.sqrt(12 / (7 * 9)), math.sqrt((12 / 7) * (64 / 60)))
 
 
-def check_numeric(names, uncertainties, labels):
-    assert len(set(names)) == len(names) == len(labels), (
-        'The reported series names each analytic null participant once'
+def check_point(point, *, deficient):
+    labels = sorted(point['values'])
+    assert labels == sorted(point['uncertainty']), (
+        'Each point supplies its fitted values and uncertainties under matching identities'
     )
-    for coefficient, terminal_su in zip(labels, TERMINAL, strict=True):
-        matching = [name for name in names if coefficient in name]
-        assert len(matching) == 1, 'Each fitted coefficient has exactly one deficient point'
-        name = matching[0]
-        assert POINT.search(name), 'The rank warning identifies the earlier near-singular point'
-        assert name in uncertainties, 'The same qualified key has a numeric result entry'
-        assert math.isnan(uncertainties[name]), (
-            'The reported deficient coefficient has no finite s.u.'
+    assert len(labels) == 2, 'Each point contributes exactly two coefficients to the fit'
+    assert point['rank_deficiency'] == int(deficient), 'The rank belongs to the measured point'
+    assert sorted(point['undetermined_columns']) == (labels if deficient else []), (
+        'The rank labels contain exactly the null participants of this point'
+    )
+    values = [point['values'][name] for name in labels]
+    errors = [point['uncertainty'][name] for name in labels]
+    if deficient:
+        assert all(math.isnan(error) for error in errors), (
+            'Both coefficients of the near-singular point have unavailable uncertainties'
         )
-        assert any(
-            coefficient in key
-            and key not in names
-            and math.isclose(value, terminal_su, rel_tol=1e-7)
-            for key, value in uncertainties.items()
-        ), 'The identifiable terminal coefficient keeps the closed-form standard uncertainty'
+        assert sum(values) == pytest.approx(7, abs=2e-4), (
+            'The near-singular design preserves the identifiable coefficient sum'
+        )
+    else:
+        assert values == pytest.approx([5, 2]), 'The full-rank point keeps its two fitted values'
+        assert errors == pytest.approx(TERMINAL), (
+            'The full-rank point keeps its analytic covariance'
+        )
 
 
-@pytest.mark.parametrize('surface', ['python', 'machine', 'text'])
-def test_whole_series_points_and_numeric_uncertainties_agree(tmp_path, surface):
-    project = edi.Project.load(series(tmp_path / 'series'))
+def machine_points(project, result, rank):
+    record = dict(
+        row.split('=', 1)
+        for row in edi.machine_report(project, result, edi.VerbosityEnum.FULL).splitlines()
+    )
+    assert record['rank_deficiency'] == str(rank), (
+        'The machine record carries the whole-series rank'
+    )
+    assert record['n_free'] == '4', 'Two points with two coefficients give four free parameters'
+    assert not any(key.startswith('param.') for key in record), (
+        'The wire record contains each free column once in its own point'
+    )
+    points = []
+    for index in range(2):
+        prefix = f'point.{index}.'
+        names = record[prefix + 'undetermined_columns']
+        points.append({
+            'point': record[prefix + 'file'],
+            'rank_deficiency': int(record[prefix + 'rank_deficiency']),
+            'undetermined_columns': [] if names == 'none' else names.split(','),
+            'values': {
+                label: float(record[f'{prefix}param.{label}.value']) for label in ENGINE_LABELS
+            },
+            'uncertainty': {
+                label: float(record[f'{prefix}param.{label}.uncertainty'])
+                for label in ENGINE_LABELS
+            },
+        })
+    return points
+
+
+def check_series(project, result, surface, *, deficient):
+    if surface == 'python':
+        points = result._series_points
+        assert not result._undetermined_columns, (
+            'The pre-existing Python view only describes the determined terminal point'
+        )
+        assert result.values == points[1]['values'], (
+            'The terminal Python value map agrees with the same typed point'
+        )
+        assert result.uncertainty == points[1]['uncertainty'], (
+            'The terminal Python uncertainty map agrees with the same typed point'
+        )
+    else:
+        points = machine_points(project, result, int(deficient))
+    assert [point['point'] for point in points] == ['p0.xy', 'p1.xy'], (
+        'Both typed results preserve their measured filename and order'
+    )
+    check_point(points[0], deficient=deficient)
+    check_point(points[1], deficient=False)
+
+
+@pytest.mark.parametrize('surface', ['python', 'machine', 'text', 'cli-text'])
+def test_whole_series_points_and_numeric_uncertainties_agree(tmp_path, capsys, surface):
+    source = series(tmp_path / 'series')
+    if surface == 'cli-text':
+        assert (
+            cli.main(['fit', str(source), '--dry', '--report', 'human', '--verbosity', 'full'])
+            == 0
+        ), 'The CLI completes the two-point fit'
+        check_text_table(capsys.readouterr().out)
+        return
+    project = edi.Project.load(source)
     result = project.analysis.fit()
     assert result._rank_deficiency == 1, 'There is one dropped direction across these two points'
-    if surface == 'python':
-        check_numeric(result._undetermined_columns, result.uncertainty, COEFFICIENTS)
-    elif surface == 'machine':
-        record = dict(
-            row.split('=', 1)
-            for row in edi.machine_report(project, result, edi.VerbosityEnum.FULL).splitlines()
-            if '=' in row
-        )
-        assert record['rank_deficiency'] == '1', 'The machine record carries the whole-series rank'
-        uncertainties = {
-            field.removeprefix('param.').removesuffix('.uncertainty'): (
-                float(value) if value != '?' else math.nan
-            )
-            for field, value in record.items()
-            if field.startswith('param.') and field.endswith('.uncertainty')
-        }
-        check_numeric(record['undetermined_columns'].split(','), uncertainties, ENGINE_LABELS)
+    if surface == 'text':
+        check_text_table(edi.parameter_table(result, project))
     else:
-        text = edi.parameter_table(result, project)
-        rows = [row for row in text.splitlines() if 'background' in row and 'coef' in row]
-        assert rows, 'The text output shows the actual fitted polynomial rows'
-        warned = [row for row in rows if 'undetermined' in row.casefold()]
-        assert len(warned) == 2, 'The table labels both unavailable point uncertainties'
-        assert all(POINT.search(row) for row in warned), (
-            'The warning rows identify the earlier point and preserve terminal errors'
+        check_series(project, result, surface, deficient=True)
+
+
+def check_text_table(text):
+    lines = text.splitlines()
+    header = next(
+        row for row in lines if all(cell in row for cell in ('parameter', 'start', 'change'))
+    )
+    rows = [row for row in lines if 'background' in row and 'coef' in row]
+    warned = [row for row in rows if 'undetermined' in row.casefold()]
+    assert len(warned) == 2, 'The table labels both unavailable point uncertainties'
+    assert re.search(r'\(4 free\)', text), 'The text heading counts all four fitted coefficients'
+    assert all(POINT.search(row) for row in warned), (
+        'The warning rows show the earlier filename distinctly from the terminal coefficients'
+    )
+    start_end = header.index('start') + len('start')
+    change_start = header.index('change')
+    assert all(not row[start_end - 13 : start_end].strip() for row in warned), (
+        'An earlier point without a recorded start has a blank Start field'
+    )
+    assert all(not row[change_start:].strip() for row in warned), (
+        'An unavailable Start leaves Change blank'
+    )
+    for coefficient, terminal_su in zip(COEFFICIENTS, TERMINAL, strict=True):
+        determined = [row for row in rows if coefficient in row and row not in warned]
+        assert len(determined) == 1, 'The terminal point retains its own fitted coefficient'
+        value_end = header.index('value') + len('value')
+        su_end = header.index('s.u.') + len('s.u.')
+        assert float(determined[0][value_end:su_end]) == pytest.approx(terminal_su, abs=0.07), (
+            'The terminal coefficient keeps the closed-form uncertainty at text precision'
         )
-        for coefficient, terminal_su in zip(COEFFICIENTS, TERMINAL, strict=True):
-            determined = [row for row in rows if coefficient in row and row not in warned]
-            assert len(determined) == 1, (
-                'The terminal point keeps its own determined coefficient row'
-            )
-            assert float(determined[0].split()[-1]) == pytest.approx(terminal_su, abs=0.07), (
-                'The text table preserves the terminal standard uncertainty at display precision'
-            )
+
+
+@pytest.mark.parametrize('surface', ['python', 'machine'])
+def test_full_rank_series_keeps_both_points_and_counts_each_coefficient_once(tmp_path, surface):
+    project = edi.Project.load(series(tmp_path / 'full-rank', full_rank=True))
+    result = project.analysis.fit()
+    assert result._rank_deficiency == 0, 'Both authored point designs have full rank'
+    check_series(project, result, surface, deficient=False)

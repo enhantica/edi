@@ -11,7 +11,7 @@ from tests.fixtures.rank_deficiency.lifecycles import materialize as linear
 ROW_PATH = 'structure.cell.length_b'
 
 
-def series(root, *, two_banks=False):
+def series(root, *, two_banks=False, full_rank=False):
     linear(root, 'near')
     analysis = root / 'analysis/analysis.edi'
     public = analysis.read_text().replace('_fitting_mode.type single', '_fitting_mode.type joint')
@@ -28,6 +28,8 @@ def series(root, *, two_banks=False):
         f'{40 + 5 * t} {5 + t / 4 + noise} 1\n'
         for t, noise in zip(range(-4, 5), residual, strict=True)
     )
+    if full_rank:
+        near_rows = full_rows
     if two_banks:
         (bank.parent / 'other.edi').write_text(
             bank.read_text().replace('data_experiment', 'data_other', 1)
@@ -49,6 +51,64 @@ def series(root, *, two_banks=False):
         (scan / 'p1.xy').write_text(full_rows)
     analysis.write_text(public)
     return root
+
+
+def start_scan(root, kind):
+    source = series(root, two_banks=kind == 'bank', full_rank=True)
+    analysis = source / 'analysis/analysis.edi'
+    analysis.write_text(
+        analysis.read_text().replace('_fitting_mode.type joint', '_fitting_mode.type sequential')
+    )
+    for path in (source / 'scan').glob('p1*.xy'):
+        shift = 2 if path.name.endswith('_b.xy') else 1
+        rows = [line.split() for line in path.read_text().splitlines()]
+        path.write_text(
+            ''.join(f'{axis} {float(value) + shift} {su}\n' for axis, value, su in rows)
+        )
+    return source
+
+
+def fitted_start_scan(root, kind):
+    source = start_scan(root, kind)
+    project = edi.Project.load(source)
+    project.analysis.fit()
+    chosen = 'p0.xy' if kind == 'resume' else ('p1_a.xy' if kind == 'bank' else 'p1.xy')
+    if kind == 'resume':
+        # A Continue can fill an earlier file after a later file has been published.
+        history = source / 'analysis/results.csv'
+        header, first, second = history.read_text().splitlines()
+        history.write_text(f'{header}\n{second}\n{first}\n')
+    analysis = source / 'analysis/analysis.edi'
+    lines = [
+        line
+        for line in analysis.read_text().splitlines()
+        if not line.startswith('_sequential_fit.template_file ')
+    ]
+    analysis.write_text('\n'.join([*lines, f'_sequential_fit.template_file {chosen}', '']))
+    return edi.Project.load(source)
+
+
+def refused_export_scan(root):
+    project = fitted_start_scan(root, 'prior')
+    (root / 'scan/p2.xy').write_bytes((root / 'scan/p1.xy').read_bytes())
+    history = root / 'analysis/results.csv'
+    with history.open(newline='') as stream:
+        reader = csv.DictReader(stream)
+        fitted = list(reader)
+        fields = reader.fieldnames
+    refused = dict(fitted[-1])
+    refused.update({
+        'file_path': 'scan/p2.xy',
+        'fit_result.reduced_chi_square': 'nan',
+        'fit_result.success': 'False',
+        'fit_result.termination': 'refused',
+        'experiment.background.1.coef': '80',
+    })
+    with history.open('w', newline='') as stream:
+        writer = csv.DictWriter(stream, fieldnames=fields)
+        writer.writeheader()
+        writer.writerows([*fitted, refused])
+    return project
 
 
 def fixed_scan(root):
@@ -112,6 +172,12 @@ def project_files(case):
         root = Path(work) / case
         if case == 'series':
             series(root)
+        elif case == 'full-rank':
+            series(root, full_rank=True)
+        elif case.startswith('start-'):
+            start_scan(root, case.removeprefix('start-'))
+        elif case in {'export', 'export-refused'}:
+            start_scan(root, 'prior')
         elif case == 'two-banks':
             series(root, two_banks=True)
         elif case == 'fixed':

@@ -10,8 +10,9 @@
 #
 # measurement_platform = linux
 # measurement_source = local
-# measured_utc = 2026-12-22T14:34:00Z
+# measured_utc = 2026-12-22T15:33:53Z
 #
+# Recorded from: focused review gates (2 timings, 6 failed-in-run rows)
 # Recorded from: standalone replay of the live magnetic fit gate
 # Recorded from: focused rank gates (15 added nodes measured once)
 # Recorded from: measured test run (38 node(s) measured once, 223477 banked, 0 stale row(s) dropped)
@@ -224,12 +225,12 @@
 # so the header cannot disagree with the rows beneath it. Holes now SURVIVE a
 # regeneration: they used to be rewritten as 0.000, which is a
 # measurement nobody took and which passes every tier threshold.
-# inventory_python = 352468
+# inventory_python = 352476
 # inventory_cpp = 79
-# inventory_measured = 223527
-# inventory_unmeasured = 129020
+# inventory_measured = 223529
+# inventory_unmeasured = 129026
 # Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
-# inventory_pr_python = 40453
+# inventory_pr_python = 40461
 
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:dark]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:light]
@@ -245212,8 +245213,13 @@ UNMEASURED:not-completed-in-this-run	tests/system/app/test_post_release_stabilit
 1.410	tests/system/app/test_rank_deficiency_display.py::test_parameter_table_names_undetermined_uncertainties
 3.000	tests/system/app/test_rank_deficiency_display.py::test_partially_determined_moment_keeps_independent_uncertainty[live]
 2.220	tests/system/app/test_rank_deficiency_display.py::test_partially_determined_moment_keeps_independent_uncertainty[reopened]
+2.590	tests/system/app/test_rank_selected_report_app.py::test_all_datasets_and_report_use_saved_fit_after_editing_start
 3.940	tests/system/app/test_rank_selected_report_app.py::test_app_reads_the_selected_report_point[fixed]
 1.960	tests/system/app/test_rank_selected_report_app.py::test_app_reads_the_selected_report_point[two-banks]
+0.750	tests/system/app/test_rank_selected_report_app.py::test_bulk_export_uses_template_for_a_readable_refused_point
+UNMEASURED:failed-in-this-run	tests/system/app/test_rank_selected_report_app.py::test_report_and_analysis_agree_on_selected_point_start[bank]
+UNMEASURED:failed-in-this-run	tests/system/app/test_rank_selected_report_app.py::test_report_and_analysis_agree_on_selected_point_start[prior]
+UNMEASURED:failed-in-this-run	tests/system/app/test_rank_selected_report_app.py::test_report_and_analysis_agree_on_selected_point_start[resume]
 0.145	tests/system/app/test_release_application_behavior.py::test_release_application_behavior[examples]
 UNMEASURED:failed-in-this-run	tests/system/app/test_release_application_behavior.py::test_release_application_behavior[test_calculation_range_is_powder_only]
 UNMEASURED:failed-in-this-run	tests/system/app/test_release_application_behavior.py::test_release_application_behavior[test_dataset_choice_layout]
@@ -342351,6 +342357,9 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_query_operation_ownership.py:
 0.750	tests/system/py/test_rank_report_detail_cells.py::test_detail_cell_labels_a_dropped_fitted_direction[strain-coefficient]
 1.140	tests/system/py/test_rank_report_detail_cells.py::test_detail_cell_labels_a_dropped_fitted_direction[tensor]
 0.810	tests/system/py/test_rank_report_detail_cells.py::test_report_shows_all_three_caglioti_null_participants
+UNMEASURED:failed-in-this-run	tests/system/py/test_rank_result_identity.py::test_full_rank_series_keeps_both_points_and_counts_each_coefficient_once[machine]
+UNMEASURED:failed-in-this-run	tests/system/py/test_rank_result_identity.py::test_full_rank_series_keeps_both_points_and_counts_each_coefficient_once[python]
+UNMEASURED:failed-in-this-run	tests/system/py/test_rank_result_identity.py::test_whole_series_points_and_numeric_uncertainties_agree[cli-text]
 0.850	tests/system/py/test_rank_result_identity.py::test_whole_series_points_and_numeric_uncertainties_agree[machine]
 1.500	tests/system/py/test_rank_result_identity.py::test_whole_series_points_and_numeric_uncertainties_agree[python]
 0.720	tests/system/py/test_rank_result_identity.py::test_whole_series_points_and_numeric_uncertainties_agree[text]
