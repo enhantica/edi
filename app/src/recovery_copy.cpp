@@ -14,7 +14,7 @@
 #include "run_log.hpp"
 
 #if defined(_WIN32)
-#include <windows.h>
+#include "../../core/src/windows_sdk.hpp"
 #elif !defined(Q_OS_WASM)
 #include <fcntl.h>
 #include <sys/file.h>
