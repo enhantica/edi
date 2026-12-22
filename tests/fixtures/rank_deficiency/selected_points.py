@@ -1,6 +1,7 @@
 """Authored observations for series and selected-point result projections."""
 
 import csv
+import os
 import shutil
 from math import radians, sin
 from pathlib import Path
@@ -242,6 +243,119 @@ def prepared_width_scan(root):
     return select_scan_point(root, 'p1_zeta.xy')
 
 
+TERMINAL_BANK_CELLS = {
+    'experiment': ('7.25', '0.25', '5.5'),
+    'other': ('11.50', '0.375', '9.5'),
+}
+
+
+_TERMINAL_METRICS = (
+    'fit_result.reduced_chi_square',
+    'fit_result.success',
+    'fit_result.iterations',
+)
+_TERMINAL_CONDITIONS = (
+    'fit_result.descent',
+    'fit_result.chi_square_tolerance',
+    'fit_result.max_iterations',
+    'fit_result.termination',
+)
+_TERMINAL_FACTORS = ('fit_result.r_p', 'fit_result.r_wp', 'fit_result.r_exp')
+_TERMINAL_COEFFICIENTS = ('background.1.coef', 'background.2.coef')
+_TERMINAL_PARAMETERS = tuple(
+    name for column in _TERMINAL_COEFFICIENTS for name in (column, column + '.uncertainty')
+)
+
+
+def _terminal_coefficients(point, bank, kind):
+    if point == 2:
+        value, error, seed = TERMINAL_BANK_CELLS[bank]
+    else:
+        value, error, seed = '5' if bank == 'experiment' else '9', '0.44', '4'
+    fitted = [value, error, '2', '1.4']
+    if point == 2 and kind == 'refused':
+        fitted[1] = fitted[3] = 'nan'
+    return fitted, seed
+
+
+def _terminal_bank_rows(root, kind):
+    fields = [
+        'point',
+        'experiment',
+        'file_path',
+        'file_size',
+        'file_modified',
+        'fit_result.chi_square',
+        'fit_result.n_data_points',
+        *_TERMINAL_PARAMETERS,
+        'linked_structure.structure.weight_fraction',
+        'linked_structure.structure.weight_fraction.uncertainty',
+        *_TERMINAL_FACTORS,
+        'fit_result.r_bragg.structure',
+    ]
+    rows = []
+    for point in (0, 2):
+        for bank, suffix in (('experiment', 'a'), ('other', 'b')):
+            file = root / 'scan' / f'p{point}_{suffix}.xy'
+            stamp = 1_700_000_000_000_000_000
+            os.utime(file, ns=(stamp, stamp))
+            fitted, _seed = _terminal_coefficients(point, bank, kind)
+            chi = 'nan' if point == 2 and kind == 'refused' else '12'
+            rows.append([
+                f'p{point}',
+                bank,
+                file.relative_to(root).as_posix(),
+                file.stat().st_size,
+                file.stat().st_mtime_ns,
+                chi,
+                9,
+                *fitted,
+                '1',
+                'nan',
+                '0.1',
+                '0.2',
+                '0.1',
+                '0',
+            ])
+    with (root / 'analysis/results_experiments.csv').open('w', newline='') as stream:
+        csv.writer(stream, lineterminator='\n').writerows([fields, *rows])
+
+
+def terminal_history(root, kind, banks):
+    """Author a retained terminal attempt and an earlier readable gap."""
+    parallel_scan(root, banks, count=3, parallel=1)
+    linked = banks == 'linked'
+    names = ('experiment', 'other') if linked else ('experiment',)
+    fields = ['point' if linked else 'file_path', *_TERMINAL_METRICS]
+    if not linked:
+        fields.extend(f'experiment.{field}' for field in _TERMINAL_PARAMETERS)
+    fields += [*_TERMINAL_CONDITIONS, *_TERMINAL_FACTORS]
+    if not linked:
+        fields.append('fit_result.r_bragg.structure')
+    fields += [f'start.{bank}.{column}' for column in _TERMINAL_COEFFICIENTS for bank in names]
+    rows = []
+    for point in (0, 2):
+        terminal = point == 2
+        stopped = terminal and kind == 'refused'
+        row = [
+            f'p{point}' if linked else f'scan/p{point}.xy',
+            'nan' if stopped else ('1.25' if terminal else '1.7'),
+            'False' if terminal else 'True',
+            '3' if terminal else '1',
+        ]
+        if not linked:
+            row.extend(_terminal_coefficients(point, 'experiment', kind)[0])
+        row.extend(['fast_descent', '0.0001', '60', kind if terminal else 'chi_converged'])
+        row.extend(['0.1', '0.2', '0.1'] if linked else ['0.1', '0.2', '0.1', '0'])
+        starts = [_terminal_coefficients(point, bank, kind)[1] for bank in names]
+        rows.append([*row, *starts, *['2'] * len(names)])
+    with (root / 'analysis/results.csv').open('w', newline='') as stream:
+        csv.writer(stream, lineterminator='\n').writerows([fields, *rows])
+    if linked:
+        _terminal_bank_rows(root, kind)
+    return root
+
+
 def refused_export_scan(root):
     project = fitted_start_scan(root, 'prior')
     (root / 'scan/p2.xy').write_bytes((root / 'scan/p1.xy').read_bytes())
@@ -390,16 +504,17 @@ def fitted_point_project(root, kind):
 def project_files(case):
     with TemporaryDirectory() as work:
         root = Path(work) / case
-        if case == 'series':
-            series(root)
-        elif case == 'full-rank':
-            series(root, full_rank=True)
+        if case in {'series', 'full-rank'}:
+            series(root, full_rank=case == 'full-rank')
         elif case.startswith('start-'):
             start_scan(root, case.removeprefix('start-'))
         elif case in {'export', 'export-refused', 'report-refused'}:
             start_scan(root, 'prior')
         elif case.startswith('parallel-'):
             parallel_scan(root, case.rsplit('-', 1)[-1])
+        elif case.startswith('terminal-'):
+            kind, banks = case.removeprefix('terminal-').rsplit('-', 1)
+            terminal_history(root, kind, banks)
         elif case.startswith('continue-'):
             _continue_input(root, case.removeprefix('continue-'))
         elif case == 'undo-scan':

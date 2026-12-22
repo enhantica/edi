@@ -2,12 +2,18 @@
 
 import math
 import re
+from pathlib import Path
 
 import edi
 import pytest
 from edi import __main__ as cli
 
-from tests.fixtures.rank_deficiency.selected_points import series, start_scan
+from tests.fixtures.rank_deficiency.selected_points import (
+    TERMINAL_BANK_CELLS,
+    series,
+    start_scan,
+    terminal_history,
+)
 
 COEFFICIENTS = ('background[1].coef', 'background[2].coef')
 ENGINE_LABELS = ('background[0]', 'background[1]')
@@ -209,3 +215,60 @@ def test_scan_text_shows_saved_terminal_seed_and_change(tmp_path):
     assert change.endswith('↑') and float(change.rstrip('↑% ')) == pytest.approx(20), (
         'The text table computes Change from the saved seed'
     )
+
+
+@pytest.mark.parametrize(
+    ('kind', 'banks', 'status'),
+    [
+        ('max_iter_exhausted', 'linked', 'max_iter'),
+        ('no_accepted_step', 'linked', 'no_step'),
+        ('refused', 'linked', 'refused'),
+        ('refused', 'single', 'refused'),
+    ],
+)
+def test_continue_reports_the_retained_terminal_outcome(tmp_path, kind, banks, status):
+    root = terminal_history(tmp_path / f'terminal-{kind}-{banks}', kind, banks)
+    project = edi.Project.load(root)
+    published = []
+    result = project.analysis.fit(on_file_complete=published.append)
+    assert [Path(event.file_name).stem for event in published] == ['p1'], (
+        'Continue fits only the earlier gap before the retained terminal attempt'
+    )
+    machine = dict(
+        line.split('=', 1)
+        for line in edi.machine_report(project, result, edi.VerbosityEnum.FULL).splitlines()
+    )
+    text = edi.parameter_table(result, project)
+    assert not result.converged, 'Continue returns the non-converged terminal outcome'
+    assert result.iterations == 3, 'The terminal result retains the three recorded solver steps'
+    if kind == 'refused':
+        assert not any('background[' in row for row in text.splitlines()), (
+            'The terminal text table shows no fallback coefficients as refined'
+        )
+        assert not result.values and not result.uncertainty, (
+            'The refused terminal outcome publishes no fitted values or uncertainties'
+        )
+        assert machine['n_free'] == '0', (
+            'The refused terminal machine report lists no refined slots'
+        )
+    else:
+        assert result.reduced_chi_square == pytest.approx(1.25), (
+            'The finite non-converged point keeps the terminal statistic'
+        )
+        assert machine['n_free'] == '4', 'The finite non-converged point keeps its fitted slots'
+        header = next(row for row in text.splitlines() if 'parameter' in row and 's.u.' in row)
+        end_start = header.index('start') + len('start')
+        end_value = header.index('value') + len('value')
+        end_su = header.index('s.u.') + len('s.u.')
+        for bank, (value, error, seed) in TERMINAL_BANK_CELLS.items():
+            path = f'experiments[{bank}].background[1].coef'
+            row = next(row for row in text.splitlines() if path in row)
+            observed = (
+                float(row[end_start:end_value].strip()),
+                float(row[end_value:end_su].strip()),
+                float(row[end_start - 13 : end_start].strip()),
+            )
+            assert observed == pytest.approx(tuple(map(float, (value, error, seed))), abs=0.01), (
+                f'The finite terminal {bank} keeps its fitted value, uncertainty and start'
+            )
+    assert machine['status'] == status, 'The terminal report preserves the recorded stopping cause'

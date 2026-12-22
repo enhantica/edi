@@ -10,8 +10,9 @@
 #
 # measurement_platform = linux
 # measurement_source = local
-# measured_utc = 2026-12-22T17:31:47Z
+# measured_utc = 2026-12-22T18:12:40Z
 #
+# Recorded from: focused terminal outcome replay
 # Recorded from: focused legacy Continue, Reset Undo and admitted width replay
 # Recorded from: focused scan seed and refusal replay
 # Recorded from: focused serial replay (9 failed-in-run rows)
@@ -228,12 +229,12 @@
 # so the header cannot disagree with the rows beneath it. Holes now SURVIVE a
 # regeneration: they used to be rewritten as 0.000, which is a
 # measurement nobody took and which passes every tier threshold.
-# inventory_python = 352493
+# inventory_python = 352497
 # inventory_cpp = 79
 # inventory_measured = 223529
-# inventory_unmeasured = 129043
+# inventory_unmeasured = 129047
 # Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
-# inventory_pr_python = 40478
+# inventory_pr_python = 40482
 
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:dark]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:light]
@@ -342372,6 +342373,10 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_query_operation_ownership.py:
 0.750	tests/system/py/test_rank_report_detail_cells.py::test_detail_cell_labels_a_dropped_fitted_direction[strain-coefficient]
 1.140	tests/system/py/test_rank_report_detail_cells.py::test_detail_cell_labels_a_dropped_fitted_direction[tensor]
 0.810	tests/system/py/test_rank_report_detail_cells.py::test_report_shows_all_three_caglioti_null_participants
+UNMEASURED:failed-in-this-run	tests/system/py/test_rank_result_identity.py::test_continue_reports_the_retained_terminal_outcome[max_iter_exhausted-linked-max_iter]
+UNMEASURED:failed-in-this-run	tests/system/py/test_rank_result_identity.py::test_continue_reports_the_retained_terminal_outcome[no_accepted_step-linked-no_step]
+UNMEASURED:failed-in-this-run	tests/system/py/test_rank_result_identity.py::test_continue_reports_the_retained_terminal_outcome[refused-linked-refused]
+UNMEASURED:failed-in-this-run	tests/system/py/test_rank_result_identity.py::test_continue_reports_the_retained_terminal_outcome[refused-single-refused]
 UNMEASURED:failed-in-this-run	tests/system/py/test_rank_result_identity.py::test_full_rank_series_keeps_both_points_and_counts_each_coefficient_once[machine]
 UNMEASURED:failed-in-this-run	tests/system/py/test_rank_result_identity.py::test_full_rank_series_keeps_both_points_and_counts_each_coefficient_once[python]
 UNMEASURED:failed-in-this-run	tests/system/py/test_rank_result_identity.py::test_scan_text_shows_saved_terminal_seed_and_change
