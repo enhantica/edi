@@ -66,7 +66,9 @@ function(edi_hdf5_targets)
         # The browser's file system has no file locks.
         set(HDF5_USE_FILE_LOCKING OFF)
     endif()
-    # Vendored code: none of edi's warnings or -Werror, and no install rules of its own in edi's packages.
+    # Vendored code: none of edi's warnings or -Werror, and no install rules of its own in edi's packages. HDF5 sets
+    # no warning level of its own (on MSVC its /W3 would clash with the /w below).
+    set(HDF5_ENABLE_ALL_WARNINGS OFF)
     set(CMAKE_COMPILE_WARNING_AS_ERROR OFF)
     set(CMAKE_SKIP_INSTALL_RULES ON)
     FetchContent_MakeAvailable(edi_hdf5 edi_highfive)
