@@ -315,7 +315,7 @@ Flickable {
                 Component.onCompleted: wanted = nearView
                 width: parent ? parent.width : 0
                 // A slot not made yet keeps a line's height, so the ones under it have a place to scroll to.
-                height: status === Loader.Ready ? item.implicitHeight : preview.em * 2
+                height: status === Loader.Ready ? (item as Item).implicitHeight : preview.em * 2
                 active: wanted
                 asynchronous: true
                 sourceComponent: CategoryBlock {
@@ -467,7 +467,7 @@ Flickable {
                         wanted = true
                     Component.onCompleted: wanted = nearView
                     width: parent ? parent.width : 0
-                    height: status === Loader.Ready ? item.implicitHeight : preview.em * 2
+                    height: status === Loader.Ready ? (item as Item).implicitHeight : preview.em * 2
                     active: wanted
                     asynchronous: true
                     sourceComponent: CategoryBlock {
