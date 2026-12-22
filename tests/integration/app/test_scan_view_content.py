@@ -44,6 +44,11 @@ CASES = (
         'test_evolution_agreement_percent_and_dimensionless_chi_square',
         'test_evolution_error_bars_and_range_survive_reload',
         'test_private_copy_required',
+        'test_combined_tof_series_respects_bank_local_exclusions',
+        *[
+            f'test_projected_tof_scan_keeps_first_measured_point:{axis}'
+            for axis in ('d', 'q', 'sin-theta-over-lambda')
+        ],
         'test_map_interpolation_default',
         *[
             f'test_map_reverse_and_key:{direction}-{theme}'

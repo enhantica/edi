@@ -282,3 +282,49 @@ def test_fullprof_xydata_classifies_only_supplied_uncertainties(tmp_path, suppli
     ] == (expected_dead), (
         'The calculated status marks only rows with a mixed-column supplied zero as dead'
     )
+
+
+@pytest.mark.parametrize('program', ['FullProf', 'GSAS-II'])
+def test_tof_offset_padding_preserves_fitted_rows_on_interchange(tmp_path, program):
+    offset = 37
+    measured = [(7000 + 40 * i, 80 + i % 7, 4) for i in range(41)]
+    rows = [(offset, 0, 0), *measured]
+    setup = powder.experiment_text(
+        'tof',
+        links='salt 1',
+        background='1 7000 10\n2 8600 10',
+        overrides={
+            '_background.type': 'line-segment',
+            '_background.x_min': None,
+            '_background.x_max': None,
+            '_instrument.calib_d_to_tof_offset': offset,
+            '_instrument.calib_d_to_tof_quadratic': 0,
+        },
+    )
+    header = setup.split('_data.intensity_meas_su\n', 1)[0].replace(
+        '_background.order\n_background.coef', '_background.position\n_background.intensity'
+    )
+    source = powder.write_project(
+        tmp_path / 'native',
+        'tof',
+        experiment=header
+        + '_data.intensity_meas_su\n'
+        + ''.join(f'{x} {y} {su}\n' for x, y, su in rows),
+    )
+    project = edi.Project.load(source)
+    project.calculate()
+    expected = [x for x, _, _ in measured]
+    assert fitted_coordinates(project) == expected, (
+        'The native pattern fits all measured rows above the calibration offset'
+    )
+    control = Path(project.export(program, tmp_path / 'exported', fixed=True))
+    reopened = edi.Project.load(control)
+    reopened.calculate()
+    assert fitted_coordinates(reopened) == expected, (
+        'Interchange preserves every fitted observation even when padding cannot be represented'
+    )
+
+
+def fitted_coordinates(project):
+    experiment = project.experiments[0]
+    return restrict_to_included(experiment, experiment.data.axis()).tolist()

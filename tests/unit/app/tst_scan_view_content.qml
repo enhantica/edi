@@ -53,7 +53,7 @@ Rectangle {
         property var samples: JSON.parse(SettingsProof.repoText("tests/fixtures/scan_views/viridis.json")).samples
         function test_private_copy_required() {
             for (const root of ["", "experiments", "file://relative", "https://example.invalid/project"])
-                for (const generator of [Input.prepare, Input.joint, Input.dense, Input.edgeBanks, Input.gap, Input.coincident]) {
+                for (const generator of [Input.prepare, Input.joint, Input.dense, Input.edgeBanks, Input.gap, Input.coincident, Input.measuredTofMembership]) {
                     let writes = 0, refused = false;
                     const proof = {
                         write: () => {
@@ -3142,6 +3142,62 @@ Rectangle {
                 verify(drawn, "Reversal changes the actual independent dataset colour or frozen viridis endpoint in the drawn view");
             }
         }
+        function openTofMembership(series) {
+            Preferences.resetToDefaults();
+            Preferences.patternYScale = "linear";
+            const root = SettingsProof.copyProject(Probe.repoUrl("docs/user/cli/pd-neut-tof_ferrite-austenite-beer_joint/project"));
+            Input.measuredTofMembership(SettingsProof, root, series);
+            verify(Session.openProject(root), "The scan view opens the authored linear TOF fixture");
+            chart = factory.createObject(surface, {project: Session.project, mode: "map"});
+            const scan = Session.project.scanViews;
+            ready(scan);
+            compare(scan.count, 2, "Both independently authored scan files or series points reach the chart");
+            return scan;
+        }
+
+        function test_projected_tof_scan_keeps_first_measured_point_data() {
+            return [
+                {tag: "d", axis: "d_spacing"},
+                {tag: "q", axis: "q"},
+                {tag: "sin-theta-over-lambda", axis: "sin_theta_over_lambda"}
+            ];
+        }
+        function test_projected_tof_scan_keeps_first_measured_point(data) {
+            const scan = openTofMembership(false);
+            verify(!scan.series, "The padded TOF fixture uses the ordinary sequential scan view");
+            tryCompare(scan, "dAvailable", true, 8000, "The template publishes its physical conversion");
+            Session.project.patternXAxis = data.axis;
+            tryCompare(scan, "xAxis", data.axis, 2000, "The production scan uses the chosen projected axis");
+            const button = excludedButton(chart);
+            verify(button !== undefined, "The projected scan exposes the included-only control");
+            if (!button.checked)
+                mouseClick(button);
+            tryCompare(scan, "includedOnly", true, 2000, "The scan view displays included observations only");
+            const limits = data.axis === "d_spacing" ? [1, 5]
+                         : data.axis === "q" ? [2 * Math.PI / 5, 2 * Math.PI] : [1 / 10, 1 / 2];
+            tryVerify(() => Math.abs(scan.xMin - limits[0]) < 1e-8 && Math.abs(scan.xMax - limits[1]) < 1e-8,
+                      3000, "The included range retains both measured endpoints on the projected axis");
+            tryCompare(named("layer"), "displayMax", 123, 3000,
+                       "The first measured row remains the visible peak and the larger dead row is absent");
+        }
+
+        function test_combined_tof_series_respects_bank_local_exclusions() {
+            const scan = openTofMembership(true);
+            verify(scan.series, "The two banks are read as one series of joint points");
+            compare(scan.seriesExperiments.length, 2, "The merged view has both authored banks");
+            compare(scan.rowsExperiment, -1, "The series displays both banks together");
+            const layer = named("layer"), button = excludedButton(chart);
+            verify(button !== undefined, "The combined series exposes the included-only control");
+            if (button.checked)
+                mouseClick(button);
+            tryCompare(layer, "displayMax", 900, 3000,
+                       "The full view shows the authored-excluded 900-count row at the shared d");
+            mouseClick(button);
+            tryCompare(scan, "includedOnly", true, 2000, "Included-only applies to the combined banks");
+            tryCompare(layer, "displayMax", 300, 3000,
+                       "Only the other bank's measured 300-count row survives at that same d");
+        }
+
         function test_tof_x_labels_never_touch_data() {
             return test_current_row_tracks_async_coordinates_data();
         }

@@ -157,3 +157,46 @@ function coincident(proof, root, allEqual) {
     }
     return {temperatures, intensities};
 }
+
+// Both banks use linear time = offset + slope * d with different calibrations.
+// The single-bank scan pads its calibration boundary and leaves a distinct
+// interior dead row. The series gives the banks different counts at the same d.
+function measuredTofMembership(proof, root, series) {
+    requirePrivateRoot(root);
+    joint(proof, root, false);
+    const banks = series ? ["expt_n2", "expt_s2"] : ["expt_n2"];
+    if (!series && !proof.remove(root, "experiments/expt_s2.edi"))
+        throw Error("The padded scan uses one private TOF experiment");
+    for (const [index, bank] of banks.entries()) {
+        const offset = [13, -19][index], slope = [1000, 2500][index];
+        const rows = series
+            ? [[1, 21, 2], [2, index === 0 ? 900 : 300, 2], [3, 37, 2], [4, 22, 2]]
+            : [[0, 0, 0], [1, 123, 2], [2, 40, 2], [3, 900, 0], [4, 28, 2], [5, 18, 2]];
+        const text = rows.map(([d, y, su]) => [offset + slope * d, y, su].join(" ")).join("\n") + "\n";
+        const file = "experiments/" + bank + ".edi", original = proof.text(root, file);
+        const header = original.indexOf("loop_\n_data.time_of_flight");
+        if (header < 0)
+            throw Error("The TOF membership fixture requires its experiment's measured-data loop");
+        let setup = original.slice(0, header)
+            .replace(/loop_\n_excluded_region\.id[\s\S]*?\n\n/, "")
+            .replace(/^(ferrite|austenite) [^\n]+$/gm, "$1 1");
+        if (series && index === 0) {
+            const excluded = offset + slope * 2;
+            setup += "loop_\n_excluded_region.id\n_excluded_region.start\n_excluded_region.end\n"
+                + "1 " + excluded + " " + excluded + "\n\n";
+        }
+        if (!proof.write(root, file, setup + "loop_\n_data.time_of_flight\n_data.intensity_meas\n_data.intensity_meas_su\n" + text))
+            throw Error("The independently authored TOF template could not be written");
+        for (const frame of ["first", "later"])
+            if (!proof.write(root, "scan/" + frame + "_" + bank + ".xye", text))
+                throw Error("Both independent TOF scan files must be written in full");
+    }
+    let analysis = "_edi.schema_version 3\n_fitting_mode.type sequential\n_sequential_fit.data_dir scan\n";
+    if (series)
+        analysis += "loop_\n_sequential_fit_experiment.experiment_id\n_sequential_fit_experiment.file_pattern\n"
+            + banks.map(bank => bank + ' "*_' + bank + '.xye"').join("\n") + "\n";
+    else
+        analysis += '_sequential_fit.file_pattern "*.xye"\n_sequential_fit.template_file first_expt_n2.xye\n';
+    if (!proof.write(root, "analysis/analysis.edi", analysis))
+        throw Error("The scan fixture requires its own series declaration");
+}
