@@ -310,8 +310,10 @@ std::optional<ReportCorrelations> correlations_of(const Project& project, const 
 struct ScanTemplate {
     Project project;
     std::string file;
-    std::optional<ScanResultIndex::Row> row;
-    std::size_t files = 0, fitted = 0, converged = 0;
+    std::optional<ScanResultIndex::Row> row;  ///< its stored attempt, a refusal included
+    bool values = false;                      ///< that attempt produced values (scan_row_fitted)
+    // Files attempted, fitted (with values, as scan_row_fitted decides), converged.
+    std::size_t files = 0, attempted = 0, fitted = 0, converged = 0;
     std::optional<std::size_t> place{};  ///< the template dataset's place among the scan's datasets
 };
 
@@ -329,16 +331,17 @@ ScanTemplate scan_template_of(const Project& scan) {
         out.place = found->second;
     }
     if (!index.error.empty()) throw std::invalid_argument(index.error);
-    for (const ScanResultIndex::Row& row : index.rows) {
-        if (row.offset >= 0) {
-            ++out.fitted;
-            out.converged += row.converged ? 1 : 0;
-        }
+    for (std::size_t place = 0; place < index.rows.size(); ++place) {
+        if (index.rows[place].offset < 0) continue;
+        ++out.attempted;
+        out.fitted += scan_row_fitted(index, place) ? 1 : 0;
+        out.converged += index.rows[place].converged ? 1 : 0;
     }
     if (!out.place) return out;
     if (index.rows[*out.place].offset >= 0) out.row = index.rows[*out.place];
-    // The dataset as the app shows it and the pattern export writes it, from the same reader: its values start where
-    // its fit started, as the app's Start column shows.
+    out.values = scan_row_fitted(index, *out.place);
+    // The dataset's saved results as the pattern export writes them, from the same reader: a refusal keeps the
+    // template's values.
     out.project = scan_point_model(scan, datasets, index, datasets.joint() ? SeriesBankRule(scan) : SeriesBankRule(),
                                    *out.place);
     return out;
@@ -1060,7 +1063,8 @@ std::vector<ReportCategory> analysis_of(const Project& project, const std::optio
                         formatted("fit_result.reduced_chi_square", row.reduced_chi_square), ""},
                        {"Files fitted", std::to_string(scan->fitted) + "/" + std::to_string(scan->files), ""},
                        {"Converged", std::to_string(scan->converged), ""},
-                       {"Failed", std::to_string(scan->fitted - scan->converged), ""}};
+                       // A refusal is a failed attempt, though it produced no values.
+                       {"Failed", std::to_string(scan->attempted - scan->converged), ""}};
     } else if (fitted) {
         result.rows = {{"Overall status", status_word(record), ""},
                        {label("fit_result.fitting_time"), duration_text(record.fitting_time),
@@ -1400,7 +1404,8 @@ ReportModel build_report(const Project& input, const ReportOptions& options) {
     for (const auto& experiment : project.experiments) {
         model.experiment_ids.push_back(experiment->name.value());
     }
-    model.fitted = scan_mode ? scan && scan->row.has_value() : project.fit_result.held();
+    // A scan's dataset is fitted only where its stored fit produced values; a refusal keeps its Failed status above.
+    model.fitted = scan_mode ? scan && scan->row.has_value() && scan->values : project.fit_result.held();
     const bool charts = group("charts", "Charts");
     const bool correlations = group("correlations", category_label("fit_parameter_correlation"));
     const bool reflections = group("reflections", category_label("refln"));

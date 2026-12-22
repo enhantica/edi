@@ -607,7 +607,8 @@ public:
                         category(category_part, 3);
                     }
                 }
-                fitted_parameters();
+                // No fitted values to list where the fit produced none (a refused scan dataset).
+                if (model_.fitted) fitted_parameters();
                 break;
             case ReportViewKind::Correlations:
                 heading(3, "", category_label("fit_parameter_correlation"));
