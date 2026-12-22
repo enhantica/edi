@@ -193,6 +193,11 @@ Item {
             compare(cell.font.pixelSize, fontSize, "A narrower parameter cell preserves the standard font size");
             verify(cell.fontSizeMode === undefined || cell.fontSizeMode === Text.FixedSize,
                    "The parameter cell must not scale its font to fit its number");
+            cell.item.value = 4.4e-12;
+            tryVerify(() => /^4\.4(?:[eE][-−]0*12|×10⁻¹²)$/.test(String(cell.text)), 2000,
+                      "A value whose fixed-point spelling does not fit uses exactly two significant digits in scientific notation");
+            compare(cell.font.pixelSize, fontSize, "The scientific fallback uses the original font size");
+            cell.item.value = value;
             binding.when = false;
             tryCompare(cell, "width", naturalWidth, 2000, "Restoring the column gives the actual beta field more space");
             compare(String(cell.text), expected, "Widening preserves the complete rounded token");
