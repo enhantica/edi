@@ -205,6 +205,17 @@ std::map<std::string, double> translated(const std::map<std::string, double>& va
     return out;
 }
 
+// The same for a list of paths, such as the undetermined columns.
+std::vector<std::string> translated(const std::vector<std::string>& listed, const std::map<std::string, std::string>& paths) {
+    std::vector<std::string> out;
+    out.reserve(listed.size());
+    for (const std::string& path : listed) {
+        const auto found = paths.find(path);
+        out.push_back(found != paths.end() ? found->second : path);
+    }
+    return out;
+}
+
 // A fit of a mixed project leaves the simulations out. It runs on a copy holding only the measured
 // experiments; every parameter it wrote (value, uncertainty, fit start) is copied back by its place in the model,
 // the paths it reports are translated to the project's own, its fit records are copied by experiment name, and the
@@ -270,6 +281,7 @@ FitResultBase fit_measured_experiments(Project& project, const IterationCallback
     result.values = translated(result.values, paths);
     result.uncertainty = translated(result.uncertainty, paths);
     result.start = translated(result.start, paths);
+    result.undetermined_columns = translated(result.undetermined_columns, paths);
     project.fit_result = measured.fit_result;
     for (const auto& target : project.experiments) {
         for (const auto& source : measured.experiments) {
@@ -840,6 +852,7 @@ FitResultBase fit_experiments_independently(Project& project, const IterationCal
             alone.values = translated(alone.values, one.paths);
             alone.uncertainty = translated(alone.uncertainty, one.paths);
             alone.start = translated(alone.start, one.paths);
+            alone.undetermined_columns = translated(alone.undetermined_columns, one.paths);
             project.fit_result = one.copy.fit_result;
             project.refresh_calculated_pattern(DueEstimates::Defer);  // no other experiment's background changes
             return alone;
@@ -868,9 +881,8 @@ FitResultBase fit_experiments_independently(Project& project, const IterationCal
         }
         combined.intensity_columns += result.intensity_columns;
         combined.rank_deficiency += result.rank_deficiency;
-        for (const std::string& path : result.undetermined_columns) {
-            const auto mapped = one.paths.find(path);
-            combined.undetermined_columns.push_back(mapped != one.paths.end() ? mapped->second : path);
+        for (const std::string& path : translated(result.undetermined_columns, one.paths)) {
+            combined.undetermined_columns.push_back(path);
         }
         for (const std::string& label : result.engine_undetermined_columns) {
             combined.engine_undetermined_columns.push_back(fitted.name.value() + "." + label);
@@ -913,6 +925,17 @@ FitResultBase fit_experiments_independently(Project& project, const IterationCal
         record.fitting_time += own.fitting_time;
         record.covariance_available = (first || record.covariance_available) && own.covariance_available;
         first = false;
+        // The parameters each experiment left undetermined, crysta's labels under the experiment's name as the engine
+        // labels above, and edi's names as they are: the copy names its blocks as the project does.
+        for (const std::string& label : own.undefined_su) {
+            record.undefined_su.push_back(fitted.name.value() + "." + label);
+        }
+        for (const std::string& name : own.undefined_su_names) {
+            if (std::find(record.undefined_su_names.begin(), record.undefined_su_names.end(), name) ==
+                record.undefined_su_names.end()) {
+                record.undefined_su_names.push_back(name);
+            }
+        }
         for (const auto& row : own.correlations) {
             FitParameterCorrelation copy = *row;
             copy.id = std::to_string(record.correlations.size() + 1);
