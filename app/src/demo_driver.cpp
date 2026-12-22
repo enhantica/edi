@@ -1316,6 +1316,15 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
     // (`--demo-only review-`).
     // Each project of EDI_DEMO_PROJECT_LIST (comma-separated folders) opened, for its free and fixed counts in the status
     // bar (`--demo-only freecheck-`).
+    // The report of the project EDI_DEMO_REPORT_PROJECT names, shown once and again after a visit to Analysis, for
+    // the time the page takes to show and whether a return rebuilds it (edi ADR-0036). Run only when asked
+    // (`--demo-only report-open-`).
+    if (only.startsWith(QLatin1String("report-open-"))) {
+        const QString project = qEnvironmentVariable("EDI_DEMO_REPORT_PROJECT");
+        steps_.push_back({"report-open-1-first", {"resize:1280x960", "open-project:" + project, "wait-settled",
+                                                  "appBar.tab.report", "wait-settled"}});
+        steps_.push_back({"report-open-2-again", {analysis, "wait-settled", "appBar.tab.report", "wait-settled"}});
+    }
     if (only.startsWith(QLatin1String("freecheck-"))) {
         const QStringList folders = qEnvironmentVariable("EDI_DEMO_PROJECT_LIST").split(QLatin1Char(','), Qt::SkipEmptyParts);
         for (qsizetype i = 0; i < folders.size(); ++i) {
