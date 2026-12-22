@@ -290,8 +290,9 @@ def qml_strings(text: str) -> Iterator[tuple[str, str | None]]:
 NATIVE_TEXT_BINDINGS = {
     ('app/qml/Components/AssistantPanel.qml', 'panel.assistant.connectionLabel'),
     ('app/qml/Components/CorrelationChart.qml', 'chart.correlations.emptyText'),
-    # The online search's message line: the search's progress and message (OnlineSearch), and the download's
-    # outcome, its own literals or a refusal the native load forwards (OnlineDelivery.refused).
+    # The online search's message line: the search's progress and message (OnlineSearch), and the
+    # download's outcome, its own literals or a refusal the native load forwards
+    # (OnlineDelivery.refused).
     ('app/qml/Components/OnlineLoadDialog.qml', 'delivery.message'),
     ('app/qml/Components/OnlineLoadDialog.qml', 'dialog.search.message'),
     ('app/qml/Components/OnlineLoadDialog.qml', 'dialog.search.progress'),
