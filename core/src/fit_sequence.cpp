@@ -2812,6 +2812,7 @@ FitSequenceRun::State::State(Project& project, const FitSequenceOptions& given)
                 seeding.on_iteration = {};
                 const auto seeded = fit_once(seed, seeding, "single",
                                              iterations_left(*accepted, outcome, mode == "independent" ? anchor.bank : std::string()));
+                count_iterations(seeded.result);
                 clicked = false;
                 note_fit(seeded.result, mode, "cell", outcome, anchor.bank);
                 note_trial(stage.name, seeded, seed);
@@ -3396,6 +3397,7 @@ FitSequenceRun::State::State(Project& project, const FitSequenceOptions& given)
                         report_counts(*candidate);
                         fitted = fit_once(*candidate, quiet, mode, iterations_left(*origin, outcome),
                                           mode == "independent" ? bank_limits(*origin, outcome, bank_names) : std::map<std::string, int>());
+                        count_iterations(fitted.result);  // every comparison press, kept or not
                         if (std::isfinite(fitted.wss)) {
                             trial = std::make_shared<const Project>(*candidate);
                             one_fit_shown = std::make_unique<Project>(*candidate);
@@ -3461,7 +3463,6 @@ FitSequenceRun::State::State(Project& project, const FitSequenceOptions& given)
             accepted_free.clear();
             released_in.clear();
             report.relations_added = ties;
-            count_iterations(fitted.result);
             adopt(std::move(candidate), std::move(fitted), std::move(covariance), released, "one_fit");
         }
         else
@@ -3634,7 +3635,11 @@ const Project& FitSequenceRun::accepted() const { return *state_->accepted; }
 const std::set<std::string>& FitSequenceRun::accepted_free() const { return state_->accepted_free; }
 
 void FitSequenceRun::begin() {
-    while (!state_->finished && !state_->waiting) state_->begin_next();
+    // The preparation of the first shown fit is the run's time too.
+    auto& state = *state_;
+    state.entered = std::chrono::steady_clock::now();
+    while (!state.finished && !state.waiting) state.begin_next();
+    state.spent += std::chrono::steady_clock::now() - state.entered;
 }
 
 std::optional<FitSequenceInputs> FitSequenceRun::next_inputs() const {
@@ -3675,9 +3680,9 @@ std::vector<FitSequenceStageOutcome> FitSequenceRun::run_fit(Project& project, c
     const FinalAction between([&state] { state.callbacks = &state.none; });
     state.before_fit = state.report;
     state.entered = std::chrono::steady_clock::now();
-    begin();
+    while (!state.finished && !state.waiting) state.begin_next();
     if (state.waiting) state.go_on();
-    begin();
+    while (!state.finished && !state.waiting) state.begin_next();
     state.spent += std::chrono::steady_clock::now() - state.entered;
     return std::exchange(state.ended, {});
 }
