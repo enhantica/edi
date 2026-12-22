@@ -588,6 +588,9 @@ struct UnappliedItems {
     std::vector<UnappliedItem> unknown;
     std::vector<UnappliedItem> repeated;
 };
+/// Every tag of `text` (an item name as the reader names it, in lower case) with its block and line, as the lexer
+/// reads it: a comment or a value spelling a tag is none. `block` says the file is a structure's or an experiment's.
+std::vector<UnappliedItem> text_tag_items(const std::string& text, bool block);
 /// The reader's refusal of `text` read as one block of the file `where` (an experiment's when `experiment`), or empty
 /// when it reads: how the Text tab tells which block of a file of several a refusal names its line in.
 std::string text_block_refusal(const std::string& text, const std::string& where, bool experiment);

@@ -12852,25 +12852,6 @@ QString with_shown_line(QString refusal, const std::string& applied, const std::
            refusal.mid(match.capturedEnd());
 }
 
-// The first line of `shown` holding `token` as a whole word, its `occurrence`th (1 = the first); a category's name
-// (`category`) also counts followed by the dot of one of its items. 0 when no line does.
-int token_line(const std::string& shown, const std::string& token, int occurrence = 1, bool category = false) {
-    int line = 1, seen = 0;
-    for (std::size_t start = 0; start < shown.size(); ++line) {
-        const std::size_t end = shown.find('\n', start);
-        const std::string_view text = std::string_view(shown).substr(start, end == std::string::npos ? std::string::npos : end - start);
-        for (std::size_t at = text.find(token); at != std::string_view::npos; at = text.find(token, at + 1)) {
-            const std::size_t after = at + token.size();
-            const bool whole = (at == 0 || std::isspace(static_cast<unsigned char>(text[at - 1]))) &&
-                               (after == text.size() || std::isspace(static_cast<unsigned char>(text[after])) ||
-                                (category && text[after] == '.'));
-            if (whole && ++seen == occurrence) return line;
-        }
-        if (end == std::string::npos) break;
-        start = end + 1;
-    }
-    return 0;
-}
 }  // namespace
 
 QString ProjectViewModel::applyText(const QString& file, const QString& given, const QString& shown) {
@@ -12900,9 +12881,14 @@ QString ProjectViewModel::applyTextRefusal(const QString& file, const QString& g
     };
     // The structure reader also holds imported ISODISTORT loops. The readback below checks those items.
     const bool structure_file = file.startsWith(QStringLiteral("structures/"));
+    const bool block_file = structure_file || file.startsWith(QStringLiteral("experiments/"));
     for (const std::string& id : edi::text_category_ids(applied_text)) {
         if (!(structure_file && id.starts_with("iso_")) && edi::category_label(id).empty()) {
-            const int line = token_line(shown, "_" + id, 1, true);
+            // The category's first tag as the lexer reads it, so a comment spelling it earlier does not count.
+            const std::vector<edi::UnappliedItem> tags = edi::text_tag_items(applied_text, block_file);
+            const std::string prefix = edi::ascii_lower("_" + id + ".");
+            const auto tag = std::find_if(tags.begin(), tags.end(), [&prefix](const edi::UnappliedItem& item) { return item.name.starts_with(prefix); });
+            const int line = tag == tags.end() ? 0 : shown_line(applied_text, shown, tag->block, tag->line);
             const QString refusal = tr("Unknown category '_%1'").arg(QString::fromStdString(id));
             return line > 0 ? tr("Line %1: ").arg(line) + refusal : refusal;
         }
@@ -12944,12 +12930,18 @@ QString ProjectViewModel::applyTextRefusal(const QString& file, const QString& g
                                  file == QLatin1String("reports/report.edi") ? edi::report_settings_text(*project_)
                                                                              : savedFile(file.toStdString()),
                                  mode_families);
+        // Each item under its own block, in the text's order: "_a, _b" for a file of one block, "block d1: _a; block
+        // d2: _c" for one of several, so no item is listed under another block's name.
         const auto listed = [](const std::vector<edi::UnappliedItem>& items) {
-            QStringList list;
-            for (const edi::UnappliedItem& item : items) {
-                list.append(QString::fromStdString(item.name));
+            QStringList parts;
+            for (std::size_t i = 0; i < items.size();) {
+                const edi::UnappliedItem& first = items[i];
+                QStringList names;
+                for (; i < items.size() && items[i].block == first.block; ++i) names.append(QString::fromStdString(items[i].name));
+                parts.append(first.block_name.empty() ? names.join(QStringLiteral(", "))
+                                                      : tr("block %1: %2").arg(QString::fromStdString(first.block_name), names.join(QStringLiteral(", "))));
             }
-            return list.join(QStringLiteral(", "));
+            return parts.join(QStringLiteral("; "));
         };
         // The check says which block the first item is in and its line there; the line is mapped to the shown text.
         const auto at_item = [&](const edi::UnappliedItem& item, const QString& refusal) {
@@ -12957,16 +12949,10 @@ QString ProjectViewModel::applyTextRefusal(const QString& file, const QString& g
             return line > 0 ? tr("Line %1: ").arg(line) + refusal : refusal;
         };
         if (!refused.unknown.empty()) {
-            const edi::UnappliedItem& first = refused.unknown.front();
-            return at_item(first, first.block_name.empty()
-                                      ? tr("Not an item this file holds: %1").arg(listed(refused.unknown))
-                                      : tr("Not an item block %1 holds: %2").arg(QString::fromStdString(first.block_name), listed(refused.unknown)));
+            return at_item(refused.unknown.front(), tr("Not an item this file holds: %1").arg(listed(refused.unknown)));
         }
         if (!refused.repeated.empty()) {
-            const edi::UnappliedItem& first = refused.repeated.front();
-            return at_item(first, first.block_name.empty()
-                                      ? tr("An item given more than once: %1").arg(listed(refused.repeated))
-                                      : tr("An item block %1 gives more than once: %2").arg(QString::fromStdString(first.block_name), listed(refused.repeated)));
+            return at_item(refused.repeated.front(), tr("An item given more than once: %1").arg(listed(refused.repeated)));
         }
     } catch (const std::exception& refusal) {
         return read_refusal(refusal.what());
@@ -13581,12 +13567,7 @@ void ProjectViewModel::judgeFit() {
         for (const std::string& failure : edi::fit_value_failures(*project_)) {
             const auto colon = failure.find(':');
             const std::string kind = failure.substr(0, colon), path = failure.substr(colon + 1);
-                QString phase;
             if (kind == "scale") warn(path, tr("the scale is not positive"));
-                    if (path.startsWith(QStringLiteral("phase:"))) {
-                        phase = path.mid(6);
-                        continue;
-                    }
             else if (kind == "adp_iso") warn(path, tr("the displacement is negative"));
             else if (kind == "occupancy") warn(path, tr("the occupancy is outside 0 to 1"));
             else if (kind == "extinction") warn(path, tr("the extinction is negative"));
@@ -13600,7 +13581,12 @@ void ProjectViewModel::judgeFit() {
                 const QString reason = gauss ? tr("the Gaussian width squared is not positive somewhere in the fitted range")
                                              : tr("the Lorentzian width is not positive somewhere in the fitted range");
                 QStringList names;
+                QString phase;
                 for (const QString& path : QString::fromStdString(width.substr(width.find(':') + 1)).split(u' ', Qt::SkipEmptyParts)) {
+                    if (path.startsWith(QStringLiteral("phase:"))) {
+                        phase = path.mid(6);
+                        continue;
+                    }
                     const ParameterItem* item = item_of(path.toStdString());
                     if (item == nullptr || item->parameter() == nullptr) continue;
                     warnings[item->path()] = {item->parameter()->value.get(), reason};

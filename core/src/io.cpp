@@ -8881,59 +8881,67 @@ UnappliedItems unapplied_items(const Project& read, const std::string& given, co
     const auto among = [](const std::vector<std::string>& names, const std::string& name) {
         return std::ranges::find(names, name) != names.end();
     };
-    const auto listed = [](const std::vector<UnappliedItem>& items, const std::string& name) {
-        return std::ranges::any_of(items, [&name](const UnappliedItem& item) { return item.name == name; });
-    };
-    // The text's tags with the line each is on, so a refusal can say where: comments and values hold no tag.
-    const auto given_items = [block](const std::string& section) {
-        std::vector<std::pair<std::string, int>> items;
-        for (const Token& token : tokenize(section, "text")) {
-            if (!is_tag(token)) continue;
-            const int line = static_cast<int>(std::count(section.begin(), section.begin() + static_cast<std::ptrdiff_t>(token.offset), '\n')) + 1;
-            items.emplace_back(ascii_lower(detail::current_edi_name(token.text, block)), line);
-        }
-        return items;
+    const auto listed = [](const std::vector<UnappliedItem>& items, const UnappliedItem& item) {
+        return std::ranges::any_of(items, [&item](const UnappliedItem& other) {
+            return other.name == item.name && other.block == item.block;
+        });
     };
     UnappliedItems refused;
     // An experiment file of several datasets holds one block per dataset (ADR-0134): an item is repeated only within
-    // its own block, and each bank may state the same tags.
-    std::vector<std::string> sections = block ? data_block_texts(text, true) : std::vector<std::string>{};
-    const bool banks = sections.size() >= 2;
-    if (!banks) sections = {text};
-    for (std::size_t index = 0; index < sections.size(); ++index) {
-        const std::string& section = sections[index];
-        // A bank's items are checked against that bank as written and as held, never against a sibling that states
-        // the same tag.
-        const std::vector<std::size_t> header = banks ? data_block_starts(section) : std::vector<std::size_t>{};
-        const std::string bank = header.empty() ? std::string() : data_header_name(section, header.front());
-        const std::vector<std::string> bank_kept =
-            banks ? given_item_names(with_cif2_heading(written, block_section(written, bank)), block) : kept;
-        const std::vector<std::string> bank_held =
-            banks ? given_item_names(with_cif2_heading(current, block_section(current, bank)), block) : held;
-        std::set<std::string> seen;
-        for (const auto& [name, line] : given_items(section)) {
-            const UnappliedItem item{name, bank, static_cast<int>(index), line};
-            // The header's version is the one item a text may repeat, as the reader allows.
-            if (!seen.insert(name).second) {
-                if (name != "_edi.schema_version" && !listed(refused.repeated, name)) {
-                    refused.repeated.push_back(item);
-                }
-                continue;
+    // its own block, and each bank may state the same tags; a bank's items are checked against that bank as written
+    // and as held, never against a sibling that states the same tag.
+    int block_index = -1;
+    std::vector<std::string> bank_kept, bank_held;
+    std::set<std::string> seen;
+    for (const UnappliedItem& item : text_tag_items(text, block)) {
+        if (item.block != block_index) {
+            block_index = item.block;
+            seen.clear();
+            const bool banks = !item.block_name.empty();
+            bank_kept = banks ? given_item_names(with_cif2_heading(written, block_section(written, item.block_name)), block) : kept;
+            bank_held = banks ? given_item_names(with_cif2_heading(current, block_section(current, item.block_name)), block) : held;
+        }
+        const std::string& name = item.name;
+        // The header's version is the one item a text may repeat, as the reader allows.
+        if (!seen.insert(name).second) {
+            if (name != "_edi.schema_version" && !listed(refused.repeated, item)) {
+                refused.repeated.push_back(item);
             }
-            // An output the file holds now is kept as it is, though a read nobody calculated writes none; any other
-            // item must be one the read writes back.
-            const bool output = category_is_output(name.substr(1, name.find('.') - 1));
-            // A mode reference or uncertainty the selection consumed is applied, not left unread.
-            const bool consumed = relative.starts_with("structures/") &&
-                                  ((mode_families.consumed_reference && name == detail::kModeReferenceKey) ||
-                                   among(mode_families.consumed_uncertainties, name));
-            if (!consumed && !among(bank_kept, name) && !(output && among(bank_held, name)) &&
-                !listed(refused.unknown, name)) {
-                refused.unknown.push_back(item);
-            }
+            continue;
+        }
+        // An output the file holds now is kept as it is, though a read nobody calculated writes none; any other
+        // item must be one the read writes back.
+        const bool output = category_is_output(name.substr(1, name.find('.') - 1));
+        // A mode reference or uncertainty the selection consumed is applied, not left unread.
+        const bool consumed = relative.starts_with("structures/") &&
+                              ((mode_families.consumed_reference && name == detail::kModeReferenceKey) ||
+                               among(mode_families.consumed_uncertainties, name));
+        if (!consumed && !among(bank_kept, name) && !(output && among(bank_held, name)) &&
+            !listed(refused.unknown, item)) {
+            refused.unknown.push_back(item);
         }
     }
     return refused;
+}
+
+std::vector<UnappliedItem> text_tag_items(const std::string& text, bool block) {
+    // One block per dataset of an experiment file (ADR-0134), the file's one block otherwise, each with the file's
+    // CIF 2.0 heading as the reader reads it.
+    std::vector<std::string> sections = block ? data_block_texts(text, true) : std::vector<std::string>{};
+    const bool banks = sections.size() >= 2;
+    if (!banks) sections = {text};
+    std::vector<UnappliedItem> items;
+    for (std::size_t index = 0; index < sections.size(); ++index) {
+        const std::string& section = sections[index];
+        const std::vector<std::size_t> header = banks ? data_block_starts(section) : std::vector<std::size_t>{};
+        const std::string bank = header.empty() ? std::string() : data_header_name(section, header.front());
+        for (const Token& token : tokenize(section, "text")) {
+            if (!is_tag(token)) continue;  // a comment or a value spelling a tag is none
+            const int line = static_cast<int>(std::count(section.begin(), section.begin() + static_cast<std::ptrdiff_t>(token.offset), '\n')) + 1;
+            items.push_back({ascii_lower(detail::current_edi_name(token.text, block)), bank, static_cast<int>(index), line});
+        }
+    }
+    return items;
 }
 
 detail::DeferInstrumentCheck::DeferInstrumentCheck() : outer_(instrument_check_deferred) {
