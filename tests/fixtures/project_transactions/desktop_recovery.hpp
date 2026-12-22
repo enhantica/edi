@@ -20,18 +20,11 @@ QString completeRecoveryProject() {
     return {};
 }
 
-QObject* recoveryChoice(QObject& window, const QString& text) {
-    for (auto* popup : window.findChildren<QObject*>()) {
-        if (!popup->property("opened").toBool()) continue;
-        QMap<QString, QObject*> choices;
-        for (auto* control : popup->findChildren<QObject*>()) {
-            if (control->property("visible").toBool())
-                choices[control->property("text").toString()] = control;
-        }
-        if (choices.contains("Open") && choices.contains("Discard") && choices.contains("Not now"))
-            return choices.value(text);
-    }
-    return nullptr;
+QObject* recoveryChoice(QObject& window, const QString& choice) {
+    auto* dialog = window.findChild<QObject*>(QStringLiteral("recovery"));
+    if (!dialog || !dialog->property("opened").toBool()) return nullptr;
+    auto* button = dialog->findChild<QObject*>(QStringLiteral("recovery.") + choice);
+    return button && button->property("visible").toBool() ? button : nullptr;
 }
 
 void desktopRecovery(const QString& mode, const QString& root) {
@@ -50,9 +43,9 @@ void desktopRecovery(const QString& mode, const QString& root) {
         session->project()->currentStructure()->cell()->lengthA()->setValue(7.125);
         session->project()->setTitle("Recovered neutron work");
         settle(*session);
-        need(session->keep_timer_ &&
-                 QMetaObject::invokeMethod(session->keep_timer_, "timeout", Qt::DirectConnection),
-             "The desktop edit reaches the actual autosave timer");
+        need(session->recovery_timer_ && session->recovery_timer_->isActive() &&
+                 QMetaObject::invokeMethod(session->recovery_timer_, "timeout", Qt::DirectConnection),
+             "The desktop edit arms and reaches the actual recovery timer");
         need(recoveryEvent([] { return !completeRecoveryProject().isEmpty(); }, 6000),
              "Desktop autosave must publish a complete project folder");
         std::cout << "DESKTOP_RECOVERY " << completeRecoveryProject().toStdString() << std::endl;
@@ -60,7 +53,7 @@ void desktopRecovery(const QString& mode, const QString& root) {
         QTimer::singleShot(15000, &hold, &QEventLoop::quit);
         hold.exec();
     } else {
-        const auto button = [&] { return recoveryChoice(*window, mode == "discard" ? "Discard" : "Open"); };
+        const auto button = [&] { return recoveryChoice(*window, mode == "discard" ? "discard" : "open"); };
         const bool offered = recoveryEvent([&] { return button() != nullptr; }, 2500);
         std::cout << "DESKTOP_OFFER " << (offered ? "yes" : "no") << std::endl;
         if (mode == "locked") {
