@@ -7,6 +7,7 @@ import sys
 
 import jupytext
 import nbformat
+import numpy as np
 from jupyter_client import AsyncKernelManager
 from nbclient import NotebookClient
 
@@ -40,6 +41,21 @@ FEATURES = {
     MAGNETIC: {'Order', 'Propagation vectors'},
     STUDY: {'Phases', 'Patterns'},
 }
+
+
+def assert_calculation_grid(experiment, reference_axis):
+    np.testing.assert_allclose(
+        experiment.data.axis(),
+        reference_axis,
+        rtol=0,
+        atol=1e-9,
+        err_msg='The experiment calculates on the independently archived reference grid',
+    )
+    np.testing.assert_array_equal(
+        experiment.data.intensity_meas,
+        np.zeros_like(reference_axis),
+        err_msg='The reference grid must leave measured intensities empty',
+    )
 
 
 def public_verification_source(root, case):

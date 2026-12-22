@@ -10,7 +10,7 @@
 #
 # measurement_platform = linux
 # measurement_source = local
-# measured_utc = 2026-12-22T22:35:23Z
+# measured_utc = 2026-12-22T23:21:14Z
 #
 # Recorded from: slowest of three isolated replays of the compact peak-profile gate
 #
@@ -238,6 +238,8 @@
 #
 # Recorded from: merge of the verification and recovery runtime tables
 #
+# Recorded from: isolated serial LiF verification observer replay
+#
 # Breaches are decided PER TIER against the table
 # below, which the loader validates against the code constants - a manifest must state
 # the contract it is actually governed by, not a number that governs nothing.
@@ -253,8 +255,8 @@
 # measurement nobody took and which passes every tier threshold.
 # inventory_python = 352397
 # inventory_cpp = 259
-# inventory_measured = 223613
-# inventory_unmeasured = 129043
+# inventory_measured = 223617
+# inventory_unmeasured = 129039
 # Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
 # inventory_pr_python = 40380
 
@@ -247270,10 +247272,10 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_c11_t62_scan_contract.py::tes
 2.100	tests/system/py/test_c14_t4_page_migration.py::test_page_migration_executes_unchanged_reference_pins[pd-neut-cwl_Y2O3_isotropic-adp]
 2.340	tests/system/py/test_c14_t4_page_migration.py::test_page_migration_executes_unchanged_reference_pins[pd-neut-tof_Fe_pseudo-voigt]
 2.430	tests/system/py/test_c15_t1_page_execution.py::test_actual_lif_page_rejects_disabled_xray_kernel
-0.030	tests/system/py/test_c15_t1_page_reference.py::test_page_comparison_consumes_the_digest_pinned_fullprof_operand
-0.020	tests/system/py/test_c15_t1_page_reference.py::test_page_reference_binding_rejects_executable_escape[candidate-from-reference]
-0.020	tests/system/py/test_c15_t1_page_reference.py::test_page_reference_binding_rejects_executable_escape[self-comparison]
-0.000	tests/system/py/test_c15_t1_page_reference.py::test_page_reference_binding_rejects_executable_escape[wrong-project]
+0.470	tests/system/py/test_c15_t1_page_reference.py::test_page_comparison_consumes_the_digest_pinned_fullprof_operand
+0.050	tests/system/py/test_c15_t1_page_reference.py::test_page_reference_binding_rejects_executable_escape[candidate-from-reference]
+0.050	tests/system/py/test_c15_t1_page_reference.py::test_page_reference_binding_rejects_executable_escape[self-comparison]
+0.010	tests/system/py/test_c15_t1_page_reference.py::test_page_reference_binding_rejects_executable_escape[wrong-project]
 0.780	tests/system/py/test_c15_t2_cli.py::test_lif_cli_project_is_in_executing_set_and_reproduces_its_expectations
 0.030	tests/system/py/test_c15_t2_native_family.py::test_native_foreign_family_never_discards_polarization[calculate-neutron-cw-native-declared-setup_monochromator_twotheta]
 0.020	tests/system/py/test_c15_t2_native_family.py::test_native_foreign_family_never_discards_polarization[calculate-neutron-cw-native-declared-setup_polarization_coefficient]
@@ -248077,7 +248079,7 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_c11_t62_scan_contract.py::tes
 0.020	tests/system/py/test_c15_t2_native_family.py::test_native_unsupported_family_without_polarization_is_valid[save-tof]
 0.020	tests/system/py/test_c15_t2_native_family.py::test_native_valid_xray_control_reaches_real_consumption[calculate]
 0.020	tests/system/py/test_c15_t2_native_family.py::test_native_valid_xray_control_reaches_real_consumption[save]
-0.120	tests/system/py/test_c15_t2_page.py::test_page_uses_fullprof_and_rejects_disabled_polarization[False]
+0.230	tests/system/py/test_c15_t2_page.py::test_page_uses_fullprof_and_rejects_disabled_polarization[False]
 0.050	tests/system/py/test_c15_t2_page.py::test_page_uses_fullprof_and_rejects_disabled_polarization[True]
 0.890	tests/system/py/test_c22_t22_thread_identity.py::test_c22_t22_edi_fit_is_byte_identical_across_thread_counts
 0.040	tests/system/py/test_c34_t22_sequential_progress.py::test_cli_delegates_every_scan_line_to_core_renderers
@@ -348934,10 +348936,10 @@ UNMEASURED:not-completed-in-this-run	tests/system/py/test_web_parallel_build.py:
 1.420	tests/system/py/test_writer_owned_neighbors.py::test_every_save_retains_exact_neighbors_of_its_generated_entity_documents[unchanged-pre-core-structures-web-zip]
 UNMEASURED:failed-in-this-run	tests/system/py/test_xray_doublet_cli.py::test_cli_executes_doublet_and_declared_corrections[pd-xray-cwl_lif_single]
 UNMEASURED:failed-in-this-run	tests/system/py/test_xray_doublet_cli.py::test_cli_executes_doublet_and_declared_corrections[pd-xray-cwl_pbso4-lab_round-robin]
-UNMEASURED:failed-in-this-run	tests/system/py/test_xray_doublet_pages.py::test_page_compares_live_calculation_and_rejects_disabled_correction[False-absorption]
-UNMEASURED:failed-in-this-run	tests/system/py/test_xray_doublet_pages.py::test_page_compares_live_calculation_and_rejects_disabled_correction[False-doublet]
-UNMEASURED:failed-in-this-run	tests/system/py/test_xray_doublet_pages.py::test_page_compares_live_calculation_and_rejects_disabled_correction[True-absorption]
-UNMEASURED:failed-in-this-run	tests/system/py/test_xray_doublet_pages.py::test_page_compares_live_calculation_and_rejects_disabled_correction[True-doublet]
+0.150	tests/system/py/test_xray_doublet_pages.py::test_page_compares_live_calculation_and_rejects_disabled_correction[False-absorption]
+0.080	tests/system/py/test_xray_doublet_pages.py::test_page_compares_live_calculation_and_rejects_disabled_correction[False-doublet]
+0.080	tests/system/py/test_xray_doublet_pages.py::test_page_compares_live_calculation_and_rejects_disabled_correction[True-absorption]
+0.250	tests/system/py/test_xray_doublet_pages.py::test_page_compares_live_calculation_and_rejects_disabled_correction[True-doublet]
 4.190	tests/system/py/test_xray_round_robin_page.py::test_round_robin_page_executes_fitted_shape_and_its_regression_pins
 0.010	tests/system/py/test_yap_agreement.py::test_delivered_yap_project_has_both_phases_and_physical_occupancies
 0.000	tests/system/py/test_yap_agreement.py::test_verification_page_executes_the_owner_reference_comparison

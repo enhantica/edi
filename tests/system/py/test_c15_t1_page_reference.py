@@ -12,6 +12,8 @@ import numpy as np
 import pytest
 from edi import verification
 
+from tests.fixtures.public_verification import assert_calculation_grid
+
 ROOT = Path(__file__).resolve().parents[3]
 PAGE = ROOT / 'docs/dev/verification/pd-xray-cwl_LiF_single.py'
 FIXTURE = ROOT / 'tests/fixtures/c15_t1_xray'
@@ -21,7 +23,7 @@ def _execute(tree):
     oracle = np.loadtxt(FIXTURE / 'reference.tsv')
     manifest = json.loads((FIXTURE / 'manifest.json').read_text())
     loader = verification.load_fullprof_calc_profile
-    set_measured = verification.set_reference_as_measured
+    use_grid = verification.use_reference_grid
     agreement = verification.assert_patterns_agree
     state = {}
     factory = edi.ExperimentFactory.from_dict
@@ -62,9 +64,10 @@ def _execute(tree):
         state['loaded'] = True
         return x, y
 
-    def measured(experiment, x, y):
+    def install_grid(experiment, x):
+        use_grid(experiment, x)
+        assert_calculation_grid(experiment, oracle[:, 0])
         state['experiment'] = experiment
-        return set_measured(experiment, x, y)
 
     def compare(triples, **kwargs):
         assert state.get('loaded') and 'experiment' in state, (
@@ -109,9 +112,9 @@ def _execute(tree):
         patch.object(edi.ExperimentFactory, 'from_dict', side_effect=make),
         patch.object(edi.ExperimentFactory, 'from_cif_str', side_effect=make_text),
         patch.object(verification, 'load_fullprof_calc_profile', side_effect=load),
-        patch.object(verification, 'set_reference_as_measured', side_effect=measured),
+        patch.object(verification, 'use_reference_grid', side_effect=install_grid),
         patch.object(verification, 'assert_patterns_agree', side_effect=compare),
-        patch.object(verification, 'plot_pattern_comparison'),
+        patch.object(verification, 'show_pattern_comparison'),
     ):
         exec(  # noqa: S102 -- execute only the committed page and its test-owned AST mutations
             compile(ast.fix_missing_locations(tree), str(PAGE), 'exec'),

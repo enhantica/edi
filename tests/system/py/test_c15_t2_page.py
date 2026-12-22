@@ -11,6 +11,8 @@ import numpy as np
 import pytest
 from edi import verification as verify
 
+from tests.fixtures.public_verification import assert_calculation_grid
+
 ROOT = Path(__file__).resolve().parents[3]
 PAGE = ROOT / 'docs/dev/verification/pd-xray-cwl_LiF_single_polarization.py'
 FIXTURE = ROOT / 'tests/fixtures/c15_t2_polarization'
@@ -22,7 +24,7 @@ def test_page_uses_fullprof_and_rejects_disabled_polarization(disabled):
     manifest = json.loads((FIXTURE / 'manifest.json').read_text())
     oracle = np.loadtxt(FIXTURE / 'reference.tsv')
     loader = verify.load_fullprof_calc_profile
-    measured = verify.set_reference_as_measured
+    use_grid = verify.use_reference_grid
     agreement = verify.assert_patterns_agree
     calculate = edi.Analysis.calculate
     state = {}
@@ -50,9 +52,10 @@ def test_page_uses_fullprof_and_rejects_disabled_polarization(disabled):
         state['loaded'] = True
         return x, y
 
-    def measure(experiment, x, y):
+    def install_grid(experiment, x):
+        use_grid(experiment, x)
+        assert_calculation_grid(experiment, oracle[:, 0])
         state['experiment'] = experiment
-        return measured(experiment, x, y)
 
     def calc(analysis, *args, **kwargs):
         assert state.get('loaded') and 'experiment' in state, (
@@ -107,9 +110,9 @@ def test_page_uses_fullprof_and_rejects_disabled_polarization(disabled):
 
     with (
         patch.object(verify, 'load_fullprof_calc_profile', side_effect=load),
-        patch.object(verify, 'set_reference_as_measured', side_effect=measure),
+        patch.object(verify, 'use_reference_grid', side_effect=install_grid),
         patch.object(verify, 'assert_patterns_agree', side_effect=compare),
-        patch.object(verify, 'plot_pattern_comparison'),
+        patch.object(verify, 'show_pattern_comparison'),
         patch.object(edi.Analysis, 'calculate', calc),
     ):
         runpy.run_path(str(PAGE), run_name='__main__')
