@@ -167,7 +167,8 @@ EaComponents.ApplicationWindow {
         EaElements.ToolButton {
             objectName: "appBar.button.save"
             // Not while a save is running: the project takes no change until it is done (edi ADR-0069).
-            enabled: Session.project !== null && Session.project.modified && !Session.project.saving
+            // A Text tab's unapplied edit is a change too: Save applies it first (edi ADR-0017 §7).
+            enabled: Session.project !== null && (Session.project.modified || AppState.textEdit !== null && AppState.textEdit.dirty) && !Session.project.saving
             highlighted: true
             fontIcon: "ed:save"
             // A disabled control's tooltip says why and how to enable it (the owner, 2026-11-02).
