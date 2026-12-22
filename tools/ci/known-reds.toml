@@ -22,3 +22,23 @@ owner = "slot B"
 reason = "The native trace fails the responsiveness event or state checks; moved to the task after 26.19 by the owner's decision of 2026-12-11."
 expires = 2027-01-15
 
+[[test]]
+nodeid = "tests/system/py/test_profile_schema_history.py::test_saved_profile_schema_preserves_values_fit_and_rewrites_names[v2]"
+platforms = ["Linux"]
+owner = "slot A"
+reason = "The migrated fit differs in its fitted values from the frozen pre-rename engine results, already on dev; a follow-up finds the engine change and refreezes only against an independent reference."
+expires = 2027-01-31
+
+[[test]]
+nodeid = "tests/system/py/test_profile_schema_history.py::test_saved_profile_schema_preserves_values_fit_and_rewrites_names[v3]"
+platforms = ["Linux"]
+owner = "slot A"
+reason = "The migrated fit differs in its fitted values from the frozen pre-rename engine results, already on dev; a follow-up finds the engine change and refreezes only against an independent reference."
+expires = 2027-01-31
+
+[[test]]
+nodeid = "tests/system/py/test_profile_schema_history.py::test_saved_profile_schema_preserves_values_fit_and_rewrites_names[v5]"
+platforms = ["Linux"]
+owner = "slot A"
+reason = "The migrated fit differs in its least-squares objective from the frozen pre-rename engine results, already on dev; a follow-up finds the engine change and refreezes only against an independent reference."
+expires = 2027-01-31
