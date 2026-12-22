@@ -67,9 +67,11 @@ def test_yap_retains_the_original_zero_uncertainties_and_fit():
     unmeasured = [x for x, counts, su in original if counts == 0 and su == 0]
     path = EXAMPLES / YAP / 'project/experiments/spodi.edi'
     block = gemmi.cif.read_file(str(path)).sole_block()
-    observations = block.find(
-        ['_data.two_theta', '_data.intensity_meas', '_data.intensity_meas_su']
-    )
+    observations = block.find([
+        '_data.two_theta',
+        '_data.intensity_meas',
+        '_data.intensity_meas_su',
+    ])
     assert [float(row[0]) for row in observations if float(row[1]) == float(row[2]) == 0] == (
         unmeasured
     ), 'The example exercises the original unmeasured SPODI observations from the FullProf archive'
