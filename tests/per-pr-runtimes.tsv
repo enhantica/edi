@@ -10,8 +10,9 @@
 #
 # measurement_platform = linux
 # measurement_source = local
-# measured_utc = 2026-12-21T22:57:38Z
+# measured_utc = 2026-12-22T21:38:48Z
 #
+# Recorded from: focused collection of shown fit history, recovery and aperture tests
 # Recorded from: slowest of three isolated replays of the compact peak-profile gate
 #
 # Recorded from: scoped Edit factory census and native saved-byte history replay
@@ -274,12 +275,12 @@
 # so the header cannot disagree with the rows beneath it. Holes now SURVIVE a
 # regeneration: they used to be rewritten as 0.000, which is a
 # measurement nobody took and which passes every tier threshold.
-# inventory_python = 352405
+# inventory_python = 352420
 # inventory_cpp = 259
 # inventory_measured = 223605
-# inventory_unmeasured = 129059
+# inventory_unmeasured = 129074
 # Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
-# inventory_pr_python = 40390
+# inventory_pr_python = 40405
 
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:dark]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:light]
@@ -245496,6 +245497,18 @@ UNMEASURED:failed-in-this-run	tests/system/app/test_series_edit_history.py::test
 4.510	tests/system/app/test_series_edit_history.py::test_save_as_copies_every_joint_series_member[folder]
 2.810	tests/system/app/test_series_edit_history.py::test_save_as_missing_joint_series_member_leaves_no_partial_copy
 UNMEASURED:failed-in-this-run	tests/system/app/test_shown_assistant_create_draft.py::test_shown_create_leaves_previous_project_draft_behind
+UNMEASURED:awaiting-source-qualified-build	tests/system/app/test_shown_fit_history.py::test_discarded_shown_fit_leaves_history_and_redo_intact[refusal-clean]
+UNMEASURED:awaiting-source-qualified-build	tests/system/app/test_shown_fit_history.py::test_discarded_shown_fit_leaves_history_and_redo_intact[refusal-modified]
+UNMEASURED:awaiting-source-qualified-build	tests/system/app/test_shown_fit_history.py::test_discarded_shown_fit_leaves_history_and_redo_intact[stop-after-undo-clean]
+UNMEASURED:awaiting-source-qualified-build	tests/system/app/test_shown_fit_history.py::test_discarded_shown_fit_leaves_history_and_redo_intact[stop-after-undo-modified]
+UNMEASURED:awaiting-source-qualified-build	tests/system/app/test_shown_fit_history.py::test_discarded_shown_fit_leaves_history_and_redo_intact[stop-clean]
+UNMEASURED:awaiting-source-qualified-build	tests/system/app/test_shown_fit_history.py::test_discarded_shown_fit_leaves_history_and_redo_intact[stop-modified]
+UNMEASURED:awaiting-source-qualified-build	tests/system/app/test_shown_fit_history.py::test_kept_shown_fit_is_one_reversible_edit[accepted-clean]
+UNMEASURED:awaiting-source-qualified-build	tests/system/app/test_shown_fit_history.py::test_kept_shown_fit_is_one_reversible_edit[accepted-modified]
+UNMEASURED:awaiting-source-qualified-build	tests/system/app/test_shown_fit_history.py::test_kept_shown_fit_is_one_reversible_edit[hand-back-clean]
+UNMEASURED:awaiting-source-qualified-build	tests/system/app/test_shown_fit_history.py::test_kept_shown_fit_is_one_reversible_edit[hand-back-modified]
+UNMEASURED:awaiting-source-qualified-build	tests/system/app/test_shown_fit_history.py::test_kept_shown_fit_is_one_reversible_edit[long-clean]
+UNMEASURED:awaiting-source-qualified-build	tests/system/app/test_shown_fit_history.py::test_kept_shown_fit_is_one_reversible_edit[long-modified]
 UNMEASURED:failed-in-this-run	tests/system/app/test_shown_press_hits.py::test_shown_press[context-cover]
 UNMEASURED:failed-in-this-run	tests/system/app/test_shown_press_hits.py::test_shown_press[context-decoration]
 UNMEASURED:failed-in-this-run	tests/system/app/test_shown_press_hits.py::test_shown_press[navigate-cover]
@@ -337370,6 +337383,7 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_fit_sequence_iteration_budget
 UNMEASURED:failed-in-this-run	tests/system/py/test_fit_sequence_owner_rules.py::test_full_pattern_ties_the_separate_magnetic_cell_to_the_nuclear_scale
 4.750	tests/system/py/test_fit_sequence_owner_rules.py::test_sequence_fits_fcj_as_one_independent_aperture
 UNMEASURED:failed-in-this-run	tests/system/py/test_fit_sequence_owner_rules.py::test_sequence_leaves_a_distinct_detector_aperture_alone
+UNMEASURED:awaiting-source-qualified-build	tests/system/py/test_fit_sequence_owner_rules.py::test_unhelpful_fcj_aperture_keeps_the_projects_nonzero_value
 UNMEASURED:failed-in-this-run	tests/system/py/test_fit_sequence_stage_rwp.py::test_the_adopted_background_stage_displays_rwp_next_to_chi_square
 2.740	tests/system/py/test_fittability_app.py::test_analysis_inputs_and_free_controls[test_context_change_keeps_a_clearable_free_flag]
 1.780	tests/system/py/test_fittability_app.py::test_analysis_inputs_and_free_controls[test_exact_inventory_and_partition]
@@ -348617,6 +348631,8 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_uniaxial_axis_admission.py::t
 UNMEASURED:failed-in-this-run	tests/system/py/test_untitled_recovery.py::test_desktop_offer_requires_the_lock_and_recovers_after_a_kill[discard]
 UNMEASURED:failed-in-this-run	tests/system/py/test_untitled_recovery.py::test_desktop_offer_requires_the_lock_and_recovers_after_a_kill[open]
 UNMEASURED:failed-in-this-run	tests/system/py/test_untitled_recovery.py::test_desktop_offer_requires_the_lock_and_recovers_after_a_kill[save]
+UNMEASURED:awaiting-source-qualified-build	tests/system/py/test_untitled_recovery.py::test_recovery_waits_through_the_pause_in_a_shown_fit[browser]
+UNMEASURED:awaiting-source-qualified-build	tests/system/py/test_untitled_recovery.py::test_recovery_waits_through_the_pause_in_a_shown_fit[desktop]
 UNMEASURED:failed-in-this-run	tests/system/py/test_untitled_recovery.py::test_untitled_edits_reach_autosave
 UNMEASURED:failed-in-this-run	tests/system/py/test_untitled_recovery.py::test_untitled_recovery_restores_science_and_save_state
 0.000	tests/system/py/test_user_action_logging.py::test_real_user_action_receipts[shared_control_has_one_private_info_receipt:affiliation]

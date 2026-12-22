@@ -10,6 +10,7 @@ from time import monotonic
 
 import pytest
 
+from tests.system.app.test_visible_staged_fit import fitted_project
 from tests.system.py import test_project_transactions as transactions
 
 source_qualified_observer = transactions.observer
@@ -134,3 +135,26 @@ def test_desktop_offer_requires_the_lock_and_recovers_after_a_kill(
         assert not receipt.parent.with_suffix('.lock').exists(), (
             'Closing the entry releases its lock file as well as removing the recovered project'
         )
+
+
+@pytest.mark.parametrize('storage', ['desktop', 'browser'])
+def test_recovery_waits_through_the_pause_in_a_shown_fit(
+    source_qualified_observer, tmp_path, monkeypatch, storage
+):
+    monkeypatch.setenv('XDG_CONFIG_HOME', str(tmp_path / 'config'))
+    monkeypatch.setenv('XDG_DATA_HOME', str(tmp_path / 'data'))
+    monkeypatch.setenv('XDG_CACHE_HOME', str(tmp_path / 'cache'))
+    (result,) = transactions.observe(
+        source_qualified_observer,
+        f'shown-fit-recovery/{storage}',
+        tmp_path,
+        source=fitted_project(tmp_path),
+    )
+    assert [result['beforePress'], result['duringPress'], result['betweenPresses']] == [0, 0, 0], (
+        f'{storage} recovery must write nothing before, during or between shown Fit presses'
+    )
+    assert (
+        result['afterStop'] == 1
+        and result['recoveredTitle'] == result['finalTitle']
+        and result['sameScience']
+    ), f'{storage} recovery must publish the settled project when the shown fit has ended'
