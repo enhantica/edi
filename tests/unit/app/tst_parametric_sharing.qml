@@ -8,6 +8,7 @@ import "UiInteraction.js" as Ui
 import edi.app
 import EdiAcceptance 1.0
 import ReportAcceptance 1.0
+import TooltipAcceptance 1.0
 
 TestCase {
     id: test
@@ -85,16 +86,25 @@ TestCase {
         return Probe.rows(visibleRows).filter(row => row.parameter.uid === "instrument_profile.broad_gauss_w")
             .map(row => row.parameter.blockName).sort();
     }
-    function badgeFindings(value, ink, surface) {
+    function badgeFindings(value, ink, sharedMark, surface) {
         verify(value && value.visible && value.text.length > 0, surface + " renders the parameter value");
         tryCompare(value, "color", ink, 1000, surface + " settles to exactly the required value ink");
-        const motif = Style.Fonts.icon("ed:assistant").family;
-        const embedded = String(value.text).match(/[\uE000-\uF8FF]/g) || [];
-        const separate = Render.texts(value).filter(item => item !== value && item.font.family === motif);
-        return embedded.length + separate.length === 1
-            ? [] : [surface + " must render one motif mark with the parameter value"];
+        // The owner assigns the chain link to sharing and the head and shoulders to a user constraint.
+        const shared = Style.Fonts.icon("ed:value-shared");
+        const constrained = Style.Fonts.icon("ed:value-user-constraint");
+        const expected = sharedMark ? shared : constrained;
+        const motifFamily = Style.Fonts.icon("ed:assistant").family;
+        if (!shared.text || !constrained.text || shared.text === constrained.text
+            || shared.family !== motifFamily || constrained.family !== motifFamily)
+            return [surface + " needs distinct chain-link and user-constraint glyphs in the motif font"];
+        const marks = [value, ...Render.texts(value).filter(item => item !== value)]
+            .filter(item => item.visible && item.font && typeof item.text === "string")
+            .flatMap(item => (item.text.match(/[\uE000-\uF8FF]/g) || [])
+                .map(character => [item.font.family, character]));
+        return marks.length === 1 && marks[0][0] === expected.family && marks[0][1] === expected.text
+            ? [] : [surface + " must render exactly the " + (sharedMark ? "chain link" : "head and shoulders") + " motif mark"];
     }
-    function checkValueSurfaces(bank, uid, sharedMark) {
+    function checkValueSurfaces(bank, uid, sharedMark, themes) {
         const index = rowIndex(bank, uid);
         const cell = findChild(table, "parameters.value." + index);
         verify(cell !== null, "The Analysis table materializes the parameter value");
@@ -111,7 +121,7 @@ TestCase {
         compare(field.item, cell.item, "Experiment and Analysis render the same parameter");
 
         const issues = [];
-        for (const dark of [false, true]) {
+        for (const dark of themes) {
             const theme = dark ? Style.Colors.DarkTheme : Style.Colors.LightTheme;
             Style.Colors.theme = theme;
             tryCompare(Style.Colors, "isDarkPalette", dark, 1000, "The selected palette is active before reading value ink");
@@ -121,12 +131,20 @@ TestCase {
             const mode = dark ? " in dark mode" : " in light mode";
             const meaning = sharedMark ? /shared/i : /user.*constraint|constraint.*width_tie/i;
             for (const [value, surface] of [[cell, "Analysis value cell"], [field, "Experiment value field"]]) {
-                issues.push(...badgeFindings(value, ink, surface + mode));
+                issues.push(...badgeFindings(value, ink, sharedMark, surface + mode));
                 const point = Ui.clickPoint(value);
-                verify(point !== null, surface + " is exposed to hover" + mode);
-                mouseMove(value, point.x, point.y);
-                tryVerify(() => SettingsProof.tooltipObjects(value).some(tip => tip.visible && meaning.test(tip.text)),
-                          3000, surface + " names its own mark in the displayed tooltip" + mode);
+                verify(point && TooltipClock.movePointer(value, point.x, point.y),
+                       surface + " is exposed to hover" + mode);
+                let tooltip;
+                tryVerify(() => {
+                    tooltip = SettingsProof.tooltipObjects(value).find(tip =>
+                        TooltipClock.isTooltip(tip) && meaning.test(tip.text));
+                    return tooltip && (tooltip.visible || TooltipClock.arm(tooltip));
+                }, 1000, surface + " requests its mark tooltip on hover" + mode);
+                if (!tooltip.visible)
+                    verify(TooltipClock.advance(tooltip.delay), surface + " processes the normal hover timer" + mode);
+                tryCompare(tooltip, "visible", true, 1000,
+                           surface + " names its own mark in the displayed tooltip" + mode);
             }
             const popup = Ui.parameterPopup(this, cell);
             const editor = findChild(popup, cell.objectName + ".popup.value");
@@ -135,18 +153,31 @@ TestCase {
                    "The parameter popup explains the selected mark" + mode);
             if (sharedMark) {
                 tryCompare(editor, "activeFocus", true, 1000, "A shared value opens ready to edit");
-                verify(/\d$/.test(editor.text) && !/[\ue000\ue001]/.test(editor.text),
+                verify(/\d$/.test(editor.text) && !/[\uE000-\uF8FF]/.test(editor.text),
                     "The focused shared value editor contains only the number");
                 const shared = findChild(cell.contextMenu, cell.objectName + ".popup.shared");
                 verify(shared && shared.visible, "The popup has a neighboring control to receive focus");
                 shared.forceActiveFocus(Qt.TabFocusReason);
                 tryCompare(editor, "activeFocus", false, 1000, "The popup value returns to display when focus moves");
             }
-            issues.push(...badgeFindings(editor, ink, "Parameter popup value" + mode));
+            issues.push(...badgeFindings(editor, ink, sharedMark, "Parameter popup value" + mode));
             popup.close();
             tryVerify(() => !popup.visible, 1000, "The parameter popup closes before changing theme");
         }
         return issues;
+    }
+    function checkSharedValueSurfaces(dark) {
+        const parameter = members()[1];
+        parameter.shared = true;
+        verify(parameter.shared, "The selected experiment owns a shared value");
+        const issues = checkValueSurfaces("alpha", "instrument_profile.broad_gauss_w", true, [dark]);
+        verify(issues.length === 0, "Shared values show an indigo link glyph after the value\n" + issues.join("\n"));
+    }
+    function test_shared_value_mark_surfaces_light() {
+        checkSharedValueSurfaces(false);
+    }
+    function test_shared_value_mark_surfaces_dark() {
+        checkSharedValueSurfaces(true);
     }
     function test_group_edits_and_undo() {
         let parameters = members();
@@ -175,7 +206,6 @@ TestCase {
             compare(parameter.free, false, "Checking Shared preserves a fixed group");
             compare(parameter.value, 1.3, "The clicked member supplies the common value");
         });
-        const badgeIssues = checkValueSurfaces("alpha", uid, true);
         Session.project.undo();
         tryVerify(() => shownGroup().length === 3, 2000, "Undo restores the three separate Analysis rows");
         parameters = members();
@@ -195,7 +225,6 @@ TestCase {
             compare(parameter.free, false, "One undo restores the whole group Free flag");
             compare(parameter.shared, true, "Undoing Free retains Shared");
         });
-        verify(badgeIssues.length === 0, "Shared values show an indigo link glyph after the value\n" + badgeIssues.join("\n"));
     }
     function test_click_shared_uses_any_free_and_the_clicked_value() {
         const parameters = members();
@@ -247,7 +276,7 @@ TestCase {
         Preferences.analysisShowByConstraint = false;
         verify(!shownGroup().includes("zeta"), "Analysis initially hides the user-dependent copy");
         Preferences.analysisShowByConstraint = true;
-        const badgeIssues = checkValueSurfaces("zeta", "instrument_profile.broad_gauss_w", false);
+        const badgeIssues = checkValueSurfaces("zeta", "instrument_profile.broad_gauss_w", false, [false, true]);
         for (const bank of ["zeta", "alpha", "third"]) {
             const index = rowIndex(bank, "instrument_profile.broad_gauss_w");
             const box = findChild(table, "parameters.shared." + index);

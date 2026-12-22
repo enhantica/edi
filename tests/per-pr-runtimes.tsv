@@ -10,8 +10,9 @@
 #
 # measurement_platform = linux
 # measurement_source = local
-# measured_utc = 2026-12-21T22:57:38Z
+# measured_utc = 2026-12-22T13:53:50Z
 #
+# Recorded from: scoped serial edi-runtimes.log, previous runtime rows retained
 # Recorded from: merge of runtime banks 64b6c4e4b and 63a28d29b; existing measurements retained
 # SDK consumer platform coverage remeasured in a standalone checkout (d6156400f).
 # Recorded from: measured test run (1 node(s) measured once, 222858 banked, 0 stale row(s) dropped)
@@ -31,13 +32,10 @@
 # Recorded from: measured test run (11 node(s) measured once, 222448 banked, 0 stale row(s) dropped)
 # Collected tests: 316006; with a reported duration: 117152
 # Module-scoped fixture costs recorded: 257
-#
 # measured_utc = 2026-12-21T12:12:24Z
-#
 # Recorded from: measured test run (9 node(s) measured once, 222834 banked, 0 stale row(s) dropped)
 # Collected tests: 344703; with a reported duration: 117479
 # Module-scoped fixture costs recorded: 266
-#
 # measured_utc = 2026-12-19T19:24:22Z
 # Recorded from: 86bb6a96c bank with three modules moved to full CI and the serial Linux colour scan remeasured at 0.078 s
 # Collected tests: 344144; with a reported duration: 117317
@@ -217,12 +215,12 @@
 # so the header cannot disagree with the rows beneath it. Holes now SURVIVE a
 # regeneration: they used to be rewritten as 0.000, which is a
 # measurement nobody took and which passes every tier threshold.
-# inventory_python = 352312
+# inventory_python = 352329
 # inventory_cpp = 79
-# inventory_measured = 223375
-# inventory_unmeasured = 129016
+# inventory_measured = 223376
+# inventory_unmeasured = 129032
 # Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
-# inventory_pr_python = 40297
+# inventory_pr_python = 40314
 
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:dark]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:light]
@@ -244653,7 +244651,9 @@ UNMEASURED:failed-in-this-run	tests/system/app/test_archive_linked_data.py::test
 UNMEASURED:failed-in-this-run	tests/system/app/test_archive_linked_data.py::test_release_linked_archive_open_and_locate[zip-26.20]
 UNMEASURED:failed-in-this-run	tests/system/app/test_assistant_cif_attachment.py::test_assistant_reads_the_selected_cif[iso-8859-1]
 0.005	tests/system/app/test_assistant_cif_attachment.py::test_assistant_reads_the_selected_cif[utf-8]
+UNMEASURED:failed-in-this-run	tests/system/app/test_assistant_cif_attachment.py::test_attachment_name_recovers_from_a_mistyped_id
 UNMEASURED:not-completed-in-this-run	tests/system/app/test_assistant_cif_attachment.py::test_binary_cif_refusal_explains_why_it_is_unreadable
+UNMEASURED:failed-in-this-run	tests/system/app/test_assistant_cif_attachment.py::test_duplicate_attachment_is_explained_in_plain_words
 0.000	tests/system/app/test_assistant_project_replacement.py::test_assistant_answers_project_replacement_dialog[quiet-never_saved]
 0.007	tests/system/app/test_assistant_project_replacement.py::test_assistant_answers_project_replacement_dialog[quiet-saved]
 0.000	tests/system/app/test_assistant_project_replacement.py::test_assistant_answers_project_replacement_dialog[shown-never_saved]
@@ -244685,6 +244685,7 @@ UNMEASURED:failed-in-this-run	tests/system/app/test_assistant_sequence_models.py
 0.000	tests/system/app/test_assistant_sequence_replay.py::test_offline_fit_turn_reaches_each_real_adapter[claude]
 0.000	tests/system/app/test_assistant_sequence_replay.py::test_offline_fit_turn_reaches_each_real_adapter[copilot]
 UNMEASURED:failed-in-this-run	tests/system/app/test_assistant_step_folding.py::test_different_finished_steps_share_one_expandable_row
+UNMEASURED:failed-in-this-run	tests/system/app/test_assistant_step_folding.py::test_group_with_a_failed_step_shows_the_failure_icon
 UNMEASURED:not-completed-in-this-run	tests/system/app/test_assistant_voice_input.py::test_cancel_discards_captured_audio_and_leaves_the_draft_unsent
 UNMEASURED:not-completed-in-this-run	tests/system/app/test_assistant_voice_input.py::test_microphone_refusals_explain_the_problem_without_editing[no-device]
 UNMEASURED:not-completed-in-this-run	tests/system/app/test_assistant_voice_input.py::test_microphone_refusals_explain_the_problem_without_editing[permission-denied]
@@ -245238,6 +245239,20 @@ UNMEASURED:failed-in-this-run	tests/system/app/test_rendered_caption_capitalisat
 UNMEASURED:failed-in-this-run	tests/system/app/test_replaced_data_drawn.py::test_replaced_data[c_replacement_retires_old_quality_and_status]
 UNMEASURED:baseline-native-replay-pending	tests/system/app/test_replaced_data_drawn.py::test_replaced_data[d_linking_first_structure_refreshes_the_visible_curve]
 UNMEASURED:baseline-native-replay-pending	tests/system/app/test_replaced_data_drawn.py::test_replaced_data[e_first_measured_file_rescales_the_visible_chart]
+UNMEASURED:failed-in-this-run	tests/system/app/test_report_and_parameter_views.py::test_native_workflow[test_account_removal_actions_use_the_motif_font]
+UNMEASURED:failed-in-this-run	tests/system/app/test_report_and_parameter_views.py::test_native_workflow[test_app_bar_save_applies_text_and_refuses_a_bad_edit]
+UNMEASURED:failed-in-this-run	tests/system/app/test_report_and_parameter_views.py::test_native_workflow[test_assistant_account_connect_is_rightmost]
+UNMEASURED:failed-in-this-run	tests/system/app/test_report_and_parameter_views.py::test_native_workflow[test_atom_type_dialog_searches_isotopes]
+2.640	tests/system/app/test_report_and_parameter_views.py::test_native_workflow[test_group_edits_and_undo]
+UNMEASURED:failed-in-this-run	tests/system/app/test_report_and_parameter_views.py::test_native_workflow[test_keyboard_selects_isotope_of_another_element]
+UNMEASURED:failed-in-this-run	tests/system/app/test_report_and_parameter_views.py::test_native_workflow[test_plain_fit_reports_a_nonphysical_total_width]
+UNMEASURED:failed-in-this-run	tests/system/app/test_report_and_parameter_views.py::test_native_workflow[test_project_and_assistant_share_empty_colour_and_use_the_robot_title]
+UNMEASURED:failed-in-this-run	tests/system/app/test_report_and_parameter_views.py::test_native_workflow[test_read_only_tensor_marks_explain_their_different_origins]
+UNMEASURED:failed-in-this-run	tests/system/app/test_report_and_parameter_views.py::test_native_workflow[test_shared_value_mark_surfaces_dark]
+UNMEASURED:failed-in-this-run	tests/system/app/test_report_and_parameter_views.py::test_native_workflow[test_shared_value_mark_surfaces_light]
+UNMEASURED:failed-in-this-run	tests/system/app/test_report_and_parameter_views.py::test_native_workflow[test_unchanged_report_survives_switching_pages]
+UNMEASURED:failed-in-this-run	tests/system/app/test_report_and_parameter_views.py::test_native_workflow[test_unshareable_rows_explain_why]
+UNMEASURED:failed-in-this-run	tests/system/app/test_report_and_parameter_views.py::test_native_workflow[test_wide_stack_keeps_clearance_at_both_extremes]
 UNMEASURED:failed-in-this-run	tests/system/app/test_shown_assistant_create_draft.py::test_shown_create_leaves_previous_project_draft_behind
 UNMEASURED:failed-in-this-run	tests/system/app/test_shown_press_hits.py::test_shown_press[context-cover]
 UNMEASURED:failed-in-this-run	tests/system/app/test_shown_press_hits.py::test_shown_press[context-decoration]

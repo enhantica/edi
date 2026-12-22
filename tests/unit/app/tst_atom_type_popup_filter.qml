@@ -78,13 +78,31 @@ TestCase {
         verify(isotope.mapToItem(area, 0, 0).x > lithium.mapToItem(area, 0, 0).x
                && lithium.mapToItem(area, 0, 0).y > field.mapToItem(area, 0, 0).y,
                "The isotope table is to the right of the periodic table beneath the search");
-        verify(Render.texts(isotope).some(item => /^[1-9]\\d*$/.test(item.text)),
-               "The isotope table visibly numbers its rows");
+        const cells = Render.texts(isotope).filter(item => item.visible && item.text !== "")
+            .sort((left, right) => left.mapToItem(isotope, 0, 0).x - right.mapToItem(isotope, 0, 0).x);
+        verify(cells.length > 1 && /^[1-9][0-9]*$/.test(cells[0].text),
+               "The first visible column of the lithium-7 row is a positive row number");
         field.forceActiveFocus();
         keyClick(Qt.Key_Return);
         tryVerify(() => Probe.rows(Session.project.currentStructure.atomSites)[0].typeSymbol === "7Li",
                   2000, "Enter applies the exact isotope to the atom site");
         tryCompare(dialog, "visible", false, 2000, "Choosing an isotope closes the centered picker");
+    }
+
+    function test_keyboard_selects_isotope_of_another_element() {
+        const oxygen = tile("O");
+        const point = Ui.clickPoint(oxygen);
+        verify(point, "Oxygen is exposed as the starting element for keyboard selection");
+        mouseClick(oxygen, point.x, point.y);
+        tryVerify(() => Ui.rendered(findChild(dialog.contentItem, "atomType.isotope.O")), 2000,
+                  "The isotope table shows oxygen before a lithium search");
+        verify(!Ui.rendered(findChild(dialog.contentItem, "atomType.isotope.7Li")),
+               "The starting element's table does not already display lithium-7");
+        search("7li");
+        keyClick(Qt.Key_Return);
+        tryCompare(dialog, "visible", false, 2000, "Enter directly accepts the typed isotope");
+        compare(Probe.rows(Session.project.currentStructure.atomSites)[0].typeSymbol, "7Li",
+                "Cross-element keyboard selection applies lithium-7 including its mass number");
     }
 
     function test_unknown_query_preserves_the_site_and_search_can_recover() {

@@ -17,6 +17,10 @@ CASES = (
         'AtomTypePopupFilter::test_atom_type_dialog_searches_isotopes',
     ),
     (
+        'tst_atom_type_popup_filter.qml',
+        'AtomTypePopupFilter::test_keyboard_selects_isotope_of_another_element',
+    ),
+    (
         'tst_empty_project_sidebar.qml',
         'EmptyProjectSidebar::test_assistant_account_connect_is_rightmost',
     ),
@@ -37,6 +41,8 @@ CASES = (
         'HexaferriteViews::test_wide_stack_keeps_clearance_at_both_extremes',
     ),
     ('tst_parametric_sharing.qml', 'ParametricSharing::test_group_edits_and_undo'),
+    ('tst_parametric_sharing.qml', 'ParametricSharing::test_shared_value_mark_surfaces_light'),
+    ('tst_parametric_sharing.qml', 'ParametricSharing::test_shared_value_mark_surfaces_dark'),
     ('tst_parametric_sharing.qml', 'ParametricSharing::test_unshareable_rows_explain_why'),
     (
         'tst_powder_calculation.qml',
