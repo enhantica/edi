@@ -16435,6 +16435,10 @@ FitResultBase Project::fit_scan(const IterationCallback& on_iteration,
             outcome.values[item.resolved.path] = item.value;
             outcome.uncertainty[item.resolved.path] = item.uncertainty;
             outcome.engine_labels[item.resolved.path] = item.label;
+            // The last point's seed, as its results row saves it; none from a parametric replay.
+            if (const auto start = result.start.find(item.label); start != result.start.end()) {
+                outcome.start[item.resolved.path] = start->second;
+            }
         }
         carry_rank(outcome, result);
         // `banks`, `pre_fit` and the point counts stay at their defaults (a Joint fit's counts are set
