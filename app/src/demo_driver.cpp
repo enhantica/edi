@@ -1371,7 +1371,7 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
         if (!refused.isEmpty()) {
             steps_.push_back({"create-files-10-data", {"experiments.create", "draft-experiment", "load-reflections:" + data, "wait-settled"}});
             steps_.push_back({"create-files-11-refused", {"choose-instrument:" + refused, "wait-settled"}});
-            steps_.push_back({"create-files-12-instrument", {"choose-instrument:" + instrument, "wait-settled"}});
+            steps_.push_back({"create-files-12-instrument", {"choose:OK", "wait-settled", "choose-instrument:" + instrument, "wait-settled"}});
             steps_.push_back({"create-files-13-created", {"choose:Create", "wait-settled"}});
             steps_.push_back({"create-files-14-undone", {"appBar.button.undo", "wait-settled"}});
         }
