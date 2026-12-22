@@ -36,8 +36,10 @@ periodic table, and beside it the isotopes of the chosen element with their abun
    `periodictable` 2.1.0 carries them (`data/isotopes/abundances.tsv`, its provenance beside it); the scattering
    values never come from there. A structure linked to X-ray experiments alone lists the element and its ions,
    without values.
-4. **Typing an isotope.** A typed isotope, `57Fe` or `57fe`, highlights its row, and Enter takes it; Enter with one
-   element left takes that element's natural mixture. A click on a tile chooses the element and its natural mixture; a click
+4. **Typing an isotope.** A typed isotope, `57Fe` or `57fe`, highlights its row, and Enter takes it, whatever
+   element the table shows (`7li` chooses lithium and takes 7Li); a mass number the table lacks takes nothing, never
+   the natural mixture. Enter on a text without a mass number and with one element left takes that element's natural
+   mixture. A click on a tile chooses the element and its natural mixture; a click
    on a row chooses the row; OK, Enter or a double click sets the site's type. Cancel changes nothing.
 5. **The footer.** OK is rightmost with Cancel at its left (ADR-0017 §22).
 

@@ -40,11 +40,19 @@ AppDialog {
         const symbol = match ? match[1] : "";
         return symbol === "D" ? "H" : symbol;
     }
+    // The element a typed text names, whatever its case: "7li" and "7Li" are lithium, "2d" deuterium's hydrogen.
+    function typedElementOf(text) {
+        const letters = /^\d*([a-z]{1,2})/i.exec(text.trim());
+        if (!letters)
+            return "";
+        const symbol = dialog.elementOf(letters[1].charAt(0).toUpperCase() + letters[1].slice(1).toLowerCase());
+        return dialog.elements.some(entry => entry.symbol === symbol) ? symbol : "";
+    }
     function matches(entry) {
         const text = dialog.search.trim().toLowerCase();
         if (text === "")
             return true;
-        const typedElement = dialog.elementOf(text.charAt(0).toUpperCase() + text.slice(1).replace(/[^a-z].*$/, ""));
+        const typedElement = dialog.typedElementOf(text);
         return entry.symbol.toLowerCase().startsWith(text.replace(/^\d+/, "")) || entry.name.toLowerCase().startsWith(text) || (typedElement !== "" && entry.symbol === typedElement && /^\d/.test(text));
     }
     readonly property var matching: dialog.elements.filter(entry => dialog.matches(entry) && dialog.typed[entry.symbol])
@@ -134,13 +142,17 @@ AppDialog {
             dialog.accept();
             return;
         }
-        const typedElement = dialog.elementOf(text);
-        if (typedElement !== "" && dialog.typed[typedElement] && /^\d/.test(text)) {
-            dialog.choose(typedElement);
-            const isotope = dialog.rowOfTyped(text);
-            if (isotope >= 0) {
-                dialog.chosenKey = isotopeModel.get(isotope).key;
-                dialog.accept();
+        // A mass number asks for that isotope of its element, whatever element the table shows: the element is
+        // chosen and the row taken when its table has it; the natural mixture never stands in for a missing one.
+        if (/^\d/.test(text)) {
+            const typedElement = dialog.typedElementOf(text);
+            if (typedElement !== "" && dialog.typed[typedElement]) {
+                dialog.choose(typedElement);
+                const isotope = dialog.rowOfTyped(text);
+                if (isotope >= 0) {
+                    dialog.chosenKey = isotopeModel.get(isotope).key;
+                    dialog.accept();
+                }
             }
             return;
         }
@@ -194,6 +206,17 @@ AppDialog {
             text: dialog.chosenEntry ? dialog.chosenEntry.name : ""
         }
     }
+    // Whose numbers the b_c and cross-section columns hold, at the heading's right: nothing is written under the
+    // table (ADR-0149 §3).
+    EaElements.Label {
+        objectName: "atomType.valuesSource"
+        x: isotopeArea.x + isotopeArea.width - width
+        anchors.verticalCenter: searchField.verticalCenter
+        visible: dialog.valuesSource !== ""
+        color: EaStyle.Colors.textSecondary
+        font.pixelSize: EaStyle.Sizes.textMinorPixelSize
+        text: dialog.valuesSource === "structure" ? qsTr("Values: this structure's own scattering lengths") : qsTr("Values: %1").arg(dialog.valuesSource)
+    }
     Item {
         id: tableArea
         y: searchField.height + dialog.em
@@ -206,17 +229,6 @@ AppDialog {
                 required property var modelData
                 readonly property bool held: dialog.typed[modelData.symbol] === true
                 readonly property bool chosen: modelData.symbol === dialog.element
-    // Whose numbers the b_c and cross-section columns hold, at the heading's right: nothing is written under the
-    // table (ADR-0149 §3).
-    EaElements.Label {
-        objectName: "atomType.valuesSource"
-        x: isotopeArea.x + isotopeArea.width - width
-        anchors.verticalCenter: searchField.verticalCenter
-        visible: dialog.valuesSource !== ""
-        color: EaStyle.Colors.textSecondary
-        font.pixelSize: EaStyle.Sizes.textMinorPixelSize
-        text: dialog.valuesSource === "structure" ? qsTr("Values: this structure's own scattering lengths") : qsTr("Values: %1").arg(dialog.valuesSource)
-    }
                 readonly property bool dimmed: !dialog.matches(modelData)
                 objectName: `atomType.tile.${modelData.symbol}`
                 x: (modelData.column - 1) * (dialog.tile + dialog.gap)
