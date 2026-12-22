@@ -8320,7 +8320,7 @@
     },
     {
       "member": "FitResultBase::rank_deficiency",
-      "type": "std::size_t",
+      "type": "std::optional<std::size_t>",
       "not_storage": "a fit report"
     },
     {

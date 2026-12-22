@@ -880,7 +880,10 @@ FitResultBase fit_experiments_independently(Project& project, const IterationCal
                 fitted.name.value() + "." + label;
         }
         combined.intensity_columns += result.intensity_columns;
-        combined.rank_deficiency += result.rank_deficiency;
+        // An unknown rank in one experiment leaves the pooled one unknown.
+        combined.rank_deficiency = combined.rank_deficiency && result.rank_deficiency
+                                       ? std::optional<std::size_t>(*combined.rank_deficiency + *result.rank_deficiency)
+                                       : std::nullopt;
         for (const std::string& path : translated(result.undetermined_columns, one.paths)) {
             combined.undetermined_columns.push_back(path);
         }

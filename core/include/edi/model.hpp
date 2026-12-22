@@ -5618,8 +5618,9 @@ struct FitResultBase {
     std::vector<bool> reflections_folded;
     std::uint64_t structure_factor_evaluations = 0;
     // The directions crysta's covariance dropped, and the free parameters loading on them, whose s.u. are
-    // undetermined: by identity path for the caller, by engine label for the record.
-    std::size_t rank_deficiency = 0;
+    // undetermined: by identity path for the caller, by engine label for the record. The
+    // count is unset when crysta had no covariance to count from (a scan resumed with nothing left to fit).
+    std::optional<std::size_t> rank_deficiency = 0;
     std::vector<std::string> undetermined_columns;
     std::vector<std::string> engine_undetermined_columns;
 };
