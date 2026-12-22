@@ -1490,25 +1490,22 @@ private slots:
             fitted = plain.project()->parameterNamed(QStringLiteral("lbco.cell.length_a"))->value();  // as saved
         }
 
-        // A stopped swap whose record cannot be read: kept as it is and not offered.
-        const QDir entryDir(QFileInfo(folder).absolutePath());
-        const QString holder = entryDir.filePath(QStringLiteral(".project.crysta-save-1"));
-        QVERIFY(QDir().mkpath(holder));
-        QVERIFY(QDir().rename(folder, holder + QStringLiteral("/previous")));
-        const auto journal = [&](const char* state) {
-            QFile file(holder + QStringLiteral("/journal"));
-            return file.open(QIODevice::WriteOnly | QIODevice::Truncate) &&
-                   file.write(QByteArray("crysta-folder-swap\n") + state + "\nproject\n") > 0;
-        };
-        QVERIFY(journal("unreadable"));
+        // A write stopped between its two renames: the copy is beside the folder as .earlier. While the entry's folder
+        // refuses the rename that puts it back, a start keeps it as it is and does not offer it.
+        const QString entryDir = QFileInfo(folder).absolutePath();
+        const QString earlierDir = entryDir + QStringLiteral("/.earlier");
+        QVERIFY(QDir().rename(folder, earlierDir));
+        QFile entryFolder(entryDir);
+        const auto permissions = entryFolder.permissions();
+        QVERIFY(entryFolder.setPermissions(QFileDevice::ReadOwner | QFileDevice::ExeOwner));
         {
+            const auto restore = qScopeGuard([&] { entryFolder.setPermissions(permissions); });
             Session refused(nullptr);
             QVERIFY(refused.recoveryOffers().isEmpty());
         }
-        QVERIFY(QFileInfo::exists(holder + QStringLiteral("/previous/project.edi")));
+        QVERIFY(QFileInfo::exists(earlierDir + QStringLiteral("/project.edi")));
 
-        // Readable at a later start: the earlier copy comes back and is offered, and opens with no history.
-        QVERIFY(journal("swapping"));
+        // At a later start the rename is allowed: the earlier copy comes back, is offered, and opens with no history.
         Session session(nullptr);
         QCOMPARE(session.recoveryOffers().size(), 1);
         // Whoever hears of the project first finds it untitled, modified, with no history and owning its entry.

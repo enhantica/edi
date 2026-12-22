@@ -143,14 +143,19 @@ std::vector<std::shared_ptr<RecoveryEntry>> RecoveryEntry::claimLeft() {
                 continue;
             }
         }
-        // A write stopped while it swapped folders leaves the earlier copy beside: it comes back first. One that cannot
-        // come back now is kept as it is, for a later start, and never deleted: it may be the only copy.
-        try {
-            edi::recover_project_writes(project.string());
-        } catch (const std::exception& error) {
-            qCWarning(lcApp, "recovery copy in %s kept, not offered: %s", entry.string().c_str(), error.what());
-            continue;
-        }
+        // What unfinished writes left goes on the same thread as deleted folders: the start waits for one rename each.
+        const auto partsAway = [&] {
+            int n = 0;
+            std::vector<fs::path> parts;
+            for (fs::directory_iterator item(entry, ec), end; !ec && item != end; item.increment(ec))
+                if (item->path().filename().string().rfind(".part-", 0) == 0) parts.push_back(item->path());
+            for (const fs::path& part : parts) {
+                const fs::path away = base / (path.stem().string() + ".part" + std::to_string(++n) + ".gone");
+                std::error_code moved;
+                fs::rename(part, away, moved);
+                if (!moved) gone.push_back(away);
+            }
+        };
         if (!fs::exists(project, ec)) {
             // Deleted only when all it holds is what writes left before they put a copy in place.
             bool parts = !ec;
@@ -161,12 +166,15 @@ std::vector<std::shared_ptr<RecoveryEntry>> RecoveryEntry::claimLeft() {
                           entry.string().c_str());
                 continue;
             }
-            fs::remove_all(entry, ec);
-            if (!fs::exists(entry, ec)) lock->release(true);
+            const fs::path away = base / (path.stem().string() + ".gone");
+            if (fs::exists(entry, ec)) fs::rename(entry, away, ec);
+            if (!ec) {
+                if (fs::exists(away)) gone.push_back(away);
+                lock->release(true);
+            }
             continue;
         }
-        for (const auto& item : fs::directory_iterator(entry, ec))
-            if (item.path().filename().string().rfind(".part-", 0) == 0) fs::remove_all(item.path(), ec);
+        partsAway();
         left.push_back(std::shared_ptr<RecoveryEntry>(new RecoveryEntry(id, std::move(lock))));
     }
     std::stable_sort(left.begin(), left.end(), [](const auto& a, const auto& b) { return a->written() > b->written(); });
