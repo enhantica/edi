@@ -3625,6 +3625,24 @@ private slots:
         }
     }
 
+    // A series whose file went (a drive taken out) is still one missing source, never its point keys as files.
+    void aMissingSeriesFileCountsAsOneSource() {
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        const QString source = root.filePath(QStringLiteral("run.h5"));
+        QVERIFY(QFile::copy(QStringLiteral(EDI_SOURCE_DIR "/app/tests/fixtures/series_3_patterns.h5"), source));
+        edi_app::Session session(nullptr);
+        QCOMPARE(openWithSeries(session, source, false), QString());
+        auto* project = session.project();
+        QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 60000);
+        QVERIFY(QFile::rename(source, root.filePath(QStringLiteral("moved.h5"))));
+        const auto inventory = project->linkedInventory();
+        QVERIFY(inventory.linked && inventory.missing);
+        QCOMPARE(inventory.files, 1);
+        QCOMPARE(inventory.scanFiles, 1);
+        QCOMPARE(inventory.bytes, qint64{0});
+    }
+
     // Kept linked through an archive, the series is read from its checked copy while its experiment names the original
     // file: still the one file the save copies.
     void anArchivedLinkedSeriesCountsOnce() {

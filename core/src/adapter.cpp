@@ -5728,6 +5728,7 @@ ScanDatasets listed_datasets(const Project& project, const ScanDemand* demand, s
         SeriesFile source = series_file(project);
         ScanDatasets datasets{std::move(source.path), {}, {}, {}, {}, {}};
         datasets.files = series_keys(project, source.layout);
+        datasets.series = true;
         if (project.sequential_fit.reverse) std::reverse(datasets.files.begin(), datasets.files.end());
         return datasets;
     }
@@ -5956,7 +5957,10 @@ std::vector<std::string> scan_data_files(const ScanDatasets& datasets) {
 
 std::vector<std::string> scan_source_files(const ScanDatasets& datasets) {
     std::error_code error;
-    if (nexus::has_hdf5_extension(datasets.directory) && std::filesystem::is_regular_file(datasets.directory, error)) {
+    // A series is its one file even when the file is gone: its keys are never files.
+    const bool file =
+        nexus::has_hdf5_extension(datasets.directory) && std::filesystem::is_regular_file(datasets.directory, error);
+    if (datasets.series || file) {
         return {datasets.directory};
     }
     std::vector<std::string> paths;
