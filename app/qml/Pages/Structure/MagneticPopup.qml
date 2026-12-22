@@ -106,7 +106,7 @@ AppDialog {
     // wraps, then the widest level of cards or the list's columns, up to 90 % of the window, where cards wrap. While open
     // it only grows, so adding a vector does not move the controls under the pointer.
     readonly property real widthCap: Math.round(parent ? parent.width * 0.9 : AppSizes.unit * 71) - leftPadding - rightPadding
-    function rowWidth(row: Item): real {
+    function rowWidth(row: Flow): real {
         let total = 0, count = 0;
         for (const child of row.children) {
             const width = child.naturalWidth ?? child.width;
