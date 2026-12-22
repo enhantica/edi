@@ -11,7 +11,7 @@ from fontTools import subset
 from fontTools.fontBuilder import buildCmapSubTable
 from fontTools.misc.roundTools import otRound
 from fontTools.pens.boundsPen import BoundsPen
-from fontTools.pens.recordingPen import DecomposingRecordingPen
+from fontTools.pens.recordingPen import DecomposingRecordingPen, RecordingPen
 from fontTools.pens.transformPen import TransformPen
 from fontTools.pens.ttGlyphPen import TTGlyphPen
 from fontTools.ttLib import TTFont
