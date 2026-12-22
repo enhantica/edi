@@ -74,7 +74,15 @@ EaComponents.SideBarColumn {
         ApplicationInfo.textTabSettleEdit(then, abandoned);
     }
     // The one tab with an unapplied edit is the one AppState settles (a tab left with its edit asks first).
-    onDirtyChanged: ApplicationInfo.textTabDirtyChanged(false)
+    onDirtyChanged: {
+        ApplicationInfo.textTabDirtyChanged(false);
+        // Typed back to the block's text: the refusal leaves with the edit, in the tab and in Messages.
+        if (!tab.dirty && !tab.showing) {
+            tab.refusal = "";
+            if (Session.project !== null && tab.source !== null && tab.source.file !== "")
+                Session.project.dropTextRefusal(tab.source.file);
+        }
+    }
     Component.onDestruction: ApplicationInfo.textTabDirtyChanged(true)
     onShownTextChanged: ApplicationInfo.textTabChanged(0)
     // Another block: its own text shows, and the edit of the one left is kept while the user is asked; kept, that
