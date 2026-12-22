@@ -100,3 +100,44 @@ def test_staged_fit_holds_a_direction_with_undetermined_uncertainty(tmp_path, ca
     assert not loaded.free_parameters, (
         'The closing fit must not reintroduce the undetermined parameters'
     )
+
+
+@pytest.mark.parametrize(
+    ('case', 'count', 'dropped'),
+    [
+        ('partial', 1, {'experiment.background[1].coef', 'experiment.background[3].coef'}),
+        (
+            'two_directions',
+            2,
+            {
+                'experiment.background[1].coef',
+                'experiment.background[2].coef',
+                'experiment.background[3].coef',
+            },
+        ),
+    ],
+)
+def test_analytic_null_space_counts_and_marks_only_participating_columns(
+    tmp_path, case, count, dropped
+):
+    loaded = edi.Project.load(materialize(tmp_path / case, case))
+    result = loaded.analysis.fit()
+    assert getattr(result, '_rank_deficiency', None) == count, (
+        'The reported count equals the dimension of the analytic null space'
+    )
+    assert set(getattr(result, '_undetermined_columns', [])) == dropped, (
+        'Only columns participating in the analytic null space are named undetermined'
+    )
+    assert {name for name, su in result.uncertainty.items() if math.isnan(su)} == dropped, (
+        'An identifiable coefficient retains its finite s.u. beside dropped directions'
+    )
+    if case == 'partial':
+        assert result.values['experiment.background[2].coef'] == pytest.approx(2, abs=1e-7), (
+            'The identifiable odd coefficient retains its closed-form least-squares value'
+        )
+        assert math.isfinite(result.uncertainty['experiment.background[2].coef']), (
+            'The identifiable coefficient has a finite uncertainty'
+        )
+        assert result.uncertainty['experiment.background[2].coef'] > 0, (
+            'Nonzero residual noise gives the identifiable coefficient a positive uncertainty'
+        )
