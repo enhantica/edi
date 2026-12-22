@@ -97,7 +97,7 @@ AppDialog {
             const asked = dialog.project.dataLoadQuestion;
             if (asked.active)
                 dialog.openFor(asked);
-            else if (dialog.opened)
+            else if (dialog.visible)
                 dialog.close();
         }
     }
