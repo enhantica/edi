@@ -30,7 +30,17 @@ OBSERVE = (
     'if(!first||!last)return null;'
     'const steps=buttons.filter(row=>first.y<row.y&&row.y<last.y).sort((a,b)=>a.y-b.y);'
     'if(action&&steps.length===1)steps[0].item.click();'
-    'return steps.map(row=>({caption:row.item.text, y:row.y}));'
+    'return steps.map(row=>{'
+    'const pending=[row.item.contentItem];'
+    'let icons=[];'
+    'while(pending.length){'
+    'const item=pending.pop();'
+    'if(!item)continue;'
+    'if(item.objectName==="assistant.steps.icons") icons=item.segments.map(part=>part.icon||"");'
+    'pending.push(...item.children);'
+    '}'
+    'return {caption:row.item.text, y:row.y, icons};'
+    '});'
     '})'
 )
 
@@ -73,3 +83,44 @@ def test_different_finished_steps_share_one_expandable_row(main_actor, tmp_path)
         'Inspect the current project',
         'Inspect model parameters',
     ], 'Opening the summary must expose both original expandable steps in their execution order'
+
+
+def test_group_of_failed_steps_shows_the_failure_icon(main_actor, tmp_path):
+    actor = main_actor([
+        [
+            {'message_stream': {'chunk': FIRST_REPLY, 'count': 1}},
+            native.tool_call(
+                'read_selected_file',
+                'missing-data',
+                file_id='missing-data',
+                offset=0,
+                max_bytes=1024,
+            ),
+            native.tool_call(
+                'read_selected_file',
+                'missing-structure',
+                file_id='missing-structure',
+                offset=0,
+                max_bytes=1024,
+            ),
+        ]
+    ])
+    root = native.copied_estimate_project(tmp_path, overrides=False)
+    assert actor.command('open', path=str(root))['reply']['opened'], (
+        'The assistant starts with the real saved project'
+    )
+    actor.until(lambda row: not row['ui']['project']['calculating'])
+    actor.connect()
+    actor.request('Read the measurement and structure attachments.')
+    actor.until(lambda row: len(actor.responses()) == 2 and row['ui']['state'] == 'idle')
+    assert all(not row['result']['success'] for row in actor.responses()), (
+        'Both actions must have genuinely failed before reading the collapsed group'
+    )
+    actor.until(lambda _: len(step_rows(actor) or ()) == 1)
+    group = step_rows(actor)[0]
+    assert 'ed:fit-failed-or-was-refused' in group['icons'], (
+        'The collapsed summary must display the standard failure icon for failed steps'
+    )
+    assert 'ed:fit-converged' not in group['icons'], (
+        'A group containing only failed steps must not display a success tick'
+    )
