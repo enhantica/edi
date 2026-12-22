@@ -480,8 +480,9 @@ list still reads. The app bar's Save is enabled by an unapplied edit as by any c
 a text the reader refuses stops the save, the tab comes back showing the edit with the reason, and the edit is kept. A
 refusal names the line of the text as the tab shows it (the hidden heading and the output categories the apply puts
 back do not count; a file of several blocks is read a block at a time, and the refusal's line is found in the block the
-reader refuses on its own), the line of the edited item whose value or name the refusal gives (a value is checked after
-the lexer, so its refusal carries no line), or the first line holding an unknown category; an item the file does not hold, or one a
+reader refuses on its own), the line of the edit without which the reader no longer says it (a value is checked after
+the lexer, so its refusal carries no line; of several edits each is put back in turn and the text read again, and when
+none of them alone is the reason no line is named), or the first line holding an unknown category; an item the file does not hold, or one a
 block states twice, is placed by the check itself (its block and the line in it, from the lexer, so a comment or a
 value spelling the tag does not count), and a file of several blocks lists each item under its block ("Not an item
 this file holds: block d1: …; block d2: …"); Messages carries the refusal, "The text of structures/lbco.edi was not

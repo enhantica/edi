@@ -9063,16 +9063,23 @@ namespace {
 struct TextValue {
     UnappliedItem item;  // the item, placed at its value
     std::string value;
+    std::string loop;  // the first item of its loop; empty for a scalar item
+    std::size_t row = 0;
+    std::size_t from = 0, begin = 0, end = 0;  // in the whole text: its tag when it is a scalar item, and the value itself
 };
 
 // Every value of `text` with its item's name, block and line; a loop's values each under their column's name.
 std::vector<TextValue> text_values(const std::string& text, bool block) {
-    const std::vector<std::string> sections = block ? data_block_texts(text, true) : std::vector<std::string>{text};
+    const std::vector<std::string> plain = block ? data_block_texts(text) : std::vector<std::string>{text};
+    const std::vector<std::string> sections = block ? data_block_texts(text, true) : plain;
     std::vector<TextValue> values;
-    for (std::size_t at = 0; at < sections.size(); ++at) {
+    std::size_t start = 0;  // the section's place in the text; one after the first is read with the heading before it
+    for (std::size_t at = 0; at < sections.size(); start += plain[at++].size()) {
         const std::string& section = sections[at];
+        const std::size_t heading = section.size() - plain[at].size();
+        const auto place = [&](std::size_t offset) { return start + (offset > heading ? offset - heading : 0); };
         std::vector<std::string> columns;
-        std::size_t column = 0;
+        std::size_t column = 0, tag = 0;
         bool loop = false, header = false;
         int line = 1;
         std::size_t counted = 0;
@@ -9090,13 +9097,20 @@ std::vector<TextValue> text_values(const std::string& text, bool block) {
                     columns.clear();
                     column = 0;
                 }
+                tag = token.offset;
                 columns.push_back(ascii_lower(detail::current_edi_name(token.text, block)));
             } else if (is_control(token)) {
                 loop = header = false;
                 columns.clear();
             } else if (!columns.empty()) {
                 header = false;
-                values.push_back({{columns[column % columns.size()], {}, static_cast<int>(at), line}, token.text});
+                values.push_back({{columns[column % columns.size()], {}, static_cast<int>(at), line},
+                                  token.text,
+                                  loop ? columns.front() : std::string(),
+                                  column / columns.size(),
+                                  place(loop ? token.offset : tag),
+                                  place(token.offset),
+                                  place(token.end)});
                 ++column;
             }
         }
@@ -9104,31 +9118,102 @@ std::vector<TextValue> text_values(const std::string& text, bool block) {
     return values;
 }
 
+// One thing an edit changed in a text, and the text's part to put back to have it as it was.
+struct TextChange {
+    UnappliedItem item;
+    std::size_t begin = 0, end = 0;
+    std::string before;               // the part as it was; empty when it was not there
+    std::vector<std::string> values;  // what the edit wrote there
+    std::string was;                  // the value before, for one value changed
+    std::vector<std::string> names;
+};
+
+std::vector<TextChange> text_changes(const std::string& text, const std::string& current, bool block) {
+    const std::vector<TextValue> now = text_values(text, block), then = text_values(current, block);
+    using Rows = std::vector<std::vector<const TextValue*>>;
+    const auto grouped = [](const std::vector<TextValue>& values) {
+        std::map<std::pair<int, std::string>, Rows> groups;  // each loop, and each scalar item, of each block
+        for (const TextValue& each : values) {
+            Rows& rows = groups[{each.item.block, each.loop.empty() ? each.item.name : each.loop}];
+            if (rows.size() <= each.row) rows.resize(each.row + 1);
+            rows[each.row].push_back(&each);
+        }
+        return groups;
+    };
+    const auto same = [](const std::vector<const TextValue*>& a, const std::vector<const TextValue*>& b) {
+        return std::ranges::equal(a, b, [](const TextValue* x, const TextValue* y) {
+            return x->value == y->value && x->item.name == y->item.name;
+        });
+    };
+    const auto before = grouped(then);
+    std::vector<TextChange> changes;
+    for (const auto& [key, rows] : grouped(now)) {
+        const auto held = before.find(key);
+        const Rows none;
+        const Rows& old = held == before.end() ? none : held->second;
+        // Rows added or removed: those alike at both ends are the same rows.
+        std::size_t first = 0, last = 0;
+        const std::size_t common = std::min(rows.size(), old.size());
+        if (rows.size() != old.size()) {
+            while (first < common && same(rows[first], old[first])) ++first;
+            while (last < common - first && same(rows[rows.size() - 1 - last], old[old.size() - 1 - last])) ++last;
+        }
+        for (std::size_t r = first; r + last < rows.size(); ++r) {
+            const auto& row = rows[r];
+            if (row.empty()) continue;
+            if (rows.size() != old.size()) {
+                TextChange added{row.front()->item, row.front()->from, row.back()->end, {}, {}, {}, {}};
+                for (const TextValue* value : row) {
+                    added.values.push_back(value->value);
+                    added.names.push_back(value->item.name);
+                }
+                changes.push_back(std::move(added));
+                continue;
+            }
+            for (const TextValue* value : row) {
+                const auto was = std::ranges::find_if(old[r], [&](const TextValue* each) { return each->item.name == value->item.name; });
+                if (was == old[r].end() || (*was)->value == value->value) continue;
+                changes.push_back({value->item, value->begin, value->end, current.substr((*was)->begin, (*was)->end - (*was)->begin),
+                                   {value->value}, (*was)->value, {value->item.name}});
+            }
+        }
+    }
+    return changes;
+}
+
 }  // namespace
 
 std::optional<UnappliedItem> text_refusal_item(const std::string& text, const std::string& current,
-                                               const std::string& refusal, bool block) {
-    std::set<std::string> quoted, named;
-    static const std::regex quote_pattern("'([^']+)'"), name_pattern(R"(_[A-Za-z0-9_]+\.[A-Za-z0-9_]+)");
-    for (std::sregex_iterator it(refusal.begin(), refusal.end(), quote_pattern), end; it != end; ++it)
-        quoted.insert((*it)[1].str());
-    for (std::sregex_iterator it(refusal.begin(), refusal.end(), name_pattern), end; it != end; ++it)
-        named.insert(ascii_lower(it->str()));
-    if (quoted.empty() && named.empty()) return std::nullopt;
-    std::set<std::pair<std::string, std::string>> held;
-    for (const TextValue& given : text_values(current, block)) held.emplace(given.item.name, given.value);
-    const UnappliedItem* by_value = nullptr;
-    const UnappliedItem* by_name = nullptr;
-    const std::vector<TextValue> given = text_values(text, block);
-    for (const TextValue& each : given) {
-        const bool value = quoted.contains(each.value), name = named.contains(each.item.name);
-        if (value && name) return each.item;
-        if (held.contains({each.item.name, each.value})) continue;  // it reads as it stands
-        if (value && by_value == nullptr) by_value = &each.item;
-        if (name && by_name == nullptr) by_name = &each.item;
+                                               const std::string& refusal, bool block, const TextReader& read) {
+    std::vector<TextChange> changes = text_changes(text, current, block);
+    if (changes.empty()) return std::nullopt;
+    const auto says = [&](const std::vector<std::string>& said, const std::string& what) { return std::ranges::find(said, what) != said.end(); };
+    if (!read || !says(read(text), refusal))  // not the reader's own: only an edit alone is certain
+        return changes.size() == 1 ? std::optional<UnappliedItem>(changes.front().item) : std::nullopt;
+    // The likely ones first: what the refusal quotes, then what it names.
+    const auto rank = [&](const TextChange& change) {
+        const bool quoted = std::ranges::any_of(change.values, [&](const std::string& value) { return refusal.find("'" + value + "'") != std::string::npos; });
+        const bool named = std::ranges::any_of(change.names, [&](const std::string& name) { return ascii_lower(refusal).find(name) != std::string::npos; });
+        return (quoted ? 0 : 2) + (named ? 0 : 1);
+    };
+    std::ranges::stable_sort(changes, {}, rank);
+    constexpr std::size_t kReads = 24;  // each reads the project again
+    if (changes.size() > kReads) changes.resize(kReads);
+    for (const TextChange& change : changes) {
+        std::string without = text;
+        without.replace(change.begin, change.end - change.begin, change.before);
+        const std::vector<std::string> said = read(without);
+        if (says(said, refusal)) continue;
+        // A label the refusal quotes to say where it is: put back, the same refusal quotes the label it was.
+        std::string renamed = refusal;
+        if (!change.was.empty()) {
+            const std::string now = "'" + change.values.front() + "'", was = "'" + change.was + "'";
+            for (std::size_t at = renamed.find(now); at != std::string::npos; at = renamed.find(now, at + was.size()))
+                renamed.replace(at, now.size(), was);
+        }
+        if (!says(said, renamed)) return change.item;
     }
-    const UnappliedItem* found = by_value != nullptr ? by_value : by_name;
-    return found == nullptr ? std::nullopt : std::optional<UnappliedItem>(*found);
+    return std::nullopt;
 }
 
 detail::DeferInstrumentCheck::DeferInstrumentCheck() : outer_(instrument_check_deferred) {

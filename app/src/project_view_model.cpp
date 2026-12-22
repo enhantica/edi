@@ -14047,17 +14047,17 @@ int shown_line(const std::string& applied, const std::string& shown, int block, 
 }
 
 // `refusal` with its "CIF line N: " naming the shown text's line instead: the block the reader stopped in is the first
-// whose text it refuses on its own. A refusal of a value names no line; the edited item it quotes or names gives it
-// (`current` is the file as it is now).
+// whose text it refuses on its own. A refusal of a value names no line; the edit without which `read` says it no more
+// gives it (`current` is the file as it is now).
 QString with_shown_line(QString refusal, const std::string& applied, const std::string& shown, const std::string& file,
-                        const std::string& current) {
+                        const std::string& current, const edi::TextReader& read = {}) {
     static const QRegularExpression cif_line(QStringLiteral("CIF line (\\d+): "));
     const QRegularExpressionMatch match = cif_line.match(refusal);
     if (!match.hasMatch()) {
         std::optional<edi::UnappliedItem> item;
         try {
             item = edi::text_refusal_item(applied, current, refusal.toStdString(),
-                                          file.starts_with("structures/") || file.starts_with("experiments/"));
+                                          file.starts_with("structures/") || file.starts_with("experiments/"), read);
         } catch (const std::exception&) {
             return refusal;  // a text the lexer refuses is refused with its line
         }
@@ -14118,7 +14118,8 @@ QString ProjectViewModel::applyTextRefusal(const QString& file, const QString& g
     // A refusal names the line of the text as the tab shows it, when the tab gave that text.
     const std::string shown = shown_text.isEmpty() ? given.toStdString() : shown_text.toStdString();
     const auto read_refusal = [&](const char* what) {
-        return with_shown_line(QString::fromUtf8(what), applied_text, shown, file.toStdString(), savedFile(file.toStdString()));
+        return with_shown_line(QString::fromUtf8(what), applied_text, shown, file.toStdString(),
+                               savedFile(file.toStdString()), read_again);
     };
     // The structure reader also holds imported ISODISTORT loops. The readback below checks those items.
     const bool structure_file = file.startsWith(QStringLiteral("structures/"));
@@ -14168,7 +14169,7 @@ QString ProjectViewModel::applyTextRefusal(const QString& file, const QString& g
         return read_refusal(refusal.what());
     }
     if (!warnings.isEmpty()) {
-        for (QString& warning : warnings) warning = with_shown_line(warning, applied_text, shown, file.toStdString(), savedFile(file.toStdString()));
+        for (QString& warning : warnings) warning = with_shown_line(warning, applied_text, shown, file.toStdString(), savedFile(file.toStdString()), read_again);
         return warnings.join(QLatin1Char('\n'));
     }
     // An item the read project does not write back (one no reader takes, in any category) is refused, not lost.
@@ -14199,6 +14200,20 @@ QString ProjectViewModel::applyTextRefusal(const QString& file, const QString& g
         };
         if (!refused.unknown.empty()) {
             return at_item(refused.unknown.front(), tr("Not an item this file holds: %1").arg(listed(refused.unknown)));
+    const edi::TextReader read_again = [&](const std::string& text) {
+        std::vector<std::string> said;
+        std::vector<std::string> modes, data;
+        edi::ModeFamilyTextResult families;
+        try {
+            (void)edi::project_with_file_text(
+                *project_, file.toStdString(), text,
+                edi::SourcedWarningSink([&](const std::string&, const std::string& warning) { said.push_back(warning); }),
+                &modes, &families, &data);
+        } catch (const std::exception& refusal) {
+            said.push_back(refusal.what());
+        }
+        return said;
+    };
         }
         if (!refused.repeated.empty()) {
             return at_item(refused.repeated.front(), tr("An item given more than once: %1").arg(listed(refused.repeated)));

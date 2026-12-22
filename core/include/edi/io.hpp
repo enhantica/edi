@@ -601,12 +601,13 @@ struct UnappliedItems {
 /// Every tag of `text` (an item name as the reader names it, in lower case) with its block and line, as the lexer
 /// reads it: a comment or a value spelling a tag is none. `block` says the file is a structure's or an experiment's.
 std::vector<UnappliedItem> text_tag_items(const std::string& text, bool block);
+/// What the reader says of a text: its refusal, or its warnings.
+using TextReader = std::function<std::vector<std::string>(const std::string& text)>;
 /// Where the reader's `refusal` of `text` belongs when it names no line itself (a value is checked after the lexer): the
-/// item it names with the value it quotes, else the first stating a quoted value, else the first it names, these two only
-/// among the values `current` (the file as it is now, which reads) does not hold. The place counts as `text_tag_items`
-/// counts; empty when the refusal fits none.
+/// one change from `current`, the file as it is now, which reads. Of several, the one without which `read` no longer says
+/// it. The place counts as `text_tag_items` counts; empty when no one change is the reason, or without `read`.
 std::optional<UnappliedItem> text_refusal_item(const std::string& text, const std::string& current,
-                                               const std::string& refusal, bool block);
+                                               const std::string& refusal, bool block, const TextReader& read = {});
 /// The reader's refusal of `text` read as one block of the file `where` (an experiment's when `experiment`), or empty
 /// when it reads: how the Text tab tells which block of a file of several a refusal names its line in.
 std::string text_block_refusal(const std::string& text, const std::string& where, bool experiment);
