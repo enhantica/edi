@@ -1365,19 +1365,20 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
         steps_.push_back({"create-files-8-second-loaded", QStringList{"experiments.create"} + files});
         // By name: the load's own question can still be closing, with a Cancel of its own.
         steps_.push_back({"create-files-9-cancelled", {"experiments.createDialog.cancel", "wait-settled"}});
-        steps_.push_back({"create-files-10-single-crystal", {"experiments.create", "experiments.createDialog.type.sampleForm", "choose:single crystal"}});
-        // The narrowest window the app supports: the dialog scrolls.
-        steps_.push_back({"create-files-11-narrow", {"experiments.createDialog.cancel", "resize:360x640", "experiments.create", "wait-settled"}});
-        steps_.push_back({"create-files-11-closed", {"experiments.createDialog.cancel", "resize:1280x800"}});
-        // An instrument file the calculation refuses after the data loaded: the data stay.
+        // An instrument file the calculation refuses after the data loaded: the data stay. Before another type is
+        // chosen, which the dialog keeps.
         const QString refused = qEnvironmentVariable("EDI_DEMO_CREATE_REFUSED");
         if (!refused.isEmpty()) {
-            steps_.push_back({"create-files-12-data", {"experiments.create", "draft-experiment", "load-reflections:" + data, "wait-settled"}});
-            steps_.push_back({"create-files-13-refused", {"choose-instrument:" + refused, "wait-settled"}});
-            steps_.push_back({"create-files-14-instrument", {"choose-instrument:" + instrument, "wait-settled"}});
-            steps_.push_back({"create-files-15-created", {"choose:Create", "wait-settled"}});
-            steps_.push_back({"create-files-16-undone", {"appBar.button.undo", "wait-settled"}});
+            steps_.push_back({"create-files-10-data", {"experiments.create", "draft-experiment", "load-reflections:" + data, "wait-settled"}});
+            steps_.push_back({"create-files-11-refused", {"choose-instrument:" + refused, "wait-settled"}});
+            steps_.push_back({"create-files-12-instrument", {"choose-instrument:" + instrument, "wait-settled"}});
+            steps_.push_back({"create-files-13-created", {"choose:Create", "wait-settled"}});
+            steps_.push_back({"create-files-14-undone", {"appBar.button.undo", "wait-settled"}});
         }
+        steps_.push_back({"create-files-15-single-crystal", {"experiments.create", "experiments.createDialog.type.sampleForm", "choose:single crystal"}});
+        // The narrowest window the app supports: the dialog scrolls.
+        steps_.push_back({"create-files-16-narrow", {"experiments.createDialog.cancel", "resize:360x640", "experiments.create", "wait-settled"}});
+        steps_.push_back({"create-files-17-closed", {"experiments.createDialog.cancel", "resize:1280x800"}});
     }
     // The value marks where no page capture shows them: the Analysis slider's value with a shared and a plain row
     // selected, then the Iso/eq and moment cells with the tooltip level Off (edi ADR-0116 §8). Run only when asked
