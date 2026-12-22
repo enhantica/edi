@@ -1477,6 +1477,23 @@ private slots:
         pick(QStringLiteral("third"));
         QCOMPARE(asked, 2);
         QCOMPARE(needed.count(), 2);
+
+        // A declined chooser is told so, and one whose export ended with it is dropped unasked: the browser's
+        // downloads of a tutorial's files or a pattern archive report a save only once a chooser has the file.
+        live = false;
+        bool wanted = true, declined = false;
+        int acted = 0;
+        storage.onClick(QStringLiteral("one"), [&] { ++acted; }, [&] { declined = true; wanted = false; },
+                        [&] { return wanted; });
+        storage.onClick(QStringLiteral("two"), [&] { ++acted; }, {}, [&] { return wanted; });
+        QCOMPARE(needed.count(), 3);
+        storage.declineClick();
+        QVERIFY(declined);
+        QCOMPARE(needed.count(), 3);  // "two" is not asked for
+        QVERIFY(storage.waiting_clicks_.empty());
+        storage.onClick(QStringLiteral("three"), [&] { ++acted; }, {}, [&] { return wanted; });
+        QVERIFY(storage.waiting_clicks_.empty());
+        QCOMPARE(acted, 0);
     }
 
     void aBrowserSaveAsPicksItsPlaceAtOnce_data() {

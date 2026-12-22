@@ -587,11 +587,20 @@ bool WebFiles::downloadProject(const QString& path) {
     return download(archive, name);
 }
 
-bool WebFiles::download(const QByteArray& data, const QString& name) {
+bool WebFiles::download(const QByteArray& data, const QString& name, std::function<void(bool handed)> handed,
+                        std::function<bool()> wanted) {
     // The browser's save chooser opens on the user's click, or on a click of its own once that has passed, as after
     // a calculation or a capture.
-    WebStorage::instance()->onClick(tr("Save %1").arg(name),
-                                    [data, name] { QWasmLocalFileAccess::saveFile(data, name.toStdString()); });
+    WebStorage::instance()->onClick(
+        tr("Save %1").arg(name),
+        [data, name, handed] {
+            QWasmLocalFileAccess::saveFile(data, name.toStdString());
+            if (handed) handed(true);
+        },
+        [handed] {
+            if (handed) handed(false);
+        },
+        std::move(wanted));
     return true;
 }
 
@@ -636,7 +645,10 @@ bool WebFiles::downloadProject(const QString& /*directory*/) {
     return false;
 }
 
-bool WebFiles::download(const QByteArray& /*data*/, const QString& /*name*/) { return false; }
+bool WebFiles::download(const QByteArray& /*data*/, const QString& /*name*/, std::function<void(bool)> /*handed*/,
+                        std::function<bool()> /*wanted*/) {
+    return false;
+}
 
 QByteArray WebFiles::siteFile(const QString& /*path*/) { return {}; }
 

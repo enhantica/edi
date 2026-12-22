@@ -147,8 +147,10 @@ class WebStorage : public QObject {
 
     // The browser opens a file chooser only during the user's click. One asked for after the click has passed, as at
     // the end of a save or a calculation, waits here for a click of its own: `clickNeeded` asks the window for it,
-    // whose button calls clicked(), and declineClick() drops it. Several waiting take a click each, in turn.
-    void onClick(const QString& what, std::function<void()> act, std::function<void()> declined = {});
+    // whose button calls clicked(), and declineClick() drops it. Several waiting take a click each, in turn; one whose
+    // `wanted` says no by its turn is dropped unasked, as when an earlier chooser of the same export was declined.
+    void onClick(const QString& what, std::function<void()> act, std::function<void()> declined = {},
+                 std::function<bool()> wanted = {});
     Q_INVOKABLE void clicked();
     Q_INVOKABLE void declineClick();
 
@@ -192,7 +194,10 @@ class WebStorage : public QObject {
     struct WaitingClick {
         QString what;
         std::function<void()> act, declined;
+        std::function<bool()> wanted;
     };
+    // Drops the waiting choosers no longer wanted and asks for the next one's click.
+    void askNext();
     std::deque<WaitingClick> waiting_clicks_;
     QHash<int, Reply> jobs_;
     QHash<int, PublishCheck> checks_;

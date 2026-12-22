@@ -1063,10 +1063,18 @@ bool WebStorage::activated() const {
 #endif
 }
 
-void WebStorage::onClick(const QString& what, std::function<void()> act, std::function<void()> declined) {
+void WebStorage::onClick(const QString& what, std::function<void()> act, std::function<void()> declined,
+                         std::function<bool()> wanted) {
+    if (wanted && !wanted()) return;
     if (waiting_clicks_.empty() && activated()) return act();
-    waiting_clicks_.push_back({what, std::move(act), std::move(declined)});
+    waiting_clicks_.push_back({what, std::move(act), std::move(declined), std::move(wanted)});
     if (waiting_clicks_.size() == 1) emit clickNeeded(what);
+}
+
+void WebStorage::askNext() {
+    while (!waiting_clicks_.empty() && waiting_clicks_.front().wanted && !waiting_clicks_.front().wanted())
+        waiting_clicks_.pop_front();
+    if (!waiting_clicks_.empty()) emit clickNeeded(waiting_clicks_.front().what);
 }
 
 void WebStorage::clicked() {
@@ -1074,8 +1082,8 @@ void WebStorage::clicked() {
     const WaitingClick waiting = std::move(waiting_clicks_.front());
     waiting_clicks_.pop_front();
     const QPointer<WebStorage> self(this);
-    waiting.act();
-    if (self && !waiting_clicks_.empty()) emit clickNeeded(waiting_clicks_.front().what);
+    if (!waiting.wanted || waiting.wanted()) waiting.act();
+    if (self) askNext();
 }
 
 void WebStorage::declineClick() {
@@ -1084,7 +1092,7 @@ void WebStorage::declineClick() {
     waiting_clicks_.pop_front();
     const QPointer<WebStorage> self(this);
     if (waiting.declined) waiting.declined();
-    if (self && !waiting_clicks_.empty()) emit clickNeeded(waiting_clicks_.front().what);
+    if (self) askNext();
 }
 
 static WebStorageAnswer cancelledAnswer() {

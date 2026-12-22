@@ -321,21 +321,31 @@ void PatternExport::saveAll(const QUrl& folder, int planned) {
                 emit failed(tr("There is no pattern to save yet"));
                 return;
             }
-            if (parent.isEmpty() && !archive.isEmpty() && !WebFiles::download(archive, zip)) {
-                emit failed(tr("%1 could not be downloaded").arg(zip));
-                return;
-            }
             const QString where = parent.isEmpty() ? zip : QDir::toNativeSeparators(target.isEmpty() ? parent : target);
-            if (!result.failed.empty()) {
-                emit failed(tr("%1 files were saved in %2. %3 datasets could not be calculated; the first, %4: %5")
-                                .arg(result.files)
-                                .arg(where)
-                                .arg(result.failed.size())
-                                .arg(QString::fromStdString(result.failed.front().first),
-                                     QString::fromUtf8(result.failed.front().second.c_str())));
+            const QPointer<PatternExport> self(this);
+            const auto tell = [self, result, where] {
+                if (!self) return;
+                if (!result.failed.empty()) {
+                    emit self->failed(
+                        tr("%1 files were saved in %2. %3 datasets could not be calculated; the first, %4: %5")
+                                          .arg(result.files)
+                                          .arg(where)
+                                          .arg(result.failed.size())
+                                          .arg(QString::fromStdString(result.failed.front().first),
+                                               QString::fromUtf8(result.failed.front().second.c_str())));
+                    return;
+                }
+                emit self->saved(tr("Saved %1 files in %2").arg(result.files).arg(where));
+            };
+            // In the browser the archive is saved only once its chooser has it: a declined click saves nothing.
+            if (parent.isEmpty() && !archive.isEmpty()) {
+                if (!WebFiles::download(archive, zip, [tell](bool handed) {
+                        if (handed) tell();
+                    }))
+                    emit failed(tr("%1 could not be downloaded").arg(zip));
                 return;
             }
-            emit saved(tr("Saved %1 files in %2").arg(result.files).arg(where));
+            tell();
         };
     });
     emit savingChanged();

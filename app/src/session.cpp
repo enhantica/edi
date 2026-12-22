@@ -2144,9 +2144,30 @@ int Session::saveTutorialFiles(const QUrl& folder, const QStringList& names) {
                     emit tutorialFilesFailed(request, tr("The folder %1 could not be made").arg(target));
                     return;
                 }
+                // In the browser each file is saved once its chooser has it; a declined one saves none after it and
+                // the tutorial step is not done.
+                struct Handed {
+                    qsizetype left = 0;
+                    bool over = false;
+                };
+                const auto handed = std::make_shared<Handed>(Handed{files.size(), false});
+                const QPointer<Session> self(this);
                 for (const auto& [name, bytes] : files) {
                     if (download) {
-                        if (!edi_app::WebFiles::download(bytes, name)) {
+                        const QString file = name;
+                        if (!edi_app::WebFiles::download(
+                                bytes, name,
+                                [self, handed, request, file](bool given) {
+                                    if (!self || handed->over) return;
+                                    if (!given) {
+                                        handed->over = true;
+                                        emit self->tutorialFilesFailed(request, tr("%1 was not saved").arg(file));
+                                    } else if (--handed->left == 0) {
+                                        emit self->tutorialFilesSaved(request);
+                                    }
+                                },
+                                [handed] { return !handed->over; })) {
+                            handed->over = true;
                             emit tutorialFilesFailed(request, tr("%1 could not be downloaded").arg(name));
                             return;
                         }
@@ -2158,7 +2179,7 @@ int Session::saveTutorialFiles(const QUrl& folder, const QStringList& names) {
                         return;
                     }
                 }
-                emit tutorialFilesSaved(request);
+                if (!download || files.isEmpty()) emit tutorialFilesSaved(request);
             },
             Qt::QueuedConnection);
     });
@@ -3820,15 +3841,19 @@ void Session::downloadWebProjectWith(const SaveOperation& operation, const QJSVa
         return;
     }
     edi::remove_archive_directory(folder);
-    if (!WebFiles::download(archive, name)) {
+    const QPointer<Session> receiver(this);
+    const auto generation = project_generation_;
+    // Said and recorded once the browser's save chooser has the archive: a declined click downloads nothing.
+    const auto handed = [receiver, name, fingerprint, generation, tutorialOwnsSave](bool given) {
+        if (!given || !receiver) return;
+        emit receiver->webDownloaded(name, receiver->web_from_file_);
+        if (receiver && receiver->project_generation_ == generation)
+            receiver->noteWebProjectSaved(name, fingerprint, generation, tutorialOwnsSave);
+    };
+    if (!WebFiles::download(archive, name, handed)) {
         emit webSaveFailed(tr("The browser could not download %1").arg(name));
         return;
     }
-    const QPointer<Session> receiver(this);
-    const auto generation = project_generation_;
-    emit webDownloaded(name, web_from_file_);
-    if (receiver && project_generation_ == generation)
-        noteWebProjectSaved(name, fingerprint, generation, tutorialOwnsSave);
 }
 
 void Session::discardKeptChanges() {
