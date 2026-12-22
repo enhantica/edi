@@ -41,8 +41,11 @@ built from it was accepted on 2026-11-21.
    the Analysis parameter table's columns (W4); nothing else.
 
 2. **Content by priority, as it fits.** What does not fit gives way by priority, in the schemes that already exist
-   rather than a new one: the Analysis parameter table drops whole columns by its priority list (decision 4; every
-   other table keeps its columns and its numbers lose digits), the chart toolbar moves controls to
+   rather than a new one: the Analysis parameter table drops whole columns by its priority list (decision 4), and
+   so do the results of Load online, the COD search and the collection, by the same rule (2026-12-18): a structure
+   search gives up Reference, Cell, Space group, then Formula; a collection search Instrument, Description, Technique,
+   Radiation, then Formula. Their ID and Name stay at every width, and the columns shown keep their whole titles. Every
+   other table keeps its columns and its numbers lose digits, the chart toolbar moves controls to
    its ⋯ popup by its priority list (`toolbar_row.cpp`, ADR-0090 point 7), and the status bar gives way from the end
    (ADR-0017 §17). All three follow the room they have, so they adapt to every width without a per-range cut-off
    (amended 2026-11-21 to the accepted proposal). In the compact range the app bar shows the pages as icons only and
@@ -136,8 +139,8 @@ built from it was accepted on 2026-11-21.
    - **T11** The row-number column shows at every width.
    - **T12** The vertical scroll bar shows exactly when the content is taller than the view.
 
-   Only the Analysis parameter table drops columns, whole ones by its priority (Change, Max, Min, Start, then the
-   unit); every other table keeps its columns, each number column as wide as its widest value at the table's font
+   Only the Analysis parameter table (Change, Max, Min, Start, then the unit) and the results of Load online (decision
+   2) drop columns, whole ones by their priority; every other table keeps its columns, each number column as wide as its widest value at the table's font
    size, so a number is never drawn smaller to fit (the owner, 2026-12-12). A table never scrolls sideways, with three
    exceptions: Measured data, where every linked structure adds a column, scrolls sideways once its columns at their
    titles' widths pass the panel, its row numbers kept in view (the owner, 2026-11-30, a measured-data display fix);

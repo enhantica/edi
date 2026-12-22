@@ -31,6 +31,11 @@ if [ "${1:-all}" != style ]; then
         status=1
         failed+=(load-menus)
     fi
+    # One drawing of the radio button, the base's.
+    if ! python3 tools/checks/radio_buttons.py --self-test || ! python3 tools/checks/radio_buttons.py; then
+        status=1
+        failed+=(radio-buttons)
+    fi
     # Text takes its colour from the text roles of EaStyle.Colors (ADR-0140).
     if ! python3 tools/checks/text_colours.py --self-test || ! python3 tools/checks/text_colours.py; then
         status=1

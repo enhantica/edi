@@ -37,7 +37,13 @@ sequence.
 For a project with a sequential scan, the tool uses the app's Fit entry to run the declared scan from its template.
 The reply gives the published file counts. Scope and givens belong to staged single, joint and independent
 refinements; in independent mode (ADR-0081) every stage fit runs each experiment alone with its own structures and
-the pooled result is the stage's objective.
+the pooled result is the stage's objective. The start and every iteration the sequence reports are pooled the same way,
+an experiment not fitted yet standing at its start, a finished one at its final values and one with nothing free in the
+stage at its present ones, so the status bar and the acceptance of a stage compare the same experiments on both sides.
+Pooled means the sum of the weighted residuals over the sum of the degrees of freedom; an experiment that fits exactly
+keeps its degrees of freedom in the sum. The pooled Rwp divides by the sum of every experiment's w·yobs², an exact one's
+included. An experiment with nothing free is calculated at its present values, with its own background points even when
+an estimate is due; it is never fitted to be measured.
 
 - **Stages per experiment family**, from the project's sample form, beam mode, probe and joint state:
   - powder, constant wavelength (neutron and X-ray): scale, zero and cell with the wavelength held; background;
@@ -157,7 +163,11 @@ the pooled result is the stage's objective.
   its start, one it left alone carries none, and rows a Le Bail or Pawley sequence replaced come back whole, without
   the starts a fit before the sequence had left on them (ADR-0114; 2026-12-18).
 - **Effect on the project.** A completed sequence or a hand-back publishes the last accepted state as one Undo step.
-  The values, relations, pooled fit record, dataset and phase shares, and computed curves belong to that same fit.
+  The values, relations, pooled fit record, dataset and phase shares, and computed curves belong to that same fit;
+  the record's iterations are the whole sequence's, retries included, and so is its fitting time: from choosing the
+  scope, estimating a missing background and planning the stages until the project holds the result, without a caller's
+  own work between two stages. While it runs, the free and fixed counts are the current stage fit's, with the
+  background terms and relations the sequence added to its copy.
   A dataset outside the accepted fit has no share. A cancellation, an early refusal or an error restores the project
   as it was before.
 

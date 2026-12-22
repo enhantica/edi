@@ -9,6 +9,7 @@
 
 - The web app downloads faster: its files are built for size. `web` <!-- interfaces: web -->
 - Lessons 5.7, 5.8 and 5.10, which repeat another program's results, moved from the tutorials to the verification cases. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
+- In Chrome and Edge, Create project and Save project as… choose the folder on your disk with the browser's folder picker, and the project folder is created inside it; a cloud folder still syncing gives a clear message. `web` <!-- interfaces: web -->
 
 ## 🐞 Fixed
 
@@ -34,3 +35,12 @@
 - Lessons 1.3, 2.5 and 3.1 match what the app shows, and lessons use fit and free throughout. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
 - A project whose linked data folder was moved, renamed or deleted opens, names the folder and offers Locate folder. `desktop` <!-- interfaces: desktop -->
 - A project whose experiments have no measured data names them when it opens and on the Fit button, and each experiment can load its data file again. `desktop` `web` <!-- interfaces: desktop,web -->
+- FullProf files whose resolution comes from an .irf file (Res=1), whose space group is given by number or whose peak shape is set per phase import. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
+- FullProf time-of-flight files whose phases refine their own Gaussian or Lorentzian widths, such as FullProf's WISH example, import. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
+- A GSAS data file whose header's first bin width differs slightly from its x values loads; the x values win. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
+- The load menus for measured data and instrument files each have one GSAS / GSAS-II entry. `desktop` `web` <!-- interfaces: desktop,web -->
+- In a narrow window, the Load online results show fewer columns with whole titles instead of cutting the last ones. `desktop` `web` <!-- interfaces: desktop,web -->
+- In Chrome and Edge, Save no longer overwrites a project on your disk that another tab or program changed since you opened it; it says so and keeps the version on the disk. `web` <!-- interfaces: web -->
+- In Chrome and Edge, Save no longer removes hidden files and folders, such as a `.git`, or a `build` folder from a project folder on your disk. `web` <!-- interfaces: web -->
+- Adding or reordering experiments while collection data downloads no longer stops the others from getting their data. `desktop` `web` <!-- interfaces: desktop,web -->
+- A linked NeXus series downloaded with Download shows every pattern afterwards. `desktop` `web` <!-- interfaces: desktop,web -->

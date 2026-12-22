@@ -102,8 +102,30 @@ AppDialog {
     // As tall as its content, up to the height that keeps the navigation bar and the status bar clear, centred as the
     // app's other dialogs are.
     readonly property real maximumHeight: parent ? parent.height - 2 * (EaStyle.Sizes.appBarHeight + EaStyle.Sizes.fontPixelSize) : AppSizes.unit * 57
-    // Keep the input controls anchored when adding a vector changes the number of cards.
-    width: Math.round(parent ? parent.width * 0.9 : AppSizes.unit * 71)
+    // As wide as its content (the owner, 2026-12-21): the input and view rows each on one line at least, so no control
+    // wraps, then the widest level of cards or the list's columns, up to 90 % of the window, where cards wrap. While open
+    // it only grows, so adding a vector does not move the controls under the pointer.
+    readonly property real widthCap: Math.round(parent ? parent.width * 0.9 : AppSizes.unit * 71) - leftPadding - rightPadding
+    function rowWidth(row: Flow): real {
+        let total = 0, count = 0;
+        for (const child of row.children) {
+            const width = child.naturalWidth ?? child.width;
+            if (child.visible && width > 0) {
+                total += width;
+                ++count;
+            }
+        }
+        return Math.ceil(total + row.spacing * Math.max(0, count - 1));
+    }
+    readonly property real groupsWidth: listMode ? ((listLoader.item as DataTable)?.naturalWidth ?? 0) : graphView.naturalWidth - graphView.gap - graphView.scrollRoom
+    readonly property real neededWidth: Math.max(rowWidth(toolbar), rowWidth(viewRow), AppSizes.fittedWidthUpTo([groupsWidth], widthCap))
+    property real heldWidth: 0
+    onNeededWidthChanged: {
+        if (opened)
+            heldWidth = Math.max(heldWidth, neededWidth);
+    }
+    onAboutToShow: heldWidth = 0
+    contentWidth: Math.min(Math.max(neededWidth, heldWidth), widthCap)
     contentHeight: content.implicitHeight
     height: Math.round(Math.min(maximumHeight, implicitHeight))
     // Measure the list's room from fixed content. The list's fitted height helps size the dialog itself.
@@ -621,7 +643,9 @@ AppDialog {
                     EaElements.TextField {
                         id: cellField
                         objectName: "magnetic.cell"
-                        width: Math.min(popup.availableWidth, Math.ceil(cellMetrics.advanceWidth(text) + leftPadding + rightPadding))
+                        // Read by the dialog's width, which this width then follows.
+                        readonly property real naturalWidth: Math.ceil(cellMetrics.advanceWidth(text) + leftPadding + rightPadding)
+                        width: Math.min(popup.availableWidth, naturalWidth)
                         height: AppSizes.toolbarControlSize
                         readOnly: true
                         activeFocusOnTab: false
@@ -909,6 +933,7 @@ AppDialog {
         }
         EaElements.Label {
             visible: popup.busy
+            color: EaStyle.Colors.themeForegroundMinor
             text: popup.addRequest > 0 ? popup.addProgress : popup.finding ? qsTr("Finding the magnetic groups…") : qsTr("Finding the irreps…")
         }
 

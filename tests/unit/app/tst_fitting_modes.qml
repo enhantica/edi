@@ -85,7 +85,8 @@ TestCase {
         options([["single", "Single experiment"]]);
         jointCategory(false);
         verify(Session.project.duplicateExperiment(), "The mode witness must grow to several experiments through a real project edit");
-        options([["joint", "Joint: all patterns as one fit"], ["independent", "Independent: each from the same start"]]);
+        // A multi-experiment project formerly offered Joint and Independent only. Single stays available.
+        options([["single", "Single experiment"], ["joint", "Joint: all patterns as one fit"], ["independent", "Independent: each from the same start"]]);
         Session.project.analysis.fittingMode = "joint";
         jointCategory(true);
         Session.project.undo();

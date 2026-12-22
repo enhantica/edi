@@ -573,6 +573,7 @@ void CollectionExamples::fetchPaired(const QString& id, const QStringList& bases
               // NOLINTNEXTLINE(clang-analyzer-cplusplus.NewDeleteLeaks): the std::function owns the lambda; the analyzer does not follow libc++'s release of it
               [receiver, id, bases, at, retried, done = std::move(done), progress = std::move(progress), base, url, omitted, here, failed, wanted = std::move(wanted)](const QByteArray& bytes, const QString& error, bool unreachable) {
         if (!receiver) return;
+        if (wanted.current && !wanted.current()) return done({}, {});  // ended: no retry, and nothing of it is kept
         if (!error.isEmpty()) {
             if (unreachable && at + 1 < bases.size()) receiver->fetchPaired(id, bases, at + 1, retried, done, progress, omitted, wanted);
             else done({}, failed(error));
@@ -617,6 +618,7 @@ void CollectionExamples::fetchPaired(const QString& id, const QStringList& bases
         fetch_url(receiver, receiver->network_, url(base, path), std::min(wanted.limit, edi::online::body_bound(file.bytes)),
                   [receiver, id, bases, at, retried, done, progress, file, name, omitted, here, failed, wanted](const QByteArray& data, const QString& failure, bool offline) {
             if (!receiver) return;
+            if (wanted.current && !wanted.current()) return done({}, {});
             if (!failure.isEmpty()) {
                 // The app's own copy leaves out a large file: the next location is the online collection.
                 if (offline && at + 1 < bases.size()) receiver->fetchPaired(id, bases, at + 1, retried, done, progress, omitted || here, wanted);
@@ -633,9 +635,13 @@ void CollectionExamples::fetchPaired(const QString& id, const QStringList& bases
     });
 }
 
-void CollectionExamples::fetchProject(const QString& id, ProjectDone done, FetchProgress progress) {
+void CollectionExamples::fetchProject(const QString& id, ProjectDone done, FetchProgress progress, std::function<bool()> wanted) {
     const QString name = fileName(id);
-    fetchBytes(id, [this, name, done = std::move(done)](const QByteArray& bytes, const QString& error) {
+    fetchBytes(id, [this, name, done = std::move(done), wanted](const QByteArray& bytes, const QString& error) {
+        if (wanted && !wanted()) {
+            done({}, {});  // nothing is written for a request whose project has gone
+            return;
+        }
         if (!error.isEmpty()) {
             done({}, error);
             return;
@@ -658,7 +664,7 @@ void CollectionExamples::fetchProject(const QString& id, ProjectDone done, Fetch
         }
         out.close();
         done(QUrl::fromLocalFile(path), {});
-    }, std::move(progress));
+    }, std::move(progress), {.member = {}, .current = wanted});
 }
 
 }  // namespace edi_app

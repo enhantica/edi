@@ -129,7 +129,13 @@ def clean_source_policy(tmp_path_factory):
     shutil.copytree(ROOT / 'app/resources/fonts', tmp_path / 'app/resources/fonts')
     checks = tmp_path / 'tools/checks'
     checks.mkdir()
-    for name in ('display_glyphs.py', 'load_menus.py', 'row_buttons.py', 'text_colours.py'):
+    for name in (
+        'display_glyphs.py',
+        'load_menus.py',
+        'radio_buttons.py',
+        'row_buttons.py',
+        'text_colours.py',
+    ):
         shutil.copyfile(ROOT / 'tools/checks' / name, checks / name)
     core = tmp_path / 'core/src'
     core.mkdir(parents=True)

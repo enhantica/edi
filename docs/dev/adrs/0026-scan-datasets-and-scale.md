@@ -98,8 +98,9 @@ delegate sampling is retained; replacing that sizing machinery throughout the ap
 ## Folder loading and template-first workflow
 
 The measured-data Load menu accepts a whole local folder. It lists supported data filenames on a worker,
-then uses the existing linked `loadDatasets` route: one scan declaration and only the first file loaded as the
-template. It copies and hashes no data files. Several selected files continue to use the same route.
+then asks how the files become experiments, as for several selected files (ADR-0017 §4), and uses the existing
+`loadDatasets` route: for a scan, one scan declaration and only the first file loaded as the template. Linked, it
+copies and hashes no data files. Several selected files continue to use the same route.
 
 A loaded scan stays in Single mode for the template fit until the user chooses Sequential or Independent.
 Option-list replacement publishes a revision, and every type selector observes it when locating its stored token;
@@ -188,6 +189,9 @@ for the fit, its `point` cell `fit`, and one `results_experiments.csv` row per e
 experiment's own `.edi` file. The record is never read back: the fitted values are the model in the `.edi` files. The
 scan readers treat such a record as no results, and a scan fit removes it before it starts. A dry run, from `edi fit`
 or Python, writes the record into its scratch folder, as it writes a scan's results.
+
+The files are always the last fit the project took (2026-12-20): a fit that is stopped, refused or made out of date by an
+edit leaves them, and a staged fit writes those of its accepted fit only, never of a stage it tried and dropped.
 
 ## Amendment, 2026-12: a scan is one experiment (ADR-0134)
 

@@ -122,22 +122,28 @@ TestCase {
             if (typeof parent.pressDelay === "number")
                 inputDelay = Math.max(inputDelay, parent.pressDelay + 1);
         press(button, inputDelay);
-        const family = kind === "single" ? "reflections" : "text";
-        const actionName = "experiments.load.data." + family;
+        // The common local-files source opens the chooser, where the format families now live.
         let action;
         tryVerify(() => {
-            action = Probe.objectsWithProperty(app, "objectName").find(item => item.objectName === actionName && item.enabled && Ui.exposed(item));
+            action = Probe.objectsWithProperty(app, "objectName").find(item =>
+                item.objectName === "experiments.load.dataFiles" && item.enabled && Ui.exposed(item));
             return !!action;
-        }, 2000, "The fresh row opens the enabled file-family action for " + kind + " data");
+        }, 2000, "The fresh row opens its enabled local-files action");
         press(action);
         let dialogs;
         tryVerify(() => {
             dialogs = Array.from(SettingsProof.projectFileDialogs(app, false));
             return dialogs.length === 1;
-        }, 2000, "The selected file-family action opens exactly one real system chooser");
+        }, 2000, "The local-files action opens exactly one real system chooser");
+        const family = kind === "single" ? "Reflections" : "Text columns";
+        const chooser = dialogs[0];
+        const filter = Array.from(chooser.nameFilters).findIndex(name => name.startsWith(family + " ("));
+        verify(filter >= 0, "The chooser offers the " + family + " file family for " + kind + " data");
+        chooser.selectedNameFilter.index = filter;
+        compare(chooser.selectedNameFilter.index, filter, "The chosen file-family filter is active");
         const file = Probe.referenceUrl(kind === "powder" ? "replacement.xye" : "replacement.dat");
         MeasuredLoad.run(this, app, Session.project, () => {
-            verify(SettingsProof.chooseProjectLocation(dialogs[0], file, false), "The real chooser delivers the independently authored measurement file");
+            verify(SettingsProof.chooseProjectLocation(chooser, file, false), "The real chooser delivers the independently authored measurement file");
             if (hoverTarget)
                 verify(TooltipClock.movePointer(hoverTarget, hoverTarget.width * 0.6, hoverTarget.height * 0.6), "A real hover reaches the previous drawing immediately after the chooser accepts the first load, before settling");
         });

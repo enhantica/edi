@@ -284,6 +284,78 @@ def test_browser_untitled_publication_binds_outcome_to_bytes(mode):
     run_untitled_stage_control(mode)
 
 
+@pytest.mark.parametrize(
+    'scenario',
+    [
+        'together',
+        'appearing',
+        'unrecorded',
+        'interrupted',
+        'again',
+        'stale-tab',
+        'outside-replacement',
+        'outside-removal',
+        'carried-member',
+        'stale-archive',
+        'overlapping-saves',
+        'same-file-metadata',
+        'same-archive-metadata',
+        'missing-member',
+        'missing-archive',
+        'recovered-removal',
+        'added-structure',
+        'added-experiment',
+        'changed-linked-measurement',
+        'changed-scan-measurement',
+        'arrived-scan',
+        'arrived-scan-beside',
+        'arrived-scan-whole',
+        'arrived-joint',
+        'arrived-linked',
+        'arrived-results',
+        'arrived-report-settings',
+        'arrived-scan-note',
+        'arrived-like-scan',
+        'arrived-unused-files',
+        'arrived-history',
+        'arrived-finder',
+        'omitted-scan-added',
+        'omitted-scan-edited',
+        'omitted-scan-removed',
+        'omitted-hidden-scan-added',
+        'omitted-link-added',
+        'omitted-link-edited',
+        'omitted-link-removed',
+        'omitted-notes-added',
+        'omitted-neighbor-added',
+        'omitted-neighbor-edited',
+        'omitted-neighbor-removed',
+        'omitted-git-config-edited',
+        'omitted-git-index-added',
+        'omitted-finder-added',
+    ],
+)
+def test_browser_new_folder_publication(scenario):
+    node, chrome = browser_executables()
+    result = subprocess.run(
+        [
+            node,
+            str(ROOT / 'tests/fixtures/project_transactions/new_folder_controls.mjs'),
+            str(ROOT),
+            chrome,
+            scenario,
+        ],
+        capture_output=True,
+        text=True,
+        timeout=30,
+        check=False,
+    )
+    assert result.returncode == 0, (
+        f'The browser must preserve the correct project folder in the {scenario} case: '
+        + result.stderr
+    )
+
+
 @pytest.mark.parametrize('mode', ['adopted', 'refused'])
 def test_untitled_browser_guard_settles_once_for_ordinary_publication(observer, tmp_path, mode):
     (row,) = observe(observer, f'untitled-publication/{mode}', tmp_path)
@@ -336,7 +408,7 @@ def browser_receipt(tmp_path, *, cleanup=None):
     return receipt, expected
 
 
-def test_browser_save_as_replaces_old_entities_and_preserves_unrelated_destination_content(
+def test_browser_save_replaces_old_entities_and_preserves_unrelated_destination_content(
     tmp_path,
 ):
     receipt, expected = browser_receipt(tmp_path)
@@ -345,10 +417,10 @@ def test_browser_save_as_replaces_old_entities_and_preserves_unrelated_destinati
     for name, value in expected.items():
         assert actual.get(name) == value, 'Every saved source member retains its complete bytes'
     assert 'structures/obsolete.edi' not in actual, (
-        'Save as must remove obsolete structure documents'
+        'Save must remove obsolete structure documents from the opened project'
     )
     assert 'experiments/obsolete.edi' not in actual, (
-        'Save as must remove obsolete experiment documents'
+        'Save must remove obsolete experiment documents from the opened project'
     )
     unrelated = {
         'keep.txt': base64.b64encode(b'independent unrelated content').decode(),
@@ -381,6 +453,9 @@ def test_save_choice_releases_replacement_or_quit_only_after_durable_success(obs
         'Replacement and quit cover delayed success, failure, newer edits and unavailable storage'
     )
     for row in rows:
+        assert row['firstPick']['ok'] is (row['stage'] != 'list'), (
+            'An unreadable listing refuses Open before Save, while write faults reach Save'
+        )
         pending = row['pending']
         assert pending['name'] == 'continuation-unsaved', (
             'The real unsaved-changes Save action retains the project while its write is held'
@@ -497,12 +572,12 @@ def test_required_browser_cleanup_failures_retain_inventory_and_retry(
         assert row['attemptsBeforeRetry'] > 0, (
             'Every cleanup fault reaches an actual browser handle operation'
         )
-        if row['stage'] == 'remove' and not missing:
+        if row['stage'] in {'lookup', 'remove'} and not missing:
             assert row['knownAfter'] == row['knownBefore'], (
                 'A failed cleanup retains the old known population for retry'
             )
-            assert row['recordAfter'] is None or not row['recordAfter'].get('saved', False), (
-                'A failed cleanup never records the candidate as durably saved'
+            assert row['revisionAfter'] == row['revisionBefore'], (
+                'A failed cleanup leaves the opened project record at its prior saved revision'
             )
             assert row['attemptsAfterRetry'] > row['attemptsBeforeRetry'], (
                 'Retry must attempt the previously refused removal again'

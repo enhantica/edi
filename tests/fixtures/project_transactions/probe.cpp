@@ -1813,6 +1813,8 @@ QJsonObject tutorialOwnership(const QString& source, const QStringList& spec) {
 }
 }  // namespace
 extern "C" void transaction_real_archive(const std::string&, const std::string&);
+extern "C" void transaction_real_archive_with_project(const std::string&, const std::string&,
+                                                      const edi::Project&);
 // Objcopy renames the C++ definitions to fixed symbols in the observed library.
 #ifdef __APPLE__
 #define TRANSACTION_SYMBOL(name) asm("_" #name)
@@ -1821,13 +1823,25 @@ extern "C" void transaction_real_archive(const std::string&, const std::string&)
 #endif
 std::string transaction_real_directory(const std::string&)
     TRANSACTION_SYMBOL(transaction_real_directory);
-namespace edi {
-void write_project_archive(const std::string& source, const std::string& target) {
+namespace {
+void observeArchiveWrite(const std::string& source, const std::string& target) {
     ownerCoreAttempt();
     sealArchiveWrite(QString::fromStdString(source), QString::fromStdString(target));
     archiveSources.append(QString::fromStdString(source));
     archiveTargets.append(QString::fromStdString(target));
+}
+}  // namespace
+namespace edi {
+void write_project_archive(const std::string& source, const std::string& target) {
+    observeArchiveWrite(source, target);
     transaction_real_archive(source, target);
+    sealCommitted(QString::fromStdString(target));
+    if (faultArmed) publicationCompleted = true;
+}
+void write_project_archive(const std::string& source, const std::string& target,
+                           const Project& project) {
+    observeArchiveWrite(source, target);
+    transaction_real_archive_with_project(source, target, project);
     sealCommitted(QString::fromStdString(target));
     if (faultArmed) publicationCompleted = true;
 }
@@ -1837,15 +1851,24 @@ std::string fresh_archive_directory(const std::string& kind) {
 }
 }  // namespace edi
 extern "C" void transaction_real_fresh_archive(const std::string&, const std::string&);
+extern "C" void transaction_real_fresh_archive_with_project(const std::string&, const std::string&,
+                                                            const edi::Project&);
 std::string transaction_real_archive_bytes(const std::string&)
     TRANSACTION_SYMBOL(transaction_real_archive_bytes);
+std::string transaction_real_archive_bytes_with_replacements(
+    const std::string&, const std::map<std::string, std::string>&)
+    TRANSACTION_SYMBOL(transaction_real_archive_bytes_with_replacements);
 namespace edi::detail {
 void write_project_archive_fresh(const std::string& source, const std::string& target) {
-    ownerCoreAttempt();
-    sealArchiveWrite(QString::fromStdString(source), QString::fromStdString(target));
-    archiveSources.append(QString::fromStdString(source));
-    archiveTargets.append(QString::fromStdString(target));
+    observeArchiveWrite(source, target);
     transaction_real_fresh_archive(source, target);
+    if (faultArmed) publicationCompleted = true;
+    sealCommitted(QString::fromStdString(target));
+}
+void write_project_archive_fresh(const std::string& source, const std::string& target,
+                                 const Project& project) {
+    observeArchiveWrite(source, target);
+    transaction_real_fresh_archive_with_project(source, target, project);
     if (faultArmed) publicationCompleted = true;
     sealCommitted(QString::fromStdString(target));
 }
@@ -1854,6 +1877,11 @@ namespace edi {
 std::string project_archive_bytes(const std::string& source) {
     sealBeforeArchiveBytes();
     return transaction_real_archive_bytes(source);
+}
+std::string project_archive_bytes(const std::string& source,
+                                  const std::map<std::string, std::string>& replaced) {
+    sealBeforeArchiveBytes();
+    return transaction_real_archive_bytes_with_replacements(source, replaced);
 }
 }  // namespace edi
 extern "C" void transaction_real_publish_fresh(const std::string&, const std::string&);
@@ -1992,8 +2020,7 @@ void boundary_load(WebStorage*, const QString& key, bool recovery, const QString
                               WebStorage::Answer answer) {
     jobs.push_back({"load", key, "folder", root, recovery, std::move(answer)});
 }
-void boundary_pick(WebStorage*, const QString& kind, const QString&, const QString&,
-                              WebStorage::Answer answer) {
+static void recordSavePicker(const QString& kind, WebStorage::Answer answer) {
     static int picked = 0;
     jobs.push_back({"pickSave",
                     "destination-" + QString::number(++picked),
@@ -2001,6 +2028,12 @@ void boundary_pick(WebStorage*, const QString& kind, const QString&, const QStri
                     {},
                     false,
                     std::move(answer)});
+}
+void boundary_pick_folder(WebStorage*, const QString&, WebStorage::Answer answer) {
+    recordSavePicker("folder", std::move(answer));
+}
+void boundary_pick_file(WebStorage*, const QString&, const QString&, WebStorage::Answer answer) {
+    recordSavePicker("zip", std::move(answer));
 }
 void boundary_write(WebStorage*, const QString& key, const QString& kind,
                                const QString&, const QString& folder, bool recovery,
