@@ -65,6 +65,8 @@ EaComponents.ListViewParameter {
     markText: valueBadge.title
     // The whole value and whether the cell shows less than it: its one tooltip carries the whole while shortened.
     readonly property string fullText: fullValue !== "" ? fullValue : shownValue
+    // The shortest form still wider than the cell: the hover carries the whole value then too (as ParameterCell).
+    readonly property bool overflows: contentWidth > width - leftPadding - rightPadding
     readonly property bool shortened: fittedValue !== shownValue || overflows
     FontMetrics {
         id: cellMetrics
