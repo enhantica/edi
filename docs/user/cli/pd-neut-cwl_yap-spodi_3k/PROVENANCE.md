@@ -19,10 +19,12 @@ is the committed `.pcr`'s own number, which is FullProf's converged fit, free wh
 | `_absorption.type cylinder-hewat`, `_absorption.mu_r` | `muR`, 0.0221, fixed |
 | `_atom_site.occupancy` | 1: a `.pcr` `Occ` is occupancy x site multiplicity / general multiplicity |
 | background points | the 25 points of the `.pcr`, all free |
-| excluded regions | the `.pcr`'s 0-4 and 153.95-180 |
+| excluded region | the `.pcr`'s 153.95-180; in place of its 0-4, edi excludes the unmeasured points by itself |
 
-The data are the points FullProf fits, 4.05° to 151.95° (2959). FullProf reads from 2.3°, but below 4° every count
-and sigma is zero and excluded; edi refuses a zero sigma, so those points are left out. The fit has FullProf's 56
+The data are the points FullProf fits, 4.05° to 151.95° (2959), and the 40 points from 2° to 3.95°, whose counts and
+sigmas are zero: they were not measured, and edi excludes them when it reads the project
+([ADR-0126](../../../dev/adrs/0126-loading-measured-data-essential-values-and-automatic-options.md)). The point at 4° was
+measured, but it is the end of FullProf's excluded region 0-4, so it is left out. The fit has FullProf's 56
 free parameters. Al2O3's Al1 starts at FullProf's negative B iso, -0.13591, admitted with a warning.
 
 ## Check run

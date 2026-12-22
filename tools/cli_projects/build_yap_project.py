@@ -81,15 +81,16 @@ def background() -> list[tuple[str, str]]:
 
 
 def data() -> list[str]:
-    """The points FullProf fits (2theta 4.05 to 151.95; Ins 10, x y sigma).
+    """The points FullProf fits (2theta 4.05 to 151.95; Ins 10, x y sigma) and the unmeasured ones.
 
-    FullProf reads from 2.3 but excludes everything below 4, where the counts and their sigmas are
-    zero; edi refuses a zero sigma, so those points are left out rather than carried excluded.
+    Below 4 the counts and their sigmas are zero: the points were not measured, and edi excludes
+    them when it reads the project. The point at 4 was measured but is in FullProf's excluded
+    region, so it is left out.
     """
     rows = []
     for line in (REFERENCE / 'yap_3k.dat').read_text().splitlines():
         x, y, sigma = line.split()
-        if 4.05 <= float(x) <= 151.95:
+        if float(x) != 4:
             rows.append(f'{x} {y} {sigma}')
     return rows
 
@@ -134,8 +135,7 @@ def experiment() -> str:
         '_excluded_region.id',
         '_excluded_region.start',
         '_excluded_region.end',
-        '1 0 4',
-        '2 153.95 180',
+        '1 153.95 180',
         '',
         'loop_',
         '_data.two_theta',
