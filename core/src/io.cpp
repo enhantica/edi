@@ -5075,15 +5075,6 @@ static std::string data_header_name(const std::string& text, std::size_t start) 
 
 // ADR-0134: an experiment file's text cut at each data_ header outside a text field, one text per block; a text of
 // one block (or none, which the reader then refuses) comes back whole.
-static std::string with_cif2_heading(const std::string& file, std::string block) {
-    // The file's CIF version applies to every block read on its own.
-    if (cif_lexer::cif2_heading_end(file) != std::string::npos &&
-        cif_lexer::cif2_heading_end(block) == std::string::npos) {
-        block.insert(0, std::string(kCif2Heading) + '\n');
-    }
-    return block;
-}
-
 bool has_cif2_heading(const std::string& text) { return cif_lexer::cif2_heading_end(text) != std::string::npos; }
 
 std::string without_cif2_heading(const std::string& text) {
@@ -5093,6 +5084,11 @@ std::string without_cif2_heading(const std::string& text) {
 
 std::string with_cif2_heading_line(const std::string& text) {
     return has_cif2_heading(text) ? text : std::string(kCif2Heading) + '\n' + text;
+}
+
+// The file's CIF version applies to every block read on its own.
+static std::string with_cif2_heading(const std::string& file, std::string block) {
+    return has_cif2_heading(file) ? with_cif2_heading_line(std::move(block)) : block;
 }
 
 static std::vector<std::string> data_block_texts(const std::string& text, bool preserve_cif2 = false) {
@@ -5856,6 +5852,15 @@ std::vector<std::string> data_block_names(const std::string& text) {
 }
 
 std::vector<std::string> data_block_sections(const std::string& text) { return data_block_texts(text); }
+
+std::string text_block_refusal(const std::string& text, const std::string& where, bool experiment) {
+    try {
+        edi_text_block(text, where, experiment, {});
+        return {};
+    } catch (const std::exception& refusal) {
+        return refusal.what();
+    }
+}
 
 void settle_experiment_datasets(Project& project) {
     std::set<std::string> blocks;

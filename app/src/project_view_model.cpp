@@ -54,6 +54,7 @@
 #include <limits>
 #include <string_view>
 #include <algorithm>
+#include <cctype>
 #include <chrono>
 #include <iterator>
 #include <numeric>
@@ -12803,17 +12804,111 @@ void ProjectViewModel::keepStructureView() {
     setModified(true);
 }
 
-QString ProjectViewModel::applyText(const QString& file, const QString& given) {
+namespace {
+// How many lines `text` has: one per line break, and one more for a last line without one.
+int line_count(const std::string& text) {
+    return static_cast<int>(std::count(text.begin(), text.end(), '\n')) + (!text.empty() && !text.ends_with('\n') ? 1 : 0);
+}
+
+// The line of the text as the Text tab shows it that `line` of the text the reader read falls on. The read text is
+// the shown one with the CIF 2.0 heading put back and each block's output categories appended (BlockText::withOutputs),
+// and an experiment file of several blocks is read a block at a time, each with the heading (edi ADR-0134), so `line`
+// counts within block `block`. A line among the appended outputs counts as the block's last shown line. 0 when the
+// two texts do not have the same blocks.
+int shown_line(const std::string& applied, const std::string& shown, int block, int line) {
+    const std::vector<std::string> applied_blocks = edi::data_block_sections(applied);
+    const std::vector<std::string> shown_blocks = edi::data_block_sections(shown);
+    if (applied_blocks.size() != shown_blocks.size() || block < 0 || static_cast<std::size_t>(block) >= shown_blocks.size())
+        return 0;
+    const bool heading = edi::has_cif2_heading(applied) && !edi::has_cif2_heading(shown);
+    // The heading is the first line of the first block's text and is put before every later block the reader reads.
+    int within = line - (heading ? 1 : 0);
+    int before = 0;
+    for (int k = 0; k < block; ++k) before += line_count(shown_blocks[static_cast<std::size_t>(k)]);
+    return before + std::clamp(within, 1, std::max(1, line_count(shown_blocks[static_cast<std::size_t>(block)])));
+}
+
+// `refusal` with its "CIF line N: " naming the shown text's line instead: the block the reader stopped in is the first
+// whose text it refuses on its own.
+QString with_shown_line(QString refusal, const std::string& applied, const std::string& shown, const std::string& file) {
+    static const QRegularExpression cif_line(QStringLiteral("CIF line (\\d+): "));
+    const QRegularExpressionMatch match = cif_line.match(refusal);
+    if (!match.hasMatch()) return refusal;
+    const std::vector<std::string> blocks = edi::data_block_sections(applied);
+    int block = 0;
+    if (blocks.size() > 1) {
+        const bool experiment = file.starts_with("experiments/");
+        for (std::size_t k = 0; k < blocks.size(); ++k) {
+            const std::string text = k == 0 || !edi::has_cif2_heading(applied) ? blocks[k] : edi::with_cif2_heading_line(blocks[k]);
+            if (!edi::text_block_refusal(text, file, experiment).empty()) {
+                block = static_cast<int>(k);
+                break;
+            }
+        }
+    }
+    const int line = shown_line(applied, shown, block, match.captured(1).toInt());
+    if (line <= 0) return refusal;
+    return refusal.left(match.capturedStart()) + QCoreApplication::translate("ProjectViewModel", "Line %1: ").arg(line) +
+           refusal.mid(match.capturedEnd());
+}
+
+// The first line of `shown` holding `token` as a whole word, its `occurrence`th (1 = the first); a category's name
+// (`category`) also counts followed by the dot of one of its items. 0 when no line does.
+int token_line(const std::string& shown, const std::string& token, int occurrence = 1, bool category = false) {
+    int line = 1, seen = 0;
+    for (std::size_t start = 0; start < shown.size(); ++line) {
+        const std::size_t end = shown.find('\n', start);
+        const std::string_view text = std::string_view(shown).substr(start, end == std::string::npos ? std::string::npos : end - start);
+        for (std::size_t at = text.find(token); at != std::string_view::npos; at = text.find(token, at + 1)) {
+            const std::size_t after = at + token.size();
+            const bool whole = (at == 0 || std::isspace(static_cast<unsigned char>(text[at - 1]))) &&
+                               (after == text.size() || std::isspace(static_cast<unsigned char>(text[after])) ||
+                                (category && text[after] == '.'));
+            if (whole && ++seen == occurrence) return line;
+        }
+        if (end == std::string::npos) break;
+        start = end + 1;
+    }
+    return 0;
+}
+}  // namespace
+
+QString ProjectViewModel::applyText(const QString& file, const QString& given, const QString& shown) {
+    const QString refusal = applyTextRefusal(file, given, shown);
+    // Messages carries the refusal while the edit stands (edi ADR-0017 §7); an applied text takes the file's entry away.
+    if (refusal.isEmpty() ? text_refusals_.remove(file) > 0 : text_refusals_.value(file) != refusal) {
+        if (!refusal.isEmpty()) text_refusals_.insert(file, refusal);
+        emit textRefusalsChanged();
+    }
+    return refusal;
+}
+
+void ProjectViewModel::dropTextRefusal(const QString& file) {
+    if (text_refusals_.remove(file) > 0) emit textRefusalsChanged();
+}
+
+QString ProjectViewModel::applyTextRefusal(const QString& file, const QString& given, const QString& shown_text) {
     // The Text tab never shows the CIF 2.0 heading (BlockText): a text without it gets the file's back, so a CIF2
     // list in it still reads.
     const std::string applied_text = edi::has_cif2_heading(savedFile(file.toStdString()))
                                          ? edi::with_cif2_heading_line(given.toStdString())
                                          : given.toStdString();
+    // A refusal names the line of the text as the tab shows it, when the tab gave that text.
+    const std::string shown = shown_text.isEmpty() ? given.toStdString() : shown_text.toStdString();
+    const auto at_line = [&](const std::string& token, int occurrence, const QString& refusal) {
+        const int line = token_line(shown, token, occurrence);
+        return line > 0 ? tr("Line %1: ").arg(line) + refusal : refusal;
+    };
+    const auto read_refusal = [&](const char* what) {
+        return with_shown_line(QString::fromUtf8(what), applied_text, shown, file.toStdString());
+    };
     // The structure reader also holds imported ISODISTORT loops. The readback below checks those items.
     const bool structure_file = file.startsWith(QStringLiteral("structures/"));
     for (const std::string& id : edi::text_category_ids(applied_text)) {
         if (!(structure_file && id.starts_with("iso_")) && edi::category_label(id).empty()) {
-            return tr("Unknown category '_%1'").arg(QString::fromStdString(id));
+            const int line = token_line(shown, "_" + id, 1, true);
+            const QString refusal = tr("Unknown category '_%1'").arg(QString::fromStdString(id));
+            return line > 0 ? tr("Line %1: ").arg(line) + refusal : refusal;
         }
     }
     // What the reader only warns about in this file (an item it does not know, a value it reads in another way) is
@@ -12839,9 +12934,10 @@ QString ProjectViewModel::applyText(const QString& file, const QString& given) {
                 }
             }), &changed_modes, &mode_families);
     } catch (const std::exception& refusal) {
-        return QString::fromUtf8(refusal.what());
+        return read_refusal(refusal.what());
     }
     if (!warnings.isEmpty()) {
+        for (QString& warning : warnings) warning = with_shown_line(warning, applied_text, shown, file.toStdString());
         return warnings.join(QLatin1Char('\n'));
     }
     // An item the read project does not write back (one no reader takes, in any category) is refused, not lost.
@@ -12860,13 +12956,13 @@ QString ProjectViewModel::applyText(const QString& file, const QString& given) {
             return list.join(QStringLiteral(", "));
         };
         if (!refused.unknown.empty()) {
-            return tr("Not an item this file holds: %1").arg(listed(refused.unknown));
+            return at_line(refused.unknown.front(), 1, tr("Not an item this file holds: %1").arg(listed(refused.unknown)));
         }
         if (!refused.repeated.empty()) {
-            return tr("An item given more than once: %1").arg(listed(refused.repeated));
+            return at_line(refused.repeated.front(), 2, tr("An item given more than once: %1").arg(listed(refused.repeated)));
         }
     } catch (const std::exception& refusal) {
-        return QString::fromUtf8(refusal.what());
+        return read_refusal(refusal.what());
     }
     // A block keeps its name: a rename is made on its page, where its references follow it.
     const auto names = [](const auto& blocks) {
@@ -13506,7 +13602,6 @@ void ProjectViewModel::judgeFit() {
                 messages.append(tr("After the fit, %1: the peak widths could not be checked.")
                                     .arg(QString::fromStdString(width.substr(width.rfind(':') + 1))));
             }
-            if (!names.isEmpty()) messages.append(tr("After the fit, %1: %2.").arg(names.join(QStringLiteral(", ")), reason));
         }
     } catch (const std::exception&) {
         // A project the check cannot read is judged by its calculation alone.

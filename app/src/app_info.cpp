@@ -5503,6 +5503,9 @@ QJSValue remainingProcedureCallback(const PanelUsageFrame& f, uint operation,
         return panelUsageMemberCall(f, tab, "applyTo", {captured(2), captured(3)});
     }
     if (operation == 61) {
+        // The edit dropped: its refusal leaves Messages with it.
+        if (panelUsageTruth(assistantContextField(f, "Session", "project")))
+            panelUsageMemberCall(f, assistantContextField(f, "Session", "project"), "dropTextRefusal", {captured(0)});
         const auto kept = assistantContextField(f, "tab", "keptEdits");
         return textIndexDelete(f, kept, captured(0));
     }
@@ -5573,7 +5576,7 @@ QJSValue ApplicationInfo::textTabApplyTo(const QJSValue& source, const QString& 
         const auto project = assistantContextField(f, "Session", "project");
         const auto file = panelUsageRead(f, source, "file");
         const auto full = panelUsageMemberCall(f, source, "withOutputs", {QJSValue(text)});
-        return panelUsageMemberCall(f, project, "applyText", {file, full});
+        return panelUsageMemberCall(f, project, "applyText", {file, full, QJSValue(text)});
     }
     if (auto* qml = qobject_cast<QQmlEngine*>(f.data())) qml->markCurrentFunctionAsTranslationBinding();
     return QJSValue(QCoreApplication::translate("TextTab", "No project"));

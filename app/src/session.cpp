@@ -2765,6 +2765,16 @@ void Session::syncFitMessages() {
         warnings_->post(prefix + QString::number(++n), text, QStringLiteral("warning"));
 }
 
+// A Text tab's refused edit, one line per file, while the edit stands (edi ADR-0017 §7).
+void Session::syncTextMessages() {
+    const QString prefix = QStringLiteral("text-refusal:");
+    const QMap<QString, QString> refusals = project_ != nullptr ? project_->textRefusals() : QMap<QString, QString>{};
+    for (const QString& key : warnings_->keys(prefix))
+        if (!refusals.contains(key.mid(prefix.size()))) warnings_->withdraw(key);
+    for (auto it = refusals.cbegin(); it != refusals.cend(); ++it)
+        warnings_->post(prefix + it.key(), tr("The text of %1 was not applied. %2").arg(it.key(), it.value()), QStringLiteral("error"));
+}
+
 void Session::syncCalculationMessages() {
     // One message per distinct refusal: a project-wide refusal reaches every experiment's pattern alike.
     QStringList refusals;
@@ -3218,6 +3228,7 @@ bool Session::replaceProject(ProjectViewModel* project, const QStringList& warni
         connect(project_, &ProjectViewModel::refused, this, &Session::setLastError);
         connect(project_, &ProjectViewModel::recalculated, this, &Session::syncCalculationMessages);
         connect(project_, &ProjectViewModel::fitChecked, this, &Session::syncFitMessages);
+        connect(project_, &ProjectViewModel::textRefusalsChanged, this, &Session::syncTextMessages);
         // A load's account: each one listed as its own message.
         connect(project_, &ProjectViewModel::message, this, [this](const QString& text) {
             warnings_->post(QStringLiteral("project:%1").arg(++project_messages_), text, QStringLiteral("warning"));
@@ -3250,6 +3261,7 @@ bool Session::replaceProject(ProjectViewModel* project, const QStringList& warni
     }
     syncCalculationMessages();  // the new project calculated before it was connected
     syncFitMessages();  // the last project's fit messages leave with it
+    syncTextMessages();
     if(!current() || project_!=target)return false;
     setLastError({});
     if(!current() || project_!=target)return false;

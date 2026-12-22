@@ -474,8 +474,13 @@ and `stepMaximum`.
 square apply button, the selector's height, with the icon set's apply glyph and the tooltip "Apply the text to the
 project", sit at the left of the top row. The tab never shows the `#\#CIF_2.0` line a save writes first: `BlockText`
 drops it, and an apply of a text without it gets the file's heading back (`ProjectViewModel::applyText`), so a CIF2
-list still reads. The app bar's Save applies a changed Text tab first; a text the reader refuses stops the save, the
-tab comes back showing the edit with the reason, which names the CIF line, and the edit is kept.
+list still reads. The app bar's Save is enabled by an unapplied edit as by any change and applies the Text tab first;
+a text the reader refuses stops the save, the tab comes back showing the edit with the reason, and the edit is kept. A
+refusal names the line of the text as the tab shows it (the hidden heading and the output categories the apply puts
+back do not count; a file of several blocks is read a block at a time, and the refusal's line is found in the block the
+reader refuses on its own), or the first line holding an unknown category or item; Messages carries the refusal, "The
+text of structures/lbco.edi was not applied. Line 12: …", while the edit stands, until the text is applied or the edit
+dropped.
 
 ### 8. Datablock colours and iconified names
 

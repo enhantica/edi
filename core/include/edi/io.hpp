@@ -579,6 +579,9 @@ struct UnappliedItems {
     std::vector<std::string> unknown;
     std::vector<std::string> repeated;
 };
+/// The reader's refusal of `text` read as one block of the file `where` (an experiment's when `experiment`), or empty
+/// when it reads: how the Text tab tells which block of a file of several a refusal names its line in.
+std::string text_block_refusal(const std::string& text, const std::string& where, bool experiment);
 UnappliedItems unapplied_items(const Project& read, const std::string& relative, const std::string& text,
                                const std::string& current,
                                const ModeFamilyTextResult& mode_families = {});

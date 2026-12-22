@@ -1175,7 +1175,12 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     // A Text tab's apply (edi ADR-0017 §7): the project file `file` replaced by `text`, read as opening the project
     // reads it, on a copy (edi::project_with_file_text); the read project replaces this one in one Undo step. The
     // refusal, with nothing changed, or empty.
-    Q_INVOKABLE QString applyText(const QString& file, const QString& text);
+    // `shown` is the text as the tab shows it, when the tab gave `text` with the outputs put back: a refusal names a
+    // line of `shown`. The refusal stays in Messages while the edit stands (`textRefusals`), until the file's text is
+    // applied or the edit dropped (`dropTextRefusal`).
+    Q_INVOKABLE QString applyText(const QString& file, const QString& text, const QString& shown = QString());
+    Q_INVOKABLE void dropTextRefusal(const QString& file);
+    QMap<QString, QString> textRefusals() const { return text_refusals_; }
 
     // , the fit's three owner-thread steps (FitViewModel): the project took a fit's result — every view
     // publishes it, the pattern included, in one step; a frame of a running fit is drawn; the patterns go back
@@ -1350,6 +1355,8 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     void recalculated();
     // A finished fit was judged (edi ADR-0150): `fitMessages` names each value that is not physical.
     void fitChecked();
+    // A Text tab's edit was refused, or its refusal left (`textRefusals`).
+    void textRefusalsChanged();
     void calculatingChanged();
     void adjustingChanged();
     // A calculation began, and ended, on the worker (edi::LivePreview's `calculating` and `calculated` hooks):
@@ -1601,6 +1608,8 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     std::shared_ptr<FitUndoInput> fit_undo_input_;
     QStringList fit_messages_;
     void judgeFit();
+    QMap<QString, QString> text_refusals_;
+    QString applyTextRefusal(const QString& file, const QString& text, const QString& shown);
     bool fit_undo_invoking_ = false;
     std::shared_ptr<FitUndoInput> prepareFitUndo();
     void finishFitUndo(const std::shared_ptr<FitUndoInput>&) noexcept;

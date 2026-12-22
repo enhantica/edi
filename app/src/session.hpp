@@ -330,6 +330,7 @@ class Session : public QObject {
     // The open project's calculation refusals into the message list, after each recalculation (§14).
     void syncCalculationMessages();
     void syncFitMessages();
+    void syncTextMessages();
     // Save the open project to its directory, or into `directory` (a `file:` URL), which then is its
     // directory. False, with `lastError` the core's message, when the write is refused; `save` refuses
     // when the project must be saved as.
