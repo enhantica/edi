@@ -12823,6 +12823,53 @@ void ProjectViewModel::rebaseStep(edi::History::Id id, const StepRebase& rebase)
     }
 }
 
+void ProjectViewModel::openShownFit() {
+    staged_fit_hold_ = true;
+    staged_writes_.clear();
+    staged_undo_.reset();
+    staged_start_ = fit_->starting_.before;
+    staged_first_ = history_.open_shown();
+}
+
+bool ProjectViewModel::shownFitStep(const edi::History::Step& step, edi::History::Id cleanup) const {
+    const StepExtra* extra = extraOf(&step);
+    return step.assistant || step.id == cleanup || (extra != nullptr && extra->staged_back) ||
+           std::any_of(staged_writes_.begin(), staged_writes_.end(),
+                       [&step](const StagedWrite& write) { return !write.stage && write.step == step.id; });
+}
+
+void ProjectViewModel::endShownFit(bool restored, edi::History::Id cleanup) {
+    const auto start = std::exchange(staged_start_, nullptr);
+    staged_fit_hold_ = false;
+    if (history_.shown_open()) {
+        history_.end_shown([this, cleanup](const edi::History::Step& step) { return shownFitStep(step, cleanup); });
+        if (!restored && start) {
+            // What differs from the start with the user's own steps on it is the shown fit's still.
+            edi::History::Step left;
+            left.folder = edi::link_folder(*project_);
+            left.assistant = true;
+            const auto everything = edi::Footprint::document();
+            try {
+                edi::Project expected(*start);
+                for (const edi::History::Step& step : history_.undo_steps())
+                    if (step.id >= staged_first_) edi::restore_slots(expected, step.changes, edi::Side::After, step.folder);
+                left.changes = edi::changed_slots(edi::capture(expected, everything), edi::capture(*project_, everything));
+                std::erase_if(left.changes, [](const edi::Slot& slot) { return slot.section == edi::Section::Data; });
+                history_.settle(history_.commit(std::move(left)));
+            } catch (const std::exception& error) {
+                qCInfo(lcApp, "what a shown fit left is in no undo step: %s", error.what());
+                unrecorded_change_ = true;
+            }
+        }
+    }
+    staged_writes_.clear();
+    staged_undo_.reset();
+    if (retired_) return;
+    settleHistory();
+    markFromHistory();
+    if (!retired_) syncUndo();
+}
+
 QString ProjectViewModel::adoptFit(bool staged, bool accepted) {
     template_refitted_ = false;
     if (!fit_start_) return {};
@@ -12902,9 +12949,10 @@ QString ProjectViewModel::adoptFit(bool staged, bool accepted) {
         template_refitted_ = true;
     }
     step.assistant = fit_->adoptingAssistantFit();
-    // A shown staged fit: its playback's steps, and any made between them, go for the one step it is.
-    if (const auto from = std::exchange(staged_history_from_, std::nullopt)) {
-        history_.drop_after(*from);
+    // A shown staged fit: its playback's steps, and any made between them, go for the one step it is, which leads
+    // from the project it began on.
+    if (history_.shown_open()) {
+        history_.keep_shown();
         staged_writes_.clear();
         staged_undo_.reset();
     }
@@ -14260,6 +14308,10 @@ QString ProjectViewModel::trialLockRefusal() const {
 }
 
 QString ProjectViewModel::saveRefusal() const { return saveRefusal(false); }
+
+bool ProjectViewModel::fitHoldsProject() const {
+    return staged_fit_hold_ || (fit_ != nullptr && (fit_->running() || fit_->presenting_ || fit_->finishing()));
+}
 
 QString ProjectViewModel::saveRefusal(bool admitted) const {
     if ((editing_ && !admitted) || edit_notification_ || (fit_ && fit_->presenting_))

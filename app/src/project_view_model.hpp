@@ -487,6 +487,9 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     void workIn(const QString& folder);
     // Why the project cannot be saved now (a fit is running), or empty.
     QString saveRefusal() const;
+    // Whether a fit, a shown one between its presses included, has the project in a state that may not stay: no copy
+    // is taken of it.
+    bool fitHoldsProject() const;
     // What a scan project reads of a staged save's folder, read before the save is published: the folder's listing
     // (its datasets, index and run) and the shown dataset's values over the staged copy.
     struct StagedScan {
@@ -1801,9 +1804,16 @@ class ProjectViewModel : public QObject, public ProjectEditor {
         bool stage = false;
     };
     std::vector<StagedWrite> staged_writes_;
-    // The newest step when a shown fit began: on success every step after it goes, the playback's ticks and anything
-    // made between them, and the fit is one step from the project it began on.
-    std::optional<edi::History::Id> staged_history_from_;
+    // The project as the shown fit found it.
+    std::shared_ptr<const edi::Project> staged_start_;
+    edi::History::Id staged_first_ = 0;  // every step made since has this id or a larger one
+    // A shown fit opens and ends: its hold on the project, and the history it leaves as it was (edi::History).
+    void openShownFit();
+    // `cleanup` is the step that took its writes back, 0 for none. Unless `restored`, what it left on the project
+    // becomes a step.
+    void endShownFit(bool restored, edi::History::Id cleanup = 0);
+    // Whether a step was made by the shown fit and not by the user.
+    bool shownFitStep(const edi::History::Step& step, edi::History::Id cleanup) const;
     // The step a shown fit offered to take back a result it did not keep, until the Undo button is clicked for it.
     std::optional<edi::History::Id> staged_undo_;
     // Whether that step is the newest, so a click on Undo takes back that and nothing else.

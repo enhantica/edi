@@ -3028,7 +3028,9 @@ void FitViewModel::ended(const edi::FitReport& given) {
     // The step first: a presentation that fails leaves the fit to be undone. A fit whose step cannot be kept, as a file
     // of it is not written, is not adopted, and everyone hears of it as one that was refused.
     std::optional<edi::FitReport> not_applied;
-    if (given.adopted() && submitted_single_joint_ && submitted_attempt_ != 0 && !owner_.retired_) {
+    // A sequence that kept nothing, such as a stopped one, has nothing to undo and leaves the history as it is.
+    const bool restored = given.sequence != nullptr && given.sequence->project_restored;
+    if (given.adopted() && !restored && submitted_single_joint_ && submitted_attempt_ != 0 && !owner_.retired_) {
         if (const QString why = owner_.adoptFit(given.sequence != nullptr, given.status != edi::FitStatus::CANCELLED);
             !why.isEmpty()) {
             not_applied.emplace();
@@ -3049,7 +3051,7 @@ void FitViewModel::ended(const edi::FitReport& given) {
     // cannot borrow an older fit start; an edit during presentation retires both facts.
     const bool adopted = attempt && report.adopted() && submitted_single_joint_;
     if (adopted) history_attempt_ = attempt;
-    if (attempt == latest_attempt_) undo_attempt_ = adopted ? attempt : 0;
+    if (attempt == latest_attempt_) undo_attempt_ = adopted && !restored ? attempt : 0;
     // Take the callback before any presentation/receiver can throw or replace the
     // model. FitJob owns this report through the entire completion invocation.
     auto completion = std::exchange(native_completion_, {});

@@ -11405,10 +11405,7 @@ struct AssistantViewModel::State {
         }
         visible_sequence = run;
         run->project = project;
-        project->staged_fit_hold_ = true;
-        project->staged_writes_.clear();
-        project->staged_undo_.reset();
-        project->staged_history_from_ = project->newestStep();
+        project->openShownFit();
         native_call->may_have_written = true;
         try { visible_sequence_next(run); }
         catch (const std::exception& error) { visible_sequence_fail(run, QString::fromUtf8(error.what())); }
@@ -11530,9 +11527,9 @@ struct AssistantViewModel::State {
         return project && std::any_of(project->staged_writes_.begin(), project->staged_writes_.end(),
                                       [](const auto& write) { return visible_adds_relations(write); });
     }
-    // The playback's own steps leave Undo, and a step of the user's taken after one of its writes no longer brings back
-    // what the playback wrote (a flag it ticked, a relation it added and what that relation set).
-    void visible_sequence_retire_undo() {
+    // A step of the user's taken after one of the playback's writes no longer brings back what the playback wrote (a
+    // flag it ticked, a relation it added and what that relation set). `cleanup` is the step that took those back.
+    void visible_sequence_rebase_users(edi::History::Id cleanup) {
         auto& writes = project->staged_writes_;
         if (writes.empty()) return;
         auto& steps = project->history_;
@@ -11541,7 +11538,6 @@ struct AssistantViewModel::State {
         // before the playback first wrote it, and what each write left.
         struct FieldWrite { edi::History::Id step; edi::RelationsUndo::ParameterState after; };
         std::map<std::pair<std::string, int>, std::pair<edi::RelationsUndo::ParameterState, std::vector<FieldWrite>>> fields;
-        std::set<edi::History::Id> own;
         for (const auto& write : writes) {
             for (const auto& first : write.before.parameters) {
                 const auto* then = visible_state(write.after, first.unique_name);
@@ -11552,14 +11548,13 @@ struct AssistantViewModel::State {
                     at->second.second.push_back({write.step, *then});
                 }
             }
-            if (!write.stage && write.step != 0) own.insert(write.step);
         }
         // The user's steps made after the playback's first write, undone ones included.
         const edi::History::Id first = writes.front().step;
         std::vector<edi::History::Id> users;
         for (const auto* stack : {&steps.undo_steps(), &steps.redo_steps()})
             for (const auto& step : *stack)
-                if (step.id > first && own.count(step.id) == 0) users.push_back(step.id);
+                if (step.id > first && !project->shownFitStep(step, cleanup)) users.push_back(step.id);
         for (const auto id : users)
             project->rebaseStep(id, [&](edi::RelationsUndo& before, edi::RelationsUndo& after) {
                 for (auto* rows : {&before, &after}) {
@@ -11584,19 +11579,17 @@ struct AssistantViewModel::State {
                     }
                 }
             });
-        for (const auto id : own) steps.drop(id);
-        writes.clear();
-        project->syncUndo();
     }
     // Takes back the playback's own writes, newest first. A value someone else changed since is theirs and stays:
     // only what is still as the playback's write left it goes back. Returns false when the edit was refused.
     bool visible_sequence_rollback(const std::shared_ptr<VisibleSequence>& run) noexcept {
         if (!project || run->project != project) {
             // Another project is open now: the writes were on the one that closed, nothing here to take back.
-            if (run->project) { run->project->staged_fit_hold_ = false; run->project->staged_writes_.clear(); run->project->staged_undo_.reset(); run->project->staged_history_from_.reset(); }
+            try { if (run->project) run->project->endShownFit(false); } catch (...) {}
             return false;
         }
         bool complete = true;
+        edi::History::Id cleanup = 0;
         try {
             // The rollback is the assistant's own edit, which its open trial admits.
             const auto scope = begin_own_edit();
@@ -11677,17 +11670,16 @@ struct AssistantViewModel::State {
             if (changed) {
                 // Only what goes back is written.
                 std::erase_if(now.parameters, [&](const auto& state) { return !restored_names.count(state.unique_name); });
+                const auto newest = project->newestStep();
                 const auto done = project->applyEdit(edi::Edit::restore_relations(live, std::move(now)), true);
+                if (project->newestStep() != newest) cleanup = project->newestStep();
                 if (!done.applied) { complete = false; qCInfo(lcApp, "fit sequence: not restored: %s", qPrintable(done.message)); }
             }
         } catch (...) {
             complete = false;
         }
-        try { visible_sequence_retire_undo(); } catch (...) { complete = false; }
-        project->staged_writes_.clear();
-        project->staged_undo_.reset();
-        project->staged_history_from_.reset();
-        project->staged_fit_hold_ = false;
+        try { visible_sequence_rebase_users(cleanup); } catch (...) { complete = false; }
+        try { project->endShownFit(complete, cleanup); } catch (...) { complete = false; }
         qCInfo(lcApp, "fit sequence: rolled back%s", complete ? "" : " in part");
         return complete;
     }
@@ -11800,7 +11792,7 @@ struct AssistantViewModel::State {
                 // whether it wrote anything.
                 const bool kept = report.adopted() && report.sequence && !report.sequence->project_restored;
                 if (!receiver || receiver->state_.get() != this || kept) {
-                    if (run->project) { run->project->staged_fit_hold_ = false; run->project->staged_writes_.clear(); run->project->staged_undo_.reset(); run->project->staged_history_from_.reset(); }
+                    try { if (run->project) run->project->endShownFit(false); } catch (...) {}
                     told(report, presented);
                     return;
                 }

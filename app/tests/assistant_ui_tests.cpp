@@ -6309,8 +6309,21 @@ private slots:
         QVERIFY(model.applyRecordedEdit(edi::Edit::set_free(live, std::move(flags)), false).applied);
         QTRY_VERIFY_WITH_TIMEOUT(!model.calculating(), 30000);
     }
+    // One flag ticked and taken back, so the project has a step to redo.
+    static void leaveARedo(edi_app::ProjectViewModel& model) {
+        auto& live = *model.assistantProject();
+        const auto slots = edi::named_slots(live);
+        const auto slot = std::find_if(slots.begin(), slots.end(), [](const auto& s) { return !s.parameter->free.get(); });
+        QVERIFY(slot != slots.end());
+        QVERIFY(model.applyRecordedEdit(edi::Edit::set_free(live, {{slot->unique_name, true}}), false).applied);
+        QTRY_VERIFY_WITH_TIMEOUT(!model.calculating(), 30000);
+        model.undo();
+        QTRY_VERIFY_WITH_TIMEOUT(!model.calculating(), 30000);
+        QVERIFY(model.canRedo());
+    }
     // Stopped in a later stage, or while the kept result is calculated after the last fit, a shown sequence leaves no
-    // Undo step of its own: the next Undo is the user's step before it, and nothing the sequence ticked comes back.
+    // Undo step of its own: the next Undo is the user's step before it, and nothing the sequence ticked comes back. What
+    // the user could redo before it can still be redone.
     void visibleFitSequenceStopLeavesNoUndoOfItsOwn_data() {
         QTest::addColumn<bool>("last");
         QTest::newRow("in the second stage") << false;
@@ -6324,7 +6337,7 @@ private slots:
         const auto unset = qScopeGuard([] { qunsetenv("EDI_UI_RECORD_RESULTS"); });
         const QJsonArray tools{QJsonObject{{"tool", "run_fit_sequence"},
                                            {"arguments", QJsonObject{{"purpose", "Fit the model in the standard stages"}}}}};
-        QStringList loaded, before, after, undone;
+        QStringList loaded, before, after, redone, redo, undone;
         bool undoLeft = true;
         int started = 0, stopped = 0;
         QObject observer;
@@ -6333,7 +6346,14 @@ private slots:
             loaded = stagedState(*model->assistantProject());
             unfreeAll(*model);
             if (QTest::currentTestFailed()) return;
+            leaveARedo(*model);
+            if (QTest::currentTestFailed()) return;
             before = stagedState(*model->assistantProject());
+            model->redo();
+            QTRY_VERIFY_WITH_TIMEOUT(!model->calculating(), 30000);
+            redo = stagedState(*model->assistantProject());
+            model->undo();
+            QTRY_VERIFY_WITH_TIMEOUT(!model->calculating(), 30000);
             auto* fit = model->fit();
             connect(fit, &edi_app::FitViewModel::stepTextChanged, &observer, [&, fit] {
                 if (last && !stopped && fit->running() && !fit->stagedSequenceOpen() && fit->stepText().contains("Finishing")) {
@@ -6351,6 +6371,12 @@ private slots:
             auto* model = session.project();
             QTRY_VERIFY_WITH_TIMEOUT(!model->fit()->running() && !model->calculating(), 30000);
             after = stagedState(*model->assistantProject());
+            QVERIFY(model->canRedo());
+            model->redo();
+            QTRY_VERIFY_WITH_TIMEOUT(!model->calculating(), 30000);
+            redone = stagedState(*model->assistantProject());
+            model->undo();
+            QTRY_VERIFY_WITH_TIMEOUT(!model->calculating(), 30000);
             QVERIFY(model->canUndo());
             model->undo();
             QTRY_VERIFY_WITH_TIMEOUT(!model->calculating(), 30000);
@@ -6363,6 +6389,7 @@ private slots:
         if (QTest::currentTestFailed()) return;
         QCOMPARE(stopped, 1);
         QVERIFY2(after == before, qPrintable(stagedDifference(before, after)));
+        QVERIFY2(redo != before && redone == redo, qPrintable(stagedDifference(redo, redone)));
         QVERIFY2(undone == loaded, qPrintable(stagedDifference(loaded, undone)));
         QVERIFY(!undoLeft);
     }
