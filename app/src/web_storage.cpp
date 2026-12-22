@@ -20,6 +20,7 @@
 #include <cstdint>
 
 #if defined(Q_OS_WASM)
+#include <QtGui/private/qwasmlocalfileaccess_p.h>
 #include <emscripten.h>
 #include <emscripten/val.h>
 
@@ -424,6 +425,22 @@ EM_JS(void, edi_storage_stage, (int job, const char* path, const char* data, int
         S.staged.set(job, []);
     }
     S.staged.get(job).push([ UTF8ToString(path), HEAPU8.slice(data, data + size) ]);
+});
+
+// The browser's save chooser for `name`, then the staged bytes written where the user chose; a cancelled chooser
+// answers {cancelled}.
+EM_JS(void, edi_storage_save_file, (int job, const char* name_utf8), {
+    const S = globalThis.ediStorage;
+    const name = UTF8ToString(name_utf8);
+    const files = S.staged.get(job) || [];
+    S.staged.delete(job);
+    (async () => {
+        const handle = await showSaveFilePicker({suggestedName : name});
+        const writable = await handle.createWritable();
+        await writable.write(files.length ? files[0][1] : new Uint8Array());
+        await writable.close();
+        return {ok : true, name : handle.name};
+    })().then(value => S.answer(job, value), error => S.fail(job, error));
 });
 
 // Whether the user's click is still live (the browser's transient activation); a browser that cannot tell is trusted.
@@ -1128,6 +1145,34 @@ void WebStorage::pickSave(const QString& kind, const QString& suggested, const Q
         (*held)(refused(QStringLiteral("saving through the browser is the browser build's")));
 #endif
     }, [held] { (*held)(cancelledAnswer()); });
+}
+
+void WebStorage::saveFile(const QByteArray& data, const QString& name, std::function<void(bool)> handed,
+                          std::function<bool()> wanted) {
+    const auto told = std::make_shared<std::function<void(bool)>>(std::move(handed));
+    const auto tell = [told](bool given) {
+        if (*told) std::exchange(*told, {})(given);
+    };
+    onClick(
+        tr("Save %1").arg(name),
+        [this, data, name, tell] {
+            const Answer answered = [tell](const WebStorageAnswer& answer) { tell(answer.ok); };
+#if defined(Q_OS_WASM)
+            if (diskAccess()) {
+                const int job = begin(answered);
+                edi_storage_stage(job, "", data.constData(), static_cast<int>(data.size()));
+                edi_storage_save_file(job, name.toUtf8().constData());
+                return;
+            }
+            // No chooser the page can hear (the browser downloads the file, or asks in a dialog of its own): handed.
+            QWasmLocalFileAccess::saveFile(data, name.toStdString());
+            tell(true);
+#else
+            if (saver_) return saver_(data, name, answered);
+            tell(false);
+#endif
+        },
+        [tell] { tell(false); }, std::move(wanted));
 }
 
 // The browser build moves `answer` into its job.

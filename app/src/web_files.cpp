@@ -590,17 +590,8 @@ bool WebFiles::downloadProject(const QString& path) {
 bool WebFiles::download(const QByteArray& data, const QString& name, std::function<void(bool handed)> handed,
                         std::function<bool()> wanted) {
     // The browser's save chooser opens on the user's click, or on a click of its own once that has passed, as after
-    // a calculation or a capture.
-    WebStorage::instance()->onClick(
-        tr("Save %1").arg(name),
-        [data, name, handed] {
-            QWasmLocalFileAccess::saveFile(data, name.toStdString());
-            if (handed) handed(true);
-        },
-        [handed] {
-            if (handed) handed(false);
-        },
-        std::move(wanted));
+    // a calculation or a capture; `handed` hears how it ended.
+    WebStorage::instance()->saveFile(data, name, std::move(handed), std::move(wanted));
     return true;
 }
 

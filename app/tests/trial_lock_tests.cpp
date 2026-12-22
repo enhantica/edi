@@ -1593,6 +1593,30 @@ private slots:
         storage.onClick(QStringLiteral("three"), [&] { ++acted; }, {}, [&] { return wanted; });
         QVERIFY(storage.waiting_clicks_.empty());
         QCOMPARE(acted, 0);
+
+        // A browser download says it was saved only by how its save chooser ended: written, or cancelled there.
+        live = true;
+        WebStorageAnswer chooser;
+        storage.saver_ = [&](const QByteArray& data, const QString& name, WebStorage::Answer answer) {
+            QCOMPARE(data, QByteArray("bytes"));
+            QCOMPARE(name, QStringLiteral("file.zip"));
+            answer(chooser);
+        };
+        const auto saverCleared = qScopeGuard([&] { storage.saver_ = nullptr; });
+        QList<bool> handed;
+        const auto save = [&] {
+            storage.saveFile("bytes", QStringLiteral("file.zip"), [&handed](bool given) { handed << given; });
+        };
+        chooser.ok = true;
+        save();
+        chooser = WebStorageAnswer();
+        chooser.cancelled = true;
+        save();
+        QCOMPARE(handed, QList<bool>({true, false}));
+        live = false;  // its click declined: not saved either
+        save();
+        storage.declineClick();
+        QCOMPARE(handed, QList<bool>({true, false, false}));
     }
 
     void aBrowserSaveAsPicksItsPlaceAtOnce_data() {

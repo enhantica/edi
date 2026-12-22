@@ -115,6 +115,11 @@ class WebStorage : public QObject {
     // Asks the user where on the disk to save, a "folder" or a "zip" named `suggested`, starting where the place
     // `startKey` is. The answer's `key` names the new place, recorded once it is first written.
     void pickSave(const QString& kind, const QString& suggested, const QString& startKey, Answer answer);
+    // Saves `data` as `name` through the browser's save chooser, on the user's click: `handed` says once whether the
+    // file reached where the user chose (false when the chooser or the click was declined). `wanted` is asked before
+    // a chooser waiting for its click opens.
+    void saveFile(const QByteArray& data, const QString& name, std::function<void(bool handed)> handed,
+                  std::function<bool()> wanted = {});
     // Writes the project folder `folder` (in memory) into the place `key` of `kind`, named `name`: every file, then
     // the files the place had from it before and no longer has are removed. A "zip" place gets the folder's archive.
     // With `recovery` the folder is the project's unsaved state, kept beside the place until it is dropped.
@@ -185,6 +190,7 @@ class WebStorage : public QObject {
     // Stand in for the browser's picker and disk in a desktop test.
     friend class TrialLockTests;
     std::function<void(Answer)> picker_;
+    std::function<void(const QByteArray&, const QString&, Answer)> saver_;  // tests: the save chooser
     std::function<void(const QString&, Answer)> writer_;
     std::function<void(const QString&, Answer)> opener_;
     std::function<bool()> activation_;  // whether a click is still live; none: always
