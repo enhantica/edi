@@ -210,8 +210,10 @@ void ParameterItem::refreshFileText() {
             // its s.u., as every other fitted value does; the save keeps the exact text.
             const edi::FileText rounded = exact_ ? edi::file_text(*parameter_, su_rule_) : text;
             const auto [shown, shown_su] = edi::table_value_su(number, rounded.value, rounded.su, true, su_rule_);
-            if (exact_) shows_file_text = edi::table_value_su(number, text.value, text.su, true, su_rule_) ==
-                                          std::pair{shown, shown_su};
+            // The field shows the file's text only when the file spells the value as the field shows it; the exact
+            // save keeps more digits than the rounded display, so an assistant told "the file's text" would read a
+            // spelling the file does not hold.
+            if (exact_) shows_file_text = text.value == shown && text.su == shown_su;
             saved = QString::fromStdString(text.value);
             value = QString::fromStdString(shown);
             su = QString::fromStdString(shown_su);
