@@ -1060,6 +1060,7 @@ TestCase {
         closeTypeOptions(type);
         // The cell holds a Load button narrower than itself: a press beside the button selects the row.
         const loadCell = Ui.control(Probe, appWindow, "experiments.loadData." + Session.project.currentExperimentIndex);
+        verify(loadCell !== null, "The created experiment's Data cell is exposed after closing Type options");
         Ui.scrollIntoView(loadCell);
         verify(waitForPolish(appWindow.contentItem), "The experiment row finishes layout before input");
         const load = Render.descendants(loadCell).find(item => item !== loadCell && item.text === "Load" && typeof item.clicked === "function");
@@ -1070,13 +1071,13 @@ TestCase {
             if (typeof parent.pressDelay === "number")
                 pressDelay = Math.max(pressDelay, parent.pressDelay + 1);
         mouseClick(load, loadPoint.x, loadPoint.y, undefined, undefined, pressDelay);
-        // Before: the Reflections format action. After: the common local-files source.
-        let action;
-        tryVerify(() => {
-            action = Probe.objectsWithProperty(appWindow, "objectName")
-                .find(item => item.objectName === "experiments.load.dataFiles" && item.enabled && Ui.exposed(item));
-            return action !== undefined;
-        }, 2000, "The created experiment's data cell opens an enabled local-files action");
+        const menu = findChild(Ui.page(appWindow), "experiments.load.dataMenu");
+        verify(menu !== null, "The Experiment page owns the measured-data menu");
+        tryCompare(menu, "opened", true, 3000, "The Data cell opens its measured-data menu after Type closes");
+        compare(menu.target, Session.project.currentExperiment, "The menu opens for the created experiment");
+        const action = Array.from({length: menu.count}, (_, index) => menu.itemAt(index))
+            .find(item => item && item.objectName === "experiments.load.dataFiles");
+        verify(action && action.enabled && Ui.exposed(action), "The opened measured-data menu offers the visible local-files action");
         const point = Ui.clickPoint(action);
         mouseClick(action, point.x, point.y);
         let dialog;
