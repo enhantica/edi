@@ -61,8 +61,8 @@ equality (TOPAS, GSAS-II, FullProf, Jana); general fitting tools put a Share col
    Analysis page hides those rows); no magenta. After the value's digits, in its colour, one small mark of one design
    (the owner, 2026-12-16): a rounded square with the sign cut out, four icons of the app's own icon set
    ([ADR-0127](0127-shared-icon-fonts.md); `value-shared`, `value-user-constraint`, `value-symmetry`,
-   `value-computed` in enhantica/motif, Solid with the sign cut out of the filled square, Light and Technical as
-   strokes, following the selected icon style): a **chain link** for a shared value, a **head and shoulders** for a
+   `value-computed` in enhantica/motif, one design in every style, the sign cut out of the filled rounded square; Light
+   and Technical cut it as a line a little heavier than their drawn lines, since a cut reads thinner than a stroke): a **chain link** for a shared value, a **head and shoulders** for a
    value a user constraint sets, a **mirror** for one symmetry fixes or ties, a **square root** for one computed from
    other values (an anisotropic site's Iso/eq, which crysta derives from the tensor and no user wrote:
    `Parameter::computed`, set where crysta's relation names no declaring constraint). The marks carry no numbers and

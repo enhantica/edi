@@ -1,13 +1,13 @@
 {
-  "commit": "2d0f33653e0ea716f4b80d955933b85f22c733ff",
+  "commit": "ecb7e3d2c4114a179a24e08242593c6e696a21df",
   "files": {
     "dist/IconGlyphs.js": "ddb942c543edca145cf23e5e88888dc6771111ed62c05a1238908bb5ba8ef236",
-    "dist/ed-light.ttf": "b56574fd423865c04ba7f34d1e986f6f145097bb0febc40039c3e2ec384ce64c",
-    "dist/ed-light.woff2": "325f629394694f648662fe64d9c61cd48e224514e5ba12582d59cd50637ab2de",
+    "dist/ed-light.ttf": "9b77391ef4336ba807cb8909aa16bb94587616451efdc2773986a4315e8ebdc0",
+    "dist/ed-light.woff2": "7f48c6fabfebd134cb8143a9316cb22d430a3e526da1fc6bd142e427003c95c4",
     "dist/ed-solid.ttf": "bec9a23b858fd8fcebe81021b1c09a912b6cb05ffb8ae34e50fcc2f723aede89",
     "dist/ed-solid.woff2": "7a15dc5bf8eaccc9981859b05dab70a7ba15b960628e89129899989c479a63c2",
-    "dist/ed-tech.ttf": "54087dc9b069986d6d4bf85d1461adb20887420f6e77fc077301fc3650705049",
-    "dist/ed-tech.woff2": "e3d0edd440790339569ce31a62dd4588028a60cb85bb4ddabe6d2be5fe180bee",
+    "dist/ed-tech.ttf": "1940542faaf368031c64bc9ecf9cd7b66ed43939aae7f5505b37fddacdc4c2f3",
+    "dist/ed-tech.woff2": "c3ffc054775efa0eb6db8a4691b00004514db8e3a1ba94b1ee869c8f05f28f13",
     "dist/icons.json": "3d8738e72134887d68cec597f9ae46edd67db9f63cf849f089764c81e2ae2d14",
     "dist/report-icons.js": "25fff8906baac8977d8a3dda0c2f817c3d34f037296911de2e964660ff7a82cc"
   }
