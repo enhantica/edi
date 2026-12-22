@@ -6312,10 +6312,11 @@ private slots:
     // One flag ticked and taken back, so the project has a step to redo.
     static void leaveARedo(edi_app::ProjectViewModel& model) {
         auto& live = *model.assistantProject();
-        const auto slots = edi::named_slots(live);
-        const auto slot = std::find_if(slots.begin(), slots.end(), [](const auto& s) { return !s.parameter->free.get(); });
-        QVERIFY(slot != slots.end());
-        QVERIFY(model.applyRecordedEdit(edi::Edit::set_free(live, {{slot->unique_name, true}}), false).applied);
+        const auto named = edi::named_slots(live);
+        const auto found = std::find_if(named.begin(), named.end(), [](const auto& s) { return !s.parameter->free.get(); });
+        QVERIFY(found != named.end());
+        std::vector<std::pair<std::string, bool>> tick{{found->unique_name, true}};
+        QVERIFY(model.applyRecordedEdit(edi::Edit::set_free(live, std::move(tick)), false).applied);
         QTRY_VERIFY_WITH_TIMEOUT(!model.calculating(), 30000);
         model.undo();
         QTRY_VERIFY_WITH_TIMEOUT(!model.calculating(), 30000);
