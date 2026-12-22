@@ -1142,7 +1142,9 @@ std::string parameter_table(const FitResultBase& outcome, const Project* project
     }
     // Pawley intensities are counted with the rest but not listed: they stay in the experiment's extracted rows.
     const std::size_t intensities = outcome.intensity_columns;
-    out << "\n  refined parameters (" << outcome.values.size() + intensities << " free";
+    // A parametric series counts as the solver does: the shared parameters and every point's own.
+    const std::size_t free = outcome.series_points.empty() ? outcome.values.size() + intensities : outcome.n_free;
+    out << "\n  refined parameters (" << free << " free";
     if (intensities > 0) {
         out << ", " << intensities << " of them Pawley intensities, not listed";
     }
@@ -1223,6 +1225,7 @@ std::string parameter_table(const FitResultBase& outcome, const Project* project
         double value;
         std::optional<double> start, su;
         const std::vector<std::string>* undetermined;
+        bool start_known;  // an earlier point's start is its own fit's, not recorded here
     };
     const auto su_in = [](const std::map<std::string, double>& map, const std::string& path) {
         const auto found = map.find(path);
@@ -1232,7 +1235,7 @@ std::string parameter_table(const FitResultBase& outcome, const Project* project
     // std::map iterates sorted by identity path, which is the stable display order.
     for (const auto& [path, value] : outcome.values) {
         inputs.push_back({path, path, value, su_in(outcome.start, path), su_in(outcome.uncertainty, path),
-                          &outcome.undetermined_columns});
+                          &outcome.undetermined_columns, true});
     }
     // An earlier point shows only its undetermined parameters; the rest are in its results row.
     for (std::size_t k = 0; k + 1 < outcome.series_points.size(); ++k) {
@@ -1240,7 +1243,7 @@ std::string parameter_table(const FitResultBase& outcome, const Project* project
         for (const auto& [path, value] : point.values) {
             if (std::ranges::find(point.undetermined_columns, path) == point.undetermined_columns.end()) continue;
             inputs.push_back({point.point + ":" + path, path, value, std::nullopt, su_in(point.uncertainty, path),
-                              &point.undetermined_columns});
+                              &point.undetermined_columns, false});
         }
     }
     for (const RowInput& input : inputs) {
@@ -1251,7 +1254,6 @@ std::string parameter_table(const FitResultBase& outcome, const Project* project
     for (const RowInput& input : inputs) {
         const std::string& path = input.path;
         const double value = input.value;
-        // An earlier point's start is its own fit's, not recorded here: its row shows none.
         const double start = input.start.value_or(value);
         const std::optional<double> su_held = input.su;
         const double su = su_held.value_or(std::numeric_limits<double>::quiet_NaN());
@@ -1294,10 +1296,13 @@ std::string parameter_table(const FitResultBase& outcome, const Project* project
             }
         }
         if (!reasons.empty()) flagged.push_back(std::string(input.shown).append(": ").append(reasons));
-        std::string line = in_decimal_range(start) ? number_of(uid, start, 13, variant)
-                                                   : padded_left(table_number(start, {}, false), 13);
-        line.append(value_cell).append(su_cell).append(reasons.empty() ? "   " : " ! ").append(format_change(value, start));
-        rows.push_back({name, path, line});
+        // An earlier point's row has no start, so neither a Start nor a Change.
+        std::string line = !input.start_known      ? padded_left("", 13)
+                           : in_decimal_range(start) ? number_of(uid, start, 13, variant)
+                                                     : padded_left(table_number(start, {}, false), 13);
+        line.append(value_cell).append(su_cell).append(reasons.empty() ? "   " : " ! ");
+        if (input.start_known) line.append(format_change(value, start));
+        rows.push_back({name, input.shown, line});
     }
     out << "  ";
     append_padded(out, "name", name_width);
