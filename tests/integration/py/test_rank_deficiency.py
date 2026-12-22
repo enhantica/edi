@@ -13,26 +13,41 @@ from tests.system.py.test_tutorial_display_tables import named_table
 
 @pytest.mark.parametrize('surface', ['model', 'notebook', 'report'])
 def test_undetermined_uncertainty_is_spelled_out(tmp_path, surface):
-    loaded, parameter = project(tmp_path, 4.25, float('nan'), 'iucr_19')
-    assert math.isnan(parameter.uncertainty), 'The display witness carries an undetermined s.u.'
     if surface == 'report':
+        loaded = edi.Project.load(materialize(tmp_path / 'near', 'near'))
+        fit = loaded.analysis.fit()
+        assert set(fit.uncertainty) == {
+            'experiment.background[1].coef',
+            'experiment.background[2].coef',
+        }, 'The analytic fit reports both polynomial coefficients'
+        assert all(math.isnan(su) for su in fit.uncertainty.values()), (
+            'The near-degenerate fit leaves both coefficient uncertainties undetermined'
+        )
         soup = BeautifulSoup(
             loaded.report.as_html(offline=False, excluded=['data', 'reflections']),
             'html.parser',
         )
-        table = named_table(soup, ['2θ (deg)', 'intensity'])
+        table = named_table(soup, ['order', 'coefficient'])
         rows = [
-            row
+            [cell.get_text(' ', strip=True) for cell in row.find_all('td', recursive=False)]
             for row in table.select('tbody tr')
-            if row.find('td').get_text('', strip=True) == '10.011'
         ]
-        assert len(rows) == 1, 'The report identifies the authored background point unambiguously'
-        shown = rows[0].get_text(' ', strip=True)
+        assert [row[:1] for row in rows] == [['0'], ['1']], (
+            'The HTML report identifies both fitted polynomial orders'
+        )
+        assert all(len(row) == 2 and 'undetermined' in row[1].casefold() for row in rows), (
+            'The HTML report labels both fitted coefficient uncertainties as undetermined: '
+            + repr(rows)
+        )
     else:
+        loaded, parameter = project(tmp_path, 4.25, float('nan'), 'iucr_19')
+        assert math.isnan(parameter.uncertainty), (
+            'The display witness carries an undetermined s.u.'
+        )
         _, shown, _ = cells(loaded, surface)
-    assert 'undetermined' in shown.casefold(), (
-        'The parameter table and report explicitly name an undetermined fitted uncertainty'
-    )
+        assert 'undetermined' in shown.casefold(), (
+            'The parameter table explicitly names an undetermined fitted uncertainty'
+        )
 
 
 @pytest.mark.parametrize('case', ['zero', 'near'])
