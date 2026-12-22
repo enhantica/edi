@@ -11,6 +11,18 @@ sites:
     generated_projects: rank_deficiency/catalogue.py
     why: The long fits use the complete pre-change input trees in the slow scientific cadence.
     assertion_feed: The same committed pre-change SDK values and uncertainties serve as regression pins.
+  - file: tests/system/py/test_rank_report_detail_cells.py
+    generated_projects: rank_deficiency/detail_projects.py
+    why: A fixed zero phase scale or zero occupancy isolates every report field's absent derivative.
+    assertion_feed: No phase contribution implies the profile and structure sensitivity vanishes identically.
+  - file: tests/system/app/test_rank_deficiency_display.py
+    generated_projects: rank_deficiency/lifecycles.py
+    why: A real fit and save prepare a small magnetic project for the production Qt reopen.
+    assertion_feed: Zero phase scale makes the oblique moment's free component invisible to the data.
+  - file: tests/system/py/test_rank_uncertainty_lifecycle.py
+    generated_projects: rank_deficiency/lifecycles.py
+    why: The analytic rank and uncertainty lifecycle needs controlled observations across real fit paths.
+    assertion_feed: Identical linear columns, an exactly fitted constant, and the closed-form constant covariance.
   - file: tests/system/py/test_rank_deficiency_result.py
     generated_projects: rank_deficiency/project.py
     why: A real fit provides the published CIF. The Python result assertions share each fit on the controlled null space.

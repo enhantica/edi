@@ -59,6 +59,8 @@ def test_staged_fit_holds_a_direction_with_undetermined_uncertainty(tmp_path, ca
     assert len(loaded.free_parameters) == len(subset), (
         'The hold witness starts with exactly its declared coefficient directions free'
     )
+    terms = [loaded.experiments['experiment'].background_terms[i - 1].coef for i in identifiers]
+    starts = [term.value for term in terms]
     report = loaded.fit_sequence(givens={'subset': subset})
     tried = {path for stage in report['stages'] for path in stage['tried']}
     assert set(subset) <= tried, 'The staged fit actually tries each undetermined direction'
@@ -68,6 +70,9 @@ def test_staged_fit_holds_a_direction_with_undetermined_uncertainty(tmp_path, ca
     )
     assert all(row['rule'] for row in report['held']), (
         'The sequence names the rule that holds its undetermined parameter'
+    )
+    assert [term.value for term in terms] == starts, (
+        'Each held coefficient returns to the start value it had before the sequence'
     )
     assert not loaded.free_parameters, (
         'The closing fit must not reintroduce the undetermined parameters'
