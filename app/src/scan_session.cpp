@@ -370,6 +370,21 @@ int ScanSession::addRow(const edi::Project& project, const std::vector<std::stri
         }
         return dataset;
     }
+    // The run's own row read from a whole file read now: the set it published replaced the one indexed.
+    const auto reread = [&]() -> int {
+        reindex(project, true);
+        const int place_now = cells.size() == index().header.size() ? place(edi::scan_row_file(index(), cells)) : -1;
+        if (!index().error.empty() || place_now < 0 ||
+            index().rows[static_cast<std::size_t>(place_now)].digest != edi::scan_row_digest(cells)) {
+            refuseIndex(index().error.empty() ? "analysis/results.csv does not hold the row just written" : index().error);
+            error = QString::fromStdString(index().error);
+            return -1;
+        }
+        return place_now;
+    };
+    // A row wider than the indexed header: the run rewrote the file with columns an older file lacked (a Continue
+    // of a scan saved before them), so the file is read again before the row is checked.
+    if (cells.size() != index().header.size()) return reread();
     try {
         auto [dataset, row] = edi::scan_row_facts(project, places_, index(), cells);
         if (index().rows[dataset].offset >= 0) {
@@ -390,15 +405,7 @@ int ScanSession::addRow(const edi::Project& project, const std::vector<std::stri
             // The run's own event brings other cells for a row indexed before: the run published a whole new set (a
             // Joint fit replaces every row at once), so that set is read now, before anything reads a row of it.
             // Only the run's own events come here; a change made outside still meets the refusal on read.
-            reindex(project, true);
-            const int place_now = cells.size() == index().header.size() ? place(edi::scan_row_file(index(), cells)) : -1;
-            if (!index().error.empty() || place_now < 0 ||
-                index().rows[static_cast<std::size_t>(place_now)].digest != edi::scan_row_digest(cells)) {
-                refuseIndex(index().error.empty() ? "analysis/results.csv does not hold the row just written" : index().error);
-                error = QString::fromStdString(index().error);
-                return -1;
-            }
-            return place_now;
+            return reread();
         }
         // A series point's experiment rows are written before its results row: checked here as a full read checks
         // them, so a damaged row is refused live as on reopen.
