@@ -51,8 +51,13 @@ TestCase {
         for (let reason = 1; reason <= 4; ++reason)
             table.sourceModel.setShownGroup(reason, true);
         const rows = Probe.rows(table.sourceModel);
-        compare(rows.length, 2, "The analytic model has exactly two coefficient rows");
-        for (let index = 0; index < rows.length; ++index) {
+        compare(rows.filter(row => row.name === "coef").length, 2,
+                "The analytic model has exactly two coefficient rows");
+        const indices = ["1", "2"].map(label => rows.findIndex(
+            row => String(row.rowLabel) === label && row.name === "coef"));
+        verify(indices.every(index => index >= 0),
+               "The table exposes both independently named coefficient rows");
+        for (const index of indices) {
             table.positionViewAtIndex(index, ListView.Contain);
             tryVerify(() => table.itemAtIndex(index) !== null, 1000,
                       "The fitted coefficient row is instantiated");
