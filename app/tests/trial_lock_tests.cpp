@@ -1543,59 +1543,117 @@ private slots:
                  qPrintable(recovery.entryList(QDir::AllEntries | QDir::Hidden | QDir::NoDotAndDotDot).join(", ")));
     }
 
-    // A recovery copy deleted while a write puts its copy in place is never offered again, whatever a stop leaves: a
-    // start that finds the folder as it was when close returned, or as it was once that write put its copy in place,
-    // deletes it. The same folder before the close is offered.
-    void aClosedRecoveryCopyIsNeverOfferedAfterAStop() {
-        QTemporaryDir data, before, atClose, afterPut;
-        QVERIFY(data.isValid() && before.isValid() && atClose.isValid() && afterPut.isValid());
+    // Deleting a recovery copy shares one boundary with putting a copy in place: a write that has not put its copy
+    // there when close returns never does, and one putting it there is done before close returns. Either way no later
+    // start offers the copy, whatever a stop leaves; the same folder before the close is offered. A deletion that
+    // cannot be marked on disk says so, and a later close marks it.
+    void aClosedRecoveryCopyIsNeverPutInPlaceOrOfferedAfterAStop() {
+        QTemporaryDir data, before, atClose, afterClose, between;
+        QVERIFY(data.isValid() && before.isValid() && atClose.isValid() && afterClose.isValid() && between.isValid());
         const QByteArray oldData = qgetenv("EDI_APP_DATA_DIR");
         const auto restoreData = qScopeGuard([&] { qputenv("EDI_APP_DATA_DIR", oldData); });
         qputenv("EDI_APP_DATA_DIR", data.path().toUtf8());
-        const auto snapshot = [&data](const QTemporaryDir& into) {
+        const QString recoveryRoot = data.filePath(QStringLiteral("recovery"));
+        const auto snapshot = [&recoveryRoot](const QTemporaryDir& into) {
             std::error_code ec;
-            std::filesystem::copy(data.filePath(QStringLiteral("recovery")).toStdString(),
-                                  into.filePath(QStringLiteral("recovery")).toStdString(),
+            std::filesystem::copy(recoveryRoot.toStdString(), into.filePath(QStringLiteral("recovery")).toStdString(),
                                   std::filesystem::copy_options::recursive, ec);
             return !ec;
         };
-        const auto entry = RecoveryEntry::create();
-        QVERIFY(entry);
-        entry->write(edi::empty_project("first", {}));
-        entry->join();
-        QVERIFY(QFileInfo::exists(entry->project() + QStringLiteral("/project.edi")));
-        QVERIFY(snapshot(before));
+        const auto holds = [](const QString& project, const char* name) {
+            QFile file(project + QStringLiteral("/project.edi"));
+            return file.open(QIODevice::ReadOnly) && file.readAll().contains(name);
+        };
+        const auto empty = [](const QString& folder) {
+            return QDir(folder).isEmpty(QDir::AllEntries | QDir::Hidden | QDir::NoDotAndDotDot);
+        };
 
-        std::atomic<bool> checked{false}, go{false}, copied{false};
+        // Held before it decides: close returns at once, and the write puts nothing in place.
+        auto entry = RecoveryEntry::create();
+        QVERIFY(entry);
+        entry->write(edi::empty_project("first-4801", {}));
+        entry->join();
+        QVERIFY(holds(entry->project(), "first-4801"));
+        QVERIFY(snapshot(before));
+        std::atomic<bool> reached{false}, go{false}, published{false};
         const auto releaseAtEnd = qScopeGuard([&go] { go = true; });
-        entry->after_check_for_test = [&checked, &go] {
-            checked = true;
+        entry->before_put_for_test = [&reached, &go] {
+            reached = true;
             while (!go) std::this_thread::yield();
         };
-        entry->after_put_for_test = [&] { copied = snapshot(afterPut); };
-        entry->write(edi::empty_project("second", {}));
-        QTRY_VERIFY_WITH_TIMEOUT(checked.load(), 30000);
-        entry->close();  // returns while the write that passed its check is held
+        entry->after_put_for_test = [&published] { published = true; };
+        entry->write(edi::empty_project("second-4802", {}));
+        QTRY_VERIFY_WITH_TIMEOUT(reached.load(), 30000);
+        QVERIFY(entry->close());
         QVERIFY(!go && !entry->idle());
         QVERIFY(snapshot(atClose));
         go = true;
         QTRY_VERIFY_WITH_TIMEOUT(entry->idle() && entry->removed(), 30000);
-        QVERIFY(copied.load());
-        const QDir recovery(data.filePath(QStringLiteral("recovery")));
-        QVERIFY(recovery.isEmpty(QDir::AllEntries | QDir::Hidden | QDir::NoDotAndDotDot));
+        QVERIFY(!published.load());
+        QVERIFY(empty(recoveryRoot));
 
-        for (const QTemporaryDir* stopped : {&before, &atClose, &afterPut}) {
+        // Held between its two renames: close waits for them, so the copy is in place before close returns.
+        entry = RecoveryEntry::create();
+        QVERIFY(entry);
+        entry->write(edi::empty_project("third-4803", {}));
+        entry->join();
+        reached = go = published = false;
+        entry->during_put_for_test = [&] {
+            reached = true;
+            (void)snapshot(between);
+            while (!go) std::this_thread::yield();
+        };
+        entry->after_put_for_test = [&published] { published = true; };
+        std::atomic<bool> copied{false};
+        entry->before_remove_for_test = [&] { copied = snapshot(afterClose); };  // as a stop before the deletion
+        entry->write(edi::empty_project("fourth-4804", {}));
+        QTRY_VERIFY_WITH_TIMEOUT(reached.load(), 30000);
+        std::atomic<bool> closed{false};
+        std::thread closer([&] { closed = entry->close(); });
+        QTest::qWait(200);
+        QVERIFY(!closed.load());  // waits for the renames it would otherwise race
+        go = true;
+        closer.join();
+        QVERIFY(closed.load() && published.load());
+        QTRY_VERIFY_WITH_TIMEOUT(entry->idle() && entry->removed() && empty(recoveryRoot), 30000);
+        QVERIFY(copied.load() && holds(afterClose.filePath(QStringLiteral("recovery/")) + entry->id() +
+                                           QStringLiteral("/project"), "fourth-4804"));
+
+        for (const QTemporaryDir* stopped : {&before, &atClose, &afterClose, &between}) {
             qputenv("EDI_APP_DATA_DIR", stopped->path().toUtf8());
+            const QString left = stopped->filePath(QStringLiteral("recovery"));
             const auto offered = RecoveryEntry::claimLeft();
-            const QDir left(stopped->filePath(QStringLiteral("recovery")));
             if (stopped == &before) {
                 QCOMPARE(offered.size(), std::size_t{1});
-                continue;
+                QVERIFY(holds(offered.front()->project(), "first-4801"));
+            } else if (stopped == &between) {
+                // Stopped between the renames, before the close: the earlier copy comes back and is offered.
+                QCOMPARE(offered.size(), std::size_t{1});
+                QVERIFY(holds(offered.front()->project(), "third-4803"));
+            } else {
+                QVERIFY(offered.empty());
+                QTRY_VERIFY2_WITH_TIMEOUT(empty(left), qPrintable(QDir(left).entryList(QDir::AllEntries | QDir::Hidden |
+                                                                                     QDir::NoDotAndDotDot).join(", ")),
+                                          30000);
             }
-            QVERIFY(offered.empty());
-            QVERIFY2(left.isEmpty(QDir::AllEntries | QDir::Hidden | QDir::NoDotAndDotDot),
-                     qPrintable(left.entryList(QDir::AllEntries | QDir::Hidden | QDir::NoDotAndDotDot).join(", ")));
         }
+        qputenv("EDI_APP_DATA_DIR", data.path().toUtf8());
+
+        // The mark cannot be written: close says so, the copy stays, and a later close marks it.
+        entry = RecoveryEntry::create();
+        QVERIFY(entry);
+        entry->write(edi::empty_project("fifth-4805", {}));
+        entry->join();
+        QFile root(recoveryRoot);
+        const auto permissions = root.permissions();
+        QVERIFY(root.setPermissions(QFileDevice::ReadOwner | QFileDevice::ExeOwner));
+        const auto restorePermissions = qScopeGuard([&] { root.setPermissions(permissions); });
+        QVERIFY(!entry->close());
+        QTRY_VERIFY_WITH_TIMEOUT(entry->idle(), 30000);
+        QVERIFY(!entry->removed() && holds(entry->project(), "fifth-4805"));
+        QVERIFY(root.setPermissions(permissions));
+        QVERIFY(entry->close());
+        QTRY_VERIFY_WITH_TIMEOUT(entry->idle() && entry->removed() && empty(recoveryRoot), 30000);
     }
 
     // A scan the assistant starts takes its trial over only at its first result file: admitted, it has changed nothing,

@@ -519,12 +519,18 @@ folder of its own. No new file format.
 
 - **One entry, one owner.** The open untitled project has one entry: its id, its lock, one writer thread and a
   closed flag. The lock is the file `<app data>/recovery/<id>.lock`, held through the operating system, so an app that
-  is killed lets go of it. Each write goes into a folder of its own beside the copy, then is put in place with
-  `publish_folder` while the entry's mutex is held. A stop leaves the earlier copy or the new one, never a mix.
+  is killed lets go of it. Each write is saved whole into a folder of its own beside the copy, off the GUI thread. It
+  is then put in place by two renames, the copy to `.earlier` and the new folder to `project`, while the entry's mutex
+  is held. A stop between them leaves `.earlier`, which the next start renames back. A stop leaves the earlier copy or
+  the new one, never a mix. An entry whose earlier copy cannot be put back is kept and not offered.
 - **Deleted** by a published naming save, or after Don't save once the project is certainly replaced (close, Clear,
-  another project) or the app quits, or by Discard. Closing sets the flag under the mutex, so a write already under way
-  puts nothing in place. The folder is renamed to `<id>.gone` and removed, and the lock goes last. A `.gone` folder a
-  stop left is removed at the next start. A tutorial that sets the project aside keeps its entry with it.
+  another project, a tutorial's Keep working) or the app quits, or by Discard. Closing sets the flag under the mutex,
+  so it waits at most for the two renames, and a write that has not reached them puts nothing in place. It then writes
+  the empty file `<id>.closed` beside the lock before it returns. A start that finds that file deletes the entry and
+  never offers it, whatever a stop left in it. When the file cannot be written, closing says so: Discard shows the
+  message and the log names the folder. The folder is renamed to `<id>.gone` and removed on the entry's thread, then
+  the mark, and the lock goes last. A `.gone` folder a stop left is removed at the next start, on a thread of its own.
+  A tutorial that sets the project aside keeps its entry with it.
 - **Offered** at the next start, newest first, if the app can take the entry's lock; an entry another app holds is not
   offered. The lock stays held while the question is open. Open loads the copy as an untitled project with changes and
   an empty history, and the entry becomes that project's own. Discard deletes it. Not now lets go of the lock, and the

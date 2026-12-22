@@ -3944,11 +3944,14 @@ void Session::closeRecovery() {
     recovery_timer_->stop();
     recovery_discarded_ = false;
     if (!recovery_) return;
-    retireRecovery(std::exchange(recovery_, nullptr));
+    (void)retireRecovery(std::exchange(recovery_, nullptr));
 }
 
-void Session::retireRecovery(std::shared_ptr<RecoveryEntry> entry) {
-    entry->close();
+bool Session::retireRecovery(std::shared_ptr<RecoveryEntry> entry) {
+    const bool marked = entry->close();
+    if (!marked)
+        qCWarning(lcApp, "recovery copy in %s not marked deleted: a later start may offer it",
+                  qUtf8Printable(QDir::toNativeSeparators(QFileInfo(entry->project()).absolutePath())));
     // Its thread deletes it, and letting go of it would wait for that thread: an entry is let go once its folder is
     // gone and the thread idle, and at the latest when the app quits.
     recovery_closed_.erase(std::remove_if(recovery_closed_.begin(), recovery_closed_.end(),
@@ -3957,6 +3960,7 @@ void Session::retireRecovery(std::shared_ptr<RecoveryEntry> entry) {
                                           }),
                            recovery_closed_.end());
     recovery_closed_.push_back(std::move(entry));
+    return marked;
 }
 
 QVariantList Session::recoveryOffers() const {
@@ -4008,14 +4012,19 @@ bool Session::openRecovery(const QString& id) {
     return opened;
 }
 
-void Session::discardRecovery(const QString& id) {
+bool Session::discardRecovery(const QString& id) {
     const auto found = std::find_if(recovery_offers_.begin(), recovery_offers_.end(),
                                     [&id](const auto& entry) { return entry->id() == id; });
-    if (found == recovery_offers_.end()) return;
+    if (found == recovery_offers_.end()) return false;
     std::shared_ptr<RecoveryEntry> entry = *found;
+    const QString folder = QDir::toNativeSeparators(QFileInfo(entry->project()).absolutePath());
     recovery_offers_.erase(found);
-    retireRecovery(std::move(entry));
+    const bool marked = retireRecovery(std::move(entry));
+    if (!marked)
+        setLastError(tr("The recovery copy in %1 could not be marked deleted: the next start may offer it again")
+                         .arg(folder));
     emit recoveryOffersChanged();
+    return marked;
 }
 
 void Session::keepRecoveryForLater(const QString& id) {

@@ -416,7 +416,8 @@ class Session : public QObject {
     // that project's own. A copy that does not load stays offered, and the error names its folder.
     Q_INVOKABLE bool openRecovery(const QString& id);
     // Deletes the offered recovery copy `id`.
-    Q_INVOKABLE void discardRecovery(const QString& id);
+    // False, with lastError saying so, when the copy could not be marked deleted: a later start may offer it again.
+    Q_INVOKABLE bool discardRecovery(const QString& id);
     // Lets go of the offered recovery copy `id`: it stays, and the next start offers it again.
     Q_INVOKABLE void keepRecoveryForLater(const QString& id);
     /// Whether a saved project directory is present on disk.
@@ -880,7 +881,7 @@ class Session : public QObject {
     QTimer* recovery_timer_ = nullptr;
     std::shared_ptr<RecoveryEntry> recovery_;
     std::vector<std::shared_ptr<RecoveryEntry>> recovery_offers_, recovery_closed_;
-    void retireRecovery(std::shared_ptr<RecoveryEntry> entry);
+    bool retireRecovery(std::shared_ptr<RecoveryEntry> entry);
     bool recovery_discarded_ = false;  // Don't save: nothing more is written, and a quit deletes the copy
     bool untitled_ = false;
     // False when the session went away or the value changed again while it was announced.

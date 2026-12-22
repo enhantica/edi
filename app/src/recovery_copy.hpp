@@ -45,19 +45,20 @@ public:
     void join();
     /// Nothing is being written or waits to be.
     bool idle();
-    /// Deletes the entry: from now on no write puts a copy in place, and a copy being put in place goes again before
-    /// the lock does. Waits only for the small file `<id>.closed` beside the lock, which tells every later start the
-    /// entry is deleted whatever a stop leaves of it. The folder, the mark, then the lock go on the entry's own thread.
-    /// A folder that cannot go is tried again when the entry is let go.
-    void close();
+    /// Deletes the entry: from now on no write puts a copy in place. Waits at most for a copy being put in place (two
+    /// renames) and for the small file `<id>.closed` beside the lock, which tells every later start the entry is
+    /// deleted whatever a stop leaves of it. The folder, the mark, then the lock go on the entry's own thread; a folder
+    /// that cannot go is tried again when the entry is let go. False when the mark could not be written: a later
+    /// start may still offer the copy until its folder is gone. A later call tries the mark again.
+    bool close();
     bool closed() const;
     /// Closed, and its folder gone: letting go of it waits for nothing.
     bool removed() const;
 
-    /// Tests only: run on the writer before a copy is put in place and before it decides to (`before_put_for_test`),
-    /// once it has decided (`after_check_for_test`), once it is in place (`after_put_for_test`), and as the
+    /// Tests only: run on the writer before it decides to put a copy in place (`before_put_for_test`), between the two
+    /// renames that put it there (`during_put_for_test`), once it is in place (`after_put_for_test`), and as the
     /// deletion starts (`before_remove_for_test`).
-    std::function<void()> before_put_for_test, after_check_for_test, after_put_for_test, before_remove_for_test;
+    std::function<void()> before_put_for_test, during_put_for_test, after_put_for_test, before_remove_for_test;
 
 private:
     struct Lock;
@@ -67,7 +68,8 @@ private:
 
     QString id_;
     std::unique_ptr<Lock> lock_;
-    std::atomic<bool> closed_{false};
+    std::mutex put_;  // putting a copy in place, and closing
+    std::atomic<bool> closed_{false}, marked_{false};
     std::mutex remove_;  // removing the folder, on the entry's thread or as it is let go
     std::atomic<bool> removed_{false};
     std::mutex queue_;
