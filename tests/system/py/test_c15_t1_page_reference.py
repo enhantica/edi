@@ -114,12 +114,13 @@ def _execute(tree):
         patch.object(verification, 'load_fullprof_calc_profile', side_effect=load),
         patch.object(verification, 'use_reference_grid', side_effect=install_grid),
         patch.object(verification, 'assert_patterns_agree', side_effect=compare),
-        patch.object(verification, 'show_pattern_comparison'),
+        patch.object(verification, 'show_pattern_comparison') as display,
     ):
         exec(  # noqa: S102 -- execute only the committed page and its test-owned AST mutations
             compile(ast.fix_missing_locations(tree), str(PAGE), 'exec'),
             {'__name__': '__main__', '__file__': str(PAGE)},
         )
+    assert display.call_count == 1, 'The live page must reach its comparison display'
     assert state.get('compared'), ' executable page must reach its agreement assertion'
 
 

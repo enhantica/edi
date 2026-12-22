@@ -112,11 +112,13 @@ def test_page_uses_fullprof_and_rejects_disabled_polarization(disabled):
         patch.object(verify, 'load_fullprof_calc_profile', side_effect=load),
         patch.object(verify, 'use_reference_grid', side_effect=install_grid),
         patch.object(verify, 'assert_patterns_agree', side_effect=compare),
-        patch.object(verify, 'show_pattern_comparison'),
+        patch.object(verify, 'show_pattern_comparison') as display,
         patch.object(edi.Analysis, 'calculate', calc),
     ):
         runpy.run_path(str(PAGE), run_name='__main__')
-    assert state.get('compared'), ' executable page must reach the agreement assertion'
+    assert state.get('compared') and display.call_count == 1, (
+        'The live page must reach its numerical agreement and comparison display'
+    )
     if disabled:
         assert state.get('disabled') and state.get('rejected'), (
             ' disabling polarization must be rejected at the real page agreement assertion'

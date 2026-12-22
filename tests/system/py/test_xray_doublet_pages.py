@@ -130,11 +130,13 @@ def test_page_compares_live_calculation_and_rejects_disabled_correction(case, di
         patch.object(verify, 'load_fullprof_calc_profile', side_effect=load),
         patch.object(verify, 'use_reference_grid', side_effect=install_grid),
         patch.object(verify, 'assert_patterns_agree', side_effect=compare),
-        patch.object(verify, 'show_pattern_comparison'),
+        patch.object(verify, 'show_pattern_comparison') as display,
         patch.object(edi.Analysis, 'calculate', calc),
     ):
         runpy.run_path(str(page), run_name='__main__')
-    assert state.get('compared'), 'The executable page must reach its agreement assertion'
+    assert state.get('compared') and display.call_count == (2 if case == 'absorption' else 1), (
+        'The live page must reach its numerical agreement and comparison display'
+    )
     if disabled:
         assert state.get('disabled'), 'The page escape must reach the real correction parameter'
         assert state.get('rejected'), (
