@@ -334,8 +334,8 @@ ScanTemplate scan_template_of(const Project& scan) {
     for (std::size_t place = 0; place < index.rows.size(); ++place) {
         if (index.rows[place].offset < 0) continue;
         ++out.attempted;
-        out.fitted += scan_row_fitted(index, place) ? 1 : 0;
-        out.converged += index.rows[place].converged ? 1 : 0;
+        if (scan_row_fitted(index, place)) ++out.fitted;
+        if (index.rows[place].converged) ++out.converged;
     }
     if (!out.place) return out;
     if (index.rows[*out.place].offset >= 0) out.row = index.rows[*out.place];
