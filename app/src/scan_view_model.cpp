@@ -18,6 +18,7 @@
 #include <stdexcept>
 
 #include "background.hpp"
+#include "edi/data_load.hpp"
 #include "edi/hdf5_blocks.hpp"
 #include "edi/display.hpp"
 #include "edi/presentation.hpp"
@@ -151,14 +152,22 @@ void background_of(const edi::ExperimentBase& experiment, std::vector<double>& x
     }
 }
 
-std::vector<std::pair<double, double>> excluded_of(const edi::ExperimentBase& experiment) {
+std::vector<std::pair<double, double>> finite_ranges(const std::vector<std::pair<double, double>>& ranges) {
     std::vector<std::pair<double, double>> out;
-    for (const auto& [start, end] : edi::excluded_region_ranges(experiment.excluded_regions)) {
+    for (const auto& [start, end] : ranges) {
         if (std::isfinite(start) && std::isfinite(end)) {
             out.emplace_back(std::min(start, end), std::max(start, end));
         }
     }
     return out;
+}
+
+// The regions every dataset of a scan shares: without those of the points that only this one's data lack.
+std::vector<std::pair<double, double>> shared_exclusions(const edi::ExperimentBase& experiment) {
+    std::vector<std::pair<double, double>> ranges = edi::excluded_region_ranges(experiment.excluded_regions);
+    const std::vector<std::pair<double, double>> own = edi::unmeasured_runs(experiment);
+    std::erase_if(ranges, [&own](const auto& range) { return std::find(own.begin(), own.end(), range) != own.end(); });
+    return finite_ranges(ranges);
 }
 
 }  // namespace
@@ -378,7 +387,7 @@ void ScanViewModel::setJoint(const edi::Project* project) {
                     pattern.background.push_back(d_of(xs, bs, x, false));
                 }
             }
-            pattern.excluded = excluded_of(*experiment);
+            pattern.excluded = finite_ranges(edi::unfitted_ranges(*experiment));
             next.push_back(std::move(pattern));
         }
     }
@@ -767,6 +776,7 @@ void ScanViewModel::readNext() {
                     if (std::none_of(x.begin(), x.end(), [](double value) { return std::isfinite(value); })) {
                         throw std::runtime_error("the pattern has no x range");
                     }
+                    read.unmeasured = edi::unmeasured_regions(x, data.intensity_meas_su.get());
                     read.x.assign(x.begin(), x.end());
                     read.intensity.assign(y.begin(), y.end());
                     read.intensity.resize(read.x.size(), kNaN);
@@ -856,7 +866,8 @@ void ScanViewModel::deliver(const std::vector<Unit>& units, std::vector<Read>& d
             pattern.scale = read.scale;
             applySeriesBank(pattern);
         } else {
-            pattern.excluded = template_excluded_;
+            pattern.unmeasured = std::move(read.unmeasured);
+            exclude(pattern);
         }
         placePattern(pattern);
         if (read.value_tried) {
@@ -980,7 +991,7 @@ bool ScanViewModel::readConversion(const edi::Project* project) {
     if (project != nullptr && !project->experiments.empty()) {
         conversion_of(project->experiment(), xs, ds);
         background_of(project->experiment(), bx, bs);
-        excluded = excluded_of(project->experiment());
+        excluded = shared_exclusions(project->experiment());
     }
     if (xs == template_x_ && ds == template_d_ && bx == template_bx_ && bs == template_bkg_ &&
         excluded == template_excluded_) {
@@ -993,10 +1004,15 @@ bool ScanViewModel::readConversion(const edi::Project* project) {
     template_excluded_ = std::move(excluded);
     if (!series_) {
         for (Pattern& pattern : patterns_) {
-            pattern.excluded = template_excluded_;
+            exclude(pattern);
         }
     }
     return true;
+}
+
+void ScanViewModel::exclude(Pattern& pattern) const {
+    pattern.excluded = template_excluded_;
+    pattern.excluded.insert(pattern.excluded.end(), pattern.unmeasured.begin(), pattern.unmeasured.end());
 }
 
 void ScanViewModel::readSeriesBanks(const edi::Project* project) {
@@ -1030,7 +1046,7 @@ void ScanViewModel::readSeriesBanks(const edi::Project* project) {
             return clamped <= std::min(ds.front(), ds.back()) ? 1e-12 : 1e12;
         };
         std::vector<std::pair<double, double>> excluded;
-        for (const auto& [a, b] : excluded_of(*experiment)) {
+        for (const auto& [a, b] : shared_exclusions(*experiment)) {
             const double da = end_of(a), db = end_of(b);
             if (std::isfinite(da) && std::isfinite(db)) excluded.emplace_back(std::min(da, db), std::max(da, db));
         }

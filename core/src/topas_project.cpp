@@ -633,7 +633,7 @@ Project convert(const std::string& path) {
     // TOPAS fits the points from start_X to finish_X, both included, less those an `exclude` range covers.
     std::vector<bool> fitted(x.size());
     for (std::size_t i = 0; i < x.size(); ++i) {
-        fitted[i] = x[i] >= low && x[i] <= high && experiment.data->intensity_meas_su.get()[i] != 0.;  // measured
+        fitted[i] = x[i] >= low && x[i] <= high;
         for (const auto& [from, to] : pattern.excluded) fitted[i] = fitted[i] && !(x[i] >= from && x[i] <= to);
     }
     if (!detail::exclude_unfitted(experiment, x, fitted)) file.fail("start_X, finish_X and exclude leave no point to fit", pattern.line);

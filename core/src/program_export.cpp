@@ -14,6 +14,7 @@
 
 #include "edi/ascii_text.hpp"
 #include "edi/background_estimate.hpp"
+#include "edi/data_load.hpp"
 #include "edi/io.hpp"
 #include "edi/parameter_walk.hpp"
 #include "edi/project_archive.hpp"
@@ -340,13 +341,8 @@ void Ties::require_placed(Project& project, const std::string& where,
 
 std::vector<bool> excluded_points(const std::vector<double>& x, const BraggPdExperiment& experiment) {
     std::vector<bool> out(x.size(), false);
-    for (const auto& region : experiment.excluded_regions) {
-        const double a = std::min(region->first.get(), region->second.get());
-        const double b = std::max(region->first.get(), region->second.get());
-        for (std::size_t i = 0; i < x.size(); ++i) {
-            if (x[i] >= a && x[i] <= b) out[i] = true;
-        }
-    }
+    const std::vector<std::pair<double, double>> unfitted = unfitted_ranges(experiment);
+    for (std::size_t i = 0; i < x.size(); ++i) out[i] = in_excluded_ranges(unfitted, x[i]);
     return out;
 }
 

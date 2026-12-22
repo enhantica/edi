@@ -98,16 +98,33 @@ std::vector<std::pair<double, double>> direct_beam_regions(bool constant_wavelen
 std::vector<std::pair<double, double>> unmeasured_regions(const std::vector<double>& x,
                                                           const std::vector<double>& uncertainty,
                                                           const std::vector<std::pair<double, double>>& excluded = {});
-/// Excludes the powder points that were never measured and that no region covers yet, which no fit can weigh: what every
-/// route without the popup does (a project's file, Python, an import). Returns the regions added.
+/// The runs of `experiment`'s powder points that were never measured, on the axis its data have now, less those
+/// `excluded` covers.
+std::vector<std::pair<double, double>> unmeasured_runs(const ExperimentBase& experiment,
+                                                       const std::vector<std::pair<double, double>>& excluded = {});
+/// What a fit of `experiment` leaves out: its excluded regions, and the points that were never measured, which no fit
+/// takes whether or not a region covers them (ADR-0126). As rows, for a file that lists them.
+std::vector<std::pair<double, double>> unfitted_ranges(const ExperimentBase& experiment);
+ItemVec<ExcludedRegion> unfitted_rows(const ExperimentBase& experiment);
+/// Adds a region for each run of powder points that were never measured and that no region covers yet, so the user sees
+/// what the fit leaves out. Every route that takes data does this. Returns the regions added.
 std::vector<std::pair<double, double>> exclude_unmeasured_points(ExperimentBase& experiment);
+/// Removes the regions that are exactly a run of the points the data now held never measured: they go with those data.
+void release_unmeasured_regions(ExperimentBase& experiment);
+/// The regions `experiment` has once `next` replaces its data: its own, with those of the old data's unmeasured points
+/// replaced by the new data's. None when they stay as they are.
+std::optional<ItemVec<ExcludedRegion>> regions_for_data(const ExperimentBase& experiment, const PdDataBase& next);
+/// Replaces the measured data of `experiment`, and its regions as regions_for_data gives them.
+void replace_measured_data(ExperimentBase& experiment, PdDataBase next);
 
 /// The choices a measured-data load applies with the data (ADR-0126 §2): three plain steps, each on unless unchecked.
 struct DataLoadOptions {
     /// Answers to the essential values, item and value; written to an experiment only where it does not know the
     /// value itself, so one answer serves a batch without overwriting a file-supplied value.
     std::vector<std::pair<std::string, double>> essentials;
-    bool excluded_regions = true;  ///< `regions` in place of the experiment's; nothing when `regions` is empty
+    /// `regions` in place of the experiment's. Off, the experiment's stay. The points that were never measured are
+    /// excluded either way.
+    bool excluded_regions = true;
     std::vector<std::pair<double, double>> regions;
     bool background = true;  ///< `_background_estimate.mode auto` and one estimate (ADR-0040)
     bool scale = true;       ///< the common phase-scale factor (ADR-0094), without its starting background point

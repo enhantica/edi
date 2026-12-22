@@ -233,10 +233,15 @@ Data two_axis_data(const fs::path& path, const std::string& where) {
     const auto uncertainties = supplied ? packed_columns(file, where, grid.count, 8) : Row{};
     const double monitor_ratio = header[4] > 1. && header[5] > 1. ? header[4] / header[5] : 1.;
     Data result;
+    result.supplied = supplied;
+    // FullProf makes a small uncertainty 1. A zero beside others says that the point was not measured, and stays.
+    const bool weighted = std::any_of(uncertainties.begin(), uncertainties.end(), [](double value) { return value != 0.; });
     for (std::size_t i = 0; i < grid.count; ++i) {
         const auto intensity = supplied ? std::max(y[i], 0.0001) : y[i];
-        const auto sigma = supplied ? (std::abs(uncertainties[i]) < 0.001 ? 1. : std::abs(uncertainties[i]))
-                                    : std::sqrt(intensity * monitor_ratio);
+        const auto sigma = !supplied                              ? std::sqrt(intensity * monitor_ratio)
+                           : weighted && uncertainties[i] == 0.   ? 0.
+                           : std::abs(uncertainties[i]) < 0.001 ? 1.
+                                                                  : std::abs(uncertainties[i]);
         result.push(grid.first + static_cast<double>(i) * grid.step, intensity, sigma);
     }
     return result;
@@ -327,6 +332,7 @@ InstrumentData read_ill(const std::string& path, const std::string& file_name) {
     scan.x = data.x;
     scan.y = data.y;
     scan.sigma = data.sigma;
+    scan.supplied = data.supplied;
     scan.temperature = data.temperature;
     file.scans.push_back(std::move(scan));
     return file;

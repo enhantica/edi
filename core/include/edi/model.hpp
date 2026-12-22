@@ -3803,6 +3803,16 @@ inline std::vector<std::pair<double, double>> excluded_region_ranges(const ItemV
     for (const auto& region : rows) ranges.emplace_back(region->first.get(), region->second.get());
     return ranges;
 }
+/// Whether `start` to `end` is a region: finite and in order. One point is a region too, with `start` equal to `end`.
+inline bool is_excluded_range(double start, double end) {
+    return std::isfinite(start) && std::isfinite(end) && start <= end;
+}
+/// Whether `x` lies in one of `ranges`, both ends included, whichever end comes first.
+inline bool in_excluded_ranges(const std::vector<std::pair<double, double>>& ranges, double x) {
+    return std::any_of(ranges.begin(), ranges.end(), [x](const auto& range) {
+        return x >= std::min(range.first, range.second) && x <= std::max(range.first, range.second);
+    });
+}
 /// Construct rows for the bounds-only replacement API.
 inline ItemVec<ExcludedRegion> excluded_region_rows(const std::vector<std::pair<double, double>>& ranges) {
     ItemVec<ExcludedRegion> rows;

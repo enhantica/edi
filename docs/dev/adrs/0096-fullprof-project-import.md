@@ -131,6 +131,11 @@ before each lower-bound lookup. Write XYDATA limits between consecutive grid coo
 to address the same channels. An excluded channel can still appear in FullProf's profile
 output with background-only intensity.
 
+An exclusion with equal bounds names one channel, the nearest one. A zero uncertainty the data file gives beside
+positive ones marks a point that was not measured, which the import excludes (ADR-0126); where the PCR already
+excludes it, the point is left out as before. A one-channel exclusion is written as an interval inside that channel's
+bin, because FullProf needs one that is not empty.
+
 Use FullProf's inversion-centred setting for bare origin-choice space-group symbols.
 Preserve its explicit `:1` where supported. Read a space group given by its number as its
 standard setting, as FullProf does, with the same `:1`/`:2` suffix rule. A phase's own

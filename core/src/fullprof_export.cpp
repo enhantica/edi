@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 #include "fullprof_wavelength.hpp"
 
+#include "edi/data_load.hpp"
 #include "edi/ascii_text.hpp"
 #include "edi/magnetic_cell.hpp"
 #include "edi/fullprof.hpp"
@@ -1697,7 +1698,7 @@ void write_pcr(Project& project, const fs::path& folder, bool fixed) {
     out << "\n!Nph Dum Ias Nre Cry Opt Aut\n" << project.structures.size()
         << " 0 0 0 0 1 1\n!Job Npr Nba Nex Nsc Nor Iwg Ilo Res Ste Uni Cor Anm Int\n";
     for (const auto& bank : banks) {
-        out << bank.job << ' ' << bank.npr << ' ' << bank.nba << ' ' << bank.model->excluded_regions.size()
+        out << bank.job << ' ' << bank.npr << ' ' << bank.nba << ' ' << unfitted_ranges(*bank.model).size()
             << ' ' << bank.neutron_lengths.size() << ' ' << static_cast<int>(bank.texture)
             << " 0 0 " << bank.res << " 0 " << static_cast<int>(bank.tof()) << " 0 0 0\n";
     }
@@ -1750,13 +1751,12 @@ void write_pcr(Project& project, const fs::path& folder, bool fixed) {
         if (banks[i].nba >= 2) {
             write_background(out, banks[i], codes, i + 1);
         }
-        const auto& exclusions = banks[i].model->excluded_regions;
+        // The points that were not measured too: their uncertainty is written as 1.
+        const auto exclusions = unfitted_ranges(*banks[i].model);
         if (!exclusions.empty()) {
             out << "! Excluded regions (LowT HighT) for Pattern# " << i + 1 << '\n';
             const auto& axis = banks[i].data().axis();
-            for (const auto& row : exclusions) {
-                const auto first = row->first.get();
-                const auto last = row->second.get();
+            for (const auto& [first, last] : exclusions) {
                 const auto channel = std::lower_bound(axis.begin(), axis.end(), first);
                 // FullProf converts lower exclusion endpoints to a preceding bin.
                 // An exact channel value can round down on its float32 axis.
@@ -1781,6 +1781,11 @@ void write_pcr(Project& project, const fs::path& folder, bool fixed) {
                         start = end = axis.back() + 2. * banks[i].step;
                         end += banks[i].step;
                     }
+                } else if (first == last && channel != axis.end() && *channel == first) {
+                    // One channel, as an interval that is not empty and ends before the next one.
+                    const double width = (std::next(channel) != axis.end() ? *std::next(channel) - first : banks[i].step);
+                    start = first + 0.25 * width;
+                    end = first + 0.5 * width;
                 } else if (channel != axis.end() && *channel == first && std::next(channel) != axis.end()) {
                     start = std::midpoint(first, std::min(last, *std::next(channel)));
                 }

@@ -2379,7 +2379,7 @@ class ProjectViewModel : public QObject, public ProjectEditor {
         bool own_detector = false;
         QString bank{};       // its bank, in a file of several
         QString bank_file{};  // its file, in a load of several
-        std::size_t unmeasured = 0;  // how many of `regions` hold points that were not measured
+        std::size_t unmeasured = 0;  // its runs of points that were not measured, among `regions` once it is on its axis
         // The answers last checked for this pattern and what was refused, by field: checked again only for other answers.
         struct Checked {
             quint64 revision = 0;
@@ -2388,6 +2388,7 @@ class ProjectViewModel : public QObject, public ProjectEditor {
         };
         std::optional<Checked> checked{};
     };
+    static void previewRegions(ReadPreview& preview);  // what the detector proposes for it
     // What a load of GSAS files says once, however many it has, after all of them are in (edi ADR-0136).
     struct GsasNotes {
         bool bin_counts = false;        // some file was converted as PlainDataLoad::bin_counts

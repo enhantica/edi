@@ -13,6 +13,7 @@
 #include <sstream>
 
 #include "cryspy_project.hpp"
+#include "edi/data_load.hpp"
 #include "edi/ascii_text.hpp"
 #include "edi/display.hpp"
 #include "edi/model.hpp"
@@ -335,9 +336,10 @@ void write_powder(std::ostream& out, const BraggPdExperiment& experiment, const 
             << " 0\n";
     }
 
-    if (!experiment.excluded_regions.empty()) {
+    // The points that were not measured too: their uncertainty is written as 1.
+    if (const auto regions = unfitted_rows(experiment); !regions.empty()) {
         out << "\nloop_\n_exclude_id\n_exclude_2theta_min\n_exclude_2theta_max\n";
-        for (const auto& region : experiment.excluded_regions) {
+        for (const auto& region : regions) {
             const auto id = region->id.value();
             out << value_token(id, of("the excluded region id")) << " "
                 << plain(region->first.get(), of("excluded region " + id)) << " "

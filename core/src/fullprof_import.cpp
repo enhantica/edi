@@ -24,6 +24,7 @@
 #include "crysta/broadening_bases.hpp"
 #include "crysta/magnetic.hpp"
 #include "edi/ascii_text.hpp"
+#include "edi/data_load.hpp"
 #include "edi/magnetic_cell.hpp"
 #include "edi/categories.hpp"
 #include "edi/edit.hpp"
@@ -441,6 +442,7 @@ Data dmc_data(const fs::path& path) {
     const auto y = packed_columns(file, path.string(), grid.count, 8);
     const auto sigma = packed_columns(file, path.string(), grid.count, 8);
     Data result;
+    result.supplied = true;
     for (std::size_t i = 0; i < grid.count; ++i) {
         result.push(grid.first + static_cast<double>(i) * grid.step, y[i], std::abs(sigma[i]));
     }
@@ -487,6 +489,7 @@ Data gsas_data(const fs::path& path, bool isis) {
         throw IoError(path.string() + ": truncated or additional GSAS bank data");
     }
     Data result;
+    result.supplied = true;
     const auto points = raw.x.size() - (ralf ? 1U : 0U);
     for (std::size_t i = 0; i < points; ++i) {
         // Both RALF forms use the forward bin width and omit the final edge.
@@ -545,6 +548,7 @@ Data xy_data(const fs::path& path) {
         const auto row = numbers(fields, path.string());
         const double y = row[1] * y_factor;
         const double sigma = row.size() == 3 ? row[2] * y_factor : std::sqrt(std::max(1., y));
+        result.supplied = result.supplied || row.size() == 3;
         result.push(row[0] * x_factor, y, sigma);
     }
     if (file.bad()) {
@@ -727,19 +731,20 @@ void powder_data(const PCR& pcr, Pattern& pattern) {
     const auto lo = pattern.lo - fullprof_range_tolerance(pattern.lo);
     const auto hi = pattern.hi + fullprof_range_tolerance(pattern.hi);
     Data data;
+    const auto source_ranges = excluded_region_ranges(pattern.model->excluded_regions);
+    // Beside points with an uncertainty, a zero one the file gives says that the point was not measured.
+    const bool weighted =
+        source.supplied && std::any_of(source.sigma.begin(), source.sigma.end(), [](double sigma) { return sigma > 0.; });
     for (std::size_t i = 0; i < source.x.size(); ++i) {
         const auto x = source.x[i];
         if (x < lo || x > hi) {
             continue;
         }
-        if (source.sigma[i] == 0. && std::any_of(pattern.model->excluded_regions.begin(),
-                                                pattern.model->excluded_regions.end(), [x](const auto& region) {
-                return x >= region->first.get() && x <= region->second.get();
-            })) {
+        if (source.sigma[i] == 0. && in_excluded_ranges(source_ranges, x)) {
             continue;  // No weight was supplied for a point the source explicitly excludes.
         }
         if ((!data.x.empty() && data.x.back() >= x) || !std::isfinite(x) || !std::isfinite(source.y[i]) ||
-            !std::isfinite(source.sigma[i]) || source.sigma[i] <= 0.) {
+            !std::isfinite(source.sigma[i]) || source.sigma[i] < 0. || (source.sigma[i] == 0. && !weighted)) {
             pcr.fail("Invalid FullProf data row in " + path.filename().string());
         }
         data.push(x, source.y[i], source.sigma[i]);
@@ -753,6 +758,17 @@ void powder_data(const PCR& pcr, Pattern& pattern) {
     for (const auto& region : exp.excluded_regions) {
         const auto first = region->first.get();
         const auto second = region->second.get();
+        if (first == second) {
+            // One point: the channel nearest to it, which the file's rounding can miss.
+            const auto next = std::lower_bound(data.x.begin(), data.x.end(), first);
+            const auto nearest = next == data.x.end()     ? std::prev(next)
+                                 : next == data.x.begin() ? next
+                                 : first - *std::prev(next) < *next - first ? std::prev(next)
+                                                                             : next;
+            region->first = *nearest;
+            region->second = *nearest;
+            continue;
+        }
         if (!pattern.tof() && (pattern.format == 3 || pattern.format == 10)) {
             const auto bound = [&](double edge) {
                 // D20 uses a rounded channel index from the regular grid.
@@ -793,6 +809,7 @@ void powder_data(const PCR& pcr, Pattern& pattern) {
     exp.data->intensity_meas = std::move(data.y);
     exp.data->intensity_meas_su = std::move(data.sigma);
     exp.calculation_only = false;
+    exclude_unmeasured_points(exp);
 }
 
 struct CodedRow {
@@ -4438,8 +4455,8 @@ std::vector<Pattern> patterns_from_header(const PCR& pcr, const std::vector<std:
                     (interval[0] == 0. || interval[0] < pattern.lo || interval[0] > pattern.hi)) {
                     continue;  // A legacy unused exclusion row outside the fitted range.
                 }
-                if (interval[0] >= interval[1]) {
-                    pcr.fail("FullProf exclusion start must precede its end", row);
+                if (!is_excluded_range(interval[0], interval[1])) {
+                    pcr.fail("FullProf exclusion ends before it starts", row);
                 }
                 pattern.model->excluded_regions.push_back(std::make_shared<ExcludedRegion>(interval[0], interval[1]));
             }

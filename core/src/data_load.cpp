@@ -102,7 +102,7 @@ void check_essential(ExperimentBase& experiment, const std::string& item, double
 void check_regions(const DataLoadOptions& options) {
     if (!options.excluded_regions) return;
     for (const auto& [start, end] : options.regions)
-        if (!(std::isfinite(start) && std::isfinite(end) && start < end))
+        if (!is_excluded_range(start, end))
             throw std::invalid_argument("an excluded region ends before it starts");
 }
 
@@ -318,14 +318,67 @@ std::vector<DetectedRegion> detect_excluded_regions(const ExperimentBase& experi
     return regions;
 }
 
+std::vector<std::pair<double, double>> unmeasured_runs(const ExperimentBase& experiment,
+                                                       const std::vector<std::pair<double, double>>& excluded) {
+    if (!detectable(experiment)) return {};
+    return unmeasured_regions(experiment.data->axis(), experiment.data->intensity_meas_su.get(), excluded);
+}
+
+std::vector<std::pair<double, double>> unfitted_ranges(const ExperimentBase& experiment) {
+    std::vector<std::pair<double, double>> ranges = excluded_region_ranges(experiment.excluded_regions);
+    const std::vector<std::pair<double, double>> runs = unmeasured_runs(experiment, ranges);
+    ranges.insert(ranges.end(), runs.begin(), runs.end());
+    return ranges;
+}
+
+ItemVec<ExcludedRegion> unfitted_rows(const ExperimentBase& experiment) {
+    ItemVec<ExcludedRegion> rows = experiment.excluded_regions;
+    for (const auto& [start, end] : unmeasured_runs(experiment, excluded_region_ranges(rows)))
+        rows.push_back(ExcludedRegion(start, end));
+    return rows;
+}
+
 std::vector<std::pair<double, double>> exclude_unmeasured_points(ExperimentBase& experiment) {
-    if (!experiment.pending_axis.empty() || !detectable(experiment)) return {};
-    std::vector<std::pair<double, double>> held;
-    for (const auto& region : experiment.excluded_regions) held.emplace_back(region->first.get(), region->second.get());
+    if (!experiment.pending_axis.empty()) return {};  // not yet on its axis
     std::vector<std::pair<double, double>> added =
-        unmeasured_regions(experiment.data->axis(), experiment.data->intensity_meas_su.get(), held);
+        unmeasured_runs(experiment, excluded_region_ranges(experiment.excluded_regions));
     for (const auto& [start, end] : added) experiment.excluded_regions.push_back(ExcludedRegion(start, end));
     return added;
+}
+
+void release_unmeasured_regions(ExperimentBase& experiment) {
+    const std::vector<std::pair<double, double>> runs = unmeasured_runs(experiment);
+    for (std::size_t i = experiment.excluded_regions.size(); i-- > 0;) {
+        const ExcludedRegion& region = *experiment.excluded_regions[i];
+        if (std::find(runs.begin(), runs.end(), std::pair(region.first.get(), region.second.get())) != runs.end())
+            experiment.excluded_regions.erase_at(i);
+    }
+}
+
+std::optional<ItemVec<ExcludedRegion>> regions_for_data(const ExperimentBase& experiment, const PdDataBase& next) {
+    if (experiment.reflections || experiment.experiment_type.effective_sample_form() != SampleFormEnum::POWDER)
+        return std::nullopt;
+    const std::vector<std::pair<double, double>> before = excluded_region_ranges(experiment.excluded_regions);
+    const std::vector<std::pair<double, double>> old = unmeasured_runs(experiment);
+    const auto stays = [&old](const std::pair<double, double>& range) {
+        return std::find(old.begin(), old.end(), range) == old.end();
+    };
+    std::vector<std::pair<double, double>> after;
+    std::copy_if(before.begin(), before.end(), std::back_inserter(after), stays);
+    const std::vector<std::pair<double, double>> runs = unmeasured_regions(next.axis(), next.intensity_meas_su.get(), after);
+    after.insert(after.end(), runs.begin(), runs.end());
+    if (after == before) return std::nullopt;
+    ItemVec<ExcludedRegion> rows = experiment.excluded_regions;
+    for (std::size_t i = rows.size(); i-- > 0;)
+        if (!stays(before[i])) rows.erase_at(i);
+    for (const auto& [start, end] : runs) rows.push_back(ExcludedRegion(start, end));
+    return rows;
+}
+
+void replace_measured_data(ExperimentBase& experiment, PdDataBase next) {
+    if (auto regions = regions_for_data(experiment, next)) experiment.excluded_regions = std::move(*regions);
+    experiment.data = std::move(next);
+    experiment.calculation_only = false;
 }
 
 DataLoadOptions default_load_options(const ExperimentBase& loaded) {
@@ -445,19 +498,20 @@ DataLoadOutcome apply_load_options(Project& project, std::size_t index, const Da
     const bool pattern = experiment.data.has_value() && !experiment.calculation_only && !experiment.reflections;
     // 1. The excluded regions: the step's result for the new data in place of the experiment's, the detected regions
     // or none (the owner, 2026-11-30: the regions belong to the data).
-    if (options.excluded_regions && powder) {
-        outcome.regions_replaced = experiment.excluded_regions.size();
+    if (powder) {
         outcome.noisy_ends = !carries_wavelength(experiment);
-        experiment.excluded_regions.assign(std::vector<ItemVec<ExcludedRegion>::Ptr>{});
-        for (const auto& [start, end] : options.regions) {
-            experiment.excluded_regions.push_back(ExcludedRegion(start, end));
-            outcome.regions.emplace_back(start, end);
+        if (options.excluded_regions) {
+            outcome.regions_replaced = experiment.excluded_regions.size();
+            experiment.excluded_regions.assign(std::vector<ItemVec<ExcludedRegion>::Ptr>{});
+            for (const auto& [start, end] : options.regions) {
+                experiment.excluded_regions.push_back(ExcludedRegion(start, end));
+                outcome.regions.emplace_back(start, end);
+            }
         }
-        // An axis converted above had no regions to offer before.
+        // The points that were never measured are not a choice: no fit takes them. With the step off, or on an axis
+        // converted above, their regions are added here.
         for (const auto& added : exclude_unmeasured_points(experiment)) outcome.regions.push_back(added);
-        const std::vector<std::pair<double, double>> unmeasured =
-            pattern ? unmeasured_regions(experiment.data->axis(), experiment.data->intensity_meas_su.get())
-                    : std::vector<std::pair<double, double>>{};
+        const std::vector<std::pair<double, double>> unmeasured = unmeasured_runs(experiment);
         for (const auto& region : outcome.regions)
             if (std::find(unmeasured.begin(), unmeasured.end(), region) != unmeasured.end())
                 outcome.unmeasured.push_back(region);

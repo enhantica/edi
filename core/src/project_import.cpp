@@ -22,6 +22,7 @@
 #include <sstream>
 
 #include "edi/categories.hpp"
+#include "edi/data_load.hpp"
 #include "edi/edits.hpp"
 #include "edi/io.hpp"
 #include "edi/model.hpp"
@@ -524,7 +525,12 @@ BraggPdExperiment imported_cw_powder_experiment(RadiationProbeEnum probe) {
 
 bool exclude_unfitted(BraggPdExperiment& experiment, const std::vector<double>& x, const std::vector<bool>& fitted) {
     const std::size_t n = x.size();
-    if (std::find(fitted.begin(), fitted.end(), true) == fitted.end()) return false;
+    // With the data in, a point that was not measured is none to fit.
+    const std::vector<double> none;
+    const std::vector<double>& su = experiment.data ? experiment.data->intensity_meas_su.get() : none;
+    bool some = false;
+    for (std::size_t i = 0; i < n; ++i) some = some || (fitted[i] && !(su.size() == n && su[i] == 0.));
+    if (!some) return false;
     for (std::size_t i = 0; i < n;) {
         if (fitted[i]) {
             ++i;
@@ -537,6 +543,7 @@ bool exclude_unfitted(BraggPdExperiment& experiment, const std::vector<double>& 
         experiment.excluded_regions.push_back(ExcludedRegion{from, to});
         i = end;
     }
+    exclude_unmeasured_points(experiment);
     return true;
 }
 

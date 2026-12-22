@@ -6111,8 +6111,9 @@ namespace {
 
 // A NeXus pattern's rows taken as crysta's plain-data reader takes a file's (ADR-0130): a non-finite row skipped,
 // y <= 0 dropped, a missing sigma sqrt(max(y, 1)), a sigma below 1e-4 made 1 unless `keep_sigma`, a repeated x keeping
-// its first row, then sorted by x. A row whose sigma is zero beside rows that have one was not measured, and is kept.
-PlainDataRows plain_rows_of(const nexus::Rows& rows, const std::string& path, bool keep_sigma = false) {
+// its first row, then sorted by x. A row whose sigma is zero beside rows that have one was not measured, and is kept,
+// unless the reader `derived` the sigmas from the counts.
+PlainDataRows plain_rows_of(const nexus::Rows& rows, const std::string& path, bool keep_sigma = false, bool derived = false) {
     struct Row {
         double x, y, sigma;
         bool derived;
@@ -6120,7 +6121,8 @@ PlainDataRows plain_rows_of(const nexus::Rows& rows, const std::string& path, bo
     PlainDataRows out;
     std::vector<Row> kept;
     std::unordered_set<double> seen;
-    const bool weighted = std::any_of(rows.sigma.begin(), rows.sigma.end(), [](double sigma) { return sigma > 0.0; });
+    const bool weighted =
+        !derived && std::any_of(rows.sigma.begin(), rows.sigma.end(), [](double sigma) { return sigma > 0.0; });
     for (std::size_t i = 0; i < rows.x.size() && i < rows.y.size(); ++i) {
         const double x = rows.x[i];
         const double y = rows.y[i];
@@ -6139,7 +6141,8 @@ PlainDataRows plain_rows_of(const nexus::Rows& rows, const std::string& path, bo
             ++out.duplicates;
             continue;
         }
-        kept.push_back(supplied ? Row{x, y, given < 1e-4 && !keep_sigma && !unmeasured ? 1.0 : given, false}
+        const bool as_given = keep_sigma && given > 0.0;
+        kept.push_back(supplied ? Row{x, y, as_given ? given : crysta::supplied_uncertainty(given, weighted), false}
                                 : Row{x, y, std::sqrt(std::max(y, 1.0)), true});
     }
     if (kept.empty()) throw IoError(path + " holds no data rows");
@@ -6233,7 +6236,7 @@ PlainDataRows read_gsas_pattern(GsasData file, const std::string& where) {
     const auto rows_of = [several, &where](GsasPattern& pattern) {
         const std::string bank = "bank" + std::to_string(pattern.bank.number);
         PlainDataRows read = plain_rows_of({std::move(pattern.x), std::move(pattern.y), std::move(pattern.sigma)},
-                                           several ? where + ": " + bank : where, true);
+                                           several ? where + ": " + bank : where, true, pattern.derived);
         read.unweighted = pattern.unweighted;
         read.preset.twotheta_bank = pattern.bank.twotheta;
         read.preset.d_to_tof_linear = pattern.bank.d_to_tof_linear;
@@ -6246,14 +6249,15 @@ PlainDataRows read_gsas_pattern(GsasData file, const std::string& where) {
 }
 
 // A diffractometer data file's ranges or scans (ADR-0141), the first holding the others as a GSAS file's banks do, each
-// with the tube's wavelengths. Their uncertainties are from the counts, so they stay as they are.
+// with the tube's wavelengths. Their uncertainties are from the counts, so they stay as they are and none of them says
+// that a point was not measured; only an ILL file can give its own.
 PlainDataRows read_instrument_pattern(InstrumentData file, const std::string& where) {
     const bool several = file.scans.size() > 1;
     std::size_t number = 0;
     const auto rows_of = [&](InstrumentScan& scan) {
         const std::string label = "scan" + std::to_string(++number);
         PlainDataRows read = plain_rows_of({std::move(scan.x), std::move(scan.y), std::move(scan.sigma)},
-                                           several ? where + ": " + label : where, true);
+                                           several ? where + ": " + label : where, true, !scan.supplied);
         const bool own = scan.wavelength.has_value();
         read.preset.wavelength = own ? scan.wavelength : file.header.wavelength;
         read.preset.wavelength_2 = own ? scan.wavelength_2 : file.header.wavelength_2;
@@ -6309,21 +6313,10 @@ std::string copy_scan_file(const std::string& from, const std::string& directory
         header.banks.emplace_back();
         rows = read_instrument_pattern(std::move(file), name);
     }
-    // A point that was not measured has nothing for the scan to fit.
-    PlainDataRows measured;
-    for (std::size_t i = 0; i < rows.x.size(); ++i) {
-        if (rows.sigma[i] == 0.0) continue;
-        measured.x.push_back(rows.x[i]);
-        measured.y.push_back(rows.y[i]);
-        measured.sigma.push_back(rows.sigma[i]);
-    }
-    if (!measured.x.empty()) {
-        rows.x = std::move(measured.x);
-        rows.y = std::move(measured.y);
-        rows.sigma = std::move(measured.sigma);
-    }
-    // The scan's reader takes such an uncertainty for a missing one and makes it 1.
-    const auto small = std::find_if(rows.sigma.begin(), rows.sigma.end(), [](double sigma) { return sigma < 1e-4; });
+    // The scan's reader takes such an uncertainty for a missing one and makes it 1. A zero stays: the point was not
+    // measured, and the scan leaves it out.
+    const auto small =
+        std::find_if(rows.sigma.begin(), rows.sigma.end(), [](double sigma) { return sigma != 0.0 && sigma < 1e-4; });
     if (small != rows.sigma.end())
         throw IoError(name + " has an uncertainty below 0.0001 at x = " +
                       std::to_string(rows.x[static_cast<std::size_t>(small - rows.sigma.begin())]) +
@@ -6461,6 +6454,7 @@ PlainDataLoad experiment_with_read(const BraggPdExperiment& experiment, DataFile
         // New data from this file, reflections or a pattern: an earlier link of the experiment's data no longer holds. A
         // caller that links the new file says so itself.
         into.detach_data_source();
+        release_unmeasured_regions(into);  // the previous data's unmeasured points
         // New data starts with an unknown facility and instrument, which the user chooses (ADR-0054); the previous
         // data's description does not carry over.
         into.description_chosen = true;
@@ -8261,11 +8255,16 @@ std::pair<std::vector<double>, std::vector<double>> series_experiment_d(
         point_value(cells_of, key, "instrument.d_to_tof_linear", instrument.calib_d_to_tof_linear.value.get());
     const double quadratic = point_value(cells_of, key, "instrument.d_to_tof_quadratic",
                                          instrument.calib_d_to_tof_quadratic.value.get());
-    std::vector<double> d(std::min(x.size(), y.size()));
-    std::vector<double> intensity(d.size());
-    for (std::size_t i = 0; i < d.size(); ++i) {
-        d[i] = crysta::measured_point_d_spacing(kind, x[i], offset, linear, quadratic, wavelength);
-        intensity[i] = y[i] / scale;
+    // The points this file did not measure are not part of the row, and no fit takes them.
+    const std::vector<std::pair<double, double>> unmeasured = unmeasured_regions(x, data.intensity_meas_su.get());
+    std::vector<double> d;
+    std::vector<double> intensity;
+    d.reserve(x.size());
+    intensity.reserve(x.size());
+    for (std::size_t i = 0; i < std::min(x.size(), y.size()); ++i) {
+        if (in_excluded_ranges(unmeasured, x[i])) continue;
+        d.push_back(crysta::measured_point_d_spacing(kind, x[i], offset, linear, quadratic, wavelength));
+        intensity.push_back(y[i] / scale);
     }
     return {std::move(d), std::move(intensity)};
 }
@@ -8807,8 +8806,7 @@ void set_scan_template_file(Project& project, const std::string& file) {
     PdDataBase data = read_scan_dataset(directory, file, project.experiment().effective_beam_mode(),
                                         experiment_calibration(project.experiment()));
     refuse_ikeda_carpenter_grid(project.experiment(), data, file);
-    project.experiment().data = std::move(data);
-    project.experiment().calculation_only = false;
+    replace_measured_data(project.experiment(), std::move(data));
     project.sequential_fit.template_file = file;
 }
 
@@ -8829,8 +8827,7 @@ void read_linked_template(Project& project) {
         PdDataBase data = read_scan_dataset(scan_runtime_config(project).data_dir, file, experiment->effective_beam_mode(),
                                             experiment_calibration(*experiment));
         refuse_ikeda_carpenter_grid(*experiment, data, file);
-        experiment->data = std::move(data);
-        experiment->calculation_only = false;
+        replace_measured_data(*experiment, std::move(data));
     }
 }
 
@@ -15885,14 +15882,15 @@ std::vector<ScanFileRecord> read_scan_rows(const std::filesystem::path& csv_path
 }
 
 // A scan file's pattern as crysta's fit left it on `fitted`: the measured and computed columns shared, not copied,
-// the reflections grouped as capture_pattern groups them, the excluded regions and phase places from the template
-// `model`. What a calculation of that file at its fitted values would show, without calculating it again.
+// the reflections grouped as capture_pattern groups them, the excluded regions and the file's own unmeasured points
+// from the fit, the phase places from the template `model`. What a calculation of that file at its fitted values would
+// show, without calculating it again.
 PatternSource fitted_scan_pattern(const Project& model, const crysta::Project& fitted, std::size_t index) {
     PatternSource source;
     const ExperimentBase& experiment =
         index < model.experiments.size() ? *model.experiments[index] : model.experiment();
     const crysta::BraggPdExperiment& engine = fitted.experiments[index];
-    for (const auto& [start, end] : excluded_region_ranges(experiment.excluded_regions)) {
+    for (const auto& [start, end] : crysta::unfitted_ranges(engine)) {
         source.excluded.push_back({std::min(start, end), std::max(start, end)});
     }
     // The axis is titled by its data item's dictionary label and units (edi ADR-0051).
@@ -17322,7 +17320,8 @@ crysta::BackgroundEstimateInput engine_estimate_input(const ExperimentBase& expe
     const PdDataBase& data = *experiment.data;
     return crysta::background_estimate_input(data.axis(), data.intensity_meas.get(), data.intensity_calc.values(),
                                              data.intensity_bkg.values(),
-                                             excluded_region_ranges(experiment.excluded_regions), use_model);
+                                             excluded_region_ranges(experiment.excluded_regions), use_model,
+                                             data.intensity_meas_su.get());
 }
 
 BackgroundEstimate from_engine(const crysta::BackgroundEstimate& estimate, bool used_model) {
@@ -18972,16 +18971,10 @@ std::vector<MagneticPeak> magnetic_mark_candidates(const Project& project, std::
     }
     const PdDataBase& data = *source.data;
     const std::vector<double>& x = data.axis();
-    // The mask is the experiment's excluded regions on its axis, whether or not anything has been calculated.
+    // The mask is what a fit leaves out, whether or not anything has been calculated.
     std::vector<bool> included(x.size(), true);
-    for (const auto& region : source.excluded_regions) {
-        if (!region->axis.value().empty()) continue;
-        const double lo = std::min(region->first.get(), region->second.get());
-        const double hi = std::max(region->first.get(), region->second.get());
-        for (std::size_t i = 0; i < x.size(); ++i) {
-            if (x[i] >= lo && x[i] <= hi) included[i] = false;
-        }
-    }
+    const std::vector<std::pair<double, double>> unfitted = unfitted_ranges(source);
+    for (std::size_t i = 0; i < x.size(); ++i) included[i] = !in_excluded_ranges(unfitted, x[i]);
     const KEngine k(project, project.structures[parent]->name.value());  // bound to the phase
     const std::string parent_name = project.structures[parent]->name.value();
     const crysta::Structure& structure = engine_structure(k.engine, parent_name);
@@ -19071,15 +19064,7 @@ MagneticPeak magnetic_peak_near(const Project& project, std::size_t experiment, 
     const std::vector<double>& axis = source.data->axis();
     const std::vector<double>& y = source.data->intensity_meas.get();
     if (axis.size() != y.size() || axis.size() < 3) return exact;
-    const auto excluded = [&source](double at) {
-        for (const auto& region : source.excluded_regions) {
-            if (!region->axis.value().empty()) continue;
-            if (at >= std::min(region->first.get(), region->second.get()) &&
-                at <= std::max(region->first.get(), region->second.get()))
-                return true;
-        }
-        return false;
-    };
+    const auto excluded = [unfitted = unfitted_ranges(source)](double at) { return in_excluded_ranges(unfitted, at); };
     // The nearest measured maximum whose own half width holds the click (reviews 30 and 31): maxima are taken
     // outward from the click, nearest first, with no cap, since the width varies along the pattern (a TOF width
     // can grow as d²). The first that holds the click is the nearest such one.

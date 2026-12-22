@@ -54,7 +54,7 @@ struct DataLoadQuestion {
     bool powder = false;
     bool timeOfFlight = false;
     bool hasRegions = false;
-    bool hasUnmeasured = false;   // some regions hold points that were not measured
+    bool hasUnmeasured = false;   // some points were not measured: always excluded
     bool onlyUnmeasured = false;  // and no other region was found
     // ADR-0130: one measured-data file from a data collection or a web address may be linked instead of copied; the
     // storage choice's preset, ADR-0069's rule (copied up to 50 MiB).

@@ -12,6 +12,7 @@
 #include <stdexcept>
 #include <utility>
 
+#include "edi/data_load.hpp"
 #include "edi/display.hpp"
 #include "edi/magnetic_cell.hpp"
 #include "edi/model.hpp"
@@ -750,7 +751,7 @@ PatternSource capture_pattern(const Project& project, std::size_t experiment_ind
     PatternSource source;
     const ExperimentBase& experiment = *project.experiments[experiment_index];
     source.experiment_place = experiment_index;
-    for (const auto& [start, end] : excluded_region_ranges(experiment.excluded_regions)) {
+    for (const auto& [start, end] : unfitted_ranges(experiment)) {
         source.excluded.push_back({std::min(start, end), std::max(start, end)});
     }
     if (experiment.reflections.has_value()) {  // a single crystal: its calculated F², by reflection

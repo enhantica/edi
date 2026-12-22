@@ -1436,7 +1436,7 @@ void ProjectViewModel::noteLoaded(const QString& name, const edi::DataLoadOutcom
                              .arg(QString::fromStdString(value.label), name,
                                   QString::fromStdString(edi::statistic_text(value.item, value.value))));
     // A constant-wavelength pattern's region is its direct beam; a time-of-flight pattern's are its noisy ends. In either,
-    // points that were not measured have their own.
+    // points that were not measured have their own, added also when nothing else is replaced.
     const char* variant = outcome.noisy_ends ? "time-of-flight" : "";
     for (const auto& [start, end] : outcome.regions) {
         const QString from = QString::fromStdString(edi::display_text("excluded_region.start", start, variant));
@@ -4573,10 +4573,7 @@ bool ProjectViewModel::loadSeriesOfJointFits(ExperimentViewModel* experiment, co
                     rereads.push_back(fileReread(*next->experiments[g], false, {}));
                     auto snapshot = std::make_shared<const edi::BraggPdExperiment>(*next->experiments[g]);
                     ReadPreview preview{{path, 0}, std::move(snapshot), {}, {}, false, g < detectors.size() && detectors[g]};
-                    for (const edi::DetectedRegion& found : edi::detect_excluded_regions(*preview.experiment)) {
-                        preview.regions.emplace_back(found.start, found.end);
-                        preview.unmeasured += found.unmeasured ? 1 : 0;
-                    }
+                    previewRegions(preview);
                     preview.missing = edi::missing_essential_values(*preview.experiment);
                     previews.push_back(std::move(preview));
                 }
@@ -6521,10 +6518,7 @@ bool ProjectViewModel::startDataLoad(DataLoadOrder order) {
                         const QString bank = dataset.empty() ? QString() : QString::fromStdString(experiment.name.value().substr(dataset.size() + 1));
                         auto snapshot = std::make_shared<const edi::BraggPdExperiment>(std::move(experiment));
                         ReadPreview preview{{wanted.reader, outcome.previews.size()}, std::move(snapshot), {}, {}, outcome.read->gsas, detector, bank};
-                        for (const edi::DetectedRegion& found : edi::detect_excluded_regions(*preview.experiment)) {
-                            preview.regions.emplace_back(found.start, found.end);
-                            preview.unmeasured += found.unmeasured ? 1 : 0;
-                        }
+                        previewRegions(preview);
                         preview.missing = edi::missing_essential_values(*preview.experiment);
                         outcome.previews.push_back(std::move(preview));
                     };
@@ -7026,6 +7020,13 @@ void ProjectViewModel::setAskDataLoadOptions(bool ask) {
     if (ask_data_load_options_ == ask) return;
     ask_data_load_options_ = ask;
     emit askDataLoadOptionsChanged();
+}
+
+void ProjectViewModel::previewRegions(ReadPreview& preview) {
+    for (const edi::DetectedRegion& found : edi::detect_excluded_regions(*preview.experiment))
+        preview.regions.emplace_back(found.start, found.end);
+    // Also on an axis that waits for the user's calibration, where no region can be placed yet.
+    preview.unmeasured = edi::unmeasured_runs(*preview.experiment).size();
 }
 
 DataLoadQuestion ProjectViewModel::dataLoadQuestionFor(const PendingLoad& pending) const {
@@ -8282,13 +8283,7 @@ bool ProjectViewModel::kMeasurable(int experiment, double at) const {
     if (!bank.data.has_value() || bank.data->axis().empty()) return false;
     const auto [lo, hi] = std::minmax_element(bank.data->axis().begin(), bank.data->axis().end());
     if (at < *lo || at > *hi) return false;
-    for (const auto& region : bank.excluded_regions) {
-        if (!region->axis.value().empty()) continue;
-        if (at >= std::min(region->first.get(), region->second.get()) &&
-            at <= std::max(region->first.get(), region->second.get()))
-            return false;
-    }
-    return true;
+    return !edi::in_excluded_ranges(edi::unfitted_ranges(bank), at);
 }
 
 void ProjectViewModel::kRemeasure() {
@@ -10549,7 +10544,16 @@ edi::Project ProjectViewModel::promotedTemplate() {
     // Every experiment keeps the template's own file: a series point showed one file of each.
     const std::size_t count = std::min(promoted.experiments.size(), scan_template_->experiments.size());
     for (std::size_t at = 0; at < count; ++at) {
-        promoted.experiments[at]->data = scan_template_->experiments[at]->data;
+        edi::BraggPdExperiment& own = *promoted.experiments[at];
+        const std::optional<edi::PdDataBase>& data = scan_template_->experiments[at]->data;
+        // Edited at the shown dataset, the regions came with that dataset's unmeasured points: the template has its own.
+        if (data && at < project_->experiments.size() &&
+            edi::excluded_region_ranges(own.excluded_regions) !=
+                edi::excluded_region_ranges(scan_template_->experiments[at]->excluded_regions)) {
+            own.data = project_->experiments[at]->data;
+            edi::replace_measured_data(own, *data);
+        }
+        own.data = data;
         promoted.experiments[at]->calculation_only = scan_template_->experiments[at]->calculation_only;
     }
     return promoted;
@@ -12790,7 +12794,8 @@ QString ProjectViewModel::adoptFit(bool staged, bool accepted) {
         if (held->stash && projected_dataset_ != templateIndex()) {
             const auto& base = held->stash->experiment();
             scan_template_ = *project_;
-            scan_template_->experiment().data = base.data;
+            if (base.data) edi::replace_measured_data(scan_template_->experiment(), *base.data);
+            else scan_template_->experiment().data.reset();
             scan_template_->experiment().calculation_only = base.calculation_only;
         } else {
             scan_template_.reset();

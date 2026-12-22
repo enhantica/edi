@@ -4353,13 +4353,10 @@ BraggPdExperiment parse_experiment_block(const Block& block, const std::string& 
     if (experiment.data && !experiment.calculation_only) {
         const std::vector<double>& axis = experiment.data->axis();
         const std::vector<double>& su = experiment.data->intensity_meas_su.get();
+        const auto excluded = excluded_region_ranges(experiment.excluded_regions);
         for (std::size_t i = 0; i < su.size(); ++i) {
-            const auto covers = [&](const auto& region) {
-                return axis[i] >= std::min(region->first.get(), region->second.get()) &&
-                       axis[i] <= std::max(region->first.get(), region->second.get());
-            };
-            if (su[i] == 0.0 &&
-                std::none_of(experiment.excluded_regions.begin(), experiment.excluded_regions.end(), covers)) {
+            // Zeros alone are no uncertainties, so no region was added for them.
+            if (su[i] == 0.0 && !in_excluded_ranges(excluded, axis[i])) {
                 fail_domain(where, "non-positive-sigma", "non-positive " + std::string(kDataSigma) + " '0'");
             }
         }

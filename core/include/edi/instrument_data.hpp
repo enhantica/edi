@@ -23,6 +23,7 @@ struct InstrumentScan {
     std::vector<double> x;
     std::vector<double> y;
     std::vector<double> sigma;
+    bool supplied = false;  ///< the file gives the uncertainties; otherwise they are from the counts
     std::optional<double> counting_time;  ///< seconds per point, when every point has the same
     std::optional<double> temperature;    ///< K
     /// The scan's own wavelengths, when the file gives each scan its own (the measurements of an XRDML file). Else the

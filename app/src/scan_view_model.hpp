@@ -214,6 +214,7 @@ class ScanViewModel : public QObject {
     struct Pattern {
         std::vector<double> x, intensity, shown;
         std::vector<std::pair<double, double>> excluded, excluded_shown;  // native, and on the axis shown
+        std::vector<std::pair<double, double>> unmeasured;                // of those, a scan's file's own points not measured
         std::vector<double> d;                                            // a joint fit's experiment's own d column
         // The project's background at each point (edi::has_background, the calculated background column): a scan's
         // template's, linear between its rows, NaN beyond them; a joint fit's experiment's own. Empty: none is set.
@@ -280,6 +281,7 @@ class ScanViewModel : public QObject {
     // scan value.
     struct Read {
         std::vector<double> x, intensity;
+        std::vector<std::pair<double, double>> unmeasured;  // the file's own points that were not measured
         double value = std::numeric_limits<double>::quiet_NaN();
         QString value_text;  // the value as the file writes it
         QString error, value_problem;
@@ -288,6 +290,8 @@ class ScanViewModel : public QObject {
         double scale = 1.0;
     };
     void readNext();
+    // A scan's row leaves out the template's regions and its own file's unmeasured points.
+    void exclude(Pattern& pattern) const;
     // A batch's units in the order read, each with whether only its scan value is read (a dataset no view shows,
     // whose value still places the rows).
     struct Unit {

@@ -147,17 +147,38 @@ background and the scale belong to the loaded data, in the order regions, backgr
 
    **Points that were not measured** (zero counts and a zero uncertainty at the ends of a padded file, any point with a
    zero uncertainty inside the pattern) are regions too, for every powder: one for each run of neighbouring points, from
-   its first point to its last, with the reason *not measured*. A point with a nonzero uncertainty is
-   never excluded for this reason. The readers keep these points as the file gives them, except in a scan's copied
-   GSAS or diffractometer files, which leave them out.
+   its first point to its last, with the reason *not measured*. A run of one point starts and ends at it.
+   A point with a nonzero uncertainty is never excluded for this reason.
+
+   These regions are not a choice. A fit, a background estimate and a scan leave such a point out even when no region
+   covers it, because it has no weight; the regions show the user which points those are. So:
+
+   - The popup's box covers only the direct beam and the noisy ends. The unmeasured points get their regions whether or not
+     it is checked, and the note under the box says so. This holds for a NeXus axis in Q or d too, once the answers
+     convert it.
+   - Removing such a region in the sidebar changes no fit. The points stay shaded in the charts, and the region is back when
+     the project is opened again.
+   - Data that replace others take the regions of the old unmeasured points with them.
+   - Each file of a scan or of a series of joint fits is judged by its own points. The template's *not measured* regions
+     apply to the template alone. A dataset shown in the app has its own, and an edit made there does not bring them
+     to the template. A region a user drew with exactly the bounds of such a run counts as one.
+
+   **Only an uncertainty the file gives can be zero for this reason.** One rule reads it for every format
+   (`crysta::supplied_uncertainty`): in a pattern with some positive uncertainty a zero stays zero; otherwise, and below
+   1e-4, it becomes 1 (GSAS and diffractometer files keep small ones). An uncertainty derived from the counts (two columns,
+   GSAS `STD` and `FXY`, a diffractometer file, a NeXus file without errors) is never taken for it: a bin with no counts was
+   measured, and is left out as a nonpositive intensity where the reader leaves those out. A column of zeros alone gives no
+   uncertainties. A plain or NeXus file is then read with a weight of 1, a GSAS file as holding no usable points, and a
+   project file that embeds such a column is refused when it is opened.
 
 5. **Python and the CLI.** The essential values and the detector are callable from Python
    (`experiment.excluded_regions.auto_detect()`, mirroring `background.auto_estimate`); the project file needs no new
    field: the three steps write ordinary excluded regions, `_background_estimate.mode` and phase scales, so the CLI
-   and Python reach the same state as the popup. No fit can weigh a point that was not measured, so where no popup asks
-   (a project's file and its linked data, `ExperimentFactory.from_data_path`, a TOPAS import, the assistant) those
-   points are excluded as the data are read, beside the regions the experiment has (`exclude_unmeasured_points`). An
-   export to another program writes such a point with an uncertainty of 1, inside its excluded region.
+   and Python reach the same state as the popup. Where no popup asks (a project's file and its linked data,
+   `ExperimentFactory.from_data_path`, a TOPAS, FullProf or GSAS import, the assistant) the regions of the points that were not
+   measured are added as the data are read, beside those the experiment has (`exclude_unmeasured_points`). An export to
+   another program writes such a point with an uncertainty of 1 and excludes it there, also when the project has no
+   region for it.
 
 6. **Messages.** Each step says what it did: the value set with its unit, the region added or what it replaced, with
    its reason (the direct beam, a noisy end, not measured), the
@@ -183,6 +204,8 @@ background and the scale belong to the loaded data, in the order regions, backgr
 
 | Alternative | Verdict |
 |---|---|
+| Let the box also decide about the points that were not measured | Rejected: unchecked, it left points without a weight in the project, where the background estimate read them and the fit refused them. |
+| Leave those points to the regions alone | Rejected: removing a region, or a scan's file with another dead channel, brought them back with an invented weight. |
 | Ask the essential values on the Main tab after the load, as before | Rejected: the first calculation then runs with the 1 Å start value, and the user has to know to look. |
 | Checkboxes checked only when the experiment holds nothing yet | Rejected by the owner (2026-11-30): on a fresh load nothing exists yet, and the regions, background and scale belong to the data being loaded, so every load offers all three. |
 | A box that names what it replaces ("Replace the 2 excluded regions with the detected ones") | Rejected by the owner (2026-11-30): the regions, background and scale belong to the loaded data, so a checked step simply computes them for the new data; the explanation line says that. |

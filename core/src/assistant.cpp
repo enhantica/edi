@@ -164,10 +164,15 @@ MeasurementFacts measurement_facts(const BraggPdExperiment& experiment) {
     for (const auto value : values) valid = valid && std::isfinite(value);
     for (const auto value : data.intensity_meas.get()) valid = valid && std::isfinite(value);
     bool usable_su = out.uncertainties == values.size() && out.uncertainties != 0;
-    // An excluded point that was not measured has a zero, which no fit reads.
-    if (usable_su)
-        for (const auto value : program_export::written_sigma(values, experiment))
-            usable_su = usable_su && std::isfinite(value) && value > 0;
+    // What a fit weighs: the points outside the excluded ones, of which some must be left. An excluded point that was not
+    // measured has a zero.
+    if (usable_su) {
+        const std::vector<double>& su = data.intensity_meas_su.get();
+        const std::vector<bool> excluded = program_export::excluded_points(values, experiment);
+        for (std::size_t i = 0; i < su.size(); ++i)
+            usable_su = usable_su && std::isfinite(su[i]) && (su[i] > 0 || (su[i] == 0 && excluded[i]));
+        usable_su = usable_su && std::find(excluded.begin(), excluded.end(), false) != excluded.end();
+    }
     const bool measured = out.intensities == values.size() && (out.uncertainties == 0 || usable_su);
     const bool mode_matches = bool(theta) == (experiment.effective_beam_mode() == BeamModeEnum::CONSTANT_WAVELENGTH);
     const bool observations_valid = experiment.calculation_only ? out.intensities == 0 && out.uncertainties == 0 : measured;
