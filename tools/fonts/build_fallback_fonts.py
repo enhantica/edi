@@ -3,7 +3,6 @@
 """Build the bundled UI fonts from PT and Noto and the formula fonts from XITS."""
 
 import argparse
-import json
 from io import BytesIO
 from math import radians, tan
 from pathlib import Path
@@ -11,10 +10,7 @@ from pathlib import Path
 from fontTools import subset
 from fontTools.fontBuilder import buildCmapSubTable
 from fontTools.misc.roundTools import otRound
-from fontTools.pens.areaPen import AreaPen
-from fontTools.pens.boundsPen import BoundsPen
-from fontTools.pens.cu2quPen import Cu2QuPen
-from fontTools.pens.recordingPen import DecomposingRecordingPen, RecordingPen
+from fontTools.pens.recordingPen import DecomposingRecordingPen
 from fontTools.pens.transformPen import TransformPen
 from fontTools.pens.ttGlyphPen import TTGlyphPen
 from fontTools.ttLib import TTFont
@@ -22,15 +18,8 @@ from fontTools.ttLib import TTFont
 FONTS = Path(__file__).resolve().parents[2] / 'app/resources/fonts'
 XITS = FONTS.parents[2] / 'third_party/jkqtmathtext/lib/jkqtmathtext/resources/xits'
 FONT_TIMESTAMP = 2082844800  # 1970-01-01 in the TrueType epoch.
-# The value marks (edi ADR-0116 §8): a rounded square with the sign cut out, at private-use code
-# points, drawn in the value's colour after its digits. A chain link for a shared value, a head
-# and shoulders for a user constraint, a mirror for a value symmetry fixes or ties, a square root
-# for one computed from other values. The outlines are in badge_icons.json: Font Awesome's, and
-# edi's mirror.
-BADGE_ICONS = Path(__file__).with_name('badge_icons.json')
-BADGES = {0xE000: 'link', 0xE001: 'user', 0xE002: 'mirror', 0xE003: 'square-root'}
 # The characters the UI faces keep: what edi's own text shows (Latin, Greek, digits, punctuation,
-# super- and subscripts, arrows, the math, technical and crystallography symbols, the badges).
+# super- and subscripts, arrows, the math, technical and crystallography symbols).
 # Every face is in the web app's main file, so a script edi does not show is left out.
 SHOWN = (
     (0x0000, 0x036F),  # Latin, IPA, modifier letters, combining marks
@@ -42,7 +31,6 @@ SHOWN = (
     (0x2500, 0x27FF),  # box drawing, geometric shapes, symbols, dingbats, math, arrows
     (0x2980, 0x2AFF),  # math symbols and operators
     (0x2C60, 0x2C7F),  # Latin Extended-C
-    (0xE000, 0xE0FF),  # the badges
     (0xFB00, 0xFB06),  # ligatures
     (0x1D400, 0x1D7FF),  # mathematical letters, which the CIF dictionaries use
 )
@@ -123,70 +111,6 @@ def extend_cmap(font: TTFont, cmap: dict[int, str], added: dict[int, str]) -> No
             font['cmap'].tables.append(buildCmapSubTable(cmap, 12, platform, encoding))
 
 
-def draw_square(pen: TransformPen, left: float, side: float, radius: float) -> None:
-    """Draw the badge's rounded square clockwise, from its left edge."""
-    right = left + side
-    pen.moveTo((left, radius))
-    pen.lineTo((left, side - radius))
-    pen.qCurveTo((left, side), (left + radius, side))
-    pen.lineTo((right - radius, side))
-    pen.qCurveTo((right, side), (right, side - radius))
-    pen.lineTo((right, radius))
-    pen.qCurveTo((right, 0), (right - radius, 0))
-    pen.lineTo((left + radius, 0))
-    pen.qCurveTo((left, 0), (left, radius))
-    pen.closePath()
-
-
-def draw_icon(pen: TransformPen, icon: dict, left: float, side: float) -> None:
-    """Draw the icon centred in the square at 60 % of its side, its outer contours as holes."""
-    recorded = RecordingPen()
-    recorded.value = [
-        (op, tuple(tuple(point) for point in points)) for op, points in icon['outline']
-    ]
-    bounds = BoundsPen(None)
-    recorded.replay(bounds)
-    x_min, y_min, x_max, y_max = bounds.bounds
-    scale = side * 0.6 / max(x_max - x_min, y_max - y_min)
-    dx = left + side / 2 - scale * (x_min + x_max) / 2
-    dy = side / 2 - scale * (y_min + y_max) / 2
-    area = AreaPen()
-    recorded.replay(area)
-    recorded.replay(
-        Cu2QuPen(
-            TransformPen(pen, (scale, 0, 0, scale, dx, dy)),
-            1.0,
-            reverse_direction=area.value < 0,
-        )
-    )
-
-
-def add_badges(font: TTFont, cmap: dict[int, str]) -> None:
-    """Add the value marks, as tall as a capital and spaced like a digit."""
-    icons = json.loads(BADGE_ICONS.read_text())
-    _, bearing = font['hmtx'][cmap[ord('0')]]
-    side = font['OS/2'].sCapHeight
-    slant = tan(radians(-font['post'].italicAngle))
-    for code, key in BADGES.items():
-        if code in cmap:
-            raise ValueError(f'U+{code:04X} is already mapped')
-        pen = TTGlyphPen(None)
-        slanted = TransformPen(pen, (1, 0, slant, 1, 0, 0))
-        draw_square(slanted, bearing, side, round(side * 0.22))
-        draw_icon(slanted, icons['glyphs'][key], bearing, side)
-        glyph = pen.glyph()
-        name = f'badge.{key}'
-        font['glyf'][name] = glyph
-        glyph.recalcBounds(font['glyf'])
-        font['hmtx'][name] = otRound(side + 2 * bearing), glyph.xMin
-        cmap[code] = name
-    for record in font['name'].names:
-        if record.nameID == 0:
-            record.string = (
-                record.toUnicode() + '\nValue badges after Font Awesome Free 5, SIL OFL 1.1.'
-            )
-
-
 def build_face(source: Path, family: str, style: str, donors: tuple[Path, ...]) -> bytes:
     """Build the face from the original PT data and the matching Noto donors."""
     font = TTFont(source, recalcTimestamp=False)
@@ -195,8 +119,6 @@ def build_face(source: Path, family: str, style: str, donors: tuple[Path, ...]) 
     for path in donors:
         with TTFont(path) as donor:
             append_glyphs(font, donor, cmap)
-    if family == 'Edi Sans':
-        add_badges(font, cmap)
     added = {code: cmap[code] for code in cmap.keys() - original.keys()}
     extend_cmap(font, cmap, added)
     rename(font, family, style)
