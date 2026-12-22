@@ -18,8 +18,9 @@ QtObject {
         return Math.max(metrics.advanceWidth(text), metrics.tightBoundingRect(text).width);
     }
 
-    // The font size at which `text`, as it is, fits `room`: a narrow cell makes a number smaller and never rewrites it.
-    // `metrics` has the full size.
+    // The font size at which `text`, as it is, fits `room`: the popup's read-only fields, which are sized to their
+    // number and shrink it only as a last resort. A table cell never shrinks its font (rowValue). `metrics` has the
+    // full size.
     function fittedPixelSize(text, room, metrics) {
         const pixels = metrics.font.pixelSize;
         const width = renderedWidth(text, metrics);
@@ -77,12 +78,20 @@ QtObject {
         return size === 0 || !isFinite(size) ? text : ApplicationInfo.numberPresentation(ApplicationInfo.NumberInput, item.value, undefined, undefined, undefined);
     }
 
-    // A parameter's value in a row of fields while it is not edited, by the owner's digits table (2026-12-10 23:41): the
-    // popup's text (`popup`) where it fits `room` at the field's own font, else fewer significant digits, never fewer
-    // than two and never a digit before the decimal point dropped (563 stays 563); a power of ten only where the plain
-    // form does not fit. The font never shrinks: the rows wrap before that (AppSizes.fieldColumns).
+    // A parameter's value in a row of fields or a table cell while it is not edited, by the owner's digits table
+    // (2026-12-10 23:41; every table, 2026-12-16): the popup's text (`popup`) where it fits `room` at the cell's own
+    // font, else fewer significant digits, never fewer than two and never a digit before the decimal point dropped (563
+    // stays 563); a power of ten only where the plain form does not fit. The font never shrinks: the rows wrap before
+    // that (AppSizes.fieldColumns), and a table cell clips what cannot be shortened, the hover text keeping every digit.
+    // `item` is the parameter the text stands for, or the number itself; a unit sign after the digits (°, %) stays.
     function rowValue(item, popup, room, metrics) {
-        const value = item === null ? NaN : Number(item.value);
+        const value = item === null ? NaN : typeof item === "number" ? item : Number(item.value);
+        const sign = /( ?[%°])$/.exec(popup);
+        if (sign !== null) {
+            const digits = popup.slice(0, -sign[1].length);
+            const fitted = rowValue(value, digits, room - renderedWidth(sign[1], metrics), metrics);
+            return fitted + sign[1];
+        }
         if (!isFinite(value) || value === 0 || !/^[-+]?[0-9]*\.?[0-9]+$/.test(popup))
             return popup;
         const fits = text => room <= 0 || renderedWidth(text, metrics) <= room;

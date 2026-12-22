@@ -82,10 +82,14 @@ ParameterItem::ParameterItem(const edi::DescriptorEntry& entry, ProjectEditor& e
     full_name_ = block_name_ + QLatin1Char('.') + category_ + (row_label_.isEmpty() ? QString() : QLatin1Char('.') + row_label_) + QLatin1Char('.') + name_;
 }
 
-void ParameterItem::setFittability(bool fittable, const QString& reason, int group, bool method_idle) {
+void ParameterItem::setFittability(bool fittable, const QString& reason, int group, bool method_idle, bool computed) {
     if (fit_group_ != group) {
         fit_group_ = group;
         emit fitGroupChanged();
+    }
+    if (computed_ != computed) {
+        computed_ = computed;
+        emit computedChanged();
     }
     if (fittable_ != fittable) {
         fittable_ = fittable;

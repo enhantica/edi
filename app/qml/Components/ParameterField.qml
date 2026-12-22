@@ -32,11 +32,12 @@ EaElements.ParamTextField {
     readonly property string warningText: refusal !== "" ? refusal : outsideRange ? qsTr("Outside its range, %1 to %2").arg(item.minimum).arg(item.maximum) : item !== null ? item.domainWarning : ""
 
     // A free value is in the fitted text role, the one green token (EaStyle.Colors.green; the owner, 2026-10-22).
-    // A value a user constraint computes is grey, a shared one indigo, read-only or not, each after its badge (edi
-    // ADR-0116; the owner, 2026-12-08).
-    color: warned ? EaStyle.Colors.red : item && item.fitGroup === 3 ? EaStyle.Colors.textReadOnly : item && item.shared ? AppColors.shared : !enabled || readOnly ? EaStyle.Colors.textReadOnly : item && item.free && canFit ? EaStyle.Colors.textFitted : EaStyle.Colors.textEditable
+    // A value a constraint or another value gives is grey, a shared one indigo, read-only or not, each after its
+    // mark (edi ADR-0116; the owner, 2026-12-08).
+    color: warned ? EaStyle.Colors.red : valueBadge.constrained ? EaStyle.Colors.textReadOnly : item && item.shared ? AppColors.shared : !enabled || readOnly ? EaStyle.Colors.textReadOnly : item && item.free && canFit ? EaStyle.Colors.textFitted : EaStyle.Colors.textEditable
 
-    // The badge after a constrained or shared value: a glyph after the idle text, before the units (ValueBadge).
+    // The mark after a shared, constrained, symmetry-set or computed value: a glyph after the idle text, before the
+    // units (ValueBadge); the tooltip and the popup say what it means.
     readonly property ValueBadge valueBadge: ValueBadge {
         item: field.item
     }
@@ -44,8 +45,10 @@ EaElements.ParamTextField {
     // What the field shows while not edited.
     readonly property string idleText: shownValue + valueBadge.glyph
 
-    enabled: refinable
+    // A value symmetry fixes or ties is read-only text, never disabled: its popup and tooltip still open, as a table
+    // cell's do (the owner, 2026-12-16).
     readOnly: !refinable
+    activeFocusOnTab: refinable
     // The value and its uncertainty as the project file and the Text tab spell them (edi ADR-0051); a parameter the
     // dictionary does not know by the app's rule for numbers (NumberText).
     readonly property bool written: item !== null && item.fileValue !== ""
@@ -105,7 +108,12 @@ EaElements.ParamTextField {
     warned: warningText !== ""
     // The popup opens under the field, where the tooltips would cover it.
     readonly property bool popupOpen: (popupCell.item as EaComponents.ListViewParameter)?.contextMenu?.visible ?? false
-    ToolTip.text: popupOpen ? "" : hint !== "" ? hint : item !== null ? item.toolTip : ""
+    ToolTip.text: {
+        if (popupOpen)
+            return "";
+        const help = hint !== "" ? hint : item !== null ? item.toolTip : "";
+        return valueBadge.title === "" ? help : help === "" ? valueBadge.title : help + "\n" + valueBadge.title;
+    }
     fullText: item !== null ? NumberText.plainFull(item.value) : valueText
     shortened: !popupOpen && !activeFocus && (NumberText.hidesDigits(item, pageValue) || font.pixelSize < EaStyle.Sizes.fontPixelSize || contentWidth > room + badgeSpace)
     WarningToolTip {
@@ -145,7 +153,7 @@ EaElements.ParamTextField {
     // Over the text input, which would otherwise take the press itself.
     MouseArea {
         anchors.fill: parent
-        enabled: field.opensPopup && field.item !== null && field.enabled
+        enabled: field.opensPopup && field.item !== null
         cursorShape: Qt.PointingHandCursor
         onClicked: field.openPopup()
     }

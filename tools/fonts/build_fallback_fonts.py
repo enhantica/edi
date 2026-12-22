@@ -22,10 +22,12 @@ from fontTools.ttLib import TTFont
 FONTS = Path(__file__).resolve().parents[2] / 'app/resources/fonts'
 XITS = FONTS.parents[2] / 'third_party/jkqtmathtext/lib/jkqtmathtext/resources/xits'
 FONT_TIMESTAMP = 2082844800  # 1970-01-01 in the TrueType epoch.
-# The shared and constrained value badges: a rounded square with Font Awesome's link or equals cut
-# out, at private-use code points, drawn in the value's colour after its digits.
+# The value marks (edi ADR-0116 §8): a rounded square with the sign cut out, at private-use code
+# points, drawn in the value's colour after its digits. A chain link for a shared value, a head and
+# shoulders for a user constraint, a mirror for a value symmetry fixes or ties, a square root for one
+# computed from other values. The outlines are in badge_icons.json: Font Awesome's, and edi's mirror.
 BADGE_ICONS = Path(__file__).with_name('badge_icons.json')
-BADGES = {0xE000: 'link', 0xE001: 'equals'}
+BADGES = {0xE000: 'link', 0xE001: 'user', 0xE002: 'mirror', 0xE003: 'square-root'}
 # The characters the UI faces keep: what edi's own text shows (Latin, Greek, digits, punctuation,
 # super- and subscripts, arrows, the math, technical and crystallography symbols, the badges).
 # Every face is in the web app's main file, so a script edi does not show is left out.
@@ -159,7 +161,7 @@ def draw_icon(pen: TransformPen, icon: dict, left: float, side: float) -> None:
 
 
 def add_badges(font: TTFont, cmap: dict[int, str]) -> None:
-    """Add the value badges, as tall as a capital and spaced like a digit."""
+    """Add the value marks, as tall as a capital and spaced like a digit."""
     icons = json.loads(BADGE_ICONS.read_text())
     _, bearing = font['hmtx'][cmap[ord('0')]]
     side = font['OS/2'].sCapHeight

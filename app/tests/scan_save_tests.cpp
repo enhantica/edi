@@ -1012,7 +1012,8 @@ private slots:
                      sameRow.value("file_su").toString() == QStringLiteral("0.012"),
                  qPrintable(QString::fromUtf8(QJsonDocument(sameRow).toJson(QJsonDocument::Compact))));
     }
-    // A cell too narrow for its number keeps the text and draws it smaller; at its own width it has the full size.
+    // A cell too narrow for its number keeps its font and shows fewer digits, then two digits times a power of ten
+    // (NumberText.rowValue); at its own width it shows the number as written again.
     void narrowCellsKeepTheirNumber_data() {
         QTest::addColumn<QByteArray>("cell");
         QTest::addColumn<QString>("shown");
@@ -1041,17 +1042,28 @@ private slots:
         item->setWidth(400);
         QCoreApplication::processEvents();
         const double content = item->property("contentWidth").toDouble();
+        // A derived cell's text ends with its mark.
         const QString text = item->property("text").toString();
-        if (!shown.isEmpty()) QCOMPARE(text, shown);
+        if (!shown.isEmpty()) QVERIFY2(text.startsWith(shown), qPrintable(text));
         QVERIFY(!text.isEmpty());
         const int full = item->property("font").value<QFont>().pixelSize();
         item->setWidth(padding + content * 0.6);
         QCoreApplication::processEvents();
-        QCOMPARE(item->property("text").toString(), text);
-        QVERIFY(item->property("font").value<QFont>().pixelSize() < full);
-        QVERIFY(item->property("contentWidth").toDouble() <= item->width() - padding + 0.5);
+        const QString narrow = item->property("text").toString();
+        // The font never changes; the text has fewer digits, or a power of ten, or stays when nothing can go.
+        QCOMPARE(item->property("font").value<QFont>().pixelSize(), full);
+        QVERIFY2(narrow != text || item->property("contentWidth").toDouble() <= item->width() - padding + 0.5
+                     || !narrow.contains(QRegularExpression(QStringLiteral("[0-9]{3,}"))),
+                 qPrintable(narrow));
+        if (narrow != text) {
+            // The digits that stay are the number's own: its leading ones in plain form, or two with a power of ten.
+            const QString digits = QString(text).remove(QRegularExpression(QStringLiteral("[^0-9]")));
+            const QString kept = QString(narrow).split(QStringLiteral("×")).first().remove(QRegularExpression(QStringLiteral("[^0-9]")));
+            QVERIFY2(kept.size() >= 2 && kept.size() < digits.size(), qPrintable(narrow));
+        }
         item->setWidth(400);
         QCoreApplication::processEvents();
+        QCOMPARE(item->property("text").toString(), text);
         QCOMPARE(item->property("font").value<QFont>().pixelSize(), full);
     }
     // "constrain co1 and co2 biso": a batch edi cannot take names the field, crysta's reason and the form it

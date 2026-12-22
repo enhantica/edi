@@ -56,12 +56,18 @@ equality (TOPAS, GSAS-II, FullProf, Jana); general fitting tools put a Share col
    - The words follow the app's: Evolution's box reads "Common" / "Per experiment", and the selector above the charts
      names experiments, never banks.
 
-8. **Colours and badges** (amended 2026-12-08). Free check boxes take the free value's green; Shared's check boxes are
-   indigo. A shared value is indigo with a small rounded square indigo badge before it, Font Awesome `link`; its tooltip
-   says how many values it stands for. A value a user constraint computes is grey with a grey badge, Font Awesome
-   `equals` (the Analysis page hides those rows); no magenta. The badges carry no numbers and appear wherever a
-   parameter value shows: tables, fields and their popups, through one component (`ValueBadge`). Each colour has a
-   light and a dark tone and does not depend on the palette.
+8. **Colours and marks** (amended 2026-12-08 and 2026-12-16). Free check boxes take the free value's green; Shared's
+   check boxes are indigo. A shared value is indigo, a value a constraint or another value gives is grey (the Analysis
+   page hides those rows); no magenta. After the value's digits, in its colour, one small mark of one design (the owner,
+   2026-12-16): a rounded square with the sign cut out, drawn in the bundled Edi Sans at private-use code points
+   (`tools/fonts/build_fallback_fonts.py`, outlines in `badge_icons.json`): a **chain link** for a shared value, a
+   **head and shoulders** for a value a user constraint sets, a **mirror** for one symmetry fixes or ties, a **square
+   root** for one computed from other values (an anisotropic site's Iso/eq, which crysta derives from the tensor and
+   no user wrote: `Parameter::computed`, set where crysta's relation names no declaring constraint). The marks carry no
+   numbers and appear wherever a parameter value shows: tables, fields, sliders and their popups, through one component
+   (`ValueBadge`), which also holds each mark's words: the tooltip adds them to the parameter's name, and the popup
+   shows the glyph and the words on a line under the path. A derived cell (|M|, a weight fraction) carries the computed
+   mark. Each colour has a light and a dark tone and does not depend on the palette.
 9. **Sidebar**. While the table shows Shared, the sidebar's Auto and Full widths grow by that
    column, from the same width rule, so no other column gives way.
 10. **A running fit.** A Joint fit of a scan redraws the selected pattern, Meas vs calc and Evolution from each iteration

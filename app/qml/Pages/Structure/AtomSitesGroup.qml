@@ -183,21 +183,21 @@ Column {
                 columnAlignment: Text.AlignHCenter
                 objectName: `atomSite.fractX.${row.index}`
                 item: row.fractX
-                enabled: refinable && !group.positionsFromModes
+                active: !group.positionsFromModes
                 muteDisabledValue: group.positionsFromModes
             }
             ParameterCell {
                 columnAlignment: Text.AlignHCenter
                 objectName: `atomSite.fractY.${row.index}`
                 item: row.fractY
-                enabled: refinable && !group.positionsFromModes
+                active: !group.positionsFromModes
                 muteDisabledValue: group.positionsFromModes
             }
             ParameterCell {
                 columnAlignment: Text.AlignHCenter
                 objectName: `atomSite.fractZ.${row.index}`
                 item: row.fractZ
-                enabled: refinable && !group.positionsFromModes
+                active: !group.positionsFromModes
                 muteDisabledValue: group.positionsFromModes
             }
             // The Wyckoff position, chosen among the space group's: its multiplicity, letter and coordinates
@@ -240,7 +240,7 @@ Column {
                 columnAlignment: Text.AlignHCenter
                 objectName: `atomSite.occupancy.${row.index}`
                 item: row.occupancy
-                enabled: refinable && !group.occupanciesFromModes
+                active: !group.occupanciesFromModes
                 muteDisabledValue: group.occupanciesFromModes
             }
             EaComponents.ListViewButton {

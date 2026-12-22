@@ -47,6 +47,9 @@ class ParameterItem : public QObject {
     // Which group of rows no fit can vary it belongs to, the Analysis table's show-filters (FitGroup); None when
     // fittable.
     Q_PROPERTY(int fitGroup READ fitGroup NOTIFY fitGroupChanged)
+    // In the constraint group because crysta computes it from other values (an anisotropic site's Iso/eq), not
+    // because a user constraint names it: its mark is the square root, not the head and shoulders (edi ADR-0116 §8).
+    Q_PROPERTY(bool computed READ isComputed NOTIFY computedChanged)
     // True for an auto-mode background's point intensity or term coefficient (ADR-0040): the estimate owns the value,
     // so a page shows it locked and a value write refuses; it can still be freed or fixed.
     Q_PROPERTY(bool estimated READ isEstimated NOTIFY estimatedChanged)
@@ -139,9 +142,10 @@ class ParameterItem : public QObject {
     bool isFittable() const { return fittable_; }
     QString fitReason() const { return fit_reason_; }
     int fitGroup() const { return fit_group_; }
+    bool isComputed() const { return computed_; }
     bool isMethodIdle() const { return method_idle_; }
     // Set by the registry at each publish from the parameter's mark (edi::refresh_fittability).
-    void setFittability(bool fittable, const QString& reason, int group, bool method_idle = false);
+    void setFittability(bool fittable, const QString& reason, int group, bool method_idle = false, bool computed = false);
     bool isDescriptorValue() const { return own_ != nullptr; }
     // A descriptor row's value, as the model holds it now; set by the registry before each publish.
     void setDescriptorValue(double value);
@@ -271,6 +275,7 @@ class ParameterItem : public QObject {
     void methodIdleChanged();
     void fitReasonChanged();
     void fitGroupChanged();
+    void computedChanged();
     void estimatedChanged();
     void placeholderChanged();
     void domainWarningChanged();
@@ -317,6 +322,7 @@ class ParameterItem : public QObject {
     bool method_idle_ = false;
     QString fit_reason_;
     int fit_group_ = NoGroup;
+    bool computed_ = false;
     bool estimated_ = false;
     bool placeholder_ = false;
     QString domain_warning_;

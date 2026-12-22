@@ -102,6 +102,9 @@ EaElements.TextInput {
 
     // The popup that edits (ADR-0061): its top line's coloured short name, and the Shared toggle, shown in a joint fit.
     property var nameSegments: []
+    // The value's mark and what it means (ValueBadge), on a line of the popup; empty for a value without one.
+    property string markGlyph: ""
+    property string markText: ""
     property bool sharedShown: false
     // While a fit runs the menu still opens and shows the value, but nothing in it edits (the owner, 2026-12-11).
     property bool editsLocked: false
@@ -338,6 +341,25 @@ EaElements.TextInput {
                             TapHandler {
                                 onTapped: Qt.openUrlExternally(control.url)
                             }
+                        }
+                    }
+                    // The value's mark, spelled out (the owner, 2026-12-16): the glyph in the value's colour, then its words.
+                    Row {
+                        id: markRow
+                        objectName: control.objectName + ".popup.mark"
+                        visible: control.markText !== ""
+                        spacing: 0.5 * EaStyle.Sizes.fontPixelSize
+                        width: Math.min(control.naturalRowWidth(markRow, spacing), control.menuRowRoom)
+
+                        EaElements.Label {
+                            anchors.verticalCenter: parent.verticalCenter
+                            color: control.color
+                            text: control.markGlyph
+                        }
+                        EaElements.Label {
+                            anchors.verticalCenter: parent.verticalCenter
+                            color: EaStyle.Colors.themeForegroundMinor
+                            text: control.markText
                         }
                     }
 

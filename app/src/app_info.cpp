@@ -4719,7 +4719,7 @@ QJSValue ApplicationInfo::derivedBackgroundValue(const QJSValue& value) const {
     return panelUsageGlobalCall(f, "String", {rounded});
 }
 namespace {
-void parameterTextRefit(const PanelUsageFrame& f, bool textCell) {
+void parameterTextRefit(const PanelUsageFrame& f, bool textCell, bool digits) {
     QObject* scopeObject = nullptr;
     if (f.qmlScope) scopeObject = f.qmlScope->qml()->scopeObject;
     const QPointer<QObject> owner(scopeObject);
@@ -4729,23 +4729,32 @@ void parameterTextRefit(const PanelUsageFrame& f, bool textCell) {
         return data && !data->isQueuedForDeletion;
     };
     if (!current()) return;
-    // The text never depends on the cell's width, which only makes the font smaller (ADR-0017 §21). A number in a text cell shows by
-    // the rule for numbers while it is not being edited, and as written while it is.
+    // A number in a text cell shows by the rule for numbers while it is not being edited, and as written while it is. A
+    // table cell too narrow for its number shows fewer digits, then two digits times a power of ten, never a smaller
+    // font (NumberText.rowValue; ADR-0017 §21); a field row's value is already the row's text.
     QJSValue shown = panelUsageContextRead(f, textCell ? "written" : "valueText");
     const bool focused = panelUsageTruth(panelUsageContextRead(f, "activeFocus"));
-    if (textCell && !focused && panelUsageTruth(panelUsageContextRead(f, "numeric")))
-        shown = panelUsageMemberCall(f, panelUsageContextRead(f, "NumberText"), "compact", {shown});
+    const bool numeric = textCell && panelUsageTruth(panelUsageContextRead(f, "numeric"));
+    const auto numberText = panelUsageContextRead(f, "NumberText");
+    if (numeric && !focused) shown = panelUsageMemberCall(f, numberText, "compact", {shown});
+    if (digits && !focused) {
+        QJSValue number = textCell ? (numeric ? panelUsageContextRead(f, "value") : panelUsageMemberCall(f, numberText, "numberOf", {shown}))
+                                   : panelUsageContextRead(f, "item");
+        const bool fits = !textCell || numeric || panelUsageTruth(panelUsageMemberCall(f, numberText, "isNumber", {shown}));
+        if (fits && current())
+            shown = panelUsageMemberCall(f, numberText, "rowValue", {number, shown, panelUsageContextRead(f, "room"), panelUsageContextRead(f, "fullMetrics")});
+    }
     if (current()) panelUsageContextWrite(f, "shownValue", shown);
 }
 } // namespace
 void ApplicationInfo::parameterCellRefit() const {
-    parameterTextRefit(panelUsageEngine(this), false);
+    parameterTextRefit(panelUsageEngine(this), false, false);
 }
 void ApplicationInfo::parameterFieldRefit() const {
-    parameterTextRefit(panelUsageEngine(this), false);
+    parameterTextRefit(panelUsageEngine(this), false, true);
 }
 void ApplicationInfo::textCellRefit() const {
-    parameterTextRefit(panelUsageEngine(this), true);
+    parameterTextRefit(panelUsageEngine(this), true, true);
 }
 
 namespace {

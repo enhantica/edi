@@ -5,6 +5,7 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Controls.impl
 
+import EasyApplication.Gui.Globals as EaGlobals
 import EasyApplication.Gui.Style as EaStyle
 import EasyApplication.Gui.Elements as EaElements
 import EasyApplication.Gui.Components as EaComponents
@@ -46,10 +47,24 @@ EaComponents.ListViewParameter {
     property string editText: menuValue
     signal committed(real number)
     property int columnAlignment: Text.AlignRight
+    // Whether the page lets the value be typed into the popup; a cell that is not is read-only text, never disabled,
+    // so its popup still opens (the owner, 2026-12-16).
+    property bool active: true
 
-    // A value wider than its column is drawn smaller, its text unchanged (ADR-0017 §21).
-    font.pixelSize: NumberText.fittedPixelSize(shownValue, width - leftPadding - rightPadding, cellMetrics)
-    implicitWidth: Math.ceil(NumberText.renderedWidth(shownValue, cellMetrics)) + leftPadding + rightPadding
+    // A value wider than its column shows fewer digits, then two digits times a power of ten, never a smaller font
+    // (NumberText.rowValue; ADR-0017 §21); the popup and the hover text keep the value whole.
+    readonly property string fittedValue: NumberText.rowValue(NumberText.numberOf(shownValue), shownValue, width - leftPadding - rightPadding - badgeSpace, cellMetrics)
+    font.pixelSize: EaStyle.Sizes.fontPixelSize
+    implicitWidth: Math.ceil(NumberText.renderedWidth(shownValue, cellMetrics)) + leftPadding + rightPadding + badgeSpace
+    // Computed from other values: the square-root mark after the digits (ValueBadge), spelled out in the popup.
+    readonly property ValueBadge valueBadge: ValueBadge {
+        givenKind: cell.shownValue !== "" && cell.shownValue !== "—" ? "computed" : ""
+    }
+    readonly property real badgeSpace: valueBadge.glyph === "" ? 0 : Math.ceil(cellMetrics.advanceWidth(valueBadge.glyph))
+    markGlyph: valueBadge.glyph
+    markText: valueBadge.title
+    fullText: fullValue !== "" ? fullValue : shownValue
+    shortened: fittedValue !== shownValue || overflows
     FontMetrics {
         id: cellMetrics
         font.family: cell.font.family
@@ -61,7 +76,7 @@ EaComponents.ListViewParameter {
     fitTitle: qsTr("Free")
     horizontalAlignment: columnAlignment
     parameter: ({
-            "value": cell.shownValue,
+            "value": cell.fittedValue + cell.valueBadge.glyph,
             "error": cell.uncertainty,
             "fittable": true,
             "fit": false,
@@ -75,7 +90,7 @@ EaComponents.ListViewParameter {
     // Nothing is typed into the cell itself.
     readOnly: true
     // A value the popup cannot change is read-only text, as in every other read-only cell (ADR-0140).
-    color: !enabled || !editable ? EaStyle.Colors.textReadOnly : hovered || activeFocus ? EaStyle.Colors.themeForegroundHovered : EaStyle.Colors.textEditable
+    color: !active || !editable ? EaStyle.Colors.textReadOnly : hovered || activeFocus ? EaStyle.Colors.themeForegroundHovered : EaStyle.Colors.textEditable
     activeFocusOnPress: false
     activeFocusOnTab: editable
     Keys.onReturnPressed: if (clickOpensMenu)
@@ -88,12 +103,14 @@ EaComponents.ListViewParameter {
     }
     // The menu opens under the cell, where the tooltip would cover it.
     readonly property bool popupOpen: contextMenu?.visible ?? false
+    // The hover text: a caller's help, the mark's words, and the value whole while the cell shows it shorter.
+    readonly property string helpText: cell.ToolTip.text !== "" ? cell.ToolTip.text + "\n" + cell.valueBadge.title : cell.valueBadge.title
     Loader {
         anchors.fill: parent
-        active: cell.hovered && !cell.popupOpen && cell.ToolTip.text !== ""
+        active: cell.hovered && !cell.popupOpen && (cell.helpText !== "" || cell.shortened)
         sourceComponent: Component {
             EaElements.ToolTip {
-                text: cell.ToolTip.text
+                text: EaGlobals.Vars.toolTipComposed(cell.helpText, cell.fullText, cell.shortened)
                 requested: cell.hovered && !cell.popupOpen
             }
         }

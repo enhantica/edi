@@ -1460,15 +1460,23 @@ and 80, and only the zeros the rounding left at the end of a whole number may go
 that makes its longest label strictly shorter (25000 to 100000 stay plain). One core function makes the choice (`edi::shorter_form`). The saved files and
 the command line keep their own forms.
 
-A number that does not fit its cell is never cut short or written again: the cell keeps the text the rule writes and
-draws it smaller, so a column's width changes neither the digits nor the form (the owner, 2026-12-10, replacing the
-switch to scientific notation of 2026-10-22). Hovering shows every digit the number holds, written plainly. A parameter's
-field and table cell show it also with room for the text, whenever the text is another number than the one stored, and with
-tooltips Off. A field being edited shows the value as edited at the full size. The size is set again whenever the column's width changes. It applies to every numeric table cell: the
-parameter values on every page, the Analysis table's s.u., min and max, the editable number cells (excluded regions,
-atom sites, scattering lengths, constraints), the measured data and reflections tables, the fit's start values, a
-scan's extracted values and the fit results dialog's agreement factors. It changes only what the screen shows: the
-saved files, the Report and the CLI write the numbers as before.
+A number that does not fit its cell is never drawn in a smaller font (the owner, 2026-12-16, replacing the smaller
+font of 2026-12-10): the cell shows fewer significant digits, never fewer than two and never a digit before the
+decimal point dropped, then two digits times a power of ten where the plain form still does not fit, and clips what
+cannot be shortened (`NumberText.rowValue`, the field rows' rule since 2026-12-10, now every table cell's). Hovering
+shows every digit the number holds, written plainly. A parameter's field and table cell show it also with room for
+the text, whenever the text is another number than the one stored, and with tooltips Off. A field being edited shows
+the value as edited. The text is set again whenever the column's width changes. It applies to every numeric table
+cell: the parameter values on every page, the Analysis table's s.u., min and max, the editable number cells (excluded
+regions, atom sites, scattering lengths, constraints), the measured data and reflections tables, the fit's start
+values, a scan's extracted values, the derived cells and the fit results dialog's agreement factors. The popup's own
+read-only fields are sized to their number and shrink it only as a last resort. It changes only what the screen
+shows: the saved files, the Report and the CLI write the numbers as before.
+
+Every parameter cell and field opens the parameter popup on one click, with the full name, the docs link and the
+value's mark spelled out (ADR-0116 §8): a value symmetry fixes or ties, one a constraint sets, one the page does not
+let the user edit (positions from modes) and a derived one included. Such a cell is read-only text in the read-only
+grey, never a disabled control, so its tooltip opens too (the owner, 2026-12-16).
 
 ## Consequences
 

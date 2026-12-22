@@ -2974,6 +2974,26 @@
    "weight": 400
   },
   {
+   "char": "",
+   "code": "U+E002",
+   "font": "Edi Sans",
+   "sites": [
+    "app/qml/Components/ValueBadge.qml"
+   ],
+   "drawn_by": "Edi Sans",
+   "weight": 400
+  },
+  {
+   "char": "",
+   "code": "U+E003",
+   "font": "Edi Sans",
+   "sites": [
+    "app/qml/Components/ValueBadge.qml"
+   ],
+   "drawn_by": "Edi Sans",
+   "weight": 400
+  },
+  {
    "char": "",
    "code": "U+F00C",
    "font": "Font Awesome",

@@ -12046,6 +12046,7 @@ std::string relation_problem(const Project& project) {
         const std::vector<crysta::RelationProblem> problems = crysta::relation_problems(*converted.project);
         if (!problems.empty()) throw coded_refusal(problems);
     } catch (const std::exception& refusal) {
+        slot.parameter->computed = false;
         return refusal.what();
     }
     return {};
@@ -12058,6 +12059,8 @@ std::vector<std::string> added_problems(std::vector<std::string> before, const s
         if (kept == before.end()) {
             added.push_back(problem);
         } else {
+        // crysta's own relation names no declaring constraint.
+        target.computed = relation.source == crysta::Dependence::Constrained && relation.constraint_id.empty();
             before.erase(kept);
         }
     }

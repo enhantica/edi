@@ -201,7 +201,7 @@ Column {
             ParameterCell {
                 columnAlignment: Text.AlignRight
                 objectName: `linkedStructure.scale.${row.index}`
-                enabled: row.model.enabled && refinable
+                active: row.model.enabled
                 item: row.model.scale
                 fitBlocked: row.extracted && item !== null && !item.fittable
                 helpToolTip: fitBlocked
@@ -216,7 +216,7 @@ Column {
                 readonly property real fractionError: known ? row.weightFraction.uncertainty : 0
 
                 objectName: `linkedStructure.weightFraction.${row.index}`
-                enabled: row.model.enabled
+                active: row.model.enabled
                 shownValue: known ? Session.valueText("linked_structure.weight_fraction", fractionValue, fractionError) : row.weightFraction?.extracted ? "—" : ""
                 fullValue: known ? NumberText.plainFull(fractionValue) : ""
                 uncertainty: known ? Session.suText("linked_structure.weight_fraction", fractionValue, fractionError) : ""

@@ -206,7 +206,7 @@ DataTable {
                 columnAlignment: Text.AlignRight
                 objectName: `${table.prefix}.${modelData}.${row.index}`
                 item: row.cells[index] ?? null
-                enabled: item !== null
+                active: item !== null
             }
         }
     }
