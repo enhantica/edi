@@ -30,6 +30,7 @@
 #include "collection_examples.hpp"
 #include "label_registry.hpp"
 #include "project_view_model.hpp"
+#include "recovery_copy.hpp"
 #include "row_table_model.hpp"
 #include "untitled_operation.hpp"
 // The assistant, in a build that carries it (EDI_APP_ASSISTANT, ADR-0023 §6); its reset inputs type is named here
@@ -197,6 +198,9 @@ class Session : public QObject {
     // An untitled project (the owner, 2026-11-19): the one the Project page holds in memory before the user names it.
     // Structure and Experiment work on it at once; its first Save opens Create project, which names and saves it.
     Q_PROPERTY(bool untitled READ untitled NOTIFY untitledChanged)
+    // The recovery copies of untitled projects a stop left on the desktop, newest first: each {id, written}, its lock
+    // held by this app until it is opened, discarded or kept for later (edi ADR-0052, "The recovery copy").
+    Q_PROPERTY(QVariantList recoveryOffers READ recoveryOffers NOTIFY recoveryOffersChanged)
     // The open untitled operation's id (ADR-0100), 0 when none is open.
     Q_PROPERTY(quint64 untitledOperationId READ untitledOperationId NOTIFY untitledOperationChanged)
     // The selected figure palette (Preferences): a project created or opened takes its first colour positions in it
@@ -407,6 +411,14 @@ class Session : public QObject {
                                         bool h5 = false);
     // The unsaved state kept for the open project is no longer wanted (its changes were discarded).
     Q_INVOKABLE void discardKeptChanges();
+    QVariantList recoveryOffers() const;
+    // Opens the offered recovery copy `id` as an untitled, modified project with an empty history; the copy is then
+    // that project's own. A copy that does not load stays offered, and the error names its folder.
+    Q_INVOKABLE bool openRecovery(const QString& id);
+    // Deletes the offered recovery copy `id`.
+    Q_INVOKABLE void discardRecovery(const QString& id);
+    // Lets go of the offered recovery copy `id`: it stays, and the next start offers it again.
+    Q_INVOKABLE void keepRecoveryForLater(const QString& id);
     /// Whether a saved project directory is present on disk.
     Q_INVOKABLE bool projectDirectoryExists(const QString& path) const;
     /// Turn a native directory path into the file URL accepted by openProject.
@@ -489,6 +501,7 @@ class Session : public QObject {
     void projectLocationChanged();
     void needsSaveAsChanged();
     void untitledChanged();
+    void recoveryOffersChanged();
     void untitledOperationChanged();
     // An untitled operation ended (ADR-0100): `state` is "saved", "refused", "rejected" or "superseded".
     void untitledSettled(quint64 id, const QString& state);
@@ -779,6 +792,8 @@ class Session : public QObject {
         bool web_from_file = false;
         // Nothing was open when it was set aside: restoring it leaves no project open, which is its success.
         bool empty = false;
+        bool untitled = false;
+        std::shared_ptr<RecoveryEntry> recovery;
     };
     std::optional<SetAside> aside_;
     bool aside_next_ = false;  // the next replaceProject sets the open project aside
@@ -858,6 +873,14 @@ class Session : public QObject {
     // Keeps the open project's unsaved state in the browser, a few seconds after its last edit.
     void keepChanges();
     QTimer* keep_timer_ = nullptr;
+    // The desktop's recovery copy of the open untitled project, written a few seconds after its last edit.
+    void keepRecoveryCopy();
+    // Deletes the open project's recovery copy (a naming save, Don't save, Discard).
+    void closeRecovery();
+    QTimer* recovery_timer_ = nullptr;
+    std::shared_ptr<RecoveryEntry> recovery_;
+    std::vector<std::shared_ptr<RecoveryEntry>> recovery_offers_, recovery_closed_;
+    bool recovery_discarded_ = false;  // Don't save: nothing more is written, and a quit deletes the copy
     bool untitled_ = false;
     // False when the session went away or the value changed again while it was announced.
     bool setUntitled(bool untitled);

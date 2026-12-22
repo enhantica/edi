@@ -334,6 +334,13 @@ void Session::initializeSession() {
     keep_timer_->setSingleShot(true);
     keep_timer_->setInterval(3000);
     connect(keep_timer_, &QTimer::timeout, this, &Session::keepChanges);
+    // The desktop keeps an untitled project's recovery copy the same few seconds after its last edit, and offers what
+    // a stop left (edi ADR-0052, "The recovery copy").
+    recovery_timer_ = new QTimer(this);
+    recovery_timer_->setSingleShot(true);
+    recovery_timer_->setInterval(3000);
+    connect(recovery_timer_, &QTimer::timeout, this, &Session::keepRecoveryCopy);
+    if (!WebFiles::available()) recovery_offers_ = RecoveryEntry::claimLeft();
     if (WebFiles::available()) {
         connect(WebStorage::instance(), &WebStorage::usableChanged, this, &Session::locationTextChanged);
     }
@@ -366,6 +373,11 @@ Session::~Session() {
                                            current_untitled_->destination.stage);
         current_untitled_->settle(UntitledOperation::State::Superseded);
     }
+    // Quitting after Don't save deletes the copy; any other quit keeps it. Each writer ends before the app does.
+    if (recovery_ && recovery_discarded_) recovery_->close();
+    recovery_.reset();
+    recovery_closed_.clear();
+    recovery_offers_.clear();
 #if EDI_APP_ASSISTANT
     delete assistant_;  // a build without the assistant never makes one, and has no complete type to delete
 #endif
@@ -2579,6 +2591,7 @@ void Session::untitledSaved(const std::shared_ptr<UntitledOperation>& op, bool a
                op == current_untitled_ && !op->settled() && !op->superseding();
     };
     if (!setUntitled(false) || !current()) return;
+    closeRecovery();  // named: the recovery copy has done its work
     setLastError({});
     if (!current()) return;
     if (!op->destination.path.isEmpty()) {
@@ -2819,6 +2832,9 @@ bool Session::restoreProjectSetAside() {
     web_copy_ = aside.web_copy;
     web_from_file_ = aside.web_from_file;
     setWebPlace(aside.web_place);
+    if (!current()) return false;
+    recovery_ = std::move(aside.recovery);
+    if (aside.untitled && !setUntitled(true)) return false;
     if (!current()) return false;
     emit projectLocationChanged();
     if (!current()) return false;
@@ -3179,6 +3195,16 @@ bool Session::replaceProject(ProjectViewModel* project, const QStringList& warni
         keep->empty = project_ == nullptr;
     }
     keep_timer_->stop();
+    // The untitled project's recovery copy goes with it, now that it is certainly replaced; a tutorial keeps it with
+    // the project it sets aside.
+    recovery_timer_->stop();
+    if (keep) {
+        keep->untitled = untitled_;
+        keep->recovery = std::exchange(recovery_, nullptr);
+    } else {
+        closeRecovery();
+    }
+    recovery_discarded_ = false;
     // A web open still being read no longer replaces anything, and a save's question about the data is no longer
     // asked: its answer finds no question and changes nothing.
     ++open_request_;
@@ -3196,6 +3222,12 @@ bool Session::replaceProject(ProjectViewModel* project, const QStringList& warni
     if (project != nullptr && WebFiles::available()) {
         web_place_ = {newWebKey(), QStringLiteral("browser"), folderNameFor(project->name())};
         connect(project, &ProjectViewModel::edited, keep_timer_, qOverload<>(&QTimer::start));
+    }
+    if (project != nullptr && !WebFiles::available()) {
+        connect(project, &ProjectViewModel::edited, this, [this] {
+            recovery_discarded_ = false;
+            if (untitled_) recovery_timer_->start();
+        });
     }
     read_only_copy_ = false;
     read_only_source_.clear();
@@ -3858,6 +3890,8 @@ void Session::downloadWebProjectWith(const SaveOperation& operation, const QJSVa
 
 void Session::discardKeptChanges() {
     keep_timer_->stop();
+    recovery_timer_->stop();
+    recovery_discarded_ = true;
     if (WebFiles::available() && !web_place_.key.isEmpty()) {
         WebStorage::instance()->dropRecovery(web_place_.key);
     }
@@ -3886,6 +3920,103 @@ void Session::keepChanges() {
     const WebPlace place = web_place_;
     WebStorage::instance()->write(place.key, place.kind, place.name, root, true,
                                   [root](const WebStorageAnswer&) { QDir(root).removeRecursively(); });
+}
+
+void Session::keepRecoveryCopy() {
+    if (WebFiles::available() || !untitled_ || recovery_discarded_ || project_ == nullptr || !project_->modified())
+        return;
+    // A running fit changes the project on every step: its state is kept once it stops changing.
+    if (project_->fit() != nullptr && project_->fit()->running()) {
+        recovery_timer_->start();
+        return;
+    }
+    if (!recovery_) recovery_ = RecoveryEntry::create();
+    if (!recovery_) return;  // no data folder or no lock: nothing kept this time
+    try {
+        recovery_->write(project_->project());  // copied here, written on the entry's own thread
+    } catch (const std::exception& error) {
+        qCWarning(lcApp, "recovery copy not taken: %s", error.what());
+    }
+}
+
+void Session::closeRecovery() {
+    recovery_timer_->stop();
+    recovery_discarded_ = false;
+    if (!recovery_) return;
+    recovery_->close();
+    // Its writer may still finish a write it started, which then puts nothing in place: the entry is let go once idle,
+    // and at the latest when the app quits.
+    recovery_closed_.erase(std::remove_if(recovery_closed_.begin(), recovery_closed_.end(),
+                                          [](const auto& entry) { return entry.use_count() == 1 && entry->idle(); }),
+                           recovery_closed_.end());
+    recovery_closed_.push_back(std::exchange(recovery_, nullptr));
+}
+
+QVariantList Session::recoveryOffers() const {
+    QVariantList offers;
+    for (const auto& entry : recovery_offers_)
+        offers.append(QVariantMap{{QStringLiteral("id"), entry->id()}, {QStringLiteral("written"), entry->written()}});
+    return offers;
+}
+
+bool Session::openRecovery(const QString& id) {
+    const auto found = std::find_if(recovery_offers_.begin(), recovery_offers_.end(),
+                                    [&id](const auto& entry) { return entry->id() == id; });
+    if (found == recovery_offers_.end()) return false;
+    const std::shared_ptr<RecoveryEntry> entry = *found;
+    const QString source = entry->project();
+    // Opened from a copy of its own, as a read-only project is, so its next recovery write never changes the folder the
+    // open project reads.
+    QString copyRoot;
+    try {
+        copyRoot = prepareCopyRoot("recovered");
+    } catch (const std::exception& error) {
+        setLastError(QString::fromUtf8(error.what()));
+        return false;
+    }
+    const QPointer<Session> copyOwner(this);
+    const auto cleanup = qScopeGuard([copyOwner, copyRoot] {
+        if (copyOwner) copyOwner->releaseTemporaryRoots({copyRoot});
+    });
+    const bool opened = openCopy(source, QDir(copyRoot).filePath(QStringLiteral("project")), {}, [this, entry] {
+        const QPointer<Session> receiver(this);
+        const QPointer<ProjectViewModel> target(project_);
+        const auto current = [&] { return receiver && target && project_ == target; };
+        recovery_ = entry;
+        recovery_offers_.erase(std::remove(recovery_offers_.begin(), recovery_offers_.end(), entry),
+                               recovery_offers_.end());
+        if (!setUntitled(true) || !current()) return false;
+        target->markUnsaved();
+        if (!current()) return false;
+        emit recoveryOffersChanged();
+        if (!current()) return false;
+        releaseTemporaryRoots({});
+        return current();
+    });
+    if (!opened && copyOwner && recovery_ != entry) {
+        setLastError(
+            tr("The recovery copy in %1 could not be opened: %2").arg(QDir::toNativeSeparators(source), last_error_));
+        emit loadFailed(last_error_, report(nullptr));
+    }
+    return opened;
+}
+
+void Session::discardRecovery(const QString& id) {
+    const auto found = std::find_if(recovery_offers_.begin(), recovery_offers_.end(),
+                                    [&id](const auto& entry) { return entry->id() == id; });
+    if (found == recovery_offers_.end()) return;
+    const std::shared_ptr<RecoveryEntry> entry = *found;
+    recovery_offers_.erase(found);
+    entry->close();
+    emit recoveryOffersChanged();
+}
+
+void Session::keepRecoveryForLater(const QString& id) {
+    const auto found = std::find_if(recovery_offers_.begin(), recovery_offers_.end(),
+                                    [&id](const auto& entry) { return entry->id() == id; });
+    if (found == recovery_offers_.end()) return;
+    recovery_offers_.erase(found);  // its lock goes with it; the copy stays
+    emit recoveryOffersChanged();
 }
 
 void Session::reportRefusal(const QString& message) {

@@ -17,10 +17,12 @@
 #include <QTimer>
 #include <QtTest/QtTest>
 #include <algorithm>
+#include <atomic>
 #include <cmath>
 #include <limits>
 #include <functional>
 #include <optional>
+#include <thread>
 #include <vector>
 
 #include "analysis_view_model.hpp"
@@ -1343,6 +1345,103 @@ private slots:
     // A browser chooser asked for after the user's click has passed, as at the end of a save or a calculation, waits
     // for a click of its own: the window is asked, its OK opens the chooser inside that click, one waiting chooser at
     // a time, and Cancel answers as the chooser's own cancel would. While the click is live it opens at once.
+    void anUntitledProjectKeepsARecoveryCopyUntilItIsDeleted_data() {
+        QTest::addColumn<QString>("end");
+        for (const char* end : {"named", "closed", "quit after Don't save", "quit, then opened", "quit, then discarded",
+                                "quit, then kept for later"})
+            QTest::newRow(end) << QString::fromLatin1(end);
+    }
+
+    // The desktop keeps an untitled project's recovery copy, a whole project, in an entry only this app holds.
+    // A write held just before it is put in place puts nothing there once the entry is deleted; a quit that is not a
+    // Don't save keeps the copy, and the next start offers it (edi ADR-0052, "The recovery copy").
+    void anUntitledProjectKeepsARecoveryCopyUntilItIsDeleted() {
+        QFETCH(QString, end);
+        QTemporaryDir data, places;
+        QVERIFY(data.isValid() && places.isValid());
+        const QByteArray oldData = qgetenv("EDI_APP_DATA_DIR");
+        const auto restoreData = qScopeGuard([&] { qputenv("EDI_APP_DATA_DIR", oldData); });
+        qputenv("EDI_APP_DATA_DIR", data.path().toUtf8());
+        const QDir recovery(data.filePath(QStringLiteral("recovery")));
+        const auto left = [&] { return recovery.entryList(QDir::AllEntries | QDir::Hidden | QDir::NoDotAndDotDot); };
+        const auto title = [](const QString& folder) {
+            // An untitled project may hold no structure yet: it opens as one under construction, as Open reads it.
+            return QString::fromStdString(
+                edi::load_project(folder.toStdString(), edi::ProjectLoadMode::Construction).metadata.title);
+        };
+
+        auto session = std::make_unique<Session>(nullptr);
+        QVERIFY(session->recoveryOffers().isEmpty());
+        QVERIFY(session->startUntitledProject());
+        session->project()->setTitle(QStringLiteral("Kept 4711"));
+        QTRY_VERIFY_WITH_TIMEOUT(session->recovery_ && session->recovery_->idle() &&
+                                     QFileInfo::exists(session->recovery_->project() + QStringLiteral("/project.edi")),
+                                 30000);
+        RecoveryEntry* const entry = session->recovery_.get();  // the session's own: a quit lets it go
+        const QString id = entry->id();
+        QCOMPARE(title(entry->project()), QStringLiteral("Kept 4711"));
+        QVERIFY(RecoveryEntry::claimLeft().empty());  // held by this app: never offered elsewhere
+
+        std::atomic<bool> reached{false}, go{false};
+        entry->before_put_for_test = [&reached, &go, entry] {
+            reached = true;
+            while (!go && !entry->closed()) std::this_thread::yield();
+        };
+        session->project()->setTitle(QStringLiteral("Held 4712"));
+        QTRY_VERIFY_WITH_TIMEOUT(reached.load(), 30000);
+        const auto gone = [&] { return left().isEmpty(); };
+        if (end == QLatin1String("named")) {
+            QVERIFY2(session->createProject(QStringLiteral("named"), {}, places.filePath(QStringLiteral("named"))),
+                     qPrintable(session->lastError()));
+            QVERIFY(!session->untitled());
+            QTRY_VERIFY_WITH_TIMEOUT(entry->idle() && gone(), 30000);
+            return;
+        }
+        if (end == QLatin1String("closed")) {
+            session->discardKeptChanges();
+            session->closeProject();
+            QVERIFY(!session->hasProject());
+            QTRY_VERIFY_WITH_TIMEOUT(entry->idle() && gone(), 30000);
+            return;
+        }
+        if (end == QLatin1String("quit after Don't save")) {
+            session->discardKeptChanges();
+            session.reset();
+            QVERIFY2(gone(), qPrintable(left().join(QStringLiteral(", "))));
+            return;
+        }
+        go = true;
+        session.reset();  // a quit waits for the write it held
+        QCOMPARE(left(), QStringList({id, id + QStringLiteral(".lock")}));
+        session = std::make_unique<Session>(nullptr);
+        QCOMPARE(session->recoveryOffers().size(), 1);
+        QCOMPARE(session->recoveryOffers().at(0).toMap().value(QStringLiteral("id")).toString(), id);
+        if (end == QLatin1String("quit, then discarded")) {
+            session->discardRecovery(id);
+            QVERIFY(session->recoveryOffers().isEmpty() && gone());
+            return;
+        }
+        if (end == QLatin1String("quit, then kept for later")) {
+            session->keepRecoveryForLater(id);
+            QVERIFY(session->recoveryOffers().isEmpty());
+            session = std::make_unique<Session>(nullptr);
+            QCOMPARE(session->recoveryOffers().size(), 1);
+            return;
+        }
+        QVERIFY2(session->openRecovery(id), qPrintable(session->lastError()));
+        ProjectViewModel& project = *session->project();
+        QVERIFY(session->untitled() && project.modified() && !project.canUndo());
+        QCOMPARE(project.title(), QStringLiteral("Held 4712"));
+        QVERIFY(session->recoveryOffers().isEmpty());
+        QCOMPARE(session->recovery_.get() != nullptr ? session->recovery_->id() : QString(), id);
+        project.setTitle(QStringLiteral("Again 4713"));
+        QTRY_VERIFY_WITH_TIMEOUT(
+            session->recovery_->idle() && title(session->recovery_->project()) == QStringLiteral("Again 4713"), 30000);
+        QVERIFY2(session->createProject(QStringLiteral("named"), {}, places.filePath(QStringLiteral("named"))),
+                 qPrintable(session->lastError()));
+        QTRY_VERIFY_WITH_TIMEOUT(gone(), 30000);
+    }
+
     // Requests that replace the project are one order: the newest wins whichever is read first. An example asked for
     // after a browser Open makes that Open's late read inert; a browser Open after an example makes the example's.
     void aNewerExampleOrOpenWinsInEitherOrder() {

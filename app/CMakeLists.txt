@@ -196,6 +196,7 @@ qt_add_qml_module(edi_app_module
         src/pattern_export_view_model.hpp src/pattern_export_view_model.cpp
         src/report_pdf.hpp src/report_pdf.cpp
         src/project_view_model.hpp src/project_view_model.cpp
+        src/recovery_copy.hpp src/recovery_copy.cpp
         src/session.hpp src/session.cpp
         src/untitled_operation.hpp src/untitled_operation.cpp
         src/load_attempt.hpp src/load_attempt.cpp
