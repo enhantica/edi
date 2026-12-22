@@ -145,12 +145,22 @@ background and the scale belong to the loaded data, in the order regions, backgr
    inside the independent 5.30° to 6.10°; FullProf's reference project excluded 0 to 6°. Other excluded regions (sample-environment peaks, detector gaps) are not detected; the
    detector's result type takes them later.
 
+   **Points that were not measured** (zero counts and a zero uncertainty at the ends of a padded file, any point with a
+   zero uncertainty inside the pattern) are regions too, for every powder: one for each run of neighbouring points, from
+   its first point to its last, with the reason *not measured*. A point with a nonzero uncertainty is
+   never excluded for this reason. The readers keep these points as the file gives them, except in a scan's copied
+   GSAS or diffractometer files, which leave them out.
+
 5. **Python and the CLI.** The essential values and the detector are callable from Python
    (`experiment.excluded_regions.auto_detect()`, mirroring `background.auto_estimate`); the project file needs no new
    field: the three steps write ordinary excluded regions, `_background_estimate.mode` and phase scales, so the CLI
-   and Python reach the same state as the popup.
+   and Python reach the same state as the popup. No fit can weigh a point that was not measured, so where no popup asks
+   (a project's file and its linked data, `ExperimentFactory.from_data_path`, a TOPAS import, the assistant) those
+   points are excluded as the data are read, beside the regions the experiment has (`exclude_unmeasured_points`). An
+   export to another program writes such a point with an uncertainty of 1, inside its excluded region.
 
-6. **Messages.** Each step says what it did: the value set with its unit, the region added or what it replaced, the
+6. **Messages.** Each step says what it did: the value set with its unit, the region added or what it replaced, with
+   its reason (the direct beam, a noisy end, not measured), the
    background estimated (with why the calculated peaks were used or not, as ADR-0040 §7), and the scale's own notes
    (ADR-0094 §2 and §3).
 

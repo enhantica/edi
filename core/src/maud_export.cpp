@@ -475,7 +475,7 @@ Analysis build(Project& project, program_export::Notes& notes) {
     const auto& data = *experiment.data;
     const auto& x = data.axis();
     const auto& y = data.intensity_meas.get();
-    const auto& sigma = data.intensity_meas_su.get();
+    const auto sigma = program_export::written_sigma(x, experiment);
     if (x.size() < 2 || y.size() != x.size() || sigma.size() != x.size()) {
         unsupported(name + "the pattern needs points with intensities and their s.u.s");
     }

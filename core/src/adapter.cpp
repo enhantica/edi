@@ -5446,6 +5446,7 @@ void read_linked_file(BraggPdExperiment& experiment, const std::string& path,
                                         where.empty() ? path : where);
         experiment.data = std::move(read.experiment.data);
         experiment.calculation_only = false;
+        exclude_unmeasured_points(experiment);
     }
 }
 
@@ -6110,7 +6111,7 @@ namespace {
 
 // A NeXus pattern's rows taken as crysta's plain-data reader takes a file's (ADR-0130): a non-finite row skipped,
 // y <= 0 dropped, a missing sigma sqrt(max(y, 1)), a sigma below 1e-4 made 1 unless `keep_sigma`, a repeated x keeping
-// its first row, then sorted by x.
+// its first row, then sorted by x. A row whose sigma is zero beside rows that have one was not measured, and is kept.
 PlainDataRows plain_rows_of(const nexus::Rows& rows, const std::string& path, bool keep_sigma = false) {
     struct Row {
         double x, y, sigma;
@@ -6119,6 +6120,7 @@ PlainDataRows plain_rows_of(const nexus::Rows& rows, const std::string& path, bo
     PlainDataRows out;
     std::vector<Row> kept;
     std::unordered_set<double> seen;
+    const bool weighted = std::any_of(rows.sigma.begin(), rows.sigma.end(), [](double sigma) { return sigma > 0.0; });
     for (std::size_t i = 0; i < rows.x.size() && i < rows.y.size(); ++i) {
         const double x = rows.x[i];
         const double y = rows.y[i];
@@ -6128,7 +6130,8 @@ PlainDataRows plain_rows_of(const nexus::Rows& rows, const std::string& path, bo
             ++out.skipped;
             continue;
         }
-        if (y <= 0.0) {
+        const bool unmeasured = weighted && given == 0.0;
+        if (y <= 0.0 && !unmeasured) {
             ++out.nonpositive;
             continue;
         }
@@ -6136,7 +6139,7 @@ PlainDataRows plain_rows_of(const nexus::Rows& rows, const std::string& path, bo
             ++out.duplicates;
             continue;
         }
-        kept.push_back(supplied ? Row{x, y, given < 1e-4 && !keep_sigma ? 1.0 : given, false}
+        kept.push_back(supplied ? Row{x, y, given < 1e-4 && !keep_sigma && !unmeasured ? 1.0 : given, false}
                                 : Row{x, y, std::sqrt(std::max(y, 1.0)), true});
     }
     if (kept.empty()) throw IoError(path + " holds no data rows");
@@ -6305,6 +6308,19 @@ std::string copy_scan_file(const std::string& from, const std::string& directory
         header.temperature = file.scans.front().temperature;
         header.banks.emplace_back();
         rows = read_instrument_pattern(std::move(file), name);
+    }
+    // A point that was not measured has nothing for the scan to fit.
+    PlainDataRows measured;
+    for (std::size_t i = 0; i < rows.x.size(); ++i) {
+        if (rows.sigma[i] == 0.0) continue;
+        measured.x.push_back(rows.x[i]);
+        measured.y.push_back(rows.y[i]);
+        measured.sigma.push_back(rows.sigma[i]);
+    }
+    if (!measured.x.empty()) {
+        rows.x = std::move(measured.x);
+        rows.y = std::move(measured.y);
+        rows.sigma = std::move(measured.sigma);
     }
     // The scan's reader takes such an uncertainty for a missing one and makes it 1.
     const auto small = std::find_if(rows.sigma.begin(), rows.sigma.end(), [](double sigma) { return sigma < 1e-4; });
@@ -12767,12 +12783,20 @@ std::array<int, 3> reflection_class(const Project& project, std::size_t experime
     return crysta::reflection_class(engine, experiment, hkl);
 }
 
-// The direct beam's region, or a time-of-flight pattern's unreliable ends, crysta's rule (edi ADR-0126
-// §4), on the pattern's arrays.
+// The direct beam's region, or a time-of-flight pattern's unreliable ends, and the unmeasured points, crysta's rule
+// (edi ADR-0126 §4), on the pattern's arrays.
 std::vector<std::pair<double, double>> direct_beam_regions(bool constant_wavelength, const std::vector<double>& x,
-                                                           const std::vector<double>& y) {
+                                                           const std::vector<double>& y,
+                                                           const std::vector<double>& uncertainty) {
     return crysta::detect_direct_beam_regions(
-        constant_wavelength ? crysta::BeamModeEnum::ConstantWavelength : crysta::BeamModeEnum::TimeOfFlight, x, y);
+        constant_wavelength ? crysta::BeamModeEnum::ConstantWavelength : crysta::BeamModeEnum::TimeOfFlight, x, y,
+        uncertainty);
+}
+
+std::vector<std::pair<double, double>> unmeasured_regions(const std::vector<double>& x,
+                                                          const std::vector<double>& uncertainty,
+                                                          const std::vector<std::pair<double, double>>& excluded) {
+    return crysta::unmeasured_regions(x, uncertainty, excluded);
 }
 
 namespace {

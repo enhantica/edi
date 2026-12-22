@@ -309,6 +309,7 @@ Bank bank_for(BraggPdExperiment& experiment, std::size_t index) {
     const auto& data = *experiment.data;
     const auto& x = data.axis();
     const bool simulation = experiment.calculation_only;
+    const std::vector<double> sigmas = program_export::written_sigma(x, experiment);
     if (x.size() < 2 ||
         (!simulation && (data.intensity_meas.size() != x.size() || data.intensity_meas_su.size() != x.size())) ||
         !std::isfinite(experiment.dataset_weight) || experiment.dataset_weight <= 0.) {
@@ -316,7 +317,7 @@ Bank bank_for(BraggPdExperiment& experiment, std::size_t index) {
     }
     for (std::size_t i = 0; i < x.size(); ++i) {
         const double y = simulation ? 0. : data.intensity_meas.get()[i];
-        const double sigma = simulation ? 1. : data.intensity_meas_su.get()[i];
+        const double sigma = simulation ? 1. : sigmas[i];
         if (!std::isfinite(x[i]) || (i > 0 && x[i] <= x[i - 1]) || !std::isfinite(y) ||
             !std::isfinite(sigma) || sigma <= 0.) {
             unsupported(prefix + "requires increasing coordinates and finite measurements with positive sigma");
@@ -1494,9 +1495,10 @@ void write_data(const Bank& bank, const fs::path& folder) {
         << "\n! Final record is an unmeasured grid boundary outside the calculation range\nINTER 1 1 0 0\nTEMP 0\n";
     // A simulated pattern has no measurement: its grid carries zeros with unit sigma.
     const bool simulated = bank.simulation();
+    const std::vector<double> sigma = program_export::written_sigma(x, *bank.model);
     for (std::size_t i = 0; i < x.size(); ++i) {
         out << x[i] << ' ' << (simulated ? 0. : data.intensity_meas.get()[i]) << ' '
-            << (simulated ? 1. : data.intensity_meas_su.get()[i]) << '\n';
+            << (simulated ? 1. : sigma[i]) << '\n';
     }
     // FullProf's XYDATA reader needs a following grid coordinate to evaluate
     // the last measured channel fully. The PCR ends at the last observation.

@@ -2596,9 +2596,9 @@ std::optional<PdDataBase> parse_measured_data(const Block& block, BeamModeEnum m
             }
         }
         const double sigma = to_double(loop_cell(*loop, row, kDataSigma, where), where);
-        // A non-positive sigma is an infinite (or negative) weight: it would poison the fit silently
-        // rather than fail, so it is rejected at the boundary like any other unusable measurement.
-        if (sigma <= 0.0) {
+        // A negative sigma is no uncertainty. A zero one marks a point that was not measured, which the
+        // experiment excludes once its regions are read (ADR-0126).
+        if (sigma < 0.0) {
             fail_domain(where, "non-positive-sigma",
                         "non-positive " + std::string(kDataSigma) + " '" +
                           loop_cell(*loop, row, kDataSigma, where) + "'");
@@ -4346,6 +4346,22 @@ BraggPdExperiment parse_experiment_block(const Block& block, const std::string& 
                 std::move(axis_values);
             experiment.data = std::move(generated);
             experiment.calculation_only = true;
+        }
+    }
+    // The points that were not measured are left out of every fit (ADR-0126), also those no region of the file covers.
+    exclude_unmeasured_points(experiment);
+    if (experiment.data && !experiment.calculation_only) {
+        const std::vector<double>& axis = experiment.data->axis();
+        const std::vector<double>& su = experiment.data->intensity_meas_su.get();
+        for (std::size_t i = 0; i < su.size(); ++i) {
+            const auto covers = [&](const auto& region) {
+                return axis[i] >= std::min(region->first.get(), region->second.get()) &&
+                       axis[i] <= std::max(region->first.get(), region->second.get());
+            };
+            if (su[i] == 0.0 &&
+                std::none_of(experiment.excluded_regions.begin(), experiment.excluded_regions.end(), covers)) {
+                fail_domain(where, "non-positive-sigma", "non-positive " + std::string(kDataSigma) + " '0'");
+            }
         }
     }
     settle_loaded_background_estimate(experiment);  // ADR-0040: once the points and data are loaded

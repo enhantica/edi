@@ -79,17 +79,28 @@ struct DetectedRegion {
     double start = 0.0;
     double end = 0.0;
     std::string reason;
+    bool unmeasured = false;  ///< its points were never measured: each has an uncertainty of zero
 };
 /// The low-angle direct-beam region of a constant-wavelength powder pattern, as crysta detects it.
 /// None when the edge is not clearly present, and never for time-of-flight or single-crystal data (ADR-0126 §4).
 std::optional<DetectedRegion> detect_direct_beam(const ExperimentBase& experiment);
 /// Every region the measured powder pattern asks to exclude, as crysta detects it: a constant-wavelength pattern's direct
-/// beam, a time-of-flight pattern's unreliable ends (the owner, 2026-12-03). None for single-crystal data.
+/// beam, a time-of-flight pattern's unreliable ends (the owner, 2026-12-03), and in either the points that were never
+/// measured. None for single-crystal data.
 std::vector<DetectedRegion> detect_excluded_regions(const ExperimentBase& experiment);
 /// crysta's detector on a pattern's arrays: `x` ascending, `y` its intensities; zero or more `[start, end]` regions
-/// in x units; a time-of-flight pattern's unreliable ends. The adapter's one contact for it.
+/// in x units; a time-of-flight pattern's unreliable ends; the points whose `uncertainty` is zero. The adapter's one
+/// contact for it.
 std::vector<std::pair<double, double>> direct_beam_regions(bool constant_wavelength, const std::vector<double>& x,
-                                                           const std::vector<double>& y);
+                                                           const std::vector<double>& y,
+                                                           const std::vector<double>& uncertainty = {});
+/// crysta's runs of points with an uncertainty of zero, less those `excluded` covers already.
+std::vector<std::pair<double, double>> unmeasured_regions(const std::vector<double>& x,
+                                                          const std::vector<double>& uncertainty,
+                                                          const std::vector<std::pair<double, double>>& excluded = {});
+/// Excludes the powder points that were never measured and that no region covers yet, which no fit can weigh: what every
+/// route without the popup does (a project's file, Python, an import). Returns the regions added.
+std::vector<std::pair<double, double>> exclude_unmeasured_points(ExperimentBase& experiment);
 
 /// The choices a measured-data load applies with the data (ADR-0126 §2): three plain steps, each on unless unchecked.
 struct DataLoadOptions {
@@ -109,7 +120,8 @@ struct DataLoadOutcome {
     std::vector<EssentialValue> essentials;        ///< the values written, as written
     std::vector<std::pair<double, double>> regions;  ///< the excluded regions added
     std::size_t regions_replaced = 0;                ///< the excluded regions they replaced
-    bool noisy_ends = false;  ///< the regions are a time-of-flight pattern's noisy ends, not a direct beam
+    bool noisy_ends = false;  ///< the measured points' regions are a time-of-flight pattern's noisy ends, not a direct beam
+    std::vector<std::pair<double, double>> unmeasured;  ///< those of `regions` whose points were never measured
     bool background_estimated = false;
     bool background_kept = false;  ///< the step was off on an experiment estimating its background: the points stay
     std::string background_note;   ///< why the calculated peaks were used or not, or why no estimate was made

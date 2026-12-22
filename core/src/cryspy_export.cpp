@@ -218,7 +218,7 @@ void admit_experiment(const BraggPdExperiment& experiment, const Project& projec
     const auto& data = *experiment.data;
     const auto& x = data.axis();
     const auto& y = data.intensity_meas.get();
-    const auto& sigma = data.intensity_meas_su.get();
+    const auto sigma = program_export::written_sigma(x, experiment);
     if (x.size() < 2 || y.size() != x.size() || sigma.size() != x.size()) {
         refuse("cryspy needs measured intensities with their sigmas");
     }
@@ -353,7 +353,7 @@ void write_powder(std::ostream& out, const BraggPdExperiment& experiment, const 
 
     out << "\nloop_\n_pd_meas_2theta\n_pd_meas_intensity\n_pd_meas_intensity_sigma\n";
     const auto& y = data.intensity_meas.get();
-    const auto& sigma = data.intensity_meas_su.get();
+    const auto sigma = program_export::written_sigma(x, experiment);
     for (std::size_t i = 0; i < x.size(); ++i) {
         const auto what = of("measured point " + std::to_string(i + 1));
         out << plain(x[i], what) << " " << plain(y[i], what) << " " << plain(sigma[i], what) << "\n";

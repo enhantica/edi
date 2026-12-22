@@ -1435,13 +1435,18 @@ void ProjectViewModel::noteLoaded(const QString& name, const edi::DataLoadOutcom
         emit information(tr("%1 of %2 set to %3")
                              .arg(QString::fromStdString(value.label), name,
                                   QString::fromStdString(edi::statistic_text(value.item, value.value))));
-    // A constant-wavelength pattern's region is its direct beam; a time-of-flight pattern's are its noisy ends.
+    // A constant-wavelength pattern's region is its direct beam; a time-of-flight pattern's are its noisy ends. In either,
+    // points that were not measured have their own.
     const char* variant = outcome.noisy_ends ? "time-of-flight" : "";
     for (const auto& [start, end] : outcome.regions) {
         const QString from = QString::fromStdString(edi::display_text("excluded_region.start", start, variant));
         const QString to = QString::fromStdString(edi::display_text("excluded_region.end", end, variant));
         const int replaced = static_cast<int>(outcome.regions_replaced);
-        if (outcome.noisy_ends)
+        if (std::find(outcome.unmeasured.begin(), outcome.unmeasured.end(), std::pair(start, end)) != outcome.unmeasured.end())
+            emit information(replaced == 0 ? tr("Excluded region %1 to %2 added to %3: not measured").arg(from, to, name)
+                                           : tr("Excluded region %1 to %2, not measured, replaced the %n excluded region(s) of %3",
+                                                nullptr, replaced).arg(from, to, name));
+        else if (outcome.noisy_ends)
             emit information(replaced == 0 ? tr("Excluded region %1 to %2 added to %3 for a noisy end").arg(from, to, name)
                                            : tr("Excluded region %1 to %2 for a noisy end replaced the %n excluded region(s) of %3",
                                                 nullptr, replaced).arg(from, to, name));
@@ -4568,8 +4573,10 @@ bool ProjectViewModel::loadSeriesOfJointFits(ExperimentViewModel* experiment, co
                     rereads.push_back(fileReread(*next->experiments[g], false, {}));
                     auto snapshot = std::make_shared<const edi::BraggPdExperiment>(*next->experiments[g]);
                     ReadPreview preview{{path, 0}, std::move(snapshot), {}, {}, false, g < detectors.size() && detectors[g]};
-                    for (const edi::DetectedRegion& found : edi::detect_excluded_regions(*preview.experiment))
+                    for (const edi::DetectedRegion& found : edi::detect_excluded_regions(*preview.experiment)) {
                         preview.regions.emplace_back(found.start, found.end);
+                        preview.unmeasured += found.unmeasured ? 1 : 0;
+                    }
                     preview.missing = edi::missing_essential_values(*preview.experiment);
                     previews.push_back(std::move(preview));
                 }
@@ -6514,8 +6521,10 @@ bool ProjectViewModel::startDataLoad(DataLoadOrder order) {
                         const QString bank = dataset.empty() ? QString() : QString::fromStdString(experiment.name.value().substr(dataset.size() + 1));
                         auto snapshot = std::make_shared<const edi::BraggPdExperiment>(std::move(experiment));
                         ReadPreview preview{{wanted.reader, outcome.previews.size()}, std::move(snapshot), {}, {}, outcome.read->gsas, detector, bank};
-                        for (const edi::DetectedRegion& found : edi::detect_excluded_regions(*preview.experiment))
+                        for (const edi::DetectedRegion& found : edi::detect_excluded_regions(*preview.experiment)) {
                             preview.regions.emplace_back(found.start, found.end);
+                            preview.unmeasured += found.unmeasured ? 1 : 0;
+                        }
                         preview.missing = edi::missing_essential_values(*preview.experiment);
                         outcome.previews.push_back(std::move(preview));
                     };
@@ -7024,6 +7033,7 @@ DataLoadQuestion ProjectViewModel::dataLoadQuestionFor(const PendingLoad& pendin
     if (previews.empty()) return {};
     DataLoadQuestion question;
     question.timeOfFlight = true;
+    bool others = false;  // a region of measured points: the direct beam or a noisy end
     QSet<QString> seen;
     const auto ask = [&question, &seen](const ReadPreview& preview, const edi::EssentialValue& value) {
         const QString name = QString::fromStdString(value.item);
@@ -7044,7 +7054,10 @@ DataLoadQuestion ProjectViewModel::dataLoadQuestionFor(const PendingLoad& pendin
         question.powder = question.powder || powder;
         question.timeOfFlight = question.timeOfFlight && !constant_wavelength;
         question.hasRegions = question.hasRegions || !preview.regions.empty();
+        question.hasUnmeasured = question.hasUnmeasured || preview.unmeasured > 0;
+        others = others || preview.regions.size() > preview.unmeasured;
     }
+    question.onlyUnmeasured = question.hasUnmeasured && !others;
     // ADR-0130 and I9: one measured-data file, local or from a collection or a web address, always shows its storage
     // choice, preset by ADR-0069's rule. An HDF5 series keeps its own Keep linked choice.
     if (!pending.stored_copy && previews.size() == 1 && previews.front().experiment->data_member.empty() &&

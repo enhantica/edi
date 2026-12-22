@@ -279,39 +279,53 @@ bool item_known(const ExperimentBase& experiment, const std::string& item) {
 }
 }  // namespace
 
+namespace {
+// Whether crysta's detector reads the experiment: a powder with measured data.
+bool detectable(const ExperimentBase& experiment) {
+    return !experiment.reflections && experiment.data && !experiment.calculation_only &&
+           experiment.experiment_type.effective_sample_form() == SampleFormEnum::POWDER;
+}
+}  // namespace
+
 std::optional<DetectedRegion> detect_direct_beam(const ExperimentBase& experiment) {
-    if (experiment.reflections || !experiment.data || experiment.calculation_only) return std::nullopt;
     if (!carries_wavelength(experiment)) return std::nullopt;
-    if (experiment.experiment_type.effective_sample_form() != SampleFormEnum::POWDER) return std::nullopt;
-    const std::vector<std::pair<double, double>> found =
-        direct_beam_regions(true, experiment.data->axis(), experiment.data->intensity_meas.get());
-    if (found.empty()) return std::nullopt;
-    DetectedRegion region;
-    region.start = found.front().first;
-    region.end = found.front().second;
-    region.reason = "the pattern begins in the direct beam and falls to its own level";
-    return region;
+    for (const DetectedRegion& found : detect_excluded_regions(experiment))
+        if (!found.unmeasured) return found;
+    return std::nullopt;
 }
 
 std::vector<DetectedRegion> detect_excluded_regions(const ExperimentBase& experiment) {
     std::vector<DetectedRegion> regions;
-    if (!experiment.pending_axis.empty()) return regions;  // not yet on the experiment's axis
-    if (carries_wavelength(experiment)) {
-        if (const std::optional<DetectedRegion> found = detect_direct_beam(experiment)) regions.push_back(*found);
-        return regions;
-    }
-    if (experiment.reflections || !experiment.data || experiment.calculation_only) return regions;
-    if (experiment.experiment_type.effective_sample_form() != SampleFormEnum::POWDER) return regions;
+    if (!experiment.pending_axis.empty() || !detectable(experiment)) return regions;  // or not yet on its axis
+    const bool cw = carries_wavelength(experiment);
     const std::vector<double> x = experiment.data->axis();
-    for (const auto& [start, end] : direct_beam_regions(false, x, experiment.data->intensity_meas.get())) {
+    const std::vector<double>& su = experiment.data->intensity_meas_su.get();
+    const std::vector<std::pair<double, double>> unmeasured = unmeasured_regions(x, su);
+    // The first measured point, which a region at the pattern's start reaches.
+    const auto weighted = std::find_if(su.begin(), su.end(), [](double value) { return value != 0.0; });
+    const std::size_t first = weighted == su.end() ? 0 : static_cast<std::size_t>(weighted - su.begin());
+    for (const auto& found : direct_beam_regions(cw, x, experiment.data->intensity_meas.get(), su)) {
         DetectedRegion region;
-        region.start = start;
-        region.end = end;
-        region.reason = start <= x.front() ? "the pattern's first points scatter by more than a third of their level"
-                                           : "the pattern's last points scatter by more than a third of their level";
+        region.start = found.first;
+        region.end = found.second;
+        region.unmeasured = std::find(unmeasured.begin(), unmeasured.end(), found) != unmeasured.end();
+        region.reason = region.unmeasured  ? "not measured"
+                        : cw               ? "the pattern begins in the direct beam and falls to its own level"
+                        : found.first <= x[first] ? "the pattern's first points scatter by more than a third of their level"
+                                               : "the pattern's last points scatter by more than a third of their level";
         regions.push_back(region);
     }
     return regions;
+}
+
+std::vector<std::pair<double, double>> exclude_unmeasured_points(ExperimentBase& experiment) {
+    if (!experiment.pending_axis.empty() || !detectable(experiment)) return {};
+    std::vector<std::pair<double, double>> held;
+    for (const auto& region : experiment.excluded_regions) held.emplace_back(region->first.get(), region->second.get());
+    std::vector<std::pair<double, double>> added =
+        unmeasured_regions(experiment.data->axis(), experiment.data->intensity_meas_su.get(), held);
+    for (const auto& [start, end] : added) experiment.excluded_regions.push_back(ExcludedRegion(start, end));
+    return added;
 }
 
 DataLoadOptions default_load_options(const ExperimentBase& loaded) {
@@ -439,6 +453,14 @@ DataLoadOutcome apply_load_options(Project& project, std::size_t index, const Da
             experiment.excluded_regions.push_back(ExcludedRegion(start, end));
             outcome.regions.emplace_back(start, end);
         }
+        // An axis converted above had no regions to offer before.
+        for (const auto& added : exclude_unmeasured_points(experiment)) outcome.regions.push_back(added);
+        const std::vector<std::pair<double, double>> unmeasured =
+            pattern ? unmeasured_regions(experiment.data->axis(), experiment.data->intensity_meas_su.get())
+                    : std::vector<std::pair<double, double>>{};
+        for (const auto& region : outcome.regions)
+            if (std::find(unmeasured.begin(), unmeasured.end(), region) != unmeasured.end())
+                outcome.unmeasured.push_back(region);
     }
     // 2. The background: one estimate for the data now held, as every calculation in Auto runs first (ADR-0040 §5),
     // on a copy where no other experiment is due, so nothing else is estimated or refused; only this experiment's

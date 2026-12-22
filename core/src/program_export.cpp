@@ -350,6 +350,15 @@ std::vector<bool> excluded_points(const std::vector<double>& x, const BraggPdExp
     return out;
 }
 
+std::vector<double> written_sigma(const std::vector<double>& x, const BraggPdExperiment& experiment) {
+    std::vector<double> sigma = experiment.data->intensity_meas_su.get();
+    if (sigma.size() != x.size()) return sigma;
+    const std::vector<bool> out = excluded_points(x, experiment);
+    for (std::size_t i = 0; i < x.size(); ++i)
+        if (out[i] && sigma[i] == 0.) sigma[i] = 1.;
+    return sigma;
+}
+
 FittedRange fitted_range(const std::vector<double>& x, const BraggPdExperiment& experiment,
                          const std::string& program) {
     const std::vector<bool> out = excluded_points(x, experiment);

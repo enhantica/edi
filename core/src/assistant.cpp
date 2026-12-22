@@ -26,6 +26,7 @@
 #include "edi/version.hpp"
 #include "edi/selectors.hpp"
 #include "fit_inputs.hpp"
+#include "program_export.hpp"
 
 namespace edi::assistant {
 using namespace detail;
@@ -163,7 +164,10 @@ MeasurementFacts measurement_facts(const BraggPdExperiment& experiment) {
     for (const auto value : values) valid = valid && std::isfinite(value);
     for (const auto value : data.intensity_meas.get()) valid = valid && std::isfinite(value);
     bool usable_su = out.uncertainties == values.size() && out.uncertainties != 0;
-    for (const auto value : data.intensity_meas_su.get()) usable_su = usable_su && std::isfinite(value) && value > 0;
+    // An excluded point that was not measured has a zero, which no fit reads.
+    if (usable_su)
+        for (const auto value : program_export::written_sigma(values, experiment))
+            usable_su = usable_su && std::isfinite(value) && value > 0;
     const bool measured = out.intensities == values.size() && (out.uncertainties == 0 || usable_su);
     const bool mode_matches = bool(theta) == (experiment.effective_beam_mode() == BeamModeEnum::CONSTANT_WAVELENGTH);
     const bool observations_valid = experiment.calculation_only ? out.intensities == 0 && out.uncertainties == 0 : measured;

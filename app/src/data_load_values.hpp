@@ -41,6 +41,8 @@ struct DataLoadQuestion {
     Q_PROPERTY(bool powder MEMBER powder CONSTANT)
     Q_PROPERTY(bool timeOfFlight MEMBER timeOfFlight CONSTANT)
     Q_PROPERTY(bool hasRegions MEMBER hasRegions CONSTANT)
+    Q_PROPERTY(bool hasUnmeasured MEMBER hasUnmeasured CONSTANT)
+    Q_PROPERTY(bool onlyUnmeasured MEMBER onlyUnmeasured CONSTANT)
     Q_PROPERTY(bool linkable MEMBER linkable CONSTANT)
     Q_PROPERTY(bool copy MEMBER copy CONSTANT)
     Q_PROPERTY(bool online MEMBER online CONSTANT)
@@ -52,6 +54,8 @@ struct DataLoadQuestion {
     bool powder = false;
     bool timeOfFlight = false;
     bool hasRegions = false;
+    bool hasUnmeasured = false;   // some regions hold points that were not measured
+    bool onlyUnmeasured = false;  // and no other region was found
     // ADR-0130: one measured-data file from a data collection or a web address may be linked instead of copied; the
     // storage choice's preset, ADR-0069's rule (copied up to 50 MiB).
     bool linkable = false;

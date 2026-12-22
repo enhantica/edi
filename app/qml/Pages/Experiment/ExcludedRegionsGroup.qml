@@ -169,7 +169,7 @@ Column {
                 enabled: group.regions !== null && regionButtons.measured && regionButtons.detectable
                 fontIcon: "ed:estimate-automatically"
                 text: qsTr("Estimate")
-                ToolTip.text: !regionButtons.detectable ? qsTr("Estimate finds regions in powder data only") : !regionButtons.measured ? qsTr("Estimate needs measured data: load data into this experiment first") : regionButtons.timeOfFlight ? qsTr("Exclude the noisy ends found in the measured time-of-flight data") : qsTr("Exclude the direct beam found at the lowest angles of the measured data")
+                ToolTip.text: !regionButtons.detectable ? qsTr("Estimate finds regions in powder data only") : !regionButtons.measured ? qsTr("Estimate needs measured data: load data into this experiment first") : regionButtons.timeOfFlight ? qsTr("Exclude the noisy ends and the unmeasured points found in the time-of-flight data") : qsTr("Exclude the direct beam at the lowest angles and the unmeasured points")
                 onClicked: estimateNote.text = group.regions.estimate()
             }
         }

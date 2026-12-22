@@ -136,6 +136,8 @@ ChebyshevSeries chebyshev_background(const BraggPdExperiment& experiment, double
 std::vector<double> chebyshev_as_power(const std::vector<double>& coefficients, double a, double b);
 // The points the experiment's excluded regions leave out, both ends of a region included.
 std::vector<bool> excluded_points(const std::vector<double>& x, const BraggPdExperiment& experiment);
+// The measured s.u.s as a program's data file takes them: an excluded point that was not measured has 1 for its zero.
+std::vector<double> written_sigma(const std::vector<double>& x, const BraggPdExperiment& experiment);
 // A line-segment background on the points x: straight between the anchors, and the end heights held beyond them, as
 // EasyDiffraction holds them.
 std::vector<double> segment_curve(const BraggPdExperiment& experiment, const std::vector<double>& x,

@@ -670,8 +670,8 @@ QString ExcludedRegionListModel::estimate() {
     const std::vector<edi::DetectedRegion> found = edi::detect_excluded_regions(experiment);
     if (found.empty())
         return experiment.effective_beam_mode() == edi::BeamModeEnum::TIME_OF_FLIGHT
-                   ? tr("No noisy ends found in the time-of-flight data")
-                   : tr("No direct-beam region found at the lowest angles");
+                   ? tr("No noisy ends or unmeasured points found in the time-of-flight data")
+                   : tr("No direct beam at the lowest angles and no unmeasured points found");
     // The detected regions not already held, appended together as one edit: one publication and one Undo step.
     std::vector<std::pair<double, double>> fresh;
     for (const edi::DetectedRegion& region : found) {
