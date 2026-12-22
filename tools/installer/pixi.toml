@@ -51,6 +51,7 @@ xwayland = "24.*"
 mesa-llvmpipe = "26.*"
 libgles-devel = "1.7.*"
 libglu = "9.0.*"
+libcxx-devel = "22.*"
 patchelf = "==0.19.3"
 
 # The disk image's Finder window and volume icon, written into the image (deliver_installer).
