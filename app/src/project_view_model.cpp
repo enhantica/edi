@@ -13965,27 +13965,29 @@ QString ProjectViewModel::stepLabel(const edi::History::Step* step) {
     std::set<edi::Section> sections;
     for (const edi::Slot& slot : step->changes) sections.insert(slot.section);
     if (sections.size() != 1) return tr("Edit");
+    // A section that is one dictionary category is named as the category is.
+    const auto title = [](const char* category) { return QString::fromStdString(edi::category_label(category)); };
     switch (*sections.begin()) {
         case edi::Section::Order: return tr("Structures and experiments");
         case edi::Section::Metadata: return tr("Project details");
         case edi::Section::Settings: return tr("Fit settings");
         case edi::Section::StructureView: return tr("Structure view");
-        case edi::Section::Report: case edi::Section::ReportFiles: return tr("Report");
+        case edi::Section::Report: case edi::Section::ReportFiles: return title("report");
         case edi::Section::Charts: return tr("Charts");
         case edi::Section::Scan: return tr("Scan");
         case edi::Section::Relations: return tr("Aliases and constraints");
-        case edi::Section::Sets: return tr("Experiment sets");
+        case edi::Section::Sets: return title("experiment_set");
         case edi::Section::FitRecord: return tr("Fit results");
         case edi::Section::StructureName: case edi::Section::ExperimentName: return tr("Name");
-        case edi::Section::Cell: return tr("Cell");
-        case edi::Section::Sites: return tr("Atom sites");
+        case edi::Section::Cell: return title("cell");
+        case edi::Section::Sites: return title("atom_site");
         case edi::Section::Magnetic: return tr("Magnetic structure");
-        case edi::Section::Peak: return tr("Peak profile");
-        case edi::Section::Instrument: return tr("Instrument");
-        case edi::Section::Links: return tr("Linked structures");
-        case edi::Section::Background: return tr("Background");
-        case edi::Section::Exclusions: return tr("Excluded regions");
-        case edi::Section::Data: case edi::Section::DataSource: return tr("Measured data");
+        case edi::Section::Peak: return title("peak_profile");
+        case edi::Section::Instrument: return title("instrument");
+        case edi::Section::Links: return title("linked_structure");
+        case edi::Section::Background: return title("background");
+        case edi::Section::Exclusions: return title("excluded_region");
+        case edi::Section::Data: case edi::Section::DataSource: return title("data");
         default: return tr("Edit");
     }
 }

@@ -3244,13 +3244,13 @@ private slots:
         const double before = length->value();
         length->setValue(before + 0.01);
         QTRY_VERIFY_WITH_TIMEOUT(model.readyForEdit(), 20000);
-        QCOMPARE(model.undoLabel(), QStringLiteral("Cell"));
+        QCOMPARE(model.undoLabel(), QString::fromStdString(edi::category_label("cell")));
 
         model.undo();
         QTRY_VERIFY_WITH_TIMEOUT(model.readyForEdit(), 20000);
         QCOMPARE(model.parameterNamed(QStringLiteral("lbco.cell.length_a"))->value(), before);
         QVERIFY(model.canRedo());
-        QCOMPARE(model.redoLabel(), QStringLiteral("Cell"));
+        QCOMPARE(model.redoLabel(), QString::fromStdString(edi::category_label("cell")));
         model.undo();
         QTRY_VERIFY_WITH_TIMEOUT(model.readyForEdit(), 20000);
         QCOMPARE(model.title(), title);

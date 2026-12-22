@@ -1190,7 +1190,7 @@ private slots:
         QCOMPARE(points(), before);
         QCOMPARE(project.title(), QStringLiteral("First"));
         // A save rounds the values the project holds to those it wrote.
-        QVERIFY2(later >= 3 ? std::abs(scale() - held) < 1e-4 * held : scale() == held, qPrintable(QString::number(scale(), 'g', 17)));
+        QVERIFY(later >= 3 ? std::abs(scale() - held) < 1e-4 * held : scale() == held);
         QCOMPARE(project.history_.revision(), revision);
         QCOMPARE(project.history_.redo_steps().size(), std::size_t(1));
         QCOMPARE(settings(project.project()), chosen);
