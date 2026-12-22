@@ -9022,6 +9022,79 @@ std::vector<UnappliedItem> text_tag_items(const std::string& text, bool block) {
     return items;
 }
 
+namespace {
+
+struct TextValue {
+    UnappliedItem item;  // the item, placed at its value
+    std::string value;
+};
+
+// Every value of `text` with its item's name, block and line; a loop's values each under their column's name.
+std::vector<TextValue> text_values(const std::string& text, bool block) {
+    const std::vector<std::string> sections = block ? data_block_texts(text, true) : std::vector<std::string>{text};
+    std::vector<TextValue> values;
+    for (std::size_t at = 0; at < sections.size(); ++at) {
+        const std::string& section = sections[at];
+        std::vector<std::string> columns;
+        std::size_t column = 0;
+        bool loop = false, header = false;
+        int line = 1;
+        std::size_t counted = 0;
+        for (const Token& token : tokenize(section, "text")) {
+            line += static_cast<int>(std::count(section.begin() + static_cast<std::ptrdiff_t>(counted),
+                                                section.begin() + static_cast<std::ptrdiff_t>(token.offset), '\n'));
+            counted = token.offset;
+            if (is_loop_word(token)) {
+                loop = header = true;
+                columns.clear();
+                column = 0;
+            } else if (is_tag(token)) {
+                if (!loop || !header) {  // a scalar item, which also ends a loop's rows
+                    loop = false;
+                    columns.clear();
+                    column = 0;
+                }
+                columns.push_back(ascii_lower(detail::current_edi_name(token.text, block)));
+            } else if (is_control(token)) {
+                loop = header = false;
+                columns.clear();
+            } else if (!columns.empty()) {
+                header = false;
+                values.push_back({{columns[column % columns.size()], {}, static_cast<int>(at), line}, token.text});
+                ++column;
+            }
+        }
+    }
+    return values;
+}
+
+}  // namespace
+
+std::optional<UnappliedItem> text_refusal_item(const std::string& text, const std::string& current,
+                                               const std::string& refusal, bool block) {
+    std::set<std::string> quoted, named;
+    static const std::regex quote_pattern("'([^']+)'"), name_pattern(R"(_[A-Za-z0-9_]+\.[A-Za-z0-9_]+)");
+    for (std::sregex_iterator it(refusal.begin(), refusal.end(), quote_pattern), end; it != end; ++it)
+        quoted.insert((*it)[1].str());
+    for (std::sregex_iterator it(refusal.begin(), refusal.end(), name_pattern), end; it != end; ++it)
+        named.insert(ascii_lower(it->str()));
+    if (quoted.empty() && named.empty()) return std::nullopt;
+    std::set<std::pair<std::string, std::string>> held;
+    for (const TextValue& given : text_values(current, block)) held.emplace(given.item.name, given.value);
+    const UnappliedItem* by_value = nullptr;
+    const UnappliedItem* by_name = nullptr;
+    const std::vector<TextValue> given = text_values(text, block);
+    for (const TextValue& each : given) {
+        const bool value = quoted.contains(each.value), name = named.contains(each.item.name);
+        if (value && name) return each.item;
+        if (held.contains({each.item.name, each.value})) continue;  // it reads as it stands
+        if (value && by_value == nullptr) by_value = &each.item;
+        if (name && by_name == nullptr) by_name = &each.item;
+    }
+    const UnappliedItem* found = by_value != nullptr ? by_value : by_name;
+    return found == nullptr ? std::nullopt : std::optional<UnappliedItem>(*found);
+}
+
 detail::DeferInstrumentCheck::DeferInstrumentCheck() : outer_(instrument_check_deferred) {
     instrument_check_deferred = this;
 }

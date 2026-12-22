@@ -13701,11 +13701,26 @@ int shown_line(const std::string& applied, const std::string& shown, int block, 
 }
 
 // `refusal` with its "CIF line N: " naming the shown text's line instead: the block the reader stopped in is the first
-// whose text it refuses on its own.
-QString with_shown_line(QString refusal, const std::string& applied, const std::string& shown, const std::string& file) {
+// whose text it refuses on its own. A refusal of a value names no line; the edited item it quotes or names gives it
+// (`current` is the file as it is now).
+QString with_shown_line(QString refusal, const std::string& applied, const std::string& shown, const std::string& file,
+                        const std::string& current) {
     static const QRegularExpression cif_line(QStringLiteral("CIF line (\\d+): "));
     const QRegularExpressionMatch match = cif_line.match(refusal);
-    if (!match.hasMatch()) return refusal;
+    if (!match.hasMatch()) {
+        std::optional<edi::UnappliedItem> item;
+        try {
+            item = edi::text_refusal_item(applied, current, refusal.toStdString(),
+                                          file.starts_with("structures/") || file.starts_with("experiments/"));
+        } catch (const std::exception&) {
+            return refusal;  // a text the lexer refuses is refused with its line
+        }
+        const int line = item ? shown_line(applied, shown, item->block, item->line) : 0;
+        if (line <= 0) return refusal;
+        const QString prefix = QString::fromStdString(file) + QStringLiteral(": ");
+        const qsizetype at = refusal.startsWith(prefix) ? prefix.size() : 0;
+        return refusal.left(at) + QCoreApplication::translate("ProjectViewModel", "Line %1: ").arg(line) + refusal.mid(at);
+    }
     const std::vector<std::string> blocks = edi::data_block_sections(applied);
     int block = 0;
     if (blocks.size() > 1) {
@@ -13737,8 +13752,11 @@ QString ProjectViewModel::applyText(const QString& file, const QString& given, c
 // Messages carries the refusal while the edit stands (edi ADR-0017 §7); an applied text takes the file's entry away.
 void ProjectViewModel::keepTextRefusal(const QString& file, const QString& refusal) {
     if (text_refusals_.value(file) == refusal) return;
-    if (refusal.isEmpty()) text_refusals_.remove(file);
-    else text_refusals_.insert(file, refusal);
+    if (refusal.isEmpty()) {
+        text_refusals_.remove(file);
+    } else {
+        text_refusals_.insert(file, refusal);
+    }
     emit textRefusalsChanged();
 }
 
@@ -13754,7 +13772,7 @@ QString ProjectViewModel::applyTextRefusal(const QString& file, const QString& g
     // A refusal names the line of the text as the tab shows it, when the tab gave that text.
     const std::string shown = shown_text.isEmpty() ? given.toStdString() : shown_text.toStdString();
     const auto read_refusal = [&](const char* what) {
-        return with_shown_line(QString::fromUtf8(what), applied_text, shown, file.toStdString());
+        return with_shown_line(QString::fromUtf8(what), applied_text, shown, file.toStdString(), savedFile(file.toStdString()));
     };
     // The structure reader also holds imported ISODISTORT loops. The readback below checks those items.
     const bool structure_file = file.startsWith(QStringLiteral("structures/"));
@@ -13804,7 +13822,7 @@ QString ProjectViewModel::applyTextRefusal(const QString& file, const QString& g
         return read_refusal(refusal.what());
     }
     if (!warnings.isEmpty()) {
-        for (QString& warning : warnings) warning = with_shown_line(warning, applied_text, shown, file.toStdString());
+        for (QString& warning : warnings) warning = with_shown_line(warning, applied_text, shown, file.toStdString(), savedFile(file.toStdString()));
         return warnings.join(QLatin1Char('\n'));
     }
     // An item the read project does not write back (one no reader takes, in any category) is refused, not lost.
