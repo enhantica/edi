@@ -42,12 +42,11 @@ inline QJsonArray foldSteps(const QJsonArray& rows, const QList<bool>& finished,
         const auto first = rows.at(i).toObject();
         const auto group = first.value("id").toString();
         const bool unfolded = open.contains(group);
-        // Each kind of step's icon once, in the order the kinds first appear (owner, 2026-11-28): a check for a step
-        // that went well, the failure's icon for one whose tool answered with a failure. The count names how many
-        // steps there are.
-        QJsonArray icons;
-        for (auto step = i; step < end; ++step)
-            if (const QJsonValue key = failedStep(rows.at(step).toObject()) ? QStringLiteral("failed") : QStringLiteral("success"); !icons.contains(key)) icons.append(key);
+        // The line's one icon: the failure's when any step's tool answered with a failure, else a check (the owner,
+        // 2026-12-20: a group with a failed step never shows a tick). The count names how many steps there are.
+        bool failed = false;
+        for (auto step = i; step < end && !failed; ++step) failed = failedStep(rows.at(step).toObject());
+        const QJsonArray icons{failed ? QStringLiteral("failed") : QStringLiteral("success")};
         shown.append(QJsonObject{{"id", unfolded ? QString(QStringLiteral("steps/") + group) : rows.at(end - 1).toObject().value("id").toString()},
             {"kind", "steps"}, {"status", "completed"}, {"text", ""}, {"number", first.value("number")},
             {"payload", QJsonObject{{"type", "ediSteps"}, {"group", group}, {"open", unfolded}, {"icons", icons},
