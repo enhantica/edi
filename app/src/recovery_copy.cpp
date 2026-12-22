@@ -1,6 +1,7 @@
 #include "recovery_copy.hpp"
 
 #include <QDir>
+#include <QFile>
 #include <QFileInfo>
 #include <QStandardPaths>
 #include <QUuid>
@@ -113,6 +114,13 @@ std::vector<std::shared_ptr<RecoveryEntry>> RecoveryEntry::claimLeft() {
         if (!lock) continue;  // another app has it
         const QString id = QString::fromStdString(path.stem().string());
         const fs::path entry = base / path.stem(), project = entry / "project";
+        const fs::path mark = base / (path.stem().string() + ".closed");
+        if (fs::exists(mark, ec)) {
+            // Deleted by the app that wrote it, which stopped before the folder went: whatever it holds goes now.
+            fs::remove_all(entry, ec);
+            if (!fs::exists(entry, ec) && fs::remove(mark, ec)) lock->release(true);
+            continue;
+        }
         // A write stopped while it swapped folders leaves the earlier copy beside: it comes back first. One that cannot
         // come back now is kept as it is, for a later start, and never deleted: it may be the only copy.
         try {
@@ -162,6 +170,8 @@ QDateTime RecoveryEntry::written() const {
 }
 
 bool RecoveryEntry::closed() const { return closed_; }
+
+bool RecoveryEntry::removed() const { return removed_; }
 
 void RecoveryEntry::write(edi::Project copy) {
     if (closed()) return;
@@ -222,6 +232,7 @@ void RecoveryEntry::run() {
         // A write the entry's deletion came before puts nothing in place. One it came during is put in place and goes
         // again at once, on this thread, before the lock does: no other app can see it meanwhile.
         if (written && !closed_) {
+            if (after_check_for_test) after_check_for_test();
             try {
                 if (!fs::exists(project)) {
                     fs::rename(staged, project);
@@ -233,6 +244,7 @@ void RecoveryEntry::run() {
                 qCWarning(lcApp, "recovery copy not put in place: %s", error.what());
             }
         }
+        if (written && after_put_for_test) after_put_for_test();
         fs::remove_all(staged, ec);
         if (closed_) removeFolder();
         {
@@ -244,7 +256,12 @@ void RecoveryEntry::run() {
 }
 
 void RecoveryEntry::close() {
-    closed_ = true;
+    if (closed_.exchange(true)) return;
+    // The mark goes before anything else can: a start that finds it deletes the entry rather than offer it.
+    const QString base = root();
+    if (QFile mark(QDir(base).filePath(id_ + QStringLiteral(".closed"))); !mark.open(QIODevice::WriteOnly))
+        qCWarning(lcApp, "recovery copy %s not marked deleted: %s", qUtf8Printable(id_),
+                  qUtf8Printable(mark.errorString()));
     {
         const std::lock_guard lock(queue_);
         waiting_.reset();
@@ -258,6 +275,7 @@ void RecoveryEntry::close() {
 void RecoveryEntry::removeFolder() {
     const std::lock_guard guard(remove_);
     if (removed_) return;
+    if (before_remove_for_test) before_remove_for_test();
     const QString base = root();
     const fs::path entry = path_of(QDir(base).filePath(id_));
     const fs::path gone = path_of(QDir(base).filePath(id_ + QStringLiteral(".gone")));
@@ -271,6 +289,7 @@ void RecoveryEntry::removeFolder() {
     }
     fs::remove_all(gone, ec);
     if (ec || fs::exists(gone)) return;  // tried again after the write, and when the entry is let go
+    fs::remove(path_of(QDir(base).filePath(id_ + QStringLiteral(".closed"))), ec);
     removed_ = true;
     if (lock_) lock_->release(true);
 }

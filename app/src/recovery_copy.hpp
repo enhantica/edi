@@ -46,13 +46,18 @@ public:
     /// Nothing is being written or waits to be.
     bool idle();
     /// Deletes the entry: from now on no write puts a copy in place, and a copy being put in place goes again before
-    /// the lock does. Waits for nothing: the folder, then the lock, go on the entry's own thread. A folder that cannot
-    /// go is tried again when the entry is let go.
+    /// the lock does. Waits only for the small file `<id>.closed` beside the lock, which tells every later start the
+    /// entry is deleted whatever a stop leaves of it. The folder, the mark, then the lock go on the entry's own thread.
+    /// A folder that cannot go is tried again when the entry is let go.
     void close();
     bool closed() const;
+    /// Closed, and its folder gone: letting go of it waits for nothing.
+    bool removed() const;
 
-    /// Tests only: runs on the writer just before a copy is put in place.
-    std::function<void()> before_put_for_test;
+    /// Tests only: run on the writer before a copy is put in place and before it decides to (`before_put_for_test`),
+    /// once it has decided (`after_check_for_test`), once it is in place (`after_put_for_test`), and as the
+    /// deletion starts (`before_remove_for_test`).
+    std::function<void()> before_put_for_test, after_check_for_test, after_put_for_test, before_remove_for_test;
 
 private:
     struct Lock;
