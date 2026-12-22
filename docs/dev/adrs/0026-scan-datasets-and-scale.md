@@ -76,57 +76,28 @@ and a single fit after it is recorded as the last run. `results.csv`, `results-p
 every reader before it opens one): a directory there is refused, never read as no results or as an empty file,
 and a fresh run or Reset that sets the result files aside refuses it too.
 
-### Which fit a dataset shows
+### Which values a dataset shows
 
-A single fit of a dataset puts its values, uncertainties and starts in the template, and may leave an older row of that
-dataset in `results.csv`. A dataset therefore shows one of these, decided in one place (`ScanSession::showsSingleFit`)
-from the template's fit, the run record and the results index:
+A dataset's view is built from its row in `results.csv` when it has one, else from the template:
 
 | State of the dataset | Value | Start | s.u. | Undetermined mark |
 | --- | --- | --- | --- | --- |
-| No fit | the template's | none | the template's, unless undefined | never |
-| Single fit: the run record names this file | the template's | the fit's | the fit's | by the fit's rank, a NaN, or a fitted zero or missing s.u. |
 | Results row | the row's | the row's | the row's | a NaN, or a fitted zero or missing s.u. |
-| Older project: no file named (below) | as a single fit, for the start file only | | | |
-| Row that was refused, or has not been read | as no fit | | | |
+| No row, or a row that was refused | the template's | none | the template's, unless undefined | never |
 | Pending edit of a value, over any state | the edit's | none | none | never |
 | Value of a running joint fit, over any state | the iterate's | none | none | never |
 
-An older project did not name the file a single fit measured; it was the scan's start file. It is recognised by a run
-record that says a single fit came last without naming a file, or by a folder with neither a run record nor results. The
-start file must also have no row. A run record that cannot be read names no fit, and is not such a project.
+A single fit of a dataset puts its values, uncertainties and starts in the template, and may leave an older row of that
+dataset. Right after the fit the dataset shows them, with the names the fit's rank left undetermined. A view built again,
+after another dataset was selected, an Undo or Redo of the fit, or a reopening, follows the table, so it shows the older
+row, or the template's values without a mark. The run record names the file of the single fit, for its outcome in the
+list and for a save; the view does not ask it.
 
-The names a fit's rank left undetermined belong to that fit. A dataset's view takes them only for values it shows from
-that fit, so no other dataset, pending edit or fixed input is marked by them.
+The names a fit's rank left undetermined belong to that fit. A view built from a row or for a dataset without one takes
+none of them, so no other dataset, pending edit or fixed input is marked by them.
 
 An edit of a shown value and a view built again go by the same list of pending starts, so both leave the value alone,
 without an s.u., Start or mark. A shared value's start does so for every parameter that shares it.
-
-What moves a dataset from one state to another:
-
-| Event | What it does |
-| --- | --- |
-| Single fit of a file | That file shows the single fit; the one named before shows its row, or no fit |
-| Scan started, or stopped before its first result | Nothing: the run before stays the last one |
-| First result written, by a fresh run, a Continue or a run in reverse | The single fit ends for every dataset; each shows its row, or no fit |
-| Later results, and a Continue that adds columns | Only the rows change |
-| Results read again | The rows, with their banks and extracted intensities, are the folder's. The run record is too, unless the app holds a newer one than the record it read before, or it names another app's single fit |
-| Undo, Redo, the assistant's rollback | The run record of the state restored is put in place first, then the dataset is shown from it |
-| Save, recovery copy | The template, with a run record that names the file of its single fit |
-| Reopen, recovery | The states are decided again from the files |
-
-The app holds a newer run record than the folder's after a single fit before any scan, and from a run's first result to
-its end. Another app's record replaces it, as its bytes differ from those read before.
-
-The name of a single fit's file belongs to the template that holds the fit. A record read again while the template stays
-open can end that single fit, when it says a scan came last, but its name for another app's single fit is not taken, and
-the next save writes this template's own. The record alone cannot tell whose template it goes with: a folder opened after
-another app fitted a file, and before that app saved, still shows the older template's fit under the newer name.
-
-The app keeps which fit the dataset on screen was drawn from. It is noted when a view of a stored state has been put in
-the model, not when it is asked for, and a running fit's values leave it unset. When results have been read again, and
-when a run ends, a dataset whose fit is another one now is drawn again. During a drag that waits for the release.
-
 
 ## Amendment, 2026-11: bounded GUI sizing and pattern styles
 

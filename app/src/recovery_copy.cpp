@@ -203,13 +203,12 @@ bool RecoveryEntry::closed() const { return closed_; }
 
 bool RecoveryEntry::removed() const { return removed_; }
 
-void RecoveryEntry::write(edi::Project copy, std::optional<ScanSession::Run> record) {
+void RecoveryEntry::write(edi::Project copy) {
     if (closed()) return;
     {
         const std::lock_guard guard(queue_);
         if (stop_) return;
         waiting_ = std::move(copy);
-        waiting_run_ = std::move(record);
         if (!writer_.joinable()) writer_ = std::thread([this] { run(); });
     }
     wake_.notify_all();
@@ -228,7 +227,6 @@ bool RecoveryEntry::idle() {
 void RecoveryEntry::run() {
     for (;;) {
         std::optional<edi::Project> copy;
-        std::optional<ScanSession::Run> run;
         int number = 0;
         {
             std::unique_lock lock(queue_);
@@ -245,7 +243,6 @@ void RecoveryEntry::run() {
             if (!waiting_) return;
             copy = std::move(waiting_);
             waiting_.reset();
-            run = std::exchange(waiting_run_, std::nullopt);
             writing_ = true;
             number = ++writes_;
         }
@@ -257,7 +254,6 @@ void RecoveryEntry::run() {
             fs::create_directories(entry);
             fs::remove_all(staged, ec);
             edi::save_project(*copy, staged.string());
-            if (run) ScanSession::putCopiedRun(staged.string(), *run);
             written = true;
         } catch (const std::exception& error) {
             qCWarning(lcApp, "recovery copy not written: %s", error.what());

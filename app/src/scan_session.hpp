@@ -40,11 +40,7 @@ class ScanSession : public QObject {
         QString error{};
         std::string single_file{};  // the dataset the last single fit measured
         bool first = false;  // a single fit came before any run: the record is the single fit's own, not a run's
-        bool recorded = false;  // it says which fit came last; false: a folder without a record, read as it is
-        bool unwritten = false;  // newer than the folder's record: reading that same record again keeps this one
     };
-    // Files' sizes and modification times, none for a file that is not there.
-    using Stamps = std::vector<std::optional<std::pair<std::uintmax_t, std::filesystem::file_time_type>>>;
     explicit ScanSession(QObject* parent);
     ~ScanSession() override;
 
@@ -98,26 +94,12 @@ class ScanSession : public QObject {
     // How the run ended on a dataset: success, maxIterations, noStep, notConverged (no reason recorded), or ""
     // without a row.
     QString outcome(int dataset) const;
-    // Which stored fit a dataset shows (the table in edi ADR-0026): the last single fit, whose values are the
-    // template's (`scan`), or its results row. Every view of a dataset, its list row and a save ask this.
-    bool showsSingleFit(const edi::Project& scan, int dataset) const;
-    // What that fit is, to tell whether a dataset drawn before still shows it.
-    struct Shown {
-        bool single = false;
-        bool row = false;
-        std::uint64_t digest = 0;  // the row's
-        Stamps details{};          // the files with its banks' values and its extracted intensities
-        bool operator==(const Shown&) const = default;
-    };
-    Shown shown(const edi::Project& scan, int dataset) const;
 
     // The run provenance file.
     const Run& run() const { return run_; }
     bool outOfDate(const std::function<std::string()>& templateIdentity) const;
     QString writeRun(const edi::Project& project, const Run& run);
     void rememberRun(Run run) { run_ = std::move(run); }
-    // The run record of a project written to `directory` without a listing (a recovery copy): `run`, or none.
-    static void putCopiedRun(const std::string& directory, const Run& run);
     // Called at open, while the model still represents the saved template.
     void migrateRunIdentity(const edi::Project& project, std::string current);
     // Results without a provenance file are taken as the template's they were opened with (kept in memory; a
@@ -219,9 +201,9 @@ class ScanSession : public QObject {
     // The results file as indexed: its size and modification time, none when it was not there.
     // One results generation: each scan state file's size and modification time (absent: none), taken
     // under the publication lock the index was read under.
-    Stamps indexed_stamp_;
-    std::optional<std::string> record_;  // the run record's bytes as last read or written
-    Stamps stampOf(const edi::Project& project) const;
+    std::vector<std::optional<std::pair<std::uintmax_t, std::filesystem::file_time_type>>> indexed_stamp_;
+    std::vector<std::optional<std::pair<std::uintmax_t, std::filesystem::file_time_type>>> stampOf(
+        const edi::Project& project) const;
     void noteIndexedStamp(const edi::Project& project);
     void noteRunStamp(const edi::Project& project);
     // The analysis folder the stamp belongs to: the open project's own, never a staged copy's.

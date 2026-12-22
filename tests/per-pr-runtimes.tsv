@@ -12,6 +12,8 @@
 # measurement_source = local
 # measured_utc = 2026-12-22T21:51:45Z
 #
+# Recorded from: merge of runtime banks f71998053 and a6190f112 (dev); existing measurements retained
+# Recorded from: release recovery collection without a current observer runtime
 # Recorded from: review 13 observer collection without a current observer runtime
 # Recorded from: scan projection matrix collection without a current observer runtime
 # Recorded from: scan history and recovery collection without a current observer runtime

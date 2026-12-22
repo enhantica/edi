@@ -43,18 +43,12 @@ fs::path analysis_dir(const edi::Project& project) { return working_root(project
 
 // A series of joint fits' bank rows are its results too (ADR-0132), and so are a Le Bail or Pawley scan's intensities:
 // cleared with the point rows, so every file always comes from the same run.
-// This is the one list of them: what is cleared, set aside, and compared to tell whether they changed on disk.
-const char* const kRunFile = "scan-run.json";
-const char* const kResultFiles[] = {"results.csv",
-                                    "results-provenance.csv",
-                                    "scan-notes.csv",
-                                    "results_experiments.csv",
-                                    "results_intensities.csv",
-                                    "results_intensity_counts.csv",
-                                    kRunFile};
-// Those that hold what a dataset shows beside its results row: its banks' values and its extracted intensities.
-constexpr std::size_t kFirstDetail = 3;
-constexpr std::size_t kDetails = 3;
+// The files one results generation is stamped by, the run record last (writeRun updates its entry alone).
+const char* const kStampedFiles[] = {"results.csv", "results_experiments.csv", "scan-notes.csv", "results-provenance.csv",
+                                     "scan-run.json"};
+const char* const kResultFiles[] = {"results.csv",     "results-provenance.csv",  "scan-run.json",
+                                    "scan-notes.csv",  "results_experiments.csv", "results_intensities.csv",
+                                    "results_intensity_counts.csv"};
 
 // A file's bytes; nullopt when it does not exist; throws when it exists and cannot be read, or is not a regular
 // file (a directory would otherwise read as an empty file and be put back as one).
@@ -137,6 +131,7 @@ QString ScanSession::load(const edi::Project& project) {
     asked_.assign(datasets_.files.size(), false);
     in_flight_.assign(datasets_.files.size(), false);
     source_ = std::make_shared<const edi::Project>(project);
+    readRun(project);
     return reindex(project);
 }
 
@@ -161,8 +156,6 @@ void ScanSession::take(ScanSession& listing) {
     index_ = std::exchange(listing.index_, std::make_shared<edi::ScanResultIndex>());
     bank_rule_ = std::move(listing.bank_rule_);
     run_ = std::move(listing.run_);
-    record_ = std::move(listing.record_);
-    indexed_stamp_ = std::move(listing.indexed_stamp_);
     source_ = std::move(listing.source_);
     metadata_.assign(datasets_.files.size(), std::nullopt);
     asked_.assign(datasets_.files.size(), false);
@@ -180,15 +173,12 @@ QString ScanSession::readRun(const edi::Project& project) {
     std::optional<std::string> bytes;
     try { bytes = read_file(analysis_dir(project) / "scan-run.json"); }
     catch (const std::exception& refusal) {
-        if (run_.unwritten) return QStringLiteral("analysis/scan-run.json: %1").arg(QString::fromUtf8(refusal.what()));
         run_ = {};
         run_.invalid = true;
         run_.error = QStringLiteral("analysis/scan-run.json: %1").arg(QString::fromUtf8(refusal.what()));
         return run_.error;
     }
-    if (run_.unwritten && bytes == record_) return {};
     const QString refusal = decodeRun(bytes, run_);
-    record_ = std::move(bytes);
     if (migrated_run_ && run_.identity == migrated_run_->before) {
         run_.identity = migrated_run_->after;
     }
@@ -271,7 +261,6 @@ QString ScanSession::decodeRun(const std::optional<std::string>& bytes, Run& run
     if (!first.isUndefined() && (!first.isBool() || last.toString() != QLatin1String("single"))) {
         return invalid(QStringLiteral("a first fit that is not a single fit"));
     }
-    run.recorded = true;
     run.first = first.toBool();
     run.identity = identity.toString().toStdString();
     run.single_file = file.toString().toStdString();
@@ -291,23 +280,17 @@ QString ScanSession::reindex(const edi::Project& project, bool writing) {
         const crysta::PublicationReadLock reading(analysis_dir(project));
         index_ = std::make_shared<edi::ScanResultIndex>(edi::index_scan_results(project, datasets_, places_, writing));
         // The run record with them, read again: a stamp is taken only of what the session now holds.
-        const Run held = run_;
         readRun(project);
-        // The template is still the one held here, so a single fit that another app names in the record is not its own:
-        // a scan's record can end the template's single fit, but no record gives it another (edi ADR-0026).
-        if (held.recorded && run_.last_single) {
-            run_.last_single = held.last_single;
-            run_.single_file = held.single_file;
-            run_.first = held.first;
-        }
         noteIndexedStamp(project);
     }
     return QString::fromStdString(index().error);
 }
 
-ScanSession::Stamps ScanSession::stampOf(const edi::Project& project) const {
-    Stamps stamp;
-    for (const char* name : kResultFiles) {
+std::vector<std::optional<std::pair<std::uintmax_t, std::filesystem::file_time_type>>> ScanSession::stampOf(
+    const edi::Project& project) const {
+    // Every file of the set the readers take together: the points, the banks, the notes, the old conditions.
+    std::vector<std::optional<std::pair<std::uintmax_t, std::filesystem::file_time_type>>> stamp;
+    for (const char* name : kStampedFiles) {
         std::error_code error;
         const std::filesystem::path path = analysis_dir(project) / name;
         const std::uintmax_t size = std::filesystem::file_size(path, error);
@@ -331,7 +314,7 @@ QString ScanSession::changedFile(const edi::Project& project) const {
     const auto now = stampOf(project);
     for (std::size_t at = 0; at < now.size(); ++at) {
         if (at >= indexed_stamp_.size() || now[at] != indexed_stamp_[at]) {
-            return QString::fromLatin1(kResultFiles[at]);
+            return QString::fromLatin1(kStampedFiles[at]);
         }
     }
     return {};
@@ -527,29 +510,6 @@ QString ScanSession::outcome(int dataset) const {
     return QStringLiteral("notConverged");
 }
 
-bool ScanSession::showsSingleFit(const edi::Project& scan, int dataset) const {
-    if (dataset < 0 || dataset >= static_cast<int>(datasets_.files.size()) || !scan.fit_result.held()) return false;
-    const std::string& file = datasets_.files[static_cast<std::size_t>(dataset)];
-    if (!run_.single_file.empty()) return file == run_.single_file;
-    // An older project did not name the file: it fitted the scan's start file. Its record says a single fit came last,
-    // or it has neither a record nor results.
-    const bool unnamed = run_.recorded ? run_.last_single
-                                       : !run_.invalid && index().error.empty() && index().fitted + index().skipped == 0;
-    return unnamed && outcome(dataset).isEmpty() && file == edi::effective_scan_template_file(scan, datasets_);
-}
-
-ScanSession::Shown ScanSession::shown(const edi::Project& scan, int dataset) const {
-    if (showsSingleFit(scan, dataset)) return {.single = true, .row = false, .digest = 0, .details = {}};
-    if (dataset < 0 || !edi::scan_row_fitted(index(), static_cast<std::size_t>(dataset))) return {};
-    Stamps details;
-    if (indexed_stamp_.size() == std::size(kResultFiles))
-        details.assign(indexed_stamp_.begin() + kFirstDetail, indexed_stamp_.begin() + kFirstDetail + kDetails);
-    return {.single = false,
-            .row = true,
-            .digest = index().rows[static_cast<std::size_t>(dataset)].digest,
-            .details = std::move(details)};
-}
-
 std::string ScanSession::encodeRun(const Run& run) {
     QJsonObject object{{QStringLiteral("template"), QString::fromStdString(run.identity)},
                        {QStringLiteral("outcome"), run.outcome},
@@ -566,23 +526,13 @@ std::string ScanSession::encodeRun(const Run& run) {
 
 QString ScanSession::writeRun(const edi::Project& project, const Run& run) {
     run_ = run;
-    run_.recorded = run_.unwritten = true;
-    const std::string text = encodeRun(run);
     try {
-        put_file(analysis_dir(project) / "scan-run.json", text);
+        put_file(analysis_dir(project) / "scan-run.json", encodeRun(run));
     } catch (const std::exception& refusal) {
         return QString::fromUtf8(refusal.what());
     }
-    run_.unwritten = false;
-    record_ = text;
     noteRunStamp(project);
     return {};
-}
-
-void ScanSession::putCopiedRun(const std::string& directory, const Run& run) {
-    const fs::path record = fs::path(directory) / "analysis" / "scan-run.json";
-    const std::optional<std::string> text = run.recorded || !run.identity.empty() ? std::optional(encodeRun(run)) : std::nullopt;
-    if (read_file(record) != text) put_file(record, text);
 }
 
 void ScanSession::noteRunStamp(const edi::Project& project) {
@@ -670,7 +620,6 @@ QString ScanSession::putBack(const edi::Project& project, const Cleared& taken) 
         });
         if (newer) {
             dropCleared(taken);
-            run_ = {};  // the newer files say what came last
             return {};
         }
         edi::change_project_files(working_root(project).string(), taken.files, {});
@@ -679,9 +628,6 @@ QString ScanSession::putBack(const edi::Project& project, const Cleared& taken) 
     }
     dropCleared(taken);
     run_ = taken.run;
-    record_.reset();
-    for (const auto& [path, text] : taken.files)
-        if (fs::path(path).filename() == "scan-run.json") record_ = text;
     return {};
 }
 
@@ -801,13 +747,12 @@ QString ScanSession::clearFiles(const edi::Project& project, Cleared& taken, boo
         return why;
     }
     taken.run = std::exchange(run_, {});
-    record_.reset();
     return {};
 }
 
 bool ScanSession::runFile(const edi::Project& project, std::optional<std::string>& bytes) const {
     try {
-        bytes = read_file(analysis_dir(project) / kRunFile);
+        bytes = read_file(analysis_dir(project) / kResultFiles[2]);
         migrateRunBytes(bytes);
         return true;
     } catch (const std::exception&) {
@@ -818,7 +763,7 @@ bool ScanSession::runFile(const edi::Project& project, std::optional<std::string
 
 QString ScanSession::putRunFile(const edi::Project& project, const std::optional<std::string>& bytes) {
     try {
-        put_file(analysis_dir(project) / kRunFile, bytes);  // a write set: it owns the folder under its journal
+        put_file(analysis_dir(project) / kResultFiles[2], bytes);  // a write set: it owns the folder under its journal
     } catch (const std::exception& refusal) {
         return QString::fromUtf8(refusal.what());
     }
@@ -828,7 +773,7 @@ QString ScanSession::putRunFile(const edi::Project& project, const std::optional
 
 QString ScanSession::swapRunFile(const edi::Project& project, const std::optional<std::string>& bytes,
                                  std::string& kept) {
-    const fs::path record = analysis_dir(project) / kRunFile;
+    const fs::path record = analysis_dir(project) / kResultFiles[2];
     const fs::path aside = set_aside_dir(project, fresh_name("run"));
     // ADR-0137: the new record and a copy of the earlier one, kept for restoreRunFile, as one write set.
     try {
@@ -839,7 +784,7 @@ QString ScanSession::swapRunFile(const edi::Project& project, const std::optiona
         std::vector<std::string> removed;
         if (bytes) files.emplace_back(record.string(), *bytes);
         else removed.push_back(record.string());
-        if (earlier) files.emplace_back((aside / kRunFile).string(), *earlier);
+        if (earlier) files.emplace_back((aside / kResultFiles[2]).string(), *earlier);
         edi::change_project_files(working_root(project).string(), files, removed);
     } catch (const std::exception& refusal) {
         return QString::fromUtf8(refusal.what());
@@ -854,15 +799,15 @@ void ScanSession::dropRunFile(const std::string& kept) {
 }
 
 QString ScanSession::restoreRunFile(const edi::Project& project, const std::string& kept) {
-    const fs::path record = analysis_dir(project) / kRunFile;
+    const fs::path record = analysis_dir(project) / kResultFiles[2];
     const fs::path aside(kept);
     // ADR-0137: the earlier record back, or none when there was none, as one write set.
     try {
         const crysta::output::ProjectLock locked(working_root(project));
         crysta::output::recover_project_writes(working_root(project));
-        const std::optional<std::string> earlier = read_file(aside / kRunFile);
+        const std::optional<std::string> earlier = read_file(aside / kResultFiles[2]);
         std::vector<std::pair<std::string, std::string>> files;
-        std::vector<std::string> removed{(aside / kRunFile).string()};
+        std::vector<std::string> removed{(aside / kResultFiles[2]).string()};
         if (earlier) files.emplace_back(record.string(), *earlier);
         else removed.push_back(record.string());
         edi::change_project_files(working_root(project).string(), files, removed);
@@ -882,11 +827,8 @@ ScanSession::Written ScanSession::settleRunFile(const edi::Project& project, con
     try {
         const crysta::output::ProjectLock locked(root);
         crysta::output::recover_project_writes(root);
-        const bool there = read_file(analysis_dir(project) / kRunFile) == want;
-        if (there) {
-            noteRunStamp(project);
-            record_ = want;
-        }
+        const bool there = read_file(analysis_dir(project) / kResultFiles[2]) == want;
+        if (there) noteRunStamp(project);
         return there ? Written::Published : Written::Refused;
     } catch (const std::exception& problem) {
         why = QString::fromUtf8(problem.what());
@@ -897,7 +839,7 @@ ScanSession::Written ScanSession::settleRunFile(const edi::Project& project, con
 ScanSession::Written ScanSession::replaceRunFile(const edi::Project& project, const std::optional<std::string>& want,
                                                  std::optional<std::string>& earlier, QString& why) {
     const fs::path root = working_root(project);
-    const fs::path record = analysis_dir(project) / kRunFile;
+    const fs::path record = analysis_dir(project) / kResultFiles[2];
     std::optional<crysta::output::ProjectLock> locked;
     try {
         locked.emplace(root);
@@ -907,10 +849,7 @@ ScanSession::Written ScanSession::replaceRunFile(const edi::Project& project, co
         why = QString::fromUtf8(problem.what());
         return Written::Refused;  // nothing was written
     }
-    if (earlier == want) {
-        record_ = want;
-        return Written::Published;
-    }
+    if (earlier == want) return Written::Published;
     std::vector<std::pair<std::string, std::string>> files;
     std::vector<std::string> removed;
     if (want) files.emplace_back(record.string(), *want);
@@ -926,7 +865,6 @@ ScanSession::Written ScanSession::replaceRunFile(const edi::Project& project, co
         const std::optional<std::string> now = read_file(record);
         if (now == want) {
             noteRunStamp(project);
-            record_ = want;
             return Written::Published;
         }
         if (now == earlier) return Written::Refused;

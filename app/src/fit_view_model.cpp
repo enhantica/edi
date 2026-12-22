@@ -2161,9 +2161,6 @@ void FitViewModel::scanEnded(const ScanEnding& ending, const QString& projection
     if (owner_.retired_) return;
     setScanning(false);
     if (owner_.retired_) return;
-    // Results put back, or a record written, after the last dataset was drawn.
-    owner_.refreshShownResult();
-    if (owner_.retired_) return;
     if (summary_failure) std::rethrow_exception(summary_failure);
     if (owner_.out_of_date_held_) owner_.syncOutOfDate();
     if (owner_.retired_) return;
