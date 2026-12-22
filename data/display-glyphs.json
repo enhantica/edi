@@ -6191,6 +6191,7 @@
     "app/qml/Components/TableFileSelector.qml",
     "app/qml/Components/TypeTagsCell.qml",
     "app/qml/Pages/Experiment/DatasetsGroup.qml",
+    "app/qml/Pages/Experiment/ExperimentTypeDialog.qml",
     "app/qml/Pages/Experiment/ExperimentsGroup.qml",
     "app/qml/Pages/Project/GetStartedGroup.qml",
     "app/qml/Pages/Structure/StructuresGroup.qml"
