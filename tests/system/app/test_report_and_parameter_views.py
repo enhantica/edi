@@ -22,6 +22,10 @@ CASES = (
     ),
     (
         'tst_empty_project_sidebar.qml',
+        'EmptyProjectSidebar::test_account_removal_actions_use_the_motif_font',
+    ),
+    (
+        'tst_empty_project_sidebar.qml',
         'EmptyProjectSidebar::test_project_and_assistant_share_empty_colour_and_use_the_robot_title',
     ),
     (
