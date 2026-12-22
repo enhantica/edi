@@ -1862,6 +1862,61 @@ private slots:
                  qPrintable(message));
     }
 
+    // Opening one of three copies keeps the other two for the next start: both locks go at once, so another app
+    // can take both while this one keeps the opened copy's.
+    void openingOneRecoveryCopyLetsGoOfEveryOther() {
+        QTemporaryDir data;
+        QVERIFY(data.isValid());
+        const QByteArray oldData = qgetenv("EDI_APP_DATA_DIR");
+        const auto restoreData = qScopeGuard([&] { qputenv("EDI_APP_DATA_DIR", oldData); });
+        qputenv("EDI_APP_DATA_DIR", data.path().toUtf8());
+        QStringList ids;  // oldest first
+        for (int i = 0; i < 3; ++i) {
+            const auto entry = RecoveryEntry::create();
+            QVERIFY(entry);
+            entry->write(edi::empty_project(QStringLiteral("copy-%1").arg(i).toStdString(), {}));
+            entry->join();
+            ids.append(entry->id());
+            QFile file(entry->project() + QStringLiteral("/project.edi"));
+            QVERIFY(file.open(QIODevice::ReadWrite));
+            QVERIFY(file.setFileTime(QDateTime::currentDateTime().addSecs(60 * i), QFileDevice::FileModificationTime));
+        }  // a stop: all three are left for the next start
+
+        QQmlApplicationEngine engine;
+        configure_engine(engine);
+        auto* session = engine.singletonInstance<Session*>("edi.app", "Session");
+        QVERIFY(session);
+        QCOMPARE(session->recoveryOffers().size(), 3);
+        QQmlComponent component(&engine);
+        component.loadFromModule("edi.app", "Main");
+        QScopedPointer<QObject> window(component.create());
+        QVERIFY2(window, qPrintable(component.errorString()));
+        window->setProperty("visible", true);
+        QObject* dialog = nullptr;
+        QTRY_VERIFY_WITH_TIMEOUT((dialog = window->findChild<QObject*>(QStringLiteral("recovery"))) != nullptr, 30000);
+        // The newest copy is asked first, and opened.
+        QTRY_VERIFY_WITH_TIMEOUT(dialog->property("opened").toBool() &&
+                                     dialog->property("offerId").toString() == ids.at(2),
+                                 30000);
+        QObject* open = nullptr;
+        QTRY_VERIFY_WITH_TIMEOUT((open = dialog->findChild<QObject*>(QStringLiteral("recovery.open"))) != nullptr &&
+                                     open->property("visible").toBool(),
+                                 30000);
+        QVERIFY(QMetaObject::invokeMethod(open, "click"));
+        QTRY_VERIFY_WITH_TIMEOUT(!dialog->property("opened").toBool(), 30000);
+        QTRY_VERIFY_WITH_TIMEOUT(session->recoveryOffers().isEmpty(), 30000);
+        QVERIFY2(session->lastError().isEmpty(), qPrintable(session->lastError()));
+
+        // Another app takes both others, and not the one this app opened.
+        const auto taken = RecoveryEntry::claimLeft();
+        QStringList takenIds;
+        for (const auto& entry : taken) takenIds.append(entry->id());
+        takenIds.sort();
+        QStringList others{ids.at(0), ids.at(1)};
+        others.sort();
+        QCOMPARE(takenIds, others);
+    }
+
     // Keep working at a tutorial's end closes the project it set aside without saving: that project's recovery copy is
     // deleted, as any such close's is, and no later start offers it.
     void keepWorkingDeletesTheSetAsideProjectsRecoveryCopy() {

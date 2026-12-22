@@ -95,9 +95,10 @@ AppDialog {
         Qt.callLater(dialog.offerNext);
     }
     function keepTheRest() {
-        const offers = Session.recoveryOffers;
-        for (let i = 0; i < offers.length; ++i)
-            Session.keepRecoveryForLater(offers[i].id);
+        // The ids first: each keep takes its offer out of the live list.
+        const ids = Array.from(Session.recoveryOffers, offer => offer.id);
+        for (const id of ids)
+            Session.keepRecoveryForLater(id);
     }
 
     // A copy that is not opened is kept for the next start and its lock let go, whichever way the notice is closed.
