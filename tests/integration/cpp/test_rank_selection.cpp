@@ -2,12 +2,15 @@
 
 #include <cmath>
 #include <filesystem>
+#include <limits>
 #include <memory>
 #include <set>
 #include <string>
 #include <vector>
 
 #include "../../project_copy.hpp"
+#include "edi/edit.hpp"
+#include "edi/history.hpp"
 #include "edi/io.hpp"
 
 namespace {
@@ -61,4 +64,34 @@ TEST_CASE("A named non-first experiment returns its parent-project rank names") 
 
 TEST_CASE("A measured-only fit returns its parent-project rank names") {
     check_selected_rank_paths(true);
+}
+
+TEST_CASE("An ordinary edit omits an untouched undetermined parameter from history") {
+    const auto source =
+        std::filesystem::path(__FILE__).parent_path() / "../../fixtures/rank_deficiency/near";
+    test_support::ProjectCopy scratch(source);
+    auto project = edi::load_project(scratch.path().string());
+    auto& terms = project.experiment().background_terms;
+    auto& undetermined = terms[0]->coef;
+    auto& edited = terms[1]->coef;
+    undetermined.uncertainty = std::numeric_limits<double>::quiet_NaN();
+
+    const double original = edited.value;
+    const auto edit = edi::Edit::value(edited, original + 0.125);
+    const auto before = edi::capture(project, edit.footprint());
+    edit();
+    const auto changes = edi::changed_slots(before, edi::capture(project, edit.footprint()));
+    REQUIRE_MESSAGE(edited.value == original + 0.125, "The edit changes the second coefficient");
+    REQUIRE_MESSAGE((undetermined.uncertainty && std::isnan(*undetermined.uncertainty)),
+                    "The edit leaves the first coefficient undetermined");
+    REQUIRE_MESSAGE(changes.size() == 1, "The edit records the Background section");
+
+    undetermined.uncertainty = 0.25;
+    const auto folder = edi::link_folder(project);
+    edi::restore_slots(project, changes, edi::Side::Before, folder);
+    CHECK_MESSAGE(edited.value == original, "Undo restores the edited coefficient");
+    CHECK_MESSAGE(undetermined.uncertainty == 0.25, "Undo leaves the later uncertainty in place");
+    edi::restore_slots(project, changes, edi::Side::After, folder);
+    CHECK_MESSAGE(edited.value == original + 0.125, "Redo reapplies the edited coefficient");
+    CHECK_MESSAGE(undetermined.uncertainty == 0.25, "Redo leaves the later uncertainty in place");
 }

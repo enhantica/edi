@@ -388,35 +388,68 @@ Item {
                 const parameter = selectedParameter(block, uid);
                 verify(parameter !== undefined, "Each selected structure or bank slot is present: " + block);
                 cells[key] = {value: parameter.value, start: parameter.startText,
-                              change: parameter.changeText, undefinedSu: parameter.suUndefined,
+                              change: parameter.changeText, free: parameter.free,
+                              undefinedSu: parameter.suUndefined,
                               advice: rankAdvice(parameter.suReason)};
             }
             return cells;
         }
 
-        function test_reset_undo_restores_scan_cells() {
+        function test_reset_and_scan_edit_history() {
             openDisplayWitness("undo-scan");
             const project = Session.project;
+            const root = Probe.referenceUrl("undo-scan");
+            const files = ["analysis/results.csv", "analysis/results_experiments.csv"];
+            const saved = files.map(file => SettingsProof.text(root, file));
             const index = project.currentDatasetIndex;
-            compare(index, 1, "The selected second point remains the Undo target");
+            compare(index, 1, "The project shows the selected second point");
             tryCompare(project.fit, "scanFitted", 2, 2500, "Both fitted points are available before Reset");
             const before = scanCoefficientCells();
-            project.fit.reset();
-            tryCompare(project.fit, "scanFitted", 0, 5000, "Reset clears the fitted scan");
-            tryVerify(() => !project.calculating && Probe.datasetReady(project)
-                          && selectedParameter("phase", "cell.length_a")?.suUndefined === false,
-                      5000, "Reset settles on the selected template without a fitted uncertainty");
-            compare(project.currentDatasetIndex, index, "Reset preserves the selected point");
-            verify(project.canUndo, "The application's Undo owns the Reset operation");
+
+            const otherCell = () => selectedParameter("phase", "cell.length_b");
+            verify(otherCell() !== undefined && !otherCell().free, "The other cell length starts fixed");
+            otherCell().free = true;
+            tryVerify(() => project.readyForEdit() && !project.calculating && otherCell()?.free && project.canUndo,
+                      5000, "Changing the other cell's Free flag creates an ordinary template edit");
             project.undo();
-            tryCompare(project.fit, "scanFitted", 2, 5000, "Undo reinstates the two saved rows");
-            tryVerify(() => !project.calculating && Probe.datasetReady(project),
-                      5000, "Undo has published the restored selected point");
-            compare(project.currentDatasetIndex, index, "Undo keeps the same selected point");
-            const restored = scanCoefficientCells();
-            verify(SettingsProof.write(Probe.referenceUrl("undo-scan"), "undo-cells.json",
-                                       JSON.stringify({before, restored})),
-                   "Capture Analysis cells on the same selection around Reset and Undo");
+            tryVerify(() => project.readyForEdit() && !project.calculating && otherCell()?.free === false && project.canRedo,
+                      5000, "Undo takes back the Free flag change");
+            compare(project.currentDatasetIndex, index, "Undo keeps the selected point");
+            const undone = scanCoefficientCells();
+            compare(undone, before, "Undo rebuilds the selected point's fitted cells and Start");
+            project.redo();
+            tryVerify(() => project.readyForEdit() && !project.calculating && otherCell()?.free && project.canUndo,
+                      5000, "Redo reapplies the Free flag change");
+            compare(project.currentDatasetIndex, index, "Redo keeps the selected point");
+            const redone = scanCoefficientCells();
+            compare(redone, before, "Redo rebuilds the selected point's fitted cells and Start");
+            compare(project.fit.scanFitted, 2, "Ordinary Undo and Redo keep both fitted points");
+            compare(files.map(file => SettingsProof.text(root, file)), saved,
+                    "Ordinary Undo and Redo leave both saved result files byte-for-byte unchanged");
+
+            const question = signalSpy.createObject(surface, {target: project, signalName: "oneWayAsked"});
+            verify(question !== null && question.valid, "The Reset confirmation can be observed");
+            project.fit.reset();
+            tryCompare(question, "count", 1, 2000, "Reset asks before removing the scan results");
+            project.answerOneWay(question.signalArguments[0][0], true);
+            question.destroy();
+            tryCompare(project.fit, "scanFitted", 0, 5000, "Reset clears the fitted scan");
+            tryVerify(() => project.readyForEdit() && !project.calculating && Probe.datasetReady(project),
+                      5000, "Reset settles on the selected template");
+            compare(project.currentDatasetIndex, index, "Reset preserves the selected point");
+            const reset = scanCoefficientCells();
+            verify(otherCell()?.free && project.canUndo, "Reset retains the older Free flag edit");
+            project.undo();
+            tryVerify(() => project.readyForEdit() && !project.calculating && otherCell()?.free === false && project.canRedo,
+                      5000, "The next Undo takes back the Free flag and settles");
+            compare(project.currentDatasetIndex, index, "Undo keeps the selected point after Reset");
+            compare(project.fit.scanFitted, 0, "Undo leaves the scan results cleared");
+            verify(!project.canUndo, "The remaining history has no step for Reset");
+            const afterResetUndo = scanCoefficientCells();
+            compare(afterResetUndo, reset, "Undo leaves the selected point on the cleared template");
+            verify(SettingsProof.write(root, "undo-cells.json",
+                                       JSON.stringify({before, undone, redone, reset, afterResetUndo})),
+                   "Capture Analysis cells around ordinary Undo and Redo and around Reset");
         }
 
         function test_prepared_width_seed() {

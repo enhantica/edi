@@ -10,8 +10,9 @@
 #
 # measurement_platform = linux
 # measurement_source = local
-# measured_utc = 2026-12-22T18:12:40Z
+# measured_utc = 2026-12-22T20:28:51Z
 #
+# Recorded from: focused scan history replay and native before-and-after history test
 # Recorded from: merge of runtime banks 713e5dade and e0d36cdd4 (dev); existing measurements retained
 # Recorded from: focused terminal outcome replay
 # Recorded from: focused legacy Continue, Reset Undo and admitted width replay
@@ -244,8 +245,8 @@
 # regeneration: they used to be rewritten as 0.000, which is a
 # measurement nobody took and which passes every tier threshold.
 # inventory_python = 352524
-# inventory_cpp = 259
-# inventory_measured = 223711
+# inventory_cpp = 260
+# inventory_measured = 223712
 # inventory_unmeasured = 129072
 # Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
 # inventory_pr_python = 40509
@@ -2091,6 +2092,7 @@ UNMEASURED:local-host-above-quiet-measurement-limit	tests/integration/cpp/test_m
 0.027	tests/integration/cpp/test_project_import_base.cpp::A deferred NeXus bank admits its converted TOF grid under the supplied calibration
 0.017	tests/integration/cpp/test_project_import_base.cpp::Deferred TOF data checks the fixed phase width before publishing observations
 0.061	tests/integration/cpp/test_project_import_base.cpp::Incoming TOF grids check the second phase before publishing observations
+0.028	tests/integration/cpp/test_rank_selection.cpp::An ordinary edit omits an untouched undetermined parameter from history
 UNMEASURED:failed-in-this-run	tests/integration/cpp/test_type_iv_site_symmetry.cpp::Edi save and reopen preserve a type IV site's written general position
 UNMEASURED:failed-in-this-run	tests/integration/cpp/test_type_iv_site_symmetry.cpp::Edi type IV CIF loading detects a mirror only when its letter is absent
 UNMEASURED:expected-red-on-499909374	tests/integration/cpp/test_type_iv_site_symmetry.cpp::Equivalent type IV signed rows retain verified metadata in the native editor
@@ -245441,7 +245443,7 @@ UNMEASURED:failed-in-this-run	tests/system/app/test_rank_selected_report_app.py:
 UNMEASURED:failed-in-this-run	tests/system/app/test_rank_selected_report_app.py::test_report_and_analysis_agree_on_selected_point_start[bank]
 UNMEASURED:failed-in-this-run	tests/system/app/test_rank_selected_report_app.py::test_report_and_analysis_agree_on_selected_point_start[prior]
 UNMEASURED:failed-in-this-run	tests/system/app/test_rank_selected_report_app.py::test_report_and_analysis_agree_on_selected_point_start[resume]
-UNMEASURED:failed-in-this-run	tests/system/app/test_rank_selected_report_app.py::test_reset_undo_restores_selected_shared_and_bank_fit_cells
+UNMEASURED:failed-in-this-run	tests/system/app/test_rank_selected_report_app.py::test_scan_edit_history_preserves_fitted_cells_until_reset
 0.145	tests/system/app/test_release_application_behavior.py::test_release_application_behavior[examples]
 UNMEASURED:failed-in-this-run	tests/system/app/test_release_application_behavior.py::test_release_application_behavior[test_calculation_range_is_powder_only]
 UNMEASURED:failed-in-this-run	tests/system/app/test_release_application_behavior.py::test_release_application_behavior[test_dataset_choice_layout]

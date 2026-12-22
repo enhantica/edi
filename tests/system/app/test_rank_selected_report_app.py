@@ -183,40 +183,53 @@ def test_continue_adopts_rows_after_a_legacy_header_widens(tmp_path, banks):
     )
 
 
-def test_reset_undo_restores_selected_shared_and_bank_fit_cells(tmp_path):
+def test_scan_edit_history_preserves_fitted_cells_until_reset(tmp_path):
     root = tmp_path / 'undo-scan'
     undo_scan(root)
     result_files = [
         root / 'analysis' / name for name in ('results.csv', 'results_experiments.csv')
     ]
-    saved = [path.read_bytes() for path in result_files]
-    run_release_case(
-        tmp_path, 'rank_deficiency', 'RankDeficiency', 'test_reset_undo_restores_scan_cells'
-    )
-    cells = json.loads((root / 'undo-cells.json').read_text())
-    assert [path.read_bytes() for path in result_files] == saved, (
-        'Undo restores the exact point and bank files before projecting Analysis'
-    )
     project = edi.Project.load(root)
     project.report.html_offline = False
     view = project.display.fit.results()
     report = table_rows(named_table(BeautifulSoup(view.html, 'html.parser'), FIT_HEADERS))
+    run_release_case(
+        tmp_path, 'rank_deficiency', 'RankDeficiency', 'test_reset_and_scan_edit_history'
+    )
+    cells = json.loads((root / 'undo-cells.json').read_text())
+    assert all(not path.exists() for path in result_files), (
+        'Reset and the following Undo leave both result files removed'
+    )
     targets = {
-        'shared': (['phase', 'cell', '', 'length_a'], 4.1, 4.16),
-        'bank': (['zeta', 'linked_structure', 'phase', 'scale'], 2.0, 2.6),
-        'seedless': (['alpha', 'linked_structure', 'phase', 'scale'], None, 4.2),
+        'shared': (['phase', 'cell', '', 'length_a'], 4.1, 4.16, 4.1),
+        'bank': (['zeta', 'linked_structure', 'phase', 'scale'], 2.0, 2.6, 2.0),
+        'seedless': (['alpha', 'linked_structure', 'phase', 'scale'], None, 4.2, 5.0),
     }
-    for key, (identity, expected_start, expected_value) in targets.items():
-        restored = cells['restored'][key]
+    for key, (identity, expected_start, expected_value, template_value) in targets.items():
+        for state in ('reset', 'afterResetUndo'):
+            cleared = cells[state][key]
+            assert cleared['value'] == pytest.approx(template_value), (
+                f'{state} shows the template value for {key}'
+            )
+            assert cleared['free'], f'{state} keeps the template Free flag for {key}'
+            assert not any((
+                cleared['start'],
+                cleared['change'],
+                cleared['undefinedSu'],
+                cleared['advice'],
+            )), f'{state} clears Start, Change and the undetermined mark for {key}'
+        restored = cells['undone'][key]
         assert restored['undefinedSu'] and not restored['advice'], (
             f'Undo restores the fitted zero s.u. independently of rank advice for {key}'
         )
-        assert restored == cells['before'][key], (
-            f'Undo restores all the original {key} Analysis cells'
+        assert restored == cells['before'][key] == cells['redone'][key], (
+            f'Undo and Redo rebuild all the original {key} Analysis cells'
         )
         row = next(row for row in report if row[1:5] == identity)
         start, value, su, change = row[6:]
-        assert su.casefold() == 'undetermined', 'The reopened HTML shows the same fitted zero s.u.'
+        assert su.casefold() == 'undetermined', (
+            'The saved-fit HTML shows the same fitted zero s.u.'
+        )
         assert (restored['value'], float(value)) == pytest.approx(
             (expected_value, expected_value), rel=0.005
         ), f'Analysis and HTML restore the authored {key} value'
