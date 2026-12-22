@@ -172,6 +172,11 @@ def test_c09_t10_human_cli_flushes_each_injected_callback_before_summary(
     class FakeProject:
         fitting_mode = 'single'
 
+        @staticmethod
+        def _dry_run_into(directory: str) -> None:
+            assert Path(directory).is_dir(), 'The CLI supplies a private dry-run directory'
+            events.append('dry-run')
+
         @property
         def analysis(self) -> FakeProject:
             return self
@@ -214,6 +219,7 @@ def test_c09_t10_human_cli_flushes_each_injected_callback_before_summary(
     spy.flush()
     assert spy.chunks == ['HEADER\n', 'ROW 1\n', 'ROW 2\n', 'SUMMARY\n']
     assert events == [
+        'dry-run',
         'fit-enter',
         'after-start',
         'after-1',
