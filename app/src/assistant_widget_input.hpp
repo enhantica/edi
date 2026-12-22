@@ -16,6 +16,10 @@
 #include <cstdint>
 
 namespace edi_app {
+
+/// How fast a shown action plays: 1 is the designed pace. The assistant matrix alone sets
+/// EDI_TEST_ASSISTANT_ACTION_PACE (above 0, up to 1) to play the same moves and clicks faster.
+double assistant_action_pace();
 // App-private real input sequencer. No Q_INVOKABLE, script commands, model
 // setters or provider-selected QObject targets. The native adapter supplies an
 // already validated exact current widget and original-call ownership checks.

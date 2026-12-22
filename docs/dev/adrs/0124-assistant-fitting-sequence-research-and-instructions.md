@@ -415,6 +415,9 @@ asks the signed-in ChatGPT account (GPT-6.2 Sol at medium effort) to fit it, and
 error or a refused call, the standard fit's numbers meet the example's references, the tool calls follow the
 instructions, a judge (the same model at high effort) reads the transcript, and both modes reach the same result. It
 writes a summary table and the logs; CI replays the recorded exchanges only.
+With Show actions on, the matrix plays the same pointer moves and clicks at a fifth of the pace a person sees
+(`--pace`, `EDI_TEST_ASSISTANT_ACTION_PACE`): every pause of a click and the pointer's drawn moves scale, the
+steps and their limits stay (owner, 2026-12-22).
 For a fit admitted below the FullProf interval, the summary retains the objective and interval, the observation
 counts and free counts, each bank's included mask and weight on both sides, and each fitted value with its
 reference and absolute limit or reference question. The mask digest is SHA-256 over the sorted included

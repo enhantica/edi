@@ -600,10 +600,12 @@ EaComponents.ApplicationWindow {
     EaElements.RemotePointer {
         id: assistantPointer
         objectName: "assistant.actionPointer"
-        moveDuration: 500
-        pressDuration: 100
-        clickRelaxation: 500
-        showHideDuration: 500
+        // The assistant matrix plays the same moves faster (actionPace); a person sees the designed pace.
+        readonly property real pace: ApplicationInfo.assistantBuilt ? Session.assistant.actionPace : 1
+        moveDuration: 500 * pace
+        pressDuration: 100 * pace
+        clickRelaxation: 500 * pace
+        showHideDuration: 500 * pace
         parent: Overlay.overlay.parent
         z: Overlay.overlay.z + 1
         enabled: false

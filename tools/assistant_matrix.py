@@ -52,6 +52,8 @@ from example_metadata import experiment_blocks  # noqa: E402
 from tools.cli_projects.catalogue_expected import label as structure_label  # noqa: E402
 
 CASES = ROOT / 'docs/user/cli'
+# Show actions plays the same moves and clicks at this fraction of a person's pace (edi ADR-0124).
+MATRIX_PACE = 0.2
 FIXTURES = ROOT / 'tests/fixtures/assistant_matrix'
 CAPTURES = ROOT / 'tests/fixtures/assistant_sequence'
 # The seven cases the comparison replays (edi ADR-0124 §5), one per experiment family.
@@ -132,6 +134,9 @@ def run_app(app: Path, case: str, out: Path, args: argparse.Namespace, *, show: 
     })
     if args.prompt:
         env['EDI_MATRIX_PROMPT'] = args.prompt
+    if show:
+        # The same pointer moves and clicks, played faster than a person sees them.
+        env['EDI_TEST_ASSISTANT_ACTION_PACE'] = str(args.pace)
     script = (
         'source tools/ci/app-platform.sh && app_capture_platform assistant-matrix && exec "$@"'
     )
@@ -1974,6 +1979,12 @@ def matrix_options() -> tuple[argparse.Namespace, list[str], list[str], bool]:
     parser.add_argument('--prompt', default='')
     parser.add_argument('--limit', type=int, default=1800, help='seconds a run may take')
     parser.add_argument(
+        '--pace',
+        type=float,
+        default=MATRIX_PACE,
+        help='Show actions pace, above 0 up to 1: 1 is the pace a person sees',
+    )
+    parser.add_argument(
         '--judge',
         action='store_true',
         help='judge selected runs; always on for the release matrix',
@@ -1993,6 +2004,8 @@ def matrix_options() -> tuple[argparse.Namespace, list[str], list[str], bool]:
     args = parser.parse_args()
     if not args.approve:
         raise SystemExit('Each run sends the example project to ChatGPT: pass --approve to run.')
+    if not 0 < args.pace <= 1:
+        raise SystemExit('--pace must be above 0 and at most 1')
     if not args.app.is_file():
         raise SystemExit(
             f'{args.app} is missing: cmake --build build/app --target edi_app_assistant_matrix'

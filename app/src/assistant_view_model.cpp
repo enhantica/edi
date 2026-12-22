@@ -4687,7 +4687,8 @@ struct AssistantViewModel::State {
     // active or not: a flag behind the Analysis filters takes 21 s and an alias row 25 s on the development machine, the
     // slowest choice in a list 6 s of it. A dialog only the person can answer has dialog_wait_ms and no step's time.
     // shown_settle_ms: the pause after a click or a scroll, for the page to take its new shape.
-    static constexpr int shown_step_ms = 10000, shown_total_ms = 45000, dialog_wait_ms = 300000, shown_settle_ms = 500, step_look_ms = 500;
+    static constexpr int shown_step_ms = 10000, shown_total_ms = 45000, dialog_wait_ms = 300000, step_look_ms = 500;
+    static inline const int shown_settle_ms = static_cast<int>(std::lround(500 * assistant_action_pace()));
     // One item of a call as Show actions shows it: a parameter entry or flag, a relation row, a background step, a create
     // or load action. It alone holds the item's time, and how the item ended when it could not be shown.
     struct ShownStep {
@@ -21236,6 +21237,7 @@ QVariantMap AssistantViewModel::captureWorkReport() {
     return state_->work_capture();
 }
 bool AssistantViewModel::showActions() const { return state_->requested_show_actions; }
+double AssistantViewModel::actionPace() const { return assistant_action_pace(); }
 bool AssistantViewModel::showingActions() const { return state_->showing_actions; }
 QQuickWindow* AssistantViewModel::actionWindow() const { return state_->action_window; }
 void AssistantViewModel::setShowActions(bool value) {

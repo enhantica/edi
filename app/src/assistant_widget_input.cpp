@@ -219,8 +219,17 @@ AssistantWidgetInput::AssistantWidgetInput(QQuickWindow& window, QObject* parent
     // exact owned window or its actual current text-event receiver.
     application->installEventFilter(this);
 }
+double assistant_action_pace() {
+    static const double pace = [] {
+        bool read = false;
+        const double value = qEnvironmentVariable("EDI_TEST_ASSISTANT_ACTION_PACE").toDouble(&read);
+        return read && value > 0.0 && value <= 1.0 ? value : 1.0;
+    }();
+    return pace;
+}
 void AssistantWidgetInput::pace(int milliseconds) {
-    timer_.start(milliseconds); // Original pointer/choice pacing; text has no character clock.
+    // Original pointer/choice pacing; text has no character clock.
+    timer_.start(static_cast<int>(std::lround(milliseconds * assistant_action_pace())));
 }
 AssistantWidgetInput::~AssistantWidgetInput() {
     unwatchChoicePopup();
