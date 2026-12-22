@@ -63,8 +63,16 @@ AppDialog {
     }
     readonly property var matching: dialog.elements.filter(entry => dialog.matches(entry) && dialog.typed[entry.symbol])
     readonly property var chosenEntry: dialog.elements.find(entry => entry.symbol === dialog.element) ?? null
+    // The room the window leaves the content.
+    readonly property real roomWidth: Math.min(parent ? parent.width * 0.95 : 1200, em * 90) - leftPadding - rightPadding
+    readonly property real roomHeight: (parent ? parent.height * 0.95 : 800) - topPadding - bottomPadding - implicitHeaderHeight - implicitFooterHeight
+    // The smallest tile that holds its symbol between its two small numbers.
+    readonly property real smallestTile: Math.ceil(Math.max(dialog.widestText(dialog.elements.map(entry => entry.symbol), smallSymbolMetrics) + 2 * gap, smallSymbolMetrics.tightBoundingRect("H").height + 2 * digitHeight + 4 * gap))
+    // The isotopes stand beside the periodic table where its tiles keep that size, else under it. What the window
+    // still cannot hold is scrolled.
+    readonly property bool beside: 18 * smallestTile + 17 * gap + em + isotopeArea.width <= roomWidth
     // The tiles fit the window: 18 across, at most 2.75 em each.
-    readonly property real tile: Math.floor(Math.min(em * 2.75, (Math.min(parent ? parent.width * 0.95 : 1200, em * 90) - isotopeArea.width - 3 * em - 17 * gap) / 18))
+    readonly property real tile: Math.max(smallestTile, Math.floor(Math.min(em * 2.75, (roomWidth - (beside ? em + isotopeArea.width : 0) - 17 * gap) / 18)))
     readonly property real tableWidth: 18 * tile + 17 * gap
     readonly property real tableHeight: 9 * tile + 8 * gap + gap * 2
     function openFor(row, type) {
@@ -75,6 +83,7 @@ AppDialog {
         search = "";
         searchField.text = "";
         open();
+        area.show(dialog.chosenEntry);
         searchField.forceActiveFocus();
     }
     function choose(symbol) {
@@ -200,6 +209,12 @@ AppDialog {
         font.family: EaStyle.Fonts.fontFamily
         font.pixelSize: Math.round(EaStyle.Sizes.textMinorPixelSize * 0.75)
     }
+    FontMetrics {
+        id: smallSymbolMetrics
+        font.family: EaStyle.Fonts.fontFamily
+        font.pixelSize: EaStyle.Sizes.textMinorPixelSize
+        font.bold: true
+    }
     readonly property real digitHeight: -digitMetrics.tightBoundingRect("0").y
     onElementChanged: fillIsotopes()
     onStructureChanged: fillIsotopes()
@@ -235,230 +250,255 @@ AppDialog {
         if (dialog.chosenKey !== "")
             dialog.chosen(dialog.siteRow, dialog.chosenKey === dialog.rowKeyOf(dialog.openedType) ? dialog.openedType : dialog.chosenKey);
     }
-    // The periodic table and the isotope panel beside it.
-    contentWidth: isotopeArea.x + isotopeArea.width
-    contentHeight: tableArea.y + tableArea.height
+    // The periodic table and the isotope panel, as wide and as high as they are where the window has the room.
+    contentWidth: Math.min(area.contentWidth, roomWidth)
+    contentHeight: Math.min(area.contentHeight, roomHeight)
     leftPadding: em
     rightPadding: em
     implicitWidth: contentWidth + leftPadding + rightPadding
 
-    EaElements.TextField {
-        id: searchField
-        objectName: "atomType.search"
-        width: dialog.tableWidth
-        height: EaStyle.Sizes.comboBoxHeight
-        placeholderText: qsTr("Search")
-        onTextChanged: dialog.search = text
-        onAccepted: dialog.takeTyped()
-    }
-    // The chosen element, as its tile and its name, over the isotope table.
-    Row {
-        id: chosenRow
-        x: isotopeArea.x
-        anchors.verticalCenter: searchField.verticalCenter
-        spacing: dialog.em * 0.5
-        Rectangle {
-            width: EaStyle.Sizes.comboBoxHeight
-            height: width
-            radius: dialog.gap
-            color: EaStyle.Colors.themeAccent
-            visible: dialog.element !== ""
-            EaElements.Label {
-                anchors.centerIn: parent
-                color: EaStyle.Colors.textOnAccent
-                font.bold: true
-                text: dialog.element
-            }
+    Flickable {
+        id: area
+        objectName: "atomType.area"
+        anchors.fill: parent
+        contentWidth: dialog.beside ? isotopeArea.x + isotopeArea.width : Math.max(dialog.tableWidth, isotopeArea.width)
+        contentHeight: dialog.beside ? tableArea.y + tableArea.height : isotopeArea.y + isotopeArea.height
+        interactive: contentWidth > width || contentHeight > height
+        clip: interactive
+        boundsBehavior: Flickable.StopAtBounds
+        ScrollBar.vertical: EaElements.ScrollBar {
+            policy: area.contentHeight > area.height + 1 ? ScrollBar.AlwaysOn : ScrollBar.AlwaysOff
         }
-        EaElements.Label {
-            id: elementName
-            objectName: "atomType.elementName"
-            anchors.verticalCenter: parent.verticalCenter
-            font.pixelSize: dialog.em * 1.2
-            text: dialog.chosenEntry ? dialog.chosenEntry.name : ""
+        ScrollBar.horizontal: EaElements.ScrollBar {
+            policy: area.contentWidth > area.width + 1 ? ScrollBar.AlwaysOn : ScrollBar.AlwaysOff
         }
-    }
-    // Whose numbers the b_c and cross-section columns hold, at the heading's right: nothing is written under the
-    // table (ADR-0151 §3).
-    EaElements.Label {
-        id: valuesLabel
-        objectName: "atomType.valuesSource"
-        x: isotopeArea.x + isotopeArea.width - width
-        anchors.verticalCenter: searchField.verticalCenter
-        visible: dialog.valuesSource !== ""
-        color: EaStyle.Colors.textSecondary
-        font.pixelSize: EaStyle.Sizes.textMinorPixelSize
-        text: dialog.valuesSource === "structure" ? qsTr("Values: this structure's own scattering lengths") : qsTr("Values: %1").arg(dialog.valuesSource)
-    }
-    Item {
-        id: tableArea
-        y: searchField.height + dialog.em
-        width: dialog.tableWidth
-        height: dialog.tableHeight
-        Repeater {
-            model: dialog.elements
-            delegate: Rectangle {
-                id: tileItem
-                required property var modelData
-                readonly property bool held: dialog.typed[modelData.symbol] === true
-                readonly property bool chosen: modelData.symbol === dialog.element
-                readonly property bool dimmed: !dialog.matches(modelData)
-                objectName: `atomType.tile.${modelData.symbol}`
-                x: (modelData.column - 1) * (dialog.tile + dialog.gap)
-                y: (modelData.row - 1) * (dialog.tile + dialog.gap) + (modelData.row > 7 ? dialog.gap * 2 : 0)
-                width: dialog.tile
-                height: dialog.tile
+        // Scrolled so an element's tile is in view.
+        function show(entry) {
+            const left = entry ? (entry.column - 1) * (dialog.tile + dialog.gap) : 0;
+            contentX = Math.max(0, Math.min(left - (width - dialog.tile) / 2, contentWidth - width));
+            contentY = 0;
+        }
+
+        EaElements.TextField {
+            id: searchField
+            objectName: "atomType.search"
+            // In view however far the table is scrolled sideways.
+            x: area.contentX
+            width: Math.min(dialog.tableWidth, area.width)
+            height: EaStyle.Sizes.comboBoxHeight
+            placeholderText: qsTr("Search")
+            onTextChanged: dialog.search = text
+            onAccepted: dialog.takeTyped()
+        }
+        // The chosen element, as its tile and its name, over the isotope table.
+        Row {
+            id: chosenRow
+            x: isotopeArea.x
+            y: dialog.beside ? (searchField.height - height) / 2 : tableArea.y + tableArea.height + dialog.em
+            spacing: dialog.em * 0.5
+            Rectangle {
+                width: EaStyle.Sizes.comboBoxHeight
+                height: width
                 radius: dialog.gap
-                color: chosen ? EaStyle.Colors.themeAccent : held ? EaStyle.Colors.themeBackgroundHovered2 : "transparent"
-                border.width: EaStyle.Sizes.borderThickness
-                border.color: chosen ? EaStyle.Colors.themeAccent : tileMouse.containsMouse && held ? EaStyle.Colors.themeAccent : EaStyle.Colors.appBorder
-                opacity: dimmed ? 0.3 : 1
+                color: EaStyle.Colors.themeAccent
+                visible: dialog.element !== ""
                 EaElements.Label {
                     anchors.centerIn: parent
+                    color: EaStyle.Colors.textOnAccent
                     font.bold: true
-                    font.pixelSize: dialog.tile >= dialog.em * 2.4 ? dialog.em : EaStyle.Sizes.textMinorPixelSize
-                    color: tileItem.chosen ? EaStyle.Colors.textOnAccent : tileItem.held ? EaStyle.Colors.textPrimary : EaStyle.Colors.textDisabled
-                    text: tileItem.modelData.symbol
+                    text: dialog.element
                 }
-                EaElements.Label {
-                    objectName: `atomType.number.${tileItem.modelData.symbol}`
-                    x: dialog.gap
-                    y: dialog.gap + dialog.digitHeight - baselineOffset
-                    font: digitMetrics.font
-                    color: tileItem.chosen ? EaStyle.Colors.textOnAccent : EaStyle.Colors.textDisabled
-                    text: tileItem.modelData.z
-                }
-                EaElements.Label {
-                    readonly property int count: tileItem.held && dialog.structure ? dialog.structure.isotopes(tileItem.modelData.symbol).length : 0
-                    objectName: `atomType.count.${tileItem.modelData.symbol}`
-                    anchors.right: parent.right
-                    anchors.rightMargin: dialog.gap
-                    y: tileItem.height - dialog.gap - baselineOffset
-                    font: digitMetrics.font
-                    color: tileItem.chosen ? EaStyle.Colors.textOnAccent : EaStyle.Colors.textDisabled
-                    text: count > 1 ? count : ""
-                }
-                MouseArea {
-                    id: tileMouse
-                    anchors.fill: parent
-                    hoverEnabled: true
-                    cursorShape: tileItem.held ? Qt.PointingHandCursor : Qt.ArrowCursor
-                    onClicked: dialog.choose(tileItem.modelData.symbol)
-                    onDoubleClicked: {
-                        dialog.choose(tileItem.modelData.symbol);
-                        dialog.accept();
+            }
+            EaElements.Label {
+                id: elementName
+                objectName: "atomType.elementName"
+                anchors.verticalCenter: parent.verticalCenter
+                font.pixelSize: dialog.em * 1.2
+                text: dialog.chosenEntry ? dialog.chosenEntry.name : ""
+            }
+        }
+        // Whose numbers the b_c and cross-section columns hold, at the heading's right: nothing is written under the
+        // table (ADR-0151 §3).
+        EaElements.Label {
+            id: valuesLabel
+            objectName: "atomType.valuesSource"
+            x: isotopeArea.x + isotopeArea.width - width
+            anchors.verticalCenter: chosenRow.verticalCenter
+            visible: dialog.valuesSource !== ""
+            color: EaStyle.Colors.textSecondary
+            font.pixelSize: EaStyle.Sizes.textMinorPixelSize
+            text: dialog.valuesSource === "structure" ? qsTr("Values: this structure's own scattering lengths") : qsTr("Values: %1").arg(dialog.valuesSource)
+        }
+        Item {
+            id: tableArea
+            y: searchField.height + dialog.em
+            width: dialog.tableWidth
+            height: dialog.tableHeight
+            Repeater {
+                model: dialog.elements
+                delegate: Rectangle {
+                    id: tileItem
+                    required property var modelData
+                    readonly property bool held: dialog.typed[modelData.symbol] === true
+                    readonly property bool chosen: modelData.symbol === dialog.element
+                    readonly property bool dimmed: !dialog.matches(modelData)
+                    objectName: `atomType.tile.${modelData.symbol}`
+                    x: (modelData.column - 1) * (dialog.tile + dialog.gap)
+                    y: (modelData.row - 1) * (dialog.tile + dialog.gap) + (modelData.row > 7 ? dialog.gap * 2 : 0)
+                    width: dialog.tile
+                    height: dialog.tile
+                    radius: dialog.gap
+                    color: chosen ? EaStyle.Colors.themeAccent : held ? EaStyle.Colors.themeBackgroundHovered2 : "transparent"
+                    border.width: EaStyle.Sizes.borderThickness
+                    border.color: chosen ? EaStyle.Colors.themeAccent : tileMouse.containsMouse && held ? EaStyle.Colors.themeAccent : EaStyle.Colors.appBorder
+                    opacity: dimmed ? 0.3 : 1
+                    EaElements.Label {
+                        anchors.centerIn: parent
+                        font.bold: true
+                        font.pixelSize: dialog.tile >= dialog.em * 2.4 ? dialog.em : EaStyle.Sizes.textMinorPixelSize
+                        color: tileItem.chosen ? EaStyle.Colors.textOnAccent : tileItem.held ? EaStyle.Colors.textPrimary : EaStyle.Colors.textDisabled
+                        text: tileItem.modelData.symbol
                     }
-                }
-                EaElements.ToolTip {
-                    visible: tileMouse.containsMouse
-                    text: tileItem.held ? tileItem.modelData.name : qsTr("%1: not in the scattering table").arg(tileItem.modelData.name)
+                    EaElements.Label {
+                        objectName: `atomType.number.${tileItem.modelData.symbol}`
+                        x: dialog.gap
+                        y: dialog.gap + dialog.digitHeight - baselineOffset
+                        font: digitMetrics.font
+                        color: tileItem.chosen ? EaStyle.Colors.textOnAccent : EaStyle.Colors.textDisabled
+                        text: tileItem.modelData.z
+                    }
+                    EaElements.Label {
+                        readonly property int count: tileItem.held && dialog.structure ? dialog.structure.isotopes(tileItem.modelData.symbol).length : 0
+                        objectName: `atomType.count.${tileItem.modelData.symbol}`
+                        anchors.right: parent.right
+                        anchors.rightMargin: dialog.gap
+                        y: tileItem.height - dialog.gap - baselineOffset
+                        font: digitMetrics.font
+                        color: tileItem.chosen ? EaStyle.Colors.textOnAccent : EaStyle.Colors.textDisabled
+                        text: count > 1 ? count : ""
+                    }
+                    MouseArea {
+                        id: tileMouse
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: tileItem.held ? Qt.PointingHandCursor : Qt.ArrowCursor
+                        onClicked: dialog.choose(tileItem.modelData.symbol)
+                        onDoubleClicked: {
+                            dialog.choose(tileItem.modelData.symbol);
+                            dialog.accept();
+                        }
+                    }
+                    EaElements.ToolTip {
+                        visible: tileMouse.containsMouse
+                        text: tileItem.held ? tileItem.modelData.name : qsTr("%1: not in the scattering table").arg(tileItem.modelData.name)
+                    }
                 }
             }
         }
-    }
-    // The isotopes: a numbered table whose header sits level with the first row of tiles.
-    Item {
-        id: isotopeArea
-        x: dialog.tableWidth + dialog.em
-        y: tableArea.y
-        readonly property real keyWidth: dialog.columnWidth("key", isotopeTitle.text)
-        readonly property real abundanceWidth: dialog.columnWidth("abundance", abundanceTitle.text)
-        readonly property real lengthWidth: dialog.columnWidth("length", lengthTitle.text)
-        readonly property real incoherentWidth: dialog.columnWidth("incoherent", incoherentTitle.text)
-        readonly property real absorptionWidth: dialog.columnWidth("absorption", absorptionTitle.text)
-        readonly property real tableWidth: isotopeTable.numberColumnWidthFor(99) + keyWidth + abundanceWidth + lengthWidth + incoherentWidth + absorptionWidth + 5 * EaStyle.Sizes.tableColumnSpacing + 2 * isotopeTable.rowPadding + 2 * EaStyle.Sizes.borderThickness
-        // The line over the table: the chosen tile, the longest element name and whose values these are.
-        readonly property real headingWidth: EaStyle.Sizes.comboBoxHeight + chosenRow.spacing + dialog.widestText(dialog.elements.filter(entry => dialog.typed[entry.symbol]).map(entry => entry.name), nameMetrics) + dialog.em + (valuesLabel.visible ? valuesLabel.implicitWidth : 0)
-        width: Math.max(tableWidth, headingWidth)
-        height: Math.min(dialog.tableHeight, isotopeTable.contentHeight)
-        DataTable {
-            id: isotopeTable
-            objectName: "atomType.isotopes"
-            anchors.fill: parent
-            clickMarksRow: true
-            defaultInfoText: ""
-            sourceModel: isotopeModel
-            currentIndex: dialog.rowOf(dialog.chosenKey)
-            onCurrentIndexChanged: {
-                if (currentIndex >= 0 && currentIndex < isotopeModel.count)
-                    dialog.chosenKey = isotopeModel.get(currentIndex).key;
-            }
-            columns: [numberColumnWidthFor(99), isotopeArea.keyWidth + isotopeArea.width - isotopeArea.tableWidth, isotopeArea.abundanceWidth, isotopeArea.lengthWidth, isotopeArea.incoherentWidth, isotopeArea.absorptionWidth]
-            header: EaComponents.ListViewHeader {
-                EaComponents.ListViewLabel {
-                    horizontalAlignment: Text.AlignHCenter
+        // The isotopes: a numbered table whose header sits level with the first row of tiles where it stands beside them.
+        Item {
+            id: isotopeArea
+            x: dialog.beside ? dialog.tableWidth + dialog.em : 0
+            y: dialog.beside ? tableArea.y : chosenRow.y + chosenRow.height + dialog.em * 0.5
+            readonly property real keyWidth: dialog.columnWidth("key", isotopeTitle.text)
+            readonly property real abundanceWidth: dialog.columnWidth("abundance", abundanceTitle.text)
+            readonly property real lengthWidth: dialog.columnWidth("length", lengthTitle.text)
+            readonly property real incoherentWidth: dialog.columnWidth("incoherent", incoherentTitle.text)
+            readonly property real absorptionWidth: dialog.columnWidth("absorption", absorptionTitle.text)
+            readonly property real tableWidth: isotopeTable.numberColumnWidthFor(99) + keyWidth + abundanceWidth + lengthWidth + incoherentWidth + absorptionWidth + 5 * EaStyle.Sizes.tableColumnSpacing + 2 * isotopeTable.rowPadding + 2 * EaStyle.Sizes.borderThickness
+            // The line over the table: the chosen tile, the longest element name and whose values these are.
+            readonly property real headingWidth: EaStyle.Sizes.comboBoxHeight + chosenRow.spacing + dialog.widestText(dialog.elements.filter(entry => dialog.typed[entry.symbol]).map(entry => entry.name), nameMetrics) + dialog.em + (valuesLabel.visible ? valuesLabel.implicitWidth : 0)
+            width: Math.max(tableWidth, headingWidth)
+            height: Math.min(dialog.tableHeight, isotopeTable.contentHeight)
+            DataTable {
+                id: isotopeTable
+                objectName: "atomType.isotopes"
+                anchors.fill: parent
+                clickMarksRow: true
+                defaultInfoText: ""
+                sourceModel: isotopeModel
+                currentIndex: dialog.rowOf(dialog.chosenKey)
+                onCurrentIndexChanged: {
+                    if (currentIndex >= 0 && currentIndex < isotopeModel.count)
+                        dialog.chosenKey = isotopeModel.get(currentIndex).key;
                 }
-                EaComponents.ListViewLabel {
-                    id: isotopeTitle
-                    horizontalAlignment: Text.AlignLeft
-                    text: qsTr("Isotope")
+                columns: [numberColumnWidthFor(99), isotopeArea.keyWidth + isotopeArea.width - isotopeArea.tableWidth, isotopeArea.abundanceWidth, isotopeArea.lengthWidth, isotopeArea.incoherentWidth, isotopeArea.absorptionWidth]
+                header: EaComponents.ListViewHeader {
+                    EaComponents.ListViewLabel {
+                        horizontalAlignment: Text.AlignHCenter
+                    }
+                    EaComponents.ListViewLabel {
+                        id: isotopeTitle
+                        horizontalAlignment: Text.AlignLeft
+                        text: qsTr("Isotope")
+                    }
+                    EaComponents.ListViewLabel {
+                        id: abundanceTitle
+                        horizontalAlignment: Text.AlignRight
+                        text: qsTr("Abundance %")
+                    }
+                    EaComponents.ListViewLabel {
+                        id: lengthTitle
+                        horizontalAlignment: Text.AlignRight
+                        text: qsTr("b_c (fm)")
+                    }
+                    EaComponents.ListViewLabel {
+                        id: incoherentTitle
+                        horizontalAlignment: Text.AlignRight
+                        text: qsTr("σ_inc (barn)")
+                    }
+                    EaComponents.ListViewLabel {
+                        id: absorptionTitle
+                        horizontalAlignment: Text.AlignRight
+                        text: qsTr("σ_abs (barn)")
+                    }
                 }
-                EaComponents.ListViewLabel {
-                    id: abundanceTitle
-                    horizontalAlignment: Text.AlignRight
-                    text: qsTr("Abundance %")
-                }
-                EaComponents.ListViewLabel {
-                    id: lengthTitle
-                    horizontalAlignment: Text.AlignRight
-                    text: qsTr("b_c (fm)")
-                }
-                EaComponents.ListViewLabel {
-                    id: incoherentTitle
-                    horizontalAlignment: Text.AlignRight
-                    text: qsTr("σ_inc (barn)")
-                }
-                EaComponents.ListViewLabel {
-                    id: absorptionTitle
-                    horizontalAlignment: Text.AlignRight
-                    text: qsTr("σ_abs (barn)")
-                }
-            }
-            delegate: TableRow {
-                id: isotopeRow
-                required property string key
-                required property string abundance
-                required property string length
-                required property string incoherent
-                required property string absorption
-                readonly property bool typedRow: dialog.search.trim() !== "" && dialog.rowOfTyped(dialog.search) === isotopeRow.index
-                objectName: `atomType.isotope.${key}`
-                EaComponents.ListViewLabel {
-                    horizontalAlignment: Text.AlignHCenter
-                    marksCurrentRow: true
-                    text: isotopeRow.index + 1
-                }
-                CellLabel {
-                    horizontalAlignment: Text.AlignLeft
-                    font.bold: isotopeRow.typedRow
-                    color: isotopeRow.typedRow ? EaStyle.Colors.themeAccent : EaStyle.Colors.textPrimary
-                    text: isotopeRow.key
-                }
-                CellLabel {
-                    horizontalAlignment: Text.AlignRight
-                    text: isotopeRow.abundance
-                }
-                CellLabel {
-                    horizontalAlignment: Text.AlignRight
-                    text: isotopeRow.length
-                }
-                CellLabel {
-                    horizontalAlignment: Text.AlignRight
-                    text: isotopeRow.incoherent
-                }
-                CellLabel {
-                    horizontalAlignment: Text.AlignRight
-                    text: isotopeRow.absorption
-                }
-                // Over the row, not one of its cells: among them it would stop the row laying them out.
-                MouseArea {
-                    parent: isotopeRow
-                    anchors.fill: parent
-                    z: 101
-                    onClicked: dialog.chosenKey = isotopeRow.key
-                    onDoubleClicked: {
-                        dialog.chosenKey = isotopeRow.key;
-                        dialog.accept();
+                delegate: TableRow {
+                    id: isotopeRow
+                    required property string key
+                    required property string abundance
+                    required property string length
+                    required property string incoherent
+                    required property string absorption
+                    readonly property bool typedRow: dialog.search.trim() !== "" && dialog.rowOfTyped(dialog.search) === isotopeRow.index
+                    objectName: `atomType.isotope.${key}`
+                    EaComponents.ListViewLabel {
+                        horizontalAlignment: Text.AlignHCenter
+                        marksCurrentRow: true
+                        text: isotopeRow.index + 1
+                    }
+                    CellLabel {
+                        horizontalAlignment: Text.AlignLeft
+                        font.bold: isotopeRow.typedRow
+                        color: isotopeRow.typedRow ? EaStyle.Colors.themeAccent : EaStyle.Colors.textPrimary
+                        text: isotopeRow.key
+                    }
+                    CellLabel {
+                        horizontalAlignment: Text.AlignRight
+                        text: isotopeRow.abundance
+                    }
+                    CellLabel {
+                        horizontalAlignment: Text.AlignRight
+                        text: isotopeRow.length
+                    }
+                    CellLabel {
+                        horizontalAlignment: Text.AlignRight
+                        text: isotopeRow.incoherent
+                    }
+                    CellLabel {
+                        horizontalAlignment: Text.AlignRight
+                        text: isotopeRow.absorption
+                    }
+                    // Over the row, not one of its cells: among them it would stop the row laying them out.
+                    MouseArea {
+                        parent: isotopeRow
+                        anchors.fill: parent
+                        z: 101
+                        onClicked: dialog.chosenKey = isotopeRow.key
+                        onDoubleClicked: {
+                            dialog.chosenKey = isotopeRow.key;
+                            dialog.accept();
+                        }
                     }
                 }
             }

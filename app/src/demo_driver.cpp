@@ -1335,7 +1335,9 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
                                       {"theme:" + theme, "preference:iconStyle=" + style, "atomType.tile." + element, "wait-settled"}});
         steps_.push_back({"atom-type-3-typed", {"theme:light", "preference:iconStyle=ed-solid", "atomType.search", "type:120sn", "wait-settled"}});
         steps_.push_back({"atom-type-4-small", {"resize:1024x768", "wait-settled"}});
-        steps_.push_back({"atom-type-5-closed", {"choose:Cancel", "resize:1280x768"}});
+        // The narrowest window the app supports: the isotopes under the periodic table.
+        steps_.push_back({"atom-type-5-narrow", {"choose:Cancel", "resize:360x640", "atomSite.typeSymbol.0", "wait:atomType.search", "wait-settled"}});
+        steps_.push_back({"atom-type-6-closed", {"choose:Cancel", "resize:1280x768"}});
     }
     // Create experiment with its files (edi ADR-0149): the empty dialog, each load menu under its button, the
     // instrument file and the data loaded, Create and one Undo, then Cancel and a single crystal. The files are
