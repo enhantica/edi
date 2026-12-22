@@ -94,6 +94,9 @@ def test_staged_fit_holds_a_direction_with_undetermined_uncertainty(tmp_path, ca
     tried = {path for stage in report['stages'] for path in stage['tried']}
     assert set(subset) <= tried, 'The staged fit actually tries each undetermined direction'
     assert report['held'], 'A released direction with zero or missing s.u. must be held'
+    assert set(subset) <= {row['path'] for row in report['held']}, (
+        'The sequence records a hold for every released undetermined coefficient'
+    )
     assert all(row['rule'] for row in report['held']), (
         'The sequence names the rule that holds its undetermined parameter'
     )
