@@ -10,6 +10,10 @@
 #
 # measurement_platform = linux
 # measurement_source = local
+# measured_utc = 2026-12-22T08:20:52Z
+#
+# Recorded from: portable-pr-contract-runtimes.log (6 existing PR contract nodes, focused serial Linux pytest).
+#
 # measured_utc = 2026-12-21T20:49:59Z
 #
 # Recorded from: portability-runtime-measurement.log (20 new portability nodes, focused serial Linux pytest).
@@ -4111,10 +4115,10 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_ci_source_boundary.py::t
 UNMEASURED:failed-in-this-run	tests/integration/py/test_ci_source_boundary.py::test_compiler_cache_can_never_restore_entries_from_before_output_checks[workflows/ci.yml-ccache-core-]
 UNMEASURED:failed-in-this-run	tests/integration/py/test_ci_source_boundary.py::test_compiler_cache_can_never_restore_entries_from_before_output_checks[workflows/crysta-sdk.yml-crysta-objects-v1-]
 UNMEASURED:failed-in-this-run	tests/integration/py/test_ci_source_boundary.py::test_compiler_cache_can_never_restore_entries_from_before_output_checks[workflows/installers.yml-ccache-installer-]
-0.750	tests/integration/py/test_ci_source_boundary.py::test_policy_refuses_a_source_job_with_an_unchecked_output_path[combined-cache]
-0.710	tests/integration/py/test_ci_source_boundary.py::test_policy_refuses_a_source_job_with_an_unchecked_output_path[implicit-pixi-cache]
-0.678	tests/integration/py/test_ci_source_boundary.py::test_policy_refuses_a_source_job_with_an_unchecked_output_path[publisher]
-0.680	tests/integration/py/test_ci_source_boundary.py::test_policy_refuses_a_source_job_with_an_unchecked_output_path[shell-override]
+0.930	tests/integration/py/test_ci_source_boundary.py::test_policy_refuses_a_source_job_with_an_unchecked_output_path[combined-cache]
+0.900	tests/integration/py/test_ci_source_boundary.py::test_policy_refuses_a_source_job_with_an_unchecked_output_path[implicit-pixi-cache]
+0.898	tests/integration/py/test_ci_source_boundary.py::test_policy_refuses_a_source_job_with_an_unchecked_output_path[publisher]
+0.930	tests/integration/py/test_ci_source_boundary.py::test_policy_refuses_a_source_job_with_an_unchecked_output_path[shell-override]
 UNMEASURED:failed-in-this-run	tests/integration/py/test_ci_source_boundary.py::test_sdk_archive_handoff_carries_no_source_archive[ci]
 0.000	tests/integration/py/test_ci_source_boundary.py::test_sdk_archive_handoff_carries_no_source_archive[coverage]
 UNMEASURED:failed-in-this-run	tests/integration/py/test_ci_source_boundary.py::test_sdk_archive_handoff_carries_no_source_archive[crysta-sdk]
@@ -234984,7 +234988,7 @@ UNMEASURED:not-completed-in-this-run	tests/integration/py/test_e04_t1_app_contra
 0.010	tests/integration/py/test_e04_t2_build_contract.py::test_analysis_inputs_have_no_calculator_category
 0.510	tests/integration/py/test_e04_t2_build_contract.py::test_app_run_launches_existing_binary_without_build_or_network
 0.040	tests/integration/py/test_e04_t2_build_contract.py::test_app_run_missing_binary_is_one_line_hint
-0.610	tests/integration/py/test_e04_t2_build_contract.py::test_ci_job_names_state_area_and_platform_and_share_matrices
+0.550	tests/integration/py/test_e04_t2_build_contract.py::test_ci_job_names_state_area_and_platform_and_share_matrices
 0.100	tests/integration/py/test_e04_t2_build_contract.py::test_crysta_build_and_prefix_are_isolated_by_environment
 0.030	tests/integration/py/test_e04_t2_build_contract.py::test_crysta_compiler_cache_binds_pin_recipe_scope_and_attempt
 0.080	tests/integration/py/test_e04_t2_build_contract.py::test_desktop_ci_builds_once_and_recovery_is_change_scoped
@@ -237766,7 +237770,7 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_issue_forms.py::test_iss
 0.000	tests/integration/py/test_known_red_cadence.py::test_entries_without_platforms_refuse_before_test_selection
 0.000	tests/integration/py/test_known_red_cadence.py::test_expired_entries_refuse_before_test_selection[2026-12-05]
 0.000	tests/integration/py/test_known_red_cadence.py::test_expired_entries_refuse_before_test_selection[2026-12-06]
-0.120	tests/integration/py/test_known_red_cadence.py::test_fast_gate_requires_a_real_selected_result
+0.110	tests/integration/py/test_known_red_cadence.py::test_fast_gate_requires_a_real_selected_result
 0.010	tests/integration/py/test_known_red_cadence.py::test_installers_only_qualify_the_trusted_release_pull_request[dev-topic-False-False]
 0.010	tests/integration/py/test_known_red_cadence.py::test_installers_only_qualify_the_trusted_release_pull_request[main-dev-False-True]
 0.010	tests/integration/py/test_known_red_cadence.py::test_installers_only_qualify_the_trusted_release_pull_request[main-dev-True-False]
@@ -352694,7 +352698,7 @@ UNMEASURED:not-completed-in-this-run	tests/unit/py/test_web_science_identity.py:
 # module-cost: 0.075	tests/integration/py/test_assistant_matrix.py
 # module-cost: 4.066	tests/integration/py/test_browser_capture_order.py
 # module-cost: 0.161	tests/integration/py/test_browser_warning_confirmation.py
-# module-cost: 0.652	tests/integration/py/test_ci_source_boundary.py
+# module-cost: 0.892	tests/integration/py/test_ci_source_boundary.py
 # module-cost: 3.111	tests/integration/py/test_compiler_launcher_probes.py
 # module-cost: 1.522	tests/integration/py/test_cosio_heidi_collection.py
 # module-cost: 0.357	tests/integration/py/test_e04_t12_name_allowance.py
