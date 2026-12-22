@@ -111,14 +111,35 @@ def saved_fraction_tokens(saved):
     return [row[column] for row in rows]
 
 
+def check_saved_profile_and_file_uncertainties(saved):
+    profile = (saved / 'experiments/pattern.edi').read_text(encoding='utf-8')
+    width = re.search(r'^_instrument_profile\.broad_gauss_u[ \t]+(\S+)$', profile, re.MULTILINE)
+    assert width, 'The saved experiment contains the Gaussian U entry in the instrument profile'
+    assert width.group(1) == '0.02295(47)', (
+        'Gaussian U and its uncertainty use the same two-digit upward rounding as the other fields'
+    )
+    raw_su = re.compile(r'(?<!\S)[+-]?\d[.\deE+-]*\(\d*\.\d+(?:[eE][+-]?\d+)?\)(?!\S)')
+    for path in saved.rglob('*.edi'):
+        assert not raw_su.search(path.read_text(encoding='utf-8')), (
+            f'The saved project must have no raw floating-point uncertainty token in {path.name}'
+        )
+
+
 @pytest.mark.parametrize('free_scales', [False, True])
 def test_derived_weight_fraction_and_su_are_written_to_edi(tmp_path, free_scales):
     project = weighted_project(tmp_path / 'input', free_scales=free_scales)
+    if free_scales:
+        # Published in the owner report from the saved two-phase fit.
+        width = project.experiments[0].instrument_profile.broad_gauss_u
+        width.value = 0.022945859438303476
+        width.free = True
+        width.uncertainty = 0.00046516481974984695
     before = [(item.value, item.uncertainty) for item in fractions(project)]
     saved = tmp_path / 'saved'
     project.save_as(saved)
     tokens = saved_fraction_tokens(saved)
     if free_scales:
+        check_saved_profile_and_file_uncertainties(saved)
         wanted_fractions, propagated = expected((2.75, 0.375))
         for token, fraction in zip(tokens, wanted_fractions, strict=True):
             wanted = rounded_pair(fraction, propagated, 'iucr_99')
