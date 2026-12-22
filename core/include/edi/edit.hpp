@@ -47,7 +47,6 @@
 #include "edi/magnetic_cell.hpp"
 #include "edi/background_estimate.hpp"
 #include "edi/calculation.hpp"
-#include "edi/data_load.hpp"
 #include "edi/edits.hpp"
 #include "edi/instrument_file.hpp"
 #include "edi/io.hpp"
@@ -76,11 +75,8 @@ struct PreparedScanView {
     ExperimentBase* experiment = nullptr;
     std::optional<PdDataBase> data;
     std::vector<Target> targets;
-    std::optional<ItemVec<ExcludedRegion>> regions;  // when the dataset's unmeasured points are others (ADR-0126)
     void commit() noexcept {
         static_assert(std::is_nothrow_move_assignable_v<std::optional<PdDataBase>>);
-        static_assert(std::is_nothrow_move_assignable_v<ItemVec<ExcludedRegion>>);
-        if (regions) experiment->excluded_regions = std::move(*regions);
         experiment->data = std::move(data);
         experiment->calculation_only = false;
         for (const auto& target : targets) {
@@ -92,8 +88,7 @@ struct PreparedScanView {
 };
 inline PreparedScanView prepare_scan_view(Project& project, ExperimentBase& experiment,
                                          const std::vector<ScanViewValue>& values, PdDataBase data) {
-    PreparedScanView prepared{&experiment, std::move(data), {}, {}};
-    prepared.regions = regions_for_data(experiment, *prepared.data);
+    PreparedScanView prepared{&experiment, std::move(data), {}};
     std::map<std::string, NamedSlot> by_name;
     for (NamedSlot& slot : named_slots(project)) by_name.emplace(slot.unique_name, slot);
     prepared.targets.reserve(values.size());

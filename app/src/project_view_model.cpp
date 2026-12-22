@@ -7024,7 +7024,7 @@ void ProjectViewModel::setAskDataLoadOptions(bool ask) {
 
 void ProjectViewModel::previewRegions(ReadPreview& preview) {
     for (const edi::DetectedRegion& found : edi::detect_excluded_regions(*preview.experiment))
-        preview.regions.emplace_back(found.start, found.end);
+        if (!found.unmeasured) preview.regions.emplace_back(found.start, found.end);
     // Also on an axis that waits for the user's calibration, where no region can be placed yet.
     preview.unmeasured = edi::unmeasured_runs(*preview.experiment).size();
 }
@@ -7054,9 +7054,10 @@ DataLoadQuestion ProjectViewModel::dataLoadQuestionFor(const PendingLoad& pendin
         question.detector = question.detector || (powder && !experiment.reflections);
         question.powder = question.powder || powder;
         question.timeOfFlight = question.timeOfFlight && !constant_wavelength;
-        question.hasRegions = question.hasRegions || !preview.regions.empty();
+        question.hasRegions = question.hasRegions || !preview.regions.empty() ||
+                              (preview.unmeasured > 0 && experiment.pending_axis.empty());
         question.hasUnmeasured = question.hasUnmeasured || preview.unmeasured > 0;
-        others = others || preview.regions.size() > preview.unmeasured;
+        others = others || !preview.regions.empty();
     }
     question.onlyUnmeasured = question.hasUnmeasured && !others;
     // ADR-0130 and I9: one measured-data file, local or from a collection or a web address, always shows its storage
@@ -10546,13 +10547,6 @@ edi::Project ProjectViewModel::promotedTemplate() {
     for (std::size_t at = 0; at < count; ++at) {
         edi::BraggPdExperiment& own = *promoted.experiments[at];
         const std::optional<edi::PdDataBase>& data = scan_template_->experiments[at]->data;
-        // Edited at the shown dataset, the regions came with that dataset's unmeasured points: the template has its own.
-        if (data && at < project_->experiments.size() &&
-            edi::excluded_region_ranges(own.excluded_regions) !=
-                edi::excluded_region_ranges(scan_template_->experiments[at]->excluded_regions)) {
-            own.data = project_->experiments[at]->data;
-            edi::replace_measured_data(own, *data);
-        }
         own.data = data;
         promoted.experiments[at]->calculation_only = scan_template_->experiments[at]->calculation_only;
     }
@@ -12794,8 +12788,7 @@ QString ProjectViewModel::adoptFit(bool staged, bool accepted) {
         if (held->stash && projected_dataset_ != templateIndex()) {
             const auto& base = held->stash->experiment();
             scan_template_ = *project_;
-            if (base.data) edi::replace_measured_data(scan_template_->experiment(), *base.data);
-            else scan_template_->experiment().data.reset();
+            scan_template_->experiment().data = base.data;
             scan_template_->experiment().calculation_only = base.calculation_only;
         } else {
             scan_template_.reset();

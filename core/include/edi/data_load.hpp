@@ -102,43 +102,34 @@ std::vector<std::pair<double, double>> unmeasured_regions(const std::vector<doub
 /// `excluded` covers.
 std::vector<std::pair<double, double>> unmeasured_runs(const ExperimentBase& experiment,
                                                        const std::vector<std::pair<double, double>>& excluded = {});
-/// What a fit of `experiment` leaves out: its excluded regions, and the points that were never measured, which no fit
-/// takes whether or not a region covers them (ADR-0126). As rows, for a file that lists them.
+/// What a fit of `experiment` leaves out: its excluded regions, which are the user's, then the runs of points that were
+/// never measured outside them, worked out from the data it holds now and never stored (ADR-0126). Whatever shows or
+/// writes the points left out asks this. As rows, for a file that lists them.
 std::vector<std::pair<double, double>> unfitted_ranges(const ExperimentBase& experiment);
 ItemVec<ExcludedRegion> unfitted_rows(const ExperimentBase& experiment);
-/// Adds a region for each run of powder points that were never measured and that no region covers yet, so the user sees
-/// what the fit leaves out. Every route that takes data does this. Returns the regions added.
-std::vector<std::pair<double, double>> exclude_unmeasured_points(ExperimentBase& experiment);
-/// Removes the regions that are exactly a run of the points the data now held never measured: they go with those data.
-void release_unmeasured_regions(ExperimentBase& experiment);
-/// The regions `experiment` has once `next` replaces its data: its own, with those of the old data's unmeasured points
-/// replaced by the new data's. None when they stay as they are.
-std::optional<ItemVec<ExcludedRegion>> regions_for_data(const ExperimentBase& experiment, const PdDataBase& next);
-/// Replaces the measured data of `experiment`, and its regions as regions_for_data gives them.
-void replace_measured_data(ExperimentBase& experiment, PdDataBase next);
-
 /// The choices a measured-data load applies with the data (ADR-0126 §2): three plain steps, each on unless unchecked.
 struct DataLoadOptions {
     /// Answers to the essential values, item and value; written to an experiment only where it does not know the
     /// value itself, so one answer serves a batch without overwriting a file-supplied value.
     std::vector<std::pair<std::string, double>> essentials;
-    /// `regions` in place of the experiment's. Off, the experiment's stay. The points that were never measured are
-    /// excluded either way.
+    /// `regions` in place of the experiment's. Off, the experiment's stay. The points that were never measured are left
+    /// out either way, and are not among them.
     bool excluded_regions = true;
     std::vector<std::pair<double, double>> regions;
     bool background = true;  ///< `_background_estimate.mode auto` and one estimate (ADR-0040)
     bool scale = true;       ///< the common phase-scale factor (ADR-0094), without its starting background point
 };
-/// The options a load starts from (the owner, 2026-11-30): every step on, the regions those the detector found.
+/// The options a load starts from (the owner, 2026-11-30): every step on, the regions those the detector found among
+/// the measured points.
 DataLoadOptions default_load_options(const ExperimentBase& loaded);
 
 /// What applying the options did, for Messages.
 struct DataLoadOutcome {
     std::vector<EssentialValue> essentials;        ///< the values written, as written
-    std::vector<std::pair<double, double>> regions;  ///< the excluded regions added
+    std::vector<std::pair<double, double>> regions;  ///< the excluded regions added, then `unmeasured`
     std::size_t regions_replaced = 0;                ///< the excluded regions they replaced
     bool noisy_ends = false;  ///< the measured points' regions are a time-of-flight pattern's noisy ends, not a direct beam
-    std::vector<std::pair<double, double>> unmeasured;  ///< those of `regions` whose points were never measured
+    std::vector<std::pair<double, double>> unmeasured;  ///< the runs of points that were never measured
     bool background_estimated = false;
     bool background_kept = false;  ///< the step was off on an experiment estimating its background: the points stay
     std::string background_note;   ///< why the calculated peaks were used or not, or why no estimate was made

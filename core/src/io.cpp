@@ -4348,15 +4348,13 @@ BraggPdExperiment parse_experiment_block(const Block& block, const std::string& 
             experiment.calculation_only = true;
         }
     }
-    // The points that were not measured are left out of every fit (ADR-0126), also those no region of the file covers.
-    exclude_unmeasured_points(experiment);
     if (experiment.data && !experiment.calculation_only) {
         const std::vector<double>& axis = experiment.data->axis();
         const std::vector<double>& su = experiment.data->intensity_meas_su.get();
-        const auto excluded = excluded_region_ranges(experiment.excluded_regions);
+        const auto unfitted = unfitted_ranges(experiment);
         for (std::size_t i = 0; i < su.size(); ++i) {
-            // Zeros alone are no uncertainties, so no region was added for them.
-            if (su[i] == 0.0 && !in_excluded_ranges(excluded, axis[i])) {
+            // A zero beside positive ones marks a point no fit takes (ADR-0126). Zeros alone are no uncertainties.
+            if (su[i] == 0.0 && !in_excluded_ranges(unfitted, axis[i])) {
                 fail_domain(where, "non-positive-sigma", "non-positive " + std::string(kDataSigma) + " '0'");
             }
         }

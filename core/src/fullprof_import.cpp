@@ -731,12 +731,18 @@ void powder_data(const PCR& pcr, Pattern& pattern) {
     const auto lo = pattern.lo - fullprof_range_tolerance(pattern.lo);
     const auto hi = pattern.hi + fullprof_range_tolerance(pattern.hi);
     Data data;
+    // Every coordinate from the range's start on, for the edges of the exclusions: also those of the rows left out below,
+    // and the ones after the range's end, which close the last channel.
+    std::vector<double> channels;
     const auto source_ranges = excluded_region_ranges(pattern.model->excluded_regions);
     // Beside points with an uncertainty, a zero one the file gives says that the point was not measured.
     const bool weighted =
         source.supplied && std::any_of(source.sigma.begin(), source.sigma.end(), [](double sigma) { return sigma > 0.; });
     for (std::size_t i = 0; i < source.x.size(); ++i) {
         const auto x = source.x[i];
+        if (x >= lo && std::isfinite(x)) {
+            channels.push_back(x);
+        }
         if (x < lo || x > hi) {
             continue;
         }
@@ -752,6 +758,7 @@ void powder_data(const PCR& pcr, Pattern& pattern) {
     if (data.x.empty()) {
         pcr.fail("No observations in the FullProf calculation range: " + path.filename().string());
     }
+    std::sort(channels.begin(), channels.end());
     auto& exp = *pattern.model;
     // FullProf can exclude a channel even when a narrow interval lies entirely between its
     // recorded coordinate and the edge of its bin. Carry that observation mask into EDI.
@@ -760,28 +767,29 @@ void powder_data(const PCR& pcr, Pattern& pattern) {
         const auto second = region->second.get();
         if (first == second) {
             // One point: the channel nearest to it, which the file's rounding can miss.
-            const auto next = std::lower_bound(data.x.begin(), data.x.end(), first);
-            const auto nearest = next == data.x.end()     ? std::prev(next)
-                                 : next == data.x.begin() ? next
+            const auto next = std::lower_bound(channels.begin(), channels.end(), first);
+            const auto nearest = next == channels.end()     ? std::prev(next)
+                                 : next == channels.begin() ? next
                                  : first - *std::prev(next) < *next - first ? std::prev(next)
                                                                              : next;
             region->first = *nearest;
             region->second = *nearest;
             continue;
         }
-        if (!pattern.tof() && (pattern.format == 3 || pattern.format == 10)) {
+        if (pattern.format == 10 || (pattern.format == 3 && !pattern.tof())) {
             const auto bound = [&](double edge) {
                 // D20 uses a rounded channel index from the regular grid.
-                // CW XYDATA locates the first coordinate at or after the edge
-                // and uses the preceding channel on each side of the mask.
-                const auto after = std::lower_bound(data.x.begin(), data.x.end(), static_cast<float>(edge),
+                // XYDATA locates the first coordinate at or after the edge
+                // and uses the preceding channel on each side of the mask
+                // (measured with fp2k for time of flight too).
+                const auto after = std::lower_bound(channels.begin(), channels.end(), static_cast<float>(edge),
                     [](double x, float limit) { return static_cast<float>(x) < limit; });
-                if (after == data.x.begin()) {
+                if (after == channels.begin()) {
                     // No channel precedes the edge, so the mask holds none on this side; D1B's
                     // exclusion up to its first point at 10 degrees keeps that point.
-                    return std::min(edge, std::nextafter(data.x.front(), -std::numeric_limits<double>::infinity()));
+                    return std::min(edge, std::nextafter(channels.front(), -std::numeric_limits<double>::infinity()));
                 }
-                if (after == data.x.end()) {
+                if (after == channels.end()) {
                     return edge;
                 }
                 const auto before = *std::prev(after);
@@ -791,8 +799,8 @@ void powder_data(const PCR& pcr, Pattern& pattern) {
             region->second = bound(second);
             continue;
         }
-        const auto after = std::lower_bound(data.x.begin(), data.x.end(), first);
-        if (after == data.x.begin() || after == data.x.end() || *after <= second) {
+        const auto after = std::lower_bound(channels.begin(), channels.end(), first);
+        if (after == channels.begin() || after == channels.end() || *after <= second) {
             continue;
         }
         const auto before = *std::prev(after);
@@ -809,7 +817,6 @@ void powder_data(const PCR& pcr, Pattern& pattern) {
     exp.data->intensity_meas = std::move(data.y);
     exp.data->intensity_meas_su = std::move(data.sigma);
     exp.calculation_only = false;
-    exclude_unmeasured_points(exp);
 }
 
 struct CodedRow {

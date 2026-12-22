@@ -75,6 +75,8 @@ Column {
             required property real start
             required property real end
             required property string axis
+            // Points that were not measured: listed, and not the user's to edit or remove.
+            required property bool unmeasured
 
             EaComponents.ListViewLabel {
                 elide: Text.ElideRight
@@ -89,6 +91,7 @@ Column {
                 horizontalAlignment: Text.AlignLeft
                 objectName: `excludedRegion.id.${row.index}`
                 value: row.model.id
+                enabled: !row.unmeasured
                 onCommitted: text => group.regions.setId(row.index, text)
             }
             TextCell {
@@ -96,6 +99,7 @@ Column {
                 objectName: `excludedRegion.start.${row.index}`
                 uid: "excluded_region.start"
                 value: row.start
+                enabled: !row.unmeasured
                 accepts: "number"
                 onCommitted: text => group.regions.setStart(row.index, Number(text))
             }
@@ -104,6 +108,7 @@ Column {
                 objectName: `excludedRegion.end.${row.index}`
                 uid: "excluded_region.end"
                 value: row.end
+                enabled: !row.unmeasured
                 accepts: "number"
                 onCommitted: text => group.regions.setEnd(row.index, Number(text))
             }
@@ -129,6 +134,8 @@ Column {
                 horizontalAlignment: Text.AlignHCenter
                 objectName: `excludedRegion.remove.${row.index}`
                 fontIcon: "ed:fit-skipped-or-superseded"
+                enabled: !row.unmeasured
+                opacity: row.unmeasured ? 0 : 1  // keeps the column's width
                 background: Item {}
                 ToolTip.text: qsTr("Remove this region")
                 onClicked: group.regions.remove(row.index)

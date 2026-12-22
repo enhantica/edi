@@ -282,7 +282,6 @@ NativeCwlCandidate prepare_native_cwl_project(const std::string& cif, const std:
     edi::DatasetBanks banks;
     banks.made_for_file = true;
     auto measured = edi::experiment_with_plain_data(experiment, data, data, false, banks);
-    edi::exclude_unmeasured_points(measured.experiment);
     candidate.points = measured.points; candidate.skipped = measured.skipped;
     candidate.nonpositive = measured.nonpositive; candidate.duplicates = measured.duplicates;
     candidate.reordered = measured.reordered; candidate.derived_sigma = measured.derived;

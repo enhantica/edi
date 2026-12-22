@@ -338,53 +338,11 @@ ItemVec<ExcludedRegion> unfitted_rows(const ExperimentBase& experiment) {
     return rows;
 }
 
-std::vector<std::pair<double, double>> exclude_unmeasured_points(ExperimentBase& experiment) {
-    if (!experiment.pending_axis.empty()) return {};  // not yet on its axis
-    std::vector<std::pair<double, double>> added =
-        unmeasured_runs(experiment, excluded_region_ranges(experiment.excluded_regions));
-    for (const auto& [start, end] : added) experiment.excluded_regions.push_back(ExcludedRegion(start, end));
-    return added;
-}
-
-void release_unmeasured_regions(ExperimentBase& experiment) {
-    const std::vector<std::pair<double, double>> runs = unmeasured_runs(experiment);
-    for (std::size_t i = experiment.excluded_regions.size(); i-- > 0;) {
-        const ExcludedRegion& region = *experiment.excluded_regions[i];
-        if (std::find(runs.begin(), runs.end(), std::pair(region.first.get(), region.second.get())) != runs.end())
-            experiment.excluded_regions.erase_at(i);
-    }
-}
-
-std::optional<ItemVec<ExcludedRegion>> regions_for_data(const ExperimentBase& experiment, const PdDataBase& next) {
-    if (experiment.reflections || experiment.experiment_type.effective_sample_form() != SampleFormEnum::POWDER)
-        return std::nullopt;
-    const std::vector<std::pair<double, double>> before = excluded_region_ranges(experiment.excluded_regions);
-    const std::vector<std::pair<double, double>> old = unmeasured_runs(experiment);
-    const auto stays = [&old](const std::pair<double, double>& range) {
-        return std::find(old.begin(), old.end(), range) == old.end();
-    };
-    std::vector<std::pair<double, double>> after;
-    std::copy_if(before.begin(), before.end(), std::back_inserter(after), stays);
-    const std::vector<std::pair<double, double>> runs = unmeasured_regions(next.axis(), next.intensity_meas_su.get(), after);
-    after.insert(after.end(), runs.begin(), runs.end());
-    if (after == before) return std::nullopt;
-    ItemVec<ExcludedRegion> rows = experiment.excluded_regions;
-    for (std::size_t i = rows.size(); i-- > 0;)
-        if (!stays(before[i])) rows.erase_at(i);
-    for (const auto& [start, end] : runs) rows.push_back(ExcludedRegion(start, end));
-    return rows;
-}
-
-void replace_measured_data(ExperimentBase& experiment, PdDataBase next) {
-    if (auto regions = regions_for_data(experiment, next)) experiment.excluded_regions = std::move(*regions);
-    experiment.data = std::move(next);
-    experiment.calculation_only = false;
-}
-
 DataLoadOptions default_load_options(const ExperimentBase& loaded) {
     // Every step on, whatever the experiment holds (the owner, 2026-11-30): the steps belong to the loaded data.
     DataLoadOptions options;
-    for (const DetectedRegion& found : detect_excluded_regions(loaded)) options.regions.emplace_back(found.start, found.end);
+    for (const DetectedRegion& found : detect_excluded_regions(loaded))
+        if (!found.unmeasured) options.regions.emplace_back(found.start, found.end);
     return options;
 }
 
@@ -508,13 +466,10 @@ DataLoadOutcome apply_load_options(Project& project, std::size_t index, const Da
                 outcome.regions.emplace_back(start, end);
             }
         }
-        // The points that were never measured are not a choice: no fit takes them. With the step off, or on an axis
-        // converted above, their regions are added here.
-        for (const auto& added : exclude_unmeasured_points(experiment)) outcome.regions.push_back(added);
-        const std::vector<std::pair<double, double>> unmeasured = unmeasured_runs(experiment);
-        for (const auto& region : outcome.regions)
-            if (std::find(unmeasured.begin(), unmeasured.end(), region) != unmeasured.end())
-                outcome.unmeasured.push_back(region);
+        // The points that were never measured are not a choice and no row of the experiment: no fit takes them, whatever
+        // the step did. They are only reported.
+        outcome.unmeasured = unmeasured_runs(experiment, excluded_region_ranges(experiment.excluded_regions));
+        outcome.regions.insert(outcome.regions.end(), outcome.unmeasured.begin(), outcome.unmeasured.end());
     }
     // 2. The background: one estimate for the data now held, as every calculation in Auto runs first (ADR-0040 §5),
     // on a copy where no other experiment is due, so nothing else is estimated or refused; only this experiment's

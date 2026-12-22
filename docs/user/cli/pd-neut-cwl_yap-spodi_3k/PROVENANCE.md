@@ -22,7 +22,7 @@ is the committed `.pcr`'s own number, which is FullProf's converged fit, free wh
 | excluded region | the `.pcr`'s 153.95-180; in place of its 0-4, edi excludes the unmeasured points by itself |
 
 The data are the points FullProf fits, 4.05° to 151.95° (2959), and the 40 points from 2° to 3.95°, whose counts and
-sigmas are zero: they were not measured, and edi excludes them when it reads the project
+sigmas are zero: they were not measured, and edi leaves them out of every fit
 ([ADR-0126](../../../dev/adrs/0126-loading-measured-data-essential-values-and-automatic-options.md)). The point at 4° was
 measured, but it is the end of FullProf's excluded region 0-4, so it is left out. The fit has FullProf's 56
 free parameters. Al2O3's Al1 starts at FullProf's negative B iso, -0.13591, admitted with a warning.

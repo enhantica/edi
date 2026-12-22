@@ -1426,8 +1426,6 @@ static edi::PlainDataLoad load_made_for_file(const edi::BraggPdExperiment& exper
     edi::DatasetBanks banks;
     banks.made_for_file = true;
     edi::PlainDataLoad load = edi::experiment_with_plain_data(experiment, file, file, false, banks);
-    edi::exclude_unmeasured_points(load.experiment);
-    for (edi::BraggPdExperiment& more : load.more) edi::exclude_unmeasured_points(more);
     if (load.bin_counts) warn_python(edi::kGsasBinCountsNote);
     return load;
 }
@@ -5549,9 +5547,6 @@ NB_MODULE(_edi, m) {
             }
             return nb::tuple(ids);
         })
-        // The regions crysta detects in a measured powder pattern (edi ADR-0126 §4): a
-        // constant-wavelength pattern's direct beam, a time-of-flight pattern's unreliable ends, the points that were
-        // not measured, as (start, end) rows; excluded_regions.auto_detect() writes them.
         // ADR-0129: the instrument file and the instrument lock. The format of a file is its suffix's.
         .def(
             "load_instrument_file",
@@ -5584,14 +5579,28 @@ NB_MODULE(_edi, m) {
                 return self.instrument_file_note;
             },
             "What reading the instrument file converted (a MAUD asymmetry to S/L, D/L), or None.")
-        // The points a data file marks as not measured, excluded as soon as the file is read.
-        .def("_exclude_unmeasured_points", [](edi::ExperimentBase& self) { edi::exclude_unmeasured_points(self); })
-        .def("_detected_regions", [](const edi::ExperimentBase& self) {
-            nb::list out;
-            for (const edi::DetectedRegion& found : edi::detect_excluded_regions(self))
-                out.append(nb::make_tuple(found.start, found.end));
-            return nb::tuple(out);
-        })
+        .def_prop_ro(
+            "unmeasured_regions",
+            [](const edi::ExperimentBase& self) {
+                nb::list out;
+                for (const auto& [start, end] : edi::unmeasured_runs(self)) out.append(nb::make_tuple(start, end));
+                return nb::tuple(out);
+            },
+            "The runs of points the measured powder data mark as never measured (an uncertainty of zero beside "
+            "positive ones), as (start, end) pairs. No fit takes them; they are worked out from the data and are "
+            "not among excluded_regions, which are the user's own.")
+        // The regions crysta detects in a measured powder pattern (edi ADR-0126 §4): a
+        // constant-wavelength pattern's direct beam, a time-of-flight pattern's unreliable ends, the points that were
+        // not measured, as (start, end) rows; excluded_regions.auto_detect() keeps those of measured points.
+        .def(
+            "_detected_regions",
+            [](const edi::ExperimentBase& self, bool measured_only) {
+                nb::list out;
+                for (const edi::DetectedRegion& found : edi::detect_excluded_regions(self))
+                    if (!measured_only || !found.unmeasured) out.append(nb::make_tuple(found.start, found.end));
+                return nb::tuple(out);
+            },
+            nb::arg("measured_only") = false)
         .def(
             "essential_values",
             [](const edi::ExperimentBase& self) {

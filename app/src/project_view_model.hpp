@@ -2379,7 +2379,7 @@ class ProjectViewModel : public QObject, public ProjectEditor {
         bool own_detector = false;
         QString bank{};       // its bank, in a file of several
         QString bank_file{};  // its file, in a load of several
-        std::size_t unmeasured = 0;  // its runs of points that were not measured, among `regions` once it is on its axis
+        std::size_t unmeasured = 0;  // its runs of points that were not measured, which are not among `regions`
         // The answers last checked for this pattern and what was refused, by field: checked again only for other answers.
         struct Checked {
             quint64 revision = 0;

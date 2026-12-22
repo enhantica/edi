@@ -162,12 +162,9 @@ std::vector<std::pair<double, double>> finite_ranges(const std::vector<std::pair
     return out;
 }
 
-// The regions every dataset of a scan shares: without those of the points that only this one's data lack.
+// The regions every dataset of a scan shares: the user's. The points a dataset did not measure are its own.
 std::vector<std::pair<double, double>> shared_exclusions(const edi::ExperimentBase& experiment) {
-    std::vector<std::pair<double, double>> ranges = edi::excluded_region_ranges(experiment.excluded_regions);
-    const std::vector<std::pair<double, double>> own = edi::unmeasured_runs(experiment);
-    std::erase_if(ranges, [&own](const auto& range) { return std::find(own.begin(), own.end(), range) != own.end(); });
-    return finite_ranges(ranges);
+    return finite_ranges(edi::excluded_region_ranges(experiment.excluded_regions));
 }
 
 }  // namespace

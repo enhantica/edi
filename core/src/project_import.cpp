@@ -543,7 +543,6 @@ bool exclude_unfitted(BraggPdExperiment& experiment, const std::vector<double>& 
         experiment.excluded_regions.push_back(ExcludedRegion{from, to});
         i = end;
     }
-    exclude_unmeasured_points(experiment);
     return true;
 }
 

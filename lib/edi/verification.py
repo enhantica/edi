@@ -599,13 +599,13 @@ def set_reference_as_measured(experiment: object, x: np.ndarray, y: np.ndarray) 
 
 
 def _included_mask(experiment: object, size: int) -> np.ndarray:
-    """Boolean mask of the experiment grid points outside every excluded region."""
+    """Boolean mask of the experiment grid points a fit takes."""
     grid = np.asarray(experiment.data.axis(), dtype=float)
     if grid.size != size:
         msg = f'grid has {grid.size} points, expected {size}.'
         raise ValueError(msg)
     mask = np.ones(size, dtype=bool)
-    for start, end in experiment.excluded_regions:
+    for start, end in (*experiment.excluded_regions, *experiment.unmeasured_regions):
         mask &= ~((grid >= start) & (grid <= end))
     return mask
 
@@ -620,7 +620,7 @@ def restrict_to_included(experiment: object, values: np.ndarray) -> np.ndarray:
     """
     array = np.asarray(values)
     grid = np.asarray(experiment.data.axis(), dtype=float)
-    if array.shape[:1] != grid.shape or not len(experiment.excluded_regions):
+    if array.shape[:1] != grid.shape:
         return array
     mask = _included_mask(experiment, grid.size)
     if bool(mask.all()):

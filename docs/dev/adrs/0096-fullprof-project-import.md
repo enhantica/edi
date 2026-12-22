@@ -131,10 +131,17 @@ before each lower-bound lookup. Write XYDATA limits between consecutive grid coo
 to address the same channels. An excluded channel can still appear in FullProf's profile
 output with background-only intensity.
 
-An exclusion with equal bounds names one channel, the nearest one. A zero uncertainty the data file gives beside
-positive ones marks a point that was not measured, which the import excludes (ADR-0126); where the PCR already
-excludes it, the point is left out as before. A one-channel exclusion is written as an interval inside that channel's
-bin, because FullProf needs one that is not empty.
+Time-of-flight XYDATA follows the same rule. It was measured with fp2k 8.50 on the SEPD example by giving one channel at
+a time a huge intensity and watching chi-square: an edge belongs to the channel at or before it, an edge exactly on a
+channel to the one before that, at the start, inside and at the end of the grid. The export therefore writes both edges
+between channels for both kinds of pattern, which keeps the first and the last channel of an exclusion out of the fit.
+The rule also counts the channels after the calculation range: the Co2SiO4 pattern ends its range at 149.9953 and excludes
+150.05 to 180, and fp2k leaves 149.9953 out; with the exclusion from 150.2 it fits it.
+
+An exclusion with equal bounds names one channel, the nearest one in the file. Edges are matched to every channel the
+file has, before any row is left out. A zero uncertainty the data file gives beside positive ones marks a point that was
+not measured, which no fit takes (ADR-0126); where the PCR already excludes it, the row is left out as before. A
+one-channel exclusion is written as an interval inside that channel's bin, because FullProf needs one that is not empty.
 
 Use FullProf's inversion-centred setting for bare origin-choice space-group symbols.
 Preserve its explicit `:1` where supported. Read a space group given by its number as its

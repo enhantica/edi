@@ -5446,7 +5446,6 @@ void read_linked_file(BraggPdExperiment& experiment, const std::string& path,
                                         where.empty() ? path : where);
         experiment.data = std::move(read.experiment.data);
         experiment.calculation_only = false;
-        exclude_unmeasured_points(experiment);
     }
 }
 
@@ -6454,7 +6453,6 @@ PlainDataLoad experiment_with_read(const BraggPdExperiment& experiment, DataFile
         // New data from this file, reflections or a pattern: an earlier link of the experiment's data no longer holds. A
         // caller that links the new file says so itself.
         into.detach_data_source();
-        release_unmeasured_regions(into);  // the previous data's unmeasured points
         // New data starts with an unknown facility and instrument, which the user chooses (ADR-0054); the previous
         // data's description does not carry over.
         into.description_chosen = true;
@@ -8806,7 +8804,8 @@ void set_scan_template_file(Project& project, const std::string& file) {
     PdDataBase data = read_scan_dataset(directory, file, project.experiment().effective_beam_mode(),
                                         experiment_calibration(project.experiment()));
     refuse_ikeda_carpenter_grid(project.experiment(), data, file);
-    replace_measured_data(project.experiment(), std::move(data));
+    project.experiment().data = std::move(data);
+    project.experiment().calculation_only = false;
     project.sequential_fit.template_file = file;
 }
 
@@ -8827,7 +8826,8 @@ void read_linked_template(Project& project) {
         PdDataBase data = read_scan_dataset(scan_runtime_config(project).data_dir, file, experiment->effective_beam_mode(),
                                             experiment_calibration(*experiment));
         refuse_ikeda_carpenter_grid(*experiment, data, file);
-        replace_measured_data(*experiment, std::move(data));
+        experiment->data = std::move(data);
+        experiment->calculation_only = false;
     }
 }
 

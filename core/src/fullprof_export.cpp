@@ -1758,14 +1758,14 @@ void write_pcr(Project& project, const fs::path& folder, bool fixed) {
             const auto& axis = banks[i].data().axis();
             for (const auto& [first, last] : exclusions) {
                 const auto channel = std::lower_bound(axis.begin(), axis.end(), first);
-                // FullProf converts lower exclusion endpoints to a preceding bin.
-                // An exact channel value can round down on its float32 axis.
+                // FullProf gives an edge to the channel at or before it, and one exactly on a
+                // channel to the channel before that, so both edges go between channels.
                 double start = first;
                 double end = last;
-                if (!banks[i].tof() && !banks[i].model->calculation_only) {
+                if (banks[i].tof() || !banks[i].model->calculation_only) {
                     const auto locate_edge = [&](auto next) {
                         const auto included = *std::prev(next);
-                        const auto following = next == axis.end() ? included + banks[i].step : *next;
+                        const auto following = next == axis.end() ? included + (included - *std::prev(next, 2)) : *next;
                         return std::midpoint(included, following);
                     };
                     const auto after = std::upper_bound(axis.begin(), axis.end(), last);

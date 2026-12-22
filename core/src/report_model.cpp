@@ -27,6 +27,7 @@
 
 #include "edi/categories.hpp"
 #include "edi/correlation_matrix.hpp"
+#include "edi/data_load.hpp"
 #include "edi/selectors.hpp"
 #include "edi/display.hpp"
 #include "edi/duration_text.hpp"
@@ -815,7 +816,8 @@ ReportExperiment experiment_of(const Project& project, const BraggPdExperiment& 
                                       ? "time-of-flight"
                                       : "";
             next.table.columns = {header("excluded_region.start", variant), header("excluded_region.end", variant)};
-            for (const auto& region : experiment.excluded_regions) {
+            // The points that were not measured too, after the user's regions.
+            for (const auto& region : unfitted_rows(experiment)) {
                 next.table.rows.push_back({display_text("excluded_region.start", region->first.get(), variant),
                                            display_text("excluded_region.end", region->second.get(), variant)});
             }

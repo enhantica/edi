@@ -53,7 +53,7 @@ multiplied by the bin width and mixes its banks into one pattern. The sources fo
 7. **Points.** Fewer points than the `BANK` record says is a truncated bank and is refused. Further `FXY` and `FXYE` rows are kept.
    An intensity of zero or below is left out, as from every data file, and so is a positive one without an uncertainty.
    A zero uncertainty given beside positive ones (`ESD`, `ALT`, `FXYE`) marks a point that was not measured: it is kept
-   and excluded from the fit (ADR-0126).
+   and left out of the fit (ADR-0126).
    Small uncertainties stay as they are.
 8. **Banks.** Each bank is a dataset block of one experiment (ADR-0134), named `<name>_bank<n>`. Bank 0, the incident beam
    monitor, is left out. Two banks of one number are refused.
