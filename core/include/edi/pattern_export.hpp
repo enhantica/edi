@@ -68,37 +68,32 @@ PatternOutput estimate_scan_patterns(const Project& scan, std::size_t datasets);
 PatternOutput estimate_fit_patterns(const Project& scan, std::size_t datasets, std::size_t processed, bool fresh);
 
 /// A scan dataset's parameter values as its results row records them, over the template's: a parameter the results do
-/// not record keeps the template's value, or the fixed input the dataset's fit used. `start_row` is the row its fit
-/// started from, for each value's start (none unless `start_known`). An empty row gives the template's values.
+/// not record keeps the template's value, or the fixed input the dataset's fit used. An empty row gives the template's
+/// values. No value has a start: the saved results do not record what each fit started from (a batch's start, the
+/// point's own earlier row, an edit), so Start and Change stay blank.
 std::vector<Edit::ScanValue> scan_dataset_values(const Project& scan, const ScanResultIndex& index,
-                                                 const std::vector<std::string>& row,
-                                                 const std::vector<std::string>& start_row = {},
-                                                 bool start_known = false);
+                                                 const std::vector<std::string>& row);
 
-/// The dataset a sequential fit started dataset `place` from, as crysta seeds a series: -1 the template (the first, one
-/// with no successful predecessor, an unfitted dataset, or any dataset of an independent scan); kScanStartUnknown where
-/// the saved rows cannot prove it (a Continue filled points in out of order).
-inline constexpr int kScanStartUnknown = -2;
-int scan_start_place(const Project& scan, const ScanResultIndex& index, int place);
+/// Whether the dataset at `place` has a stored fit that produced values: a row with a finite reduced chi-square,
+/// converged or not. A refused fit's row holds none.
+bool scan_row_fitted(const ScanResultIndex& index, std::size_t place);
 
-/// A Joint series point's per-experiment values (`results_experiments.csv`) over `values`, read from `scan`: `start` is
-/// the point its fit started from (scan_start_place), whose rows are the starts; `own`, `from` the two points' checks.
+/// A Joint series point's per-experiment values (`results_experiments.csv`) over `values`, read from `scan` against
+/// its check `own`.
 void overlay_series_point(std::vector<Edit::ScanValue>& values, const Project& scan, const ScanDatasets& listing,
-                          int place, int start, const SeriesPointCheck& own, const SeriesPointCheck& from);
+                          int place, const SeriesPointCheck& own);
 
 /// A point's pending starts over its values, as the next Fit starts it: its own, and in a parametric fit a shared name's
 /// start at every point. Applied last, after the series overlay, so a bank row never covers an edit.
 void overlay_point_starts(std::vector<Edit::ScanValue>& values, const Project& scan,
                           const std::vector<std::string>& files, int place);
 
-/// A dataset's values as the app, the report and the pattern export show them: its results row over the template's,
-/// started from `start`'s row (scan_start_place; none known for kScanStartUnknown), a Joint series point's
-/// per-experiment rows, then, for the app's live view (`pending_starts`), its pending starts.
+/// A dataset's values as the app, the report and the pattern export show them: its results row over the template's, a
+/// Joint series point's per-experiment rows, then, for the app's live view (`pending_starts`), its pending starts.
 std::vector<Edit::ScanValue> scan_point_values(const Project& scan, const ScanDatasets& listing,
-                                               const ScanResultIndex& index, int place, int start,
-                                               const std::vector<std::string>& row,
-                                               const std::vector<std::string>& start_row, const SeriesPointCheck& own,
-                                               const SeriesPointCheck& from, bool pending_starts = true);
+                                               const ScanResultIndex& index, int place,
+                                               const std::vector<std::string>& row, const SeriesPointCheck& own,
+                                               bool pending_starts = true);
 
 /// The patterns of a scan's datasets, each recalculated from the parameters its fit stored; a dataset without a result
 /// is calculated with the template's, as the app shows it. Holds its own copy of the project, so it may be used on

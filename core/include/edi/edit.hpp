@@ -63,8 +63,8 @@ struct ScanViewValue {
     std::string unique_name;
     double value = 0.0;
     std::optional<double> uncertainty;
-    // The value the fit of this dataset started from (the template's), for the Start and Change columns; none for a
-    // parameter its results do not record.
+    // The value the fit of this dataset started from, for the Start and Change columns; none where it is not known,
+    // which for saved scan results is always: they do not record what each fit started from.
     std::optional<double> start;
 };
 // The existing scan-view operation split at its real write boundary. Scan Undo

@@ -314,8 +314,7 @@ PatternOutput estimate_fit_patterns(const Project& scan, std::size_t datasets, s
 }
 
 std::vector<Edit::ScanValue> scan_dataset_values(const Project& scan, const ScanResultIndex& index,
-                                                 const std::vector<std::string>& row,
-                                                 const std::vector<std::string>& start_row, bool start_known) {
+                                                 const std::vector<std::string>& row) {
     // Every parameter at the template's state, then the results row's value and uncertainty over it. The row was
     // checked as it was read: a cell that does not convert now refuses, never falling back to the template's value.
     std::vector<Edit::ScanValue> values;
@@ -356,14 +355,6 @@ std::vector<Edit::ScanValue> scan_dataset_values(const Project& scan, const Scan
             throw std::invalid_argument("analysis/results.csv: the row's '" + found->second->name +
                                         "' cells are not numbers");
         }
-        // Where the dataset's fit started: its predecessor's written cell in a sequential scan, else the template's
-        // value. Start and Change read it (the owner, 2026-11-17).
-        double started = value.value;
-        if (!start_row.empty() && !parse_scan_number(start_row.at(found->second->value), started)) {
-            throw std::invalid_argument("analysis/results.csv: the starting row's '" + found->second->name +
-                                        "' cell is not a number");
-        }
-        if (start_known) value.start = started;
         value.value = number;
         // "nan": the fit gave this parameter no s.u.; a free one's is undefined (NaN, as a single fit leaves it, so
         // the table marks it), a fixed one has none.
@@ -461,11 +452,6 @@ std::shared_ptr<const std::string> snapshot_results(const Project& scan) {
     return copy;
 }
 
-// Whether a dataset's fit stored values: a refused fit's row holds none.
-bool row_fitted(const ScanResultIndex& index, std::size_t place) {
-    return place < index.rows.size() && index.rows[place].offset >= 0 &&
-           std::isfinite(index.rows[place].reduced_chi_square);
-}
 
 // The scan as the export reads it: its results from the copy.
 Project reading_snapshot(const Project& scan, const std::string& snapshot) {
@@ -489,49 +475,19 @@ ScanPatterns::ScanPatterns(const Project& scan, ScanDatasets listing)
     names_ = pattern_file_names(listing_.files, experiment_names(scan_, listing_));
 }
 
-bool ScanPatterns::fitted(std::size_t place) const { return row_fitted(index_, place); }
+bool ScanPatterns::fitted(std::size_t place) const { return scan_row_fitted(index_, place); }
 
-int scan_start_place(const Project& scan, const ScanResultIndex& index, int place) {
-    if (scan.fitting_mode != "sequential" || place < 0 || place >= static_cast<int>(index.rows.size()) ||
-        index.rows[static_cast<std::size_t>(place)].offset < 0) {
-        return -1;
-    }
-    // A run fits the points in order, each from the last success before it; a Continue starts from the last stored
-    // success and may fill earlier points after later ones. The saved rows prove a start only where both readings
-    // agree: every row written before this one is of an earlier point, and the success written last among them is also
-    // the latest earlier point's. Elsewhere the start is not known.
-    const std::int64_t own = index.rows[static_cast<std::size_t>(place)].offset;
-    int by_order = -1, by_place = -1;
-    std::int64_t latest = -1;
-    for (std::size_t other = 0; other < index.rows.size(); ++other) {
-        const ScanResultIndex::Row& row = index.rows[other];
-        if (row.offset < 0 || row.offset >= own) continue;
-        if (static_cast<int>(other) > place) return kScanStartUnknown;  // a Continue filled this one in
-        if (row.converged) {
-            by_place = static_cast<int>(other);
-            if (row.offset > latest) {
-                latest = row.offset;
-                by_order = static_cast<int>(other);
-            }
-        }
-    }
-    return by_order == by_place ? by_order : kScanStartUnknown;
+bool scan_row_fitted(const ScanResultIndex& index, std::size_t place) {
+    return place < index.rows.size() && index.rows[place].offset >= 0 &&
+           std::isfinite(index.rows[place].reduced_chi_square);
 }
 
 void overlay_series_point(std::vector<Edit::ScanValue>& values, const Project& scan, const ScanDatasets& listing,
-                          int place, int start, const SeriesPointCheck& own_check, const SeriesPointCheck& from) {
+                          int place, const SeriesPointCheck& own_check) {
     if (!listing.joint() || place < 0 || place >= static_cast<int>(listing.files.size())) return;
     const auto own = series_point_values(scan, listing.files[static_cast<std::size_t>(place)], own_check);
-    // A sequential point's per-experiment values started from its predecessor's rows, as its shared ones did.
-    const auto started = start >= 0 && start < static_cast<int>(listing.files.size())
-                             ? series_point_values(scan, listing.files[static_cast<std::size_t>(start)], from)
-                             : std::map<std::string, SeriesPointValue>{};
     for (Edit::ScanValue& value : values) {
         if (const auto found = own.find(value.unique_name); found != own.end()) {
-            if (start != kScanStartUnknown) {
-                const auto at = started.find(value.unique_name);
-                value.start = at != started.end() ? at->second.value : value.value;
-            }
             value.value = found->second.value;
             value.uncertainty = found->second.uncertainty;
         }
@@ -560,13 +516,11 @@ void overlay_point_starts(std::vector<Edit::ScanValue>& values, const Project& s
 }
 
 std::vector<Edit::ScanValue> scan_point_values(const Project& scan, const ScanDatasets& listing,
-                                               const ScanResultIndex& index, int place, int start,
-                                               const std::vector<std::string>& row,
-                                               const std::vector<std::string>& start_row, const SeriesPointCheck& own,
-                                               const SeriesPointCheck& from, bool pending_starts) {
-    std::vector<Edit::ScanValue> values =
-        scan_dataset_values(scan, index, row, start_row, start != kScanStartUnknown);
-    overlay_series_point(values, scan, listing, place, start, own, from);
+                                               const ScanResultIndex& index, int place,
+                                               const std::vector<std::string>& row, const SeriesPointCheck& own,
+                                               bool pending_starts) {
+    std::vector<Edit::ScanValue> values = scan_dataset_values(scan, index, row);
+    overlay_series_point(values, scan, listing, place, own);
     if (pending_starts) overlay_point_starts(values, scan, listing.files, place);
     return values;
 }
@@ -574,29 +528,19 @@ std::vector<Edit::ScanValue> scan_point_values(const Project& scan, const ScanDa
 Project scan_point_model(const Project& scan, const ScanDatasets& listing, const ScanResultIndex& index,
                          const SeriesBankRule& rule, std::size_t place) {
     const std::string& file = listing.files.at(place);
-    // Only a fit that produced values has a row to show; a refusal's holds none.
-    const auto read_row = [&scan, &index](int at) {
-        std::vector<std::string> row;
-        if (at < 0 || !row_fitted(index, static_cast<std::size_t>(at))) return row;
-        const ScanResultIndex::Row& indexed = index.rows[static_cast<std::size_t>(at)];
-        row = read_scan_row(scan, indexed.offset);
-        if (scan_row_digest(row) != indexed.digest)
+    // Only a fit that produced values has a row to show; a refusal's holds none, and reads no bank rows either.
+    std::vector<std::string> row;
+    SeriesPointCheck check;
+    if (scan_row_fitted(index, place)) {
+        row = read_scan_row(scan, index.rows[place].offset);
+        if (scan_row_digest(row) != index.rows[place].digest)
             throw std::invalid_argument("analysis/results.csv changed while it was read");
-        return row;
-    };
-    const auto check = [&](int at) {
-        return listing.joint() && at >= 0 ? series_point_check(rule, listing, index, static_cast<std::size_t>(at))
-                                          : SeriesPointCheck{};
-    };
-    const int point = static_cast<int>(place);
-    const int start = scan_start_place(scan, index, point);
-    const std::vector<std::string> row = read_row(point);
+        if (listing.joint()) check = series_point_check(rule, listing, index, place);
+    }
     Project shown(scan);
     const nexus::ServingScope pin(scan.linked_series_file, scan.linked_series_serving);
-    // A point with no values of its own reads no bank rows either.
-    const int own = row.empty() ? -1 : point;
     std::vector<Edit::ScanValue> values =
-        scan_point_values(scan, listing, index, own, start, row, read_row(start), check(own), check(start), false);
+        scan_point_values(scan, listing, index, row.empty() ? -1 : static_cast<int>(place), row, check, false);
     Edit::ScanIntensities intensities =
         scan_point_intensities(scan, row.empty() ? std::string() : row.front(), !row.empty());
     if (listing.joint()) {
