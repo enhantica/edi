@@ -1219,6 +1219,7 @@
    "sites": [
     "crysta:data/dictionary/parameters.yaml",
     "app/data/labels.tsv",
+    "app/qml/Components/AtomTypeDialog.qml",
     "app/src/project_view_model.cpp",
     "core/src/fullprof_irf.cpp",
     "core/src/jana_project.cpp",
@@ -2703,6 +2704,7 @@
    "code": "U+2212",
    "font": "Edi Sans",
    "sites": [
+    "app/qml/Components/AtomTypeDialog.qml",
     "app/qml/Pages/Analysis/ParametersGroup.qml",
     "app/qml/Pages/Structure/MagneticFormFactorsGroup.qml",
     "app/qml/Style/AppSizes.qml",
@@ -2953,47 +2955,6 @@
    "weight": 200
   },
   {
-   "char": "",
-   "code": "U+E000",
-   "font": "Edi Sans",
-   "sites": [
-    "app/qml/Components/ValueBadge.qml",
-    "app/qml/Style/AppSizes.qml"
-   ],
-   "drawn_by": "Edi Sans",
-   "weight": 400
-  },
-  {
-   "char": "",
-   "code": "U+E001",
-   "font": "Edi Sans",
-   "sites": [
-    "app/qml/Components/ValueBadge.qml"
-   ],
-   "drawn_by": "Edi Sans",
-   "weight": 400
-  },
-  {
-   "char": "",
-   "code": "U+E002",
-   "font": "Edi Sans",
-   "sites": [
-    "app/qml/Components/ValueBadge.qml"
-   ],
-   "drawn_by": "Edi Sans",
-   "weight": 400
-  },
-  {
-   "char": "",
-   "code": "U+E003",
-   "font": "Edi Sans",
-   "sites": [
-    "app/qml/Components/ValueBadge.qml"
-   ],
-   "drawn_by": "Edi Sans",
-   "weight": 400
-  },
-  {
    "char": "",
    "code": "U+F00C",
    "font": "Font Awesome",
@@ -3168,6 +3129,7 @@
    "sites": [
     "app/examples/tags.json",
     "app/qml/Components/AppPreferencesDialog.qml",
+    "app/qml/Components/AssistantPanel.qml",
     "app/qml/Main.qml"
    ]
   },
@@ -3523,6 +3485,7 @@
    "missing_in": [],
    "sites": [
     "app/qml/Base/Gui/Elements/DialogButtonBox.qml",
+    "app/qml/Components/TextTab.qml",
     "app/qml/Components/WebAddressDialog.qml",
     "app/src/app_info.cpp"
    ]
@@ -3745,7 +3708,8 @@
    ],
    "missing_in": [],
    "sites": [
-    "app/qml/Base/Gui/Elements/DialogButtonBox.qml"
+    "app/qml/Base/Gui/Elements/DialogButtonBox.qml",
+    "app/qml/Components/AssistantAccountList.qml"
    ]
   },
   {
@@ -4026,6 +3990,7 @@
    "missing_in": [],
    "sites": [
     "app/qml/Base/Gui/Components/ListViewParameter.qml",
+    "app/qml/Components/AssistantAccountList.qml",
     "app/qml/Components/AssistantDownloadLink.qml",
     "app/qml/Components/AssistantPanel.qml",
     "app/qml/Components/SurveyBar.qml",
@@ -4115,7 +4080,6 @@
     "app/qml/Components/CrashDialog.qml",
     "app/qml/Components/SideBarWidthButton.qml",
     "app/qml/Components/StatusBar.qml",
-    "app/qml/Components/TextTab.qml",
     "app/qml/Components/TutorialControls.qml"
    ]
   },
@@ -5638,7 +5602,6 @@
    ],
    "missing_in": [],
    "sites": [
-    "app/qml/Components/AssistantAccountList.qml",
     "app/qml/Components/AssistantPanel.qml"
    ]
   },
@@ -6035,6 +5998,59 @@
     "app/qml/Pages/Experiment/ExperimentsGroup.qml",
     "app/qml/Pages/Project/GetStartedGroup.qml",
     "app/qml/Pages/Structure/StructuresGroup.qml"
+   ]
+  },
+  {
+   "token": "ed:value-computed",
+   "code": "U+E2E7",
+   "faces": [
+    "ed-solid.ttf",
+    "ed-light.ttf",
+    "ed-tech.ttf"
+   ],
+   "missing_in": [],
+   "sites": [
+    "app/qml/Components/ValueBadge.qml"
+   ]
+  },
+  {
+   "token": "ed:value-shared",
+   "code": "U+E2E4",
+   "faces": [
+    "ed-solid.ttf",
+    "ed-light.ttf",
+    "ed-tech.ttf"
+   ],
+   "missing_in": [],
+   "sites": [
+    "app/qml/Components/ValueBadge.qml",
+    "app/qml/Style/AppSizes.qml"
+   ]
+  },
+  {
+   "token": "ed:value-symmetry",
+   "code": "U+E2E6",
+   "faces": [
+    "ed-solid.ttf",
+    "ed-light.ttf",
+    "ed-tech.ttf"
+   ],
+   "missing_in": [],
+   "sites": [
+    "app/qml/Components/ValueBadge.qml"
+   ]
+  },
+  {
+   "token": "ed:value-user-constraint",
+   "code": "U+E2E5",
+   "faces": [
+    "ed-solid.ttf",
+    "ed-light.ttf",
+    "ed-tech.ttf"
+   ],
+   "missing_in": [],
+   "sites": [
+    "app/qml/Components/ValueBadge.qml"
    ]
   },
   {
