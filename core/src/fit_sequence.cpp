@@ -816,8 +816,23 @@ std::vector<std::string> physical_failures(Project& accepted, Project& candidate
             return (kind == "broad_gauss" ? "width_gauss:" : "width_lorentz:") + paths;
         };
         bool any = false;
-        // Each phase's widths over the range, the first failure of each phase kept (the staged fit stops at it).
-        const auto phase_failure = [&](const std::string& structure_id, const std::vector<std::size_t>& rows) -> std::string {
+        std::vector<std::string> bank_failures;
+        const auto add = [&](std::string failure) {
+            if (!failure.empty() && std::find(bank_failures.begin(), bank_failures.end(), failure) == bank_failures.end())
+                bank_failures.push_back(std::move(failure));
+        };
+        // A Gaussian width (U tan^2 + V tan + W, or sigma^2) not positive, or a Lorentzian one (X tan + Y / cos, or
+        // gamma) below 0, anywhere in the fitted range: one term may be negative (V usually is), the width may not.
+        // Lorentzian 0 is a pure Gaussian. Both families are judged, each failing one named; a line crysta has no
+        // width for while both hold names the width itself.
+        const auto judge = [&](double gauss, double lorentz, bool valid, const std::string& structure_id) {
+            if (gauss <= 0) add(width_failure("broad_gauss", structure_id));
+            if (lorentz < 0) add(width_failure("broad_lorentz", structure_id));
+            if (gauss > 0 && !(lorentz < 0) && !valid) add("width:" + name);
+        };
+        // Each phase's widths over the range, every failure kept: the plain fit reports them all, the staged fit
+        // stops at the first (`first_only`).
+        const auto phase_widths = [&](const std::string& structure_id, const std::vector<std::size_t>& rows) {
             // A reflection whose first line is in range must have widths there; one outside is read only for a
             // doublet's second line, which may fall inside, and adds nothing when crysta has no width for it.
             for (const bool inside : {true, false}) {
@@ -835,38 +850,34 @@ std::vector<std::string> physical_failures(Project& accepted, Project& candidate
                 try {
                     widths = reflection_widths(candidate, bank, structure_id, hkl, d);
                 } catch (const std::exception&) {
-                    if (!inside) continue;
-                    return "width:" + name;  // crysta cannot evaluate a width there (a tensor not positive definite)
+                    if (inside) add("width:" + name);  // crysta cannot evaluate a width there (a tensor not positive definite)
+                    continue;
                 }
                 if (widths.size() != chosen.size()) {
-                    if (!inside) continue;
-                    return unavailable;
+                    if (inside) add(unavailable);
+                    continue;
                 }
                 for (std::size_t i = 0; i < chosen.size(); ++i) {
                     if (inside) {
                         any = true;
-                        // A Gaussian width (U tan^2 + V tan + W, or sigma^2) not positive, or a Lorentzian one
-                        // (X tan + Y / cos, or gamma) below 0, anywhere in the fitted range: one term may be negative
-                        // (V usually is), the width may not. Lorentzian 0 is a pure Gaussian.
-                        const char* kind = widths[i].gauss <= 0 ? "broad_gauss" : widths[i].lorentz < 0 ? "broad_lorentz" : nullptr;
-                        if (kind) return width_failure(kind, structure_id);
-                        if (!widths[i].valid) return "width:" + name;
+                        judge(widths[i].gauss, widths[i].lorentz, widths[i].valid, structure_id);
                     }
+                    // A CW doublet's second line at its own wavelength, where it falls in the range.
                     if (widths[i].second && fitted(refln.position[chosen[i]] + widths[i].second_shift)) {
                         any = true;
-                        if (!widths[i].second_valid) return "width:" + name;
+                        judge(widths[i].second_gauss, widths[i].second_lorentz, widths[i].second_valid, structure_id);
                     }
                 }
             }
-            return {};
         };
         for (const auto& [structure_id, rows] : rows_of) {
-            const std::string failure = phase_failure(structure_id, rows);
-            if (failure.empty()) continue;
-            if (std::find(failures.begin(), failures.end(), failure) == failures.end()) failures.push_back(failure);
-            if (first_only) break;
+            phase_widths(structure_id, rows);
+            if (first_only && !bank_failures.empty()) break;
         }
-        if (!any && failures.empty()) failures.push_back(unavailable);
+        // A bank with no reflection in its range has nothing to judge, whatever another bank found.
+        if (!any && bank_failures.empty()) bank_failures.push_back(unavailable);
+        for (std::string& failure : bank_failures)
+            if (std::find(failures.begin(), failures.end(), failure) == failures.end()) failures.push_back(std::move(failure));
     }
     return failures;
 }

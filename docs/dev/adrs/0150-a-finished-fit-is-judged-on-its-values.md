@@ -22,10 +22,12 @@ a negative width looked like a good one (the owner, 2026-12-18).
 2. **Red in the cell, named in Messages.** Each value that is not physical is shown as a warned value in every cell and
    field that shows it, with the reason as its tooltip, for as long as it holds that value (`ParameterRegistry`'s fit
    warnings; a change of the value clears it). Messages lists one line per value, "After the fit, <name>: the
-   occupancy is outside 0 to 1.", and one per failing experiment and phase naming the width terms that width reads
-   (the experiment's instrument terms and that phase's own, the negative ones alone when there are any, so another
-   phase's term is never painted); a width crysta cannot evaluate, or one no term holds, gets a line in words with no
-   cell marked; a value outside its documented range (ADR-0053) gets a line too. The next fit replaces the lines; a
+   occupancy is outside 0 to 1.", and one per failing experiment, phase and width family (a Gaussian and a
+   Lorentzian failure of one phase are two lines) naming the width terms that width reads (the experiment's
+   instrument terms and that phase's own, the negative ones alone when there are any, so another phase's term is
+   never painted); a CW doublet's second line is judged like the first, at its own wavelength; a width crysta cannot
+   evaluate, or one no term holds, gets a line in words with no cell marked; a bank with no reflection in its range
+   says so whatever another bank found; a value outside its documented range (ADR-0053) gets a line too. The next fit replaces the lines; a
    new project drops them. The staged fit and the plain fit read one predicate per value and one width scan; the
    stage stops at its first finding, the plain fit reports every one.
 3. **Nothing is refused.** The result stands as the fit left it; the user decides. The staged fit keeps refusing.

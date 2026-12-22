@@ -8389,6 +8389,16 @@
       "not_storage": "a reflection's composed peak widths, computed by crysta on each read"
     },
     {
+      "member": "ReflectionWidth::second_gauss",
+      "type": "double",
+      "not_storage": "a reflection's composed peak widths, computed by crysta on each read"
+    },
+    {
+      "member": "ReflectionWidth::second_lorentz",
+      "type": "double",
+      "not_storage": "a reflection's composed peak widths, computed by crysta on each read"
+    },
+    {
       "member": "ReflectionWidth::second_valid",
       "type": "bool",
       "not_storage": "a reflection's composed peak widths, computed by crysta on each read"
