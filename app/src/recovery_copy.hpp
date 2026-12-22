@@ -45,8 +45,9 @@ public:
     void join();
     /// Nothing is being written or waits to be.
     bool idle();
-    /// Deletes the entry: from now on no write puts a copy in place. Waits at most for a copy being put in place, never
-    /// for a write. The folder goes, then the lock. A folder that cannot go is tried again when the entry is let go.
+    /// Deletes the entry: from now on no write puts a copy in place, and a copy being put in place goes again before
+    /// the lock does. Waits for nothing: the folder, then the lock, go on the entry's own thread. A folder that cannot
+    /// go is tried again when the entry is let go.
     void close();
     bool closed() const;
 
@@ -61,14 +62,13 @@ private:
 
     QString id_;
     std::unique_ptr<Lock> lock_;
-    mutable std::mutex put_;  // putting a copy in place, and closing
-    bool closed_ = false;
-    std::mutex remove_;  // removing the folder, from close, the writer or the destructor
+    std::atomic<bool> closed_{false};
+    std::mutex remove_;  // removing the folder, on the entry's thread or as it is let go
     std::atomic<bool> removed_{false};
     std::mutex queue_;
     std::condition_variable wake_, idle_;
     std::optional<edi::Project> waiting_;
-    bool writing_ = false, stop_ = false;
+    bool writing_ = false, stop_ = false, removal_ = false;
     int writes_ = 0;
     std::thread writer_;
 };

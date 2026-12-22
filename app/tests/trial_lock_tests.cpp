@@ -1442,6 +1442,95 @@ private slots:
         QTRY_VERIFY_WITH_TIMEOUT(gone(), 30000);
     }
 
+    // A recovery copy of a fitted project opens with no history, though opening the same folder rebuilds its fit's
+    // step.
+    // An entry whose stopped write cannot be put right yet is kept and not offered, then offered once it can be.
+    void aRecoveryCopyOpensWithNoHistoryAndIsNeverDeletedUnrepaired() {
+        QTemporaryDir data, copy;
+        QVERIFY(data.isValid() && !lbcoCopy(copy).isEmpty());
+        const QByteArray oldData = qgetenv("EDI_APP_DATA_DIR");
+        const auto restoreData = qScopeGuard([&] { qputenv("EDI_APP_DATA_DIR", oldData); });
+        qputenv("EDI_APP_DATA_DIR", data.path().toUtf8());
+        QString id, folder;
+        double fitted = 0.0;
+        {
+            Session session(nullptr);
+            QVERIFY(session.openProject(QUrl::fromLocalFile(copy.path())));
+            ProjectViewModel& project = *session.project();
+            FitViewModel& fit = *project.fit();
+            QTRY_VERIFY_WITH_TIMEOUT(!project.calculating() && project.readyForEdit(), 30000);
+            bool done = false;
+            fit.startNative([&done](const edi::FitReport&, bool) { done = true; });
+            QTRY_VERIFY_WITH_TIMEOUT(done && !fit.running() && project.readyForEdit(), 240000);
+            QVERIFY(project.parameterNamed(QStringLiteral("lbco.cell.length_a"))->value() != 0.0);
+            const auto entry = RecoveryEntry::create();
+            QVERIFY(entry);
+            entry->write(project.project());
+            entry->join();
+            id = entry->id();
+            folder = entry->project();
+        }
+        // Opened as a folder, the fit's step is rebuilt from the start values the copy keeps.
+        {
+            Session plain(nullptr);
+            QVERIFY(plain.openProjectCopy(QUrl::fromLocalFile(folder)));
+            QVERIFY(plain.project()->canUndo());
+            fitted = plain.project()->parameterNamed(QStringLiteral("lbco.cell.length_a"))->value();  // as saved
+        }
+
+        // A stopped swap whose record cannot be read: kept as it is and not offered.
+        const QDir entryDir(QFileInfo(folder).absolutePath());
+        const QString holder = entryDir.filePath(QStringLiteral(".project.crysta-save-1"));
+        QVERIFY(QDir().mkpath(holder));
+        QVERIFY(QDir().rename(folder, holder + QStringLiteral("/previous")));
+        const auto journal = [&](const char* state) {
+            QFile file(holder + QStringLiteral("/journal"));
+            return file.open(QIODevice::WriteOnly | QIODevice::Truncate) &&
+                   file.write(QByteArray("crysta-folder-swap\n") + state + "\nproject\n") > 0;
+        };
+        QVERIFY(journal("unreadable"));
+        {
+            Session refused(nullptr);
+            QVERIFY(refused.recoveryOffers().isEmpty());
+        }
+        QVERIFY(QFileInfo::exists(holder + QStringLiteral("/previous/project.edi")));
+
+        // Readable at a later start: the earlier copy comes back and is offered, and opens with no history.
+        QVERIFY(journal("swapping"));
+        Session session(nullptr);
+        QCOMPARE(session.recoveryOffers().size(), 1);
+        QVERIFY2(session.openRecovery(id), qPrintable(session.lastError()));
+        ProjectViewModel& project = *session.project();
+        QVERIFY(session.untitled() && project.modified());
+        QVERIFY(!project.canUndo() && !project.canRedo());
+        QCOMPARE(project.parameterNamed(QStringLiteral("lbco.cell.length_a"))->value(), fitted);
+    }
+
+    // Deleting a recovery copy waits for no write: a write under way when it is deleted puts nothing in place.
+    void closingARecoveryCopyWaitsForNoWrite() {
+        QTemporaryDir data;
+        QVERIFY(data.isValid());
+        const QByteArray oldData = qgetenv("EDI_APP_DATA_DIR");
+        const auto restoreData = qScopeGuard([&] { qputenv("EDI_APP_DATA_DIR", oldData); });
+        qputenv("EDI_APP_DATA_DIR", data.path().toUtf8());
+        const auto entry = RecoveryEntry::create();
+        QVERIFY(entry);
+        std::atomic<bool> reached{false}, go{false};
+        entry->before_put_for_test = [&reached, &go] {
+            reached = true;
+            while (!go) std::this_thread::yield();
+        };
+        entry->write(edi::empty_project("untitled", {}));
+        QTRY_VERIFY_WITH_TIMEOUT(reached.load(), 30000);
+        entry->close();  // returns while the write is held
+        QVERIFY(!go && !entry->idle());
+        go = true;
+        const QDir recovery(data.filePath(QStringLiteral("recovery")));
+        QTRY_VERIFY_WITH_TIMEOUT(entry->idle(), 30000);
+        QVERIFY2(recovery.isEmpty(QDir::AllEntries | QDir::Hidden | QDir::NoDotAndDotDot),
+                 qPrintable(recovery.entryList(QDir::AllEntries | QDir::Hidden | QDir::NoDotAndDotDot).join(", ")));
+    }
+
     // A scan the assistant starts takes its trial over only at its first result file: admitted, it has changed nothing,
     // and ending then leaves an earlier trial as it was.
     void aScanFitTakesTheTrialAtItsFirstResult() {

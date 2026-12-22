@@ -3986,6 +3986,7 @@ bool Session::openRecovery(const QString& id) {
         recovery_offers_.erase(std::remove(recovery_offers_.begin(), recovery_offers_.end(), entry),
                                recovery_offers_.end());
         if (!setUntitled(true) || !current()) return false;
+        target->forgetHistory();
         target->markUnsaved();
         if (!current()) return false;
         emit recoveryOffersChanged();

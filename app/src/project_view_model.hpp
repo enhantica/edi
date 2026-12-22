@@ -510,6 +510,11 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     const edi::Project& savedModel() const { return scan_template_ ? *scan_template_ : *project_; }
     // The project holds changes its place does not (the web app's kept unsaved state, reopened).
     void markUnsaved() { setModified(true); }
+    // A recovery copy opens with no history: the step reopening its fit would rebuild is not this session's.
+    void forgetHistory() {
+        history_.clear();
+        syncUndo();
+    }
     // How many edits the project has had: a save that finishes later knows whether the project changed meanwhile.
     quint64 revision() const { return revision_; }
     QString lastModified() const;

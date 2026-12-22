@@ -113,12 +113,24 @@ std::vector<std::shared_ptr<RecoveryEntry>> RecoveryEntry::claimLeft() {
         if (!lock) continue;  // another app has it
         const QString id = QString::fromStdString(path.stem().string());
         const fs::path entry = base / path.stem(), project = entry / "project";
-        // A write stopped while it swapped folders leaves the earlier copy beside: it comes back first.
+        // A write stopped while it swapped folders leaves the earlier copy beside: it comes back first. One that cannot
+        // come back now is kept as it is, for a later start, and never deleted: it may be the only copy.
         try {
             edi::recover_project_writes(project.string());
-        } catch (const std::exception&) {  // NOLINT(bugprone-empty-catch): a copy that does not load is still offered
+        } catch (const std::exception& error) {
+            qCWarning(lcApp, "recovery copy in %s kept, not offered: %s", entry.string().c_str(), error.what());
+            continue;
         }
         if (!fs::exists(project, ec)) {
+            // Deleted only when all it holds is what writes left before they put a copy in place.
+            bool parts = !ec;
+            for (fs::directory_iterator item(entry, ec), end; parts && !ec && item != end; item.increment(ec))
+                parts = item->path().filename().string().rfind(".part-", 0) == 0;
+            if (fs::exists(entry) && (!parts || ec)) {
+                qCWarning(lcApp, "recovery entry %s kept: it holds no copy, but more than unfinished writes",
+                          entry.string().c_str());
+                continue;
+            }
             fs::remove_all(entry, ec);
             if (!fs::exists(entry, ec)) lock->release(true);
             continue;
@@ -149,10 +161,7 @@ QDateTime RecoveryEntry::written() const {
     return QFileInfo(QDir(project()).filePath(QStringLiteral("project.edi"))).lastModified();
 }
 
-bool RecoveryEntry::closed() const {
-    const std::lock_guard guard(put_);
-    return closed_;
-}
+bool RecoveryEntry::closed() const { return closed_; }
 
 void RecoveryEntry::write(edi::Project copy) {
     if (closed()) return;
@@ -167,12 +176,12 @@ void RecoveryEntry::write(edi::Project copy) {
 
 void RecoveryEntry::join() {
     std::unique_lock lock(queue_);
-    idle_.wait(lock, [this] { return !writing_ && !waiting_; });
+    idle_.wait(lock, [this] { return !writing_ && !waiting_ && !removal_; });
 }
 
 bool RecoveryEntry::idle() {
     const std::lock_guard lock(queue_);
-    return !writing_ && !waiting_;
+    return !writing_ && !waiting_ && !removal_;
 }
 
 void RecoveryEntry::run() {
@@ -181,7 +190,16 @@ void RecoveryEntry::run() {
         int number = 0;
         {
             std::unique_lock lock(queue_);
-            wake_.wait(lock, [this] { return stop_ || waiting_.has_value(); });
+            wake_.wait(lock, [this] { return stop_ || waiting_.has_value() || removal_; });
+            if (removal_) {
+                writing_ = true;
+                lock.unlock();
+                removeFolder();
+                lock.lock();
+                removal_ = writing_ = false;
+                idle_.notify_all();
+                continue;
+            }
             if (!waiting_) return;
             copy = std::move(waiting_);
             waiting_.reset();
@@ -201,27 +219,22 @@ void RecoveryEntry::run() {
             qCWarning(lcApp, "recovery copy not written: %s", error.what());
         }
         if (written && before_put_for_test) before_put_for_test();
-        {
-            const std::lock_guard guard(put_);
-            if (closed_) {
-                // The entry is deleted: what this write made goes, then the entry folder if that is all it held.
-                fs::remove_all(staged, ec);
-                fs::remove(entry, ec);
-            } else if (written) {
-                try {
-                    if (!fs::exists(project)) {
-                        fs::rename(staged, project);
-                    } else {
-                        const auto held = edi::lock_project(project.string());
-                        edi::publish_folder(staged.string(), project.string());
-                    }
-                } catch (const std::exception& error) {
-                    qCWarning(lcApp, "recovery copy not put in place: %s", error.what());
+        // A write the entry's deletion came before puts nothing in place. One it came during is put in place and goes
+        // again at once, on this thread, before the lock does: no other app can see it meanwhile.
+        if (written && !closed_) {
+            try {
+                if (!fs::exists(project)) {
+                    fs::rename(staged, project);
+                } else {
+                    const auto held = edi::lock_project(project.string());
+                    edi::publish_folder(staged.string(), project.string());
                 }
+            } catch (const std::exception& error) {
+                qCWarning(lcApp, "recovery copy not put in place: %s", error.what());
             }
-            if (!closed_) fs::remove_all(staged, ec);
         }
-        if (closed()) removeFolder();  // what a deletion running beside this write could not remove yet
+        fs::remove_all(staged, ec);
+        if (closed_) removeFolder();
         {
             const std::lock_guard lock(queue_);
             writing_ = false;
@@ -231,16 +244,15 @@ void RecoveryEntry::run() {
 }
 
 void RecoveryEntry::close() {
-    {
-        const std::lock_guard guard(put_);
-        closed_ = true;
-    }
+    closed_ = true;
     {
         const std::lock_guard lock(queue_);
         waiting_.reset();
+        if (stop_) return;  // let go already: the destructor removes it
+        removal_ = true;
+        if (!writer_.joinable()) writer_ = std::thread([this] { run(); });
     }
-    idle_.notify_all();
-    removeFolder();
+    wake_.notify_all();
 }
 
 void RecoveryEntry::removeFolder() {
