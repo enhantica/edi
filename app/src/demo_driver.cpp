@@ -1399,7 +1399,7 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
         steps_.push_back({"value-mark-03-adp-iso-off", QStringList{"preference:toolTipLevel=Off"} + start + open_example("pd-neut-cwl_cosio-d20") + QStringList{"unsavedChanges.discard", structure, basic, "group.atom_site_aniso", "atomSiteAdp.type.3", "choose:Uani", "wait-settled", "hover:atomSiteAdp.iso.3"}});
         steps_.push_back({"value-mark-04-adp-iso-all", {"preference:toolTipLevel=All", "hover:atomSiteAdp.type.3", "hover:atomSiteAdp.iso.3"}});
         steps_.push_back({"value-mark-05-moment-off", QStringList{"preference:toolTipLevel=Off"} + start + open_example("pd-neut-cwl_cosio-d20_2k") +
-                                                          QStringList{"unsavedChanges.discard", structure, basic, "fold:group.structures", "fold:group.atom_site", "expand:group.atom_site_moment", "wait-settled", "hover:atomSiteMoment.mx.0"}});
+                                                          QStringList{"unsavedChanges.discard", structure, basic, "fold:group.structures", "fold:group.atom_site", "expand:group.atom_site_moment", "wait-settled", "hover:atomSiteMoment.modulus.0"}});
         steps_.push_back({"value-mark-06-restored", {"preference:toolTipLevel=Important"}});
         // The marks in every icon style and theme, in the Analysis table of the two-experiment example.
         steps_.push_back({"value-mark-07-table", start + open_example("pd-neut-xray-cwl_pbso4-d1a-lab") + QStringList{analysis, basic}});
