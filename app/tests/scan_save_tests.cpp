@@ -3625,6 +3625,29 @@ private slots:
         }
     }
 
+    // Kept linked through an archive, the series is read from its checked copy while its experiment names the original
+    // file: still the one file the save copies.
+    void anArchivedLinkedSeriesCountsOnce() {
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        const QString source = root.filePath(QStringLiteral("run.h5"));
+        QVERIFY(QFile::copy(QStringLiteral(EDI_SOURCE_DIR "/app/tests/fixtures/series_3_patterns.h5"), source));
+        edi_app::Session session(nullptr);
+        QCOMPARE(openWithSeries(session, source, false), QString());
+        QTRY_VERIFY_WITH_TIMEOUT(session.project()->readyForEdit(), 60000);
+        session.project()->setIncludeDataOnSave(QStringLiteral("linked"));
+        const QString archive = root.filePath(QStringLiteral("saved.zip"));
+        QVERIFY2(session.saveAs(QUrl::fromLocalFile(archive)), qPrintable(session.lastError()));
+        edi_app::Session reopened(nullptr);
+        QVERIFY2(reopened.openProject(QUrl::fromLocalFile(archive)), qPrintable(reopened.lastError()));
+        auto* project = reopened.project();
+        QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit() && project->scanSession() != nullptr, 60000);
+        const auto inventory = project->linkedInventory();
+        QVERIFY(inventory.linked);
+        QCOMPARE(inventory.files, 1);
+        QCOMPARE(inventory.bytes, QFileInfo(source).size());
+    }
+
     // The copied file has the planned size, so only the time it last changed tells that it was written meanwhile.
     void saveRefusesASeriesFileWrittenDuringTheCopy() {
         QTemporaryDir root;

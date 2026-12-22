@@ -2182,6 +2182,10 @@ ProjectViewModel::LinkedInventory ProjectViewModel::linkedInventory() const {
     LinkedInventory inventory;
     QSet<QString> counted;  // a file several experiments or the scan read is counted once
     const edi::Project& project = scan_template_ ? *scan_template_ : *project_;
+    // An HDF5 series counted as the scan's is not counted again as its experiment's: the scan may read the checked copy
+    // of an archive or a download, and the experiment name the original file or web address.
+    const edi::BraggPdExperiment* series = edi::hdf5_series_experiment(project);
+    bool scan_counted = false;
     const std::string& base = project.scan_data_root.empty() ? project.path : project.scan_data_root;
     // The scan as the project declares it, listed or not: a folder that is missing is still a linked dependency.
     if (project.sequential_fit.declared()) {
@@ -2204,6 +2208,7 @@ ProjectViewModel::LinkedInventory ProjectViewModel::linkedInventory() const {
                 }
                 inventory.scanBytes = inventory.bytes;
                 inventory.scanFiles = inventory.files;
+                scan_counted = true;
             }
         }
     }
@@ -2211,6 +2216,7 @@ ProjectViewModel::LinkedInventory ProjectViewModel::linkedInventory() const {
     // the link, and including data that is not here is refused at the save.
     for (const auto& experiment : project.experiments) {
         QString file;
+        if (scan_counted && experiment.get() == series) continue;
         if (!experiment->data_url.empty()) {
             // A web address: the size its link records, as the data cache keeps the file under its digest.
             inventory.linked = true;
