@@ -329,13 +329,15 @@ ListView {
             EaAnimations.ThemeChange {}
         }
 
-        EaElements.Label {
+        // The table's empty line: the app's one empty-state component (edi ADR-0017, the empty states).
+        EmptyStateLabel {
             id: defaultInfoLabel
 
+            compact: true
+            compactSize: EaStyle.Sizes.textMinorPixelSize
             anchors.verticalCenter: parent.verticalCenter
             leftPadding: EaStyle.Sizes.fontPixelSize
-            color: EaStyle.Colors.textSecondary
-            font.pixelSize: EaStyle.Sizes.textMinorPixelSize
+            horizontalAlignment: Text.AlignLeft
         }
     }
 
