@@ -337,10 +337,10 @@ ScanTemplate scan_template_of(const Project& scan) {
     }
     if (!out.place) return out;
     if (index.rows[*out.place].offset >= 0) out.row = index.rows[*out.place];
-    // The dataset as the app shows it and the pattern export writes it, from the same reader; its values start from
-    // the template's, as the app's Start column shows.
+    // The dataset as the app shows it and the pattern export writes it, from the same reader: its values start where
+    // its fit started, as the app's Start column shows.
     out.project = scan_point_model(scan, datasets, index, datasets.joint() ? SeriesBankRule(scan) : SeriesBankRule(),
-                                   *out.place, true);
+                                   *out.place);
     return out;
 }
 

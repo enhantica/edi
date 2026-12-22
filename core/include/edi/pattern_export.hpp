@@ -75,16 +75,40 @@ std::vector<Edit::ScanValue> scan_dataset_values(const Project& scan, const Scan
                                                  const std::vector<std::string>& start_row = {},
                                                  bool start_known = false);
 
+/// The dataset a sequential fit started dataset `place` from, as crysta seeds a series: -1 the template (the first, one
+/// with no successful predecessor, an unfitted dataset, or any dataset of an independent scan); kScanStartUnknown where
+/// the saved rows cannot prove it (a Continue filled points in out of order).
+inline constexpr int kScanStartUnknown = -2;
+int scan_start_place(const Project& scan, const ScanResultIndex& index, int place);
+
+/// A Joint series point's per-experiment values (`results_experiments.csv`) over `values`, read from `scan`: `start` is
+/// the point its fit started from (scan_start_place), whose rows are the starts; `own`, `from` the two points' checks.
+void overlay_series_point(std::vector<Edit::ScanValue>& values, const Project& scan, const ScanDatasets& listing,
+                          int place, int start, const SeriesPointCheck& own, const SeriesPointCheck& from);
+
+/// A point's pending starts over its values, as the next Fit starts it: its own, and in a parametric fit a shared name's
+/// start at every point. Applied last, after the series overlay, so a bank row never covers an edit.
+void overlay_point_starts(std::vector<Edit::ScanValue>& values, const Project& scan,
+                          const std::vector<std::string>& files, int place);
+
+/// A dataset's values as the app, the report and the pattern export show them: its results row over the template's,
+/// started from `start`'s row (scan_start_place; none known for kScanStartUnknown), a Joint series point's
+/// per-experiment rows, then its pending starts.
+std::vector<Edit::ScanValue> scan_point_values(const Project& scan, const ScanDatasets& listing,
+                                               const ScanResultIndex& index, int place, int start,
+                                               const std::vector<std::string>& row,
+                                               const std::vector<std::string>& start_row, const SeriesPointCheck& own,
+                                               const SeriesPointCheck& from);
+
 /// The patterns of a scan's datasets, each recalculated from the parameters its fit stored; a dataset without a result
 /// is calculated with the template's, as the app shows it. Holds its own copy of the project, so it may be used on
 /// another thread than the project's. Reads the results from a copy it takes when made, so a fit, Reset or Undo
 /// meanwhile changes nothing it writes.
-/// A scan dataset's model as the app shows it: the template with the dataset's results row over it (scan_dataset_values,
-/// and a Joint series' per-experiment values), the dataset's data and extracted intensities, relations applied. Each
-/// value starts from the template's when `start_known`. `rule` is the series' bank rule, read only for a Joint series.
-/// Throws when the row or the data cannot be read.
+/// A scan dataset's model as the app shows it: the template with the dataset's values over it (scan_point_values), the
+/// dataset's data and extracted intensities, relations applied. `rule` is the series' bank rule, read only for a Joint
+/// series. Throws when a row or the data cannot be read.
 Project scan_point_model(const Project& scan, const ScanDatasets& listing, const ScanResultIndex& index,
-                         const SeriesBankRule& rule, std::size_t place, bool start_known = false);
+                         const SeriesBankRule& rule, std::size_t place);
 
 class ScanPatterns {
    public:

@@ -15,6 +15,7 @@
 #include <map>
 #include <memory>
 #include <optional>
+#include <set>
 #include <stdexcept>
 
 #include "crysta/project_output.hpp"
@@ -490,30 +491,115 @@ ScanPatterns::ScanPatterns(const Project& scan, ScanDatasets listing)
 
 bool ScanPatterns::fitted(std::size_t place) const { return row_fitted(index_, place); }
 
-Project scan_point_model(const Project& scan, const ScanDatasets& listing, const ScanResultIndex& index,
-                         const SeriesBankRule& rule, std::size_t place, bool start_known) {
-    const std::string& file = listing.files.at(place);
-    const bool fitted = row_fitted(index, place);
-    std::vector<std::string> row;
-    if (fitted) {
-        row = read_scan_row(scan, index.rows[place].offset);
-        if (scan_row_digest(row) != index.rows[place].digest)
-            throw std::invalid_argument("analysis/results.csv changed while it was read");
+int scan_start_place(const Project& scan, const ScanResultIndex& index, int place) {
+    if (scan.fitting_mode != "sequential" || place < 0 || place >= static_cast<int>(index.rows.size()) ||
+        index.rows[static_cast<std::size_t>(place)].offset < 0) {
+        return -1;
     }
-    Project shown(scan);
-    std::vector<Edit::ScanValue> values = scan_dataset_values(scan, index, row, {}, start_known);
-    Edit::ScanIntensities intensities = scan_point_intensities(scan, fitted ? row.front() : std::string(), fitted);
-    const nexus::ServingScope pin(scan.linked_series_file, scan.linked_series_serving);
-    if (listing.joint()) {
-        if (fitted) {
-            const auto own = series_point_values(scan, file, series_point_check(rule, listing, index, place));
-            for (Edit::ScanValue& value : values) {
-                if (const auto found = own.find(value.unique_name); found != own.end()) {
-                    value.value = found->second.value;
-                    value.uncertainty = found->second.uncertainty;
-                }
+    // A run fits the points in order, each from the last success before it; a Continue starts from the last stored
+    // success and may fill earlier points after later ones. The saved rows prove a start only where both readings
+    // agree: every row written before this one is of an earlier point, and the success written last among them is also
+    // the latest earlier point's. Elsewhere the start is not known.
+    const std::int64_t own = index.rows[static_cast<std::size_t>(place)].offset;
+    int by_order = -1, by_place = -1;
+    std::int64_t latest = -1;
+    for (std::size_t other = 0; other < index.rows.size(); ++other) {
+        const ScanResultIndex::Row& row = index.rows[other];
+        if (row.offset < 0 || row.offset >= own) continue;
+        if (static_cast<int>(other) > place) return kScanStartUnknown;  // a Continue filled this one in
+        if (row.converged) {
+            by_place = static_cast<int>(other);
+            if (row.offset > latest) {
+                latest = row.offset;
+                by_order = static_cast<int>(other);
             }
         }
+    }
+    return by_order == by_place ? by_order : kScanStartUnknown;
+}
+
+void overlay_series_point(std::vector<Edit::ScanValue>& values, const Project& scan, const ScanDatasets& listing,
+                          int place, int start, const SeriesPointCheck& own_check, const SeriesPointCheck& from) {
+    if (!listing.joint() || place < 0 || place >= static_cast<int>(listing.files.size())) return;
+    const auto own = series_point_values(scan, listing.files[static_cast<std::size_t>(place)], own_check);
+    // A sequential point's per-experiment values started from its predecessor's rows, as its shared ones did.
+    const auto started = start >= 0 && start < static_cast<int>(listing.files.size())
+                             ? series_point_values(scan, listing.files[static_cast<std::size_t>(start)], from)
+                             : std::map<std::string, SeriesPointValue>{};
+    for (Edit::ScanValue& value : values) {
+        if (const auto found = own.find(value.unique_name); found != own.end()) {
+            if (start != kScanStartUnknown) {
+                const auto at = started.find(value.unique_name);
+                value.start = at != started.end() ? at->second.value : value.value;
+            }
+            value.value = found->second.value;
+            value.uncertainty = found->second.uncertainty;
+        }
+    }
+}
+
+void overlay_point_starts(std::vector<Edit::ScanValue>& values, const Project& scan,
+                          const std::vector<std::string>& files, int place) {
+    const auto& starts = scan.sequential_fit.starts;
+    if (starts.empty() || place < 0 || place >= static_cast<int>(files.size())) return;
+    const std::string& shown = files[static_cast<std::size_t>(place)];
+    // As the fit uses them (crysta apply_point_starts): the point's own, by exact name, and in a Joint fit of the
+    // scan, where sharing is in effect, a shared name's start at every point.
+    const bool series_shared = fit_kind(scan) == "parametric";
+    std::set<std::string> shared;
+    for (const auto& row : scan.sequential_fit.shared) shared.insert(row->parameter_unique_name.value());
+    for (const auto& start : starts) {
+        const std::string& name = start->parameter_unique_name.value();
+        if (!(series_shared && shared.contains(name)) && start->point.value() != shown) continue;
+        for (Edit::ScanValue& each : values) {
+            if (each.unique_name != name) continue;
+            each.value = start->value.get();
+            each.uncertainty.reset();
+        }
+    }
+}
+
+std::vector<Edit::ScanValue> scan_point_values(const Project& scan, const ScanDatasets& listing,
+                                               const ScanResultIndex& index, int place, int start,
+                                               const std::vector<std::string>& row,
+                                               const std::vector<std::string>& start_row, const SeriesPointCheck& own,
+                                               const SeriesPointCheck& from) {
+    std::vector<Edit::ScanValue> values =
+        scan_dataset_values(scan, index, row, start_row, start != kScanStartUnknown);
+    overlay_series_point(values, scan, listing, place, start, own, from);
+    overlay_point_starts(values, scan, listing.files, place);
+    return values;
+}
+
+Project scan_point_model(const Project& scan, const ScanDatasets& listing, const ScanResultIndex& index,
+                         const SeriesBankRule& rule, std::size_t place) {
+    const std::string& file = listing.files.at(place);
+    const auto read_row = [&scan, &index](int at) {
+        std::vector<std::string> row;
+        if (at < 0 || static_cast<std::size_t>(at) >= index.rows.size() ||
+            index.rows[static_cast<std::size_t>(at)].offset < 0) {
+            return row;
+        }
+        const ScanResultIndex::Row& indexed = index.rows[static_cast<std::size_t>(at)];
+        row = read_scan_row(scan, indexed.offset);
+        if (scan_row_digest(row) != indexed.digest)
+            throw std::invalid_argument("analysis/results.csv changed while it was read");
+        return row;
+    };
+    const auto check = [&](int at) {
+        return listing.joint() && at >= 0 ? series_point_check(rule, listing, index, static_cast<std::size_t>(at))
+                                          : SeriesPointCheck{};
+    };
+    const int point = static_cast<int>(place);
+    const int start = scan_start_place(scan, index, point);
+    const std::vector<std::string> row = read_row(point);
+    Project shown(scan);
+    const nexus::ServingScope pin(scan.linked_series_file, scan.linked_series_serving);
+    std::vector<Edit::ScanValue> values =
+        scan_point_values(scan, listing, index, point, start, row, read_row(start), check(point), check(start));
+    Edit::ScanIntensities intensities =
+        scan_point_intensities(scan, row.empty() ? std::string() : row.front(), !row.empty());
+    if (listing.joint()) {
         const std::vector<std::string>& files = listing.point_files.at(place);
         if (files.size() != shown.experiments.size())
             throw std::invalid_argument("it has " + std::to_string(files.size()) + " files for " +
