@@ -532,3 +532,41 @@ def project_files(case):
         return {
             p.relative_to(root).as_posix(): p.read_bytes() for p in root.rglob('*') if p.is_file()
         }
+
+
+def scan_history(root, *, started=True, mode='single', held=False):
+    """Distinguish template, scan rows and the standalone fit's admitted start."""
+    series(root)
+    scan = root / 'scan'
+    p0, p1 = scan / 'p0.xy', scan / 'p1.xy'
+    near, independent = p0.read_bytes(), p1.read_bytes()
+    p0.write_bytes(independent)
+    p1.write_bytes(near)
+
+    bank = root / 'experiments/experiment.edi'
+    bank.write_text(bank.read_text().replace('1 0 4()', '1 0 3.75(12)'))
+    analysis = root / 'analysis/analysis.edi'
+    analysis.write_text(
+        analysis.read_text().replace(
+            '_fitting_mode.type joint',
+            f'_fitting_mode.type {mode}',
+        )
+        + (
+            '_sequential_fit.template_file p1.xy\n'
+            if held
+            else '_sequential_fit.template_file p0.xy\n'
+        )
+        + '\nloop_\n_fit_parameter.id\n_fit_parameter.start_value\n'
+        '_fit_parameter.start_uncertainty\nexperiment.background.1 2.5 0.0625\n'
+    )
+    if started:
+        legacy_results(
+            root, [('p0.xy', 13, 0.375), ('p1.xy', 17, 0 if held else 0.25)], slope=True
+        )
+        path = root / 'analysis/results.csv'
+        fields, points = joint.csv_rows(path)
+        fields.append('start.experiment.background.1.coef')
+        for point, start in zip(points, (5.5, 6.25), strict=True):
+            point[fields[-1]] = str(start)
+        joint.write_rows(path, fields, points)
+    return root

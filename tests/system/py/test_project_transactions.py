@@ -27,6 +27,7 @@ from tests.fixtures.project_save.boundaries import (
     special_position,
 )
 from tests.fixtures.project_save.reference import six_digits
+from tests.fixtures.rank_deficiency.selected_points import scan_history
 from tests.fixtures.scan_app.build_probe import fingerprint
 from tests.fixtures.scan_screen.harness import pinned_browser, prepare_browser_toolchain
 from tests.integration.py.test_anisotropic_adps import loop_rows
@@ -1357,3 +1358,98 @@ def test_save_as_preserves_an_empty_folder_created_during_publication(
     assert re.search(
         r'(choose|try|use).*(another|different|new) name', row['error'], re.IGNORECASE
     ), 'A late folder collision asks the user for another name: ' + row['error']
+
+
+@pytest.mark.parametrize(
+    'operation', ['undo', 'redo', 'reselect', 'reopen', 'trial', 'other-file', 'only-result']
+)
+def test_standalone_scan_fit_keeps_its_dataset_history(observer, tmp_path, operation):
+    source = scan_history(tmp_path / 'project', started=operation != 'only-result')
+    row = observe(observer, f'standalone-scan-history/{operation}', tmp_path, source=source)[0]
+    accepted, prior, shown = row['accepted'], row['before'], row['shown']
+    if operation != 'only-result':
+        assert row['scanRowsRetained'], 'A standalone fit leaves earlier scan rows on disk'
+    assert accepted['index'] == (0 if operation == 'other-file' else 1), (
+        'The standalone fit is adopted for the actual chosen file'
+    )
+    seed = {'other-file': 13, 'only-result': 3.75}.get(operation, 17)
+    assert (accepted['start'], row['owned']['start']) == pytest.approx((seed, seed)), (
+        'The accepted standalone fit starts from the actual displayed coefficient'
+    )
+    assert accepted['value'] != pytest.approx(prior['value']), (
+        'The newly fitted value distinguishes the standalone result from the prior view'
+    )
+    if operation == 'other-file':
+        assert shown == {
+            'index': 1,
+            'value': 17.0,
+            'start': 6.25,
+            'su': 0.25,
+            'undefined': False,
+        }, 'Fitting the first file alone leaves the second file on its own saved scan result'
+        return
+    assert row['owned']['su'] == accepted['su'] == 'nan' and accepted['undefined'], (
+        'The standalone fit of the near-collinear point owns an undetermined s.u. in Analysis'
+    )
+    for transition, cells in [
+        (operation, shown),
+        *([('save', row['saved'])] if 'saved' in row else []),
+    ]:
+        assert cells['value'] == pytest.approx(accepted['value'], rel=5e-5), (
+            f'{transition} keeps the accepted standalone value to the precision of Save'
+        )
+        assert (cells['index'], cells['start'], cells['su'], cells['undefined']) == (
+            1,
+            accepted['start'],
+            'nan',
+            True,
+        ), f'{transition} keeps the standalone Start and undetermined s.u. for this file'
+
+
+@pytest.mark.parametrize('route', ['desktop', 'browser'])
+def test_scan_recovery_writes_the_template_while_another_fit_is_shown(observer, tmp_path, route):
+    source = scan_history(tmp_path / 'project', mode='sequential')
+    row = observe(observer, f'recover-scan-template/{route}', tmp_path, source=source)[0]
+    assert row['shown'] == {
+        'index': 1,
+        'value': 17.0,
+        'start': 6.25,
+        'su': 0.25,
+        'undefined': False,
+    }, 'Recovery writes while the non-template dataset shows its independently authored result'
+    assert row['pending'] == 9.5 and row['title'] == 'Kept from the selected point', (
+        'The real recovery write follows an unsaved project title and a pending point edit'
+    )
+    assert row['scanRowsRetained'], 'Recovery carries the separately recorded scan results intact'
+    assert row['recovered'] == {'value': 3.75, 'start': 2.5, 'su': 0.12}, (
+        'Recovery writes the template coefficient and its own fitted Start and uncertainty'
+    )
+    assert row['recoveredSecond'] == 1, (
+        'A pending dataset edit stays out of the recovered template'
+    )
+
+
+@pytest.mark.parametrize('route', ['writer', 'reader'])
+def test_restored_scan_reprojects_the_dataset_without_reselection(observer, tmp_path, route):
+    source = scan_history(tmp_path / 'project', mode='sequential', held=True)
+    row = observe(observer, f'returned-scan-history/{route}', tmp_path, source=source)[0]
+    assert row['template'] == {'value': 3.75, 'start': 2.5, 'su': 0.12}, (
+        'The stored template has independent values, Start and s.u.'
+    )
+    assert row['before'] == {
+        'index': 1,
+        'value': 3.75,
+        'start': None,
+        'su': 0.12,
+        'undefined': False,
+    }, 'While the other scan holds the results, the selected dataset shows template values'
+    assert row['scanRowsRetained'] and row['reselections'] == 0, (
+        'The original result file returns while the selection stays on the same dataset'
+    )
+    assert row['after'] == {
+        'index': 1,
+        'value': 17.0,
+        'start': 6.25,
+        'su': 0.0,
+        'undefined': True,
+    }, 'The same selection refreshes Value, Start and fitted-zero s.u. from the returned row'
