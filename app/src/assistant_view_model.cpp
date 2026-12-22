@@ -749,6 +749,8 @@ Object message_payload(const Object& source,bool full) {
         for(const auto* key:fields)if(from.value(key).isString())to[key]=from.value(key);
     };
     strings(source,result,{"type","id","status","tool","decision","item_id"});
+    // The folded line's icon reads a done step's `success` (assistant_step_folds), so the projection keeps it.
+    if(source.value("success").isBool())result["success"]=source.value("success");
     const auto outcome=source.value("nativeOutcome").toObject();Object shown;
     strings(outcome,shown,full?std::initializer_list<const char*>{"status","message","code","action_error"}:
         std::initializer_list<const char*>{"status"});
