@@ -1324,8 +1324,8 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
     if (only.startsWith(QLatin1String("atom-type-"))) {
         steps_.push_back({"atom-type-1-light", QStringList{"resize:1280x768", "theme:light"} + start +
                                                    open_example("pd-neut-cwl_cosio-d20") +
-                                                   QStringList{"appBar.tab.structure", basic, "atomSite.typeSymbol.0",
-                                                               "wait:atomType.search"}});
+                                                   QStringList{"appBar.tab.structure", basic, "expand:group.atom_site",
+                                                               "atomSite.typeSymbol.0", "wait:atomType.search"}});
         // Cobalt (two rows), lithium and tin (many isotopes) in both themes and every icon style; then a typed isotope,
         // and a narrow window's small tiles.
         for (const QString& element : {QStringLiteral("Co"), QStringLiteral("Li"), QStringLiteral("Sn")})
@@ -1339,7 +1339,8 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
     }
     // Create experiment with its files (edi ADR-0149): the empty dialog, each load menu under its button, the
     // instrument file and the data loaded, Create and one Undo, then Cancel and a single crystal. The files are
-    // EDI_DEMO_CREATE_INSTRUMENT and EDI_DEMO_CREATE_DATA. Run only when asked (`--demo-only create-files-`).
+    // EDI_DEMO_CREATE_INSTRUMENT, EDI_DEMO_CREATE_DATA and EDI_DEMO_CREATE_REFUSED (an instrument file the calculation
+    // refuses). Run only when asked (`--demo-only create-files-`).
     if (only.startsWith(QLatin1String("create-files-"))) {
         const QString instrument = qEnvironmentVariable("EDI_DEMO_CREATE_INSTRUMENT");
         const QString data = qEnvironmentVariable("EDI_DEMO_CREATE_DATA");
@@ -1363,6 +1364,15 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
         steps_.push_back({"create-files-9-cancelled", {"choose:Cancel", "wait-settled"}});
         steps_.push_back({"create-files-10-single-crystal", {"experiments.create", "experiments.createDialog.type.sampleForm", "choose:single crystal"}});
         steps_.push_back({"create-files-11-closed", {"choose:Cancel"}});
+        // An instrument file the calculation refuses after the data loaded: the data stay.
+        const QString refused = qEnvironmentVariable("EDI_DEMO_CREATE_REFUSED");
+        if (!refused.isEmpty()) {
+            steps_.push_back({"create-files-12-data", {"experiments.create", "draft-experiment", "load-reflections:" + data, "wait-settled"}});
+            steps_.push_back({"create-files-13-refused", {"choose-instrument:" + refused, "wait-settled"}});
+            steps_.push_back({"create-files-14-instrument", {"choose-instrument:" + instrument, "wait-settled"}});
+            steps_.push_back({"create-files-15-created", {"choose:Create", "wait-settled"}});
+            steps_.push_back({"create-files-16-undone", {"appBar.button.undo", "wait-settled"}});
+        }
     }
     // The value marks where no page capture shows them: the Analysis slider's value with a shared and a plain row
     // selected, then the Iso/eq and moment cells with the tooltip level Off (edi ADR-0116 §8). Run only when asked
@@ -1372,18 +1382,18 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
                                                             open_example("pd-neut-xray-cwl_pbso4-d1a-lab") +
                                                             QStringList{analysis, basic, "parameters.row.0", "hover:parameters.slider"}});
         for (int row : {2, 4, 8})
-            steps_.push_back({QStringLiteral("value-mark-02-slider-row-%1").arg(row), {QStringLiteral("parameters.row.%1").arg(row), "hover:parameters.slider"}});
+            steps_.push_back({QStringLiteral("value-mark-02-slider-row-%1").arg(row), {"key:Escape", QStringLiteral("parameters.row.%1").arg(row), "hover:parameters.slider"}});
         // Rows the two experiments can share, by name (the 2θ offset, the Gaussian widths): the first ticked Shared
         // where the table allows it, then selected.
         for (const QString& filter : {QStringLiteral("offset"), QStringLiteral("gauss")}) {
             steps_.push_back({QStringLiteral("value-mark-02-slider-filter-%1").arg(filter), {"key:Escape", "parameters.clearFilters", "parameters.nameFilter", "type:" + filter, "wait-settled"}});
             steps_.push_back({QStringLiteral("value-mark-02-slider-shared-%1").arg(filter), {"if-enabled:parameters.shared.0", "wait-settled", "if-enabled:parameters.row.0", "key:Escape", "hover:parameters.slider"}});
         }
-        steps_.push_back({"value-mark-02-slider-unfiltered", {"key:Escape", "parameters.clearFilters", "wait-settled"}});
-        steps_.push_back({"value-mark-03-adp-iso-off", QStringList{"preference:toolTipLevel=Off"} + start + open_example("pd-neut-cwl_cosio-d20") + QStringList{structure, basic, "group.atom_site_aniso", "atomSiteAdp.type.1", "choose:Uani", "hover:atomSiteAdp.iso.1"}});
+        steps_.push_back({"value-mark-02-slider-unfiltered", {"key:Escape", "parameters.clearFilters", "wait-settled", "hover:parameters.slider"}});
+        steps_.push_back({"value-mark-03-adp-iso-off", QStringList{"preference:toolTipLevel=Off"} + start + open_example("pd-neut-cwl_cosio-d20") + QStringList{"unsavedChanges.discard", structure, basic, "group.atom_site_aniso", "atomSiteAdp.type.1", "choose:Uani", "hover:atomSiteAdp.iso.1"}});
         steps_.push_back({"value-mark-04-adp-iso-all", {"preference:toolTipLevel=All", "hover:atomSiteAdp.type.1", "hover:atomSiteAdp.iso.1"}});
         steps_.push_back({"value-mark-05-moment-off", QStringList{"preference:toolTipLevel=Off"} + start + open_example("pd-neut-cwl_cosio-d20_2k") +
-                                                          QStringList{structure, basic, "fold:group.structures", "fold:group.atom_site", "expand:group.atom_site_moment", "wait-settled", "hover:atomSiteMoment.mx.0"}});
+                                                          QStringList{"unsavedChanges.discard", structure, basic, "fold:group.structures", "fold:group.atom_site", "expand:group.atom_site_moment", "wait-settled", "hover:atomSiteMoment.mx.0"}});
         steps_.push_back({"value-mark-06-restored", {"preference:toolTipLevel=Important"}});
         // The marks in every icon style and theme, in the Analysis table of the two-experiment example.
         steps_.push_back({"value-mark-07-table", start + open_example("pd-neut-xray-cwl_pbso4-d1a-lab") + QStringList{analysis, basic}});
