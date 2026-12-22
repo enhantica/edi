@@ -3066,7 +3066,7 @@ bool Session::open(const QString& directory,const QString& example,const std::fu
     return commit();
 }
 
-bool Session::openCopy(const QString& source,const QString& target,const QString& example,const std::function<bool()>& afterOpen) {
+bool Session::openCopy(const QString& source,const QString& target,const QString& example,const std::function<bool()>& afterOpen,bool noHistory) {
     const PendingOpenSource pending(*this,source);
     const QPointer<Session> receiver(this);const QPointer<ProjectViewModel> before(project_);
     const auto binding=replacement_generation_;const auto pathBinding=path_generation_;
@@ -3113,6 +3113,7 @@ bool Session::openCopy(const QString& source,const QString& target,const QString
             warnings.append(QString::fromStdString(warning));
         }
         opened = new ProjectViewModel(std::move(project), this, colour_scheme_);
+        if (noHistory) opened->forgetHistory();  // before anything hears of it
         // A project whose relations do not hold opens; its calculation says why. Noted here so a later edit
         // announces the problem only when it changes.
         opened->noteOpenedRelations();
@@ -3992,14 +3993,13 @@ bool Session::openRecovery(const QString& id) {
         recovery_offers_.erase(std::remove(recovery_offers_.begin(), recovery_offers_.end(), entry),
                                recovery_offers_.end());
         if (!setUntitled(true) || !current()) return false;
-        target->forgetHistory();
         target->markUnsaved();
         if (!current()) return false;
         emit recoveryOffersChanged();
         if (!current()) return false;
         releaseTemporaryRoots({});
         return current();
-    });
+    }, true);
     if (!opened && copyOwner && recovery_ != entry) {
         setLastError(
             tr("The recovery copy in %1 could not be opened: %2").arg(QDir::toNativeSeparators(source), last_error_));
