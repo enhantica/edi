@@ -179,6 +179,11 @@ std::string iteration_header(const std::string& variant) {
 // shared by the streaming progress line and the `full` parameter table — and it is public so the
 // contract can be exercised on constructed values rather than only on whatever a live fit happens
 // to produce.
+bool su_undetermined(std::optional<double> su, std::string_view name, const std::vector<std::string>& undetermined) {
+    if (su.has_value() && std::isnan(*su)) return true;
+    return std::find(undetermined.begin(), undetermined.end(), name) != undetermined.end();
+}
+
 std::string change_percent(double current, double previous) {
     // A percentage of zero is undefined, not infinite, and a non-finite operand cannot yield a
     // meaningful one either. Both blank rather than rendering a number a reader would trust.
@@ -1188,8 +1193,10 @@ std::string parameter_table(const FitResultBase& outcome, const Project* project
     int path_width = kLabelWidth;
     // The s.u. column widens to hold "undetermined" when a row reads it.
     int su_width = 10;
-    for (const auto& [path, su] : outcome.uncertainty) {
-        if (std::isnan(su) && outcome.values.contains(path)) {
+    for (const auto& [path, value] : outcome.values) {
+        const auto su = outcome.uncertainty.find(path);
+        if (su_undetermined(su == outcome.uncertainty.end() ? std::nullopt : std::optional<double>(su->second), path,
+                            outcome.undetermined_columns)) {
             su_width = std::max(su_width, static_cast<int>(kUndefinedSu.size()) + 2);
         }
     }
@@ -1220,7 +1227,7 @@ std::string parameter_table(const FitResultBase& outcome, const Project* project
         } else if (!in_decimal_range(value)) {
             value_cell = padded_left(table_number(value, {}, false), 13);
         }
-        if (std::isnan(su)) {
+        if (su_undetermined(su, path, outcome.undetermined_columns)) {
             su_cell = padded_left(std::string(kUndefinedSu), su_width);
             any_undefined = true;
         }

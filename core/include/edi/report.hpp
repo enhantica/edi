@@ -90,6 +90,9 @@ std::string change_percent(double current, double previous);
 inline constexpr std::string_view kUndefinedSu = "undetermined";
 inline constexpr std::string_view kUndefinedSuNote =
     "the data do not determine it at the fitted value, so its standard uncertainty cannot be computed";
+// Whether a fitted parameter's s.u. reads undetermined: it is NaN, or the fit named the parameter among `undetermined`
+// (by the name the caller holds it by). The app's table, the report model and the text report share it.
+bool su_undetermined(std::optional<double> su, std::string_view name, const std::vector<std::string>& undetermined);
 
 // The app's and the report's choice between a number's two forms: `mantissa` times ten to `power` in plain decimals,
 // unless "×10ⁿ" is strictly shorter as shown, each superscript counting one ("4680", "10000", "0.00056", but

@@ -1476,10 +1476,7 @@ ReportModel build_report(const Project& input, const ReportOptions& options) {
         }
         // An s.u. the fit could not compute (crysta's su_undefined; owner record 2026-11-08) reads "undetermined" (owner record 2026-12-20), with
         // one note under the table.
-        const auto& undefined = project.fit_result.undefined_su;
-        const std::string engine_name = row.entry.empty() ? row.name : row.entry + "." + row.name;
-        if ((row.su && std::isnan(*row.su)) ||
-            (row.free && !row.su && std::find(undefined.begin(), undefined.end(), engine_name) != undefined.end())) {
+        if (row.free && su_undetermined(su, named.unique_name, project.fit_result.undefined_su_names)) {
             row.su_cell = std::string(kUndefinedSu);
         }
     }

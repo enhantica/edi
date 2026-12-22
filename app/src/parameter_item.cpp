@@ -631,13 +631,10 @@ QString parameter_short_name(const edi::Parameter& parameter) {
 
 bool ParameterItem::suUndefined() const {
     if (own_ != nullptr || parameter_ == nullptr || !isFree()) return false;
-    const std::optional<double> su = parameter_->uncertainty.get();
-    if (su.has_value() && std::isnan(*su)) return true;
-    if (su.has_value()) return false;
     const edi::Project* project = editor_.currentProject();
-    if (project == nullptr) return false;
-    const auto& undefined = project->fit_result.undefined_su_names;
-    return std::find(undefined.begin(), undefined.end(), full_name_.toStdString()) != undefined.end();
+    static const std::vector<std::string> none;
+    return edi::su_undetermined(parameter_->uncertainty.get(), full_name_.toStdString(),
+                                project != nullptr ? project->fit_result.undefined_su_names : none);
 }
 
 }  // namespace edi_app
