@@ -145,6 +145,8 @@ CollectionBoundarySession {
             reference = Render.descendants(onlineControl("row.0")).find(item => typeof item.text === "string" && item.text.replace(/<[^>]*>/g, "") === expected);
             return reference !== undefined;
         }, 3000, "The injected author list, journal, volume, first page and year form the exact short reference");
+        // Before: the reference clipped its tail. After: middle elision retains the year.
+        compare(reference.elide, Text.ElideMiddle, "A long reference elides in its middle, retaining the publication year");
         OnboardingProbe.interceptUrls();
         try {
             click(reference);
@@ -185,13 +187,45 @@ CollectionBoundarySession {
         verify(waitForPolish(table), "The popup table finishes its real layout at the selected window width");
         app.update();
         const widths = Array.from(table.resolvedColumnWidths);
+        // Before: structure IDs shared the surplus width. After: COD IDs still fit in a narrower column.
+        if (data.source === "cod" && data.width === "wide") {
+            const id = onlineControl("id.0");
+            verify(id.contentWidth <= id.width - id.leftPadding - id.rightPadding + 1,
+                   "The narrower COD ID column shows the entire fixture ID");
+            verify(widths[1] < widths[2] && widths[1] < widths[7],
+                   "COD leaves more room for names and references than for IDs");
+        }
         compare(headers().filter(title => title !== "").length, 6, "The fit check includes the index, cell and reference columns");
         verify(widths.reduce((sum, width) => sum + width, 0) <= table.width + 1,
                "Every results column fits inside the table instead of cropping the trailing columns");
         const point = table.mapToItem(onlineDialog.contentItem, 0, 0);
         verify(point.x >= 0 && point.x + table.width <= onlineDialog.contentItem.width + 1,
                "The complete results table stays inside its popup at minimum and wide window sizes");
+        if (data.source === "cod" && data.width === "minimum")
+            checkCodSearchGeometry();
     }
+    function checkCodSearchGeometry() {
+        app.width = 480;
+        settle();
+        const source = onlineControl("source");
+        const search = onlineControl("search");
+        const clear = onlineControl("clear");
+        // Before: the actions split one cell. After: each fills an entire form cell.
+        for (const button of [search, clear]) {
+            fuzzyCompare(button.width, source.width, 1, "The COD action fills one form cell at 480 px");
+            const label = Render.texts(button.contentItem).find(item => item.text === button.text);
+            verify(label !== undefined && label.contentWidth <= label.width + 1,
+                   "The complete action label fits within its button");
+            const point = label.mapToItem(button, 0, 0);
+            verify(point.x >= -1 && point.x + label.width <= button.width + 1,
+                   "The label stays inside the button bounds");
+        }
+        const label = source.contentItem;
+        verify(label.elide !== Text.ElideNone, "The narrow database selector elides its text");
+        verify(label.truncated && label.contentWidth <= label.width + 1,
+               "The long COD selector name is shortened to the available width");
+    }
+
     function check_load_data() { return [{tag:"row-click"}]; }
     function check_load(data) {
         resetProject();
@@ -273,8 +307,10 @@ CollectionBoundarySession {
     }
     function check_tooltips(data) {
         resetProject();
-        const before = Preferences.toolTips;
-        Preferences.toolTips = data.enabled;
+        const before = Preferences.toolTipLevel;
+        const delay = Preferences.toolTipDelay;
+        Preferences.toolTipDelay = 0;
+        Preferences.toolTipLevel = data.enabled ? "All" : "Off";
         try {
             const shape = {page:data.kind === "structure" ? AppState.Page.Structure : AppState.Page.Experiment,
                            group:data.kind === "structure" ? "structures" : "experiments",
@@ -288,8 +324,14 @@ CollectionBoundarySession {
                 verify(controls.includes(action), "Tooltip checks include the real selected Load menu action");
             } else {
                 openOnline(shape);
-                controls = [onlineControl("source"), onlineControl("field.id"), onlineControl("field.formula"), onlineControl("field.elements"), onlineControl("search")];
+                for (const field of ["id", "formula", "elements"]) {
+                    const editor = onlineControl("field." + field);
+                    verify(editor.placeholderText.length > 0, "The search editor gives its own visible input hint: " + field);
+                }
+                controls = [onlineControl("source"), onlineControl("search")];
             }
+            app.update();
+            verify(waitForRendering(app.contentItem), "The menu or popup renders before pointer hover");
             for (const control of controls) {
                 const explanation = control.toolTip || control.ToolTip.text;
                 verify(typeof explanation === "string" && explanation !== "", "Each actual menu item and popup control declares its own explanatory tooltip: " + control.objectName);
@@ -306,30 +348,29 @@ CollectionBoundarySession {
                         if (typeof tip.enterAnimationDuration === "number") tip.enterAnimationDuration = 0;
                         if (typeof tip.exitAnimationDuration === "number") tip.exitAnimationDuration = 0;
                     }
-                    OnboardingProbe.advanceClock(100);
+                    OnboardingProbe.advanceClock(1000);
                 };
                 finishTransitions();
                 mouseMove(app.contentItem, 1, 1);
                 verify(waitForPolish(control), "Tooltip hover starts after the real control finishes layout");
-                app.update();
-                verify(waitForRendering(app.contentItem), "The real tooltip source renders before pointer hover");
                 const point = Ui.clickPoint(control);
                 verify(point !== null, "Each tooltip control exposes a real hover target");
                 mouseMove(control, point.x, point.y);
                 tryCompare(control, "hovered", true, 1000, "Pointer hover reaches the actual Load control");
-                tryVerify(() => { finishTransitions(); return tips().length > 0; }, 1000,
-                          "Each menu item and popup control carries a real explanatory tooltip");
                 tryVerify(() => {
                     finishTransitions();
                     return data.enabled ? tips().some(tip => tip.visible && tip.opened) : tips().every(tip => !tip.visible && !tip.opened);
                 }, 2000, "The real tooltip visibility follows the initial Preferences switch state");
-                Preferences.toolTips = !data.enabled;
+                Preferences.toolTipLevel = data.enabled ? "Off" : "All";
                 tryVerify(() => {
                     finishTransitions();
                     return data.enabled ? tips().every(tip => !tip.visible && !tip.opened) : tips().some(tip => tip.visible && tip.opened);
                 }, 2000, "Changing Preferences updates the real tooltip while its control remains hovered");
-                Preferences.toolTips = data.enabled;
+                Preferences.toolTipLevel = data.enabled ? "All" : "Off";
             }
-        } finally { Preferences.toolTips = before; }
+        } finally {
+            Preferences.toolTipLevel = before;
+            Preferences.toolTipDelay = delay;
+        }
     }
 }

@@ -83,6 +83,18 @@ struct SharedShiftGroup {
 };
 void add_shared_shift_relations(Project& project, const std::vector<SharedShiftGroup>& groups,
                                 const std::function<void(const std::string& path)>& refuse);
+// The same relation for one parameter that moves with several others:
+// `value = start + Σ factor × (leader − leader start)`. The parameter leaves the fit. Each `id` names the alias of a
+// parameter that has none yet.
+struct FollowedShift {
+    Parameter* leader = nullptr;
+    double factor = 0.;
+    std::string id;
+    std::string path;  // for a refusal
+};
+void add_followed_shifts(Project& project, Parameter* parameter, const std::string& id, const std::string& path,
+                         const std::vector<FollowedShift>& shifts,
+                         const std::function<void(const std::string& path)>& refuse);
 // The volume of a structure's cell in Å³, from its lengths and angles.
 double cell_volume(const Structure& structure);
 // Phase scales the source program converts with the cell volume, as scale × w / Vᵖ: MAUD's incident intensity over V²,

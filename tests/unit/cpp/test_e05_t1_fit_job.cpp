@@ -9,6 +9,7 @@
 #include <thread>
 
 #include "e04_t9_support.hpp"
+#include "../../project_copy.hpp"
 #include "edi/calculation.hpp"
 #include "edi/io.hpp"
 #include "edi/parameter_walk.hpp"
@@ -446,6 +447,73 @@ TEST_CASE("E05-T1 gates 4 6 a hidden fitted-input edit defeats stale publication
     }
 #else
     FAIL_CHECK(" gates 4 6 require atomic FitJob publication guarded against hidden input edits");
+#endif
+}
+
+TEST_CASE("An unadopted or cancelled fit preserves both accepted result files") {
+#if E05_T1_FIT_JOB
+    for (const bool staged : {false, true}) {
+        for (const bool cancel : {false, true}) {
+            INFO(staged, cancel);
+            auto live = e05_t1::small();
+            const auto directory = std::filesystem::path(__FILE__).parent_path().parent_path().parent_path() /
+                                   "fixtures/background_estimate/projects/fitted-auto-fast-line-segment";
+            test_support::ProjectCopy scratch(directory);
+            live.path = scratch.path().string();
+            const auto accepted = live.fit();
+            REQUIRE_MESSAGE(accepted.n_points_fitted > 0, "A completed fit supplies the prior accepted record");
+            const auto result_files = [&] {
+                std::vector<std::string> bytes;
+                for (const char* leaf : {"results.csv", "results_experiments.csv"}) {
+                    std::ifstream file(scratch.path() / "analysis" / leaf, std::ios::binary);
+                    bytes.emplace_back(std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>());
+                }
+                return bytes;
+            };
+            const auto before = result_files();
+            REQUIRE_MESSAGE(std::ranges::all_of(before, [](const auto& text) { return !text.empty(); }),
+                            "Both independently inspected accepted results files exist");
+            auto& scale = live.experiment().linked_structure().scale;
+            scale.value = 0.63 * scale.value.get();
+            // Make the next solve genuinely different from its predecessor while the holder controls publication.
+            auto observations = live.experiment().data->intensity_meas.get();
+            for (double& value : observations) value *= 1.125;
+            live.experiment().data->intensity_meas = observations;
+            e04_t9::OwnerQueue queue;
+            e04_t9::Barrier solver;
+            e05_t1::Trace trace;
+            edi::work::Worker worker([&](auto delivery) { queue.post(std::move(delivery)); },
+                                     {{}, [&](const auto& event) { trace.add(event); }});
+            std::optional<edi::FitReport> final;
+            bool held = false;
+            const auto checkpoint = [&] {
+                if (!std::exchange(held, true)) solver.block();
+                return false;
+            };
+            edi::FitJob fit(live, worker, {{}, {}, {}, [&](const auto& report) { final = report; }}, {}, checkpoint);
+            const bool started = staged ? fit.start_sequence({}) : fit.start();
+            REQUIRE_MESSAGE(started, "The selected ordinary or staged worker admits the next real fit");
+            solver.entered();
+            const double edited = 1.49 * scale.value.get();
+            if (cancel)
+                fit.cancel();
+            else
+                scale.value = edited;
+            solver.release();
+            while (!final) queue.one();
+            trace.finished();
+            queue.drain();
+            CHECK_MESSAGE((final->status == (cancel ? edi::FitStatus::CANCELLED : edi::FitStatus::SUPERSEDED)),
+                          "The held worker reports cancellation or the deliberate live edit defeating adoption");
+            if (!cancel)
+                CHECK_MESSAGE(live.experiment().linked_structure().scale.value.get() == edited,
+                              "A deliberate concurrent input edit wins over a later fit publication");
+            CHECK_MESSAGE(result_files() == before,
+                          "Neither cancellation nor supersession rewrites either accepted results file");
+        }
+    }
+#else
+    FAIL_CHECK("Preserving the accepted results requires the production fit worker");
 #endif
 }
 

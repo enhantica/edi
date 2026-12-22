@@ -17,10 +17,12 @@
 #include <string_view>
 
 #include "analysis_view_model.hpp"
+#include "edi/background_estimate.hpp"
 #include "edi/display.hpp"
 #include "edi/duration_text.hpp"
 #include "edi/edit.hpp"
 #include "edi/fit_sequence.hpp"
+#include "edi/fittability.hpp"
 #include "edi/io.hpp"
 #include "edi/pattern_export.hpp"
 #include "edi/selectors.hpp"
@@ -591,6 +593,9 @@ FitViewModel::FitViewModel(edi::Project& project, edi::work::Worker& worker, Pro
     hooks.record_written = [this] {
         if (std::exchange(record_writing_, false)) --finishing_;
     };
+    hooks.sequence_counted = [this](const edi::FitSequenceCounts& counts) {
+        if (!owner_.retired_ && running_) owner_.parameters()->setFitCounts(std::make_pair(counts.free, counts.fixed));
+    };
     preview_worker_ = std::make_unique<edi::work::Worker>([this](edi::work::Delivery delivery) {
         QMetaObject::invokeMethod(this, std::move(delivery), Qt::QueuedConnection);
     });
@@ -600,6 +605,10 @@ FitViewModel::FitViewModel(edi::Project& project, edi::work::Worker& worker, Pro
     job_->send_every_pattern(pattern_updates_ == kCatchUp);
     showRecord();
     sync();
+    // Single fits the shown experiment, so what it can fit follows the selection.
+    connect(&owner_, &ProjectViewModel::currentExperimentIndexChanged, this, [this] {
+        if (!owner_.retired_ && project_.experiments.size() > 1 && !project_.sequential_fit.declared()) sync();
+    });
 }
 
 void FitViewModel::showRecord() {
@@ -674,6 +683,7 @@ void FitViewModel::close() {
     invalidateFitUndo();
     accepted_fit_.reset();
     starting_ = undo_target_ = {};
+    replaced_backgrounds_.clear();
     candidate_ = stop_rollback_ = manual_since_accepted_ = false;
     trial_files_.clear();
     pending_accept_.reset();
@@ -734,8 +744,13 @@ void FitViewModel::start() {
         emit refused(tr("The assistant is working: wait for it to finish, or stop it, before you fit"));
         return;
     }
+    noteShownExperiment();
+    if (const QString missing = unfittable_shown_notice(project_); !native_completion_ && !running_ && !missing.isEmpty()) {
+        emit refused(missing);
+        return;
+    }
     // With nothing free there is nothing to fit: refused before it starts, so it never reports Failed.
-    if (!native_completion_ && !running_ && !project_.anything_to_fit()) {
+    if (!native_completion_ && !running_ && !edi::fit_has_free(project_)) {
         emit refused(tr("Select at least one free parameter"));
         return;
     }
@@ -774,7 +789,9 @@ bool FitViewModel::askPatternOutput(bool downloaded) {
 
 void FitViewModel::startAnswered(bool savePatterns) {
     // The project may have changed while the question was open: what start() refuses is refused here too.
-    if (userFitLocked() || native_completion_ || running_ || !project_.anything_to_fit()) return;
+    noteShownExperiment();
+    if (userFitLocked() || native_completion_ || running_ || !unfittable_shown_notice(project_).isEmpty() ||
+        !edi::fit_has_free(project_)) return;
     startUserFit(savePatterns);
 }
 
@@ -813,18 +830,32 @@ void FitViewModel::startWithData(std::uint64_t attempt, std::optional<edi::FitSe
         setElapsed(duration(0.0));
         clock_timer_.start();
     }
-    if (!owner_.hasOnlineLinks()) {
+    const bool linked = owner_.hasOnlineLinks();
+    if (!linked && !backgroundOnItsWay()) {
         startPrepared(attempt, std::move(sequence));
         return;
     }
     // Recheck the cache even when a linked file has already been read (ADR-0130).
     const QPointer<FitViewModel> self(this);
-    const auto waiting = ++collection_wait_;
+    const auto waiting = nextWait();
     const quint64 revision = owner_.revision();
-    qCInfo(lcApp, "fit waits for collection data to download");
-    auto ready = [self, waiting, revision, attempt, sequence = std::move(sequence)](const QString& error) mutable {
+    noteShownExperiment();
+    const std::string target = project_.single_fit_experiment;
+    if (linked) qCInfo(lcApp, "fit waits for collection data to download");
+    auto ready = [self, waiting, revision, attempt, target, sequence = std::move(sequence)](const QString& error) mutable {
         if (!self || self->collection_wait_ != waiting) return;
         if (self->owner_.retired_) return;
+        // The experiment shown when the fit was asked for is fitted, whatever is selected since.
+        self->fit_target_ = target;
+        const auto release = qScopeGuard([self] {
+            if (!self || self->owner_.retired_) return;
+            const std::string fitted = std::exchange(self->fit_target_, std::nullopt).value_or(std::string());
+            self->noteShownExperiment();
+            if (self->project_.single_fit_experiment != fitted) self->owner_.syncParameterTable();
+            if (self && !self->owner_.retired_) self->sync();
+        });
+        self->sync();
+        if (!self || self->owner_.retired_) return;
         QString refusal = error;
         if (refusal.isEmpty() && (self->owner_.revision() != revision || (attempt && attempt != self->latest_attempt_)))
             refusal = tr("The project changed while its data was downloaded: start the fit again");
@@ -863,11 +894,52 @@ void FitViewModel::startWithData(std::uint64_t attempt, std::optional<edi::FitSe
     };
     try {
         setWaitingForData(true);
-        if (self && !owner_.retired_ && collection_wait_ == waiting) owner_.fetchCollectionData(std::move(ready));
+        if (!self || owner_.retired_ || collection_wait_ != waiting) return;
+        // Arriving data is calculated, and that can estimate a background: the fit starts from the project as it is
+        // after that calculation, or the calculation would count as a change made during the fit.
+        auto settled = [self, waiting, ready = std::move(ready)](const QString& error) mutable {
+            if (!self || self->owner_.retired_ || self->collection_wait_ != waiting) return;
+            // A failed download ends here, and a scan reads its files itself.
+            if (!error.isEmpty() || edi::fits_a_scan(self->project_)) return ready(error);
+            self->onceCalculated(waiting, [ready = std::move(ready), error]() mutable { ready(error); });
+        };
+        if (linked) owner_.fetchCollectionData(std::move(settled));
+        else settled({});
     } catch (...) {
         if (self && collection_wait_ == waiting) setWaitingForData(false);
         throw;
     }
+}
+
+bool FitViewModel::backgroundOnItsWay() const {
+    return owner_.preview_ && owner_.preview_->busy() &&
+           std::ranges::any_of(project_.experiments, [](const auto& experiment) { return edi::background_estimate_due(*experiment); });
+}
+
+// A new wait, or none after Stop: the one before it no longer listens.
+std::uint64_t FitViewModel::nextWait() {
+    disconnect(settling_);
+    return ++collection_wait_;
+}
+
+// Only the wait still under way listens or asks again: a stopped one never takes the next fit's listener away.
+void FitViewModel::onceCalculated(std::uint64_t waiting, std::function<void()> then) {
+    if (collection_wait_ != waiting) return;
+    const QPointer<FitViewModel> self(this);
+    owner_.publishCalculating();
+    if (!self || owner_.retired_ || collection_wait_ != waiting) return;
+    if (!owner_.calculating()) {
+        then();
+        return;
+    }
+    disconnect(settling_);
+    settling_ = connect(&owner_, &ProjectViewModel::calculatingChanged, this, [this, waiting, then = std::move(then)] {
+        if (collection_wait_ != waiting || owner_.calculating()) return;
+        const auto next = then;  // the connection holds what it calls
+        disconnect(settling_);
+        // Asked again once the calculation's own publication is over: that can ask for another.
+        QMetaObject::invokeMethod(this, [this, waiting, next] { onceCalculated(waiting, next); }, Qt::QueuedConnection);
+    });
 }
 
 // The assistant's fit is refused back to the assistant, with the reason; the user's own fit says it in a dialog.
@@ -919,6 +991,7 @@ void FitViewModel::startImpl(std::uint64_t attempt, std::optional<edi::FitSequen
     // A scan runs from the template. With no dataset fitted, or with outdated results (Refit), it starts afresh (the
     // previous result files, if any, go to Undo); otherwise it continues from the first dataset without a row (edi
     // ADR-0017 §17, §19).
+    noteShownExperiment();
     const bool scan = edi::fits_a_scan(project_);
     // Patterns of an earlier scan still waiting to be drawn are not, and its view is not shown again after them.
     if (catchingUp()) {
@@ -1011,12 +1084,13 @@ void FitViewModel::startImpl(std::uint64_t attempt, std::optional<edi::FitSequen
 
 void FitViewModel::cancel() {
     if (waiting_for_data_) {
-        ++collection_wait_;  // the download may go on, but this fit no longer starts after it
+        nextWait();  // the download may go on, but this fit no longer starts after it
         const QPointer<FitViewModel> self(this);
         const auto token = native_completion_serial_;
         setWaitingForData(false);
         if (self && native_completion_serial_ == token)
-            finishDataWait(edi::FitStatus::CANCELLED, tr("The fit was stopped while waiting for linked data"));
+            finishDataWait(edi::FitStatus::CANCELLED, owner_.hasOnlineLinks() ? tr("The fit was stopped while waiting for linked data")
+                                                                             : tr("The fit was stopped before it started"));
         return;
     }
     if (job_ && job_->running()) {
@@ -1031,6 +1105,36 @@ void FitViewModel::setWaitingForData(bool waiting) {
     if (waiting) startFitStep(FitStep::Preparing);
     if (self) emit waitingForDataChanged();
 }
+
+namespace {
+// Whether a fit estimated the background anew: other rows, or other values in rows it did not refine.
+bool estimated_again(const edi::ExperimentBase& before, const edi::ExperimentBase& now) {
+    const auto held = [](const edi::Parameter& a, const edi::Parameter& b) { return a.free.get() || a.value.get() == b.value.get(); };
+    return before.background_type != now.background_type || before.background_estimate_inputs != now.background_estimate_inputs ||
+           before.background_origin != now.background_origin || before.background_x_min != now.background_x_min ||
+           before.background_x_max != now.background_x_max ||
+           !std::equal(before.background.begin(), before.background.end(), now.background.begin(), now.background.end(),
+                       [&held](const auto& a, const auto& b) {
+                           return a->id.value() == b->id.value() && a->position.get() == b->position.get() && held(a->intensity, b->intensity);
+                       }) ||
+           !std::equal(before.background_terms.begin(), before.background_terms.end(), now.background_terms.begin(),
+                       now.background_terms.end(), [&held](const auto& a, const auto& b) {
+                           return a->id.value() == b->id.value() && a->order.get() == b->order.get() && held(a->coef, b->coef);
+                       });
+}
+
+// The background with no fit start of its own: an undone fit leaves none.
+edi::BackgroundState earlier_background(const edi::ExperimentBase& experiment) {
+    edi::BackgroundState state = edi::capture_background(experiment);
+    const auto forget = [](edi::Parameter& parameter) {
+        parameter.start_value.reset();
+        parameter.start_uncertainty.reset();
+    };
+    for (auto& point : state.points) forget(point.intensity);
+    for (auto& term : state.terms) forget(term.coef);
+    return state;
+}
+}  // namespace
 
 bool FitViewModel::undo() {
     const ProjectViewModel::PublicationScope publication(owner_);
@@ -1057,12 +1161,28 @@ bool FitViewModel::undo() {
         back.emplace(*target.accepted);
         owner_.keepSavedPlace(*back);
     }
-    auto edit = whole ? edi::Edit::replace_project(project, std::move(*back))
+    std::vector<std::pair<edi::ExperimentBase*, const edi::BackgroundState*>> backgrounds;
+    for (const auto& replaced : replaced_backgrounds_)
+        for (const auto& experiment : project.experiments)
+            if (experiment->name.value() == replaced.experiment && edi::background_estimate_basis(*experiment) == replaced.fitted)
+                backgrounds.emplace_back(experiment.get(), &replaced.before);
+    // The parameters of other rows cannot be matched one by one: nothing was edited since this attempt, so the project
+    // as the undone fit started comes back whole.
+    const bool started = input && !whole && target.before && !backgrounds.empty();
+    if (started) {
+        back.emplace(*target.before);
+        owner_.keepSavedPlace(*back);
+        back->report_files = project.report_files;
+    }
+    auto edit = whole || started ? edi::Edit::replace_project(project, std::move(*back))
                 : input ? edi::Edit::undo_fit_to(project, target.before, nullptr) : edi::Edit::undo_fit(project);
+    if (!whole && !started)
+        for (const auto& [experiment, before] : backgrounds)
+            edit = edi::Edit::then(std::move(edit), edi::Edit::restore_background(*experiment, *before));
     const QPointer<FitViewModel> self(this);
     restoring_ = true;
     const auto restoration = qScopeGuard([self] { if (self) self->restoring_ = false; });
-    const bool undone = owner_.applyUndo(edit, whole).isEmpty();
+    const bool undone = owner_.applyUndo(edit, whole || !backgrounds.empty()).isEmpty();
     if (!self) return undone;
     restoring_ = false;
     if (undone && whole) {
@@ -1076,6 +1196,7 @@ bool FitViewModel::undo() {
         // What the Undo left is the accepted baseline now, with its own history depth and no disarm to carry over.
         accepted_fit_ = target.attempt ? std::make_shared<const edi::Project>(project_) : nullptr;
         undo_target_ = {};
+        replaced_backgrounds_.clear();
         candidate_ = manual_since_accepted_ = false;
         trial_files_.clear();
         showRestoredRecord();
@@ -1188,7 +1309,17 @@ void FitViewModel::restoreAcceptedOnStop(quint64 owner) {
     else (void)restoreAccepted(owner);
 }
 
+void FitViewModel::noteShownExperiment() {
+    if (fit_target_) {
+        project_.single_fit_experiment = *fit_target_;
+        return;
+    }
+    const ExperimentViewModel* shown = owner_.currentExperiment();
+    project_.single_fit_experiment = shown != nullptr ? shown->name().toStdString() : std::string();
+}
+
 void FitViewModel::sync() {
+    noteShownExperiment();
     syncScanState();
     bool undefined = !project_.fit_result.undefined_su.empty();
     for (const edi::NamedSlot& slot : edi::named_slots(project_)) {
@@ -1246,7 +1377,9 @@ void FitViewModel::sync() {
     QString reason = rest;
     if (!measured) {
         reason = tr("A fit needs measured data: no experiment in this project has any");
-    } else if (loaded && !project_.anything_to_fit()) {
+    } else if (const QString missing = unfittable_shown_notice(project_); !missing.isEmpty()) {
+        reason = missing;
+    } else if (loaded && !edi::fit_has_free(project_)) {
         reason = tr("Select at least one free parameter");
     }
     // A staged fit frees the parameters of each stage itself, so a new project with none free can run one. A scan is
@@ -1261,7 +1394,7 @@ void FitViewModel::sync() {
         unavailable_reason_ = reason;
         emit unavailableReasonChanged();
     }
-    const bool nothing = measured && loaded && !project_.anything_to_fit();
+    const bool nothing = measured && loaded && unfittable_shown_notice(project_).isEmpty() && !edi::fit_has_free(project_);
     if (nothing != nothing_selected_) {
         nothing_selected_ = nothing;
         emit nothingSelectedChanged();
@@ -1972,6 +2105,14 @@ void FitViewModel::presentEnded(const edi::FitReport& report, bool automatic_res
         if (owner_.retired_) return;
         if (submitted_single_joint_) {
             undo_target_ = starting_.attempt == attempt ? starting_ : UndoTarget{};
+            replaced_backgrounds_.clear();
+            if (undo_target_.before) {
+                for (const auto& before : undo_target_.before->experiments)
+                    for (const auto& now : project_.experiments)
+                        if (now->name.value() == before->name.value() && estimated_again(*before, *now))
+                            replaced_backgrounds_.push_back({now->name.value(), earlier_background(*before),
+                                                             edi::background_estimate_basis(*now)});
+            }
             // A fit stopped part way is not accepted: a candidate it ends goes back to the accepted state.
             if (report.status != edi::FitStatus::CANCELLED) pending_accept_ = std::make_shared<const edi::Project>(project_);
         }
@@ -2033,6 +2174,8 @@ void FitViewModel::setRunning(bool running) {
         running_ = running;
         if (!running) {
             qCInfo(lcApp, "fit finished");
+            owner_.parameters()->setFitCounts(std::nullopt);
+            if (owner_.retired_) return;
         } else if (scanning_) {
             setProgress(QString(), QString(), tr("Running"));
             if (owner_.retired_) return;

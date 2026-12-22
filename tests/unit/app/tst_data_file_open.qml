@@ -84,19 +84,20 @@ TestCase {
         Ui.click(test, Probe, app, "sideBar.tab.basic");
         Ui.expandGroup(test, Probe, app, "group.experiments");
         Ui.click(test, Probe, app, "experiments.loadData." + project.currentExperimentGroup);
+        // Before: the Text columns format action. After: the common local-files source.
         let menu;
         tryVerify(() => {
             menu = Probe.objectsWithProperty(app, "objectName")
-                .find(item => item.objectName === "experiments.load.data.text" && Ui.exposed(item));
+                .find(item => item.objectName === "experiments.load.dataFiles" && Ui.exposed(item));
             return !!menu;
-        }, 2000, "The existing experiment's menu shows the Text columns action");
+        }, 2000, "The existing experiment's menu shows the local-files action");
         const point = Ui.clickPoint(menu);
         mouseClick(menu, point.x, point.y);
         let dialogs;
         tryVerify(() => {
             dialogs = Array.from(SettingsProof.projectFileDialogs(app, false));
             return dialogs.length === 1;
-        }, 2000, "Text columns opens one native chooser");
+        }, 2000, "The local-files action opens one native chooser");
 
         let between = null;
         let onReturn;
@@ -285,6 +286,9 @@ TestCase {
     function test_reflection_read_is_refused_after_a_change_of_kind() {
         const project = newSingleCrystalProject();
         const input = Probe.repoUrl("tests/fixtures/single_crystal/load_two_banks.int");
+        let refusal = "";
+        const record = message => refusal = message;
+        project.refused.connect(record);
         verify(project.loadData(0, input), "The original single-crystal read starts");
         const load = project.startedDataLoad();
         verify(load > 0, "The started reflection request has its own number");
@@ -292,8 +296,14 @@ TestCase {
                "The still-empty target changes kind before the worker's answer is delivered");
         tryCompare(settlements, "count", 1, 15000, "The incompatible read settles under its own number");
         compare(recordedSettlements(), [[load, false]], "The incompatible read cannot apply");
-        verify(project.lastError.includes("changed while it was read"),
-               "The refusal explains why this input must be loaded again");
+        // The old generic sentence now names the file, the changed type and the retry.
+        tryVerify(() => refusal !== "" || project.lastError !== "", 4000,
+                  "The settled request supplies a user-facing refusal");
+        const reason = refusal || project.lastError;
+        project.refused.disconnect(record);
+        verify(/(?:sample form|type|kind|beam mode|project).*chang|chang.*(?:sample form|type|kind|beam mode)/i.test(reason) &&
+               /read|load/i.test(reason),
+               "The refusal explains that an in-flight type change prevented the load: " + reason);
         compare(project.experiments.count, 1, "No extra banks are added after the type changes");
         verify(project.currentExperiment.calculationOnly, "The changed target has no applied measurements");
     }

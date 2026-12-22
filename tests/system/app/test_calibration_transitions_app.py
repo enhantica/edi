@@ -67,20 +67,14 @@ Item {
                 const menu = findChild(group, "experiments.instrumentMenu");
                 verify(menu !== null, "Inspect the production instrument menu");
                 const actions = Array.from({length: menu.count}, (_, i) => menu.itemAt(i));
-                const named = actions.filter(item => item && item.objectName.startsWith(
-                    "experiments.instrument.")).map(item => item.objectName).sort();
-                compare(named,
-                        [
-                            "experiments.instrument.cif", "experiments.instrument.export",
-                            "experiments.instrument.fullprof-irf",
-                            "experiments.instrument.gsas-ii-instprm",
-                            "experiments.instrument.gsas-prm", "experiments.instrument.maud"
-                        ],
-                        "Both rows offer the same instrument load and save actions");
-                const load = actions.find(
-                    item => item && item.objectName === "experiments.instrument.fullprof-irf");
-                verify(load !== undefined, "Find the instrument-file action");
-                verify(load.visible && load.enabled,
+                // Before: the menu listed individual instrument formats.
+                // After: both rows expose one local-file source and the save action.
+                const rows = actions.filter(item => item && item.visible &&
+                    typeof item.triggered === "function");
+                compare(rows.map(item => item.text),
+                        ["From a file on this computer…", "Save instrument file as…"],
+                        "Both rows offer the same instrument source and save action");
+                verify(rows[0].enabled,
                        "Instrument loading stays enabled on a measured row with a loaded file");
                 const data = findChild(group, "experiments.loadData.0");
                 compare(data !== null && data.visible && data.enabled, fresh,

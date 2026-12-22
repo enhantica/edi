@@ -13,6 +13,8 @@
 
 #include <cstddef>
 #include <functional>
+#include <optional>
+#include <utility>
 #include <vector>
 
 #include "crysta/model.hpp"
@@ -62,6 +64,9 @@ struct RefinedValue {
 // Write the refined value/esd back onto the edi model Parameters (every label already resolved).
 void write_back(const std::vector<RefinedValue>& refined);
 
+// Whether the experiment's pattern takes the structure: an enabled link names it, or leaves the lone one unnamed.
+bool takes_structure(const Project& project, const ExperimentBase& experiment, const std::string& name);
+
 // While one lives, a fit on this thread leaves the project's results files alone: the fit of one experiment for the
 // independent mode is not the project's fit.
 class WithoutFitRecord {
@@ -76,9 +81,8 @@ class WithoutFitRecord {
     bool before_;
 };
 
-// While one lives, a fit on this thread keeps the writing of the project's results files here instead of doing it: the
-// app shows the fit first and writes its record after, on the same worker. What is kept and not written by then is
-// written when it ends.
+// While one lives, a fit on this thread keeps the writing of the project's results files here instead of doing it, so
+// the files are written only once the project has taken the fit. What nobody takes is dropped.
 class FitRecordLater {
    public:
     FitRecordLater();
@@ -88,18 +92,35 @@ class FitRecordLater {
     static bool active();
     // Into the innermost live one; the latest kept replaces an earlier one.
     static void keep(std::function<void()> write);
-    bool pending() const { return static_cast<bool>(write_); }
-    void write();
+    std::function<void()> take() { return std::exchange(write_, {}); }
 
    private:
     FitRecordLater* before_;
     std::function<void()> write_;
 };
 
+// How an experiment agrees with its model as it stands, over the points a fit of it would use: calculated, never
+// fitted, with its own background points even when an estimate is due. `chi_square` is absent when there is none.
+struct PresentAgreement {
+    std::optional<double> chi_square;
+    double observation_weight = 0.0;  // sum of w yobs^2, the Rwp denominator
+    std::size_t n_points = 0;
+};
+PresentAgreement present_agreement(const Project& alone);
+
 // edi ADR-0081: the independent mode without a scan fits each experiment alone against the structures it links,
-// all from the project's current values, and writes every result back only when every fit has succeeded.
+// all from the project's current values, and writes every result back only when every fit has succeeded. `only` fits
+// that one experiment, as the single mode does in a project of several.
+//
+// What `on_start` and `on_iteration` report: each experiment's own fit in turn; or, for a staged fit, whose objective is
+// the pooled result (ADR-0124), one start, every iteration and the result pooled over every measured experiment: one not
+// fitted yet stands at its start, a finished one at its end, one with nothing free where it is. StartOnly reports the
+// pooled start and fits nothing: the cancelled result carries it.
+enum class IndependentProgress { PerExperiment, Pooled, StartOnly };
 FitResultBase fit_experiments_independently(Project& project, const IterationCallback& on_iteration,
-                                            const PreambleCallback& on_start, const CancelCallback& should_cancel);
+                                            const PreambleCallback& on_start, const CancelCallback& should_cancel,
+                                            std::optional<std::size_t> only = {},
+                                            IndependentProgress progress = IndependentProgress::PerExperiment);
 
 }  // namespace edi::detail
 

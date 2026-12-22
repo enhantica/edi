@@ -284,8 +284,26 @@ QtObject {
     readonly property real listItemPadding: 16
     // Between the input boxes of one group, as between a chart toolbar's buttons (the owner's note 23).
     readonly property real inputSpacing: toolbarSpacing
-    // The messages dialog's fixed width (edi ADR-0017 §14): about the Preferences dialog's.
+    // The messages dialog's fixed width (edi ADR-0017 §14): about the Preferences dialog's. Other dialogs wrap their
+    // text at it, and are narrower when their text is shorter.
     readonly property real messagesDialogContentWidth: unit * 38
+    // A dialog's content width: its widest item at its natural width, at most messagesDialogContentWidth, where long
+    // text wraps; no room beyond the content (the owner, 2026-12-21). An item counts from its x, so a note under a
+    // check box keeps its indent; a number is a width already worked out. A hidden or transparent item does not count.
+    function fittedWidth(items: var): real {
+        return fittedWidthUpTo(items, messagesDialogContentWidth);
+    }
+    // The same for a window of tables or cards, which gives its own cap, where it wraps or scrolls instead.
+    function fittedWidthUpTo(items: var, cap: real): real {
+        let widest = 0;
+        for (const item of items) {
+            if (typeof item === "number")
+                widest = Math.max(widest, item);
+            else if (item && item.visible && item.opacity > 0)
+                widest = Math.max(widest, item.x + item.implicitWidth);
+        }
+        return Math.min(cap, Math.ceil(widest));
+    }
     // The padding of a dialog's choice rows that read as one group (Save project as: Folder, Zip archive), closer
     // together than the usual rows (owner, 2026-10-25).
     readonly property real choiceRowPadding: Math.round(unit * 0.35)

@@ -285,11 +285,35 @@ disabled** rather than left out, so the layout is final:
   buttons only (Background's Append and Reset, the block lists' Load and Define) are all one height already;
   the cutoff row is the only field-and-button row.
 
-**Load menus name the program (2026-12).** A menu that loads measured data or an instrument file has one line for each
-program or kind of file, with every file type it takes at the right, as Load project lists its importers. The file
-chooser then shows that line's types, with *All files* as its second choice. The line only narrows what the chooser
-shows: the file itself says which reader opens it, so a file picked through *All files* loads as before. A line
-this build has no reader for is shown, disabled, with the reason in its tool tip.
+**Load menus name the source (the owner, 2026-12-19).** The measured-data menu has one line per source: *From files on
+this computer…*, *From a folder on this computer…*, *From EasyDiffraction database…* and *From web address…*. The
+instrument file menu has *From a file on this computer…* and, once a file is loaded, *Save instrument file as…*. No line
+has a hint. The formats are the file dialog's type list: *All supported files* first, then one entry for each program or
+kind of file with its file types, then *All files*. The entry only narrows what the dialog shows: the file itself says
+which reader opens it. GSAS and GSAS-II share one entry, *GSAS / GSAS-II* (the owner, 2026-12-18): both programs read the
+same data files, and a user knows the program, not which of its instrument file types they have.
+
+**One dialog for several datasets (the owner, 2026-12-19).** Whenever several datasets arrive, from any source, *Load N
+datasets as* asks how the files become experiments: *One experiment per file*, *One experiment, the files as a scan* or
+*One experiment per file name pattern, each a scan*. One dataset loads without it. The choices name no fit.
+
+**Data not downloaded yet (the owner, 2026-12-19)** looks like the other empty states: the Pattern tab says *Data not
+downloaded yet* with a *Download* button, and the experiment's Datasets chip shows the download icon with the address in
+its tool tip. Messages does not repeat it.
+
+**An error is a title and one sentence (the owner, 2026-12-19).** `ErrorDialog` takes the sentence and the
+details apart from whoever reports the error, and never guesses them from one text; *Details* shows the second, and the
+button is absent without one. Where a project or a file cannot be opened, the sentence is *EasyDiffraction could not read
+it.* and the details are the reader's own reason (a path, a line, a token).
+
+**One radio button (the owner, 2026-12-19).** Every radio button is the base's `RadioButton`, which edi replaces with its
+own file: a ring on whole pixels and a centred dot half its size, grey as a whole when disabled.
+`tools/checks/radio_buttons.py` refuses another drawing of it.
+
+**"…" means it asks first (the owner, 2026-12-19).** A menu item or button ends with "…" only when it asks for more input
+before it acts: it opens a file chooser or a dialog. One that acts at once has none. This is the rule of Apple's Human
+Interface Guidelines and of Microsoft's menu guidelines. A text that reports progress, *Searching…*, names no action and
+keeps its "…". `tools/checks/label_registry.py` refuses a "…" on a control whose handler asks for nothing.
 
 The lists are the core's (`edi/file_families.hpp`; instrument files from the reader registry of
 [ADR-0129](0129-instrument-resolution-and-sample-broadening.md)), and the online search reads the same ones. Every such
@@ -672,7 +696,8 @@ Saving is active:
   successful save; opening a project starts it clear, and the demo's timestamp pin leaves it as it was. The
   window title leads with "• " while it is set.
 - **A refused save** opens a dialog, *The project was not saved*, with the core's message: the Messages
-  dialog's fixed content width (§14), the message wrapped inside it.
+  dialog's content width (§14) at most, the message wrapped inside it. Every dialog, popup and menu is as wide as its
+  widest content plus its padding, no wider, and wraps longer text at that width (the owner, 2026-12-21).
 - Redo stays disabled. Undo undoes the last fit (§17); it is disabled while the model holds no fit start state.
 - **Phase 2 must gate** the round trip (save, then reopen the directory: the same project, file for file), the
   modified state (set by an edit, cleared by a save, clear after an open) and an example's first Save going to
@@ -1196,7 +1221,7 @@ refuses to write its bank rows into it.
   around it so they never look disabled (the owner, 2026-10-26), and *Failed* (red cross circle). No underline; the summary's
   outcome highlights on hover, as every clickable status-bar item does, and opens the results.
 - **The Fit column** of the Experiments table, and each experiment's line in the block selector, show the outcome
-  icon on each experiment the last fit fitted: the first after a single fit, every bank after a joint fit. Any
+  icon on each experiment the last fit fitted: the shown one after a single fit, every bank after a joint fit. Any
   other experiment is *Not fitted*: a thin unfilled ring the size of the outcome icons, in the minor colour (owner,
   2026-10-05). The icon font edi takes from the EasyApplication base is Font Awesome 5's solid face, which has no
   hollow circle, so the ring is drawn (`FitOutcomes.ring`, `IconLine`).
@@ -1298,7 +1323,7 @@ are required; source repair is not final browser or scientific acceptance.
 - **Load ▾** (the owner, 2026-10-06; its one word 2026-12-10) is in the Datasets cell of an experiment made with Create
   experiment; once data is loaded the button shows the file's name and loads another file in its place. An
   experiment loaded from `.edi` shows its file, or a disabled Load ▾ when it is a simulation. It
-  opens the Measured data menu, whose lines open the file dialog for their own file types (§4) or *All files*, or the browser's
+  opens the Measured data menu, whose first line opens the file dialog (§4), or the browser's
   file chooser in the web app, and reads a text file with crysta's plain-data reader: two or three
   columns `x y [σ]`, x in the experiment's unit (2θ in degrees, TOF in µs). The rows replace the simulation's
   grid; the range fields stay, disabled, showing the data's start, end and step, and the type selectors lock.
@@ -1413,7 +1438,7 @@ the start, since the cell's tool tip names both parameters and the matrix then t
 labelled by each parameter's number in the Analysis table instead (the owner, 2026-10-27); **full matrix** mirrors
 the lower triangle above the diagonal, off at the start. The diagonal stays blank in both. Like the boxes, both buttons
 are disabled while the shown experiment has no correlations, and the space below the matrix equals the space between
-the toolbar and the matrix (the owner, 2026-10-13).
+the toolbar and the matrix (the owner, 2026-10-13). The numbers stand in that space; the names count with the matrix.
 
 ### 21. Standard uncertainties follow the project's rule
 

@@ -42,19 +42,21 @@ Use [experiment types and labels](../../user-guide/glossary.md#experiment-types-
 
 ## Load a powder pattern
 
-Create or select an experiment first. Open **Load ▾** and choose the kind of file under **Measured data**:
+Create or select an experiment first. Open **Load ▾** and choose where the data is: **From files on this computer…**, **From a folder on this computer…**, **From EasyDiffraction database…** or **From web address…**. The file dialog's type list holds the kinds of file edi reads:
 
-| Line | File types |
+| Type | File types |
 | --- | --- |
-| **Text columns…** | `.xye` `.xy` `.dat` `.txt` `.csv` |
-| **GSAS…** | `.gss` `.gsa` `.gda` `.gsas` `.fxye` |
-| **Instrument raw…** | `.raw` `.xra` files that hold GSAS data |
-| **NeXus / HDF5…** | `.nxs` `.nx5` `.h5` `.hdf5` `.hdf` |
-| **Reflections…** (single crystal only) | `.int` `.hkl` `.dat` `.txt` |
+| **Text columns** | `.xye` `.xy` `.dat` `.txt` `.csv` |
+| **GSAS / GSAS-II** | `.gss` `.gsa` `.gda` `.gsas` `.fxye` |
+| **Instrument raw** | `.raw` `.xra` files that hold GSAS data |
+| **NeXus / HDF5** | `.nxs` `.nx5` `.h5` `.hdf5` `.hdf` |
+| **Reflections** (single crystal only) | `.int` `.hkl` `.dat` `.txt` |
 
-The file dialog shows that line's types; switch it to **All files** for a file with another name. What the file holds, not the line, decides how it is read.
+The dialog starts at **All supported files**; switch it to **All files** for a file with another name. What the file holds, not the type chosen, decides how it is read.
 
-Text files may contain `x y` or `x y sigma` columns separated by spaces, tabs or commas. [GSAS data files](../../user-guide/data-formats.md#gsas) are read too, one dataset per detector bank. NeXus and HDF5 files give their pattern with the x axis they declare, 2θ, time of flight or Q, which becomes 2θ through the file's wavelength. A file in Q or d without its own wavelength or calibration loads one pattern, with **Copy data into the project**; it cannot be linked or loaded as a series. A file's wavelength or bank calibration presets the experiment's values. A time-of-flight file of several banks loads as one experiment per bank. A file whose signal has two dimensions is a series, one pattern per row: the app asks whether to load all its patterns for a sequential fit or the first pattern only. All patterns turn the project's only experiment into a scan; choose **Sequential** in Analysis to fit every row. In the web app the browser's file chooser reads a chosen file whole, up to 50 MB; load a larger NeXus file there with **From online database…** or **From web address…**, or open a project that holds it.
+When several datasets arrive at once, **Load N datasets as** asks how the files become experiments: one experiment per file, one experiment with the files as a scan, or one experiment per file name pattern, each a scan.
+
+Text files may contain `x y` or `x y sigma` columns separated by spaces, tabs or commas. [GSAS data files](../../user-guide/data-formats.md#gsas) are read too, one dataset per detector bank. NeXus and HDF5 files give their pattern with the x axis they declare, 2θ, time of flight or Q, which becomes 2θ through the file's wavelength. A file in Q or d without its own wavelength or calibration loads one pattern, with **Copy data into the project**; it cannot be linked or loaded as a series. A file's wavelength or bank calibration presets the experiment's values. A time-of-flight file of several banks loads as one experiment per bank. A file whose signal has two dimensions is a series, one pattern per row: the app asks whether to load all its patterns for a sequential fit or the first pattern only. All patterns turn the project's only experiment into a scan; choose **Sequential** in Analysis to fit every row. In the web app the browser's file chooser reads a chosen file whole, up to 50 MB; load a larger NeXus file there with **From EasyDiffraction database…** or **From web address…**, or open a project that holds it.
 
 | Measurement | x axis |
 | --- | --- |

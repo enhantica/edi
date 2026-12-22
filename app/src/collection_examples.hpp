@@ -35,6 +35,8 @@ class OnlineSourcesModel;
 struct CollectionWanted {
     QString member;
     std::uint64_t limit = UINT64_MAX;
+    /// Whether the request is still waited for, asked at each answer; empty when it always is.
+    std::function<bool()> current = {};
 };
 
 class CollectionExamples : public QObject {
@@ -83,7 +85,7 @@ public:
     // again from the address, then each read; prepare_scan checks them against the saved file list (ADR-0130).
     void fetchWebFiles(const QString& address, const FilesDone& done);
     /// The entry's zip in a temporary folder; `done` gets the archive or an error.
-    void fetchProject(const QString& id, ProjectDone done, FetchProgress progress = {});
+    void fetchProject(const QString& id, ProjectDone done, FetchProgress progress = {}, std::function<bool()> wanted = {});
     /// The file name the entry's path ends with; empty for an unknown entry.
     QString fileName(const QString& id) const;
 

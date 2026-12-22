@@ -1291,6 +1291,7 @@ AppDialog {
                 spacing: AppSizes.unit
                 EaElements.Label {
                     width: parent.width
+                    color: EaStyle.Colors.themeForegroundMinor
                     text: qsTr("Public GitHub repository or skill folder URL. Companion files are captured; repository code is never run.")
                     wrapMode: Text.Wrap
                 }
