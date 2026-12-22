@@ -56,6 +56,23 @@ def test_a_count_difference_fails_once_and_a_held_value_is_still_compared():
     assert any(row.startswith('param.rise_alpha_1.value 9.0 vs') for row in failed)
 
 
+def test_an_unfitted_beer_term_is_compared_whatever_rule_held_it():
+    matrix = _matrix()
+    oracles = matrix.reference_oracles()
+    record = matrix.load(matrix.ROOT / 'tests/fixtures/cwl_family/beer-fullprof.json', {})
+    name = 'expt_s2.background.1.intensity'
+    fitted = [{'name': key} for key in oracles.current_beer_names(record['parameters'])]
+    path = 'experiments[expt_s2].background[1].intensity'
+    for rule in ('undetermined', 'any_other'):
+        report = _held(path, 0.0167, rule)
+        report['parameters'] = [row for row in fitted if row['name'] != name]
+        assert matrix.beer_unfitted(oracles, report) == ([name], [])
+        report['held'][0]['value'] = 0.5
+        assert len(matrix.beer_unfitted(oracles, report)[1]) == 1
+    report['held'] = []
+    assert len(matrix.beer_unfitted(oracles, report)[1]) == 1
+
+
 def test_a_held_path_maps_to_the_record_label():
     matrix = _matrix()
     labels = {

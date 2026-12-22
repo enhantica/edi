@@ -500,37 +500,50 @@ def report_parameters(case: str, report: dict) -> dict:
     return parameters
 
 
-def beer_holds(report: dict) -> list[str]:
-    """The catalogue names of what the staged fit held as undetermined, which the oracle checks."""
-    names = []
+def beer_unfitted(oracles: object, report: dict) -> tuple[list[str], list[str]]:
+    """FullProf's refined terms that this fit did not fit, each with its value compared.
+
+    They come from FullProf's own list, so no rule the report gives for a hold decides anything.
+    A term's value is the one the report holds it at, within FullProf's own deviation.
+    """
+    catalogue = load(ROOT / 'tests/fixtures/cwl_family/beer-fullprof.json', {})
+    expected = oracles.current_beer_names(catalogue['parameters'])
+    fitted = {row['name'] for row in report.get('parameters', [])}
+    # The two phases share one displacement parameter, reported under either name.
+    tied = {'ferrite.atom_site.Fe.adp_iso', 'austenite.atom_site.Fe.adp_iso'}
+    held = {}
     for row in report.get('held', []):
-        if str(row.get('rule', '')).startswith('undetermined'):
-            path = str(row.get('path', ''))
-            name = re.sub(
-                r'\[([^\]]+)\]', r'.\1', re.sub(r'^experiments\[([^\]]+)\]', r'\1', path)
+        path = re.sub(r'^experiments\[([^\]]+)\]', r'\1', str(row.get('path', '')))
+        held[re.sub(r'\[([^\]]+)\]', r'.\1', path)] = row.get('value')
+    missing, failed = [name for name in expected if name not in fitted | tied], []
+    for name in missing:
+        value, (target, deviation) = held.get(name), expected[name]
+        if not finite(value) or abs(value - target) > deviation:
+            failed.append(
+                f'BEER {name}: not fitted, at {value}; FullProf {target} +/- {deviation}'
             )
-            names.append(name)
-    return names
+    return missing, failed
 
 
 def beer_comparison(case: str, report: dict) -> tuple[list[str], list[str], dict]:
+    evidence: dict = {'banks': {}}
     try:
         oracles = reference_oracles()
         reference = oracles.beer_reference_banks()
-        evidence: dict = {'banks': {}}
         problems = oracles.beer_project_problems(
             CASES / case / 'project', reference, evidence=evidence['banks']
         )
+        missing, differ = beer_unfitted(oracles, report)
         failed, questions = oracles.compare_beer_report(
             report,
             reference,
             comparable_inputs=not problems,
             evidence=evidence,
-            archived_holds=beer_holds(report),
+            archived_holds=missing,
         )
     except (ImportError, OSError, ValueError, KeyError, TypeError, StopIteration) as error:
         return [f'independent BEER comparison unavailable: {error}'], [], {}
-    return problems + failed, questions, evidence if 'parameters' in evidence else {}
+    return problems + differ + failed, questions, evidence if 'parameters' in evidence else {}
 
 
 # A verification case whose project frees only the scale: the free flags are the user's choice,
