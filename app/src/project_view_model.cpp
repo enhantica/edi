@@ -10520,8 +10520,12 @@ QString ProjectViewModel::resetScan() {
     ScanRun run;
     run.fit_records = FitRecords{project_->fit_result, scan_template_ ? std::optional(scan_template_->fit_result) : std::nullopt};
     run.shown_dataset = projected_dataset_;
+    // Each shown value with its Start and whether the stored fit gave it, so Undo shows it as it was.
+    const std::vector<std::string>& fitted = project_->fit_result.shown_fitted_names;
     for (const edi::NamedSlot& slot : edi::named_slots(*project_))
-        run.shown_values.push_back({slot.unique_name, slot.parameter->value.get(), slot.parameter->uncertainty.get(), std::nullopt});
+        run.shown_values.push_back({slot.unique_name, slot.parameter->value.get(), slot.parameter->uncertainty.get(),
+                                    slot.parameter->start_value.get(),
+                                    std::ranges::find(fitted, slot.unique_name) != fitted.end()});
     run.starts = project_->sequential_fit.starts;
     undo_history_.reserve(undo_history_.size() + 1);
     editing_ = true;
