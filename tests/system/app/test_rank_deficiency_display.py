@@ -73,7 +73,9 @@ def test_partially_determined_moment_keeps_independent_uncertainty(tmp_path, sta
         '1 deterministic structure.atom_site_moment.Co.crystalaxis_y '
         'structure.atom_site_moment.Co.crystalaxis_z 0\n'
     )
-    if state == 'reopened':
+    if state == 'live':
+        materialize(tmp_path / 'moment', 'moment')
+    else:
         reopened = edi.Project.load(saved)
         moment = reopened.structures['structure'].atom_site_moment['Co']
         assert moment.crystalaxis_x.value == 0.0, (

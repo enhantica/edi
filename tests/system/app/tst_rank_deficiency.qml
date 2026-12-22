@@ -185,6 +185,10 @@ Item {
         }
 
         function test_partial_moment_live() {
+            openDisplayWitness("moment");
+            fitDisplayWitness();
+            checkMomentTooltip();
+            Session.closeProject();
             openDisplayWitness("partial-fit");
             checkPartialMoment();
         }
