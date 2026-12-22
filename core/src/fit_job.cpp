@@ -756,6 +756,13 @@ FitSequenceCallbacks sequence_callbacks(const Self& self, const work::CancelToke
             if (self->open && self->hooks.started) self->hooks.started(preamble);
         });
     };
+    // What each shown fit frees and holds, sent while it runs.
+    callbacks.on_counts = [self, &emit](const FitSequenceCounts& counts) {
+        // NOLINTNEXTLINE(bugprone-exception-escape): only libc++'s container growth past max_size() raises length_error here
+        emit([self, counts] {
+            if (self->open && self->hooks.sequence_counted) self->hooks.sequence_counted(counts);
+        });
+    };
     callbacks.should_cancel = [self, &token] { return token.cancelled() || (self->checkpoint && self->checkpoint()); };
     callbacks.on_stage = [self, &emit, stage](const FitSequenceStageOutcome& done) {
         self->end_work();  // what follows a stage's fit is not its last unit

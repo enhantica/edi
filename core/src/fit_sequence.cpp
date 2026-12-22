@@ -2115,6 +2115,8 @@ struct FitSequenceRun::State {
         adopt;
     std::function<Part<FitSequenceReport>(std::string, FitSequenceStageOutcome&)> fell_back;
     std::function<void(Project&)> report_counts;  // tells the caller what the next fit frees and holds
+    // A shown fit's counts, taken when its press is prepared and sent once the caller runs it.
+    std::optional<FitSequenceCounts> shown_counts;
     std::function<void(const FitResultBase&)> count_iterations;
     std::function<bool()> cancelled;
     std::function<void(const FitResultBase&)> begin_from;
@@ -2611,8 +2613,12 @@ FitSequenceRun::State::State(Project& project, const FitSequenceOptions& given)
         record(outcome);
         co_return co_await finish("handed_back", outcome.reason);
     };
-    report_counts = [this](Project& candidate) {
-        if (!callbacks->on_counts) return;
+    report_counts = [this](Project& prepared) {
+        if (!callbacks->on_counts && !options.shown) return;
+        // A shown press counts on a copy, so the fit it waits for starts from the candidate as it was.
+        std::optional<Project> copy;
+        if (options.shown) copy.emplace(prepared);
+        Project& candidate = copy ? *copy : prepared;
         refresh_fittability(candidate);  // a relation the stage added makes its target a dependent
         const auto experiments = fitted_experiments(candidate);
         const auto hidden = candidate.hidden_parameters();
@@ -2624,7 +2630,8 @@ FitSequenceRun::State::State(Project& project, const FitSequenceOptions& given)
                 continue;
             ++(entry.parameter->free ? counts.free : counts.fixed);
         }
-        callbacks->on_counts(counts);
+        if (options.shown) shown_counts = counts;
+        else callbacks->on_counts(counts);
     };
     count_iterations = [this](const FitResultBase& result) {
         iterations += result.iterations;
@@ -2799,6 +2806,7 @@ FitSequenceRun::State::State(Project& project, const FitSequenceOptions& given)
                         entry.parameter->free = false;
                 if (iterations_left(*accepted, outcome, mode == "independent" ? anchor.bank : std::string()) < 1)
                     co_return "not_converged:max_iterations";
+                if (options.shown) report_counts(seed);
                 co_await press_cell(seed, stage.name);
                 std::tie(clicked, clicked_kind, clicked_bank) = std::tuple{true, std::string("cell"), anchor.bank};
                 sample();
@@ -3385,6 +3393,7 @@ FitSequenceRun::State::State(Project& project, const FitSequenceOptions& given)
             if (failure.empty()) {
                 ++tries;
                 // A comparison, not a stage: its iterations are not part of the sequence's trace.
+                if (options.shown) report_counts(*candidate);
                 co_await press(*candidate, outcome.name, kind);
                 one_fit_ran = true;
                 one_fit_shown = std::make_unique<Project>(*candidate);
@@ -3574,6 +3583,8 @@ void FitSequenceRun::State::begin_next() {
 }
 
 void FitSequenceRun::State::go_on() {
+    // The caller's counters show the fit that runs now.
+    if (const auto counts = std::exchange(shown_counts, std::nullopt); counts && callbacks->on_counts) callbacks->on_counts(*counts);
     trial.reset();
     trial_kept = false;
     const auto resume = waiting->resume;
