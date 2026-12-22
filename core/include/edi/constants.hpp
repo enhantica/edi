@@ -4,7 +4,7 @@
 #include <numbers>
 
 // Pi and the angle factors by name, for code outside edi. edi's own code writes std::numbers::pi, as crysta's
-// does (ADR-0150); tools/checks/cpp_portability.py refuses every other spelling.
+// does (ADR-0153); tools/checks/cpp_portability.py refuses every other spelling.
 
 namespace edi {
 

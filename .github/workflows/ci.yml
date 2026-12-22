@@ -472,7 +472,7 @@ jobs:
           if [ "$APP_PLATFORM" = Linux ]; then
             pixi run -e app --skip-deps cmake --install build/app --prefix "$GITHUB_WORKSPACE/build/edi-app-install"
           fi
-      # The built app read every file the pull request's compile jobs left to macOS (ADR-0150).
+      # The built app read every file the pull request's compile jobs left to macOS (ADR-0153).
       - name: Check the macOS build read the files left to it
         if: ${{ !cancelled() && env.APP_PLATFORM == 'macOS' && steps.apphost.outcome == 'success' && steps.previous-app-verify.outcome != 'success' }}
         run: pixi run -e app --skip-deps python tools/ci/portable_compile.py --project edi --built build/app --target edi_app --on mac/arm
@@ -3249,7 +3249,7 @@ jobs:
           pixi run -e app --skip-deps python -m tools.ci.app_case_qualification
 
   # Code that only GCC accepts is refused on the pull request, not in the installer build at night: the C++ it changes
-  # compiles with Clang and libc++, and with MSVC (ADR-0150).
+  # compiles with Clang and libc++, and with MSVC (ADR-0153).
   portable:
     timeout-minutes: 150  # new; no green run yet
     name: compile · ${{ matrix.platform }}

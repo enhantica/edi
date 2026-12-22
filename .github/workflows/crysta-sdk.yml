@@ -234,7 +234,7 @@ jobs:
           (cd "$RUNNER_TEMP/crysta" && pixi run -e cpp-ci --skip-deps ccache --show-stats)
           [ "$sdk_status" -eq 0 ] || exit "$sdk_status"
           ls -l "$out"
-      # The built SDK read every file the pull request's compile jobs left to macOS (ADR-0150). A commit
+      # The built SDK read every file the pull request's compile jobs left to macOS (ADR-0153). A commit
       # whose packer does not yet write that record is older than the check, which then says so.
       - name: Check the SDK build read the files left to it
         if: steps.have.outputs.sdk != 'true' && matrix.platform == 'osx-arm64'

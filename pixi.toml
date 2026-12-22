@@ -228,7 +228,7 @@ mesa-llvmpipe = "26.*"
 # libraries, and the Vulkan loader it loads is the environment's libvulkan-loader.
 libgles-devel = "1.7.*"
 libglu = "9.0.*"
-# Clang's own standard library, for the pull request's compile with Clang and libc++ (ADR-0150).
+# Clang's own standard library, for the pull request's compile with Clang and libc++ (ADR-0153).
 libcxx-devel = "22.*"
 
 # CMake initialises its compiler launcher from these at configure time, so app-build and the app
@@ -586,7 +586,7 @@ weakref-policy = { cmd = ["python", "tools/checks/weakref_policy.py"] }
 # ADR-0016: no entity path is composed from a name in edi — in verify-quick,
 # verify-full and the CI lint step, so the two gate sets stay equal.
 entity-path-check = { cmd = ["python", "tools/checks/entity_path_convention.py"] }
-# ADR-0150: standard C++20 that every compiler accepts; the CI lint job runs it through tools/ci/lint.sh.
+# ADR-0153: standard C++20 that every compiler accepts; the CI lint job runs it through tools/ci/lint.sh.
 cpp-portability-check = { cmd = ["python", "tools/checks/cpp_portability.py"] }
 # ADR-0018: every category has its schema, and the committed census is the generated one —
 # in verify-quick, verify-full and the CI lint job's static policy step.

@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: BSD-3-Clause
-"""The portable compile job on a small project: what it compiles and what it refuses (ADR-0150)."""
+"""The portable compile job on a small project: what it compiles and what it refuses (ADR-0153)."""
 
 from __future__ import annotations
 

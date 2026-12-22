@@ -404,7 +404,7 @@ jobs:
           python3 "$GITHUB_WORKSPACE/tools/ci/crysta_findings.py" --root "$RUNNER_TEMP/crysta" run clang-tidy "$RUNNER_TEMP/findings/tidy.log" -- \
             pixi run -e lint python "$GITHUB_WORKSPACE/tools/ci/crysta_tidy_part.py" 1/1 .
 
-  # The files changed since the crysta commit the base pins compile with Clang and libc++, and with MSVC (ADR-0150).
+  # The files changed since the crysta commit the base pins compile with Clang and libc++, and with MSVC (ADR-0153).
   portable:
     needs: plan
     if: github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false)) && inputs.linux

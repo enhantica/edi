@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: BSD-3-Clause
-"""Compile a change's C++ with a compiler other than GCC (ADR-0150).
+"""Compile a change's C++ with a compiler other than GCC (ADR-0153).
 
     python tools/ci/portable_compile.py --project edi|crysta [--root DIR] --work DIR [--base SHA]
         [--record FILE]

@@ -84,7 +84,7 @@ if [ "${1:-all}" != style ]; then
         status=1
         failed+=(app-key-name)
     fi
-    # C++ that GCC, Clang and MSVC all accept, its constants from std::numbers (ADR-0150).
+    # C++ that GCC, Clang and MSVC all accept, its constants from std::numbers (ADR-0153).
     if ! python3 tools/checks/cpp_portability.py; then
         status=1
         failed+=(cpp-portability)
