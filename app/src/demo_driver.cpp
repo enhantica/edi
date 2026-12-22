@@ -7071,7 +7071,7 @@ bool DemoDriver::perform(const QString& action) {
         ProjectViewModel* project = session != nullptr ? session->project() : nullptr;
         QQuickItem* group = find(QStringLiteral("group.experiments"), false);
         if (group == nullptr || project == nullptr || files.isEmpty() ||
-            !QMetaObject::invokeMethod(group, "askDatasets", Q_ARG(QVariant, QVariant::fromValue<QObject*>(project->currentExperiment())), Q_ARG(QVariant, QVariant(files)), Q_ARG(QVariant, QVariantList()), Q_ARG(QVariant, QVariant::fromValue(nullptr)))) {
+            !QMetaObject::invokeMethod(group, "askDatasets", Q_ARG(QVariant, QVariant::fromValue<QObject*>(project->currentExperiment())), Q_ARG(QVariant, QVariant(files)), Q_ARG(QVariant, QVariantList()), Q_ARG(QVariant, QVariant::fromMetaType(QMetaType::fromType<std::nullptr_t>())))) {
             fail(QStringLiteral("step %1: no series dialog for %2").arg(steps_[current_].image, folder.path()));
             return false;
         }
