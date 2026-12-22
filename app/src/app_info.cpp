@@ -3496,7 +3496,10 @@ QV4::ReturnedValue QV4::ApplicationProjectCallback::virtualCall(const FunctionOb
 namespace {
 // Asked before the project goes: a scan still running may have changed its result files since the last event.
 bool hasUnsavedChanges(const PanelUsageFrame& frame, const QJSValue& project) {
-    if (auto* open = qobject_cast<edi_app::ProjectViewModel*>(project.toQObject())) open->checkRunFiles();
+    if (auto* open = qobject_cast<edi_app::ProjectViewModel*>(project.toQObject())) {
+        (void)open->leaveExperimentDraft();
+        open->checkRunFiles();
+    }
     return panelUsageTruth(panelUsageRead(frame, project, "modified"));
 }
 bool projectHasContent(const QJSValue& project) {

@@ -910,7 +910,11 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     // finished, with the reason in lastError: the draft stays open.
     Q_INVOKABLE bool beginExperimentDraft();
     Q_INVOKABLE bool finishExperimentDraft(bool keep);
-    bool experimentDraftOpen() const { return draft_.has_value(); }
+    // Before the project is closed, or set aside for a tutorial: an experiment not created yet is cancelled, so only the
+    // user's own work is asked about and comes back. False when it could not be, with the reason in lastError.
+    bool leaveExperimentDraft();
+    // Create was pressed and the last calculation is still due: nothing replaces the project until it is decided.
+    QString createdRefusal() const { return draft_ && draft_->accepted ? draftRefusal() : QString(); }
     bool draftWaiting() const { return draft_waiting_; }
     ExperimentViewModel* draftExperiment() const;
     QString draftInstrumentFile() const { return draft_ && !draft_->instruments.empty() ? draft_->instruments.back().path : QString(); }

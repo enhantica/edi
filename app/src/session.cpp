@@ -1113,7 +1113,9 @@ bool Session::hold(SaveOperation& operation) {
 }
 
 QString Session::replacementRefusal() const {
-    return project_ != nullptr ? project_->operationRefusal() : QString();
+    if (project_ == nullptr) return {};
+    const QString created = project_->createdRefusal();
+    return created.isEmpty() ? project_->operationRefusal() : created;
 }
 
 bool Session::sameInputs(const SaveOperation& operation) const {
@@ -3203,6 +3205,17 @@ bool Session::replaceProject(ProjectViewModel* project, const QStringList& warni
     if (const QString refusal = replacementRefusal(); !refusal.isEmpty()) {
         setLastError(refusal);
         return false;
+    }
+    // Set aside, the project comes back as the user left it, without an experiment that was never created.
+    if (aside_next_ && project_ != nullptr) {
+        const QPointer<Session> open(this);
+        const QPointer<ProjectViewModel> leaving(project_);
+        const bool left = leaving->leaveExperimentDraft();
+        if (!open || !leaving || project_ != leaving) return false;
+        if (!left) {
+            setLastError(leaving->lastError());
+            return false;
+        }
     }
     // Before anything of the replacement shows (a new name included): what belongs to the open project's page closes
     // now, in the same frame, not once the new project is published.

@@ -5650,6 +5650,8 @@ bool ProjectViewModel::finishExperimentDraft(bool keep) {
     return true;
 }
 
+bool ProjectViewModel::leaveExperimentDraft() { return !draft_ || draft_->accepted || dropExperimentDraft(); }
+
 bool ProjectViewModel::keepExperimentDraft() {
     if (!draft_) return true;
     const QPointer<ProjectViewModel> self(this);

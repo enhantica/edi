@@ -73,6 +73,10 @@ AppDialog {
         if (project && !project.finishExperimentDraft(keep))
             Qt.callLater(dialog.open);
     }
+    onProjectChanged: {
+        finished = true;
+        close();
+    }
     onAboutToShow: {
         finished = false;
         const ok = standardButton(Dialog.Ok);
