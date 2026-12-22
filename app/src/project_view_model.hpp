@@ -1293,6 +1293,8 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     // Every pattern, display catches up: the patterns of a scan that ended are all drawn, and the shown dataset is
     // shown as its row gives it (scanEnded waits for this).
     void scanCaughtUp();
+    // The selected dataset drawn again when its stored fit is no longer the one it was drawn from.
+    void refreshShownResult();
     // Why the scan modes cannot run here (no single template experiment, no datasets), or empty.
     QString scanRefusal() const;
     QString apply_setting(const edi::Edit& change) override;
@@ -2189,6 +2191,7 @@ class ProjectViewModel : public QObject, public ProjectEditor {
 #endif
     int view_wanted_ = -1;       // the dataset of the newest request
     int projected_dataset_ = -1;  // the dataset the model holds now (a failed read leaves the one before)
+    ScanSession::Shown view_source_;  // the stored fit the newest read of a dataset took its values from
     bool listing_dataset_folder_ = false;
     QList<QUrl> listed_folder_files_;  // the last listDatasetFolder answer
     bool view_reading_ = false;  // a read is in flight
@@ -2278,7 +2281,10 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     };
     // Applies a projection read for request `request`, unless a newer one was asked for since.
     void applyDatasetView(std::uint64_t request, int index, DatasetView view);
-    // The values dataset `index` is shown with: its results row's, and a series point's per-experiment row's over them.
+    // The results row dataset `index` is shown with: empty when it has none, or shows its single fit.
+    std::vector<std::string> shownRow(int index) const;
+    // The values dataset `index` is shown with: its single fit's, or its results row's and a series point's
+    // per-experiment row's over them.
     std::vector<edi::Edit::ScanValue> pointValues(int index) const;
     // The extracted intensities dataset `index` is shown with, read from `from` (the template) and its results row
     // `row` (empty: not fitted); none for a scan whose structures are all Rietveld (edi ADR-0114 §6).
@@ -2736,6 +2742,9 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     void takeSetAside();
     // Results that were missing are there: read again, with the chosen dataset.
     void showReturnedResults();
+    // The run record as the folder holds it now, its template identity settled as at opening.
+    void readRunRecord();
+    void settleRunIdentity();
     bool settleRunFiles();
     // Before a save: says how many pending scan edits it will not keep (they live in the running model only).
     void announceUnfittedEdits();

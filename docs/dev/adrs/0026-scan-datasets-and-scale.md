@@ -76,6 +76,15 @@ and a single fit after it is recorded as the last run. `results.csv`, `results-p
 every reader before it opens one): a directory there is refused, never read as no results or as an empty file,
 and a fresh run or Reset that sets the result files aside refuses it too.
 
+A single fit of a dataset puts its values, uncertainties and starts in the template, and may leave an older row of that
+dataset in `results.csv`. The run record names the dataset (`single_file`), and `ScanSession::showsSingleFit` is the one
+place that decides which of the two the dataset shows: the named dataset shows the single fit, every other one its row.
+Selecting, reopening, saving, Undo, Redo and the assistant's rollback all ask it, after the run record of the state they
+show is in place. The next run that changes a result file ends the single fit's place, and the dataset shows its row
+again. The parameters that fit's rank left undetermined are its own, so they do not mark a value another dataset's row
+gave. The app keeps what the shown dataset was drawn from, and draws it again when results put back, or a record read
+again, give it another.
+
 
 ## Amendment, 2026-11: bounded GUI sizing and pattern styles
 

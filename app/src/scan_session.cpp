@@ -510,6 +510,19 @@ QString ScanSession::outcome(int dataset) const {
     return QStringLiteral("notConverged");
 }
 
+bool ScanSession::showsSingleFit(const edi::Project& scan, int dataset) const {
+    if (dataset < 0 || dataset >= static_cast<int>(datasets_.files.size()) || !scan.fit_result.held()) return false;
+    const std::string& file = datasets_.files[static_cast<std::size_t>(dataset)];
+    if (!run_.single_file.empty()) return file == run_.single_file;
+    return outcome(dataset).isEmpty() && file == edi::effective_scan_template_file(scan, datasets_);
+}
+
+ScanSession::Shown ScanSession::shown(const edi::Project& scan, int dataset) const {
+    if (showsSingleFit(scan, dataset)) return {.single = true};
+    if (dataset < 0 || !edi::scan_row_fitted(index(), static_cast<std::size_t>(dataset))) return {};
+    return {.row = true, .digest = index().rows[static_cast<std::size_t>(dataset)].digest};
+}
+
 std::string ScanSession::encodeRun(const Run& run) {
     QJsonObject object{{QStringLiteral("template"), QString::fromStdString(run.identity)},
                        {QStringLiteral("outcome"), run.outcome},

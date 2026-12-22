@@ -94,12 +94,26 @@ class ScanSession : public QObject {
     // How the run ended on a dataset: success, maxIterations, noStep, notConverged (no reason recorded), or ""
     // without a row.
     QString outcome(int dataset) const;
+    // Which stored fit a dataset shows: the last single fit, whose values are the template's (`scan`), when the run
+    // record names the dataset, else its results row. A project from before the record named one: the start file, when
+    // no run reached it. Every view of a dataset, its list row and a save ask this.
+    bool showsSingleFit(const edi::Project& scan, int dataset) const;
+    // What that fit is, to tell whether a dataset drawn before still shows it.
+    struct Shown {
+        bool single = false;
+        bool row = false;
+        std::uint64_t digest = 0;  // the row's
+        bool operator==(const Shown&) const = default;
+    };
+    Shown shown(const edi::Project& scan, int dataset) const;
 
     // The run provenance file.
     const Run& run() const { return run_; }
     bool outOfDate(const std::function<std::string()>& templateIdentity) const;
     QString writeRun(const edi::Project& project, const Run& run);
     void rememberRun(Run run) { run_ = std::move(run); }
+    // The provenance file read again, after another app may have written it.
+    QString readRun(const edi::Project& project);
     // Called at open, while the model still represents the saved template.
     void migrateRunIdentity(const edi::Project& project, std::string current);
     // Results without a provenance file are taken as the template's they were opened with (kept in memory; a
@@ -230,7 +244,6 @@ class ScanSession : public QObject {
     std::shared_ptr<const edi::Project> source_;  // what the files' extract rules are read with
     std::shared_ptr<std::atomic<bool>> metadata_stop_;
     void readWanted();
-    QString readRun(const edi::Project& project);
     void migrateRunBytes(std::optional<std::string>& bytes) const;
     static QString decodeRun(const std::optional<std::string>& bytes, Run& run);
 };
