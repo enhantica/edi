@@ -6190,6 +6190,9 @@ struct FitResultRecord {
     // A shown scan dataset's parameters whose value and s.u. its stored fit gave, by unique name; not saved. With a
     // recorded start, what makes a parameter's s.u. a fitted one.
     std::vector<std::string> shown_fitted_names;
+    // Of `undefined_su_names`, those that hold for the shown scan dataset: this record's own fit gave the value shown.
+    // Empty where a results row, a pending edit or a running fit gave it; not set outside a dataset's view; not saved.
+    std::optional<std::vector<std::string>> shown_undefined_su_names;
     std::optional<double> prof_wr_factor;
     // The profile and expected R factors over every fitted point, and the two with the background taken out;
     // absent in a result written before them.

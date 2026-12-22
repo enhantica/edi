@@ -3976,6 +3976,7 @@ void Session::keepChanges() {
         root = QString::fromStdString(edi::fresh_archive_directory("kept"));
         edi::Project kept = project_->recoveryModel();
         edi::save_project(kept, root.toStdString());
+        if (const auto run = project_->recoveryRun(kept)) ScanSession::putCopiedRun(root.toStdString(), *run);
     } catch (const std::exception&) {
         if (!root.isEmpty()) {
             QDir(root).removeRecursively();
@@ -3998,7 +3999,9 @@ void Session::keepRecoveryCopy() {
     if (!recovery_) recovery_ = RecoveryEntry::create();
     if (!recovery_) return;  // no data folder or no lock: nothing kept this time
     try {
-        recovery_->write(project_->recoveryModel());  // written on the entry's own thread
+        edi::Project copy = project_->recoveryModel();
+        auto run = project_->recoveryRun(copy);
+        recovery_->write(std::move(copy), std::move(run));  // written on the entry's own thread
     } catch (const std::exception& error) {
         qCWarning(lcApp, "recovery copy not taken: %s", error.what());
     }

@@ -494,6 +494,7 @@ class ProjectViewModel : public QObject, public ProjectEditor {
         QString refusal;  // why the listing refused, if it did: the scan shows it, the save goes ahead
         std::optional<std::vector<edi::Edit::ScanValue>> shown;
         edi::Edit::ScanIntensities shownIntensities;  // the shown dataset's extracted intensities over the staged copy
+        int dataset = -1;  // the dataset `shown` is of: the one the model held
         bool wroteRun = false;  // stageScan generated the run record in this staged tree
         bool includedData = false;  // the staged save included linked data
         QString included;           // the linked scan folder whose files it copied in, if it did
@@ -513,6 +514,9 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     edi::Project recoveryModel() {
         return scan_template_ && template_promotion_held_ ? promotedTemplate() : edi::Project(savedModel());
     }
+    // The scan's run record that goes with `model`, which names the file its single fit measured; none where there is no
+    // scan or its record cannot be read (the copy carries that file as it is).
+    std::optional<ScanSession::Run> recoveryRun(const edi::Project& model) const;
     // The project holds changes its place does not (the web app's kept unsaved state, reopened).
     void markUnsaved() { setModified(true); }
     // A recovery copy opens with no history: the step reopening its fit would rebuild is not this session's.
@@ -1293,7 +1297,7 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     // Every pattern, display catches up: the patterns of a scan that ended are all drawn, and the shown dataset is
     // shown as its row gives it (scanEnded waits for this).
     void scanCaughtUp();
-    // The selected dataset drawn again when its stored fit is no longer the one it was drawn from.
+    // The selected dataset drawn again when what it shows is not the stored fit it has now.
     void refreshShownResult();
     // Why the scan modes cannot run here (no single template experiment, no datasets), or empty.
     QString scanRefusal() const;
@@ -2191,7 +2195,8 @@ class ProjectViewModel : public QObject, public ProjectEditor {
 #endif
     int view_wanted_ = -1;       // the dataset of the newest request
     int projected_dataset_ = -1;  // the dataset the model holds now (a failed read leaves the one before)
-    ScanSession::Shown view_source_;  // the stored fit the newest read of a dataset took its values from
+    // The stored fit the model's dataset was drawn from; none after a running fit's values. And the newest read's.
+    std::optional<ScanSession::Shown> view_source_, view_asked_;
     bool listing_dataset_folder_ = false;
     QList<QUrl> listed_folder_files_;  // the last listDatasetFolder answer
     bool view_reading_ = false;  // a read is in flight
@@ -2276,6 +2281,7 @@ class ProjectViewModel : public QObject, public ProjectEditor {
 #if EDI_UI_INSTRUMENTATION
         QJsonObject trace_capture_work;
 #endif
+        std::optional<ScanSession::Shown> source;  // the stored fit `values` came from; none for a running fit's
         QString error;
         bool waits_download = false;  // its file is not here yet: shown once it has come
     };
@@ -2742,9 +2748,6 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     void takeSetAside();
     // Results that were missing are there: read again, with the chosen dataset.
     void showReturnedResults();
-    // The run record as the folder holds it now, its template identity settled as at opening.
-    void readRunRecord();
-    void settleRunIdentity();
     bool settleRunFiles();
     // Before a save: says how many pending scan edits it will not keep (they live in the running model only).
     void announceUnfittedEdits();

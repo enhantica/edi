@@ -76,14 +76,48 @@ and a single fit after it is recorded as the last run. `results.csv`, `results-p
 every reader before it opens one): a directory there is refused, never read as no results or as an empty file,
 and a fresh run or Reset that sets the result files aside refuses it too.
 
+### Which fit a dataset shows
+
 A single fit of a dataset puts its values, uncertainties and starts in the template, and may leave an older row of that
-dataset in `results.csv`. The run record names the dataset (`single_file`), and `ScanSession::showsSingleFit` is the one
-place that decides which of the two the dataset shows: the named dataset shows the single fit, every other one its row.
-Selecting, reopening, saving, Undo, Redo and the assistant's rollback all ask it, after the run record of the state they
-show is in place. The next run that changes a result file ends the single fit's place, and the dataset shows its row
-again. The parameters that fit's rank left undetermined are its own, so they do not mark a value another dataset's row
-gave. The app keeps what the shown dataset was drawn from, and draws it again when results put back, or a record read
-again, give it another.
+dataset in `results.csv`. A dataset therefore shows one of these, decided in one place (`ScanSession::showsSingleFit`)
+from the template's fit, the run record and the results index:
+
+| State of the dataset | Value | Start | s.u. | Undetermined mark |
+| --- | --- | --- | --- | --- |
+| No fit | the template's | none | the template's, unless undefined | never |
+| Single fit: the run record names this file | the template's | the fit's | the fit's | by the fit's rank, a NaN, or a fitted zero or missing s.u. |
+| Results row | the row's | the row's | the row's | a NaN, or a fitted zero or missing s.u. |
+| Older project: no file named (below) | as a single fit, for the start file only | | | |
+| Row that was refused, or has not been read | as no fit | | | |
+| Pending edit of a value, over any state | the edit's | none | none | never |
+| Value of a running joint fit, over any state | the iterate's | none | none | never |
+
+An older project did not name the file a single fit measured; it was the scan's start file. It is recognised by a run
+record that says a single fit came last without naming a file, or by a folder with neither a run record nor results. The
+start file must also have no row. A run record that cannot be read names no fit, and is not such a project.
+
+The names a fit's rank left undetermined belong to that fit. A dataset's view takes them only for values it shows from
+that fit, so no other dataset, pending edit or fixed input is marked by them.
+
+What moves a dataset from one state to another:
+
+| Event | What it does |
+| --- | --- |
+| Single fit of a file | That file shows the single fit; the one named before shows its row, or no fit |
+| Scan started, or stopped before its first result | Nothing: the run before stays the last one |
+| First result written, by a fresh run, a Continue or a run in reverse | The single fit ends for every dataset; each shows its row, or no fit |
+| Later results, and a Continue that adds columns | Only the rows change |
+| Results read again | The rows, with their banks and extracted intensities, are the folder's. The run record is too, unless the app holds a newer one than the record it read before |
+| Undo, Redo, the assistant's rollback | The run record of the state restored is put in place first, then the dataset is shown from it |
+| Save, recovery copy | The template, with a run record that names the file of its single fit |
+| Reopen, recovery | The states are decided again from the files |
+
+The app holds a newer run record than the folder's after a single fit before any scan, and from a run's first result to
+its end. Another app's record replaces it, as its bytes differ from those read before.
+
+The app keeps which fit the dataset on screen was drawn from. It is noted when a view of a stored state has been put in
+the model, not when it is asked for, and a running fit's values leave it unset. When results have been read again, and
+when a run ends, a dataset whose fit is another one now is drawn again. During a drag that waits for the release.
 
 
 ## Amendment, 2026-11: bounded GUI sizing and pattern styles

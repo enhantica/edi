@@ -3179,7 +3179,7 @@ bool ProjectViewModel::useAsTemplate(int dataset) {
     // The model is that row now, the template with its file's data, so it is what the selection shows.
     view_applied_ = ++view_request_;
     projected_dataset_ = dataset;
-    view_source_ = scan_session_->shown(*project_, dataset);
+    view_source_ = view_asked_ = scan_session_->shown(*project_, dataset);
     view_wanted_ = dataset;
     publishCalculating();
     if (current_dataset_ != dataset) {
@@ -8701,15 +8701,9 @@ void ProjectViewModel::loadScan() {
     // Results no run of the app described (no provenance file at all) are taken as this template's: an edit from
     // here marks them out of date, and the provenance is written with the next save. A provenance file that is
     // there but does not read is no such run: its results are shown out of date, and the reason given.
-    settleRunIdentity();
-    syncScanAdmission();
-}
-
-void ProjectViewModel::settleRunIdentity() {
     if (scan_session_->run().invalid) {
         setLastError(scan_session_->run().error);
     } else if (scanProcessed()) {
-        const edi::Project& project = scanTemplateOrModel();
         auto identity = templateIdentityOf(project);
         if (scan_session_->run().identity.empty()) {
             scan_session_->assumeIdentity(std::move(identity));
@@ -8717,6 +8711,7 @@ void ProjectViewModel::settleRunIdentity() {
             scan_session_->migrateRunIdentity(project, std::move(identity));
         }
     }
+    syncScanAdmission();
 }
 
 std::string ProjectViewModel::seriesFile(const edi::Project& project) {
@@ -9666,9 +9661,13 @@ std::vector<std::string> ProjectViewModel::shownRow(int index) const {
 }
 
 std::vector<edi::Edit::ScanValue> ProjectViewModel::pointValues(int index) const {
-    return edi::scan_point_values(scanTemplateOrModel(), scan_session_->datasets(), scan_session_->index(), index,
-                                  shownRow(index), scan_session_->pointCheck(*project_, index), true,
-                                  scan_session_->showsSingleFit(scanTemplateOrModel(), index));
+    std::vector<edi::Edit::ScanValue> values =
+        edi::scan_point_values(scanTemplateOrModel(), scan_session_->datasets(), scan_session_->index(), index,
+                               shownRow(index), scan_session_->pointCheck(*project_, index), false,
+                               scan_session_->showsSingleFit(scanTemplateOrModel(), index));
+    // The pending edits of the model: the template takes a drag's only at its release.
+    edi::overlay_point_starts(values, *project_, scan_session_->datasets().files, index);
+    return values;
 }
 
 edi::Edit::ScanIntensities ProjectViewModel::pointIntensities(const edi::Project& from,
@@ -9928,7 +9927,7 @@ void ProjectViewModel::viewDatasetNow(int index, bool reread) {
     const std::uint64_t request = ++view_request_;
     view_wanted_ = index;
     DatasetView view;
-    view_source_ = scan_session_->shown(scanTemplateOrModel(), index);
+    view.source = view_asked_ = scan_session_->shown(scanTemplateOrModel(), index);
     try {
         view.values = pointValues(index);
         view.intensities = pointIntensities(scanTemplateOrModel(), shownRow(index));
@@ -9966,13 +9965,13 @@ void ProjectViewModel::startViewRead() {
     const bool overlaid = scan_session_->datasets().joint();
     edi::SeriesPointCheck own_check;
     std::vector<std::string> own_row;
-    view_source_ = scan_session_->shown(scanTemplateOrModel(), index);
+    view_asked_ = scan_session_->shown(scanTemplateOrModel(), index);
     try {
         if (overlaid) {
             own_check = scan_session_->pointCheck(*project_, index);
         }
         own_row = shownRow(index);
-        values = edi::scan_dataset_values(scanTemplateOrModel(), scan_session_->index(), own_row, view_source_.single);
+        values = edi::scan_dataset_values(scanTemplateOrModel(), scan_session_->index(), own_row, view_asked_->single);
         edi::overlay_point_starts(values, *project_, scan_session_->datasets().files, index);
         // A running parametric fit: the point's latest iterate values over its row's (ADR-0116), without s.u.
         if (live_iterate_ && (fit_ == nullptr || !fit_->running())) {
@@ -9992,6 +9991,8 @@ void ProjectViewModel::startViewRead() {
                         found != point.values.end()) {
                         each.value = found->second;
                         each.uncertainty.reset();
+                        each.start.reset();  // no fit's result yet
+                        each.fitted = each.template_fit = false;
                     }
                 }
             }
@@ -10000,6 +10001,7 @@ void ProjectViewModel::startViewRead() {
         refuseDatasetView(request, index, QString::fromUtf8(refusal.what()));
         return;
     }
+    if (live_values) view_asked_.reset();
     // While a scan runs the worker is its own: a dataset shown gets its pattern calculated beside it, on a copy of
     // the template with the same values and data as the shown model, unless the scan's fit sent the followed file's
     // pattern with it (edi ADR-0029).
@@ -10029,6 +10031,7 @@ void ProjectViewModel::startViewRead() {
     if (!editing_ && follow_frame_ && follow_frame_->first == index && !shown_from) {
         const edi::ScanDatasets& datasets = scan_session_->datasets();
         DatasetView view;
+        view.source = view_asked_;
         view.values = std::move(values);
         try {
             // A dataset without values of its own (unfitted, refused) reads no bank rows either.
@@ -10060,7 +10063,7 @@ void ProjectViewModel::startViewRead() {
                                : nullptr;
     // The listing shared, not copied: 43 802 file names were copied on the GUI thread at every view read.
     run_in_background([self, request, index, own_check, live_values, live_point = std::move(live_point), shared = scan_session_->sharedDatasets(), modes = modes, known = known, serving = serving, recorded = recorded, serving_hold, d_spacing,
-                       values = std::move(values), own_row = std::move(own_row), overlaid,
+                       values = std::move(values), own_row = std::move(own_row), overlaid, asked = view_asked_,
                        shown_from = std::move(shown_from), source = std::move(source)
 #if EDI_UI_INSTRUMENTATION
                        , capture_work = std::move(capture_work)
@@ -10068,6 +10071,7 @@ void ProjectViewModel::startViewRead() {
     ]() mutable {
         const edi::ScanDatasets& datasets = *shared;
         DatasetView view;
+        view.source = asked;
         view.values = std::move(values);
         std::optional<edi::Project> shown;
         if (shown_from) shown = *shown_from;
@@ -10308,6 +10312,7 @@ void ProjectViewModel::applyDatasetView(std::uint64_t request, int index, Datase
         current_dataset_ = index;
     }
     projected_dataset_ = index;
+    view_source_ = view.source;
     syncUndoBlocked();
     syncDataset(index);
     if (series()) syncBanks();
@@ -10482,6 +10487,7 @@ void ProjectViewModel::settleHeld() {
         --revision_;  // setModified counts it again: the drag's edits are announced as one change
         setModified(true, true);
     }
+    if (!retired_) refreshShownResult();
 }
 
 void ProjectViewModel::markTemplateChanged() {
@@ -10517,6 +10523,7 @@ QString ProjectViewModel::prepareScan(bool fresh, bool refit) {
         if (!refit) previous_run_ = scan_session_->run();
         return {};
     }
+    const bool results = scanProcessed();
     ScanSession::Cleared taken;
     if (const QString refusal = scan_session_->clearFiles(*project_, taken); !refusal.isEmpty()) {
         run_note_.reset();
@@ -10526,7 +10533,19 @@ QString ProjectViewModel::prepareScan(bool fresh, bool refit) {
         }
         return refusal;
     }
-    if (taken.files.empty()) return {};
+    if (taken.files.empty()) {
+        // Nothing of a run was there: a single fit before any scan is held in memory alone.
+        scan_session_->rememberRun(std::move(taken.run));
+        return {};
+    }
+    // Until the run writes its first result the datasets show the fits they had, as far as their rows are still here.
+    ScanSession::Run last;
+    last.last_single = taken.run.last_single;
+    last.single_file = taken.run.single_file;
+    last.first = taken.run.first;
+    last.recorded = taken.run.recorded || taken.run.invalid || results;
+    last.unwritten = true;
+    scan_session_->rememberRun(std::move(last));
     cleared_for_run_ = std::move(taken);
     // The run's own first change is counted from the cleared folder.
     if (const QString refusal = scan_session_->noteFiles(*project_, run_note_.emplace()); !refusal.isEmpty()) {
@@ -10551,7 +10570,6 @@ void ProjectViewModel::putResultsBack() {
         cleared_for_run_.reset();
         if (std::exchange(results_missing_, {}).isEmpty() || retired_) return;
         setLastError({});
-        readRunRecord();
         showReturnedResults();
         return;
     }
@@ -10597,23 +10615,19 @@ void ProjectViewModel::takeSetAside() {
     if (std::exchange(results_missing_, {}).isEmpty()) return;
     // The other app's run wrote results of its own, or put these back.
     setLastError({});
-    readRunRecord();
     showReturnedResults();
-}
-
-void ProjectViewModel::readRunRecord() {
-    if (retired_) return;
-    (void)scan_session_->readRun(*project_);
-    if (const QString refusal = scan_session_->reindex(*project_); !refusal.isEmpty()) return;  // said by the reload
-    settleRunIdentity();
 }
 
 void ProjectViewModel::refreshShownResult() {
     const auto due = [this] {
-        return !retired_ && scan_ && scan_session_ != nullptr && current_dataset_ >= 0 && projected_dataset_ >= 0 &&
-               scan_session_->index().error.empty() &&
-               (fit_ == nullptr || (!fit_->running() && !fit_->catchingUp())) &&
-               view_source_ != scan_session_->shown(scanTemplateOrModel(), current_dataset_);
+        // A drag's edit is not in the template yet: drawn after its release (settleHeld).
+        if (retired_ || !scan_ || scan_session_ == nullptr || current_dataset_ < 0 || projected_dataset_ < 0 ||
+            !scan_session_->index().error.empty() || template_promotion_held_ ||
+            (fit_ != nullptr && (fit_->running() || fit_->catchingUp())))
+            return false;
+        const bool settled = view_applied_ == view_request_;
+        return (settled && projected_dataset_ != current_dataset_) ||
+               (settled ? view_source_ : view_asked_) != scan_session_->shown(scanTemplateOrModel(), current_dataset_);
     };
     if (!due()) return;
     if (!editing_ && (fit_ == nullptr || !fit_->presenting_)) {
@@ -10724,6 +10738,9 @@ bool ProjectViewModel::runChangedFiles(bool certain) {
     ScanSession::Run run = scan_session_->run();
     run.last_single = run.first = false;
     run.single_file.clear();
+    if (!previous_run_) run.identity = run_identity_;
+    // The folder's record is still the one before this run's: read again meanwhile, it does not bring that fit back.
+    run.recorded = run.unwritten = true;
     scan_session_->rememberRun(std::move(run));
     commitRun({});
     const PublicationScope publication(*this);
@@ -12745,6 +12762,8 @@ QString ProjectViewModel::adoptFit(bool staged, bool accepted) {
         record.after.run.single_file = file;
         // Whether a run came before: the record that was there tells, never its optional time.
         record.after.run.first = held->run_file ? held->run.first : true;
+        record.after.run.recorded = true;
+        record.after.run.unwritten = !scanProcessed();
         if (scanProcessed()) record.after.text = ScanSession::encodeRun(record.after.run);
     }
     step.changes = shown ? edi::changed_slots(*shown, edi::capture(*project_, edi::Footprint::document()))
@@ -12773,7 +12792,7 @@ QString ProjectViewModel::adoptFit(bool staged, bool accepted) {
     }
     if (held) {
         scan_session_->rememberRun(extra->run->after.run);
-        view_source_ = scan_session_->shown(scanTemplateOrModel(), projected_dataset_);
+        view_source_ = view_asked_ = scan_session_->shown(scanTemplateOrModel(), projected_dataset_);
         template_refitted_ = true;
     }
     step.assistant = fit_->adoptingAssistantFit();
@@ -14158,27 +14177,35 @@ QString ProjectViewModel::stageScan(const edi::Project& staged, StagedScan& scan
         moved = identity != scan.listing->run().identity;
         run.identity = std::move(identity);
     }
-    if (!run.identity.empty() && !scan.listing->run().invalid &&
-        (single || moved || (scanProcessed() && scan.listing->run().identity.empty()))) {
+    if (!run.identity.empty() && (!scan.listing->run().invalid || run.unwritten) &&
+        (single || moved || run.unwritten || (scanProcessed() && scan.listing->run().identity.empty()))) {
         if (const QString refusal = scan.listing->writeRun(staged, run); !refusal.isEmpty()) {
             return refusal;
         }
         scan.wroteRun = true;
     }
-    if (scan_template_ && current_dataset_ >= 0 && project_->experiment().data && scan.refusal.isEmpty()) {
+    // The dataset the model holds, whose data these values go with: a newer selection may still be read.
+    scan.dataset = projected_dataset_;
+    if (scan_template_ && scan.dataset >= 0 && project_->experiment().data && scan.refusal.isEmpty()) {
         try {
-            const bool single_fit = scan.listing->showsSingleFit(staged, current_dataset_);
+            const bool single_fit = scan.listing->showsSingleFit(staged, scan.dataset);
             const std::vector<std::string> own_row =
-                single_fit ? std::vector<std::string>() : scan.listing->row(staged, current_dataset_);
-            scan.shown = edi::scan_point_values(staged, scan.listing->datasets(), scan.listing->index(),
-                                                current_dataset_, own_row,
-                                                scan.listing->pointCheck(staged, current_dataset_), true, single_fit);
+                single_fit ? std::vector<std::string>() : scan.listing->row(staged, scan.dataset);
+            scan.shown = edi::scan_point_values(staged, scan.listing->datasets(), scan.listing->index(), scan.dataset,
+                                                own_row, scan.listing->pointCheck(staged, scan.dataset), true, single_fit);
             scan.shownIntensities = pointIntensities(staged, own_row);
         } catch (const std::exception& refusal) {
             return QString::fromUtf8(refusal.what());
         }
     }
     return {};
+}
+
+std::optional<ScanSession::Run> ProjectViewModel::recoveryRun(const edi::Project& model) const {
+    if (scan_session_ == nullptr || scan_session_->run().invalid) return std::nullopt;
+    ScanSession::Run run = scan_session_->run();
+    if (run.recorded && run.identity.empty()) run.identity = ScanSession::templateIdentity(model);
+    return run;
 }
 
 void ProjectViewModel::takeStaged(const QString& directory, const edi::Project& staged, StagedScan scan) {
@@ -14203,9 +14230,10 @@ void ProjectViewModel::takeStaged(const QString& directory, const edi::Project& 
     const bool changed = edi::adopt_values(saved, staged);
     // A shown dataset is the template with that dataset's values over it, as a view builds it: built again over the
     // template the save adopted.
-    if (scan_template_ && scan.shown && !project_->experiments.empty()) {
+    const bool rebuilt = scan_template_ && scan.shown && scan.dataset == projected_dataset_;
+    if (rebuilt && !project_->experiments.empty()) {
         // A single fit's values are the template's: what goes with them as the file holds it is taken too.
-        if (scan.listing && scan.listing->showsSingleFit(staged, current_dataset_)) edi::adopt_values(*project_, staged);
+        if (scan.listing && scan.listing->showsSingleFit(staged, scan.dataset)) edi::adopt_values(*project_, staged);
         if (const auto& shown_data = project_->experiment().data; shown_data) {
             edi::Edit::scan_view(*project_, project_->experiment(), std::move(*scan.shown), *shown_data,
                                  std::move(scan.shownIntensities))();
@@ -14225,7 +14253,7 @@ void ProjectViewModel::takeStaged(const QString& directory, const edi::Project& 
     emit pathChanged();
     if (scan_session_ != nullptr && scan.listing) {
         scan_session_->take(*scan.listing);
-        if (scan.shown) view_source_ = scan_session_->shown(scanTemplateOrModel(), current_dataset_);
+        if (rebuilt) view_source_ = scan_session_->shown(scanTemplateOrModel(), projected_dataset_);
         scan_refusal_ = scan.refusal;
         syncScanAdmission();
         showScanResults();
@@ -14241,8 +14269,9 @@ void ProjectViewModel::takeStaged(const QString& directory, const edi::Project& 
     setModified(false);
     // edi wrote the results files with the project: they are the set it knows now, also after a Save As.
     if (scan_session_ != nullptr) scan_session_->adoptWrittenSet(*project_);
-    // The shown dataset was built again above; a read still in flight is dropped and read again.
-    viewAfterSave(false);
+    // The shown dataset was built again above, unless another was read since the stage; a read still in flight is
+    // dropped and read again.
+    viewAfterSave(scan.shown && !rebuilt);
     // The staged save included the linked data: the project reads what it wrote from here on.
     if (linkedState && !retired_) adoptIncludedData(*linkedState, scan.included);
     // What was saved is the new accepted baseline, as after a folder Save (edi ADR-0055).

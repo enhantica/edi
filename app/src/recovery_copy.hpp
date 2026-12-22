@@ -14,6 +14,7 @@
 #include <vector>
 
 #include "edi/model.hpp"
+#include "scan_session.hpp"
 
 namespace edi_app {
 
@@ -56,8 +57,8 @@ public:
     /// When the copy was last written.
     QDateTime written() const;
     /// Writes `copy` on the entry's own thread, one write at a time; a copy given while one is written waits, and a
-    /// newer one replaces it.
-    void write(edi::Project copy);
+    /// newer one replaces it. `record`: the scan's run record that goes with it, none to carry the project's own.
+    void write(edi::Project copy, std::optional<ScanSession::Run> record = std::nullopt);
     /// Waits until nothing is written.
     void join();
     /// Nothing is being written or waits to be.
@@ -92,6 +93,7 @@ private:
     std::mutex queue_;
     std::condition_variable wake_, idle_;
     std::optional<edi::Project> waiting_;
+    std::optional<ScanSession::Run> waiting_run_;
     bool writing_ = false, stop_ = false, removal_ = false;
     int writes_ = 0;
     std::thread writer_;

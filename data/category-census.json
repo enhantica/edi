@@ -8827,6 +8827,11 @@
       "not_storage": "a shown scan dataset's fitted parameters, not saved"
     },
     {
+      "member": "FitResultRecord::shown_undefined_su_names",
+      "type": "std::optional<std::vector<std::string>>",
+      "not_storage": "the undefined s.u. of a shown dataset, not saved"
+    },
+    {
       "member": "FitResultRecord::prof_wr_factor",
       "type": "std::optional<double>",
       "category": "_fit_result"

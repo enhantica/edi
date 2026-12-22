@@ -200,8 +200,8 @@ bool su_undetermined(std::optional<double> su, std::string_view name, const std:
 }
 
 bool su_rank_undetermined_in(const FitResultRecord& record, const Parameter& parameter, std::string_view name) {
-    static const std::vector<std::string> none;
-    return su_rank_undetermined(parameter, name, shown_fitted(record, name) ? none : record.undefined_su_names);
+    return su_rank_undetermined(parameter, name,
+                                record.shown_undefined_su_names ? *record.shown_undefined_su_names : record.undefined_su_names);
 }
 
 bool su_undetermined(const Parameter& parameter, std::string_view name, const FitResultRecord& record) {

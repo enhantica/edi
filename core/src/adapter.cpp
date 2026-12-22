@@ -14979,6 +14979,8 @@ void carry_rank(FitResultBase& outcome, const crysta::FitResultBase& result) {
 void name_undefined_su(Project& project, crysta::Project& fitted) {
     FitResultRecord& record = project.fit_result;
     record.undefined_su_names.clear();
+    record.shown_fitted_names.clear();  // the fit's own result is shown now
+    record.shown_undefined_su_names.reset();
     if (record.undefined_su.empty()) return;
     if (const auto names = crysta::covariance_unique_names(fitted, record.undefined_su)) {
         for (const std::string& name : *names)

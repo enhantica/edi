@@ -321,7 +321,9 @@ std::vector<Edit::ScanValue> scan_dataset_values(const Project& scan, const Scan
     std::set<std::string> free;  // the parameters the fit refined: a `nan` s.u. of one of them is undefined
     for (const NamedSlot& slot : named_slots(const_cast<Project&>(scan))) {
         values.push_back({slot.unique_name, slot.parameter->value.get(), slot.parameter->uncertainty.get(),
-                          template_fit ? slot.parameter->start_value.get() : std::nullopt});
+                          template_fit ? slot.parameter->start_value.get() : std::nullopt, false, template_fit});
+        // The template's undefined s.u. says something of the dataset its fit measured, and of no other.
+        if (std::optional<double>& su = values.back().uncertainty; !template_fit && su && std::isnan(*su)) su.reset();
         if (slot.parameter->free.get()) free.insert(slot.unique_name);
     }
     if (row.empty()) return values;
@@ -526,7 +528,7 @@ void overlay_point_starts(std::vector<Edit::ScanValue>& values, const Project& s
             if (each.unique_name != name) continue;
             each.value = start->value.get();
             each.uncertainty.reset();
-            each.fitted = false;  // a pending edit, not a fit result: no Start or Change either
+            each.fitted = each.template_fit = false;  // a pending edit, not a fit result: no Start or Change either
             each.start.reset();
         }
     }
@@ -557,8 +559,13 @@ Project scan_point_model(const Project& scan, const ScanDatasets& listing, const
     }
     Project shown(scan);
     const nexus::ServingScope pin(scan.linked_series_file, scan.linked_series_serving);
+    // Without any results the values and s.u. are the template's own fit's, a single fit before the scan; which file it
+    // measured is not known here, so no Start is given.
+    const bool single_fit = index.fitted + index.skipped == 0;
     std::vector<Edit::ScanValue> values =
-        scan_point_values(scan, listing, index, row.empty() ? -1 : static_cast<int>(place), row, check, false);
+        scan_point_values(scan, listing, index, row.empty() ? -1 : static_cast<int>(place), row, check, false, single_fit);
+    if (single_fit)
+        for (Edit::ScanValue& value : values) value.start.reset();
     Edit::ScanIntensities intensities =
         scan_point_intensities(scan, row.empty() ? std::string() : row.front(), !row.empty());
     if (listing.joint()) {

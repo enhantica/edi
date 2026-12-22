@@ -99,8 +99,8 @@ inline constexpr std::string_view kRankSuNote =
 // it.
 bool su_rank_undetermined(std::optional<double> su, std::string_view name, const std::vector<std::string>& undetermined);
 bool su_rank_undetermined(const Parameter& parameter, std::string_view name, const std::vector<std::string>& undetermined);
-// The same for a model parameter of a project whose fit record is `record`. The record's names are its own fit's: a value
-// a shown scan dataset's stored fit gave (`shown_fitted_names`) says it by its own s.u. alone.
+// The same for a model parameter of a project whose fit record is `record`: in a scan dataset's view, by the names that
+// hold for it (`shown_undefined_su_names`).
 bool su_rank_undetermined_in(const FitResultRecord& record, const Parameter& parameter, std::string_view name);
 // Whether a parameter's s.u. reads undetermined: the fit named it among `undetermined` (by the name the caller holds it
 // by), its s.u. is NaN, or it was fitted and its s.u. is zero or missing. `fitted` tells a fitted parameter from a free
@@ -110,7 +110,7 @@ bool su_undetermined(std::optional<double> su, std::string_view name, const std:
 // The same for a model parameter of a project whose fit record is `record`: it is free, and it was fitted when the fit
 // recorded its start value (a reopened project keeps it, an undo clears it) or the shown scan dataset's stored fit gave
 // it (`shown_fitted_names`, so a scan point with no recorded start still reads its fitted zero s.u.); the record's
-// `undefined_su_names` are the names that record's fit's rank gave, not the shown dataset's.
+// names are read as in su_rank_undetermined_in.
 bool su_undetermined(const Parameter& parameter, std::string_view name, const FitResultRecord& record);
 
 // The app's and the report's choice between a number's two forms: `mantissa` times ten to `power` in plain decimals,
