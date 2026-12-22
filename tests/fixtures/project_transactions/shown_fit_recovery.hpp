@@ -12,6 +12,7 @@ QJsonObject shownFitRecovery(const QString& source, bool web) {
 
     std::atomic<int> desktopWrites = 0;
     bool stageEnded = false;
+    browser = web;
     Session session(nullptr);
     if (web) {
         openBrowserInput(session, source, "folder");
@@ -106,23 +107,20 @@ QJsonObject shownFitRecovery(const QString& source, bool web) {
             if (job.action == "write" && job.recovery && job.answer)
                 kept = job.root;
     }
+    const auto parameters = [](edi::Project model) {
+        QJsonArray rows;
+        for (const auto& entry : edi::parameter_entries(model))
+            rows.append(QJsonArray{QString::fromStdString(entry.path),
+                                   static_cast<bool>(entry.parameter->free),
+                                   static_cast<double>(entry.parameter->value)});
+        return rows;
+    };
     QString recoveredTitle;
-    bool sameScience = false;
+    QJsonArray recoveredParameters;
     if (QFileInfo::exists(kept + "/project.edi")) {
         auto recovered = edi::load_project(kept.toStdString(), edi::ProjectLoadMode::Construction);
         recoveredTitle = QString::fromStdString(recovered.metadata.title);
-        auto finalModel = project->project();
-        const auto actual = edi::parameter_entries(recovered);
-        const auto expected = edi::parameter_entries(finalModel);
-        sameScience = actual.size() == expected.size() &&
-                      std::equal(actual.begin(), actual.end(), expected.begin(),
-                                 [](const auto& a, const auto& b) {
-                                     return a.path == b.path &&
-                                            static_cast<bool>(a.parameter->free) ==
-                                                static_cast<bool>(b.parameter->free) &&
-                                            static_cast<double>(a.parameter->value) ==
-                                                static_cast<double>(b.parameter->value);
-                                 });
+        recoveredParameters = parameters(std::move(recovered));
     }
     releaseBrowser();
     if (!web)
@@ -133,5 +131,6 @@ QJsonObject shownFitRecovery(const QString& source, bool web) {
             {"afterStop", after - between},
             {"finalTitle", finalTitle},
             {"recoveredTitle", recoveredTitle},
-            {"sameScience", sameScience}};
+            {"finalParameters", parameters(project->project())},
+            {"recoveredParameters", recoveredParameters}};
 }

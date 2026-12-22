@@ -10,6 +10,7 @@ from time import monotonic
 
 import pytest
 
+from tests.fixtures.project_save.reference import six_digits
 from tests.system.app.test_visible_staged_fit import fitted_project
 from tests.system.py import test_project_transactions as transactions
 
@@ -153,8 +154,13 @@ def test_recovery_waits_through_the_pause_in_a_shown_fit(
     assert [result['beforePress'], result['duringPress'], result['betweenPresses']] == [0, 0, 0], (
         f'{storage} recovery must write nothing before, during or between shown Fit presses'
     )
-    assert (
-        result['afterStop'] == 1
-        and result['recoveredTitle'] == result['finalTitle']
-        and result['sameScience']
-    ), f'{storage} recovery must publish the settled project when the shown fit has ended'
+    assert result['afterStop'] == 1 and result['recoveredTitle'] == result['finalTitle'], (
+        f'{storage} recovery must publish the settled project when the shown fit has ended'
+    )
+    recovered = {
+        path: (free, six_digits(value)) for path, free, value in result['recoveredParameters']
+    }
+    expected = {path: (free, six_digits(value)) for path, free, value in result['finalParameters']}
+    assert recovered and recovered == expected, (
+        f'{storage} recovery must preserve settled fit values and Free flags at file precision'
+    )
