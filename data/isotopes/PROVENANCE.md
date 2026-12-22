@@ -7,6 +7,7 @@ Written on 2026-12-22 with:
 
 ```python
 import periodictable
+
 for element in periodictable.elements:
     for a in sorted(element.isotopes):
         abundance = element[a].abundance  # percent, 0 for an isotope with no natural abundance

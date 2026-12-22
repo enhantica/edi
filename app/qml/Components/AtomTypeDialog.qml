@@ -171,7 +171,7 @@ AppDialog {
             visible: dialog.element !== ""
             EaElements.Label {
                 anchors.centerIn: parent
-                color: "white"
+                color: EaStyle.Colors.textOnAccent
                 font.bold: true
                 text: dialog.element
             }
@@ -210,14 +210,14 @@ AppDialog {
                     anchors.centerIn: parent
                     font.bold: true
                     font.pixelSize: dialog.tile >= dialog.em * 2.4 ? dialog.em : EaStyle.Sizes.textMinorPixelSize
-                    color: tileItem.chosen ? "white" : tileItem.held ? EaStyle.Colors.themeForeground : EaStyle.Colors.textDisabled
+                    color: tileItem.chosen ? EaStyle.Colors.textOnAccent : tileItem.held ? EaStyle.Colors.textPrimary : EaStyle.Colors.textDisabled
                     text: tileItem.modelData.symbol
                 }
                 EaElements.Label {
                     x: dialog.gap
                     y: 1
                     font.pixelSize: Math.round(EaStyle.Sizes.textMinorPixelSize * 0.75)
-                    color: tileItem.chosen ? "white" : EaStyle.Colors.textDisabled
+                    color: tileItem.chosen ? EaStyle.Colors.textOnAccent : EaStyle.Colors.textDisabled
                     text: tileItem.modelData.z
                 }
                 EaElements.Label {
@@ -226,7 +226,7 @@ AppDialog {
                     anchors.rightMargin: dialog.gap
                     anchors.bottom: parent.bottom
                     font.pixelSize: Math.round(EaStyle.Sizes.textMinorPixelSize * 0.75)
-                    color: tileItem.chosen ? "white" : EaStyle.Colors.textDisabled
+                    color: tileItem.chosen ? EaStyle.Colors.textOnAccent : EaStyle.Colors.textDisabled
                     text: count > 1 ? count : ""
                 }
                 MouseArea {
@@ -312,7 +312,7 @@ AppDialog {
                 CellLabel {
                     horizontalAlignment: Text.AlignLeft
                     font.bold: isotopeRow.typedRow
-                    color: isotopeRow.typedRow ? EaStyle.Colors.themeAccent : EaStyle.Colors.themeForeground
+                    color: isotopeRow.typedRow ? EaStyle.Colors.themeAccent : EaStyle.Colors.textPrimary
                     text: isotopeRow.key
                 }
                 CellLabel {
