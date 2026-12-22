@@ -28,6 +28,8 @@ AppDialog {
     // A menu, a chooser or a question about a file is open, or a file is still loading or being calculated: Create waits
     // for it.
     property bool waiting: false
+    // One file at a time: a refused one goes back alone only while nothing was loaded after it.
+    readonly property bool busy: project !== null && (project.draftWaiting || project.loadingData || project.listingDatasetFolder)
     // OK or Cancel has ended the draft; closed any other way, it is cancelled.
     property bool finished: false
     // The Experiments group's menus, to open under the button.
@@ -151,9 +153,9 @@ AppDialog {
                 fieldName: "experiments.createDialog.instrumentPath"
                 // A single crystal has no instrument resolution (ADR-0129), and a scan's files take none.
                 readonly property bool scan: dialog.project !== null && dialog.project.scan && !dialog.project.series
-                enabled: dialog.project !== null && !scan && (dialog.draft ? dialog.draft.canLoadInstrument : dialog.project.newExperimentSampleFormToken === "powder")
+                enabled: dialog.project !== null && !dialog.busy && !scan && (dialog.draft ? dialog.draft.canLoadInstrument : dialog.project.newExperimentSampleFormToken === "powder")
                 text: qsTr("Load instrument file")
-                disabledReason: scan ? qsTr("Load the instrument file before the files of a scan") : qsTr("Only a powder experiment has an instrument file")
+                disabledReason: dialog.busy ? qsTr("Wait for the last file to load") : scan ? qsTr("Load the instrument file before the files of a scan") : qsTr("Only a powder experiment has an instrument file")
                 path: dialog.project ? dialog.project.draftInstrumentFile : ""
                 onClicked: anchor => dialog.loadInstrumentRequested(anchor)
             }
@@ -166,6 +168,8 @@ AppDialog {
             FileRow {
                 buttonName: "experiments.createDialog.loadData"
                 fieldName: "experiments.createDialog.dataPath"
+                enabled: !dialog.busy
+                disabledReason: qsTr("Wait for the last file to load")
                 text: qsTr("Load data")
                 path: dialog.project ? dialog.project.draftDataFile : ""
                 count: dialog.project ? dialog.project.draftDataCount : 0
