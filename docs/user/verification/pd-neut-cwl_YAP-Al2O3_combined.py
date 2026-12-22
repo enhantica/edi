@@ -158,10 +158,23 @@ for number, (name, source) in enumerate(ties.items(), start=1):
     project.analysis.constraints.create(id=str(number), expression=f'biso_{name} = biso_{source}')
 
 # %% [markdown]
-# ## Calculate the pattern
+# ## Check the ties
+#
+# Another value on the two free sites must reach the four tied ones.
 
 # %%
-project.analysis.calculate()
+for metal, oxygen in ((0.6, 0.9), (FULLPROF_BISO_METAL, FULLPROF_BISO_OXYGEN)):
+    sites['Y'].adp_iso.value = metal
+    sites['O1'].adp_iso.value = oxygen
+    project.analysis.calculate()
+    for name, source in ties.items():
+        tied, free = sites[name].adp_iso, sites[source].adp_iso
+        print(f'{name} {tied.value:.2f} from {source} {free.value:.2f}')
+        if not tied.user_constrained or tied.value != free.value:
+            raise AssertionError(f'{name} does not follow {source}')
+
+# %% [markdown]
+# The last round used FullProf's values, so the pattern compared below is the tied one.
 
 # %% [markdown]
 # ## EasyDiffraction and FullProf
