@@ -3263,7 +3263,7 @@ private slots:
         QVERIFY2(draft(), qPrintable(project->lastError()));
         QCOMPARE(project->project().experiments.size(), experiments + 1);
         QCOMPARE(project->draftDataCount(), 1);
-        QVERIFY(!project->canUndo() && !project->canRedo());
+        QVERIFY(!project->undoBlocked().isEmpty());
         QVERIFY(!session.save());
         QVERIFY(project->finishExperimentDraft(false));
         QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 60000);
