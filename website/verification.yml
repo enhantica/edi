@@ -1,0 +1,258 @@
+# The Physics > Verification pages (render_verification.py). Each case is a notebook under docs/dev/verification,
+# run by `pixi run verification-run`; its page shows the numbers and the chart that run produced. This file holds only
+# what a reader sees around them: the title, one line on what the case checks, the lead and the "What was compared"
+# rows (part of the model, EasyDiffraction, the reference program). The experiment type comes from the case id.
+#
+# `agreement: close` marks a case where the two programs use a known different model, so a few percent is expected;
+# the page says why in its lead. Without it a case agrees when every check in its notebook passes.
+groups:
+  - title: Neutron powder, CW
+    heading: Neutron powder, constant wavelength
+    cases:
+      - case: pd-neut-cwl_LBCO_basic
+        title: LBCO, basic
+        checks: Structure factors and the TCH pseudo-Voigt peak shape
+        lead: >-
+          La<sub>0.5</sub>Ba<sub>0.5</sub>CoO<sub>3</sub> on HRPT at PSI, a cubic perovskite with La and Ba sharing one
+          site. Every value comes from the FullProf project, the scale included, and nothing is fitted.
+        compared:
+          - [Peak shape, "TCH pseudo-Voigt, U V W X Y", Npr 7]
+          - [Scattering lengths, Sears 1992, Sears 1992]
+          - [Shared La/Ba site, "Occupancy 0.5 each", Same]
+      - case: pd-neut-cwl_LBCO_preferred-orientation
+        title: LBCO, preferred orientation
+        checks: March–Dollase preferred orientation
+        lead: >-
+          The LBCO pattern with March–Dollase preferred orientation along [0 0 1]. Every value comes from the FullProf
+          project, and the comparison is at FullProf's own scale, so the correction is not hidden by a fitted scale.
+        compared:
+          - [Preferred orientation, "March–Dollase, r = 1.2, random fraction 0.3", "Nor = 1, Pref1 = 1.2, Pref2 = 0.3"]
+          - [Texture axis, "[0 0 1]", "[0 0 1]"]
+          - [Peak shape, "TCH pseudo-Voigt", Npr 7]
+      - case: pd-neut-cwl_LaB6_basic
+        title: LaB₆, basic
+        checks: Sharp peaks with a Lorentzian part and a tight peak cutoff
+        lead: >-
+          LaB<sub>6</sub> with natural boron on Echidna at ANSTO, with no corrections. Every value comes from the FullProf
+          project and nothing is fitted. The peaks are cut off at 12 widths, as in FullProf, so a little Lorentzian tail is
+          lost in both programs.
+        compared:
+          - [Peak shape, "TCH pseudo-Voigt, cutoff 12 widths", "Npr 7, Wdt = 12"]
+          - [Scattering lengths, Sears 1992, Sears 1992]
+          - [Wavelength, 1.6239 Å, 1.6239 Å]
+      - case: pd-neut-cwl_LaB6_11B
+        title: LaB₆, ¹¹B
+        checks: Isotope scattering lengths
+        lead: >-
+          The LaB<sub>6</sub> pattern with the <sup>11</sup>B isotope instead of natural boron. Every value comes from the
+          FullProf project and nothing is fitted.
+        compared:
+          - [Boron, "<sup>11</sup>B, 6.65 fm (Sears 1992)", "Additional scattering factor, 6.65 fm"]
+          - [Lanthanum, Sears 1992, FullProf's table]
+          - [Peak shape, "TCH pseudo-Voigt, cutoff 12 widths", "Npr 7, Wdt = 12"]
+      - case: pd-neut-cwl_LaB6_absorption
+        title: LaB₆, absorption
+        checks: Cylinder absorption (Hewat)
+        lead: >-
+          The LaB<sub>6</sub> pattern with absorption in a cylindrical sample, μR = 0.7. EasyDiffraction applies the factor
+          to each reflection, as FullProf does. Every value comes from the FullProf project and nothing is fitted.
+        compared:
+          - [Absorption, "Hewat cylinder, μR = 0.7, per reflection", muR = 0.7]
+          - [Peak shape, "TCH pseudo-Voigt", Npr 7]
+          - [Scattering lengths, Sears 1992, Sears 1992]
+      - case: pd-neut-cwl_LaB6_fcj-asymmetry
+        title: LaB₆, FCJ asymmetry
+        checks: Axial-divergence peak asymmetry
+        agreement: close
+        lead: >-
+          The LaB<sub>6</sub> pattern with Finger–Cox–Jephcoat axial-divergence asymmetry, S/L = D/L = 0.08. Nothing is
+          fitted. The two programs integrate the asymmetry differently, FullProf with its own quadrature and a cutoff near
+          the peak centre, so the patterns differ by about two percent at the peaks.
+        compared:
+          - [Asymmetry, "Finger–Cox–Jephcoat, S/L = D/L = 0.08", "S_L = D_L = 0.08"]
+          - [Integration, Continuous in the axial offset, FullProf's own quadrature]
+          - [Peak shape, "TCH pseudo-Voigt", Npr 7]
+      - case: pd-neut-cwl_PbSO4_basic
+        title: PbSO₄, basic
+        checks: An orthorhombic cell with three independent edges
+        lead: >-
+          Anglesite, PbSO<sub>4</sub>, in space group Pnma, so all three cell edges matter. Every value comes from the
+          FullProf project and nothing is fitted. FullProf's last point holds background only, and that single point is the
+          largest point difference.
+        compared:
+          - [Space group, P n m a, P n m a]
+          - [Peak shape, "TCH pseudo-Voigt", Npr 7]
+          - [Scattering lengths, Sears 1992, Sears 1992]
+      - case: pd-neut-cwl_PbSO4_beba-asymmetry
+        title: PbSO₄, Bérar–Baldinozzi asymmetry
+        checks: Bérar–Baldinozzi peak asymmetry
+        agreement: close
+        lead: >-
+          Anglesite with Bérar–Baldinozzi asymmetry. FullProf's reference uses the TCH pseudo-Voigt with this asymmetry,
+          which EasyDiffraction pairs with the plain pseudo-Voigt instead. So the peak widths, the mixing and the four
+          asymmetry coefficients are fitted to FullProf's pattern, and the page shows how close the two shapes get.
+        compared:
+          - [Peak shape, "Pseudo-Voigt, one width (fitted)", "TCH pseudo-Voigt, Npr 7"]
+          - [Asymmetry, "Bérar–Baldinozzi, four coefficients (fitted)", "Asy1 to Asy4"]
+          - [Structure and scale, FullProf's values, Fixed]
+      - case: pd-neut-cwl_Y2O3_isotropic-adp
+        title: Y₂O₃, isotropic ADPs
+        checks: Isotropic displacement with pure Gaussian peaks
+        lead: >-
+          Cubic Y<sub>2</sub>O<sub>3</sub> with isotropic atomic displacement and excluded regions. The peaks have no
+          Lorentzian part, which makes this one of the closest comparisons. Every value comes from the FullProf project and
+          nothing is fitted.
+        compared:
+          - [Displacement, Isotropic B, Biso]
+          - [Peak shape, "Gaussian (X = Y = 0)", "Npr 7, X = Y = 0"]
+          - [Scattering lengths, Sears 1992, Sears 1992]
+      - case: pd-neut-cwl_Y2O3_beta-adp
+        title: Y₂O₃, anisotropic ADPs
+        checks: Anisotropic displacement as β tensors
+        lead: >-
+          The Y<sub>2</sub>O<sub>3</sub> pattern with anisotropic displacement, given as FullProf's β tensors. Each site's
+          symmetry fixes some of the tensor components. Every value comes from the FullProf project and nothing is fitted.
+        compared:
+          - [Displacement, "β tensor per site", "β11 to β23"]
+          - [Peak shape, "Gaussian (X = Y = 0)", "Npr 7, X = Y = 0"]
+          - [Scattering lengths, Sears 1992, Sears 1992]
+      - case: pd-neut-cwl_YAP_multiphase
+        title: YAlO₃ and Al₂O₃, two phases
+        checks: Two phases summed in one pattern
+        lead: >-
+          YAlO<sub>3</sub> and corundum in one pattern on SPODI at FRM II, both with the pseudo-Voigt and Bérar–Baldinozzi
+          asymmetry. The structures, the scales and the widths are FullProf's. FullProf's asymmetry coefficients mean
+          something else than EasyDiffraction's, so the asymmetry is the one part that is EasyDiffraction's own.
+        compared:
+          - [Phases, "YAlO<sub>3</sub> (P b n m) and Al<sub>2</sub>O<sub>3</sub> (R -3 c)", Same]
+          - [Peak shape, "Pseudo-Voigt with Bérar–Baldinozzi asymmetry", Npr 5]
+          - [Absorption, "Hewat cylinder, μR = 0.0221", muR = 0.0221]
+      - case: pd-neut-cwl_cosio-d20_biso-tied
+        title: Co₂SiO₄, tied Biso
+        checks: FullProf's converged Co<sub>2</sub>SiO<sub>4</sub> model at 497 K
+        lead: >-
+          Co<sub>2</sub>SiO<sub>4</sub> on D20 at the ILL, at FullProf's converged values with nothing fitted, Co1 and Co2
+          at the one Biso FullProf's shared codeword gives them.
+        compared:
+          - [Space group, P n m a, P n m a]
+          - [Co Biso, One value for both sites, Shared codeword]
+          - [Peak shape, "TCH pseudo-Voigt", Npr 7]
+  - title: Neutron powder, TOF
+    heading: Neutron powder, time of flight
+    cases:
+      - case: pd-neut-tof_Fe_pseudo-voigt
+        title: Fe, pseudo-Voigt
+        checks: The time-of-flight pseudo-Voigt without exponentials
+        lead: >-
+          Ferrite on a 90° bank of BEER at ESS, with the time-of-flight pseudo-Voigt and no back-to-back exponentials.
+          Every value comes from the FullProf project, the scale included, and nothing is fitted.
+        compared:
+          - [Peak shape, "Pseudo-Voigt, σ and γ widths", Npr 7]
+          - [Scattering lengths, Sears 1992, Sears 1992]
+          - [Space group, I m -3 m, I m -3 m]
+      - case: pd-neut-tof_Si_jorgensen
+        title: Si, Jorgensen
+        checks: Back-to-back exponentials with a Gaussian
+        lead: >-
+          Silicon on SEPD at Argonne with the Jorgensen profile: back-to-back exponentials convolved with a Gaussian. Every
+          value comes from the FullProf project and nothing is fitted.
+        compared:
+          - [Peak shape, "Jorgensen (exponentials ⊗ Gaussian)", "Npr 9, γ = 0"]
+          - [Space group, F d -3 m, F d -3 m]
+          - [Instrument, "SEPD, from FullProf's .irf", .irf file]
+      - case: pd-neut-tof_Si_jorgensen-von-dreele
+        title: Si, Jorgensen–Von Dreele
+        checks: Back-to-back exponentials with a pseudo-Voigt
+        lead: >-
+          Silicon on SEPD with the Jorgensen–Von Dreele profile, where the exponentials are convolved with a pseudo-Voigt
+          that has a Lorentzian part. Every value comes from the FullProf project and nothing is fitted.
+        compared:
+          - [Peak shape, "Jorgensen–Von Dreele (exponentials ⊗ pseudo-Voigt)", Npr 9]
+          - [Space group, F d -3 m, F d -3 m]
+          - [Instrument, "SEPD, from FullProf's .irf", .irf file]
+      - case: pd-neut-tof_Si_jorgensen-von-dreele-size-strain
+        title: Si, size and strain
+        checks: Isotropic size and strain broadening
+        lead: >-
+          Silicon on SEPD with Gaussian and Lorentzian size and strain broadening on top of the Jorgensen–Von Dreele
+          profile. FullProf folds this broadening into its width coefficients; EasyDiffraction keeps it separate, so the
+          instrument widths are FullProf's minus the size and strain parts. Nothing is fitted.
+        compared:
+          - [Size and strain, "Separate Gaussian and Lorentzian terms", Inside the width coefficients]
+          - [Peak shape, "Jorgensen–Von Dreele", Npr 9]
+          - [Space group, F d -3 m, F d -3 m]
+      - case: pd-neut-tof_NCAF_jorgensen-von-dreele
+        title: NCAF, Jorgensen–Von Dreele
+        checks: A larger cubic cell on WISH, Gaussian case
+        lead: >-
+          Na<sub>2</sub>Ca<sub>3</sub>Al<sub>2</sub>F<sub>14</sub> on WISH at ISIS, with the Jorgensen–Von Dreele profile
+          whose Lorentzian terms are zero. Every value comes from the FullProf project and nothing is fitted.
+        compared:
+          - [Peak shape, "Jorgensen–Von Dreele, γ = 0", "Npr 9, γ = 0"]
+          - [Space group, I 21 3, I 21 3]
+          - [Instrument, "WISH, from FullProf's .irf", .irf file]
+      - case: pd-neut-tof_diamond_dream
+        title: Diamond, DREAM
+        checks: A simulated DREAM pattern with excluded regions
+        lead: >-
+          Diamond on a 90° bank of DREAM at ESS, with a FullProf model fitted to McStas-simulated data. The comparison
+          uses FullProf's values, a linear d-to-TOF calibration and excluded regions; nothing is fitted here.
+        compared:
+          - [Peak shape, "Jorgensen (exponentials ⊗ Gaussian)", Npr 9]
+          - [Calibration, "Linear d to TOF", "Dtt1, Zero"]
+          - [Space group, "F d -3 m, origin 1", "F d -3 m:1"]
+  - title: X-ray powder, CW
+    heading: X-ray powder, constant wavelength
+    cases:
+      - case: pd-xray-cwl_LiF_single
+        title: LiF, single wavelength
+        checks: X-ray form factors and anomalous dispersion
+        lead: >-
+          LiF with Cu Kα<sub>1</sub> and no polarization or absorption correction. The form factors and dispersion are the
+          tables FullProf uses. Every value comes from the FullProf project, the scale included, and nothing is fitted.
+        compared:
+          - [Form factors, "International Tables, 4 Gaussians (it1992)", Same]
+          - [Dispersion, "Sasaki 1989", FullProf's lab-line table]
+          - [Wavelength, 1.54056 Å, 1.54056 Å]
+      - case: pd-xray-cwl_LiF_single_polarization
+        title: LiF, polarization
+        checks: Monochromator polarization
+        lead: >-
+          The LiF pattern with a monochromator's polarization, coefficient 0.5 at 2θ<sub>m</sub> = 26.565°. FullProf's
+          factor for this case is twice EasyDiffraction's, so the scale is set to twice FullProf's; nothing is fitted.
+        compared:
+          - [Polarization, "K = 0.5, 2θ<sub>m</sub> = 26.565°", "Cthm = 0.8"]
+          - [Scale, Twice FullProf's, FullProf's]
+          - [Form factors, it1992 and Sasaki 1989, Same]
+      - case: pd-xray-cwl_LiF_single_absorption
+        title: LiF, absorption
+        checks: Cylinder absorption for X-rays
+        lead: >-
+          The LiF pattern with absorption in a cylindrical sample, μR = 0.9, applied to each reflection. Every value comes
+          from the FullProf project and nothing is fitted.
+        compared:
+          - [Absorption, "Hewat cylinder, μR = 0.9, per reflection", muR = 0.9]
+          - [Form factors, it1992 and Sasaki 1989, Same]
+          - [Wavelength, 1.54056 Å, 1.54056 Å]
+      - case: pd-xray-cwl_LiF_doublet
+        title: LiF, Kα doublet
+        checks: The Cu Kα<sub>1</sub>/Kα<sub>2</sub> doublet
+        lead: >-
+          The LiF pattern with both Cu Kα lines, Kα<sub>2</sub> at half the intensity of Kα<sub>1</sub>. Every value comes
+          from the FullProf project and nothing is fitted.
+        compared:
+          - [Wavelengths, "1.54056 Å and 1.54440 Å", Lambda1 and Lambda2]
+          - [Intensity ratio, "0.5", Ratio = 0.5]
+          - [Form factors, it1992 and Sasaki 1989, Same]
+      - case: pd-xray-cwl_PbSO4_round-robin
+        title: PbSO₄, X-ray round robin
+        checks: Kα doublet, polarization and asymmetry together
+        agreement: close
+        lead: >-
+          Anglesite from the X-ray Rietveld round robin, with the Cu Kα doublet, monochromator polarization and
+          Bérar–Baldinozzi asymmetry. As on the neutron PbSO<sub>4</sub> asymmetry page, FullProf's peak shape is one
+          EasyDiffraction does not have, so the widths, the mixing and the asymmetry are fitted to FullProf's pattern.
+        compared:
+          - [Peak shape, "Pseudo-Voigt with Bérar–Baldinozzi (fitted)", "TCH pseudo-Voigt, Npr 7"]
+          - [Wavelengths, "Cu Kα doublet, ratio 0.5", Lambda1 and Lambda2]
+          - [Polarization, "2θ<sub>m</sub> from Cthm = 0.8", Cthm = 0.8]

@@ -17,6 +17,11 @@ This reference explains the models and numerical conventions used to calculate a
 - [Parameter explanations](parameters.md) link each scientific parameter to its equation, units and model.
 - [Conventions](conventions.md) fix the notation used throughout this reference.
 
+## See how the calculations compare
+
+[Verification](verification/index.md) calculates patterns with EasyDiffraction and compares them with FullProf's for
+the same structures and instruments, case by case.
+
 ## Ask an AI assistant about the physics
 
 The application's [built-in assistant](../user-guide/ai-assistant/index.md) and your own assistant can both read this

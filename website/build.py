@@ -47,6 +47,7 @@ from render_parameter_reference import render as render_parameter_reference
 from render_release_notes import latest_release
 from render_release_notes import render as render_release_notes
 from render_tutorials import publish_tutorials
+from render_verification import render_verification
 from render_workflow import render as render_workflow
 
 ROOT = Path(__file__).resolve().parent
@@ -440,8 +441,9 @@ def _check_navigation(config_data: dict) -> None:
         if found != stages:
             raise SystemExit(f'{interface}: Analysis workflow must contain {stages}')
     physics = next(entry['Physics'] for entry in config_data['nav'] if 'Physics' in entry)
-    if [next(iter(entry)) for entry in physics] != ['Start here', 'Physical models']:
-        raise SystemExit('Physics: groups must be Start here and Physical models')
+    groups = [next(iter(entry)) for entry in physics]
+    if groups != ['Start here', 'Physical models', 'Verification']:
+        raise SystemExit('Physics: groups must be Start here, Physical models and Verification')
     print('Shared interface workflow navigation: PASS', flush=True)
 
 
@@ -1457,6 +1459,11 @@ def main() -> None:  # noqa: PLR0915 - the build, step by step
                     skip=args.no_notebooks,
                     base_url=args.base_url,
                 )
+            )
+            render_verification(
+                require_outputs=args.require_outputs,
+                skip=args.no_notebooks,
+                base_url=args.base_url,
             )
         if args.github_releases:
             releases = json.loads(args.github_releases.read_bytes())

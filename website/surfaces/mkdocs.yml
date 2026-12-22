@@ -39,6 +39,7 @@ extra_css:
   - assets/experiment-tags.css
   - assets/icon-fonts.css
   - assets/parameter-reference.css
+  - assets/verification.css
   - assets/about/about.css
 extra_javascript:
   - assets/example-catalogue.js
@@ -71,6 +72,11 @@ extra:
     What's new: ed/whats-new
     Built-in assistant: ed/assistant
     AI assistant: ed/assistant
+  # Menu sections shown as the type chips their pages carry; the words stay as the tooltip.
+  title_chips:
+    Neutron powder, CW: [pd, neut, cwl]
+    Neutron powder, TOF: [pd, neut, tof]
+    X-ray powder, CW: [pd, xray, cwl]
   section_icons:
     Getting started: ed/start
     Learning path: ed/tutorials
@@ -270,6 +276,34 @@ nav:
       - physics/fitting/index.md
       - Minimization: physics/minimization.md
       - Reliability factors: physics/reliability.md
+  - Verification:
+    - physics/verification/index.md
+    - Neutron powder, CW:
+      - LBCO, basic: physics/verification/pd-neut-cwl_LBCO_basic.md
+      - LBCO, preferred orientation: physics/verification/pd-neut-cwl_LBCO_preferred-orientation.md
+      - LaB₆, basic: physics/verification/pd-neut-cwl_LaB6_basic.md
+      - LaB₆, ¹¹B: physics/verification/pd-neut-cwl_LaB6_11B.md
+      - LaB₆, absorption: physics/verification/pd-neut-cwl_LaB6_absorption.md
+      - LaB₆, FCJ asymmetry: physics/verification/pd-neut-cwl_LaB6_fcj-asymmetry.md
+      - PbSO₄, basic: physics/verification/pd-neut-cwl_PbSO4_basic.md
+      - PbSO₄, Bérar–Baldinozzi asymmetry: physics/verification/pd-neut-cwl_PbSO4_beba-asymmetry.md
+      - Y₂O₃, isotropic ADPs: physics/verification/pd-neut-cwl_Y2O3_isotropic-adp.md
+      - Y₂O₃, anisotropic ADPs: physics/verification/pd-neut-cwl_Y2O3_beta-adp.md
+      - YAlO₃ and Al₂O₃, two phases: physics/verification/pd-neut-cwl_YAP_multiphase.md
+      - Co₂SiO₄, tied Biso: physics/verification/pd-neut-cwl_cosio-d20_biso-tied.md
+    - Neutron powder, TOF:
+      - Fe, pseudo-Voigt: physics/verification/pd-neut-tof_Fe_pseudo-voigt.md
+      - Si, Jorgensen: physics/verification/pd-neut-tof_Si_jorgensen.md
+      - Si, Jorgensen–Von Dreele: physics/verification/pd-neut-tof_Si_jorgensen-von-dreele.md
+      - Si, size and strain: physics/verification/pd-neut-tof_Si_jorgensen-von-dreele-size-strain.md
+      - NCAF, Jorgensen–Von Dreele: physics/verification/pd-neut-tof_NCAF_jorgensen-von-dreele.md
+      - Diamond, DREAM: physics/verification/pd-neut-tof_diamond_dream.md
+    - X-ray powder, CW:
+      - LiF, single wavelength: physics/verification/pd-xray-cwl_LiF_single.md
+      - LiF, polarization: physics/verification/pd-xray-cwl_LiF_single_polarization.md
+      - LiF, absorption: physics/verification/pd-xray-cwl_LiF_single_absorption.md
+      - LiF, Kα doublet: physics/verification/pd-xray-cwl_LiF_doublet.md
+      - PbSO₄, X-ray round robin: physics/verification/pd-xray-cwl_PbSO4_round-robin.md
 - About:
   - about/index.md
   - Get in touch: about/community.md
