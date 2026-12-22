@@ -1090,7 +1090,7 @@ def _feedback_dialog_texts(qml: str) -> dict:
     # sending, sent (then "But …" for a file the service did not keep), too many, not sent with a
     # reason, no connection, refused with a reason, failed.
     line = one(
-        r'objectName: "feedback\.status"[^\n]*\n(?:[^\n]*\n){0,6}?'
+        r'objectName: "feedback\.status"[^\n]*\n(?:[^\n]*\n){0,12}?'
         r'\s*text: dialog\.sending \?([^\n]*)',
         'the status line',
     )
