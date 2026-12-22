@@ -1249,6 +1249,16 @@
    }
   },
   "installers.yml": {
+   "credentials": {
+    "if": [
+     [
+      "github.repository == 'enhantica/edi' && github.event_name == 'workflow_dispatch' && inputs.prepare_preview_release"
+     ]
+    ],
+    "steps": {
+     "Read both repositories with them": {}
+    }
+   },
    "pin": {
     "if": [
      [
@@ -1347,6 +1357,7 @@
      ]
     ],
     "steps": {
+     "The release route's tokens were proven": {},
      "The receipts of the installers' checked content": {},
      "Check every file that is published": {},
      "Attach qualified online installers to the draft": {

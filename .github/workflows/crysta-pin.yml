@@ -33,6 +33,10 @@ permissions:
   contents: read
   actions: read
 
+env:
+  # The private source repository's name, so a rename changes no workflow (ADR-0148).
+  CRYSTA_SOURCE: ${{ vars.CRYSTA_SOURCE }}
+
 jobs:
   # Nothing of crysta's comes onto this runner: the check asks GitHub for the commit's record alone.
   pin:
@@ -40,7 +44,7 @@ jobs:
     timeout-minutes: 250  # waits up to four hours while another run tests the same crysta commit
     name: pin
     if: github.repository == 'enhantica/edi' && github.event_name != 'schedule' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false))
-    environment: crysta-sdk
+    environment: crysta-source
     runs-on: ubuntu-24.04
     outputs:
       sha: ${{ steps.commit.outputs.sha }}
@@ -76,6 +80,9 @@ jobs:
           fi
           { echo "sha=$sha"; echo "set=$SET"; } >> "$GITHUB_OUTPUT"
           echo "crysta-ci pin sha=$sha set=$SET run=$GITHUB_RUN_ID/$GITHUB_RUN_ATTEMPT"
+      # With no repository named, the token would read every repository the app is installed on.
+      - name: Refuse a source repository that is not named
+        run: python3 tools/ci/crysta_fetch.py --source
       # A commit edi already pinned, or one named by hand, may be older than crysta.yml's newest checks.
       - name: Whether the commit was pinned before this change
         id: existing
@@ -92,17 +99,20 @@ jobs:
         uses: actions/create-github-app-token@v2
         with:
           app-id: ${{ vars.ENHANTICA_APP_ID }}
-          private-key: ${{ secrets.CRYSTA_READ_KEY }}
-          owner: enhantica
-          repositories: crysta
+          private-key: ${{ secrets.CRYSTA_SOURCE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: ${{ env.CRYSTA_SOURCE }}
           permission-contents: read
+      # The step keeps its required name (ADR-0147) until this workflow leaves edi.
       - name: Refuse a commit enhantica/crysta does not have
         env:
           GH_TOKEN: ${{ steps.token.outputs.token }}
+          TOKEN: ${{ steps.token.outputs.token }}
           SHA: ${{ steps.commit.outputs.sha }}
         run: |
-          if ! gh api "repos/enhantica/crysta/git/commits/$SHA" --silent; then
-            echo "enhantica/crysta has no commit $SHA" >&2
+          python3 tools/ci/crysta_fetch.py --prove-source
+          if ! gh api "repos/$GITHUB_REPOSITORY_OWNER/$CRYSTA_SOURCE/git/commits/$SHA" --silent; then
+            echo "$CRYSTA_SOURCE has no commit $SHA" >&2
             exit 1
           fi
       - name: Whether the commit is still to build and test
@@ -155,7 +165,7 @@ jobs:
     if: ${{ !cancelled() && needs.pin.outputs.run == 'true' }}
     # The set and commit in the name tell the release which run qualified which pin, also when the job failed.
     name: qualification · ${{ needs.pin.outputs.set }} · ${{ needs.pin.outputs.sha }}
-    environment: crysta-sdk
+    environment: crysta-source
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     defaults:
@@ -184,7 +194,7 @@ jobs:
         with:
           sha: ${{ needs.pin.outputs.sha }}
           app-id: ${{ vars.ENHANTICA_APP_ID }}
-          private-key: ${{ secrets.CRYSTA_READ_KEY }}
+          private-key: ${{ secrets.CRYSTA_SOURCE_KEY }}
       - name: Every test has one outcome
         run: |
           out="$PWD" parts="$RUNNER_TEMP/parts" aside=""
