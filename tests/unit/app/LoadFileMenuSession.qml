@@ -7,11 +7,19 @@ import EdiAcceptance 1.0
 import ReportAcceptance 1.0
 import "MeasuredLoad.js" as MeasuredLoad
 import "RenderedTable.js" as Render
+import "UiInteraction.js" as Ui
+import "TooltipSettings.js" as TooltipSettings
 
 OnlineLoadSession {
     readonly property var experimentPage: ({page: AppState.Page.Experiment, group: "experiments"})
 
+    property string previousTips: ""
+
     function cleanup() {
+        if (previousTips !== "") {
+            TooltipSettings.setLevel(Preferences, previousTips);
+            previousTips = "";
+        }
         if (renderedLoadMenu?.visible)
             renderedLoadMenu.close();
         for (const name of ["datasets.choice", "datasets.replaceScan"])
@@ -21,6 +29,12 @@ OnlineLoadSession {
         for (const folder of [false, true])
             for (const chooser of SettingsProof.projectFileDialogs(app, folder))
                 chooser.reject();
+        const options = findChild(app, "dataLoad.options");
+        if (options?.visible)
+            options.reject();
+        const draft = findChild(app, "experiments.createDialog");
+        if (draft?.visible)
+            draft.reject();
         cleanupOnlineControls();
     }
 
@@ -67,10 +81,7 @@ OnlineLoadSession {
         let instrument = false;
         if (route === "create-data" || route === "create-instrument") {
             instrument = route === "create-instrument";
-            click(pageControl("experiments.create"));
-            const dialog = findChild(app, "experiments.createDialog");
-            verify(dialog !== null, "Create experiment opens its real type dialog");
-            tryCompare(dialog, "opened", true, 3000, "The Create experiment dialog is ready for input");
+            const dialog = createDialog();
             const name = "experiments.createDialog." + (instrument ? "loadResolution" : "loadData");
             const control = findChild(dialog, name);
             verify(control !== null, "The creation dialog offers the requested file entry point");
@@ -80,8 +91,7 @@ OnlineLoadSession {
             const experiment = Session.project.currentExperiment;
             const name = experiment.instrumentFile ? "experiments.instrument.0" : "experiments.loadInstrument.0";
             const control = findChild(pageItem(), name);
-            verify(control && control.visible && control.enabled,
-                   "The Experiment row exposes the live instrument control for the selected powder row");
+            verify(control && control.visible && control.enabled, "The Experiment row exposes the live instrument control for the selected powder row");
             click(control);
         } else if (route === "datasets-add") {
             const datasets = pageControl("group.datasets");
@@ -94,18 +104,226 @@ OnlineLoadSession {
             if (route === "table-replace") {
                 click(cell);
             } else {
-                const load = Render.descendants(cell).find(item =>
-                    item !== cell && item.text === "Load" && typeof item.clicked === "function");
+                const load = Render.descendants(cell).find(item => item !== cell && item.text === "Load" && typeof item.clicked === "function");
                 verify(load && load.enabled, "The empty experiment cell provides its Load button");
                 click(load);
             }
         }
         const name = instrument ? "experiments.instrumentMenu" : "experiments.load.dataMenu";
-        const menu = findChild(pageItem(), name);
-        verify(menu !== null, "The Experiment page owns the resulting file menu");
-        tryCompare(menu, "opened", true, 3000, "The real entry point opens its file menu");
+        let menu;
+        tryVerify(() => {
+            menu = Probe.objectsNamed(app, name).find(popup => popup.opened);
+            return menu !== undefined;
+        }, 3000, "The real entry point opens the shared file menu");
         renderedLoadMenu = menu;
         return menu;
+    }
+
+    function createDialog() {
+        let dialog = findChild(app, "experiments.createDialog");
+        if (!dialog?.opened) {
+            click(pageControl("experiments.create"));
+            dialog = Ui.experimentDialog(this, app, "experiments.createDialog");
+        }
+        return dialog;
+    }
+
+    function draftField(dialog, kind) {
+        const field = findChild(dialog, "experiments.createDialog." + kind + "Path");
+        verify(field && field.visible && field.readOnly, "The draft path is a visible read-only field");
+        compare(field.placeholderText, "No file", "The draft path has the approved empty placeholder");
+        return field;
+    }
+
+    function sourcePath(name) {
+        const url = input().paths[name];
+        return decodeURIComponent(url.replace(Qt.platform.os === "windows" ? /^file:\/\/\// : /^file:\/\//, ""));
+    }
+
+    function waitForDraftPath(dialog, kind, file) {
+        const field = draftField(dialog, kind);
+        tryCompare(field, "text", sourcePath(file), 5000, "The read-only field displays the loaded file's path");
+        verify(dialog.opened, "Loading a file keeps Create experiment open");
+        if (previousTips === "") {
+            previousTips = TooltipSettings.level(Preferences);
+            TooltipSettings.setLevel(Preferences, "All");
+        }
+        mouseMove(field, field.width / 2, field.height / 2);
+        tryVerify(() => Render.texts(Ui.windowRoot(app)).some(item => Ui.rendered(item) && item.text === sourcePath(file) && !Render.descendants(field).includes(item)), 5000, "Hovering the field renders the entire path in a separate tooltip");
+        mouseMove(app.contentItem, 1, 1);
+    }
+
+    function draftChooser(kind) {
+        const menu = openMenu(kind === "instrument" ? "create-instrument" : "create-data");
+        return visibleChooser(sourceRows(menu, kind, true)[0]);
+    }
+
+    function check_draft_defaults() {
+        const project = prepare("powder");
+        verify(project.loadStructure(fixture({file: "easydiffraction/structures/lbco.cif"})),
+               "The no-data witness has a real structure for its simulation");
+        const dialog = createDialog();
+        verify(waitForPolish(dialog.contentItem), "The Create sections finish layout before their order is checked");
+        const headings = ["Type", "Instrument file", "Data"].map(label => Render.texts(dialog.contentItem).find(item => item.visible && item.text === label));
+        verify(headings.every(Boolean), "Create shows the three approved section headings");
+        const y = headings.map(item => item.mapToItem(dialog.contentItem, 0, 0).y);
+        verify(y[0] < y[1] && y[1] < y[2], "Type precedes Instrument file, which precedes Data");
+        for (const [kind, buttonName] of [["instrument", "loadResolution"], ["data", "loadData"]]) {
+            const field = draftField(dialog, kind);
+            const button = findChild(dialog, "experiments.createDialog." + buttonName);
+            verify(button && button.visible && button.text === "Load", "Each file row starts with its Load control");
+            compare(field.text, "", "The empty path uses the placeholder before any file is loaded");
+            const left = button.mapToItem(dialog.contentItem, 0, 0);
+            const right = field.mapToItem(dialog.contentItem, 0, 0);
+            const gap = right.x - left.x - button.width;
+            verify(gap >= -1 && Math.abs(field.width - (2 * button.width + gap)) <= 2, "The path spans the two columns to the right of Load");
+        }
+        const text = Render.texts(dialog.contentItem).filter(item => item.visible).map(item => item.text);
+        verify(text.includes("Optional. Without a file the instrument starts from default values."), "The instrument section describes the default values");
+        verify(text.includes("Optional. Without data the experiment simulates its pattern."), "The data section describes simulation without a file");
+        const before = project.experiments.count;
+        click(dialog.standardButton(Dialog.Ok));
+        tryCompare(dialog, "visible", false, 5000, "Create releases the dialog");
+        compare(project.experiments.count, before + 1, "Create inserts one experiment");
+        const experiment = project.currentExperiment;
+        compare(experiment.instrument.parameterNamed("setup_wavelength").value, 1, "An experiment created without an instrument file gets the documented one-angstrom default");
+        verify(experiment.calculationOnly && !experiment.instrumentFile, "An experiment created without files starts in calculation-only mode with default instrument values");
+    }
+
+    function check_draft_files_data() {
+        return [
+            {
+                tag: "cwl-create",
+                instrument: "beam.prm",
+                file: "values.xye",
+                keep: true,
+                required: ["instrument.setup_wavelength"],
+                parameter: "setup_wavelength",
+                value: 1.01,
+                rows: "text"
+            },
+            {
+                tag: "tof-cancel",
+                instrument: "tof.instprm",
+                file: "uncalibrated.gsa",
+                keep: false,
+                required: ["instrument.calib_d_to_tof_linear", "instrument.calib_d_to_tof_offset", "instrument.calib_d_to_tof_quadratic"],
+                parameter: "calib_d_to_tof_linear",
+                value: 16000,
+                rows: "gsas"
+            }
+        ];
+    }
+
+    function draftOptions(dialog, project, file, required, publish) {
+        const chooser = draftChooser("data");
+        choose(chooser, file, null, accept => {
+            const submit = () => {
+                accept();
+                const options = findChild(app, "dataLoad.options");
+                tryVerify(() => {
+                    settle();
+                    return options.opened;
+                }, 7000, "The selected pattern reaches the real data load question");
+                verify(dialog.opened, "Create experiment stays open while data options are answered");
+                compare(options.essentials.map(entry => entry.item).sort(), [...required].sort(), "The data question asks for exactly the essentials missing from its draft and input file");
+                if (!publish) {
+                    click(options.standardButton(Dialog.Cancel));
+                    tryCompare(options, "visible", false, 3000, "Cancelling the question returns to the draft");
+                }
+            };
+            if (publish)
+                MeasuredLoad.run(this, app, project, submit);
+            else
+                submit();
+        });
+    }
+
+    function check_draft_files(data) {
+        const project = prepare("powder");
+        if (data.rows === "gsas")
+            verify(project.setNewExperimentType("beamMode", "time-of-flight"), "The new experiment is configured for TOF data");
+        const original = project.currentExperiment;
+        project.title = "Before the draft";
+        const before = project.experiments.count;
+        const dialog = createDialog();
+        draftOptions(dialog, project, data.file, data.required, false);
+
+        choose(draftChooser("instrument"), data.instrument, null, accept => accept());
+        waitForDraftPath(dialog, "instrument", data.instrument);
+        const draft = project.draftExperiment;
+        verify(draft !== null, "The selected instrument belongs to the pending experiment");
+        fuzzyCompare(draft.instrument.parameterNamed(data.parameter).value, data.value, 1e-9, "The draft receives the independently specified instrument coefficient");
+
+        const previous = project.startedDataLoad();
+        const outcomes = [];
+        const record = (id, loaded) => outcomes.push([id, loaded]);
+        project.dataLoadSettled.connect(record);
+        try {
+            choose(draftChooser("data"), "corrupt.xye", null, accept => accept());
+            tryVerify(() => outcomes.some(([id, loaded]) => id > previous && !loaded), 7000, "The corrupt pattern settles as a refused load");
+        } finally {
+            project.dataLoadSettled.disconnect(record);
+        }
+        compare(draftField(dialog, "data").text, "", "Refused data leaves its path empty");
+        compare(draftField(dialog, "instrument").text, sourcePath(data.instrument), "Refused data keeps the loaded instrument in its own field");
+        verify(dialog.opened, "A refused file keeps Create experiment open");
+
+        draftOptions(dialog, project, data.file, [], true);
+        waitForDraftPath(dialog, "data", data.file);
+        compare(project.draftDataCount, 1, "The pending experiment holds the one selected pattern");
+        if (!data.keep) {
+            click(dialog.standardButton(Dialog.Cancel));
+            tryCompare(dialog, "visible", false, 5000, "Cancel closes the loaded draft");
+            compare(project.experiments.count, before, "Cancel removes the draft and its loaded pattern");
+            compare(project.currentExperiment, original, "Cancel restores the previous experiment selection");
+            project.undo();
+            verify(project.title !== "Before the draft" && project.experiments.count === before,
+                   "After Cancel the next Undo belongs to the last edit made before the draft");
+            verify(!project.draftExperiment && !project.draftInstrumentFile && !project.draftDataFile && project.draftDataCount === 0, "Cancel clears the draft, its file references and its data rows");
+            return;
+        }
+
+        click(dialog.standardButton(Dialog.Ok));
+        tryCompare(dialog, "visible", false, 5000, "Create commits the loaded draft");
+        compare(project.experiments.count, before + 1, "Create publishes just one experiment for the two files");
+        verify(project.currentExperiment !== original, "Create selects the published experiment");
+        fuzzyCompare(project.currentExperiment.instrument.parameterNamed(data.parameter).value, data.value, 1e-9, "The published experiment retains the imported instrument value");
+        measured(project, input().rows[data.rows]);
+        project.undo();
+        compare(project.experiments.count, before, "One Undo removes the experiment and both of its files");
+        verify(project.currentExperiment.calculationOnly && !project.currentExperiment.instrumentFile, "Undo leaves the original experiment without either draft file");
+        project.redo();
+        compare(project.experiments.count, before + 1, "One Redo restores the experiment with both files");
+        fuzzyCompare(project.currentExperiment.instrument.parameterNamed(data.parameter).value, data.value, 1e-9, "Redo restores the authored instrument value");
+        measured(project, input().rows[data.rows]);
+    }
+
+    function check_draft_instrument_refusal() {
+        const project = prepare("powder");
+        const dialog = createDialog();
+        const previous = project.startedDataLoad();
+        const chooser = draftChooser("data");
+        choose(chooser, "values.xye", null, accept => MeasuredLoad.run(this, app, project, () => {
+                accept();
+                tryVerify(() => project.startedDataLoad() > previous && project.dataLoadQuestion.active, 7000, "The uncalibrated pattern asks for its wavelength");
+                const options = findChild(app, "dataLoad.options");
+                tryVerify(() => {
+                settle();
+                return options.opened;
+            }, 5000, "The missing wavelength is asked in the real popup");
+                const field = findChild(options.contentItem, "dataLoad.essential.instrument.setup_wavelength");
+                verify(field && field.visible, "The data-only draft shows an editable wavelength");
+                options.checkEssential("instrument.setup_wavelength", "1.54");
+            }));
+        waitForDraftPath(dialog, "data", "values.xye");
+        const warnings = Probe.rows(Session.loadWarnings).length;
+        choose(draftChooser("instrument"), "beam.foreign", null, accept => accept());
+        tryVerify(() => project.lastError !== "" || Probe.rows(Session.loadWarnings).length > warnings, 5000, "The unsupported instrument suffix reaches an explicit refusal");
+        verify(dialog.opened, "The refused instrument file keeps Create experiment open");
+        compare(draftField(dialog, "instrument").text, "", "The refused instrument keeps its No file placeholder");
+        compare(draftField(dialog, "data").text, sourcePath("values.xye"), "Refusing an instrument preserves the loaded data path");
+        compare(project.draftDataCount, 1, "Refusing an instrument preserves the loaded data rows");
     }
 
     function itemList(menu) {
@@ -114,12 +332,9 @@ OnlineLoadSession {
     }
 
     // Before: format actions with extension hints. After: source actions with no hints.
-    function sourceRows(menu, kind) {
-        const rows = itemList(menu);
-        const expected = kind === "instrument"
-            ? ["From a file on this computer…", "Save instrument file as…"]
-            : ["From files on this computer…", "From a folder on this computer…",
-               "From EasyDiffraction database…", "From web address…"];
+    function sourceRows(menu, kind, draft = false) {
+        const rows = itemList(menu).filter(item => !draft || item.enabled);
+        const expected = kind === "instrument" ? (draft ? ["From a file on this computer…"] : ["From a file on this computer…", "Save instrument file as…"]) : ["From files on this computer…", "From a folder on this computer…", "From EasyDiffraction database…", "From web address…"];
         compare(rows.map(row => row.text), expected, "The menu lists exactly the approved source actions");
         verify(rows.every(row => (row.hint ?? "") === ""), "The source actions carry no secondary hints");
         verify(rows[0].enabled, "The local-file action opens the chooser");
@@ -179,17 +394,27 @@ OnlineLoadSession {
     }
 
     function check_families(data) {
-        const kind = data.tag.includes("instrument") ? "instrument" :
-                     data.tag === "reflections" ? "single crystal" : "powder";
+        const kind = data.tag.includes("instrument") ? "instrument" : data.tag === "reflections" ? "single crystal" : "powder";
         if (data.tag !== "datasets-add") {
             const project = prepare(kind);
             if (data.tag === "table-replace")
-                MeasuredLoad.run(this, app, project, () => project.loadDataInto(project.currentExperiment,
-                                 input().paths["values.xye"]));
+                MeasuredLoad.run(this, app, project, () => project.loadDataInto(project.currentExperiment, input().paths["values.xye"]));
         }
-        sourceRows(openMenu(data.tag), kind);
-        verify(SettingsProof.key(renderedLoadMenu.contentItem, Qt.Key_Escape),
-               "Escape is sent to the window that owns the open menu");
+        const draft = data.tag.startsWith("create-");
+        if (draft) {
+            const table = openMenu(kind === "instrument" ? "instrument-cell" : "table-load");
+            const tableSources = sourceRows(table, kind).filter(item => item.text.startsWith("From ")).map(item => item.text);
+            table.close();
+            tryCompare(table, "opened", false, 3000, "The table menu closes before the Create menu opens");
+            const dialog = createDialog();
+            const menu = openMenu(data.tag);
+            verify(dialog.opened, "Opening the file menu keeps the same Create dialog open");
+            compare(sourceRows(menu, kind, true).map(item => item.text), tableSources,
+                    "Create offers the same load sources as the corresponding table cell");
+        } else {
+            sourceRows(openMenu(data.tag), kind);
+        }
+        verify(SettingsProof.key(renderedLoadMenu.contentItem, Qt.Key_Escape), "Escape is sent to the window that owns the open menu");
         tryCompare(renderedLoadMenu, "opened", false, 3000, "Escape dismisses the shared file menu");
     }
 
@@ -378,28 +603,24 @@ OnlineLoadSession {
                 verify(wavelength !== null, "The reflection experiment accepts its known wavelength");
                 wavelength.value = 0.793;
             }
-            const menu = openMenu(data.instrument ? "create-instrument" : "table-load");
+            const menu = openMenu(data.instrument ? "instrument-cell" : "table-load");
             const chooser = visibleChooser(sourceRows(menu, kind)[0]);
             const family = allFiles ? null : input().families[kind].find(row => row[0] === data.family);
             if (data.refusal) {
                 checkRefusal(chooser, data, family, project);
             } else if (data.instrument) {
                 choose(chooser, data.file, family, accept => accept());
-                tryCompare(project.currentExperiment, "instrumentFile", data.file, 5000,
-                           "The selected instrument file is applied to the experiment");
+                tryCompare(project.currentExperiment, "instrumentFile", data.file, 5000, "The selected instrument file is applied to the experiment");
                 for (const [name, value] of Object.entries(input().instrument[data.tag])) {
                     const parameter = project.currentExperiment.instrument.parameterNamed(name);
                     verify(parameter !== null, "The project exposes the imported instrument parameter " + name);
-                    fuzzyCompare(parameter.value, value, 1e-9,
-                                 "The instrument value agrees with the independent reference");
+                    fuzzyCompare(parameter.value, value, 1e-9, "The instrument value agrees with the independent reference");
                 }
             } else {
                 choose(chooser, data.file, family, accept => MeasuredLoad.run(this, app, project, accept));
-                verify(!project.currentExperiment.calculationOnly,
-                       "The experiment has loaded the observations through its chooser");
+                verify(!project.currentExperiment.calculationOnly, "The experiment has loaded the observations through its chooser");
                 if (data.reflections) {
-                    const rows = Probe.rows(project.currentExperiment.singleCrystalReflections)
-                        .map(row => [row.h, row.k, row.l, row.intensityMeas, row.intensityMeasSu]);
+                    const rows = Probe.rows(project.currentExperiment.singleCrystalReflections).map(row => [row.h, row.k, row.l, row.intensityMeas, row.intensityMeasSu]);
                     compare(rows, input().reflections, "The reflection indices and intensities match the input bytes");
                 } else {
                     measured(project, input().rows[data.rows]);

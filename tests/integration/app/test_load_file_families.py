@@ -19,6 +19,8 @@ def prepare_inputs(mailbox):
     )
 
     shutil.copyfile(files / 'values.xye', files / 'second.xye')
+    write_pattern(files, 'corrupt.xye', 'This file contains no observations.\n')
+    write_pattern(files, 'uncalibrated.gsa', centred_pattern())
 
     selections = {}
     for count in (1, 2):
@@ -46,6 +48,7 @@ def prepare_inputs(mailbox):
     for name in ('beam.instprm', 'beam.foreign'):
         shutil.copyfile(instrument / 'gsas2_hb2a.instprm', files / name)
     shutil.copyfile(instrument / 'fullprof/cw-1/lab6.irf', files / 'beam.irf')
+    shutil.copyfile(ROOT / 'tests/fixtures/sample_broadening/tof.instprm', files / 'tof.instprm')
     maud = ROOT / 'tests/fixtures/maud_asymmetry/default.par'
     for name in ('beam.par', 'maud.cif'):
         shutil.copyfile(maud, files / name)
@@ -193,3 +196,16 @@ def test_family_choices_limit_the_real_file_dialog(load_file_host, kind):
 )
 def test_family_and_all_files_use_the_same_reader(load_file_host, source):
     load_file_host.check('dispatch', source)
+
+
+def test_create_draft_default_layout_and_simulation(load_file_host):
+    load_file_host.check('draft_defaults')
+
+
+@pytest.mark.parametrize('action', ['cwl-create', 'tof-cancel'])
+def test_create_draft_files_are_one_transaction(load_file_host, action):
+    load_file_host.check('draft_files', action)
+
+
+def test_create_draft_refused_instrument_preserves_data(load_file_host):
+    load_file_host.check('draft_instrument_refusal')

@@ -10,7 +10,7 @@
 #
 # measurement_platform = linux
 # measurement_source = local
-# measured_utc = 2026-12-22T15:17:36Z
+# measured_utc = 2026-12-22T21:04:58Z
 #
 # Recorded from: scoped serial E04-T105-tests-seq7-runtimes.log
 # Recorded from: scoped serial edi-runtimes.log, previous runtime rows retained
@@ -216,6 +216,10 @@
 # Recorded from: isolated FullProf catalogue provenance checks over edi ecbf3b236
 # Recorded from: scoped serial measurement of fourteen browser omitted input cases
 #
+# Recorded from: measured test run (4 node(s) measured once, 223563 banked, 0 stale row(s) dropped)
+# Collected tests: 352360; with a reported duration: 118045
+# Module-scoped fixture costs recorded: 269
+#
 # Breaches are decided PER TIER against the table
 # below, which the loader validates against the code constants - a manifest must state
 # the contract it is actually governed by, not a number that governs nothing.
@@ -229,12 +233,12 @@
 # so the header cannot disagree with the rows beneath it. Holes now SURVIVE a
 # regeneration: they used to be rewritten as 0.000, which is a
 # measurement nobody took and which passes every tier threshold.
-# inventory_python = 352356
+# inventory_python = 352360
 # inventory_cpp = 259
 # inventory_measured = 223563
-# inventory_unmeasured = 129052
+# inventory_unmeasured = 129056
 # Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
-# inventory_pr_python = 40341
+# inventory_pr_python = 40345
 
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:dark]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:light]
@@ -805,6 +809,10 @@ UNMEASURED:failed-in-this-run	tests/integration/app/test_linux_number_format.py:
 UNMEASURED:failed-in-this-run	tests/integration/app/test_linux_number_format.py::test_native_number_and_date_formats[nio_magnetic_bragg_peak-german]
 0.000	tests/integration/app/test_linux_number_format.py::test_native_number_and_date_formats[report_and_table_use_decimal_point-english]
 0.000	tests/integration/app/test_linux_number_format.py::test_native_number_and_date_formats[report_and_table_use_decimal_point-german]
+UNMEASURED:failed-in-this-run	tests/integration/app/test_load_file_families.py::test_create_draft_default_layout_and_simulation
+UNMEASURED:failed-in-this-run	tests/integration/app/test_load_file_families.py::test_create_draft_files_are_one_transaction[cwl-create]
+UNMEASURED:failed-in-this-run	tests/integration/app/test_load_file_families.py::test_create_draft_files_are_one_transaction[tof-cancel]
+UNMEASURED:failed-in-this-run	tests/integration/app/test_load_file_families.py::test_create_draft_refused_instrument_preserves_data
 UNMEASURED:not-completed-in-this-run	tests/integration/app/test_load_file_families.py::test_datasets_add_opens_the_shared_measured_menu
 UNMEASURED:not-completed-in-this-run	tests/integration/app/test_load_file_families.py::test_family_and_all_files_use_the_same_reader[cif]
 UNMEASURED:not-completed-in-this-run	tests/integration/app/test_load_file_families.py::test_family_and_all_files_use_the_same_reader[foreign-instrument-suffix]
@@ -352880,6 +352888,7 @@ UNMEASURED:not-completed-in-this-run	tests/unit/py/test_web_science_identity.py:
 # module-cost: 0.592	tests/integration/app/test_feedback_completion.py
 # module-cost: 10.317	tests/integration/app/test_legend_marks.py
 # module-cost: 16.880	tests/integration/app/test_linux_number_format.py
+# module-cost: 1.901	tests/integration/app/test_load_file_families.py
 # module-cost: 9.753	tests/integration/app/test_magnetic_preview.py
 # module-cost: 2.087	tests/integration/app/test_measured_data_options.py
 # module-cost: 1.318	tests/integration/app/test_nexus_from_file.py
