@@ -109,32 +109,27 @@ AppDialog {
         finish(false);
     }
 
-    // As wide and as high as they are where the window has the room, else scrolled.
+    // As wide as the side bar's content where the window has the room, else as the window allows: then two selectors
+    // to a row, and each file's path under its button. What is too high is scrolled.
+    readonly property bool narrow: column.width < EaStyle.Sizes.fontPixelSize * 30
     readonly property real roomWidth: (parent ? parent.width * 0.95 : 1200) - leftPadding - rightPadding
     readonly property real roomHeight: (parent ? parent.height * 0.95 : 800) - topPadding - bottomPadding - implicitHeaderHeight - implicitFooterHeight
-    contentWidth: Math.min(column.width, roomWidth)
-    contentHeight: Math.min(column.implicitHeight, roomHeight)
+    contentWidth: area.fittedWidth
+    contentHeight: area.fittedHeight
 
-    Flickable {
+    DialogScrollArea {
         id: area
         objectName: "experiments.typeDialog.area"
         anchors.fill: parent
         contentWidth: column.width
         contentHeight: column.implicitHeight
-        interactive: contentWidth > width || contentHeight > height
-        clip: interactive
-        boundsBehavior: Flickable.StopAtBounds
-        ScrollBar.vertical: EaElements.ScrollBar {
-            policy: area.contentHeight > area.height + 1 ? ScrollBar.AlwaysOn : ScrollBar.AlwaysOff
-        }
-        ScrollBar.horizontal: EaElements.ScrollBar {
-            policy: area.contentWidth > area.width + 1 ? ScrollBar.AlwaysOn : ScrollBar.AlwaysOff
-        }
+        roomWidth: dialog.roomWidth
+        roomHeight: dialog.roomHeight
 
         Column {
             id: column
             spacing: AppSizes.groupContentSpacing * 1.5
-            width: EaStyle.Sizes.sideBarContentWidth
+            width: Math.min(EaStyle.Sizes.sideBarContentWidth, dialog.roomWidth - area.barRoom)
 
             Section {
                 text: qsTr("Type")
@@ -142,6 +137,8 @@ AppDialog {
             }
             ExperimentTypeGroup {
                 id: typeGroup
+                availableWidth: column.width
+                columns: dialog.narrow ? 2 : 3
                 objectName: dialog.creating ? "experiments.createDialog.type" : "experiments.typeDialog.type"
                 project: dialog.project
                 creating: dialog.creating && dialog.draft === null
@@ -198,8 +195,9 @@ AppDialog {
         color: EaStyle.Colors.textSecondary
         font.pixelSize: EaStyle.Sizes.textMinorPixelSize
     }
-    // The button that opens a load menu, as wide as the first type selector, and the file loaded beside it.
-    component FileRow: Row {
+    // The button that opens a load menu, as wide as the first type selector, and the file loaded beside it, or under it
+    // where the dialog is narrow.
+    component FileRow: Grid {
         id: fileRow
         property alias text: button.text
         property string disabledReason: ""
@@ -212,12 +210,13 @@ AppDialog {
         signal clicked(Item anchor)
 
         visible: dialog.creating
+        columns: dialog.narrow ? 1 : 2
         spacing: AppSizes.inputSpacing
 
         EaElements.SideBarButton {
             id: button
             objectName: fileRow.buttonName
-            width: typeGroup.cellWidth
+            width: dialog.narrow ? column.width : typeGroup.cellWidth
             fontIcon: "ed:upload"
             ToolTip.text: enabled ? "" : fileRow.disabledReason
             onClicked: fileRow.clicked(button)
@@ -240,7 +239,7 @@ AppDialog {
             objectName: fileRow.fieldName
             // In a browser the file is a copy in memory, so only its name says anything.
             readonly property string shownPath: fileRow.path.includes("://") ? fileRow.path : WebFiles.available ? fileRow.path.split("/").pop() : ApplicationInfo.shownLocalPath(fileRow.path)
-            width: column.width - button.width - fileRow.spacing
+            width: dialog.narrow ? column.width : column.width - button.width - fileRow.spacing
             height: button.height
             readOnly: true
             horizontalAlignment: Text.AlignLeft

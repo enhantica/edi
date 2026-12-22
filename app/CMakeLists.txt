@@ -260,6 +260,7 @@ qt_add_qml_module(edi_app_module
         qml/Components/FeedbackDialog.qml
         qml/Components/EmptyStateLabel.qml
         qml/Components/DataTable.qml
+        qml/Components/DialogScrollArea.qml
         qml/Components/DigitText.qml
         qml/Components/FitStatusItem.qml
         qml/Components/FitProgressBar.qml

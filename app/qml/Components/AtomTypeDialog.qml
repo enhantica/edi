@@ -66,15 +66,27 @@ AppDialog {
     // The room the window leaves the content.
     readonly property real roomWidth: Math.min(parent ? parent.width * 0.95 : 1200, em * 90) - leftPadding - rightPadding
     readonly property real roomHeight: (parent ? parent.height * 0.95 : 800) - topPadding - bottomPadding - implicitHeaderHeight - implicitFooterHeight
-    // The smallest tile that holds its symbol between its two small numbers.
-    readonly property real smallestTile: Math.ceil(Math.max(dialog.widestText(dialog.elements.map(entry => entry.symbol), smallSymbolMetrics) + 2 * gap, smallSymbolMetrics.tightBoundingRect("H").height + 2 * digitHeight + 4 * gap))
+    // The smallest tile that holds its symbol between its two small numbers, with a margin around each.
+    function tileFor(margin) {
+        return Math.ceil(Math.max(dialog.widestText(dialog.elements.map(entry => entry.symbol), smallSymbolMetrics) + 2 * margin, smallSymbolMetrics.tightBoundingRect("H").height + 2 * digitHeight + 4 * margin));
+    }
+    function besideWidth(tile, spacing) {
+        return 18 * tile + 17 * spacing + em + isotopeArea.width;
+    }
+    // The tiles stand closer, with smaller margins, where the isotopes would not fit beside them otherwise.
+    readonly property bool compact: besideWidth(tileFor(gap), gap) > roomWidth
+    readonly property real tileMargin: compact ? Math.round(em * 0.2) : gap
+    readonly property real tileSpacing: compact ? Math.round(em * 0.15) : gap
+    readonly property real smallestTile: tileFor(tileMargin)
     // The isotopes stand beside the periodic table where its tiles keep that size, else under it. What the window
     // still cannot hold is scrolled.
-    readonly property bool beside: 18 * smallestTile + 17 * gap + em + isotopeArea.width <= roomWidth
+    readonly property bool beside: besideWidth(smallestTile, tileSpacing) <= roomWidth
     // The tiles fit the window: 18 across, at most 2.75 em each.
-    readonly property real tile: Math.max(smallestTile, Math.floor(Math.min(em * 2.75, (roomWidth - (beside ? em + isotopeArea.width : 0) - 17 * gap) / 18)))
-    readonly property real tableWidth: 18 * tile + 17 * gap
-    readonly property real tableHeight: 9 * tile + 8 * gap + gap * 2
+    readonly property real tile: Math.max(smallestTile, Math.floor(Math.min(em * 2.75, (roomWidth - (beside ? em + isotopeArea.width : 0) - 17 * tileSpacing) / 18)))
+    readonly property real tableWidth: 18 * tile + 17 * tileSpacing
+    readonly property real tableHeight: 9 * tile + 8 * tileSpacing + gap * 2
+    // The tile last under the pointer. One tooltip serves them all, so two are never open at once.
+    property var hoveredTile: null
     function openFor(row, type) {
         siteRow = row;
         openedType = type;
@@ -259,31 +271,24 @@ AppDialog {
             dialog.chosen(dialog.siteRow, dialog.chosenKey === dialog.rowKeyOf(dialog.openedType) ? dialog.openedType : dialog.chosenKey);
     }
     // The periodic table and the isotope panel, as wide and as high as they are where the window has the room.
-    contentWidth: Math.min(area.contentWidth, roomWidth)
-    contentHeight: Math.min(area.contentHeight, roomHeight)
+    contentWidth: area.fittedWidth
+    contentHeight: area.fittedHeight
     leftPadding: em
     rightPadding: em
     implicitWidth: contentWidth + leftPadding + rightPadding
 
-    Flickable {
+    DialogScrollArea {
         id: area
         objectName: "atomType.area"
         anchors.fill: parent
         contentWidth: dialog.beside ? isotopeArea.x + isotopeArea.width : Math.max(dialog.tableWidth, isotopeArea.width)
         contentHeight: dialog.beside ? tableArea.y + tableArea.height : isotopeArea.y + isotopeArea.height
-        interactive: contentWidth > width || contentHeight > height
-        clip: interactive
-        boundsBehavior: Flickable.StopAtBounds
-        ScrollBar.vertical: EaElements.ScrollBar {
-            policy: area.contentHeight > area.height + 1 ? ScrollBar.AlwaysOn : ScrollBar.AlwaysOff
-        }
-        ScrollBar.horizontal: EaElements.ScrollBar {
-            policy: area.contentWidth > area.width + 1 ? ScrollBar.AlwaysOn : ScrollBar.AlwaysOff
-        }
+        roomWidth: dialog.roomWidth
+        roomHeight: dialog.roomHeight
         // Scrolled so an element's tile is in view.
         function show(entry) {
-            const left = entry ? (entry.column - 1) * (dialog.tile + dialog.gap) : 0;
-            contentX = Math.max(0, Math.min(left - (width - dialog.tile) / 2, contentWidth - width));
+            const left = entry ? (entry.column - 1) * (dialog.tile + dialog.tileSpacing) : 0;
+            contentX = Math.max(0, Math.min(left - (width - dialog.tile) / 2, contentWidth + rightMargin - width));
             contentY = 0;
         }
 
@@ -292,7 +297,7 @@ AppDialog {
             objectName: "atomType.search"
             // In view however far the table is scrolled sideways.
             x: area.contentX
-            width: Math.min(dialog.tableWidth, area.width)
+            width: Math.min(dialog.tableWidth, area.width - area.rightMargin)
             height: EaStyle.Sizes.comboBoxHeight
             placeholderText: qsTr("Search")
             onTextChanged: dialog.search = text
@@ -350,9 +355,11 @@ AppDialog {
                     readonly property bool held: dialog.typed[modelData.symbol] === true
                     readonly property bool chosen: modelData.symbol === dialog.element
                     readonly property bool dimmed: !dialog.matches(modelData)
+                    readonly property bool hovered: tileMouse.containsMouse
+                    readonly property string toolTipText: held ? modelData.name : qsTr("%1: not in the scattering table").arg(modelData.name)
                     objectName: `atomType.tile.${modelData.symbol}`
-                    x: (modelData.column - 1) * (dialog.tile + dialog.gap)
-                    y: (modelData.row - 1) * (dialog.tile + dialog.gap) + (modelData.row > 7 ? dialog.gap * 2 : 0)
+                    x: (modelData.column - 1) * (dialog.tile + dialog.tileSpacing)
+                    y: (modelData.row - 1) * (dialog.tile + dialog.tileSpacing) + (modelData.row > 7 ? dialog.gap * 2 : 0)
                     width: dialog.tile
                     height: dialog.tile
                     radius: dialog.gap
@@ -369,8 +376,8 @@ AppDialog {
                     }
                     EaElements.Label {
                         objectName: `atomType.number.${tileItem.modelData.symbol}`
-                        x: dialog.gap
-                        y: dialog.gap + dialog.digitHeight - baselineOffset
+                        x: dialog.tileMargin
+                        y: dialog.tileMargin + dialog.digitHeight - baselineOffset
                         font: digitMetrics.font
                         color: tileItem.chosen ? EaStyle.Colors.textOnAccent : EaStyle.Colors.textDisabled
                         text: tileItem.modelData.z
@@ -379,8 +386,8 @@ AppDialog {
                         readonly property int count: tileItem.held && dialog.structure ? dialog.structure.isotopes(tileItem.modelData.symbol).length : 0
                         objectName: `atomType.count.${tileItem.modelData.symbol}`
                         anchors.right: parent.right
-                        anchors.rightMargin: dialog.gap
-                        y: tileItem.height - dialog.gap - baselineOffset
+                        anchors.rightMargin: dialog.tileMargin
+                        y: tileItem.height - dialog.tileMargin - baselineOffset
                         font: digitMetrics.font
                         color: tileItem.chosen ? EaStyle.Colors.textOnAccent : EaStyle.Colors.textDisabled
                         text: count > 1 ? count : ""
@@ -390,18 +397,21 @@ AppDialog {
                         anchors.fill: parent
                         hoverEnabled: true
                         cursorShape: tileItem.held ? Qt.PointingHandCursor : Qt.ArrowCursor
+                        onContainsMouseChanged: if (containsMouse)
+                            dialog.hoveredTile = tileItem
                         onClicked: dialog.choose(tileItem.modelData.symbol)
                         onDoubleClicked: {
                             dialog.choose(tileItem.modelData.symbol);
                             dialog.accept();
                         }
                     }
-                    EaElements.ToolTip {
-                        visible: tileMouse.containsMouse
-                        text: tileItem.held ? tileItem.modelData.name : qsTr("%1: not in the scattering table").arg(tileItem.modelData.name)
-                    }
                 }
             }
+        }
+        EaElements.ToolTip {
+            parent: dialog.hoveredTile ?? tableArea
+            requested: dialog.hoveredTile !== null && dialog.hoveredTile.hovered
+            text: dialog.hoveredTile ? dialog.hoveredTile.toolTipText : ""
         }
         // The isotopes: a numbered table whose header sits level with the first row of tiles where it stands beside them.
         Item {

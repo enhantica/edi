@@ -23,8 +23,10 @@ periodic table, and beside it the isotopes of the chosen element with their abun
    its bottom right. Both are placed by the ink of their digits, as far from the top or the bottom as from the side. A
    tile of an element no linked table holds a value for is disabled; the chosen tile is filled
    with the accent colour. Typing dims every tile whose symbol and name do not start with the text.
-   A tile is never smaller than its symbol and numbers need. In a window too narrow for that beside the isotopes, they
-   go under the table, and the dialog scrolls with the chosen tile in view.
+   A tile is never smaller than its symbol and numbers need. Where the isotopes would not fit beside the table, the
+   tiles stand closer with smaller margins, which keeps both in view in a window 1280 wide. In a narrower window the
+   isotopes go under the table, and the dialog scrolls with the chosen tile in view, its scroll bars beside the
+   content. One tooltip, the element's name, serves all tiles.
 3. **The isotopes at the right.** A small chosen tile and the element's name sit level with the search field; under
    them a numbered table whose header lines up with the first row of tiles: Isotope, Abundance %, b_c (fm), σ_inc
    (barn) and σ_abs (barn). Each column is as wide as its widest text over all elements, so the dialog is as wide as the two
