@@ -48,6 +48,11 @@ parameters records 30 628 correlations, which take 26 MB as rows.
 9. **The assistant's trial stays apart** until it is accepted, or the user or an edit with no way back takes it over,
    and then joins the history in one go. Rejecting it brings back the project, the scan's run record and the redo steps
    as they were when it opened. A report the trial saved goes with it, its row and its file, unless either changed since.
+   **A fit shown step by step keeps its own steps out of the history.** The boxes it ticks, the relations it adds, the
+   Undo it clicks and the edit that takes them back are none of the project's steps. The stacks, the revision and the
+   redo steps are set aside when it starts, and no older step makes room for what it writes. A kept fit is one step
+   from the revision it started at. One that is stopped or refused leaves the history as it found it, with the steps
+   the user made meanwhile after it. Until it has ended, neither Save nor a recovery copy takes the project.
 10. **Modified means not at the saved revision.** Undoing back to the saved state clears the mark. The number of a state
     is never given to another one.
 11. **Bounds.** 20 steps or 200 MB on the desktop, and 20 steps or 50 MB in the browser, over both stacks. The oldest

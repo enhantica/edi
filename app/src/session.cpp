@@ -1681,6 +1681,7 @@ bool Session::stageCopy(const SaveOperation& operation, const char* purpose, con
     QString included;
     bool includedAny = false;
     std::vector<std::string> migratedResults;
+    std::vector<std::string> fitRecords;  // a held fit's result files, written from the project and not from the folder
     try {
         staged.root = QString::fromStdString(parent.isEmpty()?edi::fresh_archive_directory(purpose):
             edi::detail::fresh_archive_directory_at(purpose,parent.toStdString()));
@@ -1711,7 +1712,7 @@ bool Session::stageCopy(const SaveOperation& operation, const char* purpose, con
             if (const QString changed = project_->seriesFileChanged(operation.inputs, false); !changed.isEmpty())
                 throw edi::IoError(changed.toStdString());
         }
-        edi::adopt_saved_project(*copy, staged.folder.toStdString(), &migratedResults);
+        edi::adopt_saved_project(*copy, staged.folder.toStdString(), &migratedResults, &fitRecords);
         staged.project = std::move(copy);
     } catch (const std::exception& refusal) {
         if (!staged.root.isEmpty()) {
@@ -1728,9 +1729,8 @@ bool Session::stageCopy(const SaveOperation& operation, const char* purpose, con
         setLastError(tr("The project's scan results changed while saving: save again."));
         return false;
     }
-    for (const auto& file : migratedResults) {
-        written << QString::fromStdString(file);
-    }
+    for (const auto& file : migratedResults) written << QString::fromStdString(file);
+    for (const auto& file : fitRecords) written << QString::fromStdString(file);
     if (!included.isEmpty() && staged.project) written << QString::fromStdString(staged.project->sequential_fit.data_dir);
     // So is a linked HDF5 series' file, from the web or this computer, copied in where the series now reads it.
     if (includedAny && staged.project && operation.snapshot) {
@@ -3990,8 +3990,9 @@ void Session::keepChanges() {
     if (!WebFiles::available() || project_ == nullptr || !project_->modified() || !WebStorage::instance()->usable()) {
         return;
     }
-    // A running fit changes the project on every step: its state is kept once it stops changing.
-    if (project_->fit() != nullptr && project_->fit()->running()) {
+    // A fit changes the project on every step, a shown one between its presses too: its state is kept once it stops
+    // changing.
+    if (project_->fitHoldsProject()) {
         keep_timer_->start();
         return;
     }
@@ -4014,8 +4015,9 @@ void Session::keepChanges() {
 void Session::keepRecoveryCopy() {
     if (WebFiles::available() || !untitled_ || recovery_discarded_ || project_ == nullptr || !project_->modified())
         return;
-    // A running fit changes the project on every step: its state is kept once it stops changing.
-    if (project_->fit() != nullptr && project_->fit()->running()) {
+    // A fit changes the project on every step, a shown one between its presses too: its state is kept once it stops
+    // changing.
+    if (project_->fitHoldsProject()) {
         recovery_timer_->start();
         return;
     }

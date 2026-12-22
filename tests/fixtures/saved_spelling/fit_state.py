@@ -27,9 +27,16 @@ def half_step(token, rule='iucr_19'):
     return step / 2
 
 
-def parameter_state(project):
+def parameter_state(project, *, include_symmetry=False):
     return [
-        (p.name, p.value, p.uncertainty, p.free, p.user_constrained) for p in project.parameters
+        (
+            p.name,
+            p.value,
+            p.uncertainty,
+            p.free,
+            p.user_constrained or (include_symmetry and p.symmetry_constrained),
+        )
+        for p in project.parameters
     ]
 
 
@@ -65,7 +72,7 @@ def assert_written_parameters(project, before, *, rule='iucr_19', round_plain=Fa
             )
 
 
-def predicted_patterns(reference, before, unrounded):
+def predicted_patterns(reference, before, unrounded, *, rule='iucr_19', round_plain=False):
     parameters = list(reference.parameters)
     assert [p.name for p in parameters] == [state[0] for state in before], (
         'The independent written-state vehicle must have the original complete parameter order'
@@ -83,7 +90,9 @@ def predicted_patterns(reference, before, unrounded):
             err_msg='A fresh raw-state calculation must reproduce every live fit column',
         )
     for parameter, state in zip(parameters, before, strict=True):
-        parameter.value, parameter.uncertainty = written_pair(state)
+        parameter.value, parameter.uncertainty = written_pair(
+            state, rule=rule, round_plain=round_plain
+        )
     reference.analysis.calculate()
     return {
         experiment.name: np.asarray(experiment.data.intensity_calc).copy()

@@ -272,7 +272,7 @@ def working_state(tmp_path, monkeypatch, *, intermediate_fault=False, completion
             + json.dumps(source)
             + ', contentItem, "indicator-reference");'
             + 'rec.indicator=find(contentItem,"statusBar.assistant.working");'
-            + 'return Boolean(rec.indicator);})()',
+            + 'return Boolean(rec.indicator && rec.rotation);})()',
         )
         assert installed, 'The temporal recorder must bind the actual rendered status indicator'
         actor.connect()
@@ -374,7 +374,13 @@ def skill_route_step(actor, position, target, receipts, *, disabled):
         assert guide_item(actor, target, 'item.enabled') is False, (
             'The disabled-target control must disable the actual existing GUI object'
         )
-    if position == 10:
+    if position in {1, 9}:
+        guide_click(actor, 'experiments.loadData.0', receipts)
+        actor.until(lambda _row: guide_item(actor, target, 'item.visible && item.opened'))
+        receipts.append({'target': target, 'reachable': True, 'opened': True})
+        entry = 'experiments.load.data.text' if position == 1 else 'experiments.load.dataWeb'
+        guide_click(actor, entry, receipts)
+    elif position == 10:
         actor.until(lambda _row: guide_item(actor, target, 'item.visible && item.opened'))
         assert guide_item(actor, target, 'item.visible && item.opened'), (
             'The documented web route must open its actual source popup'
@@ -394,6 +400,8 @@ def skill_route_step(actor, position, target, receipts, *, disabled):
         before = actor.command('inspect')['ui']['project']
         guide_click(actor, target, receipts)
         if position in {0, 6}:
+            dialog = 'experiments' if position == 0 else 'structures'
+            guide_click(actor, dialog + '.createDialog.create', receipts)
             key = 'backgrounds' if position == 0 else 'structure_rows'
             actor.until(lambda row: len(row['ui']['project'][key]) > len(before[key]))
             receipts[-1]['created'] = key
@@ -401,7 +409,7 @@ def skill_route_step(actor, position, target, receipts, *, disabled):
             actor.command('manual_key', key='escape')
 
 
-def skill_file_result(actor, kind, path):
+def skill_file_result(actor, kind, path, receipts):
     answered = actor.command('file_answer', path=str(path), physical=True)['reply']
     assert (
         answered.get('physical')
@@ -414,6 +422,9 @@ def skill_file_result(actor, kind, path):
             'The structure-file skill step must load the authored single-site CIF'
         )
     else:
+        if kind == 'measured':
+            # ADR-0126 asks for the first measured-data choices before publishing the load.
+            guide_click(actor, 'dataLoad.options.ok', receipts)
         actor.until(
             lambda row: any(
                 bank['input_count'] == 3 for bank in row['ui']['project']['backgrounds']
@@ -425,26 +436,57 @@ def skill_file_result(actor, kind, path):
         ), 'The file skill step must load the independently authored measured rows'
 
 
+def open_skill_tab(actor, tab, receipts):
+    initial_tab = 'structure' if tab == 'experiment' else tab
+    DRIVER.wait_positive_tab(actor, 'appBar.tab.' + initial_tab)
+    if tab == 'experiment':
+        # The Experiment page requires a structure before it is enabled.
+        guide_click(actor, 'appBar.tab.structure', receipts)
+        guide_click(actor, 'structures.create', receipts)
+        guide_click(actor, 'structures.createDialog.create', receipts)
+        actor.until(lambda row: len(row['ui']['project']['structure_rows']) == 1)
+    guide_click(actor, 'appBar.tab.' + tab, receipts)
+
+
 def skill_route(actor, plan, route, inputs, receipts, *, disabled):
     assert actor.command('create', name='Guide reference')['reply']['created'], (
         'Each skill route must start without objects from another route'
     )
     tab, positions, selected_input = skill_reference().ROUTES[route]
-    if tab == 'experiment':
-        # The current GUI requires a structure before it enables the Experiment page.
-        # Seed that prerequisite through ordinary controls; leave experiments empty.
-        guide_click(actor, 'appBar.tab.structure', receipts)
-        guide_click(actor, 'structures.create', receipts)
-        actor.until(lambda row: len(row['ui']['project']['structure_rows']) == 1)
-    guide_click(actor, 'appBar.tab.' + tab, receipts)
+    open_skill_tab(actor, tab, receipts)
     targets = [plan['targets'][position] for position in positions]
     for position, target in zip(positions, targets, strict=True):
         skill_route_step(actor, position, target, receipts, disabled=disabled)
     if selected_input:
-        skill_file_result(actor, selected_input, inputs[selected_input])
+        skill_file_result(actor, selected_input, inputs[selected_input], receipts)
     elif route.endswith('-web'):
         actor.command('manual_key', key='escape')
     return {'name': route, 'completed': True, 'targets': targets}
+
+
+def read_peak_widths(actor, target, receipts):
+    open_skill_tab(actor, 'experiment', receipts)
+    guide_click(actor, 'experiments.create', receipts)
+    guide_click(actor, 'experiments.createDialog.create', receipts)
+    actor.until(lambda row: len(row['ui']['project']['backgrounds']) == 1)
+    if not guide_item(actor, target, 'item.visible'):
+        group = DRIVER._scene_control_expression('group.peak_profile', exposed=True)
+        opened = DRIVER.qml(
+            actor,
+            '(function(){const group=' + group + ';'
+            'if(!group || !group.titleArea.visible || !group.titleArea.enabled) return false;'
+            'if(group.collapsed) group.titleArea.click();'
+            'return !group.collapsed;})()',
+        )
+        assert opened, 'The exposed Peak profile header must open its original sidebar group'
+        receipts.append({'target': 'group.peak_profile', 'reachable': True, 'opened': True})
+    actor.until(lambda _row: guide_item(actor, target, 'item.visible'))
+    mode = guide_item(actor, target, 'item.token')
+    assert mode == 'combined', (
+        'ADR-0143: Peak widths must read Combined in a new powder experiment'
+    )
+    receipts.append({'target': target, 'reachable': True, 'mode': mode})
+    return {'name': 'read-peak-widths', 'completed': True, 'targets': [target]}
 
 
 def skill_state(tmp_path, monkeypatch, *, guides=None, only_guide=None, disabled=False):
@@ -484,8 +526,12 @@ def skill_state(tmp_path, monkeypatch, *, guides=None, only_guide=None, disabled
                 skill_route(actor, plan, route, inputs, receipts, disabled=disabled)
                 for route in plan['routes']
             )
-            assert set(plan['targets']) <= {row['target'] for row in receipts}, (
-                'Every annotated skill target must be reached in its documented ordered route'
+            if plan['peak_widths_target'] is not None:
+                workflows.append(read_peak_widths(actor, plan['peak_widths_target'], receipts))
+            assert {
+                target for workflow in workflows for target in workflow.get('targets', ())
+            } <= {row['target'] for row in receipts}, (
+                'Every annotated target in the selected skill routes must be reached'
             )
             results[name] = {'workflows': workflows, 'steps': receipts, 'source': plan['source']}
         finally:

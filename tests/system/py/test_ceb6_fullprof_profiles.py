@@ -3,13 +3,12 @@
 import hashlib
 import json
 import math
-import shutil
-from pathlib import Path
 
 import edi
 import pytest
 
-ROOT = Path(__file__).resolve().parents[2] / 'fixtures/magnetic_k_set/ceb6-profile'
+from tests.fixtures.magnetic_k_set.ceb6_profile_projects import PROFILES, ROOT, stage
+
 REFERENCE = json.loads((ROOT / 'reference.json').read_text())
 COORDINATES = (
     'structure.atom_site_moment[Ce1].crystalaxis_x',
@@ -17,17 +16,14 @@ COORDINATES = (
 )
 
 
-@pytest.mark.parametrize('profile', ['npr5-only', 'npr5-asymmetry-off'])
+@pytest.mark.parametrize('profile', PROFILES)
 def test_ceb6_measured_fit_agrees_with_its_fullprof_profile(tmp_path, profile):
     for name, digest in REFERENCE['edi_inputs'].items():
         assert hashlib.sha256((ROOT / name).read_bytes()).hexdigest() == digest, (
             'The native project inputs retain their independently transcribed bytes'
         )
 
-    source = shutil.copytree(ROOT / 'project', tmp_path / 'project')
-    (source / 'experiments').mkdir()
-    shutil.copyfile(ROOT / f'{profile}.edi', source / 'experiments/d20.edi')
-    result = edi.Project.load(source).analysis.fit()
+    result = edi.Project.load(stage(tmp_path, profile)).analysis.fit()
     expected = REFERENCE['profiles'][profile]
 
     assert result.converged and result.iterations > 0, (

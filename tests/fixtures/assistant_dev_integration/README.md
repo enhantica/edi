@@ -56,14 +56,17 @@ producer's output.
 `source_updates.json` records exact before/after source regression pins without
 rewriting the original baseline. Run `update_source_identities.py` to reproduce
 these values from the named committed sources, rather than the working tree.
-GUI pin `bfe8a386` becomes `10dc5828` in `8016dd52` (shared pointer animation).
-The SDK tag moves from `build-405b4f47` to `build-8ba9537c` in the integrated
-`f069972c` source. That commit also updates ADR-0038; the ADR-0041 pin comes from
-merge `4df77c9e`, which combines the current dev document with the native chart
-and scan-view additions in `032362a8` and `0f1cf11f`. Full digests and source
-commits are recorded beside each update. The gates still compare exact bytes or
-pin strings, and reject an update whose original value differs from the baseline.
-The historical parametrization stays unchanged, keeping every existing case.
+The 26.19 release moves the GUI pin from the prior assistant-port pin
+`10dc5828` to `e7e096ff` in `07fb53050`. ADR-0083 uses the shared
+`CRYSTA_COMMIT` instead of individual platform tags. The current source receipt
+is `1115e3c71` for `c7713c840`. The current ADR-0038 and ADR-0041 revisions
+come from `ec5876097` and `34d58575a`. The Estimate header at `1a6917102`
+adds the bound on default line-segment points. Full digests and sources are
+recorded in the fixture, whose before values still match the original baseline.
+The parameterized node identities still use that baseline. ADR-0015 lists
+ListView as a deliberate base overlay and ADR-0029 names ListViewParameter as
+the supported cell.
+
 
 Main CI run [41443178406](https://github.com/enhantica/edi/actions/runs/41443178406)
 checked out `b176b5ab`. These assistant source gates do not exist at that commit,

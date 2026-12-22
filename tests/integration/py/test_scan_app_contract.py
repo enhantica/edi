@@ -1818,13 +1818,13 @@ def test_status_observer_rejects_wrong_progress_polarity_fill_producer_and_unuse
                 assert_scan_status(processed)
 
         if channel == 'producer':
-            for lost_branch in (
-                'progress.buffering || ',
-                ' || (bar.fit !== null && bar.fit.waitingForData)',
+            for lost_branch, state in (
+                ('progress.buffering || ', 'download before Analysis is available'),
+                ('bar.fit.waitingForData || ', 'fit waiting for data'),
             ):
                 disconnected = good.replace(lost_branch, '', 1)
                 assert disconnected != good, (
-                    'Status bar wiring: each lost download or waiting branch reaches the bar'
+                    f'Status bar wiring: the mutation must remove the branch for {state}'
                 )
-                with pytest.raises(AssertionError):
+                with pytest.raises(AssertionError, match=rf'actual state: {state}(?:\n|\Z)'):
                     assert_scan_status(disconnected)

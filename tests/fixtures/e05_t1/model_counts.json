@@ -278,7 +278,7 @@
     },
     {
       "id": "pd-neut-cwl_lbco-hrpt_start-2",
-      "n_parameters": 50,
+      "n_parameters": 44,
       "diffraction_lib_n_parameters": 44,
       "diffraction_lib_parameter_names": [
         "lbco.cell.length_a",
@@ -370,13 +370,7 @@
         "hrpt.background.5.intensity",
         "hrpt.preferred_orientation.lbco.march_r",
         "hrpt.preferred_orientation.lbco.march_random_fract",
-        "hrpt.absorption.mu_r",
-        "hrpt.microstructure.lbco.size_mixing",
-        "hrpt.microstructure.lbco.strain_mixing",
-        "hrpt.microstructure.lbco.size_gauss",
-        "hrpt.microstructure.lbco.strain_gauss",
-        "hrpt.microstructure.lbco.size_lorentz",
-        "hrpt.microstructure.lbco.strain_lorentz"
+        "hrpt.absorption.mu_r"
       ],
       "experiments": [
         "hrpt"

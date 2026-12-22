@@ -587,6 +587,8 @@ class ApplicationInfo : public QObject {
     Q_INVOKABLE void panelNoticeOwnerChanged(int cause) const;
     Q_INVOKABLE void panelCompleted() const;
     Q_INVOKABLE void panelSessionConsentRequested() const;
+    // The tables of a fit report an older conversation saved as plain text; empty for any other text.
+    Q_INVOKABLE QString savedFitReport(const QString& text, QObject* fit) const;
     Q_INVOKABLE QJSValue panelOpenReportLink(const QJSValue& sourceRowId, const QJSValue& link) const;
     Q_INVOKABLE void panelShownChanged() const;
     Q_INVOKABLE void panelFocusComposer() const;

@@ -297,6 +297,11 @@ bool ConstraintListModel::setEnabled(int row, bool enabled) {
 }
 
 void ConstraintListModel::append() {
+    if (const auto* prepared = editor_.prepared_append()) {
+        const auto row = *prepared;
+        (void)appendComplete(row.text, row.expression, row.enabled);
+        return;
+    }
     edi::Project& project = project_;
     edi::ParameterConstraint constraint;
     constraint.id =

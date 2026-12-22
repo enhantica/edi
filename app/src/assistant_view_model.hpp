@@ -141,6 +141,8 @@ class AssistantViewModel : public QObject {
     Q_PROPERTY(QString skillSourceError READ skillSourceError NOTIFY skillSourceErrorChanged)
     Q_PROPERTY(bool skillSourceImporting READ skillSourceImporting NOTIFY skillSourceImportingChanged)
     Q_PROPERTY(bool showActions READ showActions WRITE setShowActions NOTIFY showActionsChanged)
+    // The pointer's pace, as the shown clicks have it (assistant_action_pace).
+    Q_PROPERTY(double actionPace READ actionPace CONSTANT)
     Q_PROPERTY(bool showingActions READ showingActions NOTIFY showingActionsChanged)
     Q_PROPERTY(QQuickWindow* actionWindow READ actionWindow WRITE setActionWindow NOTIFY actionWindowChanged)
     Q_PROPERTY(QVariantMap workReportReceipt READ workReportReceipt NOTIFY workReportReceiptChanged)
@@ -206,6 +208,7 @@ class AssistantViewModel : public QObject {
     QVariantMap workReportReceipt() const;
     Q_INVOKABLE QVariantMap captureWorkReport();
     bool showActions() const;
+    double actionPace() const;
     bool showingActions() const;
     QQuickWindow* actionWindow() const;
     void setShowActions(bool value);

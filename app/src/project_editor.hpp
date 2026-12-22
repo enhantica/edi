@@ -191,6 +191,8 @@ class ProjectEditor {
         QString expression{};
     };
     struct RelationOutcome { bool applied = false, published = false; QString message; const edi::ParameterConstraint* constraint = nullptr; };
+    // The row a click on Append was prepared with; null for a user's own click.
+    virtual const RelationAction* prepared_append() const { return nullptr; }
     virtual RelationOutcome append_constraint(edi::Project&, edi::ParameterConstraint&&, const RelationAction&) {
         return {false, false, QStringLiteral("Constraint append is unavailable for this editor")};
     }

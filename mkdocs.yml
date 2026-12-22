@@ -187,6 +187,7 @@ nav:
           - "ADR-0147 CI routes and required steps": dev/adrs/0147-ci-routes-and-required-steps.md
           - "ADR-0148 crysta built in its own public repository": dev/adrs/0148-crysta-built-in-its-own-public-repository.md
           - "ADR-0149 Undo and redo: one history in the core": dev/adrs/0149-undo-and-redo.md
+          - "ADR-0150 The project record keeps the experiments' order": dev/adrs/0150-the-project-record-keeps-the-experiments-order.md
           - "ADR-0151 The Atom type dialog": dev/adrs/0151-atom-type-dialog.md
           - "ADR-0152 A finished fit is judged on its values": dev/adrs/0152-a-finished-fit-is-judged-on-its-values.md
           - dev/adrs/template.md

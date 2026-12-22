@@ -1431,6 +1431,16 @@ void History::commit_one_way(std::vector<Step> left) noexcept {
         step.from = revision_;
         step.to = revision_ = next_revision_++;
     }
+    if (!shown_) return;
+    // The older steps are changed for good, whichever way the shown fit ends.
+    auto older = std::make_shared<History>(*shown_);
+    std::vector<Step> kept;
+    for (const Step& step : undo_)
+        if (step.id < older->next_id_) kept.push_back(step);
+    older->follow(*this);
+    older->commit_one_way(std::move(kept));
+    next_revision_ = older->next_revision_;
+    shown_ = std::move(older);
 }
 
 bool History::join(Id first, Id last) {
@@ -1488,11 +1498,22 @@ void History::redone(Id id) {
 void History::drop(Id id) {
     for (auto* stack : {&undo_, &redo_}) std::erase_if(*stack, [id](const Step& step) { return step.id == id; });
     settle(id);
+    if (shown_ && shown_->find(id) != nullptr) {
+        auto older = std::make_shared<History>(*shown_);
+        older->drop(id);
+        shown_ = std::move(older);
+    }
 }
 
 void History::drop_after(Id id) {
     std::erase_if(undo_, [id](const Step& step) { return step.id > id; });
     unsettled_.clear();
+    // The project is back where the step led.
+    if (!undo_.empty() && undo_.back().id == id) revision_ = undo_.back().to;
+    if (!shown_) return;
+    auto older = std::make_shared<History>(*shown_);
+    older->drop_after(id);
+    shown_ = std::move(older);
 }
 
 namespace {
@@ -1623,6 +1644,10 @@ void History::revise(const std::function<bool(Step&)>& keep) {
     std::vector<std::vector<Step>*> stacks{&undo_, &redo_};
     for (Unsettled& each : unsettled_) stacks.insert(stacks.end(), {&each.gone, &each.redo});
     for (auto* stack : stacks) std::erase_if(*stack, [&keep](Step& step) { return !keep(step); });
+    if (!shown_) return;
+    auto older = std::make_shared<History>(*shown_);
+    older->revise(keep);
+    shown_ = std::move(older);
 }
 
 void History::open_trial() {
@@ -1651,6 +1676,65 @@ void History::reject_trial() noexcept {
     revision_ = trial_->opened_at;
     trial_.reset();
     unsettled_.clear();
+    if (!shown_ || !shown_->trial_) return;
+    // A shown fit inside the trial began on steps that are gone now.
+    auto older = std::make_shared<History>(*shown_);
+    older->reject_trial();
+    shown_ = std::move(older);
+}
+
+History::Id History::open_shown() {
+    if (!shown_) shown_ = std::make_shared<const History>(*this);
+    return shown_->next_id_;
+}
+
+History History::set_aside() const {
+    History back = *shown_;
+    back.follow(*this);
+    back.set_limits(limits_);
+    if (settled()) back.unsettled_.clear();
+    // The fit's own first edit can have opened the trial, and a user's edit can have taken it over.
+    if (trial_ && !back.trial_) back.open_trial();
+    else if (!trial_ && back.trial_) back.accept_trial();
+    return back;
+}
+
+void History::keep_shown() {
+    if (shown_) *this = set_aside();
+}
+
+void History::end_shown(const std::function<bool(const Step&)>& own) {
+    if (!shown_) return;
+    const auto among = [](const std::vector<Step>& stack, Id id) {
+        return std::any_of(stack.begin(), stack.end(), [id](const Step& step) { return step.id == id; });
+    };
+    History back = set_aside();
+    const std::size_t older = back.trial_ ? back.trial_->older : 0;
+    // The user's own Undo or Redo of an earlier step stands.
+    while (back.undo_.size() > older && !among(undo_, back.undo_.back().id)) back.undone(back.undo_.back().id);
+    while (!back.redo_.empty() && among(undo_, back.redo_.back().id)) back.redone(back.redo_.back().id);
+    const auto others = [&](const std::vector<Step>& stack) {
+        std::vector<Step> out;
+        for (const Step& step : stack)
+            if (step.id >= shown_->next_id_ && !step.empty() && !own(step)) out.push_back(step);
+        return out;
+    };
+    std::vector<Step> made = others(undo_), taken = others(redo_);
+    if (!made.empty() || !taken.empty())  // as those edits left it
+        std::erase_if(back.redo_, [&](const Step& step) { return !among(redo_, step.id); });
+    for (Step& step : made) {
+        step.from = back.revision_;
+        step.to = back.revision_ = back.next_revision_++;
+        back.undo_.push_back(std::move(step));
+    }
+    Revision reached = back.redo_.empty() ? back.revision_ : back.redo_.front().to;
+    for (auto step = taken.rbegin(); step != taken.rend(); ++step) {
+        step->from = reached;
+        step->to = reached = back.next_revision_++;
+    }
+    back.redo_.insert(back.redo_.begin(), std::make_move_iterator(taken.begin()), std::make_move_iterator(taken.end()));
+    back.trim();
+    *this = std::move(back);
 }
 
 void History::clear() noexcept {
@@ -1658,6 +1742,10 @@ void History::clear() noexcept {
     redo_.clear();
     trial_.reset();
     unsettled_.clear();
+    if (!shown_) return;
+    auto older = std::make_shared<History>(*shown_);
+    older->clear();
+    shown_ = std::move(older);
 }
 
 void History::set_limits(Limits limits) {
@@ -1692,6 +1780,9 @@ std::size_t History::bytes() const {
     if (trial_) {
         for (const Step& step : trial_->redo) all.push_back(&step);
     }
+    if (shown_)
+        for (const auto* stack : {&shown_->undo_, &shown_->redo_})
+            for (const Step& step : *stack) all.push_back(&step);
     for (const Unsettled& each : unsettled_)
         for (const auto* stack : {&each.gone, &each.redo})
             for (const Step& step : *stack) all.push_back(&step);
@@ -1714,7 +1805,9 @@ bool History::pending_full() const {
 
 // The oldest undo steps go first, then the redo steps furthest from the present; the step just made or moved stays.
 // While a trial is open only its own steps count, against an allowance of the same size.
+// A shown fit's steps go when it ends, so none makes room for them.
 void History::trim() {
+    if (shown_) return;
     const auto over = [this] {
         const auto first = undo_.begin() + static_cast<std::ptrdiff_t>(trial_ ? trial_->older : 0);
         std::vector<const Step*> counted;

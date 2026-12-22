@@ -4095,6 +4095,11 @@
       "why": "the file's schema version: the writer's constant, checked by the loader"
     },
     {
+      "name": "_project_experiment",
+      "form": "derived",
+      "why": "the project record's order of the experiments: the collection's own order, read back at load"
+    },
+    {
       "name": "_calculator",
       "form": "derived",
       "why": "the calculator a file declares: crysta is the only one, so the loader checks it and keeps nothing"
@@ -4917,6 +4922,11 @@
     {
       "member": "ProjectLink::saved_scan_names",
       "type": "std::shared_ptr<const SavedScanNames>",
+      "not_storage": "the revocable record through which nested collections reach their project"
+    },
+    {
+      "member": "ProjectLink::fit_record",
+      "type": "std::shared_ptr<const crysta::FitResultBase>",
       "not_storage": "the revocable record through which nested collections reach their project"
     },
     {
@@ -8144,6 +8154,16 @@
       "not_storage": "a fit report"
     },
     {
+      "member": "BankMetric::iterations",
+      "type": "int",
+      "not_storage": "a fit report"
+    },
+    {
+      "member": "BankMetric::unconverged",
+      "type": "std::string",
+      "not_storage": "a fit report"
+    },
+    {
       "member": "FitResultBase::values",
       "type": "std::map<std::string, double>",
       "not_storage": "a fit report"
@@ -9389,6 +9409,9 @@
     ],
     "_preferred_orientation": [
       "_preferred_orientation"
+    ],
+    "_project_experiment": [
+      "_project_experiment"
     ],
     "_refine_ls": [
       "_refine_ls"

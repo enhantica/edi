@@ -219,8 +219,17 @@ AssistantWidgetInput::AssistantWidgetInput(QQuickWindow& window, QObject* parent
     // exact owned window or its actual current text-event receiver.
     application->installEventFilter(this);
 }
+double assistant_action_pace() {
+    static const double pace = [] {
+        bool read = false;
+        const double value = qEnvironmentVariable("EDI_TEST_ASSISTANT_ACTION_PACE").toDouble(&read);
+        return read && value > 0.0 && value <= 1.0 ? value : 1.0;
+    }();
+    return pace;
+}
 void AssistantWidgetInput::pace(int milliseconds) {
-    timer_.start(milliseconds); // Original pointer/choice pacing; text has no character clock.
+    // Original pointer/choice pacing; text has no character clock.
+    timer_.start(static_cast<int>(std::lround(milliseconds * assistant_action_pace())));
 }
 AssistantWidgetInput::~AssistantWidgetInput() {
     unwatchChoicePopup();
@@ -718,6 +727,11 @@ void AssistantWidgetInput::advance() noexcept {
         }
         switch (step_) {
         case Step::Move:
+            // The control the pointer sets off from is no longer hovered, or its tooltip stays up while the pointer
+            // is on its way to another one.
+            endHover();
+            // cppcheck-suppress identicalConditionAfterEarlyExit ; a signal or event above can delete this object
+            if (!self || serial_ != id || request_ != request) return;
             shown_ = center_;
             emit pointerMoved(center_);
             // cppcheck-suppress identicalConditionAfterEarlyExit ; a signal or event above can delete this object
@@ -1057,7 +1071,10 @@ void AssistantWidgetInput::stop(const std::shared_ptr<Request>& expected, std::u
     try { original->completed(delivered, settled_diagnostic, cause); } catch (...) {}
 }
 void AssistantWidgetInput::leave() noexcept {
-    if (!pointer_inside_ || request_ || !window_) return;
+    if (!request_) endHover();
+}
+void AssistantWidgetInput::endHover() noexcept {
+    if (!pointer_inside_ || !window_) return;
     pointer_inside_ = false;
     try {
         QEvent left(QEvent::Leave);

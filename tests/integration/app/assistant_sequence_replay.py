@@ -5,6 +5,7 @@ import os
 import shutil
 from pathlib import Path
 
+from tests.integration.app.fit_report_view import CARD_ROOTS, report_documents
 from tests.integration.app.test_assistant_misfit_workflow import replies
 from tests.integration.app.test_provider_runtime import ROOT, stage_install
 from tests.system.py import test_e11_t5_dev_native_integration as native
@@ -195,22 +196,7 @@ def replay_turn(tmp_path, monkeypatch, provider, source, arguments, *, capture=N
         assert actor.command('inspect')['ui']['fit_starts'] == fit_starts + 1, (
             'Exactly one real desktop fit invocation must reach the native worker'
         )
-        rendered = native.qml(
-            actor,
-            """(function () {
-                const cards = testAppObjects.snapshot().filter(item =>
-                    String(item).includes("AssistantFitReport") && item.visible);
-                const text = [];
-                const visit = function (item) {
-                    if (!item || item.visible === false) return;
-                    if (typeof item.text === "string" && item.width > 0 && item.height > 0)
-                        text.push(item.text);
-                    for (const child of item.children || []) visit(child);
-                };
-                for (const card of cards) visit(card);
-                return text;
-            })()""",
-        )
+        rendered = report_documents(actor, tmp_path / 'fit-report', CARD_ROOTS)
         assert success and result.get('report'), (
             'The real adapter must return the structured result from its native fit call'
         )

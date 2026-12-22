@@ -493,6 +493,9 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     void workIn(const QString& folder);
     // Why the project cannot be saved now (a fit is running), or empty.
     QString saveRefusal() const;
+    // Whether a fit, a shown one between its presses included, has the project in a state that may not stay: no copy
+    // is taken of it.
+    bool fitHoldsProject() const;
     // What a scan project reads of a staged save's folder, read before the save is published: the folder's listing
     // (its datasets, index and run) and the shown dataset's values over the staged copy.
     struct StagedScan {
@@ -1206,6 +1209,11 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     QString apply_relation_edit(const edi::Edit& change) override;
     QString apply_relation_control(const edi::Edit& change, const ProjectEditor::RelationAction& action) override;
     RelationOutcome append_constraint(edi::Project&, edi::ParameterConstraint&&, const ProjectEditor::RelationAction&) override;
+    const ProjectEditor::RelationAction* prepared_append() const override {
+        const auto& input = widget_relation_input_;
+        return input && !input->consumed && input->expected.kind == ProjectEditor::RelationAction::Kind::ConstraintAppend
+                   ? &input->expected : nullptr;
+    }
     QString rename_structure(edi::Structure& structure, const std::string& name) override;
     QString apply_calc_method(edi::Structure& structure, const std::string& token) override;
     QString rename_experiment(edi::Project& project, edi::ExperimentBase& experiment, const std::string& name) override;
@@ -1814,6 +1822,54 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     QString trialLockRefusal() const;
     // The assistant edit in progress (its own-edit identity), which the trial lock admits.
     std::uint64_t assistant_edit_ = 0;
+    // A shown standard fit is open: its ticks and relations are on the project until it adopts or takes them back,
+    // so nothing is saved in between.
+    bool staged_fit_hold_ = false;
+    // The Undo steps the shown fit's own widget inputs add while it holds the project, noted where they write: the
+    // step and the relations and flags right before and after it. Its cleanup takes back only these, so a box the user
+    // ticked in between stays theirs, Undo step included.
+    // `written` holds, per parameter the step changed, the write identities of its value, uncertainty and free flag
+    // right after it: a later write by anyone, of an equal value too, changes them.
+    struct StagedWrite {
+        // The step the write made. For a stage's values, which no step holds, the newest step when they were written:
+        // a step of the user's with a larger id came after them. Ids only grow.
+        edi::History::Id step = 0;
+        edi::RelationsUndo before, after;
+        std::map<std::string, std::array<std::uint64_t, 3>> written;
+        // A stage's fitted values put on the project, which the fit takes back itself.
+        bool stage = false;
+    };
+    std::vector<StagedWrite> staged_writes_;
+    // The project as the shown fit found it.
+    std::shared_ptr<const edi::Project> staged_start_;
+    edi::History::Id staged_first_ = 0;  // every step made since has this id or a larger one
+    // A shown fit opens and ends: its hold on the project, and the history it leaves as it was (edi::History).
+    void openShownFit();
+    // `cleanup` is the step that took its writes back, 0 for none. Unless `restored`, what it left on the project
+    // becomes a step.
+    void endShownFit(bool restored, edi::History::Id cleanup = 0);
+    // Whether a step was made by the shown fit and not by the user.
+    bool shownFitStep(const edi::History::Step& step, edi::History::Id cleanup) const;
+    // The step a shown fit offered to take back a result it did not keep, until the Undo button is clicked for it.
+    std::optional<edi::History::Id> staged_undo_;
+    // Whether that step is the newest, so a click on Undo takes back that and nothing else.
+    bool stagedUndoReady() const {
+        const StepExtra* extra = extraOf(history_.next_undo());
+        return staged_undo_ && *staged_undo_ == newestStep() && extra != nullptr && extra->staged_back;
+    }
+    // An edit that shows the staged fit, as it found the project.
+    struct ShownEdit {
+        std::vector<std::pair<std::string, bool>> owned;  // FitViewModel::stagedOwned
+        edi::RelationsUndo before;
+        edi::History::Id newest = 0;
+    };
+    void noteShownEdit(ShownEdit edit);
+    // Each parameter's value, uncertainty and free flag write identities, by unique name.
+    std::map<std::string, std::array<std::uint64_t, 3>> writeIds() const;
+    // A user's step made while the shown fit held the project, changed so that it no longer brings back what the
+    // playback wrote: `rebase` gets the relations and parameter states of both its sides, to change.
+    using StepRebase = std::function<void(edi::RelationsUndo& before, edi::RelationsUndo& after)>;
+    void rebaseStep(edi::History::Id id, const StepRebase& rebase);
     struct AssistantEditScope {
         QPointer<ProjectViewModel> project;
         std::uint64_t id;
@@ -1884,6 +1940,8 @@ class ProjectViewModel : public QObject, public ProjectEditor {
         bool report = false;         // a setting no calculation reads
         bool loaded = false;         // measured data was loaded
         bool created = false;        // Create experiment, with the files loaded in its dialog
+        bool staged_back = false;    // what a shown staged fit left and did not keep (FitViewModel::offerStagedUndo)
+        quint64 trial_restore = 0;   // the owner whose accepted project its Undo brings back (FitViewModel::offerTrialUndo)
     };
     // What Undo or Redo names the step by.
     static QString stepLabel(const edi::History::Step* step);
@@ -2711,6 +2769,9 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     bool second_phase_ = false;
     std::optional<PreparedScan> prepared_scan_;
     bool pending_structural_ = false;
+    // A free-flag edit is publishing: it changes no file's categories, so the sidebar's groups need no new save.
+    bool free_flag_edit_ = false;
+    bool free_flag_calculation_ = false;  // that edit's calculation spells the fields off the GUI thread too
     bool editing_ = false;
     bool edit_publication_failed_ = false;
     StepRecorder* recording_ = nullptr;  // the step the next write belongs to

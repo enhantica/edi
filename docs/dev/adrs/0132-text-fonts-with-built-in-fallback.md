@@ -22,6 +22,10 @@ for missing glyphs. It takes any remaining symbols from Noto Sans Mono at the sa
 Mono release has upright faces, so the generator slants those symbols to match PT in italic
 text. Edi Mono takes missing glyphs from Noto Sans Mono Regular.
 
+Noto Sans Mono draws its arrows well below the minus and thinner. Edi Sans centres every one of them on its own
+minus, and the generator draws ← ↑ → ↓ ↔ ↕ itself, along the donor's length with the minus's stroke. The other added
+operators already sit near the minus and are taken as they are.
+
 The large project name and empty states use the Light and ExtraLight derivatives of Noto Sans.
 They have distinct family names and explicit weights so that Qt selects the intended physical
 face. They draw missing scientific glyphs from Noto Sans Mono at the same weight. Measurements

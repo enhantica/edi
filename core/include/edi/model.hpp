@@ -48,6 +48,7 @@
 #include "edi/parameter_spec.hpp"
 
 namespace crysta {
+struct FitResultBase;
 struct SingleCrystalReduction;
 }  // namespace crysta
 
@@ -1523,6 +1524,9 @@ namespace detail {
 struct ProjectLink {
     Project* project = nullptr;
     std::shared_ptr<const SavedScanNames> saved_scan_names;
+    // The last fit's result, kept while its record (the two results files) is current, so a save writes the record
+    // again from the saved values. A copy of the project shares it; an undone fit clears it.
+    std::shared_ptr<const crysta::FitResultBase> fit_record;
 };
 
 // The project being built on this thread, from its first base to its last member.
@@ -1536,18 +1540,30 @@ class ProjectAnchor {
 
    protected:
     ProjectAnchor() { open(); }
-    ProjectAnchor(const ProjectAnchor& other) { open(); link_->saved_scan_names = other.link_->saved_scan_names; }
+    ProjectAnchor(const ProjectAnchor& other) {
+        open();
+        link_->saved_scan_names = other.link_->saved_scan_names;
+        link_->fit_record = other.link_->fit_record;
+    }
     // NOLINTNEXTLINE(performance-noexcept-move-constructor): a move opens a fresh record, which allocates
-    ProjectAnchor(ProjectAnchor&& other) { open(); link_->saved_scan_names = std::move(other.link_->saved_scan_names); }
+    ProjectAnchor(ProjectAnchor&& other) {
+        open();
+        link_->saved_scan_names = std::move(other.link_->saved_scan_names);
+        link_->fit_record = std::move(other.link_->fit_record);
+    }
     // cppcheck-suppress operatorEqVarError ; an assignment keeps this object's own record
     // NOLINTNEXTLINE(bugprone-unhandled-self-assignment,cert-oop54-cpp) — keeps its own record
     ProjectAnchor& operator=(const ProjectAnchor& other) noexcept {
         link_->saved_scan_names = other.link_->saved_scan_names;
+        link_->fit_record = other.link_->fit_record;
         return *this;
     }
     // cppcheck-suppress operatorEqVarError ; the assignment copies values and keeps this object's own holder and links
     ProjectAnchor& operator=(ProjectAnchor&& other) noexcept {
-        if (this != &other) link_->saved_scan_names = std::move(other.link_->saved_scan_names);
+        if (this != &other) {
+            link_->saved_scan_names = std::move(other.link_->saved_scan_names);
+            link_->fit_record = std::move(other.link_->fit_record);
+        }
         return *this;
     }
     ~ProjectAnchor();
@@ -5544,6 +5560,9 @@ struct BankMetric {
     std::size_t n_points = 0;  // points remaining after that bank's excluded regions are applied
     double rwp = 0.0;          // that bank's weighted-profile R-factor (NOT the global one)
     double chi_square = 0.0;   // that bank's raw chi-square
+    // Of an experiment fitted by itself: its own iterations, and the rule that ended it without converging.
+    int iterations = 0;
+    std::string unconverged{};
 };
 
 struct FitResultBase {
@@ -7431,6 +7450,12 @@ struct EdiCategory {
     static constexpr const char* name = "_edi";
     static constexpr const char* derived =
         "the file's schema version: the writer's constant, checked by the loader";
+};
+// ADR-0150: the project record lists the experiments in the project's order.
+struct ProjectExperimentCategory {
+    static constexpr const char* name = "_project_experiment";
+    static constexpr const char* derived =
+        "the project record's order of the experiments: the collection's own order, read back at load";
 };
 // Two engine choices a file may declare and edi does not make. The loader warns on a value it does
 // not use and keeps none.

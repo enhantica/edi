@@ -88,7 +88,9 @@ void put_parameter(Output& out, double value, Scope scope, bool companion = fals
 
 template<class Output>
 void put_parameter(Output& out, const Parameter& parameter, Scope scope, bool companion = false) {
-    put_double(out, parameter.value);
+    // Values alone: -0 calculates as 0, and a value shown and typed back in a field comes back as 0.
+    const double value = parameter.value;
+    put_double(out, scope == Scope::CalculationValues && value == 0.0 ? 0.0 : value);
     if (scope == Scope::CalculationInputs) {
         put_u64(out, parameter.epoch.value());  // review 9 F1: every admitted write
     }

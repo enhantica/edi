@@ -1426,7 +1426,7 @@ private slots:
     }
 
     // A standard fit that hands back reads "Handed back" and names its stage; a single fit that did not converge
-    // still reads "Not converged". The fixture's profile stage hands back for want of a covariance.
+    // still reads "Not converged". The staged fit runs out of iterations.
     void handBackReadsHandedBack() {
         QQmlApplicationEngine engine;
         configure_engine(engine);
@@ -1459,7 +1459,11 @@ private slots:
         results.setScan(summary);
         QCOMPARE(results.text(0, QStringLiteral("value")), QStringLiteral("Handed back"));
 
-        auto project = edi::load_project(EDI_SOURCE_DIR "/tests/fixtures/fit_quality/uncertainty");
+        // A stop rule the magnetic stage does not meet in its 100 iterations.
+        auto project = edi::load_project(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_cosio-d20_2k/project");
+        project.minimizer_stop_rules = "shift_su";
+        project.minimizer_chi_square_tolerance = 1e-18;
+        project.minimizer_shift_tolerance = 1e-6;
         QTemporaryDir dir;
         QVERIFY(dir.isValid());
         project.path = dir.path().toStdString();
@@ -1472,13 +1476,13 @@ private slots:
         model.fit()->startAuto();
         QVERIFY(QTest::qWaitFor([&] { return running.count() >= 2 && !model.fit()->running(); }, 600000));
         QCOMPARE(model.fit()->outcome(), QStringLiteral("handedBack"));
-        QCOMPARE(model.fit()->status(), QStringLiteral("Handed back at the profile stage"));
+        QCOMPARE(model.fit()->status(), QStringLiteral("Handed back at Stage 9: Magnetic moments Mx, My, Mz"));
         // The results window's Overall status row is the sequence's, not the kept stage's own ending.
         FitResultListModel* shown = model.fit()->results();
         QVERIFY(shown->count() > 0);
         QCOMPARE(shown->text(0, QStringLiteral("metric")), QStringLiteral("Overall status"));
         QCOMPARE(shown->text(0, QStringLiteral("outcome")), QStringLiteral("handedBack"));
-        QCOMPARE(shown->text(0, QStringLiteral("value")), QStringLiteral("Handed back at the profile stage"));
+        QCOMPARE(shown->text(0, QStringLiteral("value")), QStringLiteral("Handed back at Stage 9: Magnetic moments Mx, My, Mz"));
 
         // A plain fit of the same project that stops short is not a hand-back, in the status bar or the window.
         auto single = edi::load_project(EDI_SOURCE_DIR "/tests/fixtures/fit_quality/uncertainty");

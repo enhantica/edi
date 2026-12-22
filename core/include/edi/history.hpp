@@ -214,6 +214,17 @@ class History {
     // The trial's steps go, and the redo steps it set aside return, at the revision it opened at.
     void reject_trial() noexcept;
 
+    // --- A fit shown step by step: what it writes on the way is no step of the project's ---
+    bool shown_open() const noexcept { return shown_ != nullptr; }
+    // The stacks and the revision are set aside. Until the end the bounds take no step. Every step made from now on has
+    // the id returned or a larger one.
+    Id open_shown();
+    // The history as it was at the start, for the one step the fit is.
+    void keep_shown();
+    // The history as it was at the start, with the steps made since that are not `own`, and an Undo or Redo of an
+    // earlier step made since.
+    void end_shown(const std::function<bool(const Step&)>& own);
+
     void clear() noexcept;
 
     const Limits& limits() const noexcept { return limits_; }
@@ -246,11 +257,14 @@ class History {
     };
 
     void trim();
+    // The history set aside, with the present trial's state and with no number given again.
+    History set_aside() const;
 
     Limits limits_{};
     std::vector<Step> undo_;
     std::vector<Step> redo_;
     std::optional<Trial> trial_;
+    std::shared_ptr<const History> shown_;  // the history as a shown fit found it, while one is open
     std::vector<Unsettled> unsettled_;  // the edits whose calculation is still due, oldest first
     Id next_id_ = 1;
     Revision next_revision_ = 1;

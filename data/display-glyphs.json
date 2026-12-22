@@ -138,7 +138,8 @@
    "code": "U+00B2",
    "font": "Edi Mono",
    "sites": [
-    "app/qml/Components/StatusBar.qml"
+    "app/qml/Components/StatusBar.qml",
+    "app/src/fit_view_model.cpp"
    ],
    "drawn_by": "Edi Mono",
    "weight": 400
@@ -163,9 +164,11 @@
     "app/qml/Style/AppSizes.qml",
     "app/src/analysis_view_model.cpp",
     "app/src/app_info.cpp",
+    "app/src/assistant_view_model.cpp",
     "app/src/demo_driver.cpp",
     "app/src/experiment_models.cpp",
     "app/src/experiment_view_model.cpp",
+    "app/src/fit_view_model.cpp",
     "app/src/project_view_model.cpp",
     "app/tutorials/lessons/2.1.json",
     "app/tutorials/lessons/2.3.json",
@@ -230,9 +233,11 @@
     "crysta:data/dictionary/parameters.yaml",
     "app/src/analysis_view_model.cpp",
     "app/src/app_info.cpp",
+    "app/src/assistant_view_model.cpp",
     "app/src/demo_driver.cpp",
     "app/src/experiment_models.cpp",
     "app/src/experiment_view_model.cpp",
+    "app/src/fit_view_model.cpp",
     "app/src/project_view_model.cpp",
     "core/src/display.cpp",
     "core/src/fit_sequence.cpp",
@@ -1295,7 +1300,8 @@
    "code": "U+03C7",
    "font": "Edi Mono",
    "sites": [
-    "app/qml/Components/StatusBar.qml"
+    "app/qml/Components/StatusBar.qml",
+    "app/src/fit_view_model.cpp"
    ],
    "drawn_by": "Edi Mono",
    "weight": 400
@@ -1310,7 +1316,9 @@
     "app/qml/Components/StatusBar.qml",
     "app/qml/Components/TutorialPanel.qml",
     "app/src/analysis_view_model.cpp",
+    "app/src/assistant_view_model.cpp",
     "app/src/demo_driver.cpp",
+    "app/src/fit_view_model.cpp",
     "app/src/project_view_model.cpp",
     "app/tutorials/lessons/2.3.json",
     "app/tutorials/lessons/2.4.json",
@@ -1362,7 +1370,9 @@
    "sites": [
     "crysta:data/dictionary/parameters.yaml",
     "app/src/analysis_view_model.cpp",
+    "app/src/assistant_view_model.cpp",
     "app/src/demo_driver.cpp",
+    "app/src/fit_view_model.cpp",
     "app/src/project_view_model.cpp",
     "core/src/display.cpp",
     "core/src/maud_instrument.cpp",
@@ -3130,6 +3140,7 @@
     "app/examples/tags.json",
     "app/qml/Components/AppPreferencesDialog.qml",
     "app/qml/Components/AssistantPanel.qml",
+    "app/qml/Components/AssistantWorking.qml",
     "app/qml/Main.qml"
    ]
   },

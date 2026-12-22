@@ -27,8 +27,10 @@ def centers(reverse):
 
 def shifted_boundary(case, reverse):
     d_spacing = 0.7722
+    # Preserve the shifted line through the six-significant-digit project save.
+    # At 1.5443 Å its raw centre is 178.696°, and displacement puts it at 177.696°.
     second = (
-        2 * d_spacing * math.sin(math.radians(179.995 / 2))
+        1.5443
         if case == 'shifted-centre'
         else WAVELENGTHS[1]
         if case == 'unreachable-equal'
@@ -45,7 +47,8 @@ def shifted_boundary(case, reverse):
         else:
             bragg = 2 * math.degrees(math.asin(sine))
             positions.append(bragg + math.cos(math.radians(bragg)))
-    grid = np.linspace(178.99, 179.01, 21)
+    lo, hi = (177.69, 177.71) if case == 'shifted-centre' else (178.99, 179.01)
+    grid = np.linspace(lo, hi, 21)
     eligible = any(
         position is not None and grid[0] <= position <= grid[-1] for position in positions
     )

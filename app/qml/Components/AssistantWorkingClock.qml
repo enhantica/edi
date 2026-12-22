@@ -44,20 +44,11 @@ Item {
     Item {
         id: workGlyph
     }
-    // A GUI-thread animation, since a render-thread animator would not report the angle the copies bind to.
-    NumberAnimation {
+    AssistantSpin {
         id: rotationAnimator
         target: workGlyph
-        property: "rotation"
         onStarted: ApplicationInfo.workingAnimation(true)
         running: workStatus.animating
         onStopped: ApplicationInfo.workingAnimation(false)
-        loops: Animation.Infinite
-        from: 0
-        to: workStatus.variant === 0 ? 360 : 360 * 6
-        duration: workStatus.variant === 0 ? 1600 : 2000
-        easing.type: workStatus.variant === 0 ? Easing.Linear : Easing.OutInElastic
-        easing.amplitude: 1
-        easing.period: 0.3
     }
 }
