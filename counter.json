@@ -2,8 +2,9 @@
  "attempts": [
   {
    "attempt": 1,
+   "compared": 0,
    "created_day": "2026-12-22",
-   "final": false,
+   "final": true,
    "host": "ip-10-0-140-145",
    "run": "51005039999",
    "sent": 42,
