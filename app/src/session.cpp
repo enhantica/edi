@@ -3966,8 +3966,9 @@ void Session::keepChanges() {
     if (!WebFiles::available() || project_ == nullptr || !project_->modified() || !WebStorage::instance()->usable()) {
         return;
     }
-    // A running fit changes the project on every step: its state is kept once it stops changing.
-    if (project_->fit() != nullptr && project_->fit()->running()) {
+    // A fit changes the project on every step, a shown one between its presses too: its state is kept once it stops
+    // changing.
+    if (project_->fitHoldsProject()) {
         keep_timer_->start();
         return;
     }
@@ -3990,8 +3991,9 @@ void Session::keepChanges() {
 void Session::keepRecoveryCopy() {
     if (WebFiles::available() || !untitled_ || recovery_discarded_ || project_ == nullptr || !project_->modified())
         return;
-    // A running fit changes the project on every step: its state is kept once it stops changing.
-    if (project_->fit() != nullptr && project_->fit()->running()) {
+    // A fit changes the project on every step, a shown one between its presses too: its state is kept once it stops
+    // changing.
+    if (project_->fitHoldsProject()) {
         recovery_timer_->start();
         return;
     }
