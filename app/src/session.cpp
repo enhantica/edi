@@ -3984,7 +3984,10 @@ bool Session::retireRecovery(std::shared_ptr<RecoveryEntry> entry) {
 QVariantList Session::recoveryOffers() const {
     QVariantList offers;
     for (const auto& entry : recovery_offers_)
-        offers.append(QVariantMap{{QStringLiteral("id"), entry->id()}, {QStringLiteral("written"), entry->written()}});
+        offers.append(QVariantMap{
+            {QStringLiteral("id"), entry->id()},
+            {QStringLiteral("written"), entry->written()},
+            {QStringLiteral("folder"), QDir::toNativeSeparators(QFileInfo(entry->project()).absolutePath())}});
     return offers;
 }
 

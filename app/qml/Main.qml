@@ -1081,6 +1081,11 @@ EaComponents.ApplicationWindow {
         }
     }
 
+    // The copies of untitled projects edi stopped before saving, offered once the start's intro is over.
+    RecoveryDialog {
+        waiting: homeIntro.running
+    }
+
     // Save as (edi ADR-0052): the format and whether to keep working where the project is (a copy) come from Get
     // started's Save menu (saveWith), then the system's dialog for the folder or the .zip. The dialog itself opens only
     // for the assistant's delegated save, which presses its OK.
