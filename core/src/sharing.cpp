@@ -1194,7 +1194,7 @@ Names names_by_parameter(Project& project) {
 
 std::string phase_key(const std::string& structure) { return datablock_key(structure, "structure"); }
 
-// The parameters of the phase `key` in the experiment: its size and strain row and coefficients.
+// The parameters of the phase `key` in the experiment: its size and strain rows, its shape and its texture.
 std::set<const Parameter*> phase_parameters(ExperimentBase& experiment, const std::string& key) {
     std::set<const Parameter*> out;
     for (const auto& row : experiment.sample_broadening)
@@ -1204,6 +1204,12 @@ std::set<const Parameter*> phase_parameters(ExperimentBase& experiment, const st
         if (phase_key(row->structure_id.value()) == key) out.insert(&row->value);
     for (const auto& row : experiment.strain_coefficients)
         if (phase_key(row->structure_id.value()) == key) out.insert(&row->value);
+    for (const auto& row : experiment.microstructure_shape)
+        if (phase_key(row->structure_id.value()) == key)
+            for (const Parameter* parameter : row->parameters()) out.insert(parameter);
+    for (const auto& row : experiment.preferred_orientation)
+        if (phase_key(row->structure_id.value()) == key)
+            for (const Parameter* parameter : row->parameters()) out.insert(parameter);
     return out;
 }
 
@@ -1436,6 +1442,9 @@ void retarget_phase(Project& project, ExperimentBase& experiment, LinkedStructur
         if (phase_key(row->structure_id.value()) == from) coefficients.insert(&row->value);
     for (const auto& row : experiment.strain_coefficients)
         if (phase_key(row->structure_id.value()) == from) coefficients.insert(&row->value);
+    for (const auto& row : experiment.microstructure_shape)
+        if (phase_key(row->structure_id.value()) == from)
+            for (const Parameter* parameter : row->parameters()) coefficients.insert(parameter);
     for (const auto& alias : project.aliases) {
         for (const Parameter* parameter : coefficients) {
             const auto name = before.find(parameter);
@@ -1461,6 +1470,10 @@ void retarget_phase(Project& project, ExperimentBase& experiment, LinkedStructur
     };
     keep(experiment.size_coefficients);
     keep(experiment.strain_coefficients);
+    keep(experiment.microstructure_shape);
+    keep(experiment.extracted_intensities);
+    for (const auto& row : experiment.preferred_orientation)
+        if (phase_key(row->structure_id.value()) == from) row->structure_id = id;
     follow_names(project, before, {});
 }
 
@@ -1478,6 +1491,8 @@ void drop_phase_rows(ExperimentBase& experiment, const std::string& key) {
     keep(experiment.microstructure_shape);
     keep(experiment.size_coefficients);
     keep(experiment.strain_coefficients);
+    keep(experiment.preferred_orientation);
+    keep(experiment.extracted_intensities);
 }
 
 }  // namespace
@@ -1516,12 +1531,16 @@ void settle_phase_rows(Project& project, ExperimentBase& experiment) {
     std::set<std::string> linked;
     for (const auto& link : experiment.linked_structures) linked.insert(phase_key(link->structure_id.value()));
     std::set<std::string> going;
-    for (const auto& row : experiment.sample_broadening)
-        if (!linked.contains(phase_key(row->structure_id.value()))) going.insert(phase_key(row->structure_id.value()));
-    for (const auto& row : experiment.size_coefficients)
-        if (!linked.contains(phase_key(row->structure_id.value()))) going.insert(phase_key(row->structure_id.value()));
-    for (const auto& row : experiment.strain_coefficients)
-        if (!linked.contains(phase_key(row->structure_id.value()))) going.insert(phase_key(row->structure_id.value()));
+    const auto leave = [&](const auto& rows) {
+        for (const auto& row : rows)
+            if (const std::string key = phase_key(row->structure_id.value()); !linked.contains(key)) going.insert(key);
+    };
+    leave(experiment.sample_broadening);
+    leave(experiment.microstructure_shape);
+    leave(experiment.size_coefficients);
+    leave(experiment.strain_coefficients);
+    leave(experiment.preferred_orientation);
+    leave(experiment.extracted_intensities);
     if (going.empty()) return;
     const Names before = names_by_parameter(project);
     std::map<std::string, std::string> successor;

@@ -184,6 +184,29 @@ class Epoch {
     std::uint64_t value_;
 };
 
+// Which structure or experiment an object is, for a step of the history (edi ADR-0149): the same in every copy of the
+// project, and kept when another structure is assigned into it. A copy added beside its source gets its own before a
+// step names either (history.cpp).
+class EntityId {
+   public:
+    EntityId() noexcept : value_(next()) {}
+    EntityId(const EntityId&) noexcept = default;
+    // NOLINTNEXTLINE(bugprone-unhandled-self-assignment,cert-oop54-cpp): an object stays itself
+    EntityId& operator=(const EntityId& /*other*/) noexcept { return *this; }  // cppcheck-suppress operatorEqVarError
+    ~EntityId() = default;
+    std::uint64_t value() const noexcept { return value_; }
+    void renew() noexcept { value_ = next(); }
+    // Makes this the object a step names, put back into the project.
+    void take(std::uint64_t entity) noexcept { value_ = entity; }
+
+   private:
+    static std::uint64_t next() noexcept {
+        static std::atomic<std::uint64_t> counter{0};
+        return counter.fetch_add(1, std::memory_order_relaxed) + 1;
+    }
+    std::uint64_t value_;
+};
+
 // ADR-0018: the row of an object's non-loop categories. Its token comes from the process-wide
 // counter crysta's tables use and is never reused. The non-loop categories of one object are one
 // row, split by category, and the token names that row in each. A copy is a new row with a new
@@ -3235,6 +3258,7 @@ struct Structure : std::enable_shared_from_this<Structure> {
     Structure& operator=(const Structure&) = default;
     ~Structure() = default;
 
+    detail::EntityId entity;
     // Datablock id, e.g. "ncaf" ("" for programmatic models);: owned by Project::structures,
     // which compares its canonical key (an empty name is `structure`).
     ItemKey name;
@@ -3310,6 +3334,7 @@ struct Structure : std::enable_shared_from_this<Structure> {
 
 inline Structure::Structure(const Structure& other)
     : std::enable_shared_from_this<Structure>(other),
+      entity(other.entity),
       name(other.name),
       space_group(other.space_group),
       cell(other.cell),
@@ -4976,6 +5001,7 @@ struct ComputedSource {
 std::atomic<long long>& engine_calculations();
 
 struct ExperimentBase : std::enable_shared_from_this<ExperimentBase> {
+    detail::EntityId entity;
     // Datablock id, e.g. "wish_1_10";: owned by Project::experiments, which compares its canonical
     // key (an empty name is `experiment`).
     ItemKey name;
@@ -7419,7 +7445,7 @@ struct EdiCategory {
     static constexpr const char* derived =
         "the file's schema version: the writer's constant, checked by the loader";
 };
-// ADR-0149: the project record lists the experiments in the project's order.
+// ADR-0150: the project record lists the experiments in the project's order.
 struct ProjectExperimentCategory {
     static constexpr const char* name = "_project_experiment";
     static constexpr const char* derived =

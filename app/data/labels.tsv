@@ -237,6 +237,7 @@ chart.kVectorPopup.cancel	Cancel		times
 citation.copy.bibtex	Copy as BibTeX		copy
 citation.copy.text	Copy as text		copy
 citation.doi	DOI		external-link-alt
+clickNeeded	Ready		
 constraint	Constraints		equals
 constraint.enabled	Enabled		
 constraint.expression	Expression		
@@ -302,7 +303,6 @@ datasets.fileSeries.first	First pattern only
 datasets.fileSeries.first.note	The experiment gets the first pattern in the file. The others are not loaded.		
 datasets.header.fitted	Fitted		
 datasets.load	Load data		ed:upload
-datasets.replaceScan	Replace the scan		
 datasets.scan	One experiment, the files as a scan		
 datasets.scan.note	For a sequential fit: each file is a point of the scan.		
 datasets.series	One experiment per file name pattern, each a scan		
@@ -1175,6 +1175,7 @@ special_reflection.structure_id	Structure
 statusBar.fit.autoDialog	Nothing is selected		
 statusBar.fit.autoDialog.auto	Auto fit		ed:estimate-automatically
 statusBar.fit.autoDialog.cancel	Cancel		ed:close
+statusBar.fit.unappliedDialog	The fit is not applied		
 structure	Calculation		calculator
 structure.appearance.cell	Cell		
 structure.calc_method	Calculation	Calc.	

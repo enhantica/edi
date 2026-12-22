@@ -6395,7 +6395,7 @@ struct AssistantViewModel::State {
         } else if (run->tool == "run_fit") {
             auto* fit = run->project->fit();
             auto callback = native_fit_callback(fit, run->call);
-            run->fit_token = fit->prepareNativeCompletion(std::move(callback), run->call.fit_attempt);
+            run->fit_token = fit->prepareNativeCompletion(std::move(callback), run->call.fit_attempt, generation);
             native_fit = fit;
         } else {
             run->input = run->tool == "set_parameters"
@@ -10256,6 +10256,8 @@ struct AssistantViewModel::State {
             if(native_call && native_call->record==held->record && trial_undo==held)native_finish(false,held->outcome);
         });
     }
+    // `settles` is false for a fit refused before it started (declined, refused, not started): the trial it found
+    // stays open, with its values and steps, as no result file has changed.
     void native_finish(bool success, const Object& proposed_outcome) noexcept {
         if(success && trial_undo && native_call && native_call->record==trial_undo->record) {
             // The Undo of a fit that failed: the call still answers that the fit did.
@@ -10285,7 +10287,19 @@ struct AssistantViewModel::State {
                 }
             }
         } catch(...) {}
-        if(!success && native_call && native_call->record && native_call->record->tool==QLatin1StringView("run_fit")) {
+        // One rule for both fit routes and every way a fit ends: only a fit that opened the trial, or that a worker
+        // took, ends it; a refusal before either leaves an earlier trial as it was.
+        bool settles=false;
+        try {
+            const bool fits=native_call && native_call->record &&
+                            (native_call->record->tool==QLatin1StringView("run_fit") ||
+                             native_call->record->tool==QLatin1StringView("run_fit_sequence"));
+            settles=fits && project && project->fit() && project->fit()->nativeFitSettles(native_call->fit_attempt);
+        }
+        catch(...) {}
+        const bool undo_returns=trial_undo && native_call && trial_undo->record==native_call->record;
+        if(!success && native_call && native_call->record && native_call->record->tool==QLatin1StringView("run_fit") &&
+           (settles || undo_returns)) {
             const auto shown=trial_undo && trial_undo->record==native_call->record?std::exchange(trial_undo,nullptr):nullptr;
             if(shown) {
                 // The click on Undo settled, or the call was stopped before it: the fit's own result is answered.
@@ -10306,6 +10320,7 @@ struct AssistantViewModel::State {
             else if(settle_trial(project,generation,false))settled["accepted_restored"]=true;
             else if(shown && shown->outcome.contains("accepted_restored"))settled["accepted_restored"]=true;
         }
+        else if(settles && !success && settle_trial(project,generation,false))settled["accepted_restored"]=true;
         const Object& outcome=settled;
         if(native_call) {
             NativeCall& held_call=*native_call;
@@ -11393,7 +11408,7 @@ struct AssistantViewModel::State {
         project->staged_fit_hold_ = true;
         project->staged_writes_.clear();
         project->staged_undo_.reset();
-        project->staged_history_from_ = project->undo_history_.size();
+        project->staged_history_from_ = project->newestStep();
         native_call->may_have_written = true;
         try { visible_sequence_next(run); }
         catch (const std::exception& error) { visible_sequence_fail(run, QString::fromUtf8(error.what())); }
@@ -11515,41 +11530,18 @@ struct AssistantViewModel::State {
         return project && std::any_of(project->staged_writes_.begin(), project->staged_writes_.end(),
                                       [](const auto& write) { return visible_adds_relations(write); });
     }
-    // An Undo step still as the playback's write left it: not undone and replaced by another since.
-    static bool visible_same_undo(const edi::RelationsUndo& a, const edi::RelationsUndo& b) {
-        if (a.aliases.size() != b.aliases.size() || a.constraints.size() != b.constraints.size() ||
-            a.parameters.size() != b.parameters.size() || a.shared != b.shared || a.starts.size() != b.starts.size())
-            return false;
-        for (std::size_t i = 0; i < a.aliases.size(); ++i)
-            if (a.aliases[i].id.value() != b.aliases[i].id.value() ||
-                a.aliases[i].parameter_unique_name.value() != b.aliases[i].parameter_unique_name.value())
-                return false;
-        for (std::size_t i = 0; i < a.constraints.size(); ++i)
-            if (a.constraints[i].id.value() != b.constraints[i].id.value() ||
-                a.constraints[i].expression.value() != b.constraints[i].expression.value() ||
-                a.constraints[i].enabled.get() != b.constraints[i].enabled.get())
-                return false;
-        for (std::size_t i = 0; i < a.parameters.size(); ++i)
-            if (a.parameters[i].unique_name != b.parameters[i].unique_name || !visible_same_state(a.parameters[i], b.parameters[i]))
-                return false;
-        for (std::size_t i = 0; i < a.starts.size(); ++i)
-            if (a.starts[i].point != b.starts[i].point || a.starts[i].unique_name != b.starts[i].unique_name ||
-                a.starts[i].value != b.starts[i].value)
-                return false;
-        return true;
-    }
-    // The playback's own steps leave Undo: its entries go, and an entry of the user's taken after one no longer
-    // brings back what the playback wrote (a flag it ticked, a relation it added and what that relation set).
+    // The playback's own steps leave Undo, and a step of the user's taken after one of its writes no longer brings back
+    // what the playback wrote (a flag it ticked, a relation it added and what that relation set).
     void visible_sequence_retire_undo() {
         auto& writes = project->staged_writes_;
         if (writes.empty()) return;
-        auto& undo_steps = project->undo_history_;
+        auto& steps = project->history_;
         const auto [alias_ids, constraint_ids] = visible_created(writes);
-        // Per parameter field, the playback's writes in order: where each sat in the history, what the field held
+        // Per parameter field, the playback's writes in order: the step each followed or made, what the field held
         // before the playback first wrote it, and what each write left.
-        struct FieldWrite { std::size_t index; edi::RelationsUndo::ParameterState after; bool stage; };
+        struct FieldWrite { edi::History::Id step; edi::RelationsUndo::ParameterState after; };
         std::map<std::pair<std::string, int>, std::pair<edi::RelationsUndo::ParameterState, std::vector<FieldWrite>>> fields;
-        std::vector<std::size_t> own;
+        std::set<edi::History::Id> own;
         for (const auto& write : writes) {
             for (const auto& first : write.before.parameters) {
                 const auto* then = visible_state(write.after, first.unique_name);
@@ -11557,44 +11549,42 @@ struct AssistantViewModel::State {
                 for (int field = 0; field < 3; ++field) {
                     if (visible_same_field(*then, first, field)) continue;
                     auto [at, added] = fields.try_emplace({first.unique_name, field}, first, std::vector<FieldWrite>{});
-                    at->second.second.push_back({write.index, *then, write.stage});
+                    at->second.second.push_back({write.step, *then});
                 }
             }
-            if (write.stage || write.index >= undo_steps.size()) continue;
-            if (const auto* entry = std::get_if<edi::RelationsUndo>(&undo_steps[write.index]); entry && visible_same_undo(*entry, write.before))
-                own.push_back(write.index);
+            if (!write.stage && write.step != 0) own.insert(write.step);
         }
-        // A surviving entry is rebased on the state at its own edit: a field it recorded as the playback had just
-        // written it goes back to what the field held before the playback.
-        const auto rebase = [&](std::size_t index, const std::string& name, int field, auto&& recorded, auto&& set) {
-            const auto found = fields.find({name, field});
-            if (found == fields.end()) return;
-            const FieldWrite* last = nullptr;
-            for (const auto& write : found->second.second)
-                if (write.index < index || (write.stage && write.index == index)) last = &write;
-            if (last && recorded(last->after)) set(found->second.first);
-        };
-        for (std::size_t i = 0; i < undo_steps.size(); ++i) {
-            if (std::find(own.begin(), own.end(), i) != own.end()) continue;
-            if (auto* entry = std::get_if<edi::RelationsUndo>(&undo_steps[i])) {
-                if (i > writes.front().index) {
-                    std::erase_if(entry->aliases, [&](const auto& row) { return alias_ids.count(std::string(row.id.value())) != 0; });
-                    std::erase_if(entry->constraints, [&](const auto& row) { return constraint_ids.count(std::string(row.id.value())) != 0; });
+        // The user's steps made after the playback's first write, undone ones included.
+        const edi::History::Id first = writes.front().step;
+        std::vector<edi::History::Id> users;
+        for (const auto* stack : {&steps.undo_steps(), &steps.redo_steps()})
+            for (const auto& step : *stack)
+                if (step.id > first && own.count(step.id) == 0) users.push_back(step.id);
+        for (const auto id : users)
+            project->rebaseStep(id, [&](edi::RelationsUndo& before, edi::RelationsUndo& after) {
+                for (auto* rows : {&before, &after}) {
+                    std::erase_if(rows->aliases, [&](const auto& row) { return alias_ids.count(std::string(row.id.value())) != 0; });
+                    std::erase_if(rows->constraints, [&](const auto& row) { return constraint_ids.count(std::string(row.id.value())) != 0; });
                 }
-                for (auto& state : entry->parameters)
-                    for (int field = 0; field < 3; ++field)
-                        rebase(i, state.unique_name, field,
-                               [&](const auto& then) { return visible_same_field(state, then, field); },
-                               [&](const auto& before) { visible_copy_field(state, before, field); });
-            } else if (auto* flags = std::get_if<ProjectViewModel::FreeFlags>(&undo_steps[i])) {
-                for (auto& [name, free] : flags->before)
-                    rebase(i, name, 2, [&](const auto& then) { return free == then.free; },
-                           [&](const auto& before) { free = before.free; });
-            }
-        }
-        std::sort(own.begin(), own.end(), std::greater<>());
-        own.erase(std::unique(own.begin(), own.end()), own.end());
-        for (const auto index : own) undo_steps.erase(undo_steps.begin() + static_cast<std::ptrdiff_t>(index));
+                // A field the step found as the playback's write before it had left it goes back to what it held before
+                // the playback, on both sides when the step did not change it.
+                for (auto& state : before.parameters) {
+                    const auto then = std::find_if(after.parameters.begin(), after.parameters.end(),
+                                                   [&](const auto& each) { return each.unique_name == state.unique_name; });
+                    for (int field = 0; field < 3; ++field) {
+                        const auto found = fields.find({state.unique_name, field});
+                        if (found == fields.end()) continue;
+                        const FieldWrite* last = nullptr;
+                        for (const auto& write : found->second.second)
+                            if (write.step < id) last = &write;
+                        if (!last || !visible_same_field(state, last->after, field)) continue;
+                        if (then != after.parameters.end() && visible_same_field(*then, state, field))
+                            visible_copy_field(*then, found->second.first, field);
+                        visible_copy_field(state, found->second.first, field);
+                    }
+                }
+            });
+        for (const auto id : own) steps.drop(id);
         writes.clear();
         project->syncUndo();
     }
@@ -11963,7 +11953,8 @@ struct AssistantViewModel::State {
             (scan && !scan_fit_refusal({}).isEmpty())) {
             // The fit's own reason (no measured data, nothing free, a scan to prepare), so the cause is not the mode.
             const QString fallback = QStringLiteral("This action requires an available single, joint or sequential fit.");
-            native_finish(false, scan ? Object{{"status", "unavailable"}, {"message", fallback}} : fit_unavailable(fallback));
+            native_finish(false,
+                          scan ? Object{{"status", "unavailable"}, {"message", fallback}} : fit_unavailable(fallback));
             return;
         }
         if (scan && sequence) {
@@ -11973,17 +11964,43 @@ struct AssistantViewModel::State {
             sequence.reset();
         }
         auto* handle = project->fit();
+        if (!native_call) return;
+        // The user is asked before a fit starts over a scan's results, whoever starts it.
+        const auto answered = native_settlement_scope(*native_call);
+        const auto again = [this, answered] {
+            if (!answered() || !native_call) return;
+            try { native_start_fit_normal(); }
+            catch (...) {
+                if (answered() && native_call)
+                    native_finish(false, {{"status", "refused"}, {"message", "The native fit did not start."}});
+            }
+        };
+        const auto declined = [this, answered] {
+            if (answered() && native_call)
+                native_finish(false, {{"status", "refused"},
+                                      {"message", "The user kept the scan's fit results, so no fit was started."}});
+        };
+        if (scan)
+            if (const QString changed = handle->changedResults(); !changed.isEmpty()) {
+                if (answered() && native_call)
+                    native_finish(false, {{"status", "refused"}, {"message", changed}});
+                return;
+            }
+        if (scan && !handle->mayReplaceResults(again, declined)) return;
         QPointer<FitViewModel> captured = handle;
         native_fit = handle;
-        if (!native_call) return;
         native_call->fit_data_projection = scan || project->hasOnlineLinks();
         const auto original_call = *native_call;
         const auto receipt = original_call.receipt;
         const auto original_scope = native_settlement_scope(original_call);
         if (native_call) native_call->may_have_written = true;
         try {
-            if (sequence) handle->startNativeSequence(std::move(*sequence), native_fit_callback(captured, original_call), original_call.fit_attempt);
-            else handle->startNative(native_fit_callback(captured, original_call), original_call.fit_attempt);
+            if (sequence)
+                handle->startNativeSequence(std::move(*sequence), native_fit_callback(captured, original_call),
+                                            original_call.fit_attempt, generation);
+            else
+                handle->startNative(native_fit_callback(captured, original_call), original_call.fit_attempt,
+                                    generation);
         } catch (...) {
             if (captured && captured->nativeActive()) {
                 if (native_call && native_call->record == original_call.record && native_call->receipt == receipt && native_call->rpc == original_call.rpc)

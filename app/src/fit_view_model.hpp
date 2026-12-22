@@ -25,6 +25,7 @@
 
 #include "edi/background_estimate.hpp"
 #include "edi/fit_job.hpp"
+#include "edi/history.hpp"
 #include "edi/model.hpp"
 #include "edi/scan.hpp"
 #include "edi/worker.hpp"
@@ -238,10 +239,11 @@ class FitViewModel : public QObject {
     bool nativeActive() const noexcept {
         return nativeRunning() || (waiting_for_data_ && native_completion_) || (scan_ending_ && scan_ending_->completion);
     }
-    void startNative(std::function<void(const edi::FitReport&, bool)> completion, std::uint64_t attempt = 0);
+    void startNative(std::function<void(const edi::FitReport&, bool)> completion, std::uint64_t attempt = 0,
+                     quint64 owner = 0);
     // The assistant's standard fitting sequence (edi ADR-0124): the same native start, adopted once as one fit.
     void startNativeSequence(edi::FitSequenceOptions options, std::function<void(const edi::FitReport&, bool)> completion,
-                             std::uint64_t attempt = 0);
+                             std::uint64_t attempt = 0, quint64 owner = 0);
     // With Show actions the assistant runs the sequence one fit at a time, as a user would: it plans here, ticks the
     // next fit's boxes and presses Fit, which runs that fit alone. `fit_ended` is told the outcomes of the stages that
     // ended with it, none when the stage has another fit to run; the last step, finishStagedSequence, adopts the sequence as startNativeSequence does. Null when a fit is running.
@@ -272,7 +274,6 @@ class FitViewModel : public QObject {
     void finishStagedSequence(std::function<void(const edi::FitReport&, bool)> completion, std::uint64_t attempt,
                               std::vector<std::pair<std::string, bool>> flags, bool relations);
     // The project as the last adopted sequence found it, once: its Undo restores that whole state.
-    std::shared_ptr<const edi::Project> takeSequenceStart() noexcept { return std::exchange(sequence_before_, nullptr); }
     bool continuable() const { return continuable_; }
     bool canReset() const { return can_reset_; }
     bool scanMode() const { return scan_mode_; }
@@ -392,10 +393,17 @@ class FitViewModel : public QObject {
     bool scanRefused() const { return scan_refused_; }
     // The scan results came from another template than the one held now (the owner compares their provenance).
     void setOutOfDate(bool out_of_date);
+    void startAgreed();
+    // Why a fit of the scan cannot start on the results now on disk, which are not those read; they are read again.
+    QString changedResults();
 
     // A scan that would save many patterns (Save patterns on, edi ADR-0145) asks first: patternOutputAsked, answered by
     // startAnswered, which fits with or without saving them.
     Q_INVOKABLE void start();
+    // Whether the next scan fit starts over earlier results, which no Undo brings back (edi ADR-0149).
+    Q_INVOKABLE bool replacesResults() const;
+    // Whether the next fit may start: asked first when it starts over results, `proceed` once agreed.
+    bool mayReplaceResults(std::function<void()> proceed, std::function<void()> declined = {});
     Q_INVOKABLE void startAnswered(bool savePatterns);
     // The standard fit sequence for the project (edi ADR-0124), with the usual fit progress: it frees its own stages.
     Q_INVOKABLE void startAuto();
@@ -420,22 +428,23 @@ class FitViewModel : public QObject {
     // rollback never overwrites a change the trial did not make. restoreAccepted puts the whole accepted project
     // back over the owner's open candidate as one Undo step and answers whether it did; restoreAcceptedOnStop does it
     // now, or when a running fit ends.
-    void markCandidate(quint64 owner) noexcept {
-        if (!accepted_fit_ || restoring_ || manual_since_accepted_) return;  // disarmed until the next accepted fit
-        if (candidate_ && candidate_owner_ != owner) { dropCandidate(); return; }  // another session's edit
-        candidate_ = true;
-        candidate_owner_ = owner;
-    }
-    void dropCandidate() noexcept {
-        if (!restoring_) {
-            candidate_ = stop_rollback_ = false;
-            manual_since_accepted_ = true;
-            trial_files_.clear();
-        }
+    // The history keeps the trial's steps apart from its first edit until one of those ends (edi ADR-0149).
+    void markCandidate(quint64 owner) noexcept;
+    void dropCandidate() noexcept;
+    // An assistant fit about to start is its trial's, as the assistant's edits are: the trial opens before the fit's
+    // start state is taken, so a Stop or a rejection goes back to the accepted fit even when the fit is the first
+    // thing the assistant did. Whether this start opened it.
+    bool admitAssistantFit(quint64 owner);
+    // Whether the fit being adopted is the assistant's: started through startNative, whatever has finished since.
+    bool adoptingAssistantFit() const noexcept {
+        return submitted_attempt_ != 0 && submitted_attempt_ == native_attempt_;
     }
     // A file the open trial is about to write outside the project model (a saved report and its reports/report.edi),
     // noted once with what it held, so that rolling the trial back puts the folder back as the accepted state left it.
     void noteTrialFile(const QString& path);
+    // What the trial wrote there: the bytes, and the report's row once the project has it. A rollback takes back only
+    // a report that is still both.
+    void noteTrialReport(const QString& path, const QByteArray& bytes, const edi::ReportFile* row = nullptr);
     bool restoreAccepted(quint64 owner);
     // The same as a step of the project's own Undo, so the Undo button does it. False with nothing to go back to, or
     // while the fit is still being published. withdrawTrialUndo takes an offered step away again.
@@ -444,6 +453,8 @@ class FitViewModel : public QObject {
     void withdrawTrialUndo() noexcept;
     // A Save ends the trial: what was saved is the new accepted baseline, and nothing before it is rolled back.
     void saved();
+    // A save moved the files the project links: the states an assistant's Undo of a fit returns to follow.
+    void followLinks(const std::function<void(std::shared_ptr<const edi::Project>&)>& follow);
     void restoreAcceptedOnStop(quint64 owner);
     // Whether an assistant trial is open: there is an accepted fit to go back to, and a candidate, an assistant fit,
     // its pending acceptance or a stopped rollback is outstanding. The project refuses every other edit and every
@@ -535,6 +546,7 @@ class FitViewModel : public QObject {
     void startUserFit(bool save_patterns);
     // Asks about a large set of pattern files (patternOutputAsked) and says whether it did. `downloaded`: after a
     // linked scan's download, when a count still unknown is asked about as -1.
+    bool start_waits_ = false;  // Start was asked while a change still waits for its calculation
     bool askPatternOutput(bool downloaded = false);
     bool ask_after_download_ = false;  // the listing needed the linked data: ask once it is downloaded
     bool save_patterns_ = true;  // false: this fit saves no patterns, whatever the setting says
@@ -543,10 +555,11 @@ class FitViewModel : public QObject {
     void iterated(const edi::IterationRecord& record);
     void frame(const edi::FitFrame& frame);
     void showFrame();
-    void ended(const edi::FitReport& report);
+    void ended(const edi::FitReport& given);
     void presentEnded(const edi::FitReport& report, bool automatic_results, std::uint64_t attempt);
     void startNativeFit(std::optional<edi::FitSequenceOptions> sequence,
-                        std::function<void(const edi::FitReport&, bool)> completion, std::uint64_t attempt);
+                        std::function<void(const edi::FitReport&, bool)> completion, std::uint64_t attempt,
+                        quint64 owner = 0);
     void startWithData(std::uint64_t attempt, std::optional<edi::FitSequenceOptions> sequence = std::nullopt);
     void startPrepared(std::uint64_t attempt, std::optional<edi::FitSequenceOptions> sequence);
     void startImpl(std::uint64_t attempt, std::optional<edi::FitSequenceOptions> sequence);
@@ -558,13 +571,17 @@ class FitViewModel : public QObject {
     void onceCalculated(std::uint64_t waiting, std::function<void()> then);
     std::uint64_t nextWait();
     friend class ProjectViewModel;
+    std::optional<QByteArray> replace_agreed_;  // the results the user agreed a fit replaces
     // Fixed correlation only: never a history of attempts or a scientific snapshot.
     std::uint64_t beginAttempt() noexcept;
     // The project as an adopted sequence found it, until the project's Undo history takes it.
-    std::shared_ptr<const edi::Project> sequence_before_;
     void invalidateFitUndo() noexcept { undo_attempt_ = history_attempt_ = 0; }
     std::uint64_t attempt_serial_ = 0, latest_attempt_ = 0, submitted_attempt_ = 0;
     std::uint64_t undo_attempt_ = 0, history_attempt_ = 0, finished_attempt_ = 0, native_attempt_ = 0;
+    // The assistant's prepared fit: its owner, whether it was admitted to the trial, opened it, and a worker took it.
+    quint64 native_owner_ = 0;
+    bool native_trial_admitted_ = false, native_opened_trial_ = false, native_admitted_ = false;
+    bool native_scan_ = false, native_scan_changed_ = false;
     // What the assistant's Undo of a rejected fit restores (Edit::undo_fit_to, edi ADR-0055). accepted_fit_ is the
     // project as the latest adopted single or joint fit left it. A starting fit records its attempt, the project as it
     // starts and the accepted state before it; its adoption makes that record the one its Undo restores.
@@ -572,7 +589,7 @@ class FitViewModel : public QObject {
         std::uint64_t attempt = 0;
         std::shared_ptr<const edi::Project> before, accepted;
         bool owned = false;  // no manual edit since the accepted fit: Undo may put the whole accepted project back
-        std::size_t depth = 0;  // the Undo depth when that accepted fit was taken
+        edi::History::Id step = 0;  // the newest undo step when that accepted fit was taken
     };
     std::shared_ptr<const edi::Project> accepted_fit_;
     UndoTarget starting_, undo_target_;
@@ -608,18 +625,57 @@ class FitViewModel : public QObject {
     quint64 candidate_owner_ = 0, stop_owner_ = 0;
     // The project's Undo depth when the accepted fit was taken: a whole-project restore drops the trial's own Undo
     // entries above it, so a later ordinary Undo cannot bring back a fragment of the trial.
-    std::size_t accepted_history_depth_ = 0;
+    edi::History::Id accepted_step_ = 0;
     // The files the open trial wrote (noteTrialFile): each path with its bytes before the trial, or none when the
     // trial created it. Rolling back restores or removes them; any other end of the trial keeps them as they are.
-    std::map<QString, std::optional<QByteArray>> trial_files_;
-    void restoreTrialFiles(const std::vector<std::string>& trial_reports, bool reports_changed);
+    struct TrialFile {
+        std::optional<QByteArray> before;
+        QByteArray written;  // the digest of what the trial wrote last
+        std::optional<edi::ReportFile> row;
+    };
+    std::map<QString, TrialFile> trial_files_;
+    // Puts into `back` each report row that stays, and names the files that go back with theirs.
+    std::vector<QString> keepReports(edi::Project& back) const;
+    void restoreTrialFiles(const std::vector<QString>& back);
+    // The trial as it stands, for a user's edit that is refused after it had taken the trial over.
+    struct TrialState {
+        bool candidate = false, stop_rollback = false, manual = false;
+        quint64 owner = 0;
+        std::map<QString, TrialFile> files;
+    };
+    TrialState trialState() const {
+        return {candidate_, stop_rollback_, manual_since_accepted_, candidate_owner_, trial_files_};
+    }
+    void setTrialState(TrialState state);
+    // Whether the assistant's Undo of the latest fit takes back the whole trial.
+    bool undoesTrial() const noexcept;
+    // Whether the assistant's next edit starts a trial: none is open and no step of one stands among the others.
+    bool opensTrial() const noexcept;
+    // Whether the user waits for the assistant to end a trial.
+    bool trialLocks() const noexcept {
+        return static_cast<bool>(native_completion_) ||
+               (accepted_fit_ && ((candidate_ && assistant_busy_) || stop_rollback_));
+    }
     // The project as an adopted fit left it, accepted only once its presentation completes.
     std::shared_ptr<const edi::Project> pending_accept_;
     void dropTrialHistory() noexcept;
     bool presenting_ = false, submitted_single_joint_ = false;
     friend class AssistantViewModel;
     friend class TrialLockTests;
-    std::uint64_t prepareNativeCompletion(std::function<void(const edi::FitReport&, bool)> completion, std::uint64_t attempt);
+    // `owner` is the assistant's: its fit is admitted to its trial as it starts (startWithData).
+    std::uint64_t prepareNativeCompletion(std::function<void(const edi::FitReport&, bool)> completion,
+                                          std::uint64_t attempt, quint64 owner = 0);
+    // Whether the assistant's fit `attempt` ends its trial when it ends without an accepted fit: it opened the trial,
+    // or a worker took it and, for a scan, changed a result file (the run's first difference takes the trial over). A
+    // fit refused before that leaves an earlier trial as it was.
+    bool nativeFitSettles(std::uint64_t attempt) const noexcept {
+        return attempt != 0 && attempt == native_attempt_ &&
+               (native_opened_trial_ || (native_admitted_ && (!native_scan_ || native_scan_changed_)));
+    }
+    // The scan run changed its first result file (ProjectViewModel::runChangedFiles).
+    void noteRunChangedFiles() noexcept {
+        if (native_admitted_ && native_scan_) native_scan_changed_ = true;
+    }
     void discardNativePreparation(std::uint64_t token) noexcept;
     std::uint64_t native_completion_serial_ = 0;
     std::function<void(const edi::FitReport&, bool)> native_completion_;
@@ -672,6 +728,10 @@ class FitViewModel : public QObject {
     // opened with one).
     void showRecord();
     void showRestoredRecord();
+    // The project as the user's Undo or Redo of a fit left it is the accepted one; acceptProject takes it as one even
+    // when no fit was accepted before.
+    void followHistory();
+    void acceptProject();
 
     edi::Project& project_;
     std::optional<std::string> fit_target_;  // the experiment a fit that waited for a download was asked for

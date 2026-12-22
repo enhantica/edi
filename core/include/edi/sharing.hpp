@@ -103,9 +103,10 @@ std::map<std::string, std::string> phase_redirects(const Project& project);
 
 /// ADR-0129: a change of an experiment's links that keeps each phase's size and strain with it.
 /// Appending links `link`; a phase of an experiment whose terms are shared starts at the groups' values. Retargeting
-/// moves the phase's row to the new structure, its models back to none (the new class may not allow them). Removing
-/// drops the phase's rows. A listed group named after a copy that goes is renamed after the next phase's copy, and an
-/// alias reading it reads that copy; an alias reading any other parameter that goes refuses the change, naming it.
+/// moves the phase's row to the new structure, its models back to none (the new class may not allow them), and its
+/// texture as it is; its shape and extracted intensities go. Removing drops the phase's rows, its texture included.
+/// A listed group named after a copy that goes is renamed after the next phase's copy, and an alias reading it
+/// reads that copy; an alias reading any other parameter that goes refuses the change, naming it.
 void append_phase(Project& project, ExperimentBase& experiment, const LinkedStructure& link);
 void retarget_phase(Project& project, ExperimentBase& experiment, LinkedStructure& link, const std::string& id);
 void remove_phase(Project& project, ExperimentBase& experiment, std::size_t index);

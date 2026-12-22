@@ -74,7 +74,7 @@ roadmap stays authoritative for milestone status.
 | Fit summary (Rwp/χ², parameters + e.s.d.s) | ☐ | ☐ | ☐ | ☐ | · |
 | Report: one model in the core; interactive HTML; PDF in the app; saved reports marked out of date | 🚧 | 🚧 | 🚧 | 🚧 | E04 |
 | `--format human/plain/json` structured output | ➖ | ☐ | ➖ | ➖ | E03 (with crysta C10's CLI kit) |
-| Undo/redo (crysta EditCommand; file-journal on the CLI) | ☐ | ☐ | ☐ | ☐ | · C10/E03 joint |
+| Undo/redo of every edit, one history in the core (ADR-0149) | ☐ | ➖ | 🚧 | 🚧 | E04 |
 
 ## 6. Application shell & platform
 

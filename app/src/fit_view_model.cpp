@@ -3,6 +3,7 @@
 #include "parameter_item.hpp"
 
 #include <utility>
+#include <QCryptographicHash>
 #include <QFile>
 #include <QDir>
 #include <QFileInfo>
@@ -19,6 +20,7 @@
 #include <set>
 #include <limits>
 #include <optional>
+#include <set>
 #include <string_view>
 
 #include "analysis_view_model.hpp"
@@ -458,6 +460,7 @@ QString outcome_word(const QString& key) {
     if (key == QLatin1String("stopped")) return FitViewModel::tr("Stopped");
     if (key == QLatin1String("skipped")) return FitViewModel::tr("Skipped");
     if (key == QLatin1String("refused")) return FitViewModel::tr("Refused");
+    if (key == QLatin1String("notApplied")) return FitViewModel::tr("Fit not applied");
     return FitViewModel::tr("Failed");
 }
 
@@ -717,31 +720,37 @@ std::uint64_t FitViewModel::beginAttempt() noexcept {
     latest_attempt_ = !owner_.retired_ && attempt_serial_ != UINT64_MAX ? ++attempt_serial_ : 0;
     return latest_attempt_;
 }
-std::uint64_t FitViewModel::prepareNativeCompletion(std::function<void(const edi::FitReport&, bool)> completion, std::uint64_t attempt) {
+std::uint64_t FitViewModel::prepareNativeCompletion(std::function<void(const edi::FitReport&, bool)> completion,
+                                                    std::uint64_t attempt, quint64 owner) {
     if (!attempt || attempt != latest_attempt_) throw std::runtime_error("The original fit attempt is no longer current");
     if (nativeRunning() || waiting_for_data_ || scan_ending_ || native_completion_ || native_completion_serial_ == UINT64_MAX)
         throw std::runtime_error("A native fit is already owned or its completion identity is exhausted");
     native_attempt_ = attempt;
+    native_owner_ = owner;
+    native_trial_admitted_ = native_opened_trial_ = native_admitted_ = native_scan_ = native_scan_changed_ = false;
     native_completion_ = std::move(completion); // Callback ownership precedes either real start entrance.
     return ++native_completion_serial_;
 }
 void FitViewModel::discardNativePreparation(std::uint64_t token) noexcept {
     if (native_completion_serial_ == token && !nativeActive()) native_completion_ = {};
 }
-void FitViewModel::startNative(std::function<void(const edi::FitReport&, bool)> completion, std::uint64_t attempt) {
-    startNativeFit(std::nullopt, std::move(completion), attempt);
+void FitViewModel::startNative(std::function<void(const edi::FitReport&, bool)> completion, std::uint64_t attempt,
+                               quint64 owner) {
+    startNativeFit(std::nullopt, std::move(completion), attempt, owner);
 }
 
 void FitViewModel::startNativeSequence(edi::FitSequenceOptions options,
-                                       std::function<void(const edi::FitReport&, bool)> completion, std::uint64_t attempt) {
-    startNativeFit(std::move(options), std::move(completion), attempt);
+                                       std::function<void(const edi::FitReport&, bool)> completion,
+                                       std::uint64_t attempt, quint64 owner) {
+    startNativeFit(std::move(options), std::move(completion), attempt, owner);
 }
 
 void FitViewModel::startNativeFit(std::optional<edi::FitSequenceOptions> sequence,
-                                  std::function<void(const edi::FitReport&, bool)> completion, std::uint64_t attempt) {
+                                  std::function<void(const edi::FitReport&, bool)> completion, std::uint64_t attempt,
+                                  quint64 owner) {
     if (!attempt) attempt = beginAttempt();
     save_patterns_ = true;
-    const auto token = prepareNativeCompletion(std::move(completion), attempt);
+    const auto token = prepareNativeCompletion(std::move(completion), attempt, owner);
     const QPointer<FitViewModel> self(this);
     try { startWithData(attempt, std::move(sequence)); }
     catch (...) {
@@ -764,8 +773,10 @@ const edi::FitSequencePlan* FitViewModel::beginStagedSequence(
     staged_finishing_ = false;
     staged_rows_ = false;
     staged_number_ = 0;
+    // Its one Undo step goes back to the project as it was now, before the first stage is shown.
+    owner_.noteFitStart();
     starting_ = {attempt, std::make_shared<const edi::Project>(project_), accepted_fit_, !manual_since_accepted_,
-                 accepted_history_depth_};
+                 accepted_step_};
     return plan;
 }
 
@@ -1405,10 +1416,21 @@ bool FitViewModel::offerStagedUndo() {
     if (owner_.staged_undo_) return true;
     auto back = job_ ? job_->sequence_back() : std::nullopt;
     if (!back) return false;
-    const auto index = owner_.undo_history_.size();
-    owner_.staged_writes_.push_back({index, *back, *back, {}, false});
-    owner_.undo_history_.emplace_back(std::move(*back));
-    owner_.staged_undo_ = index;
+    // The step goes from the values the sequence keeps to those the stage left, which the project holds now.
+    edi::Project kept(project_);
+    edi::Edit::restore_relations(kept, *back)();
+    const auto everything = edi::Footprint::document();
+    edi::History::Step step;
+    step.folder = edi::link_folder(project_);
+    step.assistant = true;
+    step.changes = edi::changed_slots(edi::capture(kept, everything), edi::capture(project_, everything));
+    auto extra = std::make_shared<ProjectViewModel::StepExtra>();
+    extra->staged_back = true;
+    step.extra = std::move(extra);
+    const edi::History::Id id = owner_.history_.commit(std::move(step));
+    owner_.history_.settle(id);
+    owner_.staged_writes_.push_back({id, *back, *back, {}, false});
+    owner_.staged_undo_ = id;
     owner_.syncUndo();
     return true;
 }
@@ -1429,7 +1451,7 @@ bool FitViewModel::showStagedInputs() {
     const ProjectViewModel::PublicationScope publication(owner_);
     auto before = edi::capture_relations(project_);
     if (!job_->show_sequence_inputs()) return false;
-    owner_.staged_writes_.push_back({owner_.undo_history_.size(), std::move(before), edi::capture_relations(project_), {}, true});
+    owner_.staged_writes_.push_back({owner_.newestStep(), std::move(before), edi::capture_relations(project_), {}, true});
     showSequenceStart();
     return true;
 }
@@ -1468,8 +1490,9 @@ void FitViewModel::stagedFitEnded(const std::vector<edi::FitSequenceStageOutcome
         bool pattern = true;
         if (job_->show_sequence_stage(&pattern)) {
             if (noted)
-                owner_.staged_writes_.push_back({owner_.undo_history_.size(), std::move(before), edi::capture_relations(project_), {}, true});
-            owner_.publishFit();
+                owner_.staged_writes_.push_back({owner_.newestStep(), std::move(before), edi::capture_relations(project_), {}, true});
+            // Recorded: the sequence's one step holds these values, or they go back with it.
+            owner_.publishFit(true);
             if (owner_.retired_) return;
             if (!pattern) owner_.preview_->recalculate();  // an edit made meanwhile: the pattern is the project's own
         }
@@ -1500,7 +1523,41 @@ void FitViewModel::start() {
         emit refused(tr("Select at least one free parameter"));
         return;
     }
+    const bool ready = !native_completion_ && !running_ && !waiting_for_data_ && available_;
+    // A scan writes as it goes, so it starts from a project whose last change has been calculated: one that is refused
+    // goes back first (edi ADR-0149).
+    if (ready && edi::fits_a_scan(project_)) {
+        if (owner_.editUndecided()) {
+            if (std::exchange(start_waits_, true)) return;
+            owner_.whenEditsDecided([self = QPointer(this)] {
+                if (self && std::exchange(self->start_waits_, false)) self->start();
+            });
+            return;
+        }
+        // Results that changed on disk are read again. A start that replaces them asks about them as they are now.
+        if (const QString changed = changedResults(); !changed.isEmpty() && !replacesResults()) {
+            emit refused(changed);
+            return;
+        }
+    }
+    if (ready && !mayReplaceResults([this] { startAgreed(); })) return;
+    startAgreed();
+}
+
+QString FitViewModel::changedResults() {
+    try {
+        return owner_.refuseChangedResults(
+            tr("analysis/%1 changed on disk since edi read it, so the fit was not started. Its results were read again: "
+               "check them, then start the fit again."));
+    } catch (const std::exception& problem) {
+        return QString::fromUtf8(problem.what());
+    }
+}
+
+void FitViewModel::startAgreed() {
     ask_after_download_ = false;
+    // Agreed for the results as they are on disk: read as such before the attempt begins.
+    if (replace_agreed_ && *replace_agreed_ == owner_.resultsTarget()) (void)changedResults();
     if (!native_completion_ && !running_ && !waiting_for_data_ && available_ && askPatternOutput()) return;
     startUserFit(true);
 }
@@ -1569,6 +1626,11 @@ void FitViewModel::startAuto() {
 
 void FitViewModel::startWithData(std::uint64_t attempt, std::optional<edi::FitSequenceOptions> sequence) {
     if (waiting_for_data_ || nativeRunning()) return;
+    // The assistant's fit, by either of its routes (its own start, or the visible Fit button its action presses), is
+    // its trial's from here, before the fit takes its start state or waits for data (edi ADR-0055).
+    if (native_completion_ && attempt != 0 && attempt == native_attempt_ && native_owner_ != 0 &&
+        !std::exchange(native_trial_admitted_, true))
+        native_opened_trial_ = admitAssistantFit(native_owner_);
     // The wall time runs from Start: a download of linked data and the preparation are part of the wait.
     if (!running_) {
         clock_.start();
@@ -1750,7 +1812,7 @@ void FitViewModel::startImpl(std::uint64_t attempt, std::optional<edi::FitSequen
         return;
     }
     // A scan runs from the template. With no dataset fitted, or with outdated results (Refit), it starts afresh (the
-    // previous result files, if any, go to Undo); otherwise it continues from the first dataset without a row (edi
+    // previous result files, if any, are cleared); otherwise it continues from the first dataset without a row (edi
     // ADR-0017 §17, §19).
     noteShownExperiment();
     const bool scan = edi::fits_a_scan(project_);
@@ -1763,6 +1825,19 @@ void FitViewModel::startImpl(std::uint64_t attempt, std::optional<edi::FitSequen
     caught_up_pending_ = false;
     syncBehind();
     if (scan) {
+        const auto agreed = std::exchange(replace_agreed_, std::nullopt);
+        if (owner_.editUndecided()) {
+            refuse(tr("The last change is still being calculated: start the fit again once it is done"));
+            return;
+        }
+        if (const QString changed = changedResults(); !changed.isEmpty()) {
+            refuse(changed);
+            return;
+        }
+        if (replacesResults() && owner_.asksOneWay() && (!agreed || *agreed != owner_.resultsTarget())) {
+            refuse(tr("The results changed after you agreed to replace them: start the fit again"));
+            return;
+        }
         const QString error = owner_.prepareScan(scan_.processed() == 0 || out_of_date_,
                                                  scan_.files > 0 && scan_.processed() >= scan_.files);
         if (!error.isEmpty()) {
@@ -1770,6 +1845,12 @@ void FitViewModel::startImpl(std::uint64_t attempt, std::optional<edi::FitSequen
             if (owner_.retired_) return;
             return;
         }
+    }
+    // Whatever stops the run before the job takes it, the results cleared for it come back.
+    auto unprepared = qScopeGuard([owner = QPointer<ProjectViewModel>(&owner_), scan] {
+        if (scan && owner) owner->scanNotStarted();
+    });
+    if (scan) {
         setFollowing(true);
         if (owner_.retired_) return;
         job_->follow(true);
@@ -1786,8 +1867,9 @@ void FitViewModel::startImpl(std::uint64_t attempt, std::optional<edi::FitSequen
     trace_scan_completion_ = {};
 #endif
     // A staged sequence's Undo goes back to the project before its first stage, taken when it began.
+    if (!scan && !staged) owner_.noteFitStart();
     if (!scan && !staged) starting_ = {attempt, std::make_shared<const edi::Project>(project_), accepted_fit_, !manual_since_accepted_,
-                            accepted_history_depth_};
+                            accepted_step_};
     bool admitted = false, adopting = false;
     if (staged) {
         if (std::exchange(staged_finishing_, false)) {
@@ -1820,8 +1902,18 @@ void FitViewModel::startImpl(std::uint64_t attempt, std::optional<edi::FitSequen
         patterns_saved_ = 0;
     }
     if (!admitted && submitted_attempt_ == attempt) submitted_attempt_ = 0;
+    if (admitted && attempt == native_attempt_) {
+        native_admitted_ = true;
+        native_scan_ = scan;
+        native_scan_changed_ = false;
+    }
     if (owner_.retired_) return;
     if (admitted) {
+        unprepared.dismiss();
+        if (scan) {
+            if (const QString error = owner_.scanAdmitted(); !error.isEmpty() && !owner_.retired_) emit refused(error);
+            if (owner_.retired_) return;
+        }
         qCInfo(lcApp, "%s", adopting ? "standard fit: taking its result" : "fit started");
         if (scan_last_ != scan) {
             scan_last_ = scan;
@@ -1941,6 +2033,7 @@ bool FitViewModel::undo() {
     if (whole) {
         back.emplace(*target.accepted);
         owner_.keepSavedPlace(*back);
+        if (owner_.history_.trial_open()) ProjectViewModel::keepDescriptions(*back, *target.accepted);
     }
     std::vector<std::pair<edi::ExperimentBase*, const edi::BackgroundState*>> backgrounds;
     for (const auto& replaced : replaced_backgrounds_)
@@ -1968,10 +2061,10 @@ bool FitViewModel::undo() {
     restoring_ = false;
     if (undone && whole) {
         // The undone fit's entry is gone; the trial's setup entries above the accepted fit go with it.
-        accepted_history_depth_ = target.depth;
+        accepted_step_ = target.step;
         dropTrialHistory();
     }
-    if (undone) accepted_history_depth_ = owner_.undo_history_.size();
+    if (undone) accepted_step_ = owner_.newestStep();
     if (undone) {
         if (owner_.retired_) return true;
         // What the Undo left is the accepted baseline now, with its own history depth and no disarm to carry over.
@@ -1986,33 +2079,72 @@ bool FitViewModel::undo() {
     return false;
 }
 
+void FitViewModel::markCandidate(quint64 owner) noexcept {
+    if (!accepted_fit_ || restoring_ || manual_since_accepted_) return;  // disarmed until the next accepted fit
+    if (candidate_ && candidate_owner_ != owner) { dropCandidate(); return; }  // another session's edit
+    candidate_ = true;
+    candidate_owner_ = owner;
+}
+
+bool FitViewModel::admitAssistantFit(quint64 owner) {
+    const bool opens = opensTrial();
+    if (opens) owner_.openTrial();
+    markCandidate(owner);
+    return opens && owner_.history_.trial_open();
+}
+
+void FitViewModel::dropCandidate() noexcept {
+    if (restoring_) return;
+    try { owner_.leaveTrial(); } catch (...) { owner_.history_.clear(); }
+    candidate_ = stop_rollback_ = false;
+    manual_since_accepted_ = true;
+    trial_files_.clear();
+}
+
+void FitViewModel::setTrialState(TrialState state) {
+    candidate_ = state.candidate;
+    stop_rollback_ = state.stop_rollback;
+    manual_since_accepted_ = state.manual;
+    candidate_owner_ = state.owner;
+    trial_files_ = std::move(state.files);
+}
+
+bool FitViewModel::opensTrial() const noexcept {
+    return accepted_fit_ && !restoring_ && !manual_since_accepted_ && !owner_.history_.trial_open() &&
+           (!candidate_ || owner_.newestStep() == accepted_step_);
+}
+
+bool FitViewModel::undoesTrial() const noexcept {
+    return undo_target_.attempt == undo_attempt_ && undo_target_.accepted && undo_target_.owned &&
+           owner_.history_.trial_open();
+}
+
 bool FitViewModel::restoreAccepted(quint64 owner) {
     if (!candidate_ || candidate_owner_ != owner || !accepted_fit_ || running_ || owner_.retired_) return false;
     // The candidate and its Undo history stay until the restore has applied: a refused restore spends nothing.
     const auto accepted = accepted_fit_;
     const QPointer<FitViewModel> self(this);
+    if (!owner_.editReadinessRefusal(false, true).isEmpty()) return false;
+    // The scan's run record first, as the project can follow it and it is never written back.
+    if (!owner_.putTrialRecord([self, owner] { if (self) (void)self->restoreAccepted(owner); })) return false;
+    if (!self) return false;
     restoring_ = true;
     const auto restoration = qScopeGuard([self] { if (self) self->restoring_ = false; });
-    // The reports the trial saved: rows the accepted project does not list. Their files go with the rollback.
-    std::vector<std::string> trial_reports;
-    for (const auto& row : project_.report_files) {
-        const std::string name = row->name.value();
-        if (std::none_of(accepted->report_files.begin(), accepted->report_files.end(),
-                         [&name](const auto& kept) { return kept->name.value() == name; }))
-            trial_reports.push_back(name);
-    }
-    const bool reports_changed = trial_reports.size() + accepted->report_files.size() != project_.report_files.size() ||
-                                 !trial_reports.empty();
-    const QString refusal = owner_.restoreProject(*accepted);
+    edi::Project back(*accepted);
+    const std::vector<QString> reports = keepReports(back);
+    const QString refusal = owner_.restoreProject(back);
     if (!self) return false;
-    restoring_ = false;
     if (!refusal.isEmpty() || owner_.retired_) return false;
     // The rejected trial leaves no Undo step behind: Undo continues from the accepted fit, never into the trial.
-    restoreTrialFiles(trial_reports, reports_changed);
+    restoreTrialFiles(reports);
     candidate_ = stop_rollback_ = false;
     dropTrialHistory();
     manual_since_accepted_ = false;
     showRestoredRecord();
+    if (!self || owner_.retired_) return true;
+    owner_.showTrialRecord();
+    if (!self) return true;
+    restoring_ = false;
     return true;
 }
 
@@ -2023,16 +2155,37 @@ bool FitViewModel::trialToUndo(quint64 owner) const noexcept {
 bool FitViewModel::offerTrialUndo(quint64 owner) {
     if (!trialToUndo(owner) || running_ || presenting_) return false;
     withdrawTrialUndo();
-    owner_.undo_history_.emplace_back(ProjectViewModel::TrialRestore{owner});
+    // A step that changes nothing itself: its Undo is restoreAccepted (ProjectViewModel::undo).
+    auto extra = std::make_shared<ProjectViewModel::StepExtra>();
+    extra->trial_restore = owner;
+    edi::History::Step step;
+    step.folder = edi::link_folder(project_);
+    step.assistant = true;
+    step.extra = std::move(extra);
+    owner_.history_.settle(owner_.history_.commit(std::move(step)));
     owner_.syncUndo();
     return true;
 }
 
 void FitViewModel::withdrawTrialUndo() noexcept {
-    auto& history = owner_.undo_history_;
-    if (history.empty() || !std::holds_alternative<ProjectViewModel::TrialRestore>(history.back())) return;
-    history.pop_back();
+    const auto* extra = ProjectViewModel::extraOf(owner_.history_.next_undo());
+    if (extra == nullptr || extra->trial_restore == 0) return;
+    owner_.history_.drop(owner_.newestStep());
     try { owner_.syncUndo(); } catch (...) {}
+}
+
+void FitViewModel::followHistory() {
+    if (accepted_fit_) accepted_fit_ = std::make_shared<const edi::Project>(project_);
+    accepted_step_ = owner_.newestStep();
+    undo_target_ = {};
+    candidate_ = stop_rollback_ = manual_since_accepted_ = false;
+    trial_files_.clear();
+}
+
+void FitViewModel::acceptProject() {
+    accepted_fit_ = std::make_shared<const edi::Project>(project_);
+    followHistory();
+    owner_.recordFitAdoption();
 }
 
 void FitViewModel::showRestoredRecord() {
@@ -2047,10 +2200,18 @@ void FitViewModel::showRestoredRecord() {
     results_->setRecord(project_);
 }
 
+void FitViewModel::followLinks(const std::function<void(std::shared_ptr<const edi::Project>&)>& follow) {
+    for (UndoTarget* held : {&starting_, &undo_target_}) {
+        follow(held->before);
+        follow(held->accepted);
+    }
+}
+
 void FitViewModel::saved() {
     if (!accepted_fit_) return;
+    owner_.history_.accept_trial();
     accepted_fit_ = std::make_shared<const edi::Project>(project_);
-    accepted_history_depth_ = owner_.undo_history_.size();
+    accepted_step_ = owner_.newestStep();
     candidate_ = stop_rollback_ = manual_since_accepted_ = false;
     trial_files_.clear();
 }
@@ -2062,20 +2223,67 @@ void FitViewModel::noteTrialFile(const QString& path) {
     if (trial_files_.count(path) != 0) return;
     QFile file(path);
     if (!file.exists()) {
-        trial_files_.emplace(path, std::nullopt);
+        trial_files_.emplace(path, TrialFile{});
     } else if (file.open(QIODevice::ReadOnly)) {
-        trial_files_.emplace(path, file.readAll());
+        trial_files_.emplace(path, TrialFile{file.readAll(), {}, {}});
     }
     // A file that exists but cannot be read is left out: a rollback must never remove what it could not put back.
 }
 
-void FitViewModel::restoreTrialFiles(const std::vector<std::string>& trial_reports, bool reports_changed) {
-    auto files = std::exchange(trial_files_, {});
+void FitViewModel::noteTrialReport(const QString& path, const QByteArray& bytes, const edi::ReportFile* row) {
+    const auto found = trial_files_.find(path);
+    if (found == trial_files_.end()) return;
+    if (row != nullptr) found->second.row = *row;
+    else found->second.written = QCryptographicHash::hash(bytes, QCryptographicHash::Sha256);
+}
+
+std::vector<QString> FitViewModel::keepReports(edi::Project& back) const {
+    // A report goes back, its row with its file, where both are still what the trial wrote (edi ADR-0149).
+    const auto same = [](const edi::ReportFile& one, const edi::ReportFile& other) {
+        return one.format == other.format && one.saved == other.saved && one.digest == other.digest &&
+               one.project_last_modified == other.project_last_modified;
+    };
+    const auto row_of = [](const edi::Project& project, const std::string& name) -> const edi::ReportFile* {
+        for (const auto& row : project.report_files)
+            if (row->name.value() == name) return row.get();
+        return nullptr;
+    };
     const QDir reports(QDir(QString::fromStdString(project_.path)).filePath(QStringLiteral("reports")));
-    // A report the trial added is removed unless its earlier bytes were noted, which are put back instead.
-    for (const auto& name : trial_reports) files.try_emplace(reports.filePath(QString::fromStdString(name)), std::nullopt);
-    for (const auto& [path, before] : files) {
-        if (path == reports.filePath(QStringLiteral("report.edi"))) continue;
+    std::vector<QString> going;
+    std::set<std::string> gone;
+    for (const auto& [path, file] : trial_files_) {
+        if (path == reports.filePath(QStringLiteral("report.edi")) || file.written.isEmpty()) continue;
+        const std::string name = QFileInfo(path).fileName().toStdString();
+        QFile now(path);
+        const bool there = now.open(QIODevice::ReadOnly) &&
+                           QCryptographicHash::hash(now.readAll(), QCryptographicHash::Sha256) == file.written;
+        const edi::ReportFile* row = row_of(project_, name);
+        if (there && (file.row ? row != nullptr && same(*row, *file.row) : row == nullptr)) {
+            going.push_back(path);
+            gone.insert(name);
+        } else {
+            emit owner_.message(tr("The report %1 changed since the assistant saved it, so it is kept").arg(path));
+        }
+    }
+    std::vector<edi::ReportFile> rows;
+    for (const auto& row : back.report_files)
+        if (gone.contains(row->name.value()) || row_of(project_, row->name.value()) != nullptr) rows.push_back(*row);
+    for (const auto& row : project_.report_files) {
+        const std::string name = row->name.value();
+        if (gone.contains(name)) continue;
+        const auto kept = std::ranges::find(rows, name, [](const edi::ReportFile& each) { return each.name.value(); });
+        if (kept != rows.end()) *kept = *row;
+        else rows.push_back(*row);
+    }
+    back.report_files = {};
+    for (edi::ReportFile& row : rows) back.report_files.push_back(std::move(row));
+    return going;
+}
+
+void FitViewModel::restoreTrialFiles(const std::vector<QString>& back) {
+    const auto files = std::exchange(trial_files_, {});
+    for (const QString& path : back) {
+        const std::optional<QByteArray>& before = files.at(path).before;
         if (!before) {
             if (QFile::exists(path) && !QFile::remove(path)) qWarning("The trial's file %s could not be removed", qPrintable(path));
             continue;
@@ -2084,8 +2292,8 @@ void FitViewModel::restoreTrialFiles(const std::vector<std::string>& trial_repor
         if (!file.open(QIODevice::WriteOnly) || file.write(*before) != before->size() || !file.commit())
             qWarning("The file %s could not be put back as the accepted state left it", qPrintable(path));
     }
-    // reports/report.edi lists the accepted rows again, as the accepted state's last Save report wrote them.
-    if ((reports_changed || files.count(reports.filePath(QStringLiteral("report.edi"))) != 0) && !project_.path.empty()) {
+    // reports/report.edi lists the project's rows again, as a Save report writes them.
+    if (!files.empty() && !project_.path.empty()) {
         try {
             edi::save_report_settings(project_, project_.path);
         } catch (const std::exception& error) {
@@ -2095,14 +2303,20 @@ void FitViewModel::restoreTrialFiles(const std::vector<std::string>& trial_repor
 }
 
 void FitViewModel::dropTrialHistory() noexcept {
-    auto& history = owner_.undo_history_;
-    if (accepted_history_depth_ < history.size()) {
-        history.erase(history.begin() + static_cast<std::ptrdiff_t>(accepted_history_depth_), history.end());
+    if (owner_.history_.trial_open()) {
+        owner_.history_.reject_trial();
+        try { owner_.markFromHistory(); owner_.syncUndo(); } catch (...) {}
+        return;
+    }
+    if (owner_.newestStep() > accepted_step_) {
+        owner_.history_.drop_after(accepted_step_);
         try { owner_.syncUndo(); } catch (...) {}
     }
 }
 
 void FitViewModel::restoreAcceptedOnStop(quint64 owner) {
+    owner_.discardUnappliedFit();
+    if (owner_.retired_) return;
     if (running_ || presenting_) {
         if (candidate_ && candidate_owner_ == owner) { stop_rollback_ = true; stop_owner_ = owner; }
     }
@@ -2222,6 +2436,8 @@ void FitViewModel::started(const edi::FitPreamble& preamble) {
         qCInfo(lcCrysta, "%s", message.c_str());  // a free parameter the fit starts away from 0, in the run log
     }
     if (!scanning_) clock_timer_.start();
+    owner_.checkRunFiles();  // datasets skipped before this one are noted on disk without an event of their own
+    if (owner_.retired_) return;
     if (fit_step_ == FitStep::Preparing) startFitStep(FitStep::Fitting);
     if (owner_.retired_) return;
     chi_before_ = preamble.pre_fit.reduced_chi_square;
@@ -2335,6 +2551,7 @@ void FitViewModel::filesCompleted(const std::vector<edi::ScanFileRecord>& record
 bool FitViewModel::takeFile(const edi::ScanFileRecord& record, ScanSummary& counts) {
     // The index holds this file's row and the notes of the files skipped before it (a skipped file sends no event
     // of its own), retained rows of an earlier run included: fitted and skipped are its counts.
+    (void)owner_.runChangedFiles(true);
     const int dataset = owner_.scanFileFitted(record);
     const ScanSession* session = owner_.scanSession();
     if (session != nullptr && (dataset < 0 || !session->index().error.empty())) {
@@ -2643,10 +2860,38 @@ void FitViewModel::setContinuable(bool continuable) {
     }
 }
 
+bool FitViewModel::replacesResults() const {
+    // Whatever files are there: a run stopped before its first dataset leaves some too.
+    if (!edi::fits_a_scan(project_) || owner_.scanSession() == nullptr || !owner_.scanSession()->holdsResults(project_))
+        return false;
+    return scan_.processed() == 0 || out_of_date_ || scan_.processed() >= scan_.files || owner_.scanRefitsDatasets();
+}
+
+bool FitViewModel::mayReplaceResults(std::function<void()> proceed, std::function<void()> declined) {
+    replace_agreed_.reset();
+    if (!replacesResults()) return true;
+    const auto target = [this] { return owner_.resultsTarget(); };
+    // What a fit that waits for a download or for the pattern question starts with later (startImpl).
+    const auto agreed = [this, target, asked = target(), proceed = std::move(proceed), declined] {
+        if (target() != asked && !mayReplaceResults(proceed, declined)) return;
+        replace_agreed_ = target();
+        proceed();
+    };
+    if (!owner_.agreedOneWay({QStringLiteral("statusBar.fit.againDialog"), tr("Fit every dataset again"),
+                              tr("The new results replace the earlier ones."), target, agreed, std::move(declined)}))
+        return false;
+    replace_agreed_ = target();
+    return true;
+}
+
 void FitViewModel::reset() {
     if (running_ || !can_reset_) {
         return;
     }
+    if (!owner_.agreedOneWay({QStringLiteral("statusBar.fit.resetDialog"), tr("Reset fits"),
+                              tr("The fit results of every dataset are removed."),
+                              [this] { return owner_.resultsTarget(); }, [this] { reset(); }, {}}))
+        return;
     if (const QString error = owner_.resetScan(); !error.isEmpty()) {
         emit refused(error);
     }
@@ -2778,8 +3023,19 @@ void FitViewModel::scanEnded(const ScanEnding& ending, const QString& projection
     presented = !owner_.retired_;
 }
 
-void FitViewModel::ended(const edi::FitReport& report) {
+void FitViewModel::ended(const edi::FitReport& given) {
     const ProjectViewModel::PublicationScope publication(owner_);
+    // The step first: a presentation that fails leaves the fit to be undone. A fit whose step cannot be kept, as a file
+    // of it is not written, is not adopted, and everyone hears of it as one that was refused.
+    std::optional<edi::FitReport> not_applied;
+    if (given.adopted() && submitted_single_joint_ && submitted_attempt_ != 0 && !owner_.retired_) {
+        if (const QString why = owner_.adoptFit(given.sequence != nullptr, given.status != edi::FitStatus::CANCELLED);
+            !why.isEmpty()) {
+            not_applied.emplace();
+            not_applied->refusal = why.toStdString();
+        }
+    }
+    const edi::FitReport& report = not_applied ? *not_applied : given;
     // From the first announcement of the ending to the last rollback, the fit is still publishing.
     const QPointer<FitViewModel> finishing(this);
     ++finishing_;
@@ -2794,9 +3050,6 @@ void FitViewModel::ended(const edi::FitReport& report) {
     const bool adopted = attempt && report.adopted() && submitted_single_joint_;
     if (adopted) history_attempt_ = attempt;
     if (attempt == latest_attempt_) undo_attempt_ = adopted ? attempt : 0;
-    // A standard sequence changes values, flags and relations over many fits: its Undo puts back the whole project as
-    // the sequence found it, in one step (ADR-0124).
-    sequence_before_ = adopted && report.sequence && starting_.attempt == attempt ? starting_.before : nullptr;
     // Take the callback before any presentation/receiver can throw or replace the
     // model. FitJob owns this report through the entire completion invocation.
     auto completion = std::exchange(native_completion_, {});
@@ -2860,7 +3113,8 @@ void FitViewModel::ended(const edi::FitReport& report) {
     // ends is still open and a failed presentation settles like any other unaccepted ending.
     if (auto accepted = std::exchange(pending_accept_, nullptr); accepted && !failure && !stop_rollback_ && visible && !owner_.retired_) {
         accepted_fit_ = std::make_shared<const edi::Project>(project_);
-        accepted_history_depth_ = owner_.undo_history_.size();
+        owner_.history_.accept_trial();
+        accepted_step_ = owner_.newestStep();
         owner_.recordFitAdoption();  // Find k reads which experiments this kept fit covers (edi ADR-0078)
         candidate_ = stop_rollback_ = manual_since_accepted_ = false;
         trial_files_.clear();
@@ -2874,6 +3128,7 @@ void FitViewModel::ended(const edi::FitReport& report) {
     // accepted state comes back now. The attempt's own facts were already reported or are in its report.
     if (stopped && candidate_ && latest_attempt_ == attempt && visible && !owner_.retired_)
         try { (void)restoreAccepted(stopped_owner); } catch (...) {}
+    if (visible && !owner_.retired_) try { owner_.syncUndo(); owner_.syncUndoBlocked(); } catch (...) {}
     if (failure) std::rethrow_exception(failure); // Existing FitJob retains its report; no fake UI success.
 }
 
@@ -2906,7 +3161,7 @@ void FitViewModel::presentEnded(const edi::FitReport& report, bool automatic_res
     if (owner_.retired_) return;
     if (report.adopted()) {
         // The table, the χ², the chart and the texts all come from this one result, in this one step.
-        owner_.publishFit();
+        owner_.publishFit(submitted_single_joint_ && attempt != 0);
         if (owner_.retired_) return;
         if (report.shown_start_restored) showSequenceStart();
         if (owner_.retired_) return;
@@ -2965,16 +3220,25 @@ void FitViewModel::presentEnded(const edi::FitReport& report, bool automatic_res
         return;
     }
     // Nothing was written: the chart goes back to what the project holds.
+    const bool unapplied = owner_.unapplied_.has_value();
+    if (unapplied) owner_.publish(true);  // the job had put its values into the project
+    if (owner_.retired_) return;
     owner_.restorePatterns();
     if (owner_.retired_) return;
     if (report.shown_start_restored) showSequenceStart();
     if (owner_.retired_) return;
-    setProgress(QString(), QString(), status_text(report.status), outcome_key(report.status));
+    if (unapplied) setProgress(QString(), QString(), tr("Fit not applied"), QStringLiteral("notApplied"));
+    else setProgress(QString(), QString(), status_text(report.status), outcome_key(report.status));
     if (owner_.retired_) return;
     setElapsed(duration(waited));
     if (owner_.retired_) return;
     sync();
     if (owner_.retired_) return;
+    if (unapplied) {
+        owner_.syncUndoBlocked();
+        if (!owner_.retired_ && owner_.record_unsettled_.isEmpty()) emit owner_.unappliedFitChanged();
+        return;
+    }
     // The assistant's fit has its refusal in its report, for the assistant: only the user's own fit says it here.
     if (report.status == edi::FitStatus::ERROR && automatic_results) {
         emit refused(QString::fromStdString(report.refusal));

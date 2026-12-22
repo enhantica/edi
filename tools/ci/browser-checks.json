@@ -1,5 +1,6 @@
 {
   "first-click": ["pr", "night"],
+  "recovery-write": ["pr", "night"],
   "site-multithread": ["night"],
   "site-shim": ["night"],
   "data-cache": ["pr", "night"],
