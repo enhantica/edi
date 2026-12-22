@@ -7,7 +7,7 @@ import edi
 import pytest
 from edi import __main__ as cli
 
-from tests.fixtures.rank_deficiency.selected_points import series
+from tests.fixtures.rank_deficiency.selected_points import series, start_scan
 
 COEFFICIENTS = ('background[1].coef', 'background[2].coef')
 ENGINE_LABELS = ('background[0]', 'background[1]')
@@ -183,3 +183,29 @@ def test_series_text_does_not_invent_terminal_start(tmp_path, capsys, surface):
         assert not row[change_start:].strip(), (
             'The text result leaves Change blank without a start'
         )
+
+
+def test_scan_text_shows_saved_terminal_seed_and_change(tmp_path):
+    source = start_scan(tmp_path / 'start-prior', 'prior')
+    project = edi.Project.load(source)
+    text = edi.parameter_table(project.analysis.fit(), project)
+    lines = text.splitlines()
+    header = next(
+        row for row in lines if all(cell in row for cell in ('parameter', 'start', 'change'))
+    )
+    end_start = header.index('start') + len('start')
+    end_value = header.index('value') + len('value')
+    start_change = header.index('change')
+    coefficient = next(row for row in lines if COEFFICIENTS[0] in row)
+    start, value, change = (
+        coefficient[end_start - 13 : end_start].strip(),
+        coefficient[end_start:end_value].strip(),
+        coefficient[start_change:].strip(),
+    )
+    assert float(value) == pytest.approx(6), 'The terminal point fits its authored coefficient'
+    assert start and float(start) == pytest.approx(5), (
+        'The text table shows the terminal point seed saved by the serial fit'
+    )
+    assert change.endswith('↑') and float(change.rstrip('↑% ')) == pytest.approx(20), (
+        'The text table computes Change from the saved seed'
+    )

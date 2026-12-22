@@ -62,7 +62,7 @@ def check_report_start_and_change(project, kind):
             ), 'The report shows the positive change from the predecessor'
 
 
-def check_parallel_report(project, stage, banks, displayed):
+def check_parallel_report(project, stage, banks, displayed, recorded):
     project.report.html_offline = False
     view = project.display.fit.results()
     expected_blocks = (
@@ -79,35 +79,40 @@ def check_parallel_report(project, stage, banks, displayed):
             start, value, _su, change = matches[0][6:]
             offset = 4 if block == 'other' else 0
             expected_value = (6 if stage == 'first' else 8) + offset
-            allowed_start = {'first': 4, 'later': 6 + offset, 'refit': 25}[stage]
+            saved_seed = {'first': 4, 'later': 6 + offset, 'own': expected_value, 'refit': 25}[
+                stage
+            ]
+            assert recorded[block] == pytest.approx(saved_seed), (
+                f'The stored {stage} point carries its independently known {block} seed'
+            )
             assert (float(value), shown['value']) == pytest.approx((
                 expected_value,
                 expected_value,
             )), 'The saved report and Analysis both show the independently fitted coefficient'
             displayed_start = float(shown['start']) if shown['start'] else None
             report_start = float(start) if start else None
-            assert (displayed_start, report_start) in {
-                (None, None),
-                (allowed_start, allowed_start),
-            }, f'Analysis and the report must agree on an established Start for {stage} {block}'
-            if displayed_start is None:
+            assert (displayed_start, report_start) == pytest.approx((
+                recorded[block],
+                recorded[block],
+            )), f'Analysis and the report both reopen the saved seed for {stage} {block}'
+            delta = (expected_value - saved_seed) / saved_seed * 100
+            if stage == 'own':
                 assert not change and not shown['change'], (
-                    'An unavailable Start leaves Change blank'
+                    'Refitting an unchanged value from its own saved row leaves Change blank'
                 )
-            else:
-                delta = (expected_value - displayed_start) / displayed_start * 100
-                assert change.endswith('↑' if delta > 0 else '↓'), (
-                    'The report indicates the direction of change from the established start'
-                )
-                assert shown['direction'] == (1 if delta > 0 else -1), (
-                    'Analysis indicates the same direction from the established start'
-                )
-                assert (
-                    float(change.rstrip('↑↓% ')),
-                    float(shown['change'].rstrip('% ')),
-                ) == pytest.approx((abs(delta), abs(delta)), abs=0.05), (
-                    'Both surfaces compute Change as a percentage of the established start'
-                )
+                continue
+            assert change.endswith('↑' if delta > 0 else '↓'), (
+                'The report indicates the direction of change from the actual saved seed'
+            )
+            assert shown['direction'] == (1 if delta > 0 else -1), (
+                'Analysis indicates the same direction from the actual saved seed'
+            )
+            assert (
+                float(change.rstrip('↑↓% ')),
+                float(shown['change'].rstrip('% ')),
+            ) == pytest.approx((abs(delta), abs(delta)), abs=0.05), (
+                'Both surfaces compute Change as a percentage of the saved seed'
+            )
 
 
 def check_saved_fit_report(soup, *, notebook=False):

@@ -1,6 +1,7 @@
 """Authored observations for series and selected-point result projections."""
 
 import csv
+from math import radians, sin
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -70,15 +71,32 @@ def start_scan(root, kind):
 
 def fitted_start_scan(root, kind):
     source = start_scan(root, kind)
-    project = edi.Project.load(source)
-    project.analysis.fit()
     chosen = 'p0.xy' if kind == 'resume' else ('p1_a.xy' if kind == 'bank' else 'p1.xy')
     if kind == 'resume':
-        # A Continue can fill an earlier file after a later file has been published.
-        history = source / 'analysis/results.csv'
-        header, first, second = history.read_text().splitlines()
-        history.write_text(f'{header}\n{second}\n{first}\n')
+        # A legacy Continue filled the earlier point after the later one. Neither row has a seed.
+        legacy_results(source, [('p1.xy', 6, 0.44), ('p0.xy', 5, 0.44)], slope=True)
+    else:
+        edi.Project.load(source).analysis.fit()
     return select_scan_point(root, chosen)
+
+
+def legacy_results(root, rows, *, slope=False):
+    fields = [
+        'file_path',
+        'fit_result.reduced_chi_square',
+        'fit_result.success',
+        'fit_result.iterations',
+        'experiment.background.1.coef',
+        'experiment.background.1.coef.uncertainty',
+    ]
+    if slope:
+        fields.extend(['experiment.background.2.coef', 'experiment.background.2.coef.uncertainty'])
+    with (root / 'analysis/results.csv').open('w', newline='') as stream:
+        writer = csv.writer(stream)
+        writer.writerow(fields)
+        for file, value, su in rows:
+            row = [f'scan/{file}', 0 if su == 0 else 1.7, 'True', 1, value, su]
+            writer.writerow([*row, 2, 1.4] if slope else row)
 
 
 def select_scan_point(root, chosen):
@@ -142,6 +160,68 @@ def refused_export_scan(root):
         writer.writeheader()
         writer.writerows([*fitted, refused])
     return project
+
+
+def linked_refusal(root, *, saved):
+    parallel_scan(root, 'linked')
+    if saved:
+        edi.Project.load(root).analysis.fit()
+    analysis = root / 'analysis'
+    settings = analysis / 'analysis.edi'
+    settings.write_text(settings.read_text() + '\n_sequential_fit.template_file p1_a.xy\n')
+    structure = root / 'structures/structure.edi'
+    # Put the (100) reflection on the measured 40° sample in both banks.
+    lattice = 1.54 / (2 * sin(radians(20)))
+    structure.write_text(
+        structure.read_text().replace('4.156885', str(lattice))
+        + '\n_structure.calc_method pawley\n'
+    )
+    for bank in ('experiment', 'other'):
+        experiment = root / f'experiments/{bank}.edi'
+        experiment.write_text(
+            experiment.read_text().replace('structure 0\n', 'structure 1\n')
+            + '\nloop_\n_extracted_intensity.structure_id\n_extracted_intensity.index_h\n'
+            '_extracted_intensity.index_k\n_extracted_intensity.index_l\n'
+            '_extracted_intensity.f_squared\nstructure 1 0 0 9\n'
+        )
+    if not saved:
+        return root
+    results = analysis / 'results.csv'
+    with results.open(newline='') as stream:
+        reader = csv.DictReader(stream)
+        refused = next(row for row in reader if row['point'] == 'p1')
+        fields = reader.fieldnames
+    refused.update({
+        'fit_result.reduced_chi_square': 'nan',
+        'fit_result.success': 'False',
+        'fit_result.iterations': '0',
+        'fit_result.termination': 'refused',
+    })
+    with results.open('w', newline='') as stream:
+        writer = csv.DictWriter(stream, fieldnames=fields)
+        writer.writeheader()
+        writer.writerow(refused)
+    (analysis / 'results-provenance.csv').unlink(missing_ok=True)
+    banks = analysis / 'results_experiments.csv'
+    with banks.open(newline='') as stream:
+        reader = csv.DictReader(stream)
+        rows = [row for row in reader if row['point'] == 'p1']
+        fields = reader.fieldnames
+    for row in rows:
+        row['background.1.coef'] = '80' if row['experiment'] == 'experiment' else '90'
+        row['background.1.coef.uncertainty'] = 'nan'
+    with banks.open('w', newline='') as stream:
+        writer = csv.DictWriter(stream, fieldnames=fields)
+        writer.writeheader()
+        writer.writerows(rows)
+    (analysis / 'results_intensities.csv').write_text(
+        'point,experiment,structure,h,k,l,f_squared,f_squared_su\n'
+        'p1,experiment,structure,1,0,0,800,0.3\np1,other,structure,1,0,0,900,0.3\n'
+    )
+    (analysis / 'results_intensity_counts.csv').write_text(
+        'point,experiment,structure,rows\np1,experiment,structure,1\np1,other,structure,1\n'
+    )
+    return root
 
 
 def fixed_scan(root):
@@ -213,6 +293,8 @@ def project_files(case):
             start_scan(root, 'prior')
         elif case.startswith('parallel-'):
             parallel_scan(root, case.rsplit('-', 1)[-1])
+        elif case == 'refused':
+            parallel_scan(root, 'linked')
         elif case == 'two-banks':
             series(root, two_banks=True)
         elif case == 'fixed':

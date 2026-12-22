@@ -275,6 +275,8 @@ Item {
                 verify(edited !== undefined, "The refit has a free coefficient in the second bank");
                 edited.value = 25;
                 tryCompare(edited, "value", 25, 3000, "Analysis has an explicit new seed before refit");
+            }
+            if (stage === "refit" || stage === "own") {
                 fitDisplayWitness();
                 tryCompare(Session.project, "currentDatasetIndex", index, 2500,
                            "The refit publishes the same final point");
@@ -298,7 +300,55 @@ Item {
         function test_parallel_start_first_linked() { parallelStarts("first", "linked"); }
         function test_parallel_start_later_single() { parallelStarts("later", "single"); }
         function test_parallel_start_later_linked() { parallelStarts("later", "linked"); }
+        function test_parallel_start_own_linked() { parallelStarts("own", "linked"); }
         function test_parallel_start_refit_linked() { parallelStarts("refit", "linked"); }
+
+        function test_zero_scan_result() {
+            openDisplayWitness("unfitted");
+            let coefficient = selectedParameter("experiment", "background.coef");
+            verify(coefficient.free, "The unfitted control is a free coefficient");
+            verify(!coefficient.suUndefined, "A free unfitted coefficient has no uncertainty warning");
+            Session.closeProject();
+
+            openDisplayWitness("scan-zero");
+            const error = displayTable("background", "coef");
+            coefficient = selectedParameter("experiment", "background.coef");
+            const zero = [coefficient.startText, error().text.toLowerCase(), coefficient.changeText];
+            verify(!rankAdvice(error().ToolTip.text), "The exact full-rank fit gives no rank advice");
+            coefficient.value = 7;
+            tryCompare(coefficient, "value", 7, 3000, "Analysis shows the pending edit");
+            verify(!coefficient.suUndefined, "A pending edit has no fitted uncertainty");
+            verify(SettingsProof.write(Probe.referenceUrl("scan-zero"), "shown-zero.json", JSON.stringify(zero)),
+                   "Analysis captures the fitted zero s.u. alongside Start and Change");
+        }
+
+        function test_refused_linked_analysis() {
+            for (const kind of ["template", "refused"]) {
+                openDisplayWitness(kind);
+                tryCompare(Session.project, "currentDatasetIndex", 1, 2000,
+                           "Analysis selects the same measured point in the two projects");
+                if (kind === "refused") {
+                    tryVerify(() => Session.project.fit.scanFailed === 1,
+                              3000, "The readable refused attempt still contributes to Failed");
+                }
+                for (const bank of ["experiment", "other"]) {
+                    const coefficient = selectedParameter(bank, "background.coef");
+                    verify(coefficient !== undefined, "Each bank exposes its template coefficient");
+                    compare(coefficient.value, 4, "A refusal never projects a stale fitted bank value");
+                    compare(coefficient.startText, "", "The refused point has no fitted Start");
+                    compare(coefficient.changeText, "", "The refused point has no fitted Change");
+                    verify(!coefficient.suUndefined && !rankAdvice(coefficient.suReason),
+                           "A refusal has no fitted uncertainty or rank advice");
+                }
+                const patterns = Session.project.patternExport;
+                const written = signalSpy.createObject(surface, {target: patterns, signalName: "saved"});
+                verify(written !== null && written.valid, "The shown pattern save can be observed");
+                patterns.saveShown(Probe.referenceUrl(kind + ".csv"));
+                tryCompare(written, "count", 1, 3000, "The selected pattern is saved");
+                written.destroy();
+                Session.closeProject();
+            }
+        }
 
         function test_export_saved_fit() {
             openDisplayWitness("export");
