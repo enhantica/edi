@@ -1211,7 +1211,7 @@ def check_mixed_site_playback(report, live, trace, clicks):
     )
 
 
-def observe_all_fit_clicks(tmp_path):
+def mixed_site_project(tmp_path):
     project = tmp_path / 'project'
     shutil.copytree(CASES / 'pd-neut-cwl_lbco-hrpt/project', project)
     # The submitted subset supplies the Free directions. Start with unchecked
@@ -1237,7 +1237,11 @@ def observe_all_fit_clicks(tmp_path):
         ),
         encoding='utf-8',
     )
-    with shown_fit(tmp_path, project, [*PROFILE, LA_ADP]) as actor:
+    return project
+
+
+def observe_all_fit_clicks(tmp_path):
+    with shown_fit(tmp_path, mixed_site_project(tmp_path), [*PROFILE, LA_ADP]) as actor:
         assert native.qml(actor, FIT_BUTTON_EVENTS), (
             'Observe the native Fit button and Constraints model before starting the sequence'
         )

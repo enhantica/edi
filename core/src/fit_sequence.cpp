@@ -2192,9 +2192,10 @@ struct FitSequenceRun::State {
     std::function<std::string(const FitSequenceStage&, const std::vector<std::string>&, Project&,
                               std::vector<std::string>& ties, std::vector<std::string>& tied)>
         prepare;
-    // The value a check holds a parameter at: zero where that is neutral, else what it was before its stage.
-    double held_value(const std::string& path) const {
-        if (neutral_at_zero(path)) return 0.0;
+    // The value a check holds a parameter at: zero where that is neutral, else what it was before its stage. One that
+    // did not lower the objective from the project's own value stays there: zero could take away what it already gave.
+    double held_value(const std::string& path, std::string_view rule) const {
+        if (neutral_at_zero(path) && (rule != "not_lower" || starts_at_zero(path))) return 0.0;
         if (const auto found = before_stage.find(path); found != before_stage.end()) return found->second;
         const auto now = values_of(*accepted);
         const auto at = now.find(path);
@@ -2237,7 +2238,7 @@ struct FitSequenceRun::State {
         for (const auto& path : held) {
             hold_rule[path] = rule;
             if (rule == "negative" || rule.starts_with("physical_check:")) refused_by_check[path] = rule;
-            if (!rule.starts_with("physical_check:") || lorentzian(path)) held_at[path] = held_value(path);
+            if (!rule.starts_with("physical_check:") || lorentzian(path)) held_at[path] = held_value(path, rule);
         }
     }
     static void put_back(Project& project, const std::map<std::string, double>& values, const std::set<std::string>& free) {
@@ -2507,7 +2508,7 @@ FitSequenceRun::State::State(Project& project, const FitSequenceOptions& given)
                 if (accepted_free.erase(path)) {
                     taken.push_back(path);
                     hold_rule[path] = rule;
-                    if (!rule.starts_with("physical_check:") || lorentzian(path)) held_at[path] = held_value(path);
+                    if (!rule.starts_with("physical_check:") || lorentzian(path)) held_at[path] = held_value(path, rule);
                 }
             refit_left = {taken.begin(), taken.end()};
             FitSequenceStageOutcome refit;
@@ -3152,7 +3153,7 @@ FitSequenceRun::State::State(Project& project, const FitSequenceOptions& given)
             for (const auto& path : hold_fcj_partners(*accepted, stage.paths, group)) {
                 outcome.retry_removed.push_back(path);
                 hold_rule[path] = rule;
-                if (held_at.contains(outcome.retry_removed.front())) held_at[path] = held_value(path);
+                if (held_at.contains(outcome.retry_removed.front())) held_at[path] = held_value(path, rule);
                 dropped_in[report.stages.size()].push_back(path);
             }
         };
@@ -3533,7 +3534,7 @@ FitSequenceRun::State::State(Project& project, const FitSequenceOptions& given)
             held.insert(held.end(), partners.begin(), partners.end());
             for (const auto& path : held) {
                 held_here[path] = rule;
-                if (!rule.starts_with("physical_check:") || lorentzian(path)) places[path] = held_value(path);
+                if (!rule.starts_with("physical_check:") || lorentzian(path)) places[path] = held_value(path, rule);
             }
             outcome.retry_removed.insert(outcome.retry_removed.end(), held.begin(), held.end());
             free = {left.begin(), left.end()};

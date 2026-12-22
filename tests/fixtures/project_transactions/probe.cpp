@@ -2085,6 +2085,7 @@ bool boundary_download(const QByteArray& bytes, const QString&, std::function<vo
 #include "public_save_contract.hpp"
 #include "untitled_recovery.hpp"
 #include "desktop_recovery.hpp"
+#include "shown_fit_recovery.hpp"
 // clang-format on
 
 int main(int argc, char** argv) {
@@ -2117,6 +2118,8 @@ int main(int argc, char** argv) {
         QJsonArray rows;
         if (group == "untitled-recovery")
             rows.append(untitledRecovery());
+        else if (group.startsWith("shown-fit-recovery/"))
+            rows.append(shownFitRecovery(source, group.endsWith("/browser")));
         else if (group.startsWith("tutorial/"))
             rows.append(tutorialOwnership(source, group.split('/')));
         else if (group.startsWith("operation-files/"))

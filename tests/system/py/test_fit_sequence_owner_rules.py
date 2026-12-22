@@ -3,6 +3,7 @@
 import edi
 import pytest
 
+from tests.fixtures.assistant_sequence.oracles import CASES
 from tests.fixtures.assistant_sequence.sequence_rule_projects import (
     CELL_SCALE_DIVISOR,
     COMMON_APERTURE,
@@ -82,3 +83,33 @@ def test_full_pattern_ties_the_separate_magnetic_cell_to_the_nuclear_scale(tmp_p
     assert nuclear.scale.value != 3 and magnetic.scale.value == pytest.approx(
         nuclear.scale.value / CELL_SCALE_DIVISOR, rel=5e-5
     ), 'The magnetic scale follows the fitted nuclear scale at inverse multiplicity squared'
+
+
+def check_unhelpful_aperture(report, supplied_value):
+    (stage,) = [
+        row for row in report['stages'] if row['name'] == 'asymmetry' and SL in row['tried']
+    ]
+    assert (
+        SL not in stage['accepted'] and stage['chi_square_trial'] >= stage['chi_square_before']
+    ), 'The measured round robin must actually try S/L and find that it does not improve the fit'
+    (held,) = [row for row in report['held'] if row['path'] == SL]
+    assert held['rule'] == 'not_lower' and held['value'] == supplied_value, (
+        'Holding a tried S/L that did not improve its own stage preserves the starting aperture'
+    )
+    assert SL not in {row['path'] for row in report['parameters']}, (
+        'The closing fit must not publish the rejected aperture as an accepted direction'
+    )
+
+
+def test_unhelpful_fcj_aperture_keeps_the_projects_nonzero_value():
+    project = edi.Project.load(CASES / 'pd-xray-cwl_ceo2-round-robin/project')
+    aperture = project.experiments[0].instrument_profile.asym_fcj_sl
+    supplied_value = aperture.value
+    assert supplied_value == 0.02 and aperture.free, (
+        'The measured CeO₂ round-robin input supplies a positive Free S/L aperture'
+    )
+    report = project.fit_sequence()
+    check_unhelpful_aperture(report, supplied_value)
+    assert aperture.value == supplied_value and not aperture.free, (
+        'The adopted project must hold the original nonzero S/L value'
+    )
