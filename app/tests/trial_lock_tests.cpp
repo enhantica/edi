@@ -13,7 +13,9 @@
 #include <QPointer>
 #include <QQmlApplicationEngine>
 #include <QQmlComponent>
+#include <QQuickItem>
 #include <QQuickWindow>
+#include <QHash>
 #include <QRegularExpression>
 #include <QSignalSpy>
 #include <QTemporaryDir>
@@ -1740,13 +1742,17 @@ private slots:
 
     // The offer at start, as the window shows it. A copy that cannot be opened says so once, in the offer, naming
     // its folder; OK or Escape keep it and let go of its lock, so another app can take it, and the next copy is
-    // asked. A Discard that cannot be recorded says so and waits for OK.
+    // asked. A Discard that cannot be recorded says so and waits for OK. Both notices name the whole folder, at the
+    // window's smallest supported width too.
     void theRecoveryOfferSaysWhatItCouldNotDo() {
         QTemporaryDir data;
         QVERIFY(data.isValid());
+        // A long folder, wider than the smallest window.
+        const QString home = data.filePath(QStringLiteral("a folder name long enough to wrap in a narrow window"));
+        QVERIFY(QDir().mkpath(home));
         const QByteArray oldData = qgetenv("EDI_APP_DATA_DIR");
         const auto restoreData = qScopeGuard([&] { qputenv("EDI_APP_DATA_DIR", oldData); });
-        qputenv("EDI_APP_DATA_DIR", data.path().toUtf8());
+        qputenv("EDI_APP_DATA_DIR", home.toUtf8());
         QString intact, damaged;
         {
             const auto first = RecoveryEntry::create();
@@ -1770,6 +1776,9 @@ private slots:
         auto* session = engine.singletonInstance<Session*>("edi.app", "Session");
         QVERIFY(session);
         QCOMPARE(session->recoveryOffers().size(), 2);
+        QHash<QString, QString> folders;
+        for (const QVariant& offer : session->recoveryOffers())
+            folders.insert(offer.toMap().value("id").toString(), offer.toMap().value("folder").toString());
         QSignalSpy failed(session, &Session::loadFailed);
         // The real window, created and then shown as the app shows it.
         QQmlComponent component(&engine);
@@ -1777,6 +1786,7 @@ private slots:
         QScopedPointer<QObject> window(component.create());
         QVERIFY2(window, qPrintable(component.errorString()));
         window->setProperty("visible", true);
+        window->setProperty("width", window->property("minimumWidth"));
         const auto find = [&](const QString& name) -> QObject* {
             auto* offer = window->findChild<QObject*>(QStringLiteral("recovery"));
             if (offer == nullptr || name.isEmpty()) return offer;
@@ -1795,11 +1805,28 @@ private slots:
                                    30000) &&
                    QMetaObject::invokeMethod(button, "click");
         };
+        // The notice lies inside the window, names the whole folder within its own width, and its OK can be reached.
+        const auto namesItsFolder = [&](const QString& id) {
+            const double room = window->property("width").toDouble();
+            const double left = dialog->property("x").toDouble();
+            if (left < 0 || left + dialog->property("width").toDouble() > room) return false;
+            auto* folder = qobject_cast<QQuickItem*>(dialog->findChild<QObject*>(QStringLiteral("recovery.folder")));
+            auto* ok = qobject_cast<QQuickItem*>(find(QStringLiteral("recovery.ok")));
+            if (folder == nullptr || ok == nullptr || !folder->isVisible()) return false;
+            if (folder->property("text").toString() != folders.value(id) || folders.value(id).isEmpty()) return false;
+            if (folder->property("contentWidth").toDouble() > folder->width() + 0.5) return false;
+            const auto* content = qobject_cast<QQuickWindow*>(window.data())->contentItem();
+            const QRectF button = ok->mapRectToItem(content, QRectF(0, 0, ok->width(), ok->height()));
+            const QRectF named = folder->mapRectToItem(content, QRectF(0, 0, folder->width(), folder->height()));
+            return QRectF(0, 0, room, content->height()).contains(button) &&
+                   QRectF(0, 0, room, content->height()).contains(named);
+        };
 
         // The damaged copy: Open fails, and the offer itself says so, once.
         QTRY_VERIFY_WITH_TIMEOUT(asking(damaged, nullptr), 30000);
         QVERIFY(press("open"));
         QTRY_VERIFY_WITH_TIMEOUT(asking(damaged, "failed"), 30000);
+        QTRY_VERIFY_WITH_TIMEOUT(namesItsFolder(damaged), 30000);
         QCOMPARE(failed.count(), 0);
         QVERIFY(session->lastError().contains(damaged));
         // Escape keeps it as OK does: its lock is let go, so another app can take it.
@@ -1812,21 +1839,27 @@ private slots:
         }
 
         // The intact copy: its Discard cannot be recorded, and the offer says so and waits.
-        const QString root = data.filePath(QStringLiteral("recovery"));
+        const QString root = home + QStringLiteral("/recovery");
         QFile rootFolder(root);
         const auto permissions = rootFolder.permissions();
         const auto restore = qScopeGuard([&] { rootFolder.setPermissions(permissions); });
         QVERIFY(rootFolder.setPermissions(QFileDevice::ReadOwner | QFileDevice::ExeOwner));
         QVERIFY(press("discard"));
         QTRY_VERIFY_WITH_TIMEOUT(asking(intact, "refused"), 30000);
-        QString message;
-        QVERIFY(QMetaObject::invokeMethod(dialog, "message", Q_RETURN_ARG(QString, message)));
-        QVERIFY2(message.contains(intact), qPrintable(message));
+        QTRY_VERIFY_WITH_TIMEOUT(namesItsFolder(intact), 30000);
         for (int turn = 0; turn < 10; ++turn) QCoreApplication::processEvents();
         QVERIFY(asking(intact, "refused"));  // until OK
         QVERIFY(press("ok"));
         QTRY_VERIFY_WITH_TIMEOUT(!dialog->property("opened").toBool(), 30000);
         QVERIFY(rootFolder.setPermissions(permissions));
+
+        // A copy with no readable time is offered without one, not with an empty time.
+        dialog->setProperty("refused", false);
+        dialog->setProperty("written", QVariant());
+        QString message;
+        QVERIFY(QMetaObject::invokeMethod(dialog, "message", Q_RETURN_ARG(QString, message)));
+        QVERIFY2(!message.contains(QStringLiteral("<b></b>")) && message.contains(QStringLiteral("can be opened")),
+                 qPrintable(message));
     }
 
     // Keep working at a tutorial's end closes the project it set aside without saving: that project's recovery copy is
