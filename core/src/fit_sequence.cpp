@@ -2015,6 +2015,11 @@ struct FitSequenceRun::State {
             note_sequence_rules(state.added_rules, *state.origin, candidate);
             state.waiting = Waiting{&candidate, std::move(name), std::move(kind), std::move(mode), at, {}};
             state.note_added(candidate);
+            // Each press shows the counts of the fit it starts: a one-bank seed's counts never reach the full press.
+            if (state.options.shown) {
+                Project counted(candidate);
+                state.report_counts(counted);
+            }
             if (!state.options.shown || state.waiting->mode != "independent") return;
             try {
                 Project scope(candidate);
@@ -2743,7 +2748,7 @@ FitSequenceRun::State::State(Project& project, const FitSequenceOptions& given)
                 }))
                 co_return "relation_only";
         }
-        report_counts(*candidate);
+        if (!options.shown) report_counts(*candidate);  // a shown press counts when it is pressed
         outcome.cell_anchors.clear();
         // A fit's starting record with the sequence's own start in it, on that fit's parameter count: the relations
         // just added may have moved a value, which is not where the project started.
@@ -2818,7 +2823,6 @@ FitSequenceRun::State::State(Project& project, const FitSequenceOptions& given)
                         entry.parameter->free = false;
                 if (iterations_left(*accepted, outcome, mode == "independent" ? anchor.bank : std::string()) < 1)
                     co_return "not_converged:max_iterations";
-                if (options.shown) report_counts(seed);
                 co_await press_cell(seed, stage.name);
                 std::tie(clicked, clicked_kind, clicked_bank) = std::tuple{true, std::string("cell"), anchor.bank};
                 sample();
@@ -3407,7 +3411,6 @@ FitSequenceRun::State::State(Project& project, const FitSequenceOptions& given)
             if (failure.empty()) {
                 ++tries;
                 // A comparison, not a stage: its iterations are not part of the sequence's trace.
-                if (options.shown) report_counts(*candidate);
                 co_await press(*candidate, outcome.name, kind);
                 one_fit_ran = true;
                 one_fit_shown = std::make_unique<Project>(*candidate);
@@ -3417,7 +3420,7 @@ FitSequenceRun::State::State(Project& project, const FitSequenceOptions& given)
                 try {
                     if (untied) sample_start(*untied);
                     if (!cancelled()) {
-                        report_counts(*candidate);
+                        if (!options.shown) report_counts(*candidate);
                         fitted = fit_once(*candidate, quiet, mode, iterations_left(*origin, outcome),
                                           mode == "independent" ? bank_limits(*origin, outcome, bank_names) : std::map<std::string, int>());
                         count_iterations(fitted.result);  // every comparison press, kept or not
