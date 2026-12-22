@@ -149,8 +149,8 @@ def require_public_job(job, name, platform, data):
             assert active(job, 'workflow_dispatch', **full, states={producer: result}) is (
                 result == 'success'
             ), 'macOS system needs its successful build on the full run'
-    assert job.get('environment') == 'crysta-sdk', (
-        'Public native builds must use the protected private SDK environment'
+    assert job.get('environment') == 'crysta-source', (
+        'Public native builds must use the protected source environment'
     )
     if name == 'system':
         public_system_app_route(job, platform, producer)
@@ -1207,8 +1207,8 @@ def native_ancestors(data, name, trail=()):
 
 
 def assert_qualification_native_producer(job, transfers):
-    assert job.get('environment') == 'crysta-sdk' and job.get('needs') == 'changes', (
-        'Earlier-run qualification follows the changes plan in the protected SDK environment'
+    assert job.get('environment') == 'crysta-source' and job.get('needs') == 'changes', (
+        'Earlier-run qualification follows the changes plan in the protected source environment'
     )
     env = job.get('env', {})
     assert (

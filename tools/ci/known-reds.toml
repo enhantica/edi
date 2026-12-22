@@ -9,6 +9,15 @@
 # a run's saved outcomes, whose failed rows carry the identity CI saw (`phase` and `error`).
 
 [[test]]
+nodeid = "tests/integration/py/test_crysta_repository_transition.py::test_consumer_workflows_contain_no_crysta_producer"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "crysta's build and test workflows stay here until the public repository takes them over."
+expires = 2027-01-15
+error = "AssertionError tests/integration/py/test_crysta_repository_transition.py:36"
+issue = "471"
+
+[[test]]
 nodeid = "tests/integration/app/test_sequential_pattern_drawing.py::test_current_scan_pattern_is_drawn_without_stale_curve_or_missing_fill[fills]"
 platforms = ["macOS"]
 owner = "slot B"

@@ -1,6 +1,6 @@
 # 0083. edi builds crysta's SDK in its own CI
 
-- **Status:** Accepted
+- **Status:** Accepted; points 1 to 3 and 5 superseded by [ADR-0148](0148-crysta-built-in-its-own-public-repository.md)
 - **Date:** 2026-11-10
 - **Implementation:** 🟡 Shared production and native consumers implemented; Windows and final consumer qualification pending
 - **Priority:** High

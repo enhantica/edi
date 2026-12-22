@@ -343,6 +343,8 @@ def test_crysta_shard_collection_balances_measured_nodes(tmp_path, timings, expe
                 **os.environ,
                 'PYTHONPATH': str(ROOT / 'tools/ci'),
                 'PYTEST_DISABLE_PLUGIN_AUTOLOAD': '1',
+                'GITHUB_REPOSITORY_OWNER': 'enhantica',
+                'CRYSTA_SOURCE': 'crysta-private',
                 'CRYSTA_PYTEST_SHARD': f'{part}/2',
             },
             text=True,

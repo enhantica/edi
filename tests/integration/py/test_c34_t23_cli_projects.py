@@ -604,7 +604,9 @@ def cli_job_runs(job, runners, jobs, event, route):
         return True
     if job['if'] == '${{ !inputs.core_only }}' and all(row[0] == 'self-hosted' for row in runners):
         return True
-    if job.get('environment') != 'crysta-sdk' or any(row[0] != 'github-hosted' for row in runners):
+    if job.get('environment') != 'crysta-source' or any(
+        row[0] != 'github-hosted' for row in runners
+    ):
         return False
     states = {'changes': 'success', 'core': 'success', 'crysta-sdk': 'success'}
     try:
@@ -848,7 +850,7 @@ def test_hosted_registry_wiring_refuses_optional_and_wrong_platform_escapes(esca
     job = {
         'runs-on': '${{ matrix.runner }}',
         'if': 'github.event.pull_request.head.repo.fork == false',
-        'environment': 'crysta-sdk',
+        'environment': 'crysta-source',
         'strategy': {
             'matrix': {
                 'include': [

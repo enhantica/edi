@@ -63,7 +63,15 @@ if kept := os.pathsep.join(filter(_elsewhere, os.environ.pop('PYTHONPATH', '').s
     os.environ['PYTHONPATH'] = kept
 sys.path[:] = [entry for entry in sys.path if not entry or _elsewhere(entry)]
 # crysta's tools take the repository they work on from GitHub's variable, which names edi here.
-os.environ['GITHUB_REPOSITORY'] = 'enhantica/crysta'
+# The source's name is the organization variable CRYSTA_SOURCE, so a rename changes no file. The
+# job's crysta-source step has already checked that GitHub answers for the private source by it.
+if not os.environ.get('CRYSTA_SOURCE') or not os.environ.get('GITHUB_REPOSITORY_OWNER'):
+    raise SystemExit(
+        'crysta_pytest: CRYSTA_SOURCE and GITHUB_REPOSITORY_OWNER must name the source repository'
+    )
+os.environ['GITHUB_REPOSITORY'] = (
+    f'{os.environ["GITHUB_REPOSITORY_OWNER"]}/{os.environ["CRYSTA_SOURCE"]}'
+)
 EDI_LINUX_TESTS = (os.environ.get('RUNNER_OS'), os.environ.get('GITHUB_WORKFLOW')) == (
     'Linux',
     'Crysta pin',

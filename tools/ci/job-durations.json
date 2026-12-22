@@ -98,6 +98,7 @@
     "crysta.yml/wheels": {"limit": 120, "why": "started by hand; no recent run"},
     "dev-nightly.yml/download-host": {"limit": 5, "why": "no green run yet"},
     "installer-accessibility.yml/macos": {"limit": 20, "why": "no recent run"},
+    "installers.yml/credentials": {"limit": 3, "why": "started by hand; no run yet"},
     "installers.yml/installer-pages": {"limit": 40, "why": "started by hand; no recent run"},
     "installers.yml/qualify-lessons": {"limit": 30, "why": "runs for a release; none since it was added"},
     "isodistort.yml/live": {"limit": 120, "why": "the comparison is red; the longest finished run took 18.5 minutes"},
