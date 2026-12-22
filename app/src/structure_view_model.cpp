@@ -825,7 +825,7 @@ QList<double> AtomSiteMomentListModel::components(int row, const QString& form) 
         for (const edi::NamedParameter& named : edi::named_parameters(*project)) {
             const auto found = std::find(inputs.begin(), inputs.end(), named.parameter);
             if (found == inputs.end() ||
-                !edi::su_undetermined(*named.parameter, named.unique_name, project->fit_result.undefined_su_names)) {
+                !edi::su_undetermined(*named.parameter, named.unique_name, project->fit_result)) {
                 continue;
             }
             const auto i = static_cast<std::size_t>(found - inputs.begin());

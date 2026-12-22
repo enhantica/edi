@@ -114,7 +114,7 @@ struct ValueCells {
 ValueCells value_cells(const Project& project, const std::string& rule) {
     ValueCells out{rule, {}};
     for (const NamedParameter& named : named_parameters(project)) {
-        if (su_undetermined(*named.parameter, named.unique_name, project.fit_result.undefined_su_names)) {
+        if (su_undetermined(*named.parameter, named.unique_name, project.fit_result)) {
             out.undetermined.insert(named.parameter);
         }
     }
@@ -1476,7 +1476,7 @@ ReportModel build_report(const Project& input, const ReportOptions& options) {
         }
         // An s.u. the fit could not compute (crysta's su_undefined; owner record 2026-11-08) reads "undetermined" (owner record 2026-12-20), with
         // one note under the table.
-        if (su_undetermined(parameter, named.unique_name, project.fit_result.undefined_su_names)) {
+        if (su_undetermined(parameter, named.unique_name, project.fit_result)) {
             row.su_cell = std::string(kUndefinedSu);
             row.su_rank = su_rank_undetermined(parameter, named.unique_name, project.fit_result.undefined_su_names);
         }

@@ -638,9 +638,8 @@ QString parameter_short_name(const edi::Parameter& parameter) {
 bool ParameterItem::suUndefined() const {
     if (own_ != nullptr || parameter_ == nullptr || !isFree()) return false;
     const edi::Project* project = editor_.currentProject();
-    static const std::vector<std::string> none;
-    return edi::su_undetermined(*parameter_, full_name_.toStdString(),
-                                project != nullptr ? project->fit_result.undefined_su_names : none);
+    static const edi::FitResultRecord none;
+    return edi::su_undetermined(*parameter_, full_name_.toStdString(), project != nullptr ? project->fit_result : none);
 }
 
 }  // namespace edi_app

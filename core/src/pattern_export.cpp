@@ -356,6 +356,7 @@ std::vector<Edit::ScanValue> scan_dataset_values(const Project& scan, const Scan
                                         "' cells are not numbers");
         }
         value.value = number;
+        value.fitted = free.contains(value.unique_name);
         // "nan": the fit gave this parameter no s.u.; a free one's is undefined (NaN, as a single fit leaves it, so
         // the table marks it), a fixed one has none.
         if (uncertainty_cell == "nan") {
@@ -490,6 +491,7 @@ void overlay_series_point(std::vector<Edit::ScanValue>& values, const Project& s
         if (const auto found = own.find(value.unique_name); found != own.end()) {
             value.value = found->second.value;
             value.uncertainty = found->second.uncertainty;
+            value.fitted = true;
         }
     }
 }
@@ -511,6 +513,7 @@ void overlay_point_starts(std::vector<Edit::ScanValue>& values, const Project& s
             if (each.unique_name != name) continue;
             each.value = start->value.get();
             each.uncertainty.reset();
+            each.fitted = false;  // a pending edit, not a fit result
         }
     }
 }
@@ -520,7 +523,8 @@ std::vector<Edit::ScanValue> scan_point_values(const Project& scan, const ScanDa
                                                const std::vector<std::string>& row, const SeriesPointCheck& own,
                                                bool pending_starts) {
     std::vector<Edit::ScanValue> values = scan_dataset_values(scan, index, row);
-    overlay_series_point(values, scan, listing, place, own);
+    // A dataset without values of its own (unfitted, refused) reads no bank rows either.
+    if (!row.empty()) overlay_series_point(values, scan, listing, place, own);
     if (pending_starts) overlay_point_starts(values, scan, listing.files, place);
     return values;
 }

@@ -6161,6 +6161,9 @@ struct FitResultRecord {
     // The same parameters by edi's unique names (`d20.instrument_profile.broad_gauss_u`), what the fields look up; not
     // saved, empty when crysta could not name them.
     std::vector<std::string> undefined_su_names;
+    // A shown scan dataset's parameters whose value and s.u. its stored fit gave, by unique name; not saved. With a
+    // recorded start, what makes a parameter's s.u. a fitted one.
+    std::vector<std::string> shown_fitted_names;
     std::optional<double> prof_wr_factor;
     // The profile and expected R factors over every fitted point, and the two with the background taken out;
     // absent in a result written before them.

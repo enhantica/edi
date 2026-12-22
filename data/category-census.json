@@ -8807,6 +8807,11 @@
       "not_storage": "the same parameters by unique name, not saved"
     },
     {
+      "member": "FitResultRecord::shown_fitted_names",
+      "type": "std::vector<std::string>",
+      "not_storage": "a shown scan dataset's fitted parameters, not saved"
+    },
+    {
       "member": "FitResultRecord::prof_wr_factor",
       "type": "std::optional<double>",
       "category": "_fit_result"

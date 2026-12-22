@@ -194,9 +194,10 @@ bool su_undetermined(std::optional<double> su, std::string_view name, const std:
     return su_rank_undetermined(su, name, undetermined);
 }
 
-bool su_undetermined(const Parameter& parameter, std::string_view name, const std::vector<std::string>& undetermined) {
-    return parameter.free.get() &&
-           su_undetermined(parameter.uncertainty.get(), name, undetermined, parameter.start_value.get().has_value());
+bool su_undetermined(const Parameter& parameter, std::string_view name, const FitResultRecord& record) {
+    const bool fitted = parameter.start_value.get().has_value() ||
+                        std::ranges::find(record.shown_fitted_names, name) != record.shown_fitted_names.end();
+    return parameter.free.get() && su_undetermined(parameter.uncertainty.get(), name, record.undefined_su_names, fitted);
 }
 
 std::string change_percent(double current, double previous) {

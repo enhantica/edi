@@ -104,9 +104,11 @@ bool su_rank_undetermined(const Parameter& parameter, std::string_view name, con
 // one no fit has reached yet, whose zero or missing s.u. means nothing. Every surface that shows an s.u. asks this.
 bool su_undetermined(std::optional<double> su, std::string_view name, const std::vector<std::string>& undetermined,
                      bool fitted);
-// The same for a model parameter: it is free, and it was fitted when the fit recorded its start value (a reopened
-// project keeps it, an undo clears it).
-bool su_undetermined(const Parameter& parameter, std::string_view name, const std::vector<std::string>& undetermined);
+// The same for a model parameter of a project whose fit record is `record`: it is free, and it was fitted when the fit
+// recorded its start value (a reopened project keeps it, an undo clears it) or the shown scan dataset's stored fit gave
+// it (`shown_fitted_names`, so a scan point with no recorded start still reads its fitted zero s.u.); the record's
+// `undefined_su_names` are the names the fit's rank gave.
+bool su_undetermined(const Parameter& parameter, std::string_view name, const FitResultRecord& record);
 
 // The app's and the report's choice between a number's two forms: `mantissa` times ten to `power` in plain decimals,
 // unless "×10ⁿ" is strictly shorter as shown, each superscript counting one ("4680", "10000", "0.00056", but

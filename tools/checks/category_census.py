@@ -220,6 +220,7 @@ NOT_STORAGE = {
     'FitResultRecord::start_adjustments': 'the starting values the fit moved off zero, not saved',
     'FitResultRecord::undefined_su': 'the free parameters without a computed s.u., not saved',
     'FitResultRecord::undefined_su_names': 'the same parameters by unique name, not saved',
+    'FitResultRecord::shown_fitted_names': "a shown scan dataset's fitted parameters, not saved",
     'AtomSiteMoment::spherical_form': (
         'whether the moment uses the spherical columns, inferred from its file row'
     ),

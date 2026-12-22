@@ -66,6 +66,9 @@ struct ScanViewValue {
     // The value the fit of this dataset started from, for the Start and Change columns; none where it is not known,
     // which for saved scan results is always: they do not record what each fit started from.
     std::optional<double> start;
+    // Its value and s.u. are the dataset's stored fit result, not the template's or a pending edit: a fitted s.u. that
+    // is zero or missing then reads undetermined (FitResultRecord::shown_fitted_names).
+    bool fitted = false;
 };
 // The existing scan-view operation split at its real write boundary. Scan Undo
 // prepares it before reversing files; ordinary Edit still resolves at execution.
@@ -74,6 +77,8 @@ struct PreparedScanView {
     ExperimentBase* experiment = nullptr;
     std::optional<PdDataBase> data;
     std::vector<Target> targets;
+    FitResultRecord* record = nullptr;
+    std::vector<std::string> fitted;  // the shown values the stored fit gave, by unique name
     void commit() noexcept {
         static_assert(std::is_nothrow_move_assignable_v<std::optional<PdDataBase>>);
         experiment->data = std::move(data);
@@ -83,11 +88,12 @@ struct PreparedScanView {
             target.parameter->uncertainty = target.uncertainty;
             target.parameter->start_value = target.start;
         }
+        if (record != nullptr) record->shown_fitted_names = std::move(fitted);
     }
 };
 inline PreparedScanView prepare_scan_view(Project& project, ExperimentBase& experiment,
                                          const std::vector<ScanViewValue>& values, PdDataBase data) {
-    PreparedScanView prepared{&experiment, std::move(data), {}};
+    PreparedScanView prepared{&experiment, std::move(data), {}, &project.fit_result, {}};
     std::map<std::string, NamedSlot> by_name;
     for (NamedSlot& slot : named_slots(project)) by_name.emplace(slot.unique_name, slot);
     prepared.targets.reserve(values.size());
@@ -96,6 +102,7 @@ inline PreparedScanView prepare_scan_view(Project& project, ExperimentBase& expe
         if (found == by_name.end()) continue;
         const NamedSlot& slot = found->second;
         prepared.targets.push_back({slot.parameter, value.value, value.uncertainty, value.start});
+        if (value.fitted) prepared.fitted.push_back(value.unique_name);
     }
     // The values the dataset is shown with, over its grid, are held to the profile's domain as any
     // grid's arrival is, on a copy: the live parameters keep their values and write identities.

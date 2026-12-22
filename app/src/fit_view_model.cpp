@@ -176,7 +176,7 @@ void FitResultListModel::setRecord(const edi::Project& project, const QString& s
     QStringList other;
     for (const edi::NamedParameter& named : edi::named_parameters(project)) {
         const edi::Parameter& parameter = *named.parameter;
-        if (!edi::su_undetermined(parameter, named.unique_name, result.undefined_su_names)) continue;
+        if (!edi::su_undetermined(parameter, named.unique_name, result)) continue;
         const QString name = parameter_short_name(parameter);
         const QString shown = name.isEmpty() ? QString::fromStdString(named.unique_name) : name;
         QStringList& list =
@@ -1328,7 +1328,7 @@ void FitViewModel::sync() {
     bool undefined = false;
     for (const edi::NamedSlot& slot : edi::named_slots(project_)) {
         if (undefined) break;
-        undefined = edi::su_undetermined(*slot.parameter, slot.unique_name, project_.fit_result.undefined_su_names);
+        undefined = edi::su_undetermined(*slot.parameter, slot.unique_name, project_.fit_result);
     }
     if (undefined != any_undefined_su_) {
         any_undefined_su_ = undefined;
