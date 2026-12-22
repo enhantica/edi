@@ -102,6 +102,7 @@ TestCase {
         const experiment = experiments.find(row => row.name === bank || row.blockName === bank);
         verify(experiment && experiment.experiment, "The Experiment peak group uses the same project's experiment");
         const peak = createTemporaryObject(peaks, window.contentItem, {
+            y: 625,
             experiment: experiment.experiment
         });
         verify(peak !== null, "The production Experiment peak group loads for the selected experiment");
@@ -114,14 +115,18 @@ TestCase {
             const theme = dark ? Style.Colors.DarkTheme : Style.Colors.LightTheme;
             Style.Colors.theme = theme;
             tryCompare(Style.Colors, "isDarkPalette", dark, 1000, "The selected palette is active before reading value ink");
-            const ink = sharedMark ? AppColors.shared : Style.Colors.themeForegroundMinor;
+            const ink = sharedMark ? AppColors.shared : Style.Colors.textReadOnly;
             if (sharedMark)
                 verify(ink.b > ink.g && ink.g > ink.r, "The Shared token is indigo in the active theme");
             const mode = dark ? " in dark mode" : " in light mode";
             const meaning = sharedMark ? /shared/i : /user.*constraint|constraint.*width_tie/i;
             for (const [value, surface] of [[cell, "Analysis value cell"], [field, "Experiment value field"]]) {
                 issues.push(...badgeFindings(value, ink, surface + mode));
-                verify(meaning.test(value.ToolTip.text), surface + " names its own mark in the tooltip" + mode);
+                const point = Ui.clickPoint(value);
+                verify(point !== null, surface + " is exposed to hover" + mode);
+                mouseMove(value, point.x, point.y);
+                tryVerify(() => SettingsProof.tooltipObjects(value).some(tip => tip.visible && meaning.test(tip.text)),
+                          3000, surface + " names its own mark in the displayed tooltip" + mode);
             }
             const popup = Ui.parameterPopup(this, cell);
             const editor = findChild(popup, cell.objectName + ".popup.value");
@@ -253,7 +258,7 @@ TestCase {
         const box = findChild(table, "parameters.shared." + orphan);
         verify(box && !box.enabled, "An incomplete group has a disabled Shared checkbox");
         verify(/not in every experiment/i.test(box.ToolTip.text), "The incomplete group tooltip explains its missing counterpart");
-        verify(badgeIssues.length === 0, "Constrained values are grey and show a grey equals glyph after the value\n" + badgeIssues.join("\n"));
+        verify(badgeIssues.length === 0, "Constrained values use read-only ink and show a user-constraint mark\n" + badgeIssues.join("\n"));
     }
     function test_column_follows_fitting_mode() {
         compare(table.sharedShown, true, "Joint mode shows the Shared column");
