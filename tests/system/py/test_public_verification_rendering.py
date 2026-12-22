@@ -17,6 +17,12 @@ from tests.fixtures.public_verification import LAB6, STUDY, comparison_data, com
 ROOT = Path(__file__).resolve().parents[3]
 LAB6_REFERENCE = Path('knowledge/verification/fullprof/pd-neut-cwl_lab6_combined')
 STUDY_REFERENCE = Path('knowledge/comparison/pd-neut-tof-xray-cwl_srco2fe16o27')
+STUDY_WINDOWS = {
+    'high_angle': (41_000, 43_000),
+    'ninety_degree': (27_000, 29_000),
+    'low_angle': (54_000, 56_000),
+    'sxrd': None,
+}
 
 
 @pytest.fixture
@@ -74,6 +80,26 @@ def _scale_igor_profile(path):
     path.write_text(f'{before}BEGIN\n{changed}\nEND{after}')
 
 
+def _stage_study(folder, changed_bank):
+    shutil.copytree(ROOT / STUDY_REFERENCE, folder / STUDY_REFERENCE)
+    topas = folder / STUDY_REFERENCE / 'topas'
+    # Keep the published TOF windows and a short synchrotron window around its highest peak.
+    for bank, window in STUDY_WINDOWS.items():
+        curve_file = topas / f'{bank}.txt.gz'
+        axis_file = topas / f'{bank}_axis.txt.gz'
+        intensity = np.loadtxt(curve_file)
+        axis = np.loadtxt(axis_file)
+        if window is None:
+            peak = int(np.argmax(intensity))
+            selected = slice(max(peak - 64, 0), peak + 65)
+        else:
+            start, end = window
+            selected = (axis >= start) & (axis <= end)
+        scale = 1.25 if bank == changed_bank else 1.0
+        np.savetxt(curve_file, scale * intensity[selected])
+        np.savetxt(axis_file, axis[selected])
+
+
 @pytest.mark.parametrize(
     ('case_id', 'reference', 'missing', 'error_text', 'charts_before_stop'),
     [
@@ -103,9 +129,37 @@ def test_stopped_verification_shows_one_error_and_no_results(
         else:
             (folder / reference / missing).unlink()
 
-    case, page, overview, outputs = verification_page(case_id, alter)
-    errors = [output['evalue'] for output in outputs if output['output_type'] == 'error']
-    assert len(errors) == 1 and error_text in errors[0], (
+    _assert_unfinished_page(verification_page(case_id, alter), error_text, charts_before_stop)
+
+
+@pytest.mark.parametrize(
+    ('bank', 'charts_before_stop'), [(bank, count) for count, bank in enumerate(STUDY_WINDOWS, 1)]
+)
+def test_study_bank_stops_when_its_pin_is_crossed(verification_page, bank, charts_before_stop):
+    _assert_unfinished_page(
+        verification_page(STUDY, lambda folder: _stage_study(folder, bank)),
+        'The known discrepancy changed',
+        charts_before_stop,
+    )
+
+
+def test_symmetric_lab6_control_stops_on_a_scaled_reference(verification_page):
+    def alter(folder):
+        shutil.copytree(ROOT / LAB6_REFERENCE, folder / LAB6_REFERENCE)
+        _scale_igor_profile(folder / LAB6_REFERENCE / 'lab6_symmetric.prf')
+
+    error = _assert_unfinished_page(
+        verification_page(LAB6, alter), 'Pattern agreement check failed', 2
+    )
+    assert re.search(r'Profile diff \(%\) = (?:19\.9\d|20\.0\d)\b', error), (
+        'The failed symmetric control measures the scaled reference at about 20 percent'
+    )
+
+
+def _assert_unfinished_page(result, error_text, charts_before_stop):
+    case, page, overview, outputs = result
+    errors = [output for output in outputs if output['output_type'] == 'error']
+    assert len(errors) == 1 and error_text in errors[0]['evalue'], (
         'The retained notebook reached the intended error'
     )
     charts = [
@@ -116,11 +170,11 @@ def test_stopped_verification_shows_one_error_and_no_results(
     assert len(charts) == charts_before_stop, (
         'The notebook reached the intended stage of comparison'
     )
-    error = ' '.join(errors[0].split())
+    error = ' '.join(errors[0]['evalue'].split())
     warnings = page.select('.admonition.warning')
-    assert len(warnings) == 1 and error in ' '.join(warnings[0].stripped_strings), (
-        'The page puts the actual notebook error in one warning'
-    )
+    assert len(warnings) == 1 and ' '.join(warnings[0].stripped_strings) == (
+        f'The run that built this page stopped {errors[0]["ename"]}: {error}'
+    ), 'The page warning contains only its generic title and the actual notebook error'
     assert ' '.join(page.stripped_strings).count(error) == 1, (
         'The page shows the actual error once'
     )
@@ -151,6 +205,7 @@ def test_stopped_verification_shows_one_error_and_no_results(
             )
             and 'differs' not in badges[0].get_text().lower()
         ), 'The page and its overview row each show an unfinished-run badge'
+    return error
 
 
 def test_finished_lab6_keeps_its_stated_difference_and_control_outcome(verification_page):
