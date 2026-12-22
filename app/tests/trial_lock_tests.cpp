@@ -2037,33 +2037,52 @@ private slots:
             storage.waiting_clicks_.clear();
         });
         QSignalSpy needed(&storage, &WebStorage::clickNeeded);
-        QStringList answers;
-        const auto pick = [&](const QString& name) {
-            storage.pickFile(name, {}, [&answers, name](const WebStorageAnswer& answer) {
-                answers << name + (answer.cancelled ? QStringLiteral(" cancelled") : QStringLiteral(" answered"));
-            });
-        };
-        pick(QStringLiteral("first"));
-        pick(QStringLiteral("second"));
-        QCOMPARE(asked, 0);
-        QCOMPARE(needed.count(), 1);
-        QVERIFY(needed.last().at(0).toString().contains(QStringLiteral("first")));
-        storage.clicked();
-        QCOMPARE(asked, 1);
-        QCOMPARE(needed.count(), 2);
-        QVERIFY(needed.last().at(0).toString().contains(QStringLiteral("second")));
-        WebStorageAnswer chosen;
-        chosen.ok = true;
-        pending(chosen);
-        storage.declineClick();
-        QCOMPARE(asked, 1);
-        QCOMPARE(answers, (QStringList{QStringLiteral("first answered"), QStringLiteral("second cancelled")}));
-        storage.clicked();  // nothing waits
-        QCOMPARE(asked, 1);
-        live = true;
-        pick(QStringLiteral("third"));
-        QCOMPARE(asked, 2);
-        QCOMPARE(needed.count(), 2);
+        // Save As asks for a folder, or for a file where the browser has no folders: both wait for a click.
+        for (const bool folder : {true, false}) {
+            const QString kind = folder ? QStringLiteral("folder") : QStringLiteral("file");
+            live = false;
+            asked = 0;
+            needed.clear();
+            QStringList answers;
+            const auto pick = [&](const QString& name) {
+                const WebStorage::Answer told = [&answers, name](const WebStorageAnswer& answer) {
+                    answers << name + (answer.cancelled ? QStringLiteral(" cancelled") : QStringLiteral(" answered"));
+                };
+                if (folder)
+                    storage.pickFolder(name, told);
+                else
+                    storage.pickFile(name, {}, told);
+            };
+            // The folder chooser's message names no project; the file chooser's names the file.
+            const auto asks = [&](const QString& name) {
+                const QString message = needed.last().at(0).toString();
+                return folder ? message == QStringLiteral("Choose the folder to save in") : message.contains(name);
+            };
+            pick(QStringLiteral("first"));
+            pick(QStringLiteral("second"));
+            QCOMPARE(asked, 0);
+            QCOMPARE(needed.count(), 1);
+            QVERIFY2(asks(QStringLiteral("first")), qPrintable(kind));
+            storage.clicked();
+            QCOMPARE(asked, 1);
+            QCOMPARE(needed.count(), 2);
+            QVERIFY2(asks(QStringLiteral("second")), qPrintable(kind));
+            WebStorageAnswer chosen;
+            chosen.ok = true;
+            pending(chosen);
+            storage.declineClick();
+            QCOMPARE(asked, 1);
+            QCOMPARE(answers, (QStringList{QStringLiteral("first answered"), QStringLiteral("second cancelled")}));
+            storage.clicked();  // nothing waits
+            QCOMPARE(asked, 1);
+            live = true;
+            pick(QStringLiteral("third"));
+            QCOMPARE(asked, 2);
+            QCOMPARE(needed.count(), 2);
+            pending(chosen);
+            QCOMPARE(answers.last(), QStringLiteral("third answered"));
+            QVERIFY(storage.waiting_clicks_.empty());
+        }
 
         // A declined chooser is told so, and one whose export ended with it is dropped unasked: the browser's
         // downloads of a tutorial's files or a pattern archive report a save only once a chooser has the file.
