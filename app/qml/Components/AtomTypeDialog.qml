@@ -70,12 +70,16 @@ AppDialog {
             dialog.chosenKey = isotopeModel.count > 0 ? isotopeModel.get(0).key : symbol;
         }
     }
-    // The rows of the chosen element: the table's isotopes with their abundances, else the ions the X-ray table holds.
+    // The rows of the chosen element: the types every linked experiment computes with (StructureViewModel.isotopes),
+    // the isotopes with their abundances and the numbers of the one table shown, an ion without numbers.
     ListModel {
         id: isotopeModel
     }
+    // Whose numbers the table shows: a neutron source's name, "structure" for the structure's own lengths, or none.
+    property string valuesSource: ""
     function fillIsotopes() {
         isotopeModel.clear();
+        dialog.valuesSource = "";
         if (dialog.structure === null || dialog.element === "")
             return;
         const abundances = ApplicationInfo.isotopeAbundances(dialog.element);
@@ -85,21 +89,13 @@ AppDialog {
             isotopeModel.append({
                 "key": row.key,
                 "abundance": abundance === undefined ? "" : dialog.shown(abundance),
-                "length": row.bImag !== 0 ? `${row.bReal.toFixed(2)} ${row.bImag < 0 ? "−" : "+"} ${Math.abs(row.bImag).toFixed(2)}i` : row.bReal.toFixed(2),
+                "length": dialog.lengthText(row.bReal, row.bImag),
                 "incoherent": dialog.shown(row.incoherent),
                 "absorption": dialog.shown(row.absorption)
             });
+            if (row.source !== "" && isFinite(row.bReal))
+                dialog.valuesSource = row.source;
         }
-        if (rows.length === 0)
-            for (const type of dialog.structure.atomTypes)
-                if (dialog.elementOf(type) === dialog.element)
-                    isotopeModel.append({
-                        "key": type,
-                        "abundance": "",
-                        "length": "",
-                        "incoherent": "",
-                        "absorption": ""
-                    });
         if (dialog.rowOf(dialog.chosenKey) < 0 && isotopeModel.count > 0)
             dialog.chosenKey = isotopeModel.get(0).key;
     }
@@ -109,15 +105,30 @@ AppDialog {
                 return i;
         return -1;
     }
+    // The row a typed key names, whatever its case (57fe is 57Fe).
+    function rowOfTyped(text) {
+        const wanted = text.trim().toLowerCase();
+        for (let i = 0; i < isotopeModel.count; ++i)
+            if (isotopeModel.get(i).key.toLowerCase() === wanted)
+                return i;
+        return -1;
+    }
+    // A number with three significant digits; none for a value the table shown does not have.
     function shown(x) {
-        return x === 0 ? "0" : String(Number(Number(x).toPrecision(3)));
+        return !isFinite(x) ? "" : x === 0 ? "0" : String(Number(Number(x).toPrecision(3)));
+    }
+    // A scattering length, complex for an absorber.
+    function lengthText(real, imag) {
+        if (!isFinite(real))
+            return "";
+        return isFinite(imag) && imag !== 0 ? `${real.toFixed(2)} ${imag < 0 ? "−" : "+"} ${Math.abs(imag).toFixed(2)}i` : real.toFixed(2);
     }
     onElementChanged: fillIsotopes()
     onStructureChanged: fillIsotopes()
     // Enter takes the typed isotope, else the one element the text leaves.
     function takeTyped() {
         const text = dialog.search.trim();
-        const row = dialog.rowOf(text) >= 0 ? dialog.rowOf(text) : -1;
+        const row = dialog.rowOfTyped(text);
         if (row >= 0) {
             dialog.chosenKey = isotopeModel.get(row).key;
             dialog.accept();
@@ -126,7 +137,7 @@ AppDialog {
         const typedElement = dialog.elementOf(text);
         if (typedElement !== "" && dialog.typed[typedElement] && /^\d/.test(text)) {
             dialog.choose(typedElement);
-            const isotope = dialog.rowOf(text);
+            const isotope = dialog.rowOfTyped(text);
             if (isotope >= 0) {
                 dialog.chosenKey = isotopeModel.get(isotope).key;
                 dialog.accept();
@@ -257,6 +268,17 @@ AppDialog {
         readonly property real lengthWidth: dialog.em * 7.5
         width: isotopeTable.numberColumnWidth + keyWidth + valueWidth + lengthWidth + 2 * valueWidth + 5 * EaStyle.Sizes.tableColumnSpacing + 2 * isotopeTable.rowPadding + 2 * EaStyle.Sizes.borderThickness
         height: Math.min(dialog.tableHeight, isotopeTable.contentHeight)
+        // Whose numbers the b_c and cross-section columns hold.
+        EaElements.Label {
+            objectName: "atomType.valuesSource"
+            anchors.top: parent.bottom
+            anchors.topMargin: dialog.gap
+            anchors.right: parent.right
+            visible: dialog.valuesSource !== ""
+            color: EaStyle.Colors.textSecondary
+            font.pixelSize: EaStyle.Sizes.textMinorPixelSize
+            text: dialog.valuesSource === "structure" ? qsTr("Values: this structure's own scattering lengths") : qsTr("Values: %1").arg(dialog.valuesSource)
+        }
         DataTable {
             id: isotopeTable
             objectName: "atomType.isotopes"
@@ -302,7 +324,7 @@ AppDialog {
                 required property string length
                 required property string incoherent
                 required property string absorption
-                readonly property bool typedRow: dialog.search.trim() !== "" && key.toLowerCase() === dialog.search.trim().toLowerCase()
+                readonly property bool typedRow: dialog.search.trim() !== "" && dialog.rowOfTyped(dialog.search) === isotopeRow.index
                 objectName: `atomType.isotope.${key}`
                 EaComponents.ListViewLabel {
                     horizontalAlignment: Text.AlignHCenter

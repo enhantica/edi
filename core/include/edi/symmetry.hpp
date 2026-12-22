@@ -140,14 +140,20 @@ void warm_atom_types();
 struct IsotopeRow {
     std::string key;
     int mass_number = 0;
+    // The neutron numbers shown, NaN where the table shown has none (an X-ray ion, a length the structure declares).
     double b_real_fm = 0.0;
     double b_imag_fm = 0.0;
     double incoherent_xs = 0.0;
     double absorption_xs = 0.0;
+    // Whose numbers they are: a neutron source's name, "structure" for the structure's own lengths, empty for none.
+    std::string source;
 };
-// The types of `element` the neutron table of the experiments linking `structure` holds, the natural mixture first
-// and then by mass number: the first linked neutron experiment's source, else the default neutron source. D and 2H
-// are hydrogen's. Empty for an element the table does not have.
+// The types of `element` a site of `structure` may take, as atom_type_computes admits them for every experiment
+// linking the structure: the natural mixture first, then the isotopes by mass number, then the ions, with the numbers
+// of the one neutron table the structure reads — its own lengths when a neutron experiment selects no source and the
+// structure declares them, else the first linked neutron experiment's source, else the default neutron table for a
+// structure no experiment links; a structure X-ray experiments alone link lists its ions without numbers. D stands for
+// 2H. Empty for an element no table holds.
 std::vector<IsotopeRow> atom_type_isotopes(const Project& project, const Structure& structure, const std::string& element);
 
 // Sets a site's ADP type and converts its values, through crysta's conversion (ADR-0027):

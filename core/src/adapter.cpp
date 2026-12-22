@@ -1502,36 +1502,84 @@ void check_deuterium_lengths(const std::map<std::string, double>& lengths, const
     crysta::check_deuterium_lengths(lengths, where);
 }
 
+namespace {
+// A type's element symbol and mass number: the leading digits are the mass number, the letters after them the element
+// (a charge may follow), and D is hydrogen's second isotope.
+std::pair<std::string, int> type_element(const std::string& type) {
+    std::size_t digits = 0;
+    while (digits < type.size() && std::isdigit(static_cast<unsigned char>(type[digits]))) ++digits;
+    std::size_t letters = digits;
+    while (letters < type.size() && std::isalpha(static_cast<unsigned char>(type[letters]))) ++letters;
+    std::string symbol = type.substr(digits, letters - digits);
+    int mass_number = digits > 0 ? std::stoi(type.substr(0, digits)) : 0;
+    if (symbol == "D") {
+        symbol = "H";
+        mass_number = 2;
+    }
+    return {symbol, mass_number};
+}
+}  // namespace
+
 std::vector<IsotopeRow> atom_type_isotopes(const Project& project, const Structure& structure, const std::string& element) {
-    std::string source;
-    for (const auto& [xray, linked] : linked_sources(project, structure)) {
-        if (!xray) {
-            source = linked;
-            break;
-        }
+    const auto sources = linked_sources(project, structure);
+    const auto& lengths = structure.scattering_lengths_fm.get();
+    // The one neutron table whose numbers are shown, and whether it is the structure's own lengths.
+    std::optional<std::string> neutron_source;
+    bool own_lengths = false;
+    if (sources.empty()) neutron_source = source_or_default(false, {});
+    for (const auto& [xray, source] : sources) {
+        if (xray) continue;
+        own_lengths = source.empty() && !lengths.empty();
+        if (!own_lengths) neutron_source = source_or_default(false, source);
+        break;
     }
-    std::vector<IsotopeRow> rows;
     std::vector<crysta::NeutronTableRow> table;
-    try {
-        table = crysta::neutron_table_rows(source_or_default(false, source));
-    } catch (const std::exception&) {
-        return rows;  // a source crysta does not know: the loader has already reported it
-    }
-    for (const auto& row : table) {
-        // The key's digits are the mass number; what follows is the element, deuterium under its own letter.
-        std::size_t digits = 0;
-        while (digits < row.key.size() && std::isdigit(static_cast<unsigned char>(row.key[digits]))) ++digits;
-        std::string symbol = row.key.substr(digits);
-        int mass_number = digits > 0 ? std::stoi(row.key.substr(0, digits)) : 0;
-        if (symbol == "D") {
-            symbol = "H";
-            mass_number = 2;
+    if (neutron_source) {
+        try {
+            table = crysta::neutron_table_rows(*neutron_source);
+        } catch (const std::exception&) {
+            neutron_source.reset();  // a source crysta does not know: the loader has already reported it
         }
-        if (symbol != element || (row.key == "2H")) continue;  // 2H is D's second spelling (ADR-0067 §8)
-        rows.push_back({row.key, mass_number, row.b_c.real(), row.b_c.imag(), row.incoherent_xs, row.absorption_xs});
     }
+    // The candidates: every type the linked tables offer, the shown table's isotopes and the structure's own lengths;
+    // what every linked experiment computes with stays (atom_type_computes). 2H is D's second spelling (ADR-0067 §8).
+    std::set<std::string> candidates;
+    for (const std::string& type : atom_types(project, structure)) candidates.insert(type);
+    for (const auto& row : table) candidates.insert(row.key);
+    if (own_lengths) {
+        for (const auto& [type, length] : lengths) candidates.insert(type);
+    }
+    const double none = std::numeric_limits<double>::quiet_NaN();
+    std::vector<IsotopeRow> rows;
+    for (const std::string& key : candidates) {
+        const auto [symbol, mass_number] = type_element(key);
+        if (symbol != element || key == "2H" || !atom_type_computes(project, structure, key)) continue;
+        IsotopeRow row{key, mass_number, none, none, none, none, own_lengths ? "structure" : neutron_source.value_or("")};
+        if (own_lengths) {
+            try {
+                row.b_real_fm = crysta::NeutronScattering(lengths).length(key);
+                row.b_imag_fm = 0.0;
+            } catch (const std::exception&) {
+                // a type the structure's lengths do not name computes through the default table: no number to show
+            }
+        } else {
+            const auto found = std::find_if(table.begin(), table.end(), [&](const auto& entry) { return entry.key == key; });
+            if (found != table.end()) {
+                row.b_real_fm = found->b_c.real();
+                row.b_imag_fm = found->b_c.imag();
+                row.incoherent_xs = found->incoherent_xs;
+                row.absorption_xs = found->absorption_xs;
+            }
+        }
+        rows.push_back(std::move(row));
+    }
+    // The natural mixture, the isotopes by mass number, then the ions (a charge after the symbol).
     std::stable_sort(rows.begin(), rows.end(), [](const IsotopeRow& a, const IsotopeRow& b) {
-        return a.mass_number < b.mass_number;
+        const bool ion_a = a.key.size() > type_element(a.key).first.size() && a.mass_number == 0 && a.key != "D";
+        const bool ion_b = b.key.size() > type_element(b.key).first.size() && b.mass_number == 0 && b.key != "D";
+        if (ion_a != ion_b) return ion_b;
+        if (a.mass_number != b.mass_number) return a.mass_number < b.mass_number;
+        return a.key < b.key;
     });
     return rows;
 }

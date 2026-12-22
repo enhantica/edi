@@ -1580,7 +1580,8 @@ QVariantList StructureViewModel::isotopes(const QString& element) const {
                                {QStringLiteral("bReal"), row.b_real_fm},
                                {QStringLiteral("bImag"), row.b_imag_fm},
                                {QStringLiteral("incoherent"), row.incoherent_xs},
-                               {QStringLiteral("absorption"), row.absorption_xs}});
+                               {QStringLiteral("absorption"), row.absorption_xs},
+                               {QStringLiteral("source"), QString::fromStdString(row.source)}});
     }
     return out;
 }

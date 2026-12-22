@@ -24,13 +24,19 @@ periodic table, and beside it the isotopes of the chosen element with their abun
    with the accent colour. Typing dims every tile whose symbol and name do not start with the text.
 3. **The isotopes at the right.** A small chosen tile and the element's name sit level with the search field; under
    them a numbered table whose header lines up with the first row of tiles: Isotope, Abundance %, b_c (fm), σ_inc
-   (barn) and σ_abs (barn). The natural mixture comes first and then the isotopes by mass number, as the linked
-   neutron experiments' table holds them (the first neutron experiment's source, else the default; crysta's
-   `neutron_table_rows`). An absorber's b_c is complex. The abundances are IUPAC's, as `periodictable` 2.1.0 carries
-   them (`data/isotopes/abundances.tsv`, its provenance beside it); the scattering values never come from there. A
-   structure linked to X-ray experiments alone lists the element's ions instead, without values.
-4. **Typing an isotope.** A typed isotope, `57Fe`, highlights its row, and Enter takes it; Enter with one element
-   left takes that element's natural mixture. A click on a tile chooses the element and its natural mixture; a click
+   (barn) and σ_abs (barn). The rows are the types of the element a site may take, by the rule the Type cell already
+   applied to a typed type (`edi::atom_type_computes`: every experiment linking the structure computes with it, the
+   structure's own lengths included), so a type one of two linked sources lacks is not offered: the natural mixture
+   first, the isotopes by mass number, then the ions. The numbers are those of the one neutron table the structure
+   reads — its own declared lengths when a neutron experiment selects no source, else the first linked neutron
+   experiment's source, else the default table for an unlinked structure (crysta's `neutron_table_rows`) — and a
+   line under the table names it ("Values: rauch2003ext"); a type that table has no number for (an ion, a length the
+   structure does not declare) shows none. An absorber's b_c is complex. The abundances are IUPAC's, as
+   `periodictable` 2.1.0 carries them (`data/isotopes/abundances.tsv`, its provenance beside it); the scattering
+   values never come from there. A structure linked to X-ray experiments alone lists the element and its ions,
+   without values.
+4. **Typing an isotope.** A typed isotope, `57Fe` or `57fe`, highlights its row, and Enter takes it; Enter with one
+   element left takes that element's natural mixture. A click on a tile chooses the element and its natural mixture; a click
    on a row chooses the row; OK, Enter or a double click sets the site's type. Cancel changes nothing.
 5. **The footer.** OK is rightmost with Cancel at its left (ADR-0017 §22).
 
