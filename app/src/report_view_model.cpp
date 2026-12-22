@@ -749,6 +749,7 @@ void ReportViewModel::saveReport(const QString& fontFamily) {
             emit saveFailed(tr("The report could not be written to %1").arg(reports.filePath(name)));
             return false;
         }
+        if (project_.fit() != nullptr) project_.fit()->noteTrialReport(reports.filePath(name), bytes);
         downloads.append({name, bytes});
         edi::ReportFile row;
         row.name = name.toStdString();
@@ -797,6 +798,11 @@ void ReportViewModel::saveReport(const QString& fontFamily) {
         if (project_.fit() != nullptr) project_.fit()->noteTrialFile(reports.filePath(QStringLiteral("report.edi")));
         try {
             project_.recordReportFiles(rows, true);
+            if (project_.fit() != nullptr)
+                for (const edi::ReportFile& row : rows) {
+                    const QString file = reports.filePath(QString::fromStdString(row.name.value()));
+                    project_.fit()->noteTrialReport(file, {}, &row);
+                }
         } catch (const std::exception& error) {
             emit saveFailed(QString::fromUtf8(error.what()));
             failed = true;

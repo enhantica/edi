@@ -669,22 +669,22 @@ SideBarGroup {
         onFilesChosen: families => {
             const experiment = target;
             const joining = adding;
-            group.confirmScanReplacement(() => ApplicationInfo.chooseExperimentData(experiment, families, joining));
+            group.confirmDataReplacement(experiment, joining, () => ApplicationInfo.chooseExperimentData(experiment, families, joining));
         }
         onFolderChosen: {
             const experiment = target;
             const joining = adding;
-            group.confirmScanReplacement(() => ApplicationInfo.chooseDatasetFolder(dataFolderDialog, group.project, experiment, joining));
+            group.confirmDataReplacement(experiment, joining, () => ApplicationInfo.chooseDatasetFolder(dataFolderDialog, group.project, experiment, joining));
         }
         onOnlineChosen: {
             const experiment = target;
             const joining = adding;
-            group.confirmScanReplacement(() => onlineLoad.openFor("data", experiment, joining));
+            group.confirmDataReplacement(experiment, dataMenu.adding, () => onlineLoad.openFor("data", experiment, joining));
         }
         onAddressChosen: {
             const experiment = target;
             const joining = adding;
-            group.confirmScanReplacement(() => webAddress.openFor("data", experiment, joining));
+            group.confirmDataReplacement(experiment, dataMenu.adding, () => webAddress.openFor("data", experiment, joining));
         }
     }
 
@@ -749,27 +749,28 @@ SideBarGroup {
     }
 
     // Measured data goes into the selected experiment (the owner, 2026-11-04); the menu offers it only then.
-    // Measured data loaded into a scan project replaces its scan (the owner, 2026-11-04): asked first, then `proceed`.
-    function confirmScanReplacement(proceed) {
-        if (!group.scan) {
+    // Asked before measured data goes, as no Undo brings it back (edi ADR-0149): a load that replaces it, the whole
+    // scan in a scan project. Asked before the chooser opens; the status bar shows the question.
+    function confirmDataReplacement(experiment, adding, proceed) {
+        if (group.scan || !adding)
+            group.project.askReplacing(experiment, proceed);
+        else {
+            group.project.forgetReplacing();  // of a chooser closed without a word
             proceed();
-            return;
         }
-        const dialog = scanReplaceComponent.createObject(Overlay.overlay, {
-            proceed: proceed
-        }) as AppDialog;
-        dialog.open();
     }
 
     // Measured data for the selected experiment from a folder of datasets or from the web.
     function chooseFolderForSelected() {
-        if (project !== null && project.currentExperiment !== null)
-            ApplicationInfo.chooseDatasetFolder(dataFolderDialog, project, project.currentExperiment);
+        if (project !== null && project.currentExperiment !== null) {
+            const target = project.currentExperiment;
+            confirmDataReplacement(target, false, () => ApplicationInfo.chooseDatasetFolder(dataFolderDialog, project, target));
+        }
     }
     function chooseWebDataForSelected() {
         if (project !== null && project.currentExperiment !== null) {
             const target = project.currentExperiment;
-            confirmScanReplacement(() => onlineLoad.openFor("data", target));
+            confirmDataReplacement(target, false, () => onlineLoad.openFor("data", target));
         }
     }
 
@@ -806,12 +807,18 @@ SideBarGroup {
         function onFailed(request) {
             if (request === group.instrumentRequest)
                 group.instrumentRequest = 0;
+            if (request !== group.webRequest)
+                return;  // another chooser: this one's answer and wishes stay
             ApplicationInfo.formFilesCancelled(request, true);
+            group.project?.forgetReplacing();
         }
         function onCancelled(request) {
             if (request === group.instrumentRequest)
                 group.instrumentRequest = 0;
+            if (request !== group.webRequest)
+                return;  // another chooser: this one's answer and wishes stay
             ApplicationInfo.formFilesCancelled(request, true);
+            group.project?.forgetReplacing();
         }
     }
 
@@ -854,7 +861,10 @@ SideBarGroup {
             }
             ApplicationInfo.acceptExperimentDataFile();
         }
-        onRejected: ApplicationInfo.rejectExperimentDataFile()
+        onRejected: {
+            ApplicationInfo.rejectExperimentDataFile();
+            group.project?.forgetReplacing();
+        }
     }
 
     // One chosen file into `experiment`: a file holding a series asks first whether to load all its patterns. The
@@ -913,8 +923,10 @@ SideBarGroup {
                 return;
             group.countedFile = null;
             const experiment = group.waitingExperiment;
-            if (counted.project !== group.project || experiment === null)
+            if (counted.project !== group.project || experiment === null) {
+                counted.project?.forgetReplacing();  // nothing is loaded for that answer
                 return;
+            }
             if (patterns < 2) {
                 group.loadInto(experiment, counted.joining, () => group.project.loadDataInto(experiment, counted.file));
                 return;
@@ -932,6 +944,7 @@ SideBarGroup {
             DialogFolders.remember("loadData", selectedFolder);
             ApplicationInfo.acceptDatasetFolder(dataFolderDialog, group.project, selectedFolder);
         }
+        onRejected: group.project?.forgetReplacing()
     }
     // A folder's data files, listed on a worker: one loads as one chosen file does, several are asked about.
     Connections {
@@ -985,6 +998,8 @@ SideBarGroup {
             group.checkedFiles = null;
             if (accepted && checked.project === group.project && group.waitingExperiment !== null)
                 group.openDatasets(group.waitingExperiment, checked.files, checked.origins, checked.copy, checked.gsas, checked.joining);
+            else
+                group.project?.forgetReplacing();
         }
     }
     function openDatasets(experiment, files, origins, copy, gsas, joining = false) {
@@ -1009,27 +1024,6 @@ SideBarGroup {
 
     // Made only while it is asked and destroyed once closed. A Component is no item of the group: the group sizes to
     // its one content column, and a second item (a Loader) left it an empty strip.
-    Component {
-        id: scanReplaceComponent
-        AppDialog {
-            id: scanReplace
-            objectName: "datasets.replaceScan"
-            property var proceed: null
-            title: qsTr("Replace the scan")
-            standardButtons: Dialog.Ok | Dialog.Cancel
-            contentWidth: AppSizes.fittedWidth([scanReplaceText])
-            onClosed: destroy()
-            onAccepted: if (scanReplace.proceed)
-                scanReplace.proceed()
-
-            EaElements.Label {
-                id: scanReplaceText
-                width: scanReplace.availableWidth
-                wrapMode: Text.Wrap
-                text: qsTr("This project is a scan. Loading measured data replaces its scan; Undo brings it back.")
-            }
-        }
-    }
     // One file holding a series of patterns: all of them as a scan, by the route several files take, or the first.
     Component {
         id: fileSeriesComponent
@@ -1055,6 +1049,7 @@ SideBarGroup {
             contentHeight: fileSeriesColumn.implicitHeight
             Component.onCompleted: WebFiles.holdWhile(fileSeries, group, [fileSeries.file])
             onClosed: destroy()
+            onRejected: fileSeries.project?.forgetReplacing()
             onAccepted: {
                 if (fileSeries.project === null || fileSeries.project !== group.project)
                     return;
@@ -1182,6 +1177,7 @@ SideBarGroup {
             contentWidth: AppSizes.fittedWidth(datasetsColumn.children)
             contentHeight: datasetsColumn.implicitHeight
             onClosed: destroy()
+            onRejected: group.project?.forgetReplacing()
             onAccepted: {
                 if (group.project === null || datasetsChoice.experiment === null)
                     return;

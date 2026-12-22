@@ -5812,6 +5812,7 @@ ScanDatasets listed_datasets(const Project& project, const ScanDemand* demand, s
         SeriesFile source = series_file(project);
         ScanDatasets datasets{std::move(source.path), {}, {}, {}, {}, {}};
         datasets.files = series_keys(project, source.layout);
+        datasets.series = true;
         if (project.sequential_fit.reverse) std::reverse(datasets.files.begin(), datasets.files.end());
         return datasets;
     }
@@ -5999,10 +6000,7 @@ void check_files_of_scan(const Project& project, const std::function<bool()>& st
     } catch (const std::exception&) {
         return;  // nothing can be read from it, and the scan's list and its fit say why
     }
-    std::vector<std::string> paths;
-    for (const std::string& file : scan_data_files(*datasets))
-        paths.push_back((std::filesystem::path(datasets->directory) / file).string());
-    check_paths_of_scan(paths, stop, rows);
+    check_paths_of_scan(scan_source_files(*datasets), stop, rows);
 }
 }  // namespace
 
@@ -6039,6 +6037,21 @@ std::vector<std::string> scan_data_files(const ScanDatasets& datasets) {
         files.insert(files.end(), point.files.begin(), point.files.end());
     }
     return files;
+}
+
+std::vector<std::string> scan_source_files(const ScanDatasets& datasets) {
+    std::error_code error;
+    // A series is its one file even when the file is gone: its keys are never files.
+    const bool one_file =
+        nexus::has_hdf5_extension(datasets.directory) && std::filesystem::is_regular_file(datasets.directory, error);
+    if (datasets.series || one_file) {
+        return {datasets.directory};
+    }
+    std::vector<std::string> paths;
+    for (const std::string& file : scan_data_files(datasets)) {
+        paths.push_back((std::filesystem::path(datasets.directory) / file).string());
+    }
+    return paths;
 }
 
 PdDataBase read_scan_dataset(const std::string& directory, const std::string& file, BeamModeEnum mode,

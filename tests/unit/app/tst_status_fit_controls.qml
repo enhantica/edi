@@ -1132,14 +1132,19 @@ TestCase {
         compare(Session.project.fit.scanFitted, 2, "Refit processes every scan file again rather than continuing after the last result");
         verify(!Session.project.fit.outOfDate, "A full Refit clears the outdated state");
         verify(JSON.stringify(resultBytes()) !== JSON.stringify(before.bytes), "After a " + data.tag + " scan completes, editing the template cell length by 0.03125 and activating Refit must replace the saved result generation; observed all four saved result/provenance files byte-identical to before the edit (scanFitted=" + Session.project.fit.scanFitted + ", outOfDate=" + Session.project.fit.outOfDate + ")");
-        verify(Session.project.canUndo, "Refit retains a single reversible result replacement");
+        const refittedBytes = JSON.stringify(resultBytes());
+        const refittedRows = resultRows();
+        const refittedOutcome = Session.project.fit.outcome;
+        verify(Session.project.canUndo, "The preceding template edit remains reversible after Refit");
         Session.project.undo();
-        tryVerify(() => !Session.project.calculating && Session.project.fit.outOfDate, 10000, "One Undo restores the previous outdated result generation");
-        compare(JSON.stringify(resultBytes()), JSON.stringify(before.bytes), "One Undo restores every previous result and provenance byte");
-        compare(resultRows(), before.rows, "One Undo restores the old scientific result rows");
-        compare(Session.project.fit.outcome, before.outcome, "One Undo restores the original recorded outcome");
+        tryVerify(() => !Session.project.calculating && Session.project.fit.outOfDate, 10000,
+                  "Undo of the preceding template edit makes the new results outdated");
+        compare(JSON.stringify(resultBytes()), refittedBytes,
+                "Undo cannot put back the result generation replaced by Refit");
+        compare(resultRows(), refittedRows, "Undo preserves every row published by the one-way Refit");
+        compare(Session.project.fit.outcome, refittedOutcome, "Undo keeps the run record the project currently holds");
         fitState("Refit");
-        verify(actionable(shortcut()), "Undo leaves the restored outdated results available for another Refit");
+        verify(actionable(shortcut()), "The new outdated results can be replaced by another Refit");
     }
     function test_existing_analysis_start() {
         open("single");

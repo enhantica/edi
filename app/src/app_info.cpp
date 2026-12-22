@@ -3488,6 +3488,11 @@ QV4::ReturnedValue QV4::ApplicationProjectCallback::virtualCall(const FunctionOb
 }
 
 namespace {
+// Asked before the project goes: a scan still running may have changed its result files since the last event.
+bool hasUnsavedChanges(const PanelUsageFrame& frame, const QJSValue& project) {
+    if (auto* open = qobject_cast<edi_app::ProjectViewModel*>(project.toQObject())) open->checkRunFiles();
+    return panelUsageTruth(panelUsageRead(frame, project, "modified"));
+}
 bool projectHasContent(const QJSValue& project) {
     auto* const open = qobject_cast<edi_app::ProjectViewModel*>(project.toQObject());
     return open != nullptr && !edi::empty_for_population(*open->assistantProject());
@@ -3532,7 +3537,7 @@ void ApplicationInfo::afterProjectChanges(const QJSValue& action, const QJSValue
     if (!panelUsageReady(frame)) return;
     if (!project.isNull()) {
         const auto current = assistantContextField(frame, "Session", "project");
-        const bool modified = panelUsageTruth(panelUsageRead(frame, current, "modified"));
+        const bool modified = hasUnsavedChanges(frame, current);
         // The assistant closes a project only on the user's answer, a saved one too.
         if (!closing.isEmpty() && (modified || projectHasContent(current))) {
             panelUsageGlobalCall(frame, "closeQuestion", {action, abandoned, QJSValue(closing)});
@@ -3626,7 +3631,7 @@ void ApplicationInfo::projectWindowClosing(const QJSValue& close) const {
     if (!panelUsageTruth(assistantContextField(frame, "Session", "hasProjectSetAside"))) {
         if (assistantContextField(frame, "Session", "project").isNull()) return;
         const auto project = assistantContextField(frame, "Session", "project");
-        if (!panelUsageTruth(panelUsageRead(frame, project, "modified")) && assistantContextField(frame, "AppState", "textEdit").isNull()) return;
+        if (!hasUnsavedChanges(frame, project) && assistantContextField(frame, "AppState", "textEdit").isNull()) return;
     }
     if (!panelUsageReady(frame)) return;
     assistantMemberWrite(frame, close, "accepted", QJSValue(false));
@@ -3779,6 +3784,15 @@ void ApplicationInfo::acceptUnsavedProject() const {
             panelUsageContextWrite(frame, "action", consentNull());
             ownedCallLater(frame, waiting, abandoned);
         }
+    } else if (original.isNull() && panelUsageTruth(projectInvoke(frame, "Session", "saveGoesOn"))) {
+        // The save waits for the last change to be calculated or for an answer: the action goes on once it has saved.
+        const auto earlier = panelUsageContextRead(frame, "afterSaveAbandoned");
+        const auto abandoned = panelUsageContextRead(frame, "abandoned");
+        panelUsageContextWrite(frame, "afterSave", waiting);
+        panelUsageContextWrite(frame, "afterSaveAbandoned", abandoned);
+        panelUsageContextWrite(frame, "abandoned", consentNull());
+        panelUsageContextWrite(frame, "action", consentNull());
+        if (panelUsageTruth(earlier)) projectCall(frame, earlier);
     } else {
         panelUsageGlobalCall(frame, "abandonAction", {});
         if (!projectFieldIs(frame, "Session", "lastError", QJSValue(QString{}))) projectInvoke(frame, "saveError", "present");
@@ -3794,6 +3808,15 @@ void ApplicationInfo::projectWebSaveFinished(const QJSValue& saved) const {
     const bool owned = ownerCurrent(frame, assistantContextField(frame, "unsavedChanges", "ownerGeneration"));
     if (panelUsageTruth(saved) && !waiting.isNull() && owned) projectInvoke(frame, "AppState", "afterChanges", {waiting, abandoned});
     else if (panelUsageTruth(abandoned)) projectCall(frame, abandoned);
+}
+void ApplicationInfo::projectDeferredSaveSettled(bool saved) const {
+    const auto frame = panelUsageEngine(this);
+    if (!saved && !projectFieldIs(frame, "Session", "lastError", QJSValue(QString{})))
+        projectInvoke(frame, "saveError", "present");
+    projectInvoke(frame, "AppState", "saveAsFinished", {QJSValue(saved)});
+    // In the browser the write has only begun: webSaveFinished ends it.
+    if (!saved || !panelUsageTruth(assistantContextField(frame, "WebFiles", "available")))
+        projectWebSaveFinished(QJSValue(saved));
 }
 void ApplicationInfo::projectUntitledSettled(const QJSValue& id, const QJSValue& state) const {
     const auto frame = panelUsageEngine(this);
@@ -3934,6 +3957,8 @@ void ApplicationInfo::acceptProjectSavePicker(bool zip) const {
     const auto selected = panelUsageContextRead(frame, "selectedFile");
     const auto copy = assistantContextField(frame, "saveAsChoice", "copy");
     const bool saved = panelUsageTruth(projectInvoke(frame, "window", "finishAssistantSaveAs", {selected, QJSValue(zip), copy}));
+    // One that goes on says so when it ends (projectDeferredSaveSettled).
+    if (!saved && panelUsageTruth(projectInvoke(frame, "Session", "saveGoesOn"))) return;
     if (!saved) projectInvoke(frame, "saveError", "present");
     projectInvoke(frame, "AppState", "saveAsFinished", {QJSValue(saved)});
 }
@@ -4016,7 +4041,7 @@ QJSValue ApplicationInfo::createProjectFromIntent(const QJSValue& values, const 
         const auto project = assistantContextField(frame, "Session", "project");
         if (!project.isNull()) {
             const auto actual = assistantContextField(frame, "Session", "project");
-            blocked = panelUsageTruth(panelUsageRead(frame, actual, "modified"))
+            blocked = hasUnsavedChanges(frame, actual)
                 && !panelUsageTruth(panelUsageMemberCall(frame, owner, "nativeProjectCreateDiscards", {intent}));
         }
     }
@@ -5524,6 +5549,25 @@ QJSValue remainingProcedureCallback(const PanelUsageFrame& f, uint operation,
         return panelUsageMemberCall(f, tab, "applyTo", {source, text});
     }
     if (operation == 64) return projectInvoke(f, "tab", "showBlock");
+    if (operation == 67) {  // the answer to a question a text's Apply asked
+        const auto outcome = arg(0);
+        projectWrite(f, "tab", "refusal", outcome);
+        // What was typed since the answer is another edit, and stays.
+        if (outcome.strictlyEquals(QJSValue(QString{})) &&
+            assistantContextField(f, "textEdit", "text").strictlyEquals(captured(0)))
+            projectInvoke(f, "tab", "showBlock");
+        return {};
+    }
+    if (operation == 68) {  // the same for an Apply that something waits on: it goes on, or stays
+        const auto outcome = arg(0);
+        const bool applied = outcome.strictlyEquals(QJSValue(QString{})) &&
+                             (captured(1).isUndefined() ||
+                              assistantContextField(f, "textEdit", "text").strictlyEquals(captured(1)));
+        const QString next = applied ? QStringLiteral("leave") : QStringLiteral("stay");
+        const auto action = textIndex(f, captured(0), QJSValue(next));
+        if (panelUsageTruth(action)) projectCall(f, action, {outcome});
+        return {};
+    }
     if (operation == 65) {
         const auto refusal = arg(0);
         projectWrite(f, "tab", "refusal", refusal.isNull() || refusal.isUndefined() ? QJSValue(QString{}) : refusal);
@@ -5581,6 +5625,16 @@ QJSValue ApplicationInfo::textTabApplyTo(const QJSValue& source, const QString& 
     if (auto* qml = qobject_cast<QQmlEngine*>(f.data())) qml->markCurrentFunctionAsTranslationBinding();
     return QJSValue(QCoreApplication::translate("TextTab", "No project"));
 }
+namespace {
+// Whether the text just given waits for the user's answer about measured data: `operation` runs with its outcome.
+bool textApplyWaits(const PanelUsageFrame& f, uint operation, const QJSValueList& captures) {
+    const auto project = assistantContextField(f, "Session", "project");
+    if (!panelUsageTruth(project)) return false;
+    if (!panelUsageTruth(panelUsageMemberCall(f, project, "textApplyAsked", {}))) return false;
+    panelUsageMemberCall(f, project, "whenTextSettled", {panelUsageClosure(f, operation, captures, 1)});
+    return true;
+}
+}  // namespace
 void ApplicationInfo::textTabApplyEdit() const {
     const auto f = panelUsageEngine(this);
     if (!panelUsageTruth(assistantContextField(f, "tab", "dirty")) || !panelUsageTruth(assistantContextField(f, "tab", "editable"))) return;
@@ -5590,6 +5644,7 @@ void ApplicationInfo::textTabApplyEdit() const {
     const auto refusal = panelUsageMemberCall(f, tab, "applyTo", {source, text});
     projectWrite(f, "tab", "refusal", refusal);
     if (refusal.strictlyEquals(QJSValue(QString{}))) projectInvoke(f, "tab", "showBlock");
+    else (void)textApplyWaits(f, 67, {text});
 }
 void ApplicationInfo::textTabAskLeave(const QJSValue& apply, const QJSValue& leave, const QJSValue& drop, const QJSValue& stay) const {
     const auto f = panelUsageEngine(this);
@@ -5697,7 +5752,14 @@ void ApplicationInfo::textDiscardApplied() const {
     panelUsageGlobalCall(f, "close", {});
     const auto actions = assistantContextField(f, "discardDialog", "actions");
     const auto apply = textIndex(f, actions, QJSValue(QStringLiteral("apply")));
+    // The text shown, when it is the one applied: a block left with its edit is applied while another is shown.
+    const auto draft = panelUsageTruth(assistantContextField(f, "tab", "dirty")) ? assistantContextField(f, "textEdit", "text")
+                                                                                 : QJSValue(QJSValue::UndefinedValue);
     const auto refusal = panelUsageTruth(apply) ? projectCall(f, apply) : QJSValue(QString{});
+    if (!refusal.strictlyEquals(QJSValue(QString{})) && textApplyWaits(f, 68, {actions, draft})) {
+        projectWrite(f, "discardDialog", "actions", QJSValue(f->newObject()));
+        return;
+    }
     projectInvoke(f, "discardDialog", "answer", {QJSValue(refusal.strictlyEquals(QJSValue(QString{})) ? QStringLiteral("leave") : QStringLiteral("stay")), refusal});
 }
 void ApplicationInfo::textDiscardDiscarded() const {
@@ -9898,13 +9960,13 @@ QJSValue ApplicationInfo::fitOutcomePresentation(FitOutcomeOperation operation, 
         if (is("maxIterations") || is("noStep") || is("bestState") || is("notConverged") || is("handedBack")) return QJSValue(QStringLiteral("ed:fit-reached-a-limit-or-did-not-converge"));
         if (is("stopped")) return QJSValue(QStringLiteral("ed:fit-stopped"));
         if (is("superseded") || is("skipped")) return QJSValue(QStringLiteral("ed:fit-skipped-or-superseded"));
-        if (is("failed") || is("refused")) return QJSValue(QStringLiteral("ed:fit-failed-or-was-refused"));
+        if (is("failed") || is("refused") || is("notApplied")) return QJSValue(QStringLiteral("ed:fit-failed-or-was-refused"));
         return empty;
     }
     if (operation == FitColor) {
         if (is("success")) return chartStyle(f, "green");
         if (is("maxIterations") || is("noStep") || is("bestState") || is("notConverged") || is("handedBack")) return chartStyle(f, "orange");
-        if (is("failed") || is("refused")) return chartStyle(f, "red");
+        if (is("failed") || is("refused") || is("notApplied")) return chartStyle(f, "red");
         return !neutral.isUndefined() ? neutral : chartStyle(f, "themeForegroundMinor");
     }
     static const struct { const char* key; const char* word; const char* meaning; } rows[] = {
@@ -9919,6 +9981,7 @@ QJSValue ApplicationInfo::fitOutcomePresentation(FitOutcomeOperation operation, 
         {"superseded", QT_TRANSLATE_NOOP("FitOutcomes", "Superseded"), QT_TRANSLATE_NOOP("FitOutcomes", "An input changed during the fit; nothing was written")},
         {"skipped", QT_TRANSLATE_NOOP("FitOutcomes", "Skipped"), QT_TRANSLATE_NOOP("FitOutcomes", "The file has no intensity above zero, so it was not fitted")},
         {"refused", QT_TRANSLATE_NOOP("FitOutcomes", "Refused"), QT_TRANSLATE_NOOP("FitOutcomes", "The fit refused this file (analysis/scan-notes.csv says why); the scan went on")},
+        {"notApplied", QT_TRANSLATE_NOOP("FitOutcomes", "Fit not applied"), QT_TRANSLATE_NOOP("FitOutcomes", "A file of the fit could not be written, so its result is not in the project yet")},
         {"failed", QT_TRANSLATE_NOOP("FitOutcomes", "Failed"), QT_TRANSLATE_NOOP("FitOutcomes", "The fit was refused or failed; nothing was written")}
     };
     for (const auto& row : rows) if (is(row.key)) return panelUsageGlobalCall(f, "qsTr", {QJSValue(QString::fromUtf8(operation == FitWord ? row.word : row.meaning))});
@@ -12188,6 +12251,8 @@ QJSValue ApplicationInfo::workflowPageTurn(const QJSValue& loader) const {
 }
 void ApplicationInfo::workflowProjectChanging() const {
     const auto f = panelUsageEngine(this); projectWrite(f, "window", "pagesStarted", QJSValue(false));
+    // With no project to let go, the page stays: untitled work starts on Structure (ADR-0017 §13).
+    if (assistantContextField(f, "Session", "project").isNull()) return;
     if (assistantRelation(f, panelUsageRead(f, assistantContextField(f, "window", "appBarCentralTabs"), "currentIndex"), QJSValue(1), 1)) panelUsageMemberCall(f, assistantContextField(f, "window", "appBarCentralTabs"), "setCurrentIndex", {QJSValue(1)});
 }
 QJSValue ApplicationInfo::workflowPreparingTab() const {

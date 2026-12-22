@@ -6383,7 +6383,7 @@ struct AssistantViewModel::State {
         } else if (run->tool == "run_fit") {
             auto* fit = run->project->fit();
             auto callback = native_fit_callback(fit, run->call);
-            run->fit_token = fit->prepareNativeCompletion(std::move(callback), run->call.fit_attempt);
+            run->fit_token = fit->prepareNativeCompletion(std::move(callback), run->call.fit_attempt, generation);
             native_fit = fit;
         } else {
             run->input = run->tool == "set_parameters"
@@ -10145,6 +10145,8 @@ struct AssistantViewModel::State {
         }
         return typed ? NativeUndoFacts::Typed : NativeUndoFacts::Applied;
     }
+    // `settles` is false for a fit refused before it started (declined, refused, not started): the trial it found
+    // stays open, with its values and steps, as no result file has changed.
     void native_finish(bool success, const Object& proposed_outcome) noexcept {
         // Every run_fit that ends without an accepted fit (refused, unavailable, not started, failed, stopped, or its
         // presentation failed) ends the trial: the accepted project comes back over the candidate before the result
@@ -10161,8 +10163,17 @@ struct AssistantViewModel::State {
                 }
             }
         } catch(...) {}
-        if(!success && native_call && native_call->record && native_call->record->tool==QLatin1StringView("run_fit") &&
-           settle_trial(project,generation,false))settled["accepted_restored"]=true;
+        // One rule for both fit routes and every way a fit ends: only a fit that opened the trial, or that a worker
+        // took, ends it; a refusal before either leaves an earlier trial as it was.
+        bool settles=false;
+        try {
+            const bool fits=native_call && native_call->record &&
+                            (native_call->record->tool==QLatin1StringView("run_fit") ||
+                             native_call->record->tool==QLatin1StringView("run_fit_sequence"));
+            settles=fits && project && project->fit() && project->fit()->nativeFitSettles(native_call->fit_attempt);
+        }
+        catch(...) {}
+        if(settles && !success && settle_trial(project,generation,false))settled["accepted_restored"]=true;
         const Object& outcome=settled;
         if(native_call) {
             NativeCall& held_call=*native_call;
@@ -11154,28 +11165,59 @@ struct AssistantViewModel::State {
             (scan && edi::fit_kind(fit_project) != "sequential")) {
             // The fit's own reason (no measured data, nothing free, a scan to prepare), so the cause is not the mode.
             const QString fallback = QStringLiteral("This action requires an available single, joint or sequential fit.");
-            native_finish(false, scan ? Object{{"status", "unavailable"}, {"message", fallback}} : fit_unavailable(fallback));
+            native_finish(false,
+                          scan ? Object{{"status", "unavailable"}, {"message", fallback}} : fit_unavailable(fallback));
             return;
         }
         if (scan && sequence) {
             if (!sequence->experiments.empty() || !sequence->fixed.empty() || !sequence->subset.empty() ||
                 !sequence->anchors.empty() || sequence->keep_distinct_adp) {
-                native_finish(false, {{"status", "refused"}, {"message", "The sequential fit uses the scan template. Sequence scope and givens apply to single and joint fits."}}); return;
+                native_finish(false,
+                              {{"status", "refused"},
+                               {"message", "The sequential fit uses the scan template. Sequence scope and givens "
+                                           "apply to single and joint fits."}});
+                return;
             }
             sequence.reset();
         }
         auto* handle = project->fit();
+        if (!native_call) return;
+        // The user is asked before a fit starts over a scan's results, whoever starts it.
+        const auto answered = native_settlement_scope(*native_call);
+        const auto again = [this, answered] {
+            if (!answered() || !native_call) return;
+            try { native_start_fit_normal(); }
+            catch (...) {
+                if (answered() && native_call)
+                    native_finish(false, {{"status", "refused"}, {"message", "The native fit did not start."}});
+            }
+        };
+        const auto declined = [this, answered] {
+            if (answered() && native_call)
+                native_finish(false, {{"status", "refused"},
+                                      {"message", "The user kept the scan's fit results, so no fit was started."}});
+        };
+        if (scan)
+            if (const QString changed = handle->changedResults(); !changed.isEmpty()) {
+                if (answered() && native_call)
+                    native_finish(false, {{"status", "refused"}, {"message", changed}});
+                return;
+            }
+        if (scan && !handle->mayReplaceResults(again, declined)) return;
         QPointer<FitViewModel> captured = handle;
         native_fit = handle;
-        if (!native_call) return;
         native_call->fit_data_projection = scan || project->hasOnlineLinks();
         const auto original_call = *native_call;
         const auto receipt = original_call.receipt;
         const auto original_scope = native_settlement_scope(original_call);
         if (native_call) native_call->may_have_written = true;
         try {
-            if (sequence) handle->startNativeSequence(std::move(*sequence), native_fit_callback(captured, original_call), original_call.fit_attempt);
-            else handle->startNative(native_fit_callback(captured, original_call), original_call.fit_attempt);
+            if (sequence)
+                handle->startNativeSequence(std::move(*sequence), native_fit_callback(captured, original_call),
+                                            original_call.fit_attempt, generation);
+            else
+                handle->startNative(native_fit_callback(captured, original_call), original_call.fit_attempt,
+                                    generation);
         } catch (...) {
             if (captured && captured->nativeActive()) {
                 if (native_call && native_call->record == original_call.record && native_call->receipt == receipt && native_call->rpc == original_call.rpc)

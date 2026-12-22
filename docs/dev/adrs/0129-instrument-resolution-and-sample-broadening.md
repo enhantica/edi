@@ -41,6 +41,8 @@ resolution tables, the instrument file record, corrections and the TOF crossover
    takes another instrument file or a new experiment.
    **Amended 2026-12-10:** there is no instrument lock. `_instrument_file.locked` from an older project is read and
    ignored, and its items without a file name are dropped, so the project opens editable.
+   **Amended by ADR-0149:** a line shift or X-ray term the record lists keeps its line at zero, and a file without
+   the line takes the listed value, with a message.
 4. **No folding.** A file's part is kept as the file gave it, on its own law or table. A project-local change to the
    instrument is a correction, added by crysta as FullProf adds pcr and IRF values, and exists only beside a file.
 5. **Adapter.** The adapter passes the instrument items, the laws, the table, the corrections, the crossover items

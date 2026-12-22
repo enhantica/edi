@@ -176,23 +176,23 @@ EaComponents.ApplicationWindow {
             Accessible.name: qsTr("Save the project")
             onClicked: window.saveProject()
         },
-        // Undo: the newest recorded change, an edit of the aliases or constraints or a fit, in the order they
-        // were made (edi ADR-0024); a fit restores its pre-fit state (edi undo_fit, one level).
+        // Undo and Redo: the newest change either way, named by what it changed (edi ADR-0149).
         EaElements.ToolButton {
             objectName: "appBar.button.undo"
-            enabled: Session.project !== null && Session.project.canUndo
+            enabled: window.undoBlocked === "" && Session.project !== null && Session.project.canUndo
             fontIcon: "ed:undo"
-            ToolTip.text: enabled ? qsTr("Undo the last change") : qsTr("Nothing to undo: edit the project, its aliases or constraints, or run a fit first")
+            ToolTip.text: enabled ? qsTr("Undo: %1").arg(Session.project.undoLabel) : window.undoBlocked !== "" ? window.undoBlocked : qsTr("Nothing to undo: edit the project or run a fit first")
             Accessible.name: qsTr("Undo the last change")
             onClicked: Session.project.undo()
         },
         EaElements.ToolButton {
             objectName: "appBar.button.redo"
             visible: !window.compactAppBar
-            enabled: false
+            enabled: window.undoBlocked === "" && Session.project !== null && Session.project.canRedo
             fontIcon: "ed:redo"
-            ToolTip.text: qsTr("Redo is not available yet")
+            ToolTip.text: enabled ? qsTr("Redo: %1").arg(Session.project.redoLabel) : window.undoBlocked !== "" ? window.undoBlocked : qsTr("Nothing to redo: undo a change first")
             Accessible.name: qsTr("Redo the last undone change")
+            onClicked: Session.project.redo()
         },
         EaElements.ToolButton {
             objectName: "appBar.button.reset"
@@ -436,8 +436,10 @@ EaComponents.ApplicationWindow {
         parent: Overlay.overlay
         anchors.fill: parent
         wordmark: homePage.wordmark
-        Component.onCompleted: if (Preferences.introAnimationOn)
-            Qt.callLater(homeIntro.start)
+        Component.onCompleted: if (Preferences.introAnimationOn) {
+            homeIntro.pending = true;
+            Qt.callLater(homeIntro.start);
+        }
     }
 
     contentArea: [
@@ -709,10 +711,13 @@ EaComponents.ApplicationWindow {
 
         roomWidth: window.width
     }
-    // The run log's line for each page opened (edi ADR-0062).
+    // Opening Structure by its tab starts untitled work (edi ADR-0017 §13); then the run log's line for each page opened
+    // (edi ADR-0062).
     Connections {
         target: EaGlobals.Vars
         function onAppBarCurrentIndexChanged() {
+            // After the click: the started work disables the tab while its page is built.
+            Qt.callLater(() => ApplicationInfo.startUntitledOnProjectPage(EaGlobals.Vars.appBarCurrentIndex));
             RunLog.note(`page: ${["home", "project", "structure", "experiment", "analysis", "report"][EaGlobals.Vars.appBarCurrentIndex] ?? EaGlobals.Vars.appBarCurrentIndex}`);
         }
     }
@@ -851,6 +856,47 @@ EaComponents.ApplicationWindow {
         sequences: [StandardKey.Save]
         onActivated: window.saveProject()
     }
+    // Why Undo and Redo wait: a fit, a save or a dataset being read.
+    readonly property string undoBlocked: Session.project !== null ? Session.project.undoBlocked : ""
+    // Not while a text field has the focus: it keeps its own undo.
+    readonly property bool textFocused: window.activeFocusItem !== null && "cursorPosition" in window.activeFocusItem
+    Shortcut {
+        sequences: [StandardKey.Undo]
+        enabled: !window.textFocused && window.undoBlocked === "" && Session.project !== null && Session.project.canUndo
+        onActivated: Session.project.undo()
+    }
+    Shortcut {
+        sequences: [StandardKey.Redo, "Ctrl+Shift+Z"]
+        enabled: !window.textFocused && window.undoBlocked === "" && Session.project !== null && Session.project.canRedo
+        onActivated: Session.project.redo()
+    }
+    // A browser file chooser asked for after the user's click has passed waits for a click of its own
+    // (WebStorage.onClick): this asks for it, and its OK opens the chooser inside that click.
+    Connections {
+        target: WebStorage
+        function onClickNeeded(what) {
+            clickNeededDialog.what = what;
+            Qt.callLater(() => clickNeededDialog.open());
+        }
+    }
+    AppDialog {
+        id: clickNeededDialog
+        objectName: "clickNeeded"
+        property string what: ""
+        parent: Overlay.overlay
+        modal: true
+        enterAccepts: true
+        title: qsTr("Ready")
+        standardButtons: Dialog.Ok | Dialog.Cancel
+        contentWidth: AppSizes.messagesDialogContentWidth
+        onAccepted: WebStorage.clicked()
+        onRejected: WebStorage.declineClick()
+        EaElements.Label {
+            width: clickNeededDialog.contentWidth
+            wrapMode: Text.Wrap
+            text: clickNeededDialog.what
+        }
+    }
     Shortcut {
         sequences: ["Ctrl+Shift+S"]
         // As the Save menu's EasyDiffraction folder entry, or a .zip copy where the browser writes no folder.
@@ -872,6 +918,12 @@ EaComponents.ApplicationWindow {
         function onOpenProjectRequested(zip) {
             const tutorialRun = tutorialPanel.ownsProjectChooser(zip) ? tutorialPanel.run : -1;
             const browserGuard = WebFiles.available ? tutorialPanel.browserChooserGuard(zip) : null;
+            // In the browser the project is picked on this click, which its picker needs, and opens once the changes
+            // are dealt with.
+            if (WebFiles.available && browserGuard === null && tutorialRun < 0) {
+                Session.pickWebProject(zip ? "file" : "folder", pick => AppState.afterChanges(() => Session.openPickedWebProject(pick), () => Session.dropPickedWebProject(pick)));
+                return;
+            }
             const choose = () => {
                 if (WebFiles.available) {
                     const kind = zip ? "file" : "folder";
@@ -1000,6 +1052,9 @@ EaComponents.ApplicationWindow {
             function onWebSaveFinished(saved) {
                 ApplicationInfo.projectWebSaveFinished(saved);
             }
+            function onDeferredSaveSettled(saved) {
+                ApplicationInfo.projectDeferredSaveSettled(saved);
+            }
             function onUntitledSettled(id, state) {
                 ApplicationInfo.projectUntitledSettled(id, state);
             }
@@ -1027,6 +1082,12 @@ EaComponents.ApplicationWindow {
                 text: ApplicationInfo.windowUnsavedText()
             }
         }
+    }
+
+    // The copies of untitled projects edi stopped before saving, offered once the window shows and the start's intro is
+    // over.
+    RecoveryDialog {
+        waiting: !window.visible || homeIntro.running || homeIntro.pending
     }
 
     // Save as (edi ADR-0052): the format and whether to keep working where the project is (a copy) come from Get

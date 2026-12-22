@@ -688,14 +688,15 @@ Saving is active:
 - **Fit ownership after loading data.** A first measured load clears the project's saved fit result and bank
   shares. Undo restores the previous experiment and fit state. Measurement swaps on measured experiments,
   instrument replacement and cross-project calibration transfer are left to a later change.
-- **Work before Create** (the owner, 2026-11-19). Once the Project page is open the app holds an untitled project
-  in memory (`Session.untitled`), so Structure can be used without creating a project first. This is a work buffer,
-  not a created project: it has no default Title and writes nothing until the user confirms Create or names it on
+- **Work before Create** (the owner, 2026-11-19). Start enables Project and Structure together, and opening Structure
+  starts an untitled project in memory (`Session.untitled`), so Structure can be used without creating a project first.
+  The status bar shows no Project item until the project has a name. This is a work buffer, not a created project: it
+  has no default Title and writes nothing until the user confirms Create or names it on
   first Save, as one operation ([ADR-0100](0100-untitled-operation.md)). Title is optional; leaving it empty stores no title text. The assistant's `create_project` uses the
   same Create popup and OK with Show actions enabled. Its navigation to Project keeps the original session owner
   until OK, without starting another work buffer or asking about unsaved work when there are no edits.
   The app bar's Clear closes the project and restores the startup Home page and page access, with no project.
-  Opening Project afterwards starts a new untitled project.
+  Opening Structure afterwards starts a new untitled project.
   Experiment requires at least one structure, for both untitled and named projects; Analysis and Report
   still require their scientific inputs. Its
   first Save opens Create project, which names that project and saves it with its work. Create on the Project page
@@ -717,7 +718,8 @@ Saving is active:
 - **A refused save** opens a dialog, *The project was not saved*, with the core's message: the Messages
   dialog's content width (§14) at most, the message wrapped inside it. Every dialog, popup and menu is as wide as its
   widest content plus its padding, no wider, and wraps longer text at that width (the owner, 2026-12-21).
-- Redo stays disabled. Undo undoes the last fit (§17); it is disabled while the model holds no fit start state.
+- Undo and Redo take back and bring back every change (ADR-0149). Each is disabled when there is nothing to undo or
+  redo, and while a fit, a save or the read of a dataset is under way; its tooltip says which.
 - **Phase 2 must gate** the round trip (save, then reopen the directory: the same project, file for file), the
   modified state (set by an edit, cleared by a save, clear after an open) and an example's first Save going to
   Save as (and a later Save writing where it was saved as).
@@ -1255,8 +1257,8 @@ refuses to write its bank rows into it.
 - **A fitted value outside its admissible range** (the table's min and max) is kept, as the CLI keeps it, and shown in
   red with a tooltip naming the range, as diffraction-lib's table of fitted parameters does (the owner, 2026-10-02).
   Bounded fitting is.
-- **Undo** is the app bar's Undo arrow: enabled while the model holds a fit's start state (after a finished or
-  stopped fit), it restores the pre-fit state (`undo_fit`, one level) and clears the fit area.
+- **Undo and Redo** are the app bar's arrows (ADR-0149): after a finished or stopped fit Undo restores the project as
+  the fit found it, and Redo the accepted result, without fitting. The fit area shows the fit the project then holds.
 
 #### Status-action accessibility
 
