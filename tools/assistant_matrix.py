@@ -443,7 +443,7 @@ def held_label(path: str, structures: int, experiments: int) -> str | None:
     # A path names its block as structures[name] or experiments[name], or as the bare structure or
     # experiment of a project with one.
     block = r'(?:structures\[([^\]]+)\]|structure)'
-    match = re.match(rf'^{block}\.atom_sites\[([^\]]+)\]\.(\w+)$', path)
+    match = re.match(rf'^{block}\.(?:atom_sites|atom_site_aniso)\[([^\]]+)\]\.(\w+)$', path)
     if match:
         prefix = f'{match[1]}.' if structures > 1 and match[1] else ''
         return f'{prefix}{match[2]}.{match[3]}'
@@ -792,21 +792,57 @@ def physical_retry_problem(
     return None
 
 
-def final_dispositions(report: dict, terminal: list[dict], *, lower: bool) -> set[str] | None:
+def shared_names(case: str) -> set[str]:
+    """The parameters the example shares across its experiments, without the experiment's name.
+
+    A shared parameter is the same path in every experiment (edi ADR-0116); the project lists the
+    one it was ticked on.
+    """
+    path = CASES / case / 'project/analysis/analysis.edi'
+    names: set[str] = set()
+    listing = False
+    for line in path.read_text(encoding='utf-8').splitlines() if path.is_file() else []:
+        word = line.strip()
+        if word == '_parametric_fit_shared.parameter_unique_name':
+            listing = True
+        elif listing and word and not word.startswith(('_', 'loop_')):
+            names.add(word.split('.', 1)[-1])
+        elif listing:
+            listing = False
+    return names
+
+
+def copy_name(path: str) -> str:
+    """A path without its experiment, as the shared list names it."""
+    return re.sub(r'^experiments\[[^\]]+\]\.', '', path)
+
+
+def final_dispositions(
+    report: dict, terminal: list[dict], *, lower: bool, shared: set[str] | None = None
+) -> set[str] | None:
     """Where the directions the stages held ended, or None for a hand-back that lists no holds.
 
     A report lists what stayed held; the reintroduction fit, or the one fit adopted in
-    its place, names in its accepted set what it freed again (ADR-0124).
+    its place, names in its accepted set what it freed again (ADR-0124). A shared copy goes
+    with the parameter it shares, which alone is named (ADR-0116).
     """
     if report.get('status') != 'completed' and not report.get('held'):
         return None
     held = {str(row.get('path', '')) for row in report.get('held', [])}
+    freed: set[str] = set()
     for stage in terminal:
         if stage.get('name') == 'reintroduction':
-            held.update(stage.get('accepted', []))
+            freed.update(stage.get('accepted', []))
     if lower:
-        held.update((report.get('one_fit') or {}).get('accepted', []))
-    return held
+        freed.update((report.get('one_fit') or {}).get('accepted', []))
+    names = {copy_name(path) for path in freed} & (shared or set())
+    copies = {
+        path
+        for stage in report.get('stages', []) + terminal
+        for path in stage.get('retry_removed', [])
+        if copy_name(path) in names
+    }
+    return held | freed | copies
 
 
 def retry_problem(stage: dict, tried: set, accepted: set, pair: dict) -> str | None:
@@ -1267,7 +1303,7 @@ def sequence_problems(case: str, report: dict) -> list[str]:
         problems.append('the standard fit contains an invalid stage outcome')
     if not finite(report.get('reduced_chi_square')):
         problems.append('the standard fit has no finite reduced chi-square')
-    held = final_dispositions(report, terminal, lower=lower)
+    held = final_dispositions(report, terminal, lower=lower, shared=shared_names(case))
     earlier: set[str] = set()
     for stage in planned + terminal:
         if stage.get('status') in accepted_states and (

@@ -61,6 +61,7 @@ def test_a_held_path_maps_to_the_record_label():
             'microstructure_strain_coefficient.S004'
         ),
         'experiment.instrument_profile.decay_beta_1': 'decay_beta_1',
+        'structure.atom_site_aniso[S1].adp_22': 'S1.adp_22',
     }
     assert {path: matrix.held_label(path, 1, 2 if '[a]' in path else 1) for path in labels} == (
         labels
@@ -71,3 +72,20 @@ def test_the_release_stage_without_a_tie_counts_as_nothing_to_fit():
     matrix = _matrix()
     assert 'no_tie' in matrix.skip_reasons({'name': 'asymmetry_release'})
     assert 'no_tie' not in matrix.skip_reasons({'name': 'asymmetry'})
+
+
+def test_a_shared_copy_is_freed_again_with_the_parameter_it_shares():
+    matrix = _matrix()
+    shared = matrix.shared_names('sc-neut-tof_taurine-senju')
+    assert 'extinction.coefficient_11' in shared
+    first, copy = (f'experiments[senju_{n}].extinction.coefficient_11' for n in (1, 2))
+    other = 'experiments[senju_2].extinction.coefficient_22'
+    report = {
+        'status': 'completed',
+        'held': [],
+        'stages': [{'name': 'extinction', 'retry_removed': [first, copy, other]}],
+    }
+    reintroduction = {'name': 'reintroduction', 'accepted': [first]}
+    freed = matrix.final_dispositions(report, [reintroduction], lower=False, shared=shared)
+    assert {first, copy} <= freed
+    assert other not in freed
