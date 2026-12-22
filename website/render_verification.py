@@ -158,74 +158,95 @@ def _outputs(notebook: dict) -> list[dict]:
     return [o for cell in notebook['cells'] for o in cell.get('outputs', [])]
 
 
-def _patterns(notebook: dict) -> list[dict]:
-    """Each comparison view the run showed, with the text around it and the error that ended it."""
-    patterns, before = [], ''
-    for output in _outputs(notebook):
-        kind = output.get('output_type')
-        if kind == 'stream':
-            text = _text(output.get('text', ''))
-            before += text
-            if patterns:
-                patterns[-1]['after'] += text
-            continue
-        if kind == 'error':
-            if patterns:
-                patterns[-1]['error'] = output.get('evalue', '')
-            continue
-        match = FRAME.search(_text(output.get('data', {}).get('text/html', '')))
-        if match is not None:
-            source = match.group(2) if match.group(2) is not None else match.group(3)
-            patterns.append({
-                'document': html.unescape(source),
-                'attributes': match.group(1),
-                'before': before,
-                'after': '',
-                'error': None,
-            })
-            before = ''
-    return patterns
+def _comparisons(notebook: dict) -> list[dict]:
+    """Each comparison the run reached: its view, the text around it and the error that ended it.
+
+    A comparison is finished when a cell has printed its agreement table. An error in that same
+    cell is still its own, being the check that failed. An error in a later cell belongs to the
+    next comparison, which then has no view if it stopped before drawing one.
+    """
+    comparisons, before, finished = [], '', False
+    for cell in notebook['cells']:
+        if (
+            comparisons
+            and not finished
+            and len(METRIC.findall(comparisons[-1]['after'])) >= METRICS
+        ):
+            before, finished = '', True
+        for output in cell.get('outputs', []):
+            kind = output.get('output_type')
+            if kind == 'stream':
+                text = _text(output.get('text', ''))
+                before += text
+                if comparisons and not finished:
+                    comparisons[-1]['after'] += text
+                continue
+            if kind == 'error':
+                if not comparisons or finished:
+                    comparisons.append(_comparison(before))
+                comparisons[-1]['error'] = output.get('evalue', '') or output.get('ename', '')
+                continue
+            match = FRAME.search(_text(output.get('data', {}).get('text/html', '')))
+            if match is not None:
+                source = match.group(2) if match.group(2) is not None else match.group(3)
+                comparisons.append(_comparison(before, html.unescape(source), match.group(1)))
+                before, finished = '', False
+    return comparisons
+
+
+def _comparison(before: str, document: str | None = None, attributes: str = '') -> dict:
+    return {
+        'document': document,
+        'attributes': attributes,
+        'before': before,
+        'after': '',
+        'error': None,
+    }
 
 
 def _outcome(text: str, error: str | None) -> dict:
     """One comparison's numbers, whether it agrees, and why not, from what the run printed."""
     rows = METRIC.findall(text)
     complete = len(rows) >= METRICS
-    passed = error is None and complete and all(mark == '✅' for _, _, mark in rows)
+    within = complete and all(mark == '✅' for _, _, mark in rows)
     known = re.search(r'Known discrepancy: (.+)', text)
-    if passed:
-        cause = None
+    heading, cause = 'Does not agree', None
+    if error is not None:
+        # An error is never the difference the notebook expects: it is shown, not the known reason.
+        stopped = 'at a check' if complete else 'before it was compared'
+        cause = f'The run that built this page stopped {stopped}: {" ".join(error.split())}'
+        if not complete:
+            heading = 'Not compared'
+        elif within:
+            heading = 'Unexpected result'
     elif known:
-        # The notebook expects this difference, and fails when it changes.
         cause = known.group(1).strip()
-    elif error is not None:
-        cause = f'The run that built this page stopped at a check: {" ".join(error.split())}'
-    elif complete:
-        cause = 'A number is outside the limit its notebook sets.'
-    else:
+    elif not complete:
         cause = 'Its notebook has no agreement check.'
+    elif not within:
+        cause = 'A number is outside the limit its notebook sets.'
     return {
         'metrics': {name: float(v) for name, v, _ in rows[:METRICS]} if complete else None,
-        'passed': passed,
+        'passed': cause is None,
         'stated': bool(known) and error is None,
+        'heading': heading,
         'cause': None if cause is None else html.escape(cause, quote=False),
     }
 
 
 def results(notebook: dict) -> dict:
     """The outcome of each comparison, in the order shown, and whether all of them agree."""
-    errors = [o.get('evalue', '') for o in _outputs(notebook) if o.get('output_type') == 'error']
-    patterns = _patterns(notebook)
-    if len(patterns) < 2:
+    comparisons = _comparisons(notebook)
+    if len(comparisons) < 2:
         # A page with one pattern has its numbers wherever they were printed, also without a chart.
         printed = ''.join(_text(o.get('text', '')) for o in _outputs(notebook))
-        outcomes = [_outcome(printed, errors[0] if errors else None)]
+        outcomes = [_outcome(printed, comparisons[0]['error'] if comparisons else None)]
     else:
-        outcomes = [_outcome(pattern['after'], pattern['error']) for pattern in patterns]
+        outcomes = [_outcome(each['after'], each['error']) for each in comparisons]
     return {
-        'passed': not errors and all(outcome['passed'] for outcome in outcomes),
+        'passed': all(outcome['passed'] for outcome in outcomes),
         'metrics': [outcome['metrics'] for outcome in outcomes],
-        'failed': bool(errors),
+        'failed': any(each['error'] is not None for each in comparisons),
         'outcomes': outcomes,
     }
 
@@ -383,7 +404,7 @@ def _case_page(
 
 def _pattern_sections(case: dict, notebook: dict, result: dict, against: str) -> list[str]:
     """Each comparison: its title if there are several, its warning, numbers, range and chart."""
-    patterns = _patterns(notebook)
+    patterns = _comparisons(notebook)
     titles = case.get('patterns', [None])
     if len(patterns) != len(titles) and not result['failed']:
         raise SystemExit(f'{case["case"]}: {len(patterns)} patterns run, {len(titles)} listed')
@@ -397,13 +418,19 @@ def _pattern_sections(case: dict, notebook: dict, result: dict, against: str) ->
         outcome = result['outcomes'][index]
         if outcome['cause'] is not None:
             stated = f'Differs from {against}, as expected'
-            heading = stated if outcome['stated'] else 'Does not agree'
-            parts.append(_warning(heading, outcome['cause']))
+            parts.append(
+                _warning(stated if outcome['stated'] else outcome['heading'], outcome['cause'])
+            )
         if outcome['metrics'] is not None:
             parts.append(_numbers(outcome['metrics']))
-        if index < len(patterns):
+        if index < len(patterns) and patterns[index]['document'] is not None:
             chart, (grid, left_out) = _chart(patterns[index], case['case'], index + 1)
             parts.append(_compared_range(grid, left_out, against) + chart)
+    # The notebook can also stop after its last comparison.
+    parts += [
+        _warning('The run stopped', outcome['cause'])
+        for outcome in result['outcomes'][len(titles) :]
+    ]
     return parts
 
 
