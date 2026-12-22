@@ -2045,6 +2045,8 @@ struct FitSequenceRun::State {
     bool joint = false;     // several datasets: per-dataset stages and bank checks
     std::string mode;       // the fit entry every stage uses: single, joint or independent
     std::map<std::string, std::string> hold_rule;  // a parameter a stage held out of range or for a correlation -> why
+    // A term whose own stage was undone or rejected, with why; the report lists it as held when nothing freed it later.
+    std::map<std::string, std::string> left_by_stage;
     std::map<std::string, double> starts;
     std::map<std::string, double> before_stage;  // a released parameter -> its value before the stage that released it
     std::map<std::string, double> held_at;       // what a fit held by a check -> the value every later fit holds it at
@@ -2149,11 +2151,20 @@ struct FitSequenceRun::State {
                                                            accepted_free.contains(found->second))
                     following.insert(entry.path);
         }
-        for (const auto& [path, rule] : hold_rule)
+        auto rules = hold_rule;
+        rules.insert(left_by_stage.begin(), left_by_stage.end());
+        for (const auto& [path, rule] : rules)
             if (!accepted_free.contains(path) && !following.contains(path)) {
                 const auto value = values.find(path);
                 report.held.push_back({path, rule, value == values.end() ? std::numeric_limits<double>::quiet_NaN() : value->second});
             }
+    }
+    // Notes the terms an undone or rejected stage tried, under the rule that ended it.
+    void leave(const std::vector<std::string>& tried, std::string why) {
+        if (why.starts_with("reduced_set_failed:")) why.erase(0, std::string_view("reduced_set_failed:").size());
+        why = why.substr(0, why.find_first_of(":;"));
+        if (why.empty() || why == "cancelled") return;
+        for (const auto& path : tried) left_by_stage.emplace(path, why);
     }
     // Holds what `failure` names. A physical check keeps the accepted value (ADR-0124), the others put it back.
     void hold_for(const std::string& failure, const std::vector<std::string>& held) {
@@ -3058,6 +3069,7 @@ FitSequenceRun::State::State(Project& project, const FitSequenceOptions& given)
             outcome.status = last ? "rejected" : "undone";
             outcome.reason += (outcome.reason.empty() ? "" : "; ") + why;
             outcome.accepted.clear();
+            if (!last) leave(outcome.tried, why);
             if (last) {
                 held_at = kept_places;
                 dropped_in = kept_drops;
@@ -3137,6 +3149,7 @@ FitSequenceRun::State::State(Project& project, const FitSequenceOptions& given)
                                           failure == "fcj_relation_refused")) {
             outcome.status = "rejected";
             outcome.reason = failure;
+            leave(outcome.tried, failure);
             record(outcome);
             co_return std::optional<FitSequenceReport>();
         }
