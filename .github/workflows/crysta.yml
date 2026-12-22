@@ -411,8 +411,10 @@ jobs:
       matrix:
         include:
           - compiler: Clang
+            platform: Linux
             runner: ubuntu-24.04
           - compiler: MSVC
+            platform: Windows
             runner: windows-2022
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 150  # new; no green run yet

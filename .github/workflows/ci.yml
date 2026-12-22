@@ -3245,10 +3245,12 @@ jobs:
       matrix:
         include:
           - compiler: Clang
+            platform: Linux
             runner: ubuntu-24.04
             environment: -e app
           # The installer's environment, whose Qt and compiler settings build the Windows app.
           - compiler: MSVC
+            platform: Windows
             runner: windows-2022
             environment: --manifest-path tools/installer/pixi.toml
     runs-on: ${{ matrix.runner }}
