@@ -50,6 +50,10 @@ TestCase {
         id: loadSettlements
         signalName: "dataLoadSettled"
     }
+    SignalSpy {
+        id: optionsClosed
+        signalName: "closed"
+    }
     Component {
         id: application
         Main {}
@@ -741,7 +745,15 @@ TestCase {
         }
         tryVerify(() => !box.visible, 2000, "Releasing a box zoom must hide its selection rectangle");
         const expected = [initial[0] + x0 / pointer.width * (initial[1] - initial[0]), initial[0] + x1 / pointer.width * (initial[1] - initial[0]), initial[3] - y1 / pointer.height * (initial[3] - initial[2]), initial[3] - y0 / pointer.height * (initial[3] - initial[2])];
-        tryVerify(() => [layer.xMin, layer.xMax, layer.yMin, layer.yMax].every((value, i) => Math.abs(value - expected[i]) < 1e-6 * Math.max(1, Math.abs(expected[i]))), 2000, "Box zoom must use both independently mapped coordinate intervals as the pattern chart does");
+        const chartBounds = () => [layer.xMin, layer.xMax, layer.yMin, layer.yMax];
+        const zoomMatches = () => chartBounds().every((value, i) => Math.abs(value - expected[i]) < 1e-6 * Math.max(1, Math.abs(expected[i])));
+        try {
+            tryVerify(zoomMatches, 2000, "Box zoom uses the independently mapped coordinate intervals");
+        } finally {
+            if (!zoomMatches())
+                console.info("Box zoom y bounds expected [" + expected.slice(2).join(", ")
+                             + "], observed [" + chartBounds().slice(2).join(", ") + "]");
+        }
         mouseClick(pan, pan.width / 2, pan.height / 2);
         tryVerify(() => pan.checked && !zoom.checked, 2000, "Selecting move must enable pan and turn box zoom off");
         compare(Preferences.patternPointerMode, "pan", "The single-crystal move button must write the shared remembered chart pointer mode");
@@ -934,6 +946,9 @@ TestCase {
             const options = findChild(appWindow, "dataLoad.options");
             verify(options !== null, "ADR-0126: the main window owns the measured-data options dialog");
             tryCompare(options, "opened", true, 5000, "ADR-0126: the reflection read reaches the real options dialog");
+            optionsClosed.target = options;
+            optionsClosed.clear();
+            verify(optionsClosed.valid, "The options window exposes its closed signal");
             const wavelength = "instrument.setup_wavelength";
             compare(options.essentials.map(value => value.item), essentials,
                     "ADR-0126: the reflection question asks only for values missing from the fixture and target");
@@ -951,13 +966,15 @@ TestCase {
             verify(ok !== null && ok.visible, "ADR-0126: the measured-data options expose OK");
             tryCompare(ok, "enabled", true, 2000, "ADR-0126: the supplied essentials permit the load to proceed");
             mouseClick(ok, ok.width / 2, ok.height / 2);
-            tryCompare(options, "visible", false, 5000, "The measured-data options window must finish closing after OK");
+            tryCompare(optionsClosed, "count", 1, 5000, "The measured-data options window must emit closed after OK");
+            tryCompare(options, "visible", false, 2000, "The closed options window leaves the experiment exposed");
             tryCompare(loadSettlements, "count", 1, 15000, "ADR-0110: the measured-data load reaches its terminal outcome");
             const settlement = loadSettlements.signalArguments[0];
             compare(settlement[0], loadId, "ADR-0110: settlement belongs to the reflection action's own load");
             compare(settlement[1], true, "ADR-0110: the reflection load settles successfully: " + project.lastError);
             compare(Session.project, project, "The measured file is published to the original project");
         } finally {
+            optionsClosed.target = null;
             loadSettlements.target = null;
             Preferences.askDataLoadOptions = askOptions;
         }
@@ -973,6 +990,17 @@ TestCase {
                     page: "experiment"
                 });
         return cases;
+    }
+    function closeTypeOptions(popup) {
+        optionsClosed.target = popup;
+        optionsClosed.clear();
+        try {
+            verify(optionsClosed.valid, "The experiment Type popup exposes its closed signal");
+            popup.close();
+            tryCompare(optionsClosed, "count", 1, 2000, "The experiment Type popup finishes closing before the next press");
+        } finally {
+            optionsClosed.target = null;
+        }
     }
     function test_create_single_crystal_then_load_reflections(data) {
         // Existing TOF view gates still require that path independently; this witness selects only working modes.
@@ -1000,8 +1028,7 @@ TestCase {
         compare(JSON.stringify(Probe.rows(form.options).map(row => row.token).sort()), JSON.stringify(["powder", "single crystal"]), "The pre-data sample-form selector must offer both implemented sample forms");
         chooseTypeToken(type, "sampleForm", "single crystal");
         tryCompare(Session.project.currentExperiment, "sampleFormToken", "single crystal", 2000, "Choosing single crystal through the real popup must replace the created experiment's type");
-        type.close();
-        tryCompare(type, "visible", false, 2000, "The Type popup releases input before checking sidebar groups");
+        closeTypeOptions(type);
         let groups = [];
         for (const tab of ["basic", "extras"]) {
             Ui.click(test, Probe, appWindow, "sideBar.tab." + tab);
@@ -1030,8 +1057,7 @@ TestCase {
         tryCompare(Session.project.currentExperiment, "sampleFormToken", "powder", 2000, "The created experiment must switch back to powder while still empty");
         chooseTypeToken(type, "sampleForm", "single crystal");
         tryCompare(Session.project.currentExperiment, "sampleFormToken", "single crystal", 2000, "The final pre-data choice must again be single crystal");
-        type.close();
-        tryCompare(type, "visible", false, 2000, "The Type popup closes before opening the measured-data menu");
+        closeTypeOptions(type);
         // The cell holds a Load button narrower than itself: a press beside the button selects the row.
         const loadCell = Ui.control(Probe, appWindow, "experiments.loadData." + Session.project.currentExperimentIndex);
         Ui.scrollIntoView(loadCell);
