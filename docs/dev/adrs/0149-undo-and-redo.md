@@ -82,10 +82,15 @@ parameters records 30 628 correlations, which take 26 MB as rows.
     term is refused, naming it. A project saved by an older version with a listed term set to zero cannot be told
     from one that lost the line: it opens with the listed value and the message.
 17. **Create experiment is one step with its files.** Its dialog stays open while an instrument file and data load.
-    The first file chosen creates the experiment, as a load needs one to read for. Until the dialog closes each file is
-    a step of its own, so a file the calculation refuses goes back alone, and of two that do not fit together the one
-    chosen last. Another choice replaces a file without a question. Create makes the steps one, and Cancel takes them
-    back, with the redo steps they took.
+    The first file chosen creates the experiment, as a load needs one to read for. The stacks, the revision and the redo
+    steps are set aside then, as for a fit shown step by step (point 9), and each file is a step of a history of its own.
+    So a file the calculation refuses goes back alone, and of two that do not fit together the one chosen last. Another
+    choice replaces a file without a question. Create is one step from the project before the first file. Cancel, or the
+    dialog closed any other way, puts that project back as one step, with the stacks, the saved mark, the experiment
+    shown and the choice to keep linked data as they were, and removes the folders its loads copied. A Cancel that
+    cannot put it back changes nothing and says why. Create waits while a chooser is open or a file is being read or
+    calculated. Until either, neither Save nor a recovery copy takes the project, and Undo, Redo, a fit and every edit
+    that is not the draft's are refused, so nothing else can become part of the step or go with it.
 
 ## Consequences
 

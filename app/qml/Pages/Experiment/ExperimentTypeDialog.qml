@@ -25,8 +25,11 @@ AppDialog {
     property bool creating: true
     // The experiment its files load into, once one was chosen.
     readonly property ExperimentViewModel draft: creating && project ? project.draftExperiment : null
-    // A menu or a question about a file is open, or a file is still loading: Create waits for it.
+    // A menu, a chooser or a question about a file is open, or a file is still loading or being calculated: Create waits
+    // for it.
     property bool waiting: false
+    // OK or Cancel has ended the draft; closed any other way, it is cancelled.
+    property bool finished: false
     // The Experiments group's menus, to open under the button.
     signal loadDataRequested(Item anchor)
     signal loadInstrumentRequested(Item anchor)
@@ -52,6 +55,8 @@ AppDialog {
     // Modeless in a tutorial, whose card and Next are outside it.
     modal: !AppState.tutorialRunning
     enterAccepts: !waiting
+    // A press outside would lose the files loaded: only Create, Cancel and Escape close it then.
+    closePolicy: AppState.tutorialRunning || draft !== null ? Popup.CloseOnEscape : Popup.CloseOnEscape | Popup.CloseOnPressOutside
     // Type of <experiment> applies each choice at once and closes on OK (the approved design, 2026-12-07).
     standardButtons: creating ? Dialog.Ok | Dialog.Cancel : Dialog.Ok
     function setOk() {
@@ -60,7 +65,14 @@ AppDialog {
             ok.enabled = !creating || !waiting;
     }
     onWaitingChanged: setOk()
+    // The dialog stays open on a draft that could not be finished.
+    function finish(keep: bool) {
+        finished = true;
+        if (project && !project.finishExperimentDraft(keep))
+            Qt.callLater(dialog.open);
+    }
     onAboutToShow: {
+        finished = false;
         const ok = standardButton(Dialog.Ok);
         if (ok) {
             ok.text = creating ? qsTr("Create") : qsTr("OK");
@@ -73,7 +85,7 @@ AppDialog {
         if (!creating || !project)
             return;
         if (draft)
-            project.finishExperimentDraft(true);
+            finish(true);
         else
             project.createExperiment();
     }
@@ -81,58 +93,84 @@ AppDialog {
         if (!creating)
             return;
         cancelled();
-        if (project)
-            project.finishExperimentDraft(false);
+        finish(false);
+    }
+    onClosed: if (creating && !finished && draft) {
+        cancelled();
+        finish(false);
     }
 
-    Column {
-        id: column
-        spacing: AppSizes.groupContentSpacing * 1.5
-        width: EaStyle.Sizes.sideBarContentWidth
+    // As wide and as high as they are where the window has the room, else scrolled.
+    readonly property real roomWidth: (parent ? parent.width * 0.95 : 1200) - leftPadding - rightPadding
+    readonly property real roomHeight: (parent ? parent.height * 0.95 : 800) - topPadding - bottomPadding - implicitHeaderHeight - implicitFooterHeight
+    contentWidth: Math.min(column.width, roomWidth)
+    contentHeight: Math.min(column.implicitHeight, roomHeight)
 
-        Section {
-            text: qsTr("Type")
-            topPadding: 0
+    Flickable {
+        id: area
+        objectName: "experiments.typeDialog.area"
+        anchors.fill: parent
+        contentWidth: column.width
+        contentHeight: column.implicitHeight
+        interactive: contentWidth > width || contentHeight > height
+        clip: interactive
+        boundsBehavior: Flickable.StopAtBounds
+        ScrollBar.vertical: EaElements.ScrollBar {
+            policy: area.contentHeight > area.height + 1 ? ScrollBar.AlwaysOn : ScrollBar.AlwaysOff
         }
-        ExperimentTypeGroup {
-            id: typeGroup
-            objectName: dialog.creating ? "experiments.createDialog.type" : "experiments.typeDialog.type"
-            project: dialog.project
-            creating: dialog.creating && dialog.draft === null
-            drafting: dialog.draft !== null
-            experiment: dialog.draft ?? dialog.experiment
-            experimentIndex: dialog.draft === null ? dialog.experimentIndex : dialog.project.currentExperiment === dialog.draft ? dialog.project.currentExperimentIndex : -1
+        ScrollBar.horizontal: EaElements.ScrollBar {
+            policy: area.contentWidth > area.width + 1 ? ScrollBar.AlwaysOn : ScrollBar.AlwaysOff
         }
-        Section {
-            text: qsTr("Instrument file")
-        }
-        Note {
-            text: qsTr("Optional. Without a file the instrument starts from default values.")
-        }
-        FileRow {
-            buttonName: "experiments.createDialog.loadResolution"
-            fieldName: "experiments.createDialog.instrumentPath"
-            // A single crystal has no instrument resolution (ADR-0129), and a scan's files take none.
-            readonly property bool scan: dialog.project !== null && dialog.project.scan && !dialog.project.series
-            enabled: dialog.project !== null && !scan && (dialog.draft ? dialog.draft.canLoadInstrument : dialog.project.newExperimentSampleFormToken === "powder")
-            text: qsTr("Load instrument file")
-            disabledReason: scan ? qsTr("Load the instrument file before the files of a scan") : qsTr("Only a powder experiment has an instrument file")
-            path: dialog.project ? dialog.project.draftInstrumentFile : ""
-            onClicked: anchor => dialog.loadInstrumentRequested(anchor)
-        }
-        Section {
-            text: qsTr("Data")
-        }
-        Note {
-            text: qsTr("Optional. Without data the experiment simulates its pattern.")
-        }
-        FileRow {
-            buttonName: "experiments.createDialog.loadData"
-            fieldName: "experiments.createDialog.dataPath"
-            text: qsTr("Load data")
-            path: dialog.project ? dialog.project.draftDataFile : ""
-            count: dialog.project ? dialog.project.draftDataCount : 0
-            onClicked: anchor => dialog.loadDataRequested(anchor)
+
+        Column {
+            id: column
+            spacing: AppSizes.groupContentSpacing * 1.5
+            width: EaStyle.Sizes.sideBarContentWidth
+
+            Section {
+                text: qsTr("Type")
+                topPadding: 0
+            }
+            ExperimentTypeGroup {
+                id: typeGroup
+                objectName: dialog.creating ? "experiments.createDialog.type" : "experiments.typeDialog.type"
+                project: dialog.project
+                creating: dialog.creating && dialog.draft === null
+                drafting: dialog.draft !== null && (dialog.waiting || dialog.project.draftInstrumentFile !== "" || dialog.project.draftDataCount > 0)
+                experiment: dialog.draft ?? dialog.experiment
+                experimentIndex: dialog.draft === null ? dialog.experimentIndex : dialog.project.currentExperiment === dialog.draft ? dialog.project.currentExperimentIndex : -1
+            }
+            Section {
+                text: qsTr("Instrument file")
+            }
+            Note {
+                text: qsTr("Optional. Without a file the instrument starts from default values.")
+            }
+            FileRow {
+                buttonName: "experiments.createDialog.loadResolution"
+                fieldName: "experiments.createDialog.instrumentPath"
+                // A single crystal has no instrument resolution (ADR-0129), and a scan's files take none.
+                readonly property bool scan: dialog.project !== null && dialog.project.scan && !dialog.project.series
+                enabled: dialog.project !== null && !scan && (dialog.draft ? dialog.draft.canLoadInstrument : dialog.project.newExperimentSampleFormToken === "powder")
+                text: qsTr("Load instrument file")
+                disabledReason: scan ? qsTr("Load the instrument file before the files of a scan") : qsTr("Only a powder experiment has an instrument file")
+                path: dialog.project ? dialog.project.draftInstrumentFile : ""
+                onClicked: anchor => dialog.loadInstrumentRequested(anchor)
+            }
+            Section {
+                text: qsTr("Data")
+            }
+            Note {
+                text: qsTr("Optional. Without data the experiment simulates its pattern.")
+            }
+            FileRow {
+                buttonName: "experiments.createDialog.loadData"
+                fieldName: "experiments.createDialog.dataPath"
+                text: qsTr("Load data")
+                path: dialog.project ? dialog.project.draftDataFile : ""
+                count: dialog.project ? dialog.project.draftDataCount : 0
+                onClicked: anchor => dialog.loadDataRequested(anchor)
+            }
         }
     }
 

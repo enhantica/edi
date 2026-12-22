@@ -641,14 +641,21 @@ SideBarGroup {
         id: typeDialog
         parent: Overlay.overlay
         project: group.project
-        waiting: dataMenu.visible || instrumentMenu.visible || onlineLoad.visible || webAddress.visible || banksDialog.visible || group.filesDialog !== null || group.countedFile !== null || group.checkedFiles !== null || group.project !== null && (group.project.loadingData || group.project.listingDatasetFolder)
+        waiting: dataMenu.visible || instrumentMenu.visible || dataDialog.visible || dataFolderDialog.visible || instrumentDialog.visible || group.webRequest !== 0 || group.instrumentRequest !== 0 || onlineLoad.visible || webAddress.visible || banksDialog.visible || group.filesDialog !== null || group.countedFile !== null || group.checkedFiles !== null || group.project !== null && (group.project.loadingData || group.project.listingDatasetFolder || group.project.draftWaiting)
         // The tables' menus, under the dialog's own buttons.
         onLoadDataRequested: anchor => group.openDataMenu(group.project.draftExperiment, anchor, false, false, true)
         onLoadInstrumentRequested: anchor => group.openInstrumentMenu(group.project.draftExperiment, anchor, [], true)
-        onCancelled: {
-            group.dropWaitingChoice();
-            group.project?.forgetReplacing();
-        }
+        onCancelled: group.dropFileChoices()
+    }
+    // Every choice of a file still open, whose answer would come after Create experiment was cancelled.
+    function dropFileChoices(): void {
+        group.dropWaitingChoice();
+        if (group.webRequest !== 0)
+            ApplicationInfo.formFilesCancelled(group.webRequest, true);
+        group.instrumentRequest = 0;
+        for (const choice of [dataMenu, instrumentMenu, dataDialog, dataFolderDialog, instrumentDialog, onlineLoad, webAddress, banksDialog, group.filesDialog])
+            choice?.close();
+        group.project?.forgetReplacing();
     }
     // The question about several files, or about a file of several patterns, while it is open.
     property AppDialog filesDialog: null

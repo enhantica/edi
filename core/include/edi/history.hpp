@@ -186,9 +186,6 @@ class History {
     // Adds what followed from the newest step to it, at a new revision. False when another step or revision followed
     // it.
     bool extend(Id id, std::vector<Slot> changes);
-    // Makes the steps from `first` to `last` one, named and undone as the first. False, with nothing changed, when one of
-    // the two is no undo step or the project moved to another folder between them.
-    bool join(Id first, Id last);
     // Takes back the newest step, whose edit was refused after all, and gives back the steps its commit dropped. What
     // is held for that has an allowance as large as the bounds, the oldest going first. False when another step or
     // revision followed it.

@@ -1365,7 +1365,9 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
         steps_.push_back({"create-files-8-second-loaded", QStringList{"experiments.create"} + files});
         steps_.push_back({"create-files-9-cancelled", {"choose:Cancel", "wait-settled"}});
         steps_.push_back({"create-files-10-single-crystal", {"experiments.create", "experiments.createDialog.type.sampleForm", "choose:single crystal"}});
-        steps_.push_back({"create-files-11-closed", {"choose:Cancel"}});
+        // The narrowest window the app supports: the dialog scrolls.
+        steps_.push_back({"create-files-11-narrow", {"choose:Cancel", "resize:360x640", "experiments.create", "wait-settled"}});
+        steps_.push_back({"create-files-11-closed", {"choose:Cancel", "resize:1280x800"}});
         // An instrument file the calculation refuses after the data loaded: the data stay.
         const QString refused = qEnvironmentVariable("EDI_DEMO_CREATE_REFUSED");
         if (!refused.isEmpty()) {
@@ -1392,8 +1394,8 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
             steps_.push_back({QStringLiteral("value-mark-02-slider-shared-%1").arg(filter), {"if-enabled:parameters.shared.0", "wait-settled", "if-enabled:parameters.row.0", "key:Escape", "hover:parameters.slider"}});
         }
         steps_.push_back({"value-mark-02-slider-unfiltered", {"key:Escape", "parameters.clearFilters", "wait-settled", "hover:parameters.slider"}});
-        steps_.push_back({"value-mark-03-adp-iso-off", QStringList{"preference:toolTipLevel=Off"} + start + open_example("pd-neut-cwl_cosio-d20") + QStringList{"unsavedChanges.discard", structure, basic, "group.atom_site_aniso", "atomSiteAdp.type.1", "choose:Uani", "hover:atomSiteAdp.iso.1"}});
-        steps_.push_back({"value-mark-04-adp-iso-all", {"preference:toolTipLevel=All", "hover:atomSiteAdp.type.1", "hover:atomSiteAdp.iso.1"}});
+        steps_.push_back({"value-mark-03-adp-iso-off", QStringList{"preference:toolTipLevel=Off"} + start + open_example("pd-neut-cwl_cosio-d20") + QStringList{"unsavedChanges.discard", structure, basic, "group.atom_site_aniso", "atomSiteAdp.type.3", "choose:Uani", "wait-settled", "hover:atomSiteAdp.iso.3"}});
+        steps_.push_back({"value-mark-04-adp-iso-all", {"preference:toolTipLevel=All", "hover:atomSiteAdp.type.3", "hover:atomSiteAdp.iso.3"}});
         steps_.push_back({"value-mark-05-moment-off", QStringList{"preference:toolTipLevel=Off"} + start + open_example("pd-neut-cwl_cosio-d20_2k") +
                                                           QStringList{"unsavedChanges.discard", structure, basic, "fold:group.structures", "fold:group.atom_site", "expand:group.atom_site_moment", "wait-settled", "hover:atomSiteMoment.mx.0"}});
         steps_.push_back({"value-mark-06-restored", {"preference:toolTipLevel=Important"}});

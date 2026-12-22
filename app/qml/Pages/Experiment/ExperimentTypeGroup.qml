@@ -29,7 +29,7 @@ Grid {
     readonly property bool calibrated: !creating && experiment !== null && (experiment.instrumentFile !== "" || experiment.resolutionTable)
     // The type axes may change while nothing measured is held: a calculation grid, or a single crystal with no
     // reflections loaded yet.
-    readonly property bool editable: creating ? project !== null : experiment !== null && experiment.calculationOnly && !calibrated
+    readonly property bool editable: creating ? project !== null : experiment !== null && experiment.calculationOnly && !calibrated && !drafting
     readonly property string fixedReason: experiment === null && !creating ? qsTr("Add an experiment first") : drafting ? qsTr("Fixed by the loaded files: cancel to start again") : calibrated ? qsTr("Create a new experiment to keep the calibrated instrument of %1").arg(experiment.name) : qsTr("Fixed by the measured data: an experiment without data can change its type")
     readonly property string noAlternativeReason: qsTr("No other value is available for this experiment type")
     readonly property real cellWidth: (EaStyle.Sizes.sideBarContentWidth - (row.columns - 1) * row.columnSpacing) / row.columns
