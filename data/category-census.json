@@ -8829,7 +8829,7 @@
     {
       "member": "FitResultRecord::shown_undefined_su_names",
       "type": "std::optional<std::vector<std::string>>",
-      "not_storage": "the undefined s.u. of a shown dataset, not saved"
+      "not_storage": "undefined s.u. of a shown dataset, not saved"
     },
     {
       "member": "FitResultRecord::prof_wr_factor",

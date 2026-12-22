@@ -222,7 +222,7 @@ NOT_STORAGE = {
     'FitResultRecord::undefined_su': 'the free parameters without a computed s.u., not saved',
     'FitResultRecord::undefined_su_names': 'the same parameters by unique name, not saved',
     'FitResultRecord::shown_fitted_names': "a shown scan dataset's fitted parameters, not saved",
-    'FitResultRecord::shown_undefined_su_names': 'the undefined s.u. of a shown dataset, not saved',
+    'FitResultRecord::shown_undefined_su_names': 'undefined s.u. of a shown dataset, not saved',
     'AtomSiteMoment::spherical_form': (
         'whether the moment uses the spherical columns, inferred from its file row'
     ),
