@@ -3,6 +3,7 @@ import QtQuick
 import QtTest
 import edi.app
 import EdiAcceptance 1.0
+import EasyApplication.Gui.Style as Style
 import "UiInteraction.js" as Ui
 import "RenderedTable.js" as Render
 
@@ -118,5 +119,59 @@ TestCase {
         app.update();
         verify(waitForRendering(sidebar), "The usable no-project sidebar reaches an actual rendered frame");
         compare(Session.hasProject, false, "The complete original empty-project workflow stays empty");
+    }
+
+    function test_project_and_assistant_share_empty_colour_and_use_the_robot_title() {
+        Ui.click(test, Probe, app, "appBar.tab.home");
+        Ui.click(test, Probe, app, "home.start");
+        Ui.click(test, Probe, app, "appBar.tab.project");
+        const project = Ui.page(app).item;
+        const robot = Style.Fonts.icon("ed:assistant");
+        const toggle = Ui.control(Probe, app, "assistant.toggle");
+        compare(toggle.fontIcon, "ed:assistant", "The app-bar button establishes the assistant's robot glyph");
+        Ui.click(test, Probe, app, "assistant.toggle");
+        const panel = app.assistantPanel;
+        tryVerify(() => panel && panel.opened, 5000, "The production assistant panel opens in the empty project");
+        let projectEmpty;
+        let assistantEmpty;
+        tryVerify(() => {
+            projectEmpty = Render.texts(project).find(item => item.text === "No project yet");
+            assistantEmpty = Render.texts(panel.contentItem).find(item => item.text === "No assistant connected");
+            return projectEmpty && assistantEmpty;
+        }, 5000, "Both real empty-state labels are displayed at once");
+        const previousTheme = Style.Colors.theme;
+        try {
+            for (const theme of [Style.Colors.LightTheme, Style.Colors.DarkTheme]) {
+                Style.Colors.theme = theme;
+                verify(waitForRendering(app.contentItem), "The empty-state labels are rendered in the selected palette");
+                tryCompare(assistantEmpty, "color", projectEmpty.color, 2000,
+                           "The empty Project page and disconnected assistant use the same rendered text colour");
+            }
+        } finally {
+            Style.Colors.theme = previousTheme;
+        }
+        const header = findChild(panel, "assistant.header");
+        const labels = Render.texts(header);
+        const title = labels.find(item => item.text === "AI assistant");
+        const icon = labels.find(item => item.text === robot.text && item.font.family === robot.family);
+        verify(title && icon && icon.mapToItem(header, 0, 0).x < title.mapToItem(header, 0, 0).x,
+               "The assistant title displays the app-bar robot at its left");
+    }
+
+    function test_assistant_account_connect_is_rightmost() {
+        Ui.click(test, Probe, app, "appBar.tab.home");
+        Ui.click(test, Probe, app, "home.start");
+        Ui.click(test, Probe, app, "appBar.tab.project");
+        Ui.click(test, Probe, app, "assistant.toggle");
+        const panel = app.assistantPanel;
+        tryVerify(() => panel && panel.opened, 5000, "The real assistant panel is open");
+        Ui.click(test, Probe, app, "assistant.connection");
+        const dialog = findChild(panel, "assistant.accountDialog");
+        verify(dialog, "The panel's Connect action opens the Account dialog");
+        tryCompare(dialog, "opened", true, 2000, "Account actions are measured after the dialog opens");
+        const connect = findChild(dialog, "assistant.connectAccount");
+        const close = findChild(dialog, "assistant.closeAccounts");
+        verify(close && close.visible && connect && connect.visible && close.x + close.width <= connect.x,
+               "The Account dialog puts Close immediately to the left of the primary Connect action");
     }
 }

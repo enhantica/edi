@@ -6,6 +6,7 @@ import EdiAcceptance 1.0
 import ReportAcceptance 1.0
 import EasyApplication.Gui.Style as Style
 import "RenderedTable.js" as Render
+import "UiInteraction.js" as Ui
 
 TestCase {
     id: test
@@ -96,5 +97,42 @@ TestCase {
         verify(match !== null, "A save contains the edited metadata item in project.edi");
         const value = match[1].trim().replace(/^(['"])(.*)\1$/, "$2");
         compare(value, wanted, "The saved metadata item contains the new user text rather than the old field value");
+    }
+
+    function test_app_bar_save_applies_text_and_refuses_a_bad_edit() {
+        page.visible = false;
+        Ui.click(test, Probe, appWindow, "appBar.tab.structure");
+        Ui.selectSidebarTab(test, Ui.page(appWindow).item, "text");
+        let editor;
+        tryVerify(() => {
+            editor = Ui.control(Probe, appWindow, "text.view");
+            return editor && !editor.readOnly;
+        }, 5000, "The Structure Text tab exposes the editable project block");
+        const structure = Session.project.currentStructure;
+        const newValue = 5.4317;
+        const edited = editor.text.replace(/(_cell\.length_a\s+)\S+/, "$1" + newValue);
+        verify(edited !== editor.text, "The accepted edit changes the independently selected cell length");
+        editor.text = edited;
+        Ui.click(test, Probe, appWindow, "appBar.button.save");
+        tryCompare(structure.cell.lengthA, "value", newValue, 5000,
+                   "App-bar Save applies the changed Text tab to the model");
+        tryCompare(Session.project, "modified", false, 5000, "App-bar Save finishes writing the edited project");
+        const written = SettingsProof.text(projectUrl, "project.edi");
+        verify(written.startsWith("#\\#CIF_2.0\n"), "The saved project keeps the required CIF 2.0 header");
+
+        const invalid = editor.text.replace(/(_cell\.length_a\s+)\S+/, "$1not_a_number");
+        verify(invalid !== editor.text, "The rejected edit replaces a numeric field with an invalid token");
+        const lines = invalid.split("\n");
+        const line = 1 + lines.findIndex(value => value.includes("not_a_number"));
+        verify(line > 0, "The expected diagnostic line comes from the actual authored edit");
+        editor.text = invalid;
+        Ui.click(test, Probe, appWindow, "appBar.button.save");
+        const reportedLine = new RegExp("\\bline\\s+" + line + "\\b", "i");
+        tryVerify(() => Probe.rows(Session.loadWarnings).some(row => reportedLine.test(row.message)),
+                  5000, "Save reports the source line of the refused text edit in Messages");
+        compare(editor.text, invalid, "The refused edit remains available for correction");
+        compare(structure.cell.lengthA.value, newValue, "Refusing invalid text preserves the last applied value");
+        compare(SettingsProof.text(projectUrl, "project.edi"), written,
+                "Refusing invalid text leaves the saved project record intact");
     }
 }

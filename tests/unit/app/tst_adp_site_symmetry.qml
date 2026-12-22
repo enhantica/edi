@@ -4,6 +4,7 @@ import QtTest
 import "UiInteraction.js" as Ui
 import edi.app
 import EdiAcceptance 1.0
+import EasyApplication.Gui.Style as Style
 import "RenderedTable.js" as Render
 import "../../fixtures/adp_site_symmetry/oracle.js" as Oracle
 
@@ -184,16 +185,52 @@ Item {
             const cell = control(name);
             const expected = "0.000440";
             const naturalWidth = cell.width;
+            const fontSize = cell.font.pixelSize;
             const narrowWidth = Math.floor(naturalWidth * 0.75);
             const binding = createTemporaryObject(widthOverride, cell, {target: cell, property: "width", value: narrowWidth});
             verify(binding !== null && narrowWidth < naturalWidth, "The actual beta field has a narrower display state");
             tryCompare(cell, "width", narrowWidth, 2000, "The real beta field enters the narrower display state");
-            compare(String(cell.text), expected, "The narrow cell retains the full rounded token");
-            tensorText(cell, value);
+            compare(cell.font.pixelSize, fontSize, "A narrower parameter cell preserves the standard font size");
+            verify(cell.fontSizeMode === undefined || cell.fontSizeMode === Text.FixedSize,
+                   "The parameter cell must not scale its font to fit its number");
             binding.when = false;
             tryCompare(cell, "width", naturalWidth, 2000, "Restoring the column gives the actual beta field more space");
             compare(String(cell.text), expected, "Widening preserves the complete rounded token");
             tensorText(cell, value);
+        }
+        function test_read_only_tensor_marks_explain_their_different_origins() {
+            verify(Session.openProject(Qt.resolvedUrl("../../fixtures/adp_site_symmetry/gui/cubic")),
+                   "The independent cubic structure has a symmetry-tied tensor");
+            group = groupComponent.createObject(surface, {structure: Session.project.currentStructure});
+            verify(group, "The real displacement table renders the cubic tensor");
+            group.adps.setType(0, "Uani");
+            tryVerify(() => Probe.rows(group.adps)[0].adpType === "Uani", 2000,
+                      "The independent cubic tensor is shown in its anisotropic convention");
+            const previousTheme = Style.Colors.theme;
+            try {
+                for (const theme of [Style.Colors.LightTheme, Style.Colors.DarkTheme]) {
+                    Style.Colors.theme = theme;
+                    verify(waitForRendering(group), "The tensor fields are drawn in the selected palette");
+                    for (const [field, explanation] of [["iso", /computed|derived from/i], ["ani22", /symmetry/i]]) {
+                        const cell = control("atomSiteAdp." + field + ".0");
+                        verify(cell && explanation.test(String(cell.ToolTip.text)),
+                               "Each read-only tensor cell explains its own origin in its tooltip: " + field);
+                        const popup = Ui.parameterPopup(this, cell);
+                        const labels = Render.texts(popup.contentItem).map(item => item.text).join(" ");
+                        verify(explanation.test(labels) && !/user constraint/i.test(labels),
+                               "The read-only popup identifies the correct origin: " + field);
+                        const path = Ui.parameterPopupItem(this, cell, popup, "path");
+                        const docs = Ui.parameterPopupItem(this, cell, popup, "docs");
+                        verify(path && path.visible && path.text.includes("atom_site")
+                               && docs && docs.visible && docs.enabled,
+                               "A read-only displacement popup exposes its full parameter name and docs link");
+                        popup.close();
+                        tryCompare(popup, "visible", false, 2000, "Close the tensor popup before moving to its neighbor");
+                    }
+                }
+            } finally {
+                Style.Colors.theme = previousTheme;
+            }
         }
         function test_cubic_Uani() { checkSite("cubic", "Uani"); }
         function test_cubic_Bani() { checkSite("cubic", "Bani"); }

@@ -34,6 +34,8 @@ TestCase {
         box = Ui.control(Probe, app, "atomSite.typeSymbol.0");
         verify(box !== null && box.enabled, "The first atom's real Type list is reachable");
         mouseClick(box);
+        if (qtest_results.functionName === "test_atom_type_dialog_searches_isotopes")
+            return;
         tryCompare(box.popup, "opened", true, 2000, "Opening the real atom Type list exposes its popup");
         field = Ui.find(box.popup.contentItem.headerItem, "comboBox.search");
         verify(field !== null && field.visible, "The atom Type list contains its search field");
@@ -52,6 +54,42 @@ TestCase {
         verify(SettingsProof.type(field, text), "The Type search receives the typed query");
         tryCompare(box, "searchText", text, 1000,
                    "Entering text in the popup's search field updates the actual Type filter");
+    }
+
+    function test_atom_type_dialog_searches_isotopes() {
+        let dialog;
+        tryVerify(() => {
+            dialog = Probe.objectsWithProperty(app, "title")
+                .find(item => item.title === "Atom type" && item.opened && item.contentItem);
+            return dialog !== undefined;
+        }, 2000, "Opening a site's Type control shows the approved Atom type dialog");
+        verify(dialog.modal, "The Atom type picker is modal");
+        const area = dialog.contentItem;
+        const boundary = dialog.parent;
+        verify(boundary && Math.abs(dialog.x + (dialog.width - boundary.width) / 2) <= 1
+               && Math.abs(dialog.y + (dialog.height - boundary.height) / 2) <= 1,
+               "The Atom type picker is centered over the app");
+        const searchField = Render.descendants(area).find(item => item.visible
+            && typeof item.placeholderText === "string" && /search/i.test(item.placeholderText));
+        verify(searchField, "The periodic-table picker exposes its own search field");
+        searchField.forceActiveFocus();
+        tryCompare(searchField, "activeFocus", true, 2000, "The isotope search field receives keyboard input");
+        verify(SettingsProof.type(searchField, "7li"), "A lowercase mass-and-symbol query reaches the picker");
+        let isotope;
+        let tile;
+        tryVerify(() => {
+            const labels = Render.texts(area);
+            isotope = labels.find(item => /^(?:7|⁷)Li$/.test(item.text));
+            tile = labels.find(item => item.text === "Li");
+            return isotope && tile;
+        }, 2000, "Searching 7li shows the lithium tile and its lithium-7 isotope row");
+        verify(isotope.mapToItem(area, 0, 0).x > tile.mapToItem(area, 0, 0).x
+               && tile.mapToItem(area, 0, 0).y > searchField.mapToItem(area, 0, 0).y,
+               "The isotope table is to the right of the periodic table beneath the search");
+        keyClick(Qt.Key_Return);
+        tryVerify(() => Probe.rows(Session.project.currentStructure.atomSites)[0].typeSymbol === "7Li",
+                  2000, "Selecting the search result applies the specific isotope to the atom site");
+        tryCompare(dialog, "visible", false, 2000, "Choosing an isotope closes the centered picker");
     }
 
     function test_unknown_type_has_an_explanation() {

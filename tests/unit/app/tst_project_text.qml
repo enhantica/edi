@@ -109,8 +109,12 @@ Item {
             editor.text = edited;
             tryCompare(apply, "enabled", true, 1000, "Changing the text enables Apply");
             const applyPosition = apply.mapToItem(tab, 0, 0), showPosition = show.mapToItem(tab, 0, 0);
-            verify(showPosition.x + show.width <= applyPosition.x + 1, "Show sits to the left of the top-right apply action");
-            verify(applyPosition.y < tab.height / 5 && applyPosition.x > tab.width / 2, "Apply sits at the top right");
+            verify(showPosition.x + show.width <= applyPosition.x + 1, "Editable precedes Apply in the top row");
+            verify(applyPosition.y < tab.height / 5 && applyPosition.x + apply.width < tab.width / 2,
+                   "Both Text controls stay at the top left");
+            fuzzyCompare(apply.width, apply.height, 1, "The Text apply button is square");
+            fuzzyCompare(apply.height, show.height, 1, "The Text apply button matches the Editable selector's height");
+            compare(apply.toolTip, "Apply the text to the project", "The apply control explains its action");
             click(apply);
             tryCompare(block.cell.lengthA, "value", 5.4317, 1000, "A valid text edit reaches the real model");
             compare(apply.enabled, false, "Successful apply adopts the editor as the new project text");
@@ -204,9 +208,17 @@ Item {
             const reference = proof.dictionary();
             verify(reference.categories && reference.categories.length > 0, "The filter reference reads the captured dictionary YAML independently");
             const editableCategories = new Set((editor.text.match(/^_[A-Za-z0-9_]+\./gm) ?? []).map(tag => tag.slice(1, -1)));
+            verify(/^data_\S+/m.test(editor.text) && !editor.text.includes("#\\#CIF_2.0"),
+                   "Editable shows CIF block text without the file header");
             verify(!/_data\.intensity_meas\b/.test(editor.text), "Editable omits measured output categories");
             choose(show, 1);
             tryCompare(editor, "readOnly", true, 1000, "Everything is view-only");
+            verify(/^data_\S+/m.test(editor.text) && !editor.text.includes("#\\#CIF_2.0"),
+                   "Everything shows CIF block text without the file header");
+            verify(/^_experiment_type\.sample_form[ \t]+powder[ \t]*$/m.test(editor.text),
+                   "The CIF Text tab writes a bare enumerated value when quoting is unnecessary");
+            verify(/^_experiment_type\.beam_mode[ \t]+(["'])constant wavelength\1[ \t]*$/m.test(editor.text),
+                   "The CIF Text tab quotes the beam mode containing a space");
             verify(/_data\.intensity_meas\b/.test(editor.text), "Everything includes the actual measured data");
             for (const tag of ["_data.d_spacing", "_data.intensity_calc", "_data.intensity_bkg", "_data.calc_status", "_pd_calc.component_intensities_net"])
                 verify(editor.text.includes(tag), "Everything exposes every required calculated-data column and both structure curves: " + tag);
@@ -228,13 +240,13 @@ Item {
             let root = tab.Window.window.contentItem;
             while (root.parent)
                 root = root.parent;
-            const editableHint = () => Render.texts(root).some(item => /switch.*Editable/i.test(item.text));
+            const applyHint = () => Render.texts(root).some(item => item.text === "Apply the text to the project");
             mouseMove(root, 1, 1);
-            tryVerify(() => !editableHint(), 1500, "The Editable explanation is not already displayed before hovering Apply");
+            tryVerify(() => !applyHint(), 1500, "The Apply tooltip is hidden before hovering Apply");
             mouseMove(apply, apply.width / 2, apply.height / 2);
-            tryVerify(editableHint, 2500, "The disabled action tells the user to switch to Editable");
+            tryVerify(applyHint, 2500, "The Apply tooltip names the action even in Everything view");
             mouseMove(root, 1, 1);
-            tryVerify(() => !editableHint(), 1500, "The Editable explanation disappears after leaving Apply");
+            tryVerify(() => !applyHint(), 1500, "The Apply tooltip disappears after leaving Apply");
             const before = editor.text;
             editor.forceActiveFocus();
             keyClick(Qt.Key_A);

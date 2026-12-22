@@ -66,6 +66,40 @@ TestCase {
         return copy;
     }
 
+    function test_plain_fit_reports_a_nonphysical_total_width() {
+        openProject("tests/fixtures/loop_parameter_ids/line-segment");
+        const project = Session.project;
+        const row = Probe.rows(project.parameters).find(entry => entry.parameter
+            && entry.parameter.uid === "instrument_profile.broad_gauss_u");
+        verify(row, "The measured fixture has a constant-wavelength Gaussian U parameter");
+        const experimentPage = page("experiment");
+        const group = Ui.find(experimentPage, "group.peak_profile", true);
+        verify(group, "The real Experiment page exposes its peak profile group");
+        group.collapsed = false;
+        let value;
+        tryVerify(() => {
+            value = Ui.control(Probe, app, "instrument_profile.broad_gauss_u");
+            return value && value.visible;
+        }, 5000, "The real instrument profile renders the U field");
+        const isRed = () => value.color.r > 1.4 * Math.max(value.color.g, value.color.b);
+        // The hand-authored bank has W=0.15, V=0 and measured 2θ from 40° to 72°.
+        // Its Gaussian width squared is U tan²(θ) + W.
+        row.parameter.value = -0.01;
+        tryCompare(project, "calculating", false, 5000, "A negative term with positive total width settles");
+        verify(!isRed(), "A negative U remains ordinary when the full Gaussian width squared is positive");
+        row.parameter.value = -0.6;
+        tryCompare(row.parameter, "value", -0.6, 2000, "The input reaches the authored negative width near the upper range");
+        tryVerify(isRed, 5000, "The offending U shows red when the total width squared is negative at a measured angle");
+        Session.loadWarnings.dismissAll();
+        tryCompare(project, "calculating", false, 5000, "The new totals settle before the ordinary Fit starts");
+        project.fit.start();
+        tryVerify(() => !project.fit.running && project.fit.outcome !== "", 15000,
+                  "The ordinary Fit reaches its terminal outcome");
+        const notes = Probe.rows(Session.loadWarnings).filter(entry =>
+            /gaussian/i.test(entry.message) && /width|fwhm/i.test(entry.message) && /bank/i.test(entry.message));
+        compare(notes.length, 1, "The ordinary Fit reports the offending bank and Gaussian width once in Messages");
+    }
+
     function seedPawleyRows(copy) {
         const fields = ["structure_id", "index_h", "index_k", "index_l", "f_squared"];
         for (const bank of ["first", "second"]) {
