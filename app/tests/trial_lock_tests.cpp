@@ -1666,6 +1666,54 @@ private slots:
         QTRY_VERIFY_WITH_TIMEOUT(entry->idle() && entry->removed() && empty(recoveryRoot), 30000);
     }
 
+    // A write whose copy cannot be put in place, nor the earlier copy put back, leaves that earlier copy beside the
+    // folder: it is never deleted, and the next write puts it back before it replaces it.
+    void aRefusedRecoveryWriteKeepsTheEarlierCopy() {
+        QTemporaryDir data;
+        QVERIFY(data.isValid());
+        const QByteArray oldData = qgetenv("EDI_APP_DATA_DIR");
+        const auto restoreData = qScopeGuard([&] { qputenv("EDI_APP_DATA_DIR", oldData); });
+        qputenv("EDI_APP_DATA_DIR", data.path().toUtf8());
+        const auto holds = [](const QString& project, const char* name) {
+            QFile file(project + QStringLiteral("/project.edi"));
+            return file.open(QIODevice::ReadOnly) && file.readAll().contains(name);
+        };
+        const auto entry = RecoveryEntry::create();
+        QVERIFY(entry);
+        entry->write(edi::empty_project("old-4901", {}));
+        entry->join();
+        QVERIFY(holds(entry->project(), "old-4901"));
+        const QString folder = QFileInfo(entry->project()).absolutePath();
+        const QString earlier = folder + QStringLiteral("/.earlier");
+        QFile entryFolder(folder);
+        const auto permissions = entryFolder.permissions();
+        const auto restore = qScopeGuard([&] { entryFolder.setPermissions(permissions); });
+
+        // Refused between the two renames: neither the new copy nor the earlier one can be put at the copy's place.
+        entry->during_put_for_test = [&entryFolder] {
+            entryFolder.setPermissions(QFileDevice::ReadOwner | QFileDevice::ExeOwner);
+        };
+        entry->write(edi::empty_project("new-4902", {}));
+        entry->join();
+        QVERIFY(!QFileInfo::exists(entry->project()));
+        QVERIFY(holds(earlier, "old-4901"));
+        entry->during_put_for_test = nullptr;
+        // Still refused at the next write: the earlier copy stays.
+        entry->write(edi::empty_project("next-4903", {}));
+        entry->join();
+        QVERIFY(holds(earlier, "old-4901"));
+
+        // Allowed again: the next write puts the earlier copy back first, so it is the one set aside as it publishes.
+        QVERIFY(entryFolder.setPermissions(permissions));
+        bool earlierKept = false;
+        entry->during_put_for_test = [&] { earlierKept = holds(earlier, "old-4901"); };
+        entry->write(edi::empty_project("last-4904", {}));
+        entry->join();
+        QVERIFY(earlierKept);
+        QVERIFY(holds(entry->project(), "last-4904"));
+        QVERIFY(!QFileInfo::exists(earlier));
+    }
+
     // Keep working at a tutorial's end closes the project it set aside without saving: that project's recovery copy is
     // deleted, as any such close's is, and no later start offers it.
     void keepWorkingDeletesTheSetAsideProjectsRecoveryCopy() {

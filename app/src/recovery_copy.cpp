@@ -254,10 +254,15 @@ void RecoveryEntry::run() {
         // The staged copy is whole and on disk: putting it in place is two renames, decided with the deletion under
         // one lock, so nothing is put in place once close has returned. A stop between them leaves the earlier copy
         // beside the folder, and the next start puts it back.
+        // An earlier copy beside the folder goes only once a copy is in place: one that a refused write left in place
+        // of the copy comes back first, and stays if it cannot.
         const fs::path earlier = entry / ".earlier";
         bool put = false;
-        if (written) {
-            fs::remove_all(earlier, ec);
+        if (written && fs::exists(earlier, ec)) {
+            if (fs::exists(project, ec)) fs::remove_all(earlier, ec);
+            else fs::rename(earlier, project, ec);
+        }
+        if (written && !fs::exists(earlier, ec)) {
             const std::lock_guard guard(put_);
             if (!closed_) {
                 ec.clear();
@@ -270,9 +275,11 @@ void RecoveryEntry::run() {
                 if (!put && replacing && !fs::exists(project, back)) fs::rename(earlier, project, back);
                 if (!put) qCWarning(lcApp, "recovery copy not put in place: %s", ec.message().c_str());
             }
+        } else if (written) {
+            qCWarning(lcApp, "recovery copy not put in place: its earlier copy is still beside it");
         }
         if (put && after_put_for_test) after_put_for_test();
-        fs::remove_all(earlier, ec);
+        if (put) fs::remove_all(earlier, ec);
         fs::remove_all(staged, ec);
         if (closed_) removeFolder();
         {
