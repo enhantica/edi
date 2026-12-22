@@ -10,8 +10,9 @@
 #
 # measurement_platform = linux
 # measurement_source = local
-# measured_utc = 2026-12-22T21:51:45Z
+# measured_utc = 2026-12-22T23:51:21Z
 #
+# Recorded from: retired scan file ownership cases were removed from the bank
 # Recorded from: merge of runtime banks f71998053 and a6190f112 (dev); existing measurements retained
 # Recorded from: release recovery collection without a current observer runtime
 # Recorded from: review 13 observer collection without a current observer runtime
@@ -249,10 +250,10 @@
 # so the header cannot disagree with the rows beneath it. Holes now SURVIVE a
 # regeneration: they used to be rewritten as 0.000, which is a
 # measurement nobody took and which passes every tier threshold.
-# inventory_python = 352563
+# inventory_python = 352533
 # inventory_cpp = 260
 # inventory_measured = 223712
-# inventory_unmeasured = 129111
+# inventory_unmeasured = 129081
 # Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
 # inventory_pr_python = 40509
 
@@ -342017,7 +342018,6 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_project_transactions.py::test
 UNMEASURED:failed-in-this-run	tests/system/py/test_project_transactions.py::test_all_save_intents_share_authority_even_when_the_picker_aliases_the_current_place[True-True-True-intents7-zip]
 UNMEASURED:failed-in-this-run	tests/system/py/test_project_transactions.py::test_all_save_intents_share_authority_even_when_the_picker_aliases_the_current_place[True-True-True-intents8-folder]
 UNMEASURED:failed-in-this-run	tests/system/py/test_project_transactions.py::test_all_save_intents_share_authority_even_when_the_picker_aliases_the_current_place[True-True-True-intents8-zip]
-UNMEASURED:not-completed-in-this-run	tests/system/py/test_project_transactions.py::test_another_apps_standalone_fit_cannot_relabel_the_open_template
 0.190	tests/system/py/test_project_transactions.py::test_app_save_to_preserves_every_due_background_cell_and_publishes_only_current_arrays[absent-empty-desktop-chebyshev]
 0.160	tests/system/py/test_project_transactions.py::test_app_save_to_preserves_every_due_background_cell_and_publishes_only_current_arrays[absent-empty-desktop-line-segment]
 0.160	tests/system/py/test_project_transactions.py::test_app_save_to_preserves_every_due_background_cell_and_publishes_only_current_arrays[absent-empty-desktop-polynomial]
@@ -342224,8 +342224,6 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_project_transactions.py::test
 UNMEASURED:failed-in-this-run	tests/system/py/test_project_transactions.py::test_publication_is_followed_only_by_an_infallible_prepared_live_commit[zip-as-folder-dirty]
 UNMEASURED:failed-in-this-run	tests/system/py/test_project_transactions.py::test_publication_is_followed_only_by_an_infallible_prepared_live_commit[zip-save-zip-clean]
 UNMEASURED:failed-in-this-run	tests/system/py/test_project_transactions.py::test_publication_is_followed_only_by_an_infallible_prepared_live_commit[zip-save-zip-dirty]
-UNMEASURED:not-completed-in-this-run	tests/system/py/test_project_transactions.py::test_recovery_keeps_the_named_standalone_fit_before_any_scan_rows[browser]
-UNMEASURED:not-completed-in-this-run	tests/system/py/test_project_transactions.py::test_recovery_keeps_the_named_standalone_fit_before_any_scan_rows[desktop]
 0.970	tests/system/py/test_project_transactions.py::test_required_browser_cleanup_failures_retain_inventory_and_retry[list-experiments-NotAllowedError]
 0.820	tests/system/py/test_project_transactions.py::test_required_browser_cleanup_failures_retain_inventory_and_retry[list-experiments-UnknownError]
 0.770	tests/system/py/test_project_transactions.py::test_required_browser_cleanup_failures_retain_inventory_and_retry[list-structures-NotAllowedError]
@@ -342244,8 +342242,6 @@ UNMEASURED:not-completed-in-this-run	tests/system/py/test_project_transactions.p
 1.140	tests/system/py/test_project_transactions.py::test_required_browser_cleanup_failures_retain_inventory_and_retry[remove-structures-NotAllowedError]
 0.900	tests/system/py/test_project_transactions.py::test_required_browser_cleanup_failures_retain_inventory_and_retry[remove-structures-NotFoundError]
 1.560	tests/system/py/test_project_transactions.py::test_required_browser_cleanup_failures_retain_inventory_and_retry[remove-structures-UnknownError]
-UNMEASURED:not-completed-in-this-run	tests/system/py/test_project_transactions.py::test_restored_scan_reprojects_the_dataset_without_reselection[reader]
-UNMEASURED:not-completed-in-this-run	tests/system/py/test_project_transactions.py::test_restored_scan_reprojects_the_dataset_without_reselection[writer]
 UNMEASURED:failed-in-this-run	tests/system/py/test_project_transactions.py::test_save_as_preserves_a_file_created_at_publication[copy-folder]
 UNMEASURED:failed-in-this-run	tests/system/py/test_project_transactions.py::test_save_as_preserves_a_file_created_at_publication[copy-h5]
 UNMEASURED:failed-in-this-run	tests/system/py/test_project_transactions.py::test_save_as_preserves_a_file_created_at_publication[copy-zip]
@@ -342266,37 +342262,12 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_project_transactions.py::test
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_project_transactions.py::test_scan_cells_do_not_inherit_the_rank_warning_of_another_file[fallback]
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_project_transactions.py::test_scan_cells_do_not_inherit_the_rank_warning_of_another_file[fixed]
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_project_transactions.py::test_scan_cells_do_not_inherit_the_rank_warning_of_another_file[pending]
-UNMEASURED:not-completed-in-this-run	tests/system/py/test_project_transactions.py::test_scan_preflight_detects_an_extraction_only_disk_change[removed-counts-fit]
-UNMEASURED:not-completed-in-this-run	tests/system/py/test_project_transactions.py::test_scan_preflight_detects_an_extraction_only_disk_change[removed-counts-save]
-UNMEASURED:not-completed-in-this-run	tests/system/py/test_project_transactions.py::test_scan_preflight_detects_an_extraction_only_disk_change[removed-intensities-fit]
-UNMEASURED:not-completed-in-this-run	tests/system/py/test_project_transactions.py::test_scan_preflight_detects_an_extraction_only_disk_change[removed-intensities-save]
-UNMEASURED:not-completed-in-this-run	tests/system/py/test_project_transactions.py::test_scan_preflight_detects_an_extraction_only_disk_change[replaced-counts-fit]
-UNMEASURED:not-completed-in-this-run	tests/system/py/test_project_transactions.py::test_scan_preflight_detects_an_extraction_only_disk_change[replaced-counts-save]
-UNMEASURED:not-completed-in-this-run	tests/system/py/test_project_transactions.py::test_scan_preflight_detects_an_extraction_only_disk_change[replaced-intensities-fit]
-UNMEASURED:not-completed-in-this-run	tests/system/py/test_project_transactions.py::test_scan_preflight_detects_an_extraction_only_disk_change[replaced-intensities-save]
-UNMEASURED:not-completed-in-this-run	tests/system/py/test_project_transactions.py::test_scan_projection_tracks_successfully_drawn_inputs[bank-replaced]
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_project_transactions.py::test_scan_projection_tracks_successfully_drawn_inputs[held-edit]
-UNMEASURED:not-completed-in-this-run	tests/system/py/test_project_transactions.py::test_scan_projection_tracks_successfully_drawn_inputs[live-error]
-UNMEASURED:not-completed-in-this-run	tests/system/py/test_project_transactions.py::test_scan_projection_tracks_successfully_drawn_inputs[read-refused]
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_project_transactions.py::test_scan_recovery_writes_the_template_while_another_fit_is_shown[browser]
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_project_transactions.py::test_scan_recovery_writes_the_template_while_another_fit_is_shown[desktop]
-UNMEASURED:not-completed-in-this-run	tests/system/py/test_project_transactions.py::test_scan_run_transitions_keep_the_right_fit_for_each_file[continue-widened]
-UNMEASURED:not-completed-in-this-run	tests/system/py/test_project_transactions.py::test_scan_run_transitions_keep_the_right_fit_for_each_file[external-run-record]
-UNMEASURED:not-completed-in-this-run	tests/system/py/test_project_transactions.py::test_scan_run_transitions_keep_the_right_fit_for_each_file[legacy-single-record]
-UNMEASURED:not-completed-in-this-run	tests/system/py/test_project_transactions.py::test_scan_run_transitions_keep_the_right_fit_for_each_file[legacy]
-UNMEASURED:not-completed-in-this-run	tests/system/py/test_project_transactions.py::test_scan_run_transitions_keep_the_right_fit_for_each_file[malformed]
-UNMEASURED:not-completed-in-this-run	tests/system/py/test_project_transactions.py::test_scan_run_transitions_keep_the_right_fit_for_each_file[partial-reverse]
-UNMEASURED:not-completed-in-this-run	tests/system/py/test_project_transactions.py::test_scan_run_transitions_keep_the_right_fit_for_each_file[stopped-before-write]
-UNMEASURED:not-completed-in-this-run	tests/system/py/test_project_transactions.py::test_scan_run_transitions_keep_the_right_fit_for_each_file[unnamed-with-rows]
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_project_transactions.py::test_scan_start_edit_drops_fit_cells_immediately_and_tracks_history[named]
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_project_transactions.py::test_scan_start_edit_drops_fit_cells_immediately_and_tracks_history[shared]
-UNMEASURED:not-completed-in-this-run	tests/system/py/test_project_transactions.py::test_standalone_scan_fit_keeps_its_dataset_history[only-result]
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_project_transactions.py::test_standalone_scan_fit_keeps_its_dataset_history[other-file]
-UNMEASURED:not-completed-in-this-run	tests/system/py/test_project_transactions.py::test_standalone_scan_fit_keeps_its_dataset_history[redo]
-UNMEASURED:not-completed-in-this-run	tests/system/py/test_project_transactions.py::test_standalone_scan_fit_keeps_its_dataset_history[reopen]
-UNMEASURED:not-completed-in-this-run	tests/system/py/test_project_transactions.py::test_standalone_scan_fit_keeps_its_dataset_history[reselect]
-UNMEASURED:not-completed-in-this-run	tests/system/py/test_project_transactions.py::test_standalone_scan_fit_keeps_its_dataset_history[trial]
-UNMEASURED:not-completed-in-this-run	tests/system/py/test_project_transactions.py::test_standalone_scan_fit_keeps_its_dataset_history[undo]
 0.140	tests/system/py/test_project_transactions.py::test_successful_desktop_zip_publication_uses_exactly_one_staged_snapshot[zip-as]
 0.150	tests/system/py/test_project_transactions.py::test_successful_desktop_zip_publication_uses_exactly_one_staged_snapshot[zip-save]
 2.187	tests/system/py/test_project_transactions.py::test_untitled_browser_guard_settles_once_for_ordinary_publication[adopted]

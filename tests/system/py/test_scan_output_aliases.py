@@ -13,7 +13,11 @@ from pathlib import Path
 import pytest
 
 from tests.fixtures import phase_scan
-from tests.fixtures.scan_csv import CONDITION_COLUMNS, TWO_PHASE_SUFFIX, legacy_scan
+from tests.fixtures.scan_csv import (
+    CONDITION_COLUMNS,
+    assert_two_phase_condition_suffix,
+    legacy_scan,
+)
 
 ROOT = Path(__file__).resolve().parents[3]
 ENGINE = 'edi'
@@ -276,9 +280,7 @@ def test_each_csv_detaches_final_and_temporary_aliases(
         historical = list(csv.DictReader(io.StringIO(previous.decode())))
         with (path / 'analysis/results.csv').open() as stream:
             reader = csv.DictReader(stream)
-            assert reader.fieldnames[-len(TWO_PHASE_SUFFIX) :] == TWO_PHASE_SUFFIX, (
-                'Conditions and derived fraction pairs precede the ADR-0132 agreement factors'
-            )
+            assert_two_phase_condition_suffix(reader.fieldnames)
             rows = list(reader)
         assert len(rows) == 3, 'Migration and continuation retain every measured-file result'
         for old in historical:
@@ -367,9 +369,7 @@ def test_provenance_backfill_and_ordinary_scan_controls(
         )
         with (path / 'analysis/results.csv').open() as stream:
             reader = csv.DictReader(stream)
-            assert reader.fieldnames[-len(TWO_PHASE_SUFFIX) :] == TWO_PHASE_SUFFIX, (
-                'Conditions and derived fraction pairs precede the ADR-0132 agreement factors'
-            )
+            assert_two_phase_condition_suffix(reader.fieldnames)
             rows = list(reader)
         assert len(rows) == 3 and all(row['fit_result.descent'] for row in rows), (
             'Backfill and ordinary append retain exactly one provenance row per scan dataset'

@@ -26,7 +26,9 @@ def test_phase_scan_equals_single_fits_and_recovers_linear_coefficients(tmp_path
     assert len(rows) == len(events) == 3, (
         'A two-phase scan must emit one durable row and event per file'
     )
-    parameter_columns = [key for key in rows[0] if key.endswith('.scale')]
+    parameter_columns = [
+        key for key in rows[0] if key.endswith('.scale') and not key.startswith('start.')
+    ]
     assert len(parameter_columns) == len(set(parameter_columns)) == 2, (
         'Both free phase scales require distinct results columns'
     )

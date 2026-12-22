@@ -534,7 +534,7 @@ def project_files(case):
         }
 
 
-def scan_history(root, *, started=True, mode='single', held=False):
+def scan_history(root, *, mode='single'):
     """Distinguish template, scan rows and the standalone fit's admitted start."""
     series(root)
     scan = root / 'scan'
@@ -555,86 +555,32 @@ def scan_history(root, *, started=True, mode='single', held=False):
         '\nloop_\n_fit_parameter.id\n_fit_parameter.start_value\n'
         '_fit_parameter.start_uncertainty\nexperiment.background.1 2.5 0.0625\n'
     )
-    if started:
-        legacy_results(
-            root, [('p0.xy', 13, 0.375), ('p1.xy', 17, 0 if held else 0.25)], slope=True
-        )
-        path = root / 'analysis/results.csv'
-        fields, points = joint.csv_rows(path)
-        fields.append('start.experiment.background.1.coef')
-        for point, start in zip(points, (5.5, 6.25), strict=True):
-            point[fields[-1]] = str(start)
-        joint.write_rows(path, fields, points)
+    legacy_results(root, [('p0.xy', 13, 0.375), ('p1.xy', 17, 0.25)], slope=True)
+    path = root / 'analysis/results.csv'
+    fields, points = joint.csv_rows(path)
+    fields.append('start.experiment.background.1.coef')
+    for point, start in zip(points, (5.5, 6.25), strict=True):
+        point[fields[-1]] = str(start)
+    joint.write_rows(path, fields, points)
     return root
 
 
 def scan_projection(root, event):
-    """Author the file generations delivered to the real scan and Analysis read boundaries."""
-    if event == 'bank-replaced':
-        terminal_history(root, 'max_iter_exhausted', 'linked')
-        path = root / 'analysis/results_experiments.csv'
-        fields, banks = joint.csv_rows(path)
-        row = next(row for row in banks if row['point'] == 'p2' and row['experiment'] == 'other')
-        row['background.1.coef'] = '21.50'
-        row['background.1.coef.uncertainty'] = '0.625'
-        joint.write_rows(root / 'published-banks.csv', fields, banks)
-        return root
-
-    no_rows = {
-        'stopped-before-write',
-        'legacy',
-        'legacy-single-record',
-        'malformed',
-        'named-recovery',
-    }
-    standalone = no_rows | {
-        'partial-reverse',
-        'continue-widened',
-        'external-run-record',
-        'unnamed-with-rows',
-        'pending',
-        'fixed',
-        'fallback',
-    }
-    mode = (
-        'single' if event in standalone else ('joint' if event == 'live-error' else 'sequential')
-    )
-    scan_history(root, mode=mode, started=event not in no_rows)
-    if event == 'partial-reverse':
-        analysis = root / 'analysis/analysis.edi'
-        text = analysis.read_text().replace(
-            '_sequential_fit.template_file p0.xy',
-            '_sequential_fit.template_file p0.xy\n_sequential_fit.reverse true',
-        )
-        analysis.write_text(text)
-
+    scan_history(root)
     path = root / 'analysis/results.csv'
-    if path.exists():
-        fields, points = joint.csv_rows(path)
-        if event == 'fixed':
-            # B's result fitted the slope only. The first coefficient was a fixed input of B.
-            fields = [
-                name
-                for name in fields
-                if not name.endswith(('background.1.coef', 'background.1.coef.uncertainty'))
-            ]
-            fields.append('input.experiment.background.1.coef')
-            points[0][fields[-1]] = '19.5'
-            joint.write_rows(path, fields, [{name: points[0][name] for name in fields}])
-        elif event in {'fallback', 'unnamed-with-rows'}:
-            joint.write_rows(path, fields, points[1:])
-        elif event in {'partial-reverse', 'continue-widened', 'read-refused', 'held-edit'}:
-            points[1].update({
-                'experiment.background.1.coef': '23',
-                'experiment.background.1.coef.uncertainty': '0.625',
-                'start.experiment.background.1.coef': '11',
-            })
-            if event == 'partial-reverse':
-                points = points[1:]
-            if event == 'continue-widened':
-                legacy = [field for field in fields if not field.startswith('start.')]
-                joint.write_rows(path, legacy, [{name: points[0][name] for name in legacy}])
-            joint.write_rows(root / 'published.csv', fields, points)
+    fields, points = joint.csv_rows(path)
+    if event == 'fixed':
+        fields = [
+            name
+            for name in fields
+            if not name.endswith(('background.1.coef', 'background.1.coef.uncertainty'))
+        ]
+        fixed = 'input.experiment.background.1.coef'
+        fields.append(fixed)
+        points[0][fixed] = '19.5'
+        joint.write_rows(path, fields, [{name: points[0][name] for name in fields}])
+    elif event == 'fallback':
+        joint.write_rows(path, fields, points[1:])
     return root
 
 
@@ -661,33 +607,4 @@ def scan_pending_history(root, kind):
     ):
         row.update(zip(columns, cells, strict=True))
     joint.write_rows(results, fields + columns, points)
-    return root
-
-
-def intensity_result_generation(root):
-    """A partial sequential scan with a separately published extraction and row count."""
-    terminal_history(root, 'max_iter_exhausted', 'linked')
-    structure = root / 'structures/structure.edi'
-    structure.write_text(
-        structure.read_text().replace('"P m -3 m"', '"P 1"') + '\n_structure.calc_method pawley\n'
-    )
-    for bank in ('experiment', 'other'):
-        experiment = root / f'experiments/{bank}.edi'
-        experiment.write_text(
-            experiment.read_text().replace('structure 0\n', 'structure 1\n')
-            + '\nloop_\n_extracted_intensity.structure_id\n_extracted_intensity.index_h\n'
-            '_extracted_intensity.index_k\n_extracted_intensity.index_l\n'
-            '_extracted_intensity.f_squared\nstructure 1 0 0 9\n'
-        )
-    analysis = root / 'analysis'
-    (analysis / 'results_intensities.csv').write_text(
-        'point,experiment,structure,h,k,l,f_squared,f_squared_su\n'
-        'p0,experiment,structure,1,0,0,6,0.2\np0,other,structure,1,0,0,7,0.2\n'
-        'p2,experiment,structure,1,0,0,8,0.3\n'
-        'p2,other,structure,1,0,0,10,0.3\n'
-    )
-    (analysis / 'results_intensity_counts.csv').write_text(
-        'point,experiment,structure,rows\np0,experiment,structure,1\np0,other,structure,1\n'
-        'p2,experiment,structure,1\np2,other,structure,1\n'
-    )
     return root

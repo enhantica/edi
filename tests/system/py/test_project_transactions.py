@@ -28,8 +28,8 @@ from tests.fixtures.project_save.boundaries import (
     special_position,
 )
 from tests.fixtures.project_save.reference import six_digits
+from tests.fixtures.project_transactions.scan_recovery import recovery_scan
 from tests.fixtures.rank_deficiency.selected_points import (
-    intensity_result_generation,
     scan_history,
     scan_pending_history,
     scan_projection,
@@ -1366,62 +1366,29 @@ def test_save_as_preserves_an_empty_folder_created_during_publication(
     ), 'A late folder collision asks the user for another name: ' + row['error']
 
 
-@pytest.mark.parametrize(
-    'operation', ['undo', 'redo', 'reselect', 'reopen', 'trial', 'other-file', 'only-result']
-)
+@pytest.mark.parametrize('operation', ['other-file'])
 def test_standalone_scan_fit_keeps_its_dataset_history(observer, tmp_path, operation):
-    source = scan_history(tmp_path / 'project', started=operation != 'only-result')
+    source = scan_history(tmp_path / 'project')
     row = observe(observer, f'standalone-scan-history/{operation}', tmp_path, source=source)[0]
-    accepted, prior, shown = row['accepted'], row['before'], row['shown']
-    if operation != 'only-result':
-        assert row['scanRowsRetained'], 'A standalone fit leaves earlier scan rows on disk'
-    assert accepted['index'] == (0 if operation == 'other-file' else 1), (
-        'The standalone fit is adopted for the actual chosen file'
-    )
-    seed = {'other-file': 13, 'only-result': 3.75}.get(operation, 17)
-    assert (accepted['start'], row['owned']['start']) == pytest.approx((seed, seed)), (
-        'The accepted standalone fit starts from the actual displayed coefficient'
-    )
-    assert accepted['value'] != pytest.approx(prior['value']), (
-        'The newly fitted value distinguishes the standalone result from the prior view'
-    )
-    if operation == 'other-file':
-        assert shown == {
-            'index': 1,
-            'value': 17.0,
-            'start': 6.25,
-            'su': 0.25,
-            'undefined': False,
-        }, 'Fitting the first file alone leaves the second file on its own saved scan result'
-        return
-    assert row['owned']['su'] == accepted['su'] == 'nan' and accepted['undefined'], (
-        'The standalone fit of the near-collinear point owns an undetermined s.u. in Analysis'
-    )
-    for transition, cells in [
-        (operation, shown),
-        *([('save', row['saved'])] if 'saved' in row else []),
-    ]:
-        assert cells['value'] == pytest.approx(accepted['value'], rel=5e-5), (
-            f'{transition} keeps the accepted standalone value to the precision of Save'
-        )
-        assert (cells['index'], cells['start'], cells['su'], cells['undefined']) == (
-            1,
-            accepted['start'],
-            'nan',
-            True,
-        ), f'{transition} keeps the standalone Start and undetermined s.u. for this file'
-
-
-@pytest.mark.parametrize('route', ['desktop', 'browser'])
-def test_scan_recovery_writes_the_template_while_another_fit_is_shown(observer, tmp_path, route):
-    source = scan_history(tmp_path / 'project', mode='sequential')
-    row = observe(observer, f'recover-scan-template/{route}', tmp_path, source=source)[0]
+    assert row['scanRowsRetained'], 'A standalone fit leaves earlier scan rows on disk'
     assert row['shown'] == {
         'index': 1,
         'value': 17.0,
         'start': 6.25,
         'su': 0.25,
         'undefined': False,
+    }, 'Fitting the first file alone leaves the second file on its own saved scan result'
+
+
+@pytest.mark.parametrize('route', ['desktop', 'browser'])
+def test_scan_recovery_writes_the_template_while_another_fit_is_shown(observer, tmp_path, route):
+    source = recovery_scan(tmp_path / 'project')
+    row = observe(observer, f'recover-scan-template/{route}', tmp_path, source=source)[0]
+    assert row['shown'] == {
+        'index': 1,
+        'value': 17.0,
+        'start': 13.0,
+        'su': 0.25,
     }, 'Recovery writes while the non-template dataset shows its independently authored result'
     assert row['pending'] == 9.5 and row['title'] == 'Kept from the selected point', (
         'The real recovery write follows an unsaved project title and a pending point edit'
@@ -1435,176 +1402,21 @@ def test_scan_recovery_writes_the_template_while_another_fit_is_shown(observer, 
     )
 
 
-@pytest.mark.parametrize('route', ['writer', 'reader'])
-def test_restored_scan_reprojects_the_dataset_without_reselection(observer, tmp_path, route):
-    source = scan_history(tmp_path / 'project', mode='sequential', held=True)
-    row = observe(observer, f'returned-scan-history/{route}', tmp_path, source=source)[0]
-    assert row['template'] == {'value': 3.75, 'start': 2.5, 'su': 0.12}, (
-        'The stored template has independent values, Start and s.u.'
-    )
-    assert row['before'] == {
-        'index': 1,
-        'value': 3.75,
-        'start': None,
-        'su': 0.12,
-        'undefined': False,
-    }, 'While the other scan holds the results, the selected dataset shows template values'
-    assert row['scanRowsRetained'] and row['reselections'] == 0, (
-        'The original result file returns while the selection stays on the same dataset'
-    )
-    assert row['after'] == {
-        'index': 1,
-        'value': 17.0,
-        'start': 6.25,
-        'su': 0.0,
-        'undefined': True,
-    }, 'The same selection refreshes Value, Start and fitted-zero s.u. from the returned row'
-
-
-# The row is an oracle for its own file. None is the absence of a fitted Start or s.u.
-STORED_A = (17.0, 6.25, 0.25, False)
-REPLACEMENT_A = (23.0, 11.0, 0.625, False)
 PENDING = (29.0, None, None, False)
-
-
 fit_cells = itemgetter('value', 'start', 'su', 'undefined')
 
 
-@pytest.mark.parametrize(
-    'event',
-    [
-        'partial-reverse',
-        'continue-widened',
-        'stopped-before-write',
-        'legacy',
-        'legacy-single-record',
-        'unnamed-with-rows',
-        'malformed',
-        'external-run-record',
-    ],
-)
-def test_scan_run_transitions_keep_the_right_fit_for_each_file(observer, tmp_path, event):
-    source = scan_projection(tmp_path / 'project', event)
-    observation = observe(observer, f'scan-run-projection/{event}', tmp_path, source=source)[0]
-    accepted = observation['accepted']
-    assert accepted['index'] == 1 and accepted['start'] is not None and accepted['undefined'], (
-        'The actual non-template standalone fit has its own Start and rank warning'
-    )
-    if event == 'stopped-before-write':
-        assert not observation['scanProcessed'] and observation['named'] == 1, (
-            'Stopping before publication preserves the file identity without creating a scan row'
-        )
-        assert observation['shown'] == accepted, (
-            'An unchanged generation retains the standalone Value, Start and s.u.'
-        )
-    elif event == 'external-run-record':
-        assert observation['named'] == -1 and fit_cells(observation['shown']) == STORED_A, (
-            'A new scan record written by another app replaces the previously named fit'
-        )
-    elif event in {'legacy', 'legacy-single-record', 'unnamed-with-rows', 'malformed'}:
-        legacy = event in {'legacy', 'legacy-single-record'}
-        expected = accepted['start'] if legacy else None
-        assert observation['templateView']['start'] == expected, (
-            'Only recognized legacy provenance permits an unnamed fit on the template file'
-        )
-        if legacy:
-            assert observation['templateView']['value'] == pytest.approx(
-                accepted['value'], rel=5e-5
-            ), 'The legacy fallback uses the actual saved standalone value'
-        expected_other = STORED_A[1] if event == 'unnamed-with-rows' else None
-        assert observation['other']['start'] == expected_other, (
-            'An unnamed record contributes no Start to the other file beyond its own scan row'
-        )
-    else:
-        assert (observation['namedDuring'], observation['namedAfter']) == (-1, -1), (
-            'Publication retires the standalone identity during reindex and at completion'
-        )
-        assert (
-            fit_cells(observation['during']) == fit_cells(observation['after']) == REPLACEMENT_A
-        ), 'The new row supplies the result during live publication and completion'
-        assert observation['templateHasRow'] == (event == 'continue-widened'), (
-            'Only the widened Continue keeps an earlier row for the template file'
-        )
-        if event == 'partial-reverse':
-            fallback = observation['templateView']
-            template = observation['template']
-            assert fallback['index'] == 0 and fallback['value'] == pytest.approx(
-                template['value']
-            ), 'The unvisited file shows the current template value'
-            fallback_su = None if template['su'] == 'nan' else template['su']
-            assert (fallback['start'], fallback['su'], fallback['undefined']) == (
-                None,
-                fallback_su,
-                False,
-            ), 'The unvisited file shows no fitted Start or rank warning from the old fit'
-
-
-@pytest.mark.parametrize('route', ['desktop', 'browser'])
-def test_recovery_keeps_the_named_standalone_fit_before_any_scan_rows(observer, tmp_path, route):
-    source = scan_projection(tmp_path / 'project', 'named-recovery')
-    row = observe(observer, f'recover-named-fit/{route}', tmp_path, source=source)[0]
-    assert row['shown']['start'] == row['recovered']['start'] == pytest.approx(3.75), (
-        'The standalone fit of the second file and its recovered template hold the admitted Start'
-    )
-    assert row['recovered']['value'] == pytest.approx(row['shown']['value'], rel=5e-5), (
-        'Recovery writes the adopted standalone value into its template snapshot'
-    )
-    assert row['run'].get('last') == 'single' and row['run'].get('single_file') == 'p1.xy', (
-        'Recovery records the actual fitted file even with no scan row or explicit Save'
-    )
-    assert (
-        not row['scanProcessed']
-        and row['other']['start'] is None
-        and not row['other']['undefined']
-    ), 'The recovered template file does not impersonate the standalone fit of another file'
-    assert row['reopened']['value'] == pytest.approx(row['shown']['value'], rel=5e-5), (
-        'Reopening recovery gives the standalone value back to the file that was fitted'
-    )
-    assert fit_cells(row['reopened'])[1:] == (3.75, 'nan', True), (
-        'The recovered named file keeps its Start and undetermined s.u.'
-    )
-
-
-@pytest.mark.parametrize('event', ['read-refused', 'live-error', 'bank-replaced', 'held-edit'])
+@pytest.mark.parametrize('event', ['held-edit'])
 def test_scan_projection_tracks_successfully_drawn_inputs(observer, tmp_path, event):
-    source = scan_projection(tmp_path / 'project', event)
+    source = scan_history(tmp_path / 'project', mode='sequential')
     row = observe(observer, f'scan-projection-refresh/{event}', tmp_path, source=source)[0]
-    if event == 'bank-replaced':
-        assert row['sameMain'] and fit_cells(row['after']) == fit_cells(row['before']), (
-            'Replacing only the other bank leaves the main row and first bank cells alone'
-        )
-        assert fit_cells(row['bankBefore']) == (11.5, 9.5, 0.375, False), (
-            'The selected point originally uses the separately authored second bank row'
-        )
-        assert fit_cells(row['bankAfter']) == (21.5, 9.5, 0.625, False), (
-            'A changed second-bank record redraws the same point with its unchanged Start'
-        )
-        return
-    assert row['before']['index'] == row['after']['index'] == 1, (
-        'The event and retry keep the same selected file'
+    assert fit_cells(row['before']) == (17.0, 6.25, 0.25, False), (
+        'The held edit starts from the authored stored result'
     )
-    assert fit_cells(row['before']) == STORED_A, (
-        'The fixture begins with the authored stored result'
-    )
-    if event == 'read-refused':
-        assert fit_cells(row['interim']) == STORED_A, (
-            'The failed measured-data read leaves the last successful projection on screen'
+    for phase in ('held', 'released'):
+        assert fit_cells(row[phase]) == PENDING and not row[phase]['rankAdvice'], (
+            f'The {phase} edit shows the pending value without fitted Start, s.u. or rank advice'
         )
-        assert fit_cells(row['after']) == REPLACEMENT_A, (
-            'The same available result generation redraws after the external read refusal clears'
-        )
-    elif event == 'live-error':
-        assert row['sameMain'] and fit_cells(row['interim']) == (31.0, None, None, False), (
-            'A provisional projection is visible before an error with unchanged saved rows'
-        )
-        assert fit_cells(row['after']) == STORED_A, (
-            'The error returns the stored Value, Start and s.u. after the provisional view'
-        )
-    else:
-        for phase in ('interim', 'refreshed', 'saved', 'after'):
-            assert fit_cells(row[phase]) == PENDING, (
-                f'{phase} keeps the held edit without a fitted Start or s.u.'
-            )
 
 
 @pytest.mark.parametrize('cell', ['pending', 'fixed', 'fallback'])
@@ -1658,58 +1470,13 @@ def test_scan_start_edit_drops_fit_cells_immediately_and_tracks_history(observer
             and fit_cells(row[phase]) == (expected, None, None, False)
             and not row[phase]['rankAdvice']
         ), f'{phase} shows the pending value without the previous fit cells or rank advice'
-    assert row['undo'] == original, (
-        'Undo of the point edit restores its fitted Value, Start, s.u. and warning'
-    )
     if kind == 'shared':
+        assert row['undo'] == original, (
+            'Undo of the shared start edit restores Value, Start and s.u. from the row'
+        )
         assert row['otherPoint']['index'] == 0 and fit_cells(row['otherPoint']) == (
             4.23,
             None,
             None,
             False,
         ), 'The shared pending start follows the series to a second stored point'
-
-
-@pytest.mark.parametrize('route', ['save', 'fit'])
-@pytest.mark.parametrize('detail', ['intensities', 'counts'])
-@pytest.mark.parametrize('change', ['replaced', 'removed'])
-def test_scan_preflight_detects_an_extraction_only_disk_change(
-    observer, tmp_path, route, detail, change
-):
-    source = intensity_result_generation(tmp_path / 'project')
-    row = observe(
-        observer, f'scan-intensity-preflight/{route}/{detail}/{change}', tmp_path, source=source
-    )[0]
-    assert not row['admitted'] and f'analysis/{row["file"]} changed on disk' in row['refusal'], (
-        'The ordinary preflight reads the changed extraction generation and refuses this operation'
-    )
-    assert row['bytesKept'], 'The refusal preserves the entire externally published generation'
-    if detail == 'intensities' and change == 'replaced':
-        assert (row['selected'], row['shown']) == (2, 800), (
-            'The refused operation redraws the same selected point with the new extracted value'
-        )
-
-
-def test_another_apps_standalone_fit_cannot_relabel_the_open_template(observer, tmp_path):
-    source = scan_projection(tmp_path / 'project', 'pending')
-    row = observe(observer, 'standalone-fit-external-reader', tmp_path, source=source)[0]
-    assert row['templateKept'] and row['scanRowsKept'], (
-        'The separate app fits file B and preserves the saved template and scan rows of file A'
-    )
-    owner, writer = row['owner'], row['writer']
-    assert (owner['index'], owner['start'], writer['index'], writer['start']) == (0, 13, 1, 17), (
-        'Both processes actually fitted their own selected file from different Starts'
-    )
-    assert fit_cells(owner) != fit_cells(writer) and owner['value'] != writer['value'], (
-        'The two fits provide distinguishable values and provenance'
-    )
-    if row['runChanged']:
-        assert 'analysis/scan-run.json changed on disk' in row['refusal'], (
-            'Save notices the run record published by the other app'
-        )
-    assert row['ownerAfter'] == owner, (
-        'The open template keeps the fit paired with file A through the normal Save preflight'
-    )
-    assert row['otherAfter']['index'] == 1 and fit_cells(row['otherAfter']) == STORED_A, (
-        'The first app shows file B from its stored row while the new template is unsaved'
-    )

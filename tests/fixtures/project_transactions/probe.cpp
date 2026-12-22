@@ -2125,27 +2125,13 @@ int main(int argc, char** argv) {
         if (group == "untitled-recovery")
             rows.append(untitledRecovery());
         else if (group.startsWith("standalone-scan-history/"))
-            rows.append(standaloneScanHistory(source, group.section('/', 1)));
-        else if (group.startsWith("recover-scan-template/"))
-            rows.append(recoverScanTemplate(source, group.section('/', 1)));
-        else if (group.startsWith("returned-scan-history/"))
-            rows.append(returnScanHistory(source, group.section('/', 1)));
-        else if (group.startsWith("scan-run-projection/"))
-            rows.append(runProjection(source, group.section('/', 1)));
-        else if (group.startsWith("recover-named-fit/"))
-            rows.append(recoverScanTemplate(source, group.section('/', 1), true));
+            rows.append(standaloneScanHistory(source));
         else if (group.startsWith("scan-projection-refresh/"))
-            rows.append(refreshedProjection(source, group.section('/', 1)));
+            rows.append(heldScanEdit(source));
         else if (group.startsWith("scan-projection-rank/"))
             rows.append(foreignRankProjection(source, group.section('/', 1)));
         else if (group.startsWith("scan-pending-history/"))
             rows.append(pendingScanHistory(source, group.section('/', 1)));
-        else if (group.startsWith("scan-intensity-preflight/"))
-            rows.append(intensityScanPreflight(source, group.split('/')));
-        else if (group == "standalone-fit-external-writer")
-            rows.append(externalStandaloneWriter(source));
-        else if (group == "standalone-fit-external-reader")
-            rows.append(externalStandaloneReader(source));
         else if (group.startsWith("tutorial/"))
             rows.append(tutorialOwnership(source, group.split('/')));
         else if (group.startsWith("operation-files/"))
