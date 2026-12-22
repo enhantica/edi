@@ -10,8 +10,11 @@
 #
 # measurement_platform = linux
 # measurement_source = local
-# measured_utc = 2026-12-22T03:41:11Z
+# measured_utc = 2026-12-22T07:46:28Z
 #
+# Recorded from: measured test run (38 node(s) measured once, 223477 banked, 0 stale row(s) dropped)
+# Collected tests: 352453; with a reported duration: 117995
+# Module-scoped fixture costs recorded: 267
 # Recorded from: merge of runtime banks 0859a5920 and 78c7232dc (dev); existing measurements retained
 # Recorded from: merge of runtime banks 653bc2741 and 8555f9405 (dev); existing measurements retained
 # Recorded from: measured test run (125 node(s) measured once, 222839 banked, 20 stale row(s) dropped)
@@ -36,13 +39,10 @@
 # Recorded from: measured test run (11 node(s) measured once, 222448 banked, 0 stale row(s) dropped)
 # Collected tests: 316006; with a reported duration: 117152
 # Module-scoped fixture costs recorded: 257
-#
 # measured_utc = 2026-12-21T12:12:24Z
-#
 # Recorded from: measured test run (9 node(s) measured once, 222834 banked, 0 stale row(s) dropped)
 # Collected tests: 344703; with a reported duration: 117479
 # Module-scoped fixture costs recorded: 266
-#
 # measured_utc = 2026-12-19T19:24:22Z
 # Recorded from: 86bb6a96c bank with three modules moved to full CI and the serial Linux colour scan remeasured at 0.078 s
 # Collected tests: 344144; with a reported duration: 117317
@@ -222,12 +222,12 @@
 # so the header cannot disagree with the rows beneath it. Holes now SURVIVE a
 # regeneration: they used to be rewritten as 0.000, which is a
 # measurement nobody took and which passes every tier threshold.
-# inventory_python = 352417
+# inventory_python = 352453
 # inventory_cpp = 79
-# inventory_measured = 223477
-# inventory_unmeasured = 129019
+# inventory_measured = 223512
+# inventory_unmeasured = 129020
 # Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
-# inventory_pr_python = 40402
+# inventory_pr_python = 40438
 
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:dark]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:light]
@@ -245201,6 +245201,10 @@ UNMEASURED:not-completed-in-this-run	tests/system/app/test_post_release_stabilit
 UNMEASURED:not-completed-in-this-run	tests/system/app/test_post_release_stability.py::test_user_stability[d_asymmetric_unit_keeps_cobalt_sites]
 UNMEASURED:not-completed-in-this-run	tests/system/app/test_post_release_stability.py::test_user_stability[e_magnetic_cif_menu_and_drop:0-menu]
 UNMEASURED:not-completed-in-this-run	tests/system/app/test_post_release_stability.py::test_user_stability[e_magnetic_cif_menu_and_drop:1-drop]
+1.390	tests/system/app/test_rank_deficiency_display.py::test_fitted_uncertainty_at_the_app_boundary[moment]
+2.110	tests/system/app/test_rank_deficiency_display.py::test_fitted_uncertainty_at_the_app_boundary[reopened_moment]
+3.660	tests/system/app/test_rank_deficiency_display.py::test_fitted_uncertainty_at_the_app_boundary[summary]
+2.530	tests/system/app/test_rank_deficiency_display.py::test_fitted_uncertainty_at_the_app_boundary[width]
 1.410	tests/system/app/test_rank_deficiency_display.py::test_parameter_table_names_undetermined_uncertainties
 0.145	tests/system/app/test_release_application_behavior.py::test_release_application_behavior[examples]
 UNMEASURED:failed-in-this-run	tests/system/app/test_release_application_behavior.py::test_release_application_behavior[test_calculation_range_is_powder_only]
@@ -342324,6 +342328,38 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_query_operation_ownership.py:
 0.950	tests/system/py/test_rank_deficiency_result.py::test_published_cif_keeps_values_without_finite_errors_for_dropped_columns
 0.000	tests/system/py/test_rank_deficiency_result.py::test_python_consumer_preserves_named_rank_diagnostics[exact]
 0.000	tests/system/py/test_rank_deficiency_result.py::test_python_consumer_preserves_named_rank_diagnostics[near]
+0.630	tests/system/py/test_rank_report_detail_cells.py::test_detail_cell_labels_a_dropped_fitted_direction[absorption]
+0.600	tests/system/py/test_rank_report_detail_cells.py::test_detail_cell_labels_a_dropped_fitted_direction[atom]
+0.850	tests/system/py/test_rank_report_detail_cells.py::test_detail_cell_labels_a_dropped_fitted_direction[broadening]
+0.610	tests/system/py/test_rank_report_detail_cells.py::test_detail_cell_labels_a_dropped_fitted_direction[cell]
+0.640	tests/system/py/test_rank_report_detail_cells.py::test_detail_cell_labels_a_dropped_fitted_direction[extinction]
+0.590	tests/system/py/test_rank_report_detail_cells.py::test_detail_cell_labels_a_dropped_fitted_direction[instrument]
+0.620	tests/system/py/test_rank_report_detail_cells.py::test_detail_cell_labels_a_dropped_fitted_direction[peak]
+0.830	tests/system/py/test_rank_report_detail_cells.py::test_detail_cell_labels_a_dropped_fitted_direction[profile]
+0.640	tests/system/py/test_rank_report_detail_cells.py::test_detail_cell_labels_a_dropped_fitted_direction[shape]
+0.650	tests/system/py/test_rank_report_detail_cells.py::test_detail_cell_labels_a_dropped_fitted_direction[size-coefficient]
+0.750	tests/system/py/test_rank_report_detail_cells.py::test_detail_cell_labels_a_dropped_fitted_direction[strain-coefficient]
+1.140	tests/system/py/test_rank_report_detail_cells.py::test_detail_cell_labels_a_dropped_fitted_direction[tensor]
+0.810	tests/system/py/test_rank_report_detail_cells.py::test_report_shows_all_three_caglioti_null_participants
+0.630	tests/system/py/test_rank_uncertainty_lifecycle.py::test_exact_full_rank_fit_labels_zero_uncertainty[model]
+0.620	tests/system/py/test_rank_uncertainty_lifecycle.py::test_exact_full_rank_fit_labels_zero_uncertainty[text]
+0.650	tests/system/py/test_rank_uncertainty_lifecycle.py::test_free_coefficient_outside_the_latest_fit_has_no_warning
+0.700	tests/system/py/test_rank_uncertainty_lifecycle.py::test_live_near_fit_labels_absent_named_uncertainties[model]
+0.930	tests/system/py/test_rank_uncertainty_lifecycle.py::test_live_near_fit_labels_absent_named_uncertainties[text]
+0.880	tests/system/py/test_rank_uncertainty_lifecycle.py::test_measured_only_rank_names_match_the_returned_uncertainties
+0.820	tests/system/py/test_rank_uncertainty_lifecycle.py::test_multibank_result_displays_each_dropped_coefficient[joint-zero]
+0.600	tests/system/py/test_rank_uncertainty_lifecycle.py::test_multibank_result_displays_each_dropped_coefficient[joint]
+0.560	tests/system/py/test_rank_uncertainty_lifecycle.py::test_multibank_result_displays_each_dropped_coefficient[pooled-zero]
+0.520	tests/system/py/test_rank_uncertainty_lifecycle.py::test_multibank_result_displays_each_dropped_coefficient[pooled]
+1.020	tests/system/py/test_rank_uncertainty_lifecycle.py::test_saved_fitted_coefficient_keeps_its_uncertainty_warning[joint]
+0.960	tests/system/py/test_rank_uncertainty_lifecycle.py::test_saved_fitted_coefficient_keeps_its_uncertainty_warning[near]
+0.710	tests/system/py/test_rank_uncertainty_lifecycle.py::test_saved_fitted_coefficient_keeps_its_uncertainty_warning[perfect]
+0.780	tests/system/py/test_rank_uncertainty_lifecycle.py::test_saved_fitted_coefficient_keeps_its_uncertainty_warning[pooled]
+0.510	tests/system/py/test_rank_uncertainty_lifecycle.py::test_selected_scan_row_retains_its_uncertainty_warning[scan-zero]
+0.550	tests/system/py/test_rank_uncertainty_lifecycle.py::test_selected_scan_row_retains_its_uncertainty_warning[scan]
+UNMEASURED:failed-in-this-run	tests/system/py/test_rank_uncertainty_lifecycle.py::test_stage_determination_commits_equality_or_restores_the_start[below-1.875]
+1.010	tests/system/py/test_rank_uncertainty_lifecycle.py::test_stage_determination_commits_equality_or_restores_the_start[equal-2.0]
+0.010	tests/system/py/test_rank_uncertainty_lifecycle.py::test_unfitted_free_coefficient_has_no_uncertainty_warning
 0.005	tests/system/py/test_rendering_setup.py::test_actual_qt_renderer_reference_is_available
 0.000	tests/system/py/test_rendering_setup.py::test_detected_rendering_setup_in_the_app[test_default_uses_detected_renderer]
 0.000	tests/system/py/test_rendering_setup.py::test_detected_rendering_setup_in_the_app[test_develop_reports_detection]
