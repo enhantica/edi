@@ -1771,37 +1771,29 @@ private slots:
         QVERIFY(session);
         QCOMPARE(session->recoveryOffers().size(), 2);
         QSignalSpy failed(session, &Session::loadFailed);
+        // The real window, created and then shown as the app shows it.
         QQmlComponent component(&engine);
-        component.setData(R"(
-            import QtQuick
-            import QtQuick.Controls
-            import edi.app
-            ApplicationWindow {
-                width: 900; height: 700; visible: true
-                property alias recovery: dialog
-                RecoveryDialog { id: dialog }
-                function press(name) {
-                    const which = { open: Dialog.Open, discard: Dialog.Discard, ok: Dialog.Ok }[name];
-                    const button = dialog.standardButton(which);
-                    if (!button)
-                        return false;
-                    button.click();
-                    return true;
-                }
-            })", QUrl());
+        component.loadFromModule("edi.app", "Main");
         QScopedPointer<QObject> window(component.create());
         QVERIFY2(window, qPrintable(component.errorString()));
-        auto* dialog = window->property("recovery").value<QObject*>();
-        QVERIFY(dialog);
+        window->setProperty("visible", true);
+        const auto find = [&](const QString& name) -> QObject* {
+            auto* offer = window->findChild<QObject*>(QStringLiteral("recovery"));
+            if (offer == nullptr || name.isEmpty()) return offer;
+            auto* button = offer->findChild<QObject*>(name);
+            return button != nullptr && button->property("visible").toBool() ? button : nullptr;
+        };
+        QTRY_VERIFY_WITH_TIMEOUT(find({}) != nullptr, 30000);
+        QObject* const dialog = find({});
         const auto asking = [&](const QString& id, const char* state) {
             return dialog->property("opened").toBool() && dialog->property("offerId").toString() == id &&
                    (state == nullptr ? !dialog->property("notice").toBool() : dialog->property(state).toBool());
         };
         const auto press = [&](const char* name) {
-            QVariant pressed;
-            return QMetaObject::invokeMethod(window.data(), "press", Q_RETURN_ARG(QVariant, pressed),
-                                             Q_ARG(QVariant, QString::fromLatin1(name))) &&
-                   pressed.toBool();
+            QObject* button = nullptr;
+            return QTest::qWaitFor([&] { return (button = find(QStringLiteral("recovery.") + QLatin1String(name))); },
+                                   30000) &&
+                   QMetaObject::invokeMethod(button, "click");
         };
 
         // The damaged copy: Open fails, and the offer itself says so, once.

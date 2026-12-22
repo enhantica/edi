@@ -1083,9 +1083,10 @@ EaComponents.ApplicationWindow {
         }
     }
 
-    // The copies of untitled projects edi stopped before saving, offered once the start's intro is over.
+    // The copies of untitled projects edi stopped before saving, offered once the window shows and the start's intro is
+    // over.
     RecoveryDialog {
-        waiting: homeIntro.running || homeIntro.pending
+        waiting: !window.visible || homeIntro.running || homeIntro.pending
     }
 
     // Save as (edi ADR-0052): the format and whether to keep working where the project is (a copy) come from Get
