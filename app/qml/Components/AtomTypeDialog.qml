@@ -21,6 +21,12 @@ AppDialog {
     property string element: ""
     property string chosenKey: ""
     property string search: ""
+    // The type the site had when the dialog opened: deuterium's two spellings, D and 2H (ADR-0067 §8), are one row,
+    // and a site keeps its own spelling when the choice stays on it.
+    property string openedType: ""
+    function rowKeyOf(type) {
+        return type.toLowerCase() === "2h" ? "D" : type;
+    }
     signal chosen(int siteRow, string key)
     title: qsTr("Atom type")
     standardButtons: Dialog.Ok | Dialog.Cancel
@@ -63,7 +69,8 @@ AppDialog {
     readonly property real tableHeight: 9 * tile + 8 * gap + gap * 2
     function openFor(row, type) {
         siteRow = row;
-        chosenKey = type;
+        openedType = type;
+        chosenKey = rowKeyOf(type);
         element = elementOf(type);
         search = "";
         searchField.text = "";
@@ -113,9 +120,9 @@ AppDialog {
                 return i;
         return -1;
     }
-    // The row a typed key names, whatever its case (57fe is 57Fe).
+    // The row a typed key names, whatever its case (57fe is 57Fe) or spelling (2H is D).
     function rowOfTyped(text) {
-        const wanted = text.trim().toLowerCase();
+        const wanted = dialog.rowKeyOf(text.trim()).toLowerCase();
         for (let i = 0; i < isotopeModel.count; ++i)
             if (isotopeModel.get(i).key.toLowerCase() === wanted)
                 return i;
@@ -163,7 +170,7 @@ AppDialog {
     }
     onAccepted: {
         if (dialog.chosenKey !== "")
-            dialog.chosen(dialog.siteRow, dialog.chosenKey);
+            dialog.chosen(dialog.siteRow, dialog.chosenKey === dialog.rowKeyOf(dialog.openedType) ? dialog.openedType : dialog.chosenKey);
     }
     contentWidth: tableArea.x + tableArea.width
     contentHeight: tableArea.y + tableArea.height

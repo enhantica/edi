@@ -39,7 +39,8 @@ periodic table, and beside it the isotopes of the chosen element with their abun
 4. **Typing an isotope.** A typed isotope, `57Fe` or `57fe`, highlights its row, and Enter takes it, whatever
    element the table shows (`7li` chooses lithium and takes 7Li); a mass number the table lacks takes nothing, never
    the natural mixture. Enter on a text without a mass number and with one element left takes that element's natural
-   mixture. A click on a tile chooses the element and its natural mixture; a click
+   mixture. Deuterium is one row, D, whichever of its two spellings (D, 2H; ADR-0067 §8) is typed or the site has; a
+   site opened as 2H keeps that spelling when the choice stays on deuterium. A click on a tile chooses the element and its natural mixture; a click
    on a row chooses the row; OK, Enter or a double click sets the site's type. Cancel changes nothing.
 5. **The footer.** OK is rightmost with Cancel at its left (ADR-0017 §22).
 
