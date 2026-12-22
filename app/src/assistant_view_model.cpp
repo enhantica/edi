@@ -16,6 +16,7 @@
 #include "assistant_runtime_config.hpp"
 #include "assistant_thread_settings.hpp"
 #endif
+#include "edi/sharing.hpp"
 #include "edi/version.hpp"
 #include <QSysInfo>
 #include <QDebug>
@@ -11390,9 +11391,25 @@ struct AssistantViewModel::State {
         // Boxes of one kind are clicked together, so the table's category is chosen once per kind rather than again
         // for every site; within a kind they keep the project's order.
         std::vector<std::pair<std::string, QJsonObject>> found;
-        for (const auto& entry : edi::parameter_entries(*project->assistantProject())) {
-            if (!entry.parameter || entry.parameter->dependence != edi::Dependence::Independent) continue;
-            const bool wanted = free.count(entry.path) != 0;
+        // The table does not list what the calculation method leaves idle or the project hides (a Le Bail phase scale,
+        // ADR-0114), so there is no box to click; the fit does not vary them and their flags stay.
+        auto& live = *project->assistantProject();
+        const auto hidden = live.hidden_parameters();
+        const auto entries = edi::parameter_entries(live);
+        std::map<const edi::Parameter*, std::string> path_of;
+        for (const auto& entry : entries) if (entry.parameter) path_of.emplace(entry.parameter, entry.path);
+        for (const auto& entry : entries) {
+            if (!entry.parameter || entry.parameter->dependence != edi::Dependence::Independent || entry.parameter->fit_method_idle ||
+                std::ranges::find(hidden, entry.parameter) != hidden.end())
+                continue;
+            // A shared group has one row, its leader's, and one flag for every copy (ADR-0116): it is wanted free when
+            // any copy is.
+            const auto* leader = edi::shared_leader(live, *entry.parameter);
+            if (leader && leader != entry.parameter) continue;
+            bool wanted = free.count(entry.path) != 0;
+            if (leader)
+                for (const auto* copy : edi::shared_group(live, *entry.parameter))
+                    if (const auto at = path_of.find(copy); at != path_of.end()) wanted = wanted || free.count(at->second) != 0;
             if (entry.parameter->free.get() == wanted || (following && (wanted || !tied.count(entry.path)))) continue;
             std::string kind = entry.block_kind + '/' + entry.category + '/' + entry.name.substr(0, entry.name.find('_'));
             found.emplace_back(std::move(kind), QJsonObject{{"path", QString::fromStdString(entry.path)}, {"free", wanted}});
