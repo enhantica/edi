@@ -23,6 +23,10 @@ def observations(beam_mode, padded):
     return rows, intervals
 
 
+def plain_bragg_rows(rows):
+    return [(x, y, su) for x, y, su in rows if y > 0 or su == 0]
+
+
 def write_xye(path, rows):
     path.write_text(''.join(f'{x} {y} {su}\n' for x, y, su in rows), encoding='utf-8')
 

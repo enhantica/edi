@@ -6,7 +6,7 @@ from pathlib import Path
 import edi
 import pytest
 
-from tests.fixtures.unmeasured_powder import BEAM_MODES, observations
+from tests.fixtures.unmeasured_powder import BEAM_MODES, observations, plain_bragg_rows
 
 ROOT = Path(__file__).resolve().parents[3]
 D20_DATA = ROOT / 'docs/user/cli/pd-neut-cwl_cosio-d20_2k/project/experiments/d20.edi'
@@ -121,8 +121,20 @@ def test_python_detects_runs_and_keeps_measured_points(tmp_path, beam_mode, padd
     rows, expected = observations(beam_mode, padded)
     project = load_powder(tmp_path, rows, beam_mode=beam_mode)
     experiment = project.experiments['pattern']
-    assert tuple(experiment.data.intensity_meas_su) == tuple(su for _, _, su in rows), (
-        'Python loads explicit uncertainties, including zero uncertainty and measured zero counts'
+    admitted = plain_bragg_rows(rows)
+    assert (
+        list(
+            zip(
+                experiment.data.axis(),
+                experiment.data.intensity_meas,
+                experiment.data.intensity_meas_su,
+                strict=True,
+            )
+        )
+        == admitted
+    ), 'The plain Bragg reader drops only the nonpositive row with positive uncertainty'
+    assert len(rows) - len(admitted) == int(padded), (
+        'The padded fixture exercises exactly one nonpositive row with positive uncertainty'
     )
     assert sorted(detect(experiment)) == expected, (
         'Python proposes both padded ends and the isolated unmeasured point only'

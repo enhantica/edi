@@ -601,9 +601,14 @@ ExperimentWorkflowSession {
         tryCompare(settled, "count", 1, 5000, "The load settles after accepting the dialog");
         compare(settled.signalArguments[0][1], true, "The observations and exclusions are accepted");
         const experiment = project.currentExperiment;
-        if (fixture.observations)
+        if (fixture.observations) {
             compare(measured(experiment), fixture.observations,
-                    "Loading preserves the measured rows and their explicit uncertainties");
+                    "The plain Bragg reader keeps the admitted rows and their explicit uncertainties");
+            const skipped = loadInformation.signalArguments.map(args => String(args[0]))
+                .filter(message => /1 row.*intensity.*0 skipped/i.test(message));
+            compare(skipped.length, fixture.skippedNonpositive,
+                    "The load reports the one nonpositive row with positive uncertainty when present");
+        }
         const intervals = Probe.rows(experiment.excludedRegions).sort((a, b) => a.start - b.start);
         const proposed = fixture.legacyReason ? intervals.filter(region =>
             region.start === fixture.intervals[0][0] && region.end === fixture.intervals[0][1]) : intervals;
@@ -626,6 +631,73 @@ ExperimentWorkflowSession {
         }
         compare(messages.length, intervals.length, "Messages identifies every applied exclusion exactly once");
     }
+
+    function check_unmeasured_with_regions_off_data() {
+        return ["neutron", "tof"].map(tag => ({tag}));
+    }
+
+    function check_unmeasured_with_regions_off(data) {
+        const fixture = inputs().unchecked[data.tag];
+        const load = (file, suggested) => {
+            Session.closeProject();
+            verify(Session.openProject(fixture.project), "The witness opens with its powder profile and phase");
+            openPage();
+            const project = Session.project;
+            settled.target = project;
+            settled.clear();
+            verify(project.loadDataInto(project.currentExperiment, file),
+                   "The powder load accepts the authored observations");
+            const panel = options();
+            compare(panel.question.hasRegions, suggested,
+                    "Only the file with the zero uncertainty proposes an exclusion");
+            if (suggested)
+                click(stepControl(panel, "regions"));
+            answer(panel, "OK");
+            tryCompare(settled, "count", 1, 5000, "The load settles with regions unchecked");
+            compare(settled.signalArguments[0][1], true, "The unchecked region step permits the load");
+            return project;
+        };
+        const clean = load(fixture.clean, false).currentExperiment;
+        const background = estimatedPoints(clean);
+        const scale = clean.scale.value;
+        verify(background.length >= 2 && Number.isFinite(scale) && scale > 0 && scale !== 0.4,
+               "The omitted-channel control estimates both background and scale: " +
+               background.length + " points, scale " + scale);
+        const project = load(fixture.padded, true);
+        const experiment = project.currentExperiment;
+        compare(estimatedPoints(experiment), background,
+                "The background estimate is identical to one with the unmeasured channel removed");
+        fuzzyCompare(experiment.scale.value, scale, Math.abs(scale) * 1e-8,
+                     "The scale estimate is identical to one with the unmeasured channel removed");
+
+        tryVerify(() => !project.calculating && project.readyForEdit(), 8000,
+                  "The loaded pattern is ready for its constant-background fit");
+        experiment.scale.value = 0;
+        experiment.scale.free = false;
+        experiment.backgroundEstimateMode = "manual";
+        experiment.backgroundType = "polynomial";
+        const terms = experiment.backgroundTerms;
+        if (terms.count === 0)
+            terms.append();
+        const coefficient = Probe.rows(terms).find(term => term.order === 0)?.coef;
+        verify(terms.count === 1 && coefficient !== undefined,
+               "The weighted-mean witness fits only a constant background");
+        coefficient.value = 1;
+        coefficient.free = true;
+        tryVerify(() => !project.calculating && project.fit.available, 8000,
+                  "The real fit is available after loading with regions unchecked");
+        fitFinished.target = project.fit;
+        fitFinished.clear();
+        project.fit.start();
+        tryVerify(() => fitFinished.count === 1 || project.fit.outcome === "failed", 15000,
+                  "The fit reaches a terminal result");
+        compare(project.fit.outcome, "success", "The unmeasured channel cannot make the fit refuse");
+        const fitted = Probe.rows(project.currentExperiment.backgroundTerms).find(term => term.order === 0);
+        fuzzyCompare(fitted.coef.value, fixture.mean, 1e-4,
+                     "The fit obtains the weighted mean of only the measured observations");
+    }
+
+    SignalSpy { id: fitFinished; signalName: "finished" }
 
     function check_tof_load_message_data() {
         return ["added", "replaced"].map(tag => ({tag}));

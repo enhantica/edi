@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: BSD-3-Clause
 """Project loading and exclusion write-back through the CLI."""
 
+import math
 import os
 import re
 import shutil
@@ -44,14 +45,9 @@ def stage_project(folder, beam_mode, rows):
     return record
 
 
-@pytest.mark.parametrize('beam_mode', BEAM_MODES, ids=['cwl', 'tof'])
-@pytest.mark.parametrize('padded', [True, False], ids=['padded', 'measured'])
-def test_cli_preserves_automatic_exclusions_on_save(tmp_path, beam_mode, padded):
-    rows, expected = observations(beam_mode, padded)
-    project = tmp_path / 'project'
-    record = stage_project(project, beam_mode, rows)
+def calculate(project, *options):
     run = subprocess.run(
-        [sys.executable, '-m', 'edi', 'calc', str(project)],
+        [sys.executable, '-m', 'edi', 'calc', str(project), *options],
         capture_output=True,
         text=True,
         check=False,
@@ -59,10 +55,46 @@ def test_cli_preserves_automatic_exclusions_on_save(tmp_path, beam_mode, padded)
         env={**os.environ, 'OMP_NUM_THREADS': '1', 'OPENBLAS_NUM_THREADS': '1'},
     )
     assert run.returncode == 0, 'The CLI calculates with the detected exclusions: ' + run.stderr
-    block = gemmi.cif.read_file(str(record)).sole_block()
-    regions = block.find(['_excluded_region.start', '_excluded_region.end'])
-    assert sorted((float(region[0]), float(region[1])) for region in regions) == expected, (
-        'CLI write-back keeps just the padded ends and the isolated unmeasured point'
+
+
+def read_block(path):
+    return gemmi.cif.read_file(str(path)).sole_block()
+
+
+def read_regions(block):
+    rows = block.find(['_excluded_region.start', '_excluded_region.end'])
+    return sorted((float(start), float(end)) for start, end in rows)
+
+
+@pytest.mark.parametrize('beam_mode', BEAM_MODES, ids=['cwl', 'tof'])
+@pytest.mark.parametrize('padded', [True, False], ids=['padded', 'measured'])
+def test_cli_preserves_automatic_exclusions_on_save(tmp_path, beam_mode, padded):
+    rows, expected = observations(beam_mode, padded)
+    project = tmp_path / 'project'
+    record = stage_project(project, beam_mode, rows)
+    output = tmp_path / 'calculated'
+    calculate(project, '--output', str(output))
+    block = read_block(output / record.relative_to(project))
+    assert read_regions(block) == expected, (
+        'The explicit calculation output saves both padded runs and the exact singleton'
+    )
+    _, _, axis = TEMPLATES[beam_mode]
+    measured = block.find([f'_data.{axis}', '_data.intensity_meas', '_data.intensity_meas_su'])
+    assert [tuple(map(float, row)) for row in measured] == rows, (
+        'The native project keeps the measured zero with positive uncertainty'
+    )
+    calculate(project)
+    block = read_block(record)
+    assert read_regions(block) == [], 'In-place calc leaves the source region table alone'
+    calculated = block.find(['_data_calc.x', '_data_calc.intensity_calc'])
+    assert [float(x) for x, _ in calculated] == [x for x, _, _ in rows], (
+        'The calculated series covers the authored grid'
+    )
+    assert [float(x) for x, y in calculated if y == '.'] == [x for x, _, su in rows if su == 0], (
+        'In-place calc masks only the unmeasured rows'
+    )
+    assert all(math.isfinite(float(y)) for _, y in calculated if y != '.'), (
+        'In-place calc returns finite values at measured rows, including the measured zero'
     )
 
 

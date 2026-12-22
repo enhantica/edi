@@ -3,12 +3,14 @@
 import json
 import re
 import shutil
+from math import asin, degrees, exp, sqrt
 from pathlib import Path
 
 import pytest
 
 from tests.fixtures import wish_banks
-from tests.fixtures.unmeasured_powder import BEAM_MODES, observations, write_xye
+from tests.fixtures.project_exports import powder
+from tests.fixtures.unmeasured_powder import BEAM_MODES, observations, plain_bragg_rows, write_xye
 from tests.integration.app.online_load_host import run_online_host
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -127,9 +129,22 @@ def region_patterns(mailbox, d20):
             unmeasured[case] = {
                 'beamMode': beam_mode,
                 'path': path.as_uri(),
-                'observations': rows,
+                'observations': plain_bragg_rows(rows),
+                'skippedNonpositive': int(padded),
                 'intervals': intervals,
             }
+        rows, _ = observations(beam_mode, False)
+        x, y, _ = rows[43]
+        rows[43] = (x, y, 0)
+        path = mailbox / f'{tag}-singleton.xye'
+        write_xye(path, rows)
+        unmeasured[f'{tag}-singleton'] = {
+            'beamMode': beam_mode,
+            'path': path.as_uri(),
+            'observations': rows,
+            'intervals': [(x, x)],
+            'skippedNonpositive': 0,
+        }
     for tag, beam_mode, source, interior in (
         ('cwl', BEAM_MODES[0], d20, 40),
         ('tof', BEAM_MODES[1], wish.read_text(encoding='utf-8'), 100000),
@@ -147,6 +162,47 @@ def region_patterns(mailbox, d20):
             'legacyReason': 'direct beam' if tag == 'cwl' else 'noisy end',
         }
     return {'wish': wish.as_uri(), 'unmeasured': unmeasured}
+
+
+def prepared_unchecked_region_option(mailbox):
+    cases = {}
+    for mode in ('neutron', 'tof'):
+        setup = powder.experiment_text(
+            mode,
+            links='salt 0.4',
+            overrides={
+                '_background.type': 'line-segment',
+                '_background.x_min': None,
+                '_background.x_max': None,
+            },
+        ).split('loop_\n_background.', 1)[0]
+        source = powder.write_project(mailbox / f'{mode}-unchecked', mode, experiment=setup)
+        spacing = powder.CELL / sqrt(8)
+        center, width = (
+            (powder.DIFC * spacing - 1.54 * spacing**2, 45)
+            if mode == 'tof'
+            else (degrees(2 * asin(2.4 / (2 * spacing))), 0.2)
+        )
+        rows = [
+            (x, y + 5000 * exp(-(((x - center) / width) ** 2)), su)
+            for x, y, su in powder.observations(mode)
+        ]
+        index = len(rows) // 2
+        admitted = rows[:index] + rows[index + 1 :]
+        missing = [*rows[:index], (rows[index][0], 1, 0), *rows[index + 1 :]]
+        clean = mailbox / f'{mode}-omitted.xye'
+        padded = mailbox / f'{mode}-unknown.xye'
+        write_xye(clean, admitted)
+        write_xye(padded, missing)
+        weight = sum(1 / su**2 for _, _, su in admitted)
+        mean = sum(y / su**2 for _, y, su in admitted) / weight
+        cases[mode] = {
+            'project': source.as_uri(),
+            'clean': clean.as_uri(),
+            'padded': padded.as_uri(),
+            'mean': mean,
+        }
+    return cases
 
 
 @pytest.fixture(scope='module')
@@ -189,6 +245,7 @@ def options_host(tmp_path_factory):
             'measured': measured.as_uri(),
             'second': second.as_uri(),
             **region_patterns(mailbox, data),
+            'unchecked': prepared_unchecked_region_option(mailbox),
             'refusal': wavelength_refusal_inputs(mailbox),
             'shared_xray': prepared_shared_xray(mailbox),
             'series': series,
@@ -326,3 +383,13 @@ def test_copied_series_publication_keeps_files_during_an_unrelated_refusal(optio
 )
 def test_load_dialog_reports_unmeasured_regions(options_host, case):
     options_host.check('unmeasured_regions', case)
+
+
+@pytest.mark.parametrize('mode', ['cwl', 'tof'])
+def test_load_dialog_confirms_an_isolated_unmeasured_point(options_host, mode):
+    options_host.check('unmeasured_regions', f'{mode}-singleton')
+
+
+@pytest.mark.parametrize('mode', ['neutron', 'tof'])
+def test_disabled_region_step_keeps_unmeasured_points_out_of_estimates_and_fit(options_host, mode):
+    options_host.check('unmeasured_with_regions_off', mode)

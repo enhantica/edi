@@ -10,7 +10,7 @@
 #
 # measurement_platform = linux
 # measurement_source = local
-# measured_utc = 2026-12-21T22:57:38Z
+# measured_utc = 2026-12-22T20:44:54Z
 #
 # Recorded from: slowest of three isolated replays of the compact peak-profile gate
 #
@@ -215,6 +215,9 @@
 # Recorded from: isolated FullProf population checks with edi a1eb6ba90
 # Recorded from: isolated FullProf catalogue provenance checks over edi ecbf3b236
 # Recorded from: scoped serial measurement of fourteen browser omitted input cases
+# Recorded from: focused powder tests (seq3-python-final-pre.log); carry unrelated bank rows
+# Collected tests: 352362; with a reported duration: 118045
+# Module-scoped fixture costs recorded: 268
 #
 # Breaches are decided PER TIER against the table
 # below, which the loader validates against the code constants - a manifest must state
@@ -229,12 +232,12 @@
 # so the header cannot disagree with the rows beneath it. Holes now SURVIVE a
 # regeneration: they used to be rewritten as 0.000, which is a
 # measurement nobody took and which passes every tier threshold.
-# inventory_python = 352339
+# inventory_python = 352362
 # inventory_cpp = 259
-# inventory_measured = 223557
-# inventory_unmeasured = 129041
+# inventory_measured = 223566
+# inventory_unmeasured = 129055
 # Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
-# inventory_pr_python = 40324
+# inventory_pr_python = 40347
 
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:dark]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:light]
@@ -891,10 +894,20 @@ UNMEASURED:failed-in-this-run	tests/integration/app/test_magnetic_preview.py::te
 0.460	tests/integration/app/test_measured_data_options.py::test_d20_options_apply_with_data_in_one_undo[excluded regions]
 0.580	tests/integration/app/test_measured_data_options.py::test_d20_options_apply_with_data_in_one_undo[scale]
 0.500	tests/integration/app/test_measured_data_options.py::test_declined_auto_background_stays_installed_on_the_new_pattern
+UNMEASURED:not-completed-in-this-run	tests/integration/app/test_measured_data_options.py::test_disabled_region_step_keeps_unmeasured_points_out_of_estimates_and_fit[neutron]
+UNMEASURED:not-completed-in-this-run	tests/integration/app/test_measured_data_options.py::test_disabled_region_step_keeps_unmeasured_points_out_of_estimates_and_fit[tof]
 0.260	tests/integration/app/test_measured_data_options.py::test_fresh_load_defaults_to_all_three_automatic_steps
 0.650	tests/integration/app/test_measured_data_options.py::test_load_applies_regions_then_background_then_scale[regions-first]
 0.540	tests/integration/app/test_measured_data_options.py::test_load_applies_regions_then_background_then_scale[scale-first]
 0.460	tests/integration/app/test_measured_data_options.py::test_load_applies_regions_then_background_then_scale[unmasked]
+UNMEASURED:not-completed-in-this-run	tests/integration/app/test_measured_data_options.py::test_load_dialog_confirms_an_isolated_unmeasured_point[cwl]
+UNMEASURED:not-completed-in-this-run	tests/integration/app/test_measured_data_options.py::test_load_dialog_confirms_an_isolated_unmeasured_point[tof]
+UNMEASURED:not-completed-in-this-run	tests/integration/app/test_measured_data_options.py::test_load_dialog_reports_unmeasured_regions[cwl-measured]
+UNMEASURED:not-completed-in-this-run	tests/integration/app/test_measured_data_options.py::test_load_dialog_reports_unmeasured_regions[cwl-mixed]
+UNMEASURED:not-completed-in-this-run	tests/integration/app/test_measured_data_options.py::test_load_dialog_reports_unmeasured_regions[cwl-padded]
+UNMEASURED:not-completed-in-this-run	tests/integration/app/test_measured_data_options.py::test_load_dialog_reports_unmeasured_regions[tof-measured]
+UNMEASURED:not-completed-in-this-run	tests/integration/app/test_measured_data_options.py::test_load_dialog_reports_unmeasured_regions[tof-mixed]
+UNMEASURED:not-completed-in-this-run	tests/integration/app/test_measured_data_options.py::test_load_dialog_reports_unmeasured_regions[tof-padded]
 0.423	tests/integration/app/test_measured_data_options.py::test_main_tab_refuses_shared_wavelength_when_another_bank_needs_it
 0.220	tests/integration/app/test_measured_data_options.py::test_popup_refuses_xray_ratio_without_second_wavelength
 0.620	tests/integration/app/test_measured_data_options.py::test_popup_wavelength_refusal_names_the_unreachable_reflection
@@ -237985,6 +237998,7 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_issue_forms.py::test_iss
 0.150	tests/integration/py/test_lab_measured_data.py::test_lab_data_are_copied_into_the_project[rasx]
 0.060	tests/integration/py/test_lab_measured_data.py::test_lab_data_are_copied_into_the_project[raw]
 0.220	tests/integration/py/test_lab_measured_data.py::test_lab_data_are_copied_into_the_project[xrdml]
+UNMEASURED:failed-in-this-run	tests/integration/py/test_lab_measured_data.py::test_only_supplied_zero_uncertainty_proposes_an_exclusion
 0.000	tests/integration/py/test_lab_measured_data.py::test_ras_attenuator_column_other_than_one_is_refused
 0.000	tests/integration/py/test_lab_measured_data.py::test_ras_counts_and_tube_lines
 0.000	tests/integration/py/test_lab_measured_data.py::test_ras_cps_of_a_continuous_scan_uses_the_time_per_step
@@ -239490,6 +239504,10 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_maud_asymmetry.py::test_
 0.010	tests/integration/py/test_measured_calibration.py::test_shared_ratio_checks_each_members_second_wavelength
 0.570	tests/integration/py/test_measured_calibration.py::test_shared_start_write_marks_the_other_calibration_supplied
 0.010	tests/integration/py/test_measured_data_exclusions.py::test_d20_excludes_the_beam_and_its_low_angle_shoulder
+0.050	tests/integration/py/test_measured_data_exclusions.py::test_python_detects_runs_and_keeps_measured_points[measured-cwl]
+0.000	tests/integration/py/test_measured_data_exclusions.py::test_python_detects_runs_and_keeps_measured_points[measured-tof]
+0.000	tests/integration/py/test_measured_data_exclusions.py::test_python_detects_runs_and_keeps_measured_points[padded-cwl]
+0.000	tests/integration/py/test_measured_data_exclusions.py::test_python_detects_runs_and_keeps_measured_points[padded-tof]
 0.000	tests/integration/py/test_measured_data_exclusions.py::test_single_crystal_load_does_not_exclude_reflections
 0.000	tests/integration/py/test_measured_data_exclusions.py::test_synthetic_scan_requires_a_completed_beam_at_its_start[near-start-peak]
 0.000	tests/integration/py/test_measured_data_exclusions.py::test_synthetic_scan_requires_a_completed_beam_at_its_start[scan-start-beam]
@@ -244181,6 +244199,9 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_ui_gate_repair_models.py
 0.000	tests/integration/py/test_unified_native_packaging.py::test_shared_process_qualification_uses_outer_locked_python_and_exact_installed_wheel[macos]
 0.000	tests/integration/py/test_unified_native_packaging.py::test_shared_process_qualification_uses_outer_locked_python_and_exact_installed_wheel[windows]
 0.110	tests/integration/py/test_unified_native_packaging.py::test_wheel_carries_nested_runtime_notices_and_hashes_every_one_in_record
+UNMEASURED:failed-in-this-run	tests/integration/py/test_unmeasured_powder_import.py::test_fullprof_tof_round_trip_masks_only_the_exported_singleton
+UNMEASURED:failed-in-this-run	tests/integration/py/test_unmeasured_powder_import.py::test_unmeasured_singleton_survives_program_round_trip[FullProf]
+UNMEASURED:failed-in-this-run	tests/integration/py/test_unmeasured_powder_import.py::test_unmeasured_singleton_survives_program_round_trip[TOPAS]
 0.210	tests/integration/py/test_wasm_ci_inputs.py::test_browser_build_and_tests_follow_full_matrix[pull_request-dev-None-False-False]
 0.240	tests/integration/py/test_wasm_ci_inputs.py::test_browser_build_and_tests_follow_full_matrix[pull_request-main-None-False-False]
 0.200	tests/integration/py/test_wasm_ci_inputs.py::test_browser_build_and_tests_follow_full_matrix[pull_request-main-None-False-True]
@@ -348515,6 +348536,11 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_uniaxial_axis_admission.py::t
 UNMEASURED:failed-in-this-run	tests/system/py/test_uniaxial_axis_admission.py::test_uniaxial_entrances_refuse_invalid_axes_before_use[zero-fullprof]
 UNMEASURED:failed-in-this-run	tests/system/py/test_uniaxial_axis_admission.py::test_uniaxial_entrances_refuse_invalid_axes_before_use[zero-gsas]
 0.020	tests/system/py/test_uniaxial_axis_admission.py::test_uniaxial_entrances_refuse_invalid_axes_before_use[zero-live]
+0.840	tests/system/py/test_unmeasured_powder_cli.py::test_cli_preserves_automatic_exclusions_on_save[measured-cwl]
+0.770	tests/system/py/test_unmeasured_powder_cli.py::test_cli_preserves_automatic_exclusions_on_save[measured-tof]
+1.730	tests/system/py/test_unmeasured_powder_cli.py::test_cli_preserves_automatic_exclusions_on_save[padded-cwl]
+0.730	tests/system/py/test_unmeasured_powder_cli.py::test_cli_preserves_automatic_exclusions_on_save[padded-tof]
+1.870	tests/system/py/test_unmeasured_powder_cli.py::test_yap_retains_the_original_zero_uncertainties_and_fit
 UNMEASURED:failed-in-this-run	tests/system/py/test_untitled_recovery.py::test_desktop_offer_requires_the_lock_and_recovers_after_a_kill[discard]
 UNMEASURED:failed-in-this-run	tests/system/py/test_untitled_recovery.py::test_desktop_offer_requires_the_lock_and_recovers_after_a_kill[open]
 UNMEASURED:failed-in-this-run	tests/system/py/test_untitled_recovery.py::test_desktop_offer_requires_the_lock_and_recovers_after_a_kill[save]

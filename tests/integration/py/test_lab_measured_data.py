@@ -130,6 +130,23 @@ def test_xrdml_1x_step_scan_keeps_counts_and_reads_the_tube_lines(tmp_path, vers
     assert_lines(loaded, 1.540598, 1.544426, 0.48)
 
 
+def test_only_supplied_zero_uncertainty_proposes_an_exclusion(tmp_path):
+    scan = {**STEP, 'values': [100, 0, 64, 49]}
+    derived = experiment(write(tmp_path, 'derived.xrdml', xrdml([{'scans': [scan]}])))
+    supplied = experiment(
+        write(tmp_path, 'supplied.xye', '10 100 10\n10.25 0 0\n10.5 64 8\n10.75 49 7\n')
+    )
+    assert (10.25, 0) in [row[:2] for row in rows(derived)], (
+        'The diffractometer records an actual zero count at the interior angle'
+    )
+    assert tuple(supplied.excluded_regions) == ((10.25, 10.25),), (
+        'The same zero count with a supplied zero uncertainty does propose a singleton'
+    )
+    assert tuple(derived.excluded_regions) == (), (
+        'An uncertainty derived from that measured zero never proposes an unmeasured interval'
+    )
+
+
 @pytest.mark.parametrize('version', ['2.0', '2.1', '2.3'])
 def test_xrdml_2x_counts_without_attenuation_are_the_intensities(tmp_path, version):
     loaded = experiment(write(tmp_path, 'scan.xrdml', xrdml([{'scans': [STEP]}], version=version)))

@@ -39,6 +39,11 @@ sites:
     executing_projects: [pd-xray-cwl_ceo2-round-robin_sample]
     why: The CLI fits a disposable byte-identical copy of the measured Le Mans example.
     assertion_feed: The locked calibration and the published volume-weighted sample size.
+  - file: tests/system/py/test_unmeasured_powder_cli.py
+    catalogue: true
+    executing_projects: [pd-neut-cwl_yap-spodi_3k]
+    why: The CLI fits a disposable copy of the YAP example with its original SPODI padding.
+    assertion_feed: The FullProf archive and the retained example fit references.
   - file: tests/system/py/test_case_regression_pins.py
     catalogue: true
   - file: tests/system/py/test_powder_calculation_cli.py
