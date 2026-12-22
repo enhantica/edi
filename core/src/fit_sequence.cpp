@@ -1075,7 +1075,11 @@ std::string undetermined(Project& fitted, const std::vector<fit_sequence_rules::
         // A copy that follows a shared value carries no s.u. of its own: the fitted one, which has it, is judged
         // for both. Sharing that does not apply in this fit exempts nothing.
         if (!su && follows_fitted(fitted, *entry.parameter)) continue;
-        const double ratio = su && std::isfinite(*su) && *su > 0 ? std::abs(entry.parameter->value.get()) / *su : 0.0;
+        // A fit that matches its data exactly gives a zero s.u.: the value is determined, not unknown.
+        const double value = std::abs(entry.parameter->value.get());
+        const double ratio = su && std::isfinite(*su) && *su > 0 ? value / *su
+                             : su && *su == 0.0 && value > 0.0 ? std::numeric_limits<double>::infinity()
+                                                               : 0.0;
         if (ratio < kDetermined) weak.emplace_back(ratio, entry.path);
     }
     std::sort(weak.begin(), weak.end());
