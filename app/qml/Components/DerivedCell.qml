@@ -63,8 +63,9 @@ EaComponents.ListViewParameter {
     readonly property real badgeSpace: valueBadge.glyph === "" ? 0 : Math.ceil(cellMetrics.advanceWidth(valueBadge.glyph))
     markGlyph: valueBadge.glyph
     markText: valueBadge.title
-    fullText: fullValue !== "" ? fullValue : shownValue
-    shortened: fittedValue !== shownValue || overflows
+    // The whole value and whether the cell shows less than it: its one tooltip carries the whole while shortened.
+    readonly property string fullText: fullValue !== "" ? fullValue : shownValue
+    readonly property bool shortened: fittedValue !== shownValue || overflows
     FontMetrics {
         id: cellMetrics
         font.family: cell.font.family
