@@ -12789,7 +12789,7 @@ QString ProjectViewModel::adoptFit(bool staged, bool accepted) {
         scan_session_->rememberRun(extra->run->after.run);
         template_refitted_ = true;
     }
-    step.assistant = fit_->nativeActive();
+    step.assistant = fit_->adoptingAssistantFit();
     history_.settle(history_.commit(std::move(step)));  // the fit calculated it
     syncUndo();
     return {};

@@ -1154,6 +1154,13 @@ void FitViewModel::markCandidate(quint64 owner) noexcept {
     candidate_owner_ = owner;
 }
 
+bool FitViewModel::admitAssistantFit(quint64 owner) {
+    const bool opens = opensTrial();
+    if (opens) owner_.openTrial();
+    markCandidate(owner);
+    return opens && owner_.history_.trial_open();
+}
+
 void FitViewModel::dropCandidate() noexcept {
     if (restoring_) return;
     try { owner_.leaveTrial(); } catch (...) { owner_.history_.clear(); }

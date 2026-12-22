@@ -4563,6 +4563,7 @@ private slots:
         // Each of the tools' answers, after `project` was opened and one message sent. A question the project asks is
         // answered with `agreed`, and its name kept.
         bool agreed = false;
+        QList<bool> replies;  // when given, the answers in turn, before `agreed`
         QStringList asked;
         const auto answers = [&](const QString& project, const QString& receipt, const QJsonArray& tools, QList<QJsonObject>& out) {
             const auto restore = offlinePeer(tools, receipt);
@@ -4583,7 +4584,9 @@ private slots:
             auto* model = session->project();
             QObject::connect(model, &edi_app::ProjectViewModel::oneWayAsked, model, [&, model](int question, const QString& name) {
                 asked.append(name);
-                QMetaObject::invokeMethod(model, [&, model, question] { model->answerOneWay(question, agreed); }, Qt::QueuedConnection);
+                const bool yes = replies.isEmpty() ? agreed : replies.takeFirst();
+                QMetaObject::invokeMethod(model, [model, question, yes] { model->answerOneWay(question, yes); },
+                                          Qt::QueuedConnection);
             });
             auto* assistant = session->assistant();
             assistant->setActionWindow(window);
@@ -4706,6 +4709,26 @@ private slots:
                 QCOMPARE(results(), held);
             }
         }
+
+        // A fit refused before it starts leaves the assistant's open trial as it is: after an accepted fit and an edit
+        // of the assistant's, keeping the scan's results restores nothing (edi ADR-0055).
+        replies = {true, false};
+        asked.clear();
+        QList<QJsonObject> trial;
+        const QJsonArray edit{QJsonObject{{"path", "structure.cell.length_a"},
+                                          {"value", archived.structures[0]->cell.length_a.value.get() + 0.001}}};
+        answers(scan, storage.filePath("trial"),
+                {QJsonObject{{"tool", "run_fit"}, {"arguments", QJsonObject{}}},
+                 QJsonObject{{"tool", "set_parameters"}, {"arguments", QJsonObject{{"values", edit}}}},
+                 QJsonObject{{"tool", "run_fit"}, {"arguments", QJsonObject{}}}},
+                trial);
+        if (QTest::currentTestFailed()) return;
+        QCOMPARE(trial.size(), 3);
+        QCOMPARE(trial.at(0).value("scan").toObject().value("fitted").toInt(), 2);
+        const auto kept = QJsonDocument(trial.at(2)).toJson(QJsonDocument::Compact);
+        QVERIFY2(trial.at(2).value("status").toString() == "refused", kept.constData());
+        QVERIFY2(!trial.at(2).contains("accepted_restored"), kept.constData());
+        replies.clear();
     }
 #endif
     void sessionTitlesUseAvailableColumnWidth() {

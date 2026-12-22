@@ -363,6 +363,14 @@ class FitViewModel : public QObject {
     // The history keeps the trial's steps apart from its first edit until one of those ends (edi ADR-0147).
     void markCandidate(quint64 owner) noexcept;
     void dropCandidate() noexcept;
+    // An assistant fit about to start is its trial's, as the assistant's edits are: the trial opens before the fit's
+    // start state is taken, so a Stop or a rejection goes back to the accepted fit even when the fit is the first
+    // thing the assistant did. Whether this start opened it.
+    bool admitAssistantFit(quint64 owner);
+    // Whether the fit being adopted is the assistant's: started through startNative, whatever has finished since.
+    bool adoptingAssistantFit() const noexcept {
+        return submitted_attempt_ != 0 && submitted_attempt_ == native_attempt_;
+    }
     // A file the open trial is about to write outside the project model (a saved report and its reports/report.edi),
     // noted once with what it held, so that rolling the trial back puts the folder back as the accepted state left it.
     void noteTrialFile(const QString& path);

@@ -2286,6 +2286,51 @@ private slots:
         QTest::newRow("as-written") << false;
         QTest::newRow("changed-since") << true;
     }
+    // A fit the assistant starts is its trial's even as the first thing it does after an accepted fit: stopped, the
+    // accepted project comes back and the history is as it was; finished, its step is the assistant's.
+    void anAssistantFitIsItsTrialsFromItsStart() {
+        QTemporaryDir copy;
+        QVERIFY(!lbcoCopy(copy).isEmpty());
+        Session session(nullptr);
+        QVERIFY(session.openProject(QUrl::fromLocalFile(copy.path())));
+        ProjectViewModel& project = *session.project();
+        FitViewModel& fit = *project.fit();
+        const auto ready = [&] { return !project.calculating() && project.readyForEdit() && !fit.running(); };
+        const auto state = [&] {
+            edi::Project held = project.project();
+            return edi::capture(held, edi::Footprint::document());
+        };
+        QTRY_VERIFY_WITH_TIMEOUT(ready(), 30000);
+        fit.accepted_fit_ = std::make_shared<const edi::Project>(project.project());
+        fit.accepted_step_ = project.newestStep();
+        const edi::Capture accepted = state();
+        const std::size_t steps = project.history_.undo_steps().size();
+        fit.setAssistantBusy(true);
+        fit.manual_since_accepted_ = false;
+
+        // Stopped: as the assistant's Stop does, the rollback is asked for while the fit runs.
+        QVERIFY(fit.admitAssistantFit(11));
+        QVERIFY(project.history_.trial_open() && fit.candidate_);
+        bool done = false;
+        fit.startNative([&](const edi::FitReport&, bool) { done = true; });
+        QVERIFY(fit.nativeActive());
+        fit.restoreAcceptedOnStop(11);
+        fit.cancel();
+        QTRY_VERIFY_WITH_TIMEOUT(done && ready(), 240000);
+        QTRY_VERIFY_WITH_TIMEOUT(!project.history_.trial_open() && !fit.candidate_, 30000);
+        QVERIFY(edi::changed_slots(state(), accepted).empty());
+        QCOMPARE(project.history_.undo_steps().size(), steps);
+
+        // Finished: the fit's step is labelled as the assistant's, though the native job ended before adoption.
+        fit.manual_since_accepted_ = false;
+        QVERIFY(fit.admitAssistantFit(11));
+        done = false;
+        fit.startNative([&](const edi::FitReport&, bool) { done = true; });
+        QTRY_VERIFY_WITH_TIMEOUT(done && ready(), 240000);
+        QCOMPARE(project.undoLabel(), QStringLiteral("Fit (assistant)"));
+        fit.setAssistantBusy(false);
+    }
+
     void aRejectedTrialTakesItsReport() {
         QFETCH(bool, changed);
         QTemporaryDir copy;
