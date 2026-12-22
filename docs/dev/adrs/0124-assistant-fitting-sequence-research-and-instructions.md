@@ -107,8 +107,8 @@ an estimate is due; it is never fitted to be measured.
   every term free, so the owner set 0.99 with the end retry on 2026-12-01; it changes again only with evidence from
   that comparison. A stage fit that finds no step lowering the objective leaves the values unchanged and its group free.
 - **Undetermined s.u.** A free parameter that loads on a direction crysta's covariance dropped has an undetermined
-  s.u., never a small
-  number, and the app and the report show it as "undetermined". A zero or missing s.u. counts as undetermined, so such
+  s.u., never a small number: the fit result counts those directions in `rank_deficiency` and names the parameters
+  in `undetermined_columns`. The app and the report show it as "undetermined". A zero or missing s.u. counts as undetermined, so such
   a parameter is never determined under the owner's |value| ≥ 2 s.u. rule (owner records 2026-12-20 17:45 and 19:30).
 - **Stage checks.** Every value the stage changed, free or driven through a relation (ADR-0024), must be physical:
   scales > 0, Biso ≥ 0, a changed anisotropic tensor positive definite, occupancy in [0, 1], cell lengths > 0 with a
