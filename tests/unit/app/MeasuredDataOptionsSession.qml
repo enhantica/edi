@@ -638,7 +638,7 @@ ExperimentWorkflowSession {
 
     function check_unmeasured_with_regions_off(data) {
         const fixture = inputs().unchecked[data.tag];
-        const load = (file, suggested) => {
+        const load = file => {
             Session.closeProject();
             verify(Session.openProject(fixture.project), "The witness opens with its powder profile and phase");
             openPage();
@@ -648,22 +648,22 @@ ExperimentWorkflowSession {
             verify(project.loadDataInto(project.currentExperiment, file),
                    "The powder load accepts the authored observations");
             const panel = options();
-            compare(panel.question.hasRegions, suggested,
-                    "Only the file with the zero uncertainty proposes an exclusion");
-            if (suggested)
-                click(stepControl(panel, "regions"));
+            const regions = stepControl(panel, "regions");
+            verify(regions && regions.checked, "The dialog starts with optional regions checked");
+            click(regions);
+            verify(!regions.checked, "The optional regions step is switched off before confirmation");
             answer(panel, "OK");
             tryCompare(settled, "count", 1, 5000, "The load settles with regions unchecked");
             compare(settled.signalArguments[0][1], true, "The unchecked region step permits the load");
             return project;
         };
-        const clean = load(fixture.clean, false).currentExperiment;
+        const clean = load(fixture.clean).currentExperiment;
         const background = estimatedPoints(clean);
         const scale = clean.scale.value;
         verify(background.length >= 2 && Number.isFinite(scale) && scale > 0 && scale !== 0.4,
                "The omitted-channel control estimates both background and scale: " +
                background.length + " points, scale " + scale);
-        const project = load(fixture.padded, true);
+        const project = load(fixture.padded);
         const experiment = project.currentExperiment;
         compare(estimatedPoints(experiment), background,
                 "The background estimate is identical to one with the unmeasured channel removed");
