@@ -2856,6 +2856,8 @@ void Session::dropProjectSetAside() {
     }
     SetAside aside = *std::move(aside_);
     aside_.reset();
+    // Keep working closes the earlier project without saving it: its recovery copy is deleted as any such close's is.
+    if (aside.recovery) (void)retireRecovery(std::move(aside.recovery));
     // Its folders go once the project itself is gone and nothing else uses them.
     retainTemporaryRoots({aside.temporary_folder, aside.web_copy});
     if (!aside.project.isNull()) {

@@ -1656,6 +1656,40 @@ private slots:
         QTRY_VERIFY_WITH_TIMEOUT(entry->idle() && entry->removed() && empty(recoveryRoot), 30000);
     }
 
+    // Keep working at a tutorial's end closes the project it set aside without saving: that project's recovery copy is
+    // deleted, as any such close's is, and no later start offers it.
+    void keepWorkingDeletesTheSetAsideProjectsRecoveryCopy() {
+        QTemporaryDir data;
+        QVERIFY(data.isValid());
+        const QByteArray oldData = qgetenv("EDI_APP_DATA_DIR");
+        const auto restoreData = qScopeGuard([&] { qputenv("EDI_APP_DATA_DIR", oldData); });
+        qputenv("EDI_APP_DATA_DIR", data.path().toUtf8());
+        const QDir recovery(data.filePath(QStringLiteral("recovery")));
+        {
+            Session session(nullptr);
+            QVERIFY(session.startUntitledProject());
+            session.project()->setTitle(QStringLiteral("Earlier 4901"));
+            const auto written = [&session] {
+                return session.recovery_ && session.recovery_->idle() &&
+                       QFileInfo::exists(session.recovery_->project() + QStringLiteral("/project.edi"));
+            };
+            QTRY_VERIFY_WITH_TIMEOUT(written(), 30000);
+            const std::weak_ptr<RecoveryEntry> earlier = session.recovery_;
+            QVERIFY2(session.setProjectAside(), qPrintable(session.lastError()));
+            QVERIFY(session.hasProjectSetAside() && !session.recovery_);
+            QVERIFY(QFileInfo::exists(earlier.lock()->project()));  // kept with the project set aside
+            session.dropProjectSetAside();
+            const auto retired = [&earlier] {
+                return !earlier.expired() && earlier.lock()->closed() && earlier.lock()->removed();
+            };
+            QTRY_VERIFY_WITH_TIMEOUT(retired(), 30000);
+            QVERIFY2(recovery.isEmpty(QDir::AllEntries | QDir::Hidden | QDir::NoDotAndDotDot),
+                     qPrintable(recovery.entryList(QDir::AllEntries | QDir::Hidden | QDir::NoDotAndDotDot).join(", ")));
+        }
+        Session later(nullptr);
+        QVERIFY(later.recoveryOffers().isEmpty());
+    }
+
     // A scan the assistant starts takes its trial over only at its first result file: admitted, it has changed nothing,
     // and ending then leaves an earlier trial as it was.
     void aScanFitTakesTheTrialAtItsFirstResult() {
