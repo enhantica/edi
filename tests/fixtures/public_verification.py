@@ -2,6 +2,7 @@
 """Public page IDs and feature rows from the task packet."""
 
 import json
+import subprocess
 import sys
 
 import jupytext
@@ -13,7 +14,7 @@ LAB6 = 'pd-neut-cwl_LaB6_combined'
 YAP = 'pd-neut-cwl_YAP-Al2O3_combined'
 SILICON = 'pd-neut-tof_Si_combined'
 TOF_SHAPES = 'pd-neut-tof_peak-shapes'
-XRAY = 'pd-xray-cwl_PbSO4-LiF_combined'
+XRAY = 'pd-xray-cwl'
 MAGNETIC = 'pd-neut-cwl_CeB6_two-k'
 STUDY = 'pd-neut-tof-xray-cwl_SrCo2Fe16O27_study'
 FEATURES = {
@@ -33,12 +34,21 @@ FEATURES = {
         'Dispersion',
         'Wavelengths',
         'Polarization',
-        'Asymmetry (anglesite)',
-        'Absorption (lithium fluoride)',
+        'Asymmetry',
+        'Absorption',
     },
     MAGNETIC: {'Order', 'Propagation vectors'},
     STUDY: {'Phases', 'Patterns'},
 }
+
+
+def public_verification_source(root, case):
+    folder = root / 'docs/user/verification'
+    if case == XRAY:
+        matches = list(folder.glob(f'{case}_*.py'))
+        assert len(matches) == 1, 'The X-ray feature group has one public notebook source'
+        return matches[0]
+    return folder / f'{case}.py'
 
 
 def run_verification_notebook(source, root, prelude, witness):
@@ -64,3 +74,36 @@ def run_verification_notebook(source, root, prelude, witness):
         'The documentation notebook returns its executed verification witness'
     )
     return json.loads(reports[0])
+
+
+def comparison_data(x, reference, candidate):
+    return {
+        'x': list(x),
+        'reference': {'name': 'Independent calculation', 'y': list(reference)},
+        'candidate': {'name': 'EasyDiffraction', 'y': list(candidate)},
+        'difference': {
+            'name': 'Difference',
+            'y': [ours - theirs for ours, theirs in zip(candidate, reference, strict=True)],
+        },
+    }
+
+
+def comparison_states(root, tmp_path, data):
+    input_file = tmp_path / 'comparison.json'
+    input_file.write_text(json.dumps(data))
+    result = subprocess.run(
+        [
+            'node',
+            str(root / 'tests/fixtures/tutorial_cases/observe_comparison.cjs'),
+            str(root / 'data/report/report.js'),
+            str(input_file),
+        ],
+        text=True,
+        capture_output=True,
+        check=False,
+        timeout=5,
+    )
+    assert result.returncode == 0, (
+        'Observe the delivered Plotly chart and Reset button: ' + result.stderr
+    )
+    return json.loads(result.stdout)

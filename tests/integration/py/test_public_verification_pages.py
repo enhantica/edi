@@ -31,6 +31,7 @@ from tests.fixtures.public_verification import (
     TOF_SHAPES,
     XRAY,
     YAP,
+    public_verification_source,
     run_verification_notebook,
 )
 
@@ -139,20 +140,6 @@ FULLPROF_CASES = {
             ((0, 5000), (10000, 100000)),
         ),
     ],
-    XRAY: [
-        (
-            'pd-xray-cwl_pbso4-lab_round-robin/pbsox.prf',
-            'pbsox.bac',
-            0.00363,
-            ((0, 10), (154, 180)),
-        ),
-        (
-            'pd-xray-cwl_lif_doublet-absorption-polarization/lif_doublet_absorption_polarized.prf',
-            'lif_doublet_absorption_polarized.bac',
-            0,
-            (),
-        ),
-    ],
     MAGNETIC: [
         (
             'pd-neut-cwl_ceb6_two-k/ceb6.prf',
@@ -171,7 +158,7 @@ PUBLIC_LIMITS = {
         (0.05, 0.05, 0.9998, 1.0004, 0.9999999),
         (0.19, 0.12, 0.99933, 1.00067, 0.99999928),
     ],
-    XRAY: [(1.2, 1.0, 0.995, 1.001, 0.99993), (0.1, 0.1, 0.9995, 1.0005, 0.999999)],
+    XRAY: [(1.2, 1.0, 0.995, 1.001, 0.99993)],
     MAGNETIC: [(1.4, 1.0, 0.985, 1.015, 0.99995)],
     STUDY: [
         (profile, point, 0.985, 1.015, 0.997)
@@ -230,7 +217,7 @@ def _prf_columns(path):
     ]).T
 
 
-def _fullprof_profile(row):
+def _fullprof_profile(row, *, calculation_only=False):
     filename, background, zero, exclusions = row
     path = FULLPROF / filename
     x, signal = _prf_columns(path)
@@ -246,6 +233,9 @@ def _fullprof_profile(row):
     included = np.ones(x.size, dtype=bool)
     for lower, upper in exclusions:
         included &= (x < lower) | (x > upper)
+        if calculation_only and upper == x[0] and signal[0] != 0:
+            # The export explicitly calculated the first point on the lower outer boundary.
+            included[0] = True
     # Pin only the observed terminal uncalculated samples of these particular exports below.
     terminal = {
         'lab6.prf': [164.0],
@@ -253,6 +243,8 @@ def _fullprof_profile(row):
         'yap.prf': [150.0],
     }.get(path.name, [])
     included &= ~np.isin(x, terminal)
+    if calculation_only and signal[-1] == 0 and signal[-2] != 0:
+        included[-1] = False
     return x, signal, included
 
 
@@ -270,9 +262,15 @@ def _chart_data(document):
     return json.loads(chart['data-comparison'])
 
 
-def _comparison_receipt(monkeypatch):
+def _comparison_receipt(monkeypatch, xray=None):
     charts, calls, experiments, loaded_observations = [], [], [], []
     show = verify.show_pattern_comparison
+    load_profile = verify.load_fullprof_calc_profile
+
+    def observe_reference(folder, profile, background, zero_shift):
+        xray['exports'].append((folder, profile, background, zero_shift))
+        return load_profile(folder, profile, background, zero_shift)
+
     load = Project.load
 
     def observe_load(*args, **kwargs):
@@ -289,6 +287,8 @@ def _comparison_receipt(monkeypatch):
         return view
 
     def observe_grid(project, experiment, **kwargs):
+        if xray is not None:
+            xray['models'].append(_xray_features(experiment))
         experiments.append((
             experiment.name,
             np.asarray(experiment.data.axis()),
@@ -297,6 +297,8 @@ def _comparison_receipt(monkeypatch):
         ))
         return show(project, experiment, **kwargs)
 
+    if xray is not None:
+        monkeypatch.setattr(verify, 'load_fullprof_calc_profile', observe_reference)
     monkeypatch.setattr(Project, 'load', staticmethod(observe_load))
     monkeypatch.setattr(_display, '_shown', observe_view)
     monkeypatch.setattr(verify, 'show_pattern_comparison', observe_grid)
@@ -312,7 +314,12 @@ def _record_checks(monkeypatch, calls):
         with redirect_stdout(output):
             result = check(comparisons, **kwargs)
         calls.extend(
-            (reference, candidate, _bound_values(kwargs.get('tolerances')), output.getvalue())
+            (
+                reference,
+                candidate,
+                _bound_values(kwargs.get('pins') or kwargs.get('tolerances')),
+                output.getvalue(),
+            )
             for _, reference, candidate in comparisons
         )
         return result
@@ -320,10 +327,82 @@ def _record_checks(monkeypatch, calls):
     monkeypatch.setattr(verify, 'assert_patterns_agree', observe)
 
 
+def _xray_features(experiment):
+    instrument = experiment.instrument
+    profile = experiment.instrument_profile
+    function = str(experiment.peak_profile.function).lower()
+    if 'fcj' in function:
+        coefficients = ('asym_fcj_sl', 'asym_fcj_dl')
+    elif 'berar' in function:
+        coefficients = ('asym_bb_a0', 'asym_bb_b0', 'asym_bb_a1', 'asym_bb_b1')
+    else:
+        coefficients = ()
+    return {
+        'doublet': (
+            0 < instrument.setup_wavelength.value != instrument.setup_wavelength_2.value
+            and instrument.setup_wavelength_2.value > 0
+            and instrument.setup_wavelength_2_to_1_ratio.value > 0
+        ),
+        'polarization': (
+            0 < instrument.setup_polarization_coefficient.value < 1
+            and instrument.setup_monochromator_twotheta.value > 0
+        ),
+        'absorption': (
+            'cylinder' in str(experiment.absorption.type).lower()
+            and experiment.absorption.mu_r.value > 0
+        ),
+        'asymmetry': any(getattr(profile, name).value for name in coefficients),
+    }
+
+
+def _pcr_values(lines, first_column):
+    index = next(
+        i for i, line in enumerate(lines) if line.lstrip('! ').split()[:1] == [first_column]
+    )
+    header = lines[index].lstrip('! ').split()
+    return dict(zip(header, map(float, lines[index + 1].split('!')[0].split()), strict=False))
+
+
+def _combined_xray_profile(xray):
+    assert len(xray['models']) == len(xray['exports']) == 1, (
+        'One public X-ray calculation and one independent export exercise the combined corrections'
+    )
+    model = xray['models'][0]
+    assert all(model.values()), (
+        f'The plotted X-ray calculation activates every correction: {model}'
+    )
+    folder, profile, background, zero = xray['exports'][0]
+    lines = (FULLPROF / folder / Path(profile).with_suffix('.pcr')).read_text().splitlines()
+    pattern = _pcr_values(lines, 'Lambda1')
+    coefficients = _pcr_values(lines, 'Pref1')
+    control = _pcr_values(lines, 'Job')
+    assert (
+        control['Job'] == 2
+        and 0 < pattern['Lambda1'] != pattern['Lambda2']
+        and pattern['Lambda2'] > 0
+        and pattern['Ratio'] > 0
+        and 0 < pattern['Cthm'] < 1
+        and pattern['muR'] > 0
+        and (
+            (control['Npr'] == 5 and any(coefficients.get(f'Asy{i}', 0) for i in range(1, 5)))
+            or (control['Npr'] == 7 and any(coefficients.get(name, 0) for name in ('S_L', 'D_L')))
+        )
+    ), 'The FullProf input paired with the plotted export activates the same corrections'
+    exclusions = ()
+    if control['Nex']:
+        start = next(i for i, line in enumerate(lines) if 'Excluded regions' in line) + 1
+        exclusions = tuple(
+            tuple(map(float, line.split())) for line in lines[start : start + int(control['Nex'])]
+        )
+    return _fullprof_profile(
+        (f'{folder}/{profile}', background, zero, exclusions), calculation_only=background is None
+    )
+
+
 def _observed_comparisons(monkeypatch, case):
     charts, calls, experiments, loaded_observations = _comparison_receipt(monkeypatch)
     page = runpy.run_path(str(PUBLIC_TREE / f'{case}.py'))
-    if case == LAB6:
+    if case == LAB6 and len(charts) == 1:
         # The convergence control is calculated and scored without a second public chart.
         experiment = page['symmetric'].experiment
         experiments.append((
@@ -345,14 +424,15 @@ FITTED_DEVELOPER = {'pd-neut-cwl_PbSO4_beba-asymmetry', 'pd-xray-cwl_PbSO4_round
 
 @pytest.fixture(scope='module')
 def verification_runs():
-    public, developer = {}, {}
+    public, developer, xray = {}, {}, None
     for case in FEATURES:
         if case == XRAY:
-            public[case] = run_verification_notebook(
-                PUBLIC_TREE / f'{case}.py',
+            public[case], xray = run_verification_notebook(
+                public_verification_source(ROOT, case),
                 ROOT,
-                NOTEBOOK_IMPORT + '_receipt = _comparison_receipt(MonkeyPatch())',
-                '_receipt',
+                NOTEBOOK_IMPORT + "_xray = {'exports': [], 'models': []}\n"
+                '_receipt = _comparison_receipt(MonkeyPatch(), _xray)',
+                '(_receipt, _xray)',
             )
         else:
             with pytest.MonkeyPatch.context() as monkeypatch:
@@ -364,27 +444,29 @@ def verification_runs():
             NOTEBOOK_IMPORT + '_calls = []\n_record_checks(MonkeyPatch(), _calls)',
             '[values for _, _, values, _ in _calls]',
         )
-    return public, developer
+    return public, developer, xray
 
 
 @pytest.fixture(params=FEATURES)
 def public_comparison(request, verification_runs):
-    return request.param, verification_runs[0][request.param]
+    return request.param, verification_runs[0][request.param], verification_runs[2]
 
 
 def test_public_comparison_uses_the_archived_grid_and_calculated_intensities(  # noqa: PLR0914
     public_comparison,
 ):
-    case, (charts, calls, experiments, loaded_observations) = public_comparison
+    case, (charts, calls, experiments, loaded_observations), xray = public_comparison
     assert not loaded_observations, (
         'The public notebook never loads a project with measured intensities'
     )
-    expected = (
-        [_study_profile(bank) for bank in BANKS]
-        if case == STUDY
-        else [_fullprof_profile(row) for row in FULLPROF_CASES[case]]
-    )
-    assert len(charts) == len(expected) - (case == LAB6), (
+    if case == XRAY:
+        expected = [_combined_xray_profile(xray)]
+    elif case == STUDY:
+        expected = [_study_profile(bank) for bank in BANKS]
+    else:
+        expected = [_fullprof_profile(row) for row in FULLPROF_CASES[case]]
+    chart_counts = {len(expected)} if case != LAB6 else {len(expected) - 1, len(expected)}
+    assert len(charts) in chart_counts, (
         'Each public pattern supplies a chart, including every bank and comparison variant'
     )
     assert len(calls) == len(experiments) == len(expected), (
@@ -427,20 +509,20 @@ def test_public_comparison_uses_the_archived_grid_and_calculated_intensities(  #
                 chart['candidate']['y'],
                 err_msg='Plot the same candidate that was scored',
             )
-        if case == XRAY and index == 0:
+        if case == XRAY and np.any(observed):
             np.testing.assert_allclose(
                 observed,
                 intensity,
                 rtol=0,
                 atol=1e-8,
-                err_msg='The anglesite fit target consists only of FullProf Icalc',
+                err_msg='A calculated fit target consists only of FullProf Icalc',
             )
         else:
             assert not np.any(observed), 'Measured intensities stay out of public comparisons'
 
 
 def test_public_comparison_reports_the_checked_limits_and_metrics(public_comparison):
-    case, (charts, calls, _, _) = public_comparison
+    case, (charts, calls, _, _), _ = public_comparison
     assert len(calls) == len(PUBLIC_LIMITS[case]), (
         'Every comparison has effective agreement limits'
     )

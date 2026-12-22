@@ -452,6 +452,7 @@ def test_no_unaccounted_project_homes_or_invented_instruments():
         'pd-xray-cwl_lif_single-absorption',
         'pd-xray-cwl_lif_doublet-absorption-polarization',
         'pd-xray-cwl_pbso4-lab_round-robin',
+        'pd-xray-cwl_pbso4_combined',
         'pd-neut-cwl_lbco-hrpt_preferred-orientation',
         'pd-neut-cwl_cosio-d20_biso-tied',
         'pd-neut-cwl_y2o3_beta-adp',

@@ -16,7 +16,7 @@ import pytest
 import yaml
 from bs4 import BeautifulSoup
 
-from tests.fixtures.public_verification import FEATURES
+from tests.fixtures.public_verification import FEATURES, public_verification_source
 from tests.fixtures.tutorial_cases.assistant_hub import local_page
 from tests.fixtures.tutorial_cases.assistant_versions import USER_BASE
 from tests.fixtures.tutorial_cases.contract import ROOT
@@ -216,13 +216,16 @@ def test_public_verification_html_opens_the_same_notebook_in_download_and_colab(
     output = source / 'website/_build'
     prefix = 'dev/' if mode == 'dev' else ''
     deployed = output / 'physics/verification'
-    assert {page.parent.name for page in deployed.glob('*/index.html')} == set(FEATURES), (
+    features = {
+        public_verification_source(ROOT, case).stem: rows for case, rows in FEATURES.items()
+    }
+    assert {page.parent.name for page in deployed.glob('*/index.html')} == set(features), (
         'The emitted verification pages match the seven independently declared feature groups'
     )
     tracked = set(
         subprocess.check_output(['git', '-C', str(ROOT), 'ls-files', '-z'], text=True).split('\0')
     )
-    for case, required_rows in FEATURES.items():
+    for case, required_rows in features.items():
         page = deployed / case / 'index.html'
         main = BeautifulSoup(page.read_text(), 'html.parser').select_one('main')
         assert required_rows <= {

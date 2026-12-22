@@ -12,6 +12,7 @@ import subprocess
 
 import pytest
 
+from tests.fixtures.public_verification import comparison_data, comparison_states
 from tests.fixtures.tutorial_cases.contract import ROOT
 
 
@@ -151,34 +152,8 @@ def test_panel_observer_rejects_missing_frames_joined_domains_and_shared_trace_a
 
 
 def test_comparison_difference_keeps_counts_per_pixel_after_plot_resize_zoom_and_reset(tmp_path):
-    reference, candidate = [2, 100, 4, 60, 2], [2, 35, 4, 20, 2]
-    data = {
-        'x': [15, 16, 17, 18, 19],
-        'reference': {'name': 'Independent calculation', 'y': reference},
-        'candidate': {'name': 'EasyDiffraction', 'y': candidate},
-        'difference': {
-            'name': 'Difference',
-            'y': [ours - theirs for ours, theirs in zip(candidate, reference, strict=True)],
-        },
-    }
-    input_file = tmp_path / 'comparison.json'
-    input_file.write_text(json.dumps(data))
-    result = subprocess.run(
-        [
-            'node',
-            str(ROOT / 'tests/fixtures/tutorial_cases/observe_comparison.cjs'),
-            str(ROOT / 'data/report/report.js'),
-            str(input_file),
-        ],
-        text=True,
-        capture_output=True,
-        check=False,
-        timeout=5,
-    )
-    assert result.returncode == 0, (
-        'Observe the delivered Plotly chart and Reset button: ' + result.stderr
-    )
-    states = json.loads(result.stdout)
+    data = comparison_data([15, 16, 17, 18, 19], [2, 100, 4, 60, 2], [2, 35, 4, 20, 2])
+    states = comparison_states(ROOT, tmp_path, data)
     assert states['resized']['height'] != states['first']['height'], (
         'The observer reached a new chart height'
     )
@@ -201,4 +176,20 @@ def test_comparison_difference_keeps_counts_per_pixel_after_plot_resize_zoom_and
     low, high = states['first']['difference']['range']
     assert low <= min(data['difference']['y']) <= max(data['difference']['y']) <= high, (
         'The original scale shows the full appreciably disagreeing profile'
+    )
+
+
+def test_comparison_box_zoom_keeps_every_visible_residual_in_view(tmp_path):
+    data = comparison_data([15, 16, 17, 18, 19], [2, 100, 4, 60, 2], [2, 35, 27, 20, 2])
+    bounds = [15.8, 17.4]
+    state = comparison_states(ROOT, tmp_path, {**data, 'zoom': bounds})['zoomed']
+    assert state['x'] == bounds, 'The chart applies the selected horizontal box zoom'
+    residuals = [
+        y
+        for x, y in zip(data['x'], data['difference']['y'], strict=True)
+        if bounds[0] <= x <= bounds[1]
+    ]
+    low, high = state['difference']['range']
+    assert low <= min(residuals) and max(residuals) <= high, (
+        'Box zoom keeps the positive and negative residuals in its visible interval in view'
     )

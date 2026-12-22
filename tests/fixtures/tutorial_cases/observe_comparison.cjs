@@ -26,11 +26,14 @@ const callbacks = {};
 const resize = [];
 const emit = (event, update) => listeners[event]?.forEach(callback => callback(update));
 const model = { experiments: [{ pattern: { x: { title: '2θ (°)' } } }] };
+let drawn = [];
 const plotly = {
-  newPlot(_figure, _traces, layout) {
+  newPlot(_figure, traces, layout) {
+    drawn = traces.map(trace => trace.y.filter(Number.isFinite).length);
     figure._fullLayout = structuredClone(layout);
     figure._fullLayout._size = { h: figure.clientHeight - 64, w: 668, r: 16 };
     figure._fullLayout.yaxis.range ??= [0, 100];
+    figure._fullLayout.xaxis.range ??= [comparison.x[0], comparison.x.at(-1)];
     return Promise.resolve(figure);
   },
   relayout(_figure, update) {
@@ -70,14 +73,18 @@ const program = fs.readFileSync(process.argv[2], 'utf8');
 vm.runInNewContext(program, sandbox, { timeout: 1000 });
 
 const record = () => {
-  const { yaxis, yaxis3, _size } = figure._fullLayout;
-  return structuredClone({ main: yaxis, difference: yaxis3, height: _size.h });
+  const { yaxis, yaxis3, xaxis, legend, _size } = figure._fullLayout;
+  return structuredClone({ main: yaxis, difference: yaxis3, x: xaxis.range, legend, height: _size.h });
 };
 const flush = () => new Promise(resolve => setImmediate(resolve));
 
 (async () => {
   await flush();
   const first = record();
+  if (comparison.initialOnly) {
+    process.stdout.write(JSON.stringify({ first, drawn }));
+    return;
+  }
   figure.clientWidth = 490;
   figure.clientHeight = 660;
   figure._fullLayout._size = { h: 596, w: 458, r: 16 };
@@ -88,7 +95,11 @@ const flush = () => new Promise(resolve => setImmediate(resolve));
   emit('plotly_afterplot');
   await flush();
   const resized = record();
-  await plotly.relayout(figure, { 'yaxis.range[0]': 15, 'yaxis.range[1]': 45 });
+  const zoom = { 'yaxis.range[0]': 15, 'yaxis.range[1]': 45 };
+  if (comparison.zoom) {
+    [zoom['xaxis.range[0]'], zoom['xaxis.range[1]']] = comparison.zoom;
+  }
+  await plotly.relayout(figure, zoom);
   await flush();
   const zoomed = record();
   figure.children.flatMap(child => child.children).find(button => button.title === 'Reset axes')

@@ -10,7 +10,7 @@
 #
 # measurement_platform = linux
 # measurement_source = local
-# measured_utc = 2026-12-22T20:55:43Z
+# measured_utc = 2026-12-22T21:11:51Z
 #
 # Recorded from: slowest of three isolated replays of the compact peak-profile gate
 #
@@ -221,6 +221,10 @@
 # Collected tests: 352384; with a reported duration: 118073
 # Module-scoped fixture costs recorded: 269
 #
+# Recorded from: measured test run (19 node(s) measured once, 223586 banked, 2 stale row(s) dropped)
+# Collected tests: 352387; with a reported duration: 118078
+# Module-scoped fixture costs recorded: 269
+#
 # Breaches are decided PER TIER against the table
 # below, which the loader validates against the code constants - a manifest must state
 # the contract it is actually governed by, not a number that governs nothing.
@@ -234,12 +238,12 @@
 # so the header cannot disagree with the rows beneath it. Holes now SURVIVE a
 # regeneration: they used to be rewritten as 0.000, which is a
 # measurement nobody took and which passes every tier threshold.
-# inventory_python = 352384
+# inventory_python = 352387
 # inventory_cpp = 259
-# inventory_measured = 223600
-# inventory_unmeasured = 129043
+# inventory_measured = 223605
+# inventory_unmeasured = 129041
 # Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
-# inventory_pr_python = 40369
+# inventory_pr_python = 40372
 
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:dark]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:light]
@@ -240634,17 +240638,17 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_provider_installer.py::t
 0.000	tests/integration/py/test_public_verification_pages.py::test_public_comparison_reports_the_checked_limits_and_metrics[pd-neut-cwl_CeB6_two-k]
 0.000	tests/integration/py/test_public_verification_pages.py::test_public_comparison_reports_the_checked_limits_and_metrics[pd-neut-cwl_LaB6_combined]
 0.000	tests/integration/py/test_public_verification_pages.py::test_public_comparison_reports_the_checked_limits_and_metrics[pd-neut-cwl_YAP-Al2O3_combined]
-UNMEASURED:failed-in-this-run	tests/integration/py/test_public_verification_pages.py::test_public_comparison_reports_the_checked_limits_and_metrics[pd-neut-tof-xray-cwl_SrCo2Fe16O27_study]
+0.020	tests/integration/py/test_public_verification_pages.py::test_public_comparison_reports_the_checked_limits_and_metrics[pd-neut-tof-xray-cwl_SrCo2Fe16O27_study]
 0.000	tests/integration/py/test_public_verification_pages.py::test_public_comparison_reports_the_checked_limits_and_metrics[pd-neut-tof_Si_combined]
 0.000	tests/integration/py/test_public_verification_pages.py::test_public_comparison_reports_the_checked_limits_and_metrics[pd-neut-tof_peak-shapes]
-0.000	tests/integration/py/test_public_verification_pages.py::test_public_comparison_reports_the_checked_limits_and_metrics[pd-xray-cwl_PbSO4-LiF_combined]
+0.000	tests/integration/py/test_public_verification_pages.py::test_public_comparison_reports_the_checked_limits_and_metrics[pd-xray-cwl]
 0.000	tests/integration/py/test_public_verification_pages.py::test_public_comparison_uses_the_archived_grid_and_calculated_intensities[pd-neut-cwl_CeB6_two-k]
-0.370	tests/integration/py/test_public_verification_pages.py::test_public_comparison_uses_the_archived_grid_and_calculated_intensities[pd-neut-cwl_LaB6_combined]
-0.230	tests/integration/py/test_public_verification_pages.py::test_public_comparison_uses_the_archived_grid_and_calculated_intensities[pd-neut-cwl_YAP-Al2O3_combined]
-0.200	tests/integration/py/test_public_verification_pages.py::test_public_comparison_uses_the_archived_grid_and_calculated_intensities[pd-neut-tof-xray-cwl_SrCo2Fe16O27_study]
-UNMEASURED:failed-in-this-run	tests/integration/py/test_public_verification_pages.py::test_public_comparison_uses_the_archived_grid_and_calculated_intensities[pd-neut-tof_Si_combined]
-0.040	tests/integration/py/test_public_verification_pages.py::test_public_comparison_uses_the_archived_grid_and_calculated_intensities[pd-neut-tof_peak-shapes]
-0.080	tests/integration/py/test_public_verification_pages.py::test_public_comparison_uses_the_archived_grid_and_calculated_intensities[pd-xray-cwl_PbSO4-LiF_combined]
+0.027	tests/integration/py/test_public_verification_pages.py::test_public_comparison_uses_the_archived_grid_and_calculated_intensities[pd-neut-cwl_LaB6_combined]
+0.010	tests/integration/py/test_public_verification_pages.py::test_public_comparison_uses_the_archived_grid_and_calculated_intensities[pd-neut-cwl_YAP-Al2O3_combined]
+0.100	tests/integration/py/test_public_verification_pages.py::test_public_comparison_uses_the_archived_grid_and_calculated_intensities[pd-neut-tof-xray-cwl_SrCo2Fe16O27_study]
+0.010	tests/integration/py/test_public_verification_pages.py::test_public_comparison_uses_the_archived_grid_and_calculated_intensities[pd-neut-tof_Si_combined]
+0.050	tests/integration/py/test_public_verification_pages.py::test_public_comparison_uses_the_archived_grid_and_calculated_intensities[pd-neut-tof_peak-shapes]
+0.020	tests/integration/py/test_public_verification_pages.py::test_public_comparison_uses_the_archived_grid_and_calculated_intensities[pd-xray-cwl]
 0.210	tests/integration/py/test_public_verification_pages.py::test_public_two_phase_displacements_follow_both_live_constraints
 0.080	tests/integration/py/test_public_verification_pages.py::test_retained_profile_regressions_keep_their_agreement_bounds[pd-neut-cwl_LBCO_basic]
 0.130	tests/integration/py/test_public_verification_pages.py::test_retained_profile_regressions_keep_their_agreement_bounds[pd-neut-cwl_LBCO_preferred-orientation]
@@ -243501,7 +243505,8 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_tutorial_official_addres
 0.000	tests/integration/py/test_tutorial_official_addresses.py::test_setup_observer_refuses_each_non_user_installation_route[source-build]
 0.010	tests/integration/py/test_tutorial_official_addresses.py::test_setup_observer_refuses_each_non_user_installation_route[version]
 0.000	tests/integration/py/test_tutorial_official_addresses.py::test_setup_observer_refuses_each_non_user_installation_route[wheel-link]
-0.080	tests/integration/py/test_tutorial_pattern_panels.py::test_comparison_difference_keeps_counts_per_pixel_after_plot_resize_zoom_and_reset
+0.070	tests/integration/py/test_tutorial_pattern_panels.py::test_comparison_box_zoom_keeps_every_visible_residual_in_view
+0.070	tests/integration/py/test_tutorial_pattern_panels.py::test_comparison_difference_keeps_counts_per_pixel_after_plot_resize_zoom_and_reset
 UNMEASURED:failed-in-this-run	tests/integration/py/test_tutorial_pattern_panels.py::test_delivered_report_spec_matches_the_apps_three_framed_panels[360-13-1]
 UNMEASURED:failed-in-this-run	tests/integration/py/test_tutorial_pattern_panels.py::test_delivered_report_spec_matches_the_apps_three_framed_panels[780-19-3]
 0.000	tests/integration/py/test_tutorial_pattern_panels.py::test_panel_observer_rejects_missing_frames_joined_domains_and_shared_trace_axes[bragg-frame]
@@ -342446,6 +342451,8 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_public_save_boundary.py::test
 UNMEASURED:failed-in-this-run	tests/system/py/test_public_save_boundary.py::test_public_delegate_cannot_borrow_a_pending_save_operation[generated-linked]
 UNMEASURED:failed-in-this-run	tests/system/py/test_public_save_boundary.py::test_public_delegate_cannot_borrow_a_pending_save_operation[whole-include]
 UNMEASURED:failed-in-this-run	tests/system/py/test_public_save_boundary.py::test_public_delegate_cannot_borrow_a_pending_save_operation[whole-linked]
+2.020	tests/system/py/test_public_verification_rendering.py::test_accompanying_control_failure_publishes_separately_from_known_model_difference
+1.120	tests/system/py/test_public_verification_rendering.py::test_comparison_draws_every_sample_of_the_published_synchrotron_scan
 UNMEASURED:over-tier-bound-in-isolated-baseline-replay	tests/system/py/test_published_same_star.py::test_published_selection_embeds_and_round_trips_in_edi[LaSrFeO4-published]
 UNMEASURED:failed-in-this-run	tests/system/py/test_published_same_star.py::test_published_selection_embeds_and_round_trips_in_edi[LaSrFeO4-selected]
 UNMEASURED:failed-in-this-run	tests/system/py/test_published_same_star.py::test_published_selection_embeds_and_round_trips_in_edi[USb-published]
@@ -352951,7 +352958,7 @@ UNMEASURED:not-completed-in-this-run	tests/unit/py/test_web_science_identity.py:
 # module-cost: 14.337	tests/integration/py/test_parameter_table_notation.py
 # module-cost: 0.956	tests/integration/py/test_plain_data_picker.py
 # module-cost: 0.546	tests/integration/py/test_preferences_and_survey.py
-# module-cost: 56.360	tests/integration/py/test_public_verification_pages.py
+# module-cost: 53.403	tests/integration/py/test_public_verification_pages.py
 # module-cost: 0.069	tests/integration/py/test_report_palette_cardinality.py
 # module-cost: 9.776	tests/integration/py/test_scan_app_contract.py
 # module-cost: 0.373	tests/integration/py/test_scan_extended_contract.py
