@@ -14897,6 +14897,22 @@ void settle_scan_results(FitResultRecord& record, ScanRunResults& scan, const st
     record.correlations.assign(std::move(rows));
 }
 
+// crysta's dropped-direction count and the parameters loading on them, by engine label for the record and by the
+// identity paths `uncertainty` uses for the caller (one path per label, in crysta's order).
+void carry_rank(FitResultBase& outcome, const crysta::FitResultBase& result) {
+    outcome.rank_deficiency = result.rank_deficiency;
+    outcome.engine_undetermined_columns = result.undetermined_columns;
+    outcome.undetermined_columns.clear();
+    for (const std::string& label : result.undetermined_columns) {
+        for (const auto& [path, engine] : outcome.engine_labels) {
+            if (engine == label) {
+                outcome.undetermined_columns.push_back(path);
+                break;
+            }
+        }
+    }
+}
+
 // The record's undefined s.u. by unique names, from the fitted engine project whose labels crysta's notice used.
 void name_undefined_su(Project& project, crysta::Project& fitted) {
     FitResultRecord& record = project.fit_result;
@@ -15051,6 +15067,12 @@ void record_fit_result(Project& project, FitResultBase& outcome, std::size_t con
         const std::lock_guard<std::mutex> lock(printed_mutex);
         record.start_adjustments = start_adjustments;
         record.undefined_su = undefined_su;
+    }
+    // The parameters a dropped direction leaves undetermined, as crysta's result names them, whatever its notices said.
+    for (const std::string& label : outcome.engine_undetermined_columns) {
+        if (std::find(record.undefined_su.begin(), record.undefined_su.end(), label) == record.undefined_su.end()) {
+            record.undefined_su.push_back(label);
+        }
     }
     project.fit_result = std::move(record);
     for (const auto& experiment_item : project.experiments) {
@@ -15467,6 +15489,7 @@ FitResultBase Project::fit(const std::vector<double>& grid, const std::vector<do
                 outcome.uncertainty[item.resolved.path] = item.uncertainty;
                 outcome.engine_labels[item.resolved.path] = item.label;
             }
+            carry_rank(outcome, result);
             // The pre-fit values, translated through the SAME resolver so `start` is keyed identically
             // to `values`. A label that resolved above always resolves here (same model, same grammar).
             for (const auto& [label, value] : start_by_label) {
@@ -16341,6 +16364,7 @@ FitResultBase Project::fit_scan(const IterationCallback& on_iteration,
             outcome.uncertainty[item.resolved.path] = item.uncertainty;
             outcome.engine_labels[item.resolved.path] = item.label;
         }
+        carry_rank(outcome, result);
         // `banks`, `pre_fit` and the point counts stay at their defaults (a Joint fit's counts are set
         // below): they are per-single-fit facts, and the per-file fits that own them ran inside crysta.
         // Reporting the last file's counts as the scan's would be edi inventing a number.
@@ -16692,6 +16716,7 @@ FitResultBase Project::fit_joint(const std::vector<PdDataBase>& patterns,
                 outcome.uncertainty[item.resolved.path] = item.uncertainty;
                 outcome.engine_labels[item.resolved.path] = item.label;
             }
+            carry_rank(outcome, result);
             for (const auto& [label, value] : start_by_label) {
                 std::optional<detail::ResolvedParameter> resolved =
                     detail::resolve_joint_project_label(*this, label);

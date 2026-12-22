@@ -5611,6 +5611,11 @@ struct FitResultBase {
     // own Python package reports the same numbers.
     std::vector<bool> reflections_folded;
     std::uint64_t structure_factor_evaluations = 0;
+    // The directions crysta's covariance dropped, and the free parameters loading on them, whose s.u. are
+    // undetermined: by identity path for the caller, by engine label for the record.
+    std::size_t rank_deficiency = 0;
+    std::vector<std::string> undetermined_columns;
+    std::vector<std::string> engine_undetermined_columns;
 };
 
 // The least-squares concrete result: the leaf every fit entry point hands back — edi has one minimizer

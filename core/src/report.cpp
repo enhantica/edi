@@ -542,6 +542,9 @@ std::string machine_report(const Project& /*project*/, const FitResultBase& outc
     // boundary-limited convergence from an interior optimum.
     report.unevaluable_trials = outcome.unevaluable_trials;
     report.terminal_unevaluable_trials = outcome.terminal_unevaluable_trials;
+    // The dropped directions and the parameters they leave undetermined, by engine label like `param.*`.
+    report.rank_deficiency = outcome.rank_deficiency;
+    report.undetermined_columns = outcome.engine_undetermined_columns;
     report.elapsed_ms = outcome.elapsed_ms;
     for (const IterationRecord& record : outcome.iterations_history) {
         report.history.push_back(to_engine(record));

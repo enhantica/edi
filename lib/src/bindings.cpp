@@ -6402,6 +6402,10 @@ NB_MODULE(_edi, m) {
                      })
         .def_ro("_structure_factor_evaluations",
                 &edi::FitResultBase::structure_factor_evaluations)
+        // The directions crysta's covariance dropped and the parameters, by the paths `uncertainty` uses, whose
+        // s.u. they leave undetermined — as crysta's own Python result spells them.
+        .def_ro("_rank_deficiency", &edi::FitResultBase::rank_deficiency)
+        .def_ro("_undetermined_columns", &edi::FitResultBase::undetermined_columns)
         .def_ro("converged", &edi::FitResultBase::converged)
         .def_ro("patterns_saved", &edi::FitResultBase::patterns_saved,
                 "How many CSV files a scan's fit wrote in analysis/patterns (sequential_fit.save_patterns).")

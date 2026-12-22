@@ -593,6 +593,14 @@ FitResultBase fit_experiments_independently(Project& project, const IterationCal
                 fitted.name.value() + "." + label;
         }
         combined.intensity_columns += result.intensity_columns;
+        combined.rank_deficiency += result.rank_deficiency;
+        for (const std::string& path : result.undetermined_columns) {
+            const auto mapped = one.paths.find(path);
+            combined.undetermined_columns.push_back(mapped != one.paths.end() ? mapped->second : path);
+        }
+        for (const std::string& label : result.engine_undetermined_columns) {
+            combined.engine_undetermined_columns.push_back(fitted.name.value() + "." + label);
+        }
         const FitResultRecord& own = one.copy.fit_result;
         const int own_dof = std::max(0, own.degrees_of_freedom);
         const double own_chi = own.reduced_chi_square.value_or(0.0) * static_cast<double>(own_dof);
