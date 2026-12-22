@@ -8299,6 +8299,21 @@
       "not_storage": "a fit report"
     },
     {
+      "member": "FitResultBase::rank_deficiency",
+      "type": "std::size_t",
+      "not_storage": "a fit report"
+    },
+    {
+      "member": "FitResultBase::undetermined_columns",
+      "type": "std::vector<std::string>",
+      "not_storage": "a fit report"
+    },
+    {
+      "member": "FitResultBase::engine_undetermined_columns",
+      "type": "std::vector<std::string>",
+      "not_storage": "a fit report"
+    },
+    {
       "member": "WeightFraction::value",
       "type": "double",
       "not_storage": "a linked structure's weight fraction, derived from the model on each read"
