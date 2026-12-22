@@ -62,7 +62,7 @@ def run(
     """Run one tutorial and write its notebook, with the outputs, beside its source.
 
     A cell that fails raises. With ``keep_failed`` the notebook is written first, with the
-    outputs up to the failure, so that its page can show where the run stopped.
+    outputs up to the failure, so that its page can show the error.
     """
     failure = None
     document = notebook_from_source(source, wheel=wheel)
