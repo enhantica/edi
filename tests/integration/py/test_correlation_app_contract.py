@@ -272,18 +272,21 @@ def test_experiment_data_header_and_link_are_declared():
     component = text('Components/LoadFileMenu.qml')
     menu_check = """
 const observed={file:[],folder:[],web:[],address:[]};
-for (const [accepted,adding] of [[false,true],[true,false],[true,true]]) {
+for (const [accepted,adding,scan] of [[false,false,false],[true,false,false],
+                                      [true,true,false],[true,true,true]]) {
     for (const route of Object.keys(observed)) {
         const calls=[];
         const original={id:'original'};
-        const project={id:'owner'};
         const dataMenu={target:original,adding};
-        const group={project,confirmScanReplacement:proceed=>{
-            calls.push(['confirm']);
-            dataMenu.target={id:'replacement'};
-            dataMenu.adding=!adding;
-            if (accepted) proceed();
-        }};
+        let pending;
+        const project={id:'owner',
+            askReplacing:(target,proceed)=>{
+                calls.push(['confirm',target.id]);
+                pending=proceed;
+            },
+            forgetReplacing:()=>calls.push(['forget'])};
+        const group={project,scan,
+            confirmDataReplacement:function(experiment,adding,proceed) CONFIRM_REPLACEMENT};
         const onlineLoad={
             openFor:(kind,target,joins)=>calls.push(['database',kind,target.id,joins])};
         const webAddress={
@@ -300,11 +303,19 @@ for (const [accepted,adding] of [[false,true],[true,false],[true,true]]) {
             const handlers={file:FILE,folder:()=>FOLDER,web:()=>WEB,address:()=>ADDRESS};
             handlers[route](families);
         }
+        if (pending) {
+            dataMenu.target={id:'replacement'};
+            dataMenu.adding=!adding;
+            if (accepted) pending();
+        }
         observed[route].push(calls);
     }
 }
 return observed;
 """
+    menu_check = menu_check.replace(
+        'CONFIRM_REPLACEMENT', function_body(experiments, 'confirmDataReplacement')
+    )
     for route, signal in (
         ('FILE', 'onFilesChosen'),
         ('FOLDER', 'onFolderChosen'),
@@ -385,29 +396,22 @@ return observed;
     )
     observations = json.loads(result.stdout)
     assert observations[0] == {
-        'file': [
-            [['confirm']],
-            [['confirm'], ['choose', 'original', ['text', 'nexus'], False]],
-            [['confirm'], ['choose', 'original', ['text', 'nexus'], True]],
-        ],
-        'web': [
-            [['confirm']],
-            [['confirm'], ['database', 'data', 'original', False]],
-            [['confirm'], ['database', 'data', 'original', True]],
-        ],
-        'address': [
-            [['confirm']],
-            [['confirm'], ['address', 'data', 'original', False]],
-            [['confirm'], ['address', 'data', 'original', True]],
-        ],
-        'folder': [
-            [['confirm']],
-            [['confirm'], ['folder', 'picker', 'owner', 'original', False]],
-            [['confirm'], ['folder', 'picker', 'owner', 'original', True]],
-        ],
+        route: [
+            [['confirm', 'original']],
+            [['confirm', 'original'], [*destination, False]],
+            [['forget'], [*destination, True]],
+            [['confirm', 'original'], [*destination, True]],
+        ]
+        for route, destination in {
+            'file': ['choose', 'original', ['text', 'nexus']],
+            'web': ['database', 'data', 'original'],
+            'address': ['address', 'data', 'original'],
+            'folder': ['folder', 'picker', 'owner', 'original'],
+        }.items()
     }, (
-        'Each measured-data action waits for confirmation, retains the initiating row and '
-        'publishes only its own file, folder, database or address intent'
+        'Every file, folder, database and address action asks the initiating row before '
+        'replacement or a scan load, and retains that row and intent after acceptance. '
+        'Declining opens nothing and a non-scan add clears old consent and proceeds.'
     )
     assert observations[1] == [
         [False, 'other.edi', 'full file name', 'datasets.file.2', [['row', True, True, False]]],
