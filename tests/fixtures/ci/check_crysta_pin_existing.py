@@ -89,7 +89,8 @@ class Run:
             self.logs[job['id']][artifact['id']] = title
 
     def compile(self, compiler, attempt, conclusion='success', records=()):
-        self.job(f'crysta / compile · {compiler}', attempt, conclusion, records)
+        platform = {'Clang': 'Linux', 'MSVC': 'Windows'}[compiler]
+        self.job(f'crysta / compile · {platform}', attempt, conclusion, records)
 
     def qualify(self, attempt, conclusion='success', *, upload=True):
         title = f'crysta-qualification-linux-{OLD}'

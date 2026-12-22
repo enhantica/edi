@@ -8,8 +8,8 @@
     "lint",
     "crysta-sdk / resolve",
     "native · Linux",
-    "compile · Clang",
-    "compile · MSVC",
+    "compile · Linux",
+    "compile · Windows",
     "build · Linux",
     "Fast gate",
     "Report"
@@ -167,8 +167,8 @@
     "crysta / plan",
     "crysta / checks · Linux",
     "crysta / tidy · Linux",
-    "crysta / compile · Clang",
-    "crysta / compile · MSVC",
+    "crysta / compile · Linux",
+    "crysta / compile · Windows",
     "crysta / Prepare Linux Python compiler cache",
     "crysta / python full · Linux",
     "crysta / avx512 · Linux",
@@ -197,8 +197,8 @@
     "crysta / checks · Linux",
     "crysta / checks · macOS",
     "crysta / tidy · Linux",
-    "crysta / compile · Clang",
-    "crysta / compile · MSVC",
+    "crysta / compile · Linux",
+    "crysta / compile · Windows",
     "crysta / Prepare Linux Python compiler cache",
     "crysta / python full · Linux",
     "crysta / avx512 · Linux",
@@ -343,7 +343,7 @@
      "Build the native code once (core-build, then edi_tests in the same tree)": {}
     }
    },
-   "compile · Clang": {
+   "compile · Linux": {
     "if": [
      [
       "!cancelled() && needs.lint.result == 'success' && needs.changes.outputs.mode == 'fast' && needs.crysta-sdk.result == 'success' && github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false))"
@@ -353,7 +353,7 @@
      "Compile the changed C++": {}
     }
    },
-   "compile · MSVC": {
+   "compile · Windows": {
     "if": [
      [
       "!cancelled() && needs.lint.result == 'success' && needs.changes.outputs.mode == 'fast' && needs.crysta-sdk.result == 'success' && github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false))"
@@ -1873,7 +1873,7 @@
      "clang-tidy": {}
     }
    },
-   "crysta / compile · Clang": {
+   "crysta / compile · Linux": {
     "if": [
      [
       "needs.pin.outputs.run == 'true' || needs.pin.outputs.set == 'wheels'",
@@ -1886,7 +1886,7 @@
      "Compile the changed C++": {}
     }
    },
-   "crysta / compile · MSVC": {
+   "crysta / compile · Windows": {
     "if": [
      [
       "needs.pin.outputs.run == 'true' || needs.pin.outputs.set == 'wheels'",

@@ -404,7 +404,7 @@ jobs:
   portable:
     needs: plan
     if: github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false)) && inputs.linux
-    name: compile · ${{ matrix.compiler }}
+    name: compile · ${{ matrix.platform }}
     environment: crysta-sdk
     strategy:
       fail-fast: false

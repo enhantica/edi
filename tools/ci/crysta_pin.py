@@ -41,8 +41,9 @@ MACHINE = 'crysta-avx512-{sha}'
 # What crysta.yml's compile jobs store: what they did (`checked` or `nothing` to compile, or
 # `skipped`) with the change from a crysta commit or `all`.
 CHECKED = 'crysta-portable-{result}-{compiler}-{sha}-from-{base}'
-COMPILERS = ('Clang', 'MSVC')
-COMPILE = 'crysta / compile · {compiler}'  # each compile job, as the caller's run names it
+# Each compiler and the platform its job is named for.
+COMPILERS = {'Clang': 'Linux', 'MSVC': 'Windows'}
+COMPILE = 'crysta / compile · {platform}'  # each compile job, as the caller's run names it
 FLAG = 'avx512f'  # what crysta's own dispatcher asks the CPU for
 
 
@@ -96,8 +97,8 @@ def checked(repo: str, sha: str, base: str, run: int) -> bool:
     accepted += [('nothing', base)] if base else []
     jobs = latest(api(f'repos/{repo}/actions/runs/{run}/jobs?filter=all&per_page=100', 'jobs'))
     stored = api(f'repos/{repo}/actions/runs/{run}/artifacts?per_page=100', 'artifacts')
-    for compiler in COMPILERS:
-        job = jobs.get(COMPILE.format(compiler=compiler))
+    for compiler, platform in COMPILERS.items():
+        job = jobs.get(COMPILE.format(platform=platform))
         if not job or job.get('conclusion') != 'success':
             return False
         logged = uploads(repo, job)

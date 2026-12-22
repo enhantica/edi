@@ -3237,7 +3237,7 @@ jobs:
   # compiles with Clang and libc++, and with MSVC (ADR-0150).
   portable:
     timeout-minutes: 150  # new; no green run yet
-    name: compile · ${{ matrix.compiler }}
+    name: compile · ${{ matrix.platform }}
     if: ${{ !cancelled() && needs.lint.result == 'success' && needs.changes.outputs.mode == 'fast' && needs.crysta-sdk.result == 'success' && github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false)) }}
     needs: [changes, crysta-sdk, lint]
     strategy:
