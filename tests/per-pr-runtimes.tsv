@@ -10,7 +10,7 @@
 #
 # measurement_platform = linux
 # measurement_source = local
-# measured_utc = 2026-12-22T22:45:51Z
+# measured_utc = 2026-12-22T22:57:52Z
 #
 # Recorded from: release recovery collection without a current observer runtime
 # Recorded from: slowest of three isolated replays of the compact peak-profile gate
@@ -222,6 +222,8 @@
 # Recorded from: focused powder fit, calculation and interchange tests.
 # Recorded from: focused serial powder and scan tests (14 measured rows).
 # Collected tests: 352632; with a reported duration: 118056
+# Recorded from: focused serial TOF admission, FullProf interchange and native save controls.
+# Collected tests: 352644; with a reported duration: 118059
 #
 # Breaches are decided PER TIER against the table
 # below, which the loader validates against the code constants - a manifest must state
@@ -236,12 +238,12 @@
 # so the header cannot disagree with the rows beneath it. Holes now SURVIVE a
 # regeneration: they used to be rewritten as 0.000, which is a
 # measurement nobody took and which passes every tier threshold.
-# inventory_python = 352373
+# inventory_python = 352385
 # inventory_cpp = 259
-# inventory_measured = 223577
-# inventory_unmeasured = 129055
+# inventory_measured = 223582
+# inventory_unmeasured = 129062
 # Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
-# inventory_pr_python = 40356
+# inventory_pr_python = 40368
 
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:dark]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:light]
@@ -912,6 +914,7 @@ UNMEASURED:not-completed-in-this-run	tests/integration/app/test_measured_data_op
 UNMEASURED:not-completed-in-this-run	tests/integration/app/test_measured_data_options.py::test_load_dialog_reports_unmeasured_regions[tof-measured]
 UNMEASURED:not-completed-in-this-run	tests/integration/app/test_measured_data_options.py::test_load_dialog_reports_unmeasured_regions[tof-mixed]
 UNMEASURED:not-completed-in-this-run	tests/integration/app/test_measured_data_options.py::test_load_dialog_reports_unmeasured_regions[tof-padded]
+UNMEASURED:qt-host-startup-timeout	tests/integration/app/test_measured_data_options.py::test_load_message_separates_unmeasured_interval_from_a_region_replacement
 0.423	tests/integration/app/test_measured_data_options.py::test_main_tab_refuses_shared_wavelength_when_another_bank_needs_it
 0.220	tests/integration/app/test_measured_data_options.py::test_popup_refuses_xray_ratio_without_second_wavelength
 0.620	tests/integration/app/test_measured_data_options.py::test_popup_wavelength_refusal_names_the_unreachable_reflection
@@ -244203,15 +244206,26 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_ui_gate_repair_models.py
 0.000	tests/integration/py/test_unified_native_packaging.py::test_shared_process_qualification_uses_outer_locked_python_and_exact_installed_wheel[macos]
 0.000	tests/integration/py/test_unified_native_packaging.py::test_shared_process_qualification_uses_outer_locked_python_and_exact_installed_wheel[windows]
 0.110	tests/integration/py/test_unified_native_packaging.py::test_wheel_carries_nested_runtime_notices_and_hashes_every_one_in_record
-0.130	tests/integration/py/test_unmeasured_powder_import.py::test_fullprof_authored_singleton_at_a_dead_channel_keeps_the_neighbours
+UNMEASURED:expected-red-on-baseline	tests/integration/py/test_unmeasured_powder_import.py::test_fullprof_authored_singleton_at_a_dead_channel_keeps_the_neighbours
+0.030	tests/integration/py/test_unmeasured_powder_import.py::test_fullprof_round_trip_preserves_measured_channels_on_nonuniform_grid[gap-and-dead-channels]
+UNMEASURED:expected-red-on-baseline	tests/integration/py/test_unmeasured_powder_import.py::test_fullprof_round_trip_preserves_measured_channels_on_nonuniform_grid[gap-only]
 UNMEASURED:over-tier-budget-in-focused-replay	tests/integration/py/test_unmeasured_powder_import.py::test_fullprof_tof_round_trip_keeps_dead_edge_channels_out
 UNMEASURED:failed-in-this-run	tests/integration/py/test_unmeasured_powder_import.py::test_fullprof_tof_round_trip_masks_only_the_exported_singleton
+0.050	tests/integration/py/test_unmeasured_powder_import.py::test_fullprof_xydata_classifies_only_supplied_uncertainties[mixed-supplied]
+UNMEASURED:expected-red-on-baseline	tests/integration/py/test_unmeasured_powder_import.py::test_fullprof_xydata_classifies_only_supplied_uncertainties[only-supplied-zero]
 0.050	tests/integration/py/test_unmeasured_powder_import.py::test_unmeasured_singleton_survives_program_round_trip[FullProf]
 0.100	tests/integration/py/test_unmeasured_powder_import.py::test_unmeasured_singleton_survives_program_round_trip[TOPAS]
+UNMEASURED:expected-red-on-baseline	tests/integration/py/test_unmeasured_visibility.py::test_coincident_channels_keep_the_measured_observation_in_fit_and_report
 0.040	tests/integration/py/test_unmeasured_visibility.py::test_later_scan_file_publishes_its_own_mask_after_region_removal
+0.260	tests/integration/py/test_unmeasured_visibility.py::test_native_save_preserves_the_authored_region_at_a_dead_run[authored-match]
+0.330	tests/integration/py/test_unmeasured_visibility.py::test_native_save_preserves_the_authored_region_at_a_dead_run[derived-only]
 0.880	tests/integration/py/test_unmeasured_visibility.py::test_removed_region_stays_excluded_in_fit_and_published_output[neutron]
 0.780	tests/integration/py/test_unmeasured_visibility.py::test_removed_region_stays_excluded_in_fit_and_published_output[tof]
 0.870	tests/integration/py/test_unmeasured_visibility.py::test_scan_keeps_the_user_singleton_when_a_later_file_measures_it
+0.000	tests/integration/py/test_unmeasured_visibility.py::test_tof_offset_refuses_only_a_measured_channel[measured-embedded]
+0.000	tests/integration/py/test_unmeasured_visibility.py::test_tof_offset_refuses_only_a_measured_channel[measured-linked]
+UNMEASURED:expected-red-on-baseline	tests/integration/py/test_unmeasured_visibility.py::test_tof_offset_refuses_only_a_measured_channel[padding-embedded]
+UNMEASURED:expected-red-on-baseline	tests/integration/py/test_unmeasured_visibility.py::test_tof_offset_refuses_only_a_measured_channel[padding-linked]
 0.210	tests/integration/py/test_wasm_ci_inputs.py::test_browser_build_and_tests_follow_full_matrix[pull_request-dev-None-False-False]
 0.240	tests/integration/py/test_wasm_ci_inputs.py::test_browser_build_and_tests_follow_full_matrix[pull_request-main-None-False-False]
 0.200	tests/integration/py/test_wasm_ci_inputs.py::test_browser_build_and_tests_follow_full_matrix[pull_request-main-None-False-True]

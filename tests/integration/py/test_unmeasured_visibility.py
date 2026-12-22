@@ -99,3 +99,88 @@ def test_later_scan_file_publishes_its_own_mask_after_region_removal(tmp_path):
     project.experiments[0].excluded_regions = []
     project.calculate()
     assert_published_mask(project, fixture.later_samples())
+
+
+@pytest.mark.parametrize('storage', ['embedded', 'linked'])
+@pytest.mark.parametrize('sigma', [0, 2], ids=['padding', 'measured'])
+def test_tof_offset_refuses_only_a_measured_channel(tmp_path, storage, sigma):
+    offset = 37
+    # The plain Bragg reader skips a supplied positive-sigma row with zero counts.
+    # Give its refusal control positive counts so it reaches the calibrated reader.
+    boundary = (offset, 1 if storage == 'linked' and sigma else 0, sigma)
+    rows = [boundary, *fixture.samples('tof')]
+    project_path = fixture.materialize(
+        tmp_path / 'project',
+        'tof',
+        region=False,
+        rows=rows,
+        overrides={
+            '_instrument.calib_d_to_tof_offset': offset,
+            '_instrument.calib_d_to_tof_quadratic': 0,
+        },
+    )
+    if storage == 'linked':
+        record = project_path / 'experiments/bank.edi'
+        header = record.read_text().split('loop_\n_data.time_of_flight', 1)[0]
+        record.write_text(header + '_data_source.path observations.xye\n', encoding='ascii')
+        (project_path / 'observations.xye').write_text(
+            ''.join(f'{x} {y} {su}\n' for x, y, su in rows), encoding='ascii'
+        )
+    if sigma:
+        with pytest.raises((ValueError, RuntimeError), match=r'(?i)tof|time.of.flight|d.spacing'):
+            edi.Project.load(project_path)
+    else:
+        project = edi.Project.load(project_path)
+        project.calculate()
+        assert_published_mask(project, rows)
+
+
+def test_coincident_channels_keep_the_measured_observation_in_fit_and_report(tmp_path):
+    rows = fixture.coincident_samples()
+    directory = fixture.materialize(
+        tmp_path / 'coincident-channels', 'neutron', rows=rows, region=False
+    )
+    project = edi.Project.load(directory)
+    data = project.experiments[0].data
+    actual = list(zip(data.axis(), data.intensity_meas, data.intensity_meas_su, strict=True))
+    assert actual == rows, 'Coincident observations keep distinct counts and uncertainties'
+    result = project.analysis.fit()
+    included = [(y, su) for _, y, su in rows if su > 0]
+    weight = sum(1 / su**2 for _, su in included)
+    mean = sum(y / su**2 for y, su in included) / weight
+    chi = sum(((y - mean) / su) ** 2 for y, su in included)
+    assert result.reduced_chi_square == pytest.approx(chi / (len(included) - 1)), (
+        'Fit quality includes the measured observation at the repeated coordinate'
+    )
+    assert project.experiments[0].background_terms[0].coef.value == pytest.approx(mean), (
+        'The fitted background keeps the measured observation and excludes both dead rows'
+    )
+    assert_published_mask(project, rows)
+
+
+@pytest.mark.parametrize('authored', [False, True], ids=['derived-only', 'authored-match'])
+def test_native_save_preserves_the_authored_region_at_a_dead_run(tmp_path, authored):
+    rows = fixture.samples('neutron')
+    dead = next(x for x, _, su in rows if su == 0)
+    root = fixture.materialize(tmp_path / 'source', 'neutron', region=authored, rows=rows)
+    saved = tmp_path / 'saved'
+    edi.Project.load(root).save_as(saved)
+    reopened = edi.Project.load(saved)
+    experiment = reopened.experiments[0]
+    assert list(experiment.excluded_regions) == ([(dead, dead)] if authored else []), (
+        'The native save preserves the authored singleton exactly when the user made one'
+    )
+    reopened.calculate()
+    assert_published_mask(reopened, rows)
+    experiment.data = edi.PdCwlData(
+        two_theta=[x for x, _, _ in rows],
+        intensity_meas=[y for _, y, _ in rows],
+        intensity_meas_su=[su or 2 for _, _, su in rows],
+    )
+    reopened.calculate()
+    data = experiment.data
+    assert [
+        x for x, y in zip(data.axis(), data.intensity_calc, strict=True) if not math.isfinite(y)
+    ] == ([dead] if authored else []), (
+        'A now-measured channel is excluded after reopening only where the user authored a region'
+    )

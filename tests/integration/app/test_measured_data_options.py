@@ -134,8 +134,8 @@ def region_patterns(mailbox, d20):
                 'intervals': intervals,
             }
         rows, _ = observations(beam_mode, False)
-        x, y, _ = rows[43]
-        rows[43] = (x, y, 0)
+        x, y, _ = rows[40]
+        rows[40] = (x, y, 0)
         path = mailbox / f'{tag}-singleton.xye'
         write_xye(path, rows)
         unmeasured[f'{tag}-singleton'] = {
@@ -388,6 +388,10 @@ def test_load_dialog_reports_unmeasured_regions(options_host, case):
 @pytest.mark.parametrize('mode', ['cwl', 'tof'])
 def test_load_dialog_confirms_an_isolated_unmeasured_point(options_host, mode):
     options_host.check('unmeasured_regions', f'{mode}-singleton')
+
+
+def test_load_message_separates_unmeasured_interval_from_a_region_replacement(options_host):
+    options_host.check('unmeasured_replacement_message', 'cwl-singleton')
 
 
 @pytest.mark.parametrize('mode', ['neutron', 'tof'])

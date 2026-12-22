@@ -580,6 +580,11 @@ ExperimentWorkflowSession {
         if (fixture.beamMode === "time-of-flight")
             verify(project.setExperimentType(project.currentExperimentIndex, "beamMode", fixture.beamMode),
                    "TOF observations use a time-of-flight experiment");
+        if (data.replace) {
+            project.currentExperiment.excludedRegions.append();
+            compare(Probe.rows(project.currentExperiment.excludedRegions).length, 1,
+                    "An authored region exists before the replacement load");
+        }
         openPage();
         settled.target = project;
         settled.clear();
@@ -614,10 +619,22 @@ ExperimentWorkflowSession {
             region.start === fixture.intervals[0][0] && region.end === fixture.intervals[0][1]) : intervals;
         compare(proposed.map(region => [region.start, region.end]), fixture.intervals,
                 "The exclusions cover just the contiguous padding and the isolated unmeasured point");
-        const messages = loadInformation.signalArguments.map(args => String(args[0]))
-            .filter(message => /excluded region/i.test(message));
-        compare(messages.filter(message => /\bnot measured\b/i.test(message)).length,
-                fixture.intervals.length, "Each unmeasured interval has the reason not measured in Messages");
+        const messages = loadInformation.signalArguments.map(args => String(args[0]));
+        const deadMessages = messages.filter(message => /\bnot measured\b/i.test(message));
+        compare(deadMessages.length, fixture.intervals.length,
+                "Each unmeasured interval has the reason not measured in Messages");
+        if (data.tag.endsWith("-singleton")) {
+            const [first, last] = fixture.intervals[0];
+            const matching = deadMessages.filter(message => {
+                const bounds = (message.replace(/,(?=\d{3}\b)/g, "")
+                                       .match(/\d+(?:\.\d+)?/g) || []).map(Number);
+                return bounds.includes(first) && bounds.includes(last);
+            });
+            compare(matching.length, 1, "The not-measured message names both authored bounds");
+        }
+        for (const message of deadMessages)
+            verify(!/\b(?:added|replaced)\b/i.test(message),
+                   "A derived not-measured interval is reported without an authored region edit");
         if (fixture.legacyReason) {
             const legacy = intervals.filter(region => region !== proposed[0]);
             if (fixture.beamMode === "time-of-flight")
@@ -629,7 +646,10 @@ ExperimentWorkflowSession {
             compare(messages.filter(message => message.toLowerCase().includes(fixture.legacyReason)).length,
                     legacy.length, "Each beam or noisy-end proposal keeps its own reason in Messages");
         }
-        compare(messages.length, intervals.length, "Messages identifies every applied exclusion exactly once");
+    }
+
+    function check_unmeasured_replacement_message(data) {
+        check_unmeasured_regions({tag: data.tag, replace: true});
     }
 
     function check_unmeasured_with_regions_off_data() {

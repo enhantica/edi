@@ -17,8 +17,8 @@ def samples(mode):
     ]
 
 
-def materialize(directory, mode, *, region=True):
-    rows = samples(mode)
+def materialize(directory, mode, *, region=True, rows=None, overrides=None):
+    rows = samples(mode) if rows is None else rows
     dead = rows[5][0]
     sections = (
         (
@@ -29,7 +29,7 @@ def materialize(directory, mode, *, region=True):
         else ''
     )
     header = powder.experiment_text(
-        mode, links='salt 0', sections=sections, background='1 0 1()'
+        mode, links='salt 0', sections=sections, background='1 0 1()', overrides=overrides
     ).split('_data.intensity_meas_su\n', 1)[0]
     return powder.write_project(
         directory,
@@ -38,6 +38,13 @@ def materialize(directory, mode, *, region=True):
             header + '_data.intensity_meas_su\n' + ''.join(f'{x} {y} {su}\n' for x, y, su in rows)
         ),
     )
+
+
+def coincident_samples():
+    rows = samples('neutron')
+    x, _, _ = rows[3]
+    rows.insert(4, (x, 900, 0))
+    return rows
 
 
 def later_samples():
@@ -97,7 +104,13 @@ def materialize_fullprof_edges(directory):
 
 
 def project_files(case_id):
-    if case_id not in {'neutron', 'tof', 'authored-singleton', 'fullprof-edges'}:
+    if case_id not in {
+        'neutron',
+        'tof',
+        'authored-singleton',
+        'fullprof-edges',
+        'coincident-channels',
+    }:
         return {}
     with TemporaryDirectory() as scratch:
         directory = Path(scratch) / case_id
@@ -105,6 +118,8 @@ def project_files(case_id):
             root = materialize_scan(directory)
         elif case_id == 'fullprof-edges':
             root = materialize_fullprof_edges(directory)
+        elif case_id == 'coincident-channels':
+            root = materialize(directory, 'neutron', rows=coincident_samples(), region=False)
         else:
             root = materialize(directory, case_id)
         return {
