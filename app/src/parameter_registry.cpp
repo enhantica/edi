@@ -386,9 +386,17 @@ void ParameterRegistry::refreshDefiniteness(const edi::Project& project) {
     }
     for (ParameterItem* item : items_) {
         const auto found = warned.find(item->parameter());
-        item->setDomainWarning(found != warned.end() ? found->second : QString());
+        QString warning = found != warned.end() ? found->second : QString();
+        if (warning.isEmpty()) {
+            const auto fitted = fit_warnings_.find(item->path());
+            if (fitted != fit_warnings_.end() && fitted->second.value == item->parameter()->value.get())
+                warning = fitted->second.message;
+        }
+        item->setDomainWarning(warning);
     }
 }
+
+void ParameterRegistry::setFitWarnings(std::map<QString, FitWarning> warnings) { fit_warnings_ = std::move(warnings); }
 
 void ParameterRegistry::publish(edi::Project& project) {
     const QPointer<ParameterRegistry> receiver(this);

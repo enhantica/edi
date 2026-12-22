@@ -2755,6 +2755,16 @@ bool Session::projectSetAsideModified() const {
     return aside_ && !aside_->project.isNull() && aside_->project->modified();
 }
 
+// The finished fit's values that are not physical (edi ADR-0150): one line each, replaced by the next fit's.
+void Session::syncFitMessages() {
+    const QString prefix = QStringLiteral("fit-result:");
+    for (const QString& key : warnings_->keys(prefix)) warnings_->withdraw(key);
+    if (project_ == nullptr) return;
+    int n = 0;
+    for (const QString& text : project_->fitMessages())
+        warnings_->post(prefix + QString::number(++n), text, QStringLiteral("warning"));
+}
+
 void Session::syncCalculationMessages() {
     // One message per distinct refusal: a project-wide refusal reaches every experiment's pattern alike.
     QStringList refusals;
@@ -3207,6 +3217,7 @@ bool Session::replaceProject(ProjectViewModel* project, const QStringList& warni
         });
         connect(project_, &ProjectViewModel::refused, this, &Session::setLastError);
         connect(project_, &ProjectViewModel::recalculated, this, &Session::syncCalculationMessages);
+        connect(project_, &ProjectViewModel::fitChecked, this, &Session::syncFitMessages);
         // A load's account: each one listed as its own message.
         connect(project_, &ProjectViewModel::message, this, [this](const QString& text) {
             warnings_->post(QStringLiteral("project:%1").arg(++project_messages_), text, QStringLiteral("warning"));
@@ -3238,6 +3249,7 @@ bool Session::replaceProject(ProjectViewModel* project, const QStringList& warni
                 });
     }
     syncCalculationMessages();  // the new project calculated before it was connected
+    syncFitMessages();  // the last project's fit messages leave with it
     if(!current() || project_!=target)return false;
     setLastError({});
     if(!current() || project_!=target)return false;

@@ -524,6 +524,8 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     // Make the experiment at `group` current: its dataset shown last, else its first.
     Q_INVOKABLE void selectExperimentGroup(int group);
     ParameterTableModel* parameters() const { return parameters_; }
+    // The finished fit's values that are not physical, in plain words, one line each (edi ADR-0150).
+    QStringList fitMessages() const { return fit_messages_; }
     AnalysisViewModel* analysis() const { return analysis_; }
     FitViewModel* fit() const { return fit_; }
     BlockText* metadataText() const { return metadata_text_; }
@@ -1346,6 +1348,8 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     void savingChanged();
     // A calculation was published; each experiment's pattern holds its outcome (Session's message list).
     void recalculated();
+    // A finished fit was judged (edi ADR-0150): `fitMessages` names each value that is not physical.
+    void fitChecked();
     void calculatingChanged();
     void adjustingChanged();
     // A calculation began, and ended, on the worker (edi::LivePreview's `calculating` and `calculated` hooks):
@@ -1595,6 +1599,8 @@ class ProjectViewModel : public QObject, public ProjectEditor {
         EditOutcome outcome;
     };
     std::shared_ptr<FitUndoInput> fit_undo_input_;
+    QStringList fit_messages_;
+    void judgeFit();
     bool fit_undo_invoking_ = false;
     std::shared_ptr<FitUndoInput> prepareFitUndo();
     void finishFitUndo(const std::shared_ptr<FitUndoInput>&) noexcept;

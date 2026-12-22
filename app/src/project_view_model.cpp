@@ -13426,6 +13426,7 @@ void ProjectViewModel::publishFit() {
     const auto released = qScopeGuard([self] {
         if (self) self->releasing_ = self->fit_publication_ = false;
     });
+    judgeFit();
     publish(false);
     if (retired_) return;
     QString error;
@@ -13454,6 +13455,63 @@ void ProjectViewModel::publishFit() {
     if (retired_) return;
     setModified(true);
     if (retired_) return;
+}
+
+// A finished plain fit is judged on its result as the staged fit judges a stage (edi ADR-0150; the owner, 2026-12-18):
+// a value that is not physical is red in its cell while it stands, and Messages names it in plain words.
+void ProjectViewModel::judgeFit() {
+    std::map<QString, ParameterRegistry::FitWarning> warnings;
+    QStringList messages;
+    const auto item_of = [this](const std::string& path) -> const ParameterItem* {
+        const QString wanted = QString::fromStdString(path);
+        for (const ParameterItem* item : registry_->items())
+            if (item->path() == wanted) return item;
+        return nullptr;
+    };
+    const auto warn = [&](const std::string& path, const QString& message) {
+        const ParameterItem* item = item_of(path);
+        if (item == nullptr || item->parameter() == nullptr) return;
+        warnings[item->path()] = {item->parameter()->value.get(), message};
+        messages.append(tr("After the fit, %1: %2.").arg(item->fullName(), message));
+    };
+    try {
+        for (const std::string& failure : edi::fit_value_failures(*project_)) {
+            const auto colon = failure.find(':');
+            const std::string kind = failure.substr(0, colon), path = failure.substr(colon + 1);
+            if (kind == "scale") warn(path, tr("the scale is not positive"));
+            else if (kind == "adp_iso") warn(path, tr("the displacement is negative"));
+            else if (kind == "occupancy") warn(path, tr("the occupancy is outside 0 to 1"));
+            else if (kind == "extinction") warn(path, tr("the extinction is negative"));
+            else if (kind == "non_finite") warn(path, tr("the value is not a number"));
+        }
+        const std::string width = edi::fit_width_check(*project_);
+        if (width.starts_with("width_gauss:") || width.starts_with("width_lorentz:")) {
+            const bool gauss = width.starts_with("width_gauss:");
+            const QString reason = gauss ? tr("the Gaussian width squared is not positive somewhere in the fitted range")
+                                         : tr("the Lorentzian width is not positive somewhere in the fitted range");
+            std::vector<std::string> paths;
+            for (const QString& path : QString::fromStdString(width.substr(width.find(':') + 1)).split(u' ', Qt::SkipEmptyParts))
+                paths.push_back(path.toStdString());
+            QStringList names;
+            for (const std::string& path : paths) {
+                const ParameterItem* item = item_of(path);
+                if (item == nullptr || item->parameter() == nullptr) continue;
+                warnings[item->path()] = {item->parameter()->value.get(), reason};
+                names.append(item->fullName());
+            }
+            if (!names.isEmpty()) messages.append(tr("After the fit, %1: %2.").arg(names.join(QStringLiteral(", ")), reason));
+        }
+    } catch (const std::exception&) {
+        // A project the check cannot read is judged by its calculation alone.
+    }
+    for (const ParameterItem* item : registry_->items()) {
+        if (!item->outsideRange() || warnings.contains(item->path())) continue;
+        messages.append(tr("After the fit, %1 is outside its documented range, %2 to %3.")
+                            .arg(item->fullName(), QString::number(item->minimum()), QString::number(item->maximum())));
+    }
+    registry_->setFitWarnings(std::move(warnings));
+    fit_messages_ = messages;
+    emit fitChecked();
 }
 
 void ProjectViewModel::showFitFrame(const edi::FitFrame& frame, std::vector<edi::PatternSource> d_frames,

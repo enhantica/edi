@@ -643,7 +643,9 @@ std::vector<std::string> out_of_range_parameters(const std::string& failure) {
     return held;
 }
 
-std::string physical_check(Project& accepted, Project& candidate) {
+// `every` judges every parameter in scope as moved (a finished fit, judged on its result alone: the owner,
+// 2026-12-18); `widths_only` leaves the per-parameter checks to the caller and judges the widths over the fitted range.
+std::string physical_check(Project& accepted, Project& candidate, bool every = false, bool widths_only = false) {
     const auto before = values_of(accepted);
     const auto experiments = fitted_experiments(candidate);
     const auto entries = parameter_entries(candidate);
@@ -655,7 +657,7 @@ std::string physical_check(Project& accepted, Project& candidate) {
         if (!entry.parameter || !in_scope(candidate, entry, experiments)) continue;
         const double value = entry.parameter->value;
         const auto old = before.find(entry.path);
-        const bool moved = old == before.end() ||
+        const bool moved = every || old == before.end() ||
                            (old->second != value && !(std::isnan(old->second) && std::isnan(value)));
         if (entry.category == "atom_site_aniso") {
             const auto prefix = entry.path.substr(0, entry.path.find_last_of('.'));
@@ -676,6 +678,7 @@ std::string physical_check(Project& accepted, Project& candidate) {
             auto& terms = moved_widths[entry.block_name][kind];
             terms.insert(value < 0 ? terms.begin() : terms.end(), entry.path);
         }
+        if (widths_only) continue;
         if (entry.category == "linked_structure" && entry.name == "scale" && value <= 0) return "scale:" + entry.path;
         if (entry.category == "atom_site" && entry.name == "adp_iso" && value < 0) return "adp_iso:" + entry.path;
         if (entry.category == "atom_site" && entry.name == "occupancy" && (value < 0 || value > 1))
@@ -701,7 +704,7 @@ std::string physical_check(Project& accepted, Project& candidate) {
     }
     for (const auto* bank : experiments) {
         const std::string name(bank->name.value());
-        if (!changed_extinction.contains(name)) continue;
+        if (widths_only || !changed_extinction.contains(name)) continue;
         const auto& model = bank->extinction;
         const auto coefficient = [](const OptionalParameter& term) { return term ? term->value.get() : 0.0; };
         // The polynomial uses x12*h*k, so its symmetric matrix has x12/2 in both off-diagonal entries.
@@ -711,7 +714,7 @@ std::string physical_check(Project& accepted, Project& candidate) {
             return "extinction:" + name;
     }
     for (const auto& structure : candidate.structures) {
-        if (!changed_cells.contains(structure->name.value())) continue;
+        if (widths_only || !changed_cells.contains(structure->name.value())) continue;
         const auto& cell = structure->cell;
         const double a = cell.length_a.value, b = cell.length_b.value, c = cell.length_c.value;
         const double deg = std::numbers::pi / 180.0;
@@ -723,6 +726,7 @@ std::string physical_check(Project& accepted, Project& candidate) {
             return "cell:" + structure->name.value();
     }
     for (const auto& prefix : changed_tensors) {
+        if (widths_only) break;
         const auto& tensor = tensors.at(prefix);
         const auto get = [&](const char* key) {
             const auto it = tensor.find(key);
@@ -2071,6 +2075,33 @@ std::pair<const char*, const char*> suggested_action(const FitSequenceReport& re
 }
 
 }  // namespace
+
+std::string fit_width_check(Project& fitted) { return physical_check(fitted, fitted, true, true); }
+
+std::vector<std::string> fit_value_failures(Project& fitted) {
+    std::vector<std::string> failures;
+    const auto experiments = fitted_experiments(fitted);
+    for (const auto& entry : parameter_entries(fitted)) {
+        if (!entry.parameter || !in_scope(fitted, entry, experiments)) continue;
+        const double value = entry.parameter->value;
+        if (!std::isfinite(value)) {
+            failures.push_back("non_finite:" + entry.path);
+        } else if (entry.category == "linked_structure" && entry.name == "scale" && value <= 0) {
+            failures.push_back("scale:" + entry.path);
+        } else if (entry.category == "atom_site" && entry.name == "adp_iso" && value < 0) {
+            failures.push_back("adp_iso:" + entry.path);
+        } else if (entry.category == "atom_site" && entry.name == "occupancy" && (value < 0 || value > 1)) {
+            failures.push_back("occupancy:" + entry.path);
+        } else if (entry.category == "extinction" && value < 0) {
+            const auto bank = std::find_if(experiments.begin(), experiments.end(), [&](const auto* experiment) {
+                return experiment->name.value() == entry.block_name;
+            });
+            if (bank == experiments.end() || (*bank)->extinction.type != "larson-anisotropic")
+                failures.push_back("extinction:" + entry.path);
+        }
+    }
+    return failures;
+}
 
 std::string fit_sequence_report_json(const FitSequenceReport& report) {
     json::Array banks, parameters, stages, terminal, relations;
