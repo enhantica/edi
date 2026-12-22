@@ -64,12 +64,14 @@ QJsonObject untitledRecovery() {
         if (jobs[i].action == "load" && jobs[i].recovery) read = int(i);
     result["readsRecovery"] = read >= 0;
     if (read < 0) return result;
+    // The browser load replies with the kind recorded by the earlier write.
+    jobs[size_t(read)].kind = job.kind;
     finish(size_t(read), true, kept);
     settle(*session);
     result["after"] = untitledWorkState(session->project()->project());
     result["title"] = session->project()->title();
     result["modified"] = session->project()->modified();
-    result["stillUntitled"] = session->needsSaveAs();
+    result["stillUntitled"] = session->untitled() && session->needsSaveAs();
     window->setProperty("quitting", true);
     window->setProperty("visible", false);
     return result;
