@@ -92,23 +92,37 @@ AppDialog {
     }
     // Whose numbers the table shows: a neutron source's name, "structure" for the structure's own lengths, or none.
     property string valuesSource: ""
+    // The table's rows for an element, as shown; `source` names whose length a row has, empty without one.
+    function rowsOf(symbol) {
+        if (dialog.structure === null)
+            return [];
+        const abundances = ApplicationInfo.isotopeAbundances(symbol);
+        return dialog.structure.isotopes(symbol).map(row => {
+            const abundance = row.massNumber > 0 ? abundances[String(row.massNumber)] : undefined;
+            return {
+                "key": row.key,
+                "abundance": abundance === undefined ? "" : dialog.shown(abundance),
+                "length": dialog.lengthText(row.bReal, row.bImag),
+                "incoherent": dialog.shown(row.incoherent),
+                "absorption": dialog.shown(row.absorption),
+                "source": isFinite(row.bReal) ? row.source : ""
+            };
+        });
+    }
     function fillIsotopes() {
         isotopeModel.clear();
         dialog.valuesSource = "";
         if (dialog.structure === null || dialog.element === "")
             return;
-        const abundances = ApplicationInfo.isotopeAbundances(dialog.element);
-        const rows = dialog.structure.isotopes(dialog.element);
-        for (const row of rows) {
-            const abundance = row.massNumber > 0 ? abundances[String(row.massNumber)] : undefined;
+        for (const row of dialog.rowsOf(dialog.element)) {
             isotopeModel.append({
                 "key": row.key,
-                "abundance": abundance === undefined ? "" : dialog.shown(abundance),
-                "length": dialog.lengthText(row.bReal, row.bImag),
-                "incoherent": dialog.shown(row.incoherent),
-                "absorption": dialog.shown(row.absorption)
+                "abundance": row.abundance,
+                "length": row.length,
+                "incoherent": row.incoherent,
+                "absorption": row.absorption
             });
-            if (row.source !== "" && isFinite(row.bReal))
+            if (row.source !== "")
                 dialog.valuesSource = row.source;
         }
         if (dialog.rowOf(dialog.chosenKey) < 0 && isotopeModel.count > 0)
@@ -138,6 +152,55 @@ AppDialog {
             return "";
         return isFinite(imag) && imag !== 0 ? `${real.toFixed(2)} ${imag < 0 ? "−" : "+"} ${Math.abs(imag).toFixed(2)}i` : real.toFixed(2);
     }
+    // What each isotope column can show over every element, so a column fits its content and the dialog keeps its size
+    // when another element is chosen.
+    readonly property var columnTexts: {
+        const texts = {
+            "key": [],
+            "abundance": [],
+            "length": [],
+            "incoherent": [],
+            "absorption": []
+        };
+        for (const entry of dialog.elements) {
+            if (!dialog.typed[entry.symbol])
+                continue;
+            for (const row of dialog.rowsOf(entry.symbol))
+                for (const role of Object.keys(texts))
+                    texts[role].push(row[role]);
+        }
+        return texts;
+    }
+    function widestText(texts, metrics) {
+        return Math.ceil(texts.reduce((width, text) => Math.max(width, metrics.advanceWidth(text)), 0));
+    }
+    // A column as wide as its widest text or its title, with a cell's margins.
+    function columnWidth(role, title) {
+        return Math.max(dialog.widestText(dialog.columnTexts[role], cellMetrics), dialog.widestText([title], titleMetrics)) + 2 * AppSizes.tableCellMargin;
+    }
+    FontMetrics {
+        id: cellMetrics
+        font.family: EaStyle.Fonts.fontFamily
+        font.pixelSize: EaStyle.Sizes.fontPixelSize
+        font.bold: true
+    }
+    FontMetrics {
+        id: titleMetrics
+        font.family: EaStyle.Fonts.fontFamily
+        font.pixelSize: EaStyle.Sizes.textMinorPixelSize
+    }
+    FontMetrics {
+        id: nameMetrics
+        font: elementName.font
+    }
+    // A tile's small numbers, placed by their ink: the atomic number's digits as far under the tile's top as the
+    // count's baseline is over its bottom.
+    FontMetrics {
+        id: digitMetrics
+        font.family: EaStyle.Fonts.fontFamily
+        font.pixelSize: Math.round(EaStyle.Sizes.textMinorPixelSize * 0.75)
+    }
+    readonly property real digitHeight: -digitMetrics.tightBoundingRect("0").y
     onElementChanged: fillIsotopes()
     onStructureChanged: fillIsotopes()
     // Enter takes the typed isotope, else the one element the text leaves.
@@ -172,7 +235,8 @@ AppDialog {
         if (dialog.chosenKey !== "")
             dialog.chosen(dialog.siteRow, dialog.chosenKey === dialog.rowKeyOf(dialog.openedType) ? dialog.openedType : dialog.chosenKey);
     }
-    contentWidth: tableArea.x + tableArea.width
+    // The periodic table and the isotope panel beside it.
+    contentWidth: isotopeArea.x + isotopeArea.width
     contentHeight: tableArea.y + tableArea.height
     leftPadding: em
     rightPadding: em
@@ -207,6 +271,7 @@ AppDialog {
             }
         }
         EaElements.Label {
+            id: elementName
             objectName: "atomType.elementName"
             anchors.verticalCenter: parent.verticalCenter
             font.pixelSize: dialog.em * 1.2
@@ -216,6 +281,7 @@ AppDialog {
     // Whose numbers the b_c and cross-section columns hold, at the heading's right: nothing is written under the
     // table (ADR-0151 §3).
     EaElements.Label {
+        id: valuesLabel
         objectName: "atomType.valuesSource"
         x: isotopeArea.x + isotopeArea.width - width
         anchors.verticalCenter: searchField.verticalCenter
@@ -255,18 +321,20 @@ AppDialog {
                     text: tileItem.modelData.symbol
                 }
                 EaElements.Label {
+                    objectName: `atomType.number.${tileItem.modelData.symbol}`
                     x: dialog.gap
-                    y: 1
-                    font.pixelSize: Math.round(EaStyle.Sizes.textMinorPixelSize * 0.75)
+                    y: dialog.gap + dialog.digitHeight - baselineOffset
+                    font: digitMetrics.font
                     color: tileItem.chosen ? EaStyle.Colors.textOnAccent : EaStyle.Colors.textDisabled
                     text: tileItem.modelData.z
                 }
                 EaElements.Label {
                     readonly property int count: tileItem.held && dialog.structure ? dialog.structure.isotopes(tileItem.modelData.symbol).length : 0
+                    objectName: `atomType.count.${tileItem.modelData.symbol}`
                     anchors.right: parent.right
                     anchors.rightMargin: dialog.gap
-                    anchors.bottom: parent.bottom
-                    font.pixelSize: Math.round(EaStyle.Sizes.textMinorPixelSize * 0.75)
+                    y: tileItem.height - dialog.gap - baselineOffset
+                    font: digitMetrics.font
                     color: tileItem.chosen ? EaStyle.Colors.textOnAccent : EaStyle.Colors.textDisabled
                     text: count > 1 ? count : ""
                 }
@@ -293,10 +361,15 @@ AppDialog {
         id: isotopeArea
         x: dialog.tableWidth + dialog.em
         y: tableArea.y
-        readonly property real keyWidth: dialog.em * 5
-        readonly property real valueWidth: dialog.em * 5.5
-        readonly property real lengthWidth: dialog.em * 7.5
-        width: isotopeTable.numberColumnWidth + keyWidth + valueWidth + lengthWidth + 2 * valueWidth + 5 * EaStyle.Sizes.tableColumnSpacing + 2 * isotopeTable.rowPadding + 2 * EaStyle.Sizes.borderThickness
+        readonly property real keyWidth: dialog.columnWidth("key", isotopeTitle.text)
+        readonly property real abundanceWidth: dialog.columnWidth("abundance", abundanceTitle.text)
+        readonly property real lengthWidth: dialog.columnWidth("length", lengthTitle.text)
+        readonly property real incoherentWidth: dialog.columnWidth("incoherent", incoherentTitle.text)
+        readonly property real absorptionWidth: dialog.columnWidth("absorption", absorptionTitle.text)
+        readonly property real tableWidth: isotopeTable.numberColumnWidthFor(99) + keyWidth + abundanceWidth + lengthWidth + incoherentWidth + absorptionWidth + 5 * EaStyle.Sizes.tableColumnSpacing + 2 * isotopeTable.rowPadding + 2 * EaStyle.Sizes.borderThickness
+        // The line over the table: the chosen tile, the longest element name and whose values these are.
+        readonly property real headingWidth: EaStyle.Sizes.comboBoxHeight + chosenRow.spacing + dialog.widestText(dialog.elements.filter(entry => dialog.typed[entry.symbol]).map(entry => entry.name), nameMetrics) + dialog.em + (valuesLabel.visible ? valuesLabel.implicitWidth : 0)
+        width: Math.max(tableWidth, headingWidth)
         height: Math.min(dialog.tableHeight, isotopeTable.contentHeight)
         DataTable {
             id: isotopeTable
@@ -310,28 +383,33 @@ AppDialog {
                 if (currentIndex >= 0 && currentIndex < isotopeModel.count)
                     dialog.chosenKey = isotopeModel.get(currentIndex).key;
             }
-            columns: [numberColumnWidth, isotopeArea.keyWidth, isotopeArea.valueWidth, isotopeArea.lengthWidth, isotopeArea.valueWidth, isotopeArea.valueWidth]
+            columns: [numberColumnWidthFor(99), isotopeArea.keyWidth + isotopeArea.width - isotopeArea.tableWidth, isotopeArea.abundanceWidth, isotopeArea.lengthWidth, isotopeArea.incoherentWidth, isotopeArea.absorptionWidth]
             header: EaComponents.ListViewHeader {
                 EaComponents.ListViewLabel {
                     horizontalAlignment: Text.AlignHCenter
                 }
                 EaComponents.ListViewLabel {
+                    id: isotopeTitle
                     horizontalAlignment: Text.AlignLeft
                     text: qsTr("Isotope")
                 }
                 EaComponents.ListViewLabel {
+                    id: abundanceTitle
                     horizontalAlignment: Text.AlignRight
                     text: qsTr("Abundance %")
                 }
                 EaComponents.ListViewLabel {
+                    id: lengthTitle
                     horizontalAlignment: Text.AlignRight
                     text: qsTr("b_c (fm)")
                 }
                 EaComponents.ListViewLabel {
+                    id: incoherentTitle
                     horizontalAlignment: Text.AlignRight
                     text: qsTr("σ_inc (barn)")
                 }
                 EaComponents.ListViewLabel {
+                    id: absorptionTitle
                     horizontalAlignment: Text.AlignRight
                     text: qsTr("σ_abs (barn)")
                 }
@@ -372,7 +450,9 @@ AppDialog {
                     horizontalAlignment: Text.AlignRight
                     text: isotopeRow.absorption
                 }
+                // Over the row, not one of its cells: among them it would stop the row laying them out.
                 MouseArea {
+                    parent: isotopeRow
                     anchors.fill: parent
                     z: 101
                     onClicked: dialog.chosenKey = isotopeRow.key

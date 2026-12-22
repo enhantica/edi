@@ -20,11 +20,13 @@ periodic table, and beside it the isotopes of the chosen element with their abun
 2. **The periodic table at the left, under a search field.** The 118 elements on the 18-column table IUPAC publishes,
    the lanthanides and actinides on two rows below it (`data/isotopes/periodic_table.tsv`). A tile shows the symbol,
    the atomic number at its top left and, when the table holds more than one, the number of types of the element at
-   its bottom right. A tile of an element no linked table holds a value for is disabled; the chosen tile is filled
+   its bottom right. Both are placed by the ink of their digits, as far from the top or the bottom as from the side. A
+   tile of an element no linked table holds a value for is disabled; the chosen tile is filled
    with the accent colour. Typing dims every tile whose symbol and name do not start with the text.
 3. **The isotopes at the right.** A small chosen tile and the element's name sit level with the search field; under
    them a numbered table whose header lines up with the first row of tiles: Isotope, Abundance %, b_c (fm), σ_inc
-   (barn) and σ_abs (barn). The rows are the types of the element a site may take, by the rule the Type cell already
+   (barn) and σ_abs (barn). Each column is as wide as its widest text over all elements, so the dialog is as wide as the two
+   parts and keeps its width from element to element. The rows are the types of the element a site may take, by the rule the Type cell already
    applied to a typed type (`edi::atom_type_computes`: every experiment linking the structure computes with it, the
    structure's own lengths included), so a type one of two linked sources lacks is not offered: the natural mixture
    first, the isotopes by mass number, then the ions. The numbers are those of the one neutron table the structure
