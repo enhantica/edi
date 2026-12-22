@@ -20,35 +20,76 @@ def _matrix():
     return module
 
 
-def _report(reason: str) -> dict:
-    stage = {'name': 'background', 'status': 'reduced', 'reason': reason, 'tried': [BACKGROUND]}
+def _report(
+    *fits: tuple[str, list[str]], path: str = BACKGROUND, rule: str = 'undetermined'
+) -> dict:
+    stage = {'name': 'background', 'status': 'reduced', 'tried': [path], 'accepted': []}
     return {
-        'held': [{'path': BACKGROUND, 'rule': 'undetermined', 'value': 0.871}],
+        'held': [{'path': path, 'rule': rule, 'value': 0.871}],
         'parameters': [],
-        'stages': [stage],
+        'stages': [{'name': 'scale', 'status': 'skipped', 'tried': []}, stage],
+        'fits': [
+            {'stage': 'background', 'stage_index': 1, 'reason': reason, 'held': held}
+            for reason, held in fits
+        ],
     }
 
 
-def _dispositions(report: dict) -> tuple[int, list[str], list[str]]:
+def _dispositions(report: dict, case: str = CASE) -> tuple[int, list[str], list[str]]:
     matrix = _matrix()
-    expected = matrix.load(matrix.CASES / CASE / 'expected.json', {})
+    expected = matrix.load(matrix.CASES / case / 'expected.json', {})
     failed, questions = [], []
-    credited, _ = matrix.hold_dispositions(CASE, report, expected, failed, questions)
+    credited, _ = matrix.hold_dispositions(case, report, expected, failed, questions)
     return credited, failed, questions
 
 
-def test_a_hold_a_stage_records_is_credited_without_a_reference_value():
-    credited, failed, questions = _dispositions(_report(f'undetermined:{BACKGROUND}'))
+def test_a_hold_without_proof_that_the_reference_refined_it_stays_open():
+    credited, failed, questions = _dispositions(
+        _report((f'check_failed:undetermined:{BACKGROUND}', []), ('', [BACKGROUND]))
+    )
+    assert (credited, failed) == (0, [])
+    assert len(questions) == 1
+    assert 'no FullProf archive shows that the reference refined it' in questions[0]
+
+
+def test_a_hold_is_credited_when_the_archive_gives_its_value_a_deviation():
+    case, path = (
+        'pd-neut-tof_cecoal-polaris_chebyshev',
+        'experiment.instrument_profile.broad_lorentz_gamma_1',
+    )
+    refused = _report(('objective_rose', []), path=path, rule='objective_rose')
+    credited, failed, _ = _dispositions(refused, case)
     assert (credited, failed) == (1, [])
-    assert questions == [
-        f'{CASE} {BACKGROUND}: held by undetermined by the staged fit; no reference value'
+
+
+def test_another_attempts_reason_credits_nothing():
+    other = 'experiment.background[4].coef'
+    failure = [f'{BACKGROUND} held by undetermined, but no fit of the report records it']
+    # The first fit failed for another term; this one went at the retry, for another rule.
+    for fits in (
+        [(f'check_failed:undetermined:{other}', []), ('objective_rose', [other])],
+        [(f'check_failed:undetermined:{other}', [BACKGROUND]), ('', [BACKGROUND, other])],
+        [('objective_rose', []), ('', [BACKGROUND])],
+        [('', [])],
+    ):
+        credited, failed, _ = _dispositions(_report(*fits))
+        assert (credited, failed) == (0, failure)
+
+
+def test_two_holds_under_one_fullprof_code_are_one_direction():
+    matrix = _matrix()
+    ledger = {'credited': set(), 'owned': set(), 'failed': [], 'questions': [], 'codes': set()}
+    ledger['archive'] = lambda *_: {'value': 1.0, 'name': 'shared', 'code': 7}
+    report = _report(('not_lower', []), rule='not_lower')
+    report['stages'][1]['tried'] = ['a', 'b']
+    credited = [
+        matrix.credit_stage_hold(
+            CASE, report, {'path': path, 'rule': 'not_lower'}, None, path, ledger
+        )
+        for path in ('a', 'b')
     ]
-
-
-def test_a_hold_no_stage_records_fails():
-    credited, failed, _ = _dispositions(_report('objective_rose'))
-    assert credited == 0
-    assert failed == [f'{BACKGROUND} held by undetermined, but no stage of the report records it']
+    assert credited == [1, 0]
+    assert ledger['failed'] == []
 
 
 def test_a_held_path_maps_to_the_record_label():
