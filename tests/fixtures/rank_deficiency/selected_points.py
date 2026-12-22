@@ -78,14 +78,47 @@ def fitted_start_scan(root, kind):
         history = source / 'analysis/results.csv'
         header, first, second = history.read_text().splitlines()
         history.write_text(f'{header}\n{second}\n{first}\n')
-    analysis = source / 'analysis/analysis.edi'
+    return select_scan_point(root, chosen)
+
+
+def select_scan_point(root, chosen):
+    analysis = root / 'analysis/analysis.edi'
     lines = [
         line
         for line in analysis.read_text().splitlines()
         if not line.startswith('_sequential_fit.template_file ')
     ]
     analysis.write_text('\n'.join([*lines, f'_sequential_fit.template_file {chosen}', '']))
-    return edi.Project.load(source)
+    return edi.Project.load(root)
+
+
+def parallel_scan(root, banks):
+    linked = banks == 'linked'
+    series(root, two_banks=linked, full_rank=True)
+    analysis = root / 'analysis/analysis.edi'
+    settings = analysis.read_text().replace(
+        '_fitting_mode.type joint', '_fitting_mode.type sequential'
+    )
+    analysis.write_text(settings + '\n_sequential_fit.parallel_fits 2\n')
+    scan = root / 'scan'
+    first = scan / ('p0_a.xy' if linked else 'p0.xy')
+    base = [line.split() for line in first.read_text().splitlines()]
+    for index in range(4):
+        for suffix, offset in (('_a', 0), ('_b', 4)) if linked else (('', 0),):
+            (scan / f'p{index}{suffix}.xy').write_text(
+                ''.join(
+                    f'{axis} {float(value) + index + offset} {su}\n' for axis, value, su in base
+                )
+            )
+    return root
+
+
+def fitted_parallel_scan(root, stage, banks):
+    parallel_scan(root, banks)
+    edi.Project.load(root).analysis.fit()
+    index = 1 if stage == 'first' else 3
+    suffix = '_a' if banks == 'linked' else ''
+    return select_scan_point(root, f'p{index}{suffix}.xy')
 
 
 def refused_export_scan(root):
@@ -176,8 +209,10 @@ def project_files(case):
             series(root, full_rank=True)
         elif case.startswith('start-'):
             start_scan(root, case.removeprefix('start-'))
-        elif case in {'export', 'export-refused'}:
+        elif case in {'export', 'export-refused', 'report-refused'}:
             start_scan(root, 'prior')
+        elif case.startswith('parallel-'):
+            parallel_scan(root, case.rsplit('-', 1)[-1])
         elif case == 'two-banks':
             series(root, two_banks=True)
         elif case == 'fixed':

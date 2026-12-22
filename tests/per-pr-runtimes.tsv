@@ -10,8 +10,9 @@
 #
 # measurement_platform = linux
 # measurement_source = local
-# measured_utc = 2026-12-22T15:33:53Z
+# measured_utc = 2026-12-22T16:26:18Z
 #
+# Recorded from: focused serial replay (9 failed-in-run rows)
 # Recorded from: focused review gates (2 timings, 6 failed-in-run rows)
 # Recorded from: standalone replay of the live magnetic fit gate
 # Recorded from: focused rank gates (15 added nodes measured once)
@@ -225,12 +226,12 @@
 # so the header cannot disagree with the rows beneath it. Holes now SURVIVE a
 # regeneration: they used to be rewritten as 0.000, which is a
 # measurement nobody took and which passes every tier threshold.
-# inventory_python = 352476
+# inventory_python = 352485
 # inventory_cpp = 79
 # inventory_measured = 223529
-# inventory_unmeasured = 129026
+# inventory_unmeasured = 129035
 # Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
-# inventory_pr_python = 40461
+# inventory_pr_python = 40470
 
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:dark]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:light]
@@ -245217,6 +245218,11 @@ UNMEASURED:not-completed-in-this-run	tests/system/app/test_post_release_stabilit
 3.940	tests/system/app/test_rank_selected_report_app.py::test_app_reads_the_selected_report_point[fixed]
 1.960	tests/system/app/test_rank_selected_report_app.py::test_app_reads_the_selected_report_point[two-banks]
 0.750	tests/system/app/test_rank_selected_report_app.py::test_bulk_export_uses_template_for_a_readable_refused_point
+UNMEASURED:failed-in-this-run	tests/system/app/test_rank_selected_report_app.py::test_parallel_scan_only_shows_starts_supported_by_the_saved_fit[first-linked]
+UNMEASURED:failed-in-this-run	tests/system/app/test_rank_selected_report_app.py::test_parallel_scan_only_shows_starts_supported_by_the_saved_fit[first-single]
+UNMEASURED:failed-in-this-run	tests/system/app/test_rank_selected_report_app.py::test_parallel_scan_only_shows_starts_supported_by_the_saved_fit[later-linked]
+UNMEASURED:failed-in-this-run	tests/system/app/test_rank_selected_report_app.py::test_parallel_scan_only_shows_starts_supported_by_the_saved_fit[later-single]
+UNMEASURED:failed-in-this-run	tests/system/app/test_rank_selected_report_app.py::test_parallel_scan_only_shows_starts_supported_by_the_saved_fit[refit-linked]
 UNMEASURED:failed-in-this-run	tests/system/app/test_rank_selected_report_app.py::test_report_and_analysis_agree_on_selected_point_start[bank]
 UNMEASURED:failed-in-this-run	tests/system/app/test_rank_selected_report_app.py::test_report_and_analysis_agree_on_selected_point_start[prior]
 UNMEASURED:failed-in-this-run	tests/system/app/test_rank_selected_report_app.py::test_report_and_analysis_agree_on_selected_point_start[resume]
@@ -342359,10 +342365,14 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_query_operation_ownership.py:
 0.810	tests/system/py/test_rank_report_detail_cells.py::test_report_shows_all_three_caglioti_null_participants
 UNMEASURED:failed-in-this-run	tests/system/py/test_rank_result_identity.py::test_full_rank_series_keeps_both_points_and_counts_each_coefficient_once[machine]
 UNMEASURED:failed-in-this-run	tests/system/py/test_rank_result_identity.py::test_full_rank_series_keeps_both_points_and_counts_each_coefficient_once[python]
+UNMEASURED:failed-in-this-run	tests/system/py/test_rank_result_identity.py::test_series_text_does_not_invent_terminal_start[cli]
+UNMEASURED:failed-in-this-run	tests/system/py/test_rank_result_identity.py::test_series_text_does_not_invent_terminal_start[python]
 UNMEASURED:failed-in-this-run	tests/system/py/test_rank_result_identity.py::test_whole_series_points_and_numeric_uncertainties_agree[cli-text]
 0.850	tests/system/py/test_rank_result_identity.py::test_whole_series_points_and_numeric_uncertainties_agree[machine]
 1.500	tests/system/py/test_rank_result_identity.py::test_whole_series_points_and_numeric_uncertainties_agree[python]
 0.720	tests/system/py/test_rank_result_identity.py::test_whole_series_points_and_numeric_uncertainties_agree[text]
+UNMEASURED:failed-in-this-run	tests/system/py/test_rank_selected_report.py::test_refused_template_point_has_status_without_fitted_values[html]
+UNMEASURED:failed-in-this-run	tests/system/py/test_rank_selected_report.py::test_refused_template_point_has_status_without_fitted_values[notebook]
 1.280	tests/system/py/test_rank_selected_report.py::test_report_projects_the_same_selected_scan_point[fixed-html]
 0.890	tests/system/py/test_rank_selected_report.py::test_report_projects_the_same_selected_scan_point[fixed-notebook]
 1.110	tests/system/py/test_rank_selected_report.py::test_report_projects_the_same_selected_scan_point[two-banks-html]

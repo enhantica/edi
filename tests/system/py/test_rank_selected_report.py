@@ -6,7 +6,11 @@ import re
 import pytest
 from bs4 import BeautifulSoup
 
-from tests.fixtures.rank_deficiency.selected_points import fitted_point_project
+from tests.fixtures.rank_deficiency.selected_points import (
+    fitted_point_project,
+    refused_export_scan,
+    select_scan_point,
+)
 from tests.integration.py.test_parameter_table_notation import HEADERS
 from tests.system.py.test_tutorial_display_tables import document, named_table
 
@@ -58,6 +62,54 @@ def check_report_start_and_change(project, kind):
             ), 'The report shows the positive change from the predecessor'
 
 
+def check_parallel_report(project, stage, banks, displayed):
+    project.report.html_offline = False
+    view = project.display.fit.results()
+    expected_blocks = (
+        {'other'}
+        if stage == 'refit'
+        else ({'experiment', 'other'} if banks == 'linked' else {'experiment'})
+    )
+    assert set(displayed) == expected_blocks, 'Analysis supplies every selected coefficient cell'
+    for report in (BeautifulSoup(view.html, 'html.parser'), document(view)):
+        rows = table_rows(named_table(report, FIT_HEADERS))
+        for block, shown in displayed.items():
+            matches = [row for row in rows if row[1:5] == [block, 'background', '1', 'coef']]
+            assert len(matches) == 1, 'The fitted report identifies the selected bank coefficient'
+            start, value, _su, change = matches[0][6:]
+            offset = 4 if block == 'other' else 0
+            expected_value = (6 if stage == 'first' else 8) + offset
+            allowed_start = {'first': 4, 'later': 6 + offset, 'refit': 25}[stage]
+            assert (float(value), shown['value']) == pytest.approx((
+                expected_value,
+                expected_value,
+            )), 'The saved report and Analysis both show the independently fitted coefficient'
+            displayed_start = float(shown['start']) if shown['start'] else None
+            report_start = float(start) if start else None
+            assert (displayed_start, report_start) in {
+                (None, None),
+                (allowed_start, allowed_start),
+            }, f'Analysis and the report must agree on an established Start for {stage} {block}'
+            if displayed_start is None:
+                assert not change and not shown['change'], (
+                    'An unavailable Start leaves Change blank'
+                )
+            else:
+                delta = (expected_value - displayed_start) / displayed_start * 100
+                assert change.endswith('↑' if delta > 0 else '↓'), (
+                    'The report indicates the direction of change from the established start'
+                )
+                assert shown['direction'] == (1 if delta > 0 else -1), (
+                    'Analysis indicates the same direction from the established start'
+                )
+                assert (
+                    float(change.rstrip('↑↓% ')),
+                    float(shown['change'].rstrip('% ')),
+                ) == pytest.approx((abs(delta), abs(delta)), abs=0.05), (
+                    'Both surfaces compute Change as a percentage of the established start'
+                )
+
+
 def check_saved_fit_report(soup, *, notebook=False):
     if notebook:
         rows = table_rows(named_table(soup, FIT_HEADERS))
@@ -80,6 +132,39 @@ def check_saved_fit_report(soup, *, notebook=False):
     assert any(
         len(row) >= 2 and 'reduced' in row[0] and row[1].startswith('1.7') for row in summary
     ), 'The statistics retain the saved reduced chi-square of the selected point'
+
+
+@pytest.mark.parametrize('surface', ['html', 'notebook'])
+def test_refused_template_point_has_status_without_fitted_values(tmp_path, surface):
+    root = tmp_path / 'report-refused'
+    refused_export_scan(root)
+    project = select_scan_point(root, 'p2.xy')
+    project.report.html_offline = False
+    if surface == 'html':
+        soup = document(project.report.as_html(offline=False, excluded=['data', 'reflections']))
+    else:
+        soup = document(project.display.fit.results())
+    statistics = dict(
+        values[:2]
+        for row in soup.select('tr')
+        if len(
+            values := [
+                cell.get_text('', strip=True).casefold() for cell in row.find_all(['td', 'th'])
+            ]
+        )
+        == 2
+    )
+    assert statistics.get('dataset') == 'p2.xy', 'The report selects the readable refused point'
+    assert statistics.get('overall status') == 'failed', 'The refused attempt still reports Failed'
+    fitted_count = statistics.get('files fitted', '').replace(' ', '')
+    fitted_rows = []
+    for table in soup.find_all('table'):
+        headers = [cell.get_text(' ', strip=True).casefold() for cell in table.select('thead th')]
+        if headers == FIT_HEADERS:
+            fitted_rows.extend(table_rows(table))
+    assert (fitted_count, len(fitted_rows)) == ('2/3', 0), (
+        'The count includes only the two successful fits, and the refused point has no fitted rows'
+    )
 
 
 def export_point(project, destination, kind):

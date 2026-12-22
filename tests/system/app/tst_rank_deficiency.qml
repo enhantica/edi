@@ -264,6 +264,42 @@ Item {
             checkPointStart("start-resume", 0, "experiment", 5);
         }
 
+        function parallelStarts(stage, banks) {
+            const folder = "parallel-" + stage + "-" + banks;
+            const index = stage === "first" ? 1 : 3;
+            openDisplayWitness(folder);
+            tryCompare(Session.project, "currentDatasetIndex", index, 2500,
+                       "Analysis opens the same parallel scan point as the fitted report");
+            if (stage === "refit") {
+                const edited = selectedParameter("other", "background.coef");
+                verify(edited !== undefined, "The refit has a free coefficient in the second bank");
+                edited.value = 25;
+                tryCompare(edited, "value", 25, 3000, "Analysis has an explicit new seed before refit");
+                fitDisplayWitness();
+                tryCompare(Session.project, "currentDatasetIndex", index, 2500,
+                           "The refit publishes the same final point");
+                tryVerify(() => !Session.project.calculating && Probe.datasetReady(Session.project),
+                          5000, "The refitted values are available in Analysis");
+            }
+            const blocks = stage === "refit" ? ["other"]
+                         : (banks === "linked" ? ["experiment", "other"] : ["experiment"]);
+            const rows = {};
+            for (const block of blocks) {
+                const parameter = selectedParameter(block, "background.coef");
+                verify(parameter !== undefined, "The coefficient is present in the selected bank");
+                rows[block] = {value: parameter.value, start: parameter.startText,
+                               change: parameter.changeText, direction: parameter.changeDirection};
+            }
+            verify(SettingsProof.write(Probe.referenceUrl(folder), "shown-starts.json", JSON.stringify(rows)),
+                   "The actual Analysis cells are captured for comparison with the report");
+        }
+
+        function test_parallel_start_first_single() { parallelStarts("first", "single"); }
+        function test_parallel_start_first_linked() { parallelStarts("first", "linked"); }
+        function test_parallel_start_later_single() { parallelStarts("later", "single"); }
+        function test_parallel_start_later_linked() { parallelStarts("later", "linked"); }
+        function test_parallel_start_refit_linked() { parallelStarts("refit", "linked"); }
+
         function test_export_saved_fit() {
             openDisplayWitness("export");
             tryCompare(Session.project, "currentDatasetIndex", 1, 1500,

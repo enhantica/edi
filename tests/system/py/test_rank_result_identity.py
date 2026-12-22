@@ -148,3 +148,38 @@ def test_full_rank_series_keeps_both_points_and_counts_each_coefficient_once(tmp
     result = project.analysis.fit()
     assert result._rank_deficiency == 0, 'Both authored point designs have full rank'
     check_series(project, result, surface, deficient=False)
+
+
+@pytest.mark.parametrize('surface', ['python', 'cli'])
+def test_series_text_does_not_invent_terminal_start(tmp_path, capsys, surface):
+    source = series(tmp_path / 'full-rank', full_rank=True)
+    if surface == 'cli':
+        assert (
+            cli.main(['fit', str(source), '--dry', '--report', 'human', '--verbosity', 'full'])
+            == 0
+        ), 'The CLI completes the full-rank series'
+        text = capsys.readouterr().out
+    else:
+        project = edi.Project.load(source)
+        text = edi.parameter_table(project.analysis.fit(), project)
+    lines = text.splitlines()
+    header = next(
+        row for row in lines if all(cell in row for cell in ('parameter', 'start', 'change'))
+    )
+    end_start = header.index('start') + len('start')
+    end_value = header.index('value') + len('value')
+    change_start = header.index('change')
+    for coefficient, template, fitted in zip(COEFFICIENTS, (4, 1), (5, 2), strict=True):
+        terminal = [row for row in lines if coefficient in row and not POINT.search(row)]
+        assert len(terminal) == 1, 'The independently determined terminal coefficient is printed'
+        row = terminal[0]
+        assert float(row[end_start:end_value]) == pytest.approx(fitted), (
+            'The terminal Value column holds the independently fitted coefficient'
+        )
+        assert fitted != template, 'This design moves the coefficient from its template seed'
+        assert not row[end_start - 13 : end_start].strip(), (
+            'The text result leaves Start blank when it has no recorded start for the coefficient'
+        )
+        assert not row[change_start:].strip(), (
+            'The text result leaves Change blank without a start'
+        )

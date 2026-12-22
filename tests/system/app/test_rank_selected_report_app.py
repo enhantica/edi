@@ -1,17 +1,22 @@
 """The application projects the same recorded inputs used by the report gate."""
 
 import csv
+import json
 
+import edi
 import pytest
 from bs4 import BeautifulSoup
 
 from tests.fixtures.rank_deficiency.selected_points import (
+    fitted_parallel_scan,
     fitted_point_project,
     fitted_start_scan,
     refused_export_scan,
+    select_scan_point,
 )
 from tests.system.app.test_release_application_behavior import run_release_case
 from tests.system.py.test_rank_selected_report import (
+    check_parallel_report,
     check_report_start_and_change,
     check_saved_fit_report,
 )
@@ -36,7 +41,7 @@ def test_report_and_analysis_agree_on_selected_point_start(tmp_path, kind):
 
 def test_all_datasets_and_report_use_saved_fit_after_editing_start(tmp_path):
     root = tmp_path / 'export'
-    project = fitted_start_scan(root, 'prior')
+    fitted_start_scan(root, 'prior')
     destination = tmp_path / 'all-patterns'
     destination.mkdir()
     run_release_case(tmp_path, 'rank_deficiency', 'RankDeficiency', 'test_export_saved_fit')
@@ -46,6 +51,7 @@ def test_all_datasets_and_report_use_saved_fit_after_editing_start(tmp_path):
     )
     saved = next((root / 'reports').glob('*.html'))
     check_saved_fit_report(BeautifulSoup(saved.read_text(), 'html.parser'))
+    project = edi.Project.load(root)
     project.report.html_offline = False
     check_saved_fit_report(document(project.display.fit.results()), notebook=True)
 
@@ -68,3 +74,26 @@ def test_bulk_export_uses_template_for_a_readable_refused_point(tmp_path):
     assert background_at_origin(destination / 'p2.csv') == pytest.approx(4), (
         'The refused point uses the authored template instead of its failed worker coefficient'
     )
+
+
+@pytest.mark.parametrize(
+    ('stage', 'banks'),
+    [
+        ('first', 'single'),
+        ('first', 'linked'),
+        ('later', 'single'),
+        ('later', 'linked'),
+        ('refit', 'linked'),
+    ],
+)
+def test_parallel_scan_only_shows_starts_supported_by_the_saved_fit(tmp_path, stage, banks):
+    root = tmp_path / f'parallel-{stage}-{banks}'
+    fitted_parallel_scan(root, stage, banks)
+    run_release_case(
+        tmp_path, 'rank_deficiency', 'RankDeficiency', f'test_parallel_start_{stage}_{banks}'
+    )
+    displayed = json.loads((root / 'shown-starts.json').read_text())
+    index = 1 if stage == 'first' else 3
+    file = f'p{index}{"_a" if banks == "linked" else ""}.xy'
+    project = select_scan_point(root, file)
+    check_parallel_report(project, stage, banks, displayed)
