@@ -856,31 +856,41 @@ def _squares(values: tuple[int, ...], about: float) -> float:
 def test_an_exact_bank_keeps_its_place_in_the_pool(tmp_path: Path, flat: str) -> None:
     # A bank's start and end are the squares about five and about its mean. A stage frees one
     # bank's constant more: the banks after it stand at their start, with a degree of freedom for
-    # every point. The flat bank measures only fives.
+    # every point. The flat bank measures only fives and keeps its constant, so it is pooled with
+    # no residual at every stage. Fitting it would match its fives exactly and give no s.u., which
+    # the staged fit holds as undetermined.
     observed = {**OBSERVED, flat: (5, 5, 5, 5)}
-    project = edi.Project.load(str(_banks(tmp_path / 'exact', observed)))
+    root = _banks(tmp_path / 'exact', observed)
+    path = root / f'experiments/{flat}.edi'
+    path.write_text(path.read_text().replace('\nc0 0 5()\n', '\nc0 0 5\n'))
+    project = edi.Project.load(str(root))
     banks = sorted(observed)
     assert [one.name for one in project.experiments] == banks
     records = []
     report = project.fit_sequence(
         on_iteration=lambda one: records.append((one.reduced_chi_square, one.rwp))
     )
-    starts = [_squares(observed[bank], 5) for bank in banks]
-    ends = [_squares(observed[bank], sum(observed[bank]) / 4) for bank in banks]
-    assert 0.0 in starts
+    starts = {bank: _squares(observed[bank], 5) for bank in banks}
+    ends = {bank: _squares(observed[bank], sum(observed[bank]) / 4) for bank in banks}
+    assert starts[flat] == ends[flat] == 0.0
+    fitted = [bank for bank in banks if bank != flat]
     stages = [stage for stage in report['stages'] if stage['status'] != 'skipped']
-    assert [stage['status'] for stage in stages] == ['accepted'] * 3, stages
+    assert [stage['status'] for stage in stages] == ['accepted'] * 2, stages
     for done, stage in enumerate(stages, start=1):
-        pooled = (sum(ends[:done]) + sum(starts[done:])) / (3 * 4 - done)
+        pooled = (
+            sum(ends[bank] for bank in fitted[:done]) + sum(starts[bank] for bank in fitted[done:])
+        ) / (3 * 4 - done)
         assert stage['chi_square_after'] == pytest.approx(pooled, rel=1e-9)
-    assert stages[0]['chi_square_before'] == pytest.approx(sum(starts) / (3 * 4 - 1), rel=1e-9)
+    assert stages[0]['chi_square_before'] == pytest.approx(
+        sum(starts.values()) / (3 * 4 - 1), rel=1e-9
+    )
     # Every Rwp divides by the squares of all three banks, the flat one's included.
     squares = sum(_squares(values, 0) for values in observed.values())
     assert records[0][1] == pytest.approx(
-        math.sqrt((ends[0] + sum(starts[1:])) / squares), rel=1e-9
+        math.sqrt((ends[fitted[0]] + starts[fitted[1]]) / squares), rel=1e-9
     )
-    rwp = math.sqrt(sum(ends) / squares)
-    assert records[-1] == pytest.approx((sum(ends) / (3 * 4 - 3), rwp), rel=1e-9)
+    rwp = math.sqrt(sum(ends.values()) / squares)
+    assert records[-1] == pytest.approx((sum(ends.values()) / (3 * 4 - 2), rwp), rel=1e-9)
     assert report['rwp'] == pytest.approx(rwp, rel=1e-9)
     assert f'Rwp {100 * rwp:.2f} %' in report['table']
 
