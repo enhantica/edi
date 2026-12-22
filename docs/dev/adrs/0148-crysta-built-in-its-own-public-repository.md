@@ -31,7 +31,8 @@ A new public repository named `crysta` holds no source. It only builds, tests an
    `build-<commit>` with `crysta-sdk-<commit>-<platform>.tar.gz` for `linux-64`, `osx-arm64`, `win-64`, `wasm32` and
    `linux-64-tsan`, their SHA-256, the producer records and `qualification.json`. The release is complete when published and
    immutable afterwards. Every route takes it: pull requests into `dev`, the nightly, the candidate, the installers, the Docs
-   site and a desk.
+   site and a desk. It is judged once, when it is published: if anything fails after that, the pin is not used and the next
+   crysta merge publishes a new one.
 4. **Fetching.** `tools/ci/crysta_archives.py take` is the one reader, in CI and at a desk. A pin without a release is refused
    at once, by name. A build that failed or left no usable release runs again only when someone asks for it.
 5. **Who proves crysta.** A crysta commit counts as proven only by a public run for exactly that commit and set. edi's runs
