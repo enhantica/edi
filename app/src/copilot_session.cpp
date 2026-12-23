@@ -1513,13 +1513,7 @@ void CopilotSession::logFirstUpdate(ToolCall& call, const QString& id, const QJs
                       << QString::fromUtf8(QJsonDocument(update.value(QStringLiteral("_meta")).toObject()).toJson(QJsonDocument::Compact)).left(300);
 }
 
-void CopilotSession::toolUpdate(Thread& thread, const QJsonObject& update) {
-    const auto id = update.value(QStringLiteral("toolCallId")).toString();
-    if (id.isEmpty()) return;
-    auto& call = thread.tools[id];
-    logFirstUpdate(call, id, update);
-    if (const auto input = update.value(QStringLiteral("rawInput")); input.isObject())
-        call.arguments = input.toObject();
+void CopilotSession::nameCall(ToolCall& call, const QJsonObject& update) const {
     // ACP's optional `name` is the one exact name: it replaces any guess, at whatever update it arrives, and only a
     // tool it names can stop the turn as not edi's.
     if (const auto name = update.value(QStringLiteral("name")).toString(); !name.isEmpty() && (!call.named || name != call.name)) {
@@ -1541,6 +1535,16 @@ void CopilotSession::toolUpdate(Thread& thread, const QJsonObject& update) {
         else if (call.name.isEmpty() && call.titled && !call.arguments.isEmpty())
             call.name = toolForInput(call.arguments);
     }
+}
+
+void CopilotSession::toolUpdate(Thread& thread, const QJsonObject& update) {
+    const auto id = update.value(QStringLiteral("toolCallId")).toString();
+    if (id.isEmpty()) return;
+    auto& call = thread.tools[id];
+    logFirstUpdate(call, id, update);
+    if (const auto input = update.value(QStringLiteral("rawInput")); input.isObject())
+        call.arguments = input.toObject();
+    nameCall(call, update);
     const auto status = update.value(QStringLiteral("status")).toString();
     const bool ended = status == QStringLiteral("completed") || status == QStringLiteral("failed");
     const bool started = ended || status == QStringLiteral("in_progress");
