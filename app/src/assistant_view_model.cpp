@@ -17667,6 +17667,45 @@ struct AssistantViewModel::State {
         diagnostic.stage = "NATIVE_FENCE";
         if (uncertain && original_scope()) native_fence();
     }
+    void generic_tool_call_request(const QJsonValue& id, const Object& params, ServerRequestFailure& diagnostic, const FileProjection& publication) {
+        const auto binding = generation;
+        const auto serial = native_serial;
+        const auto account = usage_epoch;
+        const auto thread = generic_thread, turn = generic_turn;
+        const auto request_scope = [&] { return publication.input_current() && publishing && generation == binding && native_serial == serial &&
+            usage_epoch == account && generic_thread == thread && generic_turn == turn; };
+        const char*& save_stage = diagnostic.stage; // Same original local stage, also observed by the outer catch.
+        save_stage = "DISPATCH";
+        try { native_dispatch(id, params, save_stage, thread, turn); }
+        catch (const std::exception& failure) {
+            const char* const dispatch_stage = save_stage;
+            if (!diagnostic.first_class) {
+                diagnostic.first_stage = dispatch_stage;
+                diagnostic.first_class = native_failure_class();
+            }
+            diagnostic.stage = "NATIVE_SCOPE";
+            if (!request_scope()) return;
+            // App-owned fixed stage/class only. Never include what(), paths,
+            // input contents, URLs or credential/provider data in this diagnostic.
+            diagnostic.stage = "NATIVE_SUFFIX";
+            const bool saving = params.value("tool") == "save_project";
+            const char* reason = dynamic_cast<const std::bad_alloc*>(&failure) ? "ALLOCATION"
+                : dynamic_cast<const std::length_error*>(&failure) ? "CAPACITY"
+                : dynamic_cast<const std::invalid_argument*>(&failure) ? "VALIDATION"
+                : dynamic_cast<const std::runtime_error*>(&failure) ? "STATE" : "EXCEPTION";
+            const auto save_diagnostic = saving ? QStringLiteral(" [save_project:%1/%2]")
+                .arg(QString::fromLatin1(dispatch_stage), QString::fromLatin1(reason)) : QString{};
+            diagnostic.stage = "NATIVE_OWNER";
+            if (native_call) {
+                native_dispatch_failed_call(id, thread, turn, save_diagnostic, diagnostic);
+            }
+            else {
+                const Object outcome = native_refusal_outcome(failure, params, dispatch_stage, save_diagnostic, diagnostic);
+                diagnostic.stage = "NATIVE_REPLY";
+                native_reply(id, false, outcome,params.value("callId").toString(),params,thread,turn);
+            }
+        }
+    }
     void generic_server_request(const QJsonValue& id, const QString& method, const Object& params, ServerRequestFailure& diagnostic) {
         const auto publication = file_projection();
         if (!generic_bound(params) || generic_revoke_pending) { diagnostic.stage = "BOUND_REJECT"; agent->reject(id); return; }
@@ -17686,43 +17725,7 @@ struct AssistantViewModel::State {
             (void)agent->deferServerRequest(id,agent->outputGeneration());return;
         }
         if (method == "item/tool/call") {
-            const auto binding = generation;
-            const auto serial = native_serial;
-            const auto account = usage_epoch;
-            const auto thread = generic_thread, turn = generic_turn;
-            const auto request_scope = [&] { return publication.input_current() && publishing && generation == binding && native_serial == serial &&
-                usage_epoch == account && generic_thread == thread && generic_turn == turn; };
-            const char*& save_stage = diagnostic.stage; // Same original local stage, also observed by the outer catch.
-            save_stage = "DISPATCH";
-            try { native_dispatch(id, params, save_stage, thread, turn); }
-            catch (const std::exception& failure) {
-                const char* const dispatch_stage = save_stage;
-                if (!diagnostic.first_class) {
-                    diagnostic.first_stage = dispatch_stage;
-                    diagnostic.first_class = native_failure_class();
-                }
-                diagnostic.stage = "NATIVE_SCOPE";
-                if (!request_scope()) return;
-                // App-owned fixed stage/class only. Never include what(), paths,
-                // input contents, URLs or credential/provider data in this diagnostic.
-                diagnostic.stage = "NATIVE_SUFFIX";
-                const bool saving = params.value("tool") == "save_project";
-                const char* reason = dynamic_cast<const std::bad_alloc*>(&failure) ? "ALLOCATION"
-                    : dynamic_cast<const std::length_error*>(&failure) ? "CAPACITY"
-                    : dynamic_cast<const std::invalid_argument*>(&failure) ? "VALIDATION"
-                    : dynamic_cast<const std::runtime_error*>(&failure) ? "STATE" : "EXCEPTION";
-                const auto save_diagnostic = saving ? QStringLiteral(" [save_project:%1/%2]")
-                    .arg(QString::fromLatin1(dispatch_stage), QString::fromLatin1(reason)) : QString{};
-                diagnostic.stage = "NATIVE_OWNER";
-                if (native_call) {
-                    native_dispatch_failed_call(id, thread, turn, save_diagnostic, diagnostic);
-                }
-                else {
-                    const Object outcome = native_refusal_outcome(failure, params, dispatch_stage, save_diagnostic, diagnostic);
-                    diagnostic.stage = "NATIVE_REPLY";
-                    native_reply(id, false, outcome,params.value("callId").toString(),params,thread,turn);
-                }
-            }
+            generic_tool_call_request(id, params, diagnostic, publication);
             return;
         }
         if (method == "item/commandExecution/requestApproval" || method == "item/fileChange/requestApproval") {
