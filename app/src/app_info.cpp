@@ -9103,69 +9103,21 @@ QJSValue ApplicationInfo::numberPresentation(NumberOperation operation, const QJ
     }
 }
 
-QJSValue ApplicationInfo::numberPresentationRaw(NumberOperation operation, const QJSValue& value, const QJSValue& second,
-    const QJSValue& third, const QJSValue& fourth) const {
-    const auto f = panelUsageEngine(this);
-    const auto read = [&](const QJSValue& object, const char* name) { return panelUsageRead(f, object, name); };
-    const auto call = [&](const QJSValue& object, const char* name, const QJSValueList& args = QJSValueList()) { return panelUsageMemberCall(f, object, name, args); };
-    const auto named = [&](const char* name, const QJSValueList& args) { return panelUsageGlobalCall(f, name, args); };
-    const auto add = [&](const QJSValue& a, const QJSValue& b) { return panelUsageAdd(f, a, b); };
-    const auto sub = [&](const QJSValue& a, const QJSValue& b) { return viewArithmetic(f, a, b, 0); };
-    const auto mul = [&](const QJSValue& a, const QJSValue& b) { return viewArithmetic(f, a, b, 1); };
-    const auto div = [&](const QJSValue& a, const QJSValue& b) { return viewArithmetic(f, a, b, 2); };
-    const auto relation = [&](const QJSValue& a, const QJSValue& b, int kind) { return assistantRelation(f, a, b, kind); };
-    QJSValue empty(QStringLiteral("")), zeroText(QStringLiteral("0")), dot(QStringLiteral(".")), e(QStringLiteral("e"));
-    if (operation == NumberScientific) {
-        if (!numberType(f, value) || !numberFinite(f, value) || value.strictlyEquals(QJSValue(0))) return QJSValue(false);
-        return QJSValue(relation(numberAbs(f, value), QJSValue(1e6), 2) || relation(numberAbs(f, value), QJSValue(1e-4), 0));
-    }
-    if (operation == NumberScientificExponent) return named("exponentOf", {call(value, "toExponential", {QJSValue(3)})});
-    if (operation == NumberExponentOf) {
-        const auto start = add(call(value, "indexOf", {e}), QJSValue(1));
-        return named("Number", {call(value, "slice", {start})});
-    }
-    if (operation == NumberFull) return numberString(f, value);
-    if (operation == NumberPlainFull) {
-        if (!numberType(f, value) || !numberFinite(f, value)) return numberString(f, value);
-        auto text = numberString(f, value);
-        const auto parts = call(numberRegex(f, R"(^(-?)(\d)(?:\.(\d+))?e([+-]\d+)$)"), "exec", {text});
-        if (!panelUsageTruth(parts)) return text;
-        const auto first = textIndex(f, parts, QJSValue(2));
-        const auto digits = add(first, tableNullish(textIndex(f, parts, QJSValue(3)), empty));
-        const auto power = named("Number", {textIndex(f, parts, QJSValue(4))});
-        if (relation(power, QJSValue(0), 0)) {
-            const auto prefix = add(textIndex(f, parts, QJSValue(1)), QJSValue(QStringLiteral("0.")));
-            const auto zeros = call(zeroText, "repeat", {sub(numberNegate(f, power), QJSValue(1))});
-            return add(add(prefix, zeros), digits);
-        }
-        const auto point = add(power, QJSValue(1)); const auto sign = textIndex(f, parts, QJSValue(1)); QJSValue rest;
-        if (relation(read(digits, "length"), point, 3)) {
-            const auto zeros = call(zeroText, "repeat", {sub(point, read(digits, "length"))}); rest = add(digits, zeros);
-        } else {
-            const auto prefix = add(call(digits, "slice", {QJSValue(0), point}), dot);
-            rest = add(prefix, call(digits, "slice", {point}));
-        }
-        return add(sign, rest);
-    }
-    if (operation == NumberParameter) {
-        // A value without an uncertainty, as the parameter tables write it everywhere (owner record 2026-11-09): a
-        // decimal when 0.001 <= |x| < 1000, else scientific notation with three significant digits (1.00e3).
-        const bool uncertain = numberType(f, second) && numberFinite(f, second) && relation(second, QJSValue(0), 1);
-        if (!uncertain && numberType(f, value) && numberFinite(f, value) && !value.strictlyEquals(QJSValue(0)) &&
-            (relation(numberAbs(f, value), QJSValue(1000), 2) || relation(numberAbs(f, value), QJSValue(0.001), 0)))
-            return numberReplaceExponent(f, call(value, "toExponential", {QJSValue(2)}));
-        if (panelUsageTruth(named("scientific", {value}))) return numberReplaceExponent(f, call(value, "toExponential", {QJSValue(3)}));
-        const auto text = named("ruled", {value, second});
-        return panelUsageTruth(text) ? read(text, "value") : named("rounded", {value, second, panelUsageContextRead(f, "Infinity"), third});
-    }
-    if (operation == NumberRuled) {
-        const auto project = assistantContextField(f, "Session", "project");
-        if (!panelUsageTruth(project) || read(project, "suRule").strictlyEquals(empty) || !numberType(f, value) || !numberFinite(f, value)
-            || !numberType(f, second) || !numberFinite(f, second) || relation(second, QJSValue(0), 3)) return consentNull();
-        const auto text = call(project, "suText", {value, second});
-        return !read(text, "value").strictlyEquals(empty) ? text : consentNull();
-    }
-    if (operation == NumberRounded) {
+namespace {
+// The plain-syntax helpers of numberPresentationRaw, so that one operation can be one function.
+struct NumberSyntax {
+    const PanelUsageFrame& f;
+    QJSValue empty{QStringLiteral("")}, zeroText{QStringLiteral("0")}, dot{QStringLiteral(".")}, e{QStringLiteral("e")};
+    explicit NumberSyntax(const PanelUsageFrame& frame) : f(frame) {}
+    QJSValue read(const QJSValue& object, const char* name) { return panelUsageRead(f, object, name); }
+    QJSValue call(const QJSValue& object, const char* name, const QJSValueList& args = QJSValueList()) { return panelUsageMemberCall(f, object, name, args); }
+    QJSValue named(const char* name, const QJSValueList& args) { return panelUsageGlobalCall(f, name, args); }
+    QJSValue add(const QJSValue& a, const QJSValue& b) { return panelUsageAdd(f, a, b); }
+    QJSValue sub(const QJSValue& a, const QJSValue& b) { return viewArithmetic(f, a, b, 0); }
+    QJSValue mul(const QJSValue& a, const QJSValue& b) { return viewArithmetic(f, a, b, 1); }
+    QJSValue div(const QJSValue& a, const QJSValue& b) { return viewArithmetic(f, a, b, 2); }
+    bool relation(const QJSValue& a, const QJSValue& b, int kind) { return assistantRelation(f, a, b, kind); }
+    QJSValue opRounded(const QJSValue& value, const QJSValue& second, const QJSValue& third, const QJSValue& fourth) {
         if (!numberType(f, value)) return numberString(f, value);
         if (!numberFinite(f, value)) return numberString(f, value);
         const auto room = relation(third, QJSValue(0), 1) ? third : QJSValue(8);
@@ -9194,20 +9146,29 @@ QJSValue ApplicationInfo::numberPresentationRaw(NumberOperation operation, const
         });
         return named("exponent", {value, digits});
     }
-    if (operation == NumberError) {
-        if (!numberType(f, value) || !numberFinite(f, value) || relation(value, QJSValue(0), 3)) return empty;
-        if (panelUsageTruth(named("scientific", {third}))) {
-            const auto power = named("scientificExponent", {third});
-            const auto mantissa = mul(value, numberPower(f, [&] { return numberNegate(f, power); }));
-            if (numberFinite(f, mantissa) && relation(mantissa, QJSValue(1e21), 0)) return add(add(call(mantissa, "toFixed", {QJSValue(3)}), e), power);
-            return add(add(named("sharedExponent", {value, power}), e), power);
+    QJSValue opPlainFull(const QJSValue& value) {
+        if (!numberType(f, value) || !numberFinite(f, value)) return numberString(f, value);
+        auto text = numberString(f, value);
+        const auto parts = call(numberRegex(f, R"(^(-?)(\d)(?:\.(\d+))?e([+-]\d+)$)"), "exec", {text});
+        if (!panelUsageTruth(parts)) return text;
+        const auto first = textIndex(f, parts, QJSValue(2));
+        const auto digits = add(first, tableNullish(textIndex(f, parts, QJSValue(3)), empty));
+        const auto power = named("Number", {textIndex(f, parts, QJSValue(4))});
+        if (relation(power, QJSValue(0), 0)) {
+            const auto prefix = add(textIndex(f, parts, QJSValue(1)), QJSValue(QStringLiteral("0.")));
+            const auto zeros = call(zeroText, "repeat", {sub(numberNegate(f, power), QJSValue(1))});
+            return add(add(prefix, zeros), digits);
         }
-        const auto room = relation(second, QJSValue(0), 1) ? second : QJSValue(6);
-        const auto text = named("ruled", {third, value}); if (panelUsageTruth(text)) return read(text, "su");
-        const auto plain = numberString(f, named("Number", {call(value, "toPrecision", {QJSValue(1)})}));
-        return relation(read(plain, "length"), room, 3) ? plain : named("exponent", {value, QJSValue(1)});
+        const auto point = add(power, QJSValue(1)); const auto sign = textIndex(f, parts, QJSValue(1)); QJSValue rest;
+        if (relation(read(digits, "length"), point, 3)) {
+            const auto zeros = call(zeroText, "repeat", {sub(point, read(digits, "length"))}); rest = add(digits, zeros);
+        } else {
+            const auto prefix = add(call(digits, "slice", {QJSValue(0), point}), dot);
+            rest = add(prefix, call(digits, "slice", {point}));
+        }
+        return add(sign, rest);
     }
-    if (operation == NumberSharedExponent) {
+    QJSValue opSharedExponent(const QJSValue& value, const QJSValue& second) {
         const auto shift = sub(named("exponentOf", {call(value, "toExponential")}), second); QJSValue thousandths;
         if (relation(add(shift, QJSValue(3)), QJSValue(0), 0)) {
             const auto rounded = numberMath(f, "round", [&] {
@@ -9233,6 +9194,90 @@ QJSValue ApplicationInfo::numberPresentationRaw(NumberOperation operation, const
         const auto prefix = add(call(padded, "slice", {QJSValue(0), QJSValue(-3)}), dot);
         return add(prefix, call(padded, "slice", {QJSValue(-3)}));
     }
+    QJSValue opDecimal(const QJSValue& value) {
+        const auto expression = numberRegex(f, R"(^([+-]?)(\d*)(?:\.(\d*))?$)");
+        const auto parts = call(expression, "exec", {numberString(f, value)});
+        if (!panelUsageTruth(parts) || (textIndex(f, parts, QJSValue(2)).strictlyEquals(empty)
+            && tableNullish(textIndex(f, parts, QJSValue(3)), empty).strictlyEquals(empty))) return consentNull();
+        const auto whole = call(textIndex(f, parts, QJSValue(2)), "replace", {numberRegex(f, "^0+"), empty});
+        const auto fraction = tableNullish(textIndex(f, parts, QJSValue(3)), empty);
+        if (!whole.strictlyEquals(empty)) {
+            auto result = panelUsageLiteral(f); panelUsageWrite(f, result.value, "sign", textIndex(f, parts, QJSValue(1)));
+            panelUsageWrite(f, result.value, "digits", add(whole, fraction));
+            panelUsageWrite(f, result.value, "power", sub(read(whole, "length"), QJSValue(1)));
+            panelUsageWrite(f, result.value, "whole", QJSValue(textIndex(f, parts, QJSValue(3)).isUndefined()));
+            return panelUsageComplete(f, result);
+        } else {
+            const auto first = call(fraction, "search", {numberRegex(f, "[1-9]")});
+            if (relation(first, QJSValue(0), 0)) return consentNull();
+            auto result = panelUsageLiteral(f); panelUsageWrite(f, result.value, "sign", textIndex(f, parts, QJSValue(1)));
+            panelUsageWrite(f, result.value, "digits", call(fraction, "slice", {first}));
+            panelUsageWrite(f, result.value, "power", numberNegate(f, add(first, QJSValue(1))));
+            panelUsageWrite(f, result.value, "whole", QJSValue(false));
+            return panelUsageComplete(f, result);
+        }
+    }
+    QJSValue opRuled(const QJSValue& value, const QJSValue& second) {
+        const auto project = assistantContextField(f, "Session", "project");
+        if (!panelUsageTruth(project) || read(project, "suRule").strictlyEquals(empty) || !numberType(f, value) || !numberFinite(f, value)
+            || !numberType(f, second) || !numberFinite(f, second) || relation(second, QJSValue(0), 3)) return consentNull();
+        const auto text = call(project, "suText", {value, second});
+        return !read(text, "value").strictlyEquals(empty) ? text : consentNull();
+    }
+};
+} // namespace
+
+QJSValue ApplicationInfo::numberPresentationRaw(NumberOperation operation, const QJSValue& value, const QJSValue& second,
+    const QJSValue& third, const QJSValue& fourth) const {
+    const auto f = panelUsageEngine(this);
+    const auto read = [&](const QJSValue& object, const char* name) { return panelUsageRead(f, object, name); };
+    const auto call = [&](const QJSValue& object, const char* name, const QJSValueList& args = QJSValueList()) { return panelUsageMemberCall(f, object, name, args); };
+    const auto named = [&](const char* name, const QJSValueList& args) { return panelUsageGlobalCall(f, name, args); };
+    const auto add = [&](const QJSValue& a, const QJSValue& b) { return panelUsageAdd(f, a, b); };
+    const auto sub = [&](const QJSValue& a, const QJSValue& b) { return viewArithmetic(f, a, b, 0); };
+    const auto mul = [&](const QJSValue& a, const QJSValue& b) { return viewArithmetic(f, a, b, 1); };
+    const auto div = [&](const QJSValue& a, const QJSValue& b) { return viewArithmetic(f, a, b, 2); };
+    const auto relation = [&](const QJSValue& a, const QJSValue& b, int kind) { return assistantRelation(f, a, b, kind); };
+    QJSValue empty(QStringLiteral("")), zeroText(QStringLiteral("0")), dot(QStringLiteral(".")), e(QStringLiteral("e"));
+    NumberSyntax syntax(f);
+    if (operation == NumberScientific) {
+        if (!numberType(f, value) || !numberFinite(f, value) || value.strictlyEquals(QJSValue(0))) return QJSValue(false);
+        return QJSValue(relation(numberAbs(f, value), QJSValue(1e6), 2) || relation(numberAbs(f, value), QJSValue(1e-4), 0));
+    }
+    if (operation == NumberScientificExponent) return named("exponentOf", {call(value, "toExponential", {QJSValue(3)})});
+    if (operation == NumberExponentOf) {
+        const auto start = add(call(value, "indexOf", {e}), QJSValue(1));
+        return named("Number", {call(value, "slice", {start})});
+    }
+    if (operation == NumberFull) return numberString(f, value);
+    if (operation == NumberPlainFull) return syntax.opPlainFull(value);
+    if (operation == NumberParameter) {
+        // A value without an uncertainty, as the parameter tables write it everywhere (owner record 2026-11-09): a
+        // decimal when 0.001 <= |x| < 1000, else scientific notation with three significant digits (1.00e3).
+        const bool uncertain = numberType(f, second) && numberFinite(f, second) && relation(second, QJSValue(0), 1);
+        if (!uncertain && numberType(f, value) && numberFinite(f, value) && !value.strictlyEquals(QJSValue(0)) &&
+            (relation(numberAbs(f, value), QJSValue(1000), 2) || relation(numberAbs(f, value), QJSValue(0.001), 0)))
+            return numberReplaceExponent(f, call(value, "toExponential", {QJSValue(2)}));
+        if (panelUsageTruth(named("scientific", {value}))) return numberReplaceExponent(f, call(value, "toExponential", {QJSValue(3)}));
+        const auto text = named("ruled", {value, second});
+        return panelUsageTruth(text) ? read(text, "value") : named("rounded", {value, second, panelUsageContextRead(f, "Infinity"), third});
+    }
+    if (operation == NumberRuled) return syntax.opRuled(value, second);
+    if (operation == NumberRounded) return syntax.opRounded(value, second, third, fourth);
+    if (operation == NumberError) {
+        if (!numberType(f, value) || !numberFinite(f, value) || relation(value, QJSValue(0), 3)) return empty;
+        if (panelUsageTruth(named("scientific", {third}))) {
+            const auto power = named("scientificExponent", {third});
+            const auto mantissa = mul(value, numberPower(f, [&] { return numberNegate(f, power); }));
+            if (numberFinite(f, mantissa) && relation(mantissa, QJSValue(1e21), 0)) return add(add(call(mantissa, "toFixed", {QJSValue(3)}), e), power);
+            return add(add(named("sharedExponent", {value, power}), e), power);
+        }
+        const auto room = relation(second, QJSValue(0), 1) ? second : QJSValue(6);
+        const auto text = named("ruled", {third, value}); if (panelUsageTruth(text)) return read(text, "su");
+        const auto plain = numberString(f, named("Number", {call(value, "toPrecision", {QJSValue(1)})}));
+        return relation(read(plain, "length"), room, 3) ? plain : named("exponent", {value, QJSValue(1)});
+    }
+    if (operation == NumberSharedExponent) return syntax.opSharedExponent(value, second);
     if (operation == NumberPlain) return named("rounded", {value, QJSValue(0), second});
     if (operation == NumberAxisFormat) {
         QJSValue largest(0);
@@ -9290,29 +9335,7 @@ QJSValue ApplicationInfo::numberPresentationRaw(NumberOperation operation, const
         if (!read(second, "power").strictlyEquals(QJSValue(0))) return QJSValue(text.toString() + powerOfTen(read(second, "power").toInt()));
         return text;
     }
-    if (operation == NumberDecimal) {
-        const auto expression = numberRegex(f, R"(^([+-]?)(\d*)(?:\.(\d*))?$)");
-        const auto parts = call(expression, "exec", {numberString(f, value)});
-        if (!panelUsageTruth(parts) || (textIndex(f, parts, QJSValue(2)).strictlyEquals(empty)
-            && tableNullish(textIndex(f, parts, QJSValue(3)), empty).strictlyEquals(empty))) return consentNull();
-        const auto whole = call(textIndex(f, parts, QJSValue(2)), "replace", {numberRegex(f, "^0+"), empty});
-        const auto fraction = tableNullish(textIndex(f, parts, QJSValue(3)), empty);
-        if (!whole.strictlyEquals(empty)) {
-            auto result = panelUsageLiteral(f); panelUsageWrite(f, result.value, "sign", textIndex(f, parts, QJSValue(1)));
-            panelUsageWrite(f, result.value, "digits", add(whole, fraction));
-            panelUsageWrite(f, result.value, "power", sub(read(whole, "length"), QJSValue(1)));
-            panelUsageWrite(f, result.value, "whole", QJSValue(textIndex(f, parts, QJSValue(3)).isUndefined()));
-            return panelUsageComplete(f, result);
-        } else {
-            const auto first = call(fraction, "search", {numberRegex(f, "[1-9]")});
-            if (relation(first, QJSValue(0), 0)) return consentNull();
-            auto result = panelUsageLiteral(f); panelUsageWrite(f, result.value, "sign", textIndex(f, parts, QJSValue(1)));
-            panelUsageWrite(f, result.value, "digits", call(fraction, "slice", {first}));
-            panelUsageWrite(f, result.value, "power", numberNegate(f, add(first, QJSValue(1))));
-            panelUsageWrite(f, result.value, "whole", QJSValue(false));
-            return panelUsageComplete(f, result);
-        }
-    }
+    if (operation == NumberDecimal) return syntax.opDecimal(value);
     if (operation == NumberCompact) {
         const auto number = named("decimal", {value}); if (number.isNull()) return numberString(f, value);
         auto digits = read(number, "digits");
