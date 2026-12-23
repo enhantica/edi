@@ -711,6 +711,18 @@ QString command_purpose(const QJsonArray& actions) {
     }
     return {};
 }
+QString command_action_label(const Object& action) {
+    const auto type=action.value("type").toString();
+    const auto path=QString(action.value("path").toString()).replace('\\','/');
+    if(type=="read") {
+        if(path=="project-assistance/SKILL.md" || path.endsWith("/project-assistance/SKILL.md"))return command_guidance(true,false);
+        else if(path=="refinement-strategy/SKILL.md" || path.endsWith("/refinement-strategy/SKILL.md"))return command_guidance(false,true);
+        else if(action.value("name")=="SKILL.md")return QObject::tr("Read assistant instructions");
+        else return QObject::tr("Read %1").arg(action.value("name").toString().isEmpty()?action.value("path").toString():action.value("name").toString());
+    } else if(type=="listFiles")return path.isEmpty()?QObject::tr("List files"):QObject::tr("List %1").arg(action.value("path").toString());
+    else if(type=="search")return action.value("query").toString().isEmpty()?QObject::tr("Search files"):QObject::tr("Search for %1").arg(action.value("query").toString());
+    else return QObject::tr("Run shell command");
+}
 // The original human command formatter resolves closed instruction identities
 // and typed read/list/search metadata here; raw shell bytes never enter QML.
 QString command_human_description(const Object& source) {
@@ -726,18 +738,7 @@ QString command_human_description(const Object& source) {
     if(!command_actions_valid(actions))return {};
     if(auto purpose=command_purpose(actions);!purpose.isEmpty())return purpose;
     QStringList labels;
-    for(const auto& value:actions) {
-        const auto action=value.toObject();const auto type=action.value("type").toString();
-        const auto path=QString(action.value("path").toString()).replace('\\','/');
-        if(type=="read") {
-            if(path=="project-assistance/SKILL.md" || path.endsWith("/project-assistance/SKILL.md"))labels.append(command_guidance(true,false));
-            else if(path=="refinement-strategy/SKILL.md" || path.endsWith("/refinement-strategy/SKILL.md"))labels.append(command_guidance(false,true));
-            else if(action.value("name")=="SKILL.md")labels.append(QObject::tr("Read assistant instructions"));
-            else labels.append(QObject::tr("Read %1").arg(action.value("name").toString().isEmpty()?action.value("path").toString():action.value("name").toString()));
-        } else if(type=="listFiles")labels.append(path.isEmpty()?QObject::tr("List files"):QObject::tr("List %1").arg(action.value("path").toString()));
-        else if(type=="search")labels.append(action.value("query").toString().isEmpty()?QObject::tr("Search files"):QObject::tr("Search for %1").arg(action.value("query").toString()));
-        else labels.append(QObject::tr("Run shell command"));
-    }
+    for(const auto& value:actions)labels.append(command_action_label(value.toObject()));
     return labels.join(" · ").simplified();
 }
 QString history_identity(const QJsonValue& value) {
