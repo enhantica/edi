@@ -232,165 +232,9 @@ std::optional<int> irf_law(const Source& file, const std::vector<Record>& record
 
 // ---- constant wavelength, Res=1 to 4 ----------------------------------------------------------------------------
 
-Bank cw_bank(const Source& file, const std::vector<Record>& records, int res) {
-    Bank bank;
-    // The first wavelength's widths and the second's: CrysFML's UVWXYZ (or UVWXYZ1) sets both, UVWXYZ2 the second
-    // only; FullProf's second bare row is the second wavelength's.
-    std::optional<Row> widths, second, wave, asym;
-    // A keyed row is in CrysFML's basis, whose 2θ polynomials are in 2θ/100; edi's (and FullProf's bare rows) are
-    // in degrees. The law IRFTYPE names must be the Res the file is read with.
-    const std::optional<int> law = irf_law(file, records);
-    const bool keyed_rows = std::any_of(records.begin(), records.end(),
-                                        [](const Record& r) { return r.is("uvwxyz") || r.is("uvwxyz2"); });
-    // CrysFML's writer names the law before a table too, which reads the table and no law: a table file may name
-    // one. Polynomial widths, keyed or bare, are the law's.
-    if ((keyed_rows || (law && res != 4)) && law.value_or(1) != res) {
-        const int named = law.value_or(1);
-        const auto at = std::find_if(records.begin(), records.end(), [](const Record& r) {
-            return r.is("irftype") || r.is("uvwxyz") || r.is("uvwxyz2");
-        });
-        file.fail("the widths are TCH_pV_IRF" + std::to_string(named) + "'s law (Res=" + std::to_string(named) +
-                      "), and the file is read as Res=" + std::to_string(res),
-                  at->line);
-    }
-    const auto crysfml_basis = [&](Row row) {
-        if (res == 2 || res == 3) {
-            row[3] /= 1e4;
-            row[4] /= 1e2;
-        }
-        if (res == 3) {
-            row[0] /= 1e4;
-            row[1] /= 1e2;
-        }
-        return row;
-    };
-    bool crysfml_table = false;  // a table under N_POINTS, CrysFML's (2θ, HG, HL, and an optional shift and factor)
-    std::optional<double> polarization;
-    std::optional<std::string> probe;
-    std::vector<Row> table;
-    std::optional<std::size_t> count;
-    std::set<std::string> given;
-    for (const Record& record : records) {
-        const std::size_t i = record.line;
-        if (ends(file, record)) break;
-        if (!record.known) file.fail("unsupported record " + record.word, i);
-        once(file, given, record);
-        if (record.is("jobt")) {
-            const Job named = job(file, record);
-            if (named.tof) file.fail("JOBT names TOF in a constant-wavelength file", i);
-            probe = named.probe;
-            continue;
-        }
-        if (record.is("title")) continue;
-        if (record.is("irftype")) continue;  // read by irf_law
-        if (record.is("geom")) {
-            const std::string value = record.words.empty() ? "" : lower(record.words[0]);
-            if (value != "deby" && value != "bragg") file.fail("GEOM '" + value + "' is not a supported geometry", i);
-            continue;
-        }
-        if (record.is("wave") || record.is("prof") || record.is("cthm") || record.is("thrg") || record.is("asym")) {
-            const Row& values = numbers(file, record);
-            if (record.is("wave") && values.size() == 3) {
-                if (const char* problem = detail::fullprof_wavelength_problem(values[0], values[1], values[2])) {
-                    file.fail(std::string("WAVE: ") + problem, i);
-                }
-                wave = values;
-            } else if (record.is("wave") && values.size() == 1) {
-                // One wavelength (CrysFML's IRF reader takes it so).
-                if (const char* problem = detail::fullprof_wavelength_problem(values[0], 0., 0.)) {
-                    file.fail(std::string("WAVE: ") + problem, i);
-                }
-                wave = Row{values[0], values[0], 0.};
-            } else if (record.is("prof") && !values.empty()) {
-                const std::string& spelled = record.values.spelled[0];
-                if (integer_word(spelled, Grammar::fortran) != 7) file.fail("PROF " + spelled + ": only PROF 7 (TCH pseudo-Voigt) is read", i);
-            } else if (record.is("cthm") && values.size() == 1 && values[0] >= 0. && values[0] <= 1.) {
-                polarization = values[0];
-            } else if (record.is("asym") && values.size() == 2) {
-                asym = values;
-            } else if (!record.is("thrg") || values.size() != 3) {
-                file.fail("unsupported directive " + record.word, i);
-            }
-            continue;
-        }
-        // The widths may carry their keyword: UVWXYZ or UVWXYZ1, and UVWXYZ2 for the second wavelength (CrysFML).
-        const bool keyed = record.is("uvwxyz") || record.is("uvwxyz2");
-        if (res != 4 && keyed) {
-            const Row& values = numbers(file, record);
-            if (values.size() != 6) file.fail("a width row is U V W X Y Z", i);
-            std::optional<Row>& slot = record.is("uvwxyz") ? widths : second;
-            if (slot) file.fail("a width row is given twice", i);
-            slot = crysfml_basis(values);
-            continue;
-        }
-        if (record.is("n_points")) {
-            const Row& values = numbers(file, record);
-            if (res != 4) file.fail("N_POINTS starts a table, which only Res=4 reads", i);
-            if (count) file.fail("the table's count is given twice", i);
-            if (values.size() != 1 || !integer_word(record.values.spelled[0], Grammar::fortran) || values[0] < 1.) {
-                file.fail("N_POINTS is the table's number of points", i);
-            }
-            // CrysFML sizes its table from this count, so FullProf's 60-point limit on its bare table is no bound
-            // here; the bound only keeps the count a size.
-            if (values[0] > 1e6) file.fail("N_POINTS " + record.values.spelled[0] + " is no table's size", i);
-            count = static_cast<std::size_t>(values[0]);
-            crysfml_table = true;
-            continue;
-        }
-        if (!record.label.empty()) file.fail("unsupported record " + record.word, i);
-        const Row& values = numbers(file, record);
-        if (res == 4) {
-            if (!count) {
-                if (values.size() != 1 || !integer_word(record.values.spelled[0], Grammar::fortran) || values[0] < 1.) {
-                    file.fail("a Res=4 table starts with its number of points", i);
-                }
-                // The bound before the conversion, so a count no size_t holds is refused, not converted.
-                if (values[0] > 60.) file.fail("a Res=4 table holds at most 60 points", i);
-                count = static_cast<std::size_t>(values[0]);
-                continue;
-            }
-            // FullProf reads the counted table in free format, three values a point (fp2k 8.50: a fourth column
-            // is read as the next point's 2θ), so a row is exactly 2θ, Gaussian FWHM, Lorentzian FWHM.
-            // CrysFML's N_POINTS table may add a peak shift and an intensity factor, which edi's table reads only
-            // as none (0 and 1).
-            if (crysfml_table && (values.size() == 4 || values.size() == 5)) {
-                if (values[3] != 0. || (values.size() == 5 && values[4] != 1.)) {
-                    file.fail("a table row's shift or intensity factor is not read (0 and 1 are)", i);
-                }
-            } else if (values.size() != 3) {
-                file.fail("a Res=4 row is 2θ, Gaussian FWHM and Lorentzian FWHM", i);
-            }
-            if (!table.empty() && values[0] <= table.back()[0]) file.fail("the Res=4 table is not in 2θ order", i);
-            if (table.size() == count) file.fail("the table holds more rows than its stated " + std::to_string(*count), i);
-            table.push_back(Row(values.begin(), values.begin() + 3));
-            continue;
-        }
-        if (values.size() != 6) file.fail("a width row is U V W X Y Z", i);
-        // A second bare row is the second wavelength's.
-        if (second || (widths && keyed_rows)) file.fail("a width row is given twice", i);
-        (widths ? second : widths) = values;
-    }
-    if (res != 4 && second && !widths) {
-        file.fail("UVWXYZ2 gives the second wavelength's widths, and nothing gives the first's",
-                  file.lines.empty() ? 0 : file.lines.size() - 1);
-    }
-    if (second && widths && *second != *widths) {
-        file.fail("a second wavelength with its own width law is not read", file.lines.empty() ? 0 : file.lines.size() - 1);
-    }
-    if (res == 4 && (!count || table.size() != *count)) {
-        file.fail("the Res=4 table holds " + std::to_string(table.size()) + " rows, not its stated " +
-                      std::to_string(count.value_or(0)),
-                  file.lines.empty() ? 0 : file.lines.size() - 1);
-    }
-    if (res != 4 && !widths) file.fail("no U V W X Y Z row", file.lines.empty() ? 0 : file.lines.size() - 1);
-
-    const bool doublet = wave && detail::fullprof_doublet((*wave)[0], (*wave)[1], (*wave)[2]);
-    if (probe == "neutron") {
-        if (doublet) file.fail("a neutron file has one wavelength", file.lines.size() - 1);
-        // FullProf applies CTHM to X-rays only; a neutron file may carry it as 0 (Studsvik.irf in CrysFML's examples).
-        polarization.reset();
-    }
-    if (doublet || polarization) probe = "xray";
+void write_cw_bank(Bank& bank, int res, const std::optional<std::string>& probe, const std::optional<Row>& wave,
+                   const std::optional<Row>& asym, const std::optional<Row>& widths,
+                   const std::optional<double>& polarization, const std::vector<Row>& table) {
     const bool fcj = asym && ((*asym)[0] != 0. || (*asym)[1] != 0.);
     bank.line("_experiment_type.sample_form powder");
     bank.line("_experiment_type.beam_mode 'constant wavelength'");
@@ -402,6 +246,7 @@ Bank cw_bank(const Source& file, const std::vector<Record>& records, int res) {
     if (res != 4) {
         bank.line(std::string("_instrument_profile.broad_gauss_law ") + (gauss_2theta ? "two_theta" : "tan_theta"));
         bank.line(std::string("_instrument_profile.broad_lorentz_law ") + (lorentz_2theta ? "two_theta" : "tan_theta"));
+        // NOLINTNEXTLINE(bugprone-unchecked-optional-access): cw_bank refused a law without widths
         const Row& w = *widths;
         bank.item("_instrument_profile.broad_gauss_u", w[0]);
         bank.item("_instrument_profile.broad_gauss_v", w[1]);
@@ -445,6 +290,202 @@ Bank cw_bank(const Source& file, const std::vector<Record>& records, int res) {
             bank.line(std::to_string(k + 1) + " " + number(r[0]) + " " + number(r[1]) + " " + number(r[2]));
         }
     }
+}
+
+void settle_cw_probe(const Source& file, const std::optional<Row>& wave, std::optional<std::string>& probe,
+                     std::optional<double>& polarization) {
+    const bool doublet = wave && detail::fullprof_doublet((*wave)[0], (*wave)[1], (*wave)[2]);
+    if (probe == "neutron") {
+        if (doublet) file.fail("a neutron file has one wavelength", file.lines.size() - 1);
+        // FullProf applies CTHM to X-rays only; a neutron file may carry it as 0 (Studsvik.irf in CrysFML's examples).
+        polarization.reset();
+    }
+    if (doublet || polarization) probe = "xray";
+}
+
+void check_cw_complete(const Source& file, int res, const std::optional<Row>& widths, const std::optional<Row>& second,
+                       const std::optional<std::size_t>& count, const std::vector<Row>& table) {
+    if (res != 4 && second && !widths) {
+        file.fail("UVWXYZ2 gives the second wavelength's widths, and nothing gives the first's",
+                  file.lines.empty() ? 0 : file.lines.size() - 1);
+    }
+    if (second && widths && *second != *widths) {
+        file.fail("a second wavelength with its own width law is not read", file.lines.empty() ? 0 : file.lines.size() - 1);
+    }
+    if (res == 4 && (!count || table.size() != *count)) {
+        file.fail("the Res=4 table holds " + std::to_string(table.size()) + " rows, not its stated " +
+                      std::to_string(count.value_or(0)),
+                  file.lines.empty() ? 0 : file.lines.size() - 1);
+    }
+    if (res != 4 && !widths) file.fail("no U V W X Y Z row", file.lines.empty() ? 0 : file.lines.size() - 1);
+}
+
+// A bare row of a Res=4 table: first its number of points, then the points.
+void cw_table_row(const Source& file, const Record& record, const Row& values, bool crysfml_table,
+                  std::optional<std::size_t>& count, std::vector<Row>& table) {
+    const std::size_t i = record.line;
+    if (!count) {
+        if (values.size() != 1 || !integer_word(record.values.spelled[0], Grammar::fortran) || values[0] < 1.) {
+            file.fail("a Res=4 table starts with its number of points", i);
+        }
+        // The bound before the conversion, so a count no size_t holds is refused, not converted.
+        if (values[0] > 60.) file.fail("a Res=4 table holds at most 60 points", i);
+        count = static_cast<std::size_t>(values[0]);
+        return;
+    }
+    // FullProf reads the counted table in free format, three values a point (fp2k 8.50: a fourth column
+    // is read as the next point's 2θ), so a row is exactly 2θ, Gaussian FWHM, Lorentzian FWHM.
+    // CrysFML's N_POINTS table may add a peak shift and an intensity factor, which edi's table reads only
+    // as none (0 and 1).
+    if (crysfml_table && (values.size() == 4 || values.size() == 5)) {
+        if (values[3] != 0. || (values.size() == 5 && values[4] != 1.)) {
+            file.fail("a table row's shift or intensity factor is not read (0 and 1 are)", i);
+        }
+    } else if (values.size() != 3) {
+        file.fail("a Res=4 row is 2θ, Gaussian FWHM and Lorentzian FWHM", i);
+    }
+    if (!table.empty() && values[0] <= table.back()[0]) file.fail("the Res=4 table is not in 2θ order", i);
+    if (table.size() == count) file.fail("the table holds more rows than its stated " + std::to_string(*count), i);
+    table.push_back(Row(values.begin(), values.begin() + 3));
+}
+
+void cw_n_points(const Source& file, const Record& record, int res, std::optional<std::size_t>& count) {
+    const std::size_t i = record.line;
+    const Row& values = numbers(file, record);
+    if (res != 4) file.fail("N_POINTS starts a table, which only Res=4 reads", i);
+    if (count) file.fail("the table's count is given twice", i);
+    if (values.size() != 1 || !integer_word(record.values.spelled[0], Grammar::fortran) || values[0] < 1.) {
+        file.fail("N_POINTS is the table's number of points", i);
+    }
+    // CrysFML sizes its table from this count, so FullProf's 60-point limit on its bare table is no bound
+    // here; the bound only keeps the count a size.
+    if (values[0] > 1e6) file.fail("N_POINTS " + record.values.spelled[0] + " is no table's size", i);
+    count = static_cast<std::size_t>(values[0]);
+}
+
+// WAVE, PROF, CTHM, THRG or ASYM.
+void cw_directive(const Source& file, const Record& record, std::optional<Row>& wave,
+                  std::optional<double>& polarization, std::optional<Row>& asym) {
+    const std::size_t i = record.line;
+    const Row& values = numbers(file, record);
+    if (record.is("wave") && values.size() == 3) {
+        if (const char* problem = detail::fullprof_wavelength_problem(values[0], values[1], values[2])) {
+            file.fail(std::string("WAVE: ") + problem, i);
+        }
+        wave = values;
+    } else if (record.is("wave") && values.size() == 1) {
+        // One wavelength (CrysFML's IRF reader takes it so).
+        if (const char* problem = detail::fullprof_wavelength_problem(values[0], 0., 0.)) {
+            file.fail(std::string("WAVE: ") + problem, i);
+        }
+        wave = Row{values[0], values[0], 0.};
+    } else if (record.is("prof") && !values.empty()) {
+        const std::string& spelled = record.values.spelled[0];
+        if (integer_word(spelled, Grammar::fortran) != 7) file.fail("PROF " + spelled + ": only PROF 7 (TCH pseudo-Voigt) is read", i);
+    } else if (record.is("cthm") && values.size() == 1 && values[0] >= 0. && values[0] <= 1.) {
+        polarization = values[0];
+    } else if (record.is("asym") && values.size() == 2) {
+        asym = values;
+    } else if (!record.is("thrg") || values.size() != 3) {
+        file.fail("unsupported directive " + record.word, i);
+    }
+}
+
+void check_cw_law(const Source& file, const std::vector<Record>& records, int res, bool keyed_rows) {
+    // A keyed row is in CrysFML's basis, whose 2θ polynomials are in 2θ/100; edi's (and FullProf's bare rows) are
+    // in degrees. The law IRFTYPE names must be the Res the file is read with.
+    const std::optional<int> law = irf_law(file, records);
+    // CrysFML's writer names the law before a table too, which reads the table and no law: a table file may name
+    // one. Polynomial widths, keyed or bare, are the law's.
+    if ((keyed_rows || (law && res != 4)) && law.value_or(1) != res) {
+        const int named = law.value_or(1);
+        const auto at = std::find_if(records.begin(), records.end(), [](const Record& r) {
+            return r.is("irftype") || r.is("uvwxyz") || r.is("uvwxyz2");
+        });
+        file.fail("the widths are TCH_pV_IRF" + std::to_string(named) + "'s law (Res=" + std::to_string(named) +
+                      "), and the file is read as Res=" + std::to_string(res),
+                  at->line);
+    }
+}
+
+Row crysfml_basis(Row row, int res) {
+    if (res == 2 || res == 3) {
+        row[3] /= 1e4;
+        row[4] /= 1e2;
+    }
+    if (res == 3) {
+        row[0] /= 1e4;
+        row[1] /= 1e2;
+    }
+    return row;
+}
+
+Bank cw_bank(const Source& file, const std::vector<Record>& records, int res) {
+    Bank bank;
+    // The first wavelength's widths and the second's: CrysFML's UVWXYZ (or UVWXYZ1) sets both, UVWXYZ2 the second
+    // only; FullProf's second bare row is the second wavelength's.
+    std::optional<Row> widths, second, wave, asym;
+    const bool keyed_rows = std::any_of(records.begin(), records.end(),
+                                        [](const Record& r) { return r.is("uvwxyz") || r.is("uvwxyz2"); });
+    check_cw_law(file, records, res, keyed_rows);
+    bool crysfml_table = false;  // a table under N_POINTS, CrysFML's (2θ, HG, HL, and an optional shift and factor)
+    std::optional<double> polarization;
+    std::optional<std::string> probe;
+    std::vector<Row> table;
+    std::optional<std::size_t> count;
+    std::set<std::string> given;
+    for (const Record& record : records) {
+        const std::size_t i = record.line;
+        if (ends(file, record)) break;
+        if (!record.known) file.fail("unsupported record " + record.word, i);
+        once(file, given, record);
+        if (record.is("jobt")) {
+            const Job named = job(file, record);
+            if (named.tof) file.fail("JOBT names TOF in a constant-wavelength file", i);
+            probe = named.probe;
+            continue;
+        }
+        if (record.is("title")) continue;
+        if (record.is("irftype")) continue;  // read by irf_law
+        if (record.is("geom")) {
+            const std::string value = record.words.empty() ? "" : lower(record.words[0]);
+            if (value != "deby" && value != "bragg") file.fail("GEOM '" + value + "' is not a supported geometry", i);
+            continue;
+        }
+        if (record.is("wave") || record.is("prof") || record.is("cthm") || record.is("thrg") || record.is("asym")) {
+            cw_directive(file, record, wave, polarization, asym);
+            continue;
+        }
+        // The widths may carry their keyword: UVWXYZ or UVWXYZ1, and UVWXYZ2 for the second wavelength (CrysFML).
+        const bool keyed = record.is("uvwxyz") || record.is("uvwxyz2");
+        if (res != 4 && keyed) {
+            const Row& values = numbers(file, record);
+            if (values.size() != 6) file.fail("a width row is U V W X Y Z", i);
+            std::optional<Row>& slot = record.is("uvwxyz") ? widths : second;
+            if (slot) file.fail("a width row is given twice", i);
+            slot = crysfml_basis(values, res);
+            continue;
+        }
+        if (record.is("n_points")) {
+            cw_n_points(file, record, res, count);
+            crysfml_table = true;
+            continue;
+        }
+        if (!record.label.empty()) file.fail("unsupported record " + record.word, i);
+        const Row& values = numbers(file, record);
+        if (res == 4) {
+            cw_table_row(file, record, values, crysfml_table, count, table);
+            continue;
+        }
+        if (values.size() != 6) file.fail("a width row is U V W X Y Z", i);
+        // A second bare row is the second wavelength's.
+        if (second || (widths && keyed_rows)) file.fail("a width row is given twice", i);
+        (widths ? second : widths) = values;
+    }
+    check_cw_complete(file, res, widths, second, count, table);
+
+    settle_cw_probe(file, wave, probe, polarization);
+    write_cw_bank(bank, res, probe, wave, asym, widths, polarization, table);
     return bank;
 }
 
@@ -500,10 +541,208 @@ double tof_of(const Row& d2tof, double d) {
     return zero + d2tof[0] * d + dtt2 * d * d + reciprocal / d;
 }
 
-Bank tof_bank(const Source& file, const std::vector<Record>& records, std::size_t from, std::size_t to, int res) {
-    Bank bank;
+// What a TOF bank's records gave: each is unset until its record is read.
+struct TofFields {
     std::optional<Row> d2tof, d2tot, sigma, gamma, alfbe, alfbt;
     std::optional<double> twoth;
+};
+
+void write_tof_table(Bank& bank, const LookupTable& table) {
+    bank.line("_instrument_profile.kind table");
+    bank.line("loop_\n_instrument_profile_table.id\n_instrument_profile_table.d_spacing\n_instrument_profile_table.broad_gauss_variance\n"
+              "_instrument_profile_table.broad_lorentz_fwhm\n_instrument_profile_table.rise_alpha\n_instrument_profile_table.decay_beta\n_instrument_profile_table.centre_shift");
+    for (std::size_t k = 0; k < table.rows.size(); ++k) {
+        std::string row = std::to_string(k + 1);
+        for (double value : table.rows[k]) row += " " + number(value);
+        bank.line(row);
+    }
+}
+
+std::optional<TableAxis> tof_table_heading(const Source& file, std::size_t list_line) {
+    // The table's axis is declared by N_POINTS (CrysFML's writer, µs) or by a column heading among the comment
+    // lines between the list and the bank's record before it, as FullProf's template and edi's writer head it
+    // ("! d-spacing Sigma^2 Gamma Alpha Beta Shift", or TOF in the first column).
+    std::optional<TableAxis> heading;
+    for (std::size_t k = list_line; k-- > 0;) {
+        const std::string text = lower(python_strip(file.lines[k]));
+        if (text.empty()) continue;
+        if (text.front() != '!' && text.front() != '#') break;
+        const auto axis = tof_heading_axis(std::string_view(text).substr(1));
+        if (!axis) continue;
+        if (heading && *heading != *axis) file.fail("the look-up table has two column headings of different axes", k);
+        heading = axis;
+    }
+    return heading;
+}
+
+// Settles which axis the table is listed by, and refuses all but d.
+void tof_table_axis(const Source& file, const Bank& bank, const std::optional<Row>& d2tof,
+                    const std::optional<TableAxis>& heading, std::size_t list_line, LookupTable& table) {
+    if (heading && table.axis != TableAxis::unstated && *heading != table.axis) {
+        file.fail("the look-up table's column heading and its N_POINTS state different axes", list_line);
+    }
+    if (heading && table.axis == TableAxis::unstated) table = {*heading, list_line, std::move(table.rows)};
+    // Range overlap can infer an unstated axis. Declared d tables hold their end knots outside the table.
+    if (table.axis == TableAxis::unstated && bank.range) {
+        const double low = (*bank.range)[0], high = (*bank.range)[2];
+        const double first = table.rows.front()[0], last = table.rows.back()[0];
+        // NOLINTNEXTLINE(bugprone-unchecked-optional-access): tof_bank refused a bank without D2TOF
+        const bool as_d = first > 0. && tof_of(*d2tof, first) <= high && tof_of(*d2tof, last) >= low;
+        const bool as_tof = first <= high && last >= low;
+        if (as_d != as_tof) {
+            table.axis = as_d ? TableAxis::d_spacing : TableAxis::time_of_flight;
+            table.marked_at = list_line;
+        }
+    }
+    // Every axis is answered: only FullProf's d table is edi's.
+    switch (table.axis) {
+    case TableAxis::d_spacing:
+        break;
+    case TableAxis::time_of_flight:
+        file.fail("the look-up table's knots are times of flight (µs), CrysFML's table; edi reads FullProf's, by d",
+                  table.marked_at);
+    case TableAxis::unstated:
+        file.fail("the look-up table's first column may be d (FullProf) or time of flight (CrysFML): no column "
+                  "heading or N_POINTS declares it, and its bank's TOFRG does not place it",
+                  list_line);
+    }
+}
+
+void write_tof_law(const Source& file, Bank& bank, const TofFields& fields, int res, std::size_t first_line) {
+    const auto& [d2tof, d2tot, sigma, gamma, alfbe, alfbt, twoth] = fields;
+    bank.line("_experiment_type.sample_form powder");
+    bank.line("_experiment_type.beam_mode time-of-flight");
+    bank.line("_experiment_type.radiation_probe neutron");
+    bank.line("_experiment_type.scattering_type bragg");
+    bank.line("_peak_profile.function tof_jorgensen_von_dreele");
+    const auto put = [&](const char* tag, const std::optional<Row>& row, std::size_t i) {
+        bank.item(tag, row ? (*row)[i] : 0., bool(row));
+    };
+    put("_instrument_profile.broad_gauss_sigma_2", sigma, 0);
+    put("_instrument_profile.broad_gauss_sigma_1", sigma, 1);
+    put("_instrument_profile.broad_gauss_sigma_0", sigma, 2);
+    put("_instrument_profile.broad_lorentz_gamma_2", gamma, 0);
+    put("_instrument_profile.broad_lorentz_gamma_1", gamma, 1);
+    put("_instrument_profile.broad_lorentz_gamma_0", gamma, 2);
+    // NOLINTNEXTLINE(bugprone-unchecked-optional-access): tof_bank refused a bank without it
+    const Row& d = *d2tof;
+    // D2TOF: Dtt1 [Dtt2 [Zero]] or Dtt1 Dtt2 Dtt_1overD Zero (FullProf's TOF manual).
+    // NOLINTNEXTLINE(bugprone-unchecked-optional-access): tof_bank refused a bank without it
+    bank.item("_instrument.setup_twotheta_bank", *twoth);
+    bank.item("_instrument.calib_d_to_tof_linear", d[0]);
+    if (res == 6) {
+        if (d.size() > 1 && d[1] != 0.) file.fail("D2TOF Dtt2 is 0 under the crossover law", first_line);
+        bank.line("_instrument.calib_d_to_tof_law crossover");
+        bank.item("_instrument.calib_d_to_tof_quadratic", 0., false);
+        // A four-field D2TOF states a reciprocal term, which the crossover law does not draw: it is carried so the
+        // bank is refused for it (finish_instrument_bank), never read as 0.
+        bank.item("_instrument.calib_d_to_tof_reciprocal", d.size() == 4 ? d[2] : 0., d.size() == 4);
+        // The zero as for Res=5: never the instrument's, kept for the pcr importer, which adds it to the pcr's.
+        bank.item("_instrument.calib_d_to_tof_offset", d.size() >= 3 ? d.back() : 0., false);
+        for (const char* tag : {"_instrument_profile.rise_alpha_0", "_instrument_profile.rise_alpha_1", "_instrument_profile.decay_beta_0", "_instrument_profile.decay_beta_1"}) {
+            bank.item(tag, 0., false);
+        }
+        // NOLINTNEXTLINE(bugprone-unchecked-optional-access): tof_bank refused a Res=6 bank without it
+        const Row& t = *d2tot;
+        bank.line("_instrument.calib_d_to_tof_thermal_offset 0");
+        bank.item("_instrument.calib_d_to_tof_thermal_linear", t[0]);
+        bank.item("_instrument.calib_d_to_tof_thermal_reciprocal", t[1]);
+        bank.item("_instrument.calib_crossover_position", t[2]);
+        bank.item("_instrument.calib_crossover_width", t[3]);
+        // NOLINTNEXTLINE(bugprone-unchecked-optional-access): tof_bank refused a Res=6 bank without it
+        const Row& e = *alfbe;
+        // NOLINTNEXTLINE(bugprone-unchecked-optional-access): tof_bank refused a Res=6 bank without it
+        const Row& th = *alfbt;
+        bank.item("_instrument_profile.rise_time_epithermal_0", e[0]);
+        bank.item("_instrument_profile.decay_time_epithermal_0", e[1]);
+        bank.item("_instrument_profile.rise_time_epithermal_1", e[2]);
+        bank.item("_instrument_profile.decay_time_epithermal_1", e[3]);
+        bank.item("_instrument_profile.rise_time_thermal_0", th[0]);
+        bank.item("_instrument_profile.decay_time_thermal_0", th[1]);
+        bank.item("_instrument_profile.rise_time_thermal_1", th[2]);
+        bank.item("_instrument_profile.decay_time_thermal_1", th[3]);
+    } else {
+        bank.item("_instrument.calib_d_to_tof_quadratic", d.size() > 1 ? d[1] : 0., d.size() > 1);
+        bank.item("_instrument.calib_d_to_tof_reciprocal", d.size() == 4 ? d[2] : 0., d.size() == 4);
+        // The zero is never an instrument item (FullProf: "the global zero-shift is not accepted as instrumental"); it
+        // is kept for the pcr importer, which adds it to the pcr's zero as FullProf does.
+        bank.item("_instrument.calib_d_to_tof_offset", d.size() >= 3 ? d.back() : 0., false);
+        put("_instrument_profile.rise_alpha_0", alfbe, 0);
+        put("_instrument_profile.decay_beta_0", alfbe, 1);
+        put("_instrument_profile.rise_alpha_1", alfbe, 2);
+        put("_instrument_profile.decay_beta_1", alfbe, 3);
+    }
+}
+
+void check_tof_complete(const Source& file, const TofFields& fields, const LookupTable& table, int res,
+                        std::size_t first_line) {
+    const auto& [d2tof, d2tot, sigma, gamma, alfbe, alfbt, twoth] = fields;
+    if (!d2tof || !twoth || (res == 6 && (!d2tot || !alfbe || !alfbt))) {
+        file.fail("an incomplete TOF bank: it needs D2TOF and TWOTH" + std::string(res == 6 ? ", D2TOT, ALFBE and ALFBT" : ""),
+                  first_line);
+    }
+    if (table.empty() && (!sigma || !gamma || (res == 5 && !alfbe))) {
+        file.fail("an incomplete TOF bank: it needs SIGMA, GAMMA and ALFBE, or a LIST_SIG_GAM_ALF_BET_SHIFT table", first_line);
+    }
+}
+
+void check_tof_table(const Source& file, const LookupTable& table, bool listed, bool interrupted,
+                     const std::optional<double>& points, std::size_t list_line, std::size_t first_line) {
+    if (listed && table.empty()) file.fail("the look-up table holds no rows", list_line);
+    if (interrupted && !points) {
+        file.fail("the look-up table is broken by a report (D-spacing) and states no count, so where it ends is not "
+                  "stated",
+                  list_line);
+    }
+    if (points && *points != double(table.rows.size())) {
+        file.fail("the look-up table holds " + std::to_string(table.rows.size()) + " rows, not its stated " + number(*points),
+                  first_line);
+    }
+}
+
+// One labelled record of numbers: its values, or the refusal of a record no TOF bank reads.
+void tof_directive(const Source& file, const Record& record, int res, Bank& bank, TofFields& fields) {
+    const std::size_t i = record.line;
+    auto& [d2tof, d2tot, sigma, gamma, alfbe, alfbt, twoth] = fields;
+    const Row& values = numbers(file, record);
+    const std::string& label = record.label;
+    if (label == "nprof") {
+        const long long want = res == 6 ? 10 : 9;
+        const auto nprof = values.empty() ? std::nullopt : integer_word(record.values.spelled[0], Grammar::fortran);
+        if (!nprof || (*nprof != want && !(res == 5 && *nprof == 13))) {
+            file.fail("NPROF " + (values.empty() ? std::string("?") : record.values.spelled[0]) +
+                          " is not read with Res=" + std::to_string(res),
+                      i);
+        }
+    } else if (label == "tofrg" && values.size() == 3) {
+        if (!(values[0] < values[2] && values[1] > 0.)) file.fail("TOFRG is not a minimum, a positive step and a maximum", i);
+        bank.range = std::array{values[0], values[1], values[2]};
+    } else if (label == "d2tof" && values.size() >= 1 && values.size() <= 4) {
+        d2tof = values;
+    } else if (label == "zd2tof" && values.size() == 3) {
+        d2tof = Row{values[1], values[2], 0., values[0]};
+    } else if (label == "d2tot" && values.size() == 4 && res == 6) {
+        d2tot = values;
+    } else if (label == "twoth" && values.size() == 1) {
+        twoth = values[0];
+    } else if (label == "sigma" && (values.size() == 3 || values.size() == 4)) {
+        if (values.size() == 4 && values[3] != 0.) file.fail("a non-zero Sigma-Q is not read", i);
+        sigma = values;
+    } else if (label == "gamma" && values.size() == 3) {
+        gamma = values;
+    } else if (label == "alfbe" && (values.size() == 4 || values.size() == 6)) {
+        if (values.size() == 6 && (values[4] != 0. || values[5] != 0.)) file.fail("non-zero alph-Q, beta-Q are not read", i);
+        alfbe = values;
+    } else if (label == "alfbt" && values.size() == 4 && res == 6) {
+        alfbt = values;
+    } else {
+        file.fail("unsupported directive " + record.word, i);
+    }
+}
+
+Bank tof_bank(const Source& file, const std::vector<Record>& records, std::size_t from, std::size_t to, int res) {
+    Bank bank;
+    TofFields fields;
     LookupTable table = lookup_axis(file, records, from, to);
     bool listing = false, listed = false, interrupted = false;
     std::optional<double> points;
@@ -577,164 +816,15 @@ Bank tof_bank(const Source& file, const std::vector<Record>& records, std::size_
         // adds, it does not read at all.
         if (record.is("title") || record.is("irftype") || record.is("geom")) continue;
         if (!record.known || text_labels().contains(record.label)) file.fail("unsupported directive " + record.word, i);
-        const Row& values = numbers(file, record);
-        const std::string& label = record.label;
-        if (label == "nprof") {
-            const long long want = res == 6 ? 10 : 9;
-            const auto nprof = values.empty() ? std::nullopt : integer_word(record.values.spelled[0], Grammar::fortran);
-            if (!nprof || (*nprof != want && !(res == 5 && *nprof == 13))) {
-                file.fail("NPROF " + (values.empty() ? std::string("?") : record.values.spelled[0]) +
-                              " is not read with Res=" + std::to_string(res),
-                          i);
-            }
-        } else if (label == "tofrg" && values.size() == 3) {
-            if (!(values[0] < values[2] && values[1] > 0.)) file.fail("TOFRG is not a minimum, a positive step and a maximum", i);
-            bank.range = std::array{values[0], values[1], values[2]};
-        } else if (label == "d2tof" && values.size() >= 1 && values.size() <= 4) {
-            d2tof = values;
-        } else if (label == "zd2tof" && values.size() == 3) {
-            d2tof = Row{values[1], values[2], 0., values[0]};
-        } else if (label == "d2tot" && values.size() == 4 && res == 6) {
-            d2tot = values;
-        } else if (label == "twoth" && values.size() == 1) {
-            twoth = values[0];
-        } else if (label == "sigma" && (values.size() == 3 || values.size() == 4)) {
-            if (values.size() == 4 && values[3] != 0.) file.fail("a non-zero Sigma-Q is not read", i);
-            sigma = values;
-        } else if (label == "gamma" && values.size() == 3) {
-            gamma = values;
-        } else if (label == "alfbe" && (values.size() == 4 || values.size() == 6)) {
-            if (values.size() == 6 && (values[4] != 0. || values[5] != 0.)) file.fail("non-zero alph-Q, beta-Q are not read", i);
-            alfbe = values;
-        } else if (label == "alfbt" && values.size() == 4 && res == 6) {
-            alfbt = values;
-        } else {
-            file.fail("unsupported directive " + record.word, i);
-        }
+        tof_directive(file, record, res, bank, fields);
     }
-    if (listed && table.empty()) file.fail("the look-up table holds no rows", list_line);
-    if (interrupted && !points) {
-        file.fail("the look-up table is broken by a report (D-spacing) and states no count, so where it ends is not "
-                  "stated",
-                  list_line);
-    }
-    if (points && *points != double(table.rows.size())) {
-        file.fail("the look-up table holds " + std::to_string(table.rows.size()) + " rows, not its stated " + number(*points),
-                  first_line);
-    }
-    if (!d2tof || !twoth || (res == 6 && (!d2tot || !alfbe || !alfbt))) {
-        file.fail("an incomplete TOF bank: it needs D2TOF and TWOTH" + std::string(res == 6 ? ", D2TOT, ALFBE and ALFBT" : ""),
-                  first_line);
-    }
-    if (table.empty() && (!sigma || !gamma || (res == 5 && !alfbe))) {
-        file.fail("an incomplete TOF bank: it needs SIGMA, GAMMA and ALFBE, or a LIST_SIG_GAM_ALF_BET_SHIFT table", first_line);
-    }
-    bank.line("_experiment_type.sample_form powder");
-    bank.line("_experiment_type.beam_mode time-of-flight");
-    bank.line("_experiment_type.radiation_probe neutron");
-    bank.line("_experiment_type.scattering_type bragg");
-    bank.line("_peak_profile.function tof_jorgensen_von_dreele");
-    const auto put = [&](const char* tag, const std::optional<Row>& row, std::size_t i) {
-        bank.item(tag, row ? (*row)[i] : 0., bool(row));
-    };
-    put("_instrument_profile.broad_gauss_sigma_2", sigma, 0);
-    put("_instrument_profile.broad_gauss_sigma_1", sigma, 1);
-    put("_instrument_profile.broad_gauss_sigma_0", sigma, 2);
-    put("_instrument_profile.broad_lorentz_gamma_2", gamma, 0);
-    put("_instrument_profile.broad_lorentz_gamma_1", gamma, 1);
-    put("_instrument_profile.broad_lorentz_gamma_0", gamma, 2);
-    const Row& d = *d2tof;
-    // D2TOF: Dtt1 [Dtt2 [Zero]] or Dtt1 Dtt2 Dtt_1overD Zero (FullProf's TOF manual).
-    bank.item("_instrument.setup_twotheta_bank", *twoth);
-    bank.item("_instrument.calib_d_to_tof_linear", d[0]);
-    if (res == 6) {
-        if (d.size() > 1 && d[1] != 0.) file.fail("D2TOF Dtt2 is 0 under the crossover law", first_line);
-        bank.line("_instrument.calib_d_to_tof_law crossover");
-        bank.item("_instrument.calib_d_to_tof_quadratic", 0., false);
-        // A four-field D2TOF states a reciprocal term, which the crossover law does not draw: it is carried so the
-        // bank is refused for it (finish_instrument_bank), never read as 0.
-        bank.item("_instrument.calib_d_to_tof_reciprocal", d.size() == 4 ? d[2] : 0., d.size() == 4);
-        // The zero as for Res=5: never the instrument's, kept for the pcr importer, which adds it to the pcr's.
-        bank.item("_instrument.calib_d_to_tof_offset", d.size() >= 3 ? d.back() : 0., false);
-        for (const char* tag : {"_instrument_profile.rise_alpha_0", "_instrument_profile.rise_alpha_1", "_instrument_profile.decay_beta_0", "_instrument_profile.decay_beta_1"}) {
-            bank.item(tag, 0., false);
-        }
-        const Row& t = *d2tot;
-        bank.line("_instrument.calib_d_to_tof_thermal_offset 0");
-        bank.item("_instrument.calib_d_to_tof_thermal_linear", t[0]);
-        bank.item("_instrument.calib_d_to_tof_thermal_reciprocal", t[1]);
-        bank.item("_instrument.calib_crossover_position", t[2]);
-        bank.item("_instrument.calib_crossover_width", t[3]);
-        const Row& e = *alfbe;
-        const Row& th = *alfbt;
-        bank.item("_instrument_profile.rise_time_epithermal_0", e[0]);
-        bank.item("_instrument_profile.decay_time_epithermal_0", e[1]);
-        bank.item("_instrument_profile.rise_time_epithermal_1", e[2]);
-        bank.item("_instrument_profile.decay_time_epithermal_1", e[3]);
-        bank.item("_instrument_profile.rise_time_thermal_0", th[0]);
-        bank.item("_instrument_profile.decay_time_thermal_0", th[1]);
-        bank.item("_instrument_profile.rise_time_thermal_1", th[2]);
-        bank.item("_instrument_profile.decay_time_thermal_1", th[3]);
-    } else {
-        bank.item("_instrument.calib_d_to_tof_quadratic", d.size() > 1 ? d[1] : 0., d.size() > 1);
-        bank.item("_instrument.calib_d_to_tof_reciprocal", d.size() == 4 ? d[2] : 0., d.size() == 4);
-        // The zero is never an instrument item (FullProf: "the global zero-shift is not accepted as instrumental"); it
-        // is kept for the pcr importer, which adds it to the pcr's zero as FullProf does.
-        bank.item("_instrument.calib_d_to_tof_offset", d.size() >= 3 ? d.back() : 0., false);
-        put("_instrument_profile.rise_alpha_0", alfbe, 0);
-        put("_instrument_profile.decay_beta_0", alfbe, 1);
-        put("_instrument_profile.rise_alpha_1", alfbe, 2);
-        put("_instrument_profile.decay_beta_1", alfbe, 3);
-    }
+    check_tof_table(file, table, listed, interrupted, points, list_line, first_line);
+    check_tof_complete(file, fields, table, res, first_line);
+    write_tof_law(file, bank, fields, res, first_line);
     if (!table.empty()) {
-        // The table's axis is declared by N_POINTS (CrysFML's writer, µs) or by a column heading among the comment
-        // lines between the list and the bank's record before it, as FullProf's template and edi's writer head it
-        // ("! d-spacing Sigma^2 Gamma Alpha Beta Shift", or TOF in the first column).
-        std::optional<TableAxis> heading;
-        for (std::size_t k = list_line; k-- > 0;) {
-            const std::string text = lower(python_strip(file.lines[k]));
-            if (text.empty()) continue;
-            if (text.front() != '!' && text.front() != '#') break;
-            const auto axis = tof_heading_axis(std::string_view(text).substr(1));
-            if (!axis) continue;
-            if (heading && *heading != *axis) file.fail("the look-up table has two column headings of different axes", k);
-            heading = axis;
-        }
-        if (heading && table.axis != TableAxis::unstated && *heading != table.axis) {
-            file.fail("the look-up table's column heading and its N_POINTS state different axes", list_line);
-        }
-        if (heading && table.axis == TableAxis::unstated) table = {*heading, list_line, std::move(table.rows)};
-        // Range overlap can infer an unstated axis. Declared d tables hold their end knots outside the table.
-        if (table.axis == TableAxis::unstated && bank.range) {
-            const double low = (*bank.range)[0], high = (*bank.range)[2];
-            const double first = table.rows.front()[0], last = table.rows.back()[0];
-            const bool as_d = first > 0. && tof_of(*d2tof, first) <= high && tof_of(*d2tof, last) >= low;
-            const bool as_tof = first <= high && last >= low;
-            if (as_d != as_tof) {
-                table.axis = as_d ? TableAxis::d_spacing : TableAxis::time_of_flight;
-                table.marked_at = list_line;
-            }
-        }
-        // Every axis is answered: only FullProf's d table is edi's.
-        switch (table.axis) {
-        case TableAxis::d_spacing:
-            break;
-        case TableAxis::time_of_flight:
-            file.fail("the look-up table's knots are times of flight (µs), CrysFML's table; edi reads FullProf's, by d",
-                      table.marked_at);
-        case TableAxis::unstated:
-            file.fail("the look-up table's first column may be d (FullProf) or time of flight (CrysFML): no column "
-                      "heading or N_POINTS declares it, and its bank's TOFRG does not place it",
-                      list_line);
-        }
-        bank.line("_instrument_profile.kind table");
-        bank.line("loop_\n_instrument_profile_table.id\n_instrument_profile_table.d_spacing\n_instrument_profile_table.broad_gauss_variance\n"
-                  "_instrument_profile_table.broad_lorentz_fwhm\n_instrument_profile_table.rise_alpha\n_instrument_profile_table.decay_beta\n_instrument_profile_table.centre_shift");
-        for (std::size_t k = 0; k < table.rows.size(); ++k) {
-            std::string row = std::to_string(k + 1);
-            for (double value : table.rows[k]) row += " " + number(value);
-            bank.line(row);
-        }
+        const std::optional<TableAxis> heading = tof_table_heading(file, list_line);
+        tof_table_axis(file, bank, fields.d2tof, heading, list_line, table);
+        write_tof_table(bank, table);
     }
     return bank;
 }

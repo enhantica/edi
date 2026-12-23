@@ -62,6 +62,25 @@ def _source(path, res, extra=''):
     return path
 
 
+_TOF_LAW = (
+    'NPROF 9\n'
+    'TOFRG 1000 5 20000\n'
+    'D2TOF 2950 1.5\n'
+    'TWOTH 91\n'
+    'SIGMA 5 3.5 26\n'
+    'GAMMA 0.13 0.37 2.1\n'
+    'ALFBE 0.31 0.23 0.16 0.1\n'
+    'END\n'
+)
+_TOF_ROWS = '0.5 60 1 0.3 0.2 0\n1.5 80 2 0.3 0.2 0\n'
+
+
+def _tof_project():
+    return _initial_project(
+        native.cif_text(native.TOF_LAW | native.sample_terms(True), {}), tof=True
+    )
+
+
 def _cli():
     extension = find_spec('edi._edi')
     assert extension is not None and extension.origin is not None
@@ -995,3 +1014,171 @@ def test_standalone_fullprof_refuses_the_thermal_offset_that_cif_keeps(tmp_path)
     receiver = _initial_project(native.cif_text(fields | {tag: 0}, {}), tof=True)
     receiver.experiment.load_instrument_file(str(cif))
     assert float(_native_calibration(receiver, tmp_path / 'reopened')[tag]) == fields[tag]
+
+
+# Each file below breaks one rule of FullProf's record format. The wording of the refusals is a pin
+# of today's output.
+@pytest.mark.parametrize(
+    ('old', 'new', 'message'),
+    [
+        pytest.param(
+            'SIGMA 5 3.5 26\n',
+            'SIGMA 5 3.5 26 0.5\n',
+            'a non-zero Sigma-Q is not read',
+            id='sigma-q',
+        ),
+        pytest.param(
+            'ALFBE 0.31 0.23 0.16 0.1\n',
+            'ALFBE 0.31 0.23 0.16 0.1 0.2 0\n',
+            'alph-Q, beta-Q are not read',
+            id='alpha-q',
+        ),
+        pytest.param(
+            'NPROF 9\n', 'NPROF 10\n', 'NPROF 10 is not read with Res=5', id='other-profile'
+        ),
+        pytest.param(
+            'TOFRG 1000 5 20000\n',
+            'TOFRG 20000 5 1000\n',
+            'TOFRG is not a minimum',
+            id='falling-range',
+        ),
+        pytest.param('TWOTH 91\n', '', 'it needs D2TOF and TWOTH', id='no-angle'),
+        pytest.param(
+            'GAMMA 0.13 0.37 2.1\n', '', 'it needs SIGMA, GAMMA and ALFBE', id='no-gamma'
+        ),
+        pytest.param(
+            'END\n',
+            'LIST_SIG_GAM_ALF_BET_SHIFT\nEND\n',
+            'the look-up table holds no rows',
+            id='empty-table',
+        ),
+        pytest.param(
+            'END\n',
+            'LIST_SIG_GAM_ALF_BET_SHIFT 3\n' + _TOF_ROWS + 'END\n',
+            'holds 2 rows, not its stated 3',
+            id='short-table',
+        ),
+        pytest.param(
+            'TOFRG 1000 5 20000\n',
+            'LIST_SIG_GAM_ALF_BET_SHIFT\n' + _TOF_ROWS,
+            'no column heading or N_POINTS declares it',
+            id='table-without-axis',
+        ),
+        pytest.param(
+            'END\n',
+            '! TOF Sigma^2 Gamma Alpha Beta Shift\nLIST_SIG_GAM_ALF_BET_SHIFT\n'
+            + _TOF_ROWS
+            + 'END\n',
+            'knots are times of flight',
+            id='table-by-time',
+        ),
+    ],
+)
+def test_tof_irf_refuses_what_its_records_do_not_state(tmp_path, old, new, message):
+    assert old in _TOF_LAW
+    source = tmp_path / 'bank.irf'
+    source.write_text('! IRESO=5\n' + _TOF_LAW.replace(old, new), encoding='utf-8')
+    with pytest.raises(native.ERRORS, match=message):
+        _tof_project().experiment.load_instrument_file(str(source))
+
+
+_WIDTHS = '0.012 0.001 0.028 0.02 0.014 0.031\n'
+
+
+# As above: the rule is FullProf's, the wording a pin of today's output.
+@pytest.mark.parametrize(
+    ('res', 'text', 'message'),
+    [
+        pytest.param(1, 'PROF 5 0 0 0\n' + _WIDTHS, 'PROF 5: only PROF 7', id='other-profile'),
+        pytest.param(1, 'CTHM 1.5\n' + _WIDTHS, 'unsupported directive CTHM', id='cthm-above-1'),
+        pytest.param(
+            1,
+            'N_POINTS 2\n' + _WIDTHS,
+            'N_POINTS starts a table, which only Res=4 reads',
+            id='table-of-a-law',
+        ),
+        pytest.param(
+            4,
+            '61\n10 0.25 0.05\n',
+            'a Res=4 table holds at most 60 points',
+            id='too-many-points',
+        ),
+        pytest.param(
+            4,
+            '2\n170 0.47 0.13\n10 0.25 0.05\n',
+            'the Res=4 table is not in',
+            id='falling-angles',
+        ),
+        pytest.param(
+            4,
+            '2\n10 0.25 0.05 0\n170 0.47 0.13 0\n',
+            'a Res=4 row is',
+            id='fourth-column',
+        ),
+        pytest.param(
+            4,
+            '2\n10 0.25 0.05\n',
+            'the Res=4 table holds 1 rows, not its stated 2',
+            id='short-table',
+        ),
+        pytest.param(1, 'PROF 7 0 0 0\n', 'no U V W X Y Z row', id='no-widths'),
+        pytest.param(
+            1,
+            _WIDTHS + '0.02 0.001 0.028 0.02 0.014 0.031\n',
+            'a second wavelength with its own width law',
+            id='second-widths',
+        ),
+        pytest.param(
+            1,
+            'JOBT NEUT\nWAVE 1.04 1.12 0.35\n' + _WIDTHS,
+            'a neutron file has one wavelength',
+            id='neutron-doublet',
+        ),
+        pytest.param(
+            1,
+            'IRFTYPE TCH_pV_IRF2\n' + _WIDTHS,
+            'and the file is read as Res=1',
+            id='law-of-another-res',
+        ),
+    ],
+)
+def test_cw_irf_refuses_what_its_records_do_not_state(tmp_path, res, text, message):
+    source = tmp_path / 'bank.irf'
+    source.write_text(f'! IRESO={res}\n' + text, encoding='utf-8')
+    with pytest.raises(native.ERRORS, match=message):
+        _cw_project().experiment.load_instrument_file(str(source))
+
+
+def test_tof_irf_law_records_reach_their_items(tmp_path):
+    # FullProf's column order: Dtt1 Dtt2; Sigma-2 -1 -0; Gamma-2 -1 -0; alph0 beta0 alph1 beta1.
+    source = tmp_path / 'bank.irf'
+    source.write_text('! IRESO=5\n' + _TOF_LAW, encoding='utf-8')
+    bank = _tof_project().experiment
+    bank.load_instrument_file(str(source))
+    assert bank.instrument.setup_twotheta_bank.value == pytest.approx(91)
+    assert bank.instrument.calib_d_to_tof_linear.value == pytest.approx(2950)
+    assert bank.instrument.calib_d_to_tof_quadratic.value == pytest.approx(1.5)
+    profile = bank.instrument_profile
+    assert profile.broad_gauss_sigma_2.value == pytest.approx(5)
+    assert profile.broad_gauss_sigma_1.value == pytest.approx(3.5)
+    assert profile.broad_gauss_sigma_0.value == pytest.approx(26)
+    assert profile.broad_lorentz_gamma_1.value == pytest.approx(0.37)
+    assert profile.rise_alpha_0.value == pytest.approx(0.31)
+    assert profile.decay_beta_0.value == pytest.approx(0.23)
+    assert profile.rise_alpha_1.value == pytest.approx(0.16)
+    assert profile.decay_beta_1.value == pytest.approx(0.1)
+
+
+def test_cw_irf_keyed_row_of_res_2_is_scaled_to_degrees(tmp_path):
+    # A keyed row is in powers of 2θ/100: X is divided by 100², Y by 100, the rest stays.
+    source = tmp_path / 'bank.irf'
+    records = 'IRFTYPE TCH_pV_IRF2\nUVWXYZ 0.012 0.001 0.028 200 1.4 0.031\n'
+    source.write_text('! IRESO=2\n' + records, encoding='utf-8')
+    bank = _cw_project().experiment
+    bank.load_instrument_file(str(source))
+    profile = bank.instrument_profile
+    assert profile.broad_gauss_u.value == pytest.approx(0.012)
+    assert profile.broad_gauss_w.value == pytest.approx(0.028)
+    assert profile.broad_lorentz_x.value == pytest.approx(0.02)
+    assert profile.broad_lorentz_y.value == pytest.approx(0.014)
+    assert profile.broad_lorentz_z.value == pytest.approx(0.031)
