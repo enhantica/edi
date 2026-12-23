@@ -960,6 +960,38 @@ OnlineEntry only_file_entry(const QUrl& file, const CollectionOrigin& origin) {
 }
 }  // namespace
 
+void OnlineSearch::sortFolderFiles(int generation, const std::shared_ptr<QList<QUrl>>& files, const std::shared_ptr<QList<CollectionOrigin>>& origins,
+                                   const QStringList& gone_names, const QPointer<QObject>& requestProject, const QPointer<QObject>& requestTarget,
+                                   const std::shared_ptr<QTemporaryDir>& folder, bool indexed, const std::function<void()>& ready) {
+    run_in_background([self = QPointer<OnlineSearch>(this), generation, files, origins, gone_names, ready, requestProject, requestTarget, folder,
+                       kinds = kinds_for(requestTarget), indexed] {
+        FolderLeftOut left = keep_folder_measurements(kinds, *files, *origins);
+        for (const QString& name : gone_names) leave_out_gone(left, name);
+        QMetaObject::invokeMethod(QCoreApplication::instance(), [self, generation, files, origins, left, ready, requestProject, requestTarget, folder, indexed] {
+            if (!self || self->ended(generation)) return;
+            if (files->isEmpty()) {
+                self->failFolder(left);
+                return;
+            }
+            if (auto* const to = qobject_cast<ProjectViewModel*>(requestProject.data()); to != nullptr && !left.names.isEmpty())
+                emit to->message(left_out_of_folder(left.names));
+            if (!self || self->ended(generation)) return;
+            if (files->size() > 1) {
+                const bool cut = lists_again(left.names, *files, indexed);
+                for (CollectionOrigin& origin : *origins) origin.partial = cut;
+                ready();
+                return;
+            }
+            // One readable file loads as a single file does, with no question about datasets.
+            const OnlineEntry only = only_file_entry(files->front(), origins->front());
+            self->setBusy(false);
+            if (!self || self->ended(generation)) return;
+            self->delivered_folders_.push_back(folder);
+            emit self->fileReady(only.kind, files->front(), only, requestProject.data(), requestTarget.data(), false);
+        }, Qt::QueuedConnection);
+    });
+}
+
 void OnlineSearch::downloadFiles(const std::vector<edi::online::File>& chosen, const QStringList& ids, const QString& folder_url,
                                  QObject* project, QObject* target, bool whole, bool indexed) {
     struct Wanted {
@@ -1002,33 +1034,7 @@ void OnlineSearch::downloadFiles(const std::vector<edi::online::File>& chosen, c
             // A folder's or an entry's files are chosen by what they hold now that they are here, as those of a folder on
             // this computer.
             const auto sort = [this, generation, files, origins, gone_files, ready, requestProject, requestTarget, folder, indexed] {
-                run_in_background([self = QPointer<OnlineSearch>(this), generation, files, origins, gone_names = *gone_files, ready, requestProject, requestTarget, folder,
-                                   kinds = kinds_for(requestTarget), indexed] {
-                    FolderLeftOut left = keep_folder_measurements(kinds, *files, *origins);
-                    for (const QString& name : gone_names) leave_out_gone(left, name);
-                    QMetaObject::invokeMethod(QCoreApplication::instance(), [self, generation, files, origins, left, ready, requestProject, requestTarget, folder, indexed] {
-                        if (!self || self->ended(generation)) return;
-                        if (files->isEmpty()) {
-                            self->failFolder(left);
-                            return;
-                        }
-                        if (auto* const to = qobject_cast<ProjectViewModel*>(requestProject.data()); to != nullptr && !left.names.isEmpty())
-                            emit to->message(left_out_of_folder(left.names));
-                        if (!self || self->ended(generation)) return;
-                        if (files->size() > 1) {
-                            const bool cut = lists_again(left.names, *files, indexed);
-                            for (CollectionOrigin& origin : *origins) origin.partial = cut;
-                            ready();
-                            return;
-                        }
-                        // One readable file loads as a single file does, with no question about datasets.
-                        const OnlineEntry only = only_file_entry(files->front(), origins->front());
-                        self->setBusy(false);
-                        if (!self || self->ended(generation)) return;
-                        self->delivered_folders_.push_back(folder);
-                        emit self->fileReady(only.kind, files->front(), only, requestProject.data(), requestTarget.data(), false);
-                    }, Qt::QueuedConnection);
-                });
+                sortFolderFiles(generation, files, origins, *gone_files, requestProject, requestTarget, folder, indexed, ready);
             };
             const std::function<void()> next_step = measurements ? std::function<void()>(sort) : std::function<void()>(ready);
             if (*changed) checkOneListing(bases, *files, *origins, next_step);

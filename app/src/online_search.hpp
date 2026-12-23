@@ -280,6 +280,12 @@ private:
     /// `ready` when it does, else the folder is refused.
     void checkOnlyFile(int generation, const std::shared_ptr<QList<QUrl>>& files, const QPointer<QObject>& target,
                        const std::function<void()>& ready);
+    /// Keeps, of the downloaded `files` of a web folder or an entry and their `origins`, those that hold what the target
+    /// measures, read on a worker. `gone_names` are the listed files that were not there. None left refuses the folder, one
+    /// is delivered as a single file, and several are `ready`; the project is told which were left out.
+    void sortFolderFiles(int generation, const std::shared_ptr<QList<QUrl>>& files, const std::shared_ptr<QList<CollectionOrigin>>& origins,
+                         const QStringList& gone_names, const QPointer<QObject>& requestProject, const QPointer<QObject>& requestTarget,
+                         const std::shared_ptr<QTemporaryDir>& folder, bool indexed, const std::function<void()>& ready);
     void setBusy(bool busy);
     /// The journal abbreviations, once per session, from the EasyDiffraction source when it is enabled.
     void loadJournals();
