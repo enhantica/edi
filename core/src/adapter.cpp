@@ -13346,6 +13346,24 @@ std::pair<std::optional<double>, std::optional<double>> new_ellipsoid_start(
     return {sphere, sphere_mixing};
 }
 
+// The lengths the class shares are one length (crysta ties them the same way): a cubic shape has one, a
+// uniaxial one or a cylinder the first across and the third along.
+void tie_shape_lengths(const Structure& structure, MicrostructureShape& next_shape,
+                       const std::optional<double>& start) {
+    const int count = crystallite_shape_fields(structure, next_shape.shape.value())[0];
+    if (count == 1) {
+        const double length = start ? *start : next_shape.length_1.value.get();
+        for (Parameter* length_n : {&next_shape.length_1, &next_shape.length_2, &next_shape.length_3}) {
+            length_n->value = length;
+        }
+    } else if (count == 2) {
+        next_shape.length_2.value = next_shape.length_1.value.get();
+    }
+    // A tau the new body cannot take would stop the calculation, so it moves to that body's largest.
+    const double most = shape_tau_limit(structure, next_shape.shape.value());
+    if (next_shape.size_tau.value.get() > most) next_shape.size_tau.value = most;
+}
+
 }  // namespace
 
 void select_sample_broadening(ExperimentBase& experiment, Structure& structure, const std::string& item,
@@ -13417,21 +13435,8 @@ void select_sample_broadening(ExperimentBase& experiment, Structure& structure, 
         next_shape.size_tau.value = start_tau.value_or(1.);  // set with start
         next_shape.size_tau.free = false;
     }
-    // The lengths the class shares are one length (crysta ties them the same way): a cubic shape has one, a
-    // uniaxial one or a cylinder the first across and the third along.
     if (next.size_model.value() == "shape" && (new_shape || item == "shape")) {
-        const int count = crystallite_shape_fields(structure, next_shape.shape.value())[0];
-        if (count == 1) {
-            const double length = start ? *start : next_shape.length_1.value.get();
-            for (Parameter* length_n : {&next_shape.length_1, &next_shape.length_2, &next_shape.length_3}) {
-                length_n->value = length;
-            }
-        } else if (count == 2) {
-            next_shape.length_2.value = next_shape.length_1.value.get();
-        }
-        // A tau the new body cannot take would stop the calculation, so it moves to that body's largest.
-        const double most = shape_tau_limit(structure, next_shape.shape.value());
-        if (next_shape.size_tau.value.get() > most) next_shape.size_tau.value = most;
+        tie_shape_lengths(structure, next_shape, start);
     }
     // Throws before any change when the structure's class does not offer the choice.
     const auto [size_labels, strain_labels] = broadening_labels_of(structure, next);
