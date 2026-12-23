@@ -739,6 +739,20 @@ std::vector<Declared> declared_items(const std::vector<std::pair<const CifToken*
     return declared;
 }
 
+// The one number a range bound declares.
+Decoded bound_value(const Source& file, const Declared& entry) {
+    const std::size_t i = entry.line;
+    if (entry.column) file.fail(entry.name->text + " is a loop column: a range bound is one value", i);
+    if (entry.values.empty()) file.fail(entry.name->text + " has no value", i);
+    if (entry.values.size() > 1) {
+        file.fail(entry.name->text + " is one value; the data set gives " + std::to_string(entry.values.size()), i);
+    }
+    const CifToken* given = entry.values.front();
+    const auto value = decode(*given);
+    if (!value) file.fail((given->quoted ? "'" + given->text + "'" : given->text) + " is not a number", i);
+    return *value;
+}
+
 Span data_span(const Source& file, const MaudBlock& block, const Instrument& instrument) {
     Span out;
     std::optional<double> low, high;
@@ -771,17 +785,10 @@ Span data_span(const Source& file, const MaudBlock& block, const Instrument& ins
             const std::size_t i = entry.line;
             // The data set declares each bound once: of two, neither is its range.
             if (++(min ? seen_min : seen_max) > 1) file.fail(entry.name->text + " is declared twice in the data set", i);
-            if (entry.column) file.fail(entry.name->text + " is a loop column: a range bound is one value", i);
-            if (entry.values.empty()) file.fail(entry.name->text + " has no value", i);
-            if (entry.values.size() > 1) {
-                file.fail(entry.name->text + " is one value; the data set gives " + std::to_string(entry.values.size()), i);
-            }
-            const CifToken* given = entry.values.front();
-            const auto value = decode(*given);
-            if (!value) file.fail((given->quoted ? "'" + given->text + "'" : given->text) + " is not a number", i);
-            if (!value->known()) continue;
-            if (i < start || (i == start && entry.name->offset < device)) (min ? low : high) = value->number;
-            else if (!(min ? low_after : high_after)) (min ? low_after : high_after) = value->number;
+            const Decoded value = bound_value(file, entry);
+            if (!value.known()) continue;
+            if (i < start || (i == start && entry.name->offset < device)) (min ? low : high) = value.number;
+            else if (!(min ? low_after : high_after)) (min ? low_after : high_after) = value.number;
         }
         if (!low) low = low_after;
         if (!high) high = high_after;
