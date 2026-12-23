@@ -7342,13 +7342,15 @@ private slots:
             if (covered) return;
             QVERIFY2(foldedGroup && !foldedGroup->property("collapsed").toBool(),
                      "Uncovered playback opens the actual group");
-            auto& live = *session.project()->assistantProject();
+            const auto& live = *session.project()->assistantProject();
             if (constraints) {
-                QVERIFY2(rowOf(live.constraints, &edi::ParameterConstraint::id, "hold_la") >= 0,
-                         "The uncovered Constraints route publishes its edit");
+                QVERIFY2(std::ranges::any_of(live.constraints, [](const auto& row) {
+                    return row->id.value() == "hold_la";
+                }), "The uncovered Constraints route publishes its edit");
             } else {
-                QVERIFY2(rowOf(live.aliases, &edi::ParameterAlias::id, "la_adp") >= 0,
-                         "The uncovered Aliases route publishes its edit");
+                QVERIFY2(std::ranges::any_of(live.aliases, [](const auto& row) {
+                    return row->id.value() == "la_adp";
+                }), "The uncovered Aliases route publishes its edit");
             }
         };
         QList<QJsonObject> answers;
