@@ -738,6 +738,36 @@ void add_experiment_type(ReportCategory& next, const BraggPdExperiment& experime
                  row("experiment_type.scattering_type", token(type.effective_scattering_type()))};
 }
 
+// The measured data, or the declared range of a calculation: the points and the ends of their axis, and the points
+// table of measured data. The experiment has data.
+void add_data(ReportCategory& next, const Category& listed, const Project& project, const BraggPdExperiment& experiment) {
+    const PdDataBase& data = *experiment.data;
+    const std::vector<double>& axis = data.axis();
+    const auto [name, units] = axis_of(data);
+    // Where the observations are: their data file, or the experiment's own file that holds them.
+    if (listed.id == "data") {
+        next.rows.push_back(
+            {"File", experiment.data_file.empty() ? own_file(project, experiment) : experiment.data_file, ""});
+    }
+    next.rows.push_back({"Points", std::to_string(axis.size()), ""});
+    if (!axis.empty()) {
+        // Each end and the step by the dictionary format of the axis they belong to.
+        const std::string axis_uid = std::string(listed.id) + (data.two_theta.has_value() ? ".two_theta" : ".time_of_flight");
+        const auto [low, high] = std::minmax_element(axis.begin(), axis.end());
+        next.rows.push_back({name + " min", formatted(axis_uid, *low), units});
+        next.rows.push_back({name + " max", formatted(axis_uid, *high), units});
+        if (listed.id == "data_range" && axis.size() > 1) {
+            next.rows.push_back({name + " step", formatted(axis_uid, std::abs(axis[1] - axis[0])), units});
+        }
+    }
+    if (listed.id == "data") {
+        // The report's block holds the calculated columns too, so it is the Data block, not the page's
+        // Measured data.
+        next.title = "Data";
+        next.table = data_table(experiment);
+    }
+}
+
 // An experiment's categories in its page's order, filled as the page shows them, and its calculated reflections when
 // they describe the model; a loop without rows is left out.
 ReportExperiment experiment_of(const Project& project, const BraggPdExperiment& experiment, const std::string& rule) {
@@ -752,31 +782,7 @@ ReportExperiment experiment_of(const Project& project, const BraggPdExperiment& 
         if (listed.id == "experiment_type") {
             add_experiment_type(next, experiment);
         } else if ((listed.id == "data" || listed.id == "data_range") && experiment.data.has_value()) {
-            const PdDataBase& data = *experiment.data;
-            const std::vector<double>& axis = data.axis();
-            const auto [name, units] = axis_of(data);
-            // Where the observations are: their data file, or the experiment's own file that holds them.
-            if (listed.id == "data") {
-                next.rows.push_back(
-                    {"File", experiment.data_file.empty() ? own_file(project, experiment) : experiment.data_file, ""});
-            }
-            next.rows.push_back({"Points", std::to_string(axis.size()), ""});
-            if (!axis.empty()) {
-                // Each end and the step by the dictionary format of the axis they belong to.
-                const std::string axis_uid = std::string(listed.id) + (data.two_theta.has_value() ? ".two_theta" : ".time_of_flight");
-                const auto [low, high] = std::minmax_element(axis.begin(), axis.end());
-                next.rows.push_back({name + " min", formatted(axis_uid, *low), units});
-                next.rows.push_back({name + " max", formatted(axis_uid, *high), units});
-                if (listed.id == "data_range" && axis.size() > 1) {
-                    next.rows.push_back({name + " step", formatted(axis_uid, std::abs(axis[1] - axis[0])), units});
-                }
-            }
-            if (listed.id == "data") {
-                // The report's block holds the calculated columns too, so it is the Data block, not the page's
-                // Measured data (the owner, 2026-10-13).
-                next.title = "Data";
-                next.table = data_table(experiment);
-            }
+            add_data(next, listed, project, experiment);
         } else if (listed.id == "instrument" || listed.id == "absorption") {
             add_fields(next.rows, listed.fields, rule);
         } else if (listed.id == "extinction") {
