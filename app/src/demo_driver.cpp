@@ -1341,6 +1341,7 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
         // The narrowest window the app supports: the isotopes under the periodic table.
         steps_.push_back({"atom-type-5-narrow", {"choose:Cancel", "resize:360x640", "atomSite.typeSymbol.0", "wait:atomType.search", "wait-settled"}});
         steps_.push_back({"atom-type-5-narrow-chosen", {"atomType.search", "type:120sn", "key:Return", "wait-settled",
+                                                        "atomSite.typeSymbol.0", "wait:atomType.search", "wait-settled",
                                                         "reveal:atomType.isotopes", "wait-settled"}});
         steps_.push_back({"atom-type-5-narrow-last", {"list-end:atomType.isotopes", "wait-settled", "atomType.isotope.124Sn", "wait-settled"}});
         steps_.push_back({"atom-type-6-closed", {"choose:Cancel", "resize:1280x768"}});
@@ -1418,8 +1419,12 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
         const QString project = qEnvironmentVariable("EDI_DEMO_REPORT_PROJECT");
         steps_.push_back({"report-open-1-first", {"resize:1280x960", "open-project:" + project, "wait-settled",
                                                   "appBar.tab.report", "wait-report-header", "capture-now"}});
+        steps_.push_back({"report-open-1-bank", {"wait-report-bank", "capture-now"}});
         steps_.push_back({"report-open-1-full", {"wait-report", "wait-settled"}});
         steps_.push_back({"report-open-2-again", {analysis, "wait-settled", "appBar.tab.report", "wait-report", "wait-settled"}});
+        // Saved as HTML and PDF, then opened again unchanged: nothing is built or captured again.
+        steps_.push_back({"report-open-3-saved", {"report.writesPdf", "wait-settled", "wait-report", "report.save", "wait-settled"}});
+        steps_.push_back({"report-open-4-again", {analysis, "wait-settled", "appBar.tab.report", "wait-report", "wait-settled"}});
     }
     // The empty states and the account table with no project, a displacement tensor that is not physical in red, and the
     // stacked traces' margins on a joint project, in both themes. Run only when asked (`--demo-only both-themes-`).
@@ -5983,6 +5988,24 @@ void DemoDriver::next_action() {
             window_.update();
             return;
         }
+        // The first experiment's first table, scrolled to as soon as it has a place, drawn.
+        if (action == QLatin1String("wait-report-bank")) {
+            QQuickItem* slot = locate(QStringLiteral("report.experiments.0.0"), false);
+            if (slot != nullptr) scroll_into_view(slot);
+            if (slot == nullptr || slot->property("item").value<QQuickItem*>() == nullptr) {
+                QTimer::singleShot(20, this, [this] { --action_; next_action(); });
+                return;
+            }
+            connect(
+                &window_, &QQuickWindow::frameSwapped, this,
+                [this] {
+                    EDI_UI_TRACE("report-bank-drawn", {});
+                    next_action();
+                },
+                static_cast<Qt::ConnectionType>(Qt::QueuedConnection | Qt::SingleShotConnection));
+            window_.update();
+            return;
+        }
         if (action == QLatin1String("wait-report")) {
             wait_report_then([this] { next_action(); });
             return;
@@ -10327,9 +10350,8 @@ void DemoDriver::check_layout(const QString& frame) {
 
 void DemoDriver::wait_report_then(const std::function<void()>& next, int waited_ms) {
     const QQuickItem* preview = locate(QStringLiteral("report.preview"), false);
-    QVariant model = preview != nullptr ? preview->property("model") : QVariant();
-    if (model.metaType() == QMetaType::fromType<QJSValue>()) model = model.value<QJSValue>().toVariant();
-    if (preview != nullptr && preview->isVisible() && !model.toMap().isEmpty()) {
+    const auto* report = preview != nullptr ? preview->property("report").value<QObject*>() : nullptr;
+    if (preview != nullptr && preview->isVisible() && report != nullptr && report->property("complete").toBool()) {
         connect(
             &window_, &QQuickWindow::frameSwapped, this,
             [next] {
