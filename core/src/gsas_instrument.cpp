@@ -525,6 +525,19 @@ void cw_profile(const Source& file, Bank& bank, int type, const Row& terms, std:
     }
 }
 
+// One wavelength, or an X-ray doublet with the ratio of its lines.
+void cw_wavelengths(const Source& file, Bank& bank, double lam1, double lam2, double kratio, bool xray, std::size_t at) {
+    if (lam2 != 0. && lam2 != lam1) {
+        if (!xray) file.fail("a neutron bank has one wavelength", at);
+        if (kratio <= 0.) file.fail("a second wavelength needs its KRATIO", at);
+        bank.item("_instrument.setup_wavelength", lam1);
+        bank.item("_instrument.setup_wavelength_2", lam2);
+        bank.item("_instrument.setup_wavelength_2_to_1_ratio", kratio);
+    } else {
+        bank.item("_instrument.setup_wavelength", lam1);
+    }
+}
+
 // `sample_shifts` reads a CW profile's trns and shft as the sample's own line shifts, as a project (.EXP) holds them;
 // an instrument file has no place for them, so there each must be zero.
 Bank prm_bank(const Source& file, const Records& records, const std::string& htype, int index, bool sample_shifts = false) {
@@ -574,15 +587,7 @@ Bank prm_bank(const Source& file, const Records& records, const std::string& hty
         take_sample_shifts(bank, type, terms);
     }
     cw_profile(file, bank, type, terms, at);
-    if (lam2 != 0. && lam2 != lam1) {
-        if (!xray) file.fail("a neutron bank has one wavelength", at);
-        if (kratio <= 0.) file.fail("a second wavelength needs its KRATIO", at);
-        bank.item("_instrument.setup_wavelength", lam1);
-        bank.item("_instrument.setup_wavelength_2", lam2);
-        bank.item("_instrument.setup_wavelength_2_to_1_ratio", kratio);
-    } else {
-        bank.item("_instrument.setup_wavelength", lam1);
-    }
+    cw_wavelengths(file, bank, lam1, lam2, kratio, xray, at);
     // A blank ZERO leaves the experiment's own (an offset); ICONS gives it in centidegrees.
     if (zero.known()) bank.item("_instrument.calib_twotheta_offset", zero.number / 100.);
     // GSAS-II reads DETAZM in either probe's CW branch.
