@@ -6139,6 +6139,11 @@ struct AssistantViewModel::State {
         }
         return false;
     }
+    // Whether an input of the action took effect.
+    static bool widget_input_applied(const std::shared_ptr<NativeWidget>& run) {
+        return (run->input && run->input->outcome.applied) || (run->parameter_entries.empty() && run->completed_steps > 0) ||
+            (run->relation_input && run->relation_input->outcome.applied) || (run->background_input && run->background_input->outcome.applied);
+    }
     void widget_refuse(const std::shared_ptr<NativeWidget>& run, const QString& reason,
                        std::source_location caller = std::source_location::current()) noexcept {
         if (step_cancelling(run->call)) return;
@@ -6171,7 +6176,7 @@ struct AssistantViewModel::State {
                 if (native_fit == run->project->fit()) native_fit.clear();
             }
             if (!receiver || !widget_owned(run) || !native_call) return;
-            if (native_call) native_call->may_have_written = run->parameter_applied || run->parameter_uncertain || ((run->input && run->input->outcome.applied) || (run->parameter_entries.empty() && run->completed_steps > 0) || (run->relation_input && run->relation_input->outcome.applied) || (run->background_input && run->background_input->outcome.applied));
+            if (native_call) native_call->may_have_written = run->parameter_applied || run->parameter_uncertain || widget_input_applied(run);
             if (run->tool == "add_relations" || run->tool == "edit_relation" || run->tool == "edit_background" || run->tool=="background_names" || !run->parameter_entries.empty()) {
                 widget_sequence_retain(run);
                 if (native_call) native_call->may_have_written = run->parameter_applied || run->parameter_uncertain || (run->input && run->input->outcome.applied) ||
@@ -6179,13 +6184,13 @@ struct AssistantViewModel::State {
                      (run->relation_input && run->relation_input->outcome.applied) || (run->background_input && run->background_input->outcome.applied)));
                 native_finish(false, widget_sequence_progress(run, message)); return;
             }
-            native_finish(false, {{"status", ((run->input && run->input->outcome.applied) || (run->parameter_entries.empty() && run->completed_steps > 0) || (run->relation_input && run->relation_input->outcome.applied) || (run->background_input && run->background_input->outcome.applied)) ? "applied_unconfirmed" : "refused"},
+            native_finish(false, {{"status", widget_input_applied(run) ? "applied_unconfirmed" : "refused"},
                 {"message", bounded_error(message)}});
         } catch (...) {
             if (!receiver || !widget_owned(run)) return;
             // Already admitted uncertainty/row/response roles survive failure
             // of this newly allocated diagnostic. Do not manufacture a result.
-            if (native_call) native_call->may_have_written = run->parameter_applied || run->parameter_uncertain || ((run->input && run->input->outcome.applied) || (run->parameter_entries.empty() && run->completed_steps > 0) || (run->relation_input && run->relation_input->outcome.applied) || (run->background_input && run->background_input->outcome.applied));
+            if (native_call) native_call->may_have_written = run->parameter_applied || run->parameter_uncertain || widget_input_applied(run);
             native_fence();
             if (!receiver || !widget_owned(run)) return;
             native_finish(false, run->call.record->outcome);
