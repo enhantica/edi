@@ -7017,6 +7017,15 @@ struct AssistantViewModel::State {
         };
         control_start(run->call,control_target(run),std::move(request));
     }
+    QObject* widget_parameter_owner(const std::shared_ptr<NativeWidget>& run, QQuickItem* item) {
+        QObject* property_owner = item;
+        if (run->tool=="set_free") {
+            property_owner = nullptr;
+            for (auto* row = item->parentItem(); row; row = row->parentItem())
+                if (row->objectName().startsWith(QLatin1StringView("parameters.row."))) { property_owner = row; break; }
+        }
+        return property_owner;
+    }
     void widget_reach_parameter(const std::shared_ptr<NativeWidget>& run) {
         const auto* entry=widget_parameter_entry(run);
         if (!widget_entry_current(run, entry)) { control_failure(run,ControlCause::Superseded); widget_refuse(run, QObject::tr("The visible action owner changed")); return; }
@@ -7135,13 +7144,7 @@ struct AssistantViewModel::State {
                 ParameterItem* parameter = nullptr;
                 QVariant parameter_property;
                 QObject* converted_parameter = nullptr;
-                QObject* property_owner = nullptr;
-                property_owner = item;
-                if (run->tool=="set_free") {
-                    property_owner = nullptr;
-                    for (auto* row = item->parentItem(); row; row = row->parentItem())
-                        if (row->objectName().startsWith(QLatin1StringView("parameters.row."))) { property_owner = row; break; }
-                }
+                QObject* property_owner = widget_parameter_owner(run, item);
                 if (property_owner) parameter_property = property_owner->property(run->tool=="set_free" ? "parameter" : "item");
                 converted_parameter = parameter_property.value<QObject*>();
                 parameter = qobject_cast<ParameterItem*>(converted_parameter);
