@@ -706,17 +706,18 @@ std::vector<edi::assistant::detail::NativeConstraintInput> relation_constraints(
     }
     return constraints;
 }
+edi::Edit relation_append_edit(edi::Project& project, const Object& args) {
+    const auto aliasValue = args.value("aliases"), constraintValue = args.value("constraints");
+    if (!aliasValue.isArray() || !constraintValue.isArray() || (aliasValue.toArray().isEmpty() && constraintValue.toArray().isEmpty()))
+        throw std::invalid_argument("Invalid native relation batch");
+    const auto aliases = relation_aliases(aliasValue.toArray());
+    const auto constraints = relation_constraints(constraintValue.toArray());
+    return edi::assistant::detail::prepare_relation_append(project, aliases, constraints);
+}
 } // namespace
 std::optional<edi::Edit> assistant_native_edit(edi::Project& project, const QString& name, const Object& args, std::vector<std::pair<std::string, bool>>& beforeFlags) {
     assistant_native_arguments(name, args);
-    if (name == "add_relations") {
-        const auto aliasValue = args.value("aliases"), constraintValue = args.value("constraints");
-        if (!aliasValue.isArray() || !constraintValue.isArray() || (aliasValue.toArray().isEmpty() && constraintValue.toArray().isEmpty()))
-            throw std::invalid_argument("Invalid native relation batch");
-        const auto aliases = relation_aliases(aliasValue.toArray());
-        const auto constraints = relation_constraints(constraintValue.toArray());
-        return edi::assistant::detail::prepare_relation_append(project, aliases, constraints);
-    }
+    if (name == "add_relations") return relation_append_edit(project, args);
     if (name != "set_parameters" && name != "set_free") return {};
     const bool values = name == "set_parameters";
     const auto field = args.value(values ? "values" : "flags");
