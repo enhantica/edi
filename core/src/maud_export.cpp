@@ -315,7 +315,7 @@ Delft delft(const BraggPdExperiment& experiment, const Structure& structure, std
         if (g == 0. && own_strain->free.get()) {
             unsupported(name + "a free strain width of 0 is not written to MAUD");
         }
-        out.strain = number(std::sqrt(g) * std::numbers::pi / (360. * std::sqrt(8 * std::log(2.)))) +
+        out.strain = number(std::sqrt(g) * std::numbers::pi / (360. * std::sqrt(8 * std::numbers::ln2))) +
                      (own_strain->free.get() ? "(0)" : "");
         if (own_strain->free.get()) values.cover(*own_strain);
     }
