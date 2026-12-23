@@ -18,6 +18,7 @@ import gemmi
 import numpy as np
 import pytest
 
+from tests.fixtures.online_links.hdf5 import h5dump
 from tests.fixtures.read_access import deny_windows_replacement
 from tests.fixtures.surface_roughness.project import (
     PHYSICAL_REASON,
@@ -679,6 +680,7 @@ def test_python_reports_fit_completion_and_reopen(tmp_path, capfd):
     check_signed_python(tmp_path / 'signed', tmp_path / 'signed-saved', capfd)
     check_signed_scan(tmp_path / 'signed-scan')
     check_unfitted_signed_project_cif(tmp_path / 'signed-calc')
+    check_nexus_keeps_only_the_physical_auxiliary_signal(tmp_path / 'nexus')
     check_new_scan_settings_keep_the_failed_fit(tmp_path / 'fit-then-declare-scan')
     check_bank_export_after_switching_fit_mode(tmp_path / 'bank-scope')
     single = tmp_path / 'named-single'
@@ -798,6 +800,24 @@ def check_refused_rounded_save(root, mode):
     assert record.find_value('_edi_fit_result.success') == 'true', (
         'Reporting the held project after failure still shows the successful unrounded fit'
     )
+
+
+def check_nexus_keeps_only_the_physical_auxiliary_signal(folder):
+    for signed in (False, True):
+        source = folder / ('signed' if signed else 'ordinary')
+        specimen(source, 'signed')
+        project = edi.Project.load(source)
+        if not signed:
+            project.experiments['bank'].surface_roughness.pitschke_a.value = 0
+        project.analysis.calculate()
+        assert project.experiments['bank'].data.calculated_not_physical is signed
+        archive = source.with_suffix('.h5')
+        project.save_as(archive)
+        objects = h5dump(archive, '-n').decode()
+        assert '/entry/bank/intensity_meas' in objects, 'NeXus retains the measured signal'
+        assert ('/entry/bank/intensity_calc' in objects) is not signed, (
+            'Only the physical NeXus project publishes a calculated auxiliary signal'
+        )
 
 
 def check_unfitted_signed_project_cif(root):

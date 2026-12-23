@@ -151,6 +151,7 @@ def check_selector_and_saved_series(folder):
         for label, item in [
             ('iterations', 'iterations'),
             ('observations', 'n_data_points'),
+            ('free', 'n_free_parameters'),
             ('quality', 'reduced_chi_square'),
         ]
     }
@@ -183,6 +184,7 @@ def check_saved_series_report(project, measures):
     patterns = {
         'iterations': r'iterations',
         'observations': r'observations|(?:data )?points',
+        'free': r'free parameters',
         'quality': r'reduced.*(?:χ²|chi)|goodness of fit',
     }
     for key, pattern in patterns.items():

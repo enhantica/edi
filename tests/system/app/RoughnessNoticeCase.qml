@@ -170,6 +170,7 @@ TestCase {
         const expected = [
             [/iterations/i, measures.iterations, 0],
             [/observations|(?:data )?points/i, measures.observations, 0],
+            [/free parameters/i, measures.free, 0],
             [/reduced.*(?:χ²|chi)|goodness of fit/i, measures.quality,
              Math.max(0.005, 0.006 * Math.abs(measures.quality))]
         ];
