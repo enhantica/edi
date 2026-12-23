@@ -716,8 +716,6 @@ ReportTable data_table(const BraggPdExperiment& experiment) {
     return table;
 }
 
-// An experiment's categories in its page's order, filled as the page shows them, and its calculated reflections when
-// they describe the model; a loop without rows is left out.
 // The project's file that holds the experiment, as a save names it: the banks of a dataset share one. Its name alone
 // when a save would refuse it.
 std::string own_file(const Project& project, const BraggPdExperiment& experiment) {
@@ -728,218 +726,217 @@ std::string own_file(const Project& project, const BraggPdExperiment& experiment
     }
 }
 
-ReportExperiment experiment_of(const Project& project, const BraggPdExperiment& experiment, const std::string& rule) {
-    auto& walked = const_cast<BraggPdExperiment&>(experiment);  // NOLINT(cppcoreguidelines-pro-type-const-cast)
-    ReportExperiment out;
-    out.id = experiment.name.value();
-    for (const Category& listed : experiment_categories(walked)) {
-        if (listed.id == "instrument" && listed.fields.empty()) {
-            continue;  // a time-of-flight single crystal's: no instrument parameter to report
-        }
-        ReportCategory next = category(listed.id);
-        if (listed.id == "experiment_type") {
-            const ExperimentType& type = experiment.experiment_type;
-            const auto row = [](const char* uid, const char* value) {
-                return ReportRow{label(uid), option_label(uid, value), ""};
-            };
-            next.rows = {row("experiment_type.sample_form", token(type.effective_sample_form())),
-                         row("experiment_type.beam_mode", token(experiment.effective_beam_mode())),
-                         row("experiment_type.radiation_probe", token(type.effective_radiation_probe())),
-                         row("experiment_type.scattering_type", token(type.effective_scattering_type()))};
-        } else if ((listed.id == "data" || listed.id == "data_range") && experiment.data.has_value()) {
-            const PdDataBase& data = *experiment.data;
-            const std::vector<double>& axis = data.axis();
-            const auto [name, units] = axis_of(data);
-            // Where the observations are: their data file, or the experiment's own file that holds them.
-            if (listed.id == "data") {
-                next.rows.push_back(
-                    {"File", experiment.data_file.empty() ? own_file(project, experiment) : experiment.data_file, ""});
-            }
-            next.rows.push_back({"Points", std::to_string(axis.size()), ""});
-            if (!axis.empty()) {
-                // Each end and the step by the dictionary format of the axis they belong to.
-                const std::string axis_uid = std::string(listed.id) + (data.two_theta.has_value() ? ".two_theta" : ".time_of_flight");
-                const auto [low, high] = std::minmax_element(axis.begin(), axis.end());
-                next.rows.push_back({name + " min", formatted(axis_uid, *low), units});
-                next.rows.push_back({name + " max", formatted(axis_uid, *high), units});
-                if (listed.id == "data_range" && axis.size() > 1) {
-                    next.rows.push_back({name + " step", formatted(axis_uid, std::abs(axis[1] - axis[0])), units});
-                }
-            }
-            if (listed.id == "data") {
-                // The report's block holds the calculated columns too, so it is the Data block, not the page's
-                // Measured data (the owner, 2026-10-13).
-                next.title = "Data";
-                next.table = data_table(experiment);
-            }
-        } else if (listed.id == "instrument" || listed.id == "absorption") {
-            add_fields(next.rows, listed.fields, rule);
-        } else if (listed.id == "extinction") {
-            // The type's label, then its mosaic distribution and items (edi ADR-0049).
-            const std::string type = experiment.extinction.type.value_or("none");
-            next.rows.push_back({label("extinction.type"), option_label("extinction.type", type), ""});
-            if (experiment.extinction.mosaic_distribution) {
-                next.rows.push_back({label("extinction.mosaic_distribution"),
-                                     option_label("extinction.mosaic_distribution",
-                                                  *experiment.extinction.mosaic_distribution),
-                                     ""});
-            }
-            add_fields(next.rows, listed.fields, rule);
-        } else if (listed.id == "peak_profile") {
-            next.rows.push_back({label("peak_profile.function"), option_label("peak_profile.function", effective_peak_type(experiment)), ""});
-            add_fields(next.rows, listed.fields, rule);
-        } else if (listed.id == "instrument_profile") {
-            add_fields(next.rows, listed.fields, rule);
-            add_fields(next.rows, listed.asymmetry, rule);
-        } else if (listed.id == "background") {
-            next.rows.push_back(
-                {label("background.type"), option_label("background.type", experiment.background_type), ""});
-            if (experiment.background_type == "line-segment") {
-                const char* axis = experiment.effective_beam_mode() == BeamModeEnum::CONSTANT_WAVELENGTH
-                                       ? "data.two_theta"
-                                       : "data.time_of_flight";
-                next.table.columns = {header(axis), header("background.intensity")};
-                for (const auto& point : experiment.background) {
-                    next.table.rows.push_back(
-                        {formatted("background.position", point->position.get()), value_of(point->intensity, rule).text});
-                }
-            } else {
-                next.table.columns = {header("background.order"), header("background.coef")};
-                for (const auto& term : experiment.background_terms) {
-                    next.table.rows.push_back({std::to_string(term->order.get()), value_of(term->coef, rule).text});
-                }
-            }
-        } else if (listed.id == "linked_structure") {
-            next.table.columns = {header("linked_structure.structure_id"), header("linked_structure.scale")};
-            // A disabled link is in no report table: the view's links.
-            for (const LinkedStructure* link : ActiveView::links_of(experiment)) {
-                next.table.rows.push_back({link->structure_id.value(), value_of(link->scale, rule).text});
-            }
-        } else if (listed.id == "excluded_region") {
-            // A time-of-flight region by its own variant: its units and format.
-            const char* variant = experiment.data.has_value() && experiment.data->time_of_flight.has_value()
-                                      ? "time-of-flight"
-                                      : "";
-            next.table.columns = {header("excluded_region.start", variant), header("excluded_region.end", variant)};
-            for (const auto& region : experiment.excluded_regions) {
-                next.table.rows.push_back({display_text("excluded_region.start", region->first.get(), variant),
-                                           display_text("excluded_region.end", region->second.get(), variant)});
-            }
-        } else if (listed.id == "preferred_orientation") {
-            next.table.columns = {header("preferred_orientation.structure_id"), header("preferred_orientation.march_r"),
-                                  header("preferred_orientation.march_random_fract")};
-            for (const auto& row : experiment.preferred_orientation) {
-                // A disabled link's texture is in no report table.
-                const bool enabled = std::any_of(
-                    experiment.linked_structures.begin(), experiment.linked_structures.end(), [&row](const auto& link) {
-                        return link->enabled.get() && link->structure_id.value() == row->structure_id.value();
-                    });
-                if (!enabled) continue;
-                next.table.rows.push_back({row->structure_id.value(), value_of(row->march_r, rule).text,
-                                           value_of(row->march_random_fract, rule).text});
-            }
-        } else if (listed.id == edi::microstructure::kCategory || listed.id == edi::microstructure::kShapeCategory) {
-            // ADR-0129: one row per field a structure's models read, or a free one, as the page shows them.
-            namespace names = edi::microstructure;
-            const std::string category_id(listed.id);
-            const bool shape = listed.id == names::kShapeCategory;
-            next.table.columns = {header(category_id + ".structure_id"), "Parameter", "Value"};
-            const auto token = [&](const std::string& structure, const char* item, const std::string& value) {
-                const std::string uid = names::label(item);
-                next.table.rows.push_back({structure, label(uid), option_label(uid, value)});
-            };
-            const auto fields = [&](const auto& rows) {
-                for (const auto& row : rows) {
-                    if constexpr (std::is_same_v<std::decay_t<decltype(*row)>, MicrostructureShape>) {
-                        token(row->structure_id.value(), "shape", row->shape.value());
-                    } else {
-                        token(row->structure_id.value(), "size_model", row->size_model.value());
-                        token(row->structure_id.value(), "strain_model", row->strain_model.value());
-                    }
-                }
-                for (const CategoryField& field : listed.fields) {
-                    if (field.parameter == nullptr || (!field.used_by_profile && !field.parameter->free.get())) continue;
-                    for (const auto& row : rows) {
-                        const std::vector<Parameter*> owned = row->parameters();
-                        if (std::find(owned.begin(), owned.end(), field.parameter) == owned.end()) continue;
-                        next.table.rows.push_back({row->structure_id.value(), header(names::label(field.name)),
-                                                   value_of(*field.parameter, rule).text});
-                    }
-                }
-            };
-            if (shape) {
-                fields(experiment.microstructure_shape);
-                // What the shape's lengths give: the crystallite's volume, diameter and sizes along each axis.
-                for (const auto& row : experiment.microstructure_shape) {
-                    const std::string& structure = row->structure_id.value();
-                    for (const CrystalliteQuantity& quantity : crystallite_values(project, experiment, structure)) {
-                        next.table.rows.push_back(
-                            {structure, header(names::label(quantity.item)),
-                             table_text(quantity.value, crystallite_text(quantity, rule), true)});
-                    }
-                }
-            } else {
-                fields(experiment.sample_broadening);
-            }
-        } else if (listed.id == edi::microstructure::kSizeCoefficientCategory ||
-                   listed.id == edi::microstructure::kStrainCoefficientCategory) {
-            const std::string category_id(listed.id);
-            next.table.columns = {header(category_id + ".structure_id"), header(category_id + ".basis_label"),
-                                  header(category_id + ".value")};
-            const auto rows = [&](const auto& loop) {
-                for (const auto& row : loop) {
-                    next.table.rows.push_back(
-                        {row->structure_id.value(), row->label.value(), value_of(row->value, rule).text});
-                }
-            };
-            if (listed.id == edi::microstructure::kSizeCoefficientCategory) rows(experiment.size_coefficients);
-            else rows(experiment.strain_coefficients);
-        } else if (listed.id == "scattering_source") {
-            const std::pair<const char*, const std::optional<std::string>*> sources[] = {
-                {"scattering_source.xray_form_factor", &experiment.xray_form_factor},
-                {"scattering_source.xray_dispersion", &experiment.xray_dispersion},
-                {"scattering_source.neutron_scattering_length", &experiment.neutron_scattering_length}};
-            for (const auto& [uid, value] : sources) {
-                if (value->has_value() && !value->value().empty()) {
-                    next.rows.push_back({label(uid), option_label(uid, value->value()), ""});
-                }
-            }
-        }
-        if (!next.rows.empty() || !next.table.rows.empty()) {
-            out.categories.push_back(std::move(next));
+// The experiment type: sample, beam, probe and scattering, each by its label.
+void add_experiment_type(ReportCategory& next, const BraggPdExperiment& experiment) {
+    const ExperimentType& type = experiment.experiment_type;
+    const auto row = [](const char* uid, const char* value) {
+        return ReportRow{label(uid), option_label(uid, value), ""};
+    };
+    next.rows = {row("experiment_type.sample_form", token(type.effective_sample_form())),
+                 row("experiment_type.beam_mode", token(experiment.effective_beam_mode())),
+                 row("experiment_type.radiation_probe", token(type.effective_radiation_probe())),
+                 row("experiment_type.scattering_type", token(type.effective_scattering_type()))};
+}
+
+// The measured data, or the declared range of a calculation: the points and the ends of their axis, and the points
+// table of measured data.
+void add_data(ReportCategory& next, const Category& listed, const Project& project,
+              const BraggPdExperiment& experiment, const PdDataBase& data) {
+    const std::vector<double>& axis = data.axis();
+    const auto [name, units] = axis_of(data);
+    // Where the observations are: their data file, or the experiment's own file that holds them.
+    if (listed.id == "data") {
+        next.rows.push_back(
+            {"File", experiment.data_file.empty() ? own_file(project, experiment) : experiment.data_file, ""});
+    }
+    next.rows.push_back({"Points", std::to_string(axis.size()), ""});
+    if (!axis.empty()) {
+        // Each end and the step by the dictionary format of the axis they belong to.
+        const std::string axis_uid = std::string(listed.id) + (data.two_theta.has_value() ? ".two_theta" : ".time_of_flight");
+        const auto [low, high] = std::minmax_element(axis.begin(), axis.end());
+        next.rows.push_back({name + " min", formatted(axis_uid, *low), units});
+        next.rows.push_back({name + " max", formatted(axis_uid, *high), units});
+        if (listed.id == "data_range" && axis.size() > 1) {
+            next.rows.push_back({name + " step", formatted(axis_uid, std::abs(axis[1] - axis[0])), units});
         }
     }
-    // A single crystal's measured reflections: where they were read from and how many, after the experiment type;
-    // then each reflection with its calculated F² and normalised residual, as the app's reflection group writes them
-    // (edi ADR-0049).
-    if (experiment.reflections.has_value()) {
-        const ReflnDataBase& reflections = *experiment.reflections;
-        ReportCategory measured{"measured_reflections", "Measured reflections", {}, {}};
-        measured.rows = {{"File", experiment.data_file.empty() ? own_file(project, experiment) : experiment.data_file, ""},
-                         {category_label("refln"), std::to_string(reflections.size()), ""}};
-        out.categories.insert(out.categories.empty() ? out.categories.end() : out.categories.begin() + 1,
-                              std::move(measured));
-        const std::vector<double>& calc = reflections.intensity_calc.values();
-        const bool current = experiment.computed_current() && calc.size() == reflections.size();
-        ReportCategory next = category("refln");
-        next.table.columns = {header("refln.index_h"),        header("refln.index_k"),
-                              header("refln.index_l"),        header("refln.intensity_meas"),
-                              header("refln.intensity_meas_su"), header("refln.intensity_calc"),
-                              "(F² meas \xE2\x88\x92 F² calc)/s.u."};
-        for (std::size_t row = 0; reflections.rectangular() && row < reflections.size(); ++row) {
-            const double meas = reflections.intensity_meas[row];
-            const double su = reflections.intensity_meas_su[row];
+    if (listed.id == "data") {
+        // The report's block holds the calculated columns too, so it is the Data block, not the page's
+        // Measured data.
+        next.title = "Data";
+        next.table = data_table(experiment);
+    }
+}
+
+void add_extinction(ReportCategory& next, const Category& listed, const BraggPdExperiment& experiment,
+                    const std::string& rule) {
+    // The type's label, then its mosaic distribution and items (edi ADR-0049).
+    const std::string type = experiment.extinction.type.value_or("none");
+    next.rows.push_back({label("extinction.type"), option_label("extinction.type", type), ""});
+    if (experiment.extinction.mosaic_distribution) {
+        next.rows.push_back({label("extinction.mosaic_distribution"),
+                             option_label("extinction.mosaic_distribution",
+                                          *experiment.extinction.mosaic_distribution),
+                             ""});
+    }
+    add_fields(next.rows, listed.fields, rule);
+}
+
+// The background: its type, then its points or its terms.
+void add_background(ReportCategory& next, const BraggPdExperiment& experiment, const std::string& rule) {
+    next.rows.push_back(
+        {label("background.type"), option_label("background.type", experiment.background_type), ""});
+    if (experiment.background_type == "line-segment") {
+        const char* axis = experiment.effective_beam_mode() == BeamModeEnum::CONSTANT_WAVELENGTH
+                               ? "data.two_theta"
+                               : "data.time_of_flight";
+        next.table.columns = {header(axis), header("background.intensity")};
+        for (const auto& point : experiment.background) {
             next.table.rows.push_back(
-                {std::to_string(reflections.index_h[row]), std::to_string(reflections.index_k[row]),
-                 std::to_string(reflections.index_l[row]), formatted("refln.intensity_meas", meas),
-                 formatted("refln.intensity_meas_su", su),
-                 current ? formatted("refln.intensity_calc", calc[row]) : std::string(),
-                 current && su > 0.0 ? fixed_text((meas - calc[row]) / su, 2) : std::string()});
+                {formatted("background.position", point->position.get()), value_of(point->intensity, rule).text});
         }
-        out.categories.push_back(std::move(next));
-        return out;
+    } else {
+        next.table.columns = {header("background.order"), header("background.coef")};
+        for (const auto& term : experiment.background_terms) {
+            next.table.rows.push_back({std::to_string(term->order.get()), value_of(term->coef, rule).text});
+        }
     }
-    // The reflections the calculation made, as the reference report lists them, each column by its dictionary format.
+}
+
+void add_excluded_regions(ReportCategory& next, const BraggPdExperiment& experiment) {
+    // A time-of-flight region by its own variant: its units and format.
+    const char* variant = experiment.data.has_value() && experiment.data->time_of_flight.has_value()
+                              ? "time-of-flight"
+                              : "";
+    next.table.columns = {header("excluded_region.start", variant), header("excluded_region.end", variant)};
+    for (const auto& region : experiment.excluded_regions) {
+        next.table.rows.push_back({display_text("excluded_region.start", region->first.get(), variant),
+                                   display_text("excluded_region.end", region->second.get(), variant)});
+    }
+}
+
+void add_preferred_orientation(ReportCategory& next, const BraggPdExperiment& experiment, const std::string& rule) {
+    next.table.columns = {header("preferred_orientation.structure_id"), header("preferred_orientation.march_r"),
+                          header("preferred_orientation.march_random_fract")};
+    for (const auto& row : experiment.preferred_orientation) {
+        // A disabled link's texture is in no report table.
+        const bool enabled = std::any_of(
+            experiment.linked_structures.begin(), experiment.linked_structures.end(), [&row](const auto& link) {
+                return link->enabled.get() && link->structure_id.value() == row->structure_id.value();
+            });
+        if (!enabled) continue;
+        next.table.rows.push_back({row->structure_id.value(), value_of(row->march_r, rule).text,
+                                   value_of(row->march_random_fract, rule).text});
+    }
+}
+
+void add_microstructure(ReportCategory& next, const Category& listed, const Project& project,
+                        const BraggPdExperiment& experiment, const std::string& rule) {
+    // ADR-0129: one row per field a structure's models read, or a free one, as the page shows them.
+    namespace names = edi::microstructure;
+    const std::string category_id(listed.id);
+    const bool shape = listed.id == names::kShapeCategory;
+    next.table.columns = {header(category_id + ".structure_id"), "Parameter", "Value"};
+    const auto token = [&](const std::string& structure, const char* item, const std::string& value) {
+        const std::string uid = names::label(item);
+        next.table.rows.push_back({structure, label(uid), option_label(uid, value)});
+    };
+    const auto fields = [&](const auto& rows) {
+        for (const auto& row : rows) {
+            if constexpr (std::is_same_v<std::decay_t<decltype(*row)>, MicrostructureShape>) {
+                token(row->structure_id.value(), "shape", row->shape.value());
+            } else {
+                token(row->structure_id.value(), "size_model", row->size_model.value());
+                token(row->structure_id.value(), "strain_model", row->strain_model.value());
+            }
+        }
+        for (const CategoryField& field : listed.fields) {
+            if (field.parameter == nullptr || (!field.used_by_profile && !field.parameter->free.get())) continue;
+            for (const auto& row : rows) {
+                const std::vector<Parameter*> owned = row->parameters();
+                if (std::find(owned.begin(), owned.end(), field.parameter) == owned.end()) continue;
+                next.table.rows.push_back({row->structure_id.value(), header(names::label(field.name)),
+                                           value_of(*field.parameter, rule).text});
+            }
+        }
+    };
+    if (shape) {
+        fields(experiment.microstructure_shape);
+        // What the shape's lengths give: the crystallite's volume, diameter and sizes along each axis.
+        for (const auto& row : experiment.microstructure_shape) {
+            const std::string& structure = row->structure_id.value();
+            for (const CrystalliteQuantity& quantity : crystallite_values(project, experiment, structure)) {
+                next.table.rows.push_back(
+                    {structure, header(names::label(quantity.item)),
+                     table_text(quantity.value, crystallite_text(quantity, rule), true)});
+            }
+        }
+    } else {
+        fields(experiment.sample_broadening);
+    }
+}
+
+// The coefficients of the structures' size or strain models.
+void add_microstructure_coefficients(ReportCategory& next, const Category& listed, const BraggPdExperiment& experiment,
+                                     const std::string& rule) {
+    const std::string category_id(listed.id);
+    next.table.columns = {header(category_id + ".structure_id"), header(category_id + ".basis_label"),
+                          header(category_id + ".value")};
+    const auto rows = [&](const auto& loop) {
+        for (const auto& row : loop) {
+            next.table.rows.push_back(
+                {row->structure_id.value(), row->label.value(), value_of(row->value, rule).text});
+        }
+    };
+    if (listed.id == edi::microstructure::kSizeCoefficientCategory) rows(experiment.size_coefficients);
+    else rows(experiment.strain_coefficients);
+}
+
+// The scattering tables the experiment names.
+void add_scattering_source(ReportCategory& next, const BraggPdExperiment& experiment) {
+    const std::pair<const char*, const std::optional<std::string>*> sources[] = {
+        {"scattering_source.xray_form_factor", &experiment.xray_form_factor},
+        {"scattering_source.xray_dispersion", &experiment.xray_dispersion},
+        {"scattering_source.neutron_scattering_length", &experiment.neutron_scattering_length}};
+    for (const auto& [uid, value] : sources) {
+        if (value->has_value() && !value->value().empty()) {
+            next.rows.push_back({label(uid), option_label(uid, value->value()), ""});
+        }
+    }
+}
+
+// A single crystal's measured reflections: where they were read from and how many, after the experiment type;
+// then each reflection with its calculated F² and normalised residual, as the app's reflection group writes them
+// (edi ADR-0049).
+void add_measured_reflections(ReportExperiment& out, const Project& project, const BraggPdExperiment& experiment,
+                              const ReflnDataBase& reflections) {
+    ReportCategory measured{"measured_reflections", "Measured reflections", {}, {}};
+    measured.rows = {{"File", experiment.data_file.empty() ? own_file(project, experiment) : experiment.data_file, ""},
+                     {category_label("refln"), std::to_string(reflections.size()), ""}};
+    out.categories.insert(out.categories.empty() ? out.categories.end() : out.categories.begin() + 1,
+                          std::move(measured));
+    const std::vector<double>& calc = reflections.intensity_calc.values();
+    const bool current = experiment.computed_current() && calc.size() == reflections.size();
+    ReportCategory next = category("refln");
+    next.table.columns = {header("refln.index_h"),        header("refln.index_k"),
+                          header("refln.index_l"),        header("refln.intensity_meas"),
+                          header("refln.intensity_meas_su"), header("refln.intensity_calc"),
+                          "(F² meas \xE2\x88\x92 F² calc)/s.u."};
+    for (std::size_t row = 0; reflections.rectangular() && row < reflections.size(); ++row) {
+        const double meas = reflections.intensity_meas[row];
+        const double su = reflections.intensity_meas_su[row];
+        next.table.rows.push_back(
+            {std::to_string(reflections.index_h[row]), std::to_string(reflections.index_k[row]),
+             std::to_string(reflections.index_l[row]), formatted("refln.intensity_meas", meas),
+             formatted("refln.intensity_meas_su", su),
+             current ? formatted("refln.intensity_calc", calc[row]) : std::string(),
+             current && su > 0.0 ? fixed_text((meas - calc[row]) / su, 2) : std::string()});
+    }
+    out.categories.push_back(std::move(next));
+}
+
+// The reflections the calculation made, as the reference report lists them, each column by its dictionary format.
+void add_calculated_reflections(ReportExperiment& out, const BraggPdExperiment& experiment) {
     const PowderReflnDataBase& refln = experiment.refln;
     if (experiment.computed_current() && refln.size() > 0 && experiment.data.has_value()) {
         ReportCategory next = category("refln");
@@ -988,6 +985,62 @@ ReportExperiment experiment_of(const Project& project, const BraggPdExperiment& 
         }
         out.categories.push_back(std::move(next));
     }
+}
+
+// An experiment's categories in its page's order, filled as the page shows them, and its calculated reflections when
+// they describe the model; a loop without rows is left out.
+ReportExperiment experiment_of(const Project& project, const BraggPdExperiment& experiment, const std::string& rule) {
+    auto& walked = const_cast<BraggPdExperiment&>(experiment);  // NOLINT(cppcoreguidelines-pro-type-const-cast)
+    ReportExperiment out;
+    out.id = experiment.name.value();
+    for (const Category& listed : experiment_categories(walked)) {
+        if (listed.id == "instrument" && listed.fields.empty()) {
+            continue;  // a time-of-flight single crystal's: no instrument parameter to report
+        }
+        ReportCategory next = category(listed.id);
+        if (listed.id == "experiment_type") {
+            add_experiment_type(next, experiment);
+        } else if ((listed.id == "data" || listed.id == "data_range") && experiment.data.has_value()) {
+            add_data(next, listed, project, experiment, *experiment.data);
+        } else if (listed.id == "instrument" || listed.id == "absorption") {
+            add_fields(next.rows, listed.fields, rule);
+        } else if (listed.id == "extinction") {
+            add_extinction(next, listed, experiment, rule);
+        } else if (listed.id == "peak_profile") {
+            next.rows.push_back({label("peak_profile.function"), option_label("peak_profile.function", effective_peak_type(experiment)), ""});
+            add_fields(next.rows, listed.fields, rule);
+        } else if (listed.id == "instrument_profile") {
+            add_fields(next.rows, listed.fields, rule);
+            add_fields(next.rows, listed.asymmetry, rule);
+        } else if (listed.id == "background") {
+            add_background(next, experiment, rule);
+        } else if (listed.id == "linked_structure") {
+            next.table.columns = {header("linked_structure.structure_id"), header("linked_structure.scale")};
+            // A disabled link is in no report table: the view's links.
+            for (const LinkedStructure* link : ActiveView::links_of(experiment)) {
+                next.table.rows.push_back({link->structure_id.value(), value_of(link->scale, rule).text});
+            }
+        } else if (listed.id == "excluded_region") {
+            add_excluded_regions(next, experiment);
+        } else if (listed.id == "preferred_orientation") {
+            add_preferred_orientation(next, experiment, rule);
+        } else if (listed.id == edi::microstructure::kCategory || listed.id == edi::microstructure::kShapeCategory) {
+            add_microstructure(next, listed, project, experiment, rule);
+        } else if (listed.id == edi::microstructure::kSizeCoefficientCategory ||
+                   listed.id == edi::microstructure::kStrainCoefficientCategory) {
+            add_microstructure_coefficients(next, listed, experiment, rule);
+        } else if (listed.id == "scattering_source") {
+            add_scattering_source(next, experiment);
+        }
+        if (!next.rows.empty() || !next.table.rows.empty()) {
+            out.categories.push_back(std::move(next));
+        }
+    }
+    if (experiment.reflections.has_value()) {
+        add_measured_reflections(out, project, experiment, *experiment.reflections);
+        return out;
+    }
+    add_calculated_reflections(out, experiment);
     return out;
 }
 
@@ -1353,6 +1406,97 @@ std::vector<ReportEvolution> evolution_of(const Project& scan, const std::string
     return out;
 }
 
+// A parameter's bound as the tables write it: `-inf` or `inf` when there is none.
+std::string bound_text(const std::string& uid, double bound) {
+    if (std::isinf(bound)) return std::string(bound < 0 ? "-inf" : "inf");
+    try {
+        return file_text(uid, bound);
+    } catch (const std::invalid_argument&) {
+        return shortest(bound);
+    }
+}
+
+// A parameter's dictionary item and its numbers as the parameter table writes them.
+void add_cells(ReportParameter& row, const Parameter& parameter, const std::string& rule, const std::string& type) {
+    if (parameter.spec != nullptr) {
+        row.uid = std::string(parameter.spec->category) + "." + parameter.spec->name;
+        if (row.name.empty()) row.name = parameter.spec->name;
+        if (row.category.empty()) row.category = parameter.spec->category;
+        // Each number in its shorter form (table_value_su, table_number).
+        const FileText text = file_text(parameter, rule);
+        // A value with an s.u. keeps the rounding the s.u. gives it; one without has three significant digits.
+        if (row.su && *row.su != 0.0 && std::isfinite(*row.su)) {
+            std::tie(row.value_cell, row.su_cell) = table_value_su(row.value, text.value, text.su, true, rule);
+        } else {
+            row.value_cell = table_number(row.value, text.value, true);
+            row.su_cell = text.su;
+        }
+        // The start in the item's display format, as the CLI table writes it (one rule for every form).
+        if (row.start) row.start_cell = table_number(*row.start, display_text(row.uid, *row.start, type), true);
+        row.min_cell = bound_text(row.uid, parameter.spec->range.min);
+        row.max_cell = bound_text(row.uid, parameter.spec->range.max);
+    } else {
+        row.value_cell = table_number(row.value, shortest(row.value), true);
+        if (row.su) row.su_cell = table_number(*row.su, shortest(*row.su), true);
+    }
+}
+
+// Every parameter the view shows, in the order of the project's names.
+void add_parameters(ReportModel& model, const Project& project, const ActiveView& view, const std::string& rule) {
+    const std::unordered_map<const Parameter*, std::string> variants = parameter_variants(project);
+    const std::unordered_map<std::string, bool> fittable = fittable_of(project);
+    // Each parameter's place (datablock, category, entry), as the app's Analysis table walks them.
+    std::unordered_map<const Parameter*, ParameterEntry> places;
+    for (ParameterEntry& entry : parameter_entries(const_cast<Project&>(project))) {
+        places.emplace(entry.parameter, std::move(entry));
+    }
+    const std::unordered_map<const Parameter*, SuMarks> marks = su_marks(project);
+    for (const NamedParameter& named : named_parameters(project)) {
+        if (!view.shown(named.parameter)) continue;
+        const Parameter& parameter = *named.parameter;
+        const std::optional<double>& su = parameter.uncertainty.get();
+        const auto variant = variants.find(&parameter);
+        const std::string type = variant != variants.end() ? variant->second : std::string();
+        model.parameters.push_back({named.unique_name, label_of(parameter, named.unique_name, type),
+                                    parameter.value.get(), su && std::isfinite(*su) ? su : std::nullopt,
+                                    value_of(parameter, rule, type).text, units_of(parameter, type),
+                                    parameter.start_value.get(), parameter.free.get(),
+                                    !fittable.contains(named.unique_name) || fittable.at(named.unique_name)});
+        ReportParameter& row = model.parameters.back();
+        if (const auto mark = marks.find(&parameter); mark != marks.end()) {
+            row.su_poor = mark->second.poorly_determined;
+            row.su_partner = mark->second.partner;
+            row.su_correlation = mark->second.correlation;
+        }
+        if (const auto place = places.find(&parameter); place != places.end()) {
+            row.datablock = place->second.block_name;
+            row.category = place->second.category;
+            row.entry = place->second.row_label;
+            row.name = place->second.name;
+        }
+        add_cells(row, parameter, rule, type);
+        // An s.u. the fit could not compute (crysta's su_undefined) reads "undefined", with
+        // one note under the table.
+        const auto& undefined = project.fit_result.undefined_su;
+        const std::string engine_name = row.entry.empty() ? row.name : row.entry + "." + row.name;
+        if ((row.su && std::isnan(*row.su)) ||
+            (row.free && !row.su && std::find(undefined.begin(), undefined.end(), engine_name) != undefined.end())) {
+            row.su_cell = std::string(kUndefinedSu);
+        }
+    }
+}
+
+// The project's name, title, authors and description.
+void add_heading(ReportModel& model, const Project& project) {
+    model.name = project.metadata.name;
+    // A title never set is the placeholder a new project gets: the report heads with the project's name instead.
+    model.title = project.metadata.title == ProjectMetadata().title ? std::string() : project.metadata.title;
+    // "." and "?" are CIF's empty values: a project that names no authors shows none.
+    const std::string& authors = project.metadata.authors;
+    model.authors = authors == "." || authors == "?" ? std::string() : authors;
+    model.description = project.metadata.description;
+}
+
 }  // namespace
 
 ReportModel build_report(const Project& input, const ReportOptions& options) {
@@ -1389,13 +1533,7 @@ ReportModel build_report(const Project& input, const ReportOptions& options) {
         model.contents.push_back({key, title, included});
         return included;
     };
-    model.name = project.metadata.name;
-    // A title never set is the placeholder a new project gets: the report heads with the project's name instead.
-    model.title = project.metadata.title == ProjectMetadata().title ? std::string() : project.metadata.title;
-    // "." and "?" are CIF's empty values: a project that names no authors shows none.
-    const std::string& authors = project.metadata.authors;
-    model.authors = authors == "." || authors == "?" ? std::string() : authors;
-    model.description = project.metadata.description;
+    add_heading(model, project);
     // A disabled linked structure appears nowhere in the report. What a disabled link hides is decided by the
     // one view every consumer reads (edi::ActiveView).
     const ActiveView view(project);
@@ -1414,75 +1552,7 @@ ReportModel build_report(const Project& input, const ReportOptions& options) {
     model.sections = {ReportSection::Summary, ReportSection::Analysis, ReportSection::Structures,
                       ReportSection::Experiments};
     model.analysis = analysis_of(project, scan, model.fitted);
-    const std::unordered_map<const Parameter*, std::string> variants = parameter_variants(project);
-    const std::unordered_map<std::string, bool> fittable = fittable_of(project);
-    // Each parameter's place (datablock, category, entry), as the app's Analysis table walks them.
-    std::unordered_map<const Parameter*, ParameterEntry> places;
-    for (ParameterEntry& entry : parameter_entries(const_cast<Project&>(project))) {
-        places.emplace(entry.parameter, std::move(entry));
-    }
-    const auto bound_text = [](const std::string& uid, double bound) {
-        if (std::isinf(bound)) return std::string(bound < 0 ? "-inf" : "inf");
-        try {
-            return file_text(uid, bound);
-        } catch (const std::invalid_argument&) {
-            return shortest(bound);
-        }
-    };
-    const std::unordered_map<const Parameter*, SuMarks> marks = su_marks(project);
-    for (const NamedParameter& named : named_parameters(project)) {
-        if (!view.shown(named.parameter)) continue;
-        const Parameter& parameter = *named.parameter;
-        const std::optional<double>& su = parameter.uncertainty.get();
-        const auto variant = variants.find(&parameter);
-        const std::string type = variant != variants.end() ? variant->second : std::string();
-        model.parameters.push_back({named.unique_name, label_of(parameter, named.unique_name, type),
-                                    parameter.value.get(), su && std::isfinite(*su) ? su : std::nullopt,
-                                    value_of(parameter, rule, type).text, units_of(parameter, type),
-                                    parameter.start_value.get(), parameter.free.get(),
-                                    !fittable.contains(named.unique_name) || fittable.at(named.unique_name)});
-        ReportParameter& row = model.parameters.back();
-        if (const auto mark = marks.find(&parameter); mark != marks.end()) {
-            row.su_poor = mark->second.poorly_determined;
-            row.su_partner = mark->second.partner;
-            row.su_correlation = mark->second.correlation;
-        }
-        if (const auto place = places.find(&parameter); place != places.end()) {
-            row.datablock = place->second.block_name;
-            row.category = place->second.category;
-            row.entry = place->second.row_label;
-            row.name = place->second.name;
-        }
-        if (parameter.spec != nullptr) {
-            row.uid = std::string(parameter.spec->category) + "." + parameter.spec->name;
-            if (row.name.empty()) row.name = parameter.spec->name;
-            if (row.category.empty()) row.category = parameter.spec->category;
-            // Each number in its shorter form (table_value_su, table_number).
-            const FileText text = file_text(parameter, rule);
-            // A value with an s.u. keeps the rounding the s.u. gives it; one without has three significant digits.
-            if (row.su && *row.su != 0.0 && std::isfinite(*row.su)) {
-                std::tie(row.value_cell, row.su_cell) = table_value_su(row.value, text.value, text.su, true, rule);
-            } else {
-                row.value_cell = table_number(row.value, text.value, true);
-                row.su_cell = text.su;
-            }
-            // The start in the item's display format, as the CLI table writes it (one rule for every form).
-            if (row.start) row.start_cell = table_number(*row.start, display_text(row.uid, *row.start, type), true);
-            row.min_cell = bound_text(row.uid, parameter.spec->range.min);
-            row.max_cell = bound_text(row.uid, parameter.spec->range.max);
-        } else {
-            row.value_cell = table_number(row.value, shortest(row.value), true);
-            if (row.su) row.su_cell = table_number(*row.su, shortest(*row.su), true);
-        }
-        // An s.u. the fit could not compute (crysta's su_undefined; owner record 2026-11-08) reads "undefined", with
-        // one note under the table.
-        const auto& undefined = project.fit_result.undefined_su;
-        const std::string engine_name = row.entry.empty() ? row.name : row.entry + "." + row.name;
-        if ((row.su && std::isnan(*row.su)) ||
-            (row.free && !row.su && std::find(undefined.begin(), undefined.end(), engine_name) != undefined.end())) {
-            row.su_cell = std::string(kUndefinedSu);
-        }
-    }
+    add_parameters(model, project, view, rule);
     model.relations = relations_of(project);
     for (const Structure* structure : view.structures()) {
         ReportStructure built = structure_of(*structure, rule);
