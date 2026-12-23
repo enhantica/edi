@@ -1439,6 +1439,19 @@ void take_resolution_term(InstrumentProfile& profile, Parameter& parameter, cons
     }
 }
 
+// A setup item or line shift the bank does not carry at all is not stated either.
+void keep_absent_items(InstrumentProfile& profile, InstrumentBase& instrument) {
+    for (OptionalParameter* slot : {&instrument.setup_polarization_coefficient, &instrument.setup_monochromator_twotheta,
+                                    &instrument.calib_sample_displacement, &instrument.calib_sample_transparency}) {
+        if (*slot) continue;
+        const auto* spec = slot == &instrument.setup_polarization_coefficient ? &spec::instrument_polarization_coefficient
+                           : slot == &instrument.setup_monochromator_twotheta ? &spec::instrument_monochromator_twotheta
+                           : slot == &instrument.calib_sample_displacement    ? &spec::instrument_sample_displacement
+                                                                              : &spec::instrument_sample_transparency;
+        profile.kept[spec->edi_names[0]] = InstrumentProfile::Keep::own;
+    }
+}
+
 // The profile a bank states (edi ADR-0129 item 7). Each field has one role (field_role): an offset the file states
 // is taken, one it does not is kept; a setup item likewise, taken locked; a resolution term the file states is taken
 // and locked, one it leaves unknown (a placeholder) is kept out of the fit, and any other is the file's own value
@@ -1477,16 +1490,7 @@ InstrumentProfile profile_of(const InstrumentBank& bank) {
             }
         }
     }
-    // A setup item or line shift the bank does not carry at all is not stated either.
-    for (OptionalParameter* slot : {&instrument.setup_polarization_coefficient, &instrument.setup_monochromator_twotheta,
-                                    &instrument.calib_sample_displacement, &instrument.calib_sample_transparency}) {
-        if (*slot) continue;
-        const auto* spec = slot == &instrument.setup_polarization_coefficient ? &spec::instrument_polarization_coefficient
-                           : slot == &instrument.setup_monochromator_twotheta ? &spec::instrument_monochromator_twotheta
-                           : slot == &instrument.calib_sample_displacement    ? &spec::instrument_sample_displacement
-                                                                              : &spec::instrument_sample_transparency;
-        profile.kept[spec->edi_names[0]] = InstrumentProfile::Keep::own;
-    }
+    keep_absent_items(profile, instrument);
     // A profile without a wavelength leaves the receiver's wavelength pair in place.
     if (!tof && !states(instrument.setup_wavelength)) {
         if (!states(instrument.setup_wavelength_2))
