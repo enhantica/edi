@@ -17180,6 +17180,106 @@ struct AssistantViewModel::State {
         }
     }
 
+    bool generic_turn_completed(const Object& params, EventFailure& diagnostic, const FileProjection& publication) {
+        diagnostic.stage = "TURN_END_VALIDATE";
+        const auto turn = params.value("turn").toObject();
+        if (generic_id(turn.value("id")) != generic_turn) return false;
+        const auto status = turn.value("status").toString();
+        if (status != "completed" && status != "interrupted" && status != "failed") throw std::runtime_error("Agent terminal status is invalid");
+        diagnostic.stage="TURN_END_ERROR";
+        const auto originalThread=generic_thread,originalTurn=generic_turn;
+        const auto suppliedError=turn.value("error");
+        const auto errorPresence=suppliedError.isUndefined()?"absent":suppliedError.isNull()?"null":suppliedError.isObject()?"object":"invalid";
+        const auto observedError=retain_provider_error(suppliedError,"terminal",false);
+        if(!publication.input_current() || generic_thread!=originalThread || generic_turn!=originalTurn)return false;
+        diagnostic.stage = "TURN_END_NATIVE";
+        if (native_fit || native_worker_admitted()) {
+            if (status == "completed") throw std::runtime_error("Agent completed before its native action result");
+            native_retire(true);
+            if (!publication.input_current()) return false;
+            generic_revoke_pending = true; agent->beginOperation(Limits::revoke_ms, 0);
+            if (!publication.input_current()) return false;
+        }
+        if(status=="completed" && !generic_clear_pending && !generic_context_pending) {
+            chat_reveal_requested=true;
+            notify();
+            if(!publication.input_current() || generic_thread!=originalThread || generic_turn!=originalTurn)return false;
+        }
+        diagnostic.stage = "TURN_END_ITEMS";
+        if (turn.contains("items")) {
+            if (!turn.value("items").isArray()) throw std::runtime_error("Agent terminal snapshot is invalid");
+            for (const auto& value : turn.value("items").toArray()) {
+                diagnostic.stage = "TURN_END_ITEM_VALIDATE";
+                const auto item = value.toObject(); const auto type = generic_id(item.value("type"));
+                const bool final = status == "completed" || generic_final_items.contains(generic_id(item.value("id"))) ||
+                    (generic_status_item(type) && generic_final_status(type, item.value("status")));
+                diagnostic.stage = "TURN_END_ITEM_ENTER";
+                generic_item(item, final, true, diagnostic);
+                diagnostic.stage = "TURN_END_ITEMS";
+                if (!publication.input_current() || !generic_authenticated) return false;
+            }
+        }
+        diagnostic.stage = "TURN_END_UNFINISHED";
+        if (status == "completed") for (auto it = generic_items.constBegin(); it != generic_items.constEnd(); ++it)
+            if (generic_item_snapshot(it.key()).value("type") != "userMessage" && generic_item_snapshot(it.key()).value("type") != "reasoning" && !generic_final_items.contains(it.key()))
+                throw std::runtime_error("Agent terminal omitted an unfinished activity outcome");
+        diagnostic.stage = "TURN_END_HISTORY";
+        auto next = history;
+        for (qsizetype i = 0; i < next.size(); ++i) {
+            auto row = next[i].toObject();
+            if (row.value("status") == "in_progress" && owns_live_history_row(row)) { row["status"] = status; next[i] = row; }
+        }
+        // Retired UI context settles its real protocol without a new archive write.
+        const bool discarded = generic_clear_pending || generic_context_pending;
+        const bool retained = !discarded && publish(std::move(next));
+        if (!publication.input_current()) return false;
+        if (!discarded && !retained) { generic_fail(storage_error); return false; }
+        diagnostic.stage = "TURN_END_RECEIPTS";
+        if (retained && status == "completed" && !generic_revoke_pending) {
+            auto links=std::make_shared<ReportLinks>();links->workspace=generic_workspace;
+            for(const auto& record:native_records)if(record && record->thread==originalThread && record->turn==originalTurn &&
+                record->tool=="save_project" && record->completed && !record->retired && !record->discarded && record->saved_directory &&
+                record->outcome.value("saved")==true && record->outcome.value("committed")==true)
+                links->saved_projects.push_back(record->saved_directory);
+            for (auto it = generic_item_rows.constBegin(); it != generic_item_rows.constEnd(); ++it)
+                if (generic_item_snapshot(it.key()).value("type") == "agentMessage" && generic_final_items.contains(it.key()))
+                    generic_report_roots.insert(it.value(), links);
+        }
+        // This receipt follows validation AND durable original-outcome
+        // retention. Keep it only on still-pending owned steer requests;
+        // their definite refusals may arrive after this terminal event.
+        for (auto it = generic_rpc_turns.begin(); it != generic_rpc_turns.end(); ++it)
+            if (it->thread == generic_thread && it->turn == generic_turn) {
+                it->terminal_observed = true; it->terminal_retained = retained;
+            }
+        if (generic_interrupt_thread == generic_thread && generic_interrupt_turn == generic_turn) {
+            generic_interrupt_thread.clear(); generic_interrupt_turn.clear();
+        }
+        work_end(status=="completed"?"completed":status=="interrupted"?"interrupted":"failed",status=="completed"?QString{}:observedError.cause,
+            {{"provider_error_presence",QLatin1StringView(errorPresence)}});
+        if(!publication.input_current())return false;
+        generic_terminal_turn = generic_turn;
+        generic_busy = false; generic_turn.clear(); generic_items.clear(); generic_item_rows.clear(); generic_final_items.clear(); generic_item_bytes = 0; generic_progress_bytes = 2; generic_plan_progress = {}; generic_summary_parts.clear(); /* Explicit Stop remains the only input-caused revoke latch. */
+        diagnostic.stage = "TURN_END_SETTLE";
+        if (!generic_retire_question()) return false;
+        if (native_receipt) native_receipt->retired = true;
+        native_receipt.reset();
+        if (!publication.input_current()) return false;
+        if (generic_revoke_pending) generic_settle_revoke();
+        else agent->settleOperation();
+        if (!publication.input_current()) return false;
+        if(!generic_thread.isEmpty() && session_name_after_first_turn==generic_thread) {
+            session_name_after_first_turn.clear();
+            name_current_session(project && project->title()!=project->name()?project->title():QString());
+            if (!publication.input_current()) return false;
+        }
+        if(status!="completed" && !generic_clear_pending)error=!observedError.message.isEmpty()?observedError.message:
+            status=="interrupted"?QObject::tr("The reply was interrupted. Your work is kept."):
+            QObject::tr("The reply failed without a reason. Your work is kept.");
+        if(std::exchange(generic_stop_returned_card_text,false))
+            error=bounded_error(error+QObject::tr(" What you typed in the question card is in the message box."));
+        return true;
+    }
     void generic_event(const QString& method, const Object& params, EventFailure& diagnostic, quint64 settingsObservation=0) {
         if (!publishing) return;
         if (method == "thread/settings/updated") {
@@ -17420,103 +17520,7 @@ struct AssistantViewModel::State {
                 generic_plan_progress = planObject; generic_progress_bytes = generic_progress_bytes - old + next; agent->activity();
             }
         } else if (method == "turn/completed") {
-            diagnostic.stage = "TURN_END_VALIDATE";
-            const auto turn = params.value("turn").toObject();
-            if (generic_id(turn.value("id")) != generic_turn) return;
-            const auto status = turn.value("status").toString();
-            if (status != "completed" && status != "interrupted" && status != "failed") throw std::runtime_error("Agent terminal status is invalid");
-            diagnostic.stage="TURN_END_ERROR";
-            const auto originalThread=generic_thread,originalTurn=generic_turn;
-            const auto suppliedError=turn.value("error");
-            const auto errorPresence=suppliedError.isUndefined()?"absent":suppliedError.isNull()?"null":suppliedError.isObject()?"object":"invalid";
-            const auto observedError=retain_provider_error(suppliedError,"terminal",false);
-            if(!publication.input_current() || generic_thread!=originalThread || generic_turn!=originalTurn)return;
-            diagnostic.stage = "TURN_END_NATIVE";
-            if (native_fit || native_worker_admitted()) {
-                if (status == "completed") throw std::runtime_error("Agent completed before its native action result");
-                native_retire(true);
-                if (!publication.input_current()) return;
-                generic_revoke_pending = true; agent->beginOperation(Limits::revoke_ms, 0);
-                if (!publication.input_current()) return;
-            }
-            if(status=="completed" && !generic_clear_pending && !generic_context_pending) {
-                chat_reveal_requested=true;
-                notify();
-                if(!publication.input_current() || generic_thread!=originalThread || generic_turn!=originalTurn)return;
-            }
-            diagnostic.stage = "TURN_END_ITEMS";
-            if (turn.contains("items")) {
-                if (!turn.value("items").isArray()) throw std::runtime_error("Agent terminal snapshot is invalid");
-                for (const auto& value : turn.value("items").toArray()) {
-                    diagnostic.stage = "TURN_END_ITEM_VALIDATE";
-                    const auto item = value.toObject(); const auto type = generic_id(item.value("type"));
-                    const bool final = status == "completed" || generic_final_items.contains(generic_id(item.value("id"))) ||
-                        (generic_status_item(type) && generic_final_status(type, item.value("status")));
-                    diagnostic.stage = "TURN_END_ITEM_ENTER";
-                    generic_item(item, final, true, diagnostic);
-                    diagnostic.stage = "TURN_END_ITEMS";
-                    if (!publication.input_current() || !generic_authenticated) return;
-                }
-            }
-            diagnostic.stage = "TURN_END_UNFINISHED";
-            if (status == "completed") for (auto it = generic_items.constBegin(); it != generic_items.constEnd(); ++it)
-                if (generic_item_snapshot(it.key()).value("type") != "userMessage" && generic_item_snapshot(it.key()).value("type") != "reasoning" && !generic_final_items.contains(it.key()))
-                    throw std::runtime_error("Agent terminal omitted an unfinished activity outcome");
-            diagnostic.stage = "TURN_END_HISTORY";
-            auto next = history;
-            for (qsizetype i = 0; i < next.size(); ++i) {
-                auto row = next[i].toObject();
-                if (row.value("status") == "in_progress" && owns_live_history_row(row)) { row["status"] = status; next[i] = row; }
-            }
-            // Retired UI context settles its real protocol without a new archive write.
-            const bool discarded = generic_clear_pending || generic_context_pending;
-            const bool retained = !discarded && publish(std::move(next));
-            if (!publication.input_current()) return;
-            if (!discarded && !retained) { generic_fail(storage_error); return; }
-            diagnostic.stage = "TURN_END_RECEIPTS";
-            if (retained && status == "completed" && !generic_revoke_pending) {
-                auto links=std::make_shared<ReportLinks>();links->workspace=generic_workspace;
-                for(const auto& record:native_records)if(record && record->thread==originalThread && record->turn==originalTurn &&
-                    record->tool=="save_project" && record->completed && !record->retired && !record->discarded && record->saved_directory &&
-                    record->outcome.value("saved")==true && record->outcome.value("committed")==true)
-                    links->saved_projects.push_back(record->saved_directory);
-                for (auto it = generic_item_rows.constBegin(); it != generic_item_rows.constEnd(); ++it)
-                    if (generic_item_snapshot(it.key()).value("type") == "agentMessage" && generic_final_items.contains(it.key()))
-                        generic_report_roots.insert(it.value(), links);
-            }
-            // This receipt follows validation AND durable original-outcome
-            // retention. Keep it only on still-pending owned steer requests;
-            // their definite refusals may arrive after this terminal event.
-            for (auto it = generic_rpc_turns.begin(); it != generic_rpc_turns.end(); ++it)
-                if (it->thread == generic_thread && it->turn == generic_turn) {
-                    it->terminal_observed = true; it->terminal_retained = retained;
-                }
-            if (generic_interrupt_thread == generic_thread && generic_interrupt_turn == generic_turn) {
-                generic_interrupt_thread.clear(); generic_interrupt_turn.clear();
-            }
-            work_end(status=="completed"?"completed":status=="interrupted"?"interrupted":"failed",status=="completed"?QString{}:observedError.cause,
-                {{"provider_error_presence",QLatin1StringView(errorPresence)}});
-            if(!publication.input_current())return;
-            generic_terminal_turn = generic_turn;
-            generic_busy = false; generic_turn.clear(); generic_items.clear(); generic_item_rows.clear(); generic_final_items.clear(); generic_item_bytes = 0; generic_progress_bytes = 2; generic_plan_progress = {}; generic_summary_parts.clear(); /* Explicit Stop remains the only input-caused revoke latch. */
-            diagnostic.stage = "TURN_END_SETTLE";
-            if (!generic_retire_question()) return;
-            if (native_receipt) native_receipt->retired = true;
-            native_receipt.reset();
-            if (!publication.input_current()) return;
-            if (generic_revoke_pending) generic_settle_revoke();
-            else agent->settleOperation();
-            if (!publication.input_current()) return;
-            if(!generic_thread.isEmpty() && session_name_after_first_turn==generic_thread) {
-                session_name_after_first_turn.clear();
-                name_current_session(project && project->title()!=project->name()?project->title():QString());
-                if (!publication.input_current()) return;
-            }
-            if(status!="completed" && !generic_clear_pending)error=!observedError.message.isEmpty()?observedError.message:
-                status=="interrupted"?QObject::tr("The reply was interrupted. Your work is kept."):
-                QObject::tr("The reply failed without a reason. Your work is kept.");
-            if(std::exchange(generic_stop_returned_card_text,false))
-                error=bounded_error(error+QObject::tr(" What you typed in the question card is in the message box."));
+            if (!generic_turn_completed(params, diagnostic, publication)) return;
         }
         diagnostic.stage = "EVENT_PRESENT";
         if (!publication.input_current()) return;
