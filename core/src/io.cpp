@@ -1657,6 +1657,25 @@ struct StructureTextEdit {
     ModeFamilyTextResult* mode_families;
 };
 
+// Optional IUCr IT number: a positive integer, presence-tracked. `_space_group` is an
+// unmodelled category for the tag policy, so the tag needs no registry entry.
+void read_it_number(const Block& block, Structure& structure, const std::string& where) {
+    if (const std::string* number = block.find("_space_group.it_number")) {
+        std::size_t consumed = 0;
+        int value = 0;
+        try {
+            value = std::stoi(*number, &consumed);
+        } catch (const std::exception&) {
+            consumed = 0;
+        }
+        if (consumed != number->size() || value < 1 || value > 230) {
+            fail_schema(where, "invalid-it-number",
+                        "_space_group.it_number '" + *number + "' is not an IT number (1..230)");
+        }
+        structure.space_group.it_number = value;
+    }
+}
+
 Structure structure_from_block(const Block& block, const std::string& where,
                                const WarningSink& on_warning = {}, const StructureTextEdit* edit = nullptr) {
     require_edi_schema(block, where);
@@ -1686,22 +1705,7 @@ Structure structure_from_block(const Block& block, const std::string& where,
     if (const std::string* code = block.find("_space_group.coord_system_code")) {
         structure.space_group.coord_system_code = *code;
     }
-    // Optional IUCr IT number: a positive integer, presence-tracked. `_space_group` is an
-    // unmodelled category for the tag policy, so the tag needs no registry entry.
-    if (const std::string* number = block.find("_space_group.it_number")) {
-        std::size_t consumed = 0;
-        int value = 0;
-        try {
-            value = std::stoi(*number, &consumed);
-        } catch (const std::exception&) {
-            consumed = 0;
-        }
-        if (consumed != number->size() || value < 1 || value > 230) {
-            fail_schema(where, "invalid-it-number",
-                        "_space_group.it_number '" + *number + "' is not an IT number (1..230)");
-        }
-        structure.space_group.it_number = value;
-    }
+    read_it_number(block, structure, where);
     read_into(structure.cell.length_a,
               parse_parameter(cell_value(block, spec::cell_length_a.edi_names[0], where), where),
               where);
