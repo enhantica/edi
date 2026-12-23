@@ -8371,6 +8371,43 @@ struct AssistantViewModel::State {
         };
         control_start(run->call,control_target(run),std::move(request));
     }
+    // Answers the press on the naming button: reads the names back, then ends the call or goes on with the larger action.
+    void widget_background_names_finished(const std::shared_ptr<NativeWidget>& run, bool equal, bool delivered,
+                                          const QString& message, ControlCause cause) {
+        if(!widget_owned(run))return;
+        if(run->receiver && run->receiver->state_.get()==this)control_failure(run, delivered ? ControlCause::None : cause);
+        try {
+            const auto parentRun=run->create_parent.lock();const auto input=run->background_input;
+            const bool settled=delivered && input && input->consumed && ((run->estimate_then_names && equal) || (input->outcome.applied && input->outcome.published));
+            if(input && input->outcome.applied){++run->completed_steps;run->step_counted=true;native_call->may_have_written=true;}
+            if(parentRun)create_widget_take_child(parentRun,run);
+            else widget_sequence_retain(run); // Factual applied state precedes refresh/readback.
+            if(!run->receiver || run->receiver->state_.get()!=this || !widget_owned(run) || (parentRun && !create_widget_owned(parentRun)))return;
+            bool actual=settled;
+            if(actual) {
+                const auto call=*native_call;native_refresh(call);
+                if(!run->receiver || run->receiver->state_.get()!=this || !widget_owned(run) || (parentRun && !create_widget_owned(parentRun)))return;
+                actual=widget_entry_current(run,nullptr) && run->project->currentExperiment() &&
+                    run->project->currentExperiment()->experiment()==run->background_experiment;
+            }
+            if(actual) {
+                const auto pointIds=edi::position_point_ids(*run->background_experiment);
+                const auto& anchors=run->background_experiment->background;
+                if(anchors.size()!=input->members.size() || pointIds.size()!=anchors.size())actual=false;
+                for(std::size_t i=0;actual && i<anchors.size();++i)
+                    actual=anchors[i].get()==input->members[i] && anchors[i]->id.value()==pointIds[i];
+            }
+            if(delivered && !actual)control_failure(run,ControlCause::Commit);
+            if(!parentRun) {
+                if(!actual){widget_refuse(run,message.isEmpty()?widget_outcome_error:message);return;}
+                native_finish(true,widget_sequence_progress(run,QObject::tr("Background IDs assigned by the original button with ordinary Undo"),true));return;
+            }
+            widget_end(run);
+            if(!run->receiver || run->receiver->state_.get()!=this || !create_widget_owned(parentRun))return;
+            if(!actual){create_widget_refuse(parentRun,message.isEmpty()?widget_outcome_error:message,false,"background-names");return;}
+            create_widget_advance(parentRun);
+        }catch(...){if(widget_owned(run))widget_refuse(run,widget_caught());}
+    }
     void widget_background_names(const std::shared_ptr<NativeWidget>& run) {
         if(!widget_entry_current(run,nullptr) || !widget_page_selected(run) || !widget_input || !run->project->currentExperiment() ||
             run->project->currentExperiment()->experiment()!=run->background_experiment){widget_refuse(run,widget_outcome_error);return;}
@@ -8411,39 +8448,7 @@ struct AssistantViewModel::State {
             if(run->receiver && run->receiver->state_.get()==this && run->edit_scope){end_own_edit(run->edit_scope);run->edit_scope=0;}
         };
         auto captured_completed=[this,run,equal](bool delivered,const QString& message, ControlCause cause) {
-            if(!widget_owned(run))return;
-            if(run->receiver && run->receiver->state_.get()==this)control_failure(run, delivered ? ControlCause::None : cause);
-            try {
-                const auto parentRun=run->create_parent.lock();const auto input=run->background_input;
-                const bool settled=delivered && input && input->consumed && ((run->estimate_then_names && equal) || (input->outcome.applied && input->outcome.published));
-                if(input && input->outcome.applied){++run->completed_steps;run->step_counted=true;native_call->may_have_written=true;}
-                if(parentRun)create_widget_take_child(parentRun,run);
-                else widget_sequence_retain(run); // Factual applied state precedes refresh/readback.
-                if(!run->receiver || run->receiver->state_.get()!=this || !widget_owned(run) || (parentRun && !create_widget_owned(parentRun)))return;
-                bool actual=settled;
-                if(actual) {
-                    const auto call=*native_call;native_refresh(call);
-                    if(!run->receiver || run->receiver->state_.get()!=this || !widget_owned(run) || (parentRun && !create_widget_owned(parentRun)))return;
-                    actual=widget_entry_current(run,nullptr) && run->project->currentExperiment() &&
-                        run->project->currentExperiment()->experiment()==run->background_experiment;
-                }
-                if(actual) {
-                    const auto pointIds=edi::position_point_ids(*run->background_experiment);
-                    const auto& anchors=run->background_experiment->background;
-                    if(anchors.size()!=input->members.size() || pointIds.size()!=anchors.size())actual=false;
-                    for(std::size_t i=0;actual && i<anchors.size();++i)
-                        actual=anchors[i].get()==input->members[i] && anchors[i]->id.value()==pointIds[i];
-                }
-                if(delivered && !actual)control_failure(run,ControlCause::Commit);
-                if(!parentRun) {
-                    if(!actual){widget_refuse(run,message.isEmpty()?widget_outcome_error:message);return;}
-                    native_finish(true,widget_sequence_progress(run,QObject::tr("Background IDs assigned by the original button with ordinary Undo"),true));return;
-                }
-                widget_end(run);
-                if(!run->receiver || run->receiver->state_.get()!=this || !create_widget_owned(parentRun))return;
-                if(!actual){create_widget_refuse(parentRun,message.isEmpty()?widget_outcome_error:message,false,"background-names");return;}
-                create_widget_advance(parentRun);
-            }catch(...){if(widget_owned(run))widget_refuse(run,widget_caught());}
+            widget_background_names_finished(run,equal,delivered,message,cause);
         };
         run->background_input.reset();
         // AssistantWidgetInput::stop retains the preceding Request through its
