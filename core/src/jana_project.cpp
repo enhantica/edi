@@ -272,6 +272,7 @@ Model atoms(const Source& file, Job& job) {
             }
         }
     }
+    detail::place_sites(job.structure);
     if (!job.structure.atom_site_aniso.empty()) complete_atom_site_aniso(job.structure);
     return out;
 }
@@ -564,6 +565,7 @@ Project convert(const std::string& path, const WarningSink& warn) {
         detail::add_shared_shift_relations(project, groups, [&](const std::string& member) {
             m50.fail("the restricted parameter " + member + " has no name", 0);
         });
+        detail::check_moved_relations(project);
         if (!apply_relations(project)) m50.fail("the Jana restrictions cannot be held as EasyDiffraction relations: " + relation_problem(project), 0);
         refresh_relations(project);
     }

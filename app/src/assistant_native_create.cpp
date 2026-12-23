@@ -189,6 +189,7 @@ edi::Structure mapped_structure(const Object& source) {
             for(std::size_t i=0;i<parameters.size();++i)edi::assign_value(*parameters[i],finite(row,keys[i]));
         }
     }
+    edi::detail::place_sites(result);
     return result;
 }
 }

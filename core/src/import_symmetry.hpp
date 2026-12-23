@@ -8,6 +8,7 @@
 
 namespace edi {
 struct Structure;
+struct Project;
 struct AtomSite;
 struct SampleBroadening;
 namespace detail {
@@ -15,6 +16,13 @@ namespace detail {
 // declaration. Returns its letter only; the existing completion checks still
 // require all supplied coordinates, occupancy and ADPs to remain exact.
 std::string inferred_wyckoff_letter(const Structure& structure,const AtomSite& site);
+// Puts each site of a crystal structure on its Wyckoff position's representative (crysta::place_sites): a site written
+// at another image of its position moves there with its s.u.s, free flags and tensor, and a rounded special coordinate
+// becomes exact. A magnetic structure and one with mode families stay as written. Returns the ids of the moved sites.
+std::vector<std::string> place_sites(Structure& structure);
+// Refuses a project whose relations name a coordinate place_sites moved: such a relation holds for the point as it was
+// written. Forgets the moves.
+void check_moved_relations(Project& project);
 // File import dialects may use a known alternate spelling of one exact setting.
 std::optional<SpaceGroupSettingName> unambiguous_space_group_alias(const std::string& name);
 std::optional<double> import_atomic_mass(const std::string& type_symbol);

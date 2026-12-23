@@ -359,6 +359,7 @@ Structure crystal(const Block& block) {
         site.wyckoff_letter = detail::inferred_wyckoff_letter(structure, site);
         structure.atom_sites.push_back(site);
     }
+    detail::place_sites(structure);
     return structure;
 }
 

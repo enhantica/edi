@@ -1945,6 +1945,7 @@ Structure structure_from_block(const Block& block, const std::string& where,
     // An anisotropic site without a tensor row gets the tensor of its isotropic value, and every tensor loads as
     // its resolved site symmetry ties it, with adp_iso its equivalent (ADR 0027).
     add_missing_aniso_rows(structure);
+    detail::place_sites(structure);
     complete_atom_site_aniso(structure);
     // crysta's one acceptance rule for a magnetic structure, as its own load applies it.
     if (!structure.magnetic->operations.empty() || !structure.magnetic->radial_coefficients.empty()) {
@@ -6807,6 +6808,11 @@ static Project load_project_folder(const std::string& directory, const WarningSi
                 }
                 project.constraints.push_back(constraint);
             }
+        }
+        try {
+            detail::check_moved_relations(project);
+        } catch (const std::invalid_argument& error) {
+            fail_domain(analysis_file.string(), "relation-of-moved-atom", error.what());
         }
         // edi ADR-0081: independent without a scan fits each experiment alone; sequential needs one.
         if (project.fitting_mode == "sequential" &&

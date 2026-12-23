@@ -1526,18 +1526,14 @@ namespace {
 crysta::WyckoffMatch native_wyckoff_match(const Structure& structure, const AtomSite& site,
                                          const crysta::SpaceGroup& group) {
     const auto cell = completed_cell(structure);
-    // Crysta's CIF site policy is 0.01 Angstrom (ADR-0103).
-    constexpr double tolerance_angstrom = 0.01;
-    std::array<double, 3> tolerance{};
-    for (std::size_t axis = 0; axis < tolerance.size(); ++axis) {
+    for (std::size_t axis = 0; axis < 3; ++axis) {
         const double length = cell.parameters[axis].value();
         if (!std::isfinite(length) || length <= 0.) {
             throw std::invalid_argument("Automatic Wyckoff assignment needs a valid native cell");
         }
-        tolerance[axis] = tolerance_angstrom / length;
     }
     const std::array<double, 3> fract{site.fract_x.value.get(), site.fract_y.value.get(), site.fract_z.value.get()};
-    return crysta::wyckoff_position_of(group, fract, tolerance);
+    return crysta::wyckoff_position_of(group, fract, crysta::wyckoff_tolerance(cell));
 }
 }  // namespace
 
@@ -1712,6 +1708,111 @@ std::vector<detail::HklTerm> detail::engine_broadening_form(const Structure& str
 std::string detail::inferred_wyckoff_letter(const Structure& structure, const AtomSite& site) {
     return letter_source(structure) == LetterSource::Table ? native_wyckoff_match(structure, site, resolve_group(structure)).letter
                                          : std::string{};
+}
+
+namespace {
+// The letters and coordinates of `engine`'s sites, a structure with the same sites in the same order; for those `whole`
+// names, the rest of each coordinate's state and the displacement tensor too.
+template <class Whole>
+void adopt_sites(Structure& structure, const crysta::Structure& engine, const Whole& whole) {
+    const auto state = [](Parameter& to, const crysta::Parameter& from) {
+        if (to.value.get() != from.value()) to.value = from.value();
+        if (to.free.get() != from.free()) to.free = from.free();
+        if (to.uncertainty.get() != from.uncertainty()) to.uncertainty = from.uncertainty();
+        if (to.start_value.get() != from.start_value()) to.start_value = from.start_value();
+        if (to.start_uncertainty.get() != from.start_uncertainty()) to.start_uncertainty = from.start_uncertainty();
+    };
+    for (std::size_t i = 0; i < structure.atom_sites.size(); ++i) {
+        AtomSite& site = *structure.atom_sites[i];
+        const crysta::AtomSite& done = engine.atom_sites[i];
+        if (site.wyckoff_letter.value() != done.wyckoff_letter.get()) site.wyckoff_letter = done.wyckoff_letter.get();
+        Parameter* const coordinates[3] = {&site.fract_x, &site.fract_y, &site.fract_z};
+        const bool all = whole(site.id.value());
+        for (std::size_t axis = 0; axis < 3; ++axis) {
+            if (all) {
+                state(*coordinates[axis], done.fract[axis]);
+            } else if (coordinates[axis]->value.get() != done.fract[axis].value()) {
+                coordinates[axis]->value = done.fract[axis].value();
+            }
+        }
+        if (!all) continue;
+        for (const auto& tensor : structure.atom_site_aniso) {
+            if (tensor->id.value() != site.id.value()) continue;
+            for (const crysta::AtomSiteAniso& row : engine.atom_site_aniso) {
+                if (row.site_id.value() != site.id.value()) continue;
+                const std::vector<Parameter*> components = tensor->parameters();
+                for (std::size_t k = 0; k < components.size(); ++k) state(*components[k], row.adp[k]);
+            }
+        }
+    }
+}
+}  // namespace
+
+std::vector<std::string> detail::place_sites(Structure& structure) {
+    // A mode family's coordinates are its reference plus its amplitudes, so they stay as written.
+    if (!structure.magnetic->operations.empty() || !structure.magnetic->kept_iso.empty() || structure.atom_sites.empty()) {
+        return {};
+    }
+    const auto valid = [](double length) { return std::isfinite(length) && length > 0.; };
+    const crysta::Cell cell = completed_cell(structure);
+    if (!valid(cell.parameters[0].value()) || !valid(cell.parameters[1].value()) || !valid(cell.parameters[2].value())) {
+        return {};
+    }
+    crysta::Structure engine(cell, resolve_group(structure), to_crysta_atom_sites(structure.atom_sites));
+    engine.atom_site_aniso = to_crysta_atom_site_aniso(structure);
+    std::vector<std::string> moved = crysta::place_sites(engine);
+    for (std::size_t i = 0; i < structure.atom_sites.size(); ++i) {
+        const AtomSite& site = *structure.atom_sites[i];
+        if (std::ranges::find(moved, site.id.value()) == moved.end()) continue;
+        const Parameter* const written[3] = {&site.fract_x, &site.fract_y, &site.fract_z};
+        for (std::size_t axis = 0; axis < 3; ++axis) {
+            if (std::abs(written[axis]->value.get() - engine.atom_sites[i].fract[axis].value()) > 1e-6) {
+                structure.moved_coordinates.push_back(site.id.value() + "." + "xyz"[axis]);
+            }
+        }
+    }
+    adopt_sites(structure, engine, [&moved](const std::string& id) { return std::ranges::find(moved, id) != moved.end(); });
+    return moved;
+}
+
+void detail::check_moved_relations(Project& project) {
+    std::set<std::string> related;
+    for (const auto& constraint : project.constraints) {
+        if (!constraint->enabled.get()) continue;
+        try {
+            for (const std::string& name : constraint_names(constraint->expression.value())) related.insert(name);
+        } catch (const std::invalid_argument&) {
+            // a rule crysta cannot parse is reported where the relations are read
+        }
+    }
+    const auto slots = named_slots(project);
+    for (auto& structure : project.structures) {
+        const std::vector<std::string> moved = std::exchange(structure->moved_coordinates, {});
+        for (const std::string& coordinate : moved) {
+            const std::size_t dot = coordinate.rfind('.');
+            for (const auto& site : structure->atom_sites) {
+                if (site->id.value() != coordinate.substr(0, dot)) continue;
+                const char axis = coordinate.back();
+                const Parameter* const held = axis == 'x' ? &site->fract_x : axis == 'y' ? &site->fract_y : &site->fract_z;
+                for (const auto& alias : project.aliases) {
+                    if (!related.contains(alias->id.value())) continue;
+                    const std::string& name = alias->parameter_unique_name.value();
+                    if (std::ranges::none_of(slots, [&](const NamedSlot& slot) {
+                            return slot.parameter == held && slot.unique_name == name;
+                        })) {
+                        continue;
+                    }
+                    std::ostringstream at;
+                    at.imbue(std::locale::classic());
+                    at << site->fract_x.value.get() << ", " << site->fract_y.value.get() << ", " << site->fract_z.value.get();
+                    throw std::invalid_argument(
+                        "the relation on " + coordinate + " of the structure '" + structure->name.value() +
+                        "' was made for another image of its Wyckoff position; write the atom at (" + at.str() +
+                        ") and the relation for that point");
+                }
+            }
+        }
+    }
 }
 
 detail::FullProfSiteGeometry detail::fullprof_site_geometry(const Structure& structure, const AtomSite& site) {
