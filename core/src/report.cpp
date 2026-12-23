@@ -1182,6 +1182,23 @@ ParameterLookup parameter_lookup(const Project* project) {
     return lookup;
 }
 
+// A value with an s.u. is rounded by it, as a file writes it, and the s.u. by the uncertainty rule, never by
+// the value's own format.
+std::pair<std::string, std::string> value_and_su_cells(const std::string& uid, double value, double su,
+                                                       const std::string& variant, const std::string& rule) {
+    std::string value_cell = number_of(uid, value, 13, variant);
+    std::string su_cell = number_of(uid, su, 10, variant);
+    if (!uid.empty() && std::isfinite(su) && su > 0.0 && std::isfinite(value)) {
+        const FileText fitted = fitted_text(uid, value, su, rule);
+        const auto [value_text, su_text] = table_value_su(value, fitted.value, fitted.su, false);
+        value_cell = padded_left(value_text, 13);
+        su_cell = padded_left(su_text, 10);
+    } else if (!in_decimal_range(value)) {
+        value_cell = padded_left(table_number(value, {}, false), 13);
+    }
+    return {value_cell, su_cell};
+}
+
 }  // namespace
 
 std::string parameter_table(const FitResultBase& outcome, const Project* project) {
@@ -1222,18 +1239,7 @@ std::string parameter_table(const FitResultBase& outcome, const Project* project
         if (const std::string units = uid.empty() ? std::string() : units_label(uid, variant); !units.empty()) {
             name += ", " + units;
         }
-        // A value with an s.u. is rounded by it, as a file writes it, and the s.u. by the uncertainty rule, never by
-        // the value's own format.
-        std::string value_cell = number_of(uid, value, 13, variant);
-        std::string su_cell = number_of(uid, su, 10, variant);
-        if (!uid.empty() && std::isfinite(su) && su > 0.0 && std::isfinite(value)) {
-            const FileText fitted = fitted_text(uid, value, su, lookup.rule);
-            const auto [value_text, su_text] = table_value_su(value, fitted.value, fitted.su, false);
-            value_cell = padded_left(value_text, 13);
-            su_cell = padded_left(su_text, 10);
-        } else if (!in_decimal_range(value)) {
-            value_cell = padded_left(table_number(value, {}, false), 13);
-        }
+        auto [value_cell, su_cell] = value_and_su_cells(uid, value, su, variant, lookup.rule);
         if (std::isnan(su)) {
             su_cell = padded_left(std::string(kUndefinedSu), 10);
             any_undefined = true;
