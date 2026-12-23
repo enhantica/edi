@@ -3255,6 +3255,93 @@ Rectangle {
                 "Three fitted samples occupy the same authored sparse column after zooming out");
             mapCount(layer, 1.5, 100, 1, 100,
                 "The shared Map column still paints the 100-count sample beside the break and the two 1-count samples");
+            compare(layer.valueAt(0, 1.15), 100,
+                "The Map reports the painted maximum even when the pointer is closer to the 1-count sample");
+        }
+
+        function test_scan_readout_stops_at_the_painted_endpoint_data() {
+            return [{tag: "map", mode: "map"}, {tag: "stacked", mode: "stacked"}];
+        }
+
+        function test_scan_readout_stops_at_the_painted_endpoint(data) {
+            const endpoint = 2.0015, adjacent = 2.0105;
+            const bank = [[1, 20], [endpoint, 20], [2.02, 0, 0], [2.045, 80], [5, 80]];
+            const scan = reductionProject([bank, bank], []).scanViews;
+            scan.rowsExperiment = 0;
+            scan.xAxis = "d_spacing";
+            const layer = reductionPlot(scan, data.mode, [1, 5]);
+            surface.Window.window.update();
+            tryVerify(() => layer.redrawCount > 0, 5000, "The endpoint witness observes an actual completed reduction");
+            const frame = logicalImage(layer);
+            const column = x => Math.floor((x - 1) * layer.width / 4);
+            compare(column(adjacent), column(endpoint) + 1,
+                "The pointer is in the pixel immediately after the fitted endpoint's pixel");
+            verify(adjacent - endpoint < 4 / layer.width,
+                "The adjacent pixel probes within one pixel width of the same endpoint");
+            function painted(x) {
+                if (data.mode === "map")
+                    return reductionInk(frame.pixel(column(x), Math.floor(layer.height / 2))) > 0.05;
+                for (let y = 0; y < layer.height; ++y)
+                    if (reductionInk(frame.pixel(column(x), y)) > 0.05)
+                        return true;
+                return false;
+            }
+            verify(painted(endpoint), "The fitted endpoint supplies a Map pixel or Stacked stroke");
+            verify(!painted(adjacent), "The adjacent column is empty in the actual chart image");
+            compare(layer.valueAt(0, endpoint), 20, "The drawn endpoint keeps its authored count");
+            verify(Number.isNaN(layer.valueAt(0, adjacent)),
+                "The read-out has no value where the next Map column or Stacked stroke is empty");
+        }
+
+        function test_stationary_scan_hover_follows_the_drawn_row_data() {
+            return test_scan_readout_stops_at_the_painted_endpoint_data();
+        }
+
+        function test_stationary_scan_hover_follows_the_drawn_row(data) {
+            Preferences.resetToDefaults();
+            Preferences.patternYScale = "linear";
+            Preferences.patternHoverShown = true;
+            Preferences.chartSubtractBackground = false;
+            Preferences.chartIncludedOnly = true;
+            const bank = [[1, 20], [2, 20], [2.8, 100], [3, 100], [3.2, 100], [4, 80], [5, 80]];
+            const project = reductionProject([bank, bank], [[[3.25, 3.3]], []]);
+            const scan = project.scanViews;
+            scan.rowsExperiment = 0;
+            project.stackedSpacing = "separate";
+            project.patternXAxis = "d_spacing";
+            chart = factory.createObject(surface, {project, mode: data.mode});
+            ready(scan);
+            tryCompare(scan, "dShown", true, 8000, "The stationary hover displays the authored physical axis");
+            const layer = named("layer"), pointer = named("pointer");
+            const tip = named("hover"), intensity = named("hover.intensity");
+            tryVerify(() => Math.abs(layer.xMin - 1) < 1e-8 && Math.abs(layer.xMax - 5) < 1e-8,
+                3000, "The stationary pointer starts over the midpoint of the full physical range");
+            const ordinate = data.mode === "map" ? scan.rowOf(0) : layer.curveAt(0, 3);
+            mouseMove(pointer, pointer.width / 2, (layer.yMax - ordinate) / (layer.yMax - layer.yMin) * pointer.height);
+            const hovered = () => tip.visible && intensity.visible && intensity.text !== "";
+            const readsPeak = () => hovered() && Math.abs(tip.value - 100) < 1e-8;
+            tryVerify(readsPeak, 3000, "The initial visible hover reports the authored 100-count plateau");
+            const fixed = [pointer.mouseX, pointer.mouseY, tip.atX];
+
+            function afterDrawing(action, included, expected, description) {
+                const builds = layer.traceBuildCount;
+                action();
+                tryVerify(() => scan.includedOnly === included && scan.pending === 0 &&
+                    !project.calculating && layer.traceBuildCount > builds, 8000,
+                    description + " settles and repaints the measured row");
+                tryVerify(() => expected ? readsPeak() : !hovered(), 3000,
+                    description + " refreshes the visible read-out over the 100-count plateau");
+                compare([pointer.mouseX, pointer.mouseY, tip.atX], fixed,
+                    description + " leaves the pointer and the addressed physical coordinate in place");
+            }
+            tryVerify(() => project.readyForEdit(), 8000, "The template is ready before its ordinary region edit");
+            afterDrawing(() => {
+                verify(project.currentExperiment.excludedRegions.setStart(0, 2713),
+                    "The authored region moves to cover the plateau while the pointer stays in the chart");
+            }, true, false, "Editing the exclusion");
+            afterDrawing(() => { Preferences.chartIncludedOnly = false; }, false, true, "Showing the full range");
+            afterDrawing(() => { Preferences.chartIncludedOnly = true; }, true, false, "Returning to Included only");
+            afterDrawing(() => project.undo(), true, true, "Undoing the region edit");
         }
 
         function test_included_scan_hover_respects_a_dead_channel_data() {
@@ -3616,6 +3703,16 @@ Rectangle {
                 {tag: "rebinned-unmatched-peak", incomingStart: 1001, incomingStep: 4,
                     ratio: 1, held: [7997, 1, 1, 1], incoming: [1, 1], heldDead: -1, incomingDead: -1},
                 {tag: "barely-overlapping", incomingStart: 1005.75,
+                    ratio: 1, held: [1000, 1000, 1000, 1000], incoming: [1, 1, 1], heldDead: -1, incomingDead: -1},
+                {tag: "one-held-channel-cannot-vote-twice", incomingStart: 1001,
+                    ratio: 1, held: [1, 1000, 1], incoming: [1, 1], heldDead: [0, 2], incomingDead: -1},
+                {tag: "masked-nominal-partner-cannot-borrow-next-bin", heldStart: 999.99, incomingStart: 1001,
+                    ratio: 1, held: [1, 1000, 1000], incoming: [1, 1], heldDead: 0, incomingDead: -1},
+                {tag: "rounded-half-step-and-real-unit-change", heldStart: 999.99, incomingStart: 1001,
+                    ratio: 1000, held: [1, 10000, 1], incoming: [1, 10000, 1], heldDead: -1, incomingDead: -1},
+                {tag: "different-binning-without-corresponding-channels", incomingStart: 1001, incomingStep: 4,
+                    ratio: 1, held: [1000, 1000, 1000, 1000], incoming: [1, 1], heldDead: -1, incomingDead: -1},
+                {tag: "one-pair-in-overlap", incomingStart: 1006,
                     ratio: 1, held: [1000, 1000, 1000, 1000], incoming: [1, 1, 1], heldDead: -1, incomingDead: -1}
             ];
             for (const [source, heldDead, incomingDead] of [["template", 1, -1], ["incoming", -1, 1]])
@@ -3626,11 +3723,13 @@ Rectangle {
         }
 
         function test_dead_counts_do_not_change_banked_series_units(data) {
+            const heldStart = data.heldStart ?? 1000;
             const start = data.incomingStart ?? 1000;
             const step = data.incomingStep ?? 2;
+            const masked = [].concat(data.heldDead);
             const grid = bank => data.held.map((count, i) =>
-                [(1000 + 2 * i - [13, -19][bank]) / [1000, 2500][bank],
-                 i === data.heldDead ? count : count * data.ratio, i === data.heldDead ? 0 : 1]);
+                [(heldStart + 2 * i - [13, -19][bank]) / [1000, 2500][bank],
+                 masked.includes(i) ? count : count * data.ratio, masked.includes(i) ? 0 : 1]);
             const project = reductionProject([grid(0), grid(1)], [], true, {ferrite: 4000, austenite: 2000});
             const root = SettingsProof.copyProject(Probe.repoUrl("tests/fixtures/scan_template/project"));
             const files = [];
