@@ -144,13 +144,27 @@ TestCase {
         verify(healthy.fitted && healthy.fitOutcome !== ""
                && healthy.fitOutcome !== "notPhysical", "The healthy bank shows its own result");
 
+        for (const legacy of [input.legacy, input.legacySaved]) {
+            Session.closeProject();
+            open(legacy);
+            rows = Probe.rows(Session.project.experiments);
+            const start = rows.find(row => row.isTemplate);
+            verify(start, "The older scan's template still appears after reopening");
+            compare(start.fitOutcome, "", "The older scan record does not become a Single badge");
+            verify(!start.fitted, "The template stays unfitted with no available scan rows");
+        }
+
         Session.closeProject();
-        open(input.legacy);
-        rows = Probe.rows(Session.project.experiments);
-        const start = rows.find(row => row.isTemplate);
-        verify(start, "The older scan's template still appears in the selector");
-        compare(start.fitOutcome, "", "The older overall fit outcome does not become the unfitted template's badge");
-        verify(!start.fitted, "The template without a result row stays unfitted");
+        open(input.bankGroup);
+        const dataset = Probe.rows(Session.project.datasets).find(row => row.name === "paired");
+        verify(dataset && dataset.banked, "The real selector groups both saved bank blocks");
+        const banks = Probe.rows(Session.project.banks);
+        compare(banks.length, 2, "Both independently recorded banks belong to the same dataset");
+        compare(banks[0].experiment.fitOutcome, "maxIterations", "The earlier bank keeps its iteration limit");
+        compare(banks[1].experiment.fitOutcome, "notPhysical", "The later bank keeps its physical failure");
+        compare(dataset.fitOutcome, "notPhysical", "The banked dataset shows the physical failure over a limit");
+        compare(Probe.rows(Session.project.experimentGroups)[0].fitOutcome, "notPhysical",
+                "The experiment group also preserves the more serious physical failure");
 
         Session.closeProject();
         open(input.series);
