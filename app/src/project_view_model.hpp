@@ -2677,6 +2677,8 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     EditOutcome applyEdit(const edi::Edit& change, bool structural, bool restoring = false);
     // Estimates again the backgrounds due after an edit; `applied_result` of that edit takes over what changed.
     void refreshBackgroundEstimates(edi::Edit::AppliedResult* applied_result);
+    // What an edit settles as soon as it is applied; `load` is the load whose publication it is, or 0.
+    void settleAppliedEdit(int load);
     // The edit itself, with what follows it, and no step.
     EditOutcome writeEdit(const edi::Edit& change, bool structural, bool restoring);
     QString editReadinessRefusal(bool restoring, bool trial = false) const;

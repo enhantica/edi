@@ -12089,6 +12089,14 @@ void ProjectViewModel::refreshBackgroundEstimates(edi::Edit::AppliedResult* appl
     }
 }
 
+void ProjectViewModel::settleAppliedEdit(int load) {
+    // A load's publication applied: its copied folder is the project's from here, whatever is announced next
+    // (edi ADR-0126, the copy's states).
+    if (load != 0) settleApplied(load);
+    holdCacheEntries();  // a load or a link edit names other entries now
+    if (fit_) fit_->invalidateFitUndo();
+}
+
 ProjectViewModel::EditOutcome ProjectViewModel::writeEdit(const edi::Edit& change, bool structural, bool restoring) {
     const PublicationScope publication(*this);
     EditOutcome result;
@@ -12173,11 +12181,7 @@ ProjectViewModel::EditOutcome ProjectViewModel::writeEdit(const edi::Edit& chang
                 awaitCalculation(std::move(next));
             }
         }
-        // A load's publication applied: its copied folder is the project's from here, whatever is announced next
-        // (edi ADR-0126, the copy's states).
-        if (result.applied && load != 0) settleApplied(load);
-        if (result.applied) holdCacheEntries();  // a load or a link edit names other entries now
-        if (result.applied && fit_) fit_->invalidateFitUndo();
+        if (result.applied) settleAppliedEdit(load);
         if (!self || retired_) { result.message = applied_warning; return result; }
         // ADR-0040: an experiment in auto background mode re-estimates its points once an edit changed its data or
         // settings, so the calculation the edit starts reads them; a hand edit of a point makes it manual. The edit
@@ -12227,11 +12231,7 @@ ProjectViewModel::EditOutcome ProjectViewModel::writeEdit(const edi::Edit& chang
         result.message.clear();
     } catch (...) {
         result.applied = *applied;
-        // A load's publication applied: its copied folder is the project's from here, whatever is announced next
-        // (edi ADR-0126, the copy's states).
-        if (result.applied && load != 0) settleApplied(load);
-        if (result.applied) holdCacheEntries();  // a load or a link edit names other entries now
-        if (result.applied && fit_) fit_->invalidateFitUndo();
+        if (result.applied) settleAppliedEdit(load);
         if (!self || retired_) {
             result.message = result.applied ? applied_warning : result.message;
             return result;
