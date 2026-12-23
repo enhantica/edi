@@ -42,6 +42,8 @@ sites:
   - file: tests/system/py/test_ceo2_roughness_example.py
     catalogue: true
     executing_projects: [pd-xray-cwl_ceo2-round-robin_sample]
+    analysis_variants:
+      pd-xray-cwl_ceo2-round-robin_sample: surface_roughness/ceo2-fast-analysis.edi
     why: The disposable measured Le Mans example compares the roughness fit with alternate starts and the same observations with roughness held.
   - file: tests/system/py/test_surface_roughness.py
     generated_projects: surface_roughness/project.py

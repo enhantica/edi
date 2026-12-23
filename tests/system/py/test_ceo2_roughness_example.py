@@ -3,15 +3,23 @@
 import json
 import math
 import shutil
+import subprocess
+import sys
 from pathlib import Path
 
 import edi
+import gemmi
+import pytest
 
-from tests.fixtures.surface_roughness.project import coefficient
+from tests.fixtures.surface_roughness.project import coefficient, standalone_command
+from tests.fixtures.tutorial_cases.pins import machine_values
 
 EXAMPLE = Path(__file__).resolve().parents[3] / 'docs/user/cli/pd-xray-cwl_ceo2-round-robin_sample'
 OTHER_START = {'suortti': (0.25, 0.18), 'pitschke': (0.14, 0.027)}
 LOWEST_PEAKS = (20.0, 38.0)
+FAST_ANALYSIS = (
+    Path(__file__).resolve().parents[2] / 'fixtures/surface_roughness/ceo2-fast-analysis.edi'
+)
 
 
 def load(root):
@@ -44,6 +52,72 @@ def record(result):
     }
 
 
+def run_command(prefix, *arguments):
+    run = subprocess.run(
+        [*prefix, *map(str, arguments)],
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=60,
+    )
+    assert run.returncode == 0, run.stderr
+    return run.stdout
+
+
+def check_published_example(root, shipped, start, model):
+    saved = root / 'saved'
+    shipped.save_as(saved)
+    reopened = edi.Project.load(saved)
+    assert reopened.experiments['sample'].surface_roughness_type == model
+    for letter in ('a', 'b'):
+        fitted = coefficient(shipped, 'sample', letter=letter)
+        stored = coefficient(reopened, 'sample', letter=letter)
+        assert stored.free
+        assert stored.value == pytest.approx(fitted.value, abs=1e-5, rel=0)
+        assert stored.uncertainty == pytest.approx(fitted.uncertainty, rel=0.03)
+    cif = saved / 'reports/sample.cif'
+    reopened.report.save_cif(cif)
+    blocks = gemmi.cif.read_file(str(cif))
+    (experiment,) = [block for block in blocks if block.find_value('_edi_surface_roughness.type')]
+    assert gemmi.cif.as_string(experiment.find_value('_edi_surface_roughness.type')) == model
+    for letter in ('a', 'b'):
+        tag = f'_edi_surface_roughness.{model}_{letter}'
+        actual = gemmi.cif.as_number(experiment.find_value(tag))
+        assert actual == pytest.approx(
+            coefficient(reopened, 'sample', letter=letter).value, abs=1e-5
+        )
+    run_command([sys.executable, '-m', 'edi'], 'undo', saved)
+    restored = edi.Project.load(saved)
+    for letter, expected in zip(('a', 'b'), start, strict=True):
+        parameter = coefficient(restored, 'sample', letter=letter)
+        assert parameter.free
+        assert parameter.value == pytest.approx(expected, abs=1e-10, rel=0), (
+            'Undo of the published fit restores the authored roughness start'
+        )
+
+
+def check_cli_example(root):
+    expected = json.loads((EXAMPLE / 'expected.json').read_text())['quantities']
+    entries = [('module', [sys.executable, '-m', 'edi']), ('standalone', standalone_command())]
+    for entry, prefix in entries:
+        for descent in ('shipped', 'fast'):
+            location = root / f'{entry}-{descent}'
+            shutil.copytree(EXAMPLE / 'project', location)
+            if descent == 'fast':
+                shutil.copyfile(FAST_ANALYSIS, location / 'analysis/analysis.edi')
+            text = run_command(
+                prefix, 'fit', location, '--dry', '--report', 'machine', '--verbosity', 'full'
+            )
+            result = machine_values(text)
+            assert result['status'] == 'done'
+            assert result['descent'] == 'fast_descent'
+            for name in ('reduced_chi_square', 'param.Ce.adp_iso.value', 'param.O.adp_iso.value'):
+                witness = expected[name]
+                assert float(result[name]) == pytest.approx(
+                    witness['value'], abs=witness['tol_abs'], rel=0
+                ), f'{entry} and {descent} agree with the recorded regression run for {name}'
+
+
 def test_shipped_ceo2_keeps_positive_displacements_and_improves_same_data_fit(tmp_path):
     shipped = load(tmp_path / 'shipped')
     model = shipped.experiments['sample'].surface_roughness_type
@@ -55,6 +129,7 @@ def test_shipped_ceo2_keeps_positive_displacements_and_improves_same_data_fit(tm
     for element, parameter in displacements(shipped).items():
         assert parameter.free, f'The shipped example fits the {element} displacement'
 
+    original = tuple(coefficient(shipped, 'sample', letter=name).value for name in ('a', 'b'))
     plain = load(tmp_path / 'plain')
     for name in ('a', 'b'):
         parameter = coefficient(plain, 'sample', letter=name)
@@ -112,3 +187,6 @@ def test_shipped_ceo2_keeps_positive_displacements_and_improves_same_data_fit(tm
         or f'{model}_a' in pair.parameter_unique_name_j
         for pair in measured['shipped'].correlations
     ), 'The shipped fit records correlations with its roughness parameters'
+
+    check_published_example(tmp_path, shipped, original, model)
+    check_cli_example(tmp_path)
