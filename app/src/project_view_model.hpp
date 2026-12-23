@@ -2675,6 +2675,8 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     EditOutcome* estimate_receipt_ = nullptr;
     // Every edit goes through here, and one that changes the project is a step of its own, or part of the open one.
     EditOutcome applyEdit(const edi::Edit& change, bool structural, bool restoring = false);
+    // Estimates again the backgrounds due after an edit; `applied_result` of that edit takes over what changed.
+    void refreshBackgroundEstimates(edi::Edit::AppliedResult* applied_result);
     // The edit itself, with what follows it, and no step.
     EditOutcome writeEdit(const edi::Edit& change, bool structural, bool restoring);
     QString editReadinessRefusal(bool restoring, bool trial = false) const;
