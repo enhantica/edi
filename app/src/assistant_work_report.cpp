@@ -639,6 +639,13 @@ QVariantMap AssistantWorkReports::replyDuringCapture(const std::shared_ptr<Contr
     limited["error_code"]=observed("report_capacity");limited["coverage"]=work_report_receipt_coverage("capacity");
     return limited.toVariantMap();
 }
+// The revision counter has reached its end.
+QVariantMap AssistantWorkReports::refuseExhausted(const std::shared_ptr<Control>& state) {
+    const auto event=newEvent();if(event.isEmpty()){return work_report_serial_variant();}
+    auto receipt=receiptBase("wr/"+state->instance+u'/'+decimal(state->serial),state->scope,state->revision,"report_capacity");
+    receipt["snapshot_revision"]=missing("capacity");receipt["error_code"]=observed("snapshot_revision_exhausted");
+    receipt["coverage"]=work_report_receipt_coverage("capacity");return immediate(receipt);
+}
 QVariantMap AssistantWorkReports::capture(bool automaticTrigger,const AssistantWorkReportCoverage& counts,QStringView storageRoot,
         [[maybe_unused]] const std::function<AssistantWorkReportSnapshot(quint64)>& build,const QString& expectedScope,quint64 expectedRevision,bool projectionBlocked) {
     const QPointer<AssistantViewModel> receiver(owner_);
@@ -660,10 +667,7 @@ QVariantMap AssistantWorkReports::capture(bool automaticTrigger,const AssistantW
     state->capturing=true;const auto leave=qScopeGuard([state]{state->capturing=false;});
     if(state->serialExhausted){return work_report_serial_variant();}
     if(state->exhausted) {
-        const auto event=newEvent();if(event.isEmpty()){return work_report_serial_variant();}
-        auto receipt=receiptBase("wr/"+state->instance+u'/'+decimal(state->serial),state->scope,state->revision,"report_capacity");
-        receipt["snapshot_revision"]=missing("capacity");receipt["error_code"]=observed("snapshot_revision_exhausted");
-        receipt["coverage"]=work_report_receipt_coverage("capacity");return immediate(receipt);
+        return refuseExhausted(state);
     }
     if(state->busy && state->activeScope==state->scope && state->activeRevision==state->revision && QStringView(state->activeRoot)==storageRoot) {
         auto r=state->activeReceipt;r["disposition"]="coalesced";return immediate(r);
