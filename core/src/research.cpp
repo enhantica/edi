@@ -593,6 +593,29 @@ std::string text_from_html(std::string_view html) {
     return tidy;
 }
 
+namespace {
+
+// Leaves only the wanted section in the text; without a match the answer lists the sections there are.
+bool narrow_to_section(Fetched& out, std::string& text, std::string_view section) {
+    std::string title;
+    const auto found = section_of(text, section, title);
+    if (!found) {
+        out.status = Status::not_found;
+        std::string list;
+        for (const auto& heading : headings(text)) {
+            if (list.size() > 600) break;
+            list += (list.empty() ? "" : "; ") + heading;
+        }
+        out.reason = "No section matches; sections: " + list;
+        return false;
+    }
+    out.section = title;
+    text = *found;
+    return true;
+}
+
+}  // namespace
+
 Fetched fetch(const Catalogue& catalogue, std::string_view target, const Get& get, std::string_view section,
               std::size_t part, const Limits& limits) {
     Fetched out;
@@ -714,22 +737,7 @@ Fetched fetch(const Catalogue& catalogue, std::string_view target, const Get& ge
             break;
         }
     }
-    if (!section.empty()) {
-        std::string title;
-        const auto found = section_of(text, section, title);
-        if (!found) {
-            out.status = Status::not_found;
-            std::string list;
-            for (const auto& heading : headings(text)) {
-                if (list.size() > 600) break;
-                list += (list.empty() ? "" : "; ") + heading;
-            }
-            out.reason = "No section matches; sections: " + list;
-            return out;
-        }
-        out.section = title;
-        text = *found;
-    }
+    if (!section.empty() && !narrow_to_section(out, text, section)) return out;
     const auto reason = out.reason;
     put_text(out, text, part, limits);
     if (!reason.empty() && out.status == Status::ok) out.status = Status::truncated;
