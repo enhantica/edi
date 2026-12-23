@@ -1693,6 +1693,8 @@ class ProjectViewModel : public QObject, public ProjectEditor {
                                                  const edi::ModeFamilyTextResult& mode_families) const;
     // Whether applyText may change the measured data of these experiments; if not, the user is asked.
     bool agreedToChangeData(const QString& file, const QString& text, const std::vector<std::string>& changed_data);
+    // After applyText's edit: its outcome waits for the calculation the edit asked for, if any.
+    void tellTextOnceCalculated();
     // The warnings a read of `file`'s text gives for the project as it is, as fileWarnings.
     void reportFileWarnings(const QString& file);
     struct WidgetFileInput {

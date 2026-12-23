@@ -14183,6 +14183,19 @@ bool ProjectViewModel::agreedToChangeData(const QString& file, const QString& te
     return true;
 }
 
+void ProjectViewModel::tellTextOnceCalculated() {
+    if (edit_calculation_ && edit_calculation_->from == action_from_) {
+        // The text stands once its calculation is accepted: who applied it is told then (whenTextSettled).
+        const auto settled = std::make_shared<QJSValue>();
+        edit_calculation_->told.push_back([this, settled](const QString& refusal) {
+            if (text_settled_ == settled) text_asked_ = false;
+            if (settled->isCallable()) (void)QJSValue(*settled).call({QJSValue(refusal)});
+        });
+        text_settled_ = settled;
+        text_asked_ = true;
+    }
+}
+
 QString ProjectViewModel::applyText(const QString& file, const QString& text) {
     text_asked_ = false;
     if (const auto refusal = unknown_category_refusal(file, text)) return *refusal;
@@ -14230,16 +14243,7 @@ QString ProjectViewModel::applyText(const QString& file, const QString& text) {
         return error;
     }
     if (file == QLatin1String("project.edi")) extra->metadata = project_->metadata;
-    if (edit_calculation_ && edit_calculation_->from == action_from_) {
-        // The text stands once its calculation is accepted: who applied it is told then (whenTextSettled).
-        const auto settled = std::make_shared<QJSValue>();
-        edit_calculation_->told.push_back([this, settled](const QString& refusal) {
-            if (text_settled_ == settled) text_asked_ = false;
-            if (settled->isCallable()) (void)QJSValue(*settled).call({QJSValue(refusal)});
-        });
-        text_settled_ = settled;
-        text_asked_ = true;
-    }
+    tellTextOnceCalculated();
     syncUndo();
     if (retired_) return {};
     // Messages follow the state the project took, never a refused one.
