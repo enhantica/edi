@@ -31,7 +31,9 @@ a negative width looked like a good one (the owner, 2026-12-18).
    a line in words with no cell marked; a bank with no reflection in its range
    says so whatever another bank found; a value outside its documented range (ADR-0053) gets a line too. The next fit replaces the lines; a
    new project drops them. The staged fit and the plain fit read one predicate per value and one width scan; the
-   stage stops at its first finding, the plain fit reports every one.
+   stage stops at its first finding, the plain fit reports every one. A Lorentzian width of 0 is a pure Gaussian, and
+   fine, only where every Lorentzian term the width reads is 0 and none was fitted; else a width of 0, as terms that
+   cancel or a fitted term that ends at 0 give, is not physical.
 3. **Nothing is refused.** The result stands as the fit left it; the user decides. The staged fit keeps refusing.
 
 ## Consequences

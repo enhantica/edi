@@ -1151,6 +1151,8 @@ std::vector<std::string> physical_failures(Project& accepted, Project& candidate
     const auto entries = parameter_entries(candidate);
     std::set<std::string> changed_cells, changed_profiles, changed_tensors, changed_extinction;
     std::map<std::string, std::vector<MovedWidth>> moved_widths;  // by bank
+    // By bank: whose Lorentzian terms are not 0 or were fitted, "" the bank's own.
+    std::map<std::string, std::set<std::string>> lorentzian;
     std::map<std::string, std::map<std::string, double>> tensors;
     std::map<std::string, std::set<std::string>> held_at_zero;  // a tensor's terms that are zero and not fitted
     for (const auto& entry : entries) {
@@ -1165,6 +1167,9 @@ std::vector<std::string> physical_failures(Project& accepted, Project& candidate
             if (value == 0 && !entry.parameter->free) held_at_zero[prefix].insert(entry.name);
             if (moved) changed_tensors.insert(prefix);
         }
+        if (entry.name.starts_with("broad_lorentz") && (value != 0 || entry.parameter->free))
+            lorentzian[entry.block_name].insert(
+                entry.category.starts_with(edi::microstructure::kCategory) ? datablock_key(entry.row_label, "structure") : std::string());
         if (!moved) continue;
         // A value that is not a number is the caller's finding when only the widths are judged here: the scan of the
         // banks still runs.
@@ -1304,12 +1309,16 @@ std::vector<std::string> physical_failures(Project& accepted, Project& candidate
             if (!failure.empty() && std::find(bank_failures.begin(), bank_failures.end(), failure) == bank_failures.end())
                 bank_failures.push_back(std::move(failure));
         };
-        // A Gaussian width (U tan^2 + V tan + W, or sigma^2) not positive, or a Lorentzian one (X tan + Y / cos, or
-        // gamma) below 0, anywhere in the fitted range: one term may be negative (V usually is), the width may not.
-        // Lorentzian 0 is a pure Gaussian. Both families are judged, each failing one named; a line crysta has no
-        // width for that neither family explains (a width that is not a number among them) names the width itself.
+        // A Gaussian width (U tan^2 + V tan + W, or sigma^2) or a Lorentzian one (X tan + Y / cos, or gamma) not positive,
+        // anywhere in the fitted range: one term may be negative (V usually is), the width may not. A Lorentzian width of
+        // 0 is a pure Gaussian where every term is 0 and none was fitted (ADR-0152). Both families are judged, each failing
+        // one named; a line crysta has no width for that neither family explains (a width that is not a number among them)
+        // names the width itself.
         const auto judge = [&](double gauss, double lorentz, bool valid, const std::string& structure_id) {
-            const bool gauss_failed = gauss <= 0, lorentz_failed = lorentz < 0;
+            const bool gauss_failed = gauss <= 0;
+            const auto& terms = lorentzian[name];
+            const bool pure_gaussian = !terms.contains("") && !terms.contains(datablock_key(structure_id, "structure"));
+            const bool lorentz_failed = lorentz < 0 || (lorentz == 0 && !pure_gaussian);
             if (gauss_failed) add(width_failure("broad_gauss", structure_id));
             if (lorentz_failed) add(width_failure("broad_lorentz", structure_id));
             if (!gauss_failed && !lorentz_failed && !valid) add("width:" + where.substr(1) + structure_id);
