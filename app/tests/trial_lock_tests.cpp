@@ -2604,7 +2604,7 @@ private slots:
                                  60000);
         QVERIFY(project.structure_texts_made_off_gui_ > before);
     }
-    // A fit that leaves free parameters without an s.u. shows "undefined" for each, as the s.u. column and the popup read
+    // A fit that leaves free parameters without an s.u. shows "undetermined" for each, as the s.u. column and the popup read
     // it, and its results name them, saying the data cannot separate them and one should be fixed (decision
     // 2026-12-11). cosio-d20 with Gs freed beside U and W: Gs sec² = Gs + Gs tan², so the three have no s.u.
     void aFitWithoutSomeUncertaintiesNamesThem() {
@@ -2646,7 +2646,7 @@ private slots:
                 for (const auto& name : project.project().fit_result.undefined_su_names) listed += QString::fromStdString(name) + u' ';
                 QVERIFY2(item->suUndefined(), qPrintable(QStringLiteral("%1: s.u. %2, listed: %3").arg(QString::fromStdString(slot.unique_name),
                                                                                                        su ? QString::number(*su) : QStringLiteral("none"), listed)));
-                QCOMPARE(item->fileSu(), QStringLiteral("undefined"));
+                QCOMPARE(item->fileSu(), QStringLiteral("undetermined"));
             }
         }
         QCOMPARE(undefined.size(), 3);

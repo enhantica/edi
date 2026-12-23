@@ -660,7 +660,7 @@ private slots:
     }
 
     // Removing an atom an alias names leaves relations that cannot hold: the edit says so in one popup (a refusal
-    // carrying no file), and the moment table, read from a binding, shows undefined s.u. instead of ending the app.
+    // carrying no file), and the moment table, read from a binding, shows undetermined s.u. instead of ending the app.
     void brokenRelationsArePoppedUpNotFatal() {
         Session session(nullptr);
         QVERIFY(session.openProject(QUrl::fromLocalFile(QStringLiteral(EDI_SOURCE_DIR "/tests/fixtures/magnetic_stall/frame"))));
