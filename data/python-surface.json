@@ -3089,6 +3089,15 @@
      "reason": "C",
      "verdict": "public"
     },
+    "scan_outcome": {
+     "need": {
+      "by": "deviation",
+      "ref": "D47",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
     "status": {
      "need": {
       "by": "deviation",
@@ -3142,6 +3151,15 @@
      },
      "reason": "C",
      "verdict": "public"
+    },
+    "where": {
+     "need": {
+      "by": "deviation",
+      "ref": "D47",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
     }
    },
    "FitStatus": {
@@ -3177,18 +3195,18 @@
      "reason": "C",
      "verdict": "public"
     },
-    "NO_STEP": {
+    "NOT_PHYSICAL": {
      "need": {
-      "by": "owner",
+      "by": "deviation",
+      "ref": "D117",
       "verdict": "keep"
      },
      "reason": "C",
      "verdict": "public"
     },
-    "NOT_PHYSICAL": {
+    "NO_STEP": {
      "need": {
-      "by": "deviation",
-      "ref": "D117",
+      "by": "owner",
       "verdict": "keep"
      },
      "reason": "C",
@@ -3554,6 +3572,15 @@
      "reason": "C",
      "verdict": "public"
     },
+    "scan_outcome": {
+     "need": {
+      "by": "deviation",
+      "ref": "D47",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
     "status": {
      "need": {
       "by": "deviation",
@@ -3600,6 +3627,15 @@
      "verdict": "public"
     },
     "values": {
+     "need": {
+      "by": "deviation",
+      "ref": "D47",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "where": {
      "need": {
       "by": "deviation",
       "ref": "D47",
@@ -9902,12 +9938,14 @@
     "reduced_chi_square",
     "result_kind",
     "rwp",
+    "scan_outcome",
     "status",
     "stopping_rule",
     "stopping_value",
     "success",
     "uncertainty",
-    "values"
+    "values",
+    "where"
    ]
   },
   "FitStatus": {
@@ -9993,12 +10031,14 @@
     "reduced_chi_square",
     "result_kind",
     "rwp",
+    "scan_outcome",
     "status",
     "stopping_rule",
     "stopping_value",
     "success",
     "uncertainty",
-    "values"
+    "values",
+    "where"
    ]
   },
   "LineSegment": {

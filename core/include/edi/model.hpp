@@ -5590,10 +5590,11 @@ struct FitResultBase : FitOutcome {
     double observation_weight = 0.0;
     double reduced_chi_square = 0.0;  // reduced chi-square (goodness-of-fit)
     int iterations = 0;
-    // How a scan ended over all its datasets, those of earlier runs included; empty for any other fit. The outcome
-    // above is its last dataset's. `whole()` is the one a report or the saved result names.
-    std::optional<FitOutcome> scan_outcome;
-    [[nodiscard]] const FitOutcome& whole() const { return scan_outcome ? *scan_outcome : *this; }
+    // The fit a scan is judged by, whole and named in `where`: its first dataset with a negative surface roughness
+    // factor, else its first other failure, else its last; those of earlier runs included. Null for any other fit. The
+    // outcome and numbers above are the last dataset's. `whole()` is the one a report names.
+    std::shared_ptr<const FitResultBase> scan_outcome;
+    [[nodiscard]] const FitResultBase& whole() const { return scan_outcome ? *scan_outcome : *this; }
     // The probes of crysta's default descent (fast descent and the ladder from the start): how many ran and were
     // dropped, their iterations, and which one continued; zero and empty for a single descent.
     int multistart_probes_started = 0;

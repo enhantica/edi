@@ -14605,7 +14605,30 @@ edi::FitOutcome to_edi(const crysta::FitOutcome& outcome) {
 void take_outcome(edi::FitResultBase& outcome, const crysta::FitResultBase& result) {
     static_cast<edi::FitOutcome&>(outcome) = to_edi(static_cast<const crysta::FitOutcome&>(result));
     outcome.status = to_edi(crysta::classify_fit_status(result));
-    if (result.scan_outcome) outcome.scan_outcome = to_edi(*result.scan_outcome);
+}
+
+// One fit of a scan, whole: its outcome, numbers and parameters, in the scan's `mode`. Its iterations are not kept.
+edi::FitResultBase scan_fit(const crysta::FitResultBase& result, const std::string& mode) {
+    edi::FitResultBase fit;
+    take_outcome(fit, result);
+    fit.mode = mode;
+    fit.rwp = result.rwp;
+    fit.reduced_chi_square = result.reduced_chi_square;
+    fit.iterations = result.iterations;
+    fit.history_unavailable = true;
+    fit.engine_values = result.values;
+    fit.engine_uncertainty = result.uncertainty;
+    fit.intensity_columns = result.intensity_columns;
+    fit.descent = result.descent;
+    fit.fast_descent = result.fast_descent;
+    fit.multistart_probes_started = result.multistart_probes_started;
+    fit.multistart_probes_pruned = result.multistart_probes_pruned;
+    fit.multistart_probe_iterations = result.multistart_probe_iterations;
+    fit.multistart_survivor = result.multistart_survivor;
+    fit.unevaluable_trials = result.unevaluable_trials;
+    fit.terminal_unevaluable_trials = result.terminal_unevaluable_trials;
+    if (result.scan_quality) fit.n_points_fitted = result.scan_quality->pooled.n_points;
+    return fit;
 }
 
 // Sum of w·yobs² over the rows the provider uses at its present state, as crysta's own records sum it for Rwp.
@@ -15095,7 +15118,7 @@ void record_fit_result(Project& project, FitResultBase& outcome, std::size_t con
     }
     FitResultRecord record;
     record.result_kind = "deterministic";
-    record_outcome(record, outcome.whole());
+    record_outcome(record, outcome);
     record.iterations = outcome.iterations;
     record.fitting_time = outcome.elapsed_ms / 1000.0;
     record.reduced_chi_square = finite_factor(outcome.reduced_chi_square);
@@ -16456,6 +16479,27 @@ FitResultBase Project::fit_scan(const IterationCallback& on_iteration,
         outcome.multistart_survivor = result.multistart_survivor;
         outcome.fast_descent = result.fast_descent;
         outcome.elapsed_ms = solved ? elapsed_ms : 0.0;
+        if (result.scan_outcome) {
+            FitResultBase judged = scan_fit(*result.scan_outcome, outcome.mode);
+            judged.elapsed_ms = outcome.elapsed_ms;
+            if (judged.where == result.where) {  // the last dataset's: its iterations are known
+                judged.iterations_history = outcome.iterations_history;
+                judged.iterations = outcome.iterations;
+                judged.history_unavailable = outcome.history_unavailable;
+            }
+            for (const auto& [label, value] : result.scan_outcome->values) {
+                // The labels are the ones resolved above for the last dataset.
+                const std::optional<detail::ResolvedParameter> resolved =
+                    joint ? detail::resolve_joint_project_label(*this, label)
+                          : detail::resolve_project_label(*this, experiment(), label);
+                if (!resolved || !recorded_in_fit(resolved->target)) continue;
+                judged.values[resolved->path] = value;
+                judged.engine_labels[resolved->path] = label;
+                const auto su = result.scan_outcome->uncertainty.find(label);
+                judged.uncertainty[resolved->path] = su != result.scan_outcome->uncertainty.end() ? su->second : 0.0;
+            }
+            outcome.scan_outcome = std::make_shared<const FitResultBase>(std::move(judged));
+        }
         if (pattern_files) {
             outcome.patterns_saved = pattern_files->files();
             outcome.patterns_problem = pattern_files->problem();
@@ -16485,8 +16529,8 @@ FitResultBase Project::fit_scan(const IterationCallback& on_iteration,
         // results.csv is the resume point. A scan fit never writes the template: the model keeps its
         // values and the results are in the results files, which a shown dataset reads.
         if (!result.cancelled) {
-            // crysta gives the R factors of the scan's template file when this call fitted it; otherwise there is
-            // nothing to record, and an earlier fit's result would be stale. Each file's results are the scan's.
+            // A scan that failed is always recorded; one that succeeded only when this call fitted its template file:
+            // otherwise there is nothing to record, and an earlier fit's result would be stale.
             if (result.series) {
                 // A parametric series is one fit: its points, free parameters and reduced chi-square are the
                 // series'; the agreement factors are its template file's when that was fitted.
@@ -16510,16 +16554,26 @@ FitResultBase Project::fit_scan(const IterationCallback& on_iteration,
                 outcome.n_free = recorded.n_free;
                 outcome.reduced_chi_square = recorded.reduced_chi_square;
                 outcome.rwp = recorded.rwp;
-            } else if (result.scan_quality) {
-                // The record describes the template file, not the file the scan ended on.
-                const crysta::ProfileFactors& pooled = result.scan_quality->pooled;
-                FitResultBase recorded = outcome;
-                recorded.n_points_fitted = pooled.n_points;
-                recorded.rwp = pooled.rwp;
-                const std::size_t n_free = fitted_columns(recorded);
-                recorded.reduced_chi_square =
-                    pooled.n_points > n_free ? pooled.chi_square / static_cast<double>(pooled.n_points - n_free) : 0.0;
-                record_fit_result(*this, recorded, cproject.collect_parameters().size(), {}, *result.scan_quality);
+            } else if (const crysta::FitResultBase* const one = crysta::recorded_scan_fit(result)) {
+                // The record is one of the scan's fits, whole: the one that failed, else the template file's.
+                FitResultBase recorded = scan_fit(*one, outcome.mode);
+                recorded.elapsed_ms = outcome.elapsed_ms;
+                recorded.uncertainty = one->uncertainty;  // whether the fit has a covariance
+                crysta::FitQuality quality;
+                if (one->scan_quality) {
+                    quality = *one->scan_quality;
+                    recorded.rwp = quality.pooled.rwp;
+                    const std::size_t n_free = fitted_columns(recorded);
+                    recorded.reduced_chi_square =
+                        quality.pooled.n_points > n_free
+                            ? quality.pooled.chi_square / static_cast<double>(quality.pooled.n_points - n_free)
+                            : 0.0;
+                } else {  // a dataset of an earlier run: its row has no factors
+                    constexpr double unknown = std::numeric_limits<double>::quiet_NaN();
+                    quality.pooled.rp = quality.pooled.rwp = quality.pooled.rexp = unknown;
+                    quality.pooled.chi_square = quality.pooled.crp = quality.pooled.cwrp = unknown;
+                }
+                record_fit_result(*this, recorded, cproject.collect_parameters().size(), {}, quality);
             } else {
                 clear_fit_result(*this);
             }

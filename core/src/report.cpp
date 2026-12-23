@@ -500,20 +500,20 @@ crysta::IterationRecord to_engine(const IterationRecord& record) {
 
 }  // namespace
 
-std::string machine_report(const Project& /*project*/, const FitResultBase& outcome,
+std::string machine_report(const Project& /*project*/, const FitResultBase& result,
                            VerbosityEnum verbosity) {
+    // A scan's report is one of its fits, whole and named: the one the scan is judged by.
+    const FitResultBase& outcome = result.whole();
     crysta::FitReport report;
     report.kind = crysta::RecordKind::Fit;
-    // A scan's report says how the whole scan ended.
-    const FitOutcome& ended = outcome.whole();
-    report.status = to_engine(ended.status);
+    report.status = to_engine(outcome.status);
     // Which refinement ran, not what the project could hold: `banks` is populated by the joint path
     // and left empty by the single-bank one, exactly as crysta emits mode=joint only from its joint
     // path. Deriving this from `project.experiments` instead would label a single-bank refine of a
     // multi-bank project as joint.
     report.joint = !outcome.banks.empty();
     report.mode = outcome.mode;  // independent experiments name their mode (ADR-0081)
-    report.converged = ended.converged;
+    report.converged = outcome.converged;
     report.n_points_loaded = outcome.n_points_loaded;
     report.n_points_fitted = outcome.n_points_fitted;
     // The count of refined parameters, taken from the engine-keyed map so it can never disagree with
@@ -527,9 +527,9 @@ std::string machine_report(const Project& /*project*/, const FitResultBase& outc
     report.reduced_chi_square = outcome.reduced_chi_square;
     report.rwp = outcome.rwp;
     // What stopped the fit, its value and the last step's largest shift/s.u., as the engine gave them.
-    report.stopping_rule = ended.stopping_rule;
-    report.stopping_value = ended.stopping_value;
-    report.last_shift_su = ended.last_shift_su;
+    report.stopping_rule = outcome.stopping_rule;
+    report.stopping_value = outcome.stopping_value;
+    report.last_shift_su = outcome.last_shift_su;
     // The two-trial probe accounting, as crysta emits it for the same fit.
     report.multistart_prune = runs_two_trials(outcome.descent);
     report.multistart_probes_started = outcome.multistart_probes_started;
@@ -559,6 +559,7 @@ std::string machine_report(const Project& /*project*/, const FitResultBase& outc
     }
     // edi's own key: how many parameter pairs the fit's correlations hold (analysis.edi's
     // `_fit_parameter_correlation` rows).
+    if (!outcome.where.empty()) report.extra.emplace_back("x-edi.where", outcome.where);
     report.extra.emplace_back("x-edi.correlations", std::to_string(outcome.correlations.size()));
     return crysta::format_fit_report(report, to_engine(verbosity));
 }

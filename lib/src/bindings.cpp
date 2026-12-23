@@ -6467,6 +6467,13 @@ NB_MODULE(_edi, m) {
         .def_ro("last_shift_su", &edi::FitResultBase::last_shift_su,
                 "The largest move of a free parameter in the last step, over its s.u.")
         .def_ro("status", &edi::FitResultBase::status)
+        .def_ro("where", &edi::FitResultBase::where,
+                "The dataset or experiment this fit or its failure belongs to; empty for one fit.")
+        .def_prop_ro(
+            "scan_outcome", [](const edi::FitResultBase& self) { return self.scan_outcome.get(); },
+            nb::rv_policy::reference_internal, nb::sig("def scan_outcome(self) -> FitResultBase | None"),
+            "The fit a scan is judged by, whole: its first dataset with a negative surface roughness factor, else its "
+            "first other failure, else its last dataset. None for any other fit.")
         // The three cheap absorb projections of data already carried.
         .def_prop_ro(
             "success", [](const edi::FitResultBase& self) { return self.converged; },

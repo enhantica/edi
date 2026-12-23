@@ -311,8 +311,9 @@ struct FitJob::State {
             report.status = FitStatus::ERROR;
             report.refusal = "the fit failed: crysta reported an error";
         } else if (outcome.scan) {
-            // The scan's results are the rows on disk; the template is left as it was.
-            report.status = report.result->status;
+            // The scan's results are the rows on disk; the template is left as it was. It ended as the fit that
+            // judges it did, not as its last dataset.
+            report.status = report.result->whole().status;
         } else {
             report.status = adopt(self, outcome) ? report.result->status : FitStatus::SUPERSEDED;
         }
