@@ -1873,6 +1873,64 @@ void read_mode_families(const Block& block, Structure& structure, const std::str
     }
 }
 
+// One row of the atom site loop as a site, with the type its file declares (ADR-0027).
+AtomSite site_from_row(const Loop* loop, const std::vector<std::string>& row, std::size_t row_index,
+                       const TypeCase& type_case, int wyckoff, int adp_type_column,
+                       bool optional_target_uncertainties, const std::string& where) {
+    AtomSite site;
+    site.id = loop_cell(*loop, row, "_atom_site.id", where);
+    site.type_symbol = in_case(type_case, loop_cell(*loop, row, "_atom_site.type_symbol", where));
+    if (wyckoff >= 0) {
+        site.wyckoff_letter = row[static_cast<std::size_t>(wyckoff)];
+    }
+    // A type IV site's saved symmetry, restored as written.
+    if (const int symmetry = loop->column("_atom_site.signed_site_symmetry"); symmetry >= 0) {
+        const std::string& stated = row[static_cast<std::size_t>(symmetry)];
+        if (stated != "." && stated != "?") site.signed_site_symmetry = stated;
+    }
+    read_into(site.fract_x,
+              parse_parameter(
+                  loop_cell(*loop, row, spec::atom_site_fract_x.edi_names[0], where), where),
+              where);
+    read_into(site.fract_y,
+              parse_parameter(
+                  loop_cell(*loop, row, spec::atom_site_fract_y.edi_names[0], where), where),
+              where);
+    read_into(site.fract_z,
+              parse_parameter(
+                  loop_cell(*loop, row, spec::atom_site_fract_z.edi_names[0], where), where),
+              where);
+    read_into(site.occupancy,
+              parse_parameter(
+                  loop_cell(*loop, row, spec::atom_site_occupancy.edi_names[0], where), where),
+              where);
+    const std::array targets{&site.fract_x, &site.fract_y, &site.fract_z, &site.occupancy};
+    for (std::size_t k = 0; k < targets.size(); ++k) {
+        const char* tag = kSiteTargetUncertainties[k];
+        const int column = loop->column(tag);
+        if (column >= 0 && !loop->bare_markers.contains({row_index, static_cast<std::size_t>(column)})) {
+            read_fixed_target_uncertainty(*targets[k], row[static_cast<std::size_t>(column)], tag, where);
+        } else if (optional_target_uncertainties && !targets[k]->free.get()) {
+            targets[k]->uncertainty = std::nullopt;
+        }
+    }
+    Parameter adp = parse_parameter(
+        loop_cell(*loop, row, spec::atom_site_adp_iso.edi_names[0], where), where);
+    if (adp_type_column >= 0) {
+        const std::string& adp_type = row[static_cast<std::size_t>(adp_type_column)];
+        if (adp_type != "." && !adp_type.empty()) {
+            if (!is_adp_type(adp_type)) {
+                fail_domain(where, "unreadable-adp-type",
+                            "_atom_site.adp_type '" + adp_type +
+                                "' is not one of Biso, Uiso, Bani, Uani, beta");
+            }
+            site.adp_type = adp_type;
+        }
+    }
+    read_into(site.adp_iso, adp, where);
+    return site;
+}
+
 Structure structure_from_block(const Block& block, const std::string& where,
                                const WarningSink& on_warning = {}, const StructureTextEdit* edit = nullptr) {
     require_edi_schema(block, where);
@@ -1969,61 +2027,12 @@ Structure structure_from_block(const Block& block, const std::string& where,
     const auto& site_rows = loop != nullptr ? loop->rows : no_sites;
     for (std::size_t row_index = 0; row_index < site_rows.size(); ++row_index) {
         const auto& row = site_rows[row_index];
-        AtomSite site;
-        site.id = loop_cell(*loop, row, "_atom_site.id", where);
-        site.type_symbol = in_case(type_case, loop_cell(*loop, row, "_atom_site.type_symbol", where));
-        if (wyckoff >= 0) {
-            site.wyckoff_letter = row[static_cast<std::size_t>(wyckoff)];
-        }
         const std::size_t index = structure.atom_sites.size();
         if (wyckoff < 0 || loop->bare_markers.contains({index, static_cast<std::size_t>(wyckoff)})) {
             sites_without_letter.push_back(index);
         }
-        // A type IV site's saved symmetry, restored as written.
-        if (const int symmetry = loop->column("_atom_site.signed_site_symmetry"); symmetry >= 0) {
-            const std::string& stated = row[static_cast<std::size_t>(symmetry)];
-            if (stated != "." && stated != "?") site.signed_site_symmetry = stated;
-        }
-        read_into(site.fract_x,
-                  parse_parameter(
-                      loop_cell(*loop, row, spec::atom_site_fract_x.edi_names[0], where), where),
-                  where);
-        read_into(site.fract_y,
-                  parse_parameter(
-                      loop_cell(*loop, row, spec::atom_site_fract_y.edi_names[0], where), where),
-                  where);
-        read_into(site.fract_z,
-                  parse_parameter(
-                      loop_cell(*loop, row, spec::atom_site_fract_z.edi_names[0], where), where),
-                  where);
-        read_into(site.occupancy,
-                  parse_parameter(
-                      loop_cell(*loop, row, spec::atom_site_occupancy.edi_names[0], where), where),
-                  where);
-        const std::array targets{&site.fract_x, &site.fract_y, &site.fract_z, &site.occupancy};
-        for (std::size_t k = 0; k < targets.size(); ++k) {
-            const char* tag = kSiteTargetUncertainties[k];
-            const int column = loop->column(tag);
-            if (column >= 0 && !loop->bare_markers.contains({row_index, static_cast<std::size_t>(column)})) {
-                read_fixed_target_uncertainty(*targets[k], row[static_cast<std::size_t>(column)], tag, where);
-            } else if (optional_target_uncertainties && !targets[k]->free.get()) {
-                targets[k]->uncertainty = std::nullopt;
-            }
-        }
-        Parameter adp = parse_parameter(
-            loop_cell(*loop, row, spec::atom_site_adp_iso.edi_names[0], where), where);
-        if (adp_type_column >= 0) {
-            const std::string& adp_type = row[static_cast<std::size_t>(adp_type_column)];
-            if (adp_type != "." && !adp_type.empty()) {
-                if (!is_adp_type(adp_type)) {
-                    fail_domain(where, "unreadable-adp-type",
-                                "_atom_site.adp_type '" + adp_type +
-                                    "' is not one of Biso, Uiso, Bani, Uani, beta");
-                }
-                site.adp_type = adp_type;
-            }
-        }
-        read_into(site.adp_iso, adp, where);
+        AtomSite site = site_from_row(loop, row, row_index, type_case, wyckoff, adp_type_column,
+                                      optional_target_uncertainties, where);
         structure.atom_sites.push_back(site);
     }
 
