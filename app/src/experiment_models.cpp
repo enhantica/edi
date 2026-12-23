@@ -404,6 +404,43 @@ QVariant SingleCrystalReflectionModel::fileValue(qsizetype row, const QString& r
     return file_rows_.at(row).values.at(column);
 }
 
+namespace {
+
+struct AmplitudePoints {
+    QList<double> calculated;
+    QList<double> measured;
+    QList<double> measured_su;
+    double high = 0.0;
+};
+
+// The F view, by the Xtal ADDREF convention (as cctbx's f_sq_as_f_xtal_3_7): F = √F² for F² > 0 and 0 otherwise,
+// so a weak or negative reflection stays on the chart, and σ(F) = σ(F²) / (F + √(F² + σ(F²))), which is
+// σ(F²) / 2F for a strong reflection and √σ(F²) at F = 0 rather than growing without bound.
+AmplitudePoints amplitude_points(const QList<double>& calculated, const QList<double>& measured,
+                                 const QList<double>& su) {
+    QList<double> calculated_f;
+    QList<double> measured_f;
+    QList<double> measured_f_su;
+    double high_f = 0.0;
+    for (qsizetype i = 0; i < measured.size(); ++i) {
+        const double calc_f = std::isfinite(calculated[i]) ? std::sqrt(std::max(calculated[i], 0.0)) : qQNaN();
+        const double meas_f = std::isfinite(measured[i]) ? std::sqrt(std::max(measured[i], 0.0)) : qQNaN();
+        const double su_f = std::isfinite(meas_f) && su[i] > 0.0 ? su[i] / (meas_f + std::sqrt(meas_f * meas_f + su[i]))
+                                                                 : qQNaN();
+        calculated_f.append(calc_f);
+        measured_f.append(meas_f);
+        measured_f_su.append(su_f);
+        for (const double end : {meas_f + su_f, calc_f}) {
+            if (std::isfinite(end)) {
+                high_f = std::max(high_f, end);
+            }
+        }
+    }
+    return {calculated_f, measured_f, measured_f_su, high_f};
+}
+
+}  // namespace
+
 void SingleCrystalReflectionModel::refresh(bool table) {
     QList<Row> rows;
     QList<double> calculated;
@@ -503,27 +540,7 @@ void SingleCrystalReflectionModel::refresh(bool table) {
         low = 0.0;
         high = 1.0;
     }
-    // The F view, by the Xtal ADDREF convention (as cctbx's f_sq_as_f_xtal_3_7): F = √F² for F² > 0 and 0 otherwise,
-    // so a weak or negative reflection stays on the chart, and σ(F) = σ(F²) / (F + √(F² + σ(F²))), which is
-    // σ(F²) / 2F for a strong reflection and √σ(F²) at F = 0 rather than growing without bound.
-    QList<double> calculated_f;
-    QList<double> measured_f;
-    QList<double> measured_f_su;
-    double high_f = 0.0;
-    for (qsizetype i = 0; i < measured.size(); ++i) {
-        const double calc_f = std::isfinite(calculated[i]) ? std::sqrt(std::max(calculated[i], 0.0)) : qQNaN();
-        const double meas_f = std::isfinite(measured[i]) ? std::sqrt(std::max(measured[i], 0.0)) : qQNaN();
-        const double su_f = std::isfinite(meas_f) && su[i] > 0.0 ? su[i] / (meas_f + std::sqrt(meas_f * meas_f + su[i]))
-                                                                 : qQNaN();
-        calculated_f.append(calc_f);
-        measured_f.append(meas_f);
-        measured_f_su.append(su_f);
-        for (const double end : {meas_f + su_f, calc_f}) {
-            if (std::isfinite(end)) {
-                high_f = std::max(high_f, end);
-            }
-        }
-    }
+    const auto [calculated_f, measured_f, measured_f_su, high_f] = amplitude_points(calculated, measured, su);
     double wavelength_low = qQNaN();
     double wavelength_high = qQNaN();
     if (const auto& reflections = experiment_.reflections; reflections.has_value()) {
