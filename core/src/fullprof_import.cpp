@@ -2869,6 +2869,40 @@ std::string mode_k_point(const PCR& pcr, Structure& structure, const FullProfMod
     return k;
 }
 
+// The vector a mode gives an atom at the place the structure holds it, a moment's made unit length.
+std::array<double, 3> placed_mode_vector(const PCR& pcr, const FullProfMode& mode, const std::string& id,
+                                         const std::array<double, 3>& listed, bool moments,
+                                         const std::array<double, 3>& reference_cell,
+                                         const std::map<std::string, std::array<int, 9>>& site_rotations,
+                                         std::size_t start) {
+    constexpr std::array<int, 9> identity{1, 0, 0, 0, 1, 0, 0, 0, 1};
+    // A site placed at its Wyckoff representative R x + t moves by R times FullProf's vector.
+    std::array<double, 3> raw = listed;
+    const auto rotation = site_rotations.find(id);
+    if (rotation != site_rotations.end() && rotation->second != identity) {
+        if (moments) {
+            pcr.fail("FullProf magnetic mode site image changes the moment's axes", start);
+        }
+        for (std::size_t axis = 0; axis < 3; ++axis) {
+            raw[axis] = 0.;
+            for (std::size_t j = 0; j < 3; ++j) {
+                raw[axis] += rotation->second[axis * 3 + j] * listed[j];
+            }
+        }
+    }
+    std::array<double, 3> vector = raw;
+    if (moments) {
+        double unit = 0.;
+        for (std::size_t axis = 0; axis < 3; ++axis) unit += std::pow(raw[axis] * reference_cell[axis], 2);
+        unit = std::sqrt(unit);
+        if (unit == 0.) {
+            pcr.fail("FullProf magnetic mode " + mode.name + " has a zero vector", start);
+        }
+        for (std::size_t axis = 0; axis < 3; ++axis) vector[axis] = raw[axis] / unit;
+    }
+    return vector;
+}
+
 ModeFamilies fullprof_mode_families(const PCR& pcr, Structure& structure, std::size_t start, std::size_t end,
                                     const std::array<double, 3>& reference_cell,
                                     const std::map<std::string, std::array<int, 9>>& site_rotations) {
@@ -2884,7 +2918,6 @@ ModeFamilies fullprof_mode_families(const PCR& pcr, Structure& structure, std::s
         structure.cell.angle_gamma.value.get() != 90.) {
         pcr.fail("EDI reads FullProf symmetry modes in an orthogonal cell", start);
     }
-    constexpr std::array<int, 9> identity{1, 0, 0, 0, 1, 0, 0, 0, 1};
     const auto parent = magnetic_parent_setting(structure);
     std::string parent_name = parent ? parent->name_h_m : "P1";
     std::erase(parent_name, ' ');
@@ -2918,30 +2951,8 @@ ModeFamilies fullprof_mode_families(const PCR& pcr, Structure& structure, std::s
             double scale = 0.;
             std::vector<std::pair<std::string, std::array<double, 3>>> lattice;
             for (const auto& [id, listed] : mode.vectors) {
-                // A site placed at its Wyckoff representative R x + t moves by R times FullProf's vector.
-                std::array<double, 3> raw = listed;
-                const auto rotation = site_rotations.find(id);
-                if (rotation != site_rotations.end() && rotation->second != identity) {
-                    if (moments) {
-                        pcr.fail("FullProf magnetic mode site image changes the moment's axes", start);
-                    }
-                    for (std::size_t axis = 0; axis < 3; ++axis) {
-                        raw[axis] = 0.;
-                        for (std::size_t j = 0; j < 3; ++j) {
-                            raw[axis] += rotation->second[axis * 3 + j] * listed[j];
-                        }
-                    }
-                }
-                std::array<double, 3> vector = raw;
-                if (moments) {
-                    double unit = 0.;
-                    for (std::size_t axis = 0; axis < 3; ++axis) unit += std::pow(raw[axis] * reference_cell[axis], 2);
-                    unit = std::sqrt(unit);
-                    if (unit == 0.) {
-                        pcr.fail("FullProf magnetic mode " + mode.name + " has a zero vector", start);
-                    }
-                    for (std::size_t axis = 0; axis < 3; ++axis) vector[axis] = raw[axis] / unit;
-                }
+                const auto vector =
+                    placed_mode_vector(pcr, mode, id, listed, moments, reference_cell, site_rotations, start);
                 double squared = 0.;
                 for (std::size_t axis = 0; axis < 3; ++axis) squared += std::pow(vector[axis] * cell[axis], 2);
                 length += multiplicity(id) * squared;
