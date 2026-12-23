@@ -300,6 +300,9 @@ class ScanLayer : public QQuickPaintedItem {
         // Stacked, with the excluded ranges shown: the trace's stretches inside them, drawn dimmed (x, v as above).
         std::vector<float> excluded_x{}, excluded_v{};
     };
+    // The dataset's reduction while it is of the model, the range and the points shown now; null until the next polish
+    // makes it, after a change of any of them.
+    const Reduction* drawnReduction(std::size_t dataset) const;
     bool lines_on_gpu() const { return gpu_ && mode_ == QLatin1String("stacked"); }
     // Asks for this frame's drawing: the reductions and the GPU lines at the polish, the painting after it.
     void redraw();

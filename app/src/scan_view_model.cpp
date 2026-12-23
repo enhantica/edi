@@ -668,6 +668,10 @@ void ScanViewModel::publishFailures() {
     publish(error_, failures_.empty() ? QString() : failures_.begin()->second, &ScanViewModel::errorChanged);
 }
 
+bool ScanViewModel::hasPatterns() const {
+    return loaded_ - failed_ > 0 || std::any_of(patterns_.begin(), patterns_.end(), [](const Pattern& pattern) { return !pattern.x.empty(); });
+}
+
 std::size_t ScanViewModel::seriesBytes() const {
     std::size_t bytes = 0;
     for (const Pattern& pattern : patterns_) bytes += held_bytes(pattern);

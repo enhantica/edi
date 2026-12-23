@@ -51,7 +51,9 @@ picking a bank from a menu, once per bank. The numbers do not help: Bank 1 of th
    A FullProf import holds its ISIS intensities per ms (ADR-0096) and other files are per µs, so then the scales and the
    background are divided by 1000. The project does not record the unit, so this is done only when the two files clearly
    describe the same bins: in the range both cover, every row of both pairs one to one, with equal bin widths within
-   rounding, under exactly one of two conventions, the same position or a lower edge beside a centre. Of the pairs
+   rounding, under exactly one of two conventions, the same position or a lower edge beside a centre. The step to the
+   next row is taken as the width and compared in both files. Centres do not tell the widths where these change abruptly;
+   the steps then differ, so the bins do not count as the same. Of the pairs
    measured in both files, zero counts included, at least half, and no fewer than two, must have positive counts about
    1000 times higher in the old data, and no more than one in a hundred, for counts near zero, may point to another unit.
    Otherwise the model stays as it is, so a change of unit together with another binning is not followed.

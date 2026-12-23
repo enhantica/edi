@@ -276,10 +276,12 @@ bool follow_intensity_unit(BraggPdExperiment& experiment, const PdDataBase& befo
     const std::vector<double>&old_y = before.intensity_meas.get(), &new_y = experiment.data->intensity_meas.get();
     const std::size_t olds = std::min(old_x.size(), old_y.size()), news = std::min(new_x.size(), new_y.size());
     if (olds < 2 || news < 2) return false;
-    const auto width = [&](std::size_t i) { return i + 1 < olds ? old_x[i + 1] - old_x[i] : old_x[i] - old_x[i - 1]; };
-    // The rows of the range both cover, one to one from its first, so their widths are equal too; none when one row of
-    // either is not where the other has it. The new positions are the old ones, or the centres of bins given by their
-    // lower edges.
+    // To the next row, a bin's width as far as positions tell it; of the last row, from the one before.
+    const auto step = [](const std::vector<double>& x, std::size_t size, std::size_t i) { return i + 1 < size ? x[i + 1] - x[i] : x[i] - x[i - 1]; };
+    const auto width = [&](std::size_t i) { return step(old_x, olds, i); };
+    // The rows of the range both cover, one to one from its first; none when a row of either is not where the other has
+    // it or has another width. The new positions are the old ones, or the centres of bins given by their lower edges.
+    // The step between two centres is the mean of the two widths, so it also shows where these change abruptly.
     const auto same_bins = [&](double offset) {
         std::vector<std::pair<std::size_t, std::size_t>> pairs;
         const auto apart = [&](std::size_t i, std::size_t j) { return new_x[j] - old_x[i] - offset * width(i); };
@@ -287,7 +289,8 @@ bool follow_intensity_unit(BraggPdExperiment& experiment, const PdDataBase& befo
         while (i < olds && apart(i, 0) > rounding * width(i)) ++i;
         while (i == 0 && j < news && apart(0, j) < -rounding * width(0)) ++j;
         for (; i < olds && j < news; ++i, ++j) {
-            if (!(std::abs(apart(i, j)) <= rounding * width(i))) return decltype(pairs){};
+            const double room = rounding * width(i);
+            if (!(std::abs(apart(i, j)) <= room) || !(std::abs(step(new_x, news, j) - width(i)) <= room)) return decltype(pairs){};
             pairs.emplace_back(i, j);
         }
         return pairs;

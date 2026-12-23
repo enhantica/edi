@@ -305,6 +305,8 @@ void ScanLayer::setModel(ScanViewModel* model) {
     place();
     recolour();
     emit modelChanged();
+    ++reduction_changes_;
+    emit drawnRevisionChanged();
     redraw();
 }
 
@@ -689,33 +691,39 @@ int ScanLayer::datasetNear(double x, double y) const {
     int nearest = -1;
     double best = std::numeric_limits<double>::infinity();
     for (const auto set : drawn_datasets_) {
-        const Reduction& reduction = reductions_[set];
+        const Reduction* const made = drawnReduction(set);
+        if (made == nullptr) continue;
+        const Reduction& reduction = *made;
         double low = std::numeric_limits<double>::infinity(), high = -low;
         const auto take = [&low, &high](double v) {
             low = std::min(low, v);
             high = std::max(high, v);
         };
-        for (std::size_t k = 0; k < reduction.x.size(); ++k) {
-            const double xa = static_cast<double>(reduction.x[k]), va = static_cast<double>(reduction.v[k]);
-            if (!std::isfinite(xa) || !std::isfinite(va)) {
-                continue;
-            }
-            if (xa >= from && xa <= to) {
-                take(va);
-            }
-            if (k + 1 == reduction.x.size()) {
-                continue;
-            }
-            const double xb = static_cast<double>(reduction.x[k + 1]), vb = static_cast<double>(reduction.v[k + 1]);
-            if (!std::isfinite(xb) || !std::isfinite(vb) || xb == xa) {
-                continue;
-            }
-            for (const double at : {from, to}) {
-                if (at > std::min(xa, xb) && at < std::max(xa, xb)) {
-                    take(va + (vb - va) * (at - xa) / (xb - xa));
+        const auto cover = [&](const std::vector<float>& xs, const std::vector<float>& vs) {
+            for (std::size_t k = 0; k < xs.size(); ++k) {
+                const double xa = static_cast<double>(xs[k]), va = static_cast<double>(vs[k]);
+                if (!std::isfinite(xa) || !std::isfinite(va)) {
+                    continue;
+                }
+                if (xa >= from && xa <= to) {
+                    take(va);
+                }
+                if (k + 1 == xs.size()) {
+                    continue;
+                }
+                const double xb = static_cast<double>(xs[k + 1]), vb = static_cast<double>(vs[k + 1]);
+                if (!std::isfinite(xb) || !std::isfinite(vb) || xb == xa) {
+                    continue;
+                }
+                for (const double at : {from, to}) {
+                    if (at > std::min(xa, xb) && at < std::max(xa, xb)) {
+                        take(va + (vb - va) * (at - xa) / (xb - xa));
+                    }
                 }
             }
-        }
+        };
+        cover(reduction.x, reduction.v);
+        cover(reduction.excluded_x, reduction.excluded_v);  // the dimmed stretches are drawn too
         if (!std::isfinite(low)) {
             continue;
         }
@@ -743,6 +751,13 @@ ScanLayer::ReductionKey ScanLayer::reductionKey() const {
     const double ratio = mode_ == QLatin1String("map") || window() == nullptr ? 1.0 : window()->effectiveDevicePixelRatio();
     return {x_min_, x_max_, std::max(1, static_cast<int>(std::ceil(width() * ratio))), included_only_,
             subtract_background_, static_cast<int>(scale_of(scale_))};
+}
+
+const ScanLayer::Reduction* ScanLayer::drawnReduction(std::size_t dataset) const {
+    if (!model_ || dataset >= reductions_.size() || dataset >= model_->patterns().size()) return nullptr;
+    if (reduced_mode_ != mode_ || !(reduced_for_ == reductionKey())) return nullptr;
+    const Reduction& made = reductions_[dataset];
+    return made.generation != 0 && made.generation == model_->patterns()[dataset].generation ? &made : nullptr;
 }
 
 // Each dataset's reduction for the range shown at the plot's pixel columns (device pixels for the Stacked lines), made
@@ -1027,8 +1042,9 @@ double ScanLayer::valueAt(int dataset, double x) const {
         return static_cast<double>(edi::scan_pixel_values(drawn.x, drawn.intensity, x_min_, x_max_, columns)[std::min(columns - 1, column)]);
     }
     // The Stacked line's own segments as reduce() made them for the painter, on the y scale shown.
-    if (static_cast<std::size_t>(dataset) >= reductions_.size()) return kNaN;
-    const Reduction& reduction = reductions_[static_cast<std::size_t>(dataset)];
+    const Reduction* const made = drawnReduction(static_cast<std::size_t>(dataset));
+    if (made == nullptr) return kNaN;
+    const Reduction& reduction = *made;
     const double at = static_cast<double>(static_cast<float>((x - x_min_) / (x_max_ - x_min_) * width()));
     const auto on = [&](const std::vector<float>& xs, const std::vector<float>& vs) {
         return edi::scan_line_value({{xs.begin(), xs.end()}, {vs.begin(), vs.end()}}, at);

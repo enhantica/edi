@@ -45,7 +45,7 @@ Item {
     // being a real value its colour is interpolated at, with a tick at each dataset's row (the owner, 2026-10-22).
     readonly property bool rowLabels: mode === "stacked" || (scan !== null && !scan.rowsByValue)
     // Experiments on different native axes show on d only, so not before a calculation gives it.
-    readonly property bool hasData: scan !== null && scan.loaded - scan.failed > 0 && (scan.nativeShared || scan.dAvailable)
+    readonly property bool hasData: scan !== null && scan.hasPatterns && (scan.nativeShared || scan.dAvailable)
     property FigureColors colors: FigureColors {}
     readonly property real em: EaStyle.Sizes.fontPixelSize
     readonly property real sideMargin: AppSizes.mainAreaMargin

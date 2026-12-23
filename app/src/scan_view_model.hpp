@@ -52,6 +52,8 @@ class ScanViewModel : public QObject {
     Q_PROPERTY(int count READ count NOTIFY countChanged)
     // How many datasets are processed so far (read or refused); `failed` of them could not be read, and draw nothing.
     Q_PROPERTY(int loaded READ loaded NOTIFY loadedChanged)
+    // Some row has points to draw, also while an edit has them read again: the views stay up with the rows they have.
+    Q_PROPERTY(bool hasPatterns READ hasPatterns NOTIFY loadedChanged)
     // The patterns asked for and not read yet: the views read only what they show (the owner, 2026-11-21).
     Q_PROPERTY(int pending READ pending NOTIFY pendingChanged)
     Q_PROPERTY(int failed READ failed NOTIFY failedChanged)
@@ -145,6 +147,7 @@ class ScanViewModel : public QObject {
     void setWanted(bool wanted);
     int count() const { return static_cast<int>(patterns_.size()); }
     int loaded() const { return loaded_; }
+    bool hasPatterns() const;
     int pending() const { return pending_; }
     // The datasets a view shows, `who` naming the view: only those are read (Stacked's drawn curves, Map's pixel rows),
     // the views' requests together, in their order. Before any request, an even sample of the scan is read so that a

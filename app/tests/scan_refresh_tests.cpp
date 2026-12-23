@@ -265,7 +265,11 @@ class ScanRefreshTests : public QObject {
         std::filesystem::rename(file, away);
         project.experiments[0]->excluded_regions.push_back(edi::ExcludedRegion(20000, 40000));
         model.followRegions(&project);
+        // The row before stays up until the new one is there.
+        QCOMPARE(model.loaded(), 0);
+        QVERIFY(model.hasPatterns());
         QTRY_COMPARE_WITH_TIMEOUT(model.failed(), 1, 10000);
+        QVERIFY(!model.hasPatterns());
         QVERIFY(model.patterns()[0].x.empty() && model.patterns()[0].excluded_shown.empty());
         QVERIFY(!model.error().isEmpty());
         std::filesystem::rename(away, file);
@@ -459,6 +463,42 @@ class ScanRefreshTests : public QObject {
         QCOMPARE(edi::line_breaks({1, 2, 3, 4}, {0, 0, 1, 0}, {{3, 3}}), (std::vector<char>{0, 0, 0, 1}));
         QCOMPARE(edi::line_breaks({4, 3, 2, 1}, {0, 0, 0, 0}, {{2.4, 2.6}, {9, 9}}), (std::vector<char>{0, 0, 1, 0}));
         QCOMPARE(edi::line_breaks({1, 2, 3}, {0, 0, 0}, {{-5, 0}, {7, 8}}), (std::vector<char>{0, 0, 0}));
+    }
+
+    // A new file whose bins have other widths tells no unit, though every position fits; a logarithmic grid does.
+    void onlyBinsOfOneWidthTellTheIntensityUnit() {
+        const auto follows = [](const std::vector<double>& held_x, const std::vector<double>& held, const std::vector<double>& x,
+                                const std::vector<double>& y) {
+            const auto data = [](const std::vector<double>& at, const std::vector<double>& counts) {
+                edi::PdDataBase out;
+                out.time_of_flight = at;
+                out.intensity_meas = counts;
+                out.intensity_meas_su = std::vector<double>(at.size(), 1.0);
+                return out;
+            };
+            auto project = edi::load_project(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-tof_ncaf-wish-2bank_start-3/project",
+                                             edi::ProjectLoadMode::Construction);
+            project.experiments.front()->data = data(x, y);
+            return edi::follow_intensity_unit(*project.experiments.front(), data(held_x, held));
+        };
+        const std::vector<double> alternate{1000, 1002, 1006, 1008, 1012, 1014, 1018}, centres{1001, 1004, 1007, 1010, 1013, 1016};
+        QVERIFY(!follows(alternate, {1000, 1000, 1000, 400000, 400000, 400000, 400000}, centres, {1, 1, 1, 10000, 10000, 10000}));
+        QVERIFY(!follows(alternate, std::vector<double>(7, 1000.0), centres, std::vector<double>(6, 1.0)));
+        std::vector<double> edges(400), middles(400);
+        for (std::size_t i = 0; i < edges.size(); ++i) {
+            edges[i] = 5000.0 * std::pow(1.001, static_cast<double>(i));
+            middles[i] = edges[i] * 1.0005;
+        }
+        const std::vector<double> per_ms(400, 2000.0), per_us(400, 2.0);
+        QVERIFY(follows(edges, per_ms, middles, per_us));
+        QVERIFY(follows(edges, per_ms, edges, per_us));
+        QVERIFY(!follows(edges, per_us, middles, per_us));
+        // Also a coarse one, whose bins grow by an eighth.
+        std::vector<double> coarse{1000.0}, centred;
+        while (coarse.size() < 9) coarse.push_back(coarse.back() * 1.125);
+        centred.reserve(coarse.size());
+        for (const double edge : coarse) centred.push_back(edge * 1.0625);
+        QVERIFY(follows(coarse, std::vector<double>(9, 2000.0), centred, std::vector<double>(9, 2.0)));
     }
 
     // The line that is drawn is the line that is read: no value in a gap, and each of its ends keeps its own.
