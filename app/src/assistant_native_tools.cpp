@@ -567,25 +567,7 @@ void check_estimate_background(const Object& args) {
             throw ActionRefusal("target_unavailable","experiment");
         return;
 }
-} // namespace
-void assistant_native_arguments(const QString& name, const Object& args) {
-    (void)assistant_native_purpose(args);
-    if(name=="show_report"){shape(args,{"purpose"});return;}
-    if(name=="run_fit_sequence"){check_run_fit_sequence(args);return;}
-    if(name=="research"){check_research(args);return;}
-    if(name=="diagnostics"){check_diagnostics(args);return;}
-    if(name=="inspect_data"){check_inspect_data(args);return;}
-    if(name=="create_project"){check_create_project(args);return;}
-    if(name=="estimate_background"){check_estimate_background(args);return;}
-    if(individual_app_action(name)) {
-        if((name=="load_structure" || name=="load_data") && (!args.value("file_id").isString() || args.value("file_id").toString().isEmpty()))
-            throw ActionRefusal("input_required","file_id");
-        if((name=="load_data" || name=="set_experiment_type") && (!args.value("experiment").isString() || args.value("experiment").toString().isEmpty()))
-            throw ActionRefusal("target_unavailable","experiment");
-    }
-    if(name=="edit_relation"){check_edit_relation(args);return;}
-    if(name=="edit_experiment"){check_edit_experiment(args);return;}
-    if(structure_app_action(name)) {
+void check_structure_action(const QString& name, const Object& args) {
         if(name=="create_structure")shape(args,{"purpose"});
         else {
             if(!args.value("structure").isString() || args.value("structure").toString().isEmpty())throw ActionRefusal("target_unavailable","structure");
@@ -598,7 +580,27 @@ void assistant_native_arguments(const QString& name, const Object& args) {
             else shape(args,{"purpose","structure","operation","atom","field","value"});
         }
         return;
-    }
+}
+void check_action_ids(const QString& name, const Object& args) {
+        if((name=="load_structure" || name=="load_data") && (!args.value("file_id").isString() || args.value("file_id").toString().isEmpty()))
+            throw ActionRefusal("input_required","file_id");
+        if((name=="load_data" || name=="set_experiment_type") && (!args.value("experiment").isString() || args.value("experiment").toString().isEmpty()))
+            throw ActionRefusal("target_unavailable","experiment");
+}
+} // namespace
+void assistant_native_arguments(const QString& name, const Object& args) {
+    (void)assistant_native_purpose(args);
+    if(name=="show_report"){shape(args,{"purpose"});return;}
+    if(name=="run_fit_sequence"){check_run_fit_sequence(args);return;}
+    if(name=="research"){check_research(args);return;}
+    if(name=="diagnostics"){check_diagnostics(args);return;}
+    if(name=="inspect_data"){check_inspect_data(args);return;}
+    if(name=="create_project"){check_create_project(args);return;}
+    if(name=="estimate_background"){check_estimate_background(args);return;}
+    if(individual_app_action(name))check_action_ids(name,args);
+    if(name=="edit_relation"){check_edit_relation(args);return;}
+    if(name=="edit_experiment"){check_edit_experiment(args);return;}
+    if(structure_app_action(name)){check_structure_action(name,args);return;}
     if(name=="read_selected_file") {
         shape(args,{"purpose","file_id","offset","max_bytes"});
         if(!args.value("file_id").isString() || args.value("file_id").toString().isEmpty())throw ActionRefusal("input_required","file_id");
