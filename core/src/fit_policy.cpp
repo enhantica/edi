@@ -853,6 +853,13 @@ FitResultBase fit_experiments_independently(Project& project, const IterationCal
             alone.uncertainty = translated(alone.uncertainty, one.paths);
             alone.start = translated(alone.start, one.paths);
             project.fit_result = one.copy.fit_result;
+            // Which of several experiments was fitted, for the save and every later reader.
+            if (project.experiments.size() > 1) {
+                for (const auto& target : project.experiments) {
+                    const bool chosen = target->name.value() == fitted.name.value();
+                    target->fit_exit_reason = chosen ? project.fit_result.exit_reason : std::string();
+                }
+            }
             project.refresh_calculated_pattern(DueEstimates::Defer);  // no other experiment's background changes
             return alone;
         }

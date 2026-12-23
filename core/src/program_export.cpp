@@ -93,7 +93,8 @@ std::string publish(const std::string& tag, const std::string& directory, const 
 void write_fit_results(const Project& source, const fs::path& folder, const std::string& main_file,
                        const std::string& program) {
     const auto& fit = source.fit_result;
-    if (!fit.held()) {
+    // A scan's results are its datasets': the values exported are the ones it started from.
+    if (!fit.held() || !fit.of_own_values()) {
         return;
     }
     auto project = source;  // parameter_entries hands out pointers into the project it walks

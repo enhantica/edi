@@ -75,7 +75,18 @@ a pattern calculated for the values shown goes into a file.
 The pattern chart of the HTML, PDF and notebook report says **Not physical: negative surface roughness factor** in its
 title. The data, summary and misfit the assistant reads have `calculated_not_physical`, null without a calculated
 curve. A scan's report shows its start dataset, so it gives that dataset's status under **Dataset status** and the
-scan's own under **Overall status**, with the name of the dataset that decided it.
+scan's own under **Overall status**, with the name of the dataset that decided it. The Data table says in the heading
+of its calculated column that the curve is not physical, so a report without charts says it too.
+
+`calc` writes no calculated series for an experiment with an inverted peak. It takes out the one an earlier run wrote
+and says so on the error output, because the series has no place for the mark. The NeXus data of an `.h5` project leave
+the curve out for the same reason. In Python the measured data have `calculated_not_physical`.
+
+A report says what the saved fit was of, not what the fitting mode and the scan settings would fit now. A fit of the
+project's own data keeps its status and numbers after scan settings are added, and a scan keeps its **Overall status**
+after they are removed; its numbers are then not shown, because the project holds only the scan's start values. The
+fit results in the app and the `fit_results.txt` beside an exported project follow the same rule. A fit of one selected
+experiment records which one it was.
 
 ## Alternatives considered
 

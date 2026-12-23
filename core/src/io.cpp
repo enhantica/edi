@@ -6931,7 +6931,8 @@ static Project load_project_folder(const std::string& directory, const WarningSi
             result.stopping_value = factor("_fit_result.stopping_value");
             result.last_shift_su = factor("_fit_result.last_shift_su");
             result.scope = text("_fit_result.scope");
-            if (result.scope.empty()) {
+            const bool scoped = !result.scope.empty();
+            if (!scoped) {
                 // A record written before the item: the one place the project's settings say what was fitted, as in
                 // crysta's read. The next save writes it.
                 const std::string fitted_as = fit_kind(project);
@@ -6985,6 +6986,20 @@ static Project load_project_folder(const std::string& directory, const WarningSi
                     if (const int ended = banks->column("_fit_result_bank.exit_reason"); ended >= 0) {
                         const std::string& reason = row[static_cast<std::size_t>(ended)];
                         bank->fit_exit_reason = reason == "." ? std::string() : reason;
+                    }
+                }
+                // Before the item, a fit of one chosen experiment left numbers for that one alone.
+                if (!scoped && result.of_own_values() && project.experiments.size() > 1) {
+                    ExperimentBase* only = nullptr;
+                    int held = 0;
+                    for (const auto& experiment_item : project.experiments) {
+                        if (!experiment_item->fit_n_data_points) continue;
+                        only = experiment_item.get();
+                        ++held;
+                    }
+                    if (held == 1) {
+                        result.scope = "single";
+                        only->fit_exit_reason = result.exit_reason;
                     }
                 }
             }

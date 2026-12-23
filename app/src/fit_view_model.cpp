@@ -155,6 +155,12 @@ void FitResultListModel::setRecord(const edi::Project& project, const QString& s
     } else {
         row(QString(), tr("Overall status"), sequence_status, sequence_outcome);
     }
+    // A scan's record has the outcome alone: its numbers are its datasets', and the values here are its start values.
+    if (!result.of_own_values()) {
+        setTableRows(rows);
+        agreement_->setRecord(project);
+        return;
+    }
     row(QStringLiteral("stopwatch"), tr("Fitting time"), seconds(result.fitting_time));
     row(QStringLiteral("redo"), tr("Iterations"), QString::number(result.iterations));
     // The extracted intensities, apart from the parameters: Pawley's fitted, Le Bail's shared out from the data (edi
@@ -203,7 +209,7 @@ FitAgreementModel::FitAgreementModel(QObject* parent) : RowTableModel({"label", 
 
 void FitAgreementModel::setRecord(const edi::Project& project) {
     const edi::FitResultRecord& result = project.fit_result;
-    if (!result.held()) {
+    if (!result.held() || !result.of_own_values()) {
         clear();
         return;
     }
