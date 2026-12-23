@@ -998,6 +998,23 @@ std::optional<std::string> folder_by_saved_list(const fs::path& folder, const st
     touch(folder);
     return folder.string();
 }
+
+// Every file in the entry with the digest of its bytes, or nothing when it cannot be listed or read whole or holds
+// something else than files.
+std::optional<std::vector<ListedFile>> files_in_entry(const fs::path& folder) {
+    std::error_code ec;
+    std::vector<ListedFile> files;
+    for (fs::directory_iterator it(folder, ec), end; !ec && it != end; it.increment(ec)) {
+        if (!fs::is_regular_file(it->symlink_status(ec))) return std::nullopt;
+        try {
+            files.push_back({it->path().filename().string(), file_sha256(it->path().string())});
+        } catch (const std::invalid_argument&) {
+            return std::nullopt;
+        }
+    }
+    if (ec) return std::nullopt;
+    return files;
+}
 }  // namespace
 
 std::optional<std::string> cached_files(const DataLink& link) {
@@ -1012,16 +1029,10 @@ std::optional<std::string> cached_files(const DataLink& link) {
         text && fs::is_regular_file(fs::symlink_status(fs::path(folder.string() + ".files"), ec))) {
         if (sha256_hex(*text) == wanted) return folder_by_saved_list(folder, *text, link.file_count);
     }
-    std::vector<ListedFile> files;
-    for (fs::directory_iterator it(folder, ec), end; !ec && it != end; it.increment(ec)) {
-        if (!fs::is_regular_file(it->symlink_status(ec))) return std::nullopt;
-        try {
-            files.push_back({it->path().filename().string(), file_sha256(it->path().string())});
-        } catch (const std::invalid_argument&) {
-            return std::nullopt;
-        }
-    }
-    if (ec || link.file_count < 1 || static_cast<long long>(files.size()) < link.file_count) return std::nullopt;
+    const std::optional<std::vector<ListedFile>> found = files_in_entry(folder);
+    if (!found) return std::nullopt;
+    std::vector<ListedFile> files = *found;
+    if (link.file_count < 1 || static_cast<long long>(files.size()) < link.file_count) return std::nullopt;
     const auto matches = [&](std::vector<ListedFile> chosen) {
         try {
             sort_file_list(chosen);
