@@ -341,47 +341,66 @@ def test_assistant_scan_settlement_names_both_fits_and_unknown_metrics(tmp_path)
         actor.close()
 
 
-def check_reported_curve_mark(payload):
-    assert payload, 'The assistant replies with the requested calculated-data object'
-    assert payload.get('calculated_not_physical') is True, (
-        'This calculated-data object explicitly marks its inverted reflection'
+def check_reported_curve_mark(payload, expected):
+    assert 'calculated_not_physical' in payload, (
+        'The assistant states the physical qualification on the calculated-data object itself'
+    )
+    assert payload['calculated_not_physical'] is expected, (
+        'The captured curve reports true when signed, false when physical, and null when absent'
     )
 
 
 def test_assistant_calculated_data_carries_its_own_physical_mark(tmp_path):
+    for strength, expected in [('0.5', True), ('0', False), ('1', None)]:
+        check_assistant_calculated_data(tmp_path / strength, strength, expected)
+
+
+def check_assistant_calculated_data(folder, strength, expected):
     def prepare(root):
         shutil.rmtree(root)
         specimen(root, 'signed')
+        if strength != '0.5':
+            bank = root / 'experiments/bank.edi'
+            text = bank.read_text()
+            original = '_surface_roughness.pitschke_a 0.5'
+            assert text.count(original) == 1
+            bank.write_text(text.replace(original, f'_surface_roughness.pitschke_a {strength}'))
 
-    actor = actor_in(tmp_path / 'signed-read-actor', [[]], prepare=prepare)
+    actor = actor_in(folder, [[]], prepare=prepare)
     try:
         (dataset,) = json.loads(actor.last['ui']['context'])['datasets']
         name = dataset['id']
         actor.configure_turns([
             [
-                base.tool_call('inspect_data', 'signed-rows', dataset_id=name, start=0, count=20),
+                base.tool_call('inspect_data', 'rows', dataset_id=name, start=0, count=20),
                 base.tool_call(
                     'inspect_data',
-                    'signed-summary',
+                    'summary',
                     dataset_id=name,
                     start=0,
                     count=20,
                     view='summary',
                     partitions=2,
                 ),
-                base.tool_call('diagnostics', 'signed-misfit'),
+                base.tool_call('diagnostics', 'misfit'),
             ]
         ])
         send(actor, 1)
         settled = replies(actor)
-        for label in ('signed-rows', 'signed-summary'):
+        for label in ('rows', 'summary'):
             assert settled[label]['success'], f'The named {label} query completes'
             data = settled[label]['value']['data']
-            assert data['dataset_id'] == name, 'The read refers to the signed experiment'
-            check_reported_curve_mark(data)
-        assert settled['signed-misfit']['success'], 'The native misfit query completes'
-        (misfit,) = settled['signed-misfit']['value']['misfit']
-        assert misfit['dataset_id'] == name, 'The misfit refers to the signed experiment'
-        check_reported_curve_mark(misfit)
+            assert data['dataset_id'] == name, 'The read refers to the measured experiment'
+            columns = {column['name']: column for column in data['columns']}
+            assert columns['measured']['available']
+            assert columns['calculated']['available'] is (expected is not None), (
+                'The singular normaliser leaves measurements but no calculated samples'
+            )
+            check_reported_curve_mark(data, expected)
+        assert settled['misfit']['success'], 'The native misfit query completes'
+        (misfit,) = settled['misfit']['value']['misfit']
+        assert misfit['dataset_id'] == name, 'The misfit refers to the measured experiment'
+        assert misfit['available'] is (expected is not None)
+        check_reported_curve_mark(misfit, expected)
     finally:
         actor.close()
