@@ -15767,6 +15767,54 @@ struct AssistantViewModel::State {
         if(!current())return;
         if(rpc.isEmpty())throw std::runtime_error("The account could not be checked.");
     }
+    // Runs inside the catch of a server request: the exception is still active.
+    void generic_request_failed(const QJsonValue& id, const QString& method, const Object& params, ServerRequestFailure& diagnostic,
+                                const FileProjection& publication, const QPointer<AssistantProvider>& originalTransport,
+                                quint64 transportGeneration) {
+        const char* const outer_class = native_failure_class();
+        const char* const secondary_stage = diagnostic.first_class ? diagnostic.stage : "NONE";
+        const char* const secondary_class = diagnostic.first_class ? outer_class : "NONE";
+        if (!diagnostic.first_class) {
+            diagnostic.first_stage = diagnostic.stage;
+            diagnostic.first_class = outer_class;
+        }
+        if (publication.input_current()) {
+            // FIRST non-Qt terminal convention: no request, exception or provider text.
+            std::fprintf(stderr, "Edi assistant request failure method=%s first_stage=%s first_class=%s secondary_stage=%s secondary_class=%s\n",
+                diagnostic.method, diagnostic.first_stage, diagnostic.first_class, secondary_stage, secondary_class);
+            // The session log keeps the stage too, so a report shows which check a request failed.
+            qWarning("assistant: request failed: method=%s stage=%s class=%s", diagnostic.method, diagnostic.first_stage,
+                     diagnostic.first_class);
+            // A local request-processing failure is not account revocation.
+            // Keep the original channel/task; actual transport failure still
+            // arrives through AssistantProvider::failed and its existing owner.
+            const auto message=QObject::tr("edi could not keep this request. Check what it changed before you continue; you are still signed in.");
+            try {
+                const auto record=native_call && native_call->rpc==id?native_call->record:std::shared_ptr<NativeRecord>{};
+                const auto row=record?record->row:generic_item_rows.value(params.value("callId").toString());
+                const Object failure{{"first_stage",work_report_observed(QLatin1StringView(diagnostic.first_stage))},
+                    {"first_class",work_report_observed(QLatin1StringView(diagnostic.first_class))}};
+                if(!row.isEmpty()) {
+                    Object evidence;
+                    for(const auto& value:history)if(value.toObject().value("id")==row){evidence=value.toObject().value("workEvidence").toObject();break;}
+                    evidence["local_request_failure"]=failure;
+                    work_merge(row,{{"workEvidence",evidence}});
+                }
+                else {work_failure_row(QStringLiteral("client.request_retention"),message);work_reports.missEvidence();}
+                if(!publication.input_current() || !originalTransport || agent.get()!=originalTransport.data() || originalTransport->outputGeneration()!=transportGeneration)return;
+                if(record)native_supersede_operation(message); // Actual worker/fit/partial owner settles once.
+                else if(method==QStringLiteral("item/tool/call")) {
+                    const Object outcome{{"status","refused"},{"code","retention_blocked"},{"message",bounded_error(message)},
+                        {"stage",QLatin1StringView(diagnostic.first_stage)}};
+                    (void)originalTransport->answer(id,native_response(false,outcome));
+                } else (void)originalTransport->reject(id);
+                if(!publication.input_current() || !originalTransport || agent.get()!=originalTransport.data() || originalTransport->outputGeneration()!=transportGeneration)return;
+                error=bounded_error(message);notify();
+            }catch(...) {
+                if(publication.input_current()) {native_fence();work_reports.missEvidence();error=storage_error;try{notify();}catch(...) {}}
+            }
+        }
+    }
     void generic_initialize() {
         generic_stop_returned_card_text = false;  // a new connection carries no earlier Stop's notice
         generic_card_text_notice = false;  // nor another account's returned card text
@@ -15887,49 +15935,7 @@ struct AssistantViewModel::State {
                     }
                 }
                 catch (...) {
-                    const char* const outer_class = native_failure_class();
-                    const char* const secondary_stage = diagnostic.first_class ? diagnostic.stage : "NONE";
-                    const char* const secondary_class = diagnostic.first_class ? outer_class : "NONE";
-                    if (!diagnostic.first_class) {
-                        diagnostic.first_stage = diagnostic.stage;
-                        diagnostic.first_class = outer_class;
-                    }
-                    if (publication.input_current()) {
-                        // FIRST non-Qt terminal convention: no request, exception or provider text.
-                        std::fprintf(stderr, "Edi assistant request failure method=%s first_stage=%s first_class=%s secondary_stage=%s secondary_class=%s\n",
-                            diagnostic.method, diagnostic.first_stage, diagnostic.first_class, secondary_stage, secondary_class);
-                        // The session log keeps the stage too, so a report shows which check a request failed.
-                        qWarning("assistant: request failed: method=%s stage=%s class=%s", diagnostic.method, diagnostic.first_stage,
-                                 diagnostic.first_class);
-                        // A local request-processing failure is not account revocation.
-                        // Keep the original channel/task; actual transport failure still
-                        // arrives through AssistantProvider::failed and its existing owner.
-                        const auto message=QObject::tr("edi could not keep this request. Check what it changed before you continue; you are still signed in.");
-                        try {
-                            const auto record=native_call && native_call->rpc==id?native_call->record:std::shared_ptr<NativeRecord>{};
-                            const auto row=record?record->row:generic_item_rows.value(params.value("callId").toString());
-                            const Object failure{{"first_stage",work_report_observed(QLatin1StringView(diagnostic.first_stage))},
-                                {"first_class",work_report_observed(QLatin1StringView(diagnostic.first_class))}};
-                            if(!row.isEmpty()) {
-                                Object evidence;
-                                for(const auto& value:history)if(value.toObject().value("id")==row){evidence=value.toObject().value("workEvidence").toObject();break;}
-                                evidence["local_request_failure"]=failure;
-                                work_merge(row,{{"workEvidence",evidence}});
-                            }
-                            else {work_failure_row(QStringLiteral("client.request_retention"),message);work_reports.missEvidence();}
-                            if(!publication.input_current() || !originalTransport || agent.get()!=originalTransport.data() || originalTransport->outputGeneration()!=transportGeneration)return;
-                            if(record)native_supersede_operation(message); // Actual worker/fit/partial owner settles once.
-                            else if(method==QStringLiteral("item/tool/call")) {
-                                const Object outcome{{"status","refused"},{"code","retention_blocked"},{"message",bounded_error(message)},
-                                    {"stage",QLatin1StringView(diagnostic.first_stage)}};
-                                (void)originalTransport->answer(id,native_response(false,outcome));
-                            } else (void)originalTransport->reject(id);
-                            if(!publication.input_current() || !originalTransport || agent.get()!=originalTransport.data() || originalTransport->outputGeneration()!=transportGeneration)return;
-                            error=bounded_error(message);notify();
-                        }catch(...) {
-                            if(publication.input_current()) {native_fence();work_reports.missEvidence();error=storage_error;try{notify();}catch(...) {}}
-                        }
-                    }
+                    generic_request_failed(id, method, params, diagnostic, publication, originalTransport, transportGeneration);
                 }
             });
     }
