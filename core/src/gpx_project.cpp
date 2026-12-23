@@ -1303,6 +1303,31 @@ bool refined_in_gsas(const Term& t, const std::optional<Flag>& f) {
     return on;
 }
 
+// Adds an equivalence GSAS-II applies: to `adp_ties` when it makes isotropic displacements equal, else to `relations`.
+void add_relation(const ConstraintRow& row, bool magnetic, Array& adp_ties, Array& relations,
+                  std::vector<std::string>& written) {
+    const auto& distinct = row.distinct;
+    // Equal isotropic displacements, the ties edi read before.
+    const bool adp = row.scope == "Phase" && !magnetic && std::ranges::all_of(distinct, [&](const Term& t) {
+        return t.multiplier == 1. && name_of(t) == "AUiso";
+    });
+    if (adp) {
+        Array group;
+        for (const auto& t : distinct) {
+            group.emplace_back(Array{t.variable[1].second, t.variable[3].second});
+        }
+        adp_ties.emplace_back(std::move(group));
+        return;
+    }
+    Array relation;
+    for (const auto& t : distinct) relation.emplace_back(Array{t.multiplier, t.variable});
+    // A row repeated as written is read once; it proves no pairing.
+    const auto text = json::write(relation);
+    if (std::find(written.begin(), written.end(), text) != written.end()) return;
+    written.push_back(text);
+    relations.emplace_back(Object{{"group", row.scope}, {"terms", std::move(relation)}});
+}
+
 // GSAS-II's equivalences and holds, decided as GSASIImapvars.CheckEquivalences decides them, on the bundle's
 // phases and histograms before anything is converted. First GSAS-II's whole fit is built: its own symmetry
 // equivalences and fixed terms, and from them and every refine flag the set of values it varies, once. Then, in
@@ -1362,27 +1387,8 @@ Object settle_constraints(const ReadConstraints& read, json::Array& phases, json
     std::vector<std::string> written;
     for (const auto& row : read.rows) {
         if (settles(row)) continue;
-        const auto& distinct = row.distinct;
-        if (distinct.size() < 2) continue;  // the magnetic phase's copy of a nuclear value
-        // Equal isotropic displacements, the ties edi read before.
-        const bool adp = row.scope == "Phase" && !magnetic && std::ranges::all_of(distinct, [&](const Term& t) {
-            return t.multiplier == 1. && name_of(t) == "AUiso";
-        });
-        if (adp) {
-            Array group;
-            for (const auto& t : distinct) {
-                group.emplace_back(Array{t.variable[1].second, t.variable[3].second});
-            }
-            adp_ties.emplace_back(std::move(group));
-            continue;
-        }
-        Array relation;
-        for (const auto& t : distinct) relation.emplace_back(Array{t.multiplier, t.variable});
-        // A row repeated as written is read once; it proves no pairing.
-        const auto text = json::write(relation);
-        if (std::find(written.begin(), written.end(), text) != written.end()) continue;
-        written.push_back(text);
-        relations.emplace_back(Object{{"group", row.scope}, {"terms", std::move(relation)}});
+        if (row.distinct.size() < 2) continue;  // the magnetic phase's copy of a nuclear value
+        add_relation(row, magnetic, adp_ties, relations, written);
     }
     // GSAS-II stores its own symmetry equivalences after the saved ones; native symmetry applies the rest.
     for (const auto& row : symmetry.rows) settles(row);
