@@ -3575,27 +3575,20 @@ private slots:
         }
         assistant->clearHistory();
     }
-    // A standard fit stage that ties a mixed site's displacements: with Show actions the relation it added is added on
-    // the Constraints page through add_relations' own visible path; without, the sequence adopts it as before and
-    // nothing is shown.
+    // The measured HRPT pattern lets the shared displacement improve the fit. Replay its relation on the Constraints
+    // page with Show actions, or keep it through the ordinary sequence. The loading sample exercises the hand-back.
     void sequenceRelationAddedOnConstraintsPage_data() {
         QTest::addColumn<bool>("show");
-        QTest::newRow("shown") << true;
-        QTest::newRow("ordinary") << false;
+        QTest::addColumn<bool>("handBack");
+        QTest::newRow("shown") << true << false;
+        QTest::newRow("ordinary") << false << false;
+        QTest::newRow("handed-back-stage") << true << true;
     }
     void sequenceRelationAddedOnConstraintsPage() {
         QFETCH(bool, show);
-        const auto previousPeer = qgetenv("EDI_CODEX_DEVELOPMENT_EXECUTABLE");
-        const auto previousArguments = qgetenv("EDI_UI_LOAD_ARGUMENTS");
-        const auto previousTool = qgetenv("EDI_UI_TOOL");
-        const auto restore = qScopeGuard([&] {
-            for (const auto& entry : {qMakePair("EDI_CODEX_DEVELOPMENT_EXECUTABLE", previousPeer),
-                     qMakePair("EDI_UI_LOAD_ARGUMENTS", previousArguments), qMakePair("EDI_UI_TOOL", previousTool)}) {
-                if (entry.second.isNull()) qunsetenv(entry.first);
-                else qputenv(entry.first, entry.second);
-            }
-        });
-        qputenv("EDI_CODEX_DEVELOPMENT_EXECUTABLE", QCoreApplication::applicationFilePath().toUtf8());
+        QFETCH(bool, handBack);
+        QTemporaryDir storage;
+        QVERIFY2(storage.isValid(), "Keep the tool answer for this input and sequence");
         QQmlApplicationEngine engine;
         edi_app::configure_engine(engine);
         edi_app::test::assistant_defaults();
@@ -3609,73 +3602,121 @@ private slots:
         QVERIFY(QTest::qWaitForWindowActive(window));
         auto* session = engine.singletonInstance<edi_app::Session*>("edi.app", "Session");
         QVERIFY(session);
-        if (!session->hasProject()) QVERIFY(session->startUntitledProject());
+        if (handBack) {
+            if (!session->hasProject()) QVERIFY(session->startUntitledProject());
+            auto* tiny = session->project();
+            QVERIFY(tiny->loadStructure(QUrl::fromLocalFile(EDI_SOURCE_DIR "/tests/fixtures/assistant_save_replay/lbco.cif")));
+            tiny->createExperiment();
+            QTRY_VERIFY(tiny->currentExperiment());
+            QVERIFY(wait_for_load_answered(*tiny, tiny->loadDataInto(tiny->currentExperiment(),
+                QUrl::fromLocalFile(EDI_SOURCE_DIR "/tests/fixtures/plain_data/cwl/three_columns/pattern.xye"))));
+        } else {
+            QVERIFY2(session->openProject(QUrl::fromLocalFile(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_lbco-hrpt_start-2/project")),
+                     qPrintable(session->lastError()));
+        }
         auto* project = session->project();
-        QVERIFY(project->loadStructure(QUrl::fromLocalFile(QString::fromUtf8(EDI_SOURCE_DIR) + "/tests/fixtures/assistant_save_replay/lbco.cif")));
-        project->createExperiment();
-        QTRY_VERIFY(project->currentExperiment());
-        QVERIFY(wait_for_load_answered(*project, project->loadDataInto(project->currentExperiment(), QUrl::fromLocalFile(QString::fromUtf8(EDI_SOURCE_DIR) + "/tests/fixtures/plain_data/cwl/three_columns/pattern.xye"))));
-        QTRY_VERIFY_WITH_TIMEOUT(!project->calculating() && project->viewSettled(), 10000);
+        QTRY_VERIFY_WITH_TIMEOUT(!project->calculating() && project->viewSettled(), 30000);
         auto* assistant = session->assistant();
         assistant->setActionWindow(window);
         assistant->setShowActions(show);
         auto& live = *project->assistantProject();
-        QVERIFY(live.constraints.empty());
-        // The sequence's own stages on a copy, as the stage playback runs them: La and Ba share the origin site.
+        QVERIFY2(live.aliases.empty() && live.constraints.empty(), "The fixture starts without a mixed-site relation");
+        const auto before = stagedState(live);
+        QVERIFY2(live.experiment().data, "The selected pattern must be loaded before running the displacement stage");
+        const auto measured = live.experiment().data->intensity_meas.get().size();
+        QVERIFY2(handBack ? measured == 3 : measured > 3, "The loading sample and measured HRPT pattern are distinct inputs");
+        // ADR-0124 frees La and ties Ba to it. Resolve their parameter references independently of the generated IDs.
+        const auto hasMixedSiteTie = [](const edi::Project& model) {
+            if (model.aliases.size() != 2 || model.constraints.size() != 1) return false;
+            const auto aliasFor = [&](std::string_view parameter) {
+                for (const auto& alias : model.aliases)
+                    if (alias->parameter_unique_name.value() == parameter) return alias->id.value();
+                return std::string{};
+            };
+            const auto la = aliasFor("lbco.atom_site.La.adp_iso");
+            const auto ba = aliasFor("lbco.atom_site.Ba.adp_iso");
+            const auto& rule = *model.constraints.front();
+            return !la.empty() && !ba.empty() && rule.enabled.get() && rule.expression.value() == ba + " = " + la;
+        };
+        const QJsonArray subset{"structure.atom_sites[La].adp_iso", "structure.atom_sites[Ba].adp_iso"};
+        const QJsonObject sequence{{"purpose", "Run the standard fit on the mixed site"},
+                                  {"givens", QJsonObject{{"subset", subset}}}};
+        const bool replayRelation = show && !handBack;
+        QJsonObject batch;
+        // Keep the accepted relation replay independent of the assistant's ordinary sequence route.
         edi::FitSequenceOptions options;
         options.subset = {"structure.atom_sites[La].adp_iso", "structure.atom_sites[Ba].adp_iso"};
         edi::Project copy = live;
         edi::FitSequenceRun run(copy, options);
         while (!run.finished() && run.next_stage() < run.plan().stages.size()) run.run_stage(copy, run.next_stage());
-        QCOMPARE(run.report().relations_added.size(), std::size_t(1));
-        const auto expression = QString::fromStdString(run.report().relations_added.front());
-        const auto batch = edi_app::assistant_sequence_relations(run.accepted(), live);
-        QCOMPARE(batch.value("aliases").toArray().size(), qsizetype(2));
-        const auto constraints = batch.value("constraints").toArray();
-        QCOMPARE(constraints.size(), qsizetype(1));
-        QCOMPARE(constraints[0].toObject().value("expression").toString(), expression);
-        QVERIFY(live.constraints.empty());  // computing the batch adds nothing
-        const auto find = [&](const QString& name) {
-            const auto walk = [&](QQuickItem* item, auto&& self) -> QQuickItem* {
-                if (item->objectName() == name) return item;
-                for (auto* child : item->childItems()) if (auto* found = self(child, self)) return found;
-                return nullptr;
-            };
-            return walk(window->contentItem(), walk);
-        };
-        // Shown: the assistant's visible add_relations step with the batch; ordinary: the sequence itself.
-        qputenv("EDI_UI_TOOL", show ? "add_relations" : "run_fit_sequence");
-        const QJsonObject arguments = show ? batch
-            : QJsonObject{{"purpose", "Run the standard fit on the mixed site"},
-                {"givens", QJsonObject{{"subset", QJsonArray{"structure.atom_sites[La].adp_iso", "structure.atom_sites[Ba].adp_iso"}}}}};
-        qputenv("EDI_UI_LOAD_ARGUMENTS", QJsonDocument(arguments).toJson(QJsonDocument::Compact));
+        const auto& stages = run.report().stages;
+        const auto adp = std::ranges::find_if(stages, [](const auto& stage) { return stage.name == "adp"; });
+        QVERIFY2(adp != stages.end() && !adp->tried.empty(), "The selected mixed-site displacement stage must try a fit");
+        if (handBack) {
+            QCOMPARE(adp->status, std::string("handed_back"));
+            QVERIFY2(adp->accepted.empty() && run.report().relations_added.empty() && copy.constraints.empty(),
+                     "A stage with no accepted directions must hand its provisional tie back too");
+        } else {
+            QCOMPARE(adp->status, std::string("accepted"));
+            QVERIFY2(adp->chi_square_after < adp->chi_square_before && hasMixedSiteTie(run.accepted()),
+                     "The measured pattern improves and keeps the original mixed-site ADP tie");
+            QCOMPARE(run.report().relations_added.size(), std::size_t(1));
+            batch = edi_app::assistant_sequence_relations(run.accepted(), live);
+            QCOMPARE(batch.value("aliases").toArray().size(), qsizetype(2));
+            const auto constraints = batch.value("constraints").toArray();
+            QCOMPARE(constraints.size(), qsizetype(1));
+            QCOMPARE(constraints.at(0).toObject().value("expression").toString(),
+                     QString::fromStdString(run.report().relations_added.front()));
+        }
+        QCOMPARE(stagedState(live), before);
+        const QString receipt = storage.filePath("mixed-site");
+        const auto peer = offlinePeer(QJsonArray{QJsonObject{{"tool", replayRelation ? "add_relations" : "run_fit_sequence"},
+                                                            {"arguments", replayRelation ? batch : sequence}}}, receipt);
+        qputenv("EDI_UI_RECORD_RESULTS", "1");
+        const auto unsetResults = qScopeGuard([] { qunsetenv("EDI_UI_RECORD_RESULTS"); });
         assistant->signIn();
         QTRY_VERIFY2_WITH_TIMEOUT(assistant->connected(), qPrintable(assistant->lastError()), 10000);
         QTRY_VERIFY2_WITH_TIMEOUT(assistant->draftAdmissionReady(), qPrintable(assistant->lastError()), 10000);
         QPointF pointer;
         int presses = 0;
-        bool appendPressed = false;
+        bool appendPressed = false, fittedWithTie = false;
         QObject observer;
         connect(assistant, &edi_app::AssistantViewModel::actionPointerMoved, &observer, [&](const QPointF& point) { pointer = point; });
         connect(assistant, &edi_app::AssistantViewModel::actionPointerPressed, &observer, [&] {
             ++presses;
-            auto* button = find("constraints.append");
+            auto* button = namedItem(window->contentItem(), "constraints.append");
             if (button && button->isVisible() &&
                 QLineF(pointer, button->mapToScene(QPointF(button->width() / 2, button->height() / 2))).length() < 1)
                 appendPressed = true;
         });
-        assistant->send(show ? "Add the relation the standard fit tied." : "Run the standard fit on the mixed site.");
-        QTRY_COMPARE_WITH_TIMEOUT(assistant->state(), QString("idle"), 60000);
-        QCOMPARE(live.constraints.size(), std::size_t(1));
-        QCOMPARE(QString::fromStdString(std::string(live.constraints.front()->expression.value())), expression);
-        if (show) {
+        connect(project->fit(), &edi_app::FitViewModel::runningChanged, &observer, [&] {
+            if (project->fit()->running() && hasMixedSiteTie(live)) fittedWithTie = true;
+        });
+        assistant->send(replayRelation ? "Add the relation the standard fit tied." : "Run the standard fit on the mixed site.");
+        const auto answers = [&] { return fileText(receipt + ".results").split('\n', Qt::SkipEmptyParts); };
+        QTRY_COMPARE_WITH_TIMEOUT(answers().size(), 1, 120000);
+        QTRY_COMPARE_WITH_TIMEOUT(assistant->state(), QString("idle"), 10000);
+        QTRY_VERIFY_WITH_TIMEOUT(!project->fitHoldsProject() && !project->calculating(), 30000);
+        const auto answer = QJsonDocument::fromJson(answers().front().toUtf8()).object();
+        const auto report = answer.value("report").toObject();
+        if (handBack) {
+            QVERIFY2(appendPressed && fittedWithTie, "The real Constraints page supplied the tie to the trial fit");
+            QCOMPARE(report.value("status").toString(), QString("handed_back"));
+            QVERIFY2(report.value("project_restored").toBool() && !answer.value("adopted").toBool(),
+                     "The unsuccessful displacement trial must leave the starting project in place");
+            QVERIFY2(live.aliases.empty() && live.constraints.empty(), "Hand-back takes the shown aliases and constraint back");
+            QCOMPARE(stagedState(live), before);
+        } else if (replayRelation) {
+            QCOMPARE(answer.value("status").toString(), QString("edited"));
+            QVERIFY2(hasMixedSiteTie(live), "The shown relation editor must keep the actual mixed-site tie");
             QVERIFY2(appendPressed, qPrintable(assistant->lastError()));
-            auto* list = find("constraints.list");
+            auto* list = namedItem(window->contentItem(), "constraints.list");
             QVERIFY(list && list->isVisible());
-            qInfo().noquote() << "Shown sequence relation on the Constraints page:" << expression;
         } else {
             QCOMPARE(presses, 0);
-            qInfo().noquote() << "Ordinary sequence adopted its relation without a shown step:" << expression;
+            QCOMPARE(report.value("status").toString(), QString("completed"));
+            QVERIFY2(answer.value("adopted").toBool() && hasMixedSiteTie(live),
+                     "The ordinary sequence adopts and retains the measured pattern's mixed-site tie");
         }
         assistant->clearHistory();
     }
