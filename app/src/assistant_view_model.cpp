@@ -17498,6 +17498,26 @@ struct AssistantViewModel::State {
         if (!publication.input_current()) return;
         notify();
     }
+    QJsonArray generic_question_options(const Object& q, ServerRequestFailure& diagnostic) {
+        QJsonArray options;
+        for (const auto& option : q.value("options").toArray()) {
+            diagnostic.stage = "QUESTION_OPTION_LIMIT";
+            if (options.size() >= static_cast<qsizetype>(Limits::question_options)) throw std::length_error("Agent question exceeds option limit");
+            diagnostic.stage = "QUESTION_OPTION_LABEL";
+            // Codex holds its model to the tool's schema; Claude's MCP client does not, so an option may come
+            // as its label alone, or without a description: the card shows it the same.
+            const auto value = option.isString() ? Object{{"label", option}} : option.toObject();
+            const auto label = value.value("label").toString();
+            if (label.isEmpty() || label.toUtf8().size() > static_cast<qsizetype>(Limits::question_option_label_bytes)) throw std::runtime_error("Agent option is invalid");
+            diagnostic.stage = "QUESTION_OPTION_DESCRIPTION";
+            const auto description = value.value("description");
+            if (!description.isUndefined() && !description.isNull() && !description.isString()) throw std::runtime_error("Agent option description is invalid");
+            if (description.toString().toUtf8().size() > static_cast<qsizetype>(Limits::question_option_description_bytes)) throw std::length_error("Agent option description exceeds limit");
+            diagnostic.stage = "QUESTION_OPTION_ROW";
+            options.append(Object{{"id", label}, {"label", label}, {"description", description.toString()}});
+        }
+        return options;
+    }
     void generic_server_request(const QJsonValue& id, const QString& method, const Object& params, ServerRequestFailure& diagnostic) {
         const auto publication = file_projection();
         if (!generic_bound(params) || generic_revoke_pending) { diagnostic.stage = "BOUND_REJECT"; agent->reject(id); return; }
@@ -17674,23 +17694,7 @@ struct AssistantViewModel::State {
                 diagnostic.stage = "QUESTION_OPTIONS";
                 if(q.contains("options") && !q.value("options").isNull() && !q.value("options").isArray())
                     throw std::runtime_error("Agent question options are invalid");
-                QJsonArray options;
-                for (const auto& option : q.value("options").toArray()) {
-                    diagnostic.stage = "QUESTION_OPTION_LIMIT";
-                    if (options.size() >= static_cast<qsizetype>(Limits::question_options)) throw std::length_error("Agent question exceeds option limit");
-                    diagnostic.stage = "QUESTION_OPTION_LABEL";
-                    // Codex holds its model to the tool's schema; Claude's MCP client does not, so an option may come
-                    // as its label alone, or without a description: the card shows it the same.
-                    const auto value = option.isString() ? Object{{"label", option}} : option.toObject();
-                    const auto label = value.value("label").toString();
-                    if (label.isEmpty() || label.toUtf8().size() > static_cast<qsizetype>(Limits::question_option_label_bytes)) throw std::runtime_error("Agent option is invalid");
-                    diagnostic.stage = "QUESTION_OPTION_DESCRIPTION";
-                    const auto description = value.value("description");
-                    if (!description.isUndefined() && !description.isNull() && !description.isString()) throw std::runtime_error("Agent option description is invalid");
-                    if (description.toString().toUtf8().size() > static_cast<qsizetype>(Limits::question_option_description_bytes)) throw std::length_error("Agent option description exceeds limit");
-                    diagnostic.stage = "QUESTION_OPTION_ROW";
-                    options.append(Object{{"id", label}, {"label", label}, {"description", description.toString()}});
-                }
+                const QJsonArray options = generic_question_options(q, diagnostic);
                 prepared.append(Object{{"id",qid},{"text",q.value("question")},{"options",options},
                     {"allow_free_text",true},{"draftText",QString()}});
             }
