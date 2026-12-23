@@ -2309,11 +2309,8 @@ void write_report_figures(std::ostream& out, const FitSequenceReport& report) {
     else out << "Rp " << report_percent(report.rp) << "  Rwp " << report_percent(report.rwp) << "  Rexp " << report_percent(report.rexp) << "\n";
 }
 
-}  // namespace
-
-std::string fit_sequence_report_text(const FitSequenceReport& report) {
-    std::ostringstream out;
-    write_report_figures(out, report);
+// One line of figures for each dataset.
+void write_report_banks(std::ostream& out, const FitSequenceReport& report) {
     for (const auto& bank : report.banks) {
         out << "  " << bank.name << "  ";
         if (single_crystal(report))
@@ -2322,6 +2319,14 @@ std::string fit_sequence_report_text(const FitSequenceReport& report) {
             out << "Rp " << report_percent(bank.rp) << "  Rwp " << report_percent(bank.rwp) << "  Rexp " << report_percent(bank.rexp);
         out << "  WSS " << report_number(bank.chi_square) << "  N " << bank.n_points << "\n";
     }
+}
+
+}  // namespace
+
+std::string fit_sequence_report_text(const FitSequenceReport& report) {
+    std::ostringstream out;
+    write_report_figures(out, report);
+    write_report_banks(out, report);
     if (report.status == "handed_back") out << suggested_action(report).second << "\n";
     if (!report.relations.empty()) {
         out << "\nRelations\n";
