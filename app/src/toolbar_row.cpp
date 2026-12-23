@@ -171,6 +171,21 @@ std::vector<Unit> readUnits(const QVariantList& list) {
     return units;
 }
 
+// A group of three or more never keeps one member alone: a lone "c" read as nothing (the owner, 2026-11-21).
+Unit* lonely(std::vector<Unit>& units, const QString& group) {
+    int members = 0, shown = 0;
+    Unit* last = nullptr;
+    for (Unit& unit : units) {
+        if (unit.group != group || !unit.movable) continue;
+        ++members;
+        if (unit.shown) {
+            ++shown;
+            last = &unit;
+        }
+    }
+    return members >= 3 && shown == 1 ? last : nullptr;
+}
+
 }  // namespace
 
 QVariantMap ToolbarRow::layout(const QVariantList& list, double left, double right, double spacing,
@@ -180,20 +195,6 @@ QVariantMap ToolbarRow::layout(const QVariantList& list, double left, double rig
     bool more = std::any_of(units.begin(), units.end(), [](const Unit& unit) { return unit.inMore; });
     // With the ⋯ button the row ends in its own group.
     const auto needed = [&] { return rowWidth(units, spacing, groupSpacing) + (more ? groupSpacing + moreWidth : 0); };
-    // A group of three or more never keeps one member alone: a lone "c" read as nothing (the owner, 2026-11-21).
-    const auto lonely = [&units](const QString& group) -> Unit* {
-        int members = 0, shown = 0;
-        Unit* last = nullptr;
-        for (Unit& unit : units) {
-            if (unit.group != group || !unit.movable) continue;
-            ++members;
-            if (unit.shown) {
-                ++shown;
-                last = &unit;
-            }
-        }
-        return members >= 3 && shown == 1 ? last : nullptr;
-    };
     while (needed() > room) {
         // The lowest rank leaves first; of equal ranks, the rightmost.
         Unit* out = nullptr;
@@ -205,7 +206,7 @@ QVariantMap ToolbarRow::layout(const QVariantList& list, double left, double rig
         if (out->axis)
             for (Unit& unit : units)
                 if (unit.axis && unit.movable) unit.shown = false;
-        if (Unit* alone = lonely(out->group)) alone->shown = false;
+        if (Unit* alone = lonely(units, out->group)) alone->shown = false;
         more = true;
     }
     // A control that fits again comes back, the highest rank first: a wide one leaving could leave room for others,
@@ -225,7 +226,7 @@ QVariantMap ToolbarRow::layout(const QVariantList& list, double left, double rig
             if (std::any_of(together.begin(), together.end(), [](const Unit* other) { return other->inMore; })) continue;
         }
         for (Unit* member : together) member->shown = true;
-        if (needed() > room || (!unit->axis && lonely(unit->group) == unit))
+        if (needed() > room || (!unit->axis && lonely(units, unit->group) == unit))
             for (Unit* member : together) member->shown = false;
     }
     more = std::any_of(units.begin(), units.end(), [](const Unit& unit) { return !unit.shown && unit.movable; });
