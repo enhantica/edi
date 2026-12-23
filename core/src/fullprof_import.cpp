@@ -4373,6 +4373,26 @@ void read_resolution_files(const PCR& pcr, std::vector<Pattern>& patterns, std::
     }
 }
 
+// The scattering lengths a pattern gives. The line number ends at the last of them, also for a pattern that is off.
+void read_neutron_lengths(const PCR& pcr, Pattern& pattern, std::size_t end, std::size_t& scattering_row) {
+    scattering_row = pcr.require("additional scattering factors", scattering_row + 1, end);
+    for (int i = 0; i < pattern.scattering_count; ++i) {
+        scattering_row = pcr.next(scattering_row + 1, end);
+        if (!pattern.enabled) {
+            continue;
+        }
+        const auto fields = words(pcr.lines[scattering_row].text);
+        if (fields.size() != 4 || number(fields[2], pcr.path.string()) != 0. ||
+            number(fields[3], pcr.path.string()) != 0.) {
+            pcr.fail("FullProf neutron overrides must be real constant scattering lengths", scattering_row);
+        }
+        const auto type = element(fields[0]);
+        if (!pattern.neutron_lengths.emplace(type, 10. * number(fields[1], pcr.path.string())).second) {
+            pcr.fail("Duplicate FullProf neutron scattering length for " + type, scattering_row);
+        }
+    }
+}
+
 std::vector<Pattern> patterns_from_header(const PCR& pcr, const std::vector<std::size_t>& phases,
                                          bool multi, bool integrated,
                                          Project& project, Refinement& refine) {
@@ -4420,22 +4440,7 @@ std::vector<Pattern> patterns_from_header(const PCR& pcr, const std::vector<std:
     auto scattering_row = ncy;
     for (auto& pattern : patterns) {
         if (pattern.scattering_count != 0) {
-            scattering_row = pcr.require("additional scattering factors", scattering_row + 1, end);
-            for (int i = 0; i < pattern.scattering_count; ++i) {
-                scattering_row = pcr.next(scattering_row + 1, end);
-                if (!pattern.enabled) {
-                    continue;
-                }
-                const auto fields = words(pcr.lines[scattering_row].text);
-                if (fields.size() != 4 || number(fields[2], pcr.path.string()) != 0. ||
-                    number(fields[3], pcr.path.string()) != 0.) {
-                    pcr.fail("FullProf neutron overrides must be real constant scattering lengths", scattering_row);
-                }
-                const auto type = element(fields[0]);
-                if (!pattern.neutron_lengths.emplace(type, 10. * number(fields[1], pcr.path.string())).second) {
-                    pcr.fail("Duplicate FullProf neutron scattering length for " + type, scattering_row);
-                }
-            }
+            read_neutron_lengths(pcr, pattern, end, scattering_row);
         }
         if (pattern.single_crystal()) {
             configure_pattern(pcr, pattern, refine, 0, 0, 0, end, false);
