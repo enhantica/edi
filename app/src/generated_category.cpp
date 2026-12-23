@@ -214,6 +214,41 @@ void GeneratedCategory::rememberNotified() {
     remember("cells", QVariant::fromValue(cells()));
 }
 
+void GeneratedCategory::notifyChanges(const QPointer<GeneratedCategory>& receiver, quint64 publication) {
+    const auto current = [&] {
+        return receiver && publication != 0 && receiver->notification_publication_ == publication;
+    };
+    const auto publish = [&](const char* name, const QVariant& value, void (GeneratedCategory::*signal)()) {
+        if (!current() || receiver->property_notifications_.value(name) == value) return;
+        receiver->property_notifications_[name] = value;
+        emit(receiver.data()->*signal)();
+    };
+    if (!current()) return;
+    publish("loop", QVariant::fromValue(receiver->loop_), &GeneratedCategory::loopChanged);
+    if (!current()) return;
+    publish("output", QVariant::fromValue(receiver->output_), &GeneratedCategory::outputChanged);
+    if (!current()) return;
+    publish("names", QVariant::fromValue(receiver->names_), &GeneratedCategory::namesChanged);
+    if (!current()) return;
+    publish("labels", QVariant::fromValue(receiver->labels_), &GeneratedCategory::labelsChanged);
+    if (!current()) return;
+    publish("units", QVariant::fromValue(receiver->units_), &GeneratedCategory::unitsChanged);
+    if (!current()) return;
+    publish("descriptions", QVariant::fromValue(receiver->descriptions_), &GeneratedCategory::descriptionsChanged);
+    if (!current()) return;
+    publish("setByProgram", QVariant::fromValue(receiver->set_by_program_),
+            &GeneratedCategory::setByProgramChanged);
+    if (!current()) return;
+    // A field reads its value through value(), which this signal has it read again.
+    emit receiver->rowCountChanged();
+    if (!current()) return;
+    publish("kinds", QVariant::fromValue(receiver->kinds_), &GeneratedCategory::kindsChanged);
+    if (!current()) return;
+    publish("options", option_identities(receiver->options_), &GeneratedCategory::optionsChanged);
+    if (!current()) return;
+    publish("cells", QVariant::fromValue(receiver->cells()), &GeneratedCategory::cellsChanged);
+}
+
 void GeneratedCategory::read() {
     const QPointer<GeneratedCategory> receiver(this);
     // A value is signalled against the one last signalled, once the read is complete and only by the latest read, so
@@ -221,40 +256,8 @@ void GeneratedCategory::read() {
     // signalled; the values always are (rowCount).
     rememberNotified();
     quint64 publication = 0;
-    const auto propertyNotifications = qScopeGuard([receiver, &publication] {
-        const auto current = [&] {
-            return receiver && publication != 0 && receiver->notification_publication_ == publication;
-        };
-        const auto publish = [&](const char* name, const QVariant& value, void (GeneratedCategory::*signal)()) {
-            if (!current() || receiver->property_notifications_.value(name) == value) return;
-            receiver->property_notifications_[name] = value;
-            emit(receiver.data()->*signal)();
-        };
-        if (!current()) return;
-        publish("loop", QVariant::fromValue(receiver->loop_), &GeneratedCategory::loopChanged);
-        if (!current()) return;
-        publish("output", QVariant::fromValue(receiver->output_), &GeneratedCategory::outputChanged);
-        if (!current()) return;
-        publish("names", QVariant::fromValue(receiver->names_), &GeneratedCategory::namesChanged);
-        if (!current()) return;
-        publish("labels", QVariant::fromValue(receiver->labels_), &GeneratedCategory::labelsChanged);
-        if (!current()) return;
-        publish("units", QVariant::fromValue(receiver->units_), &GeneratedCategory::unitsChanged);
-        if (!current()) return;
-        publish("descriptions", QVariant::fromValue(receiver->descriptions_), &GeneratedCategory::descriptionsChanged);
-        if (!current()) return;
-        publish("setByProgram", QVariant::fromValue(receiver->set_by_program_),
-                &GeneratedCategory::setByProgramChanged);
-        if (!current()) return;
-        // A field reads its value through value(), which this signal has it read again.
-        emit receiver->rowCountChanged();
-        if (!current()) return;
-        publish("kinds", QVariant::fromValue(receiver->kinds_), &GeneratedCategory::kindsChanged);
-        if (!current()) return;
-        publish("options", option_identities(receiver->options_), &GeneratedCategory::optionsChanged);
-        if (!current()) return;
-        publish("cells", QVariant::fromValue(receiver->cells()), &GeneratedCategory::cellsChanged);
-    });
+    const auto propertyNotifications =
+        qScopeGuard([receiver, &publication] { notifyChanges(receiver, publication); });
     const std::string id = id_.toStdString();
     edi::TextCategory category =
         source_ != nullptr && !id.empty() ? edi::text_category(source_->blockText(), id) : edi::TextCategory{};

@@ -128,6 +128,8 @@ class GeneratedCategory : public QObject {
     void read();
     // Holds the values shown now as the last signalled ones, where none was signalled yet.
     void rememberNotified();
+    // Signals what changed, in a fixed order, while `receiver` lives and `publication` is its latest read.
+    static void notifyChanges(const QPointer<GeneratedCategory>& receiver, quint64 publication);
     // The options of a selector, made at its first read and kept.
     OptionListModel* selectorOptions(const std::string& uid);
 
