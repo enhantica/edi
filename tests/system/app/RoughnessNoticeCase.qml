@@ -152,9 +152,9 @@ TestCase {
             const evolution = project.evolution;
             evolution.xMode = 1;
             const parameters = Probe.rows(evolution.parameters);
-            const background = parameters.findIndex(row => /background.*intensity/.test(row.name));
-            verify(background >= 0, "Evolution offers the background parameter of the ordinary fit");
-            evolution.currentParameter = background;
+            const displacement = parameters.findIndex(row => String(row.name).endsWith(".adp_iso"));
+            verify(displacement >= 0, "Evolution offers the displacement fitted in the ordinary project");
+            evolution.currentParameter = displacement;
             verify(!evolution.fitted, "Evolution has no fitted dataset under the new scan");
             compare(evolution.count, 0, "The ordinary fitted value is not plotted at the template");
         }
