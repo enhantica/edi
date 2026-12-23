@@ -263,6 +263,9 @@ OnlineLoadRefusalSession {
 
         const cell = project.currentStructure.cell.lengthA;
         scanCellBeforeEdit = cell.value;
+        verify(Probe.appendNotes(SettingsProof.childUrl(mailbox, "before-copy-cell.txt"),
+                                 String(scanCellBeforeEdit)),
+               "The cold reopen can compare to the cell before the first edit");
         verify(scanCellBeforeEdit !== editedScanCell, "The independent cell edit changes the original value");
         cell.value = editedScanCell;
         tryCompare(cell, "value", editedScanCell, 5000, "The single edit sets the authored cell length");
@@ -289,7 +292,7 @@ OnlineLoadRefusalSession {
                                "The second moving Save As carries the local scan");
         rememberScanDestination(request.next);
         tryVerify(() => project.scan && !project.hasLinkedData() && project.readyForEdit(), 8000,
-                  "The second save retains the local copy until the copying save is undone");
+                  "The second Save As retains the local copy at the new location");
     }
 
     function check_undo_linked_scan_copy() {
@@ -303,25 +306,19 @@ OnlineLoadRefusalSession {
             tryVerify(() => project.scan && !project.hasLinkedData() && project.readyForEdit(), 8000,
                       "Undoing the newer edit leaves the scan copied");
         }
-        verify(project.canUndo, "Including the scan is an Undo step above the cell edit");
-        project.undo();
-        tryVerify(() => project.scan && project.hasLinkedData() && project.readyForEdit(), 8000,
-                  "Undoing the copying save restores the previous link and scan");
-        checkScanDestination();
-        compare(project.currentStructure.cell.lengthA.value, editedScanCell,
-                "Undoing the copy keeps the earlier cell edit");
-        Session.setNextSaveData("linked");
-        SaveOutcome.verifySave(this, Session, () => Session.save(),
-                               "Saving again records the link restored by Undo");
-        compare(Session.projectLocation, scanSaveLocation, "Ordinary Save writes to the last chosen destination");
-        scanWorkingFolder = project.path;
-        tryVerify(() => project.readyForEdit(), 8000, "The restored scan remains ready after saving");
-        verify(project.canUndo, "The earlier cell edit is still available to Undo");
+        // ADR-0149 §6: the copying Save makes no step and earlier steps follow the copied data.
+        verify(project.canUndo, "The original cell edit is still available to Undo");
         project.undo();
         tryCompare(project.currentStructure.cell.lengthA, "value", scanCellBeforeEdit, 8000,
                    "The next Undo goes back to the original cell length");
+        tryVerify(() => project.scan && !project.hasLinkedData() && project.readyForEdit(), 8000,
+                  "Undo of the cell edit leaves the scan reading the copied data");
         checkScanDestination();
-        verify(project.scan && project.hasLinkedData(), "Undoing the cell edit keeps the restored scan linked");
+        SaveOutcome.verifySave(this, Session, () => Session.save(),
+                               "Saving again records the undone cell edit and copied scan");
+        checkScanDestination();
+        tryVerify(() => project.scan && !project.hasLinkedData() && project.readyForEdit(), 8000,
+                  "The saved scan still reads the included files");
     }
 
     function check_reopen_scan_after_copy_undo_data() {
@@ -331,14 +328,18 @@ OnlineLoadRefusalSession {
     function check_reopen_scan_after_copy_undo(data) {
         Session.closeProject();
         verify(Session.openProject(savedProject()), "The saved scan opens in a fresh app");
+        tryVerify(() => Session.project?.currentStructure?.cell, 8000,
+                  "The reopened template exposes its cell without needing the measured data");
         const project = Session.project;
-        compare(project.currentStructure.cell.lengthA.value, editedScanCell,
-                "The saved scan still holds the earlier cell edit");
+        const witness = JSON.parse(SettingsProof.fileObservation(mailbox, "reopen-scan.json").text);
+        compare(project.currentStructure.cell.lengthA.value, witness.cell,
+                "The reopened project keeps the cell value from its own save");
+        compare(project.hasLinkedData(), !witness.local, "The reopened scan keeps its authored storage policy");
         if (data.tag !== "nexus") {
             tryVerify(() => {
                 settle();
                 return project.scan && project.experiments.count === powderFiles.length;
-            }, 12000, "The restored text scan has both authored patterns");
+            }, 12000, "The reopened text scan has both authored patterns");
             checkLoadedFolder(project, 0, powderFiles, true);
             return;
         }
