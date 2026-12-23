@@ -97,8 +97,9 @@ QtObject {
         const exponential = /^[-+]?[0-9]*\.?[0-9]+(×10⁻?[⁰¹²³⁴⁵⁶⁷⁸⁹]+|[eE][-+]?[0-9]+)$/.test(popup);
         if (!isFinite(value) || value === 0 || !written && !exponential)
             return popup;
-        // A hundredth of a pixel for the rounding of the room, a width less its paddings.
-        const fits = text => room <= 0 || renderedWidth(text, metrics) <= room + 0.01;
+        // The width the text is laid out with: the ink's box is in whole pixels, up to one too wide. A hundredth of a
+        // pixel for the rounding of the room, a width less its paddings.
+        const fits = text => room <= 0 || metrics.advanceWidth(text) <= room + 0.01;
         if (fits(popup))
             return popup;
         const most = significantDigitsOf(popup);
