@@ -1044,6 +1044,30 @@ void FitViewModel::dropWaitingPatterns() {
     syncBehind();
 }
 
+bool FitViewModel::prepareScanRun() {
+    const auto agreed = std::exchange(replace_agreed_, std::nullopt);
+    if (owner_.editUndecided()) {
+        refuse(tr("The last change is still being calculated: start the fit again once it is done"));
+        return false;
+    }
+    if (const QString changed = changedResults(); !changed.isEmpty()) {
+        refuse(changed);
+        return false;
+    }
+    if (replacesResults() && owner_.asksOneWay() && (!agreed || *agreed != owner_.resultsTarget())) {
+        refuse(tr("The results changed after you agreed to replace them: start the fit again"));
+        return false;
+    }
+    const QString error = owner_.prepareScan(scan_.processed() == 0 || out_of_date_,
+                                             scan_.files > 0 && scan_.processed() >= scan_.files);
+    if (!error.isEmpty()) {
+        refuse(error);
+        if (owner_.retired_) return false;
+        return false;
+    }
+    return true;
+}
+
 void FitViewModel::startImpl(std::uint64_t attempt, std::optional<edi::FitSequenceOptions> sequence) {
     const ProjectViewModel::PublicationScope publication(owner_);
     const QPointer<FitViewModel> writing(this);
@@ -1058,28 +1082,7 @@ void FitViewModel::startImpl(std::uint64_t attempt, std::optional<edi::FitSequen
     noteShownExperiment();
     const bool scan = edi::fits_a_scan(project_);
     dropWaitingPatterns();
-    if (scan) {
-        const auto agreed = std::exchange(replace_agreed_, std::nullopt);
-        if (owner_.editUndecided()) {
-            refuse(tr("The last change is still being calculated: start the fit again once it is done"));
-            return;
-        }
-        if (const QString changed = changedResults(); !changed.isEmpty()) {
-            refuse(changed);
-            return;
-        }
-        if (replacesResults() && owner_.asksOneWay() && (!agreed || *agreed != owner_.resultsTarget())) {
-            refuse(tr("The results changed after you agreed to replace them: start the fit again"));
-            return;
-        }
-        const QString error = owner_.prepareScan(scan_.processed() == 0 || out_of_date_,
-                                                 scan_.files > 0 && scan_.processed() >= scan_.files);
-        if (!error.isEmpty()) {
-            refuse(error);
-            if (owner_.retired_) return;
-            return;
-        }
-    }
+    if (scan && !prepareScanRun()) return;
     // Whatever stops the run before the job takes it, the results cleared for it come back.
     auto unprepared = qScopeGuard([owner = QPointer<ProjectViewModel>(&owner_), scan] {
         if (scan && owner) owner->scanNotStarted();
