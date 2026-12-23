@@ -1418,14 +1418,7 @@ bool Session::saveOwnFolder(const SaveOperation& operation, const QUrl& director
     leaveTemporaryOrigin();
     if (!current()) return false;
     releaseTemporaryFolder();
-    emit projectLocationChanged();
-    if (!current()) return false;
-    emit needsSaveAsChanged();
-    if (!current()) return false;
-    emit locationTextChanged();
-    if (!current()) return false;
-    emit projectDirectoryUsed(folder);
-    if (!current()) return false;
+    if (!announcePlace(folder, current)) return false;
     noteLocalProjectSaved(folder);
     if (!current()) return false;
     qCInfo(lcApp, "project saved");
