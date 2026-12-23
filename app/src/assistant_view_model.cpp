@@ -8998,6 +8998,11 @@ struct AssistantViewModel::State {
         }
         return result;
     }
+    // Whether the run is still at the relation, field and kind it was at when these were read.
+    static bool relation_step_same(const std::shared_ptr<NativeWidget>& run,qsizetype row,qsizetype field,qsizetype base,
+                                   const void* key,bool constraint) {
+        return run->relation_row==row && run->relation_field==field && run->relation_base==base && run->relation_key==key && run->relation_constraint==constraint;
+    }
     void widget_relation_edit_apply(const std::shared_ptr<NativeWidget>& run) {
         const bool single=run->tool=="edit_relation";
         if(!widget_current(run) || !(single?widget_relation_edit_member(run):widget_relation_row_current(run))) {
@@ -9012,7 +9017,7 @@ struct AssistantViewModel::State {
             if(receiver && receiver->state_.get()==this && widget_owned(run)){control_failure(run,ControlCause::ManualInput);widget_refuse(run,QObject::tr("Finish the current manual input first"));}return;
         }
         if(!receiver || receiver->state_.get()!=this || !target || !widget_current(run) ||
-            run->relation_row!=row || run->relation_field!=field || run->relation_base!=base || run->relation_key!=key || run->relation_constraint!=constraint)return;
+            !relation_step_same(run,row,field,base,key,constraint))return;
         widget_commit_ready(run);
         const auto input=run->relation_input;const auto scope=run->edit_scope;
         const auto cleanup=qScopeGuard([this,run,receiver,target,input,scope]() noexcept {
@@ -9021,8 +9026,7 @@ struct AssistantViewModel::State {
             catch(...) {}
         });
         if(!receiver || receiver->state_.get()!=this || !target || !input || !widget_current(run) ||
-            run->relation_input!=input || run->relation_row!=row || run->relation_field!=field || run->relation_base!=base ||
-            run->relation_key!=key || run->relation_constraint!=constraint ||
+            run->relation_input!=input || !relation_step_same(run,row,field,base,key,constraint) ||
             !(single?widget_relation_edit_member(run):widget_relation_row_current(run)))return;
         const auto position=base+(single?0:row);
         if(position<0 || position>std::numeric_limits<int>::max())throw std::runtime_error("The original relation row is unavailable");
@@ -9051,8 +9055,7 @@ struct AssistantViewModel::State {
             target->finishWidgetRelations(input);
             if(run->edit_scope==scope){run->edit_scope=0;end_own_edit(scope);}
             if(receiver && receiver->state_.get()==this && widget_owned(run) && run->relation_input==input &&
-                run->relation_row==row && run->relation_field==field && run->relation_base==base &&
-                run->relation_key==key && run->relation_constraint==constraint)widget_relation_done(run,true,{});
+                relation_step_same(run,row,field,base,key,constraint))widget_relation_done(run,true,{});
             return;
         }
         if (native_call) native_call->may_have_written=input->outcome.applied;
@@ -9106,7 +9109,7 @@ struct AssistantViewModel::State {
         if(!target){if(append)widget_await(run,name);else widget_relation_scroll(run);return;}
         if(!widget_reveal_parameter(run,target))return;
         if(!receiver || receiver->state_.get()!=this || !target || !widget_relation_row_current(run) ||
-            run->relation_row!=row || run->relation_field!=field || run->relation_base!=base || run->relation_key!=key || run->relation_constraint!=constraint)return;
+            !relation_step_same(run,row,field,base,key,constraint))return;
         const bool physicalChoice=run->relation_action.kind==K::AliasParameter;
         int option=-1;
         if(physicalChoice) {
@@ -9114,7 +9117,7 @@ struct AssistantViewModel::State {
             // shows them as display text), else its model.
             const auto options=canonical_options(target);
             if(!receiver || receiver->state_.get()!=this || !target || !widget_relation_row_current(run) ||
-                run->relation_row!=row || run->relation_field!=field || run->relation_base!=base || run->relation_key!=key || run->relation_constraint!=constraint)return;
+                !relation_step_same(run,row,field,base,key,constraint))return;
             option=static_cast<int>(options.indexOf(run->relation_action.text));
             if(option<0 || options.count(run->relation_action.text)!=1){control_failure(run,ControlCause::Unavailable); widget_refuse(run,QObject::tr("The exact original alias parameter is unavailable"));return;}
         }
@@ -9123,7 +9126,7 @@ struct AssistantViewModel::State {
         if(physicalChoice){request.option=option;request.value=search_options(target).value(option);}
         const auto searchText=request.value;
         auto current=[this,run,target,row,field,base,key,constraint,physicalChoice,option,searchText]{return run->receiver && run->receiver->state_.get()==this && target &&
-            run->relation_row==row && run->relation_field==field && run->relation_base==base && run->relation_key==key && run->relation_constraint==constraint && widget_relation_row_current(run) && (!physicalChoice || (canonical_options(target).indexOf(run->relation_action.text)==option && search_options(target).value(option)==searchText));};
+            relation_step_same(run,row,field,base,key,constraint) && widget_relation_row_current(run) && (!physicalChoice || (canonical_options(target).indexOf(run->relation_action.text)==option && search_options(target).value(option)==searchText));};
         auto restore=current;
         std::function<bool()> prepare=[this,run,current,physicalChoice] {if(!current())return false;if(physicalChoice)widget_commit_ready(run);return current();};
         std::function<void()> finish=[this,run,receiver,physicalChoice] {
@@ -9133,7 +9136,7 @@ struct AssistantViewModel::State {
             if(receiver && receiver->state_.get()==this && run->edit_scope==scope){run->edit_scope=0;end_own_edit(scope);}
         };
         auto completed=[this,run,target,row,field,base,key,constraint,physicalChoice](bool delivered,const QString& message, ControlCause cause) {
-            if(!widget_owned(run) || run->relation_row!=row || run->relation_field!=field || run->relation_base!=base || run->relation_key!=key || run->relation_constraint!=constraint)return;
+            if(!widget_owned(run) || !relation_step_same(run,row,field,base,key,constraint))return;
             if(run->receiver && run->receiver->state_.get()==this)control_failure(run, delivered ? ControlCause::None : cause);
             try {
                 if(physicalChoice) {
