@@ -527,6 +527,29 @@ std::string tube_text(const BraggPdExperiment& experiment) {
     return tube;
 }
 
+// The instrument's peak widths and mixing.
+std::string broadening_text(const BraggPdExperiment& experiment, Values& values) {
+    const auto& peak = experiment.peak;
+    // FWHM² = W + V t + U t² with t = tan θ (or 2θ), MAUD's HWHM √(…)/2; its mixing η₀ + η₁ 2θ, 0 for the TCH
+    // instrument, whose Lorentzian Y is each phase's crystallite size.
+    const auto width = [&](const OptionalParameter& p, const char* label) {
+        return p ? values.add(*p, 1., std::string("instrument ") + label) : std::string("0.0");
+    };
+    std::string broadening = "_diffrn_inst_broadening 'Caglioti PV'\n\n";
+    broadening += std::string("_riet_caglioti_d_dep ") + (peak.gauss_law == "two_theta" ? "false" : "true") + "\n";
+    broadening += "_riet_asymmetry_tan_dep true\n_riet_par_asymmetry_truncation 0.4\n\n";
+    broadening += loop("_riet_par_asymmetry_value", {"0.0"});
+    broadening += loop("_riet_par_caglioti_value", {width(peak.broad_gauss_w, "W"), width(peak.broad_gauss_v, "V"),
+                                                    width(peak.broad_gauss_u, "U")});
+    if (tch(experiment)) {
+        broadening += loop("_riet_par_gaussian_value", {"0.0"});
+    } else {
+        broadening += loop("_riet_par_gaussian_value",
+                           {width(peak.mixing_eta_0, "mixing η0"), width(peak.mixing_eta_1, "mixing η1")});
+    }
+    return broadening;
+}
+
 Analysis build(Project& project, program_export::Notes& notes) {
     if (project.experiments.empty() || project.structures.empty() || project.sequential_fit.declared()) {
         unsupported("expected a project with one measured powder pattern and at least one structure");
@@ -546,7 +569,6 @@ Analysis build(Project& project, program_export::Notes& notes) {
     const std::string points = points_text(name, x, y, sigma);
 
     const auto& instrument = experiment.instrument;
-    const auto& peak = experiment.peak;
     const auto out = program_export::excluded_points(x, experiment);
     if (std::all_of(out.begin(), out.end(), [](bool b) { return b; })) unsupported(name + "every point is excluded");
     const bool excluded = std::find(out.begin(), out.end(), true) != out.end();
@@ -591,24 +613,7 @@ Analysis build(Project& project, program_export::Notes& notes) {
     device += object("Theta-2Theta", "_diffrn_measurement_method 'Theta-2Theta'\n");
     device += object("X-ray tube", tube_text(experiment));
     device += object("Scintillation", "_diffrn_radiation_detector 'Scintillation'\n");
-    // FWHM² = W + V t + U t² with t = tan θ (or 2θ), MAUD's HWHM √(…)/2; its mixing η₀ + η₁ 2θ, 0 for the TCH
-    // instrument, whose Lorentzian Y is each phase's crystallite size.
-    const auto width = [&](const OptionalParameter& p, const char* label) {
-        return p ? values.add(*p, 1., std::string("instrument ") + label) : std::string("0.0");
-    };
-    std::string broadening = "_diffrn_inst_broadening 'Caglioti PV'\n\n";
-    broadening += std::string("_riet_caglioti_d_dep ") + (peak.gauss_law == "two_theta" ? "false" : "true") + "\n";
-    broadening += "_riet_asymmetry_tan_dep true\n_riet_par_asymmetry_truncation 0.4\n\n";
-    broadening += loop("_riet_par_asymmetry_value", {"0.0"});
-    broadening += loop("_riet_par_caglioti_value", {width(peak.broad_gauss_w, "W"), width(peak.broad_gauss_v, "V"),
-                                                    width(peak.broad_gauss_u, "U")});
-    if (tch(experiment)) {
-        broadening += loop("_riet_par_gaussian_value", {"0.0"});
-    } else {
-        broadening += loop("_riet_par_gaussian_value",
-                           {width(peak.mixing_eta_0, "mixing η0"), width(peak.mixing_eta_1, "mixing η1")});
-    }
-    device += object("Caglioti PV", broadening);
+    device += object("Caglioti PV", broadening_text(experiment, values));
     device += object("none abs", "_exptl_absorpt_correction_type 'none abs'\n");
     set += object("Diffraction Instrument", device);
 
