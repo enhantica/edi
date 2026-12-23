@@ -168,6 +168,13 @@ void writeCandidate(int candidate,const QByteArray& bytes,const QByteArray& dige
     }
     if(::fsync(candidate) || fileHash(candidate,static_cast<quint64>(bytes.size()))!=digest)throw std::runtime_error("Work report candidate verification");
 }
+// The new file and the earlier report must still be the ones that were opened.
+void checkStagedFiles(int stageParent,const QByteArray& candidateName,const Identity& candidateId,
+        int folder,const std::optional<Identity>& oldId) {
+    auto named=below(stageParent,QString::fromLatin1(candidateName));
+    if(!candidateId.object(named.n))throw std::runtime_error("Work report candidate changed");
+    if(oldId){auto prior=below(folder,"work-report.json");if(!oldId->unchanged(prior.n))throw std::runtime_error("Work report prior changed");}
+}
 FileResult publishFile(const QString& projectRoot,const QByteArray& bytes,const QByteArray& digest,const QString& serializationRoot={},const ReportMirror* expected=nullptr) {
     FileResult result;
     bool locked=false,created=false,changed=false,indeterminate=false,verified=false,oldPresent=false;
@@ -198,9 +205,7 @@ FileResult publishFile(const QString& projectRoot,const QByteArray& bytes,const 
         writeCandidate(candidate.n,bytes,digest);
         auto current=below(lockFolder.n,QString::fromLatin1(lockName),true);
         if(!folderId->object(folder.n) || !lockFolderId->object(lockFolder.n) || !lockId->object(current.n))throw std::runtime_error("Work report lock changed");
-        auto named=below(stageParent,QString::fromLatin1(candidateName));
-        if(!candidateId->object(named.n))throw std::runtime_error("Work report candidate changed");
-        if(oldPresent){auto prior=below(folder.n,"work-report.json");if(!oldId->unchanged(prior.n))throw std::runtime_error("Work report prior changed");}
+        checkStagedFiles(stageParent,candidateName,*candidateId,folder.n,oldId);
         const auto currentNamespace=[&] {
             if(expected && (!expected->current || !expected->current->load(std::memory_order_acquire)))throw std::runtime_error("The original report mirror binding retired");
             auto currentRoot=directory(projectRoot);auto currentFolder=below(currentRoot.n,"reports",true);
