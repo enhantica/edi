@@ -373,3 +373,25 @@ def test_refused_adopting_fit_write_preserves_the_original_project(tmp_path, com
         assert _snapshot(source) == before, (
             f'{name} preserves the original whole project when adoption cannot publish'
         )
+        check_refused_live_fit_publish(tmp_path, command_fault, name, prefix)
+
+
+def check_refused_live_fit_publish(tmp_path, command_fault, name, prefix):
+    source = tmp_path / f'{name}-live'
+    specimen(source, 'rounding-sign')
+    before = _snapshot(source)
+    receipt = tmp_path / f'{name}-live-replacement.txt'
+    target = source / 'experiments/bank.edi'
+    result = invoke(
+        [*prefix, 'fit', source, '--report', 'machine'],
+        **command_fault,
+        EDI_COMMAND_PUBLICATION_RECEIPT=str(receipt),
+        EDI_COMMAND_PUBLICATION_LIVE_TARGET=str(target.resolve()),
+    )
+    assert receipt.is_file() and receipt.read_text() == 'live replacement refused\n', (
+        f'{name} reaches the live experiment publication instead of a scratch replacement'
+    )
+    assert result.returncode != 0, f'{name} reports the refusal of the final live publish'
+    assert _snapshot(source) == before, (
+        f'{name} leaves every original file in place after the final live publication fails'
+    )
