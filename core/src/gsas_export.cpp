@@ -212,6 +212,19 @@ void snap_to_thirds(const std::string& laue, std::array<double, 3>& x) {
     }
 }
 
+// GSAS-II's number of an operator, looked up by its packed matrix.
+int operator_number(const json::Value& names, const Matrix& m, bool invert) {
+    long long packed = 0;
+    // GSASIIspc.PackRot: the matrix read column by column from the last, in base 3.
+    for (std::size_t j = 3; j-- > 0;) {
+        for (std::size_t k = 3; k-- > 0;) packed = packed * 3 + std::lround(m[k][j]);
+    }
+    packed *= invert ? -1 : 1;
+    const auto& name = names.get(std::to_string(packed));
+    if (name.is_null()) unsupported("an operator GSAS-II has no name for");
+    return static_cast<int>(name.array("operator name")[1].number("operator number"));
+}
+
 Site site_symmetry(const json::Value& data, std::array<double, 3> xyz, const json::Value& tables) {
     const auto& operators = data.at("SGOps").array("SGOps");
     const auto& centres = data.at("SGCen").array("SGCen");
@@ -249,15 +262,7 @@ Site site_symmetry(const json::Value& data, std::array<double, 3> xyz, const jso
                 }
                 if (!same) continue;
                 ++duplicates;
-                long long packed = 0;
-                // GSASIIspc.PackRot: the matrix read column by column from the last, in base 3.
-                for (std::size_t j = 3; j-- > 0;) {
-                    for (std::size_t k = 3; k-- > 0;) packed = packed * 3 + std::lround(m[k][j]);
-                }
-                packed *= invert ? -1 : 1;
-                const auto& name = names.get(std::to_string(packed));
-                if (name.is_null()) unsupported("an operator GSAS-II has no name for");
-                const auto number = static_cast<int>(name.array("operator name")[1].number("operator number"));
+                const int number = operator_number(names, m, invert != 0);
                 if (number < 39) symmetry += std::int64_t{1} << (number - 1);
                 Matrix r = m;
                 for (auto& row : r) {
