@@ -6840,85 +6840,14 @@ static void read_relation_rows(const Block& block, const std::string& where, Pro
     }
 }
 
-// analysis/analysis.edi: the fit's settings, the relations and the last fit's result, onto a project whose structures
-// and experiments are read.
-static void read_analysis_file(Project& project, const fs::path& analysis_file, bool assistant_result,
-                               const std::map<std::string, std::string>& legacy_names,
-                               const std::map<std::string, std::string>& legacy_ids,
-                               const std::map<std::string, int>& experiment_versions, const WarningSink& warn) {
-    const ReadingScope reading(analysis_file.string());  // its reading and every check of its values
-    const Block block = parse_block(read_file(analysis_file.string()), analysis_file.string(), false);
-    const std::string* mode = block.find("_fitting_mode.type");
-    if (assistant_result && (block.find("_sequential_fit.data_dir") || (mode && *mode == "sequential"))) {
-        throw IoError("assistant result external scan declarations are unsupported");
-    }
-    if (mode != nullptr) {
-        // Review-1 F4: the closed set is enforced at LOAD on this side too. Without it a
-        // lookalike survived loading and then performed one plausible template fit through
-        // the single-bank path, writing no scan CSV — a wrong answer that looked right.
-        // A project saved while the scan's Joint fit was spelled `parametric` reads as Joint; no release wrote it.
-        const std::string read = *mode == "parametric" ? std::string("joint") : *mode;
-        if (!is_declared_fitting_mode(read)) {
-            throw IoError("_fitting_mode.type is '" + *mode + "', expected " +
-                          declared_fitting_modes() + ": " + analysis_file.string());
-        }
-        project.fitting_mode = read;
-    }
-    // ADR-0036 §7: the correlation chart's threshold and the pattern chart's x axis, each checked by crysta's rules.
-    try {
-        if (const std::string* threshold = block.find("_correlation_chart.threshold")) {
-            project.correlation_threshold = detail::read_correlation_threshold(*threshold);
-        }
-        if (const std::string* axis = block.find("_pattern_chart.x_axis")) {
-            project.pattern_x_axis = detail::read_pattern_x_axis(*axis);
-        }
-        if (const std::string* bars = block.find("_evolution_chart.error_bars")) {
-            project.evolution_error_bars = detail::read_evolution_error_bars(*bars);
-        }
-        if (const std::string* range = block.find("_evolution_chart.range")) {
-            project.evolution_range = detail::read_evolution_range(*range);
-        }
-        // A single-crystal fit's cutoff (edi ADR-0050).
-        if (const std::string* cutoff = block.find("_refine_ls.threshold_sigma")) {
-            project.refine_ls_threshold_sigma = detail::read_threshold_sigma(*cutoff, "_refine_ls.threshold_sigma");
-        }
-    } catch (const std::invalid_argument& error) {
-        throw IoError(std::string(error.what()) + ": " + analysis_file.string());
-    }
-    read_minimizer_settings(block, analysis_file.string(), project, warn);
-    read_scan_declaration(block, analysis_file.string(), project, legacy_names, experiment_versions);
-    read_relation_rows(block, analysis_file.string(), project, legacy_names, experiment_versions);
-    // edi ADR-0081: independent without a scan fits each experiment alone; sequential needs one.
-    if (project.fitting_mode == "sequential" &&
-        !project.sequential_fit.declared()) {
-        throw IoError("_fitting_mode.type is '" + project.fitting_mode +
-                      "' but no _sequential_fit.data_dir is declared - a scan fit needs the "
-                      "scan directory: " +
-                      analysis_file.string());
-    }
-    const Loop* weights = block.loop_with("_joint_fit.experiment_id");
-    if (weights != nullptr) {
-        for (const auto& row : weights->rows) {
-            const std::string id =
-                loop_cell(*weights, row, "_joint_fit.experiment_id", analysis_file.string());
-            const double weight =
-                to_double(loop_cell(*weights, row, "_joint_fit.weight", analysis_file.string()),
-                          analysis_file.string());
-            for (auto& experiment_item : project.experiments) {
-                ExperimentBase& experiment = *experiment_item;
-                if (experiment.name == id) {
-                    experiment.dataset_weight = weight;
-                }
-            }
-        }
-    }
+// The last fit's result in the analysis file `where`, with each bank's and each phase's share.
+static void read_fit_result(const Block& block, const std::string& where, Project& project) {
     // The last fit's result (`_fit_result`, diffraction-lib's names) and each bank's share
     // (`_fit_result_bank`), read iff `_fit_result.result_kind` is present — crysta's read,
     // mirrored. A malformed value fails closed: a result read wrong would describe a fit that never
     // ran. The category stays outside the covered set, so the fields diffraction-lib writes and edi
     // does not carry yet (its other R factors) load as they always did.
     if (const std::string* kind = block.find("_fit_result.result_kind")) {
-        const std::string where = analysis_file.string();
         const auto text = [&block](const char* tag) {
             const std::string* value = block.find(tag);
             return value != nullptr ? *value : std::string();
@@ -7046,6 +6975,81 @@ static void read_analysis_file(Project& project, const fs::path& analysis_file, 
             }
         }
     }
+}
+
+// analysis/analysis.edi: the fit's settings, the relations and the last fit's result, onto a project whose structures
+// and experiments are read.
+static void read_analysis_file(Project& project, const fs::path& analysis_file, bool assistant_result,
+                               const std::map<std::string, std::string>& legacy_names,
+                               const std::map<std::string, std::string>& legacy_ids,
+                               const std::map<std::string, int>& experiment_versions, const WarningSink& warn) {
+    const ReadingScope reading(analysis_file.string());  // its reading and every check of its values
+    const Block block = parse_block(read_file(analysis_file.string()), analysis_file.string(), false);
+    const std::string* mode = block.find("_fitting_mode.type");
+    if (assistant_result && (block.find("_sequential_fit.data_dir") || (mode && *mode == "sequential"))) {
+        throw IoError("assistant result external scan declarations are unsupported");
+    }
+    if (mode != nullptr) {
+        // Review-1 F4: the closed set is enforced at LOAD on this side too. Without it a
+        // lookalike survived loading and then performed one plausible template fit through
+        // the single-bank path, writing no scan CSV — a wrong answer that looked right.
+        // A project saved while the scan's Joint fit was spelled `parametric` reads as Joint; no release wrote it.
+        const std::string read = *mode == "parametric" ? std::string("joint") : *mode;
+        if (!is_declared_fitting_mode(read)) {
+            throw IoError("_fitting_mode.type is '" + *mode + "', expected " +
+                          declared_fitting_modes() + ": " + analysis_file.string());
+        }
+        project.fitting_mode = read;
+    }
+    // ADR-0036 §7: the correlation chart's threshold and the pattern chart's x axis, each checked by crysta's rules.
+    try {
+        if (const std::string* threshold = block.find("_correlation_chart.threshold")) {
+            project.correlation_threshold = detail::read_correlation_threshold(*threshold);
+        }
+        if (const std::string* axis = block.find("_pattern_chart.x_axis")) {
+            project.pattern_x_axis = detail::read_pattern_x_axis(*axis);
+        }
+        if (const std::string* bars = block.find("_evolution_chart.error_bars")) {
+            project.evolution_error_bars = detail::read_evolution_error_bars(*bars);
+        }
+        if (const std::string* range = block.find("_evolution_chart.range")) {
+            project.evolution_range = detail::read_evolution_range(*range);
+        }
+        // A single-crystal fit's cutoff (edi ADR-0050).
+        if (const std::string* cutoff = block.find("_refine_ls.threshold_sigma")) {
+            project.refine_ls_threshold_sigma = detail::read_threshold_sigma(*cutoff, "_refine_ls.threshold_sigma");
+        }
+    } catch (const std::invalid_argument& error) {
+        throw IoError(std::string(error.what()) + ": " + analysis_file.string());
+    }
+    read_minimizer_settings(block, analysis_file.string(), project, warn);
+    read_scan_declaration(block, analysis_file.string(), project, legacy_names, experiment_versions);
+    read_relation_rows(block, analysis_file.string(), project, legacy_names, experiment_versions);
+    // edi ADR-0081: independent without a scan fits each experiment alone; sequential needs one.
+    if (project.fitting_mode == "sequential" &&
+        !project.sequential_fit.declared()) {
+        throw IoError("_fitting_mode.type is '" + project.fitting_mode +
+                      "' but no _sequential_fit.data_dir is declared - a scan fit needs the "
+                      "scan directory: " +
+                      analysis_file.string());
+    }
+    const Loop* weights = block.loop_with("_joint_fit.experiment_id");
+    if (weights != nullptr) {
+        for (const auto& row : weights->rows) {
+            const std::string id =
+                loop_cell(*weights, row, "_joint_fit.experiment_id", analysis_file.string());
+            const double weight =
+                to_double(loop_cell(*weights, row, "_joint_fit.weight", analysis_file.string()),
+                          analysis_file.string());
+            for (auto& experiment_item : project.experiments) {
+                ExperimentBase& experiment = *experiment_item;
+                if (experiment.name == id) {
+                    experiment.dataset_weight = weight;
+                }
+            }
+        }
+    }
+    read_fit_result(block, analysis_file.string(), project);
     // The fit's parameter correlations (diffraction-lib's `_fit_parameter_correlation`), crysta's read mirrored:
     // read whether or not a result is held, as a scan keeps each file's pairs with none. `file_path` is optional;
     // a coefficient outside [-1, 1] fails closed.
