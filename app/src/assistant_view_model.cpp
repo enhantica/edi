@@ -9324,6 +9324,24 @@ struct AssistantViewModel::State {
         if (run->edit_scope == scope) { run->edit_scope = 0; end_own_edit(scope); }
         if (receiver && receiver->state_.get() == this && widget_owned(run)) native_finish(complete, fit_undo_result(run, complete));
     }
+    // Prepares both possible answers of a fit Undo. False when the call or this object went away meanwhile.
+    bool native_prepare_fit_undo(const std::shared_ptr<NativeWidget>& run, const std::shared_ptr<NativeFitUndo>& undo,
+                                 const QPointer<AssistantViewModel>& receiver) {
+        // Own BOTH published-bit variants before a cue/prearm/live Undo.
+        // FIRST native_row owns canonical payload + purpose twice + row;
+        // its local detached payload and returned row can coexist. The
+        // response has only the closed fixed result (no canonical request).
+        for (unsigned variant = 0; variant != 2; ++variant) {
+            undo->outcomes[variant] = {{"status", "applied_unconfirmed"}, {"applied", true}, {"published", variant != 0},
+                {"complete", false}, {"uncertain", true}, {"steps_completed", 1}};
+            undo->responses[variant] = native_response(false, undo->outcomes[variant]);
+            if (!receiver || receiver->state_.get() != this || !widget_current(run)) return false;
+            undo->rows[variant] = native_row(*run->call.record, undo->outcomes[variant], false);
+            undo->rows[variant]["status"] = "interrupted";
+        }
+        undo->ready = true;
+        return true;
+    }
     void native_start_fit_undo() {
         if (!project || !native_call || native_widget) throw std::runtime_error("No current project Undo is available");
         auto run = std::make_shared<NativeWidget>();
@@ -9338,21 +9356,7 @@ struct AssistantViewModel::State {
 
         if (!widget_current(run)) { if (widget_owned(run)) widget_refuse(run, widget_outcome_error); return; }
         if (const auto lock = run->project->trialLockRefusal(); !lock.isEmpty()) { widget_refuse(run, lock); return; }
-        {
-            // Own BOTH published-bit variants before a cue/prearm/live Undo.
-            // FIRST native_row owns canonical payload + purpose twice + row;
-            // its local detached payload and returned row can coexist. The
-            // response has only the closed fixed result (no canonical request).
-            for (unsigned variant = 0; variant != 2; ++variant) {
-                undo->outcomes[variant] = {{"status", "applied_unconfirmed"}, {"applied", true}, {"published", variant != 0},
-                    {"complete", false}, {"uncertain", true}, {"steps_completed", 1}};
-                undo->responses[variant] = native_response(false, undo->outcomes[variant]);
-                if (!receiver || receiver->state_.get() != this || !widget_current(run)) return;
-                undo->rows[variant] = native_row(*run->call.record, undo->outcomes[variant], false);
-                undo->rows[variant]["status"] = "interrupted";
-            }
-            undo->ready = true;
-        }
+        if (!native_prepare_fit_undo(run, undo, receiver)) return;
          // Original tracked frame now owns the prepared variants.
         if (!receiver || receiver->state_.get() != this || !widget_current(run)) return;
         if (!run->fit_undo_visible) { apply_fit_undo(run); return; }
