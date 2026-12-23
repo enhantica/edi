@@ -160,6 +160,17 @@ QString item_label(const std::string& uid, const std::string& name, bool known) 
     return forms != nullptr && !forms->long_text.isEmpty() ? forms->long_text : label_case(shown);
 }
 
+// A calculated cell holding a parameter's unique name is named as the Analysis table names the parameter; a
+// calculated choice or flag is text to read and copy, not a disabled control (edi ADR-0118).
+QString item_kind(const std::string& uid, const std::string& dtype, bool output) {
+    return output && names_parameter(uid)                    ? QStringLiteral("parameter")
+           : output && (dtype == "enum" || dtype == "bool") ? QStringLiteral("readout")
+           : dtype == "enum"                                ? QStringLiteral("choice")
+           : dtype == "bool"                                ? QStringLiteral("flag")
+           : dtype == "float" || dtype == "int"             ? QStringLiteral("number")
+                                                            : QStringLiteral("text");
+}
+
 }  // namespace
 
 void GeneratedCategory::read() {
@@ -263,14 +274,7 @@ void GeneratedCategory::read() {
             options = held;
         }
         options_.append(options);
-        // A calculated cell holding a parameter's unique name is named as the Analysis table names the parameter; a
-        // calculated choice or flag is text to read and copy, not a disabled control (edi ADR-0118).
-        kinds_.append(output_ && names_parameter(uid)      ? QStringLiteral("parameter")
-                      : output_ && (dtype == "enum" || dtype == "bool") ? QStringLiteral("readout")
-                      : dtype == "enum"                    ? QStringLiteral("choice")
-                      : dtype == "bool"                    ? QStringLiteral("flag")
-                      : dtype == "float" || dtype == "int" ? QStringLiteral("number")
-                                                           : QStringLiteral("text"));
+        kinds_.append(item_kind(uid, dtype, output_));
         if (edi::item_is_set_by_program("_" + uid)) {
             set_by_program_.append(QString::fromStdString(name));
         }
