@@ -15,6 +15,7 @@
 #include <utility>
 #include <atomic>
 #include <cstdint>
+#include <functional>
 #include <memory>
 #include <optional>
 #include <string>
@@ -75,6 +76,8 @@ class ReportViewModel : public QObject {
     // The report model as its JSON values (report_to_json), without the charts' data: the pattern presentations and
     // the structure scenes and drawings, which the chart controllers read from reportModel().
     Q_PROPERTY(QVariantMap model READ model NOTIFY modelChanged)
+    // Whether `model` is a whole report: a first one is shown as its sections are made (edi ADR-0036).
+    Q_PROPERTY(bool complete READ complete NOTIFY modelChanged)
     // The title block and the summary alone (edi::report_header), read from the project at once: what the page shows
     // while its first model is built.
     Q_PROPERTY(QVariantMap header READ header NOTIFY headerChanged)
@@ -109,6 +112,7 @@ class ReportViewModel : public QObject {
    public:
     ReportViewModel(ProjectViewModel& project, QObject* parent);
 
+    bool complete() const { return !report_.sections.empty() && (!json_.empty() || shown_whole_); }
     QVariantMap model() const {
         ensureBuilt();
         return model_;
@@ -225,9 +229,17 @@ class ReportViewModel : public QObject {
         QHash<QString, QString> digests;  // by format
         QHash<QString, QStringList> rows;  // long tables' rows, moved out of `model`, by key
         QStringList figure_gaps;           // see figureGaps()
+        bool whole = false;                // for showPart: nothing of the report is missing
     };
     Inputs prepare() const;
-    static Built make(const Inputs& inputs);
+    // Fills the model for QML and its long tables' rows from the report.
+    static void present(Built& built);
+    // Gets the report made so far, on the build's thread; answers false when the build is no longer wanted.
+    using Deliver = std::function<bool(Built&&)>;
+    static Built make(const Inputs& inputs, const Deliver& deliver = {});
+    void show(Built&& built) const;
+    // Shows a report not whole yet, in place of none: a save, and every page that has one, takes whole ones only.
+    void showPart(Built&& built);
     // Takes a build's results; whether the model changed.
     bool adopt(Built&& built) const;
     // Builds the model from the project now, on the GUI thread (a save, or a read while the page is hidden); whether
@@ -272,7 +284,9 @@ class ReportViewModel : public QObject {
     // The project revision and the scan results' end a hidden report last marked itself stale for.
     std::pair<qint64, qint64> hidden_input_{-1, -1};
     mutable edi::ReportModel report_;
-    mutable std::string json_;  // report_'s JSON: a rebuild that writes the same announces nothing
+    mutable std::string json_;  // the last whole report's JSON: a rebuild that writes the same announces nothing
+    mutable std::size_t shown_sections_ = 0;  // how many sections of a report not whole yet are shown
+    mutable bool shown_whole_ = false;        // the running build's whole report is on view, its saved reports not judged yet
     mutable QVariantMap model_;
     mutable int model_revision_ = 0;
     // The options report_ was built with, and judged()'s model when its choices are not the default ones.

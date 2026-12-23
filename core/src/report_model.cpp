@@ -1378,7 +1378,40 @@ ReportModel report_header(const Project& project, const ReportOptions& options) 
     return model;
 }
 
-ReportModel build_report(const Project& input, const ReportOptions& options) {
+namespace {
+
+// `scan_mode`: whether what is reported is a scan's, whose template dataset `project` may be.
+ReportModel layout_of(const Project& project, const ReportOptions& options, bool scan_mode) {
+    ReportModel model = report_header(project, options);
+    // The optional groups (the owner, 2026-10-13): each in the contents, marked whether the options leave it out.
+    // Everything else is always in the report.
+    const auto group = [&model, &options](const std::string& key, const std::string& title) {
+        const bool included = std::find(options.hidden.begin(), options.hidden.end(), key) == options.hidden.end();
+        model.contents.push_back({key, title, included});
+        return included;
+    };
+    group("charts", "Charts");
+    const bool correlations = group("correlations", category_label("fit_parameter_correlation"));
+    group("reflections", category_label("refln"));
+    group("data", "Data");
+    // A scan's parameters across its datasets.
+    const bool evolution = scan_mode && group("evolution", "Evolution");
+    model.sections = {ReportSection::Summary, ReportSection::Analysis, ReportSection::Structures,
+                      ReportSection::Experiments};
+    if (correlations) model.sections.push_back(ReportSection::Correlations);
+    if (evolution) model.sections.push_back(ReportSection::Evolution);
+    for (const std::string& id : model.structure_ids) model.structures.emplace_back().id = id;
+    for (const std::string& id : model.experiment_ids) model.experiments.emplace_back().id = id;
+    return model;
+}
+
+}  // namespace
+
+ReportModel report_layout(const Project& project, const ReportOptions& options) {
+    return layout_of(project, options, fits_a_scan(project));
+}
+
+ReportModel build_report(const Project& input, const ReportOptions& options, const ReportProgress& progress) {
     // A scan's report is its template dataset's, fitted (ADR-0036 §3); one whose datasets or results cannot be read
     // reports the template as it is.
     const bool scan_mode = fits_a_scan(input);
@@ -1403,23 +1436,19 @@ ReportModel build_report(const Project& input, const ReportOptions& options) {
     const Project& project = scan ? scan->project : input;
     // A report and its CIF round by the IUCr rule whatever the project's own setting (the owner, 2026-10-24).
     const std::string rule = kReportSuRule;
-    ReportModel model = report_header(project, options);
-    // The optional groups (the owner, 2026-10-13): each in the contents, marked whether the options leave it out.
-    // Everything else is always in the report.
-    const auto group = [&model, &options](const std::string& key, const std::string& title) {
-        const bool included = std::find(options.hidden.begin(), options.hidden.end(), key) == options.hidden.end();
-        model.contents.push_back({key, title, included});
-        return included;
+    ReportModel model = layout_of(project, options, scan_mode);
+    const auto included = [&model](const std::string& key) {
+        return std::any_of(model.contents.begin(), model.contents.end(),
+                           [&key](const ReportContentsItem& item) { return item.key == key && item.included; });
     };
+    const bool charts = included("charts");
+    const bool correlations = included("correlations");
+    const bool reflections = included("reflections");
+    const bool data = included("data");
+    const bool evolution = included("evolution");
+    const auto wanted = [&] { return !progress || progress(model); };
     const ActiveView view(project);
     model.fitted = scan_mode ? scan && scan->row.has_value() : project.fit_result.held();
-    const bool charts = group("charts", "Charts");
-    const bool correlations = group("correlations", category_label("fit_parameter_correlation"));
-    const bool reflections = group("reflections", category_label("refln"));
-    const bool data = group("data", "Data");
-    const bool evolution = scan_mode && group("evolution", "Evolution");
-    model.sections = {ReportSection::Summary, ReportSection::Analysis, ReportSection::Structures,
-                      ReportSection::Experiments};
     model.analysis = analysis_of(project, scan, model.fitted);
     const std::unordered_map<const Parameter*, std::string> variants = parameter_variants(project);
     const std::unordered_map<std::string, bool> fittable = fittable_of(project);
@@ -1491,40 +1520,6 @@ ReportModel build_report(const Project& input, const ReportOptions& options) {
         }
     }
     model.relations = relations_of(project);
-    for (const Structure* structure : view.structures()) {
-        ReportStructure built = structure_of(*structure, rule);
-        if (charts) {
-            add_scene(built, *structure, options.element_colours);
-        }
-        model.structures.push_back(std::move(built));
-    }
-    for (std::size_t index = 0; index < project.experiments.size(); ++index) {
-        ReportExperiment built = experiment_of(project, *project.experiments[index], rule);
-        std::erase_if(built.categories, [reflections, data](const ReportCategory& part) {
-            return (part.id == "refln" && !reflections) || (part.id == "data" && !data);
-        });
-        if (charts && project.experiments[index]->reflections.has_value()) {
-            built.single_crystal = single_crystal_of(project, index, rule);
-            built.single_crystal->title = reliability_text(project, index);
-        } else if (charts) {
-            built.pattern = pattern_of(project, index, options, scan && scan->place ? *scan->place : index);
-            built.pattern.title = reliability_text(project, index);
-        }
-        model.experiments.push_back(std::move(built));
-    }
-    if (correlations) {
-        model.sections.push_back(ReportSection::Correlations);
-        // A scan whose template could not be made still reports its template dataset's pairs.
-        const std::string template_file = scan_mode && !scan ? effective_scan_template_file(input) : std::string();
-        model.correlations =
-            correlations_of(project, options, scan ? &scan->file : scan_mode ? &template_file : nullptr,
-                            model.fitted);
-    }
-    // A scan's parameters across its datasets.
-    if (evolution) {
-        model.sections.push_back(ReportSection::Evolution);
-        model.evolution = evolution_of(input, rule);
-    }
     // Every item at its position in the palette, the app's when it gives them. A scan reports its template dataset at
     // its place among the scan's datasets, in the colour the app's pages give it there; the table has a measured row
     // for each dataset.
@@ -1546,6 +1541,41 @@ ReportModel build_report(const Project& input, const ReportOptions& options) {
                                                // cppcheck-suppress invalidLifetime ; positions holds copies, not references
                                                structures, positions, scan && scan->place, std::nullopt, figure_marks);
     model.structure_styles = structure_style_table();
+    if (!wanted()) return model;
+    std::size_t place = 0;
+    for (const Structure* structure : view.structures()) {
+        ReportStructure built = structure_of(*structure, rule);
+        if (charts) {
+            add_scene(built, *structure, options.element_colours);
+        }
+        model.structures[place++] = std::move(built);
+        if (!wanted()) return model;
+    }
+    for (std::size_t index = 0; index < project.experiments.size(); ++index) {
+        ReportExperiment built = experiment_of(project, *project.experiments[index], rule);
+        std::erase_if(built.categories, [reflections, data](const ReportCategory& part) {
+            return (part.id == "refln" && !reflections) || (part.id == "data" && !data);
+        });
+        if (charts && project.experiments[index]->reflections.has_value()) {
+            built.single_crystal = single_crystal_of(project, index, rule);
+            built.single_crystal->title = reliability_text(project, index);
+        } else if (charts) {
+            built.pattern = pattern_of(project, index, options, scan && scan->place ? *scan->place : index);
+            built.pattern.title = reliability_text(project, index);
+        }
+        model.experiments[index] = std::move(built);
+        if (!wanted()) return model;
+    }
+    if (correlations) {
+        // A scan whose template could not be made still reports its template dataset's pairs.
+        const std::string template_file = scan_mode && !scan ? effective_scan_template_file(input) : std::string();
+        model.correlations =
+            correlations_of(project, options, scan ? &scan->file : scan_mode ? &template_file : nullptr,
+                            model.fitted);
+    }
+    if (evolution) {
+        model.evolution = evolution_of(input, rule);
+    }
     return model;
 }
 

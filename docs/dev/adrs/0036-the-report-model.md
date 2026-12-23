@@ -127,6 +127,11 @@ tables and each evolution chart are made only once they come within a screen of 
 makes every one, as the PDF takes the figures. The preview keeps the model it last drew while its page is hidden, so
 a page shown again with the report unchanged rebuilds nothing; a new model updates its records in place.
 
+**The first report is shown as it is made.** The page has its title, summary and the names of every structure and
+experiment before anything is calculated, and each structure and experiment fills in when it is ready, in the report's
+order, without waiting for the ones after it. One not made yet says so. A page that already has a report keeps it until
+the next one is whole, and a save always builds a whole one.
+
 ## Consequences
 
 - The HTML report, the Report page, the PDF and a notebook show the same numbers, charts and order, and the CLI,

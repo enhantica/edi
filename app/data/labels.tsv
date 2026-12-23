@@ -60,6 +60,7 @@ assistant.voiceMissing	Voice input
 assistant.voiceMissing.updates	Open Updates in Preferences to add voice input		cog
 atomSites.append	Append new atom site	Append	plus-circle
 atomSites.duplicate	Duplicate selected atom site	Duplicate	clone
+atomType.dialog	Atom type		
 atom_site	Atom sites		atom
 atom_site.adp_iso	Iso/eq	Iso	arrows-alt
 atom_site.adp_iso@Bani	B eq		arrows-alt
@@ -312,6 +313,7 @@ edi	File header		file-code
 edi.schema_version	Schema version		
 evolution.empty	No fitted results yet		
 evolution.outOfDate	Out of date: the template changed after this run		
+evolution.waiting	No fitted values yet: the scan's results appear here as the datasets are fitted		
 evolution_chart	Evolution chart		chart-line
 evolution_chart.error_bars	Error bars		
 evolution_chart.range	Range		
@@ -1024,7 +1026,6 @@ project.saveAs.folder	As project folder…		folder-open
 project.saveAs.h5	As NeXus file…		archive
 project.saveAs.zip	As project zip…		archive
 project_experiment	Project experiments		list-ol
-project_experiment.id	Experiment		
 propagationVectors.append	Add vector		plus-circle
 refine_ls	Fitted reflections		cut
 refine_ls.threshold_sigma	Fit reflections above (su)		
@@ -1070,6 +1071,7 @@ report.excluded	Excluded
 report.html	HTML		
 report.html_offline	Embed chart libraries		
 report.pdf	PDF		
+report.preparing	Preparing…		
 report.save	Save report		download
 report.saveError	The report was not saved		
 report_file	Saved reports		file
@@ -1139,6 +1141,7 @@ sideBar.width.compact	Compact
 sideBar.width.full	Full		
 sideBar.width.manual	Manual		
 sideBar.width.values	Fit values		
+singleCrystal.empty	Not calculated yet		
 spaceGroup.magneticAnalysis	Magnetic symmetry analysis…		magnet
 space_group	Space group		satellite
 space_group.coord_system_code	Code		
@@ -1244,7 +1247,6 @@ survey.later	Not now
 survey.never	Don't ask again		
 survey.take	Take the survey		external-link-alt
 table.copyRow	Copy row		
-table.copyValue	Copy value		
 text.discard	Discard changes?		
 tutorials	Tutorials		
 warnings	Messages		

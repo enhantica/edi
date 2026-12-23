@@ -220,6 +220,8 @@ Flickable {
                 "id": "",
                 "categories": []
             })
+        // Named but not made yet: the report is shown as its sections are made.
+        readonly property bool made: modelData.categories.length > 0 || preview.report?.complete === true
 
         width: parent ? parent.width : 0
         // The figure, for the PDF's grab, which reads only its size: the loader, sized as the figure will be, until the
@@ -252,7 +254,7 @@ Flickable {
                     wanted = true
                 Component.onCompleted: wanted = nearView
                 asynchronous: true
-                active: preview.charts && wanted
+                active: preview.charts && wanted && record.made
                 width: parent.width
                 height: preview.charts ? Math.round(width * 0.7) : 0
                 sourceComponent: record.section === "structures" ? structureFigure : record.modelData.single_crystal ? singleCrystalFigure : patternFigure
@@ -264,6 +266,13 @@ Flickable {
                 color: "transparent"
                 border.width: EaStyle.Sizes.borderThickness
                 border.color: EaStyle.Colors.appBorder
+            }
+            EaElements.Label {
+                objectName: "report.preparing"
+                anchors.centerIn: parent
+                visible: !record.made
+                color: EaStyle.Colors.themeForegroundMinor
+                text: qsTr("Preparing…")
             }
         }
         // The figures in the light theme's colours whatever the app's, as the HTML and PDF draw them.
@@ -304,11 +313,13 @@ Flickable {
         // Each category is made a slice at a time (asynchronous), so a long report's first show does not hold the
         // window: made all at once, the 44k scan's report took 1.2 s in one frame.
         Repeater {
-            model: record.modelData.categories
+            // Counted, as the records are: a section added to the report leaves the others as they are.
+            model: record.modelData.categories.length
             delegate: Loader {
                 id: categorySlot
-                required property var modelData
+                objectName: `report.${record.section}.${record.index}.${index}`
                 required property int index
+                readonly property var modelData: record.modelData.categories[index] ?? null
                 // Made once it comes within a screen of the view, and kept.
                 readonly property bool nearView: preview.near(categorySlot, preview.contentY, preview.height, record.y, column.height)
                 property bool wanted: false
@@ -318,7 +329,7 @@ Flickable {
                 width: parent ? parent.width : 0
                 // A slot not made yet keeps a line's height, so the ones under it have a place to scroll to.
                 height: status === Loader.Ready ? (item as Item).implicitHeight : preview.em * 2
-                active: wanted
+                active: wanted && modelData !== null
                 asynchronous: true
                 sourceComponent: CategoryBlock {
                     category: categorySlot.modelData
@@ -458,11 +469,11 @@ Flickable {
                 text: `${preview.number("analysis")}.  ` + qsTr("Analysis")
             }
             Repeater {
-                model: preview.shown("analysis") ? (preview.model.analysis_categories ?? []) : []
+                model: preview.shown("analysis") ? (preview.model.analysis_categories ?? []).length : 0
                 delegate: Loader {
                     id: analysisSlot
-                    required property var modelData
                     required property int index
+                    readonly property var modelData: (preview.model.analysis_categories ?? [])[index] ?? null
                     readonly property bool nearView: preview.near(analysisSlot, preview.contentY, preview.height, column.height)
                     property bool wanted: false
                     onNearViewChanged: if (nearView)
@@ -470,7 +481,7 @@ Flickable {
                     Component.onCompleted: wanted = nearView
                     width: parent ? parent.width : 0
                     height: status === Loader.Ready ? (item as Item).implicitHeight : preview.em * 2
-                    active: wanted
+                    active: wanted && modelData !== null
                     asynchronous: true
                     sourceComponent: CategoryBlock {
                         category: analysisSlot.modelData
