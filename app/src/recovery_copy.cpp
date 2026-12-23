@@ -110,6 +110,20 @@ void list_left(const fs::path& base, std::vector<fs::path>& locks, std::vector<f
     }
 }
 
+// Deleted by the app that wrote it, which stopped before the folder went: whatever it holds goes now. True once the
+// mark is gone too, so the lock file can go.
+bool remove_closed(const fs::path& base, const fs::path& path, const fs::path& entry, const fs::path& mark,
+                   std::vector<fs::path>& gone) {
+    std::error_code ec;
+    const fs::path away = base / (path.stem().string() + ".gone");
+    if (fs::exists(entry, ec)) {
+        fs::rename(entry, away, ec);
+        if (ec) return false;  // the mark stays, so it is never offered; tried again at the next start
+        gone.push_back(away);
+    }
+    return fs::remove(mark, ec);
+}
+
 }  // namespace
 
 std::vector<std::shared_ptr<RecoveryEntry>> RecoveryEntry::claimLeft() {
@@ -135,14 +149,7 @@ std::vector<std::shared_ptr<RecoveryEntry>> RecoveryEntry::claimLeft() {
         const fs::path entry = base / path.stem(), project = entry / "project";
         const fs::path mark = base / (path.stem().string() + ".closed");
         if (fs::exists(mark, ec)) {
-            // Deleted by the app that wrote it, which stopped before the folder went: whatever it holds goes now.
-            const fs::path away = base / (path.stem().string() + ".gone");
-            if (fs::exists(entry, ec)) {
-                fs::rename(entry, away, ec);
-                if (ec) continue;  // the mark stays, so it is never offered; tried again at the next start
-                gone.push_back(away);
-            }
-            if (fs::remove(mark, ec)) lock->release(true);
+            if (remove_closed(base, path, entry, mark, gone)) lock->release(true);
             continue;
         }
         // A write stopped between its two renames leaves the earlier copy beside the folder: it comes back.
