@@ -832,7 +832,7 @@ public:
         project->fit()->showScan(summary, true);
         return true;
     }
-    Q_INVOKABLE QVariantMap shownPress(QQuickItem* target, const QString& kind, const QJSValue& cue) const {
+    Q_INVOKABLE QVariantMap shownPress(QQuickItem* target, const QString& kind, const QJSValue& moved) const {
         if (!target || !target->window()) return {{"completed", false}, {"detail", "No window"}};
         using Input = edi_app::AssistantWidgetInput;
         const QPointer<QQuickItem> original(target);
@@ -857,11 +857,13 @@ public:
             receipt = {{"completed", true}, {"delivered", delivered}, {"detail", detail}};
         };
         int presses = 0;
-        QObject::connect(&input, &Input::pointerPressed, &input, [cue, &presses] {
-            if (cue.isCallable()) cue.call({QJSValue(++presses)});
+        QObject::connect(&input, &Input::pointerMoved, &input, [moved](const QPointF& point) {
+            if (moved.isCallable()) moved.call({QJSValue(point.x()), QJSValue(point.y())});
         });
+        QObject::connect(&input, &Input::pointerPressed, &input, [&] { ++presses; });
         input.start(std::move(request));
-        if (!QTest::qWaitFor([&] { return receipt.value("completed").toBool(); }, 6000)) input.cancel();
+        // Give the opener, popup layout and paced motion room around the product's covered-control wait.
+        if (!QTest::qWaitFor([&] { return receipt.value("completed").toBool(); }, 12000)) input.cancel();
         receipt.insert("cues", presses);
         return receipt;
     }

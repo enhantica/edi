@@ -340,6 +340,34 @@ QRectF sceneBox(const QQuickItem& item) {
     return item.mapRectToScene(QRectF(0, 0, item.width(), item.height()));
 }
 
+// Wait for the loaded workflow page to own the window before looking for its controls.
+bool openWorkflowTab(QQuickWindow& window, const QString& name, bool basicSidebar = false) {
+    constexpr int openingLimit = 20000;
+    QQuickItem* content = window.contentItem();
+    QPointer<QQuickItem> tab;
+    if (!QTest::qWaitFor([&] {
+            tab = namedItem(content, "appBar.tab." + name);
+            return tab && tab->isVisible() && tab->isEnabled();
+        }, openingLimit)) return false;
+    if (!tab->property("checked").toBool())
+        QTest::mouseClick(&window, Qt::LeftButton, Qt::NoModifier, sceneBox(*tab).center().toPoint());
+    QPointer<QQuickItem> page;
+    if (!QTest::qWaitFor([&] {
+            const auto* loader = tab ? tab->property("page").value<QObject*>() : nullptr;
+            page = loader ? qobject_cast<QQuickItem*>(loader->property("item").value<QObject*>()) : nullptr;
+            return page && page->property("current").toBool() && content->boundingRect().contains(sceneBox(*page).center());
+        }, openingLimit)) return false;
+    if (!basicSidebar || page->property("basicShown").toBool()) return true;
+    QList<QQuickItem*> candidates;
+    namedItems(page, "sideBar.tab.basic", candidates);
+    for (auto* sidebar : candidates) {
+        if (!sidebar->isVisible() || !sidebar->isEnabled()) continue;
+        QTest::mouseClick(&window, Qt::LeftButton, Qt::NoModifier, sceneBox(*sidebar).center().toPoint());
+        return QTest::qWaitFor([&] { return page && page->property("basicShown").toBool(); }, openingLimit);
+    }
+    return false;
+}
+
 // Send ordinary window input without draining the fit worker's queued completion between press and release.
 void clickWindowAt(QQuickWindow& window, const QPointF& point, quint64& stamp) {
     stamp += 600;
@@ -2185,16 +2213,14 @@ private slots:
         auto* assistant = session->assistant();
         assistant->setActionWindow(window);
         assistant->setShowActions(true);
+        const auto find = [window](const QString& name) { return namedItem(window->contentItem(), name); };
+        QVERIFY2(openWorkflowTab(*window, "experiment", true), "The Experiment page and its Main sidebar must open before fault setup");
+        QQuickItem* target = nullptr;
+        QTRY_VERIFY2_WITH_TIMEOUT(take(target, find(control)) && target->isVisible() && target->isEnabled() &&
+                                      window->contentItem()->boundingRect().contains(sceneBox(*target)),
+                                  "Create experiment is exposed on the selected Experiment page", 20000);
         assistant->signIn();
         QTRY_VERIFY2_WITH_TIMEOUT(assistant->connected() && assistant->draftAdmissionReady(), qPrintable(assistant->lastError()), 10000);
-        const auto find = [window](const QString& name) { return namedItem(window->contentItem(), name); };
-        QQuickItem* tab = nullptr;
-        QTRY_VERIFY2(take(tab, find("appBar.tab.experiment")) && tab->isEnabled(),
-                     "The actual Experiment tab must be reachable before injecting a control fault");
-        QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, tab->mapToScene(tab->boundingRect().center()).toPoint());
-        QQuickItem* target = nullptr;
-        QTRY_VERIFY2(take(target, find(control)) && target->isVisible() && target->isEnabled(),
-                     "The original Create experiment control exists before the fault");
         const QPointer<QQuickItem> original(target);
         QSignalSpy genuineClicks(target, SIGNAL(clicked()));
         QVERIFY2(genuineClicks.isValid(), "The actor can observe the real button's click delivery");
@@ -3195,11 +3221,11 @@ private slots:
         assistant->setActionWindow(window);
         assistant->setShowActions(true);
         const auto find = [window](const QString& name) { return namedItem(window->contentItem(), name); };
-        QQuickItem* tab = nullptr;
-        QTRY_VERIFY2(take(tab, find("appBar.tab.structure")) && tab->isEnabled(), "The Structure page exposes the original cell field");
-        QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, tab->mapToScene(tab->boundingRect().center()).toPoint());
+        QVERIFY2(openWorkflowTab(*window, "structure", true), "The Structure page and its Main sidebar must open before fault setup");
         QQuickItem* group = nullptr;
-        QTRY_VERIFY2(take(group, find("group.cell")) && group->isVisible(), "The original cell group is present");
+        QTRY_VERIFY2_WITH_TIMEOUT(take(group, find("group.cell")) && group->isVisible() &&
+                                      window->contentItem()->boundingRect().contains(sceneBox(*group).topLeft()),
+                                  "The cell group is exposed on the selected Structure page", 20000);
         QVERIFY2(group->setProperty("collapsed", false), "Opening the cell group materializes its numeric fields");
         QQuickItem* first = nullptr;
         QTRY_VERIFY2(take(first, find("cell.length_a")) && first->isVisible(), "The actual first numeric field is available before the fault");
@@ -3229,13 +3255,9 @@ private slots:
             }
             if (secondEffect < 0 && b->value() == adp) secondEffect = elapsed.elapsed();
         });
-        connect(assistant, &edi_app::AssistantViewModel::actionPointerMoved, &observer, [&](const QPointF& position) { point = position; });
-        connect(assistant, &edi_app::AssistantViewModel::actionPointerPressed, &observer, [&] {
+        connect(assistant, &edi_app::AssistantViewModel::actionPointerMoved, &observer, [&](const QPointF& position) {
+            point = position;
             if (firstEffect < 0 || b->value() == adp) return;
-            // The real group reveal and the cell cue must make progress between the two holds.
-            auto* title = heldGroup ? heldGroup->property("titleArea").value<QQuickItem*>() : nullptr;
-            if (groupShown < 0 && title && title->isVisible() && sceneBox(*title).contains(point))
-                groupShown = elapsed.elapsed();
             QPointer<QQuickItem> cell(find("atomSiteAdp.iso.0"));
             if (cellShown < 0 && cell && cell->isVisible() && sceneBox(*cell).contains(point)) {
                 const auto editorComponent = cell->property("editorComponent");
@@ -3247,6 +3269,13 @@ private slots:
                     });
                 }
             }
+        });
+        connect(assistant, &edi_app::AssistantViewModel::actionPointerPressed, &observer, [&] {
+            if (firstEffect < 0 || b->value() == adp) return;
+            // Observe delivered presses separately from placing the fault before the cell's press.
+            auto* title = heldGroup ? heldGroup->property("titleArea").value<QQuickItem*>() : nullptr;
+            if (groupShown < 0 && title && title->isVisible() && sceneBox(*title).contains(point))
+                groupShown = elapsed.elapsed();
             // Shown input cues the actual popup's editor after its own staged availability.
             if (auto* editor = find("atomSiteAdp.iso.0.popup.value"); editor &&
                 editorRestored && editor->isVisible() && editor->isEnabled() &&
@@ -6034,8 +6063,9 @@ private slots:
                 pressed = pressed || (fits == 2 && sceneBox(*undo).contains(pointer));
             });
             if (covered)
-                connect(assistant, &edi_app::AssistantViewModel::actionPointerPressed, &observer, [&, undo, contentItem = window.contentItem()] {
-                    if (covers || !sceneBox(*undo).contains(pointer)) return;
+                connect(assistant, &edi_app::AssistantViewModel::actionPointerMoved, &observer,
+                        [&, undo, contentItem = window.contentItem()](const QPointF& point) {
+                    if (covers || fits != 2 || !sceneBox(*undo).contains(point)) return;
                     ++covers;
                     const auto box = sceneBox(*undo);
                     QQmlComponent area(qmlEngine(contentItem->window()));
@@ -6827,7 +6857,7 @@ private slots:
                           "model: ['one', 'two', 'three']; currentIndex: 0; searchThreshold: " +
                           QByteArray(search ? "0" : "10") + " }\n"
                           "Timer { interval: 20; repeat: true; running: box.searchable && box.popup.opened && !fixture.searchCueReached;"
-                          " onTriggered: if (box.searchField && box.searchField.activeFocus) box.popup.contentItem.forceActiveFocus() } }", QUrl());
+                          " onTriggered: if (box.searchField && box.searchField.activeFocus) box.searchField.focus = false } }", QUrl());
         } else {
             shell.setData("import QtQuick\nimport QtQuick.Controls\nimport edi.app\n"
                           "Main { width: 1400; height: 1000; visible: true\n"
@@ -6848,13 +6878,16 @@ private slots:
                 EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_lbco-hrpt_start-2/project")), "Load the project for the real toolbar");
             auto* project = session->project();
             QTRY_VERIFY_WITH_TIMEOUT(!project->calculating() && project->viewSettled(), 30000);
+            if (control == "Fit")
+                QVERIFY2(openWorkflowTab(*window, "analysis"), "The Analysis page exposes the real Fit toolbar");
             if (control == "Undo") {
-                QQuickItem* tab = nullptr;
-                QTRY_VERIFY(take(tab, find("appBar.tab.project")) && tab->isEnabled());
-                QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, sceneBox(*tab).center().toPoint());
+                QVERIFY2(openWorkflowTab(*window, "project"), "The Project page exposes the title for a real Undo step");
                 QQuickItem* title = nullptr;
-                QTRY_VERIFY(take(title, find("project.title")) && title->isVisible());
+                QTRY_VERIFY2_WITH_TIMEOUT(take(title, find("project.title")) && title->isVisible() &&
+                                              window->contentItem()->boundingRect().contains(sceneBox(*title)),
+                                          "The title field must finish sliding into the viewport", 20000);
                 QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, sceneBox(*title).center().toPoint());
+                QVERIFY2(title->hasActiveFocus(), "The real title field took the mouse click");
                 QTest::keySequence(window, QKeySequence::SelectAll);
                 QTest::keyClick(window, 'T');
                 QTest::keyClick(window, Qt::Key_Return);
@@ -6862,8 +6895,9 @@ private slots:
             }
         }
         QQuickItem* target = nullptr;
-        QTRY_VERIFY2(take(target, find(picker ? "picker" : control == "Fit" ? "statusBar.fit.button" : "appBar.button.undo"))
-                     && target->isVisible() && target->isEnabled(), "The real input target must be available before the fault");
+        QTRY_VERIFY2_WITH_TIMEOUT(
+            take(target, find(picker ? "picker" : control == "Fit" ? "statusBar.fit.button" : "appBar.button.undo"))
+                && target->isVisible() && target->isEnabled(), "The real input target must be available before the fault", 20000);
         QSignalSpy activation(target, picker ? SIGNAL(activated(int)) : SIGNAL(clicked()));
         edi_app::AssistantWidgetInput input(*window);
         QSignalSpy cues(&input, &edi_app::AssistantWidgetInput::pointerPressed);
@@ -6960,22 +6994,30 @@ private slots:
     void shownFitArbitratesDeliveredUserInput_data() {
         QTest::addColumn<QString>("action");
         QTest::addColumn<bool>("duringFit");
+        QTest::addColumn<int>("pauseMs");
         for (const auto* action : {"append", "duplicate", "remove", "structure", "focus", "outside"}) {
-            QTest::addRow("%s-between-stages", action) << QString::fromLatin1(action) << false;
-            QTest::addRow("%s-running-stage", action) << QString::fromLatin1(action) << true;
+            QTest::addRow("%s-between-stages", action) << QString::fromLatin1(action) << false << 0;
+            QTest::addRow("%s-running-stage", action) << QString::fromLatin1(action) << true << 0;
         }
         for (const auto* action : {"title", "background-position", "background-add", "background-remove"})
-            QTest::newRow(action) << QString::fromLatin1(action) << false;
+            QTest::newRow(action) << QString::fromLatin1(action) << false << 0;
+        // Cross both of the outer shown-step limits as well as the pointer's own five seconds.
+        QTest::newRow("refusal-past-still-limit") << "append" << false << 12000;
+        QTest::newRow("refusal-past-total-limit") << "append" << false << 48000;
+        QTest::newRow("draft-past-still-limit") << "draft" << false << 12000;
+        QTest::newRow("draft-past-total-limit") << "draft" << false << 48000;
     }
     void shownFitArbitratesDeliveredUserInput() {
         QFETCH(QString, action);
         QFETCH(bool, duringFit);
+        QFETCH(int, pauseMs);
         const bool position = action == "background-position";
         const bool commits = position || action == "title";
-        const bool focuses = action == "focus" || commits;
+        const bool draft = action == "draft";
+        const bool focuses = action == "focus" || draft || commits;
         const bool outside = action == "outside";
         const bool refused = !focuses && !outside;
-        const bool background = action.startsWith("background-") || action == "focus";
+        const bool background = action.startsWith("background-") || action == "focus" || draft;
         const QString page = background ? "experiment" : action == "structure" ? "structure" :
                              action == "title" ? "project" : "analysis";
         const QString group = background ? "group.background" : action == "duplicate" ? "group.alias" :
@@ -6983,6 +7025,7 @@ private slots:
         const QMap<QString, QString> controls{
             {"append", "constraints.append"}, {"duplicate", "aliases.duplicate"}, {"remove", "constraint.remove.0"},
             {"structure", "structures.duplicate"}, {"focus", "background.position.1"}, {"title", "project.title"},
+            {"draft", "background.position.1"},
             {"background-position", "background.position.1"}, {"background-add", "background.append"},
             {"background-remove", "background.remove.1"},
         };
@@ -7030,7 +7073,7 @@ private slots:
         };
         edi::Project expected;
         QStringList before, after, problems;
-        bool tried = false, started = false, heldDialog = false;
+        bool tried = false, started = false, stayedPaused = false;
         qsizetype fitPressesAtEdit = -1;
         std::unique_ptr<QSignalSpy> fitPresses;
         quint64 mouseStamp = 0;
@@ -7092,18 +7135,39 @@ private slots:
                     problems << "The press changed the live project before any admitted commit";
                 if (focuses) {
                     if (!field || !field->hasActiveFocus()) problems << "The mouse did not focus the intended value field";
-                    if (commits && field && field->hasActiveFocus()) {
+                    if ((commits || draft) && field && field->hasActiveFocus()) {
                         QTest::keySequence(&window, QKeySequence::SelectAll);
-                        for (const char key : (position ? QStringLiteral("31") : newTitle).toLatin1())
+                        for (const char key : (position || draft ? QStringLiteral("31") : newTitle).toLatin1())
                             QTest::keyClick(&window, key);
                         if (snapshot(*model->assistantProject()) != held)
                             problems << "Typing changed the project before Return";
                         if (!model->fitHoldsProject() || fitPresses->size() != fitPressesAtEdit)
                             problems << "The uncommitted value did not leave the original shown fit in place";
-                        QTest::keyClick(&window, Qt::Key_Return);
+                        if (commits) QTest::keyClick(&window, Qt::Key_Return);
                     }
                 }
                 const auto deliveries = notices.size() + pageNotices.size();
+                const auto pending = [&, model] {
+                    return model->fitHoldsProject() && fitPresses->size() == fitPressesAtEdit &&
+                           fileText(receipt + ".results").isEmpty();
+                };
+                if (draft) {
+                    const auto draftHeld = [field] {
+                        return field && field->hasActiveFocus() && field->property("assistantManualDraft").toBool() &&
+                               field->property("text").toString() == "31";
+                    };
+                    if (deliveries || !draftHeld()) {
+                        problems << "The ordinary keys must produce an uncommitted draft without a refusal";
+                        return;
+                    }
+                    QTimer::singleShot(pauseMs, Qt::PreciseTimer, &window, [&, model, pending, draftHeld, held] {
+                        stayedPaused = draftHeld() && pending() && snapshot(*model->assistantProject()) == held;
+                        QTest::keyClick(&window, Qt::Key_Escape);
+                        if (draftHeld() || snapshot(*model->assistantProject()) != held)
+                            problems << "Escape must discard the draft without committing a project edit";
+                    });
+                    return;
+                }
                 if (!refused) {
                     if (deliveries) problems << "Focusing, clicking outside or committing an admitted edit displayed a refusal";
                     return;
@@ -7115,19 +7179,27 @@ private slots:
                     problems << "The refused control must display exactly one reason naming Stop";
                     return;
                 }
-                QTimer::singleShot(1500, Qt::PreciseTimer, &window, [&, popup, model] {
-                    heldDialog = popup && popup->property("visible").toBool() && model->fitHoldsProject() &&
-                                 fitPresses->size() == fitPressesAtEdit && fileText(receipt + ".results").isEmpty();
+                QTimer::singleShot(pauseMs ? pauseMs : 1500, Qt::PreciseTimer, &window, [&, popup, model, pending, held] {
+                    stayedPaused = popup && popup->property("visible").toBool() && pending() &&
+                                   (!pauseMs || snapshot(*model->assistantProject()) == held);
                     QTest::keyClick(&window, Qt::Key_Escape);
                 });
             };
             connect(fit, &edi_app::FitViewModel::runningChanged, &window, [&, fit, exercise] {
                 if (fit->running()) started = true;
-                QTimer::singleShot(0, &window, exercise);
+                if (!pauseMs) QTimer::singleShot(0, &window, exercise);
             });
-            connect(model, &edi_app::ProjectViewModel::recalculated, &window, [&, exercise] {
-                QTimer::singleShot(0, &window, exercise);
-            });
+            if (pauseMs) {
+                // Pause after the next Fit control has a pending step, before its press can be delivered.
+                connect(session.assistant(), &edi_app::AssistantViewModel::actionPointerMoved, &window,
+                        [&, fitButton, exercise](const QPointF& point) {
+                    if (!tried && sceneBox(*fitButton).contains(point)) QTimer::singleShot(0, &window, exercise);
+                });
+            } else {
+                connect(model, &edi_app::ProjectViewModel::recalculated, &window, [&, exercise] {
+                    QTimer::singleShot(0, &window, exercise);
+                });
+            }
         };
         const ToolRunHook settled = [&](QQuickWindow&, edi_app::Session& session) {
             auto* model = session.project();
@@ -7145,7 +7217,8 @@ private slots:
             QCOMPARE(fitPresses->size(), fitPressesAtEdit);
             QCOMPARE(after, snapshot(expected));
         } else {
-            QVERIFY2(!refused || heldDialog, "Before dismissal the open message must keep the fit live without another press");
+            QVERIFY2((!refused && !draft) || stayedPaused,
+                     "The open refusal or unfinished draft must keep the fit live without another press or reply");
             QVERIFY2(answers.front().value("status").toString() == "done" && answers.front().value("adopted").toBool(),
                      QJsonDocument(answers.front()).toJson(QJsonDocument::Compact).constData());
             QVERIFY2(fitPresses->size() > fitPressesAtEdit && after != before, "Playback continues and keeps its accepted result");
