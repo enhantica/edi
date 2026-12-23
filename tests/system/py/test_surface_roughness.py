@@ -18,6 +18,7 @@ import gemmi
 import numpy as np
 import pytest
 
+from tests.conftest import crysta_reference_prefix
 from tests.fixtures.online_links.hdf5 import h5dump
 from tests.fixtures.read_access import deny_windows_replacement
 from tests.fixtures.surface_roughness.project import (
@@ -304,6 +305,73 @@ def check_signed_scan(root):
     check_nonround_joint_scan_keeps_patterns(root.parent / 'nonround-joint')
     check_colliding_pattern_ownership(root.parent / 'colliding-pattern-names')
     check_retirement_retries_after_access_returns(root.parent / 'retry-retirement')
+    check_iteration_limit_leaves_no_pattern(root.parent / 'iteration-limit')
+    check_crysta_retires_edi_patterns(root.parent / 'engine-pattern-handoff')
+
+
+def check_iteration_limit_leaves_no_pattern(root):
+    specimen(root, 'mixed-outcome', route='sequential', alternate=0)
+    project = edi.Project.load(root)
+    project.analysis.sequential_fit.save_patterns = True
+    roughness = coefficient(project)
+    roughness.value = 0.4
+    roughness.free = True
+    project._minimizer_max_iterations = 1
+    outcome = project.fit_sequential()
+    assert outcome.status == edi.FitStatus.MAX_ITER, (
+        'The one-iteration limit, rather than a physical refusal, ended the scan'
+    )
+    with (root / 'analysis/results.csv').open(newline='') as stream:
+        rows = list(csv.DictReader(stream))
+    assert {row['fit_result.termination'] for row in rows} == {'max_iter_exhausted'}, (
+        'Both physical points committed an iteration-limit result'
+    )
+    assert len(rows) == 2 and all(row['fit_result.iterations'] == '1' for row in rows), (
+        'Each point reached exactly the independently set limit'
+    )
+    assert outcome.patterns_saved == 0, 'Unsuccessful physical fits publish no pattern files'
+    assert not list((root / 'analysis/patterns').glob('*.csv')), (
+        'The user finds no automatic CSV for either iteration-limited point'
+    )
+
+
+def check_crysta_retires_edi_patterns(root):
+    specimen(root, 'mixed-outcome', route='sequential', alternate=0)
+    project = edi.Project.load(root)
+    project.analysis.sequential_fit.save_patterns = True
+    assert project.fit_sequential().patterns_saved == 2, 'Edi really wrote two earlier curves'
+    folder = root / 'analysis/patterns'
+    expected = {f'negative-{index:02}.xye.csv' for index in (1, 2)}
+    assert {path.name for path in folder.glob('*.csv')} == expected, (
+        'The handoff starts with both active source-named Edi patterns'
+    )
+    unrelated = folder / 'hand-written.csv'
+    unrelated.write_bytes(b'owner supplied this file\n')
+    scan_file = root / 'experiments/scan/negative-01.xye'
+    samples = np.loadtxt(scan_file)
+    samples[:, 1] += 2
+    np.savetxt(scan_file, samples, fmt='%.12g')
+    cli = crysta_reference_prefix() / 'bin' / ('crysta.exe' if os.name == 'nt' else 'crysta')
+    process = subprocess.run(
+        [str(cli), str(root), 'fit', '--report', 'machine'],
+        check=False,
+        capture_output=True,
+        text=True,
+        timeout=30,
+    )
+    assert process.returncode == 0 and 'status=done' in process.stdout, (
+        'The installed matching Crysta command completes a real fresh scan: ' + process.stderr
+    )
+    first = scan_point_record(root, 'experiments/scan/negative-01.xye')
+    assert first and float(first['bank.background.constant.intensity']) == pytest.approx(11), (
+        'Crysta replaced the earlier row with the fit to the newly increased background'
+    )
+    assert {path.name for path in folder.glob('*.csv')} == {unrelated.name}, (
+        'Crysta retires the earlier Edi curves and leaves only the user-owned file'
+    )
+    assert unrelated.read_bytes() == b'owner supplied this file\n', (
+        'The cross-product handoff leaves the unrelated file byte-identical'
+    )
 
 
 def notes_only_scan(root, *, missing=False, keep_rows=False, adapted=False, upper=False):
