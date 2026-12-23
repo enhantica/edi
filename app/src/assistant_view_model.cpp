@@ -10117,6 +10117,17 @@ struct AssistantViewModel::State {
         }
         return typed ? NativeUndoFacts::Typed : NativeUndoFacts::Applied;
     }
+    void native_note_unshown(Object& settled,bool success) {
+        if(native_call && shown_step && shown_step->record==native_call->record && shown_step->unshown)step_settle(shown_step,success);
+        if(native_call && native_call->record && !native_call->record->not_shown.isEmpty() && !settled.contains("cue_skipped")) {
+            const auto& reason=native_call->record->not_shown;
+            settled["cue_skipped"]=bounded_error(reason);
+            if(success) {
+                const auto said=settled.value("message").toString();
+                settled["message"]=bounded_error((said.isEmpty()?said:said+(said.endsWith(u'.')?QStringLiteral(" "):QStringLiteral(". ")))+cue_skipped_message(reason));
+            }
+        }
+    }
     // `settles` is false for a fit refused before it started (declined, refused, not started): the trial it found
     // stays open, with its values and steps, as no result file has changed.
     void native_finish(bool success, const Object& proposed_outcome) noexcept {
@@ -10125,15 +10136,7 @@ struct AssistantViewModel::State {
         // is answered, and the result says so beside the attempt's own facts (edi ADR-0055).
         Object settled=proposed_outcome;
         try {
-            if(native_call && shown_step && shown_step->record==native_call->record && shown_step->unshown)step_settle(shown_step,success);
-            if(native_call && native_call->record && !native_call->record->not_shown.isEmpty() && !settled.contains("cue_skipped")) {
-                const auto& reason=native_call->record->not_shown;
-                settled["cue_skipped"]=bounded_error(reason);
-                if(success) {
-                    const auto said=settled.value("message").toString();
-                    settled["message"]=bounded_error((said.isEmpty()?said:said+(said.endsWith(u'.')?QStringLiteral(" "):QStringLiteral(". ")))+cue_skipped_message(reason));
-                }
-            }
+            native_note_unshown(settled,success);
         } catch(...) {}
         // One rule for both fit routes and every way a fit ends: only a fit that opened the trial, or that a worker
         // took, ends it; a refusal before either leaves an earlier trial as it was.
