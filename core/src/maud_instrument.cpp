@@ -809,6 +809,62 @@ std::string listed(const Row& row) {
     return out;
 }
 
+// The items of one instrument as maud_bank reads them; each read refuses what the file may not hold.
+struct BankReader {
+    const Source& file;
+    const Instrument& instrument;
+
+    std::vector<CifToken> tokens(const std::string& tag) const {
+        if (const auto twice = instrument.redeclared.find(tag); twice != instrument.redeclared.end()) {
+            file.fail(tag + " is declared twice", twice->second);
+        }
+        const auto found = instrument.values.find(tag);
+        return found == instrument.values.end() ? std::vector<CifToken>{} : found->second;
+    }
+    std::size_t line_of(const std::string& tag) const {
+        const auto found = instrument.lines.find(tag);
+        return found == instrument.lines.end() ? instrument.start : found->second;
+    }
+    // A property MAUD holds as one value (a flag, a model, an angle): a loop giving it several states two values.
+    // It is an item, never a loop column, even one of one row (MAUD writes it as an item).
+    std::vector<CifToken> single(const std::string& tag) const {
+        const auto found = tokens(tag);
+        if (found.size() > 1) {
+            file.fail(tag + " is one value; the file gives " + std::to_string(found.size()), line_of(tag));
+        }
+        if (!found.empty() && !instrument.scalars.contains(tag)) {
+            file.fail(tag + " is one value, written as an item, not a loop column", line_of(tag));
+        }
+        return found;
+    }
+    std::vector<std::string> all(const std::string& tag) const {
+        std::vector<std::string> out;
+        for (const CifToken& token : single(tag)) out.push_back(token.text);
+        return out;
+    }
+    Row numbers(const std::string& tag) const {
+        Row out;
+        for (const CifToken& token : tokens(tag)) out.push_back(value_of(file, token, line_of(tag)));
+        return out;
+    }
+    // Coefficients past `keep` must be zero.
+    void beyond(const std::string& tag, const Row& row, std::size_t keep, const std::string& what) const {
+        for (std::size_t k = keep; k < row.size(); ++k) {
+            if (row[k] != 0.) file.fail(what, line_of(tag));
+        }
+    }
+    // A MAUD flag is `true` or `false` (any case); `?` or `.` leaves MAUD's default, and anything else is refused.
+    bool flag(const std::string& tag, bool fallback) const {
+        const auto found = single(tag);
+        if (found.empty() || (!found.front().quoted && (found.front().text == "?" || found.front().text == "."))) {
+            return fallback;
+        }
+        const std::string text = lower(found.front().text);
+        if (text != "true" && text != "false") file.fail(tag + " '" + found.front().text + "' is not true or false", line_of(tag));
+        return text == "true";
+    }
+};
+
 Bank maud_bank(const Source& file, const MaudBlock& block, const Instrument& instrument) {
     if (!block.error.empty()) file.fail(block.error, block.error_line);
     // Two instruments named on one line share their data set and every item after it: nothing says whose they are.
@@ -821,44 +877,14 @@ Bank maud_bank(const Source& file, const MaudBlock& block, const Instrument& ins
                   instrument.start);
     }
     if (!instrument.error.empty()) file.fail(instrument.error, instrument.error_line);
-    const auto tokens = [&](const std::string& tag) {
-        if (const auto twice = instrument.redeclared.find(tag); twice != instrument.redeclared.end()) {
-            file.fail(tag + " is declared twice", twice->second);
-        }
-        const auto found = instrument.values.find(tag);
-        return found == instrument.values.end() ? std::vector<CifToken>{} : found->second;
-    };
-    const auto line_of = [&](const std::string& tag) {
-        const auto found = instrument.lines.find(tag);
-        return found == instrument.lines.end() ? instrument.start : found->second;
-    };
-    // A property MAUD holds as one value (a flag, a model, an angle): a loop giving it several states two values.
-    // It is an item, never a loop column, even one of one row (MAUD writes it as an item).
-    const auto single = [&](const std::string& tag) {
-        const auto found = tokens(tag);
-        if (found.size() > 1) {
-            file.fail(tag + " is one value; the file gives " + std::to_string(found.size()), line_of(tag));
-        }
-        if (!found.empty() && !instrument.scalars.contains(tag)) {
-            file.fail(tag + " is one value, written as an item, not a loop column", line_of(tag));
-        }
-        return found;
-    };
-    const auto all = [&](const std::string& tag) {
-        std::vector<std::string> out;
-        for (const CifToken& token : single(tag)) out.push_back(token.text);
-        return out;
-    };
-    const auto numbers = [&](const std::string& tag) {
-        Row out;
-        for (const CifToken& token : tokens(tag)) out.push_back(value_of(file, token, line_of(tag)));
-        return out;
-    };
-    // Coefficients past `keep` must be zero.
+    const BankReader reader{file, instrument};
+    const auto tokens = [&](const std::string& tag) { return reader.tokens(tag); };
+    const auto line_of = [&](const std::string& tag) { return reader.line_of(tag); };
+    const auto single = [&](const std::string& tag) { return reader.single(tag); };
+    const auto all = [&](const std::string& tag) { return reader.all(tag); };
+    const auto numbers = [&](const std::string& tag) { return reader.numbers(tag); };
     const auto beyond = [&](const std::string& tag, const Row& row, std::size_t keep, const std::string& what) {
-        for (std::size_t k = keep; k < row.size(); ++k) {
-            if (row[k] != 0.) file.fail(what, line_of(tag));
-        }
+        reader.beyond(tag, row, keep, what);
     };
     // MAUD's angular calibration corrects the measured axis, and each one reads its own coefficients:
     //  - 'no ang' (AngularCalibration) the Instrument's: 2θ' = 2θ − Σ pᵢ 2θⁱ;
@@ -990,16 +1016,7 @@ Bank maud_bank(const Source& file, const MaudBlock& block, const Instrument& ins
         truncation.empty() ? 0.4 : value_of(file, truncation.front(), line_of("_riet_par_asymmetry_truncation"));
     asymmetry.value = numbers("_riet_par_asymmetry_value");
     asymmetry.exponent = numbers("_riet_par_asymmetry_exp");
-    // A MAUD flag is `true` or `false` (any case); `?` or `.` leaves MAUD's default, and anything else is refused.
-    const auto flag = [&](const std::string& tag, bool fallback) {
-        const auto found = single(tag);
-        if (found.empty() || (!found.front().quoted && (found.front().text == "?" || found.front().text == "."))) {
-            return fallback;
-        }
-        const std::string text = lower(found.front().text);
-        if (text != "true" && text != "false") file.fail(tag + " '" + found.front().text + "' is not true or false", line_of(tag));
-        return text == "true";
-    };
+    const auto flag = [&](const std::string& tag, bool fallback) { return reader.flag(tag, fallback); };
     asymmetry.tan_dep = flag("_riet_asymmetry_tan_dep", true);
     asymmetry.reciprocal = flag("_riet_par_asymmetry_reciprocal", false);
     for (const auto& [tag, what] : std::vector<std::pair<std::string, std::string>>{
