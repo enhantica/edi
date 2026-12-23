@@ -31,7 +31,7 @@
 #include <thread>
 #include <vector>
 #ifdef Q_OS_WIN
-#include "recovery_folder_acl.hpp"
+#include "recovery_folder_acl_windows.hpp"
 #endif
 
 #include "analysis_view_model.hpp"

@@ -936,7 +936,7 @@ target_link_libraries(edi_trial_lock_tests PRIVATE edi_app_module edi_app_module
 target_compile_definitions(edi_trial_lock_tests PRIVATE EDI_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
 target_sources(edi_trial_lock_tests PRIVATE "${EDI_APP_BUILD_COMMIT_CPP}")
 if(WIN32)
-    target_sources(edi_trial_lock_tests PRIVATE tests/recovery_folder_acl.cpp)
+    target_sources(edi_trial_lock_tests PRIVATE tests/recovery_folder_acl_windows.cpp)
     target_link_libraries(edi_trial_lock_tests PRIVATE advapi32)
 endif()
 add_dependencies(edi_trial_lock_tests edi_app_build_commit)

@@ -561,7 +561,7 @@ def released_notes() -> str | None:
     shown = subprocess.run(
         ['git', '-C', str(ROOT), 'show', f'{release}:{NEXT_NOTES}'],
         capture_output=True,
-        text=True,
+        encoding='utf-8',
         check=False,
     )
     return shown.stdout if shown.returncode == 0 else None
