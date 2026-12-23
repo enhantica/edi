@@ -9796,6 +9796,101 @@ private slots:
         QCOMPARE(experiments[target]->name.value(), expected.isEmpty() ? created : expected.toStdString());
     }
 
+    // A control set to the value the project already has changes nothing, one set to another value is an edit, and one
+    // that no longer fits the project is refused. The stored values are those of the example's files, read by hand:
+    // spodi.edi (one linked structure y2o3, no absorption or extinction, cutoff 20, excluded 137.5 to 180) and y2o3.edi
+    // (I a -3 with code 1 and no number, site Y1). The refusal texts are a pin of today's output.
+    void aControlSetToItsStoredValueIsNoEdit_data() {
+        using Kind = ProjectEditor::CreationAction::Kind;
+        QTest::addColumn<int>("kind");
+        QTest::addColumn<QString>("row");
+        QTest::addColumn<QString>("field");
+        QTest::addColumn<QString>("text");
+        QTest::addColumn<double>("number");
+        QTest::addColumn<bool>("edits");
+        QTest::addColumn<QString>("refusal");
+        const auto add = [](const char* name, Kind kind, const char* row, const char* field, const char* text, double number,
+                            bool edits, const char* refusal = "") {
+            QTest::newRow(name) << static_cast<int>(kind) << QString::fromLatin1(row) << QString::fromLatin1(field)
+                                << QString::fromLatin1(text) << number << edits << QString::fromLatin1(refusal);
+        };
+        add("link, same structure", Kind::PhaseRetarget, "link", "", "y2o3", 0, false);
+        add("link, enabled already", Kind::PhaseEnabled, "link", "", "", 1, false);
+        add("link, disabled", Kind::PhaseEnabled, "link", "", "", 0, true);
+        add("link, the only one already", Kind::PhaseSolo, "link", "", "", 0, false);
+        add("absorption, same", Kind::AbsorptionType, "experiment", "", "none", 0, false);
+        add("absorption, other", Kind::AbsorptionType, "experiment", "", "cylinder", 0, true);
+        add("extinction, same", Kind::ExtinctionType, "experiment", "", "none", 0, false);
+        add("extinction, other", Kind::ExtinctionType, "experiment", "", "other", 0, true);
+        add("mosaic, same", Kind::MosaicDistribution, "experiment", "", "", 0, false);
+        add("mosaic, other", Kind::MosaicDistribution, "experiment", "", "gaussian", 0, true);
+        add("cutoff, same", Kind::CutoffFwhm, "experiment", "", "", 20, false);
+        add("cutoff, other", Kind::CutoffFwhm, "experiment", "", "", 15, true);
+        add("weight, same", Kind::DatasetWeight, "experiment", "", "", 1, false);
+        add("weight, other", Kind::DatasetWeight, "experiment", "", "", 2, true);
+        add("profile, same", Kind::PeakProfile, "experiment", "", "cwl_tch_pseudo_voigt", 0, false);
+        add("profile, other", Kind::PeakProfile, "experiment", "", "other", 0, true);
+        add("region start, same", Kind::ExclusionStart, "region", "", "", 137.5, false);
+        add("region start, other", Kind::ExclusionStart, "region", "", "", 180, true);
+        add("region end, same", Kind::ExclusionEnd, "region", "", "", 180, false);
+        add("region end, other", Kind::ExclusionEnd, "region", "", "", 137.5, true);
+        add("space group, same without spaces", Kind::SpaceGroupName, "structure", "", "Ia-3", 0, false);
+        add("space group, other", Kind::SpaceGroupName, "structure", "", "P 1", 0, true);
+        add("space group number, none", Kind::SpaceGroupNumber, "structure", "", "", 0, false);
+        add("space group number, other", Kind::SpaceGroupNumber, "structure", "", "", 206, true);
+        add("setting, same", Kind::SpaceGroupSetting, "structure", "", "1", 0, false);
+        add("setting, other", Kind::SpaceGroupSetting, "structure", "", "2", 0, true);
+        add("ADP type, same", Kind::AtomAdpType, "atom", "", "beta", 0, false);
+        add("ADP type, other", Kind::AtomAdpType, "atom", "", "Biso", 0, true);
+        add("label, same", Kind::AtomText, "atom", "label", "Y1", 0, false);
+        add("label, other", Kind::AtomText, "atom", "label", "Y9", 0, true);
+        add("type symbol, same", Kind::AtomText, "atom", "typeSymbol", "Y", 0, false);
+        add("type symbol, other", Kind::AtomText, "atom", "typeSymbol", "O", 0, true);
+        add("Wyckoff letter, same", Kind::AtomText, "atom", "wyckoffLetter", "d", 0, false);
+        add("Wyckoff letter, other", Kind::AtomText, "atom", "wyckoffLetter", "e", 0, true);
+
+        add("experiment gone", Kind::AbsorptionType, "none", "", "none", 0, false,
+            "The original experiment control member is unavailable");
+        add("no such structure to link", Kind::PhaseRetarget, "link", "", "absent", 0, false,
+            "The linked structure target is unavailable or disabled");
+        add("last link removed", Kind::PhaseRemove, "link", "", "", 0, false, "The final linked structure cannot be removed");
+        add("flag neither on nor off", Kind::PhaseEnabled, "link", "", "", 2, false, "The linked structure flag must be boolean");
+        add("no structure left to link", Kind::PhaseAppend, "experiment", "", "y2o3", 0, false,
+            "The original linked structure append offer changed");
+        add("atom gone", Kind::AtomText, "none", "label", "Y1", 0, false,
+            "The original structure or atom is no longer in this project");
+    }
+    void aControlSetToItsStoredValueIsNoEdit() {
+        QFETCH(const int, kind);
+        QFETCH(const QString, row);
+        QFETCH(const QString, field);
+        QFETCH(const QString, text);
+        QFETCH(const double, number);
+        QFETCH(const bool, edits);
+        QFETCH(const QString, refusal);
+        Session session(nullptr);
+        QVERIFY2(session.openProject(QUrl::fromLocalFile(
+                     QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_y2o3-spodi/project"))),
+                 qPrintable(session.lastError()));
+        ProjectViewModel* project = session.project();
+        QTRY_VERIFY_WITH_TIMEOUT(!project->calculating() && project->readyForEdit(), 60000);
+        const edi::BraggPdExperiment& experiment = *project->project().experiments.front();
+        const edi::Structure& structure = *project->project().structures.front();
+        QCOMPARE(experiment.excluded_regions.size(), std::size_t{2});
+        const std::map<QString, const void*> rows{{QStringLiteral("experiment"), &experiment},
+                                                  {QStringLiteral("link"), experiment.linked_structures.front().get()},
+                                                  {QStringLiteral("region"), experiment.excluded_regions[1].get()},
+                                                  {QStringLiteral("structure"), &structure},
+                                                  {QStringLiteral("atom"), structure.atom_sites.front().get()},
+                                                  {QStringLiteral("none"), nullptr}};
+        const ProjectEditor::CreationAction action{static_cast<ProjectEditor::CreationAction::Kind>(kind), rows.at(row), field,
+                                                   text, number};
+        const quint64 before = project->revision();
+        // The edit itself writes nothing: only whether it is made is asked here.
+        QCOMPARE(project->apply_creation_control(edi::Edit::unchanged(), false, action), refusal);
+        QCOMPARE(project->revision() != before, edits);
+    }
+
     void singleFileReplacementChangesModeOnlyOnAdmission_data() {
         QTest::addColumn<QString>("answer");
         for (const char* answer : {"admit", "cancel", "refuse"})
