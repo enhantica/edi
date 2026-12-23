@@ -46,6 +46,9 @@
 # Collected tests: 344824; with a reported duration: 117585
 # Module-scoped fixture costs recorded: 267
 # #
+# measured_utc = 2026-12-23T13:35:54Z
+#
+# Recorded from: CI outcome records from run 51284541607 for 18 dev audit nodes
 # measured_utc = 2026-12-22T08:20:52Z
 #
 # Recorded from: portable-pr-contract-runtimes.log (6 existing PR contract nodes, focused serial Linux pytest).
@@ -299,12 +302,12 @@
 # so the header cannot disagree with the rows beneath it. Holes now SURVIVE a
 # regeneration: they used to be rewritten as 0.000, which is a
 # measurement nobody took and which passes every tier threshold.
-# inventory_python = 352962
+# inventory_python = 352981
 # inventory_cpp = 264
-# inventory_measured = 224006
-# inventory_unmeasured = 129220
+# inventory_measured = 224016
+# inventory_unmeasured = 129229
 # Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
-# inventory_pr_python = 40616
+# inventory_pr_python = 40635
 
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:dark]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:light]
@@ -337036,6 +337039,7 @@ UNMEASURED:not-completed-in-this-run	tests/system/py/test_e11_t5_usage_theme_ori
 0.330	tests/system/py/test_experiment_create_and_replace.py::test_measured_menu_requires_creation_and_names_load_or_replace[loaded]
 0.137	tests/system/py/test_experiment_create_and_replace.py::test_measured_menu_requires_creation_and_names_load_or_replace[none]
 1.230	tests/system/py/test_experiment_create_and_replace.py::test_replace_preserves_parameters_matches_fresh_and_undoes
+UNMEASURED:not-completed-in-this-run	tests/system/py/test_experiment_create_and_replace.py::test_replace_retains_parameters_and_earlier_undo
 0.140	tests/system/py/test_experiment_create_and_replace.py::test_retired_new_experiment_type_group_is_absent[none]
 0.080	tests/system/py/test_experiment_create_and_replace.py::test_retired_new_experiment_type_group_is_absent[selected]
 0.620	tests/system/py/test_experiment_create_and_replace.py::test_wrong_type_data_is_refused_without_changing_the_target[powder-target]
@@ -349656,12 +349660,21 @@ UNMEASURED:not-completed-in-this-run	tests/test_bond_rules.py::test_bonds_comman
 0.000	tests/test_c34_t1a_selector_arity.py::test_separated_ignore_value_excludes_the_notebook_and_keeps_the_real_target
 0.000	tests/test_c34_t1a_selector_arity.py::test_separated_rootdir_value_is_consumed_and_target_kept
 0.000	tests/test_c34_t1a_selector_arity.py::test_unknown_bare_option_refuses_fail_closed
+0.072	tests/test_calc_and_fit_records.py::test_a_bank_with_nothing_free_counts_as_it_stands[_constrained_scale-False]
+0.102	tests/test_calc_and_fit_records.py::test_a_bank_with_nothing_free_counts_as_it_stands[_constrained_scale-True]
+0.079	tests/test_calc_and_fit_records.py::test_a_bank_with_nothing_free_counts_as_it_stands[_due_estimate-False]
+0.115	tests/test_calc_and_fit_records.py::test_a_bank_with_nothing_free_counts_as_it_stands[_due_estimate-True]
+0.728	tests/test_calc_and_fit_records.py::test_a_cell_fitted_first_on_one_pattern_starts_from_all_of_them
+0.656	tests/test_calc_and_fit_records.py::test_a_finished_pattern_counts_as_it_ended
 1.000	tests/test_calc_and_fit_records.py::test_a_fit_records_its_agreement_factors[banks0]
 0.500	tests/test_calc_and_fit_records.py::test_a_fit_records_its_agreement_factors[banks1]
 0.590	tests/test_calc_and_fit_records.py::test_a_joint_fit_pools_a_bank_that_matches_exactly
 0.110	tests/test_calc_and_fit_records.py::test_a_refusal_while_the_series_are_made_leaves_no_output
 0.160	tests/test_calc_and_fit_records.py::test_a_refused_calc_creates_no_output
 0.490	tests/test_calc_and_fit_records.py::test_a_single_crystal_fit_keeps_the_reflections_it_fitted
+0.286	tests/test_calc_and_fit_records.py::test_an_exact_bank_keeps_its_place_in_the_pool[a_flat]
+0.221	tests/test_calc_and_fit_records.py::test_an_exact_bank_keeps_its_place_in_the_pool[z_flat]
+0.319	tests/test_calc_and_fit_records.py::test_an_independent_fit_estimates_only_the_background_it_fits
 0.560	tests/test_calc_and_fit_records.py::test_calc_finds_a_bank_as_the_loader_does[  data_]
 0.480	tests/test_calc_and_fit_records.py::test_calc_finds_a_bank_as_the_loader_does[DATA_]
 0.480	tests/test_calc_and_fit_records.py::test_calc_keeps_the_line_ends
@@ -349728,6 +349741,7 @@ UNMEASURED:not-completed-in-this-run	tests/test_bond_rules.py::test_bonds_comman
 0.119	tests/test_calc_and_fit_records.py::test_fit_output_writes_only_into_a_new_folder
 0.340	tests/test_calc_and_fit_records.py::test_independent_fits_leave_no_record_of_one_of_them
 0.490	tests/test_calc_and_fit_records.py::test_the_checksum_skips_excluded_rows
+0.775	tests/test_calc_and_fit_records.py::test_the_probe_before_a_cell_seed_counts_a_held_pattern
 0.290	tests/test_calc_and_fit_records.py::test_the_report_names_the_file_that_holds_a_bank
 0.222	tests/test_calc_and_fit_records.py::test_two_calcs_into_one_output_leave_one_whole_project
 0.040	tests/test_calibration_writes.py::test_a_stored_group_is_dropped_when_its_activation_is_refused
@@ -350133,6 +350147,14 @@ UNMEASURED:not-completed-in-this-run	tests/test_save_as_folder_guard.py::test_ev
 UNMEASURED:not-completed-in-this-run	tests/test_save_as_folder_guard.py::test_two_saves_to_one_new_name_keep_the_first_whole
 0.170	tests/test_saved_magnetic_results.py::test_saves_keep_the_calculated_results[False]
 0.160	tests/test_saved_magnetic_results.py::test_saves_keep_the_calculated_results[True]
+UNMEASURED:not-completed-in-this-run	tests/test_single_fit_scope.py::test_a_due_background_of_another_experiment_is_left_alone[False]
+UNMEASURED:not-completed-in-this-run	tests/test_single_fit_scope.py::test_a_due_background_of_another_experiment_is_left_alone[True]
+UNMEASURED:not-completed-in-this-run	tests/test_single_fit_scope.py::test_a_refused_or_cancelled_fit_keeps_the_background
+UNMEASURED:not-completed-in-this-run	tests/test_single_fit_scope.py::test_a_relation_of_another_experiment_alone_is_left_out[False]
+UNMEASURED:not-completed-in-this-run	tests/test_single_fit_scope.py::test_a_relation_of_another_experiment_alone_is_left_out[True]
+UNMEASURED:not-completed-in-this-run	tests/test_single_fit_scope.py::test_a_relation_tying_the_fitted_experiment_to_another_is_refused
+UNMEASURED:not-completed-in-this-run	tests/test_single_fit_scope.py::test_a_structure_only_a_disabled_link_names_is_left_alone[False]
+UNMEASURED:not-completed-in-this-run	tests/test_single_fit_scope.py::test_a_structure_only_a_disabled_link_names_is_left_alone[True]
 0.670	tests/test_threaded_project_lock.py::test_a_thread_waiting_for_a_held_project_lets_the_holder_finish[load]
 UNMEASURED:not-completed-in-this-run	tests/test_threaded_project_lock.py::test_a_thread_waiting_for_a_held_project_lets_the_holder_finish[save]
 4.580	tests/test_undo_fit_restores_intensities.py::test_undo_restores_the_fitted_intensities
