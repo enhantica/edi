@@ -3613,6 +3613,118 @@ void set_phase_moments(const PCR& pcr, const std::shared_ptr<Structure>& structu
     }
 }
 
+// What a phase says for each pattern.
+struct PhasePatterns {
+    std::vector<double> reflection_files;  // Irf
+    Row contributions;
+    std::vector<Row> axes;
+    std::vector<int> special_counts;  // Nsp_Ref
+    double brindley = 1.;
+    bool listed = false;  // whether the phase comes with its list of reflections
+};
+
+PhasePatterns read_phase_patterns(const PCR& pcr, const std::vector<Pattern>& patterns,
+                                  const std::shared_ptr<Structure>& structure, std::size_t phase, std::size_t end,
+                                  bool multi, const Row& options, int count, bool le_bail, bool fixed_intensities,
+                                  bool classic_magnetic) {
+    // Irf=2 reads the intensities a previous Le Bail run left in its .hkl file. They are not read:
+    // the fit starts them again. Irf=1 is the reflection list EDI writes for a magnetic Le Bail
+    // phase.
+    PhasePatterns out;
+    auto& reflection_files = out.reflection_files;
+    reflection_files.assign(patterns.size(), 0.);
+    const auto reflection_file = [&](double irf, std::size_t pattern, std::size_t line) {
+        if (fixed_intensities) {
+            if (irf != 2.) {
+                pcr.fail("FullProf profile matching with constant relative intensities (Jbt=3) needs its "
+                         "intensity file (Irf=2)",
+                         line);
+            }
+            reflection_files[pattern] = irf;
+            return true;
+        }
+        if (!le_bail || irf == 0.) {
+            return false;
+        }
+        if (irf != 1. && irf != 2.) {
+            pcr.fail("Unsupported FullProf reflection file for a profile-matching phase", line);
+        }
+        if (irf == 2.) {
+            note("The FullProf intensity file of phase '" + structure->name.value() +
+                 "' is not read; its Le Bail intensities start again");
+        }
+        reflection_files[pattern] = irf;
+        return true;
+    };
+    if (!multi) {
+        (void)reflection_file(options[7], 0, phase);
+    }
+    if (options[1] != 0. || options[2] != 0.) {
+        pcr.fail("FullProf restrained phases need manual conversion", phase);
+    }
+    auto& contributions = out.contributions;
+    contributions.assign(patterns.size(), 1.);
+    auto& axes = out.axes;
+    axes.resize(patterns.size());
+    auto& special_counts = out.special_counts;
+    special_counts.assign(patterns.size(), 0);
+    auto& brindley = out.brindley;
+    if (!multi && options[14] != 0.) {
+        const auto extra = pcr.header("jvi ", phase + 1, end);
+        if (extra != end) {
+            brindley = pcr.after(extra, end, 7)[6];
+        }
+    }
+    if (multi) {
+        const auto contribution = pcr.require("contributions", phase, end);
+        contributions = pcr.after(contribution, end, patterns.size());
+        auto options_line = contribution;
+        for (std::size_t i = 0; i < patterns.size(); ++i) {
+            if (contributions[i] == 1. && !patterns[i].enabled) {
+                options_line = pcr.require("pr1 ", pcr.require("irf ", options_line + 1, end), end);
+            } else if (contributions[i] == 1.) {
+                const auto ref = pcr.require("irf ", options_line + 1, end);
+                const auto pattern_flags = pcr.after(ref, end, 3);
+                // Irf=-1 generates a magnetic phase's reflections, as Irf=0 does a nuclear one's.
+                if ((pattern_flags[0] != 0. && !(classic_magnetic && pattern_flags[0] == -1.) && !reflection_file(pattern_flags[0], i, ref)) ||
+                    (pattern_flags.size() > 4 && pattern_flags[4] != 0.)) {
+                    pcr.fail("Unsupported FullProf phase-specific reflections", ref);
+                }
+                // Special reflections (Nsp_Ref), crysta's for a time-of-flight pattern (ADR-0148).
+                if (pattern_flags.size() > 3 && pattern_flags[3] != 0.) {
+                    if (!patterns[i].tof()) {
+                        pcr.fail("Unsupported FullProf special reflections of a constant-wavelength pattern", ref);
+                    }
+                    special_counts[i] = integer(pattern_flags[3], pcr.path.string());
+                }
+                options_line = pcr.require("pr1 ", ref, end);
+                axes[i] = pcr.after(options_line, end, 3);
+                if (axes[i].size() > 3 && axes[i][3] != 1.) {
+                    brindley = axes[i][3];
+                }
+            }
+        }
+    } else {
+        axes[0] = {options[3], options[4], options[5]};
+    }
+    // A structure has one set of reflections, so a list read for one pattern holds for all of
+    // them.
+    const bool listed =
+        std::find(reflection_files.begin(), reflection_files.end(), 1.) != reflection_files.end();
+    for (std::size_t i = 0; listed && i < patterns.size(); ++i) {
+        if (contributions[i] == 1. && patterns[i].enabled && reflection_files[i] != 1.) {
+            pcr.fail("FullProf phase '" + structure->name.value() +
+                         "' lists its reflections (Irf=1) for some patterns only",
+                     phase);
+        }
+    }
+    if (listed && count != 0) {
+        pcr.fail("EDI reads a FullProf phase with a reflection list (Irf=1) without atoms", phase);
+    }
+    out.listed = listed;
+    return out;
+}
+
 void structure_block(const PCR& pcr, Project& project, std::vector<Pattern>& patterns,
                      Refinement& refine, std::size_t start, std::size_t end, bool multi,
                      std::size_t ordinal, std::vector<ReflectionList>& lists) {
@@ -3687,95 +3799,14 @@ void structure_block(const PCR& pcr, Project& project, std::vector<Pattern>& pat
     } else if (fixed_intensities) {
         structure->calc_method = "pawley";
     }
-    // Irf=2 reads the intensities a previous Le Bail run left in its .hkl file. They are not read:
-    // the fit starts them again. Irf=1 is the reflection list EDI writes for a magnetic Le Bail
-    // phase.
-    std::vector<double> reflection_files(patterns.size(), 0.);
-    const auto reflection_file = [&](double irf, std::size_t pattern, std::size_t line) {
-        if (fixed_intensities) {
-            if (irf != 2.) {
-                pcr.fail("FullProf profile matching with constant relative intensities (Jbt=3) needs its "
-                         "intensity file (Irf=2)",
-                         line);
-            }
-            reflection_files[pattern] = irf;
-            return true;
-        }
-        if (!le_bail || irf == 0.) {
-            return false;
-        }
-        if (irf != 1. && irf != 2.) {
-            pcr.fail("Unsupported FullProf reflection file for a profile-matching phase", line);
-        }
-        if (irf == 2.) {
-            note("The FullProf intensity file of phase '" + structure->name.value() +
-                 "' is not read; its Le Bail intensities start again");
-        }
-        reflection_files[pattern] = irf;
-        return true;
-    };
-    if (!multi) {
-        (void)reflection_file(options[7], 0, phase);
-    }
-    if (options[1] != 0. || options[2] != 0.) {
-        pcr.fail("FullProf restrained phases need manual conversion", phase);
-    }
-    Row contributions(patterns.size(), 1.);
-    std::vector<Row> axes(patterns.size());
-    std::vector<int> special_counts(patterns.size(), 0);  // Nsp_Ref per pattern
-    double brindley = 1.;
-    if (!multi && options[14] != 0.) {
-        const auto extra = pcr.header("jvi ", phase + 1, end);
-        if (extra != end) {
-            brindley = pcr.after(extra, end, 7)[6];
-        }
-    }
-    if (multi) {
-        const auto contribution = pcr.require("contributions", phase, end);
-        contributions = pcr.after(contribution, end, patterns.size());
-        auto options_line = contribution;
-        for (std::size_t i = 0; i < patterns.size(); ++i) {
-            if (contributions[i] == 1. && !patterns[i].enabled) {
-                options_line = pcr.require("pr1 ", pcr.require("irf ", options_line + 1, end), end);
-            } else if (contributions[i] == 1.) {
-                const auto ref = pcr.require("irf ", options_line + 1, end);
-                const auto pattern_flags = pcr.after(ref, end, 3);
-                // Irf=-1 generates a magnetic phase's reflections, as Irf=0 does a nuclear one's.
-                if ((pattern_flags[0] != 0. && !(classic_magnetic && pattern_flags[0] == -1.) && !reflection_file(pattern_flags[0], i, ref)) ||
-                    (pattern_flags.size() > 4 && pattern_flags[4] != 0.)) {
-                    pcr.fail("Unsupported FullProf phase-specific reflections", ref);
-                }
-                // Special reflections (Nsp_Ref), crysta's for a time-of-flight pattern (ADR-0148).
-                if (pattern_flags.size() > 3 && pattern_flags[3] != 0.) {
-                    if (!patterns[i].tof()) {
-                        pcr.fail("Unsupported FullProf special reflections of a constant-wavelength pattern", ref);
-                    }
-                    special_counts[i] = integer(pattern_flags[3], pcr.path.string());
-                }
-                options_line = pcr.require("pr1 ", ref, end);
-                axes[i] = pcr.after(options_line, end, 3);
-                if (axes[i].size() > 3 && axes[i][3] != 1.) {
-                    brindley = axes[i][3];
-                }
-            }
-        }
-    } else {
-        axes[0] = {options[3], options[4], options[5]};
-    }
-    // A structure has one set of reflections, so a list read for one pattern holds for all of
-    // them.
-    const bool listed =
-        std::find(reflection_files.begin(), reflection_files.end(), 1.) != reflection_files.end();
-    for (std::size_t i = 0; listed && i < patterns.size(); ++i) {
-        if (contributions[i] == 1. && patterns[i].enabled && reflection_files[i] != 1.) {
-            pcr.fail("FullProf phase '" + structure->name.value() +
-                         "' lists its reflections (Irf=1) for some patterns only",
-                     phase);
-        }
-    }
-    if (listed && count != 0) {
-        pcr.fail("EDI reads a FullProf phase with a reflection list (Irf=1) without atoms", phase);
-    }
+    const auto per_pattern = read_phase_patterns(pcr, patterns, structure, phase, end, multi, options, count, le_bail,
+                                                 fixed_intensities, classic_magnetic);
+    const auto& reflection_files = per_pattern.reflection_files;
+    const auto& contributions = per_pattern.contributions;
+    const auto& axes = per_pattern.axes;
+    const auto& special_counts = per_pattern.special_counts;
+    const double brindley = per_pattern.brindley;
+    const bool listed = per_pattern.listed;
     auto atom_header = pcr.header("atom ", phase, end);
     if (atom_header == end && (le_bail || fixed_intensities) && count == 0) {
         // A Le Bail phase without atoms may leave out the atom header; its space group then comes
