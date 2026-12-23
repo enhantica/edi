@@ -6184,7 +6184,7 @@ struct FitResultRecord {
     int n_free_parameters = 0;
     int degrees_of_freedom = 0;
     bool covariance_available = false;
-    std::string exit_reason;  // crysta's status label: done, max_iter, no_step, cancelled
+    std::string exit_reason;  // crysta's status label: done, max_iter, no_step, cancelled, not_physical
     // The starting values the fit moved off zero, each "Co2 moments from 0 to 1 μB"; not saved.
     std::vector<std::string> start_adjustments;
     // The free parameters whose s.u. the fit could not compute, by crysta's names (`Co1.crystalaxis_x`); not saved.

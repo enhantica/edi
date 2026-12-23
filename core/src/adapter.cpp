@@ -7056,8 +7056,9 @@ std::pair<std::size_t, ScanResultIndex::Row> scan_row_facts(const Project& /*pro
             refuse("has invalid recorded fit conditions");
         }
         row.termination = condition(kScanConditionColumns[3]);
-        const std::array<std::string_view, 7> reasons{"", "chi_converged", "step_small", "no_accepted_step",
-                                                   "max_iter_exhausted", "cancelled", "refused"};
+        const std::array<std::string_view, 8> reasons{"", "chi_converged", "step_small", "no_accepted_step",
+                                                   "max_iter_exhausted", "cancelled", "refused",
+                                                   "not_physical"};
         if (std::find(reasons.begin(), reasons.end(), row.termination) == reasons.end()) {
             refuse("has an unknown fit termination");
         }
@@ -14589,6 +14590,8 @@ edi::FitStatus to_edi(crysta::FitStatus status) {
             return edi::FitStatus::UNAVAILABLE;
         case crysta::FitStatus::Superseded:
             return edi::FitStatus::SUPERSEDED;
+        case crysta::FitStatus::NotPhysical:
+            return edi::FitStatus::NOT_PHYSICAL;
     }
     return edi::FitStatus::ERROR;
 }
@@ -15089,6 +15092,7 @@ void record_fit_result(Project& project, FitResultBase& outcome, std::size_t con
         case FitStatus::ERROR: record.exit_reason = "error"; break;
         case FitStatus::UNAVAILABLE: record.exit_reason = "unavailable"; break;
         case FitStatus::SUPERSEDED: record.exit_reason = "superseded"; break;
+        case FitStatus::NOT_PHYSICAL: record.exit_reason = "not_physical"; break;
     }
     record.message = record.exit_reason;
     record.iterations = outcome.iterations;

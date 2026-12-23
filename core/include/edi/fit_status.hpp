@@ -14,7 +14,8 @@ namespace edi {
 // which records a success BIT and no cause — never by a live fit, which always knows whether it
 // exhausted its budget or could not take a step. Mirrors crysta::FitStatus::Unavailable (ADR-0057
 // shape). adds SUPERSEDED (ADR-0057): a model input was written while the fit ran, so the fit
-// published nothing. Mirrors crysta::FitStatus::Superseded.
+// published nothing. Mirrors crysta::FitStatus::Superseded. NOT_PHYSICAL: the fit ended at values that describe no
+// specimen (a negative surface roughness factor, ADR-0154); they are kept, and the fit did not succeed.
 enum class FitStatus : std::uint8_t {
     DONE,
     MAX_ITER,
@@ -22,7 +23,8 @@ enum class FitStatus : std::uint8_t {
     CANCELLED,
     ERROR,
     UNAVAILABLE,
-    SUPERSEDED
+    SUPERSEDED,
+    NOT_PHYSICAL
 };
 
 }  // namespace edi

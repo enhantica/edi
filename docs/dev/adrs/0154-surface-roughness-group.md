@@ -38,6 +38,11 @@ by Pitschke, Hermann and Mattern. edi needs one place to choose a model, on ever
 A fitted value can end outside its model's usual range. The value is kept. crysta names it when a fit ends, on every fit
 edi runs, and edi names it when the project opens. The range comes from crysta and limits nothing a user types.
 
+A fit can also end where the factor is negative at a peak, which no surface does. crysta then says the fit did not
+succeed, and why. edi carries that as its own status, `NOT_PHYSICAL`: **Not physical**, in red, in the fit results, the
+scan table and the reports, and `success` False in the project file and in Python. The values are kept, so the user can
+look at the fit and change it. A calculation without a fit shows crysta's warning.
+
 ## Alternatives considered
 
 - A geometry item that switches the correction on: one more item to keep right, and nothing else reads it.

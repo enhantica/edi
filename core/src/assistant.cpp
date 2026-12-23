@@ -926,6 +926,7 @@ struct Controller::State : std::enable_shared_from_this<Controller::State> {
                     case FitStatus::DONE: return "done";
                     case FitStatus::MAX_ITER: return "max_iter";
                     case FitStatus::NO_STEP: return "no_step";
+                    case FitStatus::NOT_PHYSICAL: return "not_physical";
                     case FitStatus::CANCELLED: return "cancelled";
                     case FitStatus::SUPERSEDED: return "superseded";
                     case FitStatus::UNAVAILABLE: return "unavailable";

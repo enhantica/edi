@@ -478,6 +478,8 @@ crysta::FitStatus to_engine(FitStatus status) {
             return crysta::FitStatus::Unavailable;
         case FitStatus::SUPERSEDED:
             return crysta::FitStatus::Superseded;
+        case FitStatus::NOT_PHYSICAL:
+            return crysta::FitStatus::NotPhysical;
     }
     return crysta::FitStatus::Error;
 }

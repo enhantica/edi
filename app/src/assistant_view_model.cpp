@@ -10421,6 +10421,7 @@ struct AssistantViewModel::State {
                 case edi::FitStatus::DONE: status = "done"; break;
                 case edi::FitStatus::MAX_ITER: status = "max_iterations"; break;
                 case edi::FitStatus::NO_STEP: status = "no_step"; break;
+                case edi::FitStatus::NOT_PHYSICAL: status = "not_physical"; break;
                 case edi::FitStatus::CANCELLED: status = "cancelled"; break;
                 case edi::FitStatus::ERROR: status = "error"; break;
                 case edi::FitStatus::SUPERSEDED: status = "superseded"; break;

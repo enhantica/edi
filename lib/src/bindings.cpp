@@ -6291,7 +6291,9 @@ NB_MODULE(_edi, m) {
         // has nowhere to land and reverts to an invented one at the boundary.
         .value("UNAVAILABLE", edi::FitStatus::UNAVAILABLE)
         // A model input was written while the fit ran, so it published nothing.
-        .value("SUPERSEDED", edi::FitStatus::SUPERSEDED);
+        .value("SUPERSEDED", edi::FitStatus::SUPERSEDED)
+        // The fit ended at values that describe no specimen; they are kept.
+        .value("NOT_PHYSICAL", edi::FitStatus::NOT_PHYSICAL);
 
     // One verbosity for both channels, so `--verbosity` means the same thing whichever `--report`
     // is chosen.

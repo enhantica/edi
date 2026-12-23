@@ -49,6 +49,7 @@ edi::FitStatus status_of(const edi::FitResultRecord& result) {
     if (result.exit_reason == "done") return edi::FitStatus::DONE;
     if (result.exit_reason == "max_iter") return edi::FitStatus::MAX_ITER;
     if (result.exit_reason == "no_step") return edi::FitStatus::NO_STEP;
+    if (result.exit_reason == "not_physical") return edi::FitStatus::NOT_PHYSICAL;
     if (result.exit_reason == "cancelled") return edi::FitStatus::CANCELLED;
     return result.success ? edi::FitStatus::DONE : edi::FitStatus::ERROR;
 }
@@ -60,6 +61,7 @@ QString outcome_key(edi::FitStatus status) {
         case edi::FitStatus::DONE: return QStringLiteral("success");
         case edi::FitStatus::MAX_ITER: return QStringLiteral("maxIterations");
         case edi::FitStatus::NO_STEP: return QStringLiteral("noStep");
+        case edi::FitStatus::NOT_PHYSICAL: return QStringLiteral("notPhysical");
         case edi::FitStatus::CANCELLED: return QStringLiteral("stopped");
         case edi::FitStatus::SUPERSEDED: return QStringLiteral("superseded");
         case edi::FitStatus::UNAVAILABLE:
@@ -73,6 +75,7 @@ QString status_text(edi::FitStatus status) {
         case edi::FitStatus::DONE: return FitViewModel::tr("Success");
         case edi::FitStatus::MAX_ITER: return FitViewModel::tr("Max iterations");
         case edi::FitStatus::NO_STEP: return FitViewModel::tr("No step");
+        case edi::FitStatus::NOT_PHYSICAL: return FitViewModel::tr("Not physical");
         case edi::FitStatus::CANCELLED: return FitViewModel::tr("Stopped");
         case edi::FitStatus::SUPERSEDED: return FitViewModel::tr("Superseded");
         case edi::FitStatus::UNAVAILABLE:
@@ -442,6 +445,7 @@ QString outcome_word(const QString& key) {
     if (key == QLatin1String("success")) return FitViewModel::tr("Success");
     if (key == QLatin1String("maxIterations")) return FitViewModel::tr("Max iterations");
     if (key == QLatin1String("noStep")) return FitViewModel::tr("No step");
+    if (key == QLatin1String("notPhysical")) return FitViewModel::tr("Not physical");
     if (key == QLatin1String("bestState")) return FitViewModel::tr("Best state kept");
     if (key == QLatin1String("notConverged")) return FitViewModel::tr("Not converged");
     if (key == QLatin1String("handedBack")) return FitViewModel::tr("Handed back");

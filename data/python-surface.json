@@ -3185,6 +3185,15 @@
      "reason": "C",
      "verdict": "public"
     },
+    "NOT_PHYSICAL": {
+     "need": {
+      "by": "deviation",
+      "ref": "D117",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
     "SUPERSEDED": {
      "need": {
       "by": "owner",
@@ -9909,6 +9918,7 @@
     "ERROR",
     "MAX_ITER",
     "NO_STEP",
+    "NOT_PHYSICAL",
     "SUPERSEDED",
     "UNAVAILABLE"
    ]

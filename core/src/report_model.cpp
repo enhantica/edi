@@ -146,6 +146,9 @@ std::string status_word(const FitResultRecord& result) {
     if (result.exit_reason == "no_step") {
         return "No step";
     }
+    if (result.exit_reason == "not_physical") {
+        return "Not physical";
+    }
     if (result.exit_reason == "cancelled") {
         return "Stopped";
     }
@@ -1005,6 +1008,7 @@ std::string stopping_text(const FitResultRecord& record) {
                        : rule == "max_iterations"   ? "iteration limit (not converged)"
                        : rule == "no_accepted_step" ? "no step lowered χ² (not converged)"
                        : rule == "cancelled"        ? "cancelled"
+                       : rule == "negative_surface_roughness" ? "negative surface roughness factor (not successful)"
                        : rule == "polish_resumes"   ? "the final polish kept lowering χ² (not converged)"
                        : rule == "best_state"       ? "Le Bail cycles raised χ², lowest state kept (not converged)"
                        : rule == "rounding_floor"   ? "χ² at rounding level"

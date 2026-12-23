@@ -10902,8 +10902,10 @@ ScanSummary ProjectViewModel::scanSummary(const QString& run_outcome, double sec
     ScanSummary summary;
     summary.files = static_cast<int>(scan_session_->datasets().files.size());
     summary.seconds = seconds;
-    // The worst file's outcome: Max iterations, then No step, then Not converged (no reason recorded), else Success.
-    static const QStringList severity{QStringLiteral("refused"), QStringLiteral("maxIterations"),
+    // The worst file's outcome: Refused, then Not physical, then Max iterations, then No step, then Not converged (no
+    // reason recorded), else Success.
+    static const QStringList severity{QStringLiteral("refused"), QStringLiteral("notPhysical"),
+                                      QStringLiteral("maxIterations"),
                                       QStringLiteral("noStep"), QStringLiteral("notConverged")};
     QString worst;
     const auto& rows = scan_session_->index().rows;

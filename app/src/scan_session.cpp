@@ -237,7 +237,8 @@ QString ScanSession::decodeRun(const std::optional<std::string>& bytes, Run& run
     const QJsonValue mixed = object.value(QStringLiteral("mixed"));
     const QJsonValue first = object.value(QStringLiteral("first"));
     static const QStringList outcomes{QString(), QStringLiteral("success"), QStringLiteral("maxIterations"),
-                                      QStringLiteral("noStep"), QStringLiteral("notConverged"),
+                                      QStringLiteral("noStep"), QStringLiteral("notPhysical"),
+                                      QStringLiteral("notConverged"),
                                       QStringLiteral("stopped"), QStringLiteral("failed")};
     if (!identity.isString() || identity.toString().isEmpty()) {
         return invalid(QStringLiteral("no template identity"));
@@ -498,6 +499,9 @@ QString ScanSession::outcome(int dataset) const {
     }
     if (row.termination == "no_accepted_step") {
         return QStringLiteral("noStep");
+    }
+    if (row.termination == "not_physical") {
+        return QStringLiteral("notPhysical");
     }
     return QStringLiteral("notConverged");
 }
