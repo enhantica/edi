@@ -1517,6 +1517,24 @@ bool experiment_control_unchanged(const ProjectEditor::CreationAction& actual, c
         actual.kind==Kind::ExclusionStart?region && region->first.get()==actual.number:
         actual.kind==Kind::ExclusionEnd?region && region->second.get()==actual.number:false;
 }
+// Whether the structure, or its atom, already has the value the control sets.
+bool structure_control_unchanged(const ProjectEditor::CreationAction& actual, const edi::Structure& structure,
+                                 const edi::AtomSite* atom) {
+    using Kind=ProjectEditor::CreationAction::Kind;
+    const auto text=actual.text.toStdString();bool equal=false;
+    if(actual.kind==Kind::SpaceGroupName)equal=edi::same_space_group_name(structure.space_group.name_h_m.value(),text);
+    else if(actual.kind==Kind::SpaceGroupNumber)equal=actual.number>0?
+        structure.space_group.it_number && *structure.space_group.it_number==actual.number:!structure.space_group.it_number;
+    else if(actual.kind==Kind::SpaceGroupSetting)equal=structure.space_group.coord_system_code.value()==text;
+    else if(atom && actual.kind==Kind::AtomAdpType)equal=atom->adp_type.value()==text;
+    else if(atom && actual.kind==Kind::AtomText) {
+        if(actual.field=="label")equal=atom->id.value()==text;
+        else if(actual.field=="typeSymbol")equal=atom->type_symbol.value()==text;
+        else if(actual.field=="wyckoffLetter")equal=atom->wyckoff_letter.value()==text;
+        else if(actual.field=="adpType")equal=atom->adp_type.value()==text;
+    }
+    return equal;
+}
 }  // namespace
 
 QString ProjectViewModel::apply_creation_control(const edi::Edit& change, bool structural, const CreationAction& actual) {
@@ -1640,18 +1658,7 @@ QString ProjectViewModel::apply_creation_control(const edi::Edit& change, bool s
         return message;
     };
     if(!structure)return refuse(tr("The original structure or atom is no longer in this project"));
-    const auto text=actual.text.toStdString();bool equal=false;
-    if(actual.kind==Kind::SpaceGroupName)equal=edi::same_space_group_name(structure->space_group.name_h_m.value(),text);
-    else if(actual.kind==Kind::SpaceGroupNumber)equal=actual.number>0?
-        structure->space_group.it_number && *structure->space_group.it_number==actual.number:!structure->space_group.it_number;
-    else if(actual.kind==Kind::SpaceGroupSetting)equal=structure->space_group.coord_system_code.value()==text;
-    else if(atom && actual.kind==Kind::AtomAdpType)equal=atom->adp_type.value()==text;
-    else if(atom && actual.kind==Kind::AtomText) {
-        if(actual.field=="label")equal=atom->id.value()==text;
-        else if(actual.field=="typeSymbol")equal=atom->type_symbol.value()==text;
-        else if(actual.field=="wyckoffLetter")equal=atom->wyckoff_letter.value()==text;
-        else if(actual.field=="adpType")equal=atom->adp_type.value()==text;
-    }
+    const bool equal=structure_control_unchanged(actual,*structure,atom);
     if(equal)return {}; // No setter/write/history or publication for stored no-op.
     if(const auto pending=editReadinessRefusal(false);!pending.isEmpty())return refuse(pending);
     const auto warning=tr("The structure edit was applied and Undo retained, but its presentation could not be completed");
