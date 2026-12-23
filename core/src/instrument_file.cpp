@@ -322,6 +322,51 @@ void settle_frame(SaveFrame& frame, const std::string& text, const std::string& 
     frame.in_loop = false;
 }
 
+// Takes one token inside a save frame, its word in lower case. True when the token closes the frame, whose text is
+// then blank.
+bool frame_token(const CifToken& token, const std::string& word, SaveFrame& frame, std::string& framed,
+                 const std::string& text, const std::string& where) {
+    const auto fail = [&](std::size_t offset, const std::string& what) {
+        throw IoError(framing_error(text, where, offset, what));
+    };
+    if (!is_keyword(token)) {
+        if (frame.in_loop) {
+            if (frame.columns == 0) fail(token.offset, "a loop has values and no column names");
+            ++frame.values;
+        } else if (frame.pending) {
+            frame.pending.reset();
+        } else {
+            fail(token.offset, "a value stands without a name in a save frame");
+        }
+    } else if (word == "save_") {
+        settle_frame(frame, text, where);
+        for (std::size_t at = frame.begin; at < token.end; ++at) {
+            if (framed[at] != '\n' && framed[at] != '\r') framed[at] = ' ';
+        }
+        return true;
+    } else if (word.starts_with("save_")) {
+        fail(token.offset, "a save frame inside another (CIF does not nest them)");
+    } else if (word.starts_with("data_")) {
+        fail(frame.begin, "a save frame does not close before the next data block");
+    } else if (word == "loop_") {
+        settle_frame(frame, text, where);
+        frame.in_loop = true;
+        frame.loop_at = token.offset;
+        frame.columns = frame.values = 0;
+    } else if (word.starts_with('_')) {
+        if (!frame.names.insert(name_key(token.text)).second) fail(token.offset, token.text + " is given twice in its save frame");
+        if (frame.in_loop && frame.values == 0) {
+            ++frame.columns;
+        } else {
+            settle_frame(frame, text, where);
+            frame.pending = token;
+        }
+    } else {
+        fail(token.offset, token.text + " cannot stand in a save frame");
+    }
+    return false;
+}
+
 // The file framed once, before anything reads it: each data block's items and loops, and its save frames checked
 // and set aside. A save frame's items are scoped to the frame (CIF 2.0 §3.4), so they are no declaration of the
 // bank; CIF nests no frame in another (CIF 2.0 §4(a), CIF 1.1). Codes and names compare without case. A framing
@@ -367,43 +412,8 @@ CifDocument frame_cif(const std::string& text, const std::string& where) {
             }
         }
         const std::string word = token.quoted ? std::string() : lower(token.text);
-        const bool keyword = is_keyword(token);
         if (frame) {
-            if (!keyword) {
-                if (frame->in_loop) {
-                    if (frame->columns == 0) fail(token.offset, "a loop has values and no column names");
-                    ++frame->values;
-                } else if (frame->pending) {
-                    frame->pending.reset();
-                } else {
-                    fail(token.offset, "a value stands without a name in a save frame");
-                }
-            } else if (word == "save_") {
-                settle_frame(*frame, text, where);
-                for (std::size_t at = frame->begin; at < token.end; ++at) {
-                    if (doc.framed[at] != '\n' && doc.framed[at] != '\r') doc.framed[at] = ' ';
-                }
-                frame.reset();
-            } else if (word.starts_with("save_")) {
-                fail(token.offset, "a save frame inside another (CIF does not nest them)");
-            } else if (word.starts_with("data_")) {
-                fail(frame->begin, "a save frame does not close before the next data block");
-            } else if (word == "loop_") {
-                settle_frame(*frame, text, where);
-                frame->in_loop = true;
-                frame->loop_at = token.offset;
-                frame->columns = frame->values = 0;
-            } else if (word.starts_with('_')) {
-                if (!frame->names.insert(name_key(token.text)).second) fail(token.offset, token.text + " is given twice in its save frame");
-                if (frame->in_loop && frame->values == 0) {
-                    ++frame->columns;
-                } else {
-                    settle_frame(*frame, text, where);
-                    frame->pending = token;
-                }
-            } else {
-                fail(token.offset, token.text + " cannot stand in a save frame");
-            }
+            if (frame_token(token, word, *frame, doc.framed, text, where)) frame.reset();
             continue;
         }
         if (word.starts_with("data_")) {
