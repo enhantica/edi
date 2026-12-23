@@ -308,6 +308,14 @@ void add_atom_entries(FilterEntries& entries, const QList<FilterRow>& rows) {
                category_presentation(QStringLiteral("atom_site_aniso")).icon);
 }
 
+// A category under its title, or under its own name in words when it has none.
+void add_category(FilterEntries& entries, const QList<FilterRow>& rows, const QString& category) {
+    const auto presentation = category_presentation(category);
+    QString title = presentation.title;
+    if (title.isEmpty()) { title = category; title.replace(QLatin1Char('_'), QLatin1Char(' ')); }
+    add_entry(entries, rows, category, title, presentation.icon);
+}
+
 // The categories of the selected datablocks' rows: all, then each block kind with its own.
 FilterEntries category_entries(const QList<FilterRow>& rows) {
     FilterEntries entries;
@@ -332,10 +340,7 @@ FilterEntries category_entries(const QList<FilterRow>& rows) {
                 add_atom_entries(entries, rows);
                 continue;
             }
-            const auto presentation = category_presentation(row.category);
-            QString title = presentation.title;
-            if (title.isEmpty()) { title = row.category; title.replace(QLatin1Char('_'), QLatin1Char(' ')); }
-            add_entry(entries, rows, row.category, title, presentation.icon);
+            add_category(entries, rows, row.category);
             if (row.category == QLatin1String("instrument_profile")) {
                 add_subset(entries, rows, row.category, QStringLiteral("@peakBroadening"),
                            ParameterFilterModel::tr("Peak broadening"), QStringLiteral("arrows-alt-h"));
@@ -357,10 +362,7 @@ FilterEntries category_entries(const QList<FilterRow>& rows) {
     // Any additional block kind remains selectable when the parameter walk grows.
     for (const FilterRow& row : rows) {
         if (row.kind == QLatin1String("structure") || row.kind == QLatin1String("experiment") || entries.keys.contains(row.category)) continue;
-        const auto presentation = category_presentation(row.category);
-        QString title = presentation.title;
-        if (title.isEmpty()) { title = row.category; title.replace(QLatin1Char('_'), QLatin1Char(' ')); }
-        add_entry(entries, rows, row.category, title, presentation.icon);
+        add_category(entries, rows, row.category);
     }
     return entries;
 }
