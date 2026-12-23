@@ -1,5 +1,6 @@
 import pytest
 
+from tests.fixtures.loop_parameter_ids.historical_bytes import historical_fit_membership
 from tests.fixtures.loop_parameter_ids.historical_fit_ids import historical_fit_ids
 
 HEADER = (
@@ -63,3 +64,26 @@ def test_current_input_keeps_the_same_historical_fit_key_oracle(source):
     assert historical_fit_ids(source, HEADER + NEW_ROWS) == HEADER + OLD_ROWS, (
         'Migrating a committed input must retain every numeric byte of its old fit-key witness'
     )
+
+    archived = (
+        b'loop_\n_fit_parameter.id\n_fit_parameter.start_value\n'
+        b'_fit_parameter.start_uncertainty\n_fit_parameter.start_tied\n'
+        b'bank.background.left 1.375 0.25 .\nbank.background.right -2.625 . .\n'
+    )
+    current = (
+        b'loop_\n_fit_parameter.id\n_fit_parameter.start_value\n'
+        b'_fit_parameter.start_uncertainty\n_fit_parameter.start_tied\n'
+        b'_fit_parameter.fitted\n'
+        b'bank.background.left 1.375 0.25 . false\nbank.background.right -2.625 . . true\n'
+    )
+    fitted = {'bank.background.right'}
+    assert historical_fit_membership(current, fitted_ids=fitted) == archived, (
+        'The checked fitted and Undo-only cells are the sole difference from the archived bytes'
+    )
+    assert (
+        historical_fit_membership(current.replace(b'1.375', b'1.5'), fitted_ids=fitted) != archived
+    ), 'The projection still exposes an unrelated numeric mutation'
+    with pytest.raises(AssertionError, match='Saved membership'):
+        historical_fit_membership(current.replace(b'false', b'true'), fitted_ids=fitted)
+    with pytest.raises(AssertionError, match='exactly one fitted column'):
+        historical_fit_membership(archived, fitted_ids=fitted)

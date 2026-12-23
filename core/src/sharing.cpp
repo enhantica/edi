@@ -1250,6 +1250,7 @@ std::map<std::string, std::string> successors(Project& project, ExperimentBase& 
                 if (leaving.start_value.get() && !kept.start_value.get()) {
                     kept.start_value = leaving.start_value.get();
                     kept.start_uncertainty = leaving.start_uncertainty.get();
+                    kept.fitted = leaving.fitted.get();
                 }
             }
         }

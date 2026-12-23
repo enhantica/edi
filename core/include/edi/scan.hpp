@@ -182,6 +182,9 @@ struct ScanResultIndex {
     /// The fixed inputs a point's fit used: `input.<column>` cells after every other column, a value without an
     /// s.u., by the parameter's results column name (the `input.` taken off).
     std::vector<ScanFactorColumn> inputs;
+    /// What each point's fit started from: `start.<column>` cells, a value without an s.u., by the results column name
+    /// (a bank's own as `<bank>.<column>`); none in an older file, and empty where a row records none.
+    std::vector<ScanFactorColumn> starts;
     std::vector<Row> rows;      ///< by dataset place
     std::int64_t end = 0;       ///< the offset after the last complete row (0: no file)
     std::size_t fitted = 0;     ///< datasets with a row
