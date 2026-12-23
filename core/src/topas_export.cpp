@@ -621,7 +621,7 @@ std::string export_topas_project(const Project& stored, const std::string& direc
     program_export::Notes notes;
     program_export::beta_tensors_to_u(project, "TOPAS", true, notes);
     const auto job = build(project, notes);
-    return program_export::publish("topas", directory, "project.inp", [&](const fs::path& folder) {
+    return program_export::publish(source, "topas", directory, "project.inp", [&](const fs::path& folder) {
         program_export::text_file(folder / "project.inp") << job.inp;
         for (const auto& [file, text] : job.data) program_export::text_file(folder / file) << text;
         notes.write(folder, "TOPAS", project);

@@ -24,9 +24,10 @@ const std::vector<std::string>& file_kinds(const std::string& tag);
 // Writes the export into a private folder next to `directory` and moves it there whole, so a refused or failed export
 // leaves no folder and an existing one is never touched. A file of a kind `tag` does not list is refused before the
 // move. `tag` also names the private folder; `main_file` is the file returned, inside `directory`. Every exporter
-// publishes here.
-std::string publish(const std::string& tag, const std::string& directory, const std::string& main_file,
-                    const std::function<void(const std::filesystem::path& folder)>& write);
+// publishes here, so a project whose values are of a fit that ended not physical is refused here too: the program would
+// take them for a good fit's (ADR-0154).
+std::string publish(const Project& project, const std::string& tag, const std::string& directory,
+                    const std::string& main_file, const std::function<void(const std::filesystem::path& folder)>& write);
 
 // The last fit's results as fit_results.txt, when the project holds a fit: the program reads only its own file, which
 // already holds the fitted values, so the s.u.s and agreement factors would otherwise be lost.

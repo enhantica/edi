@@ -653,7 +653,7 @@ std::string export_jana_project(const Project& stored, const std::string& direct
     program_export::Notes notes;
     program_export::beta_tensors_to_u(project, "Jana2020", true, notes);
     const auto job = build(project, notes);
-    return program_export::publish("jana", directory, "project.m50", [&](const fs::path& folder) {
+    return program_export::publish(source, "jana", directory, "project.m50", [&](const fs::path& folder) {
         program_export::text_file(folder / "project.m50") << job.m50;
         program_export::text_file(folder / "project.m40") << job.m40;
         program_export::text_file(folder / "project.m41") << job.m41;

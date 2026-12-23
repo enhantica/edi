@@ -855,6 +855,7 @@ FitResultBase fit_experiments_independently(Project& project, const IterationCal
             project.fit_result = one.copy.fit_result;
             // Which of several experiments was fitted, for the save and every later reader.
             if (project.experiments.size() > 1) {
+                alone.where = fitted.name.value();
                 for (const auto& target : project.experiments) {
                     const bool chosen = target->name.value() == fitted.name.value();
                     target->fit_exit_reason = chosen ? project.fit_result.exit_reason : std::string();

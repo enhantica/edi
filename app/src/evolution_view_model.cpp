@@ -23,6 +23,7 @@
 
 #include "background.hpp"
 #include "edi/categories.hpp"
+#include "edi/fit_reading.hpp"
 #include "edi/io.hpp"
 #include "edi/selectors.hpp"
 #include "edi/scan.hpp"
@@ -343,12 +344,15 @@ std::optional<EvolutionViewModel::Point> EvolutionViewModel::templatePoint() con
         return std::nullopt;
     }
     const edi::Project& model = template_ != nullptr ? *template_ : *project_;
-    const edi::FitResultRecord& result = model.fit_result;
-    if (!result.held() || !result.success) {
+    const std::string& single = session_->run().single_file;
+    const std::string& file = single.empty() ? model.sequential_fit.template_file : single;
+    const auto place = session_->places().find(file);
+    if (place == session_->places().end()) {
         return std::nullopt;
     }
-    const auto place = session_->places().find(model.sequential_fit.template_file);
-    if (place == session_->places().end()) {
+    // Only a single fit gives its dataset a fitted value here: the scan has no result (scanRows).
+    const edi::FitReading fit = edi::start_dataset_fit(model, file, single, true, false);
+    if (!fit.held() || fit.status != edi::FitStatus::DONE) {
         return std::nullopt;
     }
     const int dataset = static_cast<int>(place->second);

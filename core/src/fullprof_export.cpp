@@ -1815,7 +1815,7 @@ void write_pcr(Project& project, const fs::path& folder, bool fixed) {
 }  // namespace
 
 std::string export_fullprof_project(const Project& source, const std::string& directory, bool fixed) {
-    return program_export::publish("fullprof", directory, "project.pcr", [&](const fs::path& folder) {
+    return program_export::publish(source, "fullprof", directory, "project.pcr", [&](const fs::path& folder) {
         auto project = source;
         write_pcr(project, folder, fixed);
         // FullProf reads only the PCR, which already holds the fitted values (ADR-0096).

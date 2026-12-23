@@ -639,7 +639,7 @@ std::string export_maud_project(const Project& stored, const std::string& direct
     program_export::Notes notes;
     program_export::beta_tensors_to_u(project, "MAUD", true, notes);
     const auto analysis = build(project, notes);
-    return program_export::publish("maud", directory, "project.par", [&](const fs::path& folder) {
+    return program_export::publish(source, "maud", directory, "project.par", [&](const fs::path& folder) {
         program_export::text_file(folder / "project.par") << analysis.par;
         notes.write(folder, "MAUD", project);
         program_export::write_fit_results(source, folder, "project.par", "MAUD");

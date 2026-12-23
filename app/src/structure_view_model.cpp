@@ -26,6 +26,7 @@
 #include "edi/magnetic_cell.hpp"
 #include "edi/categories.hpp"
 #include "edi/edits.hpp"
+#include "edi/fit_reading.hpp"
 #include "edi/io.hpp"
 #include "edi/selectors.hpp"
 #include "edi/structure_scene.hpp"
@@ -804,7 +805,7 @@ QList<double> AtomSiteMomentListModel::components(int row, const QString& form) 
     const std::array<double, 3> crystal{moment->crystalaxis_x.value, moment->crystalaxis_y.value,
                                         moment->crystalaxis_z.value};
     const edi::Project* project = editor_.currentProject();
-    const bool fitted = project != nullptr && project->fit_result.held();
+    const bool fitted = project != nullptr && edi::recorded_fit(*project).held();
     // Every form's s.u. comes from crysta's one function on the components' and the cell's
     // covariance; an undefined input makes the values that depend on it undefined (NaN), never 0.
     const std::array<double, 81> covariance = moment_covariance(project, structure_, *moment);

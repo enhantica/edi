@@ -25,6 +25,7 @@
 
 #include "edi/background_estimate.hpp"
 #include "edi/fit_job.hpp"
+#include "edi/fit_reading.hpp"
 #include "edi/history.hpp"
 #include "edi/model.hpp"
 #include "edi/scan.hpp"
@@ -38,7 +39,7 @@ class ProjectViewModel;
 
 // How a recorded fit ended, as the outcome key the app draws (FitOutcomes.qml): "success", "maxIterations",
 // "noStep", "notPhysical", "stopped", "superseded", "bestState" or "failed"; empty when the project holds no result.
-QString recorded_outcome(const edi::FitResultRecord& result);
+QString recorded_outcome(const edi::FitReading& fit);
 
 // The last fit's results, as diffraction-lib's "Least-squares fit results" table: roles
 // `icon` (a font icon), `metric`, `value` and `outcome` (the outcome key on the Overall status row, else

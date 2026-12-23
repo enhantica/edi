@@ -55,7 +55,10 @@ names, and null for a number the fit does not have.
 The saved fit result says what was fitted: `_fit_result.scope` is `single`, `joint`, `independent`, `scan` or `series`.
 After an independent fit `_fit_result_bank.exit_reason` says how each experiment's own fit ended. Exports, reports and
 saves read these and not the fitting mode set now, so a change of mode or of scan settings, saved and opened again,
-does not give the result to another fit. A result saved by an older version takes its scope from the settings beside
+does not give the result to another fit. One place in the code answers whose outcome and numbers a saved result holds for
+an experiment, for a scan's start dataset or as a whole (`core/include/edi/fit_reading.hpp`), and every page, report
+and export asks it; `tools/checks/fit_readers.py` lists the other code that touches the saved fields and refuses a new
+reader. A result saved by an older version takes its scope from the settings beside
 it when it is opened, and the next save writes it. An older version opens the new file.
 
 A save calculates the pattern again from the values it rounded, in a scratch folder, and then writes the project's files
@@ -65,7 +68,8 @@ report follow it. The report then also gives how the fit itself ended (`x-edi.st
 of the warnings the last calculation gave.
 
 A curve calculated with a negative factor is not written to a CSV file, and a structure from such a fit not to a CIF
-file. Both are refused with the reason, because neither file has a place for it that other programs would read. The mark
+file or to another program's project. All are refused with the reason, because these files have no place for it that
+other programs would read. The mark
 is part of the curve and of the values of a shown dataset, so every export gets it with them. A fit that ended not
 physical is enough too, even if the curve now shown has no inverted peak. Saving all datasets leaves out only those
 concerned and names them. The CIF report of the whole project has the fit's status, or a remark in the experiment's

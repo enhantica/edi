@@ -31,6 +31,7 @@
 #include "edi/display.hpp"
 #include "edi/duration_text.hpp"
 #include "edi/edit.hpp"
+#include "edi/fit_reading.hpp"
 #include "edi/fittability.hpp"
 #include "edi/io.hpp"
 #include "edi/model.hpp"
@@ -1087,9 +1088,10 @@ std::vector<ReportCategory> analysis_of(const Project& project, const std::optio
     ReportCategory mode = category("fitting_mode");
     mode.rows = {{label("fitting_mode.type"), fitting_mode_name(project.fitting_mode), ""}};
     ReportCategory result = category("fit_result");
-    const FitResultRecord& record = project.fit_result;
-    const bool own_fit = record.held() && record.of_own_values();
-    const bool scan_fit = record.held() && !record.of_own_values();
+    const FitResultRecord& record = project.fit_result;  // the stopping details beside what the reading gives
+    const FitReading recorded = recorded_fit(project);
+    const bool own_fit = recorded.of == FitReading::Of::own_values;
+    const bool scan_fit = recorded.held() && !own_fit;
     if (scan && scan->row) {
         const ScanResultIndex::Row& row = *scan->row;
         // The chart and the values are the start dataset's. The scan as a whole is judged by its record, which names
@@ -1147,11 +1149,13 @@ std::vector<ReportCategory> analysis_of(const Project& project, const std::optio
                                    formatted("fit_result.prof_wr_factor", *record.prof_wr_factor, form),
                                    units_label("fit_result.prof_wr_factor", form)});
         }
-        for (const auto& experiment : project.experiments) {
-            if (!single_crystal && experiment->fit_prof_wr_factor.has_value()) {
+        for (std::size_t i = 0; i < project.experiments.size(); ++i) {
+            const FitReading bank = recorded_share(project, i);
+            // With no factors of its own an experiment has the whole fit's, which the row above gives.
+            if (!single_crystal && bank.of_experiment && bank.prof_wr_factor) {
                 result.rows.push_back(
-                    {label("fit_result_bank.prof_wr_factor") + ", " + experiment->name.value(),
-                     formatted("fit_result_bank.prof_wr_factor", *experiment->fit_prof_wr_factor),
+                    {label("fit_result_bank.prof_wr_factor") + ", " + project.experiments[i]->name.value(),
+                     formatted("fit_result_bank.prof_wr_factor", *bank.prof_wr_factor),
                      units_label("fit_result_bank.prof_wr_factor")});
             }
         }
@@ -1171,10 +1175,20 @@ std::vector<ReportCategory> analysis_of(const Project& project, const std::optio
         }
     }
     if (scan_fit) {
-        const std::size_t where = record.message.find(" (");
-        result.rows.insert(result.rows.begin(),
-                           {"Overall status",
-                            status_word(record) + (where == std::string::npos ? "" : record.message.substr(where)), ""});
+        std::vector<ReportRow> whole{
+            {"Overall status", status_word(record) + (recorded.where.empty() ? "" : " (" + recorded.where + ")"), ""}};
+        // A parametric series is one fit of every point, with numbers of its own beside the shown dataset's.
+        const auto of_series = [&whole](const char* uid, const std::string& value) {
+            whole.push_back({label(uid) + ", whole series", value, units_label(uid)});
+        };
+        if (recorded.iterations) of_series("fit_result.iterations", std::to_string(*recorded.iterations));
+        if (recorded.n_data_points) of_series("fit_result.n_data_points", std::to_string(*recorded.n_data_points));
+        if (recorded.n_free_parameters)
+            of_series("fit_result.n_free_parameters", std::to_string(*recorded.n_free_parameters));
+        if (recorded.reduced_chi_square)
+            of_series("fit_result.reduced_chi_square",
+                      formatted("fit_result.reduced_chi_square", *recorded.reduced_chi_square));
+        result.rows.insert(result.rows.begin(), whole.begin(), whole.end());
         if (!scan || !scan->row) {
             result.rows.push_back({"Last fit", "A scan; the values here are its start values", ""});
         }
@@ -1305,22 +1319,10 @@ ReportOptions effective_report_options(const Project& project, const ReportOverr
 }
 
 std::string reliability_text(const Project& project, std::size_t experiment) {
-    // A scan's record holds no agreement of the values here.
-    if (project.fit_result.result_kind.empty() || !project.fit_result.of_own_values()) {
+    // A scan's record holds no agreement of the values here, and one of other experiments none for this one.
+    const FitReading fit = experiment_fit(project, experiment);
+    if (!fit.held()) {
         return {};
-    }
-    // A bank with its own share shows its own Rwp. A record with no shares (a single fit saved before them) describes
-    // the first experiment by its pooled factors; one with shares has none for a bank it does not hold. An agreement
-    // factor that was not a number is none, and left out.
-    const bool shares = std::any_of(project.experiments.begin(), project.experiments.end(),
-                                    [](const auto& item) { return item->fit_share_held(); });
-    const bool own = experiment < project.experiments.size() && project.experiments[experiment]->fit_share_held();
-    if (shares && !own) {
-        return {};
-    }
-    std::optional<double> rwp = project.fit_result.prof_wr_factor;
-    if (own) {
-        rwp = project.experiments[experiment]->fit_prof_wr_factor;
     }
     std::vector<std::string> parts;
     const auto factor = [&parts](const char* uid, const std::optional<double>& value, const std::string& form) {
@@ -1333,18 +1335,16 @@ std::string reliability_text(const Project& project, std::size_t experiment) {
     if (experiment < project.experiments.size() && project.experiments[experiment]->reflections.has_value()) {
         const ExperimentBase& crystal = *project.experiments[experiment];
         const std::string form = token(crystal.experiment_type.effective_sample_form());
-        factor("fit_result.prof_r_factor", own ? crystal.fit_prof_r_factor : project.fit_result.prof_r_factor, form);
-        factor("fit_result.prof_wr_factor", rwp, form);
+        factor("fit_result.prof_r_factor", fit.prof_r_factor, form);
+        factor("fit_result.prof_wr_factor", fit.prof_wr_factor, form);
     } else {
-        factor("fit_result.prof_wr_factor", rwp, std::string());
+        factor("fit_result.prof_wr_factor", fit.prof_wr_factor, std::string());
     }
     // The global χ² is shown beside each dataset's own agreement factors.
-    if (const std::optional<double>& chi = project.fit_result.reduced_chi_square) {
-        const auto held = std::count_if(project.experiments.begin(), project.experiments.end(),
-                                        [](const auto& item) { return item->fit_share_held(); });
-        const char* scope = held > 1 ? (project.fit_result.scope == "independent" ? "pooled " : "joint ") : "";
-        parts.push_back(scope + label("fit_result.reduced_chi_square") + " " +
-                        formatted("fit_result.reduced_chi_square", *chi));
+    if (fit.reduced_chi_square) {
+        parts.push_back((fit.chi_square_over.empty() ? "" : fit.chi_square_over + " ") +
+                        label("fit_result.reduced_chi_square") + " " +
+                        formatted("fit_result.reduced_chi_square", *fit.reduced_chi_square));
     }
     std::string text;
     for (const std::string& part : parts) {
@@ -1461,7 +1461,7 @@ ReportModel build_report(const Project& input, const ReportOptions& options) {
         model.experiment_ids.push_back(experiment->name.value());
     }
     const bool dataset_fit = scan && scan->row.has_value();
-    const bool own_fit = !dataset_fit && project.fit_result.held() && project.fit_result.of_own_values();
+    const bool own_fit = !dataset_fit && recorded_fit(project).of == FitReading::Of::own_values;
     model.fitted = dataset_fit || own_fit;
     const bool charts = group("charts", "Charts");
     const bool correlations = group("correlations", category_label("fit_parameter_correlation"));

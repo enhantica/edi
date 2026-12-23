@@ -41,6 +41,7 @@ function(edi_core_sources root out)
         ${root}/core/src/sharing.cpp
         ${root}/core/src/series_files.cpp
         ${root}/core/src/pattern_export.cpp
+        ${root}/core/src/fit_reading.cpp
         ${root}/core/src/validation.cpp
         ${root}/core/src/report.cpp
         ${root}/core/src/json.cpp

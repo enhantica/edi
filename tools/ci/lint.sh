@@ -36,6 +36,11 @@ if [ "${1:-all}" != style ]; then
         status=1
         failed+=(radio-buttons)
     fi
+    # Whose outcome and numbers a saved fit holds is answered in one place (ADR-0154).
+    if ! python3 tools/checks/fit_readers.py --self-test || ! python3 tools/checks/fit_readers.py; then
+        status=1
+        failed+=(fit-readers)
+    fi
     # Text takes its colour from the text roles of EaStyle.Colors (ADR-0140).
     if ! python3 tools/checks/text_colours.py --self-test || ! python3 tools/checks/text_colours.py; then
         status=1

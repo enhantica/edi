@@ -374,7 +374,7 @@ std::string export_cryspy_project(const Project& project, const std::string& dir
     for (const auto& structure : project.structures) write_crystal(text, *structure, number);
     for (const auto& experiment : project.experiments) write_powder(text, *experiment, number);
 
-    return program_export::publish("cryspy", directory, "project.rcif", [&](const fs::path& folder) {
+    return program_export::publish(project, "cryspy", directory, "project.rcif", [&](const fs::path& folder) {
         std::ofstream out(folder / "project.rcif", std::ios::binary);  // LF line ends on every platform
         out << text.str();
         out.close();

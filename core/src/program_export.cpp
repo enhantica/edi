@@ -14,6 +14,7 @@
 
 #include "edi/ascii_text.hpp"
 #include "edi/background_estimate.hpp"
+#include "edi/fit_reading.hpp"
 #include "edi/io.hpp"
 #include "edi/parameter_walk.hpp"
 #include "edi/project_archive.hpp"
@@ -67,8 +68,12 @@ const std::vector<std::string>& file_kinds(const std::string& tag) {
     return kinds.at(tag);
 }
 
-std::string publish(const std::string& tag, const std::string& directory, const std::string& main_file,
-                    const std::function<void(const fs::path& folder)>& write) {
+std::string publish(const Project& project, const std::string& tag, const std::string& directory,
+                    const std::string& main_file, const std::function<void(const fs::path& folder)>& write) {
+    if (std::any_of(project.experiments.begin(), project.experiments.end(),
+                    [&project](const auto& experiment) { return fit_not_physical(project, *experiment); }))
+        throw IoError(tag + " export: the values are not physical: their fit has a negative surface roughness factor. "
+                            "Correct the surface roughness, fit again and save");
     const auto destination = fs::absolute(directory).lexically_normal();
     if (destination.filename().empty()) throw IoError(tag + " export: choose a new output directory");
     // An export is a copy: it never writes into a folder that is already there.
@@ -92,9 +97,9 @@ std::string publish(const std::string& tag, const std::string& directory, const 
 
 void write_fit_results(const Project& source, const fs::path& folder, const std::string& main_file,
                        const std::string& program) {
-    const auto& fit = source.fit_result;
+    const FitReading fit = recorded_fit(source);
     // A scan's results are its datasets': the values exported are the ones it started from.
-    if (!fit.held() || !fit.of_own_values()) {
+    if (fit.of != FitReading::Of::own_values) {
         return;
     }
     auto project = source;  // parameter_entries hands out pointers into the project it walks
@@ -103,21 +108,23 @@ void write_fit_results(const Project& source, const fs::path& folder, const std:
     const auto percent = [](double x) { return std::format("{:.2f} %", 100. * x); };
     out << "EasyDiffraction fit results: " << title(project) << "\n"
         << "The fitted values are in " << main_file << "; " << program << " does not read this file.\n\n"
-        << "Fit: " << (fit.exit_reason.empty() ? std::string(fit.success ? "done" : "not converged") : fit.exit_reason)
-        << ", " << fit.iterations << " iterations, " << fit.n_free_parameters << " free parameters, "
-        << fit.n_data_points << " points\n";
+        << "Fit: " << (fit.exit_reason.empty() ? std::string(fit.status == FitStatus::DONE ? "done" : "not converged")
+                                                    : fit.exit_reason)
+        << ", " << fit.iterations.value_or(0) << " iterations, " << fit.n_free_parameters.value_or(0) << " free parameters, "
+        << fit.n_data_points.value_or(0) << " points\n";
     if (fit.reduced_chi_square) out << "Reduced chi-square: " << number(*fit.reduced_chi_square) << "\n";
     if (fit.prof_wr_factor) out << "Rwp: " << percent(*fit.prof_wr_factor) << "\n";
     if (fit.prof_r_factor) out << "Rp: " << percent(*fit.prof_r_factor) << "\n";
     if (fit.prof_wr_expected) out << "Rexp: " << percent(*fit.prof_wr_expected) << "\n";
-    for (const auto& experiment : project.experiments) {
-        if (!experiment->fit_share_held()) {
+    for (std::size_t i = 0; i < source.experiments.size(); ++i) {
+        const FitReading bank = recorded_share(source, i);
+        if (!bank.held() || !bank.of_experiment) {
             continue;
         }
-        out << "Experiment " << experiment->name.value() << ":";
-        if (experiment->fit_prof_wr_factor) out << " Rwp " << percent(*experiment->fit_prof_wr_factor);
-        if (experiment->fit_prof_r_factor) out << ", Rp " << percent(*experiment->fit_prof_r_factor);
-        if (experiment->fit_n_data_points) out << ", " << *experiment->fit_n_data_points << " points";
+        out << "Experiment " << source.experiments[i]->name.value() << ":";
+        if (bank.prof_wr_factor) out << " Rwp " << percent(*bank.prof_wr_factor);
+        if (bank.prof_r_factor) out << ", Rp " << percent(*bank.prof_r_factor);
+        if (bank.n_data_points) out << ", " << *bank.n_data_points << " points";
         out << "\n";
     }
     out << "\nFree parameters, value(s.u.):\n";

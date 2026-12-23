@@ -15323,17 +15323,6 @@ bool links_structure(const ExperimentBase& experiment, const LinkedStructure& li
     return named == id || (named.empty() && experiment.linked_structures.size() == 1);
 }
 
-bool fit_not_physical(const Project& project, const ExperimentBase& experiment) {
-    if (project.shown_dataset || project.shown_not_physical) return project.shown_not_physical;
-    const FitResultRecord& record = project.fit_result;
-    if (record.exit_reason != "not_physical" || !record.of_own_values()) return false;
-    // Each experiment fitted alone has an outcome of its own; one fit of them all, or a record without them, is every
-    // experiment's.
-    const bool alone = std::any_of(project.experiments.begin(), project.experiments.end(),
-                                   [](const auto& each) { return !each->fit_exit_reason.empty(); });
-    return !alone || experiment.fit_exit_reason == "not_physical";
-}
-
 bool take_saved_outcome(const Project& project, FitResultBase& outcome) {
     const FitResultRecord& record = project.fit_result;
     if (record.exit_reason != "not_physical" || outcome.status == FitStatus::NOT_PHYSICAL || outcome.scan_outcome ||

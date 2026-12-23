@@ -16,6 +16,7 @@
 #include <map>
 
 #include "edi/correlation_matrix.hpp"
+#include "edi/fit_reading.hpp"
 #include "edi/io.hpp"
 #if EDI_UI_INSTRUMENTATION
 #include "ui_probe.hpp"
@@ -85,7 +86,7 @@ void CorrelationViewModel::setRecord(const edi::Project& project, int experiment
         }
     }
     const int experiments = static_cast<int>(project.experiments.size());
-    if (!project.fit_result.held() || rows.empty()) {
+    if (!edi::recorded_fit(project).held() || rows.empty()) {
         show({}, {}, {}, tr("No correlations"));
     } else if (experiment < 0 || experiment >= experiments || !fitted) {
         show({}, {}, {}, tr("Not in the last fit"));

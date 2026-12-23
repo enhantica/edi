@@ -1714,7 +1714,7 @@ std::string export_gsas_ii_project(const Project& stored, const std::string& dir
     program_export::Notes notes;
     program_export::beta_tensors_to_u(project, "GSAS-II", false, notes);
     const auto tree = project_tree(project, magnetic_limits(source), notes);
-    return program_export::publish("gsas-ii", directory, "project.gpx", [&](const fs::path& folder) {
+    return program_export::publish(source, "gsas-ii", directory, "project.gpx", [&](const fs::path& folder) {
         std::ofstream out(folder / "project.gpx", std::ios::binary);
         out << gpx::out::project_file(tree);
         out.close();
