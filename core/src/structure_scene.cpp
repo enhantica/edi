@@ -779,52 +779,80 @@ std::vector<std::array<std::uint32_t, 3>> convex_hull(const std::vector<Vec3>& p
     return faces;
 }
 
-StructureScene present_structure(const SceneSource& source, const SceneOptions& options) {
-    StructureScene scene;
-    scene.current = source.current;
-    if (!source.current) {
-        scene.frame = home_frame(scene, false);
-        return scene;
-    }
-    const auto& m = source.cartn_matrix;
-    for (std::size_t k = 0; k != 3; ++k) {
-        scene.cell_basis[k] = {m[k], m[3 + k], m[6 + k]};  // I2: column k of the row-major matrix
-    }
+namespace {
 
-    // I3: one atom per position, in the order of each position's first row.
-    const std::size_t n = std::min({column_size(source.atom_site_id), column_size(source.cartn_x),
-                                    column_size(source.cartn_y), column_size(source.cartn_z),
-                                    column_size(source.cluster_id)});
-    std::unordered_map<std::string, std::string> type_of_site;
-    for (const auto& [site_id, type_symbol] : source.site_types) {
-        type_of_site.emplace(site_id, type_symbol);
-    }
-    std::unordered_map<std::int32_t, std::size_t> atom_of_cluster;
-    std::vector<std::size_t> atom_of_row(n);
-    for (std::size_t row = 0; row != n; ++row) {
-        const std::int32_t cluster = (*source.cluster_id)[row];
-        auto [found, inserted] = atom_of_cluster.emplace(cluster, scene.atoms.size());
-        if (inserted) {
-            SceneAtom atom;
-            atom.centre = row_centre(source, row);
-            atom.row = row;
-            atom.cluster_id = cluster;
-            scene.atoms.push_back(std::move(atom));
+// The 12 edges of the unit cell.
+void add_cell_edges(StructureScene& scene) {
+    const auto corner = [&](int i, int j, int k) {
+        Vec3 c;
+        if (i != 0) c = add(c, scene.cell_basis[0]);
+        if (j != 0) c = add(c, scene.cell_basis[1]);
+        if (k != 0) c = add(c, scene.cell_basis[2]);
+        return c;
+    };
+    for (int p = 0; p != 2; ++p) {
+        for (int q = 0; q != 2; ++q) {
+            scene.cell_edges.push_back({corner(0, p, q), corner(1, p, q)});
         }
-        atom_of_row[row] = found->second;
-        ScenePart part;
-        part.row = row;
-        part.site_id = (*source.atom_site_id)[row];
-        const auto type = type_of_site.find(part.site_id);
-        part.element = type == type_of_site.end() ? std::string() : element_of(type->second);  // I4
-        part.occupancy = column_value(source.occupancy, row, 0.0);
-        part.color = element_color(part.element, options.colors).color;
-        scene.atoms[found->second].parts.push_back(std::move(part));
     }
+    for (int p = 0; p != 2; ++p) {
+        for (int q = 0; q != 2; ++q) {
+            scene.cell_edges.push_back({corner(p, 0, q), corner(p, 1, q)});
+        }
+    }
+    for (int p = 0; p != 2; ++p) {
+        for (int q = 0; q != 2; ++q) {
+            scene.cell_edges.push_back({corner(p, q, 0), corner(p, q, 1)});
+        }
+    }
+}
 
-    // Each site's own image, the one the asymmetric unit shows: its `1_555` row, or, for a site the file places
-    // outside the cell, the identity operation's first row inside it (`1_556` for a z just below 0); with no identity
-    // row at all, the row at the site's written position.
+// The moment of each magnetic row that names one of the first `n` atom rows; `atom_of_row` gives the atom of a row.
+void add_moments(StructureScene& scene, const SceneSource& source, const SceneOptions& options, std::size_t n,
+                 const std::vector<std::size_t>& atom_of_row) {
+    std::map<std::pair<std::string, std::string>, std::size_t> row_of;
+    for (std::size_t row = 0; row != n; ++row) {
+        row_of.emplace(std::make_pair((*source.atom_site_id)[row],
+                                      column_value(source.site_symmetry, row, std::string())),
+                       row);
+    }
+    std::array<double, 3> length{};
+    for (std::size_t k = 0; k != 3; ++k) {
+        length[k] = norm(scene.cell_basis[k]);
+    }
+    const std::size_t count = std::min({column_size(source.moment_site_id), column_size(source.moment_symmetry),
+                                        column_size(source.moment_x), column_size(source.moment_y),
+                                        column_size(source.moment_z)});
+    for (std::size_t i = 0; i != count; ++i) {
+        const auto found = row_of.find({(*source.moment_site_id)[i], (*source.moment_symmetry)[i]});
+        if (found == row_of.end()) {
+            continue;
+        }
+        const std::size_t atom = atom_of_row[found->second];
+        // The moments have their own switch: hiding the atoms keeps them, and an asymmetric unit narrows them
+        // as it narrows the atoms.
+        const bool narrowed =
+            options.atoms == AtomSubset::AsymmetricUnit || options.atoms == AtomSubset::AsymmetricMagnetic;
+        if (narrowed && !scene.atoms[atom].drawn) {
+            continue;
+        }
+        const double components[3] = {(*source.moment_x)[i], (*source.moment_y)[i], (*source.moment_z)[i]};
+        Vec3 vector{0.0, 0.0, 0.0};
+        for (std::size_t k = 0; k != 3; ++k) {
+            if (length[k] > 0.0) {
+                vector = add(vector, mul(scene.cell_basis[k], components[k] / length[k]));
+            }
+        }
+        scene.moments.push_back({atom, scene.atoms[atom].centre, mul(vector, options.moment_scale)});
+        scene.moment_colours = options.moment_colours;
+        scene.moment_view = options.moment_view;
+    }
+}
+
+// Each site's own image, the one the asymmetric unit shows: its `1_555` row, or, for a site the file places
+// outside the cell, the identity operation's first row inside it (`1_556` for a z just below 0); with no identity
+// row at all, the row at the site's written position.
+std::unordered_map<std::string, std::size_t> own_rows(const SceneSource& source) {
     std::unordered_map<std::string, std::size_t> own_row;
     if (source.atom_site_id && source.site_symmetry) {
         const std::size_t count = std::min(source.atom_site_id->size(), source.site_symmetry->size());
@@ -871,6 +899,13 @@ StructureScene present_structure(const SceneSource& source, const SceneOptions& 
             }
         }
     }
+    return own_row;
+}
+
+// Each atom's shares, label, radius or ellipsoid, and whether the options draw it.
+void finish_atoms(StructureScene& scene, const SceneSource& source, const SceneOptions& options,
+                  const std::unordered_map<std::string, std::string>& type_of_site) {
+    const std::unordered_map<std::string, std::size_t> own_row = own_rows(source);
     std::unordered_map<std::string, const SceneSource::SiteAdp*> adp_of_site;
     for (const SceneSource::SiteAdp& adp : source.site_adps) {
         adp_of_site.emplace(adp.site_id, &adp);
@@ -973,6 +1008,278 @@ StructureScene present_structure(const SceneSource& source, const SceneOptions& 
     std::sort(substituted.begin(), substituted.end());
     substituted.erase(std::unique(substituted.begin(), substituted.end()), substituted.end());
     scene.substituted_elements = std::move(substituted);
+}
+
+// Each image of `row` within `limit` of `centre`, in whichever cell it sits, passed to `take` with its distance
+// until `take` returns false. The cells it can sit in: along each axis, the fractional offset changes by at most
+// the limit times the length of that row of the inverse cell matrix (skewed cells too).
+template <class Take>
+void images_within(const SceneSource& source, const Matrix3& inverse, const Vec3& centre, std::size_t row, double limit,
+                   const Take& take) {
+    const auto& cartn = source.cartn_matrix;
+    const Vec3 offset = sub(centre, row_centre(source, row));
+    std::array<int, 3> low{}, high{};
+    for (std::size_t k = 0; k != 3; ++k) {
+        const Vec3 reciprocal{inverse[3 * k], inverse[3 * k + 1], inverse[3 * k + 2]};
+        const double middle = dot(reciprocal, offset), reach_k = (limit + 1e-4) * norm(reciprocal);
+        if (!std::isfinite(middle) || !std::isfinite(reach_k) || reach_k >= 1e6) return;
+        low[k] = static_cast<int>(std::ceil(middle - reach_k));
+        high[k] = static_cast<int>(std::floor(middle + reach_k));
+    }
+    for (int ta = low[0]; ta <= high[0]; ++ta) {
+        for (int tb = low[1]; tb <= high[1]; ++tb) {
+            for (int tc = low[2]; tc <= high[2]; ++tc) {
+                const Vec3 shift{cartn[0] * ta + cartn[1] * tb + cartn[2] * tc,
+                                 cartn[3] * ta + cartn[4] * tb + cartn[5] * tc,
+                                 cartn[6] * ta + cartn[7] * tb + cartn[8] * tc};
+                const Vec3 point = add(row_centre(source, row), shift);
+                const double distance = norm(sub(point, centre));
+                if (distance > 1e-6 && distance <= limit + 1e-4 && !take(point, distance)) return;
+            }
+        }
+    }
+}
+
+// One polyhedron per centre atom whose shell encloses a volume.
+void build_polyhedra(StructureScene& scene, const SceneOptions& options, const std::vector<std::vector<Vec3>>& shells,
+                     const std::set<std::string>& centres) {
+    const auto centre_element = [&](const std::string& element) {
+        return !element.empty() && centres.count(element) != 0;
+    };
+    for (std::size_t i = 0; i != scene.atoms.size(); ++i) {
+        const SceneAtom& atom = scene.atoms[i];
+        const ScenePart& part = atom.parts[atom.major];
+        if ((!atom.drawn && options.atoms != AtomSubset::None) || shells[i].size() < 4 || !centre_element(part.element)) {
+            continue;
+        }
+        std::vector<Vec3> corners;
+        for (const Vec3& point : shells[i]) {
+            if (std::none_of(corners.begin(), corners.end(),
+                             [&](const Vec3& kept) { return norm(sub(kept, point)) < 1e-6; })) {
+                corners.push_back(point);
+            }
+        }
+        auto faces = convex_hull(corners);
+        // Corners all in one plane (a square or a hexagon of bonds) enclose nothing: no polyhedron.
+        if (faces.empty()) {
+            continue;
+        }
+        const Rgb grey{0xA0, 0xA0, 0xA0};
+        scene.polyhedra.push_back({i, options.polyhedra_grey ? grey : part.color, std::move(corners), std::move(faces)});
+    }
+}
+
+// The centre elements when the options name none, by the number of corners in each candidate's first shell; the shell
+// of an atom that is no centre is emptied.
+void choose_default_centres(const StructureScene& scene, const std::vector<bool>& candidate,
+                            const std::vector<std::size_t>& coordination, std::set<std::string>& centres,
+                            std::vector<std::vector<Vec3>>& shells) {
+    for (std::size_t i = 0; i != scene.atoms.size(); ++i) {
+        if (candidate[i] && coordination[i] >= 4 && coordination[i] <= 6) {
+            centres.insert(scene.atoms[i].parts[scene.atoms[i].major].element);
+        }
+    }
+    if (centres.empty()) {
+        std::size_t least = 0;
+        std::string element;
+        for (std::size_t i = 0; i != scene.atoms.size(); ++i) {
+            const std::string& own = scene.atoms[i].parts[scene.atoms[i].major].element;
+            if (candidate[i] && coordination[i] != 0 &&
+                (least == 0 || coordination[i] < least || (coordination[i] == least && own < element))) {
+                least = coordination[i];
+                element = own;
+            }
+        }
+        if (least != 0) centres.insert(element);
+    }
+    // 7 or more stays a sphere, even in a centre element: when some atom has 4 to 6, only those are centres.
+    const bool by_count = std::ranges::any_of(coordination, [](std::size_t c) { return c >= 4 && c <= 6; });
+    for (std::size_t i = 0; i != scene.atoms.size(); ++i) {
+        const bool chosen = centres.count(scene.atoms[i].parts[scene.atoms[i].major].element) != 0;
+        if (!chosen || (by_count && (coordination[i] < 4 || coordination[i] > 6))) shells[i].clear();
+    }
+}
+
+// The coordination polyhedra round the centres the options name, or round the ones chosen by default.
+void add_polyhedra(StructureScene& scene, const SceneSource& source, const SceneOptions& options, std::size_t n,
+                   const std::unordered_map<std::string, std::string>& type_of_site) {
+    // The centres and corners by element, as VESTA and Jmol let the user set them: by default the usual anions are the
+    // corners and the centres follow from each cation's first coordination shell (below), so a silicate's SiO4
+    // tetrahedra show beside its metals' octahedra while a 12-coordinated A site stays a sphere. A metal next to a
+    // metal (Co-Co in an olivine) is not a corner.
+    static const std::set<std::string> kAnions{"N", "O", "F", "S", "Cl", "Se", "Br", "Te", "I"};
+    const std::set<std::string>& corners_by_element = options.polyhedra_corners.empty() ? kAnions : options.polyhedra_corners;
+    const auto corner_element = [&](const std::string& element) { return corners_by_element.count(element) != 0; };
+    std::vector<std::vector<Vec3>> shells(scene.atoms.size());
+    const auto corner_atom = [&](std::size_t atom) {
+        return corner_element(scene.atoms[atom].parts[scene.atoms[atom].major].element);
+    };
+    const auto site = [&](std::size_t row) { return (*source.atom_site_id)[row]; };
+    const auto row_type = [&](std::size_t row) {
+        const auto found = type_of_site.find(site(row));
+        return found == type_of_site.end() ? std::string() : found->second;
+    };
+    const auto& cartn = source.cartn_matrix;
+    const Matrix3 inverse = inverted(cartn);
+    // More corners than convex_hull takes is no polyhedron; a search stops there rather than walk every cell of a
+    // huge distance.
+    constexpr std::size_t kMaxShell = 64;
+    const auto add_once = [](std::vector<Vec3>& points, const Vec3& point) {
+        if (std::none_of(points.begin(), points.end(), [&](const Vec3& kept) { return norm(sub(kept, point)) < 1e-6; })) {
+            points.push_back(point);
+        }
+    };
+    const double max_distance = options.polyhedra_max_distance > 0.0 ? options.polyhedra_max_distance : 0.0;
+    // The centres chosen by default; the declared centres when given.
+    std::set<std::string> centres = options.polyhedra_centres;
+    if (max_distance > 0.0 && !options.polyhedra_complete) {
+        // Inside the cell, within the distance: the drawn corner atoms near each centre.
+        for (std::size_t i = 0; i != scene.atoms.size(); ++i) {
+            for (std::size_t j = 0; j != scene.atoms.size(); ++j) {
+                if (i == j || !corner_atom(j)) continue;
+                const double distance = norm(sub(scene.atoms[j].centre, scene.atoms[i].centre));
+                if (distance > 1e-6 && distance <= max_distance + 1e-4) shells[i].push_back(scene.atoms[j].centre);
+            }
+        }
+    } else if (max_distance > 0.0) {
+        // Complete: a centre takes every corner atom within the distance, in whichever cell it sits.
+        for (std::size_t i = 0; i != scene.atoms.size(); ++i) {
+            if (scene.atoms[i].parts[scene.atoms[i].major].row >= n) continue;
+            for (std::size_t row = 0; row != n && shells[i].size() <= kMaxShell; ++row) {
+                if (!corner_element(element_of(row_type(row)))) continue;
+                images_within(source, inverse, scene.atoms[i].centre, row, max_distance, [&](const Vec3& point, double) {
+                    add_once(shells[i], point);
+                    return shells[i].size() <= kMaxShell;
+                });
+            }
+        }
+    } else if (n != 0) {
+        // The first coordination shell: the corner atoms within 1.3 times the centre's nearest centre-corner
+        // distance, with no radius cap; a pair with a bond rule takes that rule's range instead, or none when the
+        // rule is off. An atom with 4 to 6 is a centre, one with 7 or more stays a sphere, and when no atom
+        // qualifies the element of the least coordinated one is the centre.
+        constexpr double kShellFactor = 1.3;
+        constexpr double kFirstReach = 3.0, kLastReach = 12.0;
+        double ruled_reach = 0.0;
+        for (const auto& [pair, rule] : source.bond_rules) {
+            if (rule.enabled) ruled_reach = std::max(ruled_reach, rule.max_distance);
+        }
+        std::vector<std::size_t> coordination(scene.atoms.size(), 0);
+        std::vector<bool> candidate(scene.atoms.size(), false);
+        for (std::size_t i = 0; i != scene.atoms.size(); ++i) {
+            const SceneAtom& atom = scene.atoms[i];
+            const ScenePart& part = atom.parts[atom.major];
+            const bool cation = !part.element.empty() && !corner_element(part.element) && part.element != "H" &&
+                                part.element != "D";
+            const bool wanted = options.polyhedra_centres.empty() ? cation : options.polyhedra_centres.count(part.element) != 0;
+            if (!wanted || part.row >= n) continue;
+            candidate[i] = true;
+            const std::string centre_element = bond_element(row_type(part.row));
+            std::vector<Vec3> ruled;
+            std::vector<std::pair<double, Vec3>> near;
+            const auto collect = [&](double reach) {
+                ruled.clear();
+                near.clear();
+                for (std::size_t row = 0; row != n; ++row) {
+                    const std::string type = row_type(row);
+                    if (!corner_element(element_of(type))) continue;
+                    const auto rule = source.bond_rules.find(element_pair(centre_element, bond_element(type)));
+                    if (rule != source.bond_rules.end()) {
+                        if (!rule->second.enabled) continue;
+                        images_within(source, inverse, atom.centre, row, rule->second.max_distance, [&](const Vec3& point, double d) {
+                            if (d >= rule->second.min_distance - 1e-4) add_once(ruled, point);
+                            return ruled.size() <= kMaxShell;
+                        });
+                    } else {
+                        images_within(source, inverse, atom.centre, row, reach, [&](const Vec3& point, double d) {
+                            near.emplace_back(d, point);
+                            return near.size() <= 4 * kMaxShell;
+                        });
+                    }
+                }
+            };
+            double reach = std::max(kFirstReach, ruled_reach);
+            collect(reach);
+            while (near.empty() && reach < kLastReach) {
+                reach *= 2.0;
+                collect(reach);
+            }
+            double nearest = std::numeric_limits<double>::infinity();
+            for (const auto& [d, point] : near) nearest = std::min(nearest, d);
+            if (std::isfinite(nearest) && kShellFactor * nearest > reach) collect(kShellFactor * nearest);
+            std::vector<Vec3> shell = std::move(ruled);
+            for (const auto& [d, point] : near) {
+                if (d <= kShellFactor * nearest + 1e-4) add_once(shell, point);
+            }
+            coordination[i] = shell.size();
+            if (options.polyhedra_complete) {
+                shells[i] = std::move(shell);
+            } else {
+                // Inside the cell: the shell's atoms the scene holds.
+                for (const Vec3& point : shell) {
+                    for (std::size_t j = 0; j != scene.atoms.size(); ++j) {
+                        if (corner_atom(j) && norm(sub(scene.atoms[j].centre, point)) < 1e-4) {
+                            add_once(shells[i], point);
+                            break;
+                        }
+                    }
+                }
+            }
+        }
+        if (options.polyhedra_centres.empty()) {
+            choose_default_centres(scene, candidate, coordination, centres, shells);
+        }
+    }
+    scene.polyhedra_centres.assign(centres.begin(), centres.end());
+    build_polyhedra(scene, options, shells, centres);
+}
+
+}  // namespace
+
+StructureScene present_structure(const SceneSource& source, const SceneOptions& options) {
+    StructureScene scene;
+    scene.current = source.current;
+    if (!source.current) {
+        scene.frame = home_frame(scene, false);
+        return scene;
+    }
+    const auto& m = source.cartn_matrix;
+    for (std::size_t k = 0; k != 3; ++k) {
+        scene.cell_basis[k] = {m[k], m[3 + k], m[6 + k]};  // I2: column k of the row-major matrix
+    }
+
+    // I3: one atom per position, in the order of each position's first row.
+    const std::size_t n = std::min({column_size(source.atom_site_id), column_size(source.cartn_x),
+                                    column_size(source.cartn_y), column_size(source.cartn_z),
+                                    column_size(source.cluster_id)});
+    std::unordered_map<std::string, std::string> type_of_site;
+    for (const auto& [site_id, type_symbol] : source.site_types) {
+        type_of_site.emplace(site_id, type_symbol);
+    }
+    std::unordered_map<std::int32_t, std::size_t> atom_of_cluster;
+    std::vector<std::size_t> atom_of_row(n);
+    for (std::size_t row = 0; row != n; ++row) {
+        const std::int32_t cluster = (*source.cluster_id)[row];
+        auto [found, inserted] = atom_of_cluster.emplace(cluster, scene.atoms.size());
+        if (inserted) {
+            SceneAtom atom;
+            atom.centre = row_centre(source, row);
+            atom.row = row;
+            atom.cluster_id = cluster;
+            scene.atoms.push_back(std::move(atom));
+        }
+        atom_of_row[row] = found->second;
+        ScenePart part;
+        part.row = row;
+        part.site_id = (*source.atom_site_id)[row];
+        const auto type = type_of_site.find(part.site_id);
+        part.element = type == type_of_site.end() ? std::string() : element_of(type->second);  // I4
+        part.occupancy = column_value(source.occupancy, row, 0.0);
+        part.color = element_color(part.element, options.colors).color;
+        scene.atoms[found->second].parts.push_back(std::move(part));
+    }
+
+    finish_atoms(scene, source, options, type_of_site);
 
     // I7: one bond per `_geom_bond` row; an id naming no row is skipped. The polyhedra read them when bonds are hidden.
     std::vector<SceneBond> bond_list;
@@ -1000,207 +1307,7 @@ StructureScene present_structure(const SceneSource& source, const SceneOptions& 
         }
     }
     if (options.polyhedra) {
-        // The centres and corners by element, as VESTA and Jmol let the user set them: by default the usual anions are the
-        // corners and the centres follow from each cation's first coordination shell (below), so a silicate's SiO4
-        // tetrahedra show beside its metals' octahedra while a 12-coordinated A site stays a sphere. A metal next to a
-        // metal (Co-Co in an olivine) is not a corner.
-        static const std::set<std::string> kAnions{"N", "O", "F", "S", "Cl", "Se", "Br", "Te", "I"};
-        const std::set<std::string>& corners_by_element = options.polyhedra_corners.empty() ? kAnions : options.polyhedra_corners;
-        const auto corner_element = [&](const std::string& element) { return corners_by_element.count(element) != 0; };
-        std::vector<std::vector<Vec3>> shells(scene.atoms.size());
-        const auto corner_atom = [&](std::size_t atom) {
-            return corner_element(scene.atoms[atom].parts[scene.atoms[atom].major].element);
-        };
-        const auto site = [&](std::size_t row) { return (*source.atom_site_id)[row]; };
-        const auto row_type = [&](std::size_t row) {
-            const auto found = type_of_site.find(site(row));
-            return found == type_of_site.end() ? std::string() : found->second;
-        };
-        const auto& cartn = source.cartn_matrix;
-        const Matrix3 inverse = inverted(cartn);
-        // More corners than convex_hull takes is no polyhedron; a search stops there rather than walk every cell of a
-        // huge distance.
-        constexpr std::size_t kMaxShell = 64;
-        // Each image of `row` within `limit` of `centre`, in whichever cell it sits, passed to `take` with its distance
-        // until `take` returns false. The cells it can sit in: along each axis, the fractional offset changes by at most
-        // the limit times the length of that row of the inverse cell matrix (skewed cells too).
-        const auto images_within = [&](const Vec3& centre, std::size_t row, double limit, const auto& take) {
-            const Vec3 offset = sub(centre, row_centre(source, row));
-            std::array<int, 3> low{}, high{};
-            for (std::size_t k = 0; k != 3; ++k) {
-                const Vec3 reciprocal{inverse[3 * k], inverse[3 * k + 1], inverse[3 * k + 2]};
-                const double middle = dot(reciprocal, offset), reach_k = (limit + 1e-4) * norm(reciprocal);
-                if (!std::isfinite(middle) || !std::isfinite(reach_k) || reach_k >= 1e6) return;
-                low[k] = static_cast<int>(std::ceil(middle - reach_k));
-                high[k] = static_cast<int>(std::floor(middle + reach_k));
-            }
-            for (int ta = low[0]; ta <= high[0]; ++ta) {
-                for (int tb = low[1]; tb <= high[1]; ++tb) {
-                    for (int tc = low[2]; tc <= high[2]; ++tc) {
-                        const Vec3 shift{cartn[0] * ta + cartn[1] * tb + cartn[2] * tc,
-                                         cartn[3] * ta + cartn[4] * tb + cartn[5] * tc,
-                                         cartn[6] * ta + cartn[7] * tb + cartn[8] * tc};
-                        const Vec3 point = add(row_centre(source, row), shift);
-                        const double distance = norm(sub(point, centre));
-                        if (distance > 1e-6 && distance <= limit + 1e-4 && !take(point, distance)) return;
-                    }
-                }
-            }
-        };
-        const auto add_once = [](std::vector<Vec3>& points, const Vec3& point) {
-            if (std::none_of(points.begin(), points.end(), [&](const Vec3& kept) { return norm(sub(kept, point)) < 1e-6; })) {
-                points.push_back(point);
-            }
-        };
-        const double max_distance = options.polyhedra_max_distance > 0.0 ? options.polyhedra_max_distance : 0.0;
-        // The centres chosen by default; the declared centres when given.
-        std::set<std::string> centres = options.polyhedra_centres;
-        if (max_distance > 0.0 && !options.polyhedra_complete) {
-            // Inside the cell, within the distance: the drawn corner atoms near each centre.
-            for (std::size_t i = 0; i != scene.atoms.size(); ++i) {
-                for (std::size_t j = 0; j != scene.atoms.size(); ++j) {
-                    if (i == j || !corner_atom(j)) continue;
-                    const double distance = norm(sub(scene.atoms[j].centre, scene.atoms[i].centre));
-                    if (distance > 1e-6 && distance <= max_distance + 1e-4) shells[i].push_back(scene.atoms[j].centre);
-                }
-            }
-        } else if (max_distance > 0.0) {
-            // Complete: a centre takes every corner atom within the distance, in whichever cell it sits.
-            for (std::size_t i = 0; i != scene.atoms.size(); ++i) {
-                if (scene.atoms[i].parts[scene.atoms[i].major].row >= n) continue;
-                for (std::size_t row = 0; row != n && shells[i].size() <= kMaxShell; ++row) {
-                    if (!corner_element(element_of(row_type(row)))) continue;
-                    images_within(scene.atoms[i].centre, row, max_distance, [&](const Vec3& point, double) {
-                        add_once(shells[i], point);
-                        return shells[i].size() <= kMaxShell;
-                    });
-                }
-            }
-        } else if (n != 0) {
-            // The first coordination shell: the corner atoms within 1.3 times the centre's nearest centre-corner
-            // distance, with no radius cap; a pair with a bond rule takes that rule's range instead, or none when the
-            // rule is off. An atom with 4 to 6 is a centre, one with 7 or more stays a sphere, and when no atom
-            // qualifies the element of the least coordinated one is the centre.
-            constexpr double kShellFactor = 1.3;
-            constexpr double kFirstReach = 3.0, kLastReach = 12.0;
-            double ruled_reach = 0.0;
-            for (const auto& [pair, rule] : source.bond_rules) {
-                if (rule.enabled) ruled_reach = std::max(ruled_reach, rule.max_distance);
-            }
-            std::vector<std::size_t> coordination(scene.atoms.size(), 0);
-            std::vector<bool> candidate(scene.atoms.size(), false);
-            for (std::size_t i = 0; i != scene.atoms.size(); ++i) {
-                const SceneAtom& atom = scene.atoms[i];
-                const ScenePart& part = atom.parts[atom.major];
-                const bool cation = !part.element.empty() && !corner_element(part.element) && part.element != "H" &&
-                                    part.element != "D";
-                const bool wanted = options.polyhedra_centres.empty() ? cation : options.polyhedra_centres.count(part.element) != 0;
-                if (!wanted || part.row >= n) continue;
-                candidate[i] = true;
-                const std::string centre_element = bond_element(row_type(part.row));
-                std::vector<Vec3> ruled;
-                std::vector<std::pair<double, Vec3>> near;
-                const auto collect = [&](double reach) {
-                    ruled.clear();
-                    near.clear();
-                    for (std::size_t row = 0; row != n; ++row) {
-                        const std::string type = row_type(row);
-                        if (!corner_element(element_of(type))) continue;
-                        const auto rule = source.bond_rules.find(element_pair(centre_element, bond_element(type)));
-                        if (rule != source.bond_rules.end()) {
-                            if (!rule->second.enabled) continue;
-                            images_within(atom.centre, row, rule->second.max_distance, [&](const Vec3& point, double d) {
-                                if (d >= rule->second.min_distance - 1e-4) add_once(ruled, point);
-                                return ruled.size() <= kMaxShell;
-                            });
-                        } else {
-                            images_within(atom.centre, row, reach, [&](const Vec3& point, double d) {
-                                near.emplace_back(d, point);
-                                return near.size() <= 4 * kMaxShell;
-                            });
-                        }
-                    }
-                };
-                double reach = std::max(kFirstReach, ruled_reach);
-                collect(reach);
-                while (near.empty() && reach < kLastReach) {
-                    reach *= 2.0;
-                    collect(reach);
-                }
-                double nearest = std::numeric_limits<double>::infinity();
-                for (const auto& [d, point] : near) nearest = std::min(nearest, d);
-                if (std::isfinite(nearest) && kShellFactor * nearest > reach) collect(kShellFactor * nearest);
-                std::vector<Vec3> shell = std::move(ruled);
-                for (const auto& [d, point] : near) {
-                    if (d <= kShellFactor * nearest + 1e-4) add_once(shell, point);
-                }
-                coordination[i] = shell.size();
-                if (options.polyhedra_complete) {
-                    shells[i] = std::move(shell);
-                } else {
-                    // Inside the cell: the shell's atoms the scene holds.
-                    for (const Vec3& point : shell) {
-                        for (std::size_t j = 0; j != scene.atoms.size(); ++j) {
-                            if (corner_atom(j) && norm(sub(scene.atoms[j].centre, point)) < 1e-4) {
-                                add_once(shells[i], point);
-                                break;
-                            }
-                        }
-                    }
-                }
-            }
-            if (options.polyhedra_centres.empty()) {
-                for (std::size_t i = 0; i != scene.atoms.size(); ++i) {
-                    if (candidate[i] && coordination[i] >= 4 && coordination[i] <= 6) {
-                        centres.insert(scene.atoms[i].parts[scene.atoms[i].major].element);
-                    }
-                }
-                if (centres.empty()) {
-                    std::size_t least = 0;
-                    std::string element;
-                    for (std::size_t i = 0; i != scene.atoms.size(); ++i) {
-                        const std::string& own = scene.atoms[i].parts[scene.atoms[i].major].element;
-                        if (candidate[i] && coordination[i] != 0 &&
-                            (least == 0 || coordination[i] < least || (coordination[i] == least && own < element))) {
-                            least = coordination[i];
-                            element = own;
-                        }
-                    }
-                    if (least != 0) centres.insert(element);
-                }
-                // 7 or more stays a sphere, even in a centre element: when some atom has 4 to 6, only those are centres.
-                const bool by_count = std::ranges::any_of(coordination, [](std::size_t c) { return c >= 4 && c <= 6; });
-                for (std::size_t i = 0; i != scene.atoms.size(); ++i) {
-                    const bool chosen = centres.count(scene.atoms[i].parts[scene.atoms[i].major].element) != 0;
-                    if (!chosen || (by_count && (coordination[i] < 4 || coordination[i] > 6))) shells[i].clear();
-                }
-            }
-        }
-        scene.polyhedra_centres.assign(centres.begin(), centres.end());
-        const auto centre_element = [&](const std::string& element) {
-            return !element.empty() && centres.count(element) != 0;
-        };
-        for (std::size_t i = 0; i != scene.atoms.size(); ++i) {
-            const SceneAtom& atom = scene.atoms[i];
-            const ScenePart& part = atom.parts[atom.major];
-            if ((!atom.drawn && options.atoms != AtomSubset::None) || shells[i].size() < 4 || !centre_element(part.element)) {
-                continue;
-            }
-            std::vector<Vec3> corners;
-            for (const Vec3& point : shells[i]) {
-                if (std::none_of(corners.begin(), corners.end(),
-                                 [&](const Vec3& kept) { return norm(sub(kept, point)) < 1e-6; })) {
-                    corners.push_back(point);
-                }
-            }
-            auto faces = convex_hull(corners);
-            // Corners all in one plane (a square or a hexagon of bonds) enclose nothing: no polyhedron.
-            if (faces.empty()) {
-                continue;
-            }
-            const Rgb grey{0xA0, 0xA0, 0xA0};
-            scene.polyhedra.push_back({i, options.polyhedra_grey ? grey : part.color, std::move(corners), std::move(faces)});
-        }
+        add_polyhedra(scene, source, options, n, type_of_site);
     }
     if (options.bonds) {
         scene.bonds = std::move(bond_list);
@@ -1208,28 +1315,7 @@ StructureScene present_structure(const SceneSource& source, const SceneOptions& 
 
     // I2: the 12 edges, along a, then b, then c, each group ordered by the other two indices.
     if (options.cell) {
-        const auto corner = [&](int i, int j, int k) {
-            Vec3 c;
-            if (i != 0) c = add(c, scene.cell_basis[0]);
-            if (j != 0) c = add(c, scene.cell_basis[1]);
-            if (k != 0) c = add(c, scene.cell_basis[2]);
-            return c;
-        };
-        for (int p = 0; p != 2; ++p) {
-            for (int q = 0; q != 2; ++q) {
-                scene.cell_edges.push_back({corner(0, p, q), corner(1, p, q)});
-            }
-        }
-        for (int p = 0; p != 2; ++p) {
-            for (int q = 0; q != 2; ++q) {
-                scene.cell_edges.push_back({corner(p, 0, q), corner(p, 1, q)});
-            }
-        }
-        for (int p = 0; p != 2; ++p) {
-            for (int q = 0; q != 2; ++q) {
-                scene.cell_edges.push_back({corner(p, q, 0), corner(p, q, 1)});
-            }
-        }
+        add_cell_edges(scene);
     }
     if (options.axes) {
         for (std::size_t k = 0; k != 3; ++k) {
@@ -1239,43 +1325,7 @@ StructureScene present_structure(const SceneSource& source, const SceneOptions& 
     }
     // Each magnetic row's moment, M = A D^-1 m with m along the unit cell axes (D = diag(a, b, c)).
     if (options.moments && column_size(source.moment_site_id) != 0) {
-        std::map<std::pair<std::string, std::string>, std::size_t> row_of;
-        for (std::size_t row = 0; row != n; ++row) {
-            row_of.emplace(std::make_pair((*source.atom_site_id)[row],
-                                          column_value(source.site_symmetry, row, std::string())),
-                           row);
-        }
-        std::array<double, 3> length{};
-        for (std::size_t k = 0; k != 3; ++k) {
-            length[k] = norm(scene.cell_basis[k]);
-        }
-        const std::size_t count = std::min({column_size(source.moment_site_id), column_size(source.moment_symmetry),
-                                            column_size(source.moment_x), column_size(source.moment_y),
-                                            column_size(source.moment_z)});
-        for (std::size_t i = 0; i != count; ++i) {
-            const auto found = row_of.find({(*source.moment_site_id)[i], (*source.moment_symmetry)[i]});
-            if (found == row_of.end()) {
-                continue;
-            }
-            const std::size_t atom = atom_of_row[found->second];
-            // The moments have their own switch: hiding the atoms keeps them, and an asymmetric unit narrows them
-            // as it narrows the atoms.
-            const bool narrowed =
-                options.atoms == AtomSubset::AsymmetricUnit || options.atoms == AtomSubset::AsymmetricMagnetic;
-            if (narrowed && !scene.atoms[atom].drawn) {
-                continue;
-            }
-            const double components[3] = {(*source.moment_x)[i], (*source.moment_y)[i], (*source.moment_z)[i]};
-            Vec3 vector{0.0, 0.0, 0.0};
-            for (std::size_t k = 0; k != 3; ++k) {
-                if (length[k] > 0.0) {
-                    vector = add(vector, mul(scene.cell_basis[k], components[k] / length[k]));
-                }
-            }
-            scene.moments.push_back({atom, scene.atoms[atom].centre, mul(vector, options.moment_scale)});
-            scene.moment_colours = options.moment_colours;
-            scene.moment_view = options.moment_view;
-        }
+        add_moments(scene, source, options, n, atom_of_row);
     }
     if (options.labels) {
         for (std::size_t i = 0; i != scene.atoms.size(); ++i) {
