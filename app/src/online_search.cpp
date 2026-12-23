@@ -936,6 +936,28 @@ FolderLeftOut keep_folder_measurements(const std::vector<edi::DataKind>& kinds, 
     return left;
 }
 
+namespace {
+// Whether a link to the folder of the loaded `files` lists one of those `left` out again: every file of an index's entry,
+// else those of one type.
+bool lists_again(const QStringList& left, const QList<QUrl>& files, bool indexed) {
+    return std::ranges::any_of(left, [&](const QString& name) {
+        return indexed || std::ranges::any_of(files, [&name](const QUrl& kept) {
+            return QFileInfo(kept.fileName()).suffix().compare(QFileInfo(name).suffix(), Qt::CaseInsensitive) == 0;
+        });
+    });
+}
+
+// The entry of a folder's one readable file, as a file at its own address has it.
+OnlineEntry only_file_entry(const QUrl& file, const CollectionOrigin& origin) {
+    OnlineEntry only;
+    only.kind = QStringLiteral("data");
+    only.id = only.name = file.fileName();
+    only.origin = origin;
+    only.origin.folder.clear();
+    return only;
+}
+}  // namespace
+
 void OnlineSearch::downloadFiles(const std::vector<edi::online::File>& chosen, const QStringList& ids, const QString& folder_url,
                                  QObject* project, QObject* target, bool whole, bool indexed) {
     struct Wanted {
@@ -998,22 +1020,13 @@ void OnlineSearch::downloadFiles(const std::vector<edi::online::File>& chosen, c
                             emit to->message(left_out_of_folder(left.names));
                         if (!self || self->ended(generation)) return;
                         if (files->size() > 1) {
-                            // A link to the folder lists it again: every file of an index's entry, else those of one type.
-                            const bool cut = std::ranges::any_of(left.names, [&](const QString& name) {
-                                return indexed || std::ranges::any_of(*files, [&name](const QUrl& kept) {
-                                    return QFileInfo(kept.fileName()).suffix().compare(QFileInfo(name).suffix(), Qt::CaseInsensitive) == 0;
-                                });
-                            });
+                            const bool cut = lists_again(left.names, *files, indexed);
                             for (CollectionOrigin& origin : *origins) origin.partial = cut;
                             ready();
                             return;
                         }
                         // One readable file loads as a single file does, with no question about datasets.
-                        OnlineEntry only;
-                        only.kind = QStringLiteral("data");
-                        only.id = only.name = files->front().fileName();
-                        only.origin = origins->front();
-                        only.origin.folder.clear();
+                        const OnlineEntry only = only_file_entry(files->front(), origins->front());
                         self->setBusy(false);
                         if (!self || self->ended(generation)) return;
                         self->delivered_folders_.push_back(folder);
