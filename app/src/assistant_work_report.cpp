@@ -474,6 +474,20 @@ Object noWorkCoverage(const AssistantWorkReportCoverage& counts,bool unknown,qui
     zero["excluded_rows"]=observed(decimal(counts.excluded));zero["omitted_automatic_captures"]=observed(decimal(missed));
     zero["extent_unknown"]=unknown;return zero;
 }
+// The receipt repeats the row counts that the report itself states.
+void fillCoverage(Object& coverage,const Object& full,bool unknown,quint64 missed) {
+    QString coverageReason="none";
+    const auto gaps=full.value("gaps").toArray();
+    if(!gaps.isEmpty()) {
+        const auto reason=gaps.first().toObject().value("reason").toString();
+        coverageReason=(reason=="capacity" || reason=="unbound_owner" || reason=="busy" || reason=="settlement_unknown")?reason:QStringLiteral("not_observed");
+    }
+    coverage=work_report_receipt_coverage(coverageReason);
+    coverage["retained_rows"]=observed(full.value("retained_rows"));coverage["included_rows"]=observed(full.value("included_rows"));
+    coverage["excluded_rows"]=observed(full.value("excluded_unbound_rows"));coverage["omitted_rows"]=observed(full.value("known_omitted_rows"));
+    coverage["omitted_automatic_captures"]=unknown?missing("capacity"):observed(decimal(missed));
+    coverage["extent_unknown"]=full.value("missing_extent_unknown").toBool() || unknown;
+}
 } // namespace
 #endif
 
@@ -596,17 +610,7 @@ QVariantMap AssistantWorkReports::capture(bool automaticTrigger,const AssistantW
         document["artifact"]=Object{{"receipt_id",id},{"state","prepublication_snapshot"}};
         auto scopeData=document.value("scope_coverage").toObject();scopeData["trigger"]=automaticTrigger?"automatic":"manual";document["scope_coverage"]=scopeData;
         const auto full=document.value("coverage").toObject();
-        QString coverageReason="none";
-        const auto gaps=full.value("gaps").toArray();
-        if(!gaps.isEmpty()) {
-            const auto reason=gaps.first().toObject().value("reason").toString();
-            coverageReason=(reason=="capacity" || reason=="unbound_owner" || reason=="busy" || reason=="settlement_unknown")?reason:QStringLiteral("not_observed");
-        }
-        coverage=work_report_receipt_coverage(coverageReason);
-        coverage["retained_rows"]=observed(full.value("retained_rows"));coverage["included_rows"]=observed(full.value("included_rows"));
-        coverage["excluded_rows"]=observed(full.value("excluded_unbound_rows"));coverage["omitted_rows"]=observed(full.value("known_omitted_rows"));
-        coverage["omitted_automatic_captures"]=state->unknown?missing("capacity"):observed(decimal(state->missed));
-        coverage["extent_unknown"]=full.value("missing_extent_unknown").toBool() || state->unknown;
+        fillCoverage(coverage,full,state->unknown,state->missed);
         receipt["coverage"]=coverage;receipt["complete_evidence"]=full.value("complete_evidence").toBool();
         receipt["phase"]="accepted";receipt["disposition"]="accepted";
         completion=std::make_shared<WriterCompletion>(scope,state->rootIdentity,completionFallbacks(receipt));
