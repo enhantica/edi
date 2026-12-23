@@ -447,6 +447,13 @@ static QByteArray read_skill_file(int parent,const QByteArray& raw,const struct 
                         if(bytes.size()!=info.st_size || ::fstat(descriptor,&after) || ::fstatat(parent,raw.constData(),&named,AT_SYMLINK_NOFOLLOW) || !same_skill_stat(opened,after) || !same_skill_stat(after,named))throw std::runtime_error("Skill file changed during capture");
     return bytes;
 }
+static QString skill_entry_path(const QByteArray& raw,const QString& prefix) {
+    using L=edi::assistant::Limits;
+                    const auto name=QString::fromUtf8(raw);if(name.toUtf8()!=raw || name.contains('/') || name.contains('\\') || name.contains(QChar(0)))throw std::runtime_error("Skill file name is invalid");
+                    const auto relative=prefix.isEmpty()?name:prefix+'/'+name;
+                    if(relative.size()>static_cast<qsizetype>(L::id_bytes))throw std::length_error("Skill file path exceeds capacity");
+    return relative;
+}
 #endif
 // Puts the declarations in order and sums all files into the fingerprint.
 static void seal_skill_inventory(const std::shared_ptr<AssistantSkillInventory>& result) {
@@ -610,9 +617,7 @@ static std::shared_ptr<AssistantSkillInventory> capture_skill_sources(const QJso
                     const auto raw=QByteArray::fromRawData(entry->d_name,static_cast<qsizetype>(nameLength));if(raw=="." || raw=="..")continue;
 
                     if(++entries>static_cast<qsizetype>(edi::assistant::SelectedFileLimits::files))throw std::length_error("Skill source has too many entries");
-                    const auto name=QString::fromUtf8(raw);if(name.toUtf8()!=raw || name.contains('/') || name.contains('\\') || name.contains(QChar(0)))throw std::runtime_error("Skill file name is invalid");
-                    const auto relative=prefix.isEmpty()?name:prefix+'/'+name;
-                    if(relative.size()>static_cast<qsizetype>(L::id_bytes))throw std::length_error("Skill file path exceeds capacity");
+                    const auto relative=skill_entry_path(raw,prefix);
                     struct stat info{};if(::fstatat(parent,raw.constData(),&info,AT_SYMLINK_NOFOLLOW))throw std::runtime_error("Skill entry changed");
                     if(S_ISLNK(info.st_mode))throw std::runtime_error("Skill packages cannot contain links");
                     if(S_ISDIR(info.st_mode)) {
