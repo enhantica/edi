@@ -6248,6 +6248,34 @@ struct AssistantViewModel::State {
                  {"calculation_pending", run->project && run->project->calculating()},
                  {"message", bounded_error(result.message.isEmpty() ? QObject::tr("Genuine widget input completed with native Undo; calculation is asynchronous") : result.message)}});
     }
+    void widget_entry_input_finished(const std::shared_ptr<NativeWidget>& run, const NativeWidget::ParameterEntry* entry, bool delivered, const QString& message) {
+                if (!widget_entry_owned(run,entry)) return;
+                const auto& input=run->input;
+                if (input && input->outcome.applied) {
+                    run->parameter_applied=true;
+                    if (native_call) native_call->may_have_written=true;
+                }
+                const bool actual=entry && widget_parameter_binding_current(*entry) &&
+                    (run->tool=="set_parameters" ? entry->parameter->value()==entry->value && entry->member->value.get()==entry->value :
+                        entry->parameter->isFree()==entry->free && entry->member->free.get()==entry->free);
+                const bool settled=input && input->consumed && input->outcome.applied && input->outcome.published && actual;
+                run->parameter_uncertain = run->parameter_uncertain || (input && input->outcome.applied);
+                if(input && input->consumed && !input->outcome.applied && delivered)run->parameter_uncertain=false;
+                if(delivered && !settled)control_failure(run,ControlCause::Commit);
+                widget_sequence_retain(run); // Factual applied prefix survives refresh/notification failure.
+                if (!widget_entry_owned(run,entry) || !native_call) return;
+                if (!settled) { widget_refuse(run,message.isEmpty()?widget_outcome_error:message); return; }
+                const auto refreshed_call=*native_call;
+                native_refresh(refreshed_call); // A reentrant retirement cannot destroy this call argument.
+                if (!widget_entry_current(run,entry)) { if(widget_entry_owned(run,entry))widget_refuse(run,widget_outcome_error); return; }
+                run->parameter_uncertain=false;
+                run->input.reset(); // Its original finishCommit already released the exact PVM receipt.
+                ++run->parameter_at; ++run->completed_steps;
+                widget_sequence_retain(run);
+                if (!widget_owned(run)) return;
+                widget_parameter_next(run);
+                return;
+    }
     void widget_input_finished(const std::shared_ptr<NativeWidget>& run, bool delivered, const QString& message) noexcept {
         if (!widget_owned(run)) return;
         if (const auto parent = run->create_parent.lock()) {
@@ -6323,31 +6351,7 @@ struct AssistantViewModel::State {
                     run->parameter_at=next;run->parameter_uncertain=false;run->parameter_group=false;run->input.reset();
                     widget_parameter_next(run);return;
                 }
-                if (!widget_entry_owned(run,entry)) return;
-                const auto& input=run->input;
-                if (input && input->outcome.applied) {
-                    run->parameter_applied=true;
-                    if (native_call) native_call->may_have_written=true;
-                }
-                const bool actual=entry && widget_parameter_binding_current(*entry) &&
-                    (run->tool=="set_parameters" ? entry->parameter->value()==entry->value && entry->member->value.get()==entry->value :
-                        entry->parameter->isFree()==entry->free && entry->member->free.get()==entry->free);
-                const bool settled=input && input->consumed && input->outcome.applied && input->outcome.published && actual;
-                run->parameter_uncertain = run->parameter_uncertain || (input && input->outcome.applied);
-                if(input && input->consumed && !input->outcome.applied && delivered)run->parameter_uncertain=false;
-                if(delivered && !settled)control_failure(run,ControlCause::Commit);
-                widget_sequence_retain(run); // Factual applied prefix survives refresh/notification failure.
-                if (!widget_entry_owned(run,entry) || !native_call) return;
-                if (!settled) { widget_refuse(run,message.isEmpty()?widget_outcome_error:message); return; }
-                const auto refreshed_call=*native_call;
-                native_refresh(refreshed_call); // A reentrant retirement cannot destroy this call argument.
-                if (!widget_entry_current(run,entry)) { if(widget_entry_owned(run,entry))widget_refuse(run,widget_outcome_error); return; }
-                run->parameter_uncertain=false;
-                run->input.reset(); // Its original finishCommit already released the exact PVM receipt.
-                ++run->parameter_at; ++run->completed_steps;
-                widget_sequence_retain(run);
-                if (!widget_owned(run)) return;
-                widget_parameter_next(run);
+                widget_entry_input_finished(run, entry, delivered, message);
                 return;
             }
             widget_single_input_finished(run, delivered, message);
