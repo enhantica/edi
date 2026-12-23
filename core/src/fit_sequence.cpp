@@ -1055,11 +1055,23 @@ std::string scalar_failure(const ParameterEntry& entry, double value, const std:
 }
 
 // A width term that moved: its path, its kind (broad_gauss or broad_lorentz), the phase whose row holds it (empty
-// for an instrument term, which every phase of the bank reads) and its value.
+// for an instrument term, which every phase of the bank reads), the reflection a special reflection's own term is
+// for, and its value.
 struct MovedWidth {
     std::string path, kind, phase;
     double value = 0.0;
+    std::optional<std::array<int, 3>> hkl{};
 };
+
+// The special reflection whose term `entry` is; null for any other term. Only that reflection's width reads it.
+const SpecialReflection* special_reflection_of(const std::vector<const BraggPdExperiment*>& experiments, const ParameterEntry& entry) {
+    if (entry.category != "special_reflection") return nullptr;
+    for (const auto* bank : experiments) {
+        for (const auto& row : bank->special_reflections)
+            if (entry.parameter == &row->broad_gauss_sigma_0 || entry.parameter == &row->broad_lorentz_gamma_0) return row.get();
+    }
+    return nullptr;
+}
 
 constexpr std::array kHoldReasons{"physical_check:", "negative:", "undetermined:", "not_lower:"};
 // Why a fit held what `failure` names, as the stage's reason says it; its rule is the same without the parameters.
@@ -1144,8 +1156,9 @@ std::string without_su(Project& fitted, const std::set<std::string>& population,
 
 // The project with plain widths in place of its own, calculated: where its reflections are when its own widths let
 // crysta calculate nothing. None when that is refused too.
-std::optional<Project> with_plain_widths(const Project& project) {
-    std::optional<Project> plain(project);
+// Filled where it stays: a project moved after its calculation no longer counts as calculated.
+void with_plain_widths(const Project& project, std::optional<Project>& plain) {
+    plain.emplace(project);
     for (const auto& entry : parameter_entries(*plain)) {
         if (entry.parameter == nullptr) continue;
         if (entry.name == "broad_gauss_w") entry.parameter->value = 0.1;
@@ -1157,7 +1170,6 @@ std::optional<Project> with_plain_widths(const Project& project) {
     } catch (const std::exception&) {
         plain.reset();
     }
-    return plain;
 }
 
 // `every` judges every parameter in scope as moved (a finished fit, judged on its result alone: the owner,
@@ -1185,10 +1197,13 @@ std::vector<std::string> physical_failures(Project& accepted, Project& candidate
             if (value == 0 && !entry.parameter->free) held_at_zero[prefix].insert(entry.name);
             if (moved) changed_tensors.insert(prefix);
         }
-        if (entry.name.starts_with("broad_lorentz") && (value != 0 || entry.parameter->free))
+        const SpecialReflection* const special = special_reflection_of(experiments, entry);
+        if (special == nullptr && entry.name.starts_with("broad_lorentz") && (value != 0 || entry.parameter->free))
             lorentzian[entry.block_name].insert(
                 entry.category.starts_with(edi::microstructure::kCategory) ? datablock_key(entry.row_label, "structure") : std::string());
-        if (!moved) continue;
+        // A width term that was fitted is judged where it ended, its start included.
+        const bool fitted_width = entry.parameter->free && (entry.name.starts_with("broad_gauss") || entry.name.starts_with("broad_lorentz"));
+        if (!moved && !fitted_width) continue;
         // A value that is not a number is the caller's finding when only the widths are judged here: the scan of the
         // banks still runs.
         if (!std::isfinite(value) && !widths_only) return {"non_finite:" + entry.path};
@@ -1202,7 +1217,11 @@ std::vector<std::string> physical_failures(Project& accepted, Project& candidate
         for (const std::string kind : {"broad_gauss", "broad_lorentz"}) {
             if (!entry.name.starts_with(kind)) continue;
             const bool phase_term = entry.category.starts_with(edi::microstructure::kCategory);
-            moved_widths[entry.block_name].push_back({entry.path, kind, phase_term ? entry.row_label : std::string(), value});
+            if (special != nullptr)
+                moved_widths[entry.block_name].push_back({entry.path, kind, special->structure_id.value(), value,
+                                                          std::array{special->index_h.get(), special->index_k.get(), special->index_l.get()}});
+            else
+                moved_widths[entry.block_name].push_back({entry.path, kind, phase_term ? entry.row_label : std::string(), value});
         }
         if (widths_only) continue;
         if (entry.category == "extinction" && entry.name.starts_with("coefficient_") &&
@@ -1273,10 +1292,11 @@ std::vector<std::string> physical_failures(Project& accepted, Project& candidate
         std::string unavailable = "check_unavailable:width:" + name;
         auto source = capture_pattern(candidate, index);
         if (widths_only && !source.current) {
-            if (!std::exchange(plain_asked, true)) plain = with_plain_widths(candidate);
+            if (!std::exchange(plain_asked, true)) with_plain_widths(candidate, plain);
             if (plain) source = capture_pattern(*plain, index);
         }
-        const auto& refln = (plain && !bank.computed_current() ? *plain->experiments[index] : bank).refln;
+        const auto& placed = plain && !bank.computed_current() ? *plain->experiments[index] : bank;
+        const auto& refln = placed.refln;
         if (!source.current || !source.x || source.x->empty() || refln.position.empty() ||
             refln.position.size() != refln.d_spacing.size()) {
             failures.push_back(unavailable);
@@ -1314,10 +1334,10 @@ std::vector<std::string> physical_failures(Project& accepted, Project& candidate
         // The moved terms the failing width of `structure_id` reads: the bank's instrument terms and that phase's own
         // (another phase's negative term is not what this width holds), the negative ones alone when there are any;
         // none moved (a cell moved it) leaves the paths empty.
-        const auto width_failure = [&](const std::string& kind, const std::string& structure_id) -> std::string {
+        const auto width_failure = [&](const std::string& kind, const std::string& structure_id, const std::array<int, 3>& hkl) -> std::string {
             std::vector<const MovedWidth*> terms;
             for (const MovedWidth& term : moved_widths[name]) {
-                if (term.kind != kind) continue;
+                if (term.kind != kind || (term.hkl && *term.hkl != hkl)) continue;
                 if (term.phase.empty() || datablock_key(term.phase, "structure") == datablock_key(structure_id, "structure"))
                     terms.push_back(&term);
             }
@@ -1340,13 +1360,13 @@ std::vector<std::string> physical_failures(Project& accepted, Project& candidate
         // 0 is a pure Gaussian where every term is 0 and none was fitted (ADR-0152). Both families are judged, each failing
         // one named; a line crysta has no width for that neither family explains (a width that is not a number among them)
         // names the width itself.
-        const auto judge = [&](double gauss, double lorentz, bool valid, const std::string& structure_id) {
+        const auto judge = [&](double gauss, double lorentz, bool valid, const std::string& structure_id, const std::array<int, 3>& hkl) {
             const bool gauss_failed = gauss <= 0;
             const auto& terms = lorentzian[name];
             const bool pure_gaussian = !terms.contains("") && !terms.contains(datablock_key(structure_id, "structure"));
             const bool lorentz_failed = lorentz < 0 || (lorentz == 0 && !pure_gaussian);
-            if (gauss_failed) add(width_failure("broad_gauss", structure_id));
-            if (lorentz_failed) add(width_failure("broad_lorentz", structure_id));
+            if (gauss_failed) add(width_failure("broad_gauss", structure_id, hkl));
+            if (lorentz_failed) add(width_failure("broad_lorentz", structure_id, hkl));
             if (!gauss_failed && !lorentz_failed && !valid) add("width:" + where.substr(1) + structure_id);
         };
         // Each phase's widths over the range, every failure kept: the plain fit reports them all, the staged fit
@@ -1379,18 +1399,51 @@ std::vector<std::string> physical_failures(Project& accepted, Project& candidate
                 for (std::size_t i = 0; i < chosen.size(); ++i) {
                     if (inside) {
                         any = true;
-                        judge(widths[i].gauss, widths[i].lorentz, widths[i].valid, structure_id);
+                        judge(widths[i].gauss, widths[i].lorentz, widths[i].valid, structure_id, hkl[i]);
                     }
                     // A CW doublet's second line at its own wavelength, where it falls in the range.
                     if (widths[i].second && fitted(refln.position[chosen[i]] + widths[i].second_shift)) {
                         any = true;
-                        judge(widths[i].second_gauss, widths[i].second_lorentz, widths[i].second_valid, structure_id);
+                        judge(widths[i].second_gauss, widths[i].second_lorentz, widths[i].second_valid, structure_id, hkl[i]);
                     }
                 }
             }
         };
+        std::optional<Project> ordinary;
+        if (widths_only && !bank.special_reflections.empty()) {
+            ordinary.emplace(candidate);
+            ordinary->experiments[index]->special_reflections.clear();
+        }
+        // A finished fit's widths at every measured point too: a term can take the width below zero where the phase has no
+        // reflection, past its last one or between two (ADR-0152). A point takes the indices of the nearest reflection,
+        // which a width by direction needs, without a special reflection's own terms, which hold at that reflection only.
+        // The staged fit judges its reflections alone.
+        const auto point_widths = [&](const std::string& structure_id, std::vector<std::size_t> rows) {
+            const auto& spacing = placed.data->d_spacing.values();
+            if (rows.empty() || spacing.size() != source.x->size()) return;
+            const auto position = [&](std::size_t row) { return refln.position[row]; };
+            std::ranges::sort(rows, {}, position);
+            std::vector<std::array<int, 3>> hkl;
+            std::vector<double> d;
+            for (std::size_t point = 0; point < spacing.size(); ++point) {
+                const double x = (*source.x)[point];
+                if (!fitted(x) || !std::isfinite(spacing[point]) || spacing[point] <= 0) continue;
+                auto near = std::ranges::lower_bound(rows, x, {}, position);
+                if (near == rows.end() || (near != rows.begin() && x - position(*std::prev(near)) < position(*near) - x)) --near;
+                hkl.push_back({refln.index_h[*near], refln.index_k[*near], refln.index_l[*near]});
+                d.push_back(spacing[point]);
+            }
+            try {
+                const auto widths = reflection_widths(ordinary ? *ordinary : candidate, ordinary ? *ordinary->experiments[index] : bank,
+                                                      structure_id, hkl, d);
+                for (std::size_t i = 0; i < widths.size(); ++i) judge(widths[i].gauss, widths[i].lorentz, true, structure_id, hkl[i]);
+            } catch (const std::exception&) {
+                return;  // the reflections, judged already, say what crysta cannot evaluate
+            }
+        };
         for (const auto& [structure_id, rows] : rows_of) {
             phase_widths(structure_id, rows);
+            if (widths_only) point_widths(structure_id, rows);
             if (first_only && !bank_failures.empty()) break;
         }
         // A bank with no reflection in its range has nothing to judge, whatever another bank found.
