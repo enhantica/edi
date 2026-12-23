@@ -550,6 +550,31 @@ std::string broadening_text(const BraggPdExperiment& experiment, Values& values)
     return broadening;
 }
 
+// The diffraction instrument with its parts, in the order MAUD saves them.
+std::string instrument_text(const BraggPdExperiment& experiment, Values& values) {
+    const auto& instrument = experiment.instrument;
+    std::string device = "_diffrn_measurement_device 'Diffraction Instrument'\n\n";
+    device += "_pd_proc_intensity_incident 1.0\n\n";
+    device += object("none cal", "_inst_intensity_calibration 'none cal'\n");
+    std::string zero = "0.0";
+    if (instrument.calib_twotheta_offset) {
+        // MAUD adds its offset to the measured angle; EasyDiffraction's zero moves a peak to 2θ + zero.
+        zero = values.add(*instrument.calib_twotheta_offset, -1., "zero");
+    }
+    device += object("Instrument disalignment",
+                     "_inst_angular_calibration 'Instrument disalignment'\n\n" +
+                         loop("_riet_par_2-theta_offset", {zero}));
+    device += object("Bragg-Brentano", "_pd_instr_geometry 'Bragg-Brentano'\n\n_pd_instr_2theta_monochr_post " +
+                                           number(value(instrument.setup_monochromator_twotheta)) +
+                                           "\n_pd_instr_2theta_monochr_pre 0\n_diffrn_radiation_polarisn_ratio 0\n");
+    device += object("Theta-2Theta", "_diffrn_measurement_method 'Theta-2Theta'\n");
+    device += object("X-ray tube", tube_text(experiment));
+    device += object("Scintillation", "_diffrn_radiation_detector 'Scintillation'\n");
+    device += object("Caglioti PV", broadening_text(experiment, values));
+    device += object("none abs", "_exptl_absorpt_correction_type 'none abs'\n");
+    return device;
+}
+
 Analysis build(Project& project, program_export::Notes& notes) {
     if (project.experiments.empty() || project.structures.empty() || project.sequential_fit.declared()) {
         unsupported("expected a project with one measured powder pattern and at least one structure");
@@ -596,26 +621,7 @@ Analysis build(Project& project, program_export::Notes& notes) {
                                  number(low) + "\n_riet_excl_2theta_range_max " + number(high) + "\n");
     }
 
-    std::string device = "_diffrn_measurement_device 'Diffraction Instrument'\n\n";
-    device += "_pd_proc_intensity_incident 1.0\n\n";
-    device += object("none cal", "_inst_intensity_calibration 'none cal'\n");
-    std::string zero = "0.0";
-    if (instrument.calib_twotheta_offset) {
-        // MAUD adds its offset to the measured angle; EasyDiffraction's zero moves a peak to 2θ + zero.
-        zero = values.add(*instrument.calib_twotheta_offset, -1., "zero");
-    }
-    device += object("Instrument disalignment",
-                     "_inst_angular_calibration 'Instrument disalignment'\n\n" +
-                         loop("_riet_par_2-theta_offset", {zero}));
-    device += object("Bragg-Brentano", "_pd_instr_geometry 'Bragg-Brentano'\n\n_pd_instr_2theta_monochr_post " +
-                                           number(value(instrument.setup_monochromator_twotheta)) +
-                                           "\n_pd_instr_2theta_monochr_pre 0\n_diffrn_radiation_polarisn_ratio 0\n");
-    device += object("Theta-2Theta", "_diffrn_measurement_method 'Theta-2Theta'\n");
-    device += object("X-ray tube", tube_text(experiment));
-    device += object("Scintillation", "_diffrn_radiation_detector 'Scintillation'\n");
-    device += object("Caglioti PV", broadening_text(experiment, values));
-    device += object("none abs", "_exptl_absorpt_correction_type 'none abs'\n");
-    set += object("Diffraction Instrument", device);
+    set += object("Diffraction Instrument", instrument_text(experiment, values));
 
     const std::string file = experiment.name.value() + ".xy";
     std::string datafile = "_riet_meas_datafile_name " + quoted(file) + "\n\n_riet_meas_datafile_compute true\n\n";
