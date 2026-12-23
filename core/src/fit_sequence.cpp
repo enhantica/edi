@@ -1302,7 +1302,7 @@ struct FitSequenceRun::State {
     static bool strong_pair(const Covariance& covariance);
     FitSequenceStageOutcome final_attempt(const std::string& name, const std::vector<std::string>& group);
     std::optional<FitSequenceReport> step(std::size_t index, FitSequenceStageOutcome& outcome);
-    std::function<FitSequenceReport()> close;
+    FitSequenceReport close();
     bool one_fit();
 };
 
@@ -1335,26 +1335,6 @@ FitSequenceRun::State::State(Project& project, const FitSequenceOptions& given)
     origin = std::make_unique<Project>(*accepted);
 
     for (auto& entry : parameter_entries(*accepted)) path_of[edi_name_of(entry)] = entry.path;
-
-    close = [this]() -> FitSequenceReport {
-        if (!any_accepted) {
-            // A stage the fit itself refused says why, such as a constraint that ties another experiment.
-            const auto refused = std::find_if(report.stages.begin(), report.stages.end(), [](const auto& stage) {
-                return stage.reason.starts_with("engine_refusal: ");
-            });
-            return restore("refused", refused == report.stages.end() ? "no_eligible_parameter" : refused->reason);
-        }
-        if (!dropped_in.empty()) {
-            std::vector<std::string> again;
-            for (const auto& [index, drops] : dropped_in) again.insert(again.end(), drops.begin(), drops.end());
-            if (final_attempt("reintroduction", again).reason == "cancelled") return restore("cancelled", "cancelled");
-        }
-        const auto plateau = final_attempt("plateau", {});
-        if (plateau.reason == "cancelled") return restore("cancelled", "cancelled");
-        const bool reached = plateau.status == "accepted" &&
-                             fit_sequence_rules::plateau(plateau.chi_square_before, plateau.chi_square_after);
-        return finish("completed", reached ? "plateau" : "pass_limit");
-    };
 }
 
 // Every fit runs on a copy; the project is written once, at the end, so restoring it is not writing it.
@@ -1982,6 +1962,26 @@ bool FitSequenceRun::State::one_fit() {
     }
     report.one_fit = outcome;
     return failure.empty();
+}
+
+FitSequenceReport FitSequenceRun::State::close() {
+    if (!any_accepted) {
+        // A stage the fit itself refused says why, such as a constraint that ties another experiment.
+        const auto refused = std::find_if(report.stages.begin(), report.stages.end(), [](const auto& stage) {
+            return stage.reason.starts_with("engine_refusal: ");
+        });
+        return restore("refused", refused == report.stages.end() ? "no_eligible_parameter" : refused->reason);
+    }
+    if (!dropped_in.empty()) {
+        std::vector<std::string> again;
+        for (const auto& [index, drops] : dropped_in) again.insert(again.end(), drops.begin(), drops.end());
+        if (final_attempt("reintroduction", again).reason == "cancelled") return restore("cancelled", "cancelled");
+    }
+    const auto plateau = final_attempt("plateau", {});
+    if (plateau.reason == "cancelled") return restore("cancelled", "cancelled");
+    const bool reached = plateau.status == "accepted" &&
+                         fit_sequence_rules::plateau(plateau.chi_square_before, plateau.chi_square_after);
+    return finish("completed", reached ? "plateau" : "pass_limit");
 }
 
 FitSequenceRun::FitSequenceRun(Project& project, const FitSequenceOptions& options)
