@@ -3580,6 +3580,39 @@ PhaseAtoms read_phase_atoms(const PCR& pcr, const std::shared_ptr<Structure>& st
     return atoms;
 }
 
+// The moments of a phase's sites and the magnetic form factors of their ions.
+void set_phase_moments(const PCR& pcr, const std::shared_ptr<Structure>& structure, Refinement& refine,
+                       const std::vector<PendingMoment>& moments,
+                       const std::map<std::string, std::set<std::string>>& external_ions) {
+    std::map<std::string, FullProfIonDeclaration> ion_declarations;
+    for (const auto& moment : moments) {
+        if (!moment.native && external_ions.at(moment.type.element).size() > 1) {
+            // Different FullProf ions need different native type keys.
+            moment.site->type_symbol = moment.type.ion;
+        }
+        const auto& symbol = moment.site->type_symbol.value();
+        const auto declaration = moment.native ? moment.native->ion_declaration
+                                               : FullProfIonDeclaration::Explicit;
+        const auto [prior, inserted] = ion_declarations.emplace(symbol, declaration);
+        if ((!inserted && prior->second != declaration) ||
+            (declaration != FullProfIonDeclaration::Explicit &&
+             crysta::magnetic_type_ion(symbol) != moment.type.ion)) {
+            pcr.fail("Conflicting default magnetic form factor for " + symbol, moment.line);
+        }
+        magnetic_moment(pcr, *structure, *moment.site, moment.type, refine,
+                        moment.observation.values, moment.observation.codes, moment.spherical, moment.line);
+    }
+    for (std::size_t i = structure->magnetic_form_factors.size(); i > 0; --i) {
+        auto& factor = *structure->magnetic_form_factors[i - 1];
+        const auto declaration = ion_declarations.at(factor.id.value());
+        if (declaration == FullProfIonDeclaration::Omitted) {
+            structure->magnetic_form_factors.erase_at(i - 1);
+        } else if (declaration == FullProfIonDeclaration::Defaulted) {
+            factor.ion = "";
+        }
+    }
+}
+
 void structure_block(const PCR& pcr, Project& project, std::vector<Pattern>& patterns,
                      Refinement& refine, std::size_t start, std::size_t end, bool multi,
                      std::size_t ordinal, std::vector<ReflectionList>& lists) {
@@ -3829,33 +3862,7 @@ void structure_block(const PCR& pcr, Project& project, std::vector<Pattern>& pat
     auto& largest_site = atoms.largest_site;
     auto& orbit_occupancies = atoms.orbit_occupancies;
     auto& site_rotations = atoms.site_rotations;
-    std::map<std::string, FullProfIonDeclaration> ion_declarations;
-    for (const auto& moment : moments) {
-        if (!moment.native && external_ions.at(moment.type.element).size() > 1) {
-            // Different FullProf ions need different native type keys.
-            moment.site->type_symbol = moment.type.ion;
-        }
-        const auto& symbol = moment.site->type_symbol.value();
-        const auto declaration = moment.native ? moment.native->ion_declaration
-                                               : FullProfIonDeclaration::Explicit;
-        const auto [prior, inserted] = ion_declarations.emplace(symbol, declaration);
-        if ((!inserted && prior->second != declaration) ||
-            (declaration != FullProfIonDeclaration::Explicit &&
-             crysta::magnetic_type_ion(symbol) != moment.type.ion)) {
-            pcr.fail("Conflicting default magnetic form factor for " + symbol, moment.line);
-        }
-        magnetic_moment(pcr, *structure, *moment.site, moment.type, refine,
-                        moment.observation.values, moment.observation.codes, moment.spherical, moment.line);
-    }
-    for (std::size_t i = structure->magnetic_form_factors.size(); i > 0; --i) {
-        auto& factor = *structure->magnetic_form_factors[i - 1];
-        const auto declaration = ion_declarations.at(factor.id.value());
-        if (declaration == FullProfIonDeclaration::Omitted) {
-            structure->magnetic_form_factors.erase_at(i - 1);
-        } else if (declaration == FullProfIonDeclaration::Defaulted) {
-            factor.ion = "";
-        }
-    }
+    set_phase_moments(pcr, structure, refine, moments, external_ions);
     const double occupancy_factor = occupancy_scale(pcr, phase, orbit_occupancies, largest_site, mass_known,
                                                     nominal_mass, options[multi ? 7 : 11], brindley);
     for (const auto& [site, occupancy] : occupancies) {
