@@ -10603,6 +10603,23 @@ struct AssistantViewModel::State {
                 native_finish(false,{{"status","refused"},{"message",bounded_error(message)}});
         } catch(...) {}
     }
+    // One block of UTF-8: is it text, and how many bytes of a cut character go to the front of the next block.
+    static void native_read_utf8_block(std::array<char,edi::assistant::SelectedFileLimits::read_bytes+3>& scratch,std::size_t added,std::size_t& carry,bool& valid_text) {
+        const auto bytes=carry+added;
+        std::size_t tail=0;
+        while(tail<bytes && (static_cast<unsigned char>(scratch[bytes-1-tail])&0xc0)==0x80)++tail;
+        if(tail>3 || tail==bytes)valid_text=false;
+        else {
+            const auto lead=static_cast<unsigned char>(scratch[bytes-1-tail]);
+            const std::size_t width=lead<0x80?1:lead>=0xc2 && lead<=0xdf?2:lead>=0xe0 && lead<=0xef?3:lead>=0xf0 && lead<=0xf4?4:0;
+            const auto complete=width>tail+1?bytes-tail-1:bytes;
+            const std::string_view block(scratch.data(),complete);
+            valid_text=block.find('\0')==std::string_view::npos && edi::assistant::detail::utf8(block);
+            carry=valid_text?bytes-complete:0;
+            if(carry>3)valid_text=false;
+            if(valid_text && carry)std::memmove(scratch.data(),scratch.data()+complete,carry);
+        }
+    }
     void native_read_selected_file(const QJsonValue& rpc,const QString& id,const QString& purpose,const Object& original,const Object& args) {
         using B=edi::assistant::SelectedFileLimits;
         const auto receipt=native_receipt;
@@ -10702,22 +10719,7 @@ struct AssistantViewModel::State {
                 // Keep proving the original bytes even if text validation fails:
                 // changed-source hash/size refusal precedes content classification.
                 if(single)valid_text=valid_text && edi::assistant::windows_1252_text(std::string_view(scratch.data(),added));
-                else if(valid_text) {
-                    const auto bytes=carry+added;
-                    std::size_t tail=0;
-                    while(tail<bytes && (static_cast<unsigned char>(scratch[bytes-1-tail])&0xc0)==0x80)++tail;
-                    if(tail>3 || tail==bytes)valid_text=false;
-                    else {
-                        const auto lead=static_cast<unsigned char>(scratch[bytes-1-tail]);
-                        const std::size_t width=lead<0x80?1:lead>=0xc2 && lead<=0xdf?2:lead>=0xe0 && lead<=0xef?3:lead>=0xf0 && lead<=0xf4?4:0;
-                        const auto complete=width>tail+1?bytes-tail-1:bytes;
-                        const std::string_view block(scratch.data(),complete);
-                        valid_text=block.find('\0')==std::string_view::npos && edi::assistant::detail::utf8(block);
-                        carry=valid_text?bytes-complete:0;
-                        if(carry>3)valid_text=false;
-                        if(valid_text && carry)std::memmove(scratch.data(),scratch.data()+complete,carry);
-                    }
-                }
+                else if(valid_text)native_read_utf8_block(scratch,added,carry,valid_text);
                 if(!valid_text)carry=0;
                 read+=added;
             }
