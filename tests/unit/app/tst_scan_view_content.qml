@@ -3795,7 +3795,8 @@ Rectangle {
         function test_dead_counts_do_not_change_banked_series_units_data() {
             const rows = [
                 {tag: "same-unit", ratio: 1, held: [1, 1999, 1], incoming: [1, 1, 1], heldDead: 1, incomingDead: 1},
-                {tag: "per-ms-to-per-us", ratio: 1000, held: [1, 1999, 1], incoming: [1, 1999, 1], heldDead: 1, incomingDead: 1},
+                {tag: "per-ms-to-per-us", ratio: 1000, ralfBins: true,
+                    held: [1, 1999, 1], incoming: [1, 1999, 1], heldDead: 1, incomingDead: 1},
                 {tag: "shifted-counts-and-real-unit-change", incomingStart: 1000 + 1 / 1024,
                     ratio: 1000, held: [1, 1999000, 1], incoming: [1, 1999, 1], heldDead: 1, incomingDead: 1},
                 {tag: "shifted-unmatched-peak", incomingStart: 1001,
@@ -3808,7 +3809,7 @@ Rectangle {
                     ratio: 1, held: [1, 1000, 1], incoming: [1, 1], heldDead: [0, 2], incomingDead: -1},
                 {tag: "masked-nominal-partner-cannot-borrow-next-bin", heldStart: 999.99, incomingStart: 1001,
                     ratio: 1, held: [1, 1000, 1000], incoming: [1, 1], heldDead: 0, incomingDead: -1},
-                {tag: "rounded-half-step-and-real-unit-change", heldStart: 999.99, incomingStart: 1001,
+                {tag: "rounded-half-step-and-real-unit-change", heldStart: 999.99, incomingStart: 1001, ralfBins: true,
                     ratio: 1000, held: [1, 10000, 1], incoming: [1, 10000, 1], heldDead: -1, incomingDead: -1},
                 {tag: "different-binning-without-corresponding-channels", incomingStart: 1001, incomingStep: 4,
                     ratio: 1, held: [1000, 1000, 1000, 1000], incoming: [1, 1], heldDead: -1, incomingDead: -1},
@@ -3834,6 +3835,10 @@ Rectangle {
                     heldAxis: [1000, 1002, 1006, 1008, 1012, 1014, 1018], incomingStart: 1001, incomingStep: 3,
                     ratio: 1, held: [1000, 1000, 1000, 400000, 400000, 400000, 400000],
                     incoming: [1, 1, 1, 10000, 10000, 10000], heldDead: -1, incomingDead: -1},
+                {tag: "uniform-centre-spacing-with-unequal-edges", mantidRalf: true,
+                    heldAxis: [1002.5, 1017.5, 1032.5, 1047.5, 1062.5], held: [8000, 11000, 280, 240, 240],
+                    ratio: 1, heldDead: -1, incomingDead: -1,
+                    expectedRows: [[1010, 8, 0.5], [1025, 11, 0.75], [1040, 7, 0.25], [1055, 6, 1.2]]},
                 {tag: "logarithmic-bins-and-real-unit-change",
                     heldAxis: [1024, 1152, 1296, 1458, 1640.25], logarithmicBins: true,
                     ratio: 1000, held: [1, 4, 2, 8, 1], incoming: [1, 4, 2, 8], heldDead: -1, incomingDead: -1}
@@ -3857,18 +3862,31 @@ Rectangle {
             const project = reductionProject([grid(0), grid(1)], [], true, {ferrite: 4000, austenite: 2000});
             const root = SettingsProof.copyProject(Probe.repoUrl("tests/fixtures/scan_template/project"));
             const files = [];
+            const mantid = data.mantidRalf ? SettingsProof.repoText(
+                "tests/fixtures/gsas_measured/uniform-centre-spacing-with-unequal-edges.gss") : null;
             for (const [bank, angle] of [["north", 60], ["south", 90]])
                 for (const run of [1, 2]) {
                     const path = bank + "_" + run + ".gss";
+                    const geometry = "# Total flight path 42.0m, tth " + angle.toFixed(1) + "deg, DIFC 1000.0\n";
+                    if (mantid !== null) {
+                        verify(SettingsProof.write(root, path, mantid.replace("BANK 3 ", geometry + "BANK 3 ")),
+                            "Each bank uses the shared Mantid RALF records with alternating physical widths");
+                        files.push(Qt.resolvedUrl(root + "/" + path));
+                        continue;
+                    }
                     const records = [];
                     let header;
-                    if (data.logarithmicBins) {
+                    if (data.ralfBins || data.logarithmicBins) {
+                        const edges = data.logarithmicBins ? data.heldAxis :
+                            Array.from({length: data.incoming.length + 1}, (_, i) => start - step / 2 + i * step);
                         for (const [i, count] of data.incoming.entries()) {
-                            const width = data.heldAxis[i + 1] - data.heldAxis[i];
-                            records.push([data.heldAxis[i], count * width, width].join(" "));
+                            const width = edges[i + 1] - edges[i];
+                            records.push([edges[i], count * width, incomingMasked.includes(i) ? 0 : width].join(" "));
                         }
-                        records.push(data.heldAxis[data.heldAxis.length - 1] + " 0 0");
-                        header = records.length + " " + records.length + " SLOG 1024.00000 1640.25000 0.125000 0 FXYE";
+                        records.push(edges[edges.length - 1] + " 0 0");
+                        const binning = data.logarithmicBins ? "SLOG 1024.00000 1640.25000 0.125000 0" :
+                            ["RALF", edges[0] * 32, step * 32, edges[0] * 32, step / edges[0]].join(" ");
+                        header = [records.length, records.length, binning, "FXYE"].join(" ");
                     } else {
                         for (const [i, count] of data.incoming.entries()) {
                             const record = Math.floor(i / 5);
@@ -3877,8 +3895,7 @@ Rectangle {
                         }
                         header = data.incoming.length + " " + records.length + " CONST " + (start - step / 2) + " " + step + " 0 0 ESD";
                     }
-                    const contents = "title\n# Total flight path 42.0m, tth " + angle.toFixed(1)
-                        + "deg, DIFC 1000.0\nBANK 1 " + header + "\n"
+                    const contents = "title\n" + geometry + "BANK 1 " + header + "\n"
                         + records.join("\n") + "\n";
                     verify(SettingsProof.write(root, path, contents), "The GSAS member has the authored bin centres and widths");
                     files.push(Qt.resolvedUrl(root + "/" + path));
@@ -3899,11 +3916,13 @@ Rectangle {
             compare(seriesLoadSettled.signalArguments[0][1], true,
                 "The replacement series was installed with the existing-model choices: " + project.lastError);
             verify(project.series, "The loaded project contains the authored series of detector banks");
+            const expectedRows = data.expectedRows ?? data.incoming.map(
+                (count, i) => [centre(i), count, incomingMasked.includes(i) ? 0 : 1]);
             for (const bank of [0, 1]) {
                 project.currentBank = bank;
                 compare(Probe.rows(project.currentExperiment.pattern)
                     .map(row => [row.x, row.intensityMeas, row.intensityMeasSu]),
-                    data.incoming.map((count, i) => [centre(i), count, incomingMasked.includes(i) ? 0 : 1]),
+                    expectedRows,
                     "The bank retains every authored channel and its supplied uncertainty");
                 const actual = modelValues();
                 const expected = before.map(group => group.map(value => value / data.ratio));
