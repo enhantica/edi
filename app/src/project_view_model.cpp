@@ -1501,6 +1501,51 @@ bool is_experiment_control(ProjectEditor::CreationAction::Kind kind) {
     return is_phase_control(kind) || is_scalar_control(kind) || kind==Kind::PeakProfile || kind==Kind::ExclusionAppend ||
         kind==Kind::ExclusionStart || kind==Kind::ExclusionEnd || kind==Kind::ExclusionRemove;
 }
+bool is_structure_metadata(ProjectEditor::CreationAction::Kind kind) {
+    using Kind=ProjectEditor::CreationAction::Kind;
+    return kind==Kind::SpaceGroupName || kind==Kind::SpaceGroupNumber || kind==Kind::SpaceGroupSetting;
+}
+bool is_site_edit(ProjectEditor::CreationAction::Kind kind) {
+    using Kind=ProjectEditor::CreationAction::Kind;
+    return kind==Kind::AtomAppend || kind==Kind::AtomText || kind==Kind::AtomRemove || kind==Kind::AtomAdpType;
+}
+// The experiment a control belongs to, and its excluded region or linked structure when the control is of one; null
+// when the row is no longer in the project.
+struct ExperimentRow {
+    edi::ExperimentBase* experiment=nullptr;
+    const edi::ExcludedRegion* region=nullptr;
+    const edi::LinkedStructure* link=nullptr;
+};
+ExperimentRow find_experiment_row(edi::Project& project, const ProjectEditor::CreationAction& actual) {
+    using Kind=ProjectEditor::CreationAction::Kind;
+    const bool scalar_control=is_scalar_control(actual.kind);
+    const bool phase_control=is_phase_control(actual.kind);
+    edi::ExperimentBase* experiment=nullptr;const edi::ExcludedRegion* region=nullptr;const edi::LinkedStructure* link=nullptr;
+    for(const auto& held:project.experiments) {
+        if((scalar_control || actual.kind==Kind::PeakProfile || actual.kind==Kind::ExclusionAppend || actual.kind==Kind::PhaseAppend || actual.kind==Kind::PhaseScale) && held.get()==actual.row)experiment=held.get();
+        if(!phase_control)for(const auto& row:held->excluded_regions)if(row.get()==actual.row){experiment=held.get();region=row.get();}
+        if(phase_control && actual.kind!=Kind::PhaseAppend && actual.kind!=Kind::PhaseScale)
+            for(const auto& row:held->linked_structures)if(row.get()==actual.row){experiment=held.get();link=row.get();}
+    }
+    return {experiment,region,link};
+}
+// The same for a structure and its atom.
+struct StructureRow {
+    const edi::Structure* structure=nullptr;
+    const edi::AtomSite* atom=nullptr;
+};
+StructureRow find_structure_row(const edi::Project& project, const ProjectEditor::CreationAction& actual) {
+    using Kind=ProjectEditor::CreationAction::Kind;
+    const bool structure_metadata=is_structure_metadata(actual.kind);
+    const bool site_edit=is_site_edit(actual.kind);
+    const edi::Structure* structure=nullptr;const edi::AtomSite* atom=nullptr;
+    for(const auto& held:project.structures) {
+        if((structure_metadata || actual.kind==Kind::AtomAppend) && held.get()==actual.row)structure=held.get();
+        if(site_edit && actual.kind!=Kind::AtomAppend)
+            for(const auto& site:held->atom_sites)if(site.get()==actual.row){structure=held.get();atom=site.get();}
+    }
+    return {structure,atom};
+}
 // Whether the experiment already has the value the control sets.
 bool experiment_control_unchanged(const ProjectEditor::CreationAction& actual, const edi::ExperimentBase& experiment,
                                   const edi::LinkedStructure* link, const edi::ExcludedRegion* region) {
@@ -1606,17 +1651,10 @@ QString ProjectViewModel::apply_creation_control(const edi::Edit& change, bool s
             self->captureWidgetEditProof(input->proof,input->applied_result);
     });
     using Kind=CreationAction::Kind;
-    const bool scalar_control=is_scalar_control(actual.kind);
     const bool phase_control=is_phase_control(actual.kind);
     const bool experiment_control=is_experiment_control(actual.kind);
     if(experiment_control) {
-        edi::ExperimentBase* experiment=nullptr;const edi::ExcludedRegion* region=nullptr;const edi::LinkedStructure* link=nullptr;
-        for(const auto& held:project_->experiments) {
-            if((scalar_control || actual.kind==Kind::PeakProfile || actual.kind==Kind::ExclusionAppend || actual.kind==Kind::PhaseAppend || actual.kind==Kind::PhaseScale) && held.get()==actual.row)experiment=held.get();
-            if(!phase_control)for(const auto& row:held->excluded_regions)if(row.get()==actual.row){experiment=held.get();region=row.get();}
-            if(phase_control && actual.kind!=Kind::PhaseAppend && actual.kind!=Kind::PhaseScale)
-                for(const auto& row:held->linked_structures)if(row.get()==actual.row){experiment=held.get();link=row.get();}
-        }
+        const auto [experiment,region,link]=find_experiment_row(*project_,actual);
         if(!experiment) {
             const auto message=tr("The original experiment control member is unavailable");if(input)input->outcome.message=message;return message;
         }
@@ -1647,19 +1685,14 @@ QString ProjectViewModel::apply_creation_control(const edi::Edit& change, bool s
         }
         return result.applied?QString{}:result.message;
     }
-    const bool structure_metadata=actual.kind==Kind::SpaceGroupName || actual.kind==Kind::SpaceGroupNumber || actual.kind==Kind::SpaceGroupSetting;
-    const bool site_edit=actual.kind==Kind::AtomAppend || actual.kind==Kind::AtomText || actual.kind==Kind::AtomRemove || actual.kind==Kind::AtomAdpType;
+    const bool structure_metadata=is_structure_metadata(actual.kind);
+    const bool site_edit=is_site_edit(actual.kind);
     if(!structure_metadata && !site_edit) {
         if(!input)return apply(change,structural);
         input->outcome=applyEdit(change,structural);
         return input->outcome.applied?QString{}:input->outcome.message;
     }
-    const edi::Structure* structure=nullptr;const edi::AtomSite* atom=nullptr;
-    for(const auto& held:project_->structures) {
-        if((structure_metadata || actual.kind==Kind::AtomAppend) && held.get()==actual.row)structure=held.get();
-        if(site_edit && actual.kind!=Kind::AtomAppend)
-            for(const auto& site:held->atom_sites)if(site.get()==actual.row){structure=held.get();atom=site.get();}
-    }
+    const auto [structure,atom]=find_structure_row(*project_,actual);
     const auto refuse=[&](const QString& message) {
         if(input)input->outcome.message=message;
         else setLastError(message);
