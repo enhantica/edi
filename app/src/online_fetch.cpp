@@ -148,6 +148,14 @@ void drain_reply(QNetworkReply& reply, const TakePiece& take, const bool& stoppe
             return;
         }
 }
+
+// Why `reply` brought no file, and whether its host could not be reached. A page that was `cut` ended with an error of
+// its own, so there the status alone decides.
+void describe_failure(const QNetworkReply& reply, int status, bool cut, const std::string& url, edi::online::FileReply& answer) {
+    answer.error = status > 0 && !success(status) ? url + " answered " + std::to_string(status)
+                                                  : url + ": " + reply.errorString().toStdString();
+    answer.outage = cut ? status >= 500 : unreachable_error(reply.error(), status);
+}
 }  // namespace
 
 edi::online::FileReply download_watched(const std::string& url, const std::string& path, std::uint64_t limit,
@@ -216,9 +224,7 @@ edi::online::FileReply download_watched(const std::string& url, const std::strin
         if (!too_long && !unwritten && !stopped) drain();
         const int status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
         if (!too_long && !unwritten && !stopped && (reply->error() != QNetworkReply::NoError || !success(status))) {
-            answer.error = status > 0 && !success(status) ? url + " answered " + std::to_string(status)
-                                                          : url + ": " + reply->errorString().toStdString();
-            answer.outage = cut ? status >= 500 : unreachable_error(reply->error(), status);
+            describe_failure(*reply, status, cut, url, answer);
             return answer;
         }
     }
