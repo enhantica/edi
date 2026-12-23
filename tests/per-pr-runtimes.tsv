@@ -317,12 +317,12 @@
 #
 # Recorded from: composed edit history cases queued for a focused Linux build
 #
-# E04-T105 review 10 held-fit covariance gate awaits CI.
+# Held-fit covariance gate awaits CI.
 #
-# E04-T105 first Create experiment chooser cases await CI.
+# First Create experiment chooser cases await CI.
 #
-# E04-T105 Create load question cases await CI.
-# E04-T105 Create load keyboard Escape cases await Linux CI measurement.
+# Create load question cases await CI.
+# Create load keyboard Escape cases await Linux CI measurement.
 #
 # Breaches are decided PER TIER against the table
 # below, which the loader validates against the code constants - a manifest must state
