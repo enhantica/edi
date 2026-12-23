@@ -551,7 +551,7 @@ std::string broadening_text(const BraggPdExperiment& experiment, Values& values)
 }
 
 // The diffraction instrument with its parts, in the order MAUD saves them.
-std::string instrument_text(const BraggPdExperiment& experiment, Values& values) {
+std::string device_text(const BraggPdExperiment& experiment, Values& values) {
     const auto& instrument = experiment.instrument;
     std::string device = "_diffrn_measurement_device 'Diffraction Instrument'\n\n";
     device += "_pd_proc_intensity_incident 1.0\n\n";
@@ -621,7 +621,7 @@ Analysis build(Project& project, program_export::Notes& notes) {
                                  number(low) + "\n_riet_excl_2theta_range_max " + number(high) + "\n");
     }
 
-    set += object("Diffraction Instrument", instrument_text(experiment, values));
+    set += object("Diffraction Instrument", device_text(experiment, values));
 
     const std::string file = experiment.name.value() + ".xy";
     std::string datafile = "_riet_meas_datafile_name " + quoted(file) + "\n\n_riet_meas_datafile_compute true\n\n";
