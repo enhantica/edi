@@ -323,6 +323,15 @@ std::string equal_uiso_lines(const Values& values,
     return restrictions;
 }
 
+// Refuses a label Jana cannot hold, or one of the `labels` met before; else adds it to them.
+void check_atom_name(const std::string& label, const std::string& where, std::set<std::string>& labels) {
+    if (label.empty() || label.size() > 8 || label.find_first_of(" \t*") != std::string::npos ||
+        !std::isalpha(static_cast<unsigned char>(label.front()))) {
+        unsupported(where + ": a Jana atom name starts with a letter and has at most 8 characters");
+    }
+    if (!labels.insert(label).second) unsupported(where + ": two atoms share the name");
+}
+
 Atoms atoms(const Structure& structure, Values& values) {
     const auto name = structure.name.value() + ": ";
     Atoms out;
@@ -331,11 +340,7 @@ Atoms atoms(const Structure& structure, Values& values) {
     for (const auto& site : structure.atom_sites) {
         const std::string label = site->id.value();
         const std::string where = name + label;
-        if (label.empty() || label.size() > 8 || label.find_first_of(" \t*") != std::string::npos ||
-            !std::isalpha(static_cast<unsigned char>(label.front()))) {
-            unsupported(where + ": a Jana atom name starts with a letter and has at most 8 characters");
-        }
-        if (!labels.insert(label).second) unsupported(where + ": two atoms share the name");
+        check_atom_name(label, where, labels);
         const std::string type = element(site->type_symbol.value(), where);
         auto found = std::find(out.types.begin(), out.types.end(), type);
         if (found == out.types.end()) found = out.types.insert(out.types.end(), type);
