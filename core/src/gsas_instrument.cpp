@@ -654,6 +654,13 @@ std::optional<std::string> add_line_items(Items& items, const std::string& raw, 
     return std::nullopt;
 }
 
+// Whether a line holds an odd number of a triple quote, so opens a multi-line item or closes the open one.
+bool odd_quotes(const std::string& raw, const std::string& quote) {
+    std::size_t count = 0;
+    for (std::size_t at = raw.find(quote); at != std::string::npos; at = raw.find(quote, at + 3)) ++count;
+    return count % 2 == 1;
+}
+
 // A Bank item, when given, is a bank number. In a file without sections it names the file's one bank. In a section
 // the header names the bank, as GSAS-II selects it: WriteInstprm writes its bank argument there and the
 // instrument's own Bank value as an item, so the two may differ.
@@ -701,9 +708,7 @@ InstrumentFile read_instprm(const std::string& path) {
     for (std::size_t i = 0; i < file.lines.size(); ++i) {
         const std::string& raw = file.lines[i];
         if (!open_quote.empty()) {
-            std::size_t count = 0;
-            for (std::size_t at = raw.find(open_quote); at != std::string::npos; at = raw.find(open_quote, at + 3)) ++count;
-            if (count % 2 == 1) open_quote.clear();
+            if (odd_quotes(raw, open_quote)) open_quote.clear();
             continue;
         }
         if (!raw.empty() && raw.front() == '#') {
@@ -739,9 +744,7 @@ InstrumentFile read_instprm(const std::string& path) {
         }
         begun = true;
         for (const std::string quote : {"\"\"\"", "'''"}) {
-            std::size_t count = 0;
-            for (std::size_t at = raw.find(quote); at != std::string::npos; at = raw.find(quote, at + 3)) ++count;
-            if (count % 2 == 1) open_quote = quote;
+            if (odd_quotes(raw, quote)) open_quote = quote;
         }
         if (raw.find("\"\"\"") != std::string::npos || raw.find("'''") != std::string::npos) {
             refuse("a multi-line item (a pdabc look-up table) is not read");
