@@ -866,6 +866,18 @@ Dict phase_histogram(const BraggPdExperiment& experiment, const Structure& struc
                  {"hId", pattern.id}}};
 }
 
+// The site's row of anisotropic displacements, or null. A displacement type GSAS-II has no place for is refused.
+const AtomSiteAniso* displacement_tensor(const Structure& structure, const AtomSite& site, const std::string& kind,
+                                         bool anisotropic, const std::string& name) {
+    const AtomSiteAniso* tensor = nullptr;
+    for (const auto& row : structure.atom_site_aniso) {
+        if (row->id.value() == site.id.value()) tensor = row.get();
+    }
+    if (kind != "Uiso" && kind != "Biso" && !anisotropic) unsupported(name + "displacement type " + kind);
+    if (anisotropic && tensor == nullptr) unsupported(name + "the anisotropic displacements are missing");
+    return tensor;
+}
+
 // One site as GSAS-II's atom row: name, type, refine flags, x y z, occupancy, site symmetry, multiplicity, I or A,
 // Uiso, U11 U22 U33 U12 U13 U23 and the random id. Displacements are U in Å².
 List atom_row(const Structure& structure, const AtomSite& site, const Site& symmetry, const std::string& symbol,
@@ -873,13 +885,8 @@ List atom_row(const Structure& structure, const AtomSite& site, const Site& symm
     const auto name = structure.name.value() + ": " + site.id.value() + ": ";
     const std::string kind = site.adp_type.value();
     const double to_u = kind.front() == 'B' ? 1. / (8 * std::numbers::pi * std::numbers::pi) : 1.;
-    const AtomSiteAniso* tensor = nullptr;
-    for (const auto& row : structure.atom_site_aniso) {
-        if (row->id.value() == site.id.value()) tensor = row.get();
-    }
     const bool anisotropic = kind == "Uani" || kind == "Bani";
-    if (kind != "Uiso" && kind != "Biso" && !anisotropic) unsupported(name + "displacement type " + kind);
-    if (anisotropic && tensor == nullptr) unsupported(name + "the anisotropic displacements are missing");
+    const AtomSiteAniso* tensor = displacement_tensor(structure, site, kind, anisotropic, name);
     const auto atom = [&](const Parameter& p, const char* key, double factor, bool shift) {
         relations.name(p, Variable{phase_id, nullptr, key, id, factor, shift, "Phase"});
     };
