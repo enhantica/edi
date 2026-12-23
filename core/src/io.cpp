@@ -1657,37 +1657,9 @@ struct StructureTextEdit {
     ModeFamilyTextResult* mode_families;
 };
 
-Structure structure_from_block(const Block& block, const std::string& where,
-                               const WarningSink& on_warning = {}, const StructureTextEdit* edit = nullptr) {
-    require_edi_schema(block, where);
-    refuse_superspace(block, where);
-    validate_known_tags(block, where);
-    // The cell, the space group and the bond search are one row each: such an item written as a loop column would be
-    // dropped on read.
-    for (const Loop& loop : block.loops) {
-        for (const std::string& tag : loop.tags) {
-            const std::string category = detail::one_row_category(tag);
-            if (tag == detail::kModeFamiliesKey || tag == detail::kModeReferenceKey || category == "_cell" || category == "_space_group" ||
-                category == "_geom" || category == "_structure" || tag.starts_with("_edi_cell.")) {
-                fail_schema(where, "scalar-item-in-loop", tag + " is a scalar item, not a loop column");
-            }
-        }
-    }
-    Structure structure;
-    structure.name = block.name;
-    // A magnetic block may leave `_space_group` out: its symmetry then comes from its operators,
-    // held under P 1, and a save writes none (crysta's decision; edi ADR-0078).
-    const bool group_omitted = block.find("_space_group.name_h_m") == nullptr &&
-                               block.loop_with("_space_group_symop_magn_operation.xyz") != nullptr;
-    structure.space_group.name_h_m =
-        group_omitted ? std::string("P 1") : block.require("_space_group.name_h_m", where);
-    // Optional ITA coordinate-system code: carried as the raw token. Absent => empty => name-only
-    // resolution.
-    if (const std::string* code = block.find("_space_group.coord_system_code")) {
-        structure.space_group.coord_system_code = *code;
-    }
-    // Optional IUCr IT number: a positive integer, presence-tracked. `_space_group` is an
-    // unmodelled category for the tag policy, so the tag needs no registry entry.
+// Optional IUCr IT number: a positive integer, presence-tracked. `_space_group` is an
+// unmodelled category for the tag policy, so the tag needs no registry entry.
+void read_it_number(const Block& block, Structure& structure, const std::string& where) {
     if (const std::string* number = block.find("_space_group.it_number")) {
         std::size_t consumed = 0;
         int value = 0;
@@ -1702,46 +1674,9 @@ Structure structure_from_block(const Block& block, const std::string& where,
         }
         structure.space_group.it_number = value;
     }
-    read_into(structure.cell.length_a,
-              parse_parameter(cell_value(block, spec::cell_length_a.edi_names[0], where), where),
-              where);
-    read_into(structure.cell.length_b,
-              parse_parameter(cell_value(block, spec::cell_length_b.edi_names[0], where), where),
-              where);
-    read_into(structure.cell.length_c,
-              parse_parameter(cell_value(block, spec::cell_length_c.edi_names[0], where), where),
-              where);
-    read_into(structure.cell.angle_alpha,
-              parse_parameter(cell_value(block, spec::cell_angle_alpha.edi_names[0], where), where),
-              where);
-    read_into(structure.cell.angle_beta,
-              parse_parameter(cell_value(block, spec::cell_angle_beta.edi_names[0], where), where),
-              where);
-    read_into(structure.cell.angle_gamma,
-              parse_parameter(cell_value(block, spec::cell_angle_gamma.edi_names[0], where), where),
-              where);
-    const auto* families = block.find(detail::kModeFamiliesKey);
-    for (const char* tag : kCellTargetUncertainties) {
-        if (block.find(tag)) structure.fixed_target_uncertainty_companions.emplace(tag);
-    }
-    for (const char* tag : kSiteTargetUncertainties) {
-        if (block.loop_with(tag)) structure.fixed_target_uncertainty_companions.emplace(tag);
-    }
-    const bool optional_target_uncertainties =
-        block.find(detail::kModeReferenceKey) ||
-        (families && !block.bare_markers.contains(detail::kModeFamiliesKey)) ||
-        !structure.fixed_target_uncertainty_companions.empty();
-    const auto axes = structure.cell.parameters();
-    for (std::size_t k = 0; k < axes.size(); ++k) {
-        const char* tag = kCellTargetUncertainties[k];
-        if (const auto* value = block.find(tag); value && !block.bare_markers.contains(tag)) {
-            read_fixed_target_uncertainty(*axes[k], *value, tag, where);
-        } else if (optional_target_uncertainties && !axes[k]->free.get()) {
-            axes[k]->uncertainty = std::nullopt;
-        }
-    }
-    require_realizable_cell(structure.cell, where);
+}
 
+void read_geom(const Block& block, Structure& structure, const std::string& where) {
     // The bond-generation cutoffs, presence-tracked — an absent tag stays unset and takes crysta's
     // default. `_geom` is an unmodelled category for the tag policy, so the two tags need no
     // registry entry; a declared value is finite and >= 0.
@@ -1782,7 +1717,9 @@ Structure structure_from_block(const Block& block, const std::string& where,
         }
         structure.geom.bond_rules = std::move(declared);
     }
+}
 
+void read_calc_method(const Block& block, Structure& structure, const std::string& where) {
     // How the structure's intensities are calculated (edi ADR-0114), absent for Rietveld. Its CIF name is read
     // too; crysta decides which tokens there are.
     const std::string* method = block.find("_structure.calc_method");
@@ -1797,87 +1734,46 @@ Structure structure_from_block(const Block& block, const std::string& where,
             fail_domain(where, "unknown-calc-method", "_structure.calc_method '" + *method + "': " + error.what());
         }
     }
+}
 
-    if (const std::string* identity = block.find("_edi_crystal_identity.preserve")) {
-        if (*identity != "yes") {
-            fail_domain(where, "invalid-crystal-identity", "_edi_crystal_identity.preserve must be yes");
-        }
-        structure.preserve_crystal_identity = true;
-    }
-
-    // A Le Bail or Pawley structure needs no atoms (edi ADR-0114); a Rietveld one does.
-    const Loop* loop = block.loop_with("_atom_site.id");
-    const TypeCase type_case = type_case_of(block, where);
-    if (loop == nullptr && !extracts_intensities(structure)) {
-        fail_schema(where, "missing-atom-site-loop", "missing _atom_site loop");
-    }
-    // A site keeps the type its file declares (ADR-0027): `adp_iso` is read in that type,
-    // and a file that declares none is Biso. An unknown type refuses.
-    const int adp_type_column = loop != nullptr ? loop->column("_atom_site.adp_type") : -1;
-    const int wyckoff = loop != nullptr ? loop->column("_atom_site.wyckoff_letter") : -1;
-    std::vector<std::size_t> sites_without_letter;
-    const std::vector<std::vector<std::string>> no_sites;
-    const auto& site_rows = loop != nullptr ? loop->rows : no_sites;
-    for (std::size_t row_index = 0; row_index < site_rows.size(); ++row_index) {
-        const auto& row = site_rows[row_index];
-        AtomSite site;
-        site.id = loop_cell(*loop, row, "_atom_site.id", where);
-        site.type_symbol = in_case(type_case, loop_cell(*loop, row, "_atom_site.type_symbol", where));
-        if (wyckoff >= 0) {
-            site.wyckoff_letter = row[static_cast<std::size_t>(wyckoff)];
-        }
-        const std::size_t index = structure.atom_sites.size();
-        if (wyckoff < 0 || loop->bare_markers.contains({index, static_cast<std::size_t>(wyckoff)})) {
-            sites_without_letter.push_back(index);
-        }
-        // A type IV site's saved symmetry, restored as written.
-        if (const int symmetry = loop->column("_atom_site.signed_site_symmetry"); symmetry >= 0) {
-            const std::string& stated = row[static_cast<std::size_t>(symmetry)];
-            if (stated != "." && stated != "?") site.signed_site_symmetry = stated;
-        }
-        read_into(site.fract_x,
-                  parse_parameter(
-                      loop_cell(*loop, row, spec::atom_site_fract_x.edi_names[0], where), where),
-                  where);
-        read_into(site.fract_y,
-                  parse_parameter(
-                      loop_cell(*loop, row, spec::atom_site_fract_y.edi_names[0], where), where),
-                  where);
-        read_into(site.fract_z,
-                  parse_parameter(
-                      loop_cell(*loop, row, spec::atom_site_fract_z.edi_names[0], where), where),
-                  where);
-        read_into(site.occupancy,
-                  parse_parameter(
-                      loop_cell(*loop, row, spec::atom_site_occupancy.edi_names[0], where), where),
-                  where);
-        const std::array targets{&site.fract_x, &site.fract_y, &site.fract_z, &site.occupancy};
-        for (std::size_t k = 0; k < targets.size(); ++k) {
-            const char* tag = kSiteTargetUncertainties[k];
-            const int column = loop->column(tag);
-            if (column >= 0 && !loop->bare_markers.contains({row_index, static_cast<std::size_t>(column)})) {
-                read_fixed_target_uncertainty(*targets[k], row[static_cast<std::size_t>(column)], tag, where);
-            } else if (optional_target_uncertainties && !targets[k]->free.get()) {
-                targets[k]->uncertainty = std::nullopt;
+void read_scattering_lengths(const Block& block, Structure& structure, const std::string& where) {
+    // The optional declared scattering-length map (`Structure.scattering_lengths_fm`). Absent
+    // means "not set" — the built-in table applies by element lookup; there is no other route
+    // for the value to arrive. A duplicate element declaration fails closed rather than
+    // silently letting the last row win.
+    if (const Loop* lengths = block.loop_with("_scattering_length.type_symbol")) {
+        std::map<std::string, double> declared;
+        for (const auto& row : lengths->rows) {
+            const std::string symbol =
+                loop_cell(*lengths, row, "_scattering_length.type_symbol", where);
+            const double length_fm =
+                to_double(loop_cell(*lengths, row, "_scattering_length.length_fm", where), where);
+            if (!declared.emplace(symbol, length_fm).second) {
+                fail_schema(where, "duplicate-scattering-length",
+                            "_scattering_length loop declares '" + symbol + "' more than once");
             }
         }
-        Parameter adp = parse_parameter(
-            loop_cell(*loop, row, spec::atom_site_adp_iso.edi_names[0], where), where);
-        if (adp_type_column >= 0) {
-            const std::string& adp_type = row[static_cast<std::size_t>(adp_type_column)];
-            if (adp_type != "." && !adp_type.empty()) {
-                if (!is_adp_type(adp_type)) {
-                    fail_domain(where, "unreadable-adp-type",
-                                "_atom_site.adp_type '" + adp_type +
-                                    "' is not one of Biso, Uiso, Bani, Uani, beta");
-                }
-                site.adp_type = adp_type;
-            }
-        }
-        read_into(site.adp_iso, adp, where);
-        structure.atom_sites.push_back(site);
+        check_deuterium_lengths(declared, where + ": the _scattering_length loop");
+        structure.scattering_lengths_fm = std::move(declared);
     }
+}
 
+void read_structure_view(const Block& block, Structure& structure, const std::string& where) {
+    // How the Structure view shows it, as saved: each value one its dictionary entry admits, as crysta reads it.
+    std::map<std::string, std::string> view;
+    for (const auto& [tag, value] : block.items) {
+        if (tag.starts_with("_structure_view.")) {
+            const std::string item = tag.substr(std::string_view("_structure_view.").size());
+            if (const std::string why = detail::structure_view_refusal(item, value); !why.empty()) {
+                fail_schema(where, "invalid-structure-view", why);
+            }
+            view[item] = value;
+        }
+    }
+    structure.view = std::move(view);
+}
+
+void read_aniso_rows(const Block& block, Structure& structure, const std::string& where) {
     // The anisotropic sites' tensors, one row per anisotropic site.
     // The category's columns share the id tag's category prefix.
     const std::string aniso_id = "_atom_site_aniso.id";
@@ -1919,58 +1815,10 @@ Structure structure_from_block(const Block& block, const std::string& where,
                         "isotropic type '" + site->adp_type.value() + "'");
         }
     }
-    read_magnetic(block, structure, where, type_case);
-    // A Magnetic structure is written without `_space_group` (edi ADR-0078): its family table setting is found again
-    // from its operators, else its symmetry comes from them alone. Older files also declare `_space_group`: when a
-    // BNS number is given, resolve the family the same way, before applying any displacement or coordinate ties.
-    if (group_omitted) {
-        structure.magnetic.modify([](MagneticDescription& magnetic) { magnetic.space_group_declared = false; });
-    } else {
-        identify_declared_magnetic_family(structure);
-    }
-    if (group_omitted || !structure.magnetic->group.number_bns.empty()) {
-        adopt_magnetic_family_setting(structure);
-    }
-    // A BNS transform that parses names the setting: it must map the BNS standard onto the operations.
-    if (!bns_transform_consistent(structure.magnetic)) {
-        fail_domain(where, "inconsistent-bns-transform",
-                    "the BNS transform does not map the BNS standard setting onto the magnetic operations");
-    }
-    if (structure.magnetic->operations.empty()) {
-        for (const std::size_t index : sites_without_letter) {
-            AtomSite& site = *structure.atom_sites[index];
-            site.wyckoff_letter = detail::inferred_wyckoff_letter(structure, site);
-        }
-    }
-    // An anisotropic site without a tensor row gets the tensor of its isotropic value, and every tensor loads as
-    // its resolved site symmetry ties it, with adp_iso its equivalent (ADR 0027).
-    add_missing_aniso_rows(structure);
-    complete_atom_site_aniso(structure);
-    // crysta's one acceptance rule for a magnetic structure, as its own load applies it.
-    if (!structure.magnetic->operations.empty() || !structure.magnetic->radial_coefficients.empty()) {
-        try {
-            check_magnetic_acceptance(structure);
-            // Tied components as crysta's load sets them; a type IV site with a saved letter is restored
-            // from it.
-            complete_atom_site_moments(structure, true);
-        } catch (const std::invalid_argument& error) {
-            fail_schema(where, "magnetic-refused", error.what());
-        }
-    } else {
-        // A structure that holds only its propagation vectors (k chosen before its operators): each read as crysta
-        // admits it, the same exact value and refusal as a typed or edited k, though no geometry is checked yet.
-        for (const auto& [id, text] : structure.magnetic->propagation_vectors) {
-            try {
-                detail::check_propagation_vector(text, id);
-            } catch (const std::invalid_argument& error) {
-                fail_schema(where, "magnetic-refused", error.what());
-            }
-        }
-    }
-    if (edit && (!edit->live.mode_amplitudes.empty() || !structure.magnetic->kept_iso.empty())) {
-        keep_text_targets(structure, edit->live, edit->saved);
-        require_realizable_cell(structure.cell, where);
-    }
+}
+
+void read_mode_families(const Block& block, Structure& structure, const std::string& where,
+                        const WarningSink& on_warning, const StructureTextEdit* edit, const Loop* loop) {
     // A displacive, occupancy or strain family in the `_iso_` text gives the structure its amplitude rows.
     try {
         const auto* selection = block.find(detail::kModeFamiliesKey);
@@ -2023,38 +1871,228 @@ Structure structure_from_block(const Block& block, const std::string& where,
     } catch (const std::invalid_argument& error) {
         fail_schema(where, "mode-family-refused", std::string(detail::kModeFamiliesKey) + ": " + error.what());
     }
+}
 
-    // The optional declared scattering-length map (`Structure.scattering_lengths_fm`). Absent
-    // means "not set" — the built-in table applies by element lookup; there is no other route
-    // for the value to arrive. A duplicate element declaration fails closed rather than
-    // silently letting the last row win.
-    if (const Loop* lengths = block.loop_with("_scattering_length.type_symbol")) {
-        std::map<std::string, double> declared;
-        for (const auto& row : lengths->rows) {
-            const std::string symbol =
-                loop_cell(*lengths, row, "_scattering_length.type_symbol", where);
-            const double length_fm =
-                to_double(loop_cell(*lengths, row, "_scattering_length.length_fm", where), where);
-            if (!declared.emplace(symbol, length_fm).second) {
-                fail_schema(where, "duplicate-scattering-length",
-                            "_scattering_length loop declares '" + symbol + "' more than once");
+// One row of the atom site loop as a site, with the type its file declares (ADR-0027).
+AtomSite site_from_row(const Loop* loop, const std::vector<std::string>& row, std::size_t row_index,
+                       const TypeCase& type_case, int wyckoff, int adp_type_column,
+                       bool optional_target_uncertainties, const std::string& where) {
+    AtomSite site;
+    site.id = loop_cell(*loop, row, "_atom_site.id", where);
+    site.type_symbol = in_case(type_case, loop_cell(*loop, row, "_atom_site.type_symbol", where));
+    if (wyckoff >= 0) {
+        site.wyckoff_letter = row[static_cast<std::size_t>(wyckoff)];
+    }
+    // A type IV site's saved symmetry, restored as written.
+    if (const int symmetry = loop->column("_atom_site.signed_site_symmetry"); symmetry >= 0) {
+        const std::string& stated = row[static_cast<std::size_t>(symmetry)];
+        if (stated != "." && stated != "?") site.signed_site_symmetry = stated;
+    }
+    read_into(site.fract_x,
+              parse_parameter(
+                  loop_cell(*loop, row, spec::atom_site_fract_x.edi_names[0], where), where),
+              where);
+    read_into(site.fract_y,
+              parse_parameter(
+                  loop_cell(*loop, row, spec::atom_site_fract_y.edi_names[0], where), where),
+              where);
+    read_into(site.fract_z,
+              parse_parameter(
+                  loop_cell(*loop, row, spec::atom_site_fract_z.edi_names[0], where), where),
+              where);
+    read_into(site.occupancy,
+              parse_parameter(
+                  loop_cell(*loop, row, spec::atom_site_occupancy.edi_names[0], where), where),
+              where);
+    const std::array targets{&site.fract_x, &site.fract_y, &site.fract_z, &site.occupancy};
+    for (std::size_t k = 0; k < targets.size(); ++k) {
+        const char* tag = kSiteTargetUncertainties[k];
+        const int column = loop->column(tag);
+        if (column >= 0 && !loop->bare_markers.contains({row_index, static_cast<std::size_t>(column)})) {
+            read_fixed_target_uncertainty(*targets[k], row[static_cast<std::size_t>(column)], tag, where);
+        } else if (optional_target_uncertainties && !targets[k]->free.get()) {
+            targets[k]->uncertainty = std::nullopt;
+        }
+    }
+    Parameter adp = parse_parameter(
+        loop_cell(*loop, row, spec::atom_site_adp_iso.edi_names[0], where), where);
+    if (adp_type_column >= 0) {
+        const std::string& adp_type = row[static_cast<std::size_t>(adp_type_column)];
+        if (adp_type != "." && !adp_type.empty()) {
+            if (!is_adp_type(adp_type)) {
+                fail_domain(where, "unreadable-adp-type",
+                            "_atom_site.adp_type '" + adp_type +
+                                "' is not one of Biso, Uiso, Bani, Uani, beta");
+            }
+            site.adp_type = adp_type;
+        }
+    }
+    read_into(site.adp_iso, adp, where);
+    return site;
+}
+
+Structure structure_from_block(const Block& block, const std::string& where,
+                               const WarningSink& on_warning = {}, const StructureTextEdit* edit = nullptr) {
+    require_edi_schema(block, where);
+    refuse_superspace(block, where);
+    validate_known_tags(block, where);
+    // The cell, the space group and the bond search are one row each: such an item written as a loop column would be
+    // dropped on read.
+    for (const Loop& loop : block.loops) {
+        for (const std::string& tag : loop.tags) {
+            const std::string category = detail::one_row_category(tag);
+            if (tag == detail::kModeFamiliesKey || tag == detail::kModeReferenceKey || category == "_cell" || category == "_space_group" ||
+                category == "_geom" || category == "_structure" || tag.starts_with("_edi_cell.")) {
+                fail_schema(where, "scalar-item-in-loop", tag + " is a scalar item, not a loop column");
             }
         }
-        check_deuterium_lengths(declared, where + ": the _scattering_length loop");
-        structure.scattering_lengths_fm = std::move(declared);
     }
-    // How the Structure view shows it, as saved: each value one its dictionary entry admits, as crysta reads it.
-    std::map<std::string, std::string> view;
-    for (const auto& [tag, value] : block.items) {
-        if (tag.starts_with("_structure_view.")) {
-            const std::string item = tag.substr(std::string_view("_structure_view.").size());
-            if (const std::string why = detail::structure_view_refusal(item, value); !why.empty()) {
-                fail_schema(where, "invalid-structure-view", why);
-            }
-            view[item] = value;
+    Structure structure;
+    structure.name = block.name;
+    // A magnetic block may leave `_space_group` out: its symmetry then comes from its operators,
+    // held under P 1, and a save writes none (crysta's decision; edi ADR-0078).
+    const bool group_omitted = block.find("_space_group.name_h_m") == nullptr &&
+                               block.loop_with("_space_group_symop_magn_operation.xyz") != nullptr;
+    structure.space_group.name_h_m =
+        group_omitted ? std::string("P 1") : block.require("_space_group.name_h_m", where);
+    // Optional ITA coordinate-system code: carried as the raw token. Absent => empty => name-only
+    // resolution.
+    if (const std::string* code = block.find("_space_group.coord_system_code")) {
+        structure.space_group.coord_system_code = *code;
+    }
+    read_it_number(block, structure, where);
+    read_into(structure.cell.length_a,
+              parse_parameter(cell_value(block, spec::cell_length_a.edi_names[0], where), where),
+              where);
+    read_into(structure.cell.length_b,
+              parse_parameter(cell_value(block, spec::cell_length_b.edi_names[0], where), where),
+              where);
+    read_into(structure.cell.length_c,
+              parse_parameter(cell_value(block, spec::cell_length_c.edi_names[0], where), where),
+              where);
+    read_into(structure.cell.angle_alpha,
+              parse_parameter(cell_value(block, spec::cell_angle_alpha.edi_names[0], where), where),
+              where);
+    read_into(structure.cell.angle_beta,
+              parse_parameter(cell_value(block, spec::cell_angle_beta.edi_names[0], where), where),
+              where);
+    read_into(structure.cell.angle_gamma,
+              parse_parameter(cell_value(block, spec::cell_angle_gamma.edi_names[0], where), where),
+              where);
+    const auto* families = block.find(detail::kModeFamiliesKey);
+    for (const char* tag : kCellTargetUncertainties) {
+        if (block.find(tag)) structure.fixed_target_uncertainty_companions.emplace(tag);
+    }
+    for (const char* tag : kSiteTargetUncertainties) {
+        if (block.loop_with(tag)) structure.fixed_target_uncertainty_companions.emplace(tag);
+    }
+    const bool optional_target_uncertainties =
+        block.find(detail::kModeReferenceKey) ||
+        (families && !block.bare_markers.contains(detail::kModeFamiliesKey)) ||
+        !structure.fixed_target_uncertainty_companions.empty();
+    const auto axes = structure.cell.parameters();
+    for (std::size_t k = 0; k < axes.size(); ++k) {
+        const char* tag = kCellTargetUncertainties[k];
+        if (const auto* value = block.find(tag); value && !block.bare_markers.contains(tag)) {
+            read_fixed_target_uncertainty(*axes[k], *value, tag, where);
+        } else if (optional_target_uncertainties && !axes[k]->free.get()) {
+            axes[k]->uncertainty = std::nullopt;
         }
     }
-    structure.view = std::move(view);
+    require_realizable_cell(structure.cell, where);
+
+    read_geom(block, structure, where);
+
+    read_calc_method(block, structure, where);
+
+    if (const std::string* identity = block.find("_edi_crystal_identity.preserve")) {
+        if (*identity != "yes") {
+            fail_domain(where, "invalid-crystal-identity", "_edi_crystal_identity.preserve must be yes");
+        }
+        structure.preserve_crystal_identity = true;
+    }
+
+    // A Le Bail or Pawley structure needs no atoms (edi ADR-0114); a Rietveld one does.
+    const Loop* loop = block.loop_with("_atom_site.id");
+    const TypeCase type_case = type_case_of(block, where);
+    if (loop == nullptr && !extracts_intensities(structure)) {
+        fail_schema(where, "missing-atom-site-loop", "missing _atom_site loop");
+    }
+    // A site keeps the type its file declares (ADR-0027): `adp_iso` is read in that type,
+    // and a file that declares none is Biso. An unknown type refuses.
+    const int adp_type_column = loop != nullptr ? loop->column("_atom_site.adp_type") : -1;
+    const int wyckoff = loop != nullptr ? loop->column("_atom_site.wyckoff_letter") : -1;
+    std::vector<std::size_t> sites_without_letter;
+    const std::vector<std::vector<std::string>> no_sites;
+    const auto& site_rows = loop != nullptr ? loop->rows : no_sites;
+    for (std::size_t row_index = 0; row_index < site_rows.size(); ++row_index) {
+        const auto& row = site_rows[row_index];
+        const std::size_t index = structure.atom_sites.size();
+        if (wyckoff < 0 || loop->bare_markers.contains({index, static_cast<std::size_t>(wyckoff)})) {
+            sites_without_letter.push_back(index);
+        }
+        AtomSite site = site_from_row(loop, row, row_index, type_case, wyckoff, adp_type_column,
+                                      optional_target_uncertainties, where);
+        structure.atom_sites.push_back(site);
+    }
+
+    read_aniso_rows(block, structure, where);
+    read_magnetic(block, structure, where, type_case);
+    // A Magnetic structure is written without `_space_group` (edi ADR-0078): its family table setting is found again
+    // from its operators, else its symmetry comes from them alone. Older files also declare `_space_group`: when a
+    // BNS number is given, resolve the family the same way, before applying any displacement or coordinate ties.
+    if (group_omitted) {
+        structure.magnetic.modify([](MagneticDescription& magnetic) { magnetic.space_group_declared = false; });
+    } else {
+        identify_declared_magnetic_family(structure);
+    }
+    if (group_omitted || !structure.magnetic->group.number_bns.empty()) {
+        adopt_magnetic_family_setting(structure);
+    }
+    // A BNS transform that parses names the setting: it must map the BNS standard onto the operations.
+    if (!bns_transform_consistent(structure.magnetic)) {
+        fail_domain(where, "inconsistent-bns-transform",
+                    "the BNS transform does not map the BNS standard setting onto the magnetic operations");
+    }
+    if (structure.magnetic->operations.empty()) {
+        for (const std::size_t index : sites_without_letter) {
+            AtomSite& site = *structure.atom_sites[index];
+            site.wyckoff_letter = detail::inferred_wyckoff_letter(structure, site);
+        }
+    }
+    // An anisotropic site without a tensor row gets the tensor of its isotropic value, and every tensor loads as
+    // its resolved site symmetry ties it, with adp_iso its equivalent (ADR 0027).
+    add_missing_aniso_rows(structure);
+    complete_atom_site_aniso(structure);
+    // crysta's one acceptance rule for a magnetic structure, as its own load applies it.
+    if (!structure.magnetic->operations.empty() || !structure.magnetic->radial_coefficients.empty()) {
+        try {
+            check_magnetic_acceptance(structure);
+            // Tied components as crysta's load sets them; a type IV site with a saved letter is restored
+            // from it.
+            complete_atom_site_moments(structure, true);
+        } catch (const std::invalid_argument& error) {
+            fail_schema(where, "magnetic-refused", error.what());
+        }
+    } else {
+        // A structure that holds only its propagation vectors (k chosen before its operators): each read as crysta
+        // admits it, the same exact value and refusal as a typed or edited k, though no geometry is checked yet.
+        for (const auto& [id, text] : structure.magnetic->propagation_vectors) {
+            try {
+                detail::check_propagation_vector(text, id);
+            } catch (const std::invalid_argument& error) {
+                fail_schema(where, "magnetic-refused", error.what());
+            }
+        }
+    }
+    if (edit && (!edit->live.mode_amplitudes.empty() || !structure.magnetic->kept_iso.empty())) {
+        keep_text_targets(structure, edit->live, edit->saved);
+        require_realizable_cell(structure.cell, where);
+    }
+    read_mode_families(block, structure, where, on_warning, edit, loop);
+
+    read_scattering_lengths(block, structure, where);
+    read_structure_view(block, structure, where);
     return structure;
 }
 
