@@ -6122,6 +6122,23 @@ struct AssistantViewModel::State {
         }
         return true;
     }
+    // A Save or a fit that has started gives the answer itself: true when the refusal is left to it.
+    bool widget_refuse_to_worker(const std::shared_ptr<NativeWidget>& run, const QPointer<AssistantViewModel>& receiver) {
+        // The actual save worker retains the original result/RPC owner.
+        if (run->tool == "save_project" && native_save && native_save->call.record == run->call.record &&
+            (native_save->ticket || native_save->submitting)) {
+            native_cancel_save();
+            if (receiver && widget_owned(run)) widget_end(run);
+            return true;
+        }
+        // Real admitted work retains its original final-report/RPC owner.
+        if (run->tool == "run_fit" && native_fit && native_fit->nativeActive()) {
+            try { native_fit->cancel(); } catch (...) { if (receiver && widget_owned(run)) native_fence(); }
+            if (receiver && widget_owned(run)) widget_end(run);
+            return true;
+        }
+        return false;
+    }
     void widget_refuse(const std::shared_ptr<NativeWidget>& run, const QString& reason,
                        std::source_location caller = std::source_location::current()) noexcept {
         if (step_cancelling(run->call)) return;
@@ -6148,19 +6165,7 @@ struct AssistantViewModel::State {
         }
         if (!parameter_refusal_logged(run, receiver, caller)) return;
         try {
-            // The actual save worker retains the original result/RPC owner.
-            if (run->tool == "save_project" && native_save && native_save->call.record == run->call.record &&
-                (native_save->ticket || native_save->submitting)) {
-                native_cancel_save();
-                if (receiver && widget_owned(run)) widget_end(run);
-                return;
-            }
-            // Real admitted work retains its original final-report/RPC owner.
-            if (run->tool == "run_fit" && native_fit && native_fit->nativeActive()) {
-                try { native_fit->cancel(); } catch (...) { if (receiver && widget_owned(run)) native_fence(); }
-                if (receiver && widget_owned(run)) widget_end(run);
-                return;
-            }
+            if (widget_refuse_to_worker(run, receiver)) return;
             if (run->fit_token && run->project) {
                 run->project->fit()->discardNativePreparation(run->fit_token);
                 if (native_fit == run->project->fit()) native_fit.clear();
