@@ -8,6 +8,7 @@
 #include <filesystem>
 #include <format>
 #include <fstream>
+#include <functional>
 #include <locale>
 #include <set>
 #include <sstream>
@@ -151,6 +152,19 @@ const Parameter* phase_lorentz(const BraggPdExperiment& experiment, const Option
     return terms.front();
 }
 
+// Refuses the experiment being checked for the reason given.
+using Refuse = std::function<void(const std::string& reason)>;
+
+void admit_instrument(const InstrumentBase& instrument, const Refuse& refuse) {
+    if (!instrument.setup_wavelength || !(instrument.setup_wavelength->value.get() > 0.)) {
+        refuse("it needs a positive wavelength");
+    }
+    if (!zero(instrument.calib_sample_displacement)) refuse("cryspy has no sample displacement");
+    if (!zero(instrument.calib_sample_transparency)) refuse("cryspy has no sample transparency");
+    if (!zero(instrument.setup_wavelength_2_to_1_ratio)) refuse("cryspy has no second wavelength");
+    if (!zero(instrument.setup_polarization_coefficient)) refuse("cryspy has no polarization correction here");
+}
+
 void admit_experiment(const BraggPdExperiment& experiment, const Project& project) {
     const auto where = "experiment " + experiment.name.value() + ": ";
     const auto refuse = [&](const std::string& what) { unsupported(where + what); };
@@ -160,14 +174,7 @@ void admit_experiment(const BraggPdExperiment& experiment, const Project& projec
         experiment.experiment_type.effective_radiation_probe() != RadiationProbeEnum::NEUTRON) {
         refuse("the cryspy export writes constant-wavelength neutron powder diffraction only");
     }
-    const auto& instrument = experiment.instrument;
-    if (!instrument.setup_wavelength || !(instrument.setup_wavelength->value.get() > 0.)) {
-        refuse("it needs a positive wavelength");
-    }
-    if (!zero(instrument.calib_sample_displacement)) refuse("cryspy has no sample displacement");
-    if (!zero(instrument.calib_sample_transparency)) refuse("cryspy has no sample transparency");
-    if (!zero(instrument.setup_wavelength_2_to_1_ratio)) refuse("cryspy has no second wavelength");
-    if (!zero(instrument.setup_polarization_coefficient)) refuse("cryspy has no polarization correction here");
+    admit_instrument(experiment.instrument, refuse);
     if (experiment.absorption.type.value_or("none") != "none" || !zero(experiment.absorption.mu_r) ||
         !zero(experiment.absorption.abscor1)) {
         refuse("cryspy has no absorption correction");
