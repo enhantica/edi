@@ -53,26 +53,16 @@ struct Kept {
     std::vector<std::size_t> runs;
 };
 
-// `breaks`, when given, marks the rows a run must not continue into from the row before (a segment crossing an
-// excluded region with no sample inside it).
-Kept decimate(std::span<const double> x, std::span<const double> low, std::span<const double> high,
-              double x_min, double x_max, int columns, std::span<const char> breaks = {}) {
-    Kept kept;
-    const std::size_t n = std::min({x.size(), low.size(), high.size()});
-    if (n == 0) {
-        return kept;
-    }
-    const auto valid = [&](std::size_t i) { return !std::isnan(low[i]) && !std::isnan(high[i]); };
+// The visible rows, and on a monotonic axis one row beyond each edge: 0 for a row left out, 1 for a row in the view,
+// 2 for an edge neighbour.
+std::vector<char> visible_rows(std::span<const double> x, double x_min, double x_max) {
+    const std::size_t n = x.size();
     const auto inside = [&](std::size_t i) { return x[i] >= x_min && x[i] <= x_max; };
-    const bool binned = columns > 0 && x_max > x_min && monotonic(x.first(n));
-    const Columns bins{x_min, x_max, binned ? columns : 0};
-
-    // The visible rows, and on a monotonic axis one row beyond each edge.
     std::vector<char> visible(n, 0);
     for (std::size_t i = 0; i < n; ++i) {
         visible[i] = inside(i) ? 1 : 0;
     }
-    if (monotonic(x.first(n))) {
+    if (monotonic(x)) {
         for (std::size_t i = 0; i < n; ++i) {
             if (!inside(i) && ((i > 0 && inside(i - 1)) || (i + 1 < n && inside(i + 1)))) {
                 visible[i] = 2;  // an edge neighbour: always kept, in a column of its own
@@ -87,47 +77,86 @@ Kept decimate(std::span<const double> x, std::span<const double> low, std::span<
             }
         }
     }
+    return visible;
+}
 
-    // One group: the rows of one run in one pixel column.
-    struct Group {
-        std::size_t count = 0, first = 0, last = 0, least = 0, greatest = 0;
-        std::size_t few[4] = {0, 0, 0, 0};
-    } group;
+// One group: the rows of one run in one pixel column.
+struct Group {
+    std::size_t count = 0, first = 0, last = 0, least = 0, greatest = 0;
+    std::size_t few[4] = {0, 0, 0, 0};
+};
+
+// Adds the rows a group keeps, at most four, and empties the group.
+void close_group(Kept& kept, Group& group, std::size_t run) {
+    if (group.count == 0) {
+        return;
+    }
+    if (group.count <= 4) {
+        for (std::size_t k = 0; k < group.count; ++k) {
+            kept.rows.push_back(group.few[k]);
+            kept.runs.push_back(run);
+        }
+    } else {
+        std::size_t picks[4] = {group.first, group.least, group.greatest, group.last};
+        std::sort(std::begin(picks), std::end(picks));
+        std::size_t previous = kNoRow;
+        for (const std::size_t pick : picks) {
+            if (pick != previous) {
+                kept.rows.push_back(pick);
+                kept.runs.push_back(run);
+                previous = pick;
+            }
+        }
+    }
+    group = Group{};
+}
+
+// Takes row `i` into the group.
+void add_row(Group& group, std::size_t i, std::span<const double> low, std::span<const double> high) {
+    if (group.count == 0) {
+        group.first = group.least = group.greatest = i;
+    }
+    if (group.count < 4) {
+        group.few[group.count] = i;
+    }
+    if (low[i] < low[group.least]) {
+        group.least = i;
+    }
+    if (high[i] > high[group.greatest]) {
+        group.greatest = i;
+    }
+    group.last = i;
+    ++group.count;
+}
+
+// `breaks`, when given, marks the rows a run must not continue into from the row before (a segment crossing an
+// excluded region with no sample inside it).
+Kept decimate(std::span<const double> x, std::span<const double> low, std::span<const double> high,
+              double x_min, double x_max, int columns, std::span<const char> breaks = {}) {
+    Kept kept;
+    const std::size_t n = std::min({x.size(), low.size(), high.size()});
+    if (n == 0) {
+        return kept;
+    }
+    const auto valid = [&](std::size_t i) { return !std::isnan(low[i]) && !std::isnan(high[i]); };
+    const bool binned = columns > 0 && x_max > x_min && monotonic(x.first(n));
+    const Columns bins{x_min, x_max, binned ? columns : 0};
+
+    const std::vector<char> visible = visible_rows(x.first(n), x_min, x_max);
+
+    Group group;
     std::size_t run = 0;
     bool in_run = false;
     int column = 0;
-    const auto flush = [&] {
-        if (group.count == 0) {
-            return;
-        }
-        if (group.count <= 4) {
-            for (std::size_t k = 0; k < group.count; ++k) {
-                kept.rows.push_back(group.few[k]);
-                kept.runs.push_back(run);
-            }
-        } else {
-            std::size_t picks[4] = {group.first, group.least, group.greatest, group.last};
-            std::sort(std::begin(picks), std::end(picks));
-            std::size_t previous = kNoRow;
-            for (const std::size_t pick : picks) {
-                if (pick != previous) {
-                    kept.rows.push_back(pick);
-                    kept.runs.push_back(run);
-                    previous = pick;
-                }
-            }
-        }
-        group = Group{};
-    };
     for (std::size_t i = 0; i < n; ++i) {
         if (in_run && i < breaks.size() && breaks[i] != 0) {
-            flush();
+            close_group(kept, group, run);
             ++run;
             in_run = false;
         }
         if (visible[i] == 0 || !valid(i)) {
             if (in_run) {
-                flush();
+                close_group(kept, group, run);
                 ++run;
                 in_run = false;
             }
@@ -136,26 +165,13 @@ Kept decimate(std::span<const double> x, std::span<const double> low, std::span<
         // Without bins every row is a group of its own; an edge neighbour is one too.
         const int here = !binned ? -1 : visible[i] == 2 ? -2 : bins.of(x[i]);
         if (in_run && (here < 0 || here != column)) {
-            flush();
+            close_group(kept, group, run);
         }
         in_run = true;
         column = here;
-        if (group.count == 0) {
-            group.first = group.least = group.greatest = i;
-        }
-        if (group.count < 4) {
-            group.few[group.count] = i;
-        }
-        if (low[i] < low[group.least]) {
-            group.least = i;
-        }
-        if (high[i] > high[group.greatest]) {
-            group.greatest = i;
-        }
-        group.last = i;
-        ++group.count;
+        add_row(group, i, low, high);
     }
-    flush();
+    close_group(kept, group, run);
     return kept;
 }
 
