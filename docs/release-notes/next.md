@@ -45,4 +45,3 @@
 - In Chrome and Edge, Save no longer removes hidden files and folders, such as a `.git`, or a `build` folder from a project folder on your disk. `web` <!-- interfaces: web -->
 - Adding or reordering experiments while collection data downloads no longer stops the others from getting their data. `desktop` `web` <!-- interfaces: desktop,web -->
 - A linked NeXus series downloaded with Download shows every pattern afterwards. `desktop` `web` <!-- interfaces: desktop,web -->
-- A fit command that cannot replace the results table of the fit before stops before the fit and names the file, instead of leaving the old table beside the new project with only a warning. `cli-py` `cli` <!-- interfaces: cli-python,cli-standalone -->

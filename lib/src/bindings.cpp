@@ -6493,7 +6493,6 @@ NB_MODULE(_edi, m) {
         .def_ro("converged", &edi::FitResultBase::converged)
         .def_ro("patterns_saved", &edi::FitResultBase::patterns_saved,
                 "How many CSV files a scan's fit wrote in analysis/patterns (sequential_fit.save_patterns).")
-        .def_ro("_results_problem", &edi::FitResultBase::results_problem)
         .def_ro("patterns_problem", &edi::FitResultBase::patterns_problem,
                 "Why the rest of a scan's patterns could not be saved; empty when all were.")
         .def_ro("stopping_rule", &edi::FitResultBase::stopping_rule,
@@ -7455,15 +7454,11 @@ NB_MODULE(_edi, m) {
                 save_project_advancing_last_modified(self, self.path);
             },
             "Internal: write the project back silently (the machine channel's save).")
-        .def("_require_replaceable_results", &edi::require_replaceable_results,
-             nb::call_guard<nb::gil_scoped_release>(),
-             "Internal: refuse before a fit when the results table of the fit before cannot be taken away.")
         .def(
             "_save_fitted",
             [](edi::Project& self, edi::FitResultBase& outcome) {
-                // The save waits for the project's lock: another Python thread may hold it.
-                const nb::gil_scoped_release unlocked;
-                edi::save_fitted_project(self, outcome);
+                save_project_advancing_last_modified(self, self.path);
+                (void)edi::take_saved_outcome(self, outcome);
             },
             "outcome"_a,
             "Internal: write a fitted project folder back silently; `outcome` takes how the fit ended at the values the "

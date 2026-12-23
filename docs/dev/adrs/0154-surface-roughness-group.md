@@ -76,12 +76,6 @@ make the factor negative, the saved fit result says **Not physical**, and the re
 report follow it. The report then also gives how the fit itself ended (`x-edi.status_before_save`). A save repeats none
 of the warnings the last calculation gave.
 
-Both fit commands take the results table of the fit before away, save the project and then write the new table, so an
-older success never stands beside a project that is not physical. They try before the fit whether the table can be
-taken away, and stop there with the file's name if not. If it fails only after the fit, the project is saved all the
-same, the report says so (`x-edi.earlier_results_table`) and the command ends with an error. A save that fails puts the
-earlier table back.
-
 A curve calculated with a negative factor is not written to a CSV file, and a structure from such a fit not to a CIF
 file or to another program's project. All are refused with the reason, because these files have no place for it that
 other programs would read. The mark

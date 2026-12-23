@@ -8883,6 +8883,11 @@ void save_project_in_place(Project& project) {
     adopt_settled_project(project, candidate);
 }
 
+void save_fitted_project(Project& project, FitResultBase& outcome) {
+    save_project_in_place(project);
+    (void)take_saved_outcome(project, outcome);
+}
+
 namespace {
 
 // The files a save writes, as paths relative to the project directory, in the loader's order.
