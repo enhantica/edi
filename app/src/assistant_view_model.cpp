@@ -11304,6 +11304,26 @@ struct AssistantViewModel::State {
         if(!native_call->record->estimate_member)throw std::runtime_error("The requested Estimate member is no longer owned by this project");
         native_call->record->estimate_id=args.value("experiment").toString();
     }
+    void native_dispatch_shown(const QString& name, const Object& args) {
+        if (name == "run_fit" && !project->fit()->available()) {
+            native_finish(false, fit_unavailable(QStringLiteral("Only an available single/joint fit has a visible native route")));
+            return;
+        }
+        if (!native_call) return;
+        const auto callCopy = *native_call;
+        const auto original_scope = native_settlement_scope(callCopy);
+        try { native_start_widget(name, args); }
+        catch (const std::exception& error) {
+            if (original_scope() && native_call && native_call->record == callCopy.record) {
+                try { native_finish(false, {{"status", "refused"}, {"message", bounded_error(QString::fromUtf8(error.what()))}}); }
+                catch (...) {
+                    if (!original_scope() || !native_call || native_call->record != callCopy.record) return;
+                    native_fence();
+                    if (original_scope() && native_call && native_call->record == callCopy.record) native_finish(false, callCopy.record->outcome);
+                }
+            }
+        }
+    }
     void native_dispatch(const QJsonValue& rpc, const Object& params, const char*& save_stage, const QString& expectedThread, const QString& expectedTurn) {
         const auto publication=file_projection();
         if(account_confirmation_pending){(void)agent->deferServerRequest(rpc,agent->outputGeneration());return;}
@@ -11454,24 +11474,7 @@ struct AssistantViewModel::State {
         if (!native_follow_page(name, args)) return;
         if (show_actions) {
             edit.reset(); // Actual visible controls own their corresponding native edits.
-            if (name == "run_fit" && !project->fit()->available()) {
-                native_finish(false, fit_unavailable(QStringLiteral("Only an available single/joint fit has a visible native route")));
-                return;
-            }
-            if (!native_call) return;
-            const auto callCopy = *native_call;
-            const auto original_scope = native_settlement_scope(callCopy);
-            try { native_start_widget(name, args); }
-            catch (const std::exception& error) {
-                if (original_scope() && native_call && native_call->record == callCopy.record) {
-                    try { native_finish(false, {{"status", "refused"}, {"message", bounded_error(QString::fromUtf8(error.what()))}}); }
-                    catch (...) {
-                        if (!original_scope() || !native_call || native_call->record != callCopy.record) return;
-                        native_fence();
-                        if (original_scope() && native_call && native_call->record == callCopy.record) native_finish(false, callCopy.record->outcome);
-                    }
-                }
-            }
+            native_dispatch_shown(name, args);
             return;
         }
         if(name=="estimate_background"){native_apply_estimate();return;}
