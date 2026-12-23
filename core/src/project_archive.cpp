@@ -379,6 +379,19 @@ bool record_checksum(std::vector<std::string>& lines, std::size_t link, std::str
     return added;
 }
 
+// `place`, or the not-found place when what is there is not proven to be the linked file.
+std::string proven_place(const std::string& to, const std::string& place, const std::string& written, bool file,
+                         const std::optional<std::string>& recorded) {
+    // Data outside the archive is used only while its recorded SHA-256 proves it is the file that was
+    // linked. A scan folder records none, so it opens as not found until Locate confirms it. A place
+    // where nothing is keeps its link, which then names what is missing.
+    const std::string reached = linked_data_file(to, place);
+    std::error_code error;
+    if (fs::exists(reached, error) && (!file || !recorded || regular_file_sha256(reached) != *recorded))
+        return unfollowed(written);
+    return place;
+}
+
 // The text files of `folder` whose links `rule` changes, each with its new text. Only items declared on a line of
 // their own are read, never a line inside a ';' text field such as a description (ADR-0069).
 // `held`: the SHA-256 the open project holds for each linked file, by the file's absolute place, used where the text
@@ -417,13 +430,7 @@ std::map<std::string, std::string> relinked_members(const fs::path& folder, cons
                     if (record_checksum(lines, *link, category, from, written, recorded, held, place)) moved = true;
                 }
                 if (rule == LinkRule::open && leaves_folder(written)) {
-                    // Data outside the archive is used only while its recorded SHA-256 proves it is the file that was
-                    // linked. A scan folder records none, so it opens as not found until Locate confirms it. A place
-                    // where nothing is keeps its link, which then names what is missing.
-                    const std::string reached = linked_data_file(to, place);
-                    std::error_code error;
-                    if (fs::exists(reached, error) && (!file || !recorded || regular_file_sha256(reached) != *recorded))
-                        place = unfollowed(written);
+                    place = proven_place(to, place, written, file, recorded);
                 }
                 if (place != written) {
                     const std::size_t cut = lines[*link].find('\n');
