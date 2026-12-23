@@ -4444,17 +4444,8 @@ void resolve_pattern_profiles(const PCR& pcr, const std::vector<std::size_t>& ph
     }
 }
 
-std::vector<Pattern> patterns_from_header(const PCR& pcr, const std::vector<std::size_t>& phases,
-                                         bool multi, bool integrated,
-                                         Project& project, Refinement& refine) {
-    const auto end = phases.front();
-    const auto job_header = pcr.require("job ", 0, end);
-    const auto output_header = pcr.require("ipr ", job_header, end);
-    const auto ncy = pcr.require("ncy ", output_header, end);
-    const auto cycles = integer(pcr.after(ncy, end, 1)[0], pcr.path.string());
-    if (cycles > 0) {
-        project.minimizer_max_iterations = cycles;
-    }
+// The patterns a control file declares, on or off (NPATT), with their weights (W_PAT).
+std::vector<Pattern> declared_patterns(const PCR& pcr, std::size_t job_header, bool multi) {
     std::size_t count = 1;
     Words npatt;
     Row weights;
@@ -4498,15 +4489,36 @@ std::vector<Pattern> patterns_from_header(const PCR& pcr, const std::vector<std:
             }
         }
     }
-    if (std::ranges::count(patterns, true, &Pattern::enabled) > 1) {
-        project.fitting_mode = "joint";
+    return patterns;
+}
+
+// The rest of the job row of a pattern that is not switched off.
+void read_active_job(const PCR& pcr, Pattern& pattern, const Row& job, std::size_t job_line, bool multi,
+                     bool integrated) {
+    const std::size_t uni = multi ? 10 : 15;
+    if (pcr.refinement_enabled && job[multi ? 6 : 8] != 0.) {
+        pcr.fail("FullProf refinement weighting (Iwg) needs an equivalent residual", job_line);
     }
-    auto job_line = job_header;
-    auto output_line = output_header;
+    pattern.polarization_model = integer(job[multi ? 7 : 9], pcr.path.string());
+    pattern.profile = integer(job[1], pcr.path.string());
+    pattern.orientation = integer(job[multi ? 5 : 6], pcr.path.string());
+    if (pattern.scattering_count < 0 || pattern.scattering_count > 99 ||
+        (pattern.xray() && pattern.scattering_count != 0)) {
+        pcr.fail("Unsupported FullProf tabulated or X-ray scattering factors", job_line);
+    }
+    if (pattern.job < -3 || pattern.job == -2 || pattern.job > 3 ||
+        job[uni] != (pattern.tof() && !integrated ? 1. : 0.) ||
+        pattern.exclusions < 0 || pattern.background > 10000) {
+        pcr.fail("Unsupported FullProf Job or axis Uni, or invalid point count", job_line);
+    }
+}
+
+// The job and output rows of every pattern. The two line numbers end at the last pattern's rows.
+void read_job_rows(const PCR& pcr, std::vector<Pattern>& patterns, std::size_t output_header, std::size_t ncy,
+                   bool multi, bool integrated, std::size_t& job_line, std::size_t& output_line) {
     for (auto& pattern : patterns) {
         job_line = pcr.next(job_line + 1, output_header);
         const auto job = pcr.row(job_line, multi ? 12 : 19);
-        const std::size_t uni = multi ? 10 : 15;
         pattern.job = integer(job[0], pcr.path.string());
         pattern.background = integer(job[multi ? 2 : 3], pcr.path.string());
         pattern.exclusions = integer(job[multi ? 3 : 4], pcr.path.string());
@@ -4517,21 +4529,7 @@ std::vector<Pattern> patterns_from_header(const PCR& pcr, const std::vector<std:
             output_line = pcr.next(output_line + 1, ncy);
             continue;
         }
-        if (pcr.refinement_enabled && job[multi ? 6 : 8] != 0.) {
-            pcr.fail("FullProf refinement weighting (Iwg) needs an equivalent residual", job_line);
-        }
-        pattern.polarization_model = integer(job[multi ? 7 : 9], pcr.path.string());
-        pattern.profile = integer(job[1], pcr.path.string());
-        pattern.orientation = integer(job[multi ? 5 : 6], pcr.path.string());
-        if (pattern.scattering_count < 0 || pattern.scattering_count > 99 ||
-            (pattern.xray() && pattern.scattering_count != 0)) {
-            pcr.fail("Unsupported FullProf tabulated or X-ray scattering factors", job_line);
-        }
-        if (pattern.job < -3 || pattern.job == -2 || pattern.job > 3 ||
-            job[uni] != (pattern.tof() && !integrated ? 1. : 0.) ||
-            pattern.exclusions < 0 || pattern.background > 10000) {
-            pcr.fail("Unsupported FullProf Job or axis Uni, or invalid point count", job_line);
-        }
+        read_active_job(pcr, pattern, job, job_line, multi, integrated);
         output_line = pcr.next(output_line + 1, ncy);
         const auto output = pcr.row(output_line, multi ? 11 : 17);
         pattern.format = integer(output[multi ? 7 : 10], pcr.path.string());
@@ -4542,50 +4540,48 @@ std::vector<Pattern> patterns_from_header(const PCR& pcr, const std::vector<std:
             pcr.fail("Unsupported FullProf anomalous-scattering input", job_line);
         }
     }
-    if (multi) {
-        resolve_pattern_profiles(pcr, phases, patterns, true);
-        auto file = pcr.require("file names of data", job_line, output_header);
-        for (auto& pattern : patterns) {
-            file = pcr.next(file + 1, output_header);
-            const auto& name = pcr.lines[file].text;
-            if (name.size() > 1 && ((name.front() == '"' && name.back() == '"') ||
-                                      (name.front() == '\'' && name.back() == '\''))) {
-                pattern.file = name.substr(1, name.size() - 2);
-            } else {
-                pattern.file = name;
-            }
-            if (!pattern.enabled) {
-                note("FullProf " + pattern.model->name.value() + " (" + pattern.file +
-                     ") is switched off in NPATT and is not read");
-            }
-        }
-    } else {
-        patterns.front().default_companion = true;
-        for (std::size_t i = 0; i < job_header; ++i) {
-            const auto comment = lower(pcr.lines[i].original_comment);
-            const auto marker = comment.find("dat-file:");
-            if (marker != std::string::npos) {
-                const auto offset = marker + 9;
-                // The single-pattern comment is saved by FullProf as a record of the last run.
-                // Its basename is useful for the installed suite examples, which share data files.
-                auto code = std::string_view(pcr.lines[i].original_comment)
-                                .substr(offset, comment.find(',', offset) - offset);
-                code = code.substr(0, code.find('\0'));
-                patterns.front().file = trim(code);
-            }
-        }
-        const auto phase = pcr.require("nat ", end, pcr.lines.size());
-        const auto phase_flags = pcr.after(phase, pcr.lines.size(), 15);
-        if (phase_flags[7] == 4. && patterns.front().profile == 0) {
-            patterns.front().model->reflections.emplace();
-        } else if (phase_flags[7] != 0. &&
-                   !(phase_flags[6] == 2. && (phase_flags[7] == 1. || phase_flags[7] == 2.))) {
-            // A profile-matching phase's reflection or intensity file is read with the phase.
-            pcr.fail("Unsupported FullProf external reflection model (Irf)", phase);
-        }
-        resolve_pattern_profiles(pcr, phases, patterns, false);
-    }
+}
 
+// The data file of every pattern of several, named in the header.
+void read_data_file_names(const PCR& pcr, std::vector<Pattern>& patterns, std::size_t job_line,
+                          std::size_t output_header) {
+    auto file = pcr.require("file names of data", job_line, output_header);
+    for (auto& pattern : patterns) {
+        file = pcr.next(file + 1, output_header);
+        const auto& name = pcr.lines[file].text;
+        if (name.size() > 1 && ((name.front() == '"' && name.back() == '"') ||
+                                  (name.front() == '\'' && name.back() == '\''))) {
+            pattern.file = name.substr(1, name.size() - 2);
+        } else {
+            pattern.file = name;
+        }
+        if (!pattern.enabled) {
+            note("FullProf " + pattern.model->name.value() + " (" + pattern.file +
+                 ") is switched off in NPATT and is not read");
+        }
+    }
+}
+
+// The data file of a single pattern, named in a comment above its job row.
+void read_data_file_comment(const PCR& pcr, Pattern& pattern, std::size_t job_header) {
+    for (std::size_t i = 0; i < job_header; ++i) {
+        const auto comment = lower(pcr.lines[i].original_comment);
+        const auto marker = comment.find("dat-file:");
+        if (marker != std::string::npos) {
+            const auto offset = marker + 9;
+            // The single-pattern comment is saved by FullProf as a record of the last run.
+            // Its basename is useful for the installed suite examples, which share data files.
+            auto code = std::string_view(pcr.lines[i].original_comment)
+                            .substr(offset, comment.find(',', offset) - offset);
+            code = code.substr(0, code.find('\0'));
+            pattern.file = trim(code);
+        }
+    }
+}
+
+// The resolution file (Res) of every pattern that has one.
+void read_resolution_files(const PCR& pcr, std::vector<Pattern>& patterns, std::size_t job_line,
+                           std::size_t output_header) {
     auto resolution_row = job_line;
     for (auto& pattern : patterns) {
         if (pattern.resolution_format == 0) {
@@ -4610,6 +4606,82 @@ std::vector<Pattern> patterns_from_header(const PCR& pcr, const std::vector<std:
             pcr.fail("Unsupported FullProf resolution model Res=" + std::to_string(pattern.resolution_format), header);
         }
     }
+}
+
+// The scattering lengths a pattern gives. The line number ends at the last of them, also for a pattern that is off.
+void read_neutron_lengths(const PCR& pcr, Pattern& pattern, std::size_t end, std::size_t& scattering_row) {
+    scattering_row = pcr.require("additional scattering factors", scattering_row + 1, end);
+    for (int i = 0; i < pattern.scattering_count; ++i) {
+        scattering_row = pcr.next(scattering_row + 1, end);
+        if (!pattern.enabled) {
+            continue;
+        }
+        const auto fields = words(pcr.lines[scattering_row].text);
+        if (fields.size() != 4 || number(fields[2], pcr.path.string()) != 0. ||
+            number(fields[3], pcr.path.string()) != 0.) {
+            pcr.fail("FullProf neutron overrides must be real constant scattering lengths", scattering_row);
+        }
+        const auto type = element(fields[0]);
+        if (!pattern.neutron_lengths.emplace(type, 10. * number(fields[1], pcr.path.string())).second) {
+            pcr.fail("Duplicate FullProf neutron scattering length for " + type, scattering_row);
+        }
+    }
+}
+
+// The excluded regions of a pattern, below the header row at `exclusions`.
+void read_excluded_regions(const PCR& pcr, Pattern& pattern, std::size_t exclusions, std::size_t end) {
+    auto row = exclusions;
+    for (int i = 0; i < pattern.exclusions; ++i) {
+        row = pcr.next(row + 1, end);
+        const auto interval = pcr.row(row, 2);
+        if (interval[0] == interval[1] &&
+            (interval[0] == 0. || interval[0] < pattern.lo || interval[0] > pattern.hi)) {
+            continue;  // A legacy unused exclusion row outside the fitted range.
+        }
+        if (interval[0] >= interval[1]) {
+            pcr.fail("FullProf exclusion start must precede its end", row);
+        }
+        pattern.model->excluded_regions.push_back(std::make_shared<ExcludedRegion>(interval[0], interval[1]));
+    }
+}
+
+std::vector<Pattern> patterns_from_header(const PCR& pcr, const std::vector<std::size_t>& phases,
+                                         bool multi, bool integrated,
+                                         Project& project, Refinement& refine) {
+    const auto end = phases.front();
+    const auto job_header = pcr.require("job ", 0, end);
+    const auto output_header = pcr.require("ipr ", job_header, end);
+    const auto ncy = pcr.require("ncy ", output_header, end);
+    const auto cycles = integer(pcr.after(ncy, end, 1)[0], pcr.path.string());
+    if (cycles > 0) {
+        project.minimizer_max_iterations = cycles;
+    }
+    auto patterns = declared_patterns(pcr, job_header, multi);
+    if (std::ranges::count(patterns, true, &Pattern::enabled) > 1) {
+        project.fitting_mode = "joint";
+    }
+    auto job_line = job_header;
+    auto output_line = output_header;
+    read_job_rows(pcr, patterns, output_header, ncy, multi, integrated, job_line, output_line);
+    if (multi) {
+        resolve_pattern_profiles(pcr, phases, patterns, true);
+        read_data_file_names(pcr, patterns, job_line, output_header);
+    } else {
+        patterns.front().default_companion = true;
+        read_data_file_comment(pcr, patterns.front(), job_header);
+        const auto phase = pcr.require("nat ", end, pcr.lines.size());
+        const auto phase_flags = pcr.after(phase, pcr.lines.size(), 15);
+        if (phase_flags[7] == 4. && patterns.front().profile == 0) {
+            patterns.front().model->reflections.emplace();
+        } else if (phase_flags[7] != 0. &&
+                   !(phase_flags[6] == 2. && (phase_flags[7] == 1. || phase_flags[7] == 2.))) {
+            // A profile-matching phase's reflection or intensity file is read with the phase.
+            pcr.fail("Unsupported FullProf external reflection model (Irf)", phase);
+        }
+        resolve_pattern_profiles(pcr, phases, patterns, false);
+    }
+
+    read_resolution_files(pcr, patterns, job_line, output_header);
 
     auto source_range = ncy;
     auto setup = output_line;
@@ -4620,22 +4692,7 @@ std::vector<Pattern> patterns_from_header(const PCR& pcr, const std::vector<std:
     auto scattering_row = ncy;
     for (auto& pattern : patterns) {
         if (pattern.scattering_count != 0) {
-            scattering_row = pcr.require("additional scattering factors", scattering_row + 1, end);
-            for (int i = 0; i < pattern.scattering_count; ++i) {
-                scattering_row = pcr.next(scattering_row + 1, end);
-                if (!pattern.enabled) {
-                    continue;
-                }
-                const auto fields = words(pcr.lines[scattering_row].text);
-                if (fields.size() != 4 || number(fields[2], pcr.path.string()) != 0. ||
-                    number(fields[3], pcr.path.string()) != 0.) {
-                    pcr.fail("FullProf neutron overrides must be real constant scattering lengths", scattering_row);
-                }
-                const auto type = element(fields[0]);
-                if (!pattern.neutron_lengths.emplace(type, 10. * number(fields[1], pcr.path.string())).second) {
-                    pcr.fail("Duplicate FullProf neutron scattering length for " + type, scattering_row);
-                }
-            }
+            read_neutron_lengths(pcr, pattern, end, scattering_row);
         }
         if (pattern.single_crystal()) {
             configure_pattern(pcr, pattern, refine, 0, 0, 0, end, false);
@@ -4665,19 +4722,7 @@ std::vector<Pattern> patterns_from_header(const PCR& pcr, const std::vector<std:
         read_background(pcr, pattern, refine, points, coeffs, end);
         if (pattern.exclusions > 0) {
             exclusions = pcr.require("excluded regions", exclusions + 1, end);
-            auto row = exclusions;
-            for (int i = 0; i < pattern.exclusions; ++i) {
-                row = pcr.next(row + 1, end);
-                const auto interval = pcr.row(row, 2);
-                if (interval[0] == interval[1] &&
-                    (interval[0] == 0. || interval[0] < pattern.lo || interval[0] > pattern.hi)) {
-                    continue;  // A legacy unused exclusion row outside the fitted range.
-                }
-                if (interval[0] >= interval[1]) {
-                    pcr.fail("FullProf exclusion start must precede its end", row);
-                }
-                pattern.model->excluded_regions.push_back(std::make_shared<ExcludedRegion>(interval[0], interval[1]));
-            }
+            read_excluded_regions(pcr, pattern, exclusions, end);
         }
     }
     return patterns;

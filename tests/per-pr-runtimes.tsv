@@ -269,12 +269,12 @@
 # so the header cannot disagree with the rows beneath it. Holes now SURVIVE a
 # regeneration: they used to be rewritten as 0.000, which is a
 # measurement nobody took and which passes every tier threshold.
-# inventory_python = 352671
+# inventory_python = 352709
 # inventory_cpp = 266
 # inventory_measured = 223649
-# inventory_unmeasured = 129288
+# inventory_unmeasured = 129326
 # Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
-# inventory_pr_python = 40654
+# inventory_pr_python = 40692
 
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:dark]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:light]
@@ -237019,6 +237019,44 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_fitting_mode_weights.py:
 0.010	tests/integration/py/test_free_header_declaration.py::test_analysis_free_header_declares_the_owner_radio_popup
 0.350	tests/integration/py/test_frozen_writer_bytes.py::test_c11_t4_existing_tof_writer_goldens_remain_byte_exact
 0.990	tests/integration/py/test_frozen_writer_bytes.py::test_c11_t56_datablock_bytes_match_pre_fix_regression_pins
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_header_refusals.py::test_a_header_is_refused_at_its_line[anomalous]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_header_refusals.py::test_a_header_is_refused_at_its_line[complex-length]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_header_refusals.py::test_a_header_is_refused_at_its_line[empty-exclusion]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_header_refusals.py::test_a_header_is_refused_at_its_line[flag-2]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_header_refusals.py::test_a_header_is_refused_at_its_line[integrated]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_header_refusals.py::test_a_header_is_refused_at_its_line[job-4]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_header_refusals.py::test_a_header_is_refused_at_its_line[length-twice]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_header_refusals.py::test_a_header_is_refused_at_its_line[negative-exclusions]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_header_refusals.py::test_a_header_is_refused_at_its_line[negative-factors]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_header_refusals.py::test_a_header_is_refused_at_its_line[no-file-names]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_header_refusals.py::test_a_header_is_refused_at_its_line[no-npatt]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_header_refusals.py::test_a_header_is_refused_at_its_line[no-patterns]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_header_refusals.py::test_a_header_is_refused_at_its_line[no-range]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_header_refusals.py::test_a_header_is_refused_at_its_line[no-resolution-file]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_header_refusals.py::test_a_header_is_refused_at_its_line[no-scattering-block]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_header_refusals.py::test_a_header_is_refused_at_its_line[one-flag-of-two]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_header_refusals.py::test_a_header_is_refused_at_its_line[one-weight-of-two]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_header_refusals.py::test_a_header_is_refused_at_its_line[reflection-model]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_header_refusals.py::test_a_header_is_refused_at_its_line[resolution-5]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_header_refusals.py::test_a_header_is_refused_at_its_line[reversed-exclusion]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_header_refusals.py::test_a_header_is_refused_at_its_line[short-length]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_header_refusals.py::test_a_header_is_refused_at_its_line[single-job-4]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_header_refusals.py::test_a_header_is_refused_at_its_line[time-of-flight-axis]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_header_refusals.py::test_a_header_is_refused_at_its_line[weighting]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_header_refusals.py::test_a_header_is_refused_at_its_line[x-ray-factors]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_header_refusals.py::test_a_header_is_refused_at_its_line[zero-weight]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_header_refusals.py::test_a_scattering_length_is_read_in_fullprof_units
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_header_refusals.py::test_an_unused_exclusion_row_is_left_out
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_header_refusals.py::test_the_first_of_two_header_faults_is_reported[axis-and-integrated]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_header_refusals.py::test_the_first_of_two_header_faults_is_reported[factors-and-job]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_header_refusals.py::test_the_first_of_two_header_faults_is_reported[first-and-second-pattern]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_header_refusals.py::test_the_first_of_two_header_faults_is_reported[integrated-and-anomalous]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_header_refusals.py::test_the_first_of_two_header_faults_is_reported[integrated-and-file-names]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_header_refusals.py::test_the_first_of_two_header_faults_is_reported[weight-and-flag]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_header_refusals.py::test_the_first_of_two_header_faults_is_reported[weight-and-job]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_header_refusals.py::test_the_first_of_two_header_faults_is_reported[weighting-and-factors]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_header_refusals.py::test_the_second_pattern_is_read_when_the_first_is_off
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_header_refusals.py::test_two_patterns_keep_their_weights_and_files
 UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_phase_refusals.py::test_a_phase_is_refused_at_its_line[absorption]
 UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_phase_refusals.py::test_a_phase_is_refused_at_its_line[angles]
 UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_phase_refusals.py::test_a_phase_is_refused_at_its_line[atom-model]
