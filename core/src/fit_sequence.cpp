@@ -448,6 +448,19 @@ std::vector<FitSequenceStage> add_joint_cells(const Project& project,
     return unanchored;
 }
 
+// The rule that held a parameter its own stage left out: `<stage>:<skip reason>`.
+std::string left_out_rule(const FitSequencePlan& plan, const std::string& stage, const ParameterEntry& walk) {
+    std::string reason = "not_planned";
+    for (const auto& planned : plan.stages)
+        if (planned.name == stage && !planned.skipped.empty() &&
+            (planned.scope.empty() || planned.scope == walk.block_name))
+            reason = planned.skipped;
+    std::string why = stage;
+    why += ':';
+    why += reason;
+    return why;
+}
+
 FitSequencePlan plan_selected(Project& project, const FitSequenceOptions& options,
                               const std::set<std::string>& generated_backgrounds) {
     refresh_fittability(project);
@@ -548,14 +561,7 @@ FitSequencePlan plan_selected(Project& project, const FitSequenceOptions& option
             plan.held.push_back({walk.path, "wavelength:no_anchor", walk.parameter->value.get()});
         } else if (!stage.empty()) {
             // Its own stage left it out: the stage's skip reason is the rule.
-            std::string reason = "not_planned";
-            for (const auto& planned : plan.stages)
-                if (planned.name == stage && !planned.skipped.empty() &&
-                    (planned.scope.empty() || planned.scope == walk.block_name))
-                    reason = planned.skipped;
-            std::string why = stage;
-            why += ':';
-            why += reason;
+            std::string why = left_out_rule(plan, stage, walk);
             plan.held.push_back({walk.path, std::move(why), walk.parameter->value.get()});
         } else {
             closing.paths.push_back(walk.path);
