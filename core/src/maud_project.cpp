@@ -355,6 +355,38 @@ struct Phase {  // NOLINT(bugprone-exception-escape): a structure's move may thr
     Structure structure;
 };
 
+// Each tracked value as the project holds it.
+Parameter* tracked_parameter(Project& project, const Tracked& entry) {
+    if (!entry.experiment.empty()) {
+        for (auto& experiment : project.experiments) {
+            if (experiment->name.value() != entry.experiment) continue;
+            for (auto& link : experiment->linked_structures) {
+                if (link->structure_id.value() == entry.structure) return &link->scale;
+            }
+        }
+        return nullptr;
+    }
+    for (auto& structure : project.structures) {
+        if (structure->name.value() != entry.structure) continue;
+        if (entry.atom.empty()) {
+            const auto cell = structure->cell.parameters();
+            const char* tags[] = {"_cell_length_a", "_cell_length_b", "_cell_length_c",
+                                  "_cell_angle_alpha", "_cell_angle_beta", "_cell_angle_gamma"};
+            for (std::size_t i = 0; i < 6; ++i) if (entry.field == tags[i]) return cell[i];
+            return nullptr;
+        }
+        for (auto& site : structure->atom_sites) {
+            if (site->id.value() != entry.atom) continue;
+            if (entry.field == "x") return &site->fract_x;
+            if (entry.field == "y") return &site->fract_y;
+            if (entry.field == "z") return &site->fract_z;
+            if (entry.field == "occupancy") return &site->occupancy;
+            if (entry.field == "adp") return &site->adp_iso;
+        }
+    }
+    return nullptr;
+}
+
 Project convert(const std::string& path, const WarningSink& warn) {
     Source file(path);
     file.grammar = Grammar::cif;
@@ -514,38 +546,6 @@ Project convert(const std::string& path, const WarningSink& warn) {
         shared(&SampleBroadening::broad_gauss_strain, "strain");
     }
 
-    // Each tracked value as the project holds it.
-    const auto parameter_of = [&](const Tracked& entry) -> Parameter* {
-        if (!entry.experiment.empty()) {
-            for (auto& experiment : project.experiments) {
-                if (experiment->name.value() != entry.experiment) continue;
-                for (auto& link : experiment->linked_structures) {
-                    if (link->structure_id.value() == entry.structure) return &link->scale;
-                }
-            }
-            return nullptr;
-        }
-        for (auto& structure : project.structures) {
-            if (structure->name.value() != entry.structure) continue;
-            if (entry.atom.empty()) {
-                const auto cell = structure->cell.parameters();
-                const char* tags[] = {"_cell_length_a", "_cell_length_b", "_cell_length_c",
-                                      "_cell_angle_alpha", "_cell_angle_beta", "_cell_angle_gamma"};
-                for (std::size_t i = 0; i < 6; ++i) if (entry.field == tags[i]) return cell[i];
-                return nullptr;
-            }
-            for (auto& site : structure->atom_sites) {
-                if (site->id.value() != entry.atom) continue;
-                if (entry.field == "x") return &site->fract_x;
-                if (entry.field == "y") return &site->fract_y;
-                if (entry.field == "z") return &site->fract_z;
-                if (entry.field == "occupancy") return &site->occupancy;
-                if (entry.field == "adp") return &site->adp_iso;
-            }
-        }
-        return nullptr;
-    };
-
     // `#ref<n>` names a value; `#equalTo c + r * #ref<n>` makes another follow it (MAUD Parameter).
     static const std::regex ref(R"(#ref(\d+))");
     static const std::regex equal(R"(#equalTo\s+(?:([-+]?[0-9.]+(?:[eE][-+]?\d+)?)\s*([-+])\s*)?(?:([-+]?[0-9.]+(?:[eE][-+]?\d+)?)\s*\*\s*)?#ref(\d+)\s*(?:#|$))");
@@ -572,12 +572,12 @@ Project convert(const std::string& path, const WarningSink& warn) {
             };
             double ratio = term(3, 1.);
             if (match[2].matched && match[2].str() == "-") ratio = -ratio;
-            followers.push_back({parameter_of(entry), match[4].str(), where, term(1, 0.), ratio, entry.item->line, &entry});
+            followers.push_back({tracked_parameter(project, entry), match[4].str(), where, term(1, 0.), ratio, entry.item->line, &entry});
         } else if (note.find("#boundEquation") != std::string::npos) {
             file.fail("the relation '" + note + "' is not read; edi reads c + r * #ref", entry.item->line);
         } else if (std::smatch match; std::regex_search(note, match, ref)) {
             // A phase scale is held once per data set; its first is the one the others follow.
-            leaders.emplace(match[1].str(), std::pair{parameter_of(entry), &entry});
+            leaders.emplace(match[1].str(), std::pair{tracked_parameter(project, entry), &entry});
         }
     }
     // A value moves in a fit when MAUD refines it or when it follows one that moves.
@@ -626,7 +626,7 @@ Project convert(const std::string& path, const WarningSink& warn) {
     for (const auto& entry : tracked) {
         if (entry.field != "scale" || entry.experiment.empty() || !entry.free) continue;
         if (std::any_of(followers.begin(), followers.end(), [&](const Follower& f) { return f.entry->item == entry.item; })) continue;
-        Parameter* parameter = parameter_of(entry);
+        Parameter* parameter = tracked_parameter(project, entry);
         auto& group = shared[entry.item];
         if (group.members.empty()) {
             group = {"maud_scale_" + entry.experiment + "_" + entry.structure, {{parameter, entry.factor, entry.experiment + "." + entry.structure}}};
