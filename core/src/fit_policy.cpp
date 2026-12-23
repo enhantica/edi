@@ -22,6 +22,7 @@
 #include "edi/background_estimate.hpp"
 #include "edi/model.hpp"
 #include "edi/categories.hpp"
+#include "edi/fit_reading.hpp"
 #include "edi/fittability.hpp"
 #include "edi/io.hpp"
 #include "edi/parameter_walk.hpp"
@@ -420,7 +421,7 @@ thread_local FitRecordLater* fit_record_later = nullptr;
 FitRecordLater::FitRecordLater() : before_(std::exchange(fit_record_later, this)) {}
 FitRecordLater::~FitRecordLater() { fit_record_later = before_; }
 bool FitRecordLater::active() { return fit_record_later != nullptr; }
-void FitRecordLater::keep(std::function<void()> write) {
+void FitRecordLater::keep(Write write) {
     if (fit_record_later != nullptr) fit_record_later->write_ = std::move(write);
 }
 
@@ -428,10 +429,7 @@ namespace {
 // Takes one experiment's outcome into the pooled one, whole and with its name: a negative surface roughness factor
 // outranks every other failure, and a failure a success, as crysta pools them. Among equals the first one stands.
 void pool_outcome(std::optional<FitOutcome>& pooled, const FitOutcome& outcome, const std::string& where) {
-    const auto rank = [](const FitOutcome& each) {
-        return each.status == FitStatus::NOT_PHYSICAL ? 2 : (each.status == FitStatus::DONE ? 0 : 1);
-    };
-    if (pooled && rank(outcome) <= rank(*pooled)) return;
+    if (pooled && outcome_rank(outcome.status) <= outcome_rank(pooled->status)) return;
     pooled = outcome;
     pooled->where = outcome.status == FitStatus::DONE ? std::string() : where;
 }

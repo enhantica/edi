@@ -15527,7 +15527,13 @@ void write_engine_fit_record(const Project& model, crysta::Project& engine, cons
     engine.minimizer_max_iterations = model.minimizer_max_iterations;
     if (detail::FitRecordLater::active()) {
         auto kept = std::make_shared<std::pair<crysta::Project, crysta::FitResultBase>>(std::move(engine), result);
-        detail::FitRecordLater::keep([kept] { crysta::write_fit_record(kept->first, kept->second); });
+        detail::FitRecordLater::keep([kept](const FitResultBase& outcome) {
+            if (outcome.status == FitStatus::NOT_PHYSICAL) {
+                kept->second.mark_not_physical();
+                kept->second.where = outcome.where;
+            }
+            crysta::write_fit_record(kept->first, kept->second);
+        });
         return;
     }
     crysta::write_fit_record(engine, result);
@@ -16492,14 +16498,12 @@ FitResultBase Project::fit_scan(const IterationCallback& on_iteration,
                     on_file_complete(*record);
                 }
             };
-        // Each dataset this run finished, one that has only a note included: its files follow how it ended.
+        // A dataset's patterns are saved once its fit has ended well.
         crysta::PointEndCallback engine_point_end;
         if (pattern_files) {
             engine_point_end = [&pattern_files](const std::string& point, const crysta::FitResultBase* ended) {
-                pattern_files->ended(scan_file_name(point),
-                                     ended != nullptr && ended->reason == crysta::TerminationReason::NOT_PHYSICAL,
-                                     ended != nullptr ? ended->reduced_chi_square : 0.0,
-                                     ended != nullptr ? static_cast<int>(ended->iterations) : -1);
+                pattern_files->ended(scan_file_name(point), ended != nullptr && ended->converged,
+                                     ended != nullptr && ended->reason == crysta::TerminationReason::NOT_PHYSICAL);
             };
         }
         crysta::FileFittedCallback engine_file_fitted;
@@ -16562,7 +16566,6 @@ FitResultBase Project::fit_scan(const IterationCallback& on_iteration,
         const crysta::FitResultBase result = crysta::fit_project(
             cproject, engine_callback, should_cancel, crysta::FileCompleteCallback{}, engine_file_fitted,
             engine_file_result, engine_point_end);
-        if (pattern_files) pattern_files->finish();
         const double elapsed_ms = std::chrono::duration<double, std::milli>(
                                       std::chrono::steady_clock::now() - fit_start)
                                       .count();

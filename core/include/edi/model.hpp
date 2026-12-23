@@ -6232,12 +6232,14 @@ struct FitResultRecord {
     std::map<std::string, std::shared_ptr<const ScanFileResult>> scan_results;
     // What was fitted: `single`, `joint`, `independent` (each experiment alone), `scan` or `series` (a scan as one
     // fit). Saved with the record, so settings changed since do not change it. A record written before it takes its
-    // scope from the project once, when it is read.
+    // scope once, when it is read; beside a scan that is `unknown`, and nothing shows it as anybody's fit.
     std::string scope;
     bool held() const { return !result_kind.empty(); }
     // Whether the record is of the values the project holds. A scan's or a series' is not: the project keeps its
     // start values.
-    bool of_own_values() const { return held() && !scope.empty() && scope != "scan" && scope != "series"; }
+    bool of_own_values() const {
+        return held() && (scope == "single" || scope == "joint" || scope == "independent");
+    }
     // ADR-0018: the row of this object's non-loop categories.
     detail::CategoryRow table_row;
 };

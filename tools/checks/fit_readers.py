@@ -6,8 +6,13 @@ The record is of the values a project holds only for some fits, and of one exper
 of those. core/src/fit_reading.cpp answers whose outcome and numbers they are, and whatever shows,
 exports or judges a fit asks it. The files below also touch the fields: they read, write, copy or
 compare the project file's record, or make it from a fit. Each is listed with the number of lines
-that do, so a new reader anywhere fails here and is either sent to fit_reading.hpp or added with
+that do, so a new line anywhere fails here and is either sent to fit_reading.hpp or added with
 its reason.
+
+This is an inventory: it counts matching lines and proves nothing about them. It does not see a
+read through a copy or an alias, one split over two lines, one by tag or from Python or QML, nor
+one use exchanged for another in a listed file. A review of the listed lines and the tests of the
+shown values decide whether each reads the right fit.
 
 Usage: fit_readers.py               check the tree
        fit_readers.py --self-test   plants a new reader to be refused

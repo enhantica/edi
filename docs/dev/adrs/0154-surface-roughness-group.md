@@ -58,8 +58,12 @@ saves read these and not the fitting mode set now, so a change of mode or of sca
 does not give the result to another fit. One place in the code answers whose outcome and numbers a saved result holds for
 an experiment, for a scan's start dataset or as a whole (`core/include/edi/fit_reading.hpp`), and every page, report
 and export asks it; `tools/checks/fit_readers.py` lists the other code that touches the saved fields and refuses a new
-reader. A result saved by an older version takes its scope from the settings beside
-it when it is opened, and the next save writes it. An older version opens the new file.
+reader. The list is an inventory by line, not a proof that each listed line reads the right fit.
+
+A result saved by an older version takes its scope once, when it is opened, and the next save writes it. Without scan
+settings it is the project's own fit. Beside a scan the file does not say whether the scan or its template was fitted,
+so the scope is `unknown`: the saved numbers stay in the file, and no page, report or export shows them as anybody's. An
+older version opens the new file.
 
 A save calculates the pattern again from the values it rounded, in a scratch folder, and then writes the project's files
 once: a save that is refused leaves the folder as it was. The commands save before they report the fit. If those values
@@ -84,7 +88,8 @@ of its calculated column that the curve is not physical, so a report without cha
 
 `calc` writes no calculated series for an experiment with an inverted peak. It takes out the one an earlier run wrote
 and says so on the error output, because the series has no place for the mark. The NeXus data of an `.h5` project leave
-the curve out for the same reason. In Python the measured data have `calculated_not_physical`.
+the curve out for the same reason. In Python the measured data have `calculated_not_physical`, `None` without
+a calculated curve.
 
 A report says what the saved fit was of, not what the fitting mode and the scan settings would fit now. A fit of the
 project's own data keeps its status and numbers after scan settings are added, and a scan keeps its **Overall status**

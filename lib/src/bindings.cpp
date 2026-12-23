@@ -41,6 +41,7 @@
 #include "edi/ascii_text.hpp"
 #include "edi/instrument_file.hpp"
 #include "edi/sharing.hpp"
+#include "fit_policy.hpp"
 #include "scan_progress.hpp"
 #include "edi/online_fetch.hpp"
 #include "edi/linked_data.hpp"
@@ -3294,6 +3295,31 @@ NB_MODULE(_edi, m) {
         edi::CoresBudget budget;
         std::optional<edi::ScopedCores> held;
     };
+    // Holds the writing of a fit's results files until the command has saved the project (`with _HeldFitRecord()`).
+    struct HeldFitRecord {
+        std::optional<edi::detail::FitRecordLater> later;
+    };
+    nb::class_<HeldFitRecord>(m, "_HeldFitRecord")
+        .def(nb::init<>())
+        .def("__enter__",
+             [](HeldFitRecord& self) -> HeldFitRecord& {
+                 self.later.emplace();
+                 return self;
+             },
+             nb::rv_policy::reference)
+        .def("__exit__", [](HeldFitRecord& self, const nb::args&) { self.later.reset(); })
+        .def("write",
+             [](HeldFitRecord& self, const edi::FitResultBase& outcome) {
+                 if (!self.later) return;
+                 if (const auto write = self.later->take()) {
+                     const nb::gil_scoped_release unlocked;
+                     write(outcome);
+                 }
+             },
+             "outcome"_a,
+             "Internal: write the results files of the last fit, once its project is saved, with the outcome the save "
+             "left.");
+
     nb::class_<CoresForFit>(m, "_cores_for_fit")
         .def(nb::init<const std::string&>(), "mode"_a)
         .def("__enter__",
@@ -6052,8 +6078,13 @@ NB_MODULE(_edi, m) {
                          return readonly_array(live_data(p).intensity_calc);
                      })
         .def_prop_ro("calculated_not_physical",
-                     [live_data](const edi::PdDataBase& p) { return live_data(p).negative_roughness; },
-                     "Whether the calculated pattern has a reflection with a negative surface roughness factor.")
+                     [live_data](const edi::PdDataBase& p) -> std::optional<bool> {
+                         const edi::PdDataBase& data = live_data(p);
+                         if (data.intensity_calc.empty()) return std::nullopt;
+                         return data.negative_roughness;
+                     },
+                     "Whether the calculated pattern has a reflection with a negative surface roughness factor; None "
+                     "without a calculated pattern.")
         .def_prop_ro("intensity_bkg",
                      [live_data](const edi::PdDataBase& p) {
                          return readonly_array(live_data(p).intensity_bkg);

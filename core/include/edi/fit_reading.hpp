@@ -16,7 +16,7 @@ namespace edi {
 /// A fit's outcome and numbers. A number the record does not hold of what was asked is none, never
 /// zero.
 struct FitReading {
-    /// Whose fit it is: no fit, one of the values the project holds, a scan's (each dataset its
+    /// Whose fit it is: no fit or one nobody can name, one of the values the project holds, a scan's (each dataset its
     /// own fit, its numbers in its results row), or a parametric series' (one fit of every point).
     enum class Of { nothing, own_values, scan, series };
     Of of = Of::nothing;
@@ -60,13 +60,14 @@ FitReading recorded_share(const Project& project, std::size_t index);
 /// shows a scan's dataset, whose values are its own fit's.
 FitReading experiment_fit(const Project& project, std::size_t index);
 
-/// The recorded fit as one of the scan's dataset `file`, whose values `scan` holds: a single fit
-/// of it, never the scan's own outcome. `single_file` is the dataset the last single fit measured,
-/// by the scan's run record, empty when it names none; then the fit is of the start file
-/// (`is_start`), and only while the scan has no result of its own
-/// (`scan_fitted`), as projects written before both the run record and `_fit_result.scope` hold
-/// it.
+/// The recorded fit as one of the scan's dataset `file`, whose values `scan` holds: nothing unless the
+/// record says that it is of the project's own values and the scan's run record names `file` as the
+/// dataset that fit measured (`single_file`). A fit that names no dataset is the project's only.
 FitReading start_dataset_fit(const Project& scan, const std::string& file,
-                             const std::string& single_file, bool is_start, bool scan_fitted);
+                             const std::string& single_file);
+
+/// How much an ending weighs when several fits give one: a negative surface roughness factor most,
+/// then any other failure, then a success. The fit pools its experiments by it too.
+int outcome_rank(FitStatus status);
 
 }  // namespace edi

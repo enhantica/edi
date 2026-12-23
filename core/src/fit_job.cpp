@@ -79,7 +79,7 @@ struct Outcome {
     bool scan = false;
     std::vector<std::uint64_t> used_starts;  // a scan's, by each edit's own number, however it ended
     std::shared_ptr<FitSequenceReport> sequence;  // a standard fitting sequence's report
-    std::function<void()> write_record;           // its results files, written only once the project takes the fit
+    detail::FitRecordLater::Write write_record;   // its results files, written only once the project takes the fit
 };
 
 // Worker thread: the project's own fit entry for its mode, as the CLI's fit takes it (edi.Analysis.fit).
@@ -249,7 +249,10 @@ struct FitJob::State {
         } catch (const std::exception&) {
             return false;
         }
-        if (outcome.write_record) write_record(self, std::move(outcome.write_record));
+        const std::optional<FitResultBase>& result = outcome.sequence ? outcome.sequence->result : outcome.result;
+        if (outcome.write_record && result) {
+            write_record(self, [write = std::move(outcome.write_record), ended = *result] { write(ended); });
+        }
         return true;
     }
 
