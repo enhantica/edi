@@ -486,8 +486,11 @@ Item {
             project.answerOneWay(question.signalArguments[0][0], true);
             question.destroy();
             tryCompare(project.fit, "scanFitted", 0, 5000, "Reset clears the fitted scan");
-            tryVerify(() => project.readyForEdit() && !project.calculating && Probe.datasetReady(project),
-                      5000, "Reset settles on the selected template");
+            // The cleared scan count can arrive before Analysis stops showing the saved point.
+            const sharedCell = () => selectedParameter("phase", "cell.length_a");
+            tryVerify(() => project.readyForEdit() && !project.calculating && Probe.datasetReady(project)
+                         && sharedCell()?.startText === "",
+                      5000, "Analysis has replaced the saved point with the cleared template");
             compare(project.currentDatasetIndex, index, "Reset preserves the selected point");
             const reset = scanCoefficientCells();
             verify(otherCell()?.free && project.canUndo, "Reset retains the older Free flag edit");
