@@ -4747,6 +4747,103 @@ struct ProjectViewModel::DatasetsLoad {
                              ScanCopy)> stageCopied;
 };
 
+// The files of one collection entry or web folder linked as a scan.
+bool ProjectViewModel::linkEntryAsScan(const DatasetsLoad& run) {
+    const auto& self = run.self;
+    auto& attempt = run.attempt;
+    const auto& files = run.files;
+    const auto& origins = run.origins;
+    const auto& project = run.project;
+    const auto& base = run.base;
+    const auto& source = run.source;
+    const auto& entry = run.entry;
+    const auto& webFolder = run.webFolder;
+    const bool oneFolder = run.oneFolder;
+    const auto& refuse = run.refuse;
+    const auto& fileName = run.fileName;
+    const auto& stage = run.stage;
+    // One collection entry's files, linked whole (ADR-0130): the template experiment keeps the entry, the number
+    // of files, their total size and the digest of their file list; the files stay in the data cache, the folder
+    // a fit reads, and the saved folder name is only where the project would hold them.
+    std::vector<edi::online::ListedFile> members;
+    std::map<std::string, std::string> downloaded;
+    std::uint64_t total = 0;
+    for (qsizetype i = 0; i < files.size(); ++i) {
+        const std::string path = files.at(i).toLocalFile().toStdString();
+        std::error_code size_error;
+        const auto bytes = std::filesystem::file_size(path, size_error);
+        if (size_error) return refuse(tr("%1 could not be read").arg(fileName(files.at(i))));
+        const std::string name = fileName(files.at(i)).toStdString();
+        std::string digest = origins.at(i).digest.toLower().toStdString();
+        if (!edi::online::is_digest(digest)) {
+            // A web folder's listing gave none: the downloaded file's own, which the saved list then checks.
+            try {
+                digest = edi::online::file_sha256(path);
+            } catch (const std::exception&) {
+                return refuse(tr("%1 could not be read").arg(fileName(files.at(i))));
+            }
+        }
+        members.push_back({name, digest, static_cast<long long>(bytes)});
+        downloaded[name] = path;
+        total += bytes;
+    }
+    edi::online::DataLink link;
+    std::string folder;
+    std::shared_ptr<const void> folderHold;  // keeps the view `folder` names
+    try {
+        edi::online::sort_file_list(members);
+        if (oneFolder)
+            link.url = webFolder.toStdString();
+        else
+            link.collection_id = entry.toStdString();
+        link.digest = edi::online::file_list_digest(members);
+        link.bytes = static_cast<long long>(total);
+        link.file_count = static_cast<long long>(members.size());
+        folder = edi::online::keep_fetched_files(link, members, [&downloaded](const edi::online::ListedFile& member) {
+            edi::online::MemberReply reply;
+            std::ifstream in(downloaded.at(member.name), std::ios::binary);
+            reply.bytes.assign(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
+            reply.ok = in.good() || in.eof();
+            if (!reply.ok) reply.error = "it could not be read";
+            return reply;
+        });
+        // The first plot and the scan read a private view of exactly the kept, checked members.
+        edi::online::VerifiedView view = edi::online::verified_view(link, folder);
+        folder = std::move(view.path);
+        folderHold = std::move(view.lease);
+    } catch (const std::exception& problem) {
+        return refuse(tr("The files of %1 could not be kept in the data cache: %2")
+                          .arg(oneFolder ? webFolder : entry, QString::fromUtf8(problem.what())));
+    }
+    QString scanFolder = QStringLiteral("scans/") + QString::fromStdString(source.name.value());
+    if (!project.path.empty())
+        scanFolder = free_scan_folder(QDir(QString::fromStdString(project.path)), QString::fromStdString(source.name.value()));
+    edi::Project next(base);
+    const std::string first = (std::filesystem::path(folder) / members.front().name).string();
+    try {
+        attempt.reading(QString::fromStdString(first));
+        auto read = readDataFile(source, first, first, false);
+        attempt.read();
+        read.experiment.collection_id = link.collection_id;
+        read.experiment.data_url = link.url;
+        read.experiment.data_digest = link.digest;
+        read.experiment.data_bytes = total;
+        read.experiment.data_file_count = members.size();
+        make_scan_of(next, std::move(read.experiment), scanFolder.toStdString(), "*", members.front().name);
+        next.linked_scan_folder = folder;
+        next.linked_scan_folder_hold = folderHold;
+    } catch (const std::exception& problem) {
+        return refuse(tr("%1 could not be loaded: %2").arg(QString::fromStdString(members.front().name), QString::fromUtf8(problem.what())));
+    }
+    const int count = static_cast<int>(files.size());
+    return stage(std::move(next), {0}, {first},
+                 [this, self, count, entry] {
+                     emit pendingCollectionDataChanged();
+                     if (self && !retired_) qCInfo(lcApp, "%d datasets linked as a scan from %s", count, qPrintable(entry));
+                 },
+                 nullptr);
+}
+
 // The files linked as a scan of the folder on this computer that holds them.
 bool ProjectViewModel::linkFolderAsScan(const DatasetsLoad& run) {
     const auto& self = run.self;
@@ -5298,88 +5395,7 @@ bool ProjectViewModel::loadDatasetsNow(ExperimentViewModel* experiment, const QL
     if (!copy && (oneEntry || oneFolder) && origins.front().partial)
         return refuse(tr("%1 holds files that were left out, so a scan cannot link it: choose Copy data into the project")
                           .arg(oneFolder ? webFolder : entry));
-    if (!copy && (oneEntry || oneFolder)) {
-        // One collection entry's files, linked whole (ADR-0130): the template experiment keeps the entry, the number
-        // of files, their total size and the digest of their file list; the files stay in the data cache, the folder
-        // a fit reads, and the saved folder name is only where the project would hold them.
-        std::vector<edi::online::ListedFile> members;
-        std::map<std::string, std::string> downloaded;
-        std::uint64_t total = 0;
-        for (qsizetype i = 0; i < files.size(); ++i) {
-            const std::string path = files.at(i).toLocalFile().toStdString();
-            std::error_code size_error;
-            const auto bytes = std::filesystem::file_size(path, size_error);
-            if (size_error) return refuse(tr("%1 could not be read").arg(fileName(files.at(i))));
-            const std::string name = fileName(files.at(i)).toStdString();
-            std::string digest = origins.at(i).digest.toLower().toStdString();
-            if (!edi::online::is_digest(digest)) {
-                // A web folder's listing gave none: the downloaded file's own, which the saved list then checks.
-                try {
-                    digest = edi::online::file_sha256(path);
-                } catch (const std::exception&) {
-                    return refuse(tr("%1 could not be read").arg(fileName(files.at(i))));
-                }
-            }
-            members.push_back({name, digest, static_cast<long long>(bytes)});
-            downloaded[name] = path;
-            total += bytes;
-        }
-        edi::online::DataLink link;
-        std::string folder;
-        std::shared_ptr<const void> folderHold;  // keeps the view `folder` names
-        try {
-            edi::online::sort_file_list(members);
-            if (oneFolder)
-                link.url = webFolder.toStdString();
-            else
-                link.collection_id = entry.toStdString();
-            link.digest = edi::online::file_list_digest(members);
-            link.bytes = static_cast<long long>(total);
-            link.file_count = static_cast<long long>(members.size());
-            folder = edi::online::keep_fetched_files(link, members, [&downloaded](const edi::online::ListedFile& member) {
-                edi::online::MemberReply reply;
-                std::ifstream in(downloaded.at(member.name), std::ios::binary);
-                reply.bytes.assign(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
-                reply.ok = in.good() || in.eof();
-                if (!reply.ok) reply.error = "it could not be read";
-                return reply;
-            });
-            // The first plot and the scan read a private view of exactly the kept, checked members.
-            edi::online::VerifiedView view = edi::online::verified_view(link, folder);
-            folder = std::move(view.path);
-            folderHold = std::move(view.lease);
-        } catch (const std::exception& problem) {
-            return refuse(tr("The files of %1 could not be kept in the data cache: %2")
-                              .arg(oneFolder ? webFolder : entry, QString::fromUtf8(problem.what())));
-        }
-        QString scanFolder = QStringLiteral("scans/") + QString::fromStdString(source.name.value());
-        if (!project.path.empty())
-            scanFolder = free_scan_folder(QDir(QString::fromStdString(project.path)), QString::fromStdString(source.name.value()));
-        edi::Project next(base);
-        const std::string first = (std::filesystem::path(folder) / members.front().name).string();
-        try {
-            attempt.reading(QString::fromStdString(first));
-            auto read = readDataFile(source, first, first, false);
-            attempt.read();
-            read.experiment.collection_id = link.collection_id;
-            read.experiment.data_url = link.url;
-            read.experiment.data_digest = link.digest;
-            read.experiment.data_bytes = total;
-            read.experiment.data_file_count = members.size();
-            make_scan_of(next, std::move(read.experiment), scanFolder.toStdString(), "*", members.front().name);
-            next.linked_scan_folder = folder;
-            next.linked_scan_folder_hold = folderHold;
-        } catch (const std::exception& problem) {
-            return refuse(tr("%1 could not be loaded: %2").arg(QString::fromStdString(members.front().name), QString::fromUtf8(problem.what())));
-        }
-        const int count = static_cast<int>(files.size());
-        return stage(std::move(next), {0}, {first},
-                     [this, self, count, entry] {
-                         emit pendingCollectionDataChanged();
-                         if (self && !retired_) qCInfo(lcApp, "%d datasets linked as a scan from %s", count, qPrintable(entry));
-                     },
-                     nullptr);
-    }
+    if (!copy && (oneEntry || oneFolder)) return linkEntryAsScan(run);
     if (!copy) return linkFolderAsScan(run);
     return copyFilesAsScan(run);
 }
