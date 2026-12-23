@@ -4009,7 +4009,7 @@ private slots:
     // A target that is hidden or no longer current stops the sequence before any press. The causes pin today's output.
     void widgetInputSequence_data() {
         QTest::addColumn<QString>("fault");
-        for (const auto* fault : {"none", "cue", "hidden", "superseded"})
+        for (const auto* fault : {"none", "cue", "prepare-refused", "hidden", "superseded"})
             QTest::newRow(fault) << QString::fromLatin1(fault);
     }
     void widgetInputSequence() {
@@ -4053,7 +4053,7 @@ private slots:
         request.prepareCommit = [&] {
             ++prepares;
             clicksAtPrepare = root->property("clicks").toInt();
-            return true;
+            return fault != QLatin1String("prepare-refused");
         };
         request.finishCommit = [&] { ++finishes; };
         request.completed = [&](bool ok, const QString& message, edi_app::ControlCause why) {
@@ -4073,6 +4073,11 @@ private slots:
         } else if (fault == QLatin1String("cue")) {
             QVERIFY2(delivered, qPrintable(diagnostic));
             QCOMPARE(presses, 1); QCOMPARE(prepares, 0); QCOMPARE(finishes, 0); QCOMPARE(clicks, 0);
+        } else if (fault == QLatin1String("prepare-refused")) {
+            // The press is out and the commit was begun, so finishCommit is still owed. Pins today's output.
+            QVERIFY(!delivered);
+            QCOMPARE(cause, edi_app::ControlCause::Commit);
+            QCOMPARE(presses, 1); QCOMPARE(prepares, 1); QCOMPARE(finishes, 1);
         } else {
             QVERIFY(!delivered);
             QCOMPARE(cause, fault == QLatin1String("hidden") ? edi_app::ControlCause::Unavailable
