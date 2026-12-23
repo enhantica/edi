@@ -5,6 +5,7 @@
 #include "assistant_action_refusal.hpp"
 #include <QEvent>
 #include <QEventPoint>
+#include <QList>
 #include <memory>
 #include <QPointer>
 #include <QPointF>
@@ -44,6 +45,7 @@ class AssistantWidgetInput final : public QObject {
         std::function<bool()> prepareCommit;
         std::function<void()> finishCommit;
         std::function<void(bool delivered, const QString& diagnostic, ControlCause cause)> completed;
+        bool waitsForDialogs = true; // Holds, without a limit, while dialogToClose().
         ControlCause failure = ControlCause::None;
     };
     // Fixed original-identity guards and QString owners used by fail/stop.
@@ -57,7 +59,8 @@ class AssistantWidgetInput final : public QObject {
     void leave() noexcept; // The shown pointer leaves the window, so nothing under it stays hovered.
 
     bool injecting() const noexcept { return injecting_; }
-    /// Whether a dialog the user has to close first is open (its `pointerWaits`).
+    /// Whether a dialog the user has to close first is open: one that the shown input did not open and the shown
+    /// control is not part of, or a file chooser.
     bool dialogToClose() const;
     /// Whether `item` is a button that is on only for the click now being shown on it: Fit, or Undo.
     bool clicksButton(const QQuickItem* item) const noexcept;
@@ -97,7 +100,10 @@ class AssistantWidgetInput final : public QObject {
     void choiceAboutToHide();
     void choiceClosed();
     void choiceReopened();
+    void ownDialogClosed();
  private:
+    QList<QObject*> openDialogs() const;
+    QList<const QObject*> own_dialogs_;  // open now, opened by a press of this input
     void pace(int milliseconds);
 
     bool current(std::uint64_t id) const;

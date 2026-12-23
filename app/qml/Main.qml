@@ -1604,8 +1604,6 @@ EaComponents.ApplicationWindow {
     // or data, …) always says why: never a silent no-op (the owner, 2026-10-11).
     ErrorDialog {
         id: refusal
-        // A shown fit goes on once this is closed, as its message says, so the shown pointer waits for that.
-        readonly property bool pointerWaits: visible && message !== "" && Session.project !== null && Session.project.notYetShown(message) === ""
         objectName: "refusal.dialog"
     }
     // An error nothing else caught, from the application's event loop: said, never a silent close.

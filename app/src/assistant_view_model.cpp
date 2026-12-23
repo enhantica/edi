@@ -4516,6 +4516,7 @@ struct AssistantViewModel::State {
         int told = 0;        // the stages that ran, each with its step in the chat
         bool touched = false;  // the user pressed or typed something since the last step that worked
         bool edited = false;   // the project took an edit of the user's: the fit ends
+        bool dialog_told = false;  // the chat has said that it waits for the dialog open now
         QPointer<ProjectViewModel> project;  // holds Save until the sequence's last cleanup; notes its writes
     };
     std::shared_ptr<VisibleSequence> visible_sequence;
@@ -4794,6 +4795,7 @@ struct AssistantViewModel::State {
         const QPointer<QQuickItem> target(request.target);
         const auto kind=request.kind;
         const bool visualOnlyDisabled=request.visualOnlyDisabledTarget;
+        request.waitsForDialogs=shown_fit_plays();
         ++gui_moves;
         if(const auto name=control_name(target);!name.isEmpty()) {
             step_control(name);
@@ -5165,6 +5167,20 @@ struct AssistantViewModel::State {
         return false; // In particular the assistant composer is outside this tree.
     }
     bool shown_fit_plays() const noexcept { return visible_sequence && project && project->staged_fit_hold_; }
+    // The user has a dialog or an unfinished text open: a shown fit waits until it is closed or left.
+    bool shown_fit_held() const { return shown_fit_plays() && widget_input && (widget_input->dialogToClose() || widget_input->manualDraftPresent()); }
+    // The same, and the chat says once for each dialog what the fit waits for: some stay open for long.
+    bool shown_fit_waits() {
+        const bool dialog = shown_fit_plays() && widget_input && widget_input->dialogToClose();
+        const auto run = visible_sequence;
+        if (run && dialog && !run->dialog_told) {
+            run->dialog_told = true;
+            const auto line = QObject::tr("The fit goes on when the open dialog is closed");
+            (void)generic_present(public_row(QStringLiteral("activity"), line,
+                {{"type", QStringLiteral("fitSequenceStage")}, {"caption", line}}, QStringLiteral("completed")));
+        } else if (run && !dialog) run->dialog_told = false;
+        return dialog || shown_fit_held();
+    }
     // `history_key`: the control got an Undo or Redo key, which ends a shown fit too.
     bool retire_manual_input(QQuickItem* control, bool history_key = false) {
         // The project decides what ends a shown fit, when an edit reaches it: a press alone does not.
@@ -6428,7 +6444,18 @@ struct AssistantViewModel::State {
         const auto made=group->property("made");
         return !group->property("collapsed").toBool() && (!made.isValid() || made.toBool()) && !group->property("folding").toBool();
     }
-    // Opens a folded group as its title does: the app keeps it open and folds the others by its own rule.
+    // A click on a folded group's title, which opens the group unless the user has opened it meanwhile: the click would
+    // fold it again. The caller adds `completed`.
+    static AssistantWidgetInput::Request sidebar_group_click(const QPointer<QQuickItem>& group,QQuickItem* title,std::function<bool()> valid) {
+        AssistantWidgetInput::Request request;request.kind=AssistantWidgetInput::Kind::Navigate;request.target=title;
+        const auto clicking=std::make_shared<bool>(false);
+        request.current=[group,clicking,valid=std::move(valid)]{return group && (*clicking || group->property("collapsed").toBool()) && valid();};
+        request.prepareCommit=[group,clicking]{return *clicking=group && group->property("collapsed").toBool();};
+        request.finishCommit=[]{};
+        return request;
+    }
+    static bool sidebar_group_opened(const QQuickItem* group) { return group && !group->property("collapsed").toBool(); }
+    // Opens a folded group whose title is not there to click.
     static bool sidebar_group_open(QQuickItem* group) {
         return group && group->setProperty("collapsed",false) && !group->property("collapsed").toBool();
     }
@@ -6443,6 +6470,7 @@ struct AssistantViewModel::State {
         step_control(control);
         QTimer::singleShot(100,&owner,[this,run,entry,again] {
             if(!widget_entry_owned(run,entry))return;
+            if(shown_fit_held()){widget_await(run,gui_control,again);return;}
             try{(this->*again)(run);}catch(...){if(widget_entry_owned(run,entry))widget_refuse(run,widget_caught());}
         });
     }
@@ -6461,15 +6489,13 @@ struct AssistantViewModel::State {
             sidebar_group_open(group);widget_await(run,name);return true;
         }
         if(!widget_reveal_parameter(run,title))return true;
-        AssistantWidgetInput::Request request;request.kind=AssistantWidgetInput::Kind::FileLoadCue;request.target=title;
-        request.current=[this,run,entry,group,title]{return group && title && widget_entry_current(run,entry);};
-        request.prepareCommit=[]{return true;};request.finishCommit=[]{};
+        auto request=sidebar_group_click(group,title,[this,run,entry]{return widget_entry_current(run,entry);});
         request.completed=[this,run,entry,group,name](bool delivered,const QString& message,ControlCause cause) noexcept {
             if(!widget_entry_owned(run,entry))return;
             control_failure(run,delivered?ControlCause::None:cause);
             try {
                 if(!delivered){widget_refuse(run,message);return;}
-                if(!sidebar_group_open(group)){control_failure(run,ControlCause::Unavailable);widget_refuse(run,QObject::tr("The group %1 did not open").arg(name));return;}
+                if(!sidebar_group_opened(group)){control_failure(run,ControlCause::Unavailable);widget_refuse(run,QObject::tr("The group %1 did not open").arg(name));return;}
                 if(widget_entry_owned(run,entry))widget_await(run,name);
             }catch(...){if(widget_entry_owned(run,entry))widget_refuse(run,widget_caught());}
         };
@@ -6896,10 +6922,7 @@ struct AssistantViewModel::State {
         }
         if (!viewport && widget_input->usableTarget(*wanted) && (!wholeRow || widget_full_row_visible(wanted))) {
             if (wanted == field) return true;
-            AssistantWidgetInput::Request request;
-            request.kind = AssistantWidgetInput::Kind::FileLoadCue; request.target = wanted;
-            request.current = [this, run, entry] { return widget_entry_current(run, entry) && widget_page_selected(run); };
-            request.prepareCommit = [] { return true; }; request.finishCommit = [] {};
+            auto request = sidebar_group_click(group, wanted, [this, run, entry] { return widget_entry_current(run, entry) && widget_page_selected(run); });
             request.completed = [this, run, entry, group, originalTitle=QPointer<QQuickItem>(wanted),
                     originalField=QPointer<QQuickItem>(field)](bool delivered, const QString& message, ControlCause cause) noexcept {
                 if (!widget_entry_owned(run, entry)) return;
@@ -6908,7 +6931,7 @@ struct AssistantViewModel::State {
                     // Preserve the original short-circuit decision. Window event
                     // delivery alone does not prove this original group opened.
                     const bool missing = !group;
-                    const bool collapsed = delivered && !missing && !sidebar_group_open(group);
+                    const bool collapsed = delivered && !missing && !sidebar_group_opened(group);
                     const bool blocked = !delivered || missing || collapsed;
                     if (!widget_entry_owned(run, entry)) return;
                     work_latch_ui(run,"group_postcheck",!delivered?"original_header_input_unconfirmed":
@@ -10780,8 +10803,8 @@ struct AssistantViewModel::State {
             // A calculation behind a create or a load, a fit, a worker and the session's own Create are not the window's wait.
             if((create && ((create->project && create->project->calculating()) || create->confirmation_accepted)) ||
                 (native_fit && native_fit->nativeActive()) || (creation && creation->ticket) || (save && (save->submitting || save->ticket)))return;
-            // Nor is the time the user takes, during a shown fit, to read a refusal or to finish typing.
-            if(widget_input && (widget_input->dialogToClose() || (shown_fit_plays() && widget_input->manualDraftPresent())))return;
+            // Nor is the time the user takes, during a shown fit, to answer a dialog or to finish typing.
+            if(shown_fit_waits())return;
             step->total+=passed;
             // A change since the last look is as old as that look, up to 1 s.
             // In a busy window one look comes late: its time counts, up to 2 s, so a longer freeze alone ends no step.
@@ -11758,8 +11781,9 @@ struct AssistantViewModel::State {
         auto* fit = run->fit.data();
         if (!fit || !native_call || !project) throw std::runtime_error("The fit of the standard sequence is no longer current");
         if (run->edited) return;  // it ends with that edit
-        // Text the user is still typing is theirs to finish or leave: the pointer would take the field from them.
-        if (widget_input && widget_input->manualDraftPresent()) {
+        // Nothing starts, and nothing is adopted, before the user has answered a dialog or left the text being typed. A
+        // stopped fit goes on to its end.
+        if (!fit->stagedSequenceCancelled() && shown_fit_waits()) {
             visible_sequence_later(run, [this, run] { visible_sequence_next(run); });
             return;
         }
@@ -11901,9 +11925,9 @@ struct AssistantViewModel::State {
                qPrintable(outcome.value("message").toString()));
         if (native_widget && native_widget->call.record == run->record) { const auto widget = native_widget; widget_end(widget); }
         if (!success) {
-            // The user's press or unfinished text got in the way of the step and changed nothing in the project: the step
+            // The user's press, dialog or unfinished text got in the way of the step and changed nothing in the project: the step
             // is played again.
-            const bool interrupted = run->touched || (widget_input && widget_input->manualDraftPresent());
+            const bool interrupted = run->touched || shown_fit_held();
             if (interrupted && !run->edited && native_superseding == 0 && run->phase != VisibleSequence::Phase::Final &&
                 native_call && native_call->record == run->record && native_call->receipt && !native_call->receipt->retired &&
                 run->fit && !run->fit->running()) {
@@ -15234,22 +15258,19 @@ struct AssistantViewModel::State {
         auto* group=sidebar_group(*route);
         if (!group) return create_widget_await(run,groupName);
         if (group->property("collapsed").toBool()) {
-            // The group opens as the user's click on its title opens it, the title scrolled into view and cued first.
+            // The group opens as the user's click on its title opens it, the title scrolled into view first.
             // Opening another group (Instrument for a parameter) may have folded it, so its row controls do not exist.
             const QPointer<QQuickItem> title(qobject_cast<QQuickItem*>(group->property("titleArea").value<QObject*>()));
             if (!title || title->window()!=run->window || !title->isVisible() || (!run->project && !widget_input->usableTarget(*title)))
                 return sidebar_group_open(group) && create_widget_await(run,groupName);
             if (!widget_input->usableTarget(*title)) return !create_widget_reveal(run,title);
             const QPointer<QQuickItem> originalGroup(group);
-            AssistantWidgetInput::Request request;
-            request.kind=AssistantWidgetInput::Kind::FileLoadCue;request.target=title;
-            request.current=[this,run,title] { return title && create_widget_current(run); };
-            request.prepareCommit=[] { return true; };request.finishCommit=[] {};
+            auto request=sidebar_group_click(originalGroup,title,[this,run] { return create_widget_current(run); });
             request.completed=[this,run,originalGroup](bool delivered,const QString& message,ControlCause cause) noexcept {
                 if(!create_widget_owned(run))return;
                 control_failure(run,delivered?ControlCause::None:cause);
                 try {
-                    if(!delivered || !sidebar_group_open(originalGroup)) {
+                    if(!delivered || !sidebar_group_opened(originalGroup)) {
                         if(create_widget_owned(run))create_widget_refuse(run,message.isEmpty()?widget_outcome_error:message,false,"group-open");
                         return;
                     }

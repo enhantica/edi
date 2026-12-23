@@ -748,6 +748,14 @@ reopening over that event. Window/toggle changes can retire an unavailable
 original tool without requesting whole-turn interruption.
 A fit shown step by step is not settled by a press or by typing: only an edit the
 project takes, or its Undo and Redo keys, end it (ADR-0149, point 9).
+While any dialog of the window, modal or not, or a file chooser is open, whoever
+opened it, such a fit waits: no step starts, nothing is adopted and no time limit counts. A
+press beside most dialogs would close them unanswered. The chat says once for each
+dialog that the fit goes on when it is closed.
+Stop, closing the project and closing the window work as before.
+The pointer shows a click only for a press its target received. A folded group is
+opened by a real click on its title; an action done without a press shows the
+movement alone.
 Old cleanup checks the captured receipt and replacement widget before changing
 presentation. This does not implement missing widget navigation or background
 insertion, and does not treat animated pointer movement as user input.

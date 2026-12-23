@@ -303,17 +303,41 @@ bool AssistantWidgetInput::coveredByToolTip() const {
     }
     return false;
 }
-bool AssistantWidgetInput::dialogToClose() const {
-    if (!window_) return false;
+QList<QObject*> AssistantWidgetInput::openDialogs() const {
+    QList<QObject*> dialogs;
+    if (!window_) return dialogs;
     for (QQuickItem* layer : window_->contentItem()->childItems()) {
         if (!layer->inherits("QQuickOverlay")) continue;
         for (QQuickItem* popup : layer->childItems()) {
-            if (popup->isVisible() && popup->inherits("QQuickPopupItem") && popup->parent() &&
-                popup->parent()->property("pointerWaits").toBool())
-                return true;
+            QObject* shown = popup->parent();
+            // A dialog that is not modal counts too: a press beside it would close it unanswered.
+            if (popup->isVisible() && popup->inherits("QQuickPopupItem") && shown &&
+                (shown->property("modal").toBool() || shown->inherits("QQuickDialog")))
+                dialogs.append(shown);
         }
     }
-    return false;
+    return dialogs;
+}
+void AssistantWidgetInput::ownDialogClosed() { own_dialogs_.removeAll(sender()); }
+bool AssistantWidgetInput::dialogToClose() const {
+    if (!window_) return false;
+    const QQuickItem* target = request_ ? request_->target.data() : nullptr;
+    // The list or menu of the shown control counts as its own from the moment it opens.
+    const auto own = [&](const QObject* dialog) {
+        if (dialog == choice_popup_ || own_dialogs_.contains(dialog)) return true;
+        if (!target) return false;
+        const auto* content = dialog->property("contentItem").value<QQuickItem*>();
+        return target->property("popup").value<QObject*>() == dialog || target->property("contextMenu").value<QObject*>() == dialog ||
+            (content && content->window() == target->window() && content->parentItem() && content->parentItem()->isAncestorOf(target));
+    };
+    const auto dialogs = openDialogs();
+    if (!std::ranges::all_of(dialogs, own)) return true;
+    // A file chooser of the system is no item of the window, which is inactive while it is open.
+    if (window_->isActive()) return false;
+    const auto objects = window_->findChildren<QObject*>();
+    return std::ranges::any_of(objects, [](const QObject* object) {
+        return object->inherits("QQuickAbstractDialog") && object->property("visible").toBool();
+    });
 }
 bool AssistantWidgetInput::waitToSettle() {
     // Five seconds in all: a slow computer lays a list out well after it opened, or a tooltip is still fading.
@@ -540,7 +564,17 @@ bool AssistantWidgetInput::mouse(QEvent::Type type, Qt::MouseButton button, QQui
     const QPointer<QQuickItem> expected(receiver);
     const PressWatch watch(type);
     if (type == QEvent::MouseMove) pointer_inside_ = true;
+    const auto before = type == QEvent::MouseMove ? QList<QObject*>{} : openDialogs();
     QCoreApplication::sendEvent(window, &event);
+    // A dialog this press or release opened is part of what is being shown: it is not waited for.
+    if (self && type != QEvent::MouseMove) {
+        for (QObject* dialog : openDialogs()) {
+            if (before.contains(dialog) || own_dialogs_.contains(dialog)) continue;
+            own_dialogs_.append(dialog);
+            connect(dialog, SIGNAL(closed()), this, SLOT(ownDialogClosed()), Qt::UniqueConnection);
+            connect(dialog, SIGNAL(destroyed()), this, SLOT(ownDialogClosed()), Qt::UniqueConnection);
+        }
+    }
     if (self && mouse_owner_ && type == QEvent::MouseButtonRelease) mouse_owner_->releaseFinished(*this, original_stamp);
     if (receiver && (!expected || !pressTakenBy(event, *expected, watch.last()))) return false;
     return self && window && serial_ == id && request_ == original;
@@ -740,9 +774,9 @@ void AssistantWidgetInput::advance() noexcept {
     try {
         const bool valid = current(id);
         if (!self) return;
-        // Nothing happens while the user reads why an edit was refused during a shown fit, and that time does not count
-        // towards a wait. A press is always released.
-        if (valid && !pressed_ && dialogToClose()) {
+        // Nothing happens while a dialog the user has to close is open, and that time does not count towards a wait. A
+        // press is always released.
+        if (valid && !pressed_ && request->waitsForDialogs && dialogToClose()) {
             if (!paused_.isValid()) paused_.start();
             timer_.start(navigation_ms);
             return;
@@ -802,10 +836,7 @@ void AssistantWidgetInput::advance() noexcept {
                 pace(move_ms); return;
             }
             if (request->kind == Kind::FileLoadCue) {
-                // Presentation only: no device event, focus change or button handler.
-                emit pointerPressed();
-                // cppcheck-suppress identicalConditionAfterEarlyExit ; a signal or event above can delete this object
-                if (!self || serial_ != id || request_ != request) return;
+                // Shown by the movement alone: there is no device event, focus change or button handler, so no click.
                 const bool stillValid = current(id);
                 // cppcheck-suppress identicalConditionAfterEarlyExit ; a signal or event above can delete this object
                 if (!self || serial_ != id || request_ != request) return;

@@ -1545,7 +1545,8 @@ supply the AssistantWidgetInput Request's required prepareCommit/finishCommit
 hooks. The shared individual structure/atom/experiment cue now supplies those
 same no-op hooks, with their original captured/temporary roles admitted before
 function transfer. The helper's existing required-callback guard is unchanged.
-FileLoadCue still dispatches no device event or scientific commit; its completed
+FileLoadCue still dispatches no device event or scientific commit, so it shows the
+pointer's movement and no click; its completed
 callback calls the same ordinary app method and validates actual receipts/member
 state. OFF/no-op/owner/currentness/Stop/once/Undo behavior is unchanged. This closes
 a deterministic malformed cue request at the observed preparation frontier,
