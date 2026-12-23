@@ -889,6 +889,9 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     Q_INVOKABLE void askReplacing(edi_app::ExperimentViewModel* experiment, const QJSValue& proceed);
     // The chooser the answer was for closed without a load: another load asks again.
     Q_INVOKABLE void forgetReplacing() { replacing_agreed_.reset(); }
+    /// Asked by every route that ends in a change of the project before its first work (reading a file, opening a
+    /// chooser or a question), and again when an open question is answered: false during a shown fit, which is said.
+    Q_INVOKABLE bool takesChanges() { return !heldForShownFit(); }
     // edi ADR-0134: an experiment of the Experiments table removed with all its datasets, as one undoable step.
     Q_INVOKABLE void removeExperimentGroup(int group);
     // Whether replacing or removing it takes measured data out, which no Undo brings back (edi ADR-0149).
@@ -969,6 +972,7 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     Q_INVOKABLE int previewSeriesGroups(const QList<QUrl>& files);
     /// How many patterns a NeXus or HDF5 file holds, read on a worker from its layout, never its data: the answer comes
     /// as filePatternsCounted with the returned request number. 0 for a file of any other type, which holds no series.
+    /// 0 when there is nothing to count, -1 when the project takes no changes now (takesChanges).
     Q_INVOKABLE int countFilePatterns(const QUrl& file);
     /// Ends countFilePatterns' request: a count not begun yet is not read, and its answer does not come.
     Q_INVOKABLE void cancelFilePatterns(int request);
@@ -976,6 +980,7 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     /// with the returned request number, a file holding a series refused by name. GSAS and Bruker data files among them,
     /// which a project copies and never links (ADR-0136, ADR-0141), are told by what they hold, as filesHoldGsas. 0 when there is no file.
     /// `inWindow` has the refusal come as filesRefused, for the window that asked to show.
+    /// 0 when there is nothing to check, -1 when the project takes no changes now (takesChanges).
     Q_INVOKABLE int checkFilesTogether(const QList<QUrl>& files, bool inWindow = false);
     /// The first pattern of a file holding a series, in place of `experiment`'s data, or of the scan in a scan project;
     /// `copy` false links the file. The load's popup does not ask copy or link again.
@@ -1835,6 +1840,8 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     QString holdForShownFit(const edi::Edit& change);
     // The same for an action that adds, removes or replaces something, asked before it does any work of its own.
     bool heldForShownFit();
+    // Whether an act of the shown fit can reach the project now: not in the middle of a change of it.
+    bool takesShownAct() const;
     static QString shownStageRefusal();
     // Why a value cannot change while a fit calculates; during a shown fit the user is told here.
     QString runningFitRefusal();

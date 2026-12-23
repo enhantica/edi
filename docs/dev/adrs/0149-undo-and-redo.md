@@ -64,7 +64,9 @@ parameters records 30 628 correlations, which take 26 MB as rows.
    works in place (`Edit::in_place`), so a new kind waits until somebody admits it, and a harmless one may wait too.
    The project decides this where it takes an edit and shows why there, naming Stop. A control passes nothing on, and
    nothing shows it again. An action that adds, removes or replaces something asks before any work of its own, so the
-   answer is the same between two stages and while one calculates; a value that cannot change while one calculates is
+   answer is the same between two stages and while one calculates. A route that leads there asks before its first step
+   already, such as reading a file, listing a folder or opening a chooser or a question, and again when a question is
+   answered that was open before the fit was shown (`ProjectViewModel::takesChanges`); a value that cannot change while one calculates is
    refused with that reason. The fit waits while any dialog or file chooser is open, for as long as the user leaves
    it, and goes on once it is closed (ADR-0057); for any other control its pointer waits five seconds at most, not
    counting that time. What the fit itself writes is

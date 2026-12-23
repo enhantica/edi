@@ -399,7 +399,8 @@ SideBarGroup {
                 fontIcon: "ed:add-an-item"
                 text: buttons.wholeLabels ? qsTr("Create experiment") : qsTr("Create")
                 ToolTip.text: enabled ? qsTr("Add an experiment without data, to calculate its pattern or load data into") : qsTr("A scan project fits its one template experiment")
-                onClicked: typeDialog.openCreate()
+                onClicked: if (group.project.takesChanges())
+                    typeDialog.openCreate()
             }
             EaElements.SideBarButton {
                 id: loadButton
@@ -445,7 +446,8 @@ SideBarGroup {
                         hint: ".edi .cif"
                         toolTip: qsTr("Load experiments from .edi or CIF files, each with its type, data and parameters")
                         // In the browser the files come through the page (edi ADR-0023).
-                        onTriggered: ApplicationInfo.loadFormFiles(true)
+                        onTriggered: if (group.project.takesChanges())
+                            ApplicationInfo.loadFormFiles(true)
                     }
                     LoadMenuItem {
                         id: experimentWebEntry
@@ -499,6 +501,8 @@ SideBarGroup {
         namePrefix: "experiments.instrument"
         canLoad: target !== null && target.canLoadInstrument
         onFilesChosen: families => {
+            if (!group.project.takesChanges())
+                return;
             instrumentDialog.experiment = target;
             instrumentDialog.blocks = blocks;
             // In a browser the page's own file chooser copies the file into memory (WebFiles).
@@ -578,7 +582,7 @@ SideBarGroup {
     // A chosen instrument file. With several banks in the file or the experiment, which bank goes where is shown first
     // (edi ADR-0135).
     function openInstrumentFile(experiment: ExperimentViewModel, blocks: var, path: string): void {
-        if (experiment === null || project === null)
+        if (experiment === null || project === null || !project.takesChanges())
             return;
         const plan = project.planInstrumentLoad(path, blocks);
         if (plan.error !== "")
@@ -756,7 +760,8 @@ SideBarGroup {
             group.project.askReplacing(experiment, proceed);
         else {
             group.project.forgetReplacing();  // of a chooser closed without a word
-            proceed();
+            if (group.project.takesChanges())
+                proceed();
         }
     }
 
@@ -880,6 +885,10 @@ SideBarGroup {
     function loadDataFile(experiment, file, joining = false) {
         group.dropWaitingChoice();
         const request = experiment && experiment.sampleForm !== ExperimentViewModel.SingleCrystal ? group.project.countFilePatterns(file) : 0;
+        if (request < 0) {
+            group.project.forgetReplacing();
+            return;
+        }
         if (request === 0) {
             group.loadInto(experiment, joining, () => group.project.loadDataInto(experiment, file));
             return;
@@ -903,6 +912,10 @@ SideBarGroup {
         return answer !== null || group.project.filesMustCopy(files);
     }
     function askFileSeries(experiment, file, patterns, copy = null, joining = false) {
+        if (!group.project.takesChanges()) {
+            group.project.forgetReplacing();
+            return;
+        }
         const dialog = fileSeriesComponent.createObject(Overlay.overlay, {
             project: group.project,
             experiment: experiment,
@@ -966,6 +979,10 @@ SideBarGroup {
     function askDatasets(experiment, files, origins = [], copy = null, joining = false) {
         group.dropWaitingChoice();
         const request = group.project.checkFilesTogether(files, copy !== null);
+        if (request < 0) {
+            group.project.forgetReplacing();
+            return;
+        }
         if (request === 0) {
             group.openDatasets(experiment, files, origins, copy, false, joining);
             return;
@@ -1003,6 +1020,10 @@ SideBarGroup {
         }
     }
     function openDatasets(experiment, files, origins, copy, gsas, joining = false) {
+        if (!group.project.takesChanges()) {
+            group.project.forgetReplacing();
+            return;
+        }
         // Copied by default for a small set, linked above 20 files or 50 MB (the owner, 2026-11-04). Files from a data
         // collection carry their entry and digest (`origins`): linked, they are downloaded again when a fit needs them.
         // Several experiments take many files as a series: a scan has one.

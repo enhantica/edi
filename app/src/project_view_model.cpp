@@ -4121,7 +4121,7 @@ void ProjectViewModel::prepareLinkedScan() {
 }
 
 void ProjectViewModel::listDatasetFolder(ExperimentViewModel* experiment, const QUrl& folder, bool joining) {
-    if (retired_ || listing_dataset_folder_ || !experiment_models_.contains(experiment)) return;
+    if (retired_ || listing_dataset_folder_ || !experiment_models_.contains(experiment) || !takesChanges()) return;
     const QPointer<ProjectViewModel> self(this);
     const QPointer<ExperimentViewModel> target(experiment);
     if (!folder.isLocalFile()) {
@@ -4165,7 +4165,9 @@ void ProjectViewModel::listDatasetFolder(ExperimentViewModel* experiment, const 
 
 int ProjectViewModel::countFilePatterns(const QUrl& file) {
     const std::string path = file.toLocalFile().toStdString();
-    if (retired_ || !edi::nexus::has_hdf5_extension(path)) return 0;
+    if (retired_) return 0;
+    if (!takesChanges()) return -1;
+    if (!edi::nexus::has_hdf5_extension(path)) return 0;
     static int requests = 0;
     const int request = ++requests;
     const QPointer<ProjectViewModel> self(this);
@@ -4197,6 +4199,7 @@ int ProjectViewModel::checkFilesTogether(const QList<QUrl>& files, bool inWindow
     QStringList paths;
     for (const QUrl& file : files) paths.append(file.toLocalFile());
     if (retired_ || paths.isEmpty()) return 0;
+    if (!takesChanges()) return -1;
     static int requests = 0;
     const int request = ++requests;
     const QPointer<ProjectViewModel> self(this);
@@ -9023,6 +9026,10 @@ QList<int> ProjectViewModel::instrumentBlocks(int group) const {
 InstrumentLoadPlan ProjectViewModel::planInstrumentLoad(const QString& path, const QList<int>& blocks) {
     InstrumentLoadPlan plan;
     planned_instrument_.reset();
+    if (userEditsShownFit()) {
+        plan.error = shownFitEditRefusal();
+        return plan;
+    }
     const auto held = [this](int block) { return block >= 0 && block < static_cast<int>(project_->experiments.size()); };
     if (blocks.isEmpty() || !std::ranges::all_of(blocks, held)) {
         plan.error = tr("The experiment is no longer in the project");
@@ -11567,6 +11574,11 @@ void ProjectViewModel::answerOneWay(int question, bool yes) {
         if (ask.declined) ask.declined();
         return;
     }
+    // Asked before a shown fit began, and answered during it.
+    if (!takesChanges()) {
+        if (ask.declined) ask.declined();
+        return;
+    }
     const QPointer<ProjectViewModel> self(this);
     one_way_agreed_ = OneWayAnswer{ask.name, target};
     ask.proceed();
@@ -11620,6 +11632,7 @@ ProjectViewModel::OneWayAsk ProjectViewModel::replacingAsk(ExperimentViewModel* 
 
 void ProjectViewModel::askReplacing(ExperimentViewModel* experiment, const QJSValue& proceed) {
     replacing_agreed_.reset();
+    if (!takesChanges()) return;
     const auto go = [proceed] {
         if (proceed.isCallable()) (void)proceed.call();
     };
@@ -12900,6 +12913,10 @@ bool ProjectViewModel::heldForShownFit() {
     if (!userEditsShownFit()) return false;
     announceRefusal(shownFitEditRefusal());
     return true;
+}
+
+bool ProjectViewModel::takesShownAct() const {
+    return !editing_ && !edit_notification_ && !(fit_ && fit_->presenting_);
 }
 
 QString ProjectViewModel::holdForShownFit(const edi::Edit& change) {
