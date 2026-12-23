@@ -1252,6 +1252,28 @@ void refuse_overlapping_rows(const ReadConstraints& read) {
     }
 }
 
+// The same rule across a saved equivalence and one of GSAS-II's own symmetry equivalences: a value that follows
+// in one and follows or leads in the other is recast; two that only share their leading value are not
+// (GSASIImapvars.CheckEquivalences). A magnetic copy's row, which is one edi value, ties nothing.
+void refuse_symmetry_overlap(const ReadConstraints& read, const SymmetryState& symmetry) {
+    std::set<std::string> followers, leaders;
+    for (const auto& row : symmetry.rows) {
+        leaders.insert(row.terms.front().key);
+        for (std::size_t k = 1; k < row.terms.size(); ++k) followers.insert(row.terms[k].key);
+    }
+    for (const auto& row : read.rows) {
+        if (row.distinct.size() < 2) continue;
+        for (std::size_t k = 0; k < row.terms.size(); ++k) {
+            const auto& t = row.terms[k];
+            if (followers.contains(t.raw) || (k > 0 && leaders.contains(t.raw))) {
+                refuse("a GSAS-II equivalence on " + name_of(t) +
+                       " overlaps GSAS-II's own symmetry equivalence, which GSAS-II solves as linear constraints "
+                       "that EasyDiffraction does not read");
+            }
+        }
+    }
+}
+
 // GSAS-II's equivalences and holds, decided as GSASIImapvars.CheckEquivalences decides them, on the bundle's
 // phases and histograms before anything is converted. First GSAS-II's whole fit is built: its own symmetry
 // equivalences and fixed terms, and from them and every refine flag the set of values it varies, once. Then, in
@@ -1312,27 +1334,7 @@ Object settle_constraints(const ReadConstraints& read, json::Array& phases, json
         for (const auto& t : row.terms) judge(t);
     }
     const auto varied = [&](const Term& t) { return varied_set.at(t.key); };
-    // The same rule across a saved equivalence and one of GSAS-II's own symmetry equivalences: a value that follows
-    // in one and follows or leads in the other is recast; two that only share their leading value are not
-    // (GSASIImapvars.CheckEquivalences). A magnetic copy's row, which is one edi value, ties nothing.
-    {
-        std::set<std::string> followers, leaders;
-        for (const auto& row : symmetry.rows) {
-            leaders.insert(row.terms.front().key);
-            for (std::size_t k = 1; k < row.terms.size(); ++k) followers.insert(row.terms[k].key);
-        }
-        for (const auto& row : read.rows) {
-            if (row.distinct.size() < 2) continue;
-            for (std::size_t k = 0; k < row.terms.size(); ++k) {
-                const auto& t = row.terms[k];
-                if (followers.contains(t.raw) || (k > 0 && leaders.contains(t.raw))) {
-                    refuse("a GSAS-II equivalence on " + name_of(t) +
-                           " overlaps GSAS-II's own symmetry equivalence, which GSAS-II solves as linear constraints "
-                           "that EasyDiffraction does not read");
-                }
-            }
-        }
-    }
+    refuse_symmetry_overlap(read, symmetry);
 
     std::map<std::string, Term> held;
     const auto hold = [&](const Term& t) {
