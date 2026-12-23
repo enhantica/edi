@@ -1232,10 +1232,13 @@ def check_scan_report_without_template(root):
         'The retained scan has the actual deciding point before losing its template'
     )
     check_historical_fit_in_report(edi.Project.load(root), point, points)
-    (root / 'experiments/scan/negative-01.xye').unlink()
+    remove_result_point(root, 'experiments/scan/negative-01.xye')
+    assert (root / 'experiments/scan/negative-01.xye').is_file(), (
+        'Only the template fit row is missing, while its declared measurements remain'
+    )
     historical = edi.Project.load(root)
     assert historical.analysis.sequential_fit.data_dir, (
-        'The template is missing in a still-declared scan'
+        'The missing result row belongs to a still-declared scan'
     )
     check_historical_fit_in_report(historical, point, points)
     remove_scan_settings_from_file(root)
