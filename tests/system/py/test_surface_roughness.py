@@ -861,23 +861,26 @@ def check_scan_report_without_template(root):
     assert project.fit().status == edi.FitStatus.NOT_PHYSICAL
     project.save()
     point = 'negative-02.xye'
-    check_historical_fit_in_report(edi.Project.load(root), point)
+    with (root / 'analysis/results.csv').open(newline='') as stream:
+        (owner,) = [row for row in csv.DictReader(stream) if row['file_path'].endswith(point)]
+    quality = owner['fit_result.reduced_chi_square']
+    check_historical_fit_in_report(edi.Project.load(root), point, quality)
     (root / 'experiments/scan/negative-01.xye').unlink()
     historical = edi.Project.load(root)
     assert historical.analysis.sequential_fit.data_dir, (
         'The template is missing in a still-declared scan'
     )
-    check_historical_fit_in_report(historical, point)
+    check_historical_fit_in_report(historical, point, quality)
     historical.analysis.sequential_fit.data_dir = ''
     historical.save()
     reopened = edi.Project.load(root)
     assert not reopened.analysis.sequential_fit.data_dir, (
         'The visible settings no longer declare a scan'
     )
-    check_historical_fit_in_report(reopened, point)
+    check_historical_fit_in_report(reopened, point, quality)
 
 
-def check_historical_fit_in_report(project, point=None):
+def check_historical_fit_in_report(project, point=None, quality=None):
     html = project.report.as_html(excluded=['charts'])
     embedded = re.search(
         r'<script(?=[^>]*\bid="edi-report-model")(?=[^>]*\btype="application/json")[^>]*>(.*?)</script>',
@@ -903,6 +906,12 @@ def check_historical_fit_in_report(project, point=None):
         assert 'negative-01.xye' not in ' '.join(
             row['text'] for row in fit['rows'] if 'decid' in row['label'].lower()
         ), 'The unavailable template cannot take the role of the deciding point'
+        for row in fit['rows']:
+            label = row['label'].lower().replace(' ', '')
+            if label == 'reducedχ²' and re.fullmatch(r'[0-9.]+', row['text']):
+                assert at_written_precision(quality, row['text']), (
+                    'Any published reduced chi square still belongs to the named deciding fit'
+                )
 
 
 def scan_record(root):
