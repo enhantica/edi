@@ -146,19 +146,20 @@ TestCase {
         tryVerify(() => (preview = Ui.control(Probe, app, "report.preview")) && preview !== top, 10000,
                   "A new tutorial open exposes a fresh Report preview");
         const requested = bankHeading(preview, "sxrd");
-        verify(!(preview.model.experiments ?? []).some(tablesReady),
-               "The last bank can be selected from the layout before bank tables are prepared");
+        const reportParts = model => [...(model.structures ?? []), ...(model.experiments ?? [])];
+        verify(!reportParts(preview.model).some(tablesReady),
+               "The last bank can be selected from the layout before any structure or bank table is prepared");
         let first = [];
         const recordReady = () => {
             if (first.length === 0)
-                first = (liveReport.model.experiments ?? []).filter(tablesReady).map(record => record.id);
+                first = reportParts(liveReport.model).filter(tablesReady).map(record => record.id);
         };
         liveReport.modelChanged.connect(recordReady);
         try {
             preview.contentY = requested.mapToItem(preview.contentItem, 0, 0).y;
             showTypeTable(preview, "sxrd", /^x[- ]ray$/, /^constant wavelength$/);
             tryVerify(() => first.length > 0, 5000, "The report publishes its first bank's prepared table");
-            compare(first, ["sxrd"], "The visible last bank is prepared before any earlier offscreen bank");
+            compare(first, ["sxrd"], "The visible last bank is prepared before any earlier offscreen structure or bank");
             checkDataExcluded(preview);
         } finally {
             liveReport.modelChanged.disconnect(recordReady);

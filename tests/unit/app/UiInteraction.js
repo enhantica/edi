@@ -344,6 +344,10 @@ function checkPopupValueMark(test, control, popup, editor, kind) {
     test.compare(badge.kind, kind, "The Value field owns the expected popup mark");
     const mark = test.findChild(editor, badge.objectName + ".glyph");
     test.verify(mark && rendered(mark), "The " + kind + " mark is drawn inside Value even when it has focus");
+    const popupRoot = popup.contentItem;
+    const frame = editor.mapToItem(popupRoot, 0, 0, editor.width, editor.height);
+    test.verify(frame.x >= -1 && frame.x + frame.width <= popupRoot.width + 1,
+                "The full Value field fits the popup at this viewport width");
     const box = mark.mapToItem(editor, 0, 0, mark.width, mark.height);
     test.verify(box.x >= 0 && box.y >= 0 && box.x + box.width <= editor.width + 1 &&
                 box.y + box.height <= editor.height + 1,
