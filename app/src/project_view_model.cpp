@@ -5924,6 +5924,21 @@ QString ProjectViewModel::missingEssentials(const LoadPlan& plan, QString& item)
     return labels.join(", ");
 }
 
+QString ProjectViewModel::applyWholeLoad(const LoadPlan& done, const std::shared_ptr<WidgetFileInput>& input) {
+    const QPointer<ProjectViewModel> self(this);
+    QString error;
+    try {
+        const EditOutcome result =
+            applyEdit(edi::Edit::replace_project(*project_, edi::Project(*done.next), done.produced), true);
+        if (input && input->consumed) input->outcome = result;
+        error = result.applied ? QString{} : result.message;
+        if (self && !retired_ && error.isEmpty()) syncUndo();
+    } catch (const std::exception& refusal) {
+        error = QString::fromUtf8(refusal.what());
+    }
+    return error;
+}
+
 bool ProjectViewModel::loadDataNow(int index, const QUrl& file) {
     if (analysis_ != nullptr && !retired_) analysis_->settleFittingMode();  // not under this load's read
     LoadAttempt attempt(this);  // a refusal while it lasts attaches only this load's failed file (takeRefusedFile)
@@ -6044,16 +6059,7 @@ bool ProjectViewModel::loadDataNow(int index, const QUrl& file) {
             for (const auto block : done.produced)
                 if (done.next->experiments[block]->name.value() == name) showing = block;
             const StepRecorder step(*this, edi::Footprint::loaded());
-            QString error;
-            try {
-                const EditOutcome result =
-                    applyEdit(edi::Edit::replace_project(live, edi::Project(*done.next), done.produced), true);
-                if (input && input->consumed) input->outcome = result;
-                error = result.applied ? QString{} : result.message;
-                if (self && !retired_ && error.isEmpty()) syncUndo();
-            } catch (const std::exception& refusal) {
-                error = QString::fromUtf8(refusal.what());
-            }
+            const QString error = applyWholeLoad(done, input);
             if (!self || retired_) return false;
             if (!error.isEmpty()) return refuse(error);
             syncLoadState();

@@ -2618,6 +2618,8 @@ class ProjectViewModel : public QObject, public ProjectEditor {
                                 const edi::BraggPdExperiment& experiment, bool& replace_project, QString& loaded_name);
     // The labels of the essential values the loaded experiments lack, and the first one's item; both empty without one.
     static QString missingEssentials(const LoadPlan& plan, QString& item);
+    // The whole project replaced by the plan's, for a load that changes more than one experiment; the refusal, if any.
+    QString applyWholeLoad(const LoadPlan& done, const std::shared_ptr<WidgetFileInput>& input);
     bool loadDataNow(int index, const QUrl& file);
     // Keep where the one file of the load starting now came from, so its storage choice may link it (ADR-0130).
     void rememberLoadOrigin(const CollectionOrigin& origin, const QUrl& file);
