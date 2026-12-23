@@ -4146,6 +4146,65 @@ struct AssistantViewModel::State {
             try { publish_context_preview(); } catch(...) {}
         }
     }
+    // Identifies the stored skill source setting, so that an unchanged one is not parsed again.
+    template <typename Invalid>
+    static void source_settings_digest(bool present, const QVariant& value, const Invalid& invalid, QByteArray& settings_digest) {
+        if(present && value.metaType().id()==QMetaType::QByteArray) {
+            const auto size=static_cast<quint64>(value.toByteArray().size());
+            if(size>Limits::context_bytes)invalid("Skill source settings exceed capacity");
+            QCryptographicHash hash(QCryptographicHash::Sha256);hash.addData(QByteArrayView("present",7));hash.addData(value.toByteArray());settings_digest=hash.result();
+        } else {
+            const auto type=value.metaType().id();
+            QCryptographicHash hash(QCryptographicHash::Sha256);hash.addData(QByteArrayView(present ? "invalid" : "absent",present ? 7 : 6));
+            if(present)hash.addData(QByteArrayView(reinterpret_cast<const char*>(&type),sizeof(type)));
+            settings_digest=hash.result();
+        }
+    }
+    // Reads the stored skill sources into rows, or takes the default ones when none are stored.
+    template <typename Invalid, typename Validated>
+    void source_settings_rows(bool present, const QVariant& value, const Invalid& invalid, const Validated& validated, QJsonArray& rows) {
+        if(present) {
+            if(value.metaType().id()!=QMetaType::QByteArray)invalid("Skill source settings are malformed");
+            const auto bytes=value.toByteArray(); // QSettings' existing shared value; no detached raw copy.
+            validated([&] {validate_skill_configuration(bytes);});
+            const auto parsed=validated([&] {return edi::assistant::detail::parse(bytes.toStdString(),Limits::context_bytes);});
+            validated([&] {edi::assistant::detail::shape(parsed,{"schema","sources"});});
+            if(validated([&]() -> decltype(auto) {return parsed.at("schema").string("skill text");})!= "edi.assistant.skill-sources/1")invalid("Skill source settings are malformed");
+            const auto& sources=validated([&]() -> decltype(auto) {return parsed.at("sources").array("skill sources");});
+            if(sources.empty() || sources.size()>Limits::models)invalid("Skill source configuration exceeds capacity");
+            // The strict AST is still live. Admit its Qt projection's exact
+            // compact representation plus decoded UTF-16 strings before
+            // the first replacement object/string/container is built.
+            quint64 projected=2;
+            for(const auto& source:sources) {
+                const auto& object=validated([&]() -> decltype(auto) {return source.object("skill source");});
+                if(object.size()>8)invalid("Skill source settings are malformed");
+                for(const auto& [key,item]:object) {
+                    if(!std::holds_alternative<bool>(item.data) && !std::holds_alternative<std::string>(item.data))invalid("Skill source settings are malformed");
+                    (void)validated([&] {return skill_utf16_units(key);});
+                    if(const auto* text=std::get_if<std::string>(&item.data))(void)validated([&] {return skill_utf16_units(*text);});
+                }
+                const auto encoded=validated([&] {return edi::json::encoded_size(source,Limits::context_bytes);});
+                if(encoded>Limits::context_bytes-projected)invalid("Skill source configuration exceeds capacity");
+                projected+=encoded+1;
+            }
+            for(const auto& source:sources) {
+                Object row;
+                for(const auto& [key,item]:source.object("skill source")) {
+                    const auto name=QString::fromStdString(key);
+                    if(const auto* boolean=std::get_if<bool>(&item.data))row.insert(name,*boolean);
+                    else row.insert(name,QString::fromStdString(item.string("skill text")));
+                }
+                rows.append(row);
+            }
+            validated([&] {validate_source_configuration(rows);});
+        } else {
+            // The absent-key default is explicit, not an error fallback.
+            (void)generic_size(skill_source_invalid_rows,Limits::context_bytes);
+            rows=skill_source_invalid_rows;
+            auto builtin=rows[0].toObject();builtin["enabled"]=true;rows[0]=builtin;
+        }
+    }
     bool load_source_preference(bool force = false) noexcept {
         const auto proof=file_projection();
         auto operation=skill_source_serial;
@@ -4189,58 +4248,9 @@ struct AssistantViewModel::State {
             QJsonArray rows;
             const bool present=settings.contains("Assistant/skillSources");
             const auto value=present ? settings.value("Assistant/skillSources") : QVariant{};
-            if(present && value.metaType().id()==QMetaType::QByteArray) {
-                const auto size=static_cast<quint64>(value.toByteArray().size());
-                if(size>Limits::context_bytes)invalid("Skill source settings exceed capacity");
-                QCryptographicHash hash(QCryptographicHash::Sha256);hash.addData(QByteArrayView("present",7));hash.addData(value.toByteArray());settings_digest=hash.result();
-            } else {
-                const auto type=value.metaType().id();
-                QCryptographicHash hash(QCryptographicHash::Sha256);hash.addData(QByteArrayView(present ? "invalid" : "absent",present ? 7 : 6));
-                if(present)hash.addData(QByteArrayView(reinterpret_cast<const char*>(&type),sizeof(type)));
-                settings_digest=hash.result();
-            }
+            source_settings_digest(present,value,invalid,settings_digest);
             if(!force && skill_source_loaded && skill_source_store==path && skill_source_settings_digest==settings_digest)return true;
-            if(present) {
-                if(value.metaType().id()!=QMetaType::QByteArray)invalid("Skill source settings are malformed");
-                const auto bytes=value.toByteArray(); // QSettings' existing shared value; no detached raw copy.
-                validated([&] {validate_skill_configuration(bytes);});
-                const auto parsed=validated([&] {return edi::assistant::detail::parse(bytes.toStdString(),Limits::context_bytes);});
-                validated([&] {edi::assistant::detail::shape(parsed,{"schema","sources"});});
-                if(validated([&]() -> decltype(auto) {return parsed.at("schema").string("skill text");})!= "edi.assistant.skill-sources/1")invalid("Skill source settings are malformed");
-                const auto& sources=validated([&]() -> decltype(auto) {return parsed.at("sources").array("skill sources");});
-                if(sources.empty() || sources.size()>Limits::models)invalid("Skill source configuration exceeds capacity");
-                // The strict AST is still live. Admit its Qt projection's exact
-                // compact representation plus decoded UTF-16 strings before
-                // the first replacement object/string/container is built.
-                quint64 projected=2;
-                for(const auto& source:sources) {
-                    const auto& object=validated([&]() -> decltype(auto) {return source.object("skill source");});
-                    if(object.size()>8)invalid("Skill source settings are malformed");
-                    for(const auto& [key,item]:object) {
-                        if(!std::holds_alternative<bool>(item.data) && !std::holds_alternative<std::string>(item.data))invalid("Skill source settings are malformed");
-                        (void)validated([&] {return skill_utf16_units(key);});
-                        if(const auto* text=std::get_if<std::string>(&item.data))(void)validated([&] {return skill_utf16_units(*text);});
-                    }
-                    const auto encoded=validated([&] {return edi::json::encoded_size(source,Limits::context_bytes);});
-                    if(encoded>Limits::context_bytes-projected)invalid("Skill source configuration exceeds capacity");
-                    projected+=encoded+1;
-                }
-                for(const auto& source:sources) {
-                    Object row;
-                    for(const auto& [key,item]:source.object("skill source")) {
-                        const auto name=QString::fromStdString(key);
-                        if(const auto* boolean=std::get_if<bool>(&item.data))row.insert(name,*boolean);
-                        else row.insert(name,QString::fromStdString(item.string("skill text")));
-                    }
-                    rows.append(row);
-                }
-                validated([&] {validate_source_configuration(rows);});
-            } else {
-                // The absent-key default is explicit, not an error fallback.
-                (void)generic_size(skill_source_invalid_rows,Limits::context_bytes);
-                rows=skill_source_invalid_rows;
-                auto builtin=rows[0].toObject();builtin["enabled"]=true;rows[0]=builtin;
-            }
+            source_settings_rows(present,value,invalid,validated,rows);
             if(!proof.input_current() || skill_source_serial!=operation || settings_file_path()!=path)return false;
             if(skill_source_valid && skill_source_store==path && skill_source_rows==rows){
                 skill_source_settings_digest=std::move(settings_digest);skill_source_file_marker=marker;skill_source_loaded=true;return true;
