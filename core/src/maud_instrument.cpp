@@ -818,6 +818,22 @@ void set_scan(const Source& file, const Row& positions,
     out.high = std::max(positions.front(), positions.back());
 }
 
+// The positions of a measured loop that opens on line `i`: its rows whole, two of them at least.
+Row scan_positions(const Source& file, const std::vector<std::pair<const CifToken*, std::size_t>>& values,
+                   std::size_t column, std::size_t columns, std::size_t i) {
+    if (values.size() % columns != 0)
+        file.fail("the measured loop's values do not fill its " + std::to_string(columns) + " columns", i);
+    Row positions;
+    for (std::size_t v = column; v < values.size(); v += columns) {
+        const auto value = decode(*values[v].first);
+        if (!value || !value->known())
+            file.fail("'" + values[v].first->text + "' is not a measured 2θ position", values[v].second);
+        positions.push_back(value->number);
+    }
+    if (positions.size() < 2) file.fail("the measured loop needs two positions to give its 2θ step", i);
+    return positions;
+}
+
 Span data_span(const Source& file, const MaudBlock& block, const Instrument& instrument) {
     Span out;
     const auto start = instrument.start;
@@ -866,16 +882,7 @@ Span data_span(const Source& file, const MaudBlock& block, const Instrument& ins
         const std::size_t column = static_cast<std::size_t>(found - tags.begin());
         std::vector<std::pair<const CifToken*, std::size_t>> values;
         for (; n < after.size() && !keyword(*after[n].first); ++n) values.emplace_back(after[n].first, after[n].second);
-        if (values.size() % tags.size() != 0)
-            file.fail("the measured loop's values do not fill its " + std::to_string(tags.size()) + " columns", i);
-        Row positions;
-        for (std::size_t v = column; v < values.size(); v += tags.size()) {
-            const auto value = decode(*values[v].first);
-            if (!value || !value->known())
-                file.fail("'" + values[v].first->text + "' is not a measured 2θ position", values[v].second);
-            positions.push_back(value->number);
-        }
-        if (positions.size() < 2) file.fail("the measured loop needs two positions to give its 2θ step", i);
+        const Row positions = scan_positions(file, values, column, tags.size(), i);
         set_scan(file, positions, values, column, tags.size(), out);
         out.from_file = true;
         break;
