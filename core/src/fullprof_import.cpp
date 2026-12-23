@@ -2835,6 +2835,161 @@ struct ModeFamilies {
     std::vector<std::pair<std::string, Coded>> amplitudes;  // the row id and its amplitude
 };
 
+// The site a mode vector names.
+AtomSite& mode_atom_site(const PCR& pcr, const Structure& structure, const std::string& id, std::size_t line) {
+    for (const auto& site : structure.atom_sites) {
+        if (site->id.value() == id) {
+            return *site;
+        }
+    }
+    pcr.fail("FullProf mode vector names unknown atom " + id, line);
+}
+
+// The k point a mode's label names; one away from Gamma becomes the structure's propagation vector.
+std::string mode_k_point(const PCR& pcr, Structure& structure, const FullProfMode& mode, bool letter_names,
+                         const std::string& point_k, std::size_t start) {
+    const std::string bare = mode.irrep.starts_with('m') ? mode.irrep.substr(1) : mode.irrep;
+    std::string k = bare.starts_with("GM") ? "0,0,0" : point_k;
+    if (k.empty() && letter_names) {
+        // A nuclear mode phase gives no parent or transform: its labels name the k point by the irrep's letter.
+        for (const char c : bare) {
+            if (std::isalpha(static_cast<unsigned char>(c)) == 0) break;
+            k += c;
+        }
+    }
+    if (k.empty()) {
+        pcr.fail("FullProf mode " + mode.name + " needs a propagation vector the parent transform does not give",
+                 start);
+    }
+    // A mode away from Gamma gives the structure its propagation vector, as an ISODISTORT file declares it (a
+    // k named by its letter alone is no vector).
+    if (k != "0,0,0" && k.find(',') != std::string::npos && structure.magnetic->propagation_vectors.empty()) {
+        structure.magnetic.modify([&k](MagneticDescription& held) { held.propagation_vectors.emplace_back("1", k); });
+    }
+    return k;
+}
+
+// The vector a mode gives an atom at the place the structure holds it, a moment's made unit length.
+std::array<double, 3> placed_mode_vector(const PCR& pcr, const FullProfMode& mode, const std::string& id,
+                                         const std::array<double, 3>& listed, bool moments,
+                                         const std::array<double, 3>& reference_cell,
+                                         const std::map<std::string, std::array<int, 9>>& site_rotations,
+                                         std::size_t start) {
+    constexpr std::array<int, 9> identity{1, 0, 0, 0, 1, 0, 0, 0, 1};
+    // A site placed at its Wyckoff representative R x + t moves by R times FullProf's vector.
+    std::array<double, 3> raw = listed;
+    const auto rotation = site_rotations.find(id);
+    if (rotation != site_rotations.end() && rotation->second != identity) {
+        if (moments) {
+            pcr.fail("FullProf magnetic mode site image changes the moment's axes", start);
+        }
+        for (std::size_t axis = 0; axis < 3; ++axis) {
+            raw[axis] = 0.;
+            for (std::size_t j = 0; j < 3; ++j) {
+                raw[axis] += rotation->second[axis * 3 + j] * listed[j];
+            }
+        }
+    }
+    std::array<double, 3> vector = raw;
+    if (moments) {
+        double unit = 0.;
+        for (std::size_t axis = 0; axis < 3; ++axis) unit += std::pow(raw[axis] * reference_cell[axis], 2);
+        unit = std::sqrt(unit);
+        if (unit == 0.) {
+            pcr.fail("FullProf magnetic mode " + mode.name + " has a zero vector", start);
+        }
+        for (std::size_t axis = 0; axis < 3; ++axis) vector[axis] = raw[axis] / unit;
+    }
+    return vector;
+}
+
+// A mode as ISODISTORT's column.
+struct ModeColumn {
+    double amplitude = 0.;
+    double norm = 0.;
+    std::vector<std::pair<std::size_t, double>> entries;  // (delta row, matrix value)
+};
+
+// Adds what a mode shifts, the deltas it is the first to move, and its matrix entries.
+void add_mode_entries(const FullProfMode& mode,
+                      const std::vector<std::pair<std::string, std::array<double, 3>>>& lattice, double scale,
+                      bool moments, std::vector<std::string>& deltas,
+                      std::map<std::string, std::array<double, 3>>& shifts, ModeColumn& column) {
+    for (const auto& [id, vector] : lattice) {
+        auto& shift = shifts[id];
+        for (std::size_t axis = 0; axis < 3; ++axis) {
+            if (vector[axis] == 0.) continue;
+            shift[axis] += mode.amplitude.value * vector[axis];
+            const std::string delta = id + "_" + (moments ? "dm" : "d") + "xyz"[axis];
+            auto found = std::find(deltas.begin(), deltas.end(), delta);
+            if (found == deltas.end()) found = deltas.insert(deltas.end(), delta);
+            column.entries.emplace_back(static_cast<std::size_t>(found - deltas.begin()), vector[axis] * scale);
+        }
+    }
+}
+
+void write_mode_deltas(std::ostream& text, const std::vector<std::string>& deltas,
+                       const std::map<std::string, std::array<double, 3>>& shifts, bool moments) {
+    const std::string delta_kind = moments ? "deltamoment" : "deltacoordinate";
+    text << "loop_\n_iso_" << delta_kind << "_ID\n_iso_" << delta_kind << "_label\n_iso_" << delta_kind
+         << "_value\n";
+    for (std::size_t row = 0; row < deltas.size(); ++row) {
+        const auto& delta = deltas[row];
+        const auto axis = static_cast<std::size_t>(delta.back() - 'x');
+        const std::string id = delta.substr(0, delta.rfind('_'));
+        text << row + 1 << " " << delta << " " << number_text(shifts.at(id)[axis]) << "\n";
+    }
+}
+
+// Each coordinate or moment as its reference value plus the delta that moves it.
+void write_mode_references(std::ostream& text, const Structure& structure, const std::vector<std::string>& deltas,
+                           bool moments) {
+    text << "loop_\n_iso_" << (moments ? "moment" : "coordinate") << "_label\n_iso_"
+         << (moments ? "moment" : "coordinate") << "_formula\n";
+    for (const auto& site : structure.atom_sites) {
+        const auto coordinates = site->parameters();
+        for (std::size_t axis = 0; axis < 3; ++axis) {
+            const std::string delta = site->id.value() + "_" + (moments ? "dm" : "d") + "xyz"[axis];
+            const bool moved = std::find(deltas.begin(), deltas.end(), delta) != deltas.end();
+            const std::string start_value = moments ? "0" : number_text(coordinates[axis]->value.get());
+            text << site->id.value() << "_" << (moments ? "m" : "") << "xyz"[axis] << " \"" << start_value
+                 << (moved ? " + " + delta : "") << "\"\n";
+        }
+    }
+}
+
+void write_mode_matrix(std::ostream& text, const std::vector<ModeColumn>& columns, const std::string& kind) {
+    text << "loop_\n_iso_" << kind << "modematrix_row\n_iso_" << kind << "modematrix_col\n_iso_" << kind
+         << "modematrix_value\n";
+    for (std::size_t i = 0; i < columns.size(); ++i) {
+        for (const auto& [row, value] : columns[i].entries) {
+            text << row + 1 << " " << i + 1 << " " << number_text(value) << "\n";
+        }
+    }
+}
+
+// The structure shows what the amplitudes give: the reference coordinates shifted, the moments set.
+void apply_mode_shifts(const PCR& pcr, Structure& structure, const std::map<std::string, std::array<double, 3>>& shifts,
+                       bool moments, const std::array<double, 3>& cell, std::size_t start) {
+    for (const auto& [id, shift] : shifts) {
+        AtomSite& site = mode_atom_site(pcr, structure, id, start);
+        if (moments) {
+            const auto moment = std::find_if(structure.atom_site_moment.begin(), structure.atom_site_moment.end(),
+                                             [&](const auto& row) { return row->id.value() == id; });
+            if (moment == structure.atom_site_moment.end()) {
+                pcr.fail("FullProf magnetic mode moves atom " + id + ", which carries no moment", start);
+            }
+            const auto components = (*moment)->parameters();
+            for (std::size_t axis = 0; axis < 3; ++axis) components[axis]->value = shift[axis] * cell[axis];
+        } else {
+            const auto coordinates = site.parameters();
+            for (std::size_t axis = 0; axis < 3; ++axis) {
+                coordinates[axis]->value = coordinates[axis]->value.get() + shift[axis];
+            }
+        }
+    }
+}
+
 ModeFamilies fullprof_mode_families(const PCR& pcr, Structure& structure, std::size_t start, std::size_t end,
                                     const std::array<double, 3>& reference_cell,
                                     const std::map<std::string, std::array<int, 9>>& site_rotations) {
@@ -2850,89 +3005,36 @@ ModeFamilies fullprof_mode_families(const PCR& pcr, Structure& structure, std::s
         structure.cell.angle_gamma.value.get() != 90.) {
         pcr.fail("EDI reads FullProf symmetry modes in an orthogonal cell", start);
     }
-    constexpr std::array<int, 9> identity{1, 0, 0, 0, 1, 0, 0, 0, 1};
-    const auto site_of = [&](const std::string& id, std::size_t line) -> AtomSite& {
-        for (const auto& site : structure.atom_sites) {
-            if (site->id.value() == id) {
-                return *site;
-            }
-        }
-        pcr.fail("FullProf mode vector names unknown atom " + id, line);
-    };
     const auto parent = magnetic_parent_setting(structure);
     std::string parent_name = parent ? parent->name_h_m : "P1";
     std::erase(parent_name, ' ');
     const std::string point_k = fullprof_mode_k(structure.magnetic->parent.child_transform_pp_abc);
     const auto label_of = [&](const FullProfMode& mode, const std::string& kind, std::size_t number) {
         std::string irrep = mode.irrep;
-        const std::string bare = irrep.starts_with('m') ? irrep.substr(1) : irrep;
-        std::string k = bare.starts_with("GM") ? "0,0,0" : point_k;
-        if (k.empty() && kind != "mag" && !parent) {
-            // A nuclear mode phase gives no parent or transform: its labels name the k point by the irrep's letter.
-            for (const char c : bare) {
-                if (std::isalpha(static_cast<unsigned char>(c)) == 0) break;
-                k += c;
-            }
-        }
-        if (k.empty()) {
-            pcr.fail("FullProf mode " + mode.name + " needs a propagation vector the parent transform does not give",
-                     start);
-        }
-        // A mode away from Gamma gives the structure its propagation vector, as an ISODISTORT file declares it (a
-        // k named by its letter alone is no vector).
-        if (k != "0,0,0" && k.find(',') != std::string::npos && structure.magnetic->propagation_vectors.empty()) {
-            structure.magnetic.modify([&k](MagneticDescription& held) { held.propagation_vectors.emplace_back("1", k); });
-        }
+        const std::string k = mode_k_point(pcr, structure, mode, kind != "mag" && !parent, point_k, start);
         const std::string site = mode.vectors.front().first;
         const auto cut = site.rfind('_');
         const std::string orbit = cut == std::string::npos ? site : site.substr(0, cut);
-        const AtomSite& first = site_of(site, start);
+        const AtomSite& first = mode_atom_site(pcr, structure, site, start);
         return parent_name + "[" + k + "]" + irrep + "(a)[" + orbit + ":" + first.wyckoff_letter.value() + ":" + kind +
                "]" + (kind == "mag" ? "m" : "d") + std::to_string(number) + "(a)";
     };
     const auto multiplicity = [&](const std::string& id) {
-        const auto geometry = fullprof_site_geometry(structure, site_of(id, start));
+        const auto geometry = fullprof_site_geometry(structure, mode_atom_site(pcr, structure, id, start));
         return static_cast<double>(geometry.site_multiplicity);
-    };
-    struct Column {
-        double amplitude = 0.;
-        double norm = 0.;
-        std::vector<std::pair<std::size_t, double>> entries;  // (delta row, matrix value)
     };
     // The deltas a family moves, in first-listed order, and each mode as ISODISTORT's column.
     const auto family = [&](const std::vector<FullProfMode>& modes, bool moments, std::vector<std::string>& deltas,
                             std::map<std::string, std::array<double, 3>>& shifts) {
-        std::vector<Column> columns;
+        std::vector<ModeColumn> columns;
         for (const auto& mode : modes) {
-            Column column;
+            ModeColumn column;
             double length = 0.;
             double scale = 0.;
             std::vector<std::pair<std::string, std::array<double, 3>>> lattice;
             for (const auto& [id, listed] : mode.vectors) {
-                // A site placed at its Wyckoff representative R x + t moves by R times FullProf's vector.
-                std::array<double, 3> raw = listed;
-                const auto rotation = site_rotations.find(id);
-                if (rotation != site_rotations.end() && rotation->second != identity) {
-                    if (moments) {
-                        pcr.fail("FullProf magnetic mode site image changes the moment's axes", start);
-                    }
-                    for (std::size_t axis = 0; axis < 3; ++axis) {
-                        raw[axis] = 0.;
-                        for (std::size_t j = 0; j < 3; ++j) {
-                            raw[axis] += rotation->second[axis * 3 + j] * listed[j];
-                        }
-                    }
-                }
-                std::array<double, 3> vector = raw;
-                if (moments) {
-                    double unit = 0.;
-                    for (std::size_t axis = 0; axis < 3; ++axis) unit += std::pow(raw[axis] * reference_cell[axis], 2);
-                    unit = std::sqrt(unit);
-                    if (unit == 0.) {
-                        pcr.fail("FullProf magnetic mode " + mode.name + " has a zero vector", start);
-                    }
-                    for (std::size_t axis = 0; axis < 3; ++axis) vector[axis] = raw[axis] / unit;
-                }
+                const auto vector =
+                    placed_mode_vector(pcr, mode, id, listed, moments, reference_cell, site_rotations, start);
                 double squared = 0.;
                 for (std::size_t axis = 0; axis < 3; ++axis) squared += std::pow(vector[axis] * cell[axis], 2);
                 length += multiplicity(id) * squared;
@@ -2951,17 +3053,7 @@ ModeFamilies fullprof_mode_families(const PCR& pcr, Structure& structure, std::s
             }
             column.amplitude = length;
             column.norm = 1. / (length * scale);
-            for (const auto& [id, vector] : lattice) {
-                auto& shift = shifts[id];
-                for (std::size_t axis = 0; axis < 3; ++axis) {
-                    if (vector[axis] == 0.) continue;
-                    shift[axis] += mode.amplitude.value * vector[axis];
-                    const std::string delta = id + "_" + (moments ? "dm" : "d") + "xyz"[axis];
-                    auto found = std::find(deltas.begin(), deltas.end(), delta);
-                    if (found == deltas.end()) found = deltas.insert(deltas.end(), delta);
-                    column.entries.emplace_back(static_cast<std::size_t>(found - deltas.begin()), vector[axis] * scale);
-                }
-            }
+            add_mode_entries(mode, lattice, scale, moments, deltas, shifts, column);
             columns.push_back(std::move(column));
         }
         return columns;
@@ -2984,52 +3076,10 @@ ModeFamilies fullprof_mode_families(const PCR& pcr, Structure& structure, std::s
         }
         text << "loop_\n_iso_" << kind << "modenorm_ID\n_iso_" << kind << "modenorm_value\n";
         for (std::size_t i = 0; i < modes.size(); ++i) text << i + 1 << " " << number_text(columns[i].norm) << "\n";
-        const std::string delta_kind = moments ? "deltamoment" : "deltacoordinate";
-        text << "loop_\n_iso_" << delta_kind << "_ID\n_iso_" << delta_kind << "_label\n_iso_" << delta_kind
-             << "_value\n";
-        for (std::size_t row = 0; row < deltas.size(); ++row) {
-            const auto& delta = deltas[row];
-            const auto axis = static_cast<std::size_t>(delta.back() - 'x');
-            const std::string id = delta.substr(0, delta.rfind('_'));
-            text << row + 1 << " " << delta << " " << number_text(shifts.at(id)[axis]) << "\n";
-        }
-        text << "loop_\n_iso_" << (moments ? "moment" : "coordinate") << "_label\n_iso_"
-             << (moments ? "moment" : "coordinate") << "_formula\n";
-        for (const auto& site : structure.atom_sites) {
-            const auto coordinates = site->parameters();
-            for (std::size_t axis = 0; axis < 3; ++axis) {
-                const std::string delta = site->id.value() + "_" + (moments ? "dm" : "d") + "xyz"[axis];
-                const bool moved = std::find(deltas.begin(), deltas.end(), delta) != deltas.end();
-                const std::string start_value = moments ? "0" : number_text(coordinates[axis]->value.get());
-                text << site->id.value() << "_" << (moments ? "m" : "") << "xyz"[axis] << " \"" << start_value
-                     << (moved ? " + " + delta : "") << "\"\n";
-            }
-        }
-        text << "loop_\n_iso_" << kind << "modematrix_row\n_iso_" << kind << "modematrix_col\n_iso_" << kind
-             << "modematrix_value\n";
-        for (std::size_t i = 0; i < columns.size(); ++i) {
-            for (const auto& [row, value] : columns[i].entries) {
-                text << row + 1 << " " << i + 1 << " " << number_text(value) << "\n";
-            }
-        }
-        // The structure shows what the amplitudes give: the reference coordinates shifted, the moments set.
-        for (const auto& [id, shift] : shifts) {
-            AtomSite& site = site_of(id, start);
-            if (moments) {
-                const auto moment = std::find_if(structure.atom_site_moment.begin(), structure.atom_site_moment.end(),
-                                                 [&](const auto& row) { return row->id.value() == id; });
-                if (moment == structure.atom_site_moment.end()) {
-                    pcr.fail("FullProf magnetic mode moves atom " + id + ", which carries no moment", start);
-                }
-                const auto components = (*moment)->parameters();
-                for (std::size_t axis = 0; axis < 3; ++axis) components[axis]->value = shift[axis] * cell[axis];
-            } else {
-                const auto coordinates = site.parameters();
-                for (std::size_t axis = 0; axis < 3; ++axis) {
-                    coordinates[axis]->value = coordinates[axis]->value.get() + shift[axis];
-                }
-            }
-        }
+        write_mode_deltas(text, deltas, shifts, moments);
+        write_mode_references(text, structure, deltas, moments);
+        write_mode_matrix(text, columns, kind);
+        apply_mode_shifts(pcr, structure, shifts, moments, cell, start);
     };
     write(magnetic, true);
     write(displacive, false);
