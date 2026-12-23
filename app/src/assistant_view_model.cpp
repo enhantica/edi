@@ -16715,6 +16715,20 @@ struct AssistantViewModel::State {
         notify();
         return true;
     }
+    bool generic_reply_logout(FileProjection& publication) {
+        if (!generic_revoke_workspace(&publication, true)) return false;
+        generic_blocked = false; error.clear();
+        if (active_provider_account.provider == AssistantProviderId::Copilot && !active_provider_account.id.isEmpty()) {
+            // Copilot's account was removed from edi, not signed out of GitHub (ADR-0108 §5).
+            try { account_store().remove(AssistantProviderId::Copilot, active_provider_account.id); } catch (...) {}
+            error = copilot_removed_notice();
+            // The removed account does not stay active: another one takes its place (ADR-0108 §9).
+            activate_another_account();
+            rebuild_provider_later();
+            emit owner.accountsChanged();
+        }
+        return true;
+    }
     void generic_response(const QString& id, const QString& method, const Object& reply, const char*& reason_code, FileProjection& publication, quint64 settingsObservation=0) {
         if (!publishing || !generic_mode || (generic_retiring && method != "account/logout")) return;
         if (method == "account/rateLimits/read") { usage_response(id, reply); return; }
@@ -16805,17 +16819,7 @@ struct AssistantViewModel::State {
             generic_interrupt_rpc.clear();
         }
         else if (method == "account/logout") {
-            if (!generic_revoke_workspace(&publication, true)) return;
-            generic_blocked = false; error.clear();
-            if (active_provider_account.provider == AssistantProviderId::Copilot && !active_provider_account.id.isEmpty()) {
-                // Copilot's account was removed from edi, not signed out of GitHub (ADR-0108 §5).
-                try { account_store().remove(AssistantProviderId::Copilot, active_provider_account.id); } catch (...) {}
-                error = copilot_removed_notice();
-                // The removed account does not stay active: another one takes its place (ADR-0108 §9).
-                activate_another_account();
-                rebuild_provider_later();
-                emit owner.accountsChanged();
-            }
+            if (!generic_reply_logout(publication)) return;
         }
         reason_code = "BOOTSTRAP_PUBLICATION";
         if (!publication.input_current()) return;
