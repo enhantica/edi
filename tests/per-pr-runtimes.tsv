@@ -245546,6 +245546,8 @@ UNMEASURED:not-completed-in-this-run	tests/system/app/test_stability_feedback.py
 3.890	tests/system/app/test_stability_feedback.py::test_error_feedback_actions[f_failed_send_offers_a_plain_text_report:rate-limit]
 4.010	tests/system/app/test_stability_feedback.py::test_error_feedback_actions[f_failed_send_offers_a_plain_text_report:server]
 UNMEASURED:failed-in-this-run	tests/system/app/test_surface_roughness_messages.py::test_desktop_notices_the_fitted_and_reopened_coefficient
+UNMEASURED:not-completed-in-this-run	tests/system/app/test_surface_roughness_messages.py::test_desktop_reads_the_reopened_physical_scan_result
+UNMEASURED:not-completed-in-this-run	tests/system/app/test_surface_roughness_messages.py::test_desktop_signed_calculation_and_fit_exports_are_qualified_or_refused
 0.000	tests/system/app/test_table_values_after_fit.py::test_table_draws_the_fitted_value[opengl-fit-on-the-extra-tab]
 0.000	tests/system/app/test_table_values_after_fit.py::test_table_draws_the_fitted_value[opengl-table-kept-open]
 0.000	tests/system/app/test_table_values_after_fit.py::test_table_draws_the_fitted_value[software-fit-on-the-extra-tab]
@@ -345675,6 +345677,10 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_structure_component_curves.py
 0.590	tests/system/py/test_surface_roughness.py::test_background_calculates_without_a_contributing_phase[disabled]
 UNMEASURED:failed-in-this-run	tests/system/py/test_surface_roughness.py::test_background_calculates_without_a_contributing_phase[zero_scale]
 UNMEASURED:failed-in-this-run	tests/system/py/test_surface_roughness.py::test_cli_reports_fit_completion_and_reopen
+UNMEASURED:not-completed-in-this-run	tests/system/py/test_surface_roughness.py::test_edi_scan_keeps_point_metrics_separate_from_the_deciding_outcome[early-signed-joint-series]
+UNMEASURED:not-completed-in-this-run	tests/system/py/test_surface_roughness.py::test_edi_scan_keeps_point_metrics_separate_from_the_deciding_outcome[early-signed-sequential]
+UNMEASURED:not-completed-in-this-run	tests/system/py/test_surface_roughness.py::test_edi_scan_keeps_point_metrics_separate_from_the_deciding_outcome[terminal-signed-joint-series]
+UNMEASURED:not-completed-in-this-run	tests/system/py/test_surface_roughness.py::test_edi_scan_keeps_point_metrics_separate_from_the_deciding_outcome[terminal-signed-sequential]
 0.970	tests/system/py/test_surface_roughness.py::test_inactive_free_flags_survive_both_switches_without_affecting_fit[pitschke-none-smooth_free]
 0.960	tests/system/py/test_surface_roughness.py::test_inactive_free_flags_survive_both_switches_without_affecting_fit[pitschke-suortti-suortti]
 1.070	tests/system/py/test_surface_roughness.py::test_inactive_free_flags_survive_both_switches_without_affecting_fit[suortti-none-smooth_free]
