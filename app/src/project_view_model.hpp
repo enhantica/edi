@@ -2718,7 +2718,8 @@ class ProjectViewModel : public QObject, public ProjectEditor {
                          std::optional<LoadChoices> choices);
     // Publishes a load's plan, every route's, so that the next save keeps what the user chose to link.
     bool publishPlan(const LoadPlan& plan, const LoadNotes& notes);
-    void keepLinkedOnSave();
+    void keepLinkedOnSave(edi::History::Id load);
+    void followLinkedLoad(edi::History::Id step, bool stands);
     // The options applied to the plan's detached project in a background job, then publishLoadPlan.
     void prepareLoadPlan(PendingLoad pending, LoadPlan plan, std::optional<LoadChoices> choices);
     // The one live edit, on the GUI thread, once the plan is prepared: refused when the project moved meanwhile.
@@ -2834,6 +2835,7 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     bool adjusting_ = false;
     std::optional<QString> include_data_on_save_;  // chosen before the project has a folder to key it by
     bool adjusted_ = false;  // a drag step left the full publish for the release
+    edi::History::Id linked_load_ = 0;  // the load include_data_on_save_ comes from; 0 for the user's own choice
     edi::PreviewResult adjust_result_;  // the newest drag step's calculation, published in full on release
     bool template_change_held_ = false;
     bool out_of_date_held_ = false;  // a check deferred while a fit runs, done once it ends

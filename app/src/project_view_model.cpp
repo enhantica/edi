@@ -2821,7 +2821,8 @@ QString ProjectViewModel::includeDataOnSave() const {
 
 void ProjectViewModel::setIncludeDataOnSave(const QString& mode) {
     if (mode != QLatin1String("all") && mode != QLatin1String("linked") && mode != QLatin1String("ask")) return;
-    if (mode == includeDataOnSave()) return;
+    if (mode == includeDataOnSave() && linked_load_ == 0) return;
+    linked_load_ = 0;
     include_data_on_save_ = mode;  // also for a project not saved yet
     if (draft_) draft_->linked = false;  // the user's own choice stays
     if (!project_->path.empty() && !settings_file_path().isEmpty()) {
@@ -5671,6 +5672,7 @@ bool ProjectViewModel::keepExperimentDraft() {
     if (self && !retired_) syncUndo();
     return true;
 }
+    if (draft.linked) linked_load_ = newestStep();  // the one step its files are in now
 
 bool ProjectViewModel::dropExperimentDraft() {
     const QPointer<ProjectViewModel> self(this);
@@ -5732,7 +5734,10 @@ bool ProjectViewModel::dropExperimentDraft() {
     for (const auto& held : draft.copies) held->copy.release();
     unrecorded_change_ = draft.unrecorded;
     const bool policy = draft.linked && include_data_on_save_ == QLatin1String("linked");
-    if (policy) include_data_on_save_.reset();
+    if (policy) {
+        include_data_on_save_.reset();
+        linked_load_ = 0;
+    }
     if (const bool modified = unrecorded_change_ || history_.modified(); modified != modified_) {
         modified_ = modified;
         emit modifiedChanged();
@@ -7151,13 +7156,14 @@ bool ProjectViewModel::publishPlan(const LoadPlan& plan, const LoadNotes& notes)
         noteDraftData(std::move(chosen), stepAfter(before));
         if (!self) return true;
     }
-    if (self && !retired_ && plan.linked) keepLinkedOnSave();
+    if (self && !retired_ && plan.linked) keepLinkedOnSave(stepAfter(before));
     return true;
 }
 
 // A file the user chose to link stays linked when the project is saved: the save's copy rule would otherwise copy small
-// linked data back in (ADR-0069 point 5). This session only, unless a mode is already chosen.
-void ProjectViewModel::keepLinkedOnSave() {
+// linked data back in (ADR-0069 point 5). This session only, unless a mode is already chosen, and only while the load
+// stands: its Undo, or its refusal by the calculation, takes the choice back, and its Redo makes it again.
+void ProjectViewModel::keepLinkedOnSave(edi::History::Id load) {
     if (include_data_on_save_.has_value()) return;
     if (draft_) draft_->linked = true;
     include_data_on_save_ = QStringLiteral("linked");
@@ -7165,10 +7171,19 @@ void ProjectViewModel::keepLinkedOnSave() {
 }
 
 bool ProjectViewModel::applyDataLoad(const QList<DataLoadAnswer>& essentials, bool excludedRegions,
+    linked_load_ = load;
                                      bool background, bool scale, bool copy) {
     if (!pending_load_ || !pending_load_->asking) return false;
     PendingLoad pending = std::move(*pending_load_);
     pending_load_.reset();
+void ProjectViewModel::followLinkedLoad(edi::History::Id step, bool stands) {
+    if (step == 0 || step != linked_load_ || stands == include_data_on_save_.has_value()) return;
+    if (draft_) draft_->linked = stands;
+    if (stands) include_data_on_save_ = QStringLiteral("linked");
+    else include_data_on_save_.reset();
+    emit includeDataOnSaveChanged();
+}
+
     const QPointer<ProjectViewModel> self(this);
     const bool linkable = data_load_question_.linkable;
     data_load_question_ = {};
@@ -14019,6 +14034,8 @@ void ProjectViewModel::undo() {
         modified_ = false;
         emit modifiedChanged();
         if (!self || retired_) return;
+    if (undone) followLinkedLoad(going, false);
+    if (!self || retired_) return;
     }
     // That change went back: its loads end here, not loaded, and a copied folder goes with them, so the calculation
     // of the project put back answers none of them.
@@ -14670,6 +14687,8 @@ void ProjectViewModel::redo() {
     const bool modified = unrecorded_change_ || history_.modified();
     if (redone && modified != modified_) {
         modified_ = modified;
+        followLinkedLoad(going, true);
+        if (!self || retired_) return;
         emit modifiedChanged();
         if (!self || retired_) return;
     }
