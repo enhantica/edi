@@ -6050,6 +6050,21 @@ struct AssistantViewModel::State {
         }
         return true;
     }
+    // Hands the refusal of one step to the larger action it belongs to.
+    void widget_refuse_child(const std::shared_ptr<NativeWidget>& run, const std::shared_ptr<NativeCreateWidget>& parent,
+                             const QPointer<AssistantViewModel>& receiver, const QString& message) {
+        try {
+            create_widget_take_child(parent, run);
+            widget_end(run);
+            if (receiver && create_widget_owned(parent)) create_widget_refuse(parent, message, false, "child-completion");
+        } catch (...) {
+            if (!receiver || !create_widget_owned(parent)) return;
+            create_widget_capture_child(parent, run);
+            if (native_call) native_call->may_have_written = native_call->may_have_written || parent->completed_steps > 0;
+            if (widget_owned(run)) widget_end(run);
+            if (receiver && create_widget_owned(parent)) create_widget_refuse(parent, widget_caught(), true, "child-catch");
+        }
+    }
     void widget_refuse(const std::shared_ptr<NativeWidget>& run, const QString& reason,
                        std::source_location caller = std::source_location::current()) noexcept {
         if (step_cancelling(run->call)) return;
@@ -6065,17 +6080,7 @@ struct AssistantViewModel::State {
             if (!widget_owned(run)) return;
             const auto receiver = run->receiver;
             if (!background_refusal_logged(run, parent, receiver, caller)) return;
-            try {
-                create_widget_take_child(parent, run);
-                widget_end(run);
-                if (receiver && create_widget_owned(parent)) create_widget_refuse(parent, message, false, "child-completion");
-            } catch (...) {
-                if (!receiver || !create_widget_owned(parent)) return;
-                create_widget_capture_child(parent, run);
-                if (native_call) native_call->may_have_written = native_call->may_have_written || parent->completed_steps > 0;
-                if (widget_owned(run)) widget_end(run);
-                if (receiver && create_widget_owned(parent)) create_widget_refuse(parent, widget_caught(), true, "child-catch");
-            }
+            widget_refuse_child(run, parent, receiver, message);
             return;
         }
         if (!widget_owned(run)) return;
