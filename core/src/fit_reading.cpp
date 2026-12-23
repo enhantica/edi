@@ -136,6 +136,10 @@ std::string single_fit_dataset(const Project& scan) {
     return named_dataset(scan.fit_result);
 }
 
+void forget_fitted_dataset(Project& project) {
+    if (!single_fit_dataset(project).empty()) project.fit_result.message = project.fit_result.exit_reason;
+}
+
 FitReading start_dataset_fit(const Project& scan, const std::string& file) {
     if (file.empty() || file != single_fit_dataset(scan)) return {};
     return whole(scan.fit_result, FitReading::Of::own_values);

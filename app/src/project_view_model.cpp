@@ -3234,6 +3234,7 @@ QString ProjectViewModel::declareDataFolder(const QString& folder, bool located)
     }
     edi::Project next(*project_);
     next.sequential_fit.data_dir = declared_folder(project_->path, folder).toStdString();
+    if (next.sequential_fit.data_dir != project_->sequential_fit.data_dir) edi::forget_fitted_dataset(next);
     // The same scan at its new place holds its template.
     return declareScan(std::move(next), located);
 }

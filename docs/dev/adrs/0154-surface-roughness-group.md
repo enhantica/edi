@@ -63,7 +63,8 @@ reader. The list is an inventory by line, not a proof that each listed line read
 A single fit of one of a scan's datasets also says which: the saved result's message is the outcome with the dataset's
 name, `done (T005.xye)`. The fit's own writer puts both there together, so a later fit of other data replaces both. The
 dataset list and the Evolution page give a dataset a single fit only by that name. A result without a name is the
-project's own, and no dataset shows it. `analysis/scan-run.json` does not decide whose fit it is.
+project's own, and no dataset shows it. Linking another data folder takes the name out, as other data can have the same
+file name there. `analysis/scan-run.json` does not decide whose fit it is.
 
 A result saved by an older version takes its scope once, when it is opened, and the next save writes it. Without scan
 settings it is the project's own fit. Beside a scan the file does not say whether the scan or its template was fitted,
@@ -75,6 +76,12 @@ once: a save that is refused leaves the folder as it was. The commands save befo
 make the factor negative, the saved fit result says **Not physical**, and the results window and the command line's
 report follow it. The report then also gives how the fit itself ended (`x-edi.status_before_save`). A save repeats none
 of the warnings the last calculation gave.
+
+A fit of one dataset of a scan is saved beside the data of the scan's template file. If it was of another file, a save
+keeps the outcome and the numbers of the fit, because the pattern it calculates is of other data.
+
+If the command cannot replace the results table, or a scan's pattern file, its report says so
+(`x-edi.results_problem`, `x-edi.patterns_problem`) and the human one too.
 
 A curve calculated with a negative factor is not written to a CSV file, and a structure from such a fit not to a CIF
 file or to another program's project. All are refused with the reason, because these files have no place for it that

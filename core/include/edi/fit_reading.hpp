@@ -64,6 +64,9 @@ FitReading experiment_fit(const Project& project, std::size_t index);
 /// fit of the project's own data, and for a record that names none.
 std::string single_fit_dataset(const Project& scan);
 
+/// Takes that name out of the record: another data folder can hold other data under the same name.
+void forget_fitted_dataset(Project& project);
+
 /// The recorded fit as the one of the scan's dataset `file`, whose values `scan` holds: nothing unless
 /// the record itself names that dataset (`single_fit_dataset`).
 FitReading start_dataset_fit(const Project& scan, const std::string& file);
