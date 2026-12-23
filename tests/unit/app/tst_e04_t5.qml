@@ -152,23 +152,50 @@ TestCase {
         open(data.path);
         const oracle = SymmetryOracle.structure(data.path);
         verify(oracle.length >= 6, " gate 4 independent symmetry oracle resolves");
-        const expected = oracle.filter(row => row.independent).map(key).sort();
-        const table = listing.createObject(appWindow.contentItem, {
-            project: Session.project
-        });
-        widgets.push(table);
-        verify(waitForPolish(appWindow, 2000), " gate 4 Analysis production table settles");
-        const view = Review.descendants(table).find(item => item.objectName === "parameters.list");
-        verify(view !== undefined, " gate 4 production Analysis table exists");
-        function structureKeys(model) {
-            return Probe.rows(model).filter(row => row.blockKind === "structure" && (row.category === "cell" || (row.category === "atom_site" && row.name.startsWith("fract_")))).map(row => key({
-                    category: row.category,
-                    row: row.rowLabel,
-                    name: row.name
-                })).sort();
+        const expected = oracle.map(key).sort();
+        const expectedByKey = new Map(oracle.map(row => [key(row), row]));
+        const defaultRows = oracle.filter(row => row.independent).map(key).sort();
+        const previous = Preferences.analysisShowBySymmetry;
+        try {
+            Preferences.analysisShowBySymmetry = false;
+            const table = listing.createObject(appWindow.contentItem, {
+                project: Session.project
+            });
+            widgets.push(table);
+            verify(waitForPolish(appWindow, 2000), " gate 4 Analysis production table settles");
+            const view = Review.descendants(table).find(item => item.objectName === "parameters.list");
+            verify(view !== undefined, " gate 4 production Analysis table exists");
+
+            function structureRows(model) {
+                return Probe.rows(model).filter(row => row.blockKind === "structure" &&
+                    (row.category === "cell" || (row.category === "atom_site" && row.name.startsWith("fract_"))));
+            }
+            function structureKey(row) {
+                return key({category: row.category, row: row.rowLabel, name: row.name});
+            }
+
+            const source = structureRows(Session.project.parameters);
+            compare(source.map(structureKey).sort(), expected,
+                    " gate 4 ADR-0053 retains every independent and symmetry-dependent field in the source");
+            for (const row of source) {
+                const reference = expectedByKey.get(structureKey(row));
+                compare(row.refinable, reference.independent,
+                        " gate 4 the independent oracle determines the eligibility of each source row");
+            }
+            const rendered = view.sourceModel;
+            compare(structureRows(rendered).map(structureKey).sort(), defaultRows,
+                    " gate 4 hiding symmetry-fixed values shows exactly the independent fields");
+            Preferences.analysisShowBySymmetry = true;
+            verify(waitForPolish(appWindow, 2000), " gate 4 the same Analysis table applies the new preference");
+            compare(structureRows(rendered).map(structureKey).sort(), expected,
+                    " gate 4 enabling symmetry-fixed values shows exactly the full source inventory");
+            for (const row of structureRows(rendered)) {
+                if (!expectedByKey.get(structureKey(row)).independent)
+                    compare(row.fittable, false, " gate 4 a newly shown symmetry-dependent field cannot be fitted");
+            }
+        } finally {
+            Preferences.analysisShowBySymmetry = previous;
         }
-        compare(structureKeys(Session.project.parameters), expected, " gate 4 source table contains all and only independent symmetry fields");
-        compare(structureKeys(view.model), expected, " gate 4 rendered Analysis table contains no tied or symmetry-fixed field");
     }
     function test_analysis_mode_follows_selector_data() {
         return [
