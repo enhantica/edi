@@ -696,6 +696,45 @@ std::pair<double, double> measured_points(const std::string& path, const Source&
     return {low, high};
 }
 
+std::vector<detail::SharedShiftGroup> shared_groups(const Source& file, Project& project,
+                                                    const std::vector<Tracked>& tracked) {
+    std::map<std::string, std::vector<const Tracked*>> named;
+    for (const auto& entry : tracked) {
+        if (!entry.value.name.empty() && entry.value.free) named[entry.value.name].push_back(&entry);
+    }
+    std::vector<detail::SharedShiftGroup> groups;
+    for (const auto& [shared, entries] : named) {
+        if (entries.size() < 2) continue;
+        detail::SharedShiftGroup group{"topas_" + detail::imported_name(shared, "prm_"), {}};
+        // Values converted by factors keep TOPAS's one value through their factors; a size or a strain only with
+        // places converted the same way.
+        const bool factors = std::all_of(entries.begin(), entries.end(), [](const Tracked* e) { return e->factor != 0.; });
+        const Tracked& lead = *entries.front();
+        Parameter* leader = nullptr;
+        for (const Tracked* entry : entries) {
+            Parameter* parameter = tracked_parameter(project, *entry);
+            if (parameter == nullptr || !parameter->free.get()) {
+                file.fail("the parameter " + shared + " is shared by a value edi does not refine", entry->value.line);
+            }
+            if (!factors && entry->field != lead.field) {
+                file.fail("the parameter " + shared + " is shared by values edi converts differently (" + lead.field +
+                              " and " + entry->field + ")",
+                          entry->value.line);
+            }
+            const double direction = factors ? entry->factor : 1.;
+            // TOPAS gives a name one value; the first place states it.
+            if (leader == nullptr) {
+                leader = parameter;
+            } else {
+                parameter->value = factors ? leader->value.get() / lead.factor * entry->factor : leader->value.get();
+            }
+            group.members.push_back({parameter, direction, shared});
+        }
+        groups.push_back(std::move(group));
+    }
+    return groups;
+}
+
 Project convert(const std::string& path) {
     Source file(path);
     Inp inp{file, tokens_of(file), 0};
@@ -774,40 +813,7 @@ Project convert(const std::string& path) {
     add_loaded_experiment(project, std::move(experiment));
 
     // One name in several places is one value: the first place leads and the others follow it.
-    std::map<std::string, std::vector<const Tracked*>> named;
-    for (const auto& entry : tracked) {
-        if (!entry.value.name.empty() && entry.value.free) named[entry.value.name].push_back(&entry);
-    }
-    std::vector<detail::SharedShiftGroup> groups;
-    for (const auto& [shared, entries] : named) {
-        if (entries.size() < 2) continue;
-        detail::SharedShiftGroup group{"topas_" + detail::imported_name(shared, "prm_"), {}};
-        // Values converted by factors keep TOPAS's one value through their factors; a size or a strain only with
-        // places converted the same way.
-        const bool factors = std::all_of(entries.begin(), entries.end(), [](const Tracked* e) { return e->factor != 0.; });
-        const Tracked& lead = *entries.front();
-        Parameter* leader = nullptr;
-        for (const Tracked* entry : entries) {
-            Parameter* parameter = tracked_parameter(project, *entry);
-            if (parameter == nullptr || !parameter->free.get()) {
-                file.fail("the parameter " + shared + " is shared by a value edi does not refine", entry->value.line);
-            }
-            if (!factors && entry->field != lead.field) {
-                file.fail("the parameter " + shared + " is shared by values edi converts differently (" + lead.field +
-                              " and " + entry->field + ")",
-                          entry->value.line);
-            }
-            const double direction = factors ? entry->factor : 1.;
-            // TOPAS gives a name one value; the first place states it.
-            if (leader == nullptr) {
-                leader = parameter;
-            } else {
-                parameter->value = factors ? leader->value.get() / lead.factor * entry->factor : leader->value.get();
-            }
-            group.members.push_back({parameter, direction, shared});
-        }
-        groups.push_back(std::move(group));
-    }
+    const std::vector<detail::SharedShiftGroup> groups = shared_groups(file, project, tracked);
     if (!groups.empty()) {
         detail::add_shared_shift_relations(project, groups, [&](const std::string& member) {
             file.fail("the shared parameter " + member + " has no name", 0);
