@@ -246,6 +246,35 @@ std::string operator_lines(Structure& structure) {
     return out;
 }
 
+// The symbol the .m50 names the setting by; a setting the symbol does not tell apart is refused.
+std::string symbol_in_file(const Structure& structure, const SpaceGroupSettingName& setting, const std::string& name,
+                           const std::string& code) {
+    const auto refuse_setting = [&](const std::string& reason) {
+        unsupported(name + "the setting of " + setting.name_h_m + (code.empty() ? "" : " (" + code + ")") +
+                    " is not written to Jana2020: " + reason);
+    };
+    // The .m50 names the setting by its symbol without spaces, and a monoclinic one by its short form, P21/n. Only a
+    // symbol that GSAS-II's reader of Jana files turns into this setting's operators is known to be read as meant.
+    std::vector<std::string> symbols;
+    std::istringstream spaced(setting.name_h_m);
+    for (std::string part; spaced >> part;) symbols.push_back(part);
+    if (setting.it_number >= 3 && setting.it_number <= 15 && symbols.size() == 4) {
+        if (symbols[1] != "1" || symbols[3] != "1") refuse_setting("the unique axis must be b");
+        symbols = {symbols[0], symbols[2]};
+    }
+    std::string symbol;
+    for (const auto& part : symbols) symbol += part;
+    const auto settings = space_group_settings();
+    const auto sharing = std::count_if(settings.begin(), settings.end(), [&](const auto& one) {
+        return same_space_group_name(one.name_h_m, setting.name_h_m);
+    });
+    if (sharing > 1 && !same_space_group_name(gsas_ii_symbol(structure), setting.name_h_m)) {
+        refuse_setting("its file names only the symbol, which several settings share");
+    }
+    if (symbol == "P21nm") refuse_setting("the reader it was checked with takes the symbol for another setting");
+    return symbol;
+}
+
 // The space group's symbol without spaces, its number, the lattice letter and one operator for each rotation: Jana adds
 // the lattice's centring itself.
 std::string symmetry_text(Structure& structure) {
@@ -259,29 +288,7 @@ std::string symmetry_text(Structure& structure) {
     auto setting = detail::space_group_with_setting(group.name_h_m.value());
     if (setting && !code.empty()) setting = space_group_setting_for_code(setting->it_number, code);
     if (!setting) unsupported(name + "the space group '" + group.name_h_m.value() + "' has no number");
-    const auto refuse_setting = [&](const std::string& reason) {
-        unsupported(name + "the setting of " + setting->name_h_m + (code.empty() ? "" : " (" + code + ")") +
-                    " is not written to Jana2020: " + reason);
-    };
-    // The .m50 names the setting by its symbol without spaces, and a monoclinic one by its short form, P21/n. Only a
-    // symbol that GSAS-II's reader of Jana files turns into this setting's operators is known to be read as meant.
-    std::vector<std::string> symbols;
-    std::istringstream spaced(setting->name_h_m);
-    for (std::string part; spaced >> part;) symbols.push_back(part);
-    if (setting->it_number >= 3 && setting->it_number <= 15 && symbols.size() == 4) {
-        if (symbols[1] != "1" || symbols[3] != "1") refuse_setting("the unique axis must be b");
-        symbols = {symbols[0], symbols[2]};
-    }
-    std::string symbol;
-    for (const auto& part : symbols) symbol += part;
-    const auto settings = space_group_settings();
-    const auto sharing = std::count_if(settings.begin(), settings.end(), [&](const auto& one) {
-        return same_space_group_name(one.name_h_m, setting->name_h_m);
-    });
-    if (sharing > 1 && !same_space_group_name(gsas_ii_symbol(structure), setting->name_h_m)) {
-        refuse_setting("its file names only the symbol, which several settings share");
-    }
-    if (symbol == "P21nm") refuse_setting("the reader it was checked with takes the symbol for another setting");
+    const std::string symbol = symbol_in_file(structure, *setting, name, code);
     std::string out = "spgroup " + symbol + " " + std::to_string(setting->it_number) + "\n";
     out += std::string("lattice ") + static_cast<char>(std::toupper(static_cast<unsigned char>(symbol.front()))) + "\n";
     out += operator_lines(structure);
