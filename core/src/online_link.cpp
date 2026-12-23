@@ -973,22 +973,28 @@ bool holds_members(const fs::path& folder, const std::map<std::string, std::stri
     return true;
 }
 
+// Removes what the list does not name from an entry whose members were checked; false when something stays.
+bool remove_unlisted(const fs::path& folder, const std::map<std::string, std::string>& members) {
+    std::error_code ec;
+    std::vector<fs::path> extra;
+    for (fs::directory_iterator it(folder, ec), end; !ec && it != end; it.increment(ec))
+        if (members.count(it->path().filename().string()) == 0) extra.push_back(it->path());
+    if (ec) return false;
+    for (const fs::path& path : extra) {
+        remove_cached(path, ec, true);
+        if (ec) return false;
+    }
+    return true;
+}
+
 // The entry when it holds every member its saved list `text` names, with everything else in it removed; nothing, and
 // nothing removed, when a member is missing or changed.
 std::optional<std::string> folder_by_saved_list(const fs::path& folder, const std::string& text, long long file_count) {
-    std::error_code ec;
     const std::optional<std::map<std::string, std::string>> members = saved_list_members(text);
     if (!members) return std::nullopt;
     if (static_cast<long long>(members->size()) != file_count) return std::nullopt;
     if (!holds_members(folder, *members)) return std::nullopt;
-    std::vector<fs::path> extra;
-    for (fs::directory_iterator it(folder, ec), end; !ec && it != end; it.increment(ec))
-        if (members->count(it->path().filename().string()) == 0) extra.push_back(it->path());
-    if (ec) return std::nullopt;
-    for (const fs::path& path : extra) {
-        remove_cached(path, ec, true);
-        if (ec) return std::nullopt;
-    }
+    if (!remove_unlisted(folder, *members)) return std::nullopt;
     touch(folder);
     return folder.string();
 }
