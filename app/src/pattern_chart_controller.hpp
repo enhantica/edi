@@ -569,6 +569,7 @@ class PatternChartController : public QObject {
         double x_low, x_high, y_low, y_high, y_step, y_anchor;
     };
     ShownRanges mainRanges(const edi::PatternSeries* measured, const edi::PatternSeries* calculated);
+    void holdRange(bool fitted, double x_low, double x_high, double& y_low, double& y_high, double& y_step, double& y_anchor);
     QStringList hidden_;
     bool hidden_fits_range_ = false;
     QPointer<QObject> hidden_project_;  // the project the hidden curves belong to

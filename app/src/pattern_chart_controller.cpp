@@ -1305,9 +1305,15 @@ PatternChartController::ShownRanges PatternChartController::mainRanges(const edi
         y_step = axisStep(y_low, y_high, false);
         y_anchor = std::ceil(y_low / y_step) * y_step;
     }
-    // While a parameter's slider is held (the owner, 2026-10-25), a fitted range holds while the calculated curve stays
-    // inside it and grows only when the curve leaves it; letting the slider go, another experiment, dataset, axis,
-    // scale or x range, a fit and a reset fit it again.
+    holdRange(fitted, x_low, x_high, y_low, y_high, y_step, y_anchor);
+    return {x_low, x_high, y_low, y_high, y_step, y_anchor};
+}
+
+// While a parameter's slider is held (the owner, 2026-10-25), a fitted range holds while the calculated curve stays
+// inside it and grows only when the curve leaves it; letting the slider go, another experiment, dataset, axis,
+// scale or x range, a fit and a reset fit it again.
+void PatternChartController::holdRange(bool fitted, double x_low, double x_high, double& y_low, double& y_high,
+                                       double& y_step, double& y_anchor) {
     if (fitted && !animating_ && !report_) {
         const edi::PatternSource* source = experiment_ ? &shownSource() : nullptr;
         HeldRange now{experiment_, source != nullptr ? source->meas : nullptr, presented_x_, y_scale_, x_low,
@@ -1324,7 +1330,6 @@ PatternChartController::ShownRanges PatternChartController::mainRanges(const edi
     } else if (!fitted) {
         held_range_.reset();
     }
-    return {x_low, x_high, y_low, y_high, y_step, y_anchor};
 }
 
 void PatternChartController::refresh() {
