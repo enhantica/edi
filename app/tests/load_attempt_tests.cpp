@@ -7111,7 +7111,10 @@ private slots:
         QVERIFY2(project->loadData(0, QUrl::fromLocalFile(data)), qPrintable(project->lastError()));
         QTRY_VERIFY_WITH_TIMEOUT(!project->loadingData() || project->dataLoadQuestion().active, 15000);
         if (project->dataLoadQuestion().active) QVERIFY(project->applyDataLoadDefaults(false));
-        QTRY_COMPARE_WITH_TIMEOUT(messages(session), QStringList{}, 15000);
+        // The regions of the project belonged to the data before.
+        const QString replaced = QStringLiteral("The 2 excluded region(s) of %1 removed: the new data ask for none")
+                                     .arg(QString::fromStdString(project->project().experiments.front()->name.value()));
+        QTRY_COMPARE_WITH_TIMEOUT(messages(session), QStringList{replaced}, 15000);
     }
 
     // An experiment whose data is missing is named where its absence shows: beside one with data, which waits for it
