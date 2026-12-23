@@ -33,6 +33,7 @@ from tests.fixtures.rank_deficiency.selected_points import (
     scan_history,
     scan_pending_history,
     scan_projection,
+    terminal_history,
 )
 from tests.fixtures.scan_app.build_probe import fingerprint
 from tests.fixtures.scan_screen.harness import pinned_browser, prepare_browser_toolchain
@@ -1456,8 +1457,8 @@ def test_scan_start_edit_drops_fit_cells_immediately_and_tracks_history(observer
     row = observe(observer, f'scan-pending-history/{kind}', tmp_path, source=source)[0]
     original = row['before']
     if kind == 'named':
-        assert fit_cells(original)[1:] == (17.0, 'nan', True) and original['rankAdvice'], (
-            'The owning file shows its standalone Start and rank warning before the edit'
+        assert original['su'] == 'nan' and original['undefined'] and original['rankAdvice'], (
+            'The freshly fitted near-collinear file shows its rank warning before the edit'
         )
     else:
         assert fit_cells(original) == (4.18, 4.125, 0.045, False), (
@@ -1480,3 +1481,23 @@ def test_scan_start_edit_drops_fit_cells_immediately_and_tracks_history(observer
             None,
             False,
         ), 'The shared pending start follows the series to a second stored point'
+
+
+@pytest.mark.parametrize('route', ['worker', 'followed'])
+def test_live_iterate_replaces_saved_scan_cells_as_a_unit(observer, tmp_path, route):
+    source = terminal_history(tmp_path / 'project', 'max_iter_exhausted', 'linked')
+    row = observe(observer, f'scan-live-iterate/{route}', tmp_path, source=source)[0]
+    assert row['synchronous'] == (route == 'followed'), (
+        'The followed frame and ordinary worker exercise different projection paths'
+    )
+    assert [fit_cells(cell) for cell in row['before']] == [
+        (5.0, 4.0, 0.44, False),
+        (9.0, 4.0, 0.44, False),
+    ], 'The initial projection carries the saved values for both banks, seeds and finite s.u.'
+    assert [fit_cells(cell) for cell in row['shown']] == [
+        (31.0, None, None, False),
+        (37.0, None, None, False),
+    ], 'Both live values replace the saved cells without inheriting Start or a fitted s.u. mark'
+    assert all(not cell['rankAdvice'] for cell in row['shown']), (
+        'Provisional live cells carry no saved fit rank advice'
+    )

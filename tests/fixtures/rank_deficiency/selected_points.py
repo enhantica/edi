@@ -3,6 +3,7 @@
 import csv
 import os
 import shutil
+from functools import partial
 from math import radians, sin
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -523,12 +524,15 @@ def project_files(case):
             _prepared_width_input(root)
         elif case == 'refused':
             parallel_scan(root, 'linked')
-        elif case == 'two-banks':
-            series(root, two_banks=True)
-        elif case == 'fixed':
-            fixed_scan(root)
         else:
-            return {}
+            build = {
+                'rowless-other-file': rowless_other_file,
+                'two-banks': partial(series, two_banks=True),
+                'fixed': fixed_scan,
+            }.get(case)
+            if build is None:
+                return {}
+            build(root)
         return {
             p.relative_to(root).as_posix(): p.read_bytes() for p in root.rglob('*') if p.is_file()
         }
@@ -562,6 +566,14 @@ def scan_history(root, *, mode='single'):
     for point, start in zip(points, (5.5, 6.25), strict=True):
         point[fields[-1]] = str(start)
     joint.write_rows(path, fields, points)
+    return root
+
+
+def rowless_other_file(root):
+    scan_history(root)
+    (root / 'analysis/results.csv').unlink()
+    analysis = root / 'analysis/analysis.edi'
+    analysis.write_text(analysis.read_text().replace('template_file p0.xy', 'template_file p1.xy'))
     return root
 
 

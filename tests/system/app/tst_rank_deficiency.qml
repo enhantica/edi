@@ -107,6 +107,11 @@ Item {
             checkMomentTooltip();
         }
 
+        function test_zero_scan_moment() {
+            openDisplayWitness("scan-moment-zero");
+            checkMomentTooltip();
+        }
+
         function test_fitted_uncertainty_reopened_moment() {
             openDisplayWitness("saved");
             checkMomentTooltip();
@@ -233,31 +238,28 @@ Item {
                    "The independent second bank retains its finite fitted uncertainties");
         }
 
-        function checkPointStart(folder, index, block, value, percent) {
+        function checkPointStart(folder, index, block, value, hasSeed) {
             openDisplayWitness(folder);
             tryCompare(Session.project, "currentDatasetIndex", index, 1500,
                        "Analysis shows the same saved point as the report");
             const parameter = selectedParameter(block, "background.coef");
             verify(parameter !== undefined, "Analysis exposes the first coefficient in this bank");
             compare(parameter.value, value, "The selected point retains its fitted coefficient");
-            if (percent === undefined) {
-                compare(parameter.startText, "", "The resumed point has no known start in Analysis");
-                compare(parameter.changeText, "", "Analysis leaves change blank for an unknown start");
+            if (hasSeed) {
+                compare(Number(parameter.startText.replace(/\s/g, "")), value,
+                        "Analysis reads the matching bank's analytic background seed");
             } else {
-                compare(Number(parameter.startText.replace(/\s/g, "")), 5,
-                        "Analysis reads the converged predecessor from the matching bank");
-                compare(parseFloat(parameter.changeText), percent,
-                        "Analysis shows the change from that predecessor");
-                compare(parameter.changeDirection, 1, "The selected coefficient increased");
+                compare(parameter.startText, "", "The resumed point has no known start in Analysis");
             }
+            compare(parameter.changeText, "", "Analysis leaves change blank for this coefficient");
         }
 
         function test_point_start_prior() {
-            checkPointStart("start-prior", 1, "experiment", 6, 20);
+            checkPointStart("start-prior", 1, "experiment", 6, true);
         }
 
         function test_point_start_bank() {
-            checkPointStart("start-bank", 1, "other", 7, 40);
+            checkPointStart("start-bank", 1, "other", 7, true);
         }
 
         function test_point_start_resume() {

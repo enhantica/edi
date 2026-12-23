@@ -1,5 +1,7 @@
 """The real application spells out undetermined fitted uncertainties in its table."""
 
+import csv
+
 import edi
 import pytest
 
@@ -84,3 +86,30 @@ def test_partially_determined_moment_keeps_independent_uncertainty(tmp_path, sta
         assert moment.crystalaxis_y.uncertainty == 0.2, 'Reload preserves the finite y input s.u.'
         assert moment.crystalaxis_z.uncertainty == 0.3, 'Reload preserves the finite z input s.u.'
     run_release_case(tmp_path, 'rank_deficiency', 'RankDeficiency', f'test_partial_moment_{state}')
+
+
+def test_fitted_zero_scan_moment_agrees_between_tooltip_and_analysis(tmp_path):
+    root = materialize(tmp_path / 'scan-moment-zero', 'moment')
+    scan = root / 'scan'
+    scan.mkdir()
+    raw = (root / 'experiments/experiment.edi').read_text()
+    (scan / 'only.xy').write_text(raw.split('_data.intensity_meas_su\n', 1)[1])
+    analysis = root / 'analysis/analysis.edi'
+    analysis.write_text(
+        analysis.read_text().replace('type single', 'type sequential')
+        + '\n_sequential_fit.data_dir scan\n_sequential_fit.file_pattern *.xy\n'
+    )
+    column = 'structure.atom_site_moment.Co.crystalaxis_x'
+    with (root / 'analysis/results.csv').open('w', newline='') as stream:
+        csv.writer(stream).writerows([
+            [
+                'file_path',
+                'fit_result.reduced_chi_square',
+                'fit_result.success',
+                'fit_result.iterations',
+                column,
+                column + '.uncertainty',
+            ],
+            ['scan/only.xy', 0, 'True', 1, 1, 0],
+        ])
+    run_release_case(tmp_path, 'rank_deficiency', 'RankDeficiency', 'test_zero_scan_moment')

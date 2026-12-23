@@ -3,12 +3,14 @@
 import csv
 import re
 
+import edi
 import pytest
 from bs4 import BeautifulSoup
 
 from tests.fixtures.rank_deficiency.selected_points import (
     fitted_point_project,
     refused_export_scan,
+    rowless_other_file,
     select_scan_point,
 )
 from tests.integration.py.test_parameter_table_notation import HEADERS
@@ -53,13 +55,10 @@ def check_report_start_and_change(project, kind):
                 'The report leaves an unknown resumed start and change blank'
             )
         else:
-            assert float(start) == pytest.approx(5), (
-                'The report uses the converged predecessor coefficient from the same bank'
+            assert float(start) == pytest.approx(expected_value), (
+                'The authored linear observations determine the background seed for this bank'
             )
-            expected_percent = (expected_value - 5) / 5 * 100
-            assert change.endswith('↑') and float(change.rstrip('↑% ')) == pytest.approx(
-                expected_percent
-            ), 'The report shows the positive change from the predecessor'
+            assert not change, 'The analytical seed already equals the fitted coefficient'
 
 
 def check_parallel_report(project, stage, banks, displayed, recorded):
@@ -79,9 +78,7 @@ def check_parallel_report(project, stage, banks, displayed, recorded):
             start, value, _su, change = matches[0][6:]
             offset = 4 if block == 'other' else 0
             expected_value = (6 if stage == 'first' else 8) + offset
-            saved_seed = {'first': 4, 'later': 6 + offset, 'own': expected_value, 'refit': 25}[
-                stage
-            ]
+            saved_seed = expected_value
             assert recorded[block] == pytest.approx(saved_seed), (
                 f'The stored {stage} point carries its independently known {block} seed'
             )
@@ -95,23 +92,8 @@ def check_parallel_report(project, stage, banks, displayed, recorded):
                 recorded[block],
                 recorded[block],
             )), f'Analysis and the report both reopen the saved seed for {stage} {block}'
-            delta = (expected_value - saved_seed) / saved_seed * 100
-            if stage == 'own':
-                assert not change and not shown['change'], (
-                    'Refitting an unchanged value from its own saved row leaves Change blank'
-                )
-                continue
-            assert change.endswith('↑' if delta > 0 else '↓'), (
-                'The report indicates the direction of change from the actual saved seed'
-            )
-            assert shown['direction'] == (1 if delta > 0 else -1), (
-                'Analysis indicates the same direction from the actual saved seed'
-            )
-            assert (
-                float(change.rstrip('↑↓% ')),
-                float(shown['change'].rstrip('% ')),
-            ) == pytest.approx((abs(delta), abs(delta)), abs=0.05), (
-                'Both surfaces compute Change as a percentage of the saved seed'
+            assert not change and not shown['change'], (
+                'The seeded coefficient starts at the fitted value, so both leave Change blank'
             )
 
 
@@ -270,3 +252,25 @@ def test_report_projects_the_same_selected_scan_point(tmp_path, kind, surface):
         assert all(len(row) == 2 and float(row[1]) > 0 for row in determined), (
             'The other bank keeps finite positive standard uncertainties'
         )
+
+
+def test_rowless_report_does_not_assign_the_other_files_rank_warning(tmp_path):
+    source = rowless_other_file(tmp_path / 'rowless-other-file')
+    fitted = edi.Project.load(source)
+    result = fitted.analysis.fit()
+    assert result._rank_deficiency == 1 and len(result._undetermined_columns) == 2, (
+        'The separately measured near-collinear file supplies one null direction and two names'
+    )
+    fitted.analysis.fitting_mode = 'sequential'
+    fitted.analysis.template_file = 'p0.xy'
+    assert not (source / 'analysis/results.csv').exists(), (
+        'No scan row establishes any fitted uncertainty for the selected start file'
+    )
+    soup = document(fitted.report.as_html(offline=False, excluded=['data', 'reflections']))
+    rows = table_rows(named_table(soup, ['order', 'coefficient']))
+    assert [row[0] for row in rows] == ['0', '1'], (
+        'The rowless report still presents both polynomial coefficients'
+    )
+    assert all('undetermined' not in row[1].casefold() for row in rows), (
+        'The standalone covariance for another file cannot mark the start file in the report'
+    )

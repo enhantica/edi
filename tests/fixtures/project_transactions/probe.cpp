@@ -2128,6 +2128,8 @@ int main(int argc, char** argv) {
             rows.append(standaloneScanHistory(source));
         else if (group.startsWith("scan-projection-refresh/"))
             rows.append(heldScanEdit(source));
+        else if (group.startsWith("scan-live-iterate/"))
+            rows.append(liveIterateCells(source, group.endsWith("/followed")));
         else if (group.startsWith("scan-projection-rank/"))
             rows.append(foreignRankProjection(source, group.section('/', 1)));
         else if (group.startsWith("scan-pending-history/"))

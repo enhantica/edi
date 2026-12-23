@@ -10,8 +10,9 @@
 #
 # measurement_platform = linux
 # measurement_source = local
-# measured_utc = 2026-12-22T23:51:21Z
+# measured_utc = 2026-12-23T00:13:42Z
 #
+# Recorded from: timed rowless report red-first and collected Qt and transaction cases
 # Recorded from: retired scan file ownership cases were removed from the bank
 # Recorded from: merge of runtime banks f71998053 and a6190f112 (dev); existing measurements retained
 # Recorded from: release recovery collection without a current observer runtime
@@ -35,19 +36,19 @@
 # Recorded from: measured test run (125 node(s) measured once, 222839 banked, 20 stale row(s) dropped)
 # Collected tests: 344824; with a reported duration: 117585
 # Module-scoped fixture costs recorded: 267
-#
+# #
 # Recorded from: slowest of three isolated replays of the compact peak-profile gate
-#
+# #
 # Recorded from: scoped Edit factory census and native saved-byte history replay
-#
+# #
 # Recorded from: scoped serial GUI replay after confirming Create structure
-#
+# #
 # Recorded from: scoped serial edi dev GUI replay of the fresh-start untitled work gate
-#
+# #
 # Recorded from: scoped serial pre-fix project history, series, trial and recovery gates
 # Collected tests: 316704; with a reported duration: 117391
 # Module-scoped fixture costs recorded: 267
-#
+# #
 # Recorded from: merge of runtime banks 64b6c4e4b and 63a28d29b; existing measurements retained
 # SDK consumer platform coverage remeasured in a standalone checkout (d6156400f).
 # Recorded from: measured test run (1 node(s) measured once, 222858 banked, 0 stale row(s) dropped)
@@ -250,12 +251,12 @@
 # so the header cannot disagree with the rows beneath it. Holes now SURVIVE a
 # regeneration: they used to be rewritten as 0.000, which is a
 # measurement nobody took and which passes every tier threshold.
-# inventory_python = 352533
+# inventory_python = 352537
 # inventory_cpp = 260
-# inventory_measured = 223712
-# inventory_unmeasured = 129081
+# inventory_measured = 223713
+# inventory_unmeasured = 129084
 # Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
-# inventory_pr_python = 40509
+# inventory_pr_python = 40511
 
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:dark]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:light]
@@ -245428,6 +245429,7 @@ UNMEASURED:not-completed-in-this-run	tests/system/app/test_post_release_stabilit
 2.110	tests/system/app/test_rank_deficiency_display.py::test_fitted_uncertainty_at_the_app_boundary[reopened_moment]
 3.660	tests/system/app/test_rank_deficiency_display.py::test_fitted_uncertainty_at_the_app_boundary[summary]
 2.530	tests/system/app/test_rank_deficiency_display.py::test_fitted_uncertainty_at_the_app_boundary[width]
+UNMEASURED:not-completed-in-this-run	tests/system/app/test_rank_deficiency_display.py::test_fitted_zero_scan_moment_agrees_between_tooltip_and_analysis
 1.410	tests/system/app/test_rank_deficiency_display.py::test_parameter_table_names_undetermined_uncertainties
 3.000	tests/system/app/test_rank_deficiency_display.py::test_partially_determined_moment_keeps_independent_uncertainty[live]
 2.220	tests/system/app/test_rank_deficiency_display.py::test_partially_determined_moment_keeps_independent_uncertainty[reopened]
@@ -342159,6 +342161,8 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_project_transactions.py::test
 0.170	tests/system/py/test_project_transactions.py::test_late_moving_save_answer_cannot_change_a_replacement_project[new-False-zip]
 0.160	tests/system/py/test_project_transactions.py::test_late_moving_save_answer_cannot_change_a_replacement_project[new-True-folder]
 0.180	tests/system/py/test_project_transactions.py::test_late_moving_save_answer_cannot_change_a_replacement_project[new-True-zip]
+UNMEASURED:not-completed-in-this-run	tests/system/py/test_project_transactions.py::test_live_iterate_replaces_saved_scan_cells_as_a_unit[followed]
+UNMEASURED:not-completed-in-this-run	tests/system/py/test_project_transactions.py::test_live_iterate_replaces_saved_scan_cells_as_a_unit[worker]
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_project_transactions.py::test_newest_open_recent_or_recovery_intent_wins_in_both_completion_orders
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_project_transactions.py::test_old_save_cannot_remove_new_recovery_and_unavailable_storage_is_not_success
 UNMEASURED:failed-in-this-run	tests/system/py/test_project_transactions.py::test_pending_moving_save_refuses_every_competing_save_intent[False-False-False-move-folder-folder]
@@ -342626,6 +342630,7 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_rank_selected_report.py::test
 0.890	tests/system/py/test_rank_selected_report.py::test_report_projects_the_same_selected_scan_point[fixed-notebook]
 1.110	tests/system/py/test_rank_selected_report.py::test_report_projects_the_same_selected_scan_point[two-banks-html]
 2.090	tests/system/py/test_rank_selected_report.py::test_report_projects_the_same_selected_scan_point[two-banks-notebook]
+0.740	tests/system/py/test_rank_selected_report.py::test_rowless_report_does_not_assign_the_other_files_rank_warning
 0.630	tests/system/py/test_rank_uncertainty_lifecycle.py::test_exact_full_rank_fit_labels_zero_uncertainty[model]
 0.620	tests/system/py/test_rank_uncertainty_lifecycle.py::test_exact_full_rank_fit_labels_zero_uncertainty[text]
 0.650	tests/system/py/test_rank_uncertainty_lifecycle.py::test_free_coefficient_outside_the_latest_fit_has_no_warning

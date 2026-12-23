@@ -83,3 +83,43 @@ QJsonObject pendingScanHistory(const QString& source, const QString& kind) {
     }
     return observations;
 }
+
+QJsonObject liveIterateCells(const QString& source, bool followed) {
+    QTemporaryDir temp;
+    need(temp.isValid(), "The live iterate fixture has a writable project folder");
+    Session session(nullptr);
+    need(session.openProject(QUrl::fromLocalFile(copy(source, temp.filePath("project")))),
+         "The project opens with its authored bank rows");
+    auto& view = *session.project();
+    selectHistory(view, 0);
+    const auto observeCells = [&] {
+        return QJsonArray{shownRankCells(view), shownRankCells(view, "other.background.1.coef")};
+    };
+    const auto before = observeCells();
+    need(view.prepareScan(false).isEmpty(), "The worker can start over its saved result rows");
+    auto& fit = *view.fit();
+    fit.setFollowing(false);
+    fit.setRunning(true);
+    fit.setScanning(true);
+    const auto stop = qScopeGuard([&] {
+        fit.setScanning(false);
+        fit.setRunning(false);
+    });
+    edi::ParametricIterate iterate;
+    iterate.iteration = 1;
+    auto& point = iterate.points.emplace_back();
+    point.name = view.scanSession()->datasets().files.at(0);
+    point.values = {{"experiment.background.1.coef", 31.0}, {"other.background.1.coef", 37.0}};
+    view.showParametricIterate(iterate);
+    if (followed) {
+        // A delivered frame selects the native synchronous projection path.
+        view.follow_frame_.emplace(0, edi::FitFrame{});
+    }
+    view.follow_issuing_ = followed;
+    view.viewDataset(0, true);
+    view.follow_issuing_ = false;
+    const bool synchronous = view.viewSettled();
+    pumpUntil([&] { return view.viewSettled() && !view.calculating(); },
+              "The iterate's dataset projection settles");
+    return {{"before", before}, {"shown", observeCells()}, {"synchronous", synchronous}};
+}
