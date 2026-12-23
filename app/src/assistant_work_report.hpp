@@ -88,5 +88,6 @@ private:
     QVariantMap immediate(const QJsonObject&);
     QVariantMap refuseReplacedScope(const std::shared_ptr<Control>&,const QString& expectedScope,quint64 expectedRevision);
     QVariantMap refuseUnsettled(const std::shared_ptr<Control>&,bool automaticTrigger);
+    QVariantMap replyDuringCapture(const std::shared_ptr<Control>&,bool automaticTrigger,QStringView storageRoot);
 };
 } // namespace edi_app

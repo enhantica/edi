@@ -623,6 +623,22 @@ QVariantMap AssistantWorkReports::refuseUnsettled(const std::shared_ptr<Control>
     state->capturing=true;const auto leave=qScopeGuard([state]{state->capturing=false;});
     return immediate(limited);
 }
+// A request that arrives while another capture is still on the stack.
+QVariantMap AssistantWorkReports::replyDuringCapture(const std::shared_ptr<Control>& state,bool automaticTrigger,QStringView storageRoot) {
+    if(!state->serialExhausted && !state->exhausted && state->busy &&
+       state->activeScope==state->scope && state->activeRevision==state->revision && QStringView(state->activeRoot)==storageRoot) {
+        auto shared=state->activeReceipt;shared["disposition"]="coalesced";
+        return shared.toVariantMap(); // No recursive signal; exact active identity only.
+    }
+    // Never reuse a prior scope/revision or the no-Control exception. The
+    // preowned reentry frame has a real ID and emits no recursive signal.
+    if(automaticTrigger)missedAutomaticCapture();
+    if(newEvent().isEmpty())return work_report_serial_variant();
+    auto limited=receiptBase("wr/"+state->instance+u'/'+decimal(state->serial),state->scope,state->revision,"report_capacity");
+    if(state->exhausted)limited["snapshot_revision"]=missing("capacity");
+    limited["error_code"]=observed("report_capacity");limited["coverage"]=work_report_receipt_coverage("capacity");
+    return limited.toVariantMap();
+}
 QVariantMap AssistantWorkReports::capture(bool automaticTrigger,const AssistantWorkReportCoverage& counts,QStringView storageRoot,
         [[maybe_unused]] const std::function<AssistantWorkReportSnapshot(quint64)>& build,const QString& expectedScope,quint64 expectedRevision,bool projectionBlocked) {
     const QPointer<AssistantViewModel> receiver(owner_);
@@ -639,19 +655,7 @@ QVariantMap AssistantWorkReports::capture(bool automaticTrigger,const AssistantW
         return refuseUnsettled(state,automaticTrigger);
     }
     if(state->capturing) {
-        if(!state->serialExhausted && !state->exhausted && state->busy &&
-           state->activeScope==state->scope && state->activeRevision==state->revision && QStringView(state->activeRoot)==storageRoot) {
-            auto shared=state->activeReceipt;shared["disposition"]="coalesced";
-            return shared.toVariantMap(); // No recursive signal; exact active identity only.
-        }
-        // Never reuse a prior scope/revision or the no-Control exception. The
-        // preowned reentry frame has a real ID and emits no recursive signal.
-        if(automaticTrigger)missedAutomaticCapture();
-        if(newEvent().isEmpty())return work_report_serial_variant();
-        auto limited=receiptBase("wr/"+state->instance+u'/'+decimal(state->serial),state->scope,state->revision,"report_capacity");
-        if(state->exhausted)limited["snapshot_revision"]=missing("capacity");
-        limited["error_code"]=observed("report_capacity");limited["coverage"]=work_report_receipt_coverage("capacity");
-        return limited.toVariantMap();
+        return replyDuringCapture(state,automaticTrigger,storageRoot);
     }
     state->capturing=true;const auto leave=qScopeGuard([state]{state->capturing=false;});
     if(state->serialExhausted){return work_report_serial_variant();}
