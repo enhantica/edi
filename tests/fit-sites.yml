@@ -3,6 +3,11 @@
 # the crysta corpus authority; tools/testing/fit_policy.py validates both before admitting a fit.
 schema: 1
 sites:
+  - file: tests/integration/py/test_missing_wyckoff_fit_publication.py
+    generated_projects: project_exports/mirror_fit.py
+    why: The generated powder pattern constrains the general orbit approaching a crystallographic mirror.
+    assertion_feed: The published letter and the fitted pattern survive calculation, Fit Undo and save/reopen.
+    audit: 2026-12-23, traced the fit to an independently positioned synthetic powder reference.
   - file: tests/system/py/test_rank_result_identity.py
     generated_projects: rank_deficiency/selected_points.py
     why: A two-point polynomial fit isolates an earlier near-null direction from a determined terminal point.
