@@ -673,11 +673,9 @@ struct Controller::State : std::enable_shared_from_this<Controller::State> {
         }
         return kept;
     }
-    Reply update_files(std::string collection_id, std::uint64_t expected_generation,
-                       std::vector<SelectedFile> added, const std::vector<std::string>& removed) {
-        check_files_request(collection_id, expected_generation, added, removed);
-        const auto kept = kept_files(added, removed);
-        std::size_t pending = added.size();
+    /// The files that stay and were already sent; the others wait for the next message together with the new ones.
+    std::set<std::string> kept_consumption(const std::vector<std::size_t>& kept, std::size_t added) const {
+        std::size_t pending = added;
         std::set<std::string> next_consumed;
         for (const auto index : kept) {
             const auto& id = selected.files[index].id;
@@ -686,6 +684,13 @@ struct Controller::State : std::enable_shared_from_this<Controller::State> {
         }
         if (pending > SelectedFileLimits::message_files)
             refuse("invalid_argument", "A message can include at most six pending attachments");
+        return next_consumed;
+    }
+    Reply update_files(std::string collection_id, std::uint64_t expected_generation,
+                       std::vector<SelectedFile> added, const std::vector<std::string>& removed) {
+        check_files_request(collection_id, expected_generation, added, removed);
+        const auto kept = kept_files(added, removed);
+        auto next_consumed = kept_consumption(kept, added.size());
         if (added.empty() && removed.empty()) return success(selection());
         if (selected.generation == UINT64_MAX) refuse("resource_exhausted", "Selected-file generation exhausted");
         const auto generation = selected.generation + 1;
