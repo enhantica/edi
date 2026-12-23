@@ -448,6 +448,14 @@ static void seal_skill_inventory(const std::shared_ptr<AssistantSkillInventory>&
     for(const auto& file:result->files){hash.addData(file.path.toUtf8());hash.addData(QByteArrayView("\0",1));hash.addData(QCryptographicHash::hash(file.bytes,QCryptographicHash::Sha256));}
     result->fingerprint=hash.result();
 }
+static void check_skill_name(const QString& name,const QString& description,const QString& path,const QSet<QString>& names) {
+    using L=edi::assistant::Limits;
+        if(name.isEmpty() || name.size()>static_cast<qsizetype>(L::id_bytes) || description.isEmpty() || names.contains(name))throw std::runtime_error("Skill name/description is missing, invalid or duplicated");
+        if(name.startsWith('-') || name.endsWith('-') || name.contains("--"))throw std::runtime_error("Skill name is invalid");
+        for(const auto c:name) {const auto u=c.unicode();if(!((u>='a'&&u<='z')||(u>='0'&&u<='9')||u=='-'))throw std::runtime_error("Skill names use lowercase letters, digits and hyphens");}
+        if(name!=path.section('/',0,0))throw std::runtime_error("Skill folder and name must agree");
+        if(names.size()>=static_cast<qsizetype>(L::models))throw std::length_error("Skill catalog exceeds capacity");
+}
 static std::shared_ptr<AssistantSkillInventory> capture_skill_sources(const QJsonArray& sources) {
     using L=edi::assistant::Limits;
     auto result=std::make_shared<AssistantSkillInventory>();
@@ -516,11 +524,7 @@ static std::shared_ptr<AssistantSkillInventory> capture_skill_sources(const QJso
             else if(value==">" || value=="|" || value==">-" || value=="|-")block=true;
             else description=std::move(value);
         }
-        if(name.isEmpty() || name.size()>static_cast<qsizetype>(L::id_bytes) || description.isEmpty() || names.contains(name))throw std::runtime_error("Skill name/description is missing, invalid or duplicated");
-        if(name.startsWith('-') || name.endsWith('-') || name.contains("--"))throw std::runtime_error("Skill name is invalid");
-        for(const auto c:name) {const auto u=c.unicode();if(!((u>='a'&&u<='z')||(u>='0'&&u<='9')||u=='-'))throw std::runtime_error("Skill names use lowercase letters, digits and hyphens");}
-        if(name!=path.section('/',0,0))throw std::runtime_error("Skill folder and name must agree");
-        if(names.size()>=static_cast<qsizetype>(L::models))throw std::length_error("Skill catalog exceeds capacity");
+        check_skill_name(name,description,path,names);
 
         names.insert(name);
         const QJsonObject declared{{"id",name},{"path",path},{"sha256",QString::fromLatin1(QCryptographicHash::hash(bytes,QCryptographicHash::Sha256).toHex())},{"description",description}};
