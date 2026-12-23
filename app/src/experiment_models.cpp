@@ -482,6 +482,9 @@ struct SingleCrystalReflectionModel::Points {
     double low = qInf();
     double high = -qInf();
     bool shown = false;
+    QList<double> positions;
+    double position_high = 0.0;
+    bool simulated = false;
 };
 
 // The measured reflections, with the rows of the table only when `table` is set.
@@ -521,25 +524,18 @@ void SingleCrystalReflectionModel::addMeasured(Points& points, const std::option
     }
 }
 
-void SingleCrystalReflectionModel::refresh(bool table) {
-    Points points;
-    // The fit's cutoff (`_refine_ls.threshold_sigma`): a reflection is fitted when F² > n su(F²), as crysta selects
-    // them; every one without a cutoff.
-    const std::optional<double> cutoff = project_.refine_ls_threshold_sigma;
-    addMeasured(points, cutoff, table);
-    // Without measured reflections, the ones the calculation generated up to the resolution limit: F²calc against
-    // sin(θ)/λ, as nothing measured can be plotted against it.
-    QList<double> positions;
-    double position_high = 0.0;
-    bool simulated = false;
+// Without measured reflections, the ones the calculation generated up to the resolution limit: F²calc against
+// sin(θ)/λ, as nothing measured can be plotted against it.
+void SingleCrystalReflectionModel::addGenerated(Points& points, bool table) const {
     if (const auto& reflections = experiment_.reflections; reflections.has_value() && reflections->size() == 0) {
         const std::vector<double>& calc = frame_ ? *frame_ : reflections->intensity_calc.values();
         const std::size_t n = reflections->generated_index_h.size();
-        simulated = n > 0 && calc.size() == n && reflections->generated_index_k.size() == n &&
-                    reflections->generated_index_l.size() == n && reflections->sin_theta_over_lambda.size() == n &&
-                    (frame_ || experiment_.computed_current());
+        points.simulated = n > 0 && calc.size() == n && reflections->generated_index_k.size() == n &&
+                           reflections->generated_index_l.size() == n &&
+                           reflections->sin_theta_over_lambda.size() == n &&
+                           (frame_ || experiment_.computed_current());
         const bool spacings = reflections->d_spacing.size() == n;
-        for (std::size_t i = 0; simulated && i < n; ++i) {
+        for (std::size_t i = 0; points.simulated && i < n; ++i) {
             const double value = calc[i];
             const double position = reflections->sin_theta_over_lambda[i];
             if (table) {
@@ -553,17 +549,26 @@ void SingleCrystalReflectionModel::refresh(bool table) {
             points.measured.append(qQNaN());
             points.su.append(qQNaN());
             points.used.append(true);
-            positions.append(position);
+            points.positions.append(position);
             if (std::isfinite(position)) {
-                position_high = std::max(position_high, position);
+                points.position_high = std::max(points.position_high, position);
             }
             if (std::isfinite(value)) {
                 points.low = std::min(points.low, value);
                 points.high = std::max(points.high, value);
             }
         }
-        points.shown = simulated;
+        points.shown = points.simulated;
     }
+}
+
+void SingleCrystalReflectionModel::refresh(bool table) {
+    Points points;
+    // The fit's cutoff (`_refine_ls.threshold_sigma`): a reflection is fitted when F² > n su(F²), as crysta selects
+    // them; every one without a cutoff.
+    const std::optional<double> cutoff = project_.refine_ls_threshold_sigma;
+    addMeasured(points, cutoff, table);
+    addGenerated(points, table);
     if (table) {
         file_rows_ = points.rows;
         publish();
@@ -600,10 +605,10 @@ void SingleCrystalReflectionModel::refresh(bool table) {
     update(calculated_shown_, points.shown, &SingleCrystalReflectionModel::calculatedShownChanged);
     update(wavelength_low_, wavelength_low, &SingleCrystalReflectionModel::wavelengthLowChanged);
     update(wavelength_high_, wavelength_high, &SingleCrystalReflectionModel::wavelengthHighChanged);
-    update(positions_, positions, &SingleCrystalReflectionModel::positionsChanged);
-    update(position_high_, position_high > 0.0 ? position_high * 1.05 : 1.0,
+    update(positions_, points.positions, &SingleCrystalReflectionModel::positionsChanged);
+    update(position_high_, points.position_high > 0.0 ? points.position_high * 1.05 : 1.0,
            &SingleCrystalReflectionModel::positionHighChanged);
-    update(simulated_, simulated, &SingleCrystalReflectionModel::simulatedChanged);
+    update(simulated_, points.simulated, &SingleCrystalReflectionModel::simulatedChanged);
     if (changed) {
         emit pointsChanged();
     }

@@ -296,6 +296,7 @@ class SingleCrystalReflectionModel : public RowTableModel {
     struct Points;
     void publish();
     void addMeasured(Points& points, const std::optional<double>& cutoff, bool table) const;
+    void addGenerated(Points& points, bool table) const;
     void refresh(bool table = true);
 
     QList<Row> file_rows_;
