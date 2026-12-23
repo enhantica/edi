@@ -2445,6 +2445,50 @@ class Edit {
         }
         return restored;
     }
+    // With a magnetic mode family in the project or in the structures put back: the project as the undo would leave
+    // it, made as a copy and checked.
+    static void check_restored_modes(Project& project, const StructuresUndo& before,
+                                     const std::vector<ExperimentBase*>& experiments,
+                                     const ItemVec<Structure>& prepared_structures, const RestoredPhaseRows& rows,
+                                     const RestoredRelations& relations) {
+        if (detail::has_magnetic_mode_families(project) ||
+            std::ranges::any_of(prepared_structures, [](const auto& structure) {
+                return !structure->magnetic->kept_iso.empty();
+            })) {
+            Project candidate = project;
+            candidate.structures = prepared_structures;
+            for (std::size_t i = 0; i < experiments.size(); ++i) {
+                const auto found = std::ranges::find_if(candidate.experiments, [&](const auto& row) {
+                    return row->name.value() == experiments[i]->name.value();
+                });
+                (*found)->linked_structures = rows.links[i];
+                (*found)->preferred_orientation = rows.textures[i];
+                (*found)->extracted_intensities = rows.extracted[i];
+                (*found)->sample_broadening = rows.broadenings[i];
+                (*found)->microstructure_shape = rows.shapes[i];
+                (*found)->size_coefficients = rows.sizes[i];
+                (*found)->strain_coefficients = rows.strains[i];
+            }
+            candidate.aliases = relations.aliases;
+            candidate.sequential_fit.shared = relations.shared;
+            if (before.related) {
+                candidate.constraints = relations.constraints;
+                candidate.sequential_fit.starts = relations.starts;
+                candidate.fit_result = *relations.fit_result;
+                for (const NamedSlot& slot : named_slots(candidate)) {
+                    const auto found = std::ranges::find(before.related->parameters, slot.unique_name,
+                                                        &RelationsUndo::ParameterState::unique_name);
+                    if (found == before.related->parameters.end()) continue;
+                    slot.parameter->value = found->value;
+                    slot.parameter->uncertainty = found->uncertainty;
+                    slot.parameter->free = found->free;
+                    slot.parameter->placeholder = found->placeholder;
+                }
+            }
+            (void)apply_relations(candidate);
+            detail::check_mode_amplitude_edit(project, candidate);
+        }
+    }
     // The structures, links and texture rows put back as `before` holds them (an undo of Create or Remove
     // structure): each experiment is found by identity first, so one removed since refuses with nothing written.
     static Edit restore_structures(Project& project, StructuresUndo before) {
@@ -2456,43 +2500,7 @@ class Edit {
             ItemVec<Structure> prepared_structures(std::move(structures));
             RestoredPhaseRows rows = restored_phase_rows(*before);
             RestoredRelations relations = restored_relations(project, *before, experiments);
-            if (detail::has_magnetic_mode_families(project) ||
-                std::ranges::any_of(prepared_structures, [](const auto& structure) {
-                    return !structure->magnetic->kept_iso.empty();
-                })) {
-                Project candidate = project;
-                candidate.structures = prepared_structures;
-                for (std::size_t i = 0; i < experiments.size(); ++i) {
-                    const auto found = std::ranges::find_if(candidate.experiments, [&](const auto& row) {
-                        return row->name.value() == experiments[i]->name.value();
-                    });
-                    (*found)->linked_structures = rows.links[i];
-                    (*found)->preferred_orientation = rows.textures[i];
-                    (*found)->extracted_intensities = rows.extracted[i];
-                    (*found)->sample_broadening = rows.broadenings[i];
-                    (*found)->microstructure_shape = rows.shapes[i];
-                    (*found)->size_coefficients = rows.sizes[i];
-                    (*found)->strain_coefficients = rows.strains[i];
-                }
-                candidate.aliases = relations.aliases;
-                candidate.sequential_fit.shared = relations.shared;
-                if (before->related) {
-                    candidate.constraints = relations.constraints;
-                    candidate.sequential_fit.starts = relations.starts;
-                    candidate.fit_result = *relations.fit_result;
-                    for (const NamedSlot& slot : named_slots(candidate)) {
-                        const auto found = std::ranges::find(before->related->parameters, slot.unique_name,
-                                                            &RelationsUndo::ParameterState::unique_name);
-                        if (found == before->related->parameters.end()) continue;
-                        slot.parameter->value = found->value;
-                        slot.parameter->uncertainty = found->uncertainty;
-                        slot.parameter->free = found->free;
-                        slot.parameter->placeholder = found->placeholder;
-                    }
-                }
-                (void)apply_relations(candidate);
-                detail::check_mode_amplitude_edit(project, candidate);
-            }
+            check_restored_modes(project, *before, experiments, prepared_structures, rows, relations);
             // All owners, columns and target identities are prepared BEFORE the
             // first live replacement. ItemVec moves are its original noexcept
             // commit; remaining parameter writes are the original scalar roles.
