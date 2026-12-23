@@ -41,7 +41,10 @@ The subcommands:
 ``--added-since BASE``
     The pull request half, run by the lint job without a build: every test function a test
     file gains against BASE (read from the source, so a new parameter of an existing function
-    is not seen) needs a banked row or a declared hole.
+    is not seen) needs a banked row or a declared hole, and a row BASE has may only leave with
+    its test.
+``--rewrite``
+    Write the table again from its own rows: the fixed header, the rows in order.
 ``--added-nodes``
     Print the collected nodes with no banked row or hole (what a focused measurement must run);
     empty output means the collection is unchanged and nothing needs measuring.
@@ -58,7 +61,6 @@ check the two agree.
 from __future__ import annotations
 
 import argparse
-import datetime
 import json
 import math
 import re
@@ -158,32 +160,9 @@ DURATION_LOG_DISPLAY_RESOLUTION = 0.01
 _CONTAINMENT_SLACK = DURATION_LOG_DISPLAY_RESOLUTION / 2
 
 
-# The manifest STAMPS its measurement time as provenance only. The 30-day drift bound — refuse a
-# manifest older than the bound so the whole suite was re-measured periodically — is RETIRED by
-# the owner cadence ruling of 2026-08-28: an unchanged collection is never re-measured (two
-# complete quiet-box runs disagreed by 24 s, so a re-measure encodes host variance, not drift); a
-# test that got slower is caught where it changes, by the focused measurement of the nodes that
-# changed, and a deliberately optimised test is re-measured by name (--remeasure).
-_MEASURED_UTC_RE = re.compile(r'^#\s*measured_utc\s*=\s*(\S+)\s*$', re.MULTILINE)
-
-
-def _now_utc() -> str:
-    return datetime.datetime.now(datetime.UTC).strftime('%Y-%m-%dT%H:%M:%SZ')
-
-
-def _check_measured_stamp(path: Path, text: str) -> None:
-    """Require a well-formed `# measured_utc` header (provenance, never an expiry)."""
-    match = _MEASURED_UTC_RE.search(text)
-    if match is None:
-        msg = f'{path}: no `# measured_utc = <ISO-8601>` header — the record must date itself'
-        raise ManifestError(msg)
-    try:
-        datetime.datetime.strptime(match.group(1), '%Y-%m-%dT%H:%M:%SZ').replace(
-            tzinfo=datetime.UTC
-        )
-    except ValueError as exc:
-        msg = f'{path}: measured_utc {match.group(1)!r} is not a UTC ISO-8601 stamp'
-        raise ManifestError(msg) from exc
+# The table's comment lines are fixed text. A count, a date or a note there changes on every branch
+# that adds a test, so any two of those branches conflict. The counts are computed from the rows,
+# and the commit that changes a row says when and how it was measured.
 
 
 class ManifestError(RuntimeError):
@@ -219,7 +198,7 @@ def nightly_paths() -> set[str]:
 def inventory_counts(
     nodeids: Iterable[str], unmeasured: Iterable[str] = frozenset()
 ) -> dict[str, int]:
-    """Count the inventory the manifest declares: python vs C++, measured vs declared-unmeasured.
+    """Count the rows: python vs C++, measured vs declared-unmeasured.
 
     A C++ doctest identity is `<path>.cpp::<case name>`; a Python node carries `.py::`. Splitting
     on that is the whole rule, and it is stated here rather than inferred at each call site.
@@ -234,38 +213,12 @@ def inventory_counts(
     }
 
 
-def _check_declared_inventory(
-    path: Path, text: str, runtimes: dict[str, float], unmeasured: set[str]
-) -> None:
-    """Refuse when the declared inventory header disagrees with the rows beneath it.
-
-    The header was hand-maintained until and had drifted; worse, nothing emitted it, so a
-    regeneration would have silently DELETED a declaration a gate depends on. A declared number
-    nothing keeps true is the defect this cycle kept finding.
-    """
-    declared = {}
-    for key in ('python', 'cpp', 'measured', 'unmeasured'):
-        match = re.search(rf'^#\s*inventory_{key}\s*=\s*(\d+)\s*$', text, re.MULTILINE)
-        if match:
-            declared[key] = int(match.group(1))
-    if not declared:
-        return
-    actual = inventory_counts(runtimes, unmeasured)
-    pr_count = re.search(r'^# inventory_pr_python = (\d+)$', text, re.MULTILINE)
-    if pr_count is not None:
-        excluded = nightly_paths()
-        actual_pr = sum(
-            '.py::' in node and node.split('::', 1)[0] not in excluded
-            for node in set(runtimes) | unmeasured
-        )
-        if int(pr_count.group(1)) != actual_pr:
-            raise ManifestError(f'{path}: PR inventory disagrees with nightly-only selection')
-    if declared != actual:
-        msg = (
-            f'{path}: the declared inventory {declared} does not match the rows {actual} — '
-            f'the header must state what the file actually contains'
-        )
-        raise ManifestError(msg)
+def _counts_text(runtimes: dict[str, float], unmeasured: Iterable[str] = frozenset()) -> str:
+    """The counts the audit prints, taken from the rows."""
+    counts = inventory_counts(runtimes, unmeasured)
+    return (
+        f'rows: {counts["python"]} Python, {counts["cpp"]} C++, {counts["unmeasured"]} unmeasured'
+    )
 
 
 # ⛔ OWNER RULING 17: tier labels come from LOCAL LINUX runs — never macOS, never CI. A runtime
@@ -440,8 +393,6 @@ def load_manifest(path: Path = MANIFEST) -> tuple[float, dict[str, float]]:
             raise ManifestError(msg) from exc
 
     _check_declared_provenance(path, text)
-    _check_measured_stamp(path, text)
-    _check_declared_inventory(path, text, runtimes, _unmeasured_in(text))
 
     if declared_tiers != TIER_THRESHOLDS:
         msg = (
@@ -612,14 +563,9 @@ def separate_module_costs(
     return failures
 
 
-def render_manifest(
-    runtimes: dict[str, float],
-    provenance: list[str],
-    module_costs: dict[str, float] | None = None,
-    unmeasured: dict[str, str] | None = None,
-) -> str:
-    excluded = nightly_paths()
-    lines = [
+def _header_lines() -> list[str]:
+    """The comment lines of every table, the same on every branch."""
+    return [
         '# Measured per-PR runtime audit — the record behind the',
         '# per-tier bounds and the committed breach RATCHET',
         '# (tests/threshold-breaches.md). It selects NOTHING: the retired `heavy` split is',
@@ -629,37 +575,47 @@ def render_manifest(
         '# re-measured; `pixi run per-pr-measure` measures ONLY the added nodes, once, and a',
         '# named node on request. No expiry, no budget. Seconds are setup+call+teardown, serial.',
         "# A test recorded as 0.000 ran below pytest's duration reporting floor (<0.005 s).",
+        '# These lines never change: counts are computed from the rows, notes go in the commit.',
         '#',
         f'# measurement_platform = {MEASUREMENT_PLATFORM}',
         f'# measurement_source = {MEASUREMENT_SOURCE}',
-        f'# measured_utc = {_now_utc()}',
-        '#',
-        *[f'# {line}' for line in provenance],
         '#',
         '# Breaches are decided PER TIER against the table',
         '# below, which the loader validates against the code constants - a manifest must state',
         '# the contract it is actually governed by, not a number that governs nothing.',
         *[f'# tier_threshold_seconds.{tier} = {bound}' for tier, bound in TIER_THRESHOLDS.items()],
-        '#',
-        '# The inventory this file declares, GENERATED here and validated by the loader.',
-        '# Counted over what this render is ABOUT TO WRITE - measured rows AND declared holes -',
-        '# so the header cannot disagree with the rows beneath it. Holes now SURVIVE a',
-        '# regeneration: they used to be rewritten as 0.000, which is a',
-        '# measurement nobody took and which passes every tier threshold.',
-        *[
-            f'# inventory_{key} = {value}'
-            for key, value in inventory_counts(runtimes, set(unmeasured or {})).items()
-        ],
-        '# Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.',
-        '# inventory_pr_python = '
-        + str(
-            sum(
-                '.py::' in node and node.split('::', 1)[0] not in excluded
-                for node in set(runtimes) | set(unmeasured or {})
-            )
-        ),
-        '',
     ]
+
+
+_MODULE_COST_HEADER = [
+    '# Module-scoped fixture costs, from tools/checks/fixture_costs.py:',
+    '# paid ONCE per module by whichever test triggers them, so they cannot be',
+    '# per-test rows (and are spelled as comments so per-test consumers are',
+    '# unaffected; excluding one test only moves the cost to the next sibling).',
+    '# These rows mark and deselect NOTHING - kept for visibility',
+    '# and the stale-module integrity refusal.',
+]
+
+
+def _check_fixed_header(path: Path) -> None:
+    """Refuse a comment line the writer does not make."""
+    known = set(_header_lines() + _MODULE_COST_HEADER)
+    for lineno, line in enumerate(path.read_text(encoding='utf-8').splitlines(), start=1):
+        if line.startswith('#') and line.rstrip() not in known and not _MODULE_COST_RE.match(line):
+            msg = (
+                f'{path}:{lineno}: {line!r} is not part of the fixed header. Notes and counts '
+                f'there conflict on every merge: put them in the commit message and run '
+                f'`python tools/checks/per_pr_runtimes.py --rewrite`'
+            )
+            raise ManifestError(msg)
+
+
+def render_manifest(
+    runtimes: dict[str, float],
+    module_costs: dict[str, float] | None = None,
+    unmeasured: dict[str, str] | None = None,
+) -> str:
+    lines = [*_header_lines(), '']
     holes = unmeasured or {}
     lines.extend(
         f'{UNMEASURED_PREFIX}{holes[nodeid]}\t{nodeid}'
@@ -668,15 +624,7 @@ def render_manifest(
         for nodeid in sorted(set(runtimes) | set(holes))
     )
     if module_costs:
-        lines.extend([
-            '',
-            '# Module-scoped fixture costs, from tools/checks/fixture_costs.py:',
-            '# paid ONCE per module by whichever test triggers them, so they cannot be',
-            '# per-test rows (and are spelled as comments so per-test consumers are',
-            '# unaffected; excluding one test only moves the cost to the next sibling).',
-            '# These rows mark and deselect NOTHING - kept for visibility',
-            '# and the stale-module integrity refusal.',
-        ])
+        lines.extend(['', *_MODULE_COST_HEADER])
         lines.extend(
             f'# module-cost: {seconds:.3f}\t{module}'
             for module, seconds in sorted(module_costs.items())
@@ -891,18 +839,61 @@ def added_tests(base: str) -> list[tuple[str, str]]:
     return found
 
 
+def _test_of(node: str) -> tuple[str, str]:
+    """The file and the function of a row, without its class and parameters."""
+    path, name = node.split('::', 1)
+    return path, name.split('[', 1)[0].rsplit('::', 1)[-1]
+
+
+def lost_rows(base: str, known: set[str]) -> list[str]:
+    """The rows `base` has and this table lost although their test is still in the source.
+
+    The full audit sees neither a C++ row nor a row of a nightly or weekly file, so a merge that
+    drops one is only noticed here. A parameter that is gone from a test that still has rows is
+    not judged: the source does not say which parameters a test has.
+    """
+    before = _git('show', f'{base}:{MANIFEST.relative_to(ROOT).as_posix()}')
+    if before.returncode != 0:
+        raise ManifestError(f'no runtime table in {base}: {before.stderr.strip()}')
+    recorded = {_test_of(node) for node in known}
+    sources: dict[str, str] = {}
+    found = []
+    for node in sorted((_measured_in(before.stdout) | _unmeasured_in(before.stdout)) - known):
+        path, name = node.split('::', 1)
+        if path not in sources:
+            file = ROOT / path
+            sources[path] = file.read_text(encoding='utf-8') if file.is_file() else ''
+        if '.py::' not in node:
+            escaped = name.replace('\\', '\\\\').replace('"', '\\"')
+            present = f'"{escaped}"' in sources[path]
+        else:
+            test = _test_of(node)
+            present = test not in recorded and test[1] in _TEST_DEF_RE.findall(sources[path])
+        if present:
+            found.append(node)
+    return found
+
+
 def check_added(base: str) -> int:
-    """Refuse a test the change adds without a banked row or a declared hole."""
+    """Refuse a test the change adds without a row or a declared hole, and a row it lost."""
     try:
         _tiers, runtimes = load_manifest()
+        _check_fixed_header(MANIFEST)
         known = set(runtimes) | load_unmeasured()
         added = added_tests(base)
+        lost = lost_rows(base, known)
     except ManifestError as exc:
         print(f'per-PR runtime audit: FAIL\n  {exc}', file=sys.stderr)
         return 1
-    recorded = {
-        (node.split('::', 1)[0], node.rsplit('::', 1)[-1].split('[', 1)[0]) for node in known
-    }
+    if lost:
+        print(
+            f'per-PR runtime audit: FAIL\n  {len(lost)} row(s) of {base[:12]} are gone although '
+            'their tests are still there:\n    ' + '\n    '.join(lost[:20]) + '\n'
+            '  Remediation: put the rows back; a merge dropped them.',
+            file=sys.stderr,
+        )
+        return 1
+    recorded = {_test_of(node) for node in known}
     missing = [f'{path}::{name}' for path, name in added if (path, name) not in recorded]
     if missing:
         print(
@@ -913,7 +904,8 @@ def check_added(base: str) -> int:
         )
         return 1
     print(
-        f'per-PR runtime audit: OK — {len(added)} test(s) added against {base[:12]}, all recorded'
+        f'per-PR runtime audit: OK — {len(added)} test(s) added against {base[:12]}, all '
+        f'recorded; {_counts_text(runtimes, load_unmeasured())}'
     )
     return 0
 
@@ -932,6 +924,7 @@ def _known_missing() -> str | None:
 def check() -> int:
     try:
         _tiers, runtimes = load_manifest()
+        _check_fixed_header(MANIFEST)
         module_costs = load_module_costs()
         excluded = nightly_paths()
         collected = collect_nodeids(excluded)
@@ -1000,7 +993,8 @@ def check() -> int:
         f'({len(declared_holes)} DECLARED UNMEASURED, excluded from the ratchet), '
         f'per-tier thresholds {thresholds_text()}, '
         f'{len(over)} over-bound row(s) carried by the committed ratchet baseline '
-        f'(declared exceptions included and reasoned there)'
+        f'(declared exceptions included and reasoned there); '
+        f'{_counts_text(runtimes, declared_holes)}'
     )
     return 0
 
@@ -1408,15 +1402,10 @@ def _write_banked(
     collected: list[str],
 ) -> int:
     reported = sum(1 for value in kept.values() if value > 0.0)
-    provenance = [
-        f'Recorded from: {source}',
-        f'Collected tests: {len(collected)}; with a reported duration: {reported}',
-    ]
-    if module_costs:
-        provenance.append(f'Module-scoped fixture costs recorded: {len(module_costs)}')
-    MANIFEST.write_text(render_manifest(kept, provenance, module_costs, holes), encoding='utf-8')
+    MANIFEST.write_text(render_manifest(kept, module_costs, holes), encoding='utf-8')
     print(
-        f'wrote {MANIFEST} ({len(kept)} tests, per-tier thresholds {thresholds_text()}; {source})'
+        f'wrote {MANIFEST} ({len(kept)} tests, per-tier thresholds {thresholds_text()}; {source}; '
+        f'{len(collected)} collected, {reported} with a reported duration)'
     )
     return 0
 
@@ -1507,6 +1496,20 @@ def update_from_outcomes(outcomes: Path, listed: Path | None, remeasure: Iterabl
         return 1
 
 
+def rewrite() -> int:
+    """Write the table again from its own rows, after a merge left other lines or another order."""
+    try:
+        _tiers, runtimes = load_manifest()
+        holes = _unmeasured_reasons(MANIFEST.read_text(encoding='utf-8'))
+        costs = load_module_costs()
+    except ManifestError as exc:
+        sys.stderr.write(f'per-PR runtime audit: FAIL\n  {exc}\n')
+        return 1
+    MANIFEST.write_text(render_manifest(runtimes, costs, holes), encoding='utf-8')
+    sys.stdout.write(f'wrote {MANIFEST} from its own rows\n')
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--update', type=Path, metavar='DURATIONS_LOG')
@@ -1548,9 +1551,14 @@ def main(argv: list[str] | None = None) -> int:
         metavar='BREACH_REPORT',
         help="with --update-from-outcomes: a serial measurement's breach report, whose times win",
     )
+    parser.add_argument(
+        '--rewrite',
+        action='store_true',
+        help='write the table again from its own rows, with the fixed header',
+    )
     args = parser.parse_args(argv)
-    if args.added_since:
-        return check_added(args.added_since)
+    if args.rewrite or args.added_since:
+        return rewrite() if args.rewrite else check_added(args.added_since)
     if args.added_nodes:
         try:
             nodes = added_nodes(args.remeasure)
