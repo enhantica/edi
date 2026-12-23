@@ -892,6 +892,39 @@ int settle_res(const Source& file, const std::vector<Record>& records, int res, 
     return res;
 }
 
+// The banks of a time-of-flight file, each read with the Res stated for the file or else with its own.
+std::vector<Bank> tof_banks(const Source& file, const std::vector<Record>& records, int res, bool stated) {
+    std::vector<Bank> banks;
+    // A bank starts at each NPROF (or the file's start).
+    std::vector<std::size_t> starts;
+    for (std::size_t r = 0; r < records.size(); ++r) {
+        if (records[r].is("nprof")) starts.push_back(r);
+    }
+    if (starts.empty() || starts.front() != 0) starts.insert(starts.begin(), 0);
+    std::vector<std::pair<std::size_t, std::size_t>> parts;
+    parts.reserve(starts.size());
+    for (std::size_t k = 0; k < starts.size(); ++k) {
+        parts.emplace_back(starts[k], k + 1 < starts.size() ? starts[k + 1] : records.size());
+    }
+    const auto crossover = [&](std::size_t from, std::size_t to) {
+        for (std::size_t r = from; r < to; ++r) {
+            const Record& record = records[r];
+            if (record.is("d2tot") ||
+                (record.is("nprof") && !record.values.spelled.empty() && record.values.spelled[0] == "10")) {
+                return true;
+            }
+        }
+        return false;
+    };
+    for (const auto& [from, to] : parts) {
+        const int own = stated ? res : (crossover(from, to) ? 6 : 5);
+        banks.push_back(compose_bank(parts.size(), [&, first = from, last = to, own] {
+            return tof_bank(file, records, first, last, own);
+        }));
+    }
+    return banks;
+}
+
 }  // namespace
 
 InstrumentFile read_irf(const std::string& path, int res) {
@@ -910,33 +943,7 @@ InstrumentFile read_irf(const std::string& path, int res) {
     if (!tof) {
         banks.push_back(cw_bank(file, records, res));
     } else {
-        // A bank starts at each NPROF (or the file's start).
-        std::vector<std::size_t> starts;
-        for (std::size_t r = 0; r < records.size(); ++r) {
-            if (records[r].is("nprof")) starts.push_back(r);
-        }
-        if (starts.empty() || starts.front() != 0) starts.insert(starts.begin(), 0);
-        std::vector<std::pair<std::size_t, std::size_t>> parts;
-        parts.reserve(starts.size());
-        for (std::size_t k = 0; k < starts.size(); ++k) {
-            parts.emplace_back(starts[k], k + 1 < starts.size() ? starts[k + 1] : records.size());
-        }
-        const auto crossover = [&](std::size_t from, std::size_t to) {
-            for (std::size_t r = from; r < to; ++r) {
-                const Record& record = records[r];
-                if (record.is("d2tot") ||
-                    (record.is("nprof") && !record.values.spelled.empty() && record.values.spelled[0] == "10")) {
-                    return true;
-                }
-            }
-            return false;
-        };
-        for (const auto& [from, to] : parts) {
-            const int own = stated ? res : (crossover(from, to) ? 6 : 5);
-            banks.push_back(compose_bank(parts.size(), [&, first = from, last = to, own] {
-                return tof_bank(file, records, first, last, own);
-            }));
-        }
+        banks = tof_banks(file, records, res, stated);
     }
     for (std::size_t k = 0; k < banks.size(); ++k) {
         if (banks.size() > 1) banks[k].name = std::to_string(k + 1);
@@ -953,163 +960,176 @@ std::string row(std::initializer_list<double> values) {
 }  // namespace
 
 namespace {
-void write_irf_file(const ExperimentBase& experiment, const std::string& path, bool standalone, bool owns_wavelength) {
+// A constant-wavelength file, Res=1 to 4.
+void write_irf_cw(std::ostringstream& out, const ExperimentBase& experiment, bool standalone, bool owns_wavelength) {
     const PeakBase& peak = experiment.peak;
     const InstrumentBase& instrument = experiment.instrument;
     const bool table = peak.resolution_kind == "table";
+    const std::string type = effective_peak_type(experiment);
+    if (type != "cwl_tch_pseudo_voigt" && type != "cwl_tch_pseudo_voigt_fcj") {
+        throw IoError("a FullProf .irf holds a TCH pseudo-Voigt (PROF 7) resolution; this experiment's is " + type);
+    }
+    const bool g2 = peak.gauss_law == "two_theta", l2 = peak.lorentz_law == "two_theta";
+    if (!table && g2 && !l2) throw IoError("FullProf has no Res for a 2θ Gaussian law with a tan Lorentzian law");
+    const int res = table ? 4 : (g2 ? 3 : (l2 ? 2 : 1));
+    // The sample's displacement and transparency, like the zero, belong to the sample in FullProf (its .pcr), so
+    // they are not written: each sample is fitted for its own (edi ADR-0129, the Offset role). A resolution term
+    // the file cannot hold is refused, naming it, rather than written without it.
+    if (standalone && table) {
+        if (type == "cwl_tch_pseudo_voigt_fcj" &&
+            (held(peak.asym_fcj_1) != 0. || held(peak.asym_fcj_2) != 0.)) {
+            throw IoError("FullProf's Res=4 table holds no FCJ asymmetry; this experiment has S/L, D/L");
+        }
+        if (held(instrument.setup_polarization_coefficient) != 0.) {
+            throw IoError("FullProf's Res=4 table holds no monochromator polarization; this experiment has one");
+        }
+        if (held(instrument.setup_wavelength_2_to_1_ratio) > 0.) {
+            throw IoError("FullProf's Res=4 table holds no second wavelength; this experiment has a doublet");
+        }
+    }
+    const auto write_wave = [&] {
+        if (!owns_wavelength || !instrument.setup_wavelength ||
+            (standalone && instrument.setup_wavelength->placeholder)) return;
+        const double first = held(instrument.setup_wavelength);
+        const double second = held(instrument.setup_wavelength_2);
+        const double ratio = held(instrument.setup_wavelength_2_to_1_ratio);
+        if (const char* problem = detail::fullprof_wavelength_export_problem(first, second, ratio)) {
+            throw IoError(std::string("FullProf WAVE: ") + problem);
+        }
+        const bool doublet = detail::fullprof_doublet(first, second, ratio);
+        if (doublet && experiment.experiment_type.effective_radiation_probe() == RadiationProbeEnum::NEUTRON) {
+            throw IoError("FullProf WAVE: a neutron pattern has one wavelength");
+        }
+        out << "!     lambda1    lambda2    Ratio\nWAVE"
+            << row({first, doublet ? second : first, doublet ? ratio : 0.}) << "\n";
+    };
+    out << "! Instrument resolution written by EasyDiffraction\n";
+    out << "! To be used with IRESO=" << res << " in FullProf\n";
+    if (table) {
+        if (experiment.peak_table.size() > 60) throw IoError("FullProf's Res=4 table holds at most 60 points");
+        out << "! 2theta(deg)  HG(deg)  HL(deg)\n" << experiment.peak_table.size() << "\n";
+        for (const auto& knot : experiment.peak_table) {
+            if (knot->centre_shift.get() != 0.) throw IoError("FullProf's Res=4 table has no peak shift column");
+            out << row({knot->two_theta.get(), knot->broad_gauss_fwhm.get(), knot->broad_lorentz_fwhm.get()}) << "\n";
+        }
+        // FullProf's Res=4 reader expects the counted rows first.
+        write_wave();
+    } else {
+        write_wave();
+        if (held(instrument.setup_polarization_coefficient) != 0.) {
+            if (held(instrument.setup_polarization_coefficient) != 0.5) {
+                throw IoError("FullProf's CTHM is a monochromator with K = 0.5; this experiment's K is " +
+                              number(held(instrument.setup_polarization_coefficient)));
+            }
+            const double c = std::cos(held(instrument.setup_monochromator_twotheta) * std::numbers::pi / 180.);
+            out << "!    CTHM\nCTHM" << row({c * c}) << "\n";
+        }
+        out << "!    NPROF    Shape1    Shape2   Shape3\nPROF    7  0.0  0.0  0.0\n";
+        if (type == "cwl_tch_pseudo_voigt_fcj") {
+            // FullProf reads one nonzero aperture as two equal halves, a different profile: refused here, where
+            // the apertures are written, for a standalone and a paired export alike.
+            if ((held(peak.asym_fcj_1) == 0.) != (held(peak.asym_fcj_2) == 0.)) {
+                throw IoError("FullProf interprets a single nonzero FCJ aperture as an equal-aperture model; this "
+                              "experiment has S/L " + number(held(peak.asym_fcj_1)) + ", D/L " +
+                              number(held(peak.asym_fcj_2)));
+            }
+            out << "!       S_L      D_L\nASYM" << row({held(peak.asym_fcj_1), held(peak.asym_fcj_2)}) << "\n";
+        }
+        out << "!   Uins     Vins      Wins      Xins      Yins      Zins\n"
+            << row({held(peak.broad_gauss_u), held(peak.broad_gauss_v), held(peak.broad_gauss_w),
+                    held(peak.broad_lorentz_x), held(peak.broad_lorentz_y), held(peak.broad_lorentz_z)})
+            << "\n";
+    }
+    if (standalone && experiment.experiment_type.radiation_probe) {
+        out << "JOBT " << token(experiment.experiment_type.effective_radiation_probe()) << "\n";
+    }
+}
+
+// A time-of-flight file, Res=5 or 6.
+void write_irf_tof(std::ostringstream& out, const ExperimentBase& experiment, bool standalone) {
+    const PeakBase& peak = experiment.peak;
+    const InstrumentBase& instrument = experiment.instrument;
+    const bool table = peak.resolution_kind == "table";
+    if (experiment.experiment_type.effective_radiation_probe() == RadiationProbeEnum::XRAY) {
+        throw IoError("a FullProf TOF .irf requires a neutron instrument");
+    }
+    const bool crossover = instrument.calib_d_to_tof_law == "crossover";
+    const std::string type = effective_peak_type(experiment);
+    // NPROF 9 and 10 are FullProf's back-to-back exponentials convolved with a pseudo-Voigt: edi's
+    // Jorgensen-Von Dreele. A Gaussian Jorgensen profile would read back as that family, a symmetric pseudo-Voigt
+    // is not one.
+    if (type != "tof_jorgensen_von_dreele" && (standalone || type != "tof_jorgensen")) {
+        throw IoError("a FullProf TOF .irf holds a Jorgensen-Von Dreele profile (NPROF 9 or 10); this experiment's is " +
+                      type);
+    }
+    if (crossover && (held(instrument.calib_d_to_tof_quadratic) != 0. || held(instrument.calib_d_to_tof_reciprocal) != 0.)) {
+        throw IoError("FullProf's crossover D2TOF holds the epithermal Dtt1 only; this experiment has a quadratic or "
+                      "reciprocal epithermal term");
+    }
+    if (standalone && crossover && held(instrument.calib_d_to_tof_thermal_offset) != 0.) {
+        throw IoError("a standalone FullProf Res=6 .irf cannot represent _instrument.calib_d_to_tof_thermal_offset");
+    }
+    out << "  Instrumental resolution parameters for TOF written by EasyDiffraction\n";
+    out << "! To be used with NPROF=" << (crossover ? 10 : 9) << " in FullProf (Res=" << (crossover ? 6 : 5) << ")\n";
+    out << "NPROF   " << (crossover ? 10 : 9) << "\n";
+    if (crossover) {
+        out << "!       Dtt1     Dtt2\nD2TOF" << row({held(instrument.calib_d_to_tof_linear), 0.}) << "\n";
+        out << "!      Dtt1t     Dtt2t    x-cross    Width\nD2TOT"
+            << row({held(instrument.calib_d_to_tof_thermal_linear), held(instrument.calib_d_to_tof_thermal_reciprocal),
+                    held(instrument.calib_crossover_position), held(instrument.calib_crossover_width)})
+            << "\n";
+    } else {
+        out << "!       Dtt1     Dtt2     Dtt_1overD     Zero\nD2TOF"
+            << row({held(instrument.calib_d_to_tof_linear), held(instrument.calib_d_to_tof_quadratic),
+                    held(instrument.calib_d_to_tof_reciprocal), 0.})
+            << "\n";
+    }
+    out << "!      TOF-2Theta of the bank\nTWOTH" << row({held(instrument.setup_twotheta_bank)}) << "\n";
+    if (table) {
+        out << "!       d-spacing       Sigma^2         Gamma            Alpha           Beta            Shift\n";
+        // The count after the keyword, where FullProf's template and CrysFML's reader take it.
+        out << "LIST_SIG_GAM_ALF_BET_SHIFT " << experiment.peak_table.size() << "\n";
+        for (const auto& knot : experiment.peak_table) {
+            // NPROF 9 uses the Lorentzian column. The Gaussian Jorgensen profile does not.
+            const double gamma = type == "tof_jorgensen" ? 0. : knot->broad_lorentz_fwhm.get();
+            out << row({knot->d_spacing.get(), knot->broad_gauss_variance.get(), gamma,
+                        knot->rise_alpha.get(), knot->decay_beta.get(), knot->centre_shift.get()})
+                << "\n";
+        }
+    } else {
+        out << "!      Sigma-2     Sigma-1     Sigma-0\nSIGMA"
+            << row({held(peak.broad_gauss_sigma_2), held(peak.broad_gauss_sigma_1), held(peak.broad_gauss_sigma_0)})
+            << "\n";
+        out << "!      Gamma-2     Gamma-1     Gamma-0\nGAMMA"
+            << row({held(peak.broad_lorentz_gamma_2), held(peak.broad_lorentz_gamma_1),
+                    held(peak.broad_lorentz_gamma_0)})
+            << "\n";
+        if (crossover) {
+            out << "!      alph0     beta0     alph1     beta1\nALFBE"
+                << row({held(peak.rise_time_epithermal_0), held(peak.decay_time_epithermal_0), held(peak.rise_time_epithermal_1),
+                        held(peak.decay_time_epithermal_1)})
+                << "\n";
+            out << "!      alph0t    beta0t    alph1t    beta1t\nALFBT"
+                << row({held(peak.rise_time_thermal_0), held(peak.decay_time_thermal_0), held(peak.rise_time_thermal_1),
+                        held(peak.decay_time_thermal_1)})
+                << "\n";
+        } else {
+            out << "!      alph0     beta0     alph1     beta1\nALFBE"
+                << row({held(peak.rise_alpha_0), held(peak.decay_beta_0), held(peak.rise_alpha_1),
+                        held(peak.decay_beta_1)})
+                << "\n";
+        }
+    }
+    out << "END\n";
+}
+
+void write_irf_file(const ExperimentBase& experiment, const std::string& path, bool standalone, bool owns_wavelength) {
     check_instrument_readable(experiment, path);
     std::ostringstream out;
     if (experiment.effective_beam_mode() == BeamModeEnum::CONSTANT_WAVELENGTH) {
-        const std::string type = effective_peak_type(experiment);
-        if (type != "cwl_tch_pseudo_voigt" && type != "cwl_tch_pseudo_voigt_fcj") {
-            throw IoError("a FullProf .irf holds a TCH pseudo-Voigt (PROF 7) resolution; this experiment's is " + type);
-        }
-        const bool g2 = peak.gauss_law == "two_theta", l2 = peak.lorentz_law == "two_theta";
-        if (!table && g2 && !l2) throw IoError("FullProf has no Res for a 2θ Gaussian law with a tan Lorentzian law");
-        const int res = table ? 4 : (g2 ? 3 : (l2 ? 2 : 1));
-        // The sample's displacement and transparency, like the zero, belong to the sample in FullProf (its .pcr), so
-        // they are not written: each sample is fitted for its own (edi ADR-0129, the Offset role). A resolution term
-        // the file cannot hold is refused, naming it, rather than written without it.
-        if (standalone && table) {
-            if (type == "cwl_tch_pseudo_voigt_fcj" &&
-                (held(peak.asym_fcj_1) != 0. || held(peak.asym_fcj_2) != 0.)) {
-                throw IoError("FullProf's Res=4 table holds no FCJ asymmetry; this experiment has S/L, D/L");
-            }
-            if (held(instrument.setup_polarization_coefficient) != 0.) {
-                throw IoError("FullProf's Res=4 table holds no monochromator polarization; this experiment has one");
-            }
-            if (held(instrument.setup_wavelength_2_to_1_ratio) > 0.) {
-                throw IoError("FullProf's Res=4 table holds no second wavelength; this experiment has a doublet");
-            }
-        }
-        const auto write_wave = [&] {
-            if (!owns_wavelength || !instrument.setup_wavelength ||
-                (standalone && instrument.setup_wavelength->placeholder)) return;
-            const double first = held(instrument.setup_wavelength);
-            const double second = held(instrument.setup_wavelength_2);
-            const double ratio = held(instrument.setup_wavelength_2_to_1_ratio);
-            if (const char* problem = detail::fullprof_wavelength_export_problem(first, second, ratio)) {
-                throw IoError(std::string("FullProf WAVE: ") + problem);
-            }
-            const bool doublet = detail::fullprof_doublet(first, second, ratio);
-            if (doublet && experiment.experiment_type.effective_radiation_probe() == RadiationProbeEnum::NEUTRON) {
-                throw IoError("FullProf WAVE: a neutron pattern has one wavelength");
-            }
-            out << "!     lambda1    lambda2    Ratio\nWAVE"
-                << row({first, doublet ? second : first, doublet ? ratio : 0.}) << "\n";
-        };
-        out << "! Instrument resolution written by EasyDiffraction\n";
-        out << "! To be used with IRESO=" << res << " in FullProf\n";
-        if (table) {
-            if (experiment.peak_table.size() > 60) throw IoError("FullProf's Res=4 table holds at most 60 points");
-            out << "! 2theta(deg)  HG(deg)  HL(deg)\n" << experiment.peak_table.size() << "\n";
-            for (const auto& knot : experiment.peak_table) {
-                if (knot->centre_shift.get() != 0.) throw IoError("FullProf's Res=4 table has no peak shift column");
-                out << row({knot->two_theta.get(), knot->broad_gauss_fwhm.get(), knot->broad_lorentz_fwhm.get()}) << "\n";
-            }
-            // FullProf's Res=4 reader expects the counted rows first.
-            write_wave();
-        } else {
-            write_wave();
-            if (held(instrument.setup_polarization_coefficient) != 0.) {
-                if (held(instrument.setup_polarization_coefficient) != 0.5) {
-                    throw IoError("FullProf's CTHM is a monochromator with K = 0.5; this experiment's K is " +
-                                  number(held(instrument.setup_polarization_coefficient)));
-                }
-                const double c = std::cos(held(instrument.setup_monochromator_twotheta) * std::numbers::pi / 180.);
-                out << "!    CTHM\nCTHM" << row({c * c}) << "\n";
-            }
-            out << "!    NPROF    Shape1    Shape2   Shape3\nPROF    7  0.0  0.0  0.0\n";
-            if (type == "cwl_tch_pseudo_voigt_fcj") {
-                // FullProf reads one nonzero aperture as two equal halves, a different profile: refused here, where
-                // the apertures are written, for a standalone and a paired export alike.
-                if ((held(peak.asym_fcj_1) == 0.) != (held(peak.asym_fcj_2) == 0.)) {
-                    throw IoError("FullProf interprets a single nonzero FCJ aperture as an equal-aperture model; this "
-                                  "experiment has S/L " + number(held(peak.asym_fcj_1)) + ", D/L " +
-                                  number(held(peak.asym_fcj_2)));
-                }
-                out << "!       S_L      D_L\nASYM" << row({held(peak.asym_fcj_1), held(peak.asym_fcj_2)}) << "\n";
-            }
-            out << "!   Uins     Vins      Wins      Xins      Yins      Zins\n"
-                << row({held(peak.broad_gauss_u), held(peak.broad_gauss_v), held(peak.broad_gauss_w),
-                        held(peak.broad_lorentz_x), held(peak.broad_lorentz_y), held(peak.broad_lorentz_z)})
-                << "\n";
-        }
-        if (standalone && experiment.experiment_type.radiation_probe) {
-            out << "JOBT " << token(experiment.experiment_type.effective_radiation_probe()) << "\n";
-        }
+        write_irf_cw(out, experiment, standalone, owns_wavelength);
     } else {
-        if (experiment.experiment_type.effective_radiation_probe() == RadiationProbeEnum::XRAY) {
-            throw IoError("a FullProf TOF .irf requires a neutron instrument");
-        }
-        const bool crossover = instrument.calib_d_to_tof_law == "crossover";
-        const std::string type = effective_peak_type(experiment);
-        // NPROF 9 and 10 are FullProf's back-to-back exponentials convolved with a pseudo-Voigt: edi's
-        // Jorgensen-Von Dreele. A Gaussian Jorgensen profile would read back as that family, a symmetric pseudo-Voigt
-        // is not one.
-        if (type != "tof_jorgensen_von_dreele" && (standalone || type != "tof_jorgensen")) {
-            throw IoError("a FullProf TOF .irf holds a Jorgensen-Von Dreele profile (NPROF 9 or 10); this experiment's is " +
-                          type);
-        }
-        if (crossover && (held(instrument.calib_d_to_tof_quadratic) != 0. || held(instrument.calib_d_to_tof_reciprocal) != 0.)) {
-            throw IoError("FullProf's crossover D2TOF holds the epithermal Dtt1 only; this experiment has a quadratic or "
-                          "reciprocal epithermal term");
-        }
-        if (standalone && crossover && held(instrument.calib_d_to_tof_thermal_offset) != 0.) {
-            throw IoError("a standalone FullProf Res=6 .irf cannot represent _instrument.calib_d_to_tof_thermal_offset");
-        }
-        out << "  Instrumental resolution parameters for TOF written by EasyDiffraction\n";
-        out << "! To be used with NPROF=" << (crossover ? 10 : 9) << " in FullProf (Res=" << (crossover ? 6 : 5) << ")\n";
-        out << "NPROF   " << (crossover ? 10 : 9) << "\n";
-        if (crossover) {
-            out << "!       Dtt1     Dtt2\nD2TOF" << row({held(instrument.calib_d_to_tof_linear), 0.}) << "\n";
-            out << "!      Dtt1t     Dtt2t    x-cross    Width\nD2TOT"
-                << row({held(instrument.calib_d_to_tof_thermal_linear), held(instrument.calib_d_to_tof_thermal_reciprocal),
-                        held(instrument.calib_crossover_position), held(instrument.calib_crossover_width)})
-                << "\n";
-        } else {
-            out << "!       Dtt1     Dtt2     Dtt_1overD     Zero\nD2TOF"
-                << row({held(instrument.calib_d_to_tof_linear), held(instrument.calib_d_to_tof_quadratic),
-                        held(instrument.calib_d_to_tof_reciprocal), 0.})
-                << "\n";
-        }
-        out << "!      TOF-2Theta of the bank\nTWOTH" << row({held(instrument.setup_twotheta_bank)}) << "\n";
-        if (table) {
-            out << "!       d-spacing       Sigma^2         Gamma            Alpha           Beta            Shift\n";
-            // The count after the keyword, where FullProf's template and CrysFML's reader take it.
-            out << "LIST_SIG_GAM_ALF_BET_SHIFT " << experiment.peak_table.size() << "\n";
-            for (const auto& knot : experiment.peak_table) {
-                // NPROF 9 uses the Lorentzian column. The Gaussian Jorgensen profile does not.
-                const double gamma = type == "tof_jorgensen" ? 0. : knot->broad_lorentz_fwhm.get();
-                out << row({knot->d_spacing.get(), knot->broad_gauss_variance.get(), gamma,
-                            knot->rise_alpha.get(), knot->decay_beta.get(), knot->centre_shift.get()})
-                    << "\n";
-            }
-        } else {
-            out << "!      Sigma-2     Sigma-1     Sigma-0\nSIGMA"
-                << row({held(peak.broad_gauss_sigma_2), held(peak.broad_gauss_sigma_1), held(peak.broad_gauss_sigma_0)})
-                << "\n";
-            out << "!      Gamma-2     Gamma-1     Gamma-0\nGAMMA"
-                << row({held(peak.broad_lorentz_gamma_2), held(peak.broad_lorentz_gamma_1),
-                        held(peak.broad_lorentz_gamma_0)})
-                << "\n";
-            if (crossover) {
-                out << "!      alph0     beta0     alph1     beta1\nALFBE"
-                    << row({held(peak.rise_time_epithermal_0), held(peak.decay_time_epithermal_0), held(peak.rise_time_epithermal_1),
-                            held(peak.decay_time_epithermal_1)})
-                    << "\n";
-                out << "!      alph0t    beta0t    alph1t    beta1t\nALFBT"
-                    << row({held(peak.rise_time_thermal_0), held(peak.decay_time_thermal_0), held(peak.rise_time_thermal_1),
-                            held(peak.decay_time_thermal_1)})
-                    << "\n";
-            } else {
-                out << "!      alph0     beta0     alph1     beta1\nALFBE"
-                    << row({held(peak.rise_alpha_0), held(peak.decay_beta_0), held(peak.rise_alpha_1),
-                            held(peak.decay_beta_1)})
-                    << "\n";
-            }
-        }
-        out << "END\n";
+        write_irf_tof(out, experiment, standalone);
     }
     write_text(path, out.str());
 }
