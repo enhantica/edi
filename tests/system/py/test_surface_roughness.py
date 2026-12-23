@@ -275,13 +275,28 @@ def check_signed_scan(root):
     check_previous_pass_pattern(root.parent / 'refused-fit-row', root, refused_fit=True)
     check_notes_only_point_retires_its_patterns(root.parent / 'notes-only')
     check_notes_only_point_retires_its_patterns(root.parent / 'missing-companion', missing=True)
+    for adapted in (False, True):
+        folder = root.parent / (
+            'adapter-missing-with-history' if adapted else 'missing-with-history'
+        )
+        check_notes_only_point_retires_its_patterns(
+            folder, missing=True, keep_rows=True, adapted=adapted
+        )
     check_unavailable_patterns_directory(root.parent / 'inaccessible-patterns')
 
 
-def notes_only_scan(root, *, missing=False):
+def notes_only_scan(root, *, missing=False, keep_rows=False, adapted=False):
     specimen(root, 'mixed-outcome', route='joint-series', alternate=1)
     scan = root / 'experiments/scan'
     (scan / 'negative-01.xye').write_bytes((scan / 'negative-02.xye').read_bytes())
+    if adapted:
+        # A surviving upper-case extension takes Edi's case-aware SDK listing path.
+        old = scan / 'positive-01.xye'
+        capitalised = old.with_suffix('.XYE')
+        case_change = old.with_suffix('.case-change')
+        old.rename(case_change)
+        case_change.rename(capitalised)
+        assert capitalised.name in {path.name for path in scan.iterdir()}
     project = edi.Project.load(root)
     project.analysis.sequential_fit.save_patterns = True
     assert project.fit().patterns_saved == 4, (
@@ -296,12 +311,21 @@ def notes_only_scan(root, *, missing=False):
         rows = np.loadtxt(companion)
         rows[:, 1] = 0
         np.savetxt(companion, rows, fmt='%.12g')
-    remove_result_point(root, second)
+    if keep_rows:
+        for name in ('results.csv', 'results_experiments.csv'):
+            with (root / 'analysis' / name).open(newline='') as stream:
+                assert any(row['point'] == second for row in csv.DictReader(stream)), (
+                    'The incomplete point still has its original fitted rows at resume'
+                )
+    else:
+        remove_result_point(root, second)
     return second
 
 
-def check_notes_only_point_retires_its_patterns(root, *, missing=False):
-    second = notes_only_scan(root, missing=missing)
+def check_notes_only_point_retires_its_patterns(
+    root, *, missing=False, keep_rows=False, adapted=False
+):
+    second = notes_only_scan(root, missing=missing, keep_rows=keep_rows, adapted=adapted)
     folder = root / 'analysis/patterns'
     earlier = list(folder.glob(f'{second}_*.csv'))
     assert len(earlier) == 2, 'The failing point owns two real earlier CSVs'
@@ -550,6 +574,7 @@ def check_new_scan_settings_keep_the_failed_fit(root):
     saved = edi.Project.load(root)
     assert saved.analysis.sequential_fit.data_dir, 'The newly declared scan survives another open'
     check_ordinary_fit_export_refusal(saved)
+    check_historical_fit_in_report(saved)
     check_archive_scope_twice(saved, source, check_ordinary_fit_export_refusal)
 
 
@@ -713,6 +738,38 @@ def test_cli_reports_fit_completion_and_reopen(tmp_path):
 
     for mode in ('single', 'joint'):
         check_module_save_reports_rounded_status(tmp_path / f'rounded-{mode}', mode, command)
+    for label, prefix in [('module', module), ('standalone', standalone_command())]:
+        check_calc_experiment_handoff(tmp_path / f'{label}-writeback', command, prefix)
+
+
+def check_calc_experiment_handoff(folder, command, prefix):
+    physical, signed = folder / 'physical', folder / 'signed'
+    for root in (physical, signed):
+        specimen(root, 'signed')
+    control = physical / 'experiments/bank.edi'
+    control.write_text(
+        control.read_text().replace(
+            '_surface_roughness.pitschke_a 0.5', '_surface_roughness.pitschke_a 0'
+        )
+    )
+    command('calc', project=physical, prefix=prefix)
+    assert '_data_calc.intensity_calc' in control.read_text(), (
+        'The same non-dry command writes a physical series to its experiment'
+    )
+    bank = signed / 'experiments/bank.edi'
+    assert '_data_calc.intensity_calc' not in bank.read_text(), (
+        'The fixture starts without a written curve'
+    )
+    check_signed_warning(command('calc', project=signed, prefix=prefix).stderr)
+    written = bank.read_text()
+    assert '_data.intensity_meas' in written, 'Writing preserves the authored observations'
+    if '_data_calc.intensity_calc' in written:
+        marked = PHYSICAL_REASON.search(written) or re.search(
+            r'_data_calc[.\w]*(?:not_physical|negative_roughness)\s+(?:true|yes)',
+            written,
+            re.IGNORECASE,
+        )
+        assert marked, 'A written calculated series carries its own physical qualification'
 
 
 def check_module_save_reports_rounded_status(crossing, mode, command):
@@ -790,6 +847,58 @@ def test_edi_scan_keeps_point_metrics_separate_from_the_deciding_outcome(
         check_legacy_and_new_scan_factors(tmp_path / 'legacy', route)
         if route == 'sequential':
             check_series_scopes(tmp_path / 'series')
+    if route == 'sequential' and signed_point == 2:
+        check_scan_report_without_template(tmp_path / 'historical-report')
+
+
+def check_scan_report_without_template(root):
+    specimen(root, 'mixed-outcome', route='sequential', alternate=2)
+    project = edi.Project.load(root)
+    assert project.fit().status == edi.FitStatus.NOT_PHYSICAL
+    project.save()
+    point = 'negative-02.xye'
+    check_historical_fit_in_report(edi.Project.load(root), point)
+    (root / 'experiments/scan/negative-01.xye').unlink()
+    historical = edi.Project.load(root)
+    assert historical.analysis.sequential_fit.data_dir, (
+        'The template is missing in a still-declared scan'
+    )
+    check_historical_fit_in_report(historical, point)
+    historical.analysis.sequential_fit.data_dir = ''
+    historical.save()
+    reopened = edi.Project.load(root)
+    assert not reopened.analysis.sequential_fit.data_dir, (
+        'The visible settings no longer declare a scan'
+    )
+    check_historical_fit_in_report(reopened, point)
+
+
+def check_historical_fit_in_report(project, point=None):
+    html = project.report.as_html(excluded=['charts'])
+    embedded = re.search(
+        r'<script(?=[^>]*\bid="edi-report-model")(?=[^>]*\btype="application/json")[^>]*>(.*?)</script>',
+        html,
+        re.DOTALL,
+    )
+    assert embedded, 'The report contains its reader model'
+    fit = next(
+        part
+        for part in json.loads(embedded[1])['analysis_categories']
+        if part['id'] == 'fit_result'
+    )
+    visible = ' '.join(row['text'] for row in fit['rows'])
+    assert PHYSICAL_REASON.search(visible), 'The report keeps the saved failed fit visible'
+    if point is None:
+        assert 'negative-' not in visible, (
+            'Adding scan settings does not give the ordinary fit a point'
+        )
+    else:
+        assert point in visible, (
+            'The historical scan failure still names its actual deciding point'
+        )
+        assert 'negative-01.xye' not in ' '.join(
+            row['text'] for row in fit['rows'] if 'decid' in row['label'].lower()
+        ), 'The unavailable template cannot take the role of the deciding point'
 
 
 def scan_record(root):
