@@ -6901,7 +6901,7 @@ private slots:
                 QTRY_VERIFY2_WITH_TIMEOUT(prepareControl(window), qPrintable("Expose the production control " + control), 10000);
             if (action == "retarget-linked-phase") {
                 const auto* links = model->currentExperiment()->linkedStructures();
-                replacementIndex = links->structureNames().indexOf("replacement");
+                replacementIndex = static_cast<int>(links->structureNames().indexOf("replacement"));
                 QVERIFY2(replacementIndex >= 0 && links->structureRefusals().value(replacementIndex).isEmpty(),
                          "The proposed phase is compatible apart from the shown fit hold");
             }
@@ -6930,7 +6930,8 @@ private slots:
                 const QPointer<QQuickItem> stop = visibleItem(window, "assistant.stopVisibleAction");
                 if (!stop || !stop->isEnabled()) return;
                 if (!control.isEmpty() && !prepareControl(window)) return;
-                if (fit->running() || presses->size() != 1 || !model->fitHoldsProject()) return;
+                // The tab click can process a queued exercise that has already activated the control.
+                if (tried || fit->running() || presses->size() != 1 || !model->fitHoldsProject()) return;
                 tried = true;
                 poll.stop();
                 auto& live = *model->assistantProject();
