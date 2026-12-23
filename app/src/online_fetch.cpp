@@ -84,6 +84,22 @@ edi::online::FileReply download_to_file(const std::string& url, const std::strin
     return download_watched(url, path, limit, {});
 }
 
+namespace {
+// Ends `answer` once nothing more arrives: the reason the file was not kept, or ok.
+void conclude(edi::online::FileReply& answer, const std::string& url, const std::string& path, std::uint64_t limit,
+              bool too_long, bool stopped, bool unwritten) {
+    if (too_long) {
+        answer.error = url + " is longer than the " + std::to_string(limit) + " bytes its link records";
+    } else if (stopped) {
+        answer.error = url + " was not downloaded: the download was stopped";
+    } else if (unwritten) {
+        answer.error = path + " could not be written";
+    } else {
+        answer.ok = true;
+    }
+}
+}  // namespace
+
 edi::online::FileReply download_watched(const std::string& url, const std::string& path, std::uint64_t limit,
                                         const DownloadGoing& going) {
     edi::online::FileReply answer;
@@ -192,15 +208,7 @@ edi::online::FileReply download_watched(const std::string& url, const std::strin
         }
     }
     out.close();
-    if (too_long) {
-        answer.error = url + " is longer than the " + std::to_string(limit) + " bytes its link records";
-    } else if (stopped) {
-        answer.error = url + " was not downloaded: the download was stopped";
-    } else if (unwritten || out.error() != QFileDevice::NoError) {
-        answer.error = path + " could not be written";
-    } else {
-        answer.ok = true;
-    }
+    conclude(answer, url, path, limit, too_long, stopped, unwritten || out.error() != QFileDevice::NoError);
     return answer;
 }
 #endif
