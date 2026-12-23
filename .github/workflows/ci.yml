@@ -236,7 +236,7 @@ jobs:
     steps:
       - uses: actions/checkout@v5
         with:
-          fetch-depth: 2
+          fetch-depth: 0  # the runtime check reads every merge of the change
       - uses: ./.github/actions/setup-pixi
       # The base branch's own copy of the check and of its list, so a pull request cannot drop a job, a step or this
       # check together with its entry. GitHub checks out a pull request merged into its base: the first parent is the

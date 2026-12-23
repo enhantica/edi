@@ -42,7 +42,8 @@ The subcommands:
     The pull request half, run by the lint job without a build: every test function a test
     file gains against BASE (read from the source, so a new parameter of an existing function
     is not seen) needs a banked row or a declared hole, and a row BASE has may only leave with
-    its test.
+    its test. Each merge of the change must hold the rows of both sides, except those one side
+    removed. This reads the history back to BASE.
 ``--rewrite``
     Write the table again from its own rows: the fixed header, the rows in order.
 ``--added-nodes``
@@ -851,7 +852,7 @@ def lost_rows(base: str, known: set[str]) -> list[str]:
     The full audit sees neither a C++ row nor a row of a nightly or weekly file, so a merge that
     drops one is only noticed here. Two kinds are not judged, because the source does not say
     which names exist: one parameter of a test that still has rows, and a C++ case with a
-    generated name in a file that still has rows.
+    generated name in a file that still has rows. `merge_losses` sees them go in a merge.
     """
     before = _git('show', f'{base}:{MANIFEST.relative_to(ROOT).as_posix()}')
     if before.returncode != 0:
@@ -876,6 +877,86 @@ def lost_rows(base: str, known: set[str]) -> list[str]:
     return found
 
 
+def _git_text(*args: str) -> str:
+    done = _git(*args)
+    if done.returncode != 0:
+        raise ManifestError(f'git {args[0]} failed: {done.stderr.strip()}')
+    return done.stdout
+
+
+def _rows_only_in(first: str, second: str) -> set[str]:
+    """The names with a row in the first commit's table and none in the second's."""
+    table = MANIFEST.relative_to(ROOT).as_posix()
+    diff = _git_text(
+        'diff', '-U0', '--text', '--no-ext-diff', '--no-textconv', first, second, '--', table
+    )
+    sides: dict[str, set[str]] = {'-': set(), '+': set()}
+    for line in diff.splitlines():
+        if line[:1] in sides and line[1:2] != '#' and '\t' in line:
+            sides[line[0]].add(line.split('\t', 1)[1].rstrip())
+    return sides['-'] - sides['+']
+
+
+def _dropped_by(merge: str, parents: list[str]) -> set[str]:
+    """The rows a parent has and the merge has not, although the other parent did not remove them.
+
+    A merge holds the rows of both parents, except those that one of them removed since their
+    merge base.
+    """
+    dropped = set()
+    for parent in parents:
+        gone = _rows_only_in(parent, merge)
+        for other in parents if gone else ():
+            if other == parent:
+                continue
+            absent = gone & _rows_only_in(parent, other)
+            bases = _git_text('merge-base', '--all', parent, other).split() if absent else []
+            for ancestor in bases:
+                gone -= absent - _rows_only_in(parent, ancestor)
+        dropped |= gone
+    return dropped
+
+
+def merge_losses(base: str, known: set[str]) -> list[str]:
+    """The rows a merge of this change dropped, each with its merge.
+
+    A row that came back after the merge is not judged, also when a later commit removed it: such
+    a removal is a change of its own.
+    """
+    table = MANIFEST.relative_to(ROOT).as_posix()
+    merges = _git_text('rev-list', '--merges', '--parents', f'{base}..HEAD').splitlines()
+    shallow = _git_text('rev-parse', '--is-shallow-repository').strip() == 'true'
+    if shallow and _git_text('rev-list', f'{base}..HEAD').strip():
+        raise ManifestError('the merges of this change need its history: git fetch --unshallow')
+    found = []
+    for line in merges:
+        merge, *parents = line.split()
+        found += [
+            f'{node} (merge {merge[:12]})'
+            for node in sorted(_dropped_by(merge, parents) - known)
+            if not _git_text('log', '--format=%h', f'-S\t{node}\n', f'{merge}..HEAD', '--', table)
+        ]
+    return found
+
+
+def _lost_text(base: str, known: set[str]) -> str | None:
+    """What to say about the rows this change lost, if it lost any."""
+    if lost := lost_rows(base, known):
+        return (
+            f'{len(lost)} row(s) of {base[:12]} are gone although their tests are still there:'
+            '\n    ' + '\n    '.join(lost[:20]) + '\n'
+            '  Remediation: put the rows back; a merge dropped them.'
+        )
+    if dropped := merge_losses(base, known):
+        return (
+            f'{len(dropped)} row(s) were lost in a merge of this change:'
+            '\n    ' + '\n    '.join(dropped[:20]) + '\n'
+            '  Remediation: put the rows back. A test that is meant to go leaves in a commit of '
+            'its own.'
+        )
+    return None
+
+
 def check_added(base: str) -> int:
     """Refuse a test the change adds without a row or a declared hole, and a row it lost."""
     try:
@@ -883,17 +964,12 @@ def check_added(base: str) -> int:
         _check_fixed_header(MANIFEST)
         known = set(runtimes) | load_unmeasured()
         added = added_tests(base)
-        lost = lost_rows(base, known)
+        lost = _lost_text(base, known)
     except ManifestError as exc:
         print(f'per-PR runtime audit: FAIL\n  {exc}', file=sys.stderr)
         return 1
     if lost:
-        print(
-            f'per-PR runtime audit: FAIL\n  {len(lost)} row(s) of {base[:12]} are gone although '
-            'their tests are still there:\n    ' + '\n    '.join(lost[:20]) + '\n'
-            '  Remediation: put the rows back; a merge dropped them.',
-            file=sys.stderr,
-        )
+        print(f'per-PR runtime audit: FAIL\n  {lost}', file=sys.stderr)
         return 1
     recorded = {_test_of(node) for node in known}
     missing = [f'{path}::{name}' for path, name in added if (path, name) not in recorded]
