@@ -120,7 +120,11 @@ class ScanRefreshTests : public QObject {
         edi_app::ScanViewModel model(nullptr);
         model.setScan(&session, &project, {});
         QCOMPARE(model.count(), 2);
+        // ADR-0102: a shown scan view asks for each dataset it will draw.
+        const int view = 0;
         model.setWanted(true);
+        model.setShown(&view, true);
+        model.request(&view, {0, 1});
         QTRY_COMPARE_WITH_TIMEOUT(model.loaded(), 2, 10000);
         QCOMPARE(model.failed(), 0);
         const auto first = model.patterns()[0].generation;

@@ -25,7 +25,7 @@ def rename_job(w, _own):
 
 
 def rename_called_job(w, _own):
-    w['crysta.yml']['jobs']['edi-verification']['name'] = 'verification'
+    w['crysta-archives.yml']['jobs']['resolve']['name'] = 'lookup'
 
 
 def remove_job(w, _own):
@@ -58,7 +58,7 @@ def new_job_condition(w, _own):
 
 
 def new_caller_condition(w, _own):
-    w['crysta-pin.yml']['jobs']['crysta']['if'] = "github.event_name == 'push'"
+    w['ci.yml']['jobs']['crysta-sdk']['if'] = "github.event_name == 'push'"
 
 
 def new_step_condition(w, _own):

@@ -79,35 +79,40 @@ CASES += tuple(
 )
 
 
-def run_archive_actor(case):
-    cases = case if isinstance(case, list) else [case]
+def run_archive_actor(cases, transcript):
     binary = Path(os.environ.get('EDI_APP_TEST_RUNNER', ROOT / 'build/app/app/edi_app_tests'))
     assert binary.is_file(), 'Project opening gates require the actual built app test host'
-    result = subprocess.run(
-        [
-            environment_bash(),
-            str(ROOT / 'tests/fixtures/scan_views/run.sh'),
-            str(binary),
-            '-input',
-            str(ROOT / 'tests/unit/app/tst_project_archive.qml'),
-            '-o',
-            '-,txt',
-            *['ProjectArchive::' + actor for actor in cases],
-        ],
-        capture_output=True,
-        text=True,
-        timeout=90 if case == 'test_save_copy' else 45 * len(cases),
-        check=False,
-    )
-    output = result.stdout + result.stderr
-    assert result.returncode == 0, 'The real app executes the project opening contract: ' + output
-    return output
+    with transcript.open('w', encoding='utf-8') as log:
+        try:
+            result = subprocess.run(
+                [
+                    environment_bash(),
+                    str(ROOT / 'tests/fixtures/scan_views/run.sh'),
+                    str(binary),
+                    '-input',
+                    str(ROOT / 'tests/unit/app/tst_project_archive.qml'),
+                    '-o',
+                    '-,txt',
+                    '-maxwarnings',
+                    '0',
+                    *['ProjectArchive::' + actor for actor in cases],
+                ],
+                stdout=log,
+                stderr=subprocess.STDOUT,
+                timeout=min(300, 45 * len(cases)),
+                check=False,
+            )
+        except subprocess.TimeoutExpired:
+            return (
+                f'The shared app archive host exceeded its deadline. Full transcript: {transcript}'
+            )
+    return result.returncode
 
 
 @pytest.fixture(scope='module')
-def archive_actors(request):
-    # Each Qt data row still creates and destroys its own actual window and project.
-    # Share only the display and native host, as the copy actors already do.
+def archive_actors(request, tmp_path_factory):
+    # A row still needs its own native receipt even when another Qt row fails.
+    # Retain the common transcript once so the failure reporter never repeats archive payloads.
     cases = [
         item.callspec.params['case']
         for item in request.session.items
@@ -115,26 +120,46 @@ def archive_actors(request):
         and getattr(item, 'callspec', None) is not None
         and 'case' in item.callspec.params
     ]
-    output = run_archive_actor(cases)
-    return {
-        case: '\n'.join(
-            line
-            for line in output.splitlines()
-            if 'ProjectArchive::' + case.partition(':')[0] + '(' + case.partition(':')[2] + ')'
-            in line
+    transcript = tmp_path_factory.mktemp('project-archive-actor') / 'native.log'
+    result = run_archive_actor(cases, transcript)
+    lines = transcript.read_text(encoding='utf-8', errors='replace').splitlines()
+    output = {}
+    failed_rows = 0
+    for case in cases:
+        name, _, tag = case.partition(':')
+        identity = f'ProjectArchive::{name}({tag})'
+        row = [line for line in lines if identity in line]
+        output[case] = '\n'.join(row)
+        failed_rows += any(line.startswith('FAIL!') for line in row)
+    # A nonzero status explained by row failures is shown only on those rows.
+    # Infrastructure, initialization and cleanup still have a failing owner.
+    shared_failure = ''
+    if isinstance(result, str):
+        shared_failure = result
+    elif result != failed_rows:
+        shared_failure = (
+            f'The archive host exited with {result}, with {failed_rows} failed requested rows. '
+            f'Full transcript: {transcript}'
         )
-        for case in cases
-    }
+    return output, shared_failure, cases[0], transcript
 
 
 @pytest.fixture
 def archive_actor(request, archive_actors):
-    return archive_actors[request.node.callspec.params['case']]
+    output, failure, first, transcript = archive_actors
+    case = request.node.callspec.params['case']
+    return output[case], failure if case == first else '', transcript
 
 
 @pytest.mark.parametrize('case', CASES)
 def test_real_app_opens_project_routes_and_cancels_pending_work(case, tmp_path, archive_actor):
-    output = archive_actor
+    output, shared_failure, transcript = archive_actor
+    assert not shared_failure, (
+        'The app archive host completes without an unowned failure: ' + shared_failure
+    )
+    receipt = '\n'.join(
+        line for line in output.splitlines() if line.startswith(('FAIL!', 'SKIP', 'QFATAL'))
+    )
     if case.startswith(('test_create_completion:', 'test_open_choice_completion:')):
         (tmp_path / 'dialog-completion.log').write_text(output)
     name, _, tag = case.partition(':')
@@ -142,7 +167,10 @@ def test_real_app_opens_project_routes_and_cancels_pending_work(case, tmp_path, 
     assert (
         len(re.findall(r'^PASS\s*:\s*(?:edi_app::)?' + identity + r'\s*$', output, re.MULTILINE))
         == 1
-    ), 'Every app project route produces exactly one completed passing receipt: ' + output
+    ), (
+        'Every app project route produces exactly one completed passing receipt. '
+        f'{receipt} Full transcript: {transcript}'
+    )
     assert not re.search(r'^(?:FAIL!|SKIP|QFATAL)\s*:', output, re.MULTILINE), (
         'An incomplete, skipped or failed app contract cannot count as opening evidence'
     )
