@@ -1431,92 +1431,77 @@ struct Controller::State : std::enable_shared_from_this<Controller::State> {
         return tool_evaluate_trial(active_plan);
         // NOLINTNEXTLINE(clang-analyzer-cplusplus.NewDeleteLeaks) — std::function's own storage, freed by its destructor
     }
-    Reply user(const J& command) {
-        output_failure = OutputFailure::none;
-        envelope(command); const auto type = string(command, "type");
-        if (type == "skill_catalog") {
-            shape(command, {"schema", "type"});
-            return success(skill_catalog(selected_skill_id, !selected.files.empty(), manifest()));
+    Reply user_select_skill(const J& command) {
+        shape(command, {"schema", "type", "id"});
+        if (!turn.empty() || !active_job.empty() || !question_call.empty() || (plan && plan->approved) ||
+            !holds.empty() || !retentions.empty() || trial)
+            refuse("busy", "Finish the current assistant operation before changing workflow");
+        const auto& proposed = command.at("id").string("id");
+        if (proposed.empty()) refuse("invalid_argument", "Workflow identity is empty");
+        (void)encoded_text(proposed, true);
+        auto next = proposed;
+        const auto prospective = context(next);
+        auto result = success(O{{"selected_id", next}});
+        selected_skill_id = std::move(next);
+        return result;
+    }
+    Reply user_approve_plan(const J& command) {
+        shape(command, {"schema", "type", "plan_id", "project_id", "revision"});
+        if (string(command, "project_id") != version.project_id) refuse("stale_project", "Project changed");
+        if (detail::revision(command) != version.revision) refuse("stale_revision", "Project revision changed");
+        if (!plan || string(command, "plan_id") != plan->id) refuse("approval_required", "Plan is no longer pending");
+        if (plan->approved) {
+            const std::string plan_id = plan->id;
+            approved(command);
+            return success(O{{"plan_id", plan_id}});
         }
-        if (type == "select_skill") {
-            shape(command, {"schema", "type", "id"});
-            if (!turn.empty() || !active_job.empty() || !question_call.empty() || (plan && plan->approved) ||
-                !holds.empty() || !retentions.empty() || trial)
-                refuse("busy", "Finish the current assistant operation before changing workflow");
-            const auto& proposed = command.at("id").string("id");
-            if (proposed.empty()) refuse("invalid_argument", "Workflow identity is empty");
-            (void)encoded_text(proposed, true);
-            auto next = proposed;
-            const auto prospective = context(next);
-            auto result = success(O{{"selected_id", next}});
-            selected_skill_id = std::move(next);
-            return result;
+        current(); const auto started = hooks.monotonic_ms();
+        if (!plan) refuse("approval_required", "Plan is no longer pending");
+        user_scope_committed = true;
+        plan->approved = true; plan->started = started;
+        if (!safe_emit("plan_approved", [&] { return O{{"plan_id", plan ? plan->id : ""}}; }) ||
+            !status("streaming") || !continue_turn()) return output_refusal();
+        return success();
+    }
+    bool check_answer(const std::string& answer) const {
+        bool listed = false;
+        for (const auto& option : question_record.at("options").array("options")) if (string(option, "id") == answer) listed = true;
+        if (!listed && (!question_record.at("allow_free_text").boolean("allow_free_text") || answer.find_first_not_of(" \t\r\n") == std::string::npos))
+            refuse("invalid_argument", "Choose an offered option or provide permitted free text");
+        if (string(question_record, "connection_id") != connection || string(question_record, "project_id", true) != version.project_id || detail::revision(question_record) != version.revision)
+            refuse("invalid_argument", "Question scope changed");
+        return listed;
+    }
+    Reply user_answer(const J& command) {
+        shape(command, {"schema", "type", "question_id", "answer"});
+        const auto question_id = string(command, "question_id"); const auto answer = string(command, "answer");
+        if (const auto old = answers.find(question_id); old != answers.end()) {
+            if (old->second.first != answer) refuse("invalid_argument", "This question was already answered differently");
+            return old->second.second;
         }
-        if (type == "cancel") {
-            shape(command, {"schema", "type"}); user_scope_committed = true;
-            return stop() ? success() : output_refusal();
-        }
-        if (type == "approve_plan") {
-            shape(command, {"schema", "type", "plan_id", "project_id", "revision"});
-            if (string(command, "project_id") != version.project_id) refuse("stale_project", "Project changed");
-            if (detail::revision(command) != version.revision) refuse("stale_revision", "Project revision changed");
-            if (!plan || string(command, "plan_id") != plan->id) refuse("approval_required", "Plan is no longer pending");
-            if (plan->approved) {
-                const std::string plan_id = plan->id;
-                approved(command);
-                return success(O{{"plan_id", plan_id}});
-            }
-            current(); const auto started = hooks.monotonic_ms();
-            if (!plan) refuse("approval_required", "Plan is no longer pending");
+        if (!pending_answer.empty()) {
+            if (pending_answer.key() != question_id || pending_answer.mapped().first != answer)
+                refuse("invalid_argument", "This question already has a pending different answer");
+            Reply result = pending_answer.mapped().second;
             user_scope_committed = true;
-            plan->approved = true; plan->started = started;
-            if (!safe_emit("plan_approved", [&] { return O{{"plan_id", plan ? plan->id : ""}}; }) ||
-                !status("streaming") || !continue_turn()) return output_refusal();
-            return success();
-        }
-        if (type == "answer") {
-            shape(command, {"schema", "type", "question_id", "answer"});
-            const auto question_id = string(command, "question_id"); const auto answer = string(command, "answer");
-            if (const auto old = answers.find(question_id); old != answers.end()) {
-                if (old->second.first != answer) refuse("invalid_argument", "This question was already answered differently");
-                return old->second.second;
-            }
-            if (!pending_answer.empty()) {
-                if (pending_answer.key() != question_id || pending_answer.mapped().first != answer)
-                    refuse("invalid_argument", "This question already has a pending different answer");
-                Reply result = pending_answer.mapped().second;
-                user_scope_committed = true;
-                if (!finish_question(result)) return output_refusal();
-                if (!continue_turn()) return output_refusal();
-                return result;
-            }
-            if (question.empty() || question_id != question) refuse("invalid_argument", "No matching live question");
-            if (answer.size() > Limits::question_answer_bytes) refuse("resource_exhausted", "Question answer exceeds limit");
-            bool listed = false;
-            for (const auto& option : question_record.at("options").array("options")) if (string(option, "id") == answer) listed = true;
-            if (!listed && (!question_record.at("allow_free_text").boolean("allow_free_text") || answer.find_first_not_of(" \t\r\n") == std::string::npos))
-                refuse("invalid_argument", "Choose an offered option or provide permitted free text");
-            if (string(question_record, "connection_id") != connection || string(question_record, "project_id", true) != version.project_id || detail::revision(question_record) != version.revision)
-                refuse("invalid_argument", "Question scope changed");
-            auto result = success(O{{"question_id", question}, {"answer", answer}, {"selected_option_id", listed ? J(answer) : J(nullptr)}});
-
-            AnswerMap staged; staged.emplace(question, std::make_pair(answer, result));
-            user_scope_committed = true;
-            pending_answer = staged.extract(question);
             if (!finish_question(result)) return output_refusal();
-            if (!safe_emit("question_answered", [&] { return O{{"question_id", question_id}, {"answer", answer}}; })) return output_refusal();
             if (!continue_turn()) return output_refusal();
             return result;
         }
-        if (type != "message") refuse("invalid_argument", "Unknown user command");
-        shape(command, {"schema", "type", "text", "connection_id", "model"}, {"effort", "attachments"});
-        if (!ready || string(command, "connection_id") != connection) refuse("connection_required", "Connect a provider first");
-        // An interrupted question whose terminal still could not be retained
-        // must settle before a new conversation action can replace its identity.
-        if (question.empty() && !question_call.empty()) require_stopped();
-        if (!turn.empty() || !active_job.empty()) refuse("busy", "A conversation turn is running");
-        auto model_id = string(command, "model");
-        auto selected_effort = has(command, "effort") ? string(command, "effort") : "";
+        if (question.empty() || question_id != question) refuse("invalid_argument", "No matching live question");
+        if (answer.size() > Limits::question_answer_bytes) refuse("resource_exhausted", "Question answer exceeds limit");
+        const bool listed = check_answer(answer);
+        auto result = success(O{{"question_id", question}, {"answer", answer}, {"selected_option_id", listed ? J(answer) : J(nullptr)}});
+
+        AnswerMap staged; staged.emplace(question, std::make_pair(answer, result));
+        user_scope_committed = true;
+        pending_answer = staged.extract(question);
+        if (!finish_question(result)) return output_refusal();
+        if (!safe_emit("question_answered", [&] { return O{{"question_id", question_id}, {"answer", answer}}; })) return output_refusal();
+        if (!continue_turn()) return output_refusal();
+        return result;
+    }
+    void check_model(const std::string& model_id, const std::string& selected_effort) const {
         bool supported = false;
         const auto mapped_model = openai_efforts(model_id);
         if (mapped_model.array("efforts").empty()) refuse("invalid_argument", "Model has no reviewed capability mapping");
@@ -1525,6 +1510,17 @@ struct Controller::State : std::enable_shared_from_this<Controller::State> {
             for (const J& option : item.at("efforts").array("efforts")) if (option.string("effort") == selected_effort) supported = true;
         }
         if (!supported) refuse("invalid_argument", "Model or effort is not available");
+    }
+    Reply user_message(const J& command) {
+        shape(command, {"schema", "type", "text", "connection_id", "model"}, {"effort", "attachments"});
+        if (!ready || string(command, "connection_id") != connection) refuse("connection_required", "Connect a provider first");
+        // An interrupted question whose terminal still could not be retained
+        // must settle before a new conversation action can replace its identity.
+        if (question.empty() && !question_call.empty()) require_stopped();
+        if (!turn.empty() || !active_job.empty()) refuse("busy", "A conversation turn is running");
+        auto model_id = string(command, "model");
+        auto selected_effort = has(command, "effort") ? string(command, "effort") : "";
+        check_model(model_id, selected_effort);
         if (has(command, "attachments") && !command.at("attachments").array("attachments").empty())
             refuse("out_of_scope", "Attachment transfer requires the pending selected-handle unit");
         // Selected handles are already admitted context, not a new attachments wire.
@@ -1572,76 +1568,102 @@ struct Controller::State : std::enable_shared_from_this<Controller::State> {
         }
         return admitted_message;
     }
-    Reply provider(const J& event) {
+    Reply user(const J& command) {
         output_failure = OutputFailure::none;
-        envelope(event); const auto type = string(event, "type");
-        if (type == "connection") {
-            shape(event, {"schema", "type", "connection_id", "status", "capabilities"});
-            const auto state = string(event, "status");
-            if (state != "ready" && state != "disconnected" && state != "expired") refuse("invalid_argument", "Invalid connection status");
-            bounded(event.at("capabilities"), Limits::http_json_bytes, Limits::models);
-            std::set<std::string> model_ids;
-            for (const auto& item : event.at("capabilities").array("capabilities")) {
-                shape(item, {"id", "display_name", "efforts", "attachment_types"}); string(item, "id"); string(item, "display_name");
-                if (!model_ids.insert(string(item, "id")).second) refuse("invalid_argument", "Duplicate model ID");
-                bounded(item.at("efforts"), Limits::http_json_bytes, Limits::model_options);
-                bounded(item.at("attachment_types"), Limits::http_json_bytes, Limits::model_options);
-                const auto mapped = openai_efforts(string(item, "id"));
-                if (mapped.array("efforts").empty()) refuse("invalid_argument", "Model has no reviewed capability mapping");
-                for (const J& option : item.at("efforts").array("efforts")) {
-                    const auto& tag = option.string("effort");
-                    if (!effort_tag(tag)) refuse("invalid_argument", "Unsupported reasoning effort tag");
-                    if (!mapped.array("efforts").empty() && std::none_of(mapped.array("efforts").begin(), mapped.array("efforts").end(), [&](const J& x) { return x.string("effort") == tag; }))
-                        refuse("invalid_argument", "Unsupported model effort combination");
-                }
-                for (const J& attachment : item.at("attachment_types").array("attachment_types")) attachment.string("attachment type");
-            }
-            // Validate by reference: copying a valid new identity is itself
-            // fallible and must not precede mandatory old-scope retirement.
-            const auto& next = event.at("connection_id").string("connection_id");
-            if (next.empty()) refuse("invalid_argument", "connection_id is empty");
-            if (next.size() > Limits::id_bytes) refuse("resource_exhausted", "Assistant identifier exceeds limit");
-            if (next != connection || state != "ready") reset_conversation();
-            auto next_connection = next;
-            auto next_capabilities = event.at("capabilities");
-            connection = std::move(next_connection); capabilities = std::move(next_capabilities);
-            ready = state == "ready";
-            if (!status(ready ? "idle" : "disconnected")) return output_refusal();
-            return success();
+        envelope(command); const auto type = string(command, "type");
+        if (type == "skill_catalog") {
+            shape(command, {"schema", "type"});
+            return success(skill_catalog(selected_skill_id, !selected.files.empty(), manifest()));
         }
-        if (type != "text_delta" && type != "tool_call" && type != "turn_finished") refuse("invalid_argument", "Unknown provider event");
-        if (type == "text_delta") shape(event, {"schema", "type", "connection_id", "turn_id", "request_id", "text"});
-        else if (type == "turn_finished") shape(event, {"schema", "type", "connection_id", "turn_id", "request_id", "status"}, {"message"});
-        else shape(event, {"schema", "type", "connection_id", "turn_id", "request_id", "call_id", "name", "project_id", "revision", "arguments"}, {"plan_id"});
-        if (!ready || string(event, "connection_id") != connection) refuse("connection_required", "Connection changed");
-        if (turn.empty() || string(event, "turn_id") != turn || string(event, "request_id") != request)
-            refuse(type == "tool_call" && !turn.empty() ? "invalid_argument" : "interrupted", "Provider event does not belong to the active request");
-        if (type == "text_delta") {
-            if (response_done) refuse("interrupted", "Text arrived after response completion");
-            const auto delta = string(event, "text", true);
-            auto& rows = std::get<A>(history.data);
-            if (!rows.empty() && rows.back().get("type").string("type") == "message" && rows.back().get("role").string("role") == "assistant" &&
-                rows.back().get("turn_id").string("turn_id") == turn && rows.back().get("request_id").string("request_id") == request) {
-                const auto& previous = rows.back().at("text").string("text");
-                const auto growth = payload_size(J(delta)) - 2;
+        if (type == "select_skill") return user_select_skill(command);
+        if (type == "cancel") {
+            shape(command, {"schema", "type"}); user_scope_committed = true;
+            return stop() ? success() : output_refusal();
+        }
+        if (type == "approve_plan") return user_approve_plan(command);
+        if (type == "answer") return user_answer(command);
+        if (type != "message") refuse("invalid_argument", "Unknown user command");
+        return user_message(command);
+    }
+    static void check_capabilities(const J& event) {
+        bounded(event.at("capabilities"), Limits::http_json_bytes, Limits::models);
+        std::set<std::string> model_ids;
+        for (const auto& item : event.at("capabilities").array("capabilities")) {
+            shape(item, {"id", "display_name", "efforts", "attachment_types"}); string(item, "id"); string(item, "display_name");
+            if (!model_ids.insert(string(item, "id")).second) refuse("invalid_argument", "Duplicate model ID");
+            bounded(item.at("efforts"), Limits::http_json_bytes, Limits::model_options);
+            bounded(item.at("attachment_types"), Limits::http_json_bytes, Limits::model_options);
+            const auto mapped = openai_efforts(string(item, "id"));
+            if (mapped.array("efforts").empty()) refuse("invalid_argument", "Model has no reviewed capability mapping");
+            for (const J& option : item.at("efforts").array("efforts")) {
+                const auto& tag = option.string("effort");
+                if (!effort_tag(tag)) refuse("invalid_argument", "Unsupported reasoning effort tag");
+                if (!mapped.array("efforts").empty() && std::none_of(mapped.array("efforts").begin(), mapped.array("efforts").end(), [&](const J& x) { return x.string("effort") == tag; }))
+                    refuse("invalid_argument", "Unsupported model effort combination");
+            }
+            for (const J& attachment : item.at("attachment_types").array("attachment_types")) attachment.string("attachment type");
+        }
+    }
+    Reply provider_connection(const J& event) {
+        shape(event, {"schema", "type", "connection_id", "status", "capabilities"});
+        const auto state = string(event, "status");
+        if (state != "ready" && state != "disconnected" && state != "expired") refuse("invalid_argument", "Invalid connection status");
+        check_capabilities(event);
+        // Validate by reference: copying a valid new identity is itself
+        // fallible and must not precede mandatory old-scope retirement.
+        const auto& next = event.at("connection_id").string("connection_id");
+        if (next.empty()) refuse("invalid_argument", "connection_id is empty");
+        if (next.size() > Limits::id_bytes) refuse("resource_exhausted", "Assistant identifier exceeds limit");
+        if (next != connection || state != "ready") reset_conversation();
+        auto next_connection = next;
+        auto next_capabilities = event.at("capabilities");
+        connection = std::move(next_connection); capabilities = std::move(next_capabilities);
+        ready = state == "ready";
+        if (!status(ready ? "idle" : "disconnected")) return output_refusal();
+        return success();
+    }
+    Reply provider_text_delta(const J& event) {
+        if (response_done) refuse("interrupted", "Text arrived after response completion");
+        const auto delta = string(event, "text", true);
+        auto& rows = std::get<A>(history.data);
+        if (!rows.empty() && rows.back().get("type").string("type") == "message" && rows.back().get("role").string("role") == "assistant" &&
+            rows.back().get("turn_id").string("turn_id") == turn && rows.back().get("request_id").string("request_id") == request) {
+            const auto& previous = rows.back().at("text").string("text");
+            const auto growth = payload_size(J(delta)) - 2;
 
-                J next = rows.back(); set(next, "text", previous + delta); rows.back() = std::move(next); history_used += growth;
-            } else history_item(O{{"type", "message"}, {"role", "assistant"}, {"text", delta}, {"turn_id", turn}, {"request_id", request}});
-            emit("message_delta", {{"text", delta}}); return success();
+            J next = rows.back(); set(next, "text", previous + delta); rows.back() = std::move(next); history_used += growth;
+        } else history_item(O{{"type", "message"}, {"role", "assistant"}, {"text", delta}, {"turn_id", turn}, {"request_id", request}});
+        emit("message_delta", {{"text", delta}}); return success();
+    }
+    Reply provider_turn_finished(const J& event) {
+        if (response_done) refuse("interrupted", "Response is already terminal");
+        const auto result = string(event, "status");
+        if (result != "completed" && result != "failed" && result != "interrupted") refuse("invalid_argument", "Invalid terminal status");
+        if (result != "completed") {
+            const auto message = has(event, "message") ? string(event, "message", true) : std::string();
+            interrupt_output();
+            return failure("interrupted", message.empty() ? "Provider turn did not complete" : message);
         }
-        if (type == "turn_finished") {
-            if (response_done) refuse("interrupted", "Response is already terminal");
-            const auto result = string(event, "status");
-            if (result != "completed" && result != "failed" && result != "interrupted") refuse("invalid_argument", "Invalid terminal status");
-            if (result != "completed") {
-                const auto message = has(event, "message") ? string(event, "message", true) : std::string();
-                interrupt_output();
-                return failure("interrupted", message.empty() ? "Provider turn did not complete" : message);
-            }
-            response_done = true;
-            if (!continue_turn()) return output_refusal();
-            return success();
-        }
+        response_done = true;
+        if (!continue_turn()) return output_refusal();
+        return success();
+    }
+    Reply stale_tool_call(const J& event, const std::string& call, std::uint64_t captured_revision) {
+        // A later call from this exact authenticated request remains an
+        // invocation even when an earlier call advanced the live revision.
+        // Record a correlated refusal; never execute it under a fresh stamp.
+        // Foreign/arbitrary stale inputs keep their ordinary hard refusal.
+        if (captured_revision != request_version.revision || string(event, "project_id", true) != request_version.project_id)
+            refuse("stale_revision", "Project revision changed");
+        event.at("arguments").object("arguments");
+        auto result = failure("stale_revision", "An earlier action changed the project; inspect the current context before proposing another edit");
+        admitting_call = call; admitting_event = event; admission.reset();
+        preflight(result); commit_admission(); admitting_call.clear(); had_tools = true;
+        if (!safe_emit("tool_result", [&] { return O{{"call_id", call}, {"ok", result.ok}, {"code", result.code}, {"result", parse(result.value)}, {"pending", false}}; }, &event))
+            return output_refusal();
+        return result;
+    }
+    Reply provider_tool_call(const J& event) {
         const auto call = string(event, "call_id");
         const auto binding = json::write(canonical(event));
         if (const auto old = calls.find(call); old != calls.end()) {
@@ -1654,19 +1676,7 @@ struct Controller::State : std::enable_shared_from_this<Controller::State> {
         if (!no_project_question && (!live || string(event, "project_id") != version.project_id)) refuse("stale_project", "Project changed");
         const auto captured_revision = detail::revision(event);
         if (captured_revision != version.revision) {
-            // A later call from this exact authenticated request remains an
-            // invocation even when an earlier call advanced the live revision.
-            // Record a correlated refusal; never execute it under a fresh stamp.
-            // Foreign/arbitrary stale inputs keep their ordinary hard refusal.
-            if (captured_revision != request_version.revision || string(event, "project_id", true) != request_version.project_id)
-                refuse("stale_revision", "Project revision changed");
-            event.at("arguments").object("arguments");
-            auto result = failure("stale_revision", "An earlier action changed the project; inspect the current context before proposing another edit");
-            admitting_call = call; admitting_event = event; admission.reset();
-            preflight(result); commit_admission(); admitting_call.clear(); had_tools = true;
-            if (!safe_emit("tool_result", [&] { return O{{"call_id", call}, {"ok", result.ok}, {"code", result.code}, {"result", parse(result.value)}, {"pending", false}}; }, &event))
-                return output_refusal();
-            return result;
+            return stale_tool_call(event, call, captured_revision);
         }
         const auto name = string(event, "name");
         admitting_call = call; admitting_event = event; admission.reset();
@@ -1701,6 +1711,21 @@ struct Controller::State : std::enable_shared_from_this<Controller::State> {
         if (!safe_emit("tool_result", [&] { return O{{"call_id", call}, {"ok", result.ok}, {"code", result.code}, {"result", parse(result.value)}, {"pending", pending}}; }, &event))
             return output_refusal();
         return result;
+    }
+    Reply provider(const J& event) {
+        output_failure = OutputFailure::none;
+        envelope(event); const auto type = string(event, "type");
+        if (type == "connection") return provider_connection(event);
+        if (type != "text_delta" && type != "tool_call" && type != "turn_finished") refuse("invalid_argument", "Unknown provider event");
+        if (type == "text_delta") shape(event, {"schema", "type", "connection_id", "turn_id", "request_id", "text"});
+        else if (type == "turn_finished") shape(event, {"schema", "type", "connection_id", "turn_id", "request_id", "status"}, {"message"});
+        else shape(event, {"schema", "type", "connection_id", "turn_id", "request_id", "call_id", "name", "project_id", "revision", "arguments"}, {"plan_id"});
+        if (!ready || string(event, "connection_id") != connection) refuse("connection_required", "Connection changed");
+        if (turn.empty() || string(event, "turn_id") != turn || string(event, "request_id") != request)
+            refuse(type == "tool_call" && !turn.empty() ? "invalid_argument" : "interrupted", "Provider event does not belong to the active request");
+        if (type == "text_delta") return provider_text_delta(event);
+        if (type == "turn_finished") return provider_turn_finished(event);
+        return provider_tool_call(event);
     }
 };
 
