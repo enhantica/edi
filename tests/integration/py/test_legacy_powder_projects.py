@@ -1110,7 +1110,7 @@ def test_maud_names_a_reference_that_no_value_carries(tmp_path):
         'two',
         [('_cell_length_a 5.4(1)', '_cell_length_a 5.4 #equalTo 0.1 + 0.6 * #ref9')],
     )
-    with pytest.raises(edi.IoError, match=r'#ref9'):
+    with pytest.raises(edi.IoError, match=r'#ref9 names no value'):
         edi.Project.load(source)
 
 
