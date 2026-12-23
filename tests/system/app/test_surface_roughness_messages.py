@@ -15,6 +15,7 @@ from tests.fixtures.surface_roughness.project import (
     check_refused_handoff,
     coefficient,
     file_coefficient,
+    register_dataset_handoff,
     remove_result_point,
     specimen,
     stage_scan_gap,
@@ -141,6 +142,7 @@ def check_dataset_fit_then_project_fit(folder):
     (folder / 'earlier.jsonl').touch()
     run_notice_case(folder, 'test_save_single_dataset_fit')
     (earlier,) = map(json.loads, (folder / 'earlier.jsonl').read_text().splitlines())
+    register_dataset_handoff(source)
     project = edi.Project.load(source)
     project.analysis.fitting_mode = 'single'
     coefficient(project).value = 0.8

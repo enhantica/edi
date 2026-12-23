@@ -97,6 +97,7 @@ FIT_SPECIMENS = {
 
 
 SCAN_GAPS = {}
+DATASET_HANDOFF = {}
 PATTERN_CHECKPOINTS = {}
 SCAN_LEDGER_FILES = ('results.csv', 'results_experiments.csv', 'results-provenance.csv')
 for route in ('sequential', 'joint-series'):
@@ -114,6 +115,7 @@ FIT_SPECIMENS.update({
     'independent': ('rounding-hides-line', 'joint', False),
     'joint': ('rounding-hides-line', 'joint', False),
     'dataset-then-project': ('mixed-outcome', 'sequential', 0),
+    'ordinary': ('rounding-hides-line', 'single', False),
     'fit-then-declare-scan': ('rounding-hides-line', 'single', False),
     'refused-single': ('rounding-sign', 'single', False),
     'refused-joint': ('rounding-sign', 'joint', False),
@@ -158,8 +160,34 @@ def alter_pattern_input(root, stage):
         raise ValueError(f'unknown pattern fixture stage: {stage}')
 
 
+def register_dataset_handoff(root):
+    assert root.name == 'dataset-then-project', 'Only the named GUI fit handoff uses this recipe'
+    with TemporaryDirectory(prefix='dataset-fit-reference-') as scratch:
+        expected = Path(scratch) / 'source'
+        specimen(expected, 'mixed-outcome', route='sequential', alternate=0)
+        files = sorted((expected / 'experiments/scan').glob('*.xye'))
+        assert {file.name for file in files} == {'negative-01.xye', 'negative-02.xye'}, (
+            'The ordinary fit handoff has precisely the two authored scan inputs'
+        )
+        for path in files:
+            assert path.read_bytes() == (root / path.relative_to(expected)).read_bytes(), (
+                'Fitting the selected dataset did not replace an independent scan input'
+            )
+    run = json.loads((root / 'analysis/scan-run.json').read_text())
+    assert Path(run['single_file']).name == 'negative-02.xye', (
+        'The GUI previously published the fitted dataset as the owner of the recorded fit'
+    )
+    generated_project(Path(__file__).resolve())['DATASET_HANDOFF'][root.name] = {
+        file.relative_to(root).as_posix(): file.read_bytes()
+        for file in root.rglob('*')
+        if file.is_file()
+    }
+
+
 def project_files(name):
     """Regenerate the exact reference bytes for the fit admission registry."""
+    if name in DATASET_HANDOFF:
+        return DATASET_HANDOFF[name]
     continuation = name.endswith(('-cli-resume', '-python-resume'))
     start = name.rsplit('-', 2)[0] if continuation else name
     recipe = FIT_SPECIMENS.get(start)
