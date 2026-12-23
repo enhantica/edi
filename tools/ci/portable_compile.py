@@ -40,6 +40,7 @@ import subprocess
 import sys
 from collections import defaultdict
 from pathlib import Path
+from types import ModuleType
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path[:0] = [str(ROOT / 'tools/checks'), str(ROOT / 'tools/ci')]
@@ -509,16 +510,27 @@ def ninja_tool(build: Path, *args: str) -> str:
 
 
 def recorded(
-    root: Path, build: Path, deps: str, inputs: str | None, source: Path | None = None
+    root: Path,
+    build: Path,
+    deps: str,
+    inputs: str | None,
+    source: Path | None = None,
+    paths: ModuleType = os.path,
 ) -> set[str]:
     """The repository files that Ninja's valid dependency records name, as source-relative names.
 
     With `inputs` (`ninja -t inputs` of the built targets) only the records of those targets'
     objects count, never one an earlier build of another target left behind. `source` is the
-    folder the build compiled, when that is not the root.
+    folder the build compiled, when that is not the root. `paths` reads the system's file names.
+
+    On Windows Ninja lists the inputs with the backslashes of the build file and the records with
+    slashes. Only that differs: a name in another case is another object, and elsewhere a backslash
+    is part of the name.
     """
     wanted = None if inputs is None else {line.strip() for line in inputs.splitlines()}
-    folded = os.path.normcase((source or root).resolve())
+    if wanted is not None and paths.sep == '\\':
+        wanted = {name.replace('\\', '/') for name in wanted}
+    folded = paths.normcase(paths.realpath(source or root))
     found, keep = set(), False
     known: dict[str, str | None] = {}
     for line in deps.splitlines():
@@ -530,8 +542,8 @@ def recorded(
         if not keep or not path:
             continue
         if path not in known:
-            full = os.path.normcase(Path(build, path).resolve())
-            inside = full.startswith(folded + os.sep)
+            full = paths.normcase(paths.realpath(paths.join(build, path)))
+            inside = full.startswith(folded + paths.sep)
             known[path] = full[len(folded) + 1 :].replace('\\', '/') if inside else None
         if known[path]:
             found.add(known[path])
