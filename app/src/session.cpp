@@ -2628,6 +2628,29 @@ void Session::untitledSaved(const std::shared_ptr<UntitledOperation>& op, bool a
         continuation();
 }
 
+bool Session::nameUntitledByCreate(const QString& name, const QString& description, const QString& location,
+                                   const QString& title, const QString& authors, ProjectCreationOutcome* outcome,
+                                   bool replace, quint64 untitledId, const QString& webFolder) {
+    const QPointer<Session> receiver(this);
+    // Through the untitled operation its dialog carries (ADR-0100), and only that one: an answer for an operation
+    // that gave way does nothing. A Create that came without one (a script's) opens an operation of its own, never
+    // takes over one another request opened, and its call is its own Replace confirmation.
+    if (outcome) { outcome->owner = project_; outcome->has_owner = true; outcome->replacement = replacement_generation_; }
+    quint64 id = untitledId;
+    if (id == 0) {
+        id = beginUntitled(QStringLiteral("manual-create"), QStringLiteral("direct"));
+        if (receiver && id != 0 && replace) approveUntitledReplace(id, QFileInfo(location).absoluteFilePath());
+        if (!receiver) return false;
+    }
+    const bool own = id != 0 && id == untitledOperationId();
+    const QPointer<ProjectViewModel> project(project_);
+    const bool accepted = own && acceptUntitled(id, name, description, location, title, authors, replace, webFolder);
+    if (!receiver) return false;
+    const bool saved = accepted && !untitled_;
+    if (outcome) { outcome->error = accepted || !own ? QString{} : last_error_; outcome->saved = saved; outcome->path = project ? project->path() : QString{}; }
+    return accepted;
+}
+
 bool Session::createProjectImpl(const QString& name, const QString& description, const QString& location,
                             const QString& suRule, const QString& title, const QString& authors,
                             bool reportLibraries, const QString& assistantIntent, ProjectCreationOutcome* outcome, bool replace,
@@ -2644,25 +2667,8 @@ bool Session::createProjectImpl(const QString& name, const QString& description,
     // An answer for an untitled operation is that operation's only: once the project is named (or another one is
     // open) it does nothing, never an ordinary Create in its place.
     if (untitledId != 0 && !naming) return false;
-    if (naming) {
-        // Through the untitled operation its dialog carries (ADR-0100), and only that one: an answer for an operation
-        // that gave way does nothing. A Create that came without one (a script's) opens an operation of its own, never
-        // takes over one another request opened, and its call is its own Replace confirmation.
-        if (outcome) { outcome->owner = project_; outcome->has_owner = true; outcome->replacement = replacement_generation_; }
-        quint64 id = untitledId;
-        if (id == 0) {
-            id = beginUntitled(QStringLiteral("manual-create"), QStringLiteral("direct"));
-            if (receiver && id != 0 && replace) approveUntitledReplace(id, QFileInfo(location).absoluteFilePath());
-            if (!receiver) return false;
-        }
-        const bool own = id != 0 && id == untitledOperationId();
-        const QPointer<ProjectViewModel> project(project_);
-        const bool accepted = own && acceptUntitled(id, name, description, location, title, authors, replace, webFolder);
-        if (!receiver) return false;
-        const bool saved = accepted && !untitled_;
-        if (outcome) { outcome->error = accepted || !own ? QString{} : last_error_; outcome->saved = saved; outcome->path = project ? project->path() : QString{}; }
-        return accepted;
-    }
+    if (naming)
+        return nameUntitledByCreate(name, description, location, title, authors, outcome, replace, untitledId, webFolder);
     ProjectViewModel* created = nullptr;
     try {
         edi::Project project = edi::empty_project(name.toStdString(), description.toStdString());
