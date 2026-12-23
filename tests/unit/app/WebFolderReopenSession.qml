@@ -7,6 +7,7 @@ import EdiAcceptance 1.0
 import EdiOnlineHttpFixture 1.0
 import ReportAcceptance 1.0
 import "MeasuredLoad.js" as MeasuredLoad
+import "SaveOutcome.js" as SaveOutcome
 import "RenderedTable.js" as Render
 import "UiInteraction.js" as Ui
 
@@ -73,8 +74,8 @@ OnlineLoadRefusalSession {
                   "The two downloaded files become an ordinary linked scan");
         checkLoadedFolder(project, 0, powderFiles, true);
         Session.setNextSaveData("linked");
-        verify(Session.saveProjectAs(savedProject(), false, true),
-               "The loaded web folder saves as a linked project");
+        SaveOutcome.verifySave(this, Session, () => Session.saveProjectAs(savedProject(), false, true),
+                               "The loaded web folder saves as a linked project");
     }
 
     function check_save_web_scan_data() {
@@ -255,8 +256,8 @@ OnlineLoadRefusalSession {
                   "The chosen scan is linked and ready for an ordinary edit");
         if (data.tag !== "local") {
             Session.setNextSaveData("linked");
-            verify(Session.saveProjectAs(savedProject(), false, false),
-                   "Saving the original link records its complete declaration: " + Session.lastError);
+            SaveOutcome.verifySave(this, Session, () => Session.saveProjectAs(savedProject(), false, false),
+                                   "Saving the original link records its complete declaration");
         }
         tryVerify(() => project.readyForEdit(), 8000, "The saved template can be edited");
 
@@ -268,9 +269,9 @@ OnlineLoadRefusalSession {
         tryVerify(() => project.readyForEdit(), 8000, "The cell edit has settled before Save As");
         const destination = SettingsProof.fileObservation(mailbox, "copied-project-url").text.trim();
         Session.setNextSaveData("copy");
-        const saved = request.inPlace ? Session.save() :
-                      Session.saveProjectAs(destination, Boolean(request.archive), false);
-        verify(saved, "Saving with Copy includes the scan in the open project: " + Session.lastError);
+        SaveOutcome.verifySave(this, Session, () => request.inPlace ? Session.save() :
+            Session.saveProjectAs(destination, Boolean(request.archive), false),
+            "Saving with Copy includes the scan in the open project");
         tryVerify(() => project.scan && !project.hasLinkedData() && project.readyForEdit(), 8000,
                   "The open project now reads the included scan");
         rememberScanDestination(destination);
@@ -284,8 +285,8 @@ OnlineLoadRefusalSession {
         tryCompare(cell, "value", movedScanCell, 5000, "The second edit distinguishes the two saves");
         tryVerify(() => project.readyForEdit(), 8000, "The later edit settles before the project moves");
         Session.setNextSaveData("linked");
-        verify(Session.saveProjectAs(request.next, Boolean(request.archive), false),
-               "The second moving Save As carries the local scan: " + Session.lastError);
+        SaveOutcome.verifySave(this, Session, () => Session.saveProjectAs(request.next, Boolean(request.archive), false),
+                               "The second moving Save As carries the local scan");
         rememberScanDestination(request.next);
         tryVerify(() => project.scan && !project.hasLinkedData() && project.readyForEdit(), 8000,
                   "The second save retains the local copy until the copying save is undone");
@@ -310,7 +311,8 @@ OnlineLoadRefusalSession {
         compare(project.currentStructure.cell.lengthA.value, editedScanCell,
                 "Undoing the copy keeps the earlier cell edit");
         Session.setNextSaveData("linked");
-        verify(Session.save(), "Saving again records the link restored by Undo: " + Session.lastError);
+        SaveOutcome.verifySave(this, Session, () => Session.save(),
+                               "Saving again records the link restored by Undo");
         compare(Session.projectLocation, scanSaveLocation, "Ordinary Save writes to the last chosen destination");
         scanWorkingFolder = project.path;
         tryVerify(() => project.readyForEdit(), 8000, "The restored scan remains ready after saving");
@@ -356,8 +358,8 @@ OnlineLoadRefusalSession {
         tryVerify(() => project.currentDatasetIndex === 0 && project.readyForEdit(), 8000,
                   "The linked project saves with its first pattern selected");
         Session.setNextSaveData("linked");
-        verify(Session.saveProjectAs(savedProject(), false, false),
-               "The project saves the original block-verified link: " + Session.lastError);
+        SaveOutcome.verifySave(this, Session, () => Session.saveProjectAs(savedProject(), false, false),
+                               "The project saves the original block-verified link");
     }
 
     function pendingDownload() {
