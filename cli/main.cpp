@@ -155,6 +155,19 @@ std::filesystem::path private_folder(const std::filesystem::path& output, std::v
     throw std::runtime_error("cannot make a private folder beside " + output.string());
 }
 
+// A temporary folder of the run, removed at its end; an empty path names none.
+struct ScanScratch {
+    std::string path;
+    ~ScanScratch() {
+        if (path.empty()) return;
+        try {
+            edi::remove_archive_directory(path);
+        } catch (const std::exception& error) {
+            std::cerr << "edi fit: temporary directory cleanup failed: " << error.what() << '\n';
+        }
+    }
+};
+
 // The folder --output names, refused when something has that name or when it overlaps the input project.
 std::filesystem::path output_target(const std::string& output, const std::string& source) {
     auto target = std::filesystem::absolute(output).lexically_normal();
@@ -276,17 +289,7 @@ void fit(const std::string& source, const std::string& output, bool dry,
         dry = true;
     }
 
-    struct ScanScratch {
-        std::string path;
-        ~ScanScratch() {
-            if (path.empty()) return;
-            try {
-                edi::remove_archive_directory(path);
-            } catch (const std::exception& error) {
-                std::cerr << "edi fit: temporary directory cleanup failed: " << error.what() << '\n';
-            }
-        }
-    } scratch, unpacked{from_archive ? project.scan_data_root : std::string{}};
+    ScanScratch scratch, unpacked{from_archive ? project.scan_data_root : std::string{}};
     // Independent without a declared scan fits each experiment alone, never a scan (ADR-0081).
     const bool scan = edi::fits_a_scan(project);
     // A dry run writes into a scratch folder whatever its fit writes.
