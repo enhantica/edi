@@ -12,8 +12,9 @@ from tests.system.py.test_gsas_project_export import (
     records,
 )
 
-# The operations of Pn'ma' (62.448) are those of Pnma with time reversal on the n glide, the a glide
-# and the screw axes along a and c. The mirror, the screw axis along b and the inversion keep it out.
+# The operations of Pn'ma' (62.448) are those of Pnma, with time reversal on the n glide, the
+# a glide and the screw axes along a and c, and without it on the mirror, the screw axis along b
+# and the inversion.
 PRIMED = (
     'x+1/2,-y+1/2,-z+1/2',
     '-x+1/2,-y,z+1/2',
@@ -49,8 +50,8 @@ def test_gsas_atom_rows_of_an_orthorhombic_phase(tmp_path):
     source = edited_cosio(tmp_path / 'source', ('c 4 1 0.466()', 'c 4 1() 0.466()'))
     phase = records(exported(source, tmp_path / 'copy'))['Phases']['salt']
     _, ct, cs, cia = phase['General']['AtomPtrs']
-    # Flags: F occupancy, X position, U displacement. Multiplicities and site symmetries of Pnma are
-    # those of the International Tables: 4a -1, 4c .m. and 8d 1.
+    # Flags: F occupancy, X position, U displacement. The sites of Pnma in the International Tables
+    # are 4a (-1), 4c (.m.) and 8d (1).
     expected = {
         'Co1': ('U', '-1', 4, 0.269),
         'Co2': ('X', 'm(y)', 4, 0.269),
