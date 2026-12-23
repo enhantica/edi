@@ -1049,6 +1049,29 @@ bool remove_others(const fs::path& folder, const std::vector<ListedFile>& files,
     }
     return true;
 }
+
+// Files that are not the link's (copied in by hand, left by another program): the members are the subset whose
+// list hashes to the link's digest. The others go, so the scan reads exactly the members (I13). Bounded: a
+// folder with many strangers is fetched again instead.
+std::optional<std::string> folder_by_search(const fs::path& folder, const std::vector<ListedFile>& files, std::size_t count,
+                                            const std::string& wanted) {
+    std::vector<std::size_t> pick(count);
+    for (std::size_t i = 0; i < count; ++i) pick[i] = i;
+    for (int tries = 0; tries < 4096; ++tries) {
+        std::vector<ListedFile> chosen;
+        chosen.reserve(count);
+        for (const std::size_t i : pick) chosen.push_back(files[i]);
+        if (hashes_to(chosen, wanted)) {
+            if (!remove_others(folder, files, chosen)) return std::nullopt;
+            sort_file_list(chosen);
+            write_file_list(folder, chosen);
+            touch(folder);
+            return folder.string();
+        }
+        if (!next_combination(pick, files.size())) break;
+    }
+    return std::nullopt;
+}
 }  // namespace
 
 std::optional<std::string> cached_files(const DataLink& link) {
@@ -1074,26 +1097,7 @@ std::optional<std::string> cached_files(const DataLink& link) {
         touch(folder);
         return folder.string();
     }
-    // Files that are not the link's (copied in by hand, left by another program): the members are the subset whose
-    // list hashes to the link's digest. The others go, so the scan reads exactly the members (I13). Bounded: a
-    // folder with many strangers is fetched again instead.
-    const std::size_t count = static_cast<std::size_t>(link.file_count);
-    std::vector<std::size_t> pick(count);
-    for (std::size_t i = 0; i < count; ++i) pick[i] = i;
-    for (int tries = 0; tries < 4096; ++tries) {
-        std::vector<ListedFile> chosen;
-        chosen.reserve(count);
-        for (const std::size_t i : pick) chosen.push_back(files[i]);
-        if (hashes_to(chosen, wanted)) {
-            if (!remove_others(folder, files, chosen)) return std::nullopt;
-            sort_file_list(chosen);
-            write_file_list(folder, chosen);
-            touch(folder);
-            return folder.string();
-        }
-        if (!next_combination(pick, files.size())) break;
-    }
-    return std::nullopt;
+    return folder_by_search(folder, files, static_cast<std::size_t>(link.file_count), wanted);
 }
 
 VerifiedView verified_view(const DataLink& link, const std::string& folder) {
