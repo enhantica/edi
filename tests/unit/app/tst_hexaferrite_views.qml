@@ -21,6 +21,10 @@ TestCase {
         Preferences.resetToDefaults();
         app = windowFactory.createObject(null, {width: 1280, height: 800, visible: true});
         verify(app !== null, "The view checks need the real workflow window");
+        openTutorial();
+    }
+
+    function openTutorial() {
         const archive = Probe.repoUrl("website/surfaces/docs/assets/lessons/hexaferrite_superhrpd.zip");
         verify(Session.openProject(archive), "The owner's four-pattern hexaferrite case opens from the tutorial archive: " + Session.lastError);
         compare(Session.project.experiments.count, 4, "The opened case has the four measured patterns in the task brief");
@@ -69,25 +73,8 @@ TestCase {
         const patternName = /^report\.pattern\.\d+$/;
         const patterns = () => Render.descendants(top).filter(item => patternName.test(item.objectName));
         compare(patterns().length, 0, "Opening at the title leaves offscreen pattern charts unbuilt");
-        let heading, typeSlot;
-        tryVerify(() => {
-            heading = Render.texts(top).find(item => /\bhigh_angle\b/.test(item.text)
-                && /^\d+\.\d+\./.test(item.text));
-            return heading !== undefined;
-        }, 15000, "The first bank has a Report heading the user can navigate to");
-        top.contentY = heading.mapToItem(top.contentItem, 0, 0).y;
-        tryVerify(() => {
-            typeSlot = Render.descendants(heading.parent).find(item =>
-                /^report\.experiments\./.test(item.objectName) && item.modelData?.id === "experiment_type");
-            return !!typeSlot;
-        }, 15000, "The first bank publishes the Experiment type table included in the default Report");
-        top.contentY = typeSlot.mapToItem(top.contentItem, 0, 0).y;
-        tryVerify(() => {
-            const names = Render.texts(typeSlot).filter(item => Ui.rendered(item))
-                .map(item => item.text.replace(/[\s\u2060]+/g, " ").trim().toLowerCase());
-            return names.includes("powder") && names.includes("neutron") &&
-                names.some(text => /^time[- ]of[- ]flight$/.test(text));
-        }, 5000, "The first bank's visible table describes its authored powder neutron TOF data");
+        const heading = showTypeTable(top, "high_angle", "neutron", /^time[- ]of[- ]flight$/);
+        checkDataExcluded(top);
         const records = top.model.experiments ?? [];
         verify(["low_angle", "ninety_degree", "sxrd"].some(name => !records.some(record =>
             record.id === name && tablesReady(record))),
@@ -146,6 +133,76 @@ TestCase {
             verify(foundPoints, "Full export retains the authored measurement count for " + bank + " even without scrolling there");
             verify(rows > 1, "The published section carries more than a heading and one count");
         }
+
+        // A fresh worker must follow the demand for the final bank instead of walking
+        // every preceding bank. The new project gives this part no warm preview.
+        Ui.click(test, Probe, app, "appBar.tab.project");
+        Session.closeProject();
+        openTutorial();
+        const liveReport = Session.project.report;
+        verify(liveReport.hidden.includes("data"), "Contents excludes measured Data on the fresh preview");
+        Ui.click(test, Probe, app, "appBar.tab.report");
+        let preview;
+        tryVerify(() => (preview = Ui.control(Probe, app, "report.preview")) && preview !== top, 10000,
+                  "A new tutorial open exposes a fresh Report preview");
+        const requested = bankHeading(preview, "sxrd");
+        verify(!(preview.model.experiments ?? []).some(tablesReady),
+               "The last bank can be selected from the layout before bank tables are prepared");
+        let first = [];
+        const recordReady = () => {
+            if (first.length === 0)
+                first = (liveReport.model.experiments ?? []).filter(tablesReady).map(record => record.id);
+        };
+        liveReport.modelChanged.connect(recordReady);
+        try {
+            preview.contentY = requested.mapToItem(preview.contentItem, 0, 0).y;
+            showTypeTable(preview, "sxrd", /^x[- ]ray$/, /^constant wavelength$/);
+            tryVerify(() => first.length > 0, 5000, "The report publishes its first bank's prepared table");
+            compare(first, ["sxrd"], "The visible last bank is prepared before any earlier offscreen bank");
+            checkDataExcluded(preview);
+        } finally {
+            liveReport.modelChanged.disconnect(recordReady);
+        }
+    }
+
+    function bankHeading(preview, bank) {
+        let heading;
+        tryVerify(() => {
+            heading = Render.texts(preview).find(item =>
+                /^\d+\.\d+\./.test(item.text) && item.text.trim().endsWith(" " + bank));
+            return !!heading;
+        }, 15000, "The Report layout exposes the navigable bank heading for " + bank);
+        return heading;
+    }
+
+    function showTypeTable(preview, bank, probe, beam) {
+        const heading = bankHeading(preview, bank);
+        preview.contentY = heading.mapToItem(preview.contentItem, 0, 0).y;
+        let slot;
+        tryVerify(() => {
+            slot = Render.descendants(heading.parent).find(item =>
+                /^report\.experiments\./.test(item.objectName) && item.modelData?.id === "experiment_type");
+            return !!slot;
+        }, 15000, "Report publishes Experiment type for the requested measured bank " + bank);
+        preview.contentY = slot.mapToItem(preview.contentItem, 0, 0).y;
+        tryVerify(() => {
+            const names = Render.texts(slot).filter(item => Ui.rendered(item))
+                .map(item => item.text.replace(/[\s\u2060]+/g, " ").trim().toLowerCase());
+            return names.includes("powder") &&
+                names.some(text => typeof probe === "string" ? text === probe : probe.test(text)) &&
+                names.some(text => beam.test(text));
+        }, 5000, "The actual visible table describes the authored powder experiment for " + bank);
+        return heading;
+    }
+
+    function checkDataExcluded(preview) {
+        const data = (preview.model.contents ?? []).find(category => category.key === "data");
+        verify(data && !data.included, "The Report's Contents explicitly excludes measured Data");
+        verify(!(preview.model.experiments ?? []).some(record =>
+                   record.categories.some(category => category.id === "data")),
+               "The preview prepares no published measured-data category while Contents excludes it");
+        verify(!Render.descendants(preview).some(item => item.modelData?.id === "data"),
+               "An excluded measured-data category does not create even an offscreen table or slot");
     }
 
     function test_wide_stack_keeps_clearance_at_both_extremes() {

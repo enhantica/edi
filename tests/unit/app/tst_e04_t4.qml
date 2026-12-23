@@ -315,7 +315,8 @@ TestCase {
         for (const [index, original] of data.rows.entries()) {
             const row = "\n" + original + "\n";
             verify(saved.exists && edited.includes(row), "The private fixture contains each authored source row");
-            edited = edited.replace(row, "\n" + data.positions[index] + " " + full.join(" ") + "\n");
+            const values = index === 0 ? full : ["0", "1"];
+            edited = edited.replace(row, "\n" + data.positions[index] + " " + values.join(" ") + "\n");
         }
         verify(SettingsProof.write(directory, file, edited), "The fixture stores adjoining positions and independent values");
         verify(Session.openProject(directory), "The edited measured project opens");
@@ -337,8 +338,10 @@ TestCase {
                     tryVerify(() => (cells = Render.cells(table.itemAtIndex(index))).length >= 4, 5000,
                               "The actual measured row lays out position, intensity and uncertainty");
                     compare(cells[1].text, position, "The coordinate keeps the file's digits including trailing zeros");
-                    for (const [offset, expected] of shown.entries())
-                        compare(numericToken(cells[offset + 2].text), expected, "The measured value uses six significant digits");
+                    const expectedValues = index === 0 ? shown : ["0", "1"];
+                    for (const [offset, expected] of expectedValues.entries())
+                        compare(numericToken(cells[offset + 2].text), expected,
+                                "The measured value keeps its six-significant-digit token, including exact zero and one");
                     for (const cell of cells.slice(1, 4)) {
                         Ui.scrollIntoView(cell);
                         tryVerify(() => Ui.rendered(cell), 2000, "The measured token is visible in the sidebar: " + cell.text);
@@ -353,23 +356,35 @@ TestCase {
                         verify(edge <= right.mapToItem(table, 0, 0).x + 1,
                                "Neighbouring measured columns do not overlap at the tested width");
                     }
-                    if (index === 0)
-                        for (const [offset, expected] of full.entries())
-                            checkFullMeasuredValue(cells[offset + 2], expected);
+                    const completeValues = index === 0 ? full : ["0", "1"];
+                    for (const [offset, expected] of completeValues.entries())
+                        checkFullMeasuredValue(cells[offset + 2], expected, index === 0);
                 }
             }
         } finally {
             TooltipSettings.setLevel(Preferences, priorLevel);
         }
+        const target = SettingsProof.childUrl(SettingsProof.emptyDirectory(), "exact-positions");
+        verify(Session.saveAs(target), "Save As writes the authored inline measured bank");
+        tryVerify(() => {
+            const saved = SettingsProof.fileObservation(target, file);
+            return saved.exists && data.positions.every(value => saved.text.split(/\s+/).includes(value));
+        }, 10000, "Both adjoining position spellings reach the saved measured loop");
+        Session.closeProject();
+        verify(Session.openProject(target), "The normal reader reopens the saved position tokens");
+        appWindow.width = 1280;
+        checkVisiblePositions(data.positions);
     }
 
-    function checkFullMeasuredValue(cell, expected) {
+    function checkFullMeasuredValue(cell, expected, hoverRequired) {
         const point = Ui.clickPoint(cell);
         verify(point, "The measured value that fits its column exposes a pointer target");
         const screen = cell.mapToItem(appWindow.contentItem, point.x, point.y);
-        mouseMove(appWindow.contentItem, screen.x, screen.y);
-        tryVerify(() => SettingsProof.tooltipObjects(cell).some(tip => tip.visible && numericToken(tip.text) === expected),
-                  2000, "Hover shows the full authored value even though its rounded token fits");
+        if (hoverRequired) {
+            mouseMove(appWindow.contentItem, screen.x, screen.y);
+            tryVerify(() => SettingsProof.tooltipObjects(cell).some(tip => tip.visible && numericToken(tip.text) === expected),
+                      2000, "Hover shows the full authored value even though its rounded token fits");
+        }
         verify(!cell.popupOpen, "The measured value's menu starts closed");
         mouseClick(appWindow.contentItem, screen.x, screen.y);
         tryCompare(cell, "popupOpen", true, 2000, "The pointer click opens this measured cell's menu");

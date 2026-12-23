@@ -8,6 +8,7 @@ import ReportAcceptance 1.0
 import EasyApplication.Gui.Style as Style
 import "RenderedTable.js" as Render
 import "UiInteraction.js" as Ui
+import "MeasuredLoad.js" as MeasuredLoad
 
 TestCase {
     id: test
@@ -68,7 +69,7 @@ TestCase {
         return copy;
     }
 
-    function widthWitness(u) {
+    function widthWitness(u, asScan = false) {
         const folder = SettingsProof.copyProject(Probe.repoUrl("tests/fixtures/loop_parameter_ids/line-segment"));
         const structure = "structures/phase.edi";
         const cell = SettingsProof.text(folder, structure);
@@ -93,7 +94,23 @@ TestCase {
             "\nloop_\n_data.two_theta\n_data.intensity_meas\n_data.intensity_meas_su\n" +
             measurements.join("\n") + "\n";
         verify(SettingsProof.write(folder, filename, experiment), "The observed range includes the first shell and its tail");
+        const cleanMeasurements = measurements.filter(row => Number(row.split(" ")[0]) <= 107).join("\n") + "\n";
+        verify(SettingsProof.write(folder, "clean.xye", cleanMeasurements),
+               "The replacement witness omits the nonphysical measured tail and keeps the Bragg peak");
+        if (asScan) {
+            verify(SettingsProof.write(folder, "scan/1-tail.xye", measurements.join("\n") + "\n") &&
+                   SettingsProof.write(folder, "scan/2-clean.xye", cleanMeasurements),
+                   "Two scan points have the same fixed U and W but different measured ranges");
+            verify(SettingsProof.write(folder, "analysis/analysis.edi",
+                '_edi.schema_version 3\n_fitting_mode.type sequential\n' +
+                '_sequential_fit.data_dir scan\n_sequential_fit.file_pattern "*.xye"\n'),
+                   "The two inputs belong to one ordinary sequential scan");
+        }
         verify(Session.openProject(folder), "The normal reader opens the width witness: " + Session.lastError);
+        return widthControls(folder);
+    }
+
+    function widthControls(folder) {
         const project = Session.project;
         tryCompare(project, "calculating", false, 10000, "The width witness settles before Fit");
         const experimentPage = page("experiment");
@@ -107,7 +124,7 @@ TestCase {
                       5000, "The instrument profile renders " + name);
             return control;
         };
-        return {project, u: field("u"), w: field("w")};
+        return {folder, project, u: field("u"), w: field("w")};
     }
 
     function waitForWidthFit(project) {
@@ -117,37 +134,108 @@ TestCase {
                   "The ordinary Fit reaches a terminal result or refusal");
     }
 
+    function gaussianMessages() {
+        return Probe.rows(Session.loadWarnings).filter(entry =>
+            /After the fit,.*Gaussian.*fitted range/i.test(entry.message) &&
+            /bank/i.test(entry.message) && /phase/i.test(entry.message));
+    }
+
     function checkGaussianFinding(witness) {
         tryVerify(() => witness.u.item.domainWarning.includes("Gaussian") &&
                   String(witness.u.color) === String(Style.Colors.red), 5000,
                   "The fit's Gaussian finding paints the responsible U red");
         verify(!witness.w.item.domainWarning.includes("Gaussian") && String(witness.w.color) !== String(Style.Colors.red),
                "The same fit leaves the contributing positive W unmarked");
-        const notes = Probe.rows(Session.loadWarnings).filter(entry =>
-            /After the fit,.*Gaussian.*fitted range/i.test(entry.message) &&
-            /bank/i.test(entry.message) && /phase/i.test(entry.message));
-        compare(notes.length, 1, "The fit explains the failed Gaussian width once with its bank and phase");
+        tryVerify(() => gaussianMessages().length === 1, 2000,
+                  "The shown fit explains the Gaussian width once with its bank and phase");
+    }
+
+    function checkCleanWidth(witness, transition) {
+        tryVerify(() => !witness.u.item.domainWarning.includes("Gaussian") &&
+                  String(witness.u.color) !== String(Style.Colors.red) &&
+                  String(witness.w.color) !== String(Style.Colors.red) &&
+                  gaussianMessages().length === 0, 5000,
+                  "No stale Gaussian mark or Messages line remains " + transition);
+    }
+
+    function chooseWidthScanPoint(project, index) {
+        project.currentExperimentIndex = index;
+        tryVerify(() => project.currentExperimentIndex === index && Probe.datasetReady(project) &&
+                  project.readyForEdit(), 8000, "The selected scan point has its real data and fit record");
     }
 
     function test_plain_fit_reports_a_nonphysical_total_width() {
         // For d=1 Å and wavelength 1.54 Å the only accessible shell is near 100.7°.
         // U=-0.07 and W=0.15 give a positive variance there and a negative one at 113°.
         const badTail = widthWitness(-0.07);
-        verify(!badTail.u.item.domainWarning.includes("Gaussian"),
-               "Opening the bank has not yet judged any finished fit");
-        waitForWidthFit(badTail.project);
-        verify(["success", "maxIterations", "noStep"].includes(badTail.project.fit.outcome),
+        checkCleanWidth(badTail, "before any fit");
+        const project = badTail.project;
+        waitForWidthFit(project);
+        verify(["success", "maxIterations", "noStep"].includes(project.fit.outcome),
                "Fit finishes with a valid width at the only Bragg shell and an invalid measured tail");
         compare(badTail.u.item.value, -0.07, "The width diagnosis reads the finished fit's fixed U");
         checkGaussianFinding(badTail);
-        Session.closeProject();
 
+        tryVerify(() => project.canUndo && project.readyForEdit(), 5000, "The held fit has an Undo step");
+        project.undo();
+        checkCleanWidth(widthControls(badTail.folder), "after Undo removes the held fit");
+        tryVerify(() => project.canRedo && project.readyForEdit(), 5000, "The undone fit can be restored");
+        project.redo();
+        checkGaussianFinding(widthControls(badTail.folder));
+
+        tryVerify(() => project.readyForEdit(), 8000, "The restored fit settles before Save");
+        verify(Session.save(), "Save writes the actual adopted fit");
+        tryVerify(() => (SettingsProof.fileObservation(badTail.folder, "analysis/analysis.edi").text ?? "")
+                  .includes("_fit_result.result_kind"), 10000, "The fit record reaches disk before reopening");
+        Session.closeProject();
+        verify(Session.openProject(badTail.folder), "Reopening reads the same saved fit and measured range");
+        const reopened = widthControls(badTail.folder);
+        checkGaussianFinding(reopened);
+        const experiment = reopened.project.currentExperiment;
+        MeasuredLoad.run(test, app, reopened.project, () => {
+            reopened.project.askReplacing(experiment, () => {
+                verify(reopened.project.loadDataInto(experiment, SettingsProof.childUrl(badTail.folder, "clean.xye")),
+                       "The ordinary data loader replaces the fitted bank's measured range");
+            });
+            Ui.experimentDialog(test, app, "datasets.replaceData").accept();
+        });
+        checkCleanWidth(widthControls(badTail.folder), "after measured replacement leaves the old held fit");
+        Session.closeProject();
+        verify(Session.openProject(badTail.folder), "The saved marked project can be shown again before switching projects");
+        checkGaussianFinding(widthControls(badTail.folder));
         const goodTail = widthWitness(-0.01);
+        checkCleanWidth(goodTail, "after loading another project");
         waitForWidthFit(goodTail.project);
         verify(["success", "maxIterations", "noStep"].includes(goodTail.project.fit.outcome),
                "The positive-width control finishes a fit");
-        verify(!goodTail.u.item.domainWarning.includes("Gaussian") && String(goodTail.u.color) !== String(Style.Colors.red),
-               "A negative U remains ordinary when the full Gaussian width squared is positive");
+        checkCleanWidth(goodTail, "after a negative U gives a positive total width");
+        Session.closeProject();
+
+        const scan = widthWitness(-0.07, true);
+        const series = scan.project;
+        checkCleanWidth(scan, "before fitting the two-point scan");
+        series.fit.start();
+        tryVerify(() => !series.fit.running && series.fit.scanFitted === 2, 20000,
+                  "The ordinary scan fit keeps both independently measured points");
+        chooseWidthScanPoint(series, 0);
+        checkGaussianFinding(widthControls(scan.folder));
+        chooseWidthScanPoint(series, 1);
+        let point = widthControls(scan.folder);
+        compare(point.u.item.value, -0.07, "The clean point has the same path and fixed U as the marked point");
+        checkCleanWidth(point, "while showing the fitted point with the shorter measured range");
+        chooseWidthScanPoint(series, 0);
+        checkGaussianFinding(widthControls(scan.folder));
+
+        series.analysis.fittingMode = "single";
+        tryVerify(() => series.readyForEdit(), 8000, "The shown scan point can start a plain refit");
+        waitForWidthFit(series);
+        verify(["success", "maxIterations", "noStep"].includes(series.fit.outcome),
+               "The plain refit of the shown scan point finishes");
+        checkGaussianFinding(widthControls(scan.folder));
+        chooseWidthScanPoint(series, 1);
+        checkCleanWidth(widthControls(scan.folder), "after leaving the refitted scan point");
+        chooseWidthScanPoint(series, 0);
+        checkGaussianFinding(widthControls(scan.folder));
     }
 
     function test_fit_refused_for_width_marks_its_cause() {

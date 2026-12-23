@@ -103,6 +103,8 @@ Item {
                     tryCompare(cell, "text", expected.equivalent, 2000,
                                "With enough room the cell displays the complete five-significant-digit equivalent");
                     const shown = String(cell.text);
+                    compare(cell.valueBadge.title, "Computed from other values",
+                            "The equivalent's mark explains its computed origin after the type changes");
                     const mark = findChild(cell, "valueBadge.computed.glyph");
                     verify(mark && Ui.rendered(mark) && mark.x >= cell.leftPadding + cell.contentWidth - 1,
                            "A separate computed mark is drawn after the plain equivalent value");
@@ -112,7 +114,8 @@ Item {
                     verify(editor && editor.readOnly, "The computed equivalent's real popup editor is read-only");
                     tryVerify(() => Math.abs(Number(editor.text) - authored) <= tolerance, 2000,
                               "The popup displays the complete independently converted equivalent");
-                    mouseClick(editor);
+                    Ui.focusParameter(test, editor);
+                    Ui.checkPopupValueMark(test, cell, popup, editor, "computed");
                     keyClick(Qt.Key_A, Qt.ControlModifier);
                     for (let key = 0; key < 3; ++key) keyClick(Qt.Key_9);
                     keyClick(Qt.Key_Return);
@@ -142,6 +145,7 @@ Item {
                 // ADR-0019: a dependent has its field on Structure and no Analysis row.
                 if (expected.tensor === "") {
                     verify(parameter !== undefined, "Analysis retains the editable isotropic parameter identity");
+                    verify(!cell.readOnly, "The isotropic replacement leaves its own value writable");
                     compare(plain(parameter.parameter.shortName), plain(expected.iso), "The Analysis row uses the same current symbol");
                     compare(parameter.parameter.displayUnits, "Å²", "The isotropic Analysis row gives its exact unit");
                 } else {
@@ -157,6 +161,9 @@ Item {
                         // The first site is La at m-3m: only its 11 seed is independent.
                         compare(item.refinable, component === "11", "The cubic site exposes only its independent tensor seed");
                         if (component === "11") {
+                            const independent = control("atomSiteAdp.ani11.0");
+                            verify(independent && !independent.readOnly && independent.item.uid === item.uid,
+                                   "After changing type, the independent tensor seed remains writable in the Structure table");
                             verify(tensorParameter !== undefined, "Analysis retains the independent tensor parameter identity");
                             compare(plain(tensorParameter.parameter.shortName), expected.tensor + component, "The Analysis tensor symbol refreshes with the type");
                             compare(tensorParameter.parameter.displayUnits, expected.units, "The Analysis tensor row gives its declared unit");

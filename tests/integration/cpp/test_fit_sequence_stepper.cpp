@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cctype>
 #include <chrono>
+#include <cmath>
 #include <filesystem>
 #include <fstream>
 #include <iterator>
@@ -373,6 +374,101 @@ phase 1
             marked == (scenario != "pure"),
             "ADR-0152 judges the stage at the same Gaussian and exact-zero boundary as plain Fit");
     }
+
+    // Review 10 F4 and the 11:46 decision: only (100) has a free Lorentzian term.
+    // The (110) reflection is also inside the measured range and is pure Gaussian.
+    const std::string special = R"EDI(
+loop_
+_special_reflection.structure_id
+_special_reflection.index_h
+_special_reflection.index_k
+_special_reflection.index_l
+_special_reflection.broad_gauss_sigma_0
+_special_reflection.broad_lorentz_gamma_0
+_special_reflection.calib_d_to_tof_offset
+phase 1 0 0 0 0() 0
+loop_
+_data.time_of_flight
+_data.intensity_meas
+_data.intensity_meas_su
+)EDI";
+    std::ostringstream specialData;
+    for (int time = 1380; time <= 2020; time += 4) specialData << time << " 0 1\n";
+    edi::Project sample;
+    sample.structures.assign(
+        {std::make_shared<edi::Structure>(edi::structure_from_edi_text(structure))});
+    sample.experiments.assign({std::make_shared<edi::BraggPdExperiment>(
+        edi::experiment_from_edi_text(experiment + special + specialData.str()))});
+    auto& bank = sample.experiment();
+    auto measured = bank.data.value();
+    sample.calculate();
+    const auto containsSpacing = [&](const double d) {
+        return std::any_of(bank.refln.d_spacing.begin(), bank.refln.d_spacing.end(),
+                           [d](double value) { return std::abs(value - d) < 1e-10; });
+    };
+    REQUIRE_MESSAGE(containsSpacing(2.0), "The special 100 reflection has its authored two-angstrom spacing");
+    REQUIRE_MESSAGE(containsSpacing(std::sqrt(2.0)), "The same bank has the ordinary 110 Gaussian control");
+    measured.intensity_meas = bank.data->intensity_calc.values();
+    bank.data = measured;
+    const auto entries = edi::parameter_entries(sample);
+    const auto term = std::find_if(entries.begin(), entries.end(), [](const auto& entry) {
+        return entry.category == "special_reflection" && entry.name == "broad_lorentz_gamma_0";
+    });
+    REQUIRE_MESSAGE(term != entries.end(), "The reflection's own width resolves as an independently selectable parameter");
+    const auto path = term->path;
+    const auto isSpecialFinding = [&](const std::string& reason) {
+        return reason.starts_with("width_lorentz:") && reason.find(path) != std::string::npos &&
+               reason.ends_with("bank:bank phase:phase");
+    };
+    auto plainSample = sample;
+    const auto result = plainSample.fit();
+    REQUIRE_MESSAGE(result.status != edi::FitStatus::ERROR, "The ordinary fit finishes at the authored special-reflection boundary");
+    const auto& plainWidth = plainSample.experiment().special_reflections[0]->broad_lorentz_gamma_0;
+    CHECK_MESSAGE(plainWidth.free.get(), "The special reflection retains its one free Lorentzian term");
+    REQUIRE_MESSAGE(plainWidth.value.get() == 0.0, "The finished ordinary fit ends at exact zero");
+    const auto plain = edi::fit_width_check(plainSample);
+    CHECK_MESSAGE(plain.size() == 1, "Only the free-zero special reflection is diagnosed, leaving the ordinary reflection unmarked");
+    CHECK_MESSAGE(std::any_of(plain.begin(), plain.end(), isSpecialFinding),
+                  "The plain diagnosis names the special reflection's own zero term");
+    auto negative = sample;
+    negative.experiment().special_reflections[0]->broad_lorentz_gamma_0.value = -3.5;
+    const auto negativeFindings = edi::fit_width_check(negative);
+    CHECK_MESSAGE(negativeFindings.size() == 1, "The negative control still leaves the ordinary reflection unmarked");
+    CHECK_MESSAGE(std::any_of(negativeFindings.begin(), negativeFindings.end(), isSpecialFinding),
+                  "A negative special width is diagnosed separately from the exact-zero result");
+
+    edi::FitSequenceOptions options;
+    options.subset = {path};
+    edi::FitSequenceRun run(sample, options);
+    run.begin();
+    bool exactZero = false;
+    bool diagnosed = false;
+    while (!run.finished()) {
+        const auto inputs = run.next_inputs();
+        REQUIRE_MESSAGE(inputs.has_value(), "The staged special-reflection check reaches real fit inputs");
+        const auto outcomes = run.run_fit(sample);
+        if (inputs->free.contains(path)) {
+            REQUIRE_MESSAGE(inputs->free.size() == 1, "The staged fit varies only the special reflection's width");
+            const auto trial = run.trial();
+            REQUIRE_MESSAGE(trial, "The special-reflection fit reaches a candidate");
+            auto fitted = *trial;
+            REQUIRE_MESSAGE(fitted.experiment().special_reflections.size() == 1, "The fitted candidate retains the special reflection");
+            const auto& width = fitted.experiment().special_reflections[0]->broad_lorentz_gamma_0;
+            CHECK_MESSAGE(width.value.get() == 0.0, "The tested staged width ends exactly at zero, without negative overshoot");
+            exactZero = exactZero || width.value.get() == 0.0;
+        }
+        for (const auto& stage : outcomes) {
+            const auto matches = [&](const std::string& reason) {
+                constexpr std::string_view prefix = "check_failed:";
+                return reason.starts_with(prefix) && isSpecialFinding(reason.substr(prefix.size()));
+            };
+            diagnosed = diagnosed || matches(stage.reason);
+            for (const auto& fit : stage.fits)
+                diagnosed = diagnosed || matches(fit.reason);
+        }
+    }
+    CHECK_MESSAGE(exactZero, "The real sequence evaluates a free special width at exactly zero");
+    CHECK_MESSAGE(diagnosed, "The sequence marks the special Lorentzian width even when it alone varied");
 }
 
 TEST_CASE("Shipped example models give no parameter a false finished-fit mark") {

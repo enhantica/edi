@@ -337,6 +337,33 @@ function focusParameter(test, editor) {
     test.tryCompare(editor, "activeFocus", true, 2000, "Pointer input focuses the full value editor");
 }
 
+function checkPopupValueMark(test, control, popup, editor, kind) {
+    const row = parameterPopupItem(test, control, popup, "mark");
+    test.verify(!row || !rendered(row), "The parameter popup has no separate explanation line for the " + kind + " mark");
+    const badge = editor.valueBadge;
+    test.compare(badge.kind, kind, "The Value field owns the expected popup mark");
+    const mark = test.findChild(editor, badge.objectName + ".glyph");
+    test.verify(mark && rendered(mark), "The " + kind + " mark is drawn inside Value even when it has focus");
+    const box = mark.mapToItem(editor, 0, 0, mark.width, mark.height);
+    test.verify(box.x >= 0 && box.y >= 0 && box.x + box.width <= editor.width + 1 &&
+                box.y + box.height <= editor.height + 1,
+                "The entire status mark fits within the Value field");
+    // positionToRectangle reads the last number's on-screen edge, including any scroll
+    // of the actual editor after a long input. The cursor must have its own room.
+    const end = editor.positionToRectangle(editor.text.length);
+    test.verify(end.x + end.width <= box.x + 1,
+                "The full number and its final cursor lie before the mark");
+    if (editor.activeFocus)
+        test.verify(editor.cursorRectangle.x + editor.cursorRectangle.width <= box.x + 1,
+                    "The visible editing cursor never overlaps the status mark");
+    if (editor.units !== "") {
+        const unit = editor.children.find(item => item !== editor && item.text === editor.units && rendered(item));
+        test.verify(unit, "The Value field actually renders its unit");
+        test.verify(box.x + box.width <= unit.mapToItem(editor, unit.leftPadding, 0).x + 1,
+                    "The status mark leaves room for the unit after it");
+    }
+}
+
 function shorterThreeDigitNumber(number) {
     const [mantissa, exponent] = number.toExponential(2).split("e");
     const power = Number(exponent);

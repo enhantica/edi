@@ -5,6 +5,7 @@ import "UiInteraction.js" as Ui
 import edi.app
 import EdiAcceptance 1.0
 import ReportAcceptance 1.0
+import OnboardingAcceptance 1.0
 import EasyApplication.Gui.Style as Style
 import "TooltipSettings.js" as Tooltips
 import "RenderedTable.js" as Render
@@ -16,6 +17,10 @@ Item {
     height: 700
     focus: true
     Component { id: groupComponent; AtomSiteAdpGroup { width: 1180 } }
+    Component {
+        id: narrowValueField
+        ParameterField { x: 16; y: 16; width: 220 }
+    }
     Component { id: widthOverride; Binding { restoreMode: Binding.RestoreBindingOrValue } }
     TextMetrics { id: metrics }
     TestCase {
@@ -213,6 +218,36 @@ Item {
             if (cell.width - cell.leftPadding - cell.rightPadding >= cell.fullMetrics.advanceWidth(expected))
                 tryCompare(cell, "text", expected, 2000, "The default column also keeps all three digits when they fit");
         }
+        function checkReadOnlyPopup(cell, kind, explanation) {
+            const popup = Ui.parameterPopup(this, cell);
+            const editor = Ui.parameterValue(this, cell, popup);
+            verify(editor.readOnly, "The " + kind + " popup shows a read-only Value field");
+            Ui.focusParameter(this, editor);
+            Ui.checkPopupValueMark(this, cell, popup, editor, kind);
+            const point = Ui.clickPoint(editor);
+            verify(point, "The read-only popup Value field exposes its own hover target");
+            mouseMove(editor, point.x, point.y);
+            tryVerify(() => SettingsProof.tooltipObjects(editor).some(tip => tip.visible && explanation.test(tip.text)),
+                      3000, "Hovering the popup Value explains the " + kind + " mark");
+            keyClick(Qt.Key_A, Qt.ControlModifier);
+            const number = editor.text;
+            verify(number !== "" && !/[\uE000-\uF8FF]/.test(number), "The displayed number contains no mark character");
+            compare(editor.selectedText, number, "Selecting all in the read-only popup selects only the number");
+            keyClick(Qt.Key_C, Qt.ControlModifier);
+            tryVerify(() => OnboardingProbe.clipboard() === number, 1000,
+                      "Copying the read-only Value places only its number on the clipboard");
+            keyClick(Qt.Key_9);
+            compare(editor.text, number, "Typing leaves the read-only value alone");
+            Ui.checkPopupValueMark(this, cell, popup, editor, kind);
+            const path = Ui.parameterPopupItem(this, cell, popup, "path");
+            const docs = Ui.parameterPopupItem(this, cell, popup, "docs");
+            verify(path && path.visible && path.text.includes("atom_site")
+                   && docs && docs.visible && docs.enabled,
+                   "A read-only displacement popup exposes its full parameter name and docs link");
+            popup.close();
+            tryCompare(popup, "visible", false, 2000, "The tensor popup closes before moving to its neighbor");
+        }
+
         function test_read_only_tensor_marks_explain_their_different_origins() {
             verify(Session.openProject(Qt.resolvedUrl("../../fixtures/adp_site_symmetry/gui/cubic")),
                    "The independent cubic structure has a symmetry-tied tensor");
@@ -221,14 +256,21 @@ Item {
             group.adps.setType(0, "Uani");
             tryVerify(() => Probe.rows(group.adps)[0].adpType === "Uani", 2000,
                       "The independent cubic tensor is shown in its anisotropic convention");
+            Probe.rows(group.adps)[0].ani11.value = 0.0123456789012345;
             const previousTheme = Style.Colors.theme;
+            const host = surface.Window.window;
+            const previousWidth = host.width;
+            const previousAppWidth = AppSizes.appWidth;
             const previousTooltip = Tooltips.level(Preferences);
             Tooltips.setLevel(Preferences, "All");
             try {
                 for (const theme of [Style.Colors.LightTheme, Style.Colors.DarkTheme]) {
                     Style.Colors.theme = theme;
                     verify(waitForRendering(group), "The tensor fields are drawn in the selected palette");
-                    for (const [field, explanation] of [["iso", /computed|derived from/i], ["ani22", /symmetry/i]]) {
+                    for (const [field, kind, explanation] of [
+                        ["iso", "computed", /Computed from other values/],
+                        ["ani22", "symmetry", /Fixed or tied by symmetry/]
+                    ]) {
                         const cell = control("atomSiteAdp." + field + ".0");
                         verify(cell && cell.enabled && cell.readOnly,
                                "Each tensor value remains interactive as read-only text: " + field);
@@ -237,22 +279,23 @@ Item {
                         mouseMove(cell, point.x, point.y);
                         tryVerify(() => SettingsProof.tooltipObjects(cell).some(tip => tip.visible && explanation.test(tip.text)),
                                   3000, "The displayed tooltip names the read-only value's origin: " + field);
-                        const popup = Ui.parameterPopup(this, cell);
-                        const labels = Render.texts(popup.contentItem).map(item => item.text).join(" ");
-                        verify(explanation.test(labels) && !/user constraint/i.test(labels),
-                               "The read-only popup identifies the correct origin: " + field);
-                        verify(Ui.parameterValue(this, cell, popup).readOnly,
-                               "The popup exposes the full value in a read-only editor");
-                        const path = Ui.parameterPopupItem(this, cell, popup, "path");
-                        const docs = Ui.parameterPopupItem(this, cell, popup, "docs");
-                        verify(path && path.visible && path.text.includes("atom_site")
-                               && docs && docs.visible && docs.enabled,
-                               "A read-only displacement popup exposes its full parameter name and docs link");
-                        popup.close();
-                        tryCompare(popup, "visible", false, 2000, "Close the tensor popup before moving to its neighbor");
+                        checkReadOnlyPopup(cell, kind, explanation);
+
+                        host.width = 360;
+                        AppSizes.appWidth = 360;
+                        const narrow = createTemporaryObject(narrowValueField, surface, {
+                            item: cell.item, objectName: "narrow.tensor." + field
+                        });
+                        verify(narrow && waitForPolish(narrow), "The actual parameter field is exposed at 360 px");
+                        checkReadOnlyPopup(narrow, kind, explanation);
+                        narrow.visible = false;
+                        host.width = previousWidth;
+                        AppSizes.appWidth = previousAppWidth;
                     }
                 }
             } finally {
+                host.width = previousWidth;
+                AppSizes.appWidth = previousAppWidth;
                 Style.Colors.theme = previousTheme;
                 Tooltips.setLevel(Preferences, previousTooltip);
             }
