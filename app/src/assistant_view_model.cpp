@@ -6065,6 +6065,22 @@ struct AssistantViewModel::State {
             if (receiver && create_widget_owned(parent)) create_widget_refuse(parent, widget_caught(), true, "child-catch");
         }
     }
+    // Answers an Undo of a fit that could not run with what it did and did not do.
+    void widget_refuse_undo(const std::shared_ptr<NativeWidget>& run, const QString& message) {
+        native_retain_fit_undo(run->call);
+        try {
+            auto result = fit_undo_result(run, false);
+            if (!message.isEmpty() && !result.contains("message")) result["message"] = bounded_error(message);
+            native_finish(false, result);
+        }
+        catch (...) {
+            if (run->receiver && run->receiver->state_.get() == this && widget_owned(run)) {
+                native_fence();
+                if (run->receiver && run->receiver->state_.get() == this && widget_owned(run))
+                    native_finish(false, run->call.record->outcome);
+            }
+        }
+    }
     void widget_refuse(const std::shared_ptr<NativeWidget>& run, const QString& reason,
                        std::source_location caller = std::source_location::current()) noexcept {
         if (step_cancelling(run->call)) return;
@@ -6086,19 +6102,7 @@ struct AssistantViewModel::State {
         if (!widget_owned(run)) return;
         const auto receiver = run->receiver;
         if (run->tool == "undo_fit") {
-            native_retain_fit_undo(run->call);
-            try {
-                auto result = fit_undo_result(run, false);
-                if (!message.isEmpty() && !result.contains("message")) result["message"] = bounded_error(message);
-                native_finish(false, result);
-            }
-            catch (...) {
-                if (run->receiver && run->receiver->state_.get() == this && widget_owned(run)) {
-                    native_fence();
-                    if (run->receiver && run->receiver->state_.get() == this && widget_owned(run))
-                        native_finish(false, run->call.record->outcome);
-                }
-            }
+            widget_refuse_undo(run, message);
             return;
         }
         if ((run->tool == "set_parameters" || run->tool == "set_free") && run->call.record && run->call.receipt &&
