@@ -72,7 +72,7 @@ class FileRead {
 /// learning order) first, by it, then the rest by id.
 std::vector<const Entry*> listing(const Index& index, const std::string& kind = {});
 
-/// The entry a user names: an id, or a number from `listing(index, kind)`. Refuses an unknown id or a number out of
+/// The entry a user names: an id, else a number from `listing(index, kind)`. Refuses an unknown id or a number out of
 /// range, naming what is valid. A number is a row on screen, never stored.
 const Entry& resolve(const Index& index, const std::string& name, const std::string& kind = {});
 

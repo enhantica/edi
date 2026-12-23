@@ -315,6 +315,9 @@ std::vector<const Entry*> listing(const Index& index, const std::string& kind) {
 
 const Entry& resolve(const Index& index, const std::string& name, const std::string& kind) {
     const auto shown = listing(index, kind);
+    // An id of digits only, such as a run number, is an id first.
+    for (const Entry* entry : shown)
+        if (entry->id == name) return *entry;
     if (digits_only(name)) {
         const auto row = std::stoul(name);
         if (row < 1 || row > shown.size())
@@ -322,8 +325,6 @@ const Entry& resolve(const Index& index, const std::string& name, const std::str
                                         std::to_string(shown.size()) + ". Use the id in saved code.");
         return *shown[row - 1];
     }
-    for (const Entry* entry : shown)
-        if (entry->id == name) return *entry;
     throw std::invalid_argument("No entry '" + name + "'" + (kind.empty() ? "" : " of kind " + kind) +
                                 " in the collection; list it to see the ids");
 }
