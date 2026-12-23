@@ -11405,19 +11405,24 @@ struct AssistantViewModel::State {
         const QString reason = fit->unavailableReason();
         return {{"status", "unavailable"}, {"message", reason.isEmpty() ? fallback : reason + QStringLiteral(".")}};
     }
-    void native_start_fit_normal(std::optional<edi::FitSequenceOptions> sequence = std::nullopt) {
-        const auto& fit_project = *project->assistantProject();
-        const bool scan = edi::fits_a_scan(fit_project);
-        // A staged fit frees its own stages, so a new project with nothing free can start one.
-        const bool staged = sequence && !scan && project->fit()->stagedReady();
+    // Refuses a fit that the project cannot start now. True when the call has its answer.
+    bool native_fit_refused(const edi::Project& fit_project, bool scan, bool staged) {
         if ((!project->fit()->available() && !staged && !project->needsCollectionData()) ||
             (scan && edi::fit_kind(fit_project) != "sequential")) {
             // The fit's own reason (no measured data, nothing free, a scan to prepare), so the cause is not the mode.
             const QString fallback = QStringLiteral("This action requires an available single, joint or sequential fit.");
             native_finish(false,
                           scan ? Object{{"status", "unavailable"}, {"message", fallback}} : fit_unavailable(fallback));
-            return;
+            return true;
         }
+        return false;
+    }
+    void native_start_fit_normal(std::optional<edi::FitSequenceOptions> sequence = std::nullopt) {
+        const auto& fit_project = *project->assistantProject();
+        const bool scan = edi::fits_a_scan(fit_project);
+        // A staged fit frees its own stages, so a new project with nothing free can start one.
+        const bool staged = sequence && !scan && project->fit()->stagedReady();
+        if (native_fit_refused(fit_project, scan, staged)) return;
         if (scan && sequence) {
             if (!sequence->experiments.empty() || !sequence->fixed.empty() || !sequence->subset.empty() ||
                 !sequence->anchors.empty() || sequence->keep_distinct_adp) {
