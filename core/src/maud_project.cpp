@@ -387,6 +387,31 @@ Parameter* tracked_parameter(Project& project, const Tracked& entry) {
     return nullptr;
 }
 
+void refuse_unread_dataset(const Maud& maud, std::size_t dataset, const std::string& id) {
+    const auto radiation = maud.holding(dataset, "_diffrn_radiation_type");
+    const std::string kind = radiation.empty() ? std::string() : maud.text(radiation.front(), "_diffrn_radiation_type");
+    if (kind.find("x-ray") == std::string::npos && kind.find("synchrotron") == std::string::npos) {
+        maud.file.fail(detail::joined({"the data set ", id, " uses '", kind, "' radiation; X-ray analyses are read"}), maud.objects[dataset].first);
+    }
+    // The scale's conversion holds for one geometry, and another's intensity changes differently with the angle.
+    const auto geometries = maud.holding(dataset, "_pd_instr_geometry");
+    if (geometries.empty()) {
+        maud.file.fail("the data set " + id + " names no instrument geometry; Bragg-Brentano is read",
+                       maud.objects[dataset].first);
+    }
+    for (const std::size_t at : geometries) {
+        if (maud.text(at, "_pd_instr_geometry") != "bragg-brentano") {
+            maud.file.fail("the data set " + id + " uses the geometry '" + maud.at(at, "_pd_instr_geometry").value.text +
+                               "'; Bragg-Brentano is read",
+                           maud.at(at, "_pd_instr_geometry").line);
+        }
+    }
+    const auto calibration = maud.holding(dataset, "_inst_intensity_calibration");
+    if (!calibration.empty() && maud.text(calibration.front(), "_inst_intensity_calibration") != "none cal") {
+        maud.file.fail("an intensity calibration is not read", maud.at(calibration.front(), "_inst_intensity_calibration").line);
+    }
+}
+
 Project convert(const std::string& path, const WarningSink& warn) {
     Source file(path);
     file.grammar = Grammar::cif;
@@ -447,28 +472,7 @@ Project convert(const std::string& path, const WarningSink& warn) {
         }
         if (files.size() != 1) file.fail("the data set " + id + " holds " + std::to_string(files.size()) + " computed data files; one is read", maud.objects[dataset].first);
         if (!analysis.objects[dataset].bank) file.fail("the data set " + id + " holds no instrument", maud.objects[dataset].first);
-        const auto radiation = maud.holding(dataset, "_diffrn_radiation_type");
-        const std::string kind = radiation.empty() ? std::string() : maud.text(radiation.front(), "_diffrn_radiation_type");
-        if (kind.find("x-ray") == std::string::npos && kind.find("synchrotron") == std::string::npos) {
-            file.fail(detail::joined({"the data set ", id, " uses '", kind, "' radiation; X-ray analyses are read"}), maud.objects[dataset].first);
-        }
-        // The scale's conversion holds for one geometry, and another's intensity changes differently with the angle.
-        const auto geometries = maud.holding(dataset, "_pd_instr_geometry");
-        if (geometries.empty()) {
-            file.fail("the data set " + id + " names no instrument geometry; Bragg-Brentano is read",
-                      maud.objects[dataset].first);
-        }
-        for (const std::size_t at : geometries) {
-            if (maud.text(at, "_pd_instr_geometry") != "bragg-brentano") {
-                file.fail("the data set " + id + " uses the geometry '" + maud.at(at, "_pd_instr_geometry").value.text +
-                              "'; Bragg-Brentano is read",
-                          maud.at(at, "_pd_instr_geometry").line);
-            }
-        }
-        const auto calibration = maud.holding(dataset, "_inst_intensity_calibration");
-        if (!calibration.empty() && maud.text(calibration.front(), "_inst_intensity_calibration") != "none cal") {
-            file.fail("an intensity calibration is not read", maud.at(calibration.front(), "_inst_intensity_calibration").line);
-        }
+        refuse_unread_dataset(maud, dataset, id);
 
         BraggPdExperiment experiment = detail::imported_cw_powder_experiment(RadiationProbeEnum::XRAY);
         try {
