@@ -1,7 +1,10 @@
 """Use the independently frozen roughness specimens from the linked crysta source."""
 
+import csv
+import io
 import json
 import os
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -12,6 +15,8 @@ import gemmi
 from tests.conftest import crysta_reference_source
 
 STAGE = """
+import csv
+import io
 import json
 import sys
 from pathlib import Path
@@ -103,3 +108,78 @@ def standalone_command():
     binary = next((str(path) for path in candidates if path and Path(path).is_file()), None)
     assert binary is not None, 'The signed fit must reach the built standalone easydiffraction'
     return [binary]
+
+
+PHYSICAL_REASON = re.compile(
+    r'not[ _-]?physical|non[ _-]?physical|negative[ _-]+(?:surface[ _-]+)?roughness|'
+    r'roughness.{0,50}negative',
+    re.IGNORECASE,
+)
+
+
+def check_pattern_handoff(path):
+    lines = path.read_text().splitlines()
+    annotations = [line for line in lines if line.startswith('#')]
+    reader = csv.DictReader(
+        io.StringIO('\n'.join(line for line in lines if not line.startswith('#')))
+    )
+    rows = list(reader)
+    fields = reader.fieldnames or []
+    assert rows, 'The exported pattern is readable as numeric CSV'
+    assert {'two_theta', 'intensity_meas', 'intensity_meas_su'} <= set(fields), (
+        'The ordinary CSV reader retains the established measured columns'
+    )
+    calculated = [name for name in fields if name.startswith('intensity_calc')]
+    assert any(name.startswith('intensity_calc_nuclear[alpha]') for name in calculated), (
+        'A qualified export still supplies the independently signed calculated component'
+    )
+    statuses = [name for name in fields if name in {'calculation_status', 'fit_status', 'status'}]
+    if statuses:
+        for row in rows:
+            assert any(PHYSICAL_REASON.search(row[name]) for name in statuses), (
+                'Each numeric row that carries calculated data also carries its physical status'
+            )
+    else:
+        marked = all(PHYSICAL_REASON.search(name) for name in calculated)
+        assert marked or any(PHYSICAL_REASON.search(line) for line in annotations), (
+            'The file qualifies all calculated columns or the whole calculated pattern'
+        )
+    meanings = (
+        Path(__file__).resolve().parents[3] / 'website/surfaces/docs/user-guide/data-formats.md'
+    )
+    assert PHYSICAL_REASON.search(meanings.read_text()), (
+        'The documented pattern reader explains the physical qualification'
+    )
+    (nuclear,) = [name for name in calculated if name.startswith('intensity_calc_nuclear[alpha]')]
+    assert min(float(row[nuclear]) for row in rows if row[nuclear]) < 0, (
+        'The documented numeric series retains the actual inverted contribution'
+    )
+    (total,) = [
+        name
+        for name in calculated
+        if name == 'intensity_calc' or re.match(r'^intensity_calc[^_a-z]', name)
+    ]
+    assert min(float(row[total]) for row in rows if row[total]) > 0, (
+        'The total stays positive and cannot serve as the physical signal'
+    )
+
+
+def check_refused_handoff(receipt, path):
+    assert PHYSICAL_REASON.search(receipt), (
+        'A refused export gives the physical reason to the caller: ' + receipt
+    )
+    assert not path.exists(), 'Refusing a physical result leaves no apparently usable export'
+
+
+def check_structure_handoff(path):
+    document = gemmi.cif.read_file(str(path))
+    assert any(block.find_value('_cell.length_a') for block in document), (
+        'The qualified structure-only export remains a readable structure CIF'
+    )
+    (status,) = [block for block in document if block.find_value('_edi_fit_result.exit_reason')]
+    assert status.find_value('_edi_fit_result.exit_reason') == 'not_physical', (
+        'The fitted structure travels with its nonphysical fit status'
+    )
+    assert status.find_value('_edi_fit_result.stopping_rule') == 'negative_surface_roughness', (
+        'A CIF reader can identify why the retained structure is unqualified'
+    )

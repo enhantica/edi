@@ -116,6 +116,52 @@ TestCase {
         }
     }
 
+    function captureExport(operation, label) {
+        const writer = Session.project.patternExport;
+        let written = "";
+        let refused = "";
+        const onSaved = message => written = message;
+        const onFailed = message => refused = message;
+        writer.saved.connect(onSaved);
+        writer.failed.connect(onFailed);
+        try {
+            operation(writer);
+            tryVerify(() => written !== "" || refused !== "", 12000,
+                      "The actual pattern or structure writer publishes its terminal outcome");
+            verify(written === "" || refused === "", "One export has only one terminal outcome");
+            verify(Probe.appendNotes(SettingsProof.childUrl(mailbox, "handoffs.jsonl"),
+                                     JSON.stringify({label, written, refused}) + "\n"),
+                   "The app export response is available beside the user's artifact");
+        } finally {
+            writer.saved.disconnect(onSaved);
+            writer.failed.disconnect(onFailed);
+        }
+    }
+
+    function test_signed_pattern_and_structure_handoff() {
+        for (const input of inputs.exports) {
+            Session.closeProject();
+            open(input.location);
+            if (input.scan) {
+                tryVerify(() => Session.project.scan, 5000,
+                          "The actual experiment reader opened the signed scan");
+                Session.project.currentExperimentIndex = 0;
+                tryVerify(() => Session.project.readyForEdit(), 8000,
+                          "The actual scan dataset finishes its shown calculation");
+            }
+            captureExport(writer => {
+                if (writer.captureShown() !== "")
+                    writer.saveShown(input.pattern);
+            }, input.label + "-shown");
+            if (input.scan)
+                captureExport(writer => writer.saveAll(input.batch, writer.planAll()),
+                              input.label + "-batch");
+            else if (input.fitted)
+                captureExport(writer => writer.saveStructure(input.structure),
+                              input.label + "-structure");
+        }
+    }
+
     function test_fit_and_reopen_warning() {
         open(inputs.source);
         compare(coefficientWarnings().length, 0,

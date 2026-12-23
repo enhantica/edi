@@ -5,7 +5,14 @@ from pathlib import Path
 
 import edi
 
-from tests.fixtures.surface_roughness.project import file_coefficient, specimen
+from tests.fixtures.surface_roughness.project import (
+    PHYSICAL_REASON,
+    check_pattern_handoff,
+    check_refused_handoff,
+    check_structure_handoff,
+    file_coefficient,
+    specimen,
+)
 from tests.system.app.test_edit_history import run_qt
 
 
@@ -49,3 +56,72 @@ def test_desktop_reads_the_reopened_physical_scan_result(tmp_path):
         encoding='utf-8',
     )
     run_qt(driver, 'RoughnessNotice::test_read_opposite_scan_outcomes', tmp_path)
+
+
+def test_desktop_signed_calculation_and_fit_exports_are_qualified_or_refused(tmp_path):
+    inputs = []
+    destinations = {}
+    for scan in (False, True):
+        for fitted in (False, True):
+            label = f'{"scan" if scan else "project"}-{"fit" if fitted else "calc"}'
+            root = tmp_path / label
+            specimen(root, 'signed', route='sequential' if scan else 'single')
+            if fitted:
+                edi.Project.load(root).fit()
+            pattern = tmp_path / f'{label}.csv'
+            batch = tmp_path / f'{label}-folder'
+            batch.mkdir()
+            structure = tmp_path / f'{label}.cif'
+            destinations[label + '-shown'] = pattern
+            if scan:
+                destinations[label + '-batch'] = batch
+            elif fitted:
+                destinations[label + '-structure'] = structure
+            inputs.append({
+                'location': root.as_uri(),
+                'label': label,
+                'scan': scan,
+                'fitted': fitted,
+                'pattern': pattern.as_uri(),
+                'batch': batch.as_uri(),
+                'structure': structure.as_uri(),
+            })
+    (tmp_path / 'input.json').write_text(json.dumps({'exports': inputs}), encoding='utf-8')
+    (tmp_path / 'handoffs.jsonl').touch()
+    driver = tmp_path / 'tst_roughness_handoff.qml'
+    types = Path(__file__).parent.as_uri()
+    driver.write_text(
+        f'import "{types}" as Cases\n'
+        'Cases.RoughnessNoticeCase { mailbox: Qt.resolvedUrl(".") }\n',
+        encoding='utf-8',
+    )
+    run_qt(driver, 'RoughnessNotice::test_signed_pattern_and_structure_handoff', tmp_path)
+    check_app_handoffs(tmp_path, destinations)
+
+
+def check_app_handoffs(tmp_path, destinations):
+    receipts = [
+        json.loads(line) for line in (tmp_path / 'handoffs.jsonl').read_text().splitlines()
+    ]
+    assert sorted(row['label'] for row in receipts) == sorted(destinations), (
+        'Each project, point, batch and structure export produced its own terminal receipt'
+    )
+    for row in receipts:
+        path = destinations[row['label']]
+        if path.is_dir():
+            patterns = sorted(path.rglob('*.csv'))
+            if row['refused']:
+                assert PHYSICAL_REASON.search(row['refused']), (
+                    'The declined scan batch identifies its negative factor or fit status'
+                )
+                assert not patterns, 'A refused scan batch does not leave unqualified files'
+            else:
+                assert len(patterns) == 2, 'The successful batch writes both named datasets'
+                for pattern in patterns:
+                    check_pattern_handoff(pattern)
+        elif row['refused']:
+            check_refused_handoff(row['refused'], path)
+        elif path.suffix == '.cif':
+            check_structure_handoff(path)
+        else:
+            check_pattern_handoff(path)

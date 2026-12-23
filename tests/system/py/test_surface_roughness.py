@@ -14,6 +14,8 @@ import numpy as np
 import pytest
 
 from tests.fixtures.surface_roughness.project import (
+    PHYSICAL_REASON,
+    check_pattern_handoff,
     coefficient,
     file_coefficient,
     specimen,
@@ -246,19 +248,15 @@ def check_signed_scan(root):
         re.search(r'not.physical|negative.surface.roughness', row['text'], re.IGNORECASE)
         for row in fit['rows']
     ), 'The exported scan fit result identifies the physical failure'
-    patterns = sorted((root / 'analysis/patterns').glob('*.csv'))
-    assert len(patterns) == 2, 'The fitted scan publishes one numeric pattern for each point'
-    for pattern in patterns:
-        text = pattern.read_text()
-        assert re.search(r'not.physical|negative.surface.roughness', text, re.IGNORECASE), (
-            f'{pattern.name}: the numeric pattern carries its physical qualification'
-        )
-        lines = [line for line in text.splitlines() if not line.startswith('#')]
-        rows = list(csv.DictReader(lines))
-        nuclear = 'intensity_calc_nuclear[alpha]'
-        assert min(float(row[nuclear]) for row in rows) < 0, 'The signed values remain inspectable'
-        assert min(float(row['intensity_calc']) for row in rows) > 0, (
-            'The total alone would hide the inverted calculated component'
+    directory = root / 'analysis/patterns'
+    patterns = sorted(directory.glob('*.csv'))
+    if patterns:
+        assert len(patterns) == 2, 'The signed scan writes one qualified pattern per point'
+        for pattern in patterns:
+            check_pattern_handoff(pattern)
+    else:
+        assert PHYSICAL_REASON.search(result.patterns_problem), (
+            'A scan that declines its signed patterns returns the physical reason'
         )
 
 
