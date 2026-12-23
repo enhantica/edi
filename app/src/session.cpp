@@ -409,6 +409,43 @@ void Session::retainTemporaryRoots(const QStringList& candidates) {
     }
 }
 
+namespace {
+// Where the path leads with its links resolved; it need not exist yet.
+std::filesystem::path physical_path(const QString& path) {
+    std::error_code error;
+    auto result=std::filesystem::weakly_canonical(QFileInfo(path).filesystemFilePath(),error);
+    if(error)throw std::runtime_error("Temporary backing-root independence is unavailable");
+    return result;
+}
+
+// Whether one of the paths of `closure` is the folder `root` or lies in it; what cannot be told counts as in use.
+bool folder_in_use(const QString& root,const QStringList& closure) {
+    const auto directory=physical_path(root);
+    std::error_code error;
+    const bool exists=std::filesystem::exists(directory,error);
+    if(error)return true;
+    std::set<std::filesystem::path> compared;  // a folder's files share their ancestors
+    for(const auto& path:closure) {
+        auto cursor=physical_path(path);
+        // Canonical ancestors plus filesystem equivalence cover aliases,
+        // directory mounts, descendant paths and not-yet-written leaves.
+        for(;;) {
+            if(!compared.insert(cursor).second)break;
+            if(exists && std::filesystem::exists(cursor,error)) {
+                if(std::filesystem::equivalent(directory,cursor,error))return true;
+                if(error)return true;
+            } else if(error)return true;
+            if(!exists) {
+                const auto [inside,outside]=std::mismatch(directory.begin(),directory.end(),cursor.begin(),cursor.end());
+                if(inside==directory.end())return true;
+            }
+            const auto parent=cursor.parent_path();if(parent==cursor || parent.empty())break;cursor=parent;
+        }
+    }
+    return false;
+}
+}  // namespace
+
 void Session::releaseTemporaryRoots(const QStringList& candidates,const QString& openedFrom) noexcept {
     const QPointer<Session> receiver(this);const QPointer<ProjectViewModel> target(project_);  // NOLINT(clang-analyzer-core.NullDereference): this is live here.
     const auto binding=replacement_generation_;
@@ -456,41 +493,10 @@ void Session::releaseTemporaryRoots(const QStringList& candidates,const QString&
         // the model's destructor. Every live child still owns its backing data.
         for(QObject* child:children())if(auto* held=qobject_cast<ProjectViewModel*>(child))
             if(held!=target)addModel(held);
-        const auto physical=[](const QString& path) {
-            std::error_code error;
-            auto result=std::filesystem::weakly_canonical(QFileInfo(path).filesystemFilePath(),error);
-            if(error)throw std::runtime_error("Temporary backing-root independence is unavailable");
-            return result;
-        };
-        const auto used=[&](const QString& root) {
-            const auto directory=physical(root);
-            std::error_code error;
-            const bool exists=std::filesystem::exists(directory,error);
-            if(error)return true;
-            std::set<std::filesystem::path> compared;  // a folder's files share their ancestors
-            for(const auto& path:closure) {
-                auto cursor=physical(path);
-                // Canonical ancestors plus filesystem equivalence cover aliases,
-                // directory mounts, descendant paths and not-yet-written leaves.
-                for(;;) {
-                    if(!compared.insert(cursor).second)break;
-                    if(exists && std::filesystem::exists(cursor,error)) {
-                        if(std::filesystem::equivalent(directory,cursor,error))return true;
-                        if(error)return true;
-                    } else if(error)return true;
-                    if(!exists) {
-                        const auto [inside,outside]=std::mismatch(directory.begin(),directory.end(),cursor.begin(),cursor.end());
-                        if(inside==directory.end())return true;
-                    }
-                    const auto parent=cursor.parent_path();if(parent==cursor || parent.empty())break;cursor=parent;
-                }
-            }
-            return false;
-        };
         for(qsizetype i=0;i<retained_temporary_roots_.size();) {
             if(!current())return;
             const auto root=retained_temporary_roots_.at(i);
-            if(used(root)){++i;continue;}
+            if(folder_in_use(root,closure)){++i;continue;}
             if(!current())return;
             edi::remove_archive_directory(root.toStdString());
             retained_temporary_roots_.removeAt(i);
