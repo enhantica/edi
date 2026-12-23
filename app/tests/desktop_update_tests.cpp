@@ -252,6 +252,7 @@ private slots:
     }
     void updaterLaunchFailureKeepsTheApplicationOpen() {
         QTemporaryDir temp;
+        QVERIFY(temp.isValid());
         const auto executable = temp.filePath("updater.exe");
         QFile script(executable);
         QVERIFY(script.open(QIODevice::WriteOnly));
@@ -264,8 +265,14 @@ private slots:
         QVERIFY(updates.available());
         QVERIFY(!updates.startUpdate());
         QVERIFY(updates.status().contains("still open"));
-        QVERIFY(!updates.startMaintenance());
-        QCOMPARE(updates.status(), "The Maintenance Tool could not be opened.");
+        // Give the maintenance entry its own failed launch. A failed updater
+        // child can still own the first installation's lease while it exits.
+        const auto maintenance = temp.filePath("maintenance.exe");
+        QVERIFY(QFile::copy(executable, maintenance));
+        QVERIFY(QFile::setPermissions(maintenance, script.permissions()));
+        edi_app::DesktopUpdates maintenanceUpdates("2026.11.0", maintenance, {feed.url()}, false);
+        QVERIFY(!maintenanceUpdates.startMaintenance());
+        QCOMPARE(maintenanceUpdates.status(), "The Maintenance Tool could not be opened.");
     }
 #ifndef Q_OS_WIN
     void secondStartWaitsForTheRunningTool() {
