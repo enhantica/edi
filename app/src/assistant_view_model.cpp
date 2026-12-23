@@ -17518,6 +17518,60 @@ struct AssistantViewModel::State {
         }
         return options;
     }
+    void generic_question_request(const QJsonValue& id, const Object& params, ServerRequestFailure& diagnostic, const FileProjection& publication) {
+        diagnostic.stage = "QUESTION_SHAPE";
+        const auto questions=params.value("questions").toArray();
+        if (!question.isEmpty() || !params.value("questions").isArray() || questions.isEmpty() || questions.size()>3) {
+            diagnostic.stage = "QUESTION_REJECT"; agent->reject(id); return;
+        }
+        diagnostic.stage = "QUESTION_ITEM";
+        const auto itemId = generic_id(params.value("itemId"));
+        if (generic_final_items.contains(itemId)) { diagnostic.stage = "QUESTION_REJECT"; agent->reject(id); return; }
+        QJsonArray prepared;QSet<QString> keys;
+        for(const auto& questionValue:questions) {
+            diagnostic.stage = "QUESTION_OBJECT";
+            if(!questionValue.isObject())throw std::runtime_error("Agent question is invalid");
+            const auto q=questionValue.toObject();
+            diagnostic.stage = "QUESTION_HEADER";
+            if(!q.value("header").isString())throw std::runtime_error("Agent question header is invalid");
+            (void)generic_measured_size(q.value("header"));
+            diagnostic.stage = "QUESTION_FLAGS";
+            for(const char* flag:{"isOther","isSecret"})
+                if(q.contains(flag) && !q.value(flag).isBool())throw std::runtime_error("Agent question flag is invalid");
+            diagnostic.stage = "QUESTION_ID";
+            const auto qid=generic_id(q.value("id"));
+            if(keys.contains(qid))throw std::runtime_error("Agent question identity is repeated");
+            keys.insert(qid);
+            diagnostic.stage = "QUESTION_TEXT";
+            if (!q.value("question").isString() || q.value("question").toString().toUtf8().size() > static_cast<qsizetype>(Limits::question_text_bytes)) {
+                diagnostic.stage = "QUESTION_REJECT"; agent->reject(id); return;
+            }
+            diagnostic.stage = "QUESTION_OPTIONS";
+            if(q.contains("options") && !q.value("options").isNull() && !q.value("options").isArray())
+                throw std::runtime_error("Agent question options are invalid");
+            const QJsonArray options = generic_question_options(q, diagnostic);
+            prepared.append(Object{{"id",qid},{"text",q.value("question")},{"options",options},
+                {"allow_free_text",true},{"draftText",QString()}});
+        }
+        generic_measured_size(prepared);
+        diagnostic.stage = "QUESTION_ACTIVITY";
+        agent->activity(); // The actual received question, before its human interval.
+        diagnostic.stage = "QUESTION_WAIT";
+        const auto transportGeneration=agent->outputGeneration();
+        if(!agent->beginHumanWait(id,transportGeneration)) {
+            diagnostic.stage = "QUESTION_WAIT_REJECT";
+            if(publication.input_current())agent->reject(id);
+            return;
+        }
+        if(!publication.input_current())return;
+        diagnostic.stage = "QUESTION_PUBLICATION";
+        generic_questions=std::move(prepared);generic_question_answers={};
+        generic_question_rpc = id;generic_question_item = itemId;generic_question_thread = generic_thread;generic_question_turn = generic_turn;
+        generic_question_proof=publication;generic_question_window=action_window;generic_question_had_window=bool(action_window);
+        if(!generic_present_question(0)) {if(publication.input_current())generic_fail(storage_error);return;}
+        diagnostic.stage = "QUESTION_NOTIFY";
+        notify();
+    }
     void generic_server_request(const QJsonValue& id, const QString& method, const Object& params, ServerRequestFailure& diagnostic) {
         const auto publication = file_projection();
         if (!generic_bound(params) || generic_revoke_pending) { diagnostic.stage = "BOUND_REJECT"; agent->reject(id); return; }
@@ -17664,58 +17718,7 @@ struct AssistantViewModel::State {
             diagnostic.stage = "APPROVAL_DELIVERY";
             if (!delivered) generic_fail(QObject::tr("The agent refusal could not be delivered."));
         } else if (method == "item/tool/requestUserInput") {
-            diagnostic.stage = "QUESTION_SHAPE";
-            const auto questions=params.value("questions").toArray();
-            if (!question.isEmpty() || !params.value("questions").isArray() || questions.isEmpty() || questions.size()>3) {
-                diagnostic.stage = "QUESTION_REJECT"; agent->reject(id); return;
-            }
-            diagnostic.stage = "QUESTION_ITEM";
-            const auto itemId = generic_id(params.value("itemId"));
-            if (generic_final_items.contains(itemId)) { diagnostic.stage = "QUESTION_REJECT"; agent->reject(id); return; }
-            QJsonArray prepared;QSet<QString> keys;
-            for(const auto& questionValue:questions) {
-                diagnostic.stage = "QUESTION_OBJECT";
-                if(!questionValue.isObject())throw std::runtime_error("Agent question is invalid");
-                const auto q=questionValue.toObject();
-                diagnostic.stage = "QUESTION_HEADER";
-                if(!q.value("header").isString())throw std::runtime_error("Agent question header is invalid");
-                (void)generic_measured_size(q.value("header"));
-                diagnostic.stage = "QUESTION_FLAGS";
-                for(const char* flag:{"isOther","isSecret"})
-                    if(q.contains(flag) && !q.value(flag).isBool())throw std::runtime_error("Agent question flag is invalid");
-                diagnostic.stage = "QUESTION_ID";
-                const auto qid=generic_id(q.value("id"));
-                if(keys.contains(qid))throw std::runtime_error("Agent question identity is repeated");
-                keys.insert(qid);
-                diagnostic.stage = "QUESTION_TEXT";
-                if (!q.value("question").isString() || q.value("question").toString().toUtf8().size() > static_cast<qsizetype>(Limits::question_text_bytes)) {
-                    diagnostic.stage = "QUESTION_REJECT"; agent->reject(id); return;
-                }
-                diagnostic.stage = "QUESTION_OPTIONS";
-                if(q.contains("options") && !q.value("options").isNull() && !q.value("options").isArray())
-                    throw std::runtime_error("Agent question options are invalid");
-                const QJsonArray options = generic_question_options(q, diagnostic);
-                prepared.append(Object{{"id",qid},{"text",q.value("question")},{"options",options},
-                    {"allow_free_text",true},{"draftText",QString()}});
-            }
-            generic_measured_size(prepared);
-            diagnostic.stage = "QUESTION_ACTIVITY";
-            agent->activity(); // The actual received question, before its human interval.
-            diagnostic.stage = "QUESTION_WAIT";
-            const auto transportGeneration=agent->outputGeneration();
-            if(!agent->beginHumanWait(id,transportGeneration)) {
-                diagnostic.stage = "QUESTION_WAIT_REJECT";
-                if(publication.input_current())agent->reject(id);
-                return;
-            }
-            if(!publication.input_current())return;
-            diagnostic.stage = "QUESTION_PUBLICATION";
-            generic_questions=std::move(prepared);generic_question_answers={};
-            generic_question_rpc = id;generic_question_item = itemId;generic_question_thread = generic_thread;generic_question_turn = generic_turn;
-            generic_question_proof=publication;generic_question_window=action_window;generic_question_had_window=bool(action_window);
-            if(!generic_present_question(0)) {if(publication.input_current())generic_fail(storage_error);return;}
-            diagnostic.stage = "QUESTION_NOTIFY";
-            notify();
+            generic_question_request(id, params, diagnostic, publication);
         } else { diagnostic.stage = "UNSUPPORTED_REJECT"; agent->reject(id); } // No fabricated result for unsupported callbacks.
     }
     // Messages sent while a fit or another app action runs (edi #147). Each keeps the conversation it was
