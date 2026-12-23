@@ -170,6 +170,8 @@
     "crysta / compile · Linux",
     "crysta / compile · Windows",
     "crysta / Prepare Linux Python compiler cache",
+    "crysta / Prepare Linux Python observers · threads",
+    "crysta / Prepare Linux Python observers · simd",
     "crysta / python full · Linux",
     "crysta / avx512 · Linux",
     "crysta / browser observers",
@@ -200,6 +202,8 @@
     "crysta / compile · Linux",
     "crysta / compile · Windows",
     "crysta / Prepare Linux Python compiler cache",
+    "crysta / Prepare Linux Python observers · threads",
+    "crysta / Prepare Linux Python observers · simd",
     "crysta / python full · Linux",
     "crysta / avx512 · Linux",
     "crysta / browser observers",
@@ -1938,11 +1942,49 @@
      }
     }
    },
+   "crysta / Prepare Linux Python observers · threads": {
+    "if": [
+     [
+      "needs.pin.outputs.run == 'true' || needs.pin.outputs.set == 'wheels'",
+      "github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false)) && inputs.linux"
+     ]
+    ],
+    "steps": {
+     "crysta's source, whose lines no later step prints or stores": {},
+     "The crysta commit under test": {},
+     "Build the observers once": {
+      "if": [
+       "steps.warm-cache.outputs.cache-hit != 'true'"
+      ]
+     }
+    }
+   },
+   "crysta / Prepare Linux Python observers · simd": {
+    "if": [
+     [
+      "needs.pin.outputs.run == 'true' || needs.pin.outputs.set == 'wheels'",
+      "github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false)) && inputs.linux"
+     ]
+    ],
+    "steps": {
+     "crysta's source, whose lines no later step prints or stores": {},
+     "The crysta commit under test": {},
+     "Build the observers once": {
+      "if": [
+       "steps.warm-cache.outputs.cache-hit != 'true'"
+      ]
+     }
+    }
+   },
    "crysta / python full · Linux": {
     "if": [
      [
       "needs.pin.outputs.run == 'true' || needs.pin.outputs.set == 'wheels'",
       "!cancelled() && needs.plan.result == 'success' && needs.python-full-cache.result == 'success' && github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false)) && inputs.linux"
+     ],
+     [
+      "needs.pin.outputs.run == 'true' || needs.pin.outputs.set == 'wheels'",
+      "!cancelled() && needs.plan.result == 'success' && needs.python-full-cache.result == 'success' && needs.python-observers-cache.result == 'success' && github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false)) && inputs.linux"
      ]
     ],
     "steps": {

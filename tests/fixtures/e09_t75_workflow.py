@@ -393,7 +393,7 @@ def resolve_runner_matrix(job, producer, *, resolver=None, event='push', binding
         rows = json.loads(expression_value(rows, event, bindings=bound))
         return {**job, 'strategy': {**job['strategy'], 'matrix': {**matrix, 'include': rows}}}
     shard_matrix = re.fullmatch(
-        r'fromJSON\(needs\.plan\.outputs\.(python_full|macos_full|asan)\)',
+        r'fromJSON\(needs\.plan\.outputs\.(python_full|python_nightly|macos_full|asan)\)',
         unwrap_expression(include),
     )
     if shard_matrix:
