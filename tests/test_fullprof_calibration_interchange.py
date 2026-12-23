@@ -1147,3 +1147,38 @@ def test_cw_irf_refuses_what_its_records_do_not_state(tmp_path, res, text, messa
     source.write_text(f'! IRESO={res}\n' + text, encoding='utf-8')
     with pytest.raises(native.ERRORS, match=message):
         _cw_project().experiment.load_instrument_file(str(source))
+
+
+def test_tof_irf_law_records_reach_their_items(tmp_path):
+    # FullProf's column order: Dtt1 Dtt2; Sigma-2 -1 -0; Gamma-2 -1 -0; alph0 beta0 alph1 beta1.
+    source = tmp_path / 'bank.irf'
+    source.write_text('! IRESO=5\n' + _TOF_LAW, encoding='utf-8')
+    bank = _tof_project().experiment
+    bank.load_instrument_file(str(source))
+    assert bank.instrument.setup_twotheta_bank.value == pytest.approx(91)
+    assert bank.instrument.calib_d_to_tof_linear.value == pytest.approx(2950)
+    assert bank.instrument.calib_d_to_tof_quadratic.value == pytest.approx(1.5)
+    profile = bank.instrument_profile
+    assert profile.broad_gauss_sigma_2.value == pytest.approx(5)
+    assert profile.broad_gauss_sigma_1.value == pytest.approx(3.5)
+    assert profile.broad_gauss_sigma_0.value == pytest.approx(26)
+    assert profile.broad_lorentz_gamma_1.value == pytest.approx(0.37)
+    assert profile.rise_alpha_0.value == pytest.approx(0.31)
+    assert profile.decay_beta_0.value == pytest.approx(0.23)
+    assert profile.rise_alpha_1.value == pytest.approx(0.16)
+    assert profile.decay_beta_1.value == pytest.approx(0.1)
+
+
+def test_cw_irf_keyed_row_of_res_2_is_scaled_to_degrees(tmp_path):
+    # A keyed row is in powers of 2θ/100: X is divided by 100², Y by 100, the rest stays.
+    source = tmp_path / 'bank.irf'
+    records = 'IRFTYPE TCH_pV_IRF2\nUVWXYZ 0.012 0.001 0.028 200 1.4 0.031\n'
+    source.write_text('! IRESO=2\n' + records, encoding='utf-8')
+    bank = _cw_project().experiment
+    bank.load_instrument_file(str(source))
+    profile = bank.instrument_profile
+    assert profile.broad_gauss_u.value == pytest.approx(0.012)
+    assert profile.broad_gauss_w.value == pytest.approx(0.028)
+    assert profile.broad_lorentz_x.value == pytest.approx(0.02)
+    assert profile.broad_lorentz_y.value == pytest.approx(0.014)
+    assert profile.broad_lorentz_z.value == pytest.approx(0.031)
