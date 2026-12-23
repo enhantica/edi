@@ -172,17 +172,16 @@ def _without_pattern_output(text: str, header: str) -> str:
         )
 
     pattern_files = (
-        'crysta::scan_pattern_file(listing.files.at(place))',
-        'const std::vector<std::string> names = dataset_pattern_names(listing_, place->second);',
+        'names_ = pattern_file_names(listing.files, experiment_names(scan, listing));',
+        'names.push_back(name + ".csv");',
     )
     if 'kPatternsFolder = "analysis/patterns";' in header and all(
         witness in text for witness in pattern_files
     ):
         for call in (
-            'write(names[e], texts[e]);',
-            'write(names[e], texts[e]);',
+            'write(patterns.names(place)[e], texts[e]);',
             'void FittedPatternFiles::write(const std::string& name, const std::string& text)',
-            'write(names[e], pattern_csv(patterns[e], axes_[e]));',
+            'write(names[e], texts[e]);',
             'write_pattern_file(root_, kPatternsFolder, name, text);',
             'void write_pattern_file(const std::string& root, const std::string& folder,',
             'crysta::output::replace_file(root, (fs::path(root) / folder / name).string(), text);',

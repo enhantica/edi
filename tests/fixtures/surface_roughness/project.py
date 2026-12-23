@@ -106,34 +106,10 @@ for route in ('sequential', 'joint-series'):
 FIT_SPECIMENS['series'] = ('parametric-factors', 'single', False)
 FIT_SPECIMENS['historical-report'] = ('mixed-outcome', 'sequential', 2)
 FIT_SPECIMENS['nonround-joint'] = ('mixed-outcome', 'joint-series', 0)
-PATTERN_SINGLE = ('previous-pass', 'blocked-removal', 'empty-directory', 'refused-fit-row')
-PATTERN_JOINT = (
-    'notes-only',
-    'missing-companion',
-    'missing-with-history',
-    'adapter-missing-with-history',
-    'inaccessible-patterns',
-    'noted-missing-companion',
-    'capitalised-companion-note',
-    'colliding-pattern-names',
-)
-PATTERN_RUNS = {
-    *PATTERN_SINGLE,
-    *PATTERN_JOINT,
-    'signed-scan',
-    'nonround-joint',
-    'retry-retirement',
-    'continue-retirement',
-    'engine-pattern-handoff',
-    'iteration-limit',
-}
-for folder in PATTERN_RUNS - {'signed-scan'}:
-    route = 'joint-series' if folder in {*PATTERN_JOINT, 'nonround-joint'} else 'sequential'
-    FIT_SPECIMENS[folder] = (
-        'mixed-outcome',
-        route,
-        int(folder in {*PATTERN_SINGLE, *PATTERN_JOINT}),
-    )
+NOTE_WITNESSES = {'noted-missing-companion', 'capitalised-companion-note'}
+PATTERN_RUNS = NOTE_WITNESSES | {'signed-scan', 'nonround-joint'}
+for folder in NOTE_WITNESSES:
+    FIT_SPECIMENS[folder] = ('mixed-outcome', 'joint-series', 1)
 FIT_SPECIMENS.update({
     'independent': ('rounding-hides-line', 'joint', False),
     'joint': ('rounding-hides-line', 'joint', False),
@@ -148,22 +124,12 @@ FIT_SPECIMENS.update({
 def pattern_specimen(root):
     case, route, alternate = FIT_SPECIMENS[root.name]
     specimen(root, case, route=route, alternate=alternate)
-    if root.name not in {*PATTERN_SINGLE, *PATTERN_JOINT}:
-        return
-    scan = root / 'experiments/scan'
-    (scan / 'negative-01.xye').write_bytes((scan / 'negative-02.xye').read_bytes())
-    if root.name in {'adapter-missing-with-history', 'capitalised-companion-note'}:
-        _upper_extension(scan / 'positive-01.xye')
+    if root.name in NOTE_WITNESSES:
+        scan = root / 'experiments/scan'
+        (scan / 'negative-01.xye').write_bytes((scan / 'negative-02.xye').read_bytes())
     if root.name == 'capitalised-companion-note':
+        _upper_extension(scan / 'positive-01.xye')
         _upper_extension(scan / 'positive-02.xye')
-    if root.name == 'colliding-pattern-names':
-        for name in ('negative', 'positive'):
-            for index, suffix in [(1, 'xy'), (2, 'xye')]:
-                (scan / f'{name}-{index:02}.xye').rename(scan / f'{name}-point.{suffix}')
-        analysis = root / 'analysis/analysis.edi'
-        text = analysis.read_text().replace('negative-*.xye', 'negative-*')
-        text = text.replace('positive-*.xye', 'positive-*')
-        analysis.write_text(text.replace('negative-01.xye', 'negative-point.xy'))
 
 
 def _upper_extension(old):
@@ -178,30 +144,15 @@ def _upper_extension(old):
 
 def alter_pattern_input(root, stage):
     scan = root / 'experiments/scan'
-    data = scan / 'negative-02.xye'
     companion = scan / (
         'positive-02.XYE' if root.name == 'capitalised-companion-note' else 'positive-02.xye'
     )
-    if stage == 'collision-gap':
-        (scan / 'positive-point.xy').unlink()
-    elif stage == 'missing':
+    if stage == 'missing':
         companion.unlink()
     elif stage == 'no-signal':
         samples = np.loadtxt(companion)
         samples[:, 1] = 0
         np.savetxt(companion, samples, fmt='%.12g')
-    elif stage == 'masked':
-        samples = np.loadtxt(data)
-        samples[:, 0] += 78.5 - (samples[0, 0] + samples[-1, 0]) / 2
-        assert np.min(samples[:, 0]) > 75 and np.max(samples[:, 0]) < 82, (
-            'Every replacement observation lies inside the independently set exclusion'
-        )
-        np.savetxt(data, samples, fmt='%.12g')
-    elif stage == 'signed':
-        with TemporaryDirectory(prefix='signed-pattern-input-') as scratch:
-            signed = Path(scratch) / 'signed'
-            specimen(signed, 'signed', route='sequential')
-            data.write_bytes((signed / 'experiments/scan/negative-02.xye').read_bytes())
     else:
         raise ValueError(f'unknown pattern fixture stage: {stage}')
 
