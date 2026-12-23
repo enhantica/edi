@@ -863,6 +863,26 @@ class Edit {
             throw std::invalid_argument("the affected background row changed outside its prepared edit");
         return **owner;
     }
+    // The rows the edit writes: the prepared ones, checked once more, or for Undo those from before.
+    static std::vector<ItemVec<LineSegment>::Ptr> background_rows_to_commit(const BackgroundPointChange& prepared, bool undo) {
+        // A new native result is strict, but Undo restores the captured
+        // lawful manual arrangement, including its order/extrapolation.
+        // Surviving unrelated rows stay shared, never copied back.
+        auto candidate = undo ? prepared.before : prepared.after;
+        for (const auto& point : candidate) if (!std::isfinite(point->position.get()) || !std::isfinite(point->intensity.value.get()))
+            throw std::invalid_argument("background anchors must be finite");
+        if (prepared.native_request && !undo) {
+            std::sort(candidate.begin(), candidate.end(), [](const auto& a, const auto& b) { return a->position.get() < b->position.get(); });
+            std::optional<double> previous;
+            for (const auto& point : candidate) {
+                const auto x = point->position.get();
+                if (x < prepared.low || x > prepared.high || (previous && x <= *previous))
+                    throw std::invalid_argument("background positions must remain distinct and in the measured domain");
+                previous = x;
+            }
+        }
+        return candidate;
+    }
     /// Commit one exact preparation, or restore its shared-row Undo, on the owner thread.
     /// Project and its original bank are borrowed and must outlive execution.
     /// The Edit owns prepared; no callbacks run inside its closed model mutation.
@@ -877,22 +897,7 @@ class Edit {
                 for (const auto& alias : project.aliases) if (alias->parameter_unique_name.value() == name)
                     throw std::invalid_argument("a current alias still names the added background point");
             }
-            // A new native result is strict, but Undo restores the captured
-            // lawful manual arrangement, including its order/extrapolation.
-            // Surviving unrelated rows stay shared, never copied back.
-            auto candidate = undo ? prepared->before : prepared->after;
-            for (const auto& point : candidate) if (!std::isfinite(point->position.get()) || !std::isfinite(point->intensity.value.get()))
-                throw std::invalid_argument("background anchors must be finite");
-            if (prepared->native_request && !undo) {
-                std::sort(candidate.begin(), candidate.end(), [](const auto& a, const auto& b) { return a->position.get() < b->position.get(); });
-                std::optional<double> previous;
-                for (const auto& point : candidate) {
-                    const auto x = point->position.get();
-                    if (x < prepared->low || x > prepared->high || (previous && x <= *previous))
-                        throw std::invalid_argument("background positions must remain distinct and in the measured domain");
-                    previous = x;
-                }
-            }
+            auto candidate = background_rows_to_commit(*prepared, undo);
             // Copies/admission precede the single live collection commit.
             rows.assign(std::move(candidate));
             if (undo) prepared->undone = true; else prepared->committed = true;
