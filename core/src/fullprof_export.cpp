@@ -1743,6 +1743,25 @@ void write_data_names(std::ostream& out, const std::vector<Bank>& banks) {
     }
 }
 
+void name_resolution_files(std::vector<Bank>& banks) {
+    // Every resolution file gets its own name before any is written, so no bank's file replaces another's. Names
+    // compare without regard to case, as on a case-insensitive file system, and never reuse the PCR's or a data file's.
+    const auto lower = [](std::string text) {
+        return ascii_lower(std::move(text));
+    };
+    std::set<std::string> taken{"project.pcr"};
+    for (const auto& bank : banks) taken.insert(lower(bank.file));
+    for (std::size_t i = 0; i < banks.size(); ++i) {
+        if (banks[i].res == 0) continue;
+        std::string name = banks[i].resolution_file;
+        for (int k = 1; taken.contains(lower(name)); ++k) {
+            name = "pattern_" + std::to_string(i + 1) + (k == 1 ? "" : "_" + std::to_string(k)) + ".irf";
+        }
+        taken.insert(lower(name));
+        banks[i].resolution_file = name;
+    }
+}
+
 void write_pcr(Project& project, const fs::path& folder, bool fixed) {
     if (project.experiments.empty() || project.structures.empty() || project.sequential_fit.declared()) {
         unsupported("expected a complete project with measured experiments");
@@ -1763,22 +1782,7 @@ void write_pcr(Project& project, const fs::path& folder, bool fixed) {
     auto out = output_file(folder / "project.pcr");
     write_pattern_options(out, project, banks);
     write_data_names(out, banks);
-    // Every resolution file gets its own name before any is written, so no bank's file replaces another's. Names
-    // compare without regard to case, as on a case-insensitive file system, and never reuse the PCR's or a data file's.
-    const auto lower = [](std::string text) {
-        return ascii_lower(std::move(text));
-    };
-    std::set<std::string> taken{"project.pcr"};
-    for (const auto& bank : banks) taken.insert(lower(bank.file));
-    for (std::size_t i = 0; i < banks.size(); ++i) {
-        if (banks[i].res == 0) continue;
-        std::string name = banks[i].resolution_file;
-        for (int k = 1; taken.contains(lower(name)); ++k) {
-            name = "pattern_" + std::to_string(i + 1) + (k == 1 ? "" : "_" + std::to_string(k)) + ".irf";
-        }
-        taken.insert(lower(name));
-        banks[i].resolution_file = name;
-    }
+    name_resolution_files(banks);
     for (std::size_t i = 0; i < banks.size(); ++i) {
         if (banks[i].res == 0) continue;
         out << "!  Resolution file for Pattern#   " << i + 1 << '\n' << banks[i].resolution_file << '\n';
