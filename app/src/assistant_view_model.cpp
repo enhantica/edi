@@ -16311,6 +16311,156 @@ struct AssistantViewModel::State {
         // existing revocation fence. This is not proof of lost credentials.
         generic_fail(diagnostic); return;
     }
+    bool generic_reply_account_read(const QString& id, const QJsonObject& result, const char*& reason_code, FileProjection& publication) {
+        if(id!=account_read_rpc)return false; // A newer readiness event owns its own actual read.
+        account_read_rpc.clear();
+        const auto accountStage=[&](const char* stage){reason_code=stage;session_account_observation["stage"]=QLatin1StringView(stage);};
+        accountStage("ACCOUNT_LOCAL_PROCESSING");
+        const auto account_value=result.value("account");const auto account=account_value.toObject();
+        const auto kind=account.value("type");const auto email=account.value("email");
+        const bool emailProof=email.isString() && !email.toString().isEmpty();
+        session_account_observation["read_role"]=account_read_check_only?"current_confirmation":session_account_preflight?"saved_preflight":generic_resuming?"saved_resume":"initial";
+        session_account_observation["account_shape"]=account_value.isNull()?"null":account_value.isObject()?"object":"invalid";
+        session_account_observation["account_kind"]=(kind==account_kind() || kind=="apiKey" || kind=="amazonBedrock")?kind:QJsonValue("unsupported");
+        session_account_observation["email_presence"]=email.isUndefined()?"missing":email.isNull()?"null":email.isString()?(emailProof?"string":"empty_string"):"invalid";
+        accountStage("ACCOUNT_SHAPE");
+        if((!account_value.isNull() && !account_value.isObject()) || (account_value.isObject() && !kind.isString()))
+            throw std::runtime_error("The account details could not be read.");
+        if(kind==account_kind()) {
+            accountStage("ACCOUNT_EMAIL_SHAPE");
+            if(!email.isNull() && !email.isString())throw std::runtime_error("The account email could not be read.");
+        }
+        accountStage("ACCOUNT_IDENTITY_COMPARE");
+        if(account_read_check_only) {
+            const auto expected=generic_native.value("account").toObject().value("email");
+            const bool expectedProof=expected.isString() && !expected.toString().isEmpty();
+            session_account_observation["expected_identity_present"]=expectedProof;
+            // A Claude credential that names no person stays the same unnamed credential while its connection
+            // lives; its runtime re-announces the account only to report organisation policy (ADR-0108 §4).
+            const bool sameUnnamed=kind==account_kind() && !expectedProof && !emailProof && identity_unidentified &&
+                active_provider_account.provider==AssistantProviderId::Claude;
+            if(kind==account_kind() && (!expectedProof || !emailProof) && !sameUnnamed) {
+                accountStage("ACCOUNT_IDENTITY_UNAVAILABLE");session_account_observation["same_identity"]="unknown";
+                account_confirmation_pending=true;
+                error=QObject::tr("The account could not be confirmed, so new actions are paused. Your conversation and work are kept; connect again with the same account to continue.");
+                notify();return false;
+            }
+            const bool same=sameUnnamed || (kind==account_kind() && expectedProof && emailProof && email==expected);
+            session_account_observation["same_identity"]=same;account_confirmation_pending=false;
+            if(!same) {
+                accountStage(kind==account_kind()?"ACCOUNT_CURRENT_MISMATCH":"ACCOUNT_MANAGED_UNAVAILABLE");
+                generic_fail(kind==account_kind()?QObject::tr("This is not the account the conversation started with. Connect with that account to continue."):
+                    QObject::tr("The account changed. Sign in with the account the conversation started with; your work is kept."));return false;
+            }
+            session_account_observation["stage"]="same_current_account";
+            // Policy a later process found (managed settings, a hook) reaches the Account dialog's note here.
+            update_managed_notice(account);
+            emit owner.managedSettingsNoticeChanged();
+            if(!managed_notice.isEmpty())notify();
+            if(account_bootstrap_reply) {
+                auto pending=std::move(*account_bootstrap_reply);account_bootstrap_reply.reset();
+                if(pending.proof.input_current() && agent && agent->outputGeneration()==pending.output) {
+                    const char* stage="ACCOUNT_CONFIRMED_BOOTSTRAP";generic_response(pending.id,pending.method,pending.reply,stage,pending.proof);
+                }
+            } else if(account_bootstrap_waiting) {account_bootstrap_waiting=false;generic_start_thread();}
+            if(publication.input_current())resume_account_admissions();
+            return false;
+        }
+        account_confirmation_pending=false;
+        if(session_account_preflight) {
+            const auto target=session_account_target;const auto operation=session_account_operation;const auto automatic=session_account_automatic;
+            if(operation!=session_operation || session_restore_target!=target) {
+                accountStage("ACCOUNT_SELECTION_CHANGED");
+                generic_fail(QObject::tr("The original conversation selection changed during account verification; no saved project was opened."));return false;
+            }
+            const auto expected=saved_session(target).value("email").toString();
+            session_account_observation["expected_identity_present"]=!expected.isEmpty();
+            if(kind!=account_kind() || !emailProof || expected.isEmpty()) {
+                accountStage("ACCOUNT_IDENTITY_UNAVAILABLE");
+                const auto reason=QObject::tr("The account this conversation belongs to could not be confirmed. Sign in with that account to reopen it.");
+                generic_fail(reason);return false;
+            }
+            if(email.toString()!=expected) {
+                accountStage("ACCOUNT_SAVED_MISMATCH");
+                const auto reason=QObject::tr("This conversation belongs to another account, so its project was not opened.");
+                generic_fail(reason);return false;
+            }
+            session_account_email=email.toString();session_account_preflight=false;
+            // A conversation from before the update: the account it was verified against gets its record now, so
+            // the default ChatGPT record exists before the conversation reopens (ADR-0108 §8).
+            accountStage("ACCOUNT_RECORD");
+            try {record_signed_in_account(email.toString(),account.value("planType").toString());}
+            catch(const std::exception& failure) {generic_fail(bounded_error(QString::fromUtf8(failure.what())));return false;}
+            if(!publication.input_current())return false;
+            generic_connecting=false;agent->settleOperation();
+            if(!publication.input_current())return false;
+            agent->retire();
+            if(!publication.input_current() || operation!=session_operation || session_restore_target!=target || session_selection_target!=target)return false;
+            // The account is confirmed; opening the saved project is a separate step with its own stage and cause.
+            accountStage("SAVED_PROJECT_REOPEN");
+            QString reason;
+            try {if(!begin_saved_session(target,automatic))reason=saved_session_refusal;}
+            catch(const std::exception& failure) {reason=bounded_error(QString::fromUtf8(failure.what()));}
+            if(!reason.isEmpty()) {
+                session_account_observation["reopen_failure"]=reason;
+                settle_reopen_failure(operation,target,reason);
+            }
+            return false;
+        }
+        if(kind==account_kind()) {
+            if(generic_resuming) {
+                const bool expected=resume_checkpoint && !resume_checkpoint->email.isEmpty();
+                session_account_observation["expected_identity_present"]=expected;
+                accountStage("ACCOUNT_IDENTITY_UNAVAILABLE");
+                if(!expected || !emailProof)throw std::runtime_error("The account this conversation belongs to could not be confirmed, so it was not reopened.");
+                accountStage("ACCOUNT_SAVED_MISMATCH");
+                if(email.toString()!=resume_checkpoint->email)throw std::runtime_error("This is another account, so the previous session was not reopened.");
+            }
+            accountStage("ACCOUNT_RECORD");
+            // Only an e-mail names the person; an organisation or a key's source does not (ADR-0108 §4).
+            identity_unidentified=!emailProof && active_provider_account.provider==AssistantProviderId::Claude;
+            const auto recordedBefore=active_provider_account;
+            try {record_signed_in_account(emailProof?email.toString():QString(),account.value("planType").toString());}
+            catch(const std::exception& failure) {
+                // The record's own reason is what the user needs (already added, another person signed in).
+                const auto reason=bounded_error(QString::fromUtf8(failure.what()));
+                if(std::exchange(logout_before_failure,false) && agent) {
+                    logout_failure_reason=reason;
+                    agent->beginOperation(Limits::revoke_ms,0);
+                    if(!publication.input_current())return false;
+                    try {generic_request("account/logout");}
+                    catch(...) {logout_failure_reason.clear();generic_fail(reason);}
+                    return false;
+                }
+                generic_fail(reason);
+                if(recordedBefore.provider!=active_provider_account.provider || recordedBefore.id!=active_provider_account.id)
+                    rebuild_provider_later();
+                return false;
+            }
+            update_managed_notice(account);
+            emit owner.managedSettingsNoticeChanged();
+            accountStage("ACCOUNT_PUBLIC_METADATA");
+            account_bootstrap_verified=true;usage_read_epoch=usage_epoch;
+            Object public_account;
+            for(const auto* field:{"email","planType","authMethod","organization","apiKeySource","tokenSource","apiProvider","login","host","managedSettings"})if(account.value(field).isString())public_account[field]=usage_text(account.value(field));
+            if(account.value("hooksRan").isBool())public_account["hooksRan"]=account.value("hooksRan");
+            generic_native["account"]=public_account;generic_native["accountEpoch"]=QString::number(usage_epoch);
+            generic_native["label"]=emailProof?email:QJsonValue(provider_label());generic_native["models"]=QJsonArray{};
+            generic_catalog_complete = false;
+            accountStage("REQUEST_ADMISSION");generic_request("model/list",{{"includeHidden",true}});
+        } else if(account_value.isNull() || (account_value.isObject() &&
+            (kind=="apiKey" || (kind=="amazonBedrock" && (!account.contains("usesCodexManagedCredentials") || account.value("usesCodexManagedCredentials").isBool()))))) {
+            accountStage("ACCOUNT_LOGIN_NOT_ESTABLISHED");
+            if(generic_login_attempted)throw std::runtime_error(QObject::tr("%1 sign-in did not finish.").arg(provider_label()).toStdString());
+            accountStage("ACCOUNT_DISCLOSURE_CHANGED");
+            const bool still_approved=disclosure_approved();if(!publication.input_current())return false;
+            if(!still_approved)throw std::runtime_error("The selected login disclosure changed");
+            accountStage("ACCOUNT_LOCAL_PROCESSING");
+            login_scope=std::make_shared<DisclosureScope>(*approved_scope);generic_login_attempted=true;
+            accountStage("REQUEST_ADMISSION");generic_request("account/login/start",{{"type",account_kind()}});
+        } else {accountStage("ACCOUNT_UNSUPPORTED_KIND");throw std::runtime_error(QObject::tr("Sign in with a %1 account.").arg(provider_label()).toStdString());}
+        return true;
+    }
     void generic_response(const QString& id, const QString& method, const Object& reply, const char*& reason_code, FileProjection& publication, quint64 settingsObservation=0) {
         if (!publishing || !generic_mode || (generic_retiring && method != "account/logout")) return;
         if (method == "account/rateLimits/read") { usage_response(id, reply); return; }
@@ -16371,153 +16521,7 @@ struct AssistantViewModel::State {
             reason_code = "REQUEST_ADMISSION";
             account_read_ready=true;request_account_read();
         } else if (method == "account/read") {
-            if(id!=account_read_rpc)return; // A newer readiness event owns its own actual read.
-            account_read_rpc.clear();
-            const auto accountStage=[&](const char* stage){reason_code=stage;session_account_observation["stage"]=QLatin1StringView(stage);};
-            accountStage("ACCOUNT_LOCAL_PROCESSING");
-            const auto account_value=result.value("account");const auto account=account_value.toObject();
-            const auto kind=account.value("type");const auto email=account.value("email");
-            const bool emailProof=email.isString() && !email.toString().isEmpty();
-            session_account_observation["read_role"]=account_read_check_only?"current_confirmation":session_account_preflight?"saved_preflight":generic_resuming?"saved_resume":"initial";
-            session_account_observation["account_shape"]=account_value.isNull()?"null":account_value.isObject()?"object":"invalid";
-            session_account_observation["account_kind"]=(kind==account_kind() || kind=="apiKey" || kind=="amazonBedrock")?kind:QJsonValue("unsupported");
-            session_account_observation["email_presence"]=email.isUndefined()?"missing":email.isNull()?"null":email.isString()?(emailProof?"string":"empty_string"):"invalid";
-            accountStage("ACCOUNT_SHAPE");
-            if((!account_value.isNull() && !account_value.isObject()) || (account_value.isObject() && !kind.isString()))
-                throw std::runtime_error("The account details could not be read.");
-            if(kind==account_kind()) {
-                accountStage("ACCOUNT_EMAIL_SHAPE");
-                if(!email.isNull() && !email.isString())throw std::runtime_error("The account email could not be read.");
-            }
-            accountStage("ACCOUNT_IDENTITY_COMPARE");
-            if(account_read_check_only) {
-                const auto expected=generic_native.value("account").toObject().value("email");
-                const bool expectedProof=expected.isString() && !expected.toString().isEmpty();
-                session_account_observation["expected_identity_present"]=expectedProof;
-                // A Claude credential that names no person stays the same unnamed credential while its connection
-                // lives; its runtime re-announces the account only to report organisation policy (ADR-0108 §4).
-                const bool sameUnnamed=kind==account_kind() && !expectedProof && !emailProof && identity_unidentified &&
-                    active_provider_account.provider==AssistantProviderId::Claude;
-                if(kind==account_kind() && (!expectedProof || !emailProof) && !sameUnnamed) {
-                    accountStage("ACCOUNT_IDENTITY_UNAVAILABLE");session_account_observation["same_identity"]="unknown";
-                    account_confirmation_pending=true;
-                    error=QObject::tr("The account could not be confirmed, so new actions are paused. Your conversation and work are kept; connect again with the same account to continue.");
-                    notify();return;
-                }
-                const bool same=sameUnnamed || (kind==account_kind() && expectedProof && emailProof && email==expected);
-                session_account_observation["same_identity"]=same;account_confirmation_pending=false;
-                if(!same) {
-                    accountStage(kind==account_kind()?"ACCOUNT_CURRENT_MISMATCH":"ACCOUNT_MANAGED_UNAVAILABLE");
-                    generic_fail(kind==account_kind()?QObject::tr("This is not the account the conversation started with. Connect with that account to continue."):
-                        QObject::tr("The account changed. Sign in with the account the conversation started with; your work is kept."));return;
-                }
-                session_account_observation["stage"]="same_current_account";
-                // Policy a later process found (managed settings, a hook) reaches the Account dialog's note here.
-                update_managed_notice(account);
-                emit owner.managedSettingsNoticeChanged();
-                if(!managed_notice.isEmpty())notify();
-                if(account_bootstrap_reply) {
-                    auto pending=std::move(*account_bootstrap_reply);account_bootstrap_reply.reset();
-                    if(pending.proof.input_current() && agent && agent->outputGeneration()==pending.output) {
-                        const char* stage="ACCOUNT_CONFIRMED_BOOTSTRAP";generic_response(pending.id,pending.method,pending.reply,stage,pending.proof);
-                    }
-                } else if(account_bootstrap_waiting) {account_bootstrap_waiting=false;generic_start_thread();}
-                if(publication.input_current())resume_account_admissions();
-                return;
-            }
-            account_confirmation_pending=false;
-            if(session_account_preflight) {
-                const auto target=session_account_target;const auto operation=session_account_operation;const auto automatic=session_account_automatic;
-                if(operation!=session_operation || session_restore_target!=target) {
-                    accountStage("ACCOUNT_SELECTION_CHANGED");
-                    generic_fail(QObject::tr("The original conversation selection changed during account verification; no saved project was opened."));return;
-                }
-                const auto expected=saved_session(target).value("email").toString();
-                session_account_observation["expected_identity_present"]=!expected.isEmpty();
-                if(kind!=account_kind() || !emailProof || expected.isEmpty()) {
-                    accountStage("ACCOUNT_IDENTITY_UNAVAILABLE");
-                    const auto reason=QObject::tr("The account this conversation belongs to could not be confirmed. Sign in with that account to reopen it.");
-                    generic_fail(reason);return;
-                }
-                if(email.toString()!=expected) {
-                    accountStage("ACCOUNT_SAVED_MISMATCH");
-                    const auto reason=QObject::tr("This conversation belongs to another account, so its project was not opened.");
-                    generic_fail(reason);return;
-                }
-                session_account_email=email.toString();session_account_preflight=false;
-                // A conversation from before the update: the account it was verified against gets its record now, so
-                // the default ChatGPT record exists before the conversation reopens (ADR-0108 §8).
-                accountStage("ACCOUNT_RECORD");
-                try {record_signed_in_account(email.toString(),account.value("planType").toString());}
-                catch(const std::exception& failure) {generic_fail(bounded_error(QString::fromUtf8(failure.what())));return;}
-                if(!publication.input_current())return;
-                generic_connecting=false;agent->settleOperation();
-                if(!publication.input_current())return;
-                agent->retire();
-                if(!publication.input_current() || operation!=session_operation || session_restore_target!=target || session_selection_target!=target)return;
-                // The account is confirmed; opening the saved project is a separate step with its own stage and cause.
-                accountStage("SAVED_PROJECT_REOPEN");
-                QString reason;
-                try {if(!begin_saved_session(target,automatic))reason=saved_session_refusal;}
-                catch(const std::exception& failure) {reason=bounded_error(QString::fromUtf8(failure.what()));}
-                if(!reason.isEmpty()) {
-                    session_account_observation["reopen_failure"]=reason;
-                    settle_reopen_failure(operation,target,reason);
-                }
-                return;
-            }
-            if(kind==account_kind()) {
-                if(generic_resuming) {
-                    const bool expected=resume_checkpoint && !resume_checkpoint->email.isEmpty();
-                    session_account_observation["expected_identity_present"]=expected;
-                    accountStage("ACCOUNT_IDENTITY_UNAVAILABLE");
-                    if(!expected || !emailProof)throw std::runtime_error("The account this conversation belongs to could not be confirmed, so it was not reopened.");
-                    accountStage("ACCOUNT_SAVED_MISMATCH");
-                    if(email.toString()!=resume_checkpoint->email)throw std::runtime_error("This is another account, so the previous session was not reopened.");
-                }
-                accountStage("ACCOUNT_RECORD");
-                // Only an e-mail names the person; an organisation or a key's source does not (ADR-0108 §4).
-                identity_unidentified=!emailProof && active_provider_account.provider==AssistantProviderId::Claude;
-                const auto recordedBefore=active_provider_account;
-                try {record_signed_in_account(emailProof?email.toString():QString(),account.value("planType").toString());}
-                catch(const std::exception& failure) {
-                    // The record's own reason is what the user needs (already added, another person signed in).
-                    const auto reason=bounded_error(QString::fromUtf8(failure.what()));
-                    if(std::exchange(logout_before_failure,false) && agent) {
-                        logout_failure_reason=reason;
-                        agent->beginOperation(Limits::revoke_ms,0);
-                        if(!publication.input_current())return;
-                        try {generic_request("account/logout");}
-                        catch(...) {logout_failure_reason.clear();generic_fail(reason);}
-                        return;
-                    }
-                    generic_fail(reason);
-                    if(recordedBefore.provider!=active_provider_account.provider || recordedBefore.id!=active_provider_account.id)
-                        rebuild_provider_later();
-                    return;
-                }
-                update_managed_notice(account);
-                emit owner.managedSettingsNoticeChanged();
-                accountStage("ACCOUNT_PUBLIC_METADATA");
-                account_bootstrap_verified=true;usage_read_epoch=usage_epoch;
-                Object public_account;
-                for(const auto* field:{"email","planType","authMethod","organization","apiKeySource","tokenSource","apiProvider","login","host","managedSettings"})if(account.value(field).isString())public_account[field]=usage_text(account.value(field));
-                if(account.value("hooksRan").isBool())public_account["hooksRan"]=account.value("hooksRan");
-                generic_native["account"]=public_account;generic_native["accountEpoch"]=QString::number(usage_epoch);
-                generic_native["label"]=emailProof?email:QJsonValue(provider_label());generic_native["models"]=QJsonArray{};
-                generic_catalog_complete = false;
-                accountStage("REQUEST_ADMISSION");generic_request("model/list",{{"includeHidden",true}});
-            } else if(account_value.isNull() || (account_value.isObject() &&
-                (kind=="apiKey" || (kind=="amazonBedrock" && (!account.contains("usesCodexManagedCredentials") || account.value("usesCodexManagedCredentials").isBool()))))) {
-                accountStage("ACCOUNT_LOGIN_NOT_ESTABLISHED");
-                if(generic_login_attempted)throw std::runtime_error(QObject::tr("%1 sign-in did not finish.").arg(provider_label()).toStdString());
-                accountStage("ACCOUNT_DISCLOSURE_CHANGED");
-                const bool still_approved=disclosure_approved();if(!publication.input_current())return;
-                if(!still_approved)throw std::runtime_error("The selected login disclosure changed");
-                accountStage("ACCOUNT_LOCAL_PROCESSING");
-                login_scope=std::make_shared<DisclosureScope>(*approved_scope);generic_login_attempted=true;
-                accountStage("REQUEST_ADMISSION");generic_request("account/login/start",{{"type",account_kind()}});
-            } else {accountStage("ACCOUNT_UNSUPPORTED_KIND");throw std::runtime_error(QObject::tr("Sign in with a %1 account.").arg(provider_label()).toStdString());}
+            if (!generic_reply_account_read(id, result, reason_code, publication)) return;
         } else if (method == "account/login/start") {
             reason_code = "LOGIN_KIND";
             if (result.value("type") != account_kind()) throw std::runtime_error(QObject::tr("Sign in with a %1 account.").arg(provider_label()).toStdString());
