@@ -743,6 +743,23 @@ QString CopilotSession::shownLogin(const QJsonObject& error, const QString& text
     return user.login;
 }
 
+// Whether `email` can be compared with what the CLI reports; `refused` hears why not.
+static bool loginCanBeChecked(const QString& email, bool signedIn,
+                              const std::function<void(const QString&, bool)>& refused) {
+    // An account without a login has never signed in through edi: the CLI may be using a login of the user's own
+    // from the system keychain, so it signs in first (the device code and GitHub's page), never connecting silently.
+    if (email.isEmpty() && !signedIn) {
+        refused(QStringLiteral("Sign in to GitHub to use this account."), true);
+        return false;
+    }
+    static const QRegularExpression loginShape(QStringLiteral("^[A-Za-z0-9][A-Za-z0-9-]{0,38}$"));
+    if (!email.isEmpty() && !loginShape.match(email).hasMatch()) {
+        refused(QStringLiteral("The saved GitHub login is not valid: %1").arg(email), false);
+        return false;
+    }
+    return true;
+}
+
 void CopilotSession::checkIdentity(const QString& session, const std::function<void(const QString&)>& pass,
                                    std::function<void(const QString&, bool)> refused) {
     // The login lives in the system keychain and the home does not choose it, so an account's login comes from edi's
@@ -759,17 +776,7 @@ void CopilotSession::checkIdentity(const QString& session, const std::function<v
     const auto expected = normalizedHost(launch_.account.host);
     // The account's login: the saved one, or the one edi's own sign-in in this home just named.
     const auto email = launch_.account.email.isEmpty() ? signed_in_login_ : launch_.account.email;
-    // An account without a login has never signed in through edi: the CLI may be using a login of the user's own
-    // from the system keychain, so it signs in first (the device code and GitHub's page), never connecting silently.
-    if (email.isEmpty() && !signed_in_) {
-        refused(QStringLiteral("Sign in to GitHub to use this account."), true);
-        return;
-    }
-    static const QRegularExpression loginShape(QStringLiteral("^[A-Za-z0-9][A-Za-z0-9-]{0,38}$"));
-    if (!email.isEmpty() && !loginShape.match(email).hasMatch()) {
-        refused(QStringLiteral("The saved GitHub login is not valid: %1").arg(email), false);
-        return;
-    }
+    if (!loginCanBeChecked(email, signed_in_, refused)) return;
     const auto generation = process_.generation();
     // The CLI's auth status: the active login and the host it signs in to, both required and both the account's.
     const auto prove = [this, pass, refused, expected, email, generation](const QString& shown) {
