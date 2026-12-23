@@ -6555,7 +6555,7 @@ private slots:
         QStringList before;
         QString previousTitle;
         const bool keyboard = entrance == "shortcut" || entrance == "control-shift-z";
-        int pressesAtInput = -1;
+        qsizetype pressesAtInput = -1;
         std::unique_ptr<QSignalSpy> presses, takeovers;
         const QString userTitle = QStringLiteral("User edit");
         const QString redoTitle = QStringLiteral("User redo");
@@ -6601,6 +6601,7 @@ private slots:
                     QCOMPARE(window.activeFocusItem(), freeBox);
                     const auto previousTakeovers = takeovers->size();
                     pressesAtInput = presses->size();
+                    QCOMPARE(pressesAtInput, 0);
                     if (entrance == "control-shift-z")
                         QTest::keyClick(&window, Qt::Key_Z, Qt::ControlModifier | Qt::ShiftModifier);
                     else
@@ -6694,6 +6695,7 @@ private slots:
             for (const auto* name : {"second", "replacement"}) {
                 edi::Structure phase = *fixture.structures.front();
                 phase.name = name;
+                phase.entity.renew();
                 fixture.structures.push_back(std::move(phase));
             }
             edi::LinkedStructure second;
@@ -6758,6 +6760,8 @@ private slots:
             refusals = std::make_unique<QSignalSpy>(model, &edi_app::ProjectViewModel::refused);
             const auto exercise = [&, model, fit] {
                 if (tried || !started || fit->running() || model->calculating() || presses->size() != 1) return;
+                auto* stop = namedItem(window.contentItem(), "assistant.stopVisibleAction");
+                if (!stop || !stop->isVisible() || !stop->isEnabled()) return;
                 tried = true;
                 auto& live = *model->assistantProject();
                 beforeAction = snapshot(live, 17);
@@ -6780,7 +6784,7 @@ private slots:
                 if (model->lastError() != previousError) reason = model->lastError();
                 for (auto i = previousRefusals; i < refusals->size(); ++i)
                     if (refusals->at(i).at(0).toString().contains("Stop")) reason = refusals->at(i).at(0).toString();
-                session.assistant()->cancel();
+                QVERIFY2(QMetaObject::invokeMethod(stop, "clicked"), "The shown Stop control must end the current fit");
             };
             connect(fit, &edi_app::FitViewModel::runningChanged, &observer, [&, exercise, fit] {
                 if (fit->running()) started = true;
