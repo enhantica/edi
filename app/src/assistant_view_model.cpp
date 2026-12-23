@@ -14222,25 +14222,9 @@ struct AssistantViewModel::State {
             return false;
         }
     }
-    void create_widget_refuse(const std::shared_ptr<NativeCreateWidget>& run, const QString& reason, bool uncertain = false,
-                              const char* branch = "refuse", int delivered = -1, int target_survived = -1) noexcept {
-        if (!create_widget_owned(run) || step_cancelling(run->call)) return;
-        const auto receiver = run->receiver;
-        const auto wanted=run->step>=0 && run->step<run->inputs.size()?run->inputs.at(run->step).target:QString{};
-        QString message=[&]{try{return control_message(reason);}catch(...){return reason;}}();
-        work_latch_control(run->call,{},"control_refusal",branch,{},wanted);
-        // Which guard refused the cue, in the run log: the control, the branch and the reason.
-        try { qInfo().noquote() << "assistant: Show actions cue refused at" << wanted << "branch" << branch << "reason" << message; } catch (...) {}
-        if(!receiver || receiver->state_.get()!=this || !create_widget_owned(run))return;
-        if(create_project_step_failed(run,message,uncertain))return;
-        if(run->normal_project_only && run->owner_handoff) {
-            try {if(run->owner_handoff->ordinary_failure.isEmpty())run->owner_handoff->ordinary_failure=message;}catch(...) {}
-            native_finish_normal_project(run->owner_handoff,false);return;
-        }
-        if (run->call.record->answered || run->call.record->discarded || run->call.record->completed) {
-            create_widget_end(run); return; // An original final fact is never replaced by cleanup uncertainty.
-        }
-        if (!uncertain && individual_step_failed(run, message)) return;
+    // Writes down why a step of a creation ended. False when the message handler changed or ended the action.
+    bool creation_refusal_logged(const std::shared_ptr<NativeCreateWidget>& run, const QPointer<AssistantViewModel>& receiver,
+                                 const char* branch, int delivered, int target_survived) {
         if (lcAssistantWidgetLookup().isDebugEnabled()) {
             // Only scalar facts from this original refusal; never query a control again.
             const auto index=run->step;
@@ -14269,8 +14253,30 @@ struct AssistantViewModel::State {
                 !native_call || native_call->retiring!=retiring || native_call->resolved!=resolved ||
                 run->call.record->retired!=retired || run->call.receipt->retired!=receiptRetired ||
                 generation!=binding || native_serial!=serial || usage_epoch!=account ||
-                run->file_input.get()!=file || run->control_input.get()!=control || run->parameter_input.get()!=parameter) return;
+                run->file_input.get()!=file || run->control_input.get()!=control || run->parameter_input.get()!=parameter) return false;
         }
+        return true;
+    }
+    void create_widget_refuse(const std::shared_ptr<NativeCreateWidget>& run, const QString& reason, bool uncertain = false,
+                              const char* branch = "refuse", int delivered = -1, int target_survived = -1) noexcept {
+        if (!create_widget_owned(run) || step_cancelling(run->call)) return;
+        const auto receiver = run->receiver;
+        const auto wanted=run->step>=0 && run->step<run->inputs.size()?run->inputs.at(run->step).target:QString{};
+        QString message=[&]{try{return control_message(reason);}catch(...){return reason;}}();
+        work_latch_control(run->call,{},"control_refusal",branch,{},wanted);
+        // Which guard refused the cue, in the run log: the control, the branch and the reason.
+        try { qInfo().noquote() << "assistant: Show actions cue refused at" << wanted << "branch" << branch << "reason" << message; } catch (...) {}
+        if(!receiver || receiver->state_.get()!=this || !create_widget_owned(run))return;
+        if(create_project_step_failed(run,message,uncertain))return;
+        if(run->normal_project_only && run->owner_handoff) {
+            try {if(run->owner_handoff->ordinary_failure.isEmpty())run->owner_handoff->ordinary_failure=message;}catch(...) {}
+            native_finish_normal_project(run->owner_handoff,false);return;
+        }
+        if (run->call.record->answered || run->call.record->discarded || run->call.record->completed) {
+            create_widget_end(run); return; // An original final fact is never replaced by cleanup uncertainty.
+        }
+        if (!uncertain && individual_step_failed(run, message)) return;
+        if (!creation_refusal_logged(run, receiver, branch, delivered, target_survived)) return;
         if (native_creation && native_creation->ticket && native_creation->record == run->call.record) {
             native_cancel_creation();
             if (receiver && native_create_widget == run) create_widget_end(run);
