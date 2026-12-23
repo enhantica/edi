@@ -432,6 +432,35 @@ std::optional<Layout> older_danmax_layout(const HighFive::Group& entry_group, co
     return std::nullopt;
 }
 
+// `axes` names one dataset per signal dimension, "." for none; the pattern's x is the last. Empty when the group has
+// no such attribute.
+std::string x_axis_name(const HighFive::Group& data_group) {
+    std::string axis;
+    if (data_group.hasAttribute("axes")) {
+        const HighFive::Attribute attribute = data_group.getAttribute("axes");
+        std::vector<std::string> names;
+        if (attribute.getSpace().getElementCount() == 1) {
+            std::string one;
+            try {
+                one = attribute.read<std::string>();
+            } catch (const HighFive::Exception&) {
+                one = attribute.read<std::vector<std::string>>().front();
+            }
+            // An old-style "a:b" or "a,b" list.
+            std::size_t start = 0;
+            for (std::size_t at = 0; at <= one.size(); ++at)
+                if (at == one.size() || one[at] == ':' || one[at] == ',') {
+                    names.push_back(one.substr(start, at - start));
+                    start = at + 1;
+                }
+        } else {
+            names = attribute.read<std::vector<std::string>>();
+        }
+        if (!names.empty()) axis = names.back();
+    }
+    return axis;
+}
+
 }  // namespace
 
 static Layout read_layout(const std::string& path, const std::string& wanted = {}) {
@@ -453,31 +482,7 @@ static Layout read_layout(const std::string& path, const std::string& wanted = {
             if (signal.empty() || !data_group.exist(signal))
                 throw std::invalid_argument(base +
                                             " names no signal dataset (its `signal` attribute)");
-            // `axes` names one dataset per signal dimension, "." for none; the pattern's x is the
-            // last.
-            std::string axis;
-            if (data_group.hasAttribute("axes")) {
-                const HighFive::Attribute attribute = data_group.getAttribute("axes");
-                std::vector<std::string> names;
-                if (attribute.getSpace().getElementCount() == 1) {
-                    std::string one;
-                    try {
-                        one = attribute.read<std::string>();
-                    } catch (const HighFive::Exception&) {
-                        one = attribute.read<std::vector<std::string>>().front();
-                    }
-                    // An old-style "a:b" or "a,b" list.
-                    std::size_t start = 0;
-                    for (std::size_t at = 0; at <= one.size(); ++at)
-                        if (at == one.size() || one[at] == ':' || one[at] == ',') {
-                            names.push_back(one.substr(start, at - start));
-                            start = at + 1;
-                        }
-                } else {
-                    names = attribute.read<std::vector<std::string>>();
-                }
-                if (!names.empty()) axis = names.back();
-            }
+            const std::string axis = x_axis_name(data_group);
             if (axis.empty() || axis == "." || !data_group.exist(axis))
                 throw std::invalid_argument(
                     base + " names no x axis for its signal (its `axes` attribute)");
