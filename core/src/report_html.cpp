@@ -386,6 +386,19 @@ bool read_exponent(std::string_view text, std::size_t& at, bool& any) {
     return true;
 }
 
+// Moves `at` past an s.u. bracket, when one is there, and sets `any` for it; false for a bracket that is not whole.
+bool read_su_bracket(std::string_view text, std::size_t& at, bool& any) {
+    if (at < text.size() && text[at] == '(') {
+        ++at;
+        if (skip_digits(text, at) == 0 || at >= text.size() || text[at] != ')') {
+            return false;
+        }
+        ++at;
+        any = true;
+    }
+    return true;
+}
+
 std::optional<NumberParts> number_parts(std::string_view text) {
     std::size_t at = 0;
     if (text.starts_with("\xE2\x88\x92")) {  // U+2212, the minus sign
@@ -402,13 +415,8 @@ std::optional<NumberParts> number_parts(std::string_view text) {
     }
     const std::size_t right = at;
     any = skip_digits(text, at) > 0 || any;
-    if (at < text.size() && text[at] == '(') {
-        ++at;
-        if (skip_digits(text, at) == 0 || at >= text.size() || text[at] != ')') {
-            return std::nullopt;
-        }
-        ++at;
-        any = true;
+    if (!read_su_bracket(text, at, any)) {
+        return std::nullopt;
     }
     if (!read_exponent(text, at, any)) {
         return std::nullopt;
