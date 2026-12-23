@@ -345,6 +345,24 @@ std::size_t skip_digits(std::string_view text, std::size_t& at) {
     return at - start;
 }
 
+// Moves `at` past the superscript digits there; how many there were.
+std::size_t skip_superscript_digits(std::string_view text, std::size_t& at) {
+    std::size_t count = 0;
+    for (;;) {
+        if (text.substr(at).starts_with("\xC2\xB9") || text.substr(at).starts_with("\xC2\xB2") ||
+            text.substr(at).starts_with("\xC2\xB3")) {
+            at += 2;
+        } else if (text.substr(at, 2) == "\xE2\x81" && at + 2 < text.size() &&
+                   (text[at + 2] == '\xB0' || (text[at + 2] >= '\xB4' && text[at + 2] <= '\xB9'))) {
+            at += 3;
+        } else {
+            break;
+        }
+        ++count;
+    }
+    return count;
+}
+
 std::optional<NumberParts> number_parts(std::string_view text) {
     std::size_t at = 0;
     if (text.starts_with("\xE2\x88\x92")) {  // U+2212, the minus sign
@@ -373,20 +391,7 @@ std::optional<NumberParts> number_parts(std::string_view text) {
     if (text.substr(at).starts_with("\xC3\x97" "10")) {
         at += 4;
         if (text.substr(at).starts_with("\xE2\x81\xBB")) at += 3;  // superscript minus
-        std::size_t count = 0;
-        for (;;) {
-            if (text.substr(at).starts_with("\xC2\xB9") || text.substr(at).starts_with("\xC2\xB2") ||
-                text.substr(at).starts_with("\xC2\xB3")) {
-                at += 2;
-            } else if (text.substr(at, 2) == "\xE2\x81" && at + 2 < text.size() &&
-                       (text[at + 2] == '\xB0' || (text[at + 2] >= '\xB4' && text[at + 2] <= '\xB9'))) {
-                at += 3;
-            } else {
-                break;
-            }
-            ++count;
-        }
-        if (count == 0) {
+        if (skip_superscript_digits(text, at) == 0) {
             return std::nullopt;
         }
         any = true;
