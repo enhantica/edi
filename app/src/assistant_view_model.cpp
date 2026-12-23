@@ -17647,6 +17647,7 @@ struct AssistantViewModel::State {
         return outcome;
     }
     void native_dispatch_failed_call(const QJsonValue& id, const QString& thread, const QString& turn, const QString& save_diagnostic, ServerRequestFailure& diagnostic) {
+        if (!native_call) return; // The caller has checked it already.
         if (native_call->rpc != id || native_call->record->thread != thread || native_call->record->turn != turn) return;
         const auto original_call = *native_call;
         const auto original_scope = native_settlement_scope(original_call);
