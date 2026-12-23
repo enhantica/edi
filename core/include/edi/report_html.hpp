@@ -7,6 +7,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <vector>
 
 #include "edi/report_model.hpp"
 
@@ -47,16 +48,25 @@ enum class ReportViewKind : std::uint8_t {
     Evolution,     ///< a scan's evolution charts
     Parameters,    ///< the parameter list, as `parameters` selects
     Relations,     ///< the aliases and constraints
+    Comparison,    ///< two calculated patterns of an experiment on one grid, and their difference
 };
 
 /// Which parameters a parameter view lists.
 enum class ReportParameterSet : std::uint8_t { Free, Fittable, All };
+
+/// Two patterns a comparison view draws over the experiment's x axis: the reference as a solid line, the candidate as a
+/// dashed one, and below them the difference, candidate minus reference.
+struct ReportComparison {
+    std::vector<double> x, reference, candidate;
+    std::string reference_label, candidate_label;
+};
 
 struct ReportView {
     ReportViewKind kind = ReportViewKind::Pattern;
     std::size_t index = 0;               ///< the experiment's or the structure's index in the model
     std::optional<double> x_min, x_max;  ///< a powder pattern's x range; absent, its own
     ReportParameterSet parameters = ReportParameterSet::Free;
+    std::optional<ReportComparison> comparison;  ///< what a comparison view draws
 };
 
 /// One part of the report as a whole HTML document: the same style, model JSON and report.js as `report_html`, with
