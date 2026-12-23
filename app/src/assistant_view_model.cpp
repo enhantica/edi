@@ -8374,7 +8374,7 @@ struct AssistantViewModel::State {
     // Answers the press on the naming button: reads the names back, then ends the call or goes on with the larger action.
     void widget_background_names_finished(const std::shared_ptr<NativeWidget>& run, bool equal, bool delivered,
                                           const QString& message, ControlCause cause) {
-        if(!widget_owned(run))return;
+        if(!widget_owned(run) || !native_call)return;
         if(run->receiver && run->receiver->state_.get()==this)control_failure(run, delivered ? ControlCause::None : cause);
         try {
             const auto parentRun=run->create_parent.lock();const auto input=run->background_input;
