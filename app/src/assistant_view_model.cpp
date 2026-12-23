@@ -5299,6 +5299,17 @@ struct AssistantViewModel::State {
                 try { widget_sequence_retain(run); } catch (...) {}
         }
     }
+    // Hands every prepared edit of the action back to its project.
+    static void widget_end_inputs(const std::shared_ptr<NativeWidget>& run) noexcept {
+        if (run->project) {
+            const auto target = run->project;
+            target->finishWidgetInput(run->input);
+            target->finishWidgetRelations(run->relation_input);
+            target->finishWidgetBackground(run->background_input);
+            if (run->call.record && run->call.record->fit_undo)
+                target->finishFitUndo(run->call.record->fit_undo->input);
+        }
+    }
     void widget_end(const std::shared_ptr<NativeWidget>& run) noexcept {
         if (native_widget != run || !run) return;
         if (run->tool == "run_fit" && run->project) run->project->fit()->setAssistantFitAllowed(false);
@@ -5327,14 +5338,7 @@ struct AssistantViewModel::State {
                 generation == binding && native_serial == serial && usage_epoch == account &&
                 (!native_call || (native_call->record == run->call.record && native_call->receipt == run->call.receipt && native_call->rpc == run->call.rpc));
         };
-        if (run->project) {
-            const auto target = run->project;
-            target->finishWidgetInput(run->input);
-            target->finishWidgetRelations(run->relation_input);
-            target->finishWidgetBackground(run->background_input);
-            if (run->call.record && run->call.record->fit_undo)
-                target->finishFitUndo(run->call.record->fit_undo->input);
-        }
+        widget_end_inputs(run);
         if (run->edit_scope) end_own_edit(run->edit_scope);
         if (original_cleanup() && run->fit_token && run->project && native_fit == run->project->fit() && !native_fit->nativeActive()) {
             const auto fit = native_fit;
