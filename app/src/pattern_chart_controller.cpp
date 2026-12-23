@@ -1070,6 +1070,24 @@ void PatternChartController::addMarks(Fills& out, const edi::PatternSeries& meas
     }
 }
 
+// A pane's band, its area and its two edges; none without a series.
+void PatternChartController::fillBand(Fills& out, const edi::PatternSeries* series, std::size_t pane, double floor,
+                                      double lift, bool held, bool clear_fills) const {
+    const BandSeries& target = band_series_[pane];
+    // While a value is dragged the residual's area waits for the release; the measured one is drawn as ever.
+    const bool with_area = !held || pane == 0;
+    const Band drawn = series != nullptr ? band_of(*series, floor, lift, with_area) : Band{};
+    if (clear_fills && pane != 0) {
+        out.put(target.upper, {});
+        out.put(target.lower, {});
+    } else if (with_area) {
+        out.put(target.upper, drawn.area.upper);
+        out.put(target.lower, drawn.area.lower);
+    }
+    out.put(target.top, drawn.top);
+    out.put(target.bottom, drawn.bottom);
+}
+
 PatternChartController::Fills PatternChartController::fillsOf(const edi::PatternPresentation& shown, bool held,
                                                               bool clear_fills) const {
     // Every series buffer one drawing of `shown` gives, in the order refresh() gives them (a later one for the same
@@ -1105,23 +1123,9 @@ PatternChartController::Fills PatternChartController::fillsOf(const edi::Pattern
     out.put(calculated_series_, calculated != nullptr && !bars ? points_of(*calculated) : QList<QPointF>());
     out.put(background_series_, background != nullptr ? points_of(*background) : QList<QPointF>());
     out.put(residual_series_, residual != nullptr && !band && !bars ? points_of(*residual) : QList<QPointF>());
-    const auto fill_band = [&](const edi::PatternSeries* series, std::size_t pane, double floor, double lift) {
-        const BandSeries& target = band_series_[pane];
-        // While a value is dragged the residual's area waits for the release; the measured one is drawn as ever.
-        const bool with_area = !held || pane == 0;
-        const Band drawn = band && series != nullptr ? band_of(*series, floor, lift, with_area) : Band{};
-        if (clear_fills && pane != 0) {
-            out.put(target.upper, {});
-            out.put(target.lower, {});
-        } else if (with_area) {
-            out.put(target.upper, drawn.area.upper);
-            out.put(target.lower, drawn.area.lower);
-        }
-        out.put(target.top, drawn.top);
-        out.put(target.bottom, drawn.bottom);
-    };
-    fill_band(measured, 0, shown_y_min_, plot_height_ > 0.0 ? 0.05 * (shown_y_max_ - shown_y_min_) / plot_height_ : 0.0);
-    fill_band(residual, 1, residual_min_, 0.0);
+    fillBand(out, band ? measured : nullptr, 0, shown_y_min_,
+             plot_height_ > 0.0 ? 0.05 * (shown_y_max_ - shown_y_min_) / plot_height_ : 0.0, held, clear_fills);
+    fillBand(out, band ? residual : nullptr, 1, residual_min_, 0.0, held, clear_fills);
     // Each bar spans its value and the pane's zero (or its bottom, when zero is below it): a fixed width on the axis,
     // so bars widen when zoomed in, or one pixel at any zoom with thin bars (the owner, 2026-11-16). Its fill is a line
     // barWidth wide (the bottom series) and its outline is drawn round it. One area for all the bars was not used:
