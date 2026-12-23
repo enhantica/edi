@@ -344,6 +344,10 @@ def check_notes_only_scan_point(root, second, *, missing=False):
     with (root / 'analysis/results.csv').open() as stream:
         points = {row['point'] for row in csv.DictReader(stream)}
     assert second not in points, 'The pre-step refusal has no fitted result row'
+    with (root / 'analysis/results_experiments.csv').open(newline='') as stream:
+        assert all(row['point'] != second for row in csv.DictReader(stream)), (
+            'The incomplete point also loses its obsolete per-experiment result rows'
+        )
     with (root / 'analysis/scan-notes.csv').open() as stream:
         refusal = [
             row['refusal']
@@ -743,37 +747,27 @@ def test_cli_reports_fit_completion_and_reopen(tmp_path):
 
 
 def check_calc_experiment_handoff(folder, command, prefix):
-    physical, signed = folder / 'physical', folder / 'signed'
-    for root in (physical, signed):
-        specimen(root, 'signed')
-    control = physical / 'experiments/bank.edi'
-    control.write_text(
-        control.read_text().replace(
-            '_surface_roughness.pitschke_a 0.5', '_surface_roughness.pitschke_a 0'
-        )
+    specimen(folder, 'signed')
+    bank = folder / 'experiments/bank.edi'
+    signed = bank.read_text()
+    assert '_data_calc.intensity_calc' not in signed, 'The fixture starts without a written curve'
+    bank.write_text(
+        signed.replace('_surface_roughness.pitschke_a 0.5', '_surface_roughness.pitschke_a 0')
     )
-    command('calc', project=physical, prefix=prefix)
-    assert '_data_calc.intensity_calc' in control.read_text(), (
+    command('calc', project=folder, prefix=prefix)
+    physical = bank.read_text()
+    assert '_data_calc.intensity_calc' in physical, (
         'The same non-dry command writes a physical series to its experiment'
     )
-    bank = signed / 'experiments/bank.edi'
-    assert '_data_calc.intensity_calc' not in bank.read_text(), (
-        'The fixture starts without a written curve'
-    )
-    check_signed_warning(command('calc', project=signed, prefix=prefix).stderr)
+    ordinary = '_surface_roughness.pitschke_a 0\n'
+    assert physical.count(ordinary) == 1, 'Only the strength changes before recalculation'
+    bank.write_text(physical.replace(ordinary, '_surface_roughness.pitschke_a 0.5\n'))
+    check_signed_warning(command('calc', project=folder, prefix=prefix).stderr)
     written = bank.read_text()
     assert '_data.intensity_meas' in written, 'Writing preserves the authored observations'
-    if '_data_calc.intensity_calc' in written:
-        mark = re.search(
-            r'(?<![\w.])negative_surface_roughness(?![\w.])|'
-            r'negative surface roughness|not physical|'
-            r'^_data_calc[.\w]*(?:not_physical|negative_roughness)\s+(?:true|yes)\s*$',
-            written,
-            re.IGNORECASE | re.MULTILINE,
-        )
-        assert mark is not None, (
-            'A written calculated series carries its own physical qualification'
-        )
+    assert '_data_calc.intensity_calc' not in written, (
+        'The signed calculation omits its series and removes the previous physical samples'
+    )
 
 
 def check_module_save_reports_rounded_status(crossing, mode, command):
