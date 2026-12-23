@@ -7189,6 +7189,11 @@ void tighten_numbers(std::vector<double>& widths, const std::vector<bool>& numbe
     if (filler >= 0 && static_cast<std::size_t>(filler) < widths.size() && widths[static_cast<std::size_t>(filler)] > 0.5)
         widths[static_cast<std::size_t>(filler)] += std::max(0.0, room - used);
 }
+// A column's type: its own, or the table's default where it names none.
+QString tableColumnType(const QJSValue& types, const QString& fallback, std::size_t index) {
+    const auto type = types.property(static_cast<quint32>(index));
+    return type.isString() && !type.toString().isEmpty() ? type.toString() : fallback;
+}
 }  // namespace
 QJSValue ApplicationInfo::tableColumnWidths() const {
     const auto f = panelUsageEngine(this);
@@ -7212,10 +7217,7 @@ QJSValue ApplicationInfo::tableColumnWidths() const {
     // button columns, share the width the fixed ones leave.
     const auto types = panelUsageContextRead(f, "columnTypes");
     const QString fallback = panelUsageContextRead(f, "defaultColumnType").toString();
-    const auto typeOf = [&](std::size_t index) {
-        const auto type = types.property(static_cast<quint32>(index));
-        return type.isString() && !type.toString().isEmpty() ? type.toString() : fallback;
-    };
+    const auto typeOf = [&](std::size_t index) { return tableColumnType(types, fallback, index); };
     const double iconWidth = assistantContextField(f, "AppSizes", "iconColumnWidth").toNumber() + 0.5;
     // The narrowest a number column may get: a two-digit decimal with half a cell's padding. A value that needs
     // ×10ⁿ at that width still shows whole in its popup; nine displacement columns at a two-digit ×10ⁿ form would not
