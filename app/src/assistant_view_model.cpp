@@ -11272,6 +11272,27 @@ struct AssistantViewModel::State {
         }
         return true;
     }
+    // True: the background's IDs already match their positions, and the call was answered.
+    bool native_background_unchanged(const Object& args) {
+        const auto background = assistant_native_background(*project->assistantProject(), args);
+        if (!project->currentExperiment() || project->currentExperiment()->experiment() != background.experiment)
+            throw std::invalid_argument("The background request does not name the selected experiment");
+        if(background.names) {
+            // The common edit_background preparation role already owns
+            // these original formatter temporaries. Refuse oversized IDs
+            // and settle equality BEFORE page/filter/focus or native input.
+            const auto names=edi::position_point_ids(*background.experiment);
+            for(const auto& value:names)if(value.size()>Limits::id_bytes)
+                throw std::length_error("Position-derived IDs exceed their original admitted capacity");
+            bool equal=names.size()==background.experiment->background.size();
+            for(std::size_t i=0;equal && i<names.size();++i)equal=names[i]==background.experiment->background[i]->id.value();
+            if(equal) {
+                native_finish(true,{{"status","unchanged"},{"complete",true},{"atomic",!show_actions},{"steps_completed",0},
+                    {"message","Background IDs already match their positions; no input or Undo was needed"}});return true;
+            }
+        }
+        return false;
+    }
     void native_dispatch(const QJsonValue& rpc, const Object& params, const char*& save_stage, const QString& expectedThread, const QString& expectedTurn) {
         const auto publication=file_projection();
         if(account_confirmation_pending){(void)agent->deferServerRequest(rpc,agent->outputGeneration());return;}
@@ -11408,23 +11429,7 @@ struct AssistantViewModel::State {
             native_finish(true, read_result); return;
         }
         if (name == "edit_background") {
-            const auto background = assistant_native_background(*project->assistantProject(), args);
-            if (!project->currentExperiment() || project->currentExperiment()->experiment() != background.experiment)
-                throw std::invalid_argument("The background request does not name the selected experiment");
-            if(background.names) {
-                // The common edit_background preparation role already owns
-                // these original formatter temporaries. Refuse oversized IDs
-                // and settle equality BEFORE page/filter/focus or native input.
-                const auto names=edi::position_point_ids(*background.experiment);
-                for(const auto& value:names)if(value.size()>Limits::id_bytes)
-                    throw std::length_error("Position-derived IDs exceed their original admitted capacity");
-                bool equal=names.size()==background.experiment->background.size();
-                for(std::size_t i=0;equal && i<names.size();++i)equal=names[i]==background.experiment->background[i]->id.value();
-                if(equal) {
-                    native_finish(true,{{"status","unchanged"},{"complete",true},{"atomic",!show_actions},{"steps_completed",0},
-                        {"message","Background IDs already match their positions; no input or Undo was needed"}});return;
-                }
-            }
+            if(native_background_unchanged(args))return;
         }
         if(name=="estimate_background") {
             const auto* selected=project->currentExperiment();
